@@ -175,16 +175,19 @@ export function Login() {
             企业微信登录
           </Button>
 
-          <Divider sx={{ my: 2 }}>
-            <Typography variant="caption" color="text.secondary">
-              Development
-            </Typography>
-          </Divider>
-
           {/* Mock Login for Development */}
-          <Button variant="outlined" size="large" fullWidth onClick={handleMockLogin}>
-            Mock Login (Dev Only)
-          </Button>
+          {import.meta.env.DEV && (
+            <>
+              <Divider sx={{ my: 2 }}>
+                <Typography variant="caption" color="text.secondary">
+                  Development
+                </Typography>
+              </Divider>
+              <Button variant="outlined" size="large" fullWidth onClick={handleMockLogin}>
+                Mock Login (Dev Only)
+              </Button>
+            </>
+          )}
         </>
       )}
     </Box>

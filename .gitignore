@@ -2,6 +2,7 @@
 backend/bin/
 backend/tmp/
 backend/server/
+backend/server
 backend/dgt-serve
 *.exe
 *.exe~
@@ -53,3 +54,10 @@ migrations/*.lock
 # Temporary files
 tmp/
 temp/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+reporting/.venv/
+reporting/venv/
