@@ -1,0 +1,285 @@
+package allocation
+
+import (
+	"time"
+)
+
+// AssignmentStatus represents the status of a project assignment
+type AssignmentStatus string
+
+const (
+	AssignmentStatusActive   AssignmentStatus = "active"
+	AssignmentStatusLeft      AssignmentStatus = "left"
+	AssignmentStatusPlanned   AssignmentStatus = "planned"
+	AssignmentStatusSuspended AssignmentStatus = "suspended"
+)
+
+// ProjectAssignment represents an employee assigned to a project
+type ProjectAssignment struct {
+	ID             int              `json:"id"`
+	EmployeeID     int              `json:"employee_id"`
+	ProjectID      int              `json:"project_id"`
+	Role           *string          `json:"role,omitempty"`
+	Status         AssignmentStatus `json:"status"`
+	JoinDate       time.Time        `json:"join_date"`
+	LeaveDate      *time.Time       `json:"leave_date,omitempty"`
+	PlannedLeave   *time.Time       `json:"planned_leave,omitempty"`
+	AllocationPct  int              `json:"allocation_pct"` // 0-100
+	ProjectLevel   *string          `json:"project_level,omitempty"` // 员工在该项目的等级
+	Notes          *string          `json:"notes,omitempty"`
+	CreatedAt      time.Time        `json:"created_at"`
+	UpdatedAt      time.Time        `json:"updated_at"`
+	DeletedAt      *time.Time       `json:"deleted_at,omitempty"`
+
+	// Related data
+	Employee *EmployeeInfo `json:"employee,omitempty"`
+	Project  *ProjectInfo  `json:"project,omitempty"`
+}
+
+// AllocationAdjustment represents a correction to historical allocation
+type AllocationAdjustment struct {
+	ID            int        `json:"id"`
+	AssignmentID  int        `json:"assignment_id"`
+	EmployeeID    int        `json:"employee_id"`
+	ProjectID     int        `json:"project_id"`
+	Month         time.Time  `json:"month"` // First day of the month
+	OriginalPct   int        `json:"original_pct"`
+	AdjustedPct   int        `json:"adjusted_pct"`
+	Reason        string     `json:"reason"`
+	ApprovedBy    *int       `json:"approved_by,omitempty"`
+	ApprovedAt    *time.Time `json:"approved_at,omitempty"`
+	CreatedBy     string     `json:"created_by"`
+	CreatedAt     time.Time  `json:"created_at"`
+
+	// Related data
+	Employee *EmployeeInfo `json:"employee,omitempty"`
+	Project  *ProjectInfo  `json:"project,omitempty"`
+}
+
+// AllocationSnapshot stores monthly allocation state for an employee
+type AllocationSnapshot struct {
+	ID           int        `json:"id"`
+	EmployeeID   int        `json:"employee_id"`
+	Month        time.Time  `json:"month"` // First day of the month
+	TotalPct     int        `json:"total_pct"`
+	IsValid      bool       `json:"is_valid"`
+	Projects     []ProjectAllocation `json:"projects"`
+	ComputedAt   time.Time  `json:"computed_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
+// ProjectAllocation represents allocation for a single project in a snapshot
+type ProjectAllocation struct {
+	AssignmentID int `json:"assignment_id"`
+	ProjectID    int `json:"project_id"`
+	Percentage   int `json:"percentage"`
+}
+
+// MonthlyAllocation represents computed allocation for a specific month
+type MonthlyAllocation struct {
+	EmployeeID   int              `json:"employee_id"`
+	EmployeeName string           `json:"employee_name"`
+	Month        time.Time        `json:"month"`
+	TotalPct     int              `json:"total_pct"`
+	IsValid      bool             `json:"is_valid"`
+	Projects     []ProjectAllocationDetail `json:"projects"`
+}
+
+// ProjectAllocationDetail adds project details to allocation
+type ProjectAllocationDetail struct {
+	ProjectID   int    `json:"project_id"`
+	ProjectName string `json:"project_name"`
+	ProjectCode string `json:"project_code,omitempty"`
+	Percentage  int    `json:"percentage"`
+	Role        string `json:"role,omitempty"`
+}
+
+// EmployeeInfo for related data
+type EmployeeInfo struct {
+	ID         int    `json:"id"`
+	Name       string `json:"name"`
+	EmployeeNo string `json:"employee_no"`
+}
+
+// ProjectInfo for related data
+type ProjectInfo struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	Code string `json:"code,omitempty"`
+}
+
+// Request/Response types
+
+type CreateAssignmentRequest struct {
+	EmployeeID    int     `json:"employee_id"`
+	ProjectID     int     `json:"project_id"`
+	Role          string  `json:"role,omitempty"`
+	JoinDate      string  `json:"join_date"` // YYYY-MM-DD
+	PlannedLeave  string  `json:"planned_leave,omitempty"`
+	AllocationPct int     `json:"allocation_pct"` // 0-100
+	Notes         string  `json:"notes,omitempty"`
+}
+
+type UpdateAssignmentRequest struct {
+	Role          string `json:"role,omitempty"`
+	AllocationPct int    `json:"allocation_pct,omitempty"`
+	PlannedLeave  string `json:"planned_leave,omitempty"`
+	ProjectLevel  string `json:"project_level,omitempty"` // 项目等级
+	Notes         string `json:"notes,omitempty"`
+}
+
+type LeaveProjectRequest struct {
+	LeaveDate string `json:"leave_date"` // YYYY-MM-DD
+	Reason    string `json:"reason,omitempty"`
+}
+
+type CreateAdjustmentRequest struct {
+	AssignmentID int    `json:"assignment_id"`
+	Month        string `json:"month"` // YYYY-MM-DD (will use first day)
+	AdjustedPct  int    `json:"adjusted_pct"`
+	Reason       string `json:"reason"`
+}
+
+type AssignmentFilter struct {
+	EmployeeID *int             `json:"employee_id,omitempty"`
+	ProjectID  *int             `json:"project_id,omitempty"`
+	Status     AssignmentStatus `json:"status,omitempty"`
+	Page       int              `json:"page,omitempty"`
+	PageSize   int              `json:"page_size,omitempty"`
+}
+
+type AllocationFilter struct {
+	Month      string `json:"month,omitempty"` // YYYY-MM
+	EmployeeID *int   `json:"employee_id,omitempty"`
+	ProjectID  *int   `json:"project_id,omitempty"`
+	Page       int    `json:"page,omitempty"`
+	PageSize   int    `json:"page_size,omitempty"`
+}
+
+type AssignmentListResponse struct {
+	Items    []*ProjectAssignment `json:"items"`
+	Total    int                  `json:"total"`
+	Page     int                  `json:"page"`
+	PageSize int                  `json:"page_size"`
+}
+
+type AllocationListResponse struct {
+	Items    []*MonthlyAllocation `json:"items"`
+	Total    int                  `json:"total"`
+	Page     int                  `json:"page"`
+	PageSize int                  `json:"page_size"`
+}
+
+type AdjustmentListResponse struct {
+	Items    []*AllocationAdjustment `json:"items"`
+	Total    int                     `json:"total"`
+	Page     int                     `json:"page"`
+	PageSize int                     `json:"page_size"`
+}
+
+// Validation result types
+
+type AllocationValidationResult struct {
+	Month          time.Time                `json:"month"`
+	TotalEmployees int                      `json:"total_employees"`
+	ValidCount     int                      `json:"valid_count"`
+	InvalidCount   int                      `json:"invalid_count"`
+	Issues         []AllocationIssue        `json:"issues"`
+}
+
+type AllocationIssue struct {
+	EmployeeID   int    `json:"employee_id"`
+	EmployeeName string `json:"employee_name"`
+	TotalPct     int    `json:"total_pct"`
+	IssueType    string `json:"issue_type"` // "over_allocated", "under_allocated"
+	Message      string `json:"message"`
+}
+
+// EmployeeProjectCertification represents an employee's certification in a project
+type EmployeeProjectCertification struct {
+	ID          int        `json:"id"`
+	EmployeeID  int        `json:"employee_id"`
+	ProjectID   int        `json:"project_id"`
+	Level       string     `json:"level"`       // 认证等级，如 L1, L2, L3
+	CertifiedAt time.Time  `json:"certified_at"` // 认证时间
+	Notes       *string    `json:"notes,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	DeletedAt   *time.Time `json:"deleted_at,omitempty"`
+
+	// Related data
+	Employee *EmployeeInfo `json:"employee,omitempty"`
+	Project  *ProjectInfo  `json:"project,omitempty"`
+}
+
+// EmployeeClientCertification represents an employee's certification for a client
+type EmployeeClientCertification struct {
+	ID          int        `json:"id"`
+	EmployeeID  int        `json:"employee_id"`
+	ClientID    int        `json:"client_id"`
+	Level       string     `json:"level"`       // 认证等级，如 L1, L2, L3
+	CertifiedAt time.Time  `json:"certified_at"` // 认证时间
+	Notes       *string    `json:"notes,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	DeletedAt   *time.Time `json:"deleted_at,omitempty"`
+
+	// Related data
+	Employee *EmployeeInfo `json:"employee,omitempty"`
+	Client   *ClientInfo   `json:"client,omitempty"`
+}
+
+// ClientInfo for related data
+type ClientInfo struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+// CreateCertificationRequest is the request for creating a certification record
+type CreateCertificationRequest struct {
+	EmployeeID  int    `json:"employee_id" binding:"required"`
+	ProjectID   int    `json:"project_id" binding:"required"`
+	Level       string `json:"level" binding:"required"`
+	CertifiedAt string `json:"certified_at" binding:"required"` // YYYY-MM-DD
+	Notes       string `json:"notes"`
+}
+
+// CreateClientCertificationRequest is the request for creating a client certification record
+type CreateClientCertificationRequest struct {
+	EmployeeID  int    `json:"employee_id" binding:"required"`
+	ClientID    int    `json:"client_id" binding:"required"`
+	Level       string `json:"level" binding:"required"`
+	CertifiedAt string `json:"certified_at" binding:"required"` // YYYY-MM-DD
+	Notes       string `json:"notes"`
+}
+
+// UpdateCertificationRequest is the request for updating a certification record
+type UpdateCertificationRequest struct {
+	Level       string `json:"level,omitempty"`
+	CertifiedAt string `json:"certified_at,omitempty"` // YYYY-MM-DD
+	Notes       string `json:"notes"`
+}
+
+// CertificationListResponse represents certification list response
+type CertificationListResponse struct {
+	Items    []*EmployeeProjectCertification `json:"items"`
+	Total    int                             `json:"total"`
+	Page     int                             `json:"page"`
+	PageSize int                             `json:"page_size"`
+}
+
+// ClientCertificationListResponse represents client certification list response
+type ClientCertificationListResponse struct {
+	Items    []*EmployeeClientCertification `json:"items"`
+	Total    int                            `json:"total"`
+	Page     int                            `json:"page"`
+	PageSize int                            `json:"page_size"`
+}
+
+// EmployeeAllCertifications represents all certifications for an employee (client + project)
+type EmployeeAllCertifications struct {
+	ClientCertifications      []*EmployeeClientCertification  `json:"client_certifications"`
+	ProjectCertifications     []*EmployeeProjectCertification `json:"project_certifications"`
+	ClientCertificationsByClient map[int][]*EmployeeClientCertification `json:"client_certifications_by_client,omitempty"` // 按客户分组
+	ProjectCertificationsByProject map[int][]*EmployeeProjectCertification `json:"project_certifications_by_project,omitempty"` // 按项目分组
+}

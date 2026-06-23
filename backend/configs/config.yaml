@@ -1,0 +1,14 @@
+app:
+  env: development
+  port: 8080
+
+database:
+  url: postgres://dgt:dgt123@localhost:5432/dgt_saas?sslmode=disable
+  max_conns: 25
+  min_conns: 5
+  max_conn_lifetime: 5m
+  max_conn_idle_time: 10m
+
+redis:
+  url: redis://localhost:6379/0
+  pool_size: 10

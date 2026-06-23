@@ -1,0 +1,488 @@
+package project
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Repository handles project data access
+type Repository struct {
+	pool *pgxpool.Pool
+}
+
+// NewRepository creates a new project repository
+func NewRepository(pool *pgxpool.Pool) *Repository {
+	return &Repository{pool: pool}
+}
+
+// Client operations
+
+func (r *Repository) CreateClient(ctx context.Context, client *Client) error {
+	query := `
+		INSERT INTO clients (name, short_name, industry, contact_person, contact_email, contact_phone, address, notes, status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
+		RETURNING id, created_at, updated_at
+	`
+
+	now := time.Now()
+	err := r.pool.QueryRow(ctx, query,
+		client.Name, client.ShortName, client.Industry, client.ContactPerson,
+		client.ContactEmail, client.ContactPhone, client.Address, client.Notes,
+		client.Status, now,
+	).Scan(&client.ID, &client.CreatedAt, &client.UpdatedAt)
+
+	if err != nil {
+		return fmt.Errorf("failed to create client: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) GetClientByID(ctx context.Context, id int) (*Client, error) {
+	query := `
+		SELECT id, name, short_name, industry, contact_person, contact_email, contact_phone, address, notes, status, created_at, updated_at, deleted_at
+		FROM clients WHERE id = $1 AND deleted_at IS NULL
+	`
+
+	client := &Client{}
+	err := r.pool.QueryRow(ctx, query, id).Scan(
+		&client.ID, &client.Name, &client.ShortName, &client.Industry,
+		&client.ContactPerson, &client.ContactEmail, &client.ContactPhone,
+		&client.Address, &client.Notes, &client.Status,
+		&client.CreatedAt, &client.UpdatedAt, &client.DeletedAt,
+	)
+
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get client: %w", err)
+	}
+	return client, nil
+}
+
+func (r *Repository) ListClients(ctx context.Context, filter *ClientFilter) ([]*Client, int, error) {
+	var conditions []string
+	var args []any
+	argIndex := 1
+
+	conditions = append(conditions, "deleted_at IS NULL")
+
+	if filter.Name != "" {
+		conditions = append(conditions, fmt.Sprintf("name ILIKE $%d", argIndex))
+		args = append(args, "%"+filter.Name+"%")
+		argIndex++
+	}
+	if filter.Status != "" {
+		conditions = append(conditions, fmt.Sprintf("status = $%d", argIndex))
+		args = append(args, filter.Status)
+		argIndex++
+	}
+
+	whereClause := strings.Join(conditions, " AND ")
+
+	// Count
+	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM clients WHERE %s", whereClause)
+	var total int
+	err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to count clients: %w", err)
+	}
+
+	// List
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := filter.PageSize
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	offset := (page - 1) * pageSize
+	args = append(args, pageSize, offset)
+
+	listQuery := fmt.Sprintf(`
+		SELECT id, name, short_name, industry, contact_person, contact_email, contact_phone, address, notes, status, created_at, updated_at, deleted_at
+		FROM clients WHERE %s ORDER BY name LIMIT $%d OFFSET $%d
+	`, whereClause, argIndex, argIndex+1)
+
+	rows, err := r.pool.Query(ctx, listQuery, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to list clients: %w", err)
+	}
+	defer rows.Close()
+
+	clients := make([]*Client, 0)
+	for rows.Next() {
+		client := &Client{}
+		err := rows.Scan(
+			&client.ID, &client.Name, &client.ShortName, &client.Industry,
+			&client.ContactPerson, &client.ContactEmail, &client.ContactPhone,
+			&client.Address, &client.Notes, &client.Status,
+			&client.CreatedAt, &client.UpdatedAt, &client.DeletedAt,
+		)
+		if err != nil {
+			return nil, 0, fmt.Errorf("failed to scan client: %w", err)
+		}
+		clients = append(clients, client)
+	}
+
+	return clients, total, nil
+}
+
+func (r *Repository) UpdateClient(ctx context.Context, client *Client) error {
+	query := `
+		UPDATE clients SET name = $2, short_name = $3, industry = $4, contact_person = $5,
+			contact_email = $6, contact_phone = $7, address = $8, notes = $9, status = $10, updated_at = $11
+		WHERE id = $1 AND deleted_at IS NULL
+	`
+
+	now := time.Now()
+	result, err := r.pool.Exec(ctx, query,
+		client.ID, client.Name, client.ShortName, client.Industry,
+		client.ContactPerson, client.ContactEmail, client.ContactPhone,
+		client.Address, client.Notes, client.Status, now,
+	)
+
+	if err != nil {
+		return fmt.Errorf("failed to update client: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("client not found")
+	}
+
+	client.UpdatedAt = now
+	return nil
+}
+
+func (r *Repository) DeleteClient(ctx context.Context, id int) error {
+	query := `UPDATE clients SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`
+	result, err := r.pool.Exec(ctx, query, id, time.Now())
+	if err != nil {
+		return fmt.Errorf("failed to delete client: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("client not found")
+	}
+	return nil
+}
+
+// Project operations
+
+func (r *Repository) CreateProject(ctx context.Context, project *Project) error {
+	query := `
+		INSERT INTO projects (client_id, name, code, description, status, phase, owner_id,
+			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
+			level_system_name, level_values, level_labels, cert_levels, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $19)
+		RETURNING id, created_at, updated_at
+	`
+
+	now := time.Now()
+	err := r.pool.QueryRow(ctx, query,
+		project.ClientID, project.Name, project.Code, project.Description,
+		project.Status, project.Phase, project.OwnerID,
+		project.StartDate, project.EndDate, project.EstimatedEndDate,
+		project.ContractAmount, project.BillingType, project.BillingFrequency,
+		project.Notes,
+		project.LevelSystemName, project.LevelValues, project.LevelLabels, project.CertLevels,
+		now,
+	).Scan(&project.ID, &project.CreatedAt, &project.UpdatedAt)
+
+	if err != nil {
+		return fmt.Errorf("failed to create project: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) GetProjectByID(ctx context.Context, id int) (*Project, error) {
+	query := `
+		SELECT id, client_id, name, code, description, status, phase, owner_id,
+			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
+			level_system_name, level_values, level_labels, cert_levels,
+			created_at, updated_at, deleted_at
+		FROM projects WHERE id = $1 AND deleted_at IS NULL
+	`
+
+	project := &Project{}
+	err := r.pool.QueryRow(ctx, query, id).Scan(
+		&project.ID, &project.ClientID, &project.Name, &project.Code, &project.Description,
+		&project.Status, &project.Phase, &project.OwnerID,
+		&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
+		&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
+		&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
+		&project.CreatedAt, &project.UpdatedAt, &project.DeletedAt,
+	)
+
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get project: %w", err)
+	}
+	return project, nil
+}
+
+func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([]*Project, int, error) {
+	var conditions []string
+	var args []any
+	argIndex := 1
+
+	conditions = append(conditions, "p.deleted_at IS NULL")
+
+	if filter.Name != "" {
+		conditions = append(conditions, fmt.Sprintf("p.name ILIKE $%d", argIndex))
+		args = append(args, "%"+filter.Name+"%")
+		argIndex++
+	}
+	if filter.Code != "" {
+		conditions = append(conditions, fmt.Sprintf("p.code ILIKE $%d", argIndex))
+		args = append(args, "%"+filter.Code+"%")
+		argIndex++
+	}
+	if filter.ClientID != nil {
+		conditions = append(conditions, fmt.Sprintf("p.client_id = $%d", argIndex))
+		args = append(args, *filter.ClientID)
+		argIndex++
+	}
+	if filter.Status != "" {
+		conditions = append(conditions, fmt.Sprintf("p.status = $%d", argIndex))
+		args = append(args, filter.Status)
+		argIndex++
+	}
+	if filter.OwnerID != nil {
+		conditions = append(conditions, fmt.Sprintf("p.owner_id = $%d", argIndex))
+		args = append(args, *filter.OwnerID)
+		argIndex++
+	}
+
+	whereClause := strings.Join(conditions, " AND ")
+
+	// Count
+	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM projects p WHERE %s", whereClause)
+	var total int
+	err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to count projects: %w", err)
+	}
+
+	// List
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := filter.PageSize
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	offset := (page - 1) * pageSize
+	args = append(args, pageSize, offset)
+
+	listQuery := fmt.Sprintf(`
+		SELECT p.id, p.client_id, p.name, p.code, p.description, p.status, p.phase, p.owner_id,
+			p.start_date, p.end_date, p.estimated_end_date, p.contract_amount, p.billing_type, p.billing_frequency, p.notes,
+			p.level_system_name, p.level_values, p.level_labels, p.cert_levels,
+			p.created_at, p.updated_at, p.deleted_at
+		FROM projects p WHERE %s ORDER BY p.name LIMIT $%d OFFSET $%d
+	`, whereClause, argIndex, argIndex+1)
+
+	rows, err := r.pool.Query(ctx, listQuery, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to list projects: %w", err)
+	}
+	defer rows.Close()
+
+	projects := make([]*Project, 0)
+	for rows.Next() {
+		project := &Project{}
+		err := rows.Scan(
+			&project.ID, &project.ClientID, &project.Name, &project.Code, &project.Description,
+			&project.Status, &project.Phase, &project.OwnerID,
+			&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
+			&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
+			&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
+			&project.CreatedAt, &project.UpdatedAt, &project.DeletedAt,
+		)
+		if err != nil {
+			return nil, 0, fmt.Errorf("failed to scan project: %w", err)
+		}
+		projects = append(projects, project)
+	}
+
+	return projects, total, nil
+}
+
+func (r *Repository) UpdateProject(ctx context.Context, project *Project) error {
+	query := `
+		UPDATE projects SET name = $2, code = $3, description = $4, phase = $5, owner_id = $6,
+			start_date = $7, end_date = $8, estimated_end_date = $9, contract_amount = $10,
+			billing_type = $11, billing_frequency = $12, notes = $13,
+			level_system_name = $14, level_values = $15, level_labels = $16, cert_levels = $17,
+			updated_at = $18
+		WHERE id = $1 AND deleted_at IS NULL
+	`
+
+	now := time.Now()
+	result, err := r.pool.Exec(ctx, query,
+		project.ID, project.Name, project.Code, project.Description, project.Phase, project.OwnerID,
+		project.StartDate, project.EndDate, project.EstimatedEndDate, project.ContractAmount,
+		project.BillingType, project.BillingFrequency, project.Notes,
+		project.LevelSystemName, project.LevelValues, project.LevelLabels, project.CertLevels,
+		now,
+	)
+
+	if err != nil {
+		return fmt.Errorf("failed to update project: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("project not found")
+	}
+
+	project.UpdatedAt = now
+	return nil
+}
+
+func (r *Repository) UpdateProjectStatus(ctx context.Context, id int, status ProjectStatus) error {
+	query := `UPDATE projects SET status = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`
+	result, err := r.pool.Exec(ctx, query, id, status, time.Now())
+	if err != nil {
+		return fmt.Errorf("failed to update project status: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("project not found")
+	}
+	return nil
+}
+
+func (r *Repository) DeleteProject(ctx context.Context, id int) error {
+	query := `UPDATE projects SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`
+	result, err := r.pool.Exec(ctx, query, id, time.Now())
+	if err != nil {
+		return fmt.Errorf("failed to delete project: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("project not found")
+	}
+	return nil
+}
+
+func (r *Repository) CreateStatusLog(ctx context.Context, log *ProjectStatusLog) error {
+	query := `
+		INSERT INTO project_status_logs (project_id, old_status, new_status, reason, changed_by, changed_at)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING id
+	`
+
+	err := r.pool.QueryRow(ctx, query,
+		log.ProjectID, log.OldStatus, log.NewStatus, log.Reason, log.ChangedBy, log.ChangedAt,
+	).Scan(&log.ID)
+
+	if err != nil {
+		return fmt.Errorf("failed to create status log: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) GetStatusLogs(ctx context.Context, projectID int) ([]*ProjectStatusLog, error) {
+	query := `
+		SELECT id, project_id, old_status, new_status, reason, changed_by, changed_at
+		FROM project_status_logs WHERE project_id = $1 ORDER BY changed_at DESC
+	`
+
+	rows, err := r.pool.Query(ctx, query, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get status logs: %w", err)
+	}
+	defer rows.Close()
+
+	logs := make([]*ProjectStatusLog, 0)
+	for rows.Next() {
+		log := &ProjectStatusLog{}
+		err := rows.Scan(
+			&log.ID, &log.ProjectID, &log.OldStatus, &log.NewStatus, &log.Reason, &log.ChangedBy, &log.ChangedAt,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan status log: %w", err)
+		}
+		logs = append(logs, log)
+	}
+
+	return logs, nil
+}
+
+// Attachment operations
+
+func (r *Repository) CreateAttachment(ctx context.Context, att *ProjectAttachment) error {
+	query := `
+		INSERT INTO project_attachments (project_id, name, file_type, file_path, file_size, description, uploaded_by, uploaded_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING id, uploaded_at
+	`
+
+	err := r.pool.QueryRow(ctx, query,
+		att.ProjectID, att.Name, att.FileType, att.FilePath, att.FileSize, att.Description, att.UploadedBy, att.UploadedAt,
+	).Scan(&att.ID, &att.UploadedAt)
+
+	if err != nil {
+		return fmt.Errorf("failed to create attachment: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) GetAttachments(ctx context.Context, projectID int) ([]*ProjectAttachment, error) {
+	query := `
+		SELECT id, project_id, name, file_type, file_path, file_size, description, uploaded_by, uploaded_at, deleted_at
+		FROM project_attachments WHERE project_id = $1 AND deleted_at IS NULL ORDER BY uploaded_at DESC
+	`
+
+	rows, err := r.pool.Query(ctx, query, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get attachments: %w", err)
+	}
+	defer rows.Close()
+
+	attachments := make([]*ProjectAttachment, 0)
+	for rows.Next() {
+		att := &ProjectAttachment{}
+		err := rows.Scan(
+			&att.ID, &att.ProjectID, &att.Name, &att.FileType, &att.FilePath, &att.FileSize,
+			&att.Description, &att.UploadedBy, &att.UploadedAt, &att.DeletedAt,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan attachment: %w", err)
+		}
+		attachments = append(attachments, att)
+	}
+
+	return attachments, nil
+}
+
+func (r *Repository) DeleteAttachment(ctx context.Context, id int) error {
+	query := `UPDATE project_attachments SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`
+	result, err := r.pool.Exec(ctx, query, id, time.Now())
+	if err != nil {
+		return fmt.Errorf("failed to delete attachment: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("attachment not found")
+	}
+	return nil
+}
+
+func (r *Repository) GetProjectOwner(ctx context.Context, ownerID int) (*EmployeeInfo, error) {
+	query := `SELECT id, name, employee_no FROM employees WHERE id = $1 AND deleted_at IS NULL`
+
+	info := &EmployeeInfo{}
+	err := r.pool.QueryRow(ctx, query, ownerID).Scan(&info.ID, &info.Name, &info.EmployeeNo)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get project owner: %w", err)
+	}
+	return info, nil
+}

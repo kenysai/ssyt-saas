@@ -1,0 +1,140 @@
+import { useState, useMemo } from 'react'
+import { Box, Grid, Card, CardContent, Typography, CircularProgress } from '@mui/material'
+import { Business as BusinessIcon, People as PeopleIcon } from '@mui/icons-material'
+import { useQuery } from '@tanstack/react-query'
+import { departmentApi } from '../api'
+import { employeeApi } from '@/modules/employee/api'
+import { DeptListPanel } from '../components/DeptListPanel'
+import { DeptDetailPanel } from '../components/DeptDetailPanel'
+
+function StatCard({ title, value, icon }: { title: string; value: number; icon: React.ReactNode }) {
+  return (
+    <Card>
+      <CardContent>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+          <Box sx={{ color: 'primary.main' }}>{icon}</Box>
+          <Typography variant="h6">{value}</Typography>
+        </Box>
+        <Typography variant="body2" color="text.secondary">
+          {title}
+        </Typography>
+      </CardContent>
+    </Card>
+  )
+}
+
+export function DepartmentTreePage() {
+  const [selectedDeptId, setSelectedDeptId] = useState<number | undefined>()
+
+  // 获取部门树形结构
+  const { data: treeData, isLoading: treeLoading } = useQuery({
+    queryKey: ['departments', 'tree'],
+    queryFn: departmentApi.tree,
+  })
+
+  // 获取所有员工（用于统计部门人数）
+  const { data: allEmployeeData, isLoading: allEmpLoading } = useQuery({
+    queryKey: ['employees', 'for-dept-stats'],
+    queryFn: () => employeeApi.list({ page_size: 1000 }),
+  })
+
+  // 获取选中部门的员工
+  const { data: deptEmployeeData, isLoading: deptEmpLoading } = useQuery({
+    queryKey: ['employees', 'by-dept', selectedDeptId],
+    queryFn: () => employeeApi.list({ department_id: selectedDeptId, page_size: 1000 }),
+    enabled: selectedDeptId !== undefined,
+  })
+
+  // 部门员工数量统计
+  const deptEmployeeCounts = useMemo(() => {
+    const employees = allEmployeeData?.success ? allEmployeeData.data.items : []
+    const counts: Record<number, number> = {}
+    employees.forEach((emp) => {
+      emp.departments?.forEach((ed) => {
+        counts[ed.department_id] = (counts[ed.department_id] || 0) + 1
+      })
+    })
+    return counts
+  }, [allEmployeeData])
+
+  // 部门树形结构
+  const departments = useMemo(() => {
+    return treeData?.success ? treeData.data.departments : []
+  }, [treeData])
+
+  // 计算部门总数（递归统计）
+  const totalDepts = useMemo(() => {
+    const countDepts = (depts: typeof departments): number => {
+      return depts.reduce((sum, dept) => {
+        return sum + 1 + (dept.children ? countDepts(dept.children) : 0)
+      }, 0)
+    }
+    return countDepts(departments)
+  }, [departments])
+
+  // 选中部门名称（递归查找）
+  const selectedDeptName = useMemo(() => {
+    const findDeptName = (depts: typeof departments, id: number): string | undefined => {
+      for (const dept of depts) {
+        if (dept.id === id) return dept.name
+        if (dept.children) {
+          const found = findDeptName(dept.children, id)
+          if (found) return found
+        }
+      }
+    }
+    return selectedDeptId ? findDeptName(departments, selectedDeptId) : undefined
+  }, [departments, selectedDeptId])
+
+  // 选中部门的员工列表
+  const selectedDeptEmployees = useMemo(() => {
+    return deptEmployeeData?.success ? deptEmployeeData.data.items : []
+  }, [deptEmployeeData])
+
+  // 统计数据
+  const totalEmployees = allEmployeeData?.success ? allEmployeeData.data.total : 0
+
+  const isLoading = treeLoading || allEmpLoading
+
+  if (isLoading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}>
+        <CircularProgress />
+      </Box>
+    )
+  }
+
+  return (
+    <Box>
+      {/* 统计卡片 */}
+      <Grid container spacing={3} sx={{ mb: 3 }}>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <StatCard title="部门总数" value={totalDepts} icon={<BusinessIcon />} />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <StatCard title="员工总数" value={totalEmployees} icon={<PeopleIcon />} />
+        </Grid>
+      </Grid>
+
+      {/* 左右分栏布局 */}
+      <Grid container spacing={2} sx={{ minHeight: 500 }}>
+        <Grid size={{ xs: 12, md: 3 }}>
+          <DeptListPanel
+            departments={departments}
+            deptEmployeeCounts={deptEmployeeCounts}
+            selectedDeptId={selectedDeptId}
+            onSelect={setSelectedDeptId}
+            isLoading={treeLoading}
+          />
+        </Grid>
+        <Grid size={{ xs: 12, md: 9 }}>
+          <DeptDetailPanel
+            departmentName={selectedDeptName}
+            employees={selectedDeptEmployees}
+            isLoading={selectedDeptId !== undefined && deptEmpLoading}
+          />
+        </Grid>
+      </Grid>
+    </Box>
+  )
+}

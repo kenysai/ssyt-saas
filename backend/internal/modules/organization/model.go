@@ -1,0 +1,89 @@
+package organization
+
+import (
+	"time"
+)
+
+// Department represents a department entity
+type Department struct {
+	ID               int        `json:"id"`
+	Name             string     `json:"name"`
+	ParentID         *int       `json:"parent_id,omitempty"`
+	LeaderID         *int       `json:"leader_id,omitempty"`
+	WeComID          *int       `json:"wecom_id,omitempty"`           // 企业微信部门ID
+	WeComParentID    *int       `json:"wecom_parent_id,omitempty"`    // 企业微信父部门ID
+	OrderIndex       int        `json:"order_index"`                  // 排序
+	DepartmentLeader *string    `json:"department_leader,omitempty"`  // 部门负责人UserID列表，逗号分隔
+	HideDept         bool       `json:"hide_dept"`                    // 是否隐藏该部门
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+	DeletedAt        *time.Time `json:"deleted_at,omitempty"`
+
+	// Relations
+	Children    []*Department `json:"children,omitempty"`
+	Leader      *EmployeeInfo `json:"leader,omitempty"` // For display
+	Parent      *Department   `json:"parent,omitempty"`
+}
+
+// EmployeeInfo is a lightweight employee info for references
+type EmployeeInfo struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	EmployeeNo  string `json:"employee_no"`
+	Position    string `json:"position,omitempty"`
+}
+
+// CreateDepartmentRequest is the request for creating a department
+type CreateDepartmentRequest struct {
+	Name             string  `json:"name" binding:"required"`
+	ParentID         *int    `json:"parent_id"`
+	LeaderID         *int    `json:"leader_id"`
+	WeComID          int     `json:"wecom_id"`
+	WeComParentID    int     `json:"wecom_parent_id"`
+	OrderIndex       int     `json:"order_index"`
+	DepartmentLeader *string `json:"department_leader"` // 部门负责人UserID列表
+	HideDept         bool    `json:"hide_dept"`
+}
+
+// UpdateDepartmentRequest is the request for updating a department
+type UpdateDepartmentRequest struct {
+	Name             string  `json:"name"`
+	ParentID         *int    `json:"parent_id"`
+	LeaderID         *int    `json:"leader_id"`
+	OrderIndex       int     `json:"order_index"`
+	DepartmentLeader *string `json:"department_leader"`
+	HideDept         bool    `json:"hide_dept"`
+}
+
+// DepartmentTreeResponse represents department tree structure
+type DepartmentTreeResponse struct {
+	Departments []*Department `json:"departments"`
+}
+
+// DepartmentListResponse represents flat department list
+type DepartmentListResponse struct {
+	Items      []*Department `json:"items"`
+	Total      int           `json:"total"`
+	Page       int           `json:"page"`
+	PageSize   int           `json:"page_size"`
+}
+
+// DepartmentFilter is used for filtering departments
+type DepartmentFilter struct {
+	Name     string `json:"name"`
+	ParentID *int   `json:"parent_id"`
+	WeComID  int    `json:"wecom_id"`
+	Page     int    `json:"page"`
+	PageSize int    `json:"page_size"`
+}
+
+// ReorderDepartmentRequest is the request for batch reorder departments
+type ReorderDepartmentRequest struct {
+	Items []ReorderItem `json:"items" binding:"required"`
+}
+
+// ReorderItem represents a single department reorder item
+type ReorderItem struct {
+	ID        int `json:"id" binding:"required"`
+	SortOrder int `json:"sort_order"`
+}

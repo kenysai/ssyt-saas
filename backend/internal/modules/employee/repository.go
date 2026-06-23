@@ -1,0 +1,478 @@
+package employee
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Repository handles employee data access
+type Repository struct {
+	pool *pgxpool.Pool
+}
+
+// NewRepository creates a new employee repository
+func NewRepository(pool *pgxpool.Pool) *Repository {
+	return &Repository{pool: pool}
+}
+
+// Create creates a new employee
+func (r *Repository) Create(ctx context.Context, emp *Employee) error {
+	query := `
+		INSERT INTO employees (
+			name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
+			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
+			base_level, status, hire_date, birth_date, identity_number, address,
+			emergency_contact, emergency_phone, created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $25)
+		RETURNING id, created_at, updated_at
+	`
+
+	now := time.Now()
+	err := r.pool.QueryRow(ctx, query,
+		emp.Name,
+		emp.EmployeeNo,
+		emp.WeComUserID,
+		emp.Email,
+		emp.Phone,
+		emp.Telephone,
+		emp.Avatar,
+		emp.ThumbAvatar,
+		emp.QRCode,
+		emp.Gender,
+		emp.EnglishName,
+		emp.Alias,
+		emp.Position,
+		emp.ExternalPosition,
+		emp.MainDepartmentID,
+		emp.HideMobile,
+		emp.BaseLevel,
+		emp.Status,
+		emp.HireDate,
+		emp.BirthDate,
+		emp.IdentityNumber,
+		emp.Address,
+		emp.EmergencyContact,
+		emp.EmergencyPhone,
+		now,
+	).Scan(&emp.ID, &emp.CreatedAt, &emp.UpdatedAt)
+
+	if err != nil {
+		return fmt.Errorf("failed to create employee: %w", err)
+	}
+
+	return nil
+}
+
+// GetByID gets an employee by ID
+func (r *Repository) GetByID(ctx context.Context, id int) (*Employee, error) {
+	query := `
+		SELECT id, name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
+			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
+			base_level, status, hire_date, resign_date, birth_date, identity_number, address,
+			emergency_contact, emergency_phone, wecom_status, created_at, updated_at, deleted_at
+		FROM employees
+		WHERE id = $1 AND deleted_at IS NULL
+	`
+
+	emp := &Employee{}
+	err := r.pool.QueryRow(ctx, query, id).Scan(
+		&emp.ID, &emp.Name, &emp.EmployeeNo, &emp.WeComUserID, &emp.Email, &emp.Phone, &emp.Telephone,
+		&emp.Avatar, &emp.ThumbAvatar, &emp.QRCode, &emp.Gender, &emp.EnglishName, &emp.Alias,
+		&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile,
+		&emp.BaseLevel, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
+		&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus,
+		&emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
+	)
+
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get employee: %w", err)
+	}
+
+	return emp, nil
+}
+
+// GetByEmployeeNo gets an employee by employee number
+func (r *Repository) GetByEmployeeNo(ctx context.Context, employeeNo string) (*Employee, error) {
+	query := `
+		SELECT id, name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
+			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
+			base_level, status, hire_date, resign_date, birth_date, identity_number, address,
+			emergency_contact, emergency_phone, wecom_status, created_at, updated_at, deleted_at
+		FROM employees
+		WHERE employee_no = $1 AND deleted_at IS NULL
+	`
+
+	emp := &Employee{}
+	err := r.pool.QueryRow(ctx, query, employeeNo).Scan(
+		&emp.ID, &emp.Name, &emp.EmployeeNo, &emp.WeComUserID, &emp.Email, &emp.Phone, &emp.Telephone,
+		&emp.Avatar, &emp.ThumbAvatar, &emp.QRCode, &emp.Gender, &emp.EnglishName, &emp.Alias,
+		&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile,
+		&emp.BaseLevel, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
+		&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus,
+		&emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
+	)
+
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get employee by employee_no: %w", err)
+	}
+
+	return emp, nil
+}
+
+// GetByWeComUserID gets an employee by WeCom user ID
+func (r *Repository) GetByWeComUserID(ctx context.Context, wecomUserID string) (*Employee, error) {
+	query := `
+		SELECT id, name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
+			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
+			base_level, status, hire_date, resign_date, birth_date, identity_number, address,
+			emergency_contact, emergency_phone, wecom_status, created_at, updated_at, deleted_at
+		FROM employees
+		WHERE wecom_userid = $1 AND deleted_at IS NULL
+	`
+
+	emp := &Employee{}
+	err := r.pool.QueryRow(ctx, query, wecomUserID).Scan(
+		&emp.ID, &emp.Name, &emp.EmployeeNo, &emp.WeComUserID, &emp.Email, &emp.Phone, &emp.Telephone,
+		&emp.Avatar, &emp.ThumbAvatar, &emp.QRCode, &emp.Gender, &emp.EnglishName, &emp.Alias,
+		&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile,
+		&emp.BaseLevel, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
+		&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus,
+		&emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
+	)
+
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get employee by wecom_userid: %w", err)
+	}
+
+	return emp, nil
+}
+
+// List lists employees with filtering
+func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Employee, int, error) {
+	var conditions []string
+	var args []any
+	argIndex := 1
+
+	conditions = append(conditions, "e.deleted_at IS NULL")
+
+	if filter.Name != "" {
+		conditions = append(conditions, fmt.Sprintf("e.name ILIKE $%d", argIndex))
+		args = append(args, "%"+filter.Name+"%")
+		argIndex++
+	}
+
+	if filter.EmployeeNo != "" {
+		conditions = append(conditions, fmt.Sprintf("e.employee_no ILIKE $%d", argIndex))
+		args = append(args, "%"+filter.EmployeeNo+"%")
+		argIndex++
+	}
+
+	if filter.Status != "" {
+		conditions = append(conditions, fmt.Sprintf("e.status = $%d", argIndex))
+		args = append(args, filter.Status)
+		argIndex++
+	}
+
+	if filter.WeComUserID != "" {
+		conditions = append(conditions, fmt.Sprintf("e.wecom_userid = $%d", argIndex))
+		args = append(args, filter.WeComUserID)
+		argIndex++
+	}
+
+	if filter.DepartmentID != nil {
+		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM employee_departments ed WHERE ed.employee_id = e.id AND ed.department_id = $%d)", argIndex))
+		args = append(args, *filter.DepartmentID)
+		argIndex++
+	}
+
+	if filter.Gender != "" {
+		conditions = append(conditions, fmt.Sprintf("e.gender = $%d", argIndex))
+		args = append(args, filter.Gender)
+		argIndex++
+	}
+
+	whereClause := strings.Join(conditions, " AND ")
+
+	// Get total count
+	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM employees e WHERE %s", whereClause)
+	var total int
+	err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to count employees: %w", err)
+	}
+
+	// Get paginated results
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := filter.PageSize
+	if pageSize < 1 {
+		pageSize = 20
+	}
+
+	offset := (page - 1) * pageSize
+	args = append(args, pageSize, offset)
+
+	listQuery := fmt.Sprintf(`
+		SELECT e.id, e.name, e.employee_no, e.wecom_userid, e.email, e.phone, e.telephone,
+			e.avatar, e.thumb_avatar, e.qrcode, e.gender, e.english_name, e.alias,
+			e.position, e.external_position, e.main_department_id, e.hide_mobile, e.base_level,
+			e.status, e.hire_date, e.resign_date, e.birth_date, e.identity_number, e.address,
+			e.emergency_contact, e.emergency_phone, e.wecom_status, e.created_at, e.updated_at, e.deleted_at
+		FROM employees e
+		WHERE %s
+		ORDER BY e.name
+		LIMIT $%d OFFSET $%d
+	`, whereClause, argIndex, argIndex+1)
+
+	rows, err := r.pool.Query(ctx, listQuery, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to list employees: %w", err)
+	}
+	defer rows.Close()
+
+	employees := make([]*Employee, 0)
+	for rows.Next() {
+		emp := &Employee{}
+		err := rows.Scan(
+			&emp.ID, &emp.Name, &emp.EmployeeNo, &emp.WeComUserID, &emp.Email, &emp.Phone, &emp.Telephone,
+			&emp.Avatar, &emp.ThumbAvatar, &emp.QRCode, &emp.Gender, &emp.EnglishName, &emp.Alias,
+			&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile, &emp.BaseLevel,
+			&emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
+			&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus,
+			&emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
+		)
+		if err != nil {
+			return nil, 0, fmt.Errorf("failed to scan employee: %w", err)
+		}
+		employees = append(employees, emp)
+	}
+
+	return employees, total, nil
+}
+
+// Update updates an employee
+func (r *Repository) Update(ctx context.Context, emp *Employee) error {
+	query := `
+		UPDATE employees
+		SET name = $2, email = $3, phone = $4, telephone = $5, avatar = $6, thumb_avatar = $7,
+			qrcode = $8, gender = $9, english_name = $10, alias = $11, position = $12,
+			external_position = $13, main_department_id = $14, hide_mobile = $15, base_level = $16,
+			hire_date = $17, birth_date = $18, identity_number = $19, address = $20,
+			emergency_contact = $21, emergency_phone = $22, status = $23, resign_date = $24,
+			updated_at = $25
+		WHERE id = $1 AND deleted_at IS NULL
+	`
+
+	now := time.Now()
+	result, err := r.pool.Exec(ctx, query,
+		emp.ID, emp.Name, emp.Email, emp.Phone, emp.Telephone, emp.Avatar, emp.ThumbAvatar,
+		emp.QRCode, emp.Gender, emp.EnglishName, emp.Alias, emp.Position, emp.ExternalPosition,
+		emp.MainDepartmentID, emp.HideMobile, emp.BaseLevel, emp.HireDate, emp.BirthDate, emp.IdentityNumber,
+		emp.Address, emp.EmergencyContact, emp.EmergencyPhone, emp.Status, emp.ResignDate, now,
+	)
+
+	if err != nil {
+		return fmt.Errorf("failed to update employee: %w", err)
+	}
+
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("employee not found or deleted")
+	}
+
+	emp.UpdatedAt = now
+	return nil
+}
+
+// Delete soft deletes an employee
+func (r *Repository) Delete(ctx context.Context, id int) error {
+	query := `UPDATE employees SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`
+
+	now := time.Now()
+	result, err := r.pool.Exec(ctx, query, id, now)
+
+	if err != nil {
+		return fmt.Errorf("failed to delete employee: %w", err)
+	}
+
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("employee not found or already deleted")
+	}
+
+	return nil
+}
+
+// AssignDepartment assigns employee to a department
+func (r *Repository) AssignDepartment(ctx context.Context, employeeID, departmentID int, isLeader, isPrimary bool) error {
+	// If isPrimary, first remove primary flag from other departments
+	if isPrimary {
+		_, _ = r.pool.Exec(ctx, `UPDATE employee_departments SET is_primary = FALSE WHERE employee_id = $1`, employeeID)
+	}
+
+	query := `
+		INSERT INTO employee_departments (employee_id, department_id, is_leader, is_primary, created_at)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (employee_id, department_id)
+		DO UPDATE SET is_leader = $3, is_primary = $4
+	`
+
+	_, err := r.pool.Exec(ctx, query, employeeID, departmentID, isLeader, isPrimary, time.Now())
+	if err != nil {
+		return fmt.Errorf("failed to assign department: %w", err)
+	}
+
+	return nil
+}
+
+// RemoveDepartment removes employee from a department
+func (r *Repository) RemoveDepartment(ctx context.Context, employeeID, departmentID int) error {
+	query := `DELETE FROM employee_departments WHERE employee_id = $1 AND department_id = $2`
+
+	_, err := r.pool.Exec(ctx, query, employeeID, departmentID)
+	if err != nil {
+		return fmt.Errorf("failed to remove department: %w", err)
+	}
+
+	return nil
+}
+
+// GetEmployeeDepartments gets departments for an employee
+func (r *Repository) GetEmployeeDepartments(ctx context.Context, employeeID int) ([]*EmployeeDepartment, error) {
+	query := `
+		SELECT ed.id, ed.employee_id, ed.department_id, ed.is_leader, ed.is_primary,
+			d.id, d.name
+		FROM employee_departments ed
+		JOIN departments d ON d.id = ed.department_id
+		WHERE ed.employee_id = $1 AND d.deleted_at IS NULL
+		ORDER BY ed.is_primary DESC, d.name
+	`
+
+	rows, err := r.pool.Query(ctx, query, employeeID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get employee departments: %w", err)
+	}
+	defer rows.Close()
+
+	depts := make([]*EmployeeDepartment, 0)
+	for rows.Next() {
+		ed := &EmployeeDepartment{Department: &DepartmentInfo{}}
+		err := rows.Scan(
+			&ed.ID, &ed.EmployeeID, &ed.DepartmentID, &ed.IsLeader, &ed.IsPrimary,
+			&ed.Department.ID, &ed.Department.Name,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan employee department: %w", err)
+		}
+		depts = append(depts, ed)
+	}
+
+	// Log the result
+	if len(depts) > 0 {
+		deptIDs := make([]int, len(depts))
+		for i, d := range depts {
+			deptIDs[i] = d.DepartmentID
+		}
+		fmt.Printf("GetEmployeeDepartments(%d): found %d departments: %v\n", employeeID, len(depts), deptIDs)
+	}
+
+	return depts, nil
+}
+
+// CreateAuditLog creates an audit log entry
+func (r *Repository) CreateAuditLog(ctx context.Context, log *AuditLog) error {
+	query := `
+		INSERT INTO employee_audit_logs (employee_id, action, field_name, old_value, new_value, changed_by, changed_at, remark)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING id
+	`
+
+	err := r.pool.QueryRow(ctx, query,
+		log.EmployeeID, log.Action, log.FieldName, log.OldValue, log.NewValue,
+		log.ChangedBy, log.ChangedAt, log.Remark,
+	).Scan(&log.ID)
+
+	if err != nil {
+		return fmt.Errorf("failed to create audit log: %w", err)
+	}
+
+	return nil
+}
+
+// GetAuditLogs gets audit logs for an employee
+func (r *Repository) GetAuditLogs(ctx context.Context, employeeID int, limit int) ([]*AuditLog, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+
+	query := `
+		SELECT id, employee_id, action, field_name, old_value, new_value, changed_by, changed_at, remark
+		FROM employee_audit_logs
+		WHERE employee_id = $1
+		ORDER BY changed_at DESC
+		LIMIT $2
+	`
+
+	rows, err := r.pool.Query(ctx, query, employeeID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get audit logs: %w", err)
+	}
+	defer rows.Close()
+
+	logs := make([]*AuditLog, 0)
+	for rows.Next() {
+		log := &AuditLog{}
+		err := rows.Scan(
+			&log.ID, &log.EmployeeID, &log.Action, &log.FieldName, &log.OldValue,
+			&log.NewValue, &log.ChangedBy, &log.ChangedAt, &log.Remark,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan audit log: %w", err)
+		}
+		logs = append(logs, log)
+	}
+
+	return logs, nil
+}
+
+// GetByEmployeeNos returns existing employees matching any of the given employee_nos
+func (r *Repository) GetByEmployeeNos(ctx context.Context, nos []string) (map[string]*Employee, error) {
+	if len(nos) == 0 {
+		return map[string]*Employee{}, nil
+	}
+	placeholders := make([]string, len(nos))
+	args := make([]any, len(nos))
+	for i, no := range nos {
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
+		args[i] = no
+	}
+	query := fmt.Sprintf(`SELECT id, employee_no, name FROM employees WHERE employee_no IN (%s) AND deleted_at IS NULL`, strings.Join(placeholders, ","))
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make(map[string]*Employee)
+	for rows.Next() {
+		emp := &Employee{}
+		if err := rows.Scan(&emp.ID, &emp.EmployeeNo, &emp.Name); err != nil {
+			return nil, err
+		}
+		result[emp.EmployeeNo] = emp
+	}
+	return result, nil
+}

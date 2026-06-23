@@ -1,0 +1,262 @@
+import { apiClient } from '@/api/client'
+import type { ApiResponse, PaginatedResponse } from '@/api/types'
+
+// Approval Types
+export type ApprovalType = 'offer' | 'resignation' | 'transfer' | 'leave' | 'expense'
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
+
+export interface Approval {
+  id: number
+  business_type: ApprovalType
+  business_id: number
+  wecom_instance_id?: string
+  approval_status: ApprovalStatus
+  title: string
+  initiator_id?: number
+  approver_userids?: string[]
+  raw_payload?: Record<string, unknown>
+  started_at: string
+  completed_at?: string
+  callback_received_at?: string
+}
+
+export interface InitiateApprovalRequest {
+  business_type: ApprovalType
+  business_id: number
+  title: string
+  initiator_id: number
+  template_id?: string
+  form_data?: Record<string, unknown>
+  approver_userids?: string[]
+}
+
+export interface ApprovalFilter {
+  type?: ApprovalType
+  status?: ApprovalStatus
+  initiator_id?: number
+  page?: number
+  page_size?: number
+}
+
+// Calendar Types
+export interface CalendarEvent {
+  id: number
+  wecom_calendar_id?: string
+  title: string
+  description?: string
+  organizer_id: number
+  start_time: string
+  end_time: string
+  location?: string
+  meeting_url?: string
+  status: 'scheduled' | 'cancelled' | 'completed'
+  reminder_minutes: number
+  is_all_day: boolean
+  created_at: string
+  updated_at: string
+  attendees?: EventAttendee[]
+  organizer?: {
+    id: number
+    name: string
+  }
+}
+
+export interface EventAttendee {
+  id: number
+  event_id: number
+  employee_id: number
+  response_status: 'pending' | 'accepted' | 'declined' | 'tentative'
+  responded_at?: string
+  employee?: {
+    id: number
+    name: string
+    avatar?: string
+  }
+}
+
+export interface CreateCalendarEventRequest {
+  title: string
+  description?: string
+  organizer_id: number
+  start_time: string
+  end_time: string
+  location?: string
+  meeting_url?: string
+  reminder_minutes?: number
+  is_all_day?: boolean
+  attendee_ids?: number[]
+}
+
+export interface CalendarEventFilter {
+  organizer_id?: number
+  status?: string
+  start_date?: string
+  end_date?: string
+  page?: number
+  page_size?: number
+}
+
+// Notification Types
+export type NotificationType = 'text' | 'markdown' | 'template_card'
+
+export interface Notification {
+  id: number
+  notification_type: NotificationType
+  to_userids: string[]
+  to_partyids?: string[]
+  to_tagids?: string[]
+  content: string
+  title?: string
+  template_id?: string
+  template_data?: Record<string, unknown>
+  send_status: 'pending' | 'sent' | 'failed'
+  error_message?: string
+  sent_at?: string
+  created_by?: number
+  created_at: string
+}
+
+export interface SendNotificationRequest {
+  notification_type: NotificationType
+  to_userids: string[]
+  to_partyids?: string[]
+  to_tagids?: string[]
+  content: string
+  title?: string
+  template_id?: string
+  template_data?: Record<string, unknown>
+}
+
+// Org Sync Types
+export interface SyncRecord {
+  id: number
+  sync_type: 'departments' | 'employees' | 'full'
+  status: 'pending' | 'running' | 'completed' | 'failed'
+  total_count: number
+  success_count: number
+  fail_count: number
+  error_message?: string
+  details_json?: Record<string, unknown>
+  started_at: string
+  completed_at?: string
+  triggered_by: string
+}
+
+// API
+export const wecomApi = {
+  // Approval endpoints
+  approvals: {
+    list: async (params?: ApprovalFilter): Promise<ApiResponse<PaginatedResponse<Approval>>> => {
+      const query = new URLSearchParams()
+      if (params?.type) query.set('type', params.type)
+      if (params?.status) query.set('status', params.status)
+      if (params?.initiator_id) query.set('initiator_id', String(params.initiator_id))
+      if (params?.page) query.set('page', String(params.page))
+      if (params?.page_size) query.set('page_size', String(params.page_size))
+      return apiClient.get(`/api/wecom/approvals?${query}`) as Promise<ApiResponse<PaginatedResponse<Approval>>>
+    },
+
+    get: async (id: number): Promise<ApiResponse<Approval>> => {
+      return apiClient.get(`/api/wecom/approvals/${id}`) as Promise<ApiResponse<Approval>>
+    },
+
+    initiate: async (data: InitiateApprovalRequest): Promise<ApiResponse<Approval>> => {
+      return apiClient.post('/api/wecom/approvals', data) as Promise<ApiResponse<Approval>>
+    },
+
+    cancel: async (id: number): Promise<ApiResponse<null>> => {
+      return apiClient.put(`/api/wecom/approvals/${id}/cancel`) as Promise<ApiResponse<null>>
+    },
+  },
+
+  // Calendar endpoints
+  calendar: {
+    listEvents: async (params?: CalendarEventFilter): Promise<ApiResponse<PaginatedResponse<CalendarEvent>>> => {
+      const query = new URLSearchParams()
+      if (params?.organizer_id) query.set('organizer_id', String(params.organizer_id))
+      if (params?.status) query.set('status', params.status)
+      if (params?.start_date) query.set('start_date', params.start_date)
+      if (params?.end_date) query.set('end_date', params.end_date)
+      if (params?.page) query.set('page', String(params.page))
+      if (params?.page_size) query.set('page_size', String(params.page_size))
+      return apiClient.get(`/api/wecom/calendar/events?${query}`) as Promise<ApiResponse<PaginatedResponse<CalendarEvent>>>
+    },
+
+    getEvent: async (id: number): Promise<ApiResponse<CalendarEvent>> => {
+      return apiClient.get(`/api/wecom/calendar/events/${id}`) as Promise<ApiResponse<CalendarEvent>>
+    },
+
+    createEvent: async (data: CreateCalendarEventRequest): Promise<ApiResponse<CalendarEvent>> => {
+      return apiClient.post('/api/wecom/calendar/events', data) as Promise<ApiResponse<CalendarEvent>>
+    },
+
+    updateEvent: async (id: number, data: CreateCalendarEventRequest): Promise<ApiResponse<CalendarEvent>> => {
+      return apiClient.put(`/api/wecom/calendar/events/${id}`, data) as Promise<ApiResponse<CalendarEvent>>
+    },
+
+    cancelEvent: async (id: number): Promise<ApiResponse<null>> => {
+      return apiClient.put(`/api/wecom/calendar/events/${id}/cancel`) as Promise<ApiResponse<null>>
+    },
+
+    completeEvent: async (id: number): Promise<ApiResponse<null>> => {
+      return apiClient.put(`/api/wecom/calendar/events/${id}/complete`) as Promise<ApiResponse<null>>
+    },
+
+    addAttendee: async (eventId: number, employeeId: number): Promise<ApiResponse<null>> => {
+      return apiClient.post(`/api/wecom/calendar/events/${eventId}/attendees`, { employee_id: employeeId }) as Promise<ApiResponse<null>>
+    },
+
+    removeAttendee: async (eventId: number, employeeId: number): Promise<ApiResponse<null>> => {
+      return apiClient.delete(`/api/wecom/calendar/events/${eventId}/attendees/${employeeId}`) as Promise<ApiResponse<null>>
+    },
+
+    getUpcoming: async (employeeId: number): Promise<ApiResponse<CalendarEvent[]>> => {
+      return apiClient.get(`/api/wecom/calendar/upcoming?employee_id=${employeeId}`) as Promise<ApiResponse<CalendarEvent[]>>
+    },
+  },
+
+  // Notification endpoints
+  notifications: {
+    list: async (params?: {
+      page?: number
+      page_size?: number
+    }): Promise<ApiResponse<PaginatedResponse<Notification>>> => {
+      const query = new URLSearchParams()
+      if (params?.page) query.set('page', String(params.page))
+      if (params?.page_size) query.set('page_size', String(params.page_size))
+      return apiClient.get(`/api/wecom/notifications?${query}`) as Promise<ApiResponse<PaginatedResponse<Notification>>>
+    },
+
+    get: async (id: number): Promise<ApiResponse<Notification>> => {
+      return apiClient.get(`/api/wecom/notifications/${id}`) as Promise<ApiResponse<Notification>>
+    },
+
+    send: async (data: SendNotificationRequest): Promise<ApiResponse<Notification>> => {
+      return apiClient.post('/api/wecom/notifications', data) as Promise<ApiResponse<Notification>>
+    },
+  },
+
+  // Org Sync endpoints
+  sync: {
+    listRecords: async (limit?: number): Promise<ApiResponse<SyncRecord[]>> => {
+      const query = limit ? `?limit=${limit}` : ''
+      return apiClient.get(`/api/wecom/sync/records${query}`) as Promise<ApiResponse<SyncRecord[]>>
+    },
+
+    getRecord: async (id: number): Promise<ApiResponse<SyncRecord>> => {
+      return apiClient.get(`/api/wecom/sync/records/${id}`) as Promise<ApiResponse<SyncRecord>>
+    },
+
+    departments: async (): Promise<ApiResponse<SyncRecord>> => {
+      return apiClient.post('/api/wecom/sync/departments') as Promise<ApiResponse<SyncRecord>>
+    },
+
+    employees: async (): Promise<ApiResponse<SyncRecord>> => {
+      return apiClient.post('/api/wecom/sync/employees') as Promise<ApiResponse<SyncRecord>>
+    },
+
+    full: async (): Promise<ApiResponse<SyncRecord>> => {
+      return apiClient.post('/api/wecom/sync/full') as Promise<ApiResponse<SyncRecord>>
+    },
+  },
+}

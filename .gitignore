@@ -1,0 +1,55 @@
+# Go
+backend/bin/
+backend/tmp/
+backend/server/
+backend/dgt-serve
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+backend/go.work
+backend/go.work.sum
+
+# Go test
+*.test
+*.out
+coverage.txt
+coverage.html
+
+# Node
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.local
+
+# Environment
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Docker
+.docker/
+
+# Migrations lock
+migrations/*.lock
+
+# Temporary files
+tmp/
+temp/

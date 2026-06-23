@@ -1,0 +1,1177 @@
+package recruitment
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
+
+type Service struct {
+	repo *Repository
+}
+
+func NewService(repo *Repository) *Service {
+	return &Service{repo: repo}
+}
+
+// Job operations
+
+func (s *Service) CreateJob(ctx context.Context, req *CreateJobRequest, createdBy int) (*Job, error) {
+	if req.Title == "" {
+		return nil, errors.New("title is required")
+	}
+	if req.EmploymentType == "" {
+		return nil, errors.New("employment_type is required")
+	}
+
+	job := &Job{
+		Title:          req.Title,
+		EmploymentType: req.EmploymentType,
+		Status:         JobStatusDraft,
+		Headcount:      1,
+	}
+
+	// Only set CreatedBy if it's a valid employee ID
+	if createdBy > 0 {
+		job.CreatedBy = &createdBy
+	}
+
+	if req.Code != "" {
+		job.Code = &req.Code
+	}
+	if req.DepartmentID > 0 {
+		job.DepartmentID = &req.DepartmentID
+	}
+	if req.Location != "" {
+		job.Location = &req.Location
+	}
+	if req.Headcount > 0 {
+		job.Headcount = req.Headcount
+	}
+	if req.MinSalary > 0 {
+		job.MinSalary = &req.MinSalary
+	}
+	if req.MaxSalary > 0 {
+		job.MaxSalary = &req.MaxSalary
+	}
+	if req.Currency != "" {
+		job.Currency = &req.Currency
+	}
+	if req.MinExperience > 0 {
+		job.MinExperience = &req.MinExperience
+	}
+	if req.MaxExperience > 0 {
+		job.MaxExperience = &req.MaxExperience
+	}
+	if req.MinEducation != "" {
+		job.MinEducation = &req.MinEducation
+	}
+	if req.Responsibilities != "" {
+		job.Responsibilities = &req.Responsibilities
+	}
+	if req.Requirements != "" {
+		job.Requirements = &req.Requirements
+	}
+	if req.Benefits != "" {
+		job.Benefits = &req.Benefits
+	}
+
+	err := s.repo.CreateJob(ctx, job)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create job: %w", err)
+	}
+
+	// Load department info
+	if job.DepartmentID != nil {
+	 dept, _ := s.repo.GetDepartmentInfo(ctx, *job.DepartmentID)
+		job.Department = dept
+	}
+
+	return job, nil
+}
+
+func (s *Service) GetJob(ctx context.Context, id int) (*Job, error) {
+	job, err := s.repo.GetJobByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get job: %w", err)
+	}
+	if job == nil {
+		return nil, errors.New("job not found")
+	}
+
+	if job.DepartmentID != nil {
+		dept, _ := s.repo.GetDepartmentInfo(ctx, *job.DepartmentID)
+		job.Department = dept
+	}
+
+	return job, nil
+}
+
+func (s *Service) ListJobs(ctx context.Context, filter *JobFilter) (*JobListResponse, error) {
+	jobs, total, err := s.repo.ListJobs(ctx, filter)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list jobs: %w", err)
+	}
+
+	for _, job := range jobs {
+		if job.DepartmentID != nil {
+			dept, _ := s.repo.GetDepartmentInfo(ctx, *job.DepartmentID)
+			job.Department = dept
+		}
+	}
+
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := filter.PageSize
+	if pageSize < 1 {
+		pageSize = 20
+	}
+
+	return &JobListResponse{
+		Items:    jobs,
+		Total:    total,
+		Page:     page,
+		PageSize: pageSize,
+	}, nil
+}
+
+func (s *Service) UpdateJob(ctx context.Context, id int, req *UpdateJobRequest) (*Job, error) {
+	job, err := s.repo.GetJobByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get job: %w", err)
+	}
+	if job == nil {
+		return nil, errors.New("job not found")
+	}
+
+	if req.Title != "" {
+		job.Title = req.Title
+	}
+	if req.Code != "" {
+		job.Code = &req.Code
+	}
+	if req.DepartmentID > 0 {
+		job.DepartmentID = &req.DepartmentID
+	}
+	if req.Location != "" {
+		job.Location = &req.Location
+	}
+	if req.Headcount > 0 {
+		job.Headcount = req.Headcount
+	}
+	if req.MinSalary > 0 {
+		job.MinSalary = &req.MinSalary
+	}
+	if req.MaxSalary > 0 {
+		job.MaxSalary = &req.MaxSalary
+	}
+	if req.Currency != "" {
+		job.Currency = &req.Currency
+	}
+	if req.MinExperience > 0 {
+		job.MinExperience = &req.MinExperience
+	}
+	if req.MaxExperience > 0 {
+		job.MaxExperience = &req.MaxExperience
+	}
+	if req.MinEducation != "" {
+		job.MinEducation = &req.MinEducation
+	}
+	if req.Responsibilities != "" {
+		job.Responsibilities = &req.Responsibilities
+	}
+	if req.Requirements != "" {
+		job.Requirements = &req.Requirements
+	}
+	if req.Benefits != "" {
+		job.Benefits = &req.Benefits
+	}
+
+	err = s.repo.UpdateJob(ctx, job)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update job: %w", err)
+	}
+
+	if job.DepartmentID != nil {
+		dept, _ := s.repo.GetDepartmentInfo(ctx, *job.DepartmentID)
+		job.Department = dept
+	}
+
+	return job, nil
+}
+
+func (s *Service) UpdateJobStatus(ctx context.Context, id int, status JobStatus) error {
+	job, err := s.repo.GetJobByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("failed to get job: %w", err)
+	}
+	if job == nil {
+		return errors.New("job not found")
+	}
+
+	now := time.Now()
+	if status == JobStatusOpen && job.PostedAt == nil {
+		// Set posted_at when first opening
+		job.PostedAt = &now
+		s.repo.UpdateJobStatus(ctx, id, status)
+	} else if status == JobStatusClosed || status == JobStatusFilled {
+		if job.ClosedAt == nil {
+			job.ClosedAt = &now
+		}
+	}
+
+	return s.repo.UpdateJobStatus(ctx, id, status)
+}
+
+func (s *Service) DeleteJob(ctx context.Context, id int) error {
+	return s.repo.DeleteJob(ctx, id)
+}
+
+// Candidate operations
+
+func (s *Service) CreateCandidate(ctx context.Context, req *CreateCandidateRequest) (*Candidate, error) {
+	if req.Name == "" {
+		return nil, errors.New("name is required")
+	}
+	if req.Phone == "" {
+		return nil, errors.New("phone is required")
+	}
+	if req.Source == "" {
+		return nil, errors.New("source is required")
+	}
+
+	// Check for duplicate by phone
+	existing, err := s.repo.GetCandidateByPhone(ctx, req.Phone)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check duplicate: %w", err)
+	}
+	if existing != nil {
+		return nil, errors.New("candidate with this phone already exists")
+	}
+
+	candidate := &Candidate{
+		Name:   req.Name,
+		Phone:  req.Phone,
+		Source: req.Source,
+		Status: CandidateStatusResumeUploaded,
+	}
+
+	if req.Email != "" {
+		candidate.Email = &req.Email
+	}
+	if req.SourceDetail != "" {
+		candidate.SourceDetail = &req.SourceDetail
+	}
+	if req.CurrentCompany != "" {
+		candidate.CurrentCompany = &req.CurrentCompany
+	}
+	if req.CurrentTitle != "" {
+		candidate.CurrentTitle = &req.CurrentTitle
+	}
+	if req.Experience > 0 {
+		candidate.Experience = &req.Experience
+	}
+	if req.Education != "" {
+		candidate.Education = &req.Education
+	}
+	if req.Location != "" {
+		candidate.Location = &req.Location
+	}
+	if req.ExpectedSalary > 0 {
+		candidate.ExpectedSalary = &req.ExpectedSalary
+	}
+	if req.Currency != "" {
+		candidate.Currency = &req.Currency
+	}
+	if req.AvailableDate != "" {
+		candidate.AvailableDate = &req.AvailableDate
+	}
+	if req.ResumeURL != "" {
+		candidate.ResumeURL = &req.ResumeURL
+	}
+	if req.LinkedInURL != "" {
+		candidate.LinkedInURL = &req.LinkedInURL
+	}
+	if req.Notes != "" {
+		candidate.Notes = &req.Notes
+	}
+
+	err = s.repo.CreateCandidate(ctx, candidate)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create candidate: %w", err)
+	}
+
+	return candidate, nil
+}
+
+func (s *Service) GetCandidate(ctx context.Context, id int) (*Candidate, error) {
+	candidate, err := s.repo.GetCandidateByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get candidate: %w", err)
+	}
+	if candidate == nil {
+		return nil, errors.New("candidate not found")
+	}
+
+	// Load applications
+	apps, _ := s.repo.ListApplications(ctx, nil, &id)
+	candidate.Applications = apps
+
+	return candidate, nil
+}
+
+func (s *Service) ListCandidates(ctx context.Context, filter *CandidateFilter) (*CandidateListResponse, error) {
+	candidates, total, err := s.repo.ListCandidates(ctx, filter)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list candidates: %w", err)
+	}
+
+	// Load applications for each candidate
+	for _, c := range candidates {
+		apps, _ := s.repo.ListApplications(ctx, nil, &c.ID)
+		c.Applications = apps
+	}
+
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := filter.PageSize
+	if pageSize < 1 {
+		pageSize = 20
+	}
+
+	return &CandidateListResponse{
+		Items:    candidates,
+		Total:    total,
+		Page:     page,
+		PageSize: pageSize,
+	}, nil
+}
+
+func (s *Service) UpdateCandidate(ctx context.Context, id int, req *UpdateCandidateRequest) (*Candidate, error) {
+	candidate, err := s.repo.GetCandidateByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get candidate: %w", err)
+	}
+	if candidate == nil {
+		return nil, errors.New("candidate not found")
+	}
+
+	if req.Name != "" {
+		candidate.Name = req.Name
+	}
+	if req.Email != "" {
+		candidate.Email = &req.Email
+	}
+	if req.Phone != "" && req.Phone != candidate.Phone {
+		// Check for duplicate phone
+		existing, err := s.repo.GetCandidateByPhone(ctx, req.Phone)
+		if err != nil {
+			return nil, fmt.Errorf("failed to check duplicate: %w", err)
+		}
+		if existing != nil && existing.ID != id {
+			return nil, errors.New("candidate with this phone already exists")
+		}
+		candidate.Phone = req.Phone
+	}
+	if req.SourceDetail != "" {
+		candidate.SourceDetail = &req.SourceDetail
+	}
+	if req.CurrentCompany != "" {
+		candidate.CurrentCompany = &req.CurrentCompany
+	}
+	if req.CurrentTitle != "" {
+		candidate.CurrentTitle = &req.CurrentTitle
+	}
+	if req.Experience > 0 {
+		candidate.Experience = &req.Experience
+	}
+	if req.Education != "" {
+		candidate.Education = &req.Education
+	}
+	if req.Location != "" {
+		candidate.Location = &req.Location
+	}
+	if req.ExpectedSalary > 0 {
+		candidate.ExpectedSalary = &req.ExpectedSalary
+	}
+	if req.Currency != "" {
+		candidate.Currency = &req.Currency
+	}
+	if req.AvailableDate != "" {
+		candidate.AvailableDate = &req.AvailableDate
+	}
+	if req.ResumeURL != "" {
+		candidate.ResumeURL = &req.ResumeURL
+	}
+	if req.LinkedInURL != "" {
+		candidate.LinkedInURL = &req.LinkedInURL
+	}
+	if req.Notes != "" {
+		candidate.Notes = &req.Notes
+	}
+
+	err = s.repo.UpdateCandidate(ctx, candidate)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update candidate: %w", err)
+	}
+
+	return candidate, nil
+}
+
+func (s *Service) UpdateCandidateStatus(ctx context.Context, id int, status CandidateStatus) error {
+	return s.repo.UpdateCandidateStatus(ctx, id, status)
+}
+
+func (s *Service) DeleteCandidate(ctx context.Context, id int) error {
+	return s.repo.DeleteCandidate(ctx, id)
+}
+
+// Application operations
+
+func (s *Service) CreateApplication(ctx context.Context, req *CreateApplicationRequest) (*Application, error) {
+	// Validate candidate
+	candidate, err := s.repo.GetCandidateByID(ctx, req.CandidateID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to validate candidate: %w", err)
+	}
+	if candidate == nil {
+		return nil, errors.New("candidate not found")
+	}
+
+	// Validate job
+	job, err := s.repo.GetJobByID(ctx, req.JobID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to validate job: %w", err)
+	}
+	if job == nil {
+		return nil, errors.New("job not found")
+	}
+
+	app := &Application{
+		CandidateID: req.CandidateID,
+		JobID:       req.JobID,
+		Status:      CandidateStatusResumeUploaded,
+	}
+
+	err = s.repo.CreateApplication(ctx, app)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create application: %w", err)
+	}
+
+	app.Candidate = candidate
+	app.Job = job
+
+	return app, nil
+}
+
+func (s *Service) GetApplication(ctx context.Context, id int) (*Application, error) {
+	app, err := s.repo.GetApplicationByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get application: %w", err)
+	}
+	if app == nil {
+		return nil, errors.New("application not found")
+	}
+
+	candidate, _ := s.repo.GetCandidateByID(ctx, app.CandidateID)
+	job, _ := s.repo.GetJobByID(ctx, app.JobID)
+	app.Candidate = candidate
+	app.Job = job
+
+	return app, nil
+}
+
+func (s *Service) DeleteApplication(ctx context.Context, id int) error {
+	return s.repo.DeleteApplication(ctx, id)
+}
+
+func (s *Service) ListApplications(ctx context.Context, jobID *int, candidateID *int) ([]*Application, error) {
+	apps, err := s.repo.ListApplications(ctx, jobID, candidateID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list applications: %w", err)
+	}
+
+	for _, app := range apps {
+		candidate, _ := s.repo.GetCandidateByID(ctx, app.CandidateID)
+		job, _ := s.repo.GetJobByID(ctx, app.JobID)
+		app.Candidate = candidate
+		app.Job = job
+	}
+
+	return apps, nil
+}
+
+func (s *Service) UpdateApplicationStatus(ctx context.Context, id int, status CandidateStatus) error {
+	app, err := s.repo.GetApplicationByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("failed to get application: %w", err)
+	}
+	if app == nil {
+		return errors.New("application not found")
+	}
+
+	err = s.repo.UpdateApplicationStatus(ctx, id, status)
+	if err != nil {
+		return err
+	}
+
+	// Sync candidate status with application status
+	s.repo.UpdateCandidateStatus(ctx, app.CandidateID, status)
+
+	// If hired, update job filled count
+	if status == CandidateStatusHired {
+		job, _ := s.repo.GetJobByID(ctx, app.JobID)
+		if job != nil {
+			job.FilledCount++
+				s.repo.UpdateJobFilledCount(ctx, job.ID, job.FilledCount)
+			if job.FilledCount >= job.Headcount {
+				s.repo.UpdateJobStatus(ctx, job.ID, JobStatusFilled)
+			}
+		}
+	}
+
+	return nil
+}
+
+// Interview operations
+
+func (s *Service) CreateInterview(ctx context.Context, req *CreateInterviewRequest) (*Interview, error) {
+	// Validate application
+	app, err := s.repo.GetApplicationByID(ctx, req.ApplicationID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to validate application: %w", err)
+	}
+	if app == nil {
+		return nil, errors.New("application not found")
+	}
+
+	interview := &Interview{
+		ApplicationID: req.ApplicationID,
+		Type:          InterviewType(req.Type),
+		Round:         req.Round,
+		Status:        InterviewStatusScheduled,
+	}
+
+	if req.ScheduledAt != "" {
+		t, err := time.Parse(time.RFC3339, req.ScheduledAt)
+		if err != nil {
+			return nil, fmt.Errorf("invalid scheduled_at format: %w", err)
+		}
+		interview.ScheduledAt = &t
+	}
+	if req.Duration > 0 {
+		interview.Duration = &req.Duration
+	}
+	if req.Location != "" {
+		interview.Location = &req.Location
+	}
+
+	err = s.repo.CreateInterview(ctx, interview)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create interview: %w", err)
+	}
+
+	// Add interviewers
+	for _, employeeID := range req.InterviewerIDs {
+		interviewer := &Interviewer{
+			InterviewID: interview.ID,
+			EmployeeID:  employeeID,
+			CreatedAt:   time.Now(),
+		}
+		s.repo.CreateInterviewer(ctx, interviewer)
+	}
+
+	// Update application status
+	s.repo.UpdateApplicationStatus(ctx, req.ApplicationID, CandidateStatusHRInterview)
+	s.repo.UpdateCandidateStatus(ctx, app.CandidateID, CandidateStatusHRInterview)
+
+	return interview, nil
+}
+
+func (s *Service) GetInterview(ctx context.Context, id int) (*Interview, error) {
+	interview, err := s.repo.GetInterviewByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get interview: %w", err)
+	}
+	if interview == nil {
+		return nil, errors.New("interview not found")
+	}
+
+	interviewers, _ := s.repo.GetInterviewers(ctx, id)
+	interview.Interviewers = interviewers
+
+	return interview, nil
+}
+
+func (s *Service) ListInterviews(ctx context.Context, applicationID int) ([]*Interview, error) {
+	interviews, err := s.repo.ListInterviews(ctx, applicationID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list interviews: %w", err)
+	}
+
+	for _, i := range interviews {
+		interviewers, _ := s.repo.GetInterviewers(ctx, i.ID)
+		i.Interviewers = interviewers
+	}
+
+	return interviews, nil
+}
+
+func (s *Service) UpdateInterview(ctx context.Context, id int, req *UpdateInterviewRequest) (*Interview, error) {
+	interview, err := s.repo.GetInterviewByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get interview: %w", err)
+	}
+	if interview == nil {
+		return nil, errors.New("interview not found")
+	}
+
+	if req.ScheduledAt != "" {
+		t, err := time.Parse(time.RFC3339, req.ScheduledAt)
+		if err != nil {
+			return nil, fmt.Errorf("invalid scheduled_at format: %w", err)
+		}
+		interview.ScheduledAt = &t
+	}
+	if req.Duration > 0 {
+		interview.Duration = &req.Duration
+	}
+	if req.Location != "" {
+		interview.Location = &req.Location
+	}
+	if req.Notes != "" {
+		interview.Notes = &req.Notes
+	}
+	if req.Feedback != "" {
+		interview.Feedback = &req.Feedback
+	}
+	if req.Rating > 0 {
+		interview.Rating = &req.Rating
+	}
+	if req.Recommendation != "" {
+		interview.Recommendation = &req.Recommendation
+	}
+
+	err = s.repo.UpdateInterview(ctx, interview)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update interview: %w", err)
+	}
+
+	return interview, nil
+}
+
+func (s *Service) CompleteInterview(ctx context.Context, id int) error {
+	return s.repo.UpdateInterviewStatus(ctx, id, InterviewStatusCompleted)
+}
+
+func (s *Service) CancelInterview(ctx context.Context, id int) error {
+	return s.repo.UpdateInterviewStatus(ctx, id, InterviewStatusCancelled)
+}
+
+func (s *Service) DeleteInterview(ctx context.Context, id int) error {
+	return s.repo.DeleteInterview(ctx, id)
+}
+
+func (s *Service) UpdateInterviewerFeedback(ctx context.Context, interviewerID int, feedback string, rating int) error {
+	return s.repo.UpdateInterviewerFeedback(ctx, interviewerID, feedback, rating)
+}
+
+// Offer operations
+
+func (s *Service) CreateOffer(ctx context.Context, req *CreateOfferRequest, createdBy int) (*Offer, error) {
+	// Validate application
+	app, err := s.repo.GetApplicationByID(ctx, req.ApplicationID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to validate application: %w", err)
+	}
+	if app == nil {
+		return nil, errors.New("application not found")
+	}
+
+	if req.PositionTitle == "" {
+		return nil, errors.New("position_title is required")
+	}
+	if req.Salary <= 0 {
+		return nil, errors.New("salary must be greater than 0")
+	}
+	if req.Currency == "" {
+		return nil, errors.New("currency is required")
+	}
+	if req.SalaryFrequency == "" {
+		return nil, errors.New("salary_frequency is required")
+	}
+
+	offer := &Offer{
+		ApplicationID:   req.ApplicationID,
+		Status:          OfferStatusDraft,
+		PositionTitle:   req.PositionTitle,
+		Salary:          req.Salary,
+		Currency:        req.Currency,
+		SalaryFrequency: req.SalaryFrequency,
+	}
+
+	// Only set CreatedBy if it's a valid employee ID
+	if createdBy > 0 {
+		offer.CreatedBy = &createdBy
+	}
+
+	if req.DepartmentID > 0 {
+		offer.DepartmentID = &req.DepartmentID
+	}
+	if req.Bonus > 0 {
+		offer.Bonus = &req.Bonus
+	}
+	if req.StartDate != "" {
+		t, err := time.Parse("2006-01-02", req.StartDate)
+		if err != nil {
+			return nil, fmt.Errorf("invalid start_date format: %w", err)
+		}
+		offer.StartDate = &t
+	}
+	if req.ProbationMonths > 0 {
+		offer.ProbationMonths = &req.ProbationMonths
+	}
+	if req.WorkLocation != "" {
+		offer.WorkLocation = &req.WorkLocation
+	}
+	if req.Benefits != "" {
+		offer.Benefits = &req.Benefits
+	}
+	if req.Notes != "" {
+		offer.Notes = &req.Notes
+	}
+	if req.ExpiresAt != "" {
+		t, err := time.Parse(time.RFC3339, req.ExpiresAt)
+		if err != nil {
+			return nil, fmt.Errorf("invalid expires_at format: %w", err)
+		}
+		offer.ExpiresAt = &t
+	}
+
+	err = s.repo.CreateOffer(ctx, offer)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create offer: %w", err)
+	}
+
+	offer.Application = app
+
+	return offer, nil
+}
+
+func (s *Service) GetOffer(ctx context.Context, id int) (*Offer, error) {
+	offer, err := s.repo.GetOfferByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get offer: %w", err)
+	}
+	if offer == nil {
+		return nil, errors.New("offer not found")
+	}
+
+	app, _ := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
+	offer.Application = app
+
+	return offer, nil
+}
+
+func (s *Service) ListOffers(ctx context.Context, applicationID *int) ([]*Offer, error) {
+	offers, err := s.repo.ListOffers(ctx, applicationID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list offers: %w", err)
+	}
+
+	for _, offer := range offers {
+		app, _ := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
+		offer.Application = app
+	}
+
+	return offers, nil
+}
+
+func (s *Service) UpdateOffer(ctx context.Context, id int, req *UpdateOfferRequest) (*Offer, error) {
+	offer, err := s.repo.GetOfferByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get offer: %w", err)
+	}
+	if offer == nil {
+		return nil, errors.New("offer not found")
+	}
+
+	if offer.Status != OfferStatusDraft {
+		return nil, errors.New("can only update draft offers")
+	}
+
+	if req.PositionTitle != "" {
+		offer.PositionTitle = req.PositionTitle
+	}
+	if req.Salary > 0 {
+		offer.Salary = req.Salary
+	}
+	if req.Currency != "" {
+		offer.Currency = req.Currency
+	}
+	if req.SalaryFrequency != "" {
+		offer.SalaryFrequency = req.SalaryFrequency
+	}
+	if req.Bonus > 0 {
+		offer.Bonus = &req.Bonus
+	}
+	if req.StartDate != "" {
+		t, err := time.Parse("2006-01-02", req.StartDate)
+		if err != nil {
+			return nil, fmt.Errorf("invalid start_date format: %w", err)
+		}
+		offer.StartDate = &t
+	}
+	if req.ProbationMonths > 0 {
+		offer.ProbationMonths = &req.ProbationMonths
+	}
+	if req.WorkLocation != "" {
+		offer.WorkLocation = &req.WorkLocation
+	}
+	if req.Benefits != "" {
+		offer.Benefits = &req.Benefits
+	}
+	if req.Notes != "" {
+		offer.Notes = &req.Notes
+	}
+	if req.ExpiresAt != "" {
+		t, err := time.Parse(time.RFC3339, req.ExpiresAt)
+		if err != nil {
+			return nil, fmt.Errorf("invalid expires_at format: %w", err)
+		}
+		offer.ExpiresAt = &t
+	}
+
+	err = s.repo.UpdateOffer(ctx, offer)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update offer: %w", err)
+	}
+
+	return offer, nil
+}
+
+func (s *Service) SendOffer(ctx context.Context, id int) error {
+	offer, err := s.repo.GetOfferByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("failed to get offer: %w", err)
+	}
+	if offer == nil {
+		return errors.New("offer not found")
+	}
+
+	if offer.Status != OfferStatusDraft {
+		return errors.New("can only send draft offers")
+	}
+
+	now := time.Now()
+	offer.SentAt = &now
+	offer.Status = OfferStatusSent
+
+	// Update via repository
+	err = s.repo.UpdateOfferStatus(ctx, id, OfferStatusSent)
+	if err != nil {
+		return err
+	}
+
+	// Update application status
+	app, _ := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
+	if app != nil {
+		s.repo.UpdateApplicationStatus(ctx, app.ID, CandidateStatusOffer)
+		s.repo.UpdateCandidateStatus(ctx, app.CandidateID, CandidateStatusOffer)
+	}
+
+	return nil
+}
+
+func (s *Service) AcceptOffer(ctx context.Context, id int) error {
+	offer, err := s.repo.GetOfferByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("failed to get offer: %w", err)
+	}
+	if offer == nil {
+		return errors.New("offer not found")
+	}
+
+	if offer.Status != OfferStatusSent {
+		return errors.New("can only accept sent offers")
+	}
+
+	err = s.repo.UpdateOfferStatus(ctx, id, OfferStatusAccepted)
+	if err != nil {
+		return err
+	}
+
+	// Update application status
+	app, _ := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
+	if app != nil {
+		s.repo.UpdateApplicationStatus(ctx, app.ID, CandidateStatusHired)
+		s.repo.UpdateCandidateStatus(ctx, app.CandidateID, CandidateStatusHired)
+
+		// Update job filled count
+		job, _ := s.repo.GetJobByID(ctx, app.JobID)
+		if job != nil {
+			job.FilledCount++
+				s.repo.UpdateJobFilledCount(ctx, job.ID, job.FilledCount)
+			if job.FilledCount >= job.Headcount {
+				s.repo.UpdateJobStatus(ctx, job.ID, JobStatusFilled)
+			}
+		}
+	}
+
+	return nil
+}
+
+func (s *Service) RejectOffer(ctx context.Context, id int) error {
+	offer, err := s.repo.GetOfferByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("failed to get offer: %w", err)
+	}
+	if offer == nil {
+		return errors.New("offer not found")
+	}
+
+	err = s.repo.UpdateOfferStatus(ctx, id, OfferStatusDeclined)
+	if err != nil {
+		return err
+	}
+
+	// Update application status back to interview
+	app, _ := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
+	if app != nil {
+		s.repo.UpdateApplicationStatus(ctx, app.ID, CandidateStatusHRInterview)
+		s.repo.UpdateCandidateStatus(ctx, app.CandidateID, CandidateStatusHRInterview)
+	}
+
+	return nil
+}
+
+func (s *Service) WithdrawOffer(ctx context.Context, id int) error {
+	return s.repo.UpdateOfferStatus(ctx, id, OfferStatusWithdrawn)
+}
+
+func (s *Service) DeleteOffer(ctx context.Context, id int) error {
+	return s.repo.DeleteOffer(ctx, id)
+}
+
+// Onboarding workflow
+
+type OnboardingRequest struct {
+	OfferID        int    `json:"offer_id"`
+	EmployeeNo     string `json:"employee_no"`
+	DepartmentID   int    `json:"department_id"`
+	JoinDate       string `json:"join_date"`
+	PositionTitle  string `json:"position_title,omitempty"`
+}
+
+func (s *Service) ConfirmOnboarding(ctx context.Context, req *OnboardingRequest) (int, error) {
+	// Validate offer
+	offer, err := s.repo.GetOfferByID(ctx, req.OfferID)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get offer: %w", err)
+	}
+	if offer == nil {
+		return 0, errors.New("offer not found")
+	}
+
+	if offer.Status != OfferStatusAccepted {
+		return 0, errors.New("offer must be accepted before onboarding")
+	}
+
+	// Get application and candidate
+	app, err := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get application: %w", err)
+	}
+	if app == nil {
+		return 0, errors.New("application not found")
+	}
+
+	candidate, err := s.repo.GetCandidateByID(ctx, app.CandidateID)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get candidate: %w", err)
+	}
+	if candidate == nil {
+		return 0, errors.New("candidate not found")
+	}
+
+	// Create employee record (this would typically call employee service)
+	// For now, we return a placeholder - this should be integrated with employee module
+	// employeeID, err := s.employeeService.CreateEmployeeFromCandidate(ctx, candidate, req)
+
+	// Mark candidate as hired
+	s.repo.UpdateCandidateStatus(ctx, candidate.ID, CandidateStatusHired)
+
+	// Return candidate ID as placeholder (actual implementation should create employee)
+	return candidate.ID, nil
+}
+// Candidate Track Log operations (append-only history)
+
+// CreateTrackLog creates a new track log entry (append-only)
+func (s *Service) CreateTrackLog(ctx context.Context, candidateID int, req *CreateTrackLogRequest) (*CandidateTrackLog, error) {
+	trackLog := &CandidateTrackLog{
+		CandidateID: candidateID,
+		Action:      req.Action,
+		CreatedAt:   time.Now(),
+	}
+
+	if req.FromStage != "" {
+		stage := CandidateStatus(req.FromStage)
+		trackLog.FromStage = &stage
+	}
+	if req.ToStage != "" {
+		stage := CandidateStatus(req.ToStage)
+		trackLog.ToStage = &stage
+	}
+	if req.Note != "" {
+		trackLog.Note = &req.Note
+	}
+	if req.OperatorID > 0 {
+		trackLog.OperatorID = &req.OperatorID
+	}
+
+	err := s.repo.CreateTrackLog(ctx, trackLog)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create track log: %w", err)
+	}
+
+	return trackLog, nil
+}
+
+// GetCandidateTrackLogs returns all track logs for a candidate
+func (s *Service) GetCandidateTrackLogs(ctx context.Context, candidateID int, limit int) (*CandidateTrackLogListResponse, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+
+	logs, err := s.repo.GetTrackLogs(ctx, candidateID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get track logs: %w", err)
+	}
+
+	return &CandidateTrackLogListResponse{
+		Items: logs,
+		Total: len(logs),
+	}, nil
+}
+
+// ChangeCandidateStage changes candidate stage with validation and track log
+func (s *Service) ChangeCandidateStage(ctx context.Context, candidateID int, toStage CandidateStatus, operatorID int, note string) error {
+	candidate, err := s.repo.GetCandidateByID(ctx, candidateID)
+	if err != nil {
+		return fmt.Errorf("failed to get candidate: %w", err)
+	}
+	if candidate == nil {
+		return errors.New("candidate not found")
+	}
+
+	fromStage := candidate.Status
+
+	// Validate transition
+	if !IsValidCandidateTransition(fromStage, toStage) {
+		return fmt.Errorf("invalid status transition from %s to %s", fromStage, toStage)
+	}
+
+	// Update candidate status
+	err = s.repo.UpdateCandidateStatus(ctx, candidateID, toStage)
+	if err != nil {
+		return fmt.Errorf("failed to update candidate status: %w", err)
+	}
+
+	// Create track log
+	_, err = s.CreateTrackLog(ctx, candidateID, &CreateTrackLogRequest{
+		Action:     "stage_change",
+		FromStage:  string(fromStage),
+		ToStage:    string(toStage),
+		Note:       note,
+		OperatorID: operatorID,
+	})
+	if err != nil {
+		// Log error but don't fail the operation
+	}
+
+	return nil
+}
+
+// ChangeOfferStatus changes offer status with validation
+func (s *Service) ChangeOfferStatus(ctx context.Context, offerID int, toStatus OfferStatus, operatorID int) error {
+	offer, err := s.repo.GetOfferByID(ctx, offerID)
+	if err != nil {
+		return fmt.Errorf("failed to get offer: %w", err)
+	}
+	if offer == nil {
+		return errors.New("offer not found")
+	}
+
+	fromStatus := offer.Status
+
+	// Validate transition
+	if !IsValidOfferTransition(fromStatus, toStatus) {
+		return fmt.Errorf("invalid offer status transition from %s to %s", fromStatus, toStatus)
+	}
+
+	// Update offer status
+	err = s.repo.UpdateOfferStatus(ctx, offerID, toStatus)
+	if err != nil {
+		return fmt.Errorf("failed to update offer status: %w", err)
+	}
+
+	return nil
+}
+
+// Candidate Attachment operations
+
+func (s *Service) GetCandidateAttachments(ctx context.Context, candidateID int) ([]*CandidateAttachment, error) {
+	return s.repo.GetCandidateAttachments(ctx, candidateID)
+}
+
+func (s *Service) UploadCandidateAttachment(ctx context.Context, candidateID int, req *UploadAttachmentRequest, uploadedBy int) (*CandidateAttachment, error) {
+	// Verify candidate exists
+	candidate, err := s.repo.GetCandidateByID(ctx, candidateID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get candidate: %w", err)
+	}
+	if candidate == nil {
+		return nil, errors.New("candidate not found")
+	}
+
+	// For now, we store the file content in file_url as base64 or a placeholder
+	// In production, you would upload to S3/OSS and store the URL
+	// Here we use a simple approach: store file metadata and a placeholder URL
+	fileSize := int(req.Header.Size)
+
+	att := &CandidateAttachment{
+		CandidateID: candidateID,
+		Name:        req.Name,
+		FileType:    &req.FileType,
+		FileURL:     strPtr(fmt.Sprintf("/api/candidates/%d/attachments/%d/content", candidateID, 0)), // Placeholder
+		FileSize:    &fileSize,
+	}
+
+	if uploadedBy > 0 {
+		att.UploadedBy = &uploadedBy
+	}
+
+	err = s.repo.CreateCandidateAttachment(ctx, att)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create attachment: %w", err)
+	}
+
+	// Update FileURL with actual ID
+	att.FileURL = strPtr(fmt.Sprintf("/api/candidates/%d/attachments/%d/content", candidateID, att.ID))
+
+	return att, nil
+}
+
+func (s *Service) DeleteCandidateAttachment(ctx context.Context, attachmentID int) error {
+	return s.repo.DeleteCandidateAttachment(ctx, attachmentID)
+}
+
+// Helper function
+func strPtr(s string) *string {
+	return &s
+}

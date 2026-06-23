@@ -1,0 +1,234 @@
+package employee
+
+import (
+	"time"
+)
+
+// EmployeeStatus represents employee status
+type EmployeeStatus string
+
+const (
+	StatusActive   EmployeeStatus = "active"
+	StatusInactive EmployeeStatus = "inactive"
+	StatusResigned EmployeeStatus = "resigned"
+	StatusPending  EmployeeStatus = "pending"
+)
+
+// BaseLevel represents employee base level (company-wide)
+type BaseLevel string
+
+const (
+	LevelIntern  BaseLevel = "intern"  // 实习
+	LevelJunior  BaseLevel = "junior"  // 初级
+	LevelMid     BaseLevel = "mid"     // 中级
+	LevelSenior  BaseLevel = "senior"  // 高级
+	LevelStaff   BaseLevel = "staff"   // 资深
+	LevelExpert  BaseLevel = "expert"  // 专家
+)
+
+// Employee represents an employee entity
+type Employee struct {
+	ID               int           `json:"id"`
+	Name             string        `json:"name"`
+	EmployeeNo       string        `json:"employee_no"`
+	WeComUserID      *string       `json:"wecom_userid,omitempty"`
+	Email            *string       `json:"email,omitempty"`
+	Phone            *string       `json:"phone,omitempty"`
+	Telephone        *string       `json:"telephone,omitempty"`       // 座机
+	Avatar           *string       `json:"avatar,omitempty"`
+	ThumbAvatar      *string       `json:"thumb_avatar,omitempty"`    // 头像缩略图
+	QRCode           *string       `json:"qrcode,omitempty"`          // 员工个人二维码
+	Gender           *string       `json:"gender,omitempty"`
+	EnglishName      *string       `json:"english_name,omitempty"`    // 英文名
+	Alias            *string       `json:"alias,omitempty"`           // 别名
+	Position         *string       `json:"position,omitempty"`
+	ExternalPosition *string       `json:"external_position,omitempty"` // 对外职务
+	MainDepartmentID *int          `json:"main_department_id,omitempty"` // 主部门ID
+	HideMobile       bool          `json:"hide_mobile"`               // 是否隐藏手机号
+	BaseLevel        BaseLevel     `json:"base_level"`                // 员工公司等级
+	Status           EmployeeStatus `json:"status"`
+	WeComStatus      *int          `json:"wecom_status,omitempty"`    // 企业微信状态: 1=已激活, 2=已禁用, 4=未激活, 5=退出企业
+	HireDate         *time.Time    `json:"hire_date,omitempty"`
+	ResignDate       *time.Time    `json:"resign_date,omitempty"`
+	BirthDate        *time.Time    `json:"birth_date,omitempty"`
+	IdentityNumber   *string       `json:"-"` // Encrypted, never expose
+	Address          *string       `json:"address,omitempty"`
+	EmergencyContact *string       `json:"emergency_contact,omitempty"`
+	EmergencyPhone   *string       `json:"emergency_phone,omitempty"`
+	CreatedAt        time.Time     `json:"created_at"`
+	UpdatedAt        time.Time     `json:"updated_at"`
+	DeletedAt        *time.Time    `json:"deleted_at,omitempty"`
+
+	// Relations
+	Departments      []*EmployeeDepartment `json:"departments"`
+
+	// Computed fields
+	DisplayTitle     *string `json:"display_title,omitempty"` // 组合显示：等级+岗位（如"高级产品经理")
+}
+
+// EmployeeDepartment represents employee-department relationship
+type EmployeeDepartment struct {
+	ID           int  `json:"id"`
+	EmployeeID   int  `json:"employee_id"`
+	DepartmentID int  `json:"department_id"`
+	IsLeader     bool `json:"is_leader"`
+	IsPrimary    bool `json:"is_primary"`
+	Department   *DepartmentInfo `json:"department,omitempty"`
+}
+
+// DepartmentInfo is lightweight department info
+type DepartmentInfo struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+// CreateEmployeeRequest is the request for creating an employee
+type CreateEmployeeRequest struct {
+	Name             string    `json:"name" binding:"required"`
+	EmployeeNo       string    `json:"employee_no" binding:"required"`
+	WeComUserID      string    `json:"wecom_userid"`
+	Email            string    `json:"email"`
+	Phone            string    `json:"phone"`
+	Telephone        string    `json:"telephone"`           // 座机
+	Avatar           string    `json:"avatar"`
+	ThumbAvatar      string    `json:"thumb_avatar"`        // 头像缩略图
+	QRCode           string    `json:"qrcode"`              // 员工个人二维码
+	Gender           string    `json:"gender"`
+	EnglishName      string    `json:"english_name"`        // 英文名
+	Alias            string    `json:"alias"`               // 别名
+	Position         string    `json:"position"`
+	ExternalPosition string    `json:"external_position"`   // 对外职务
+	MainDepartmentID int       `json:"main_department_id"`  // 主部门ID
+	HideMobile       bool      `json:"hide_mobile"`         // 是否隐藏手机号
+	BaseLevel        string    `json:"base_level"`          // 员工公司等级
+	HireDate         string    `json:"hire_date"` // YYYY-MM-DD
+	BirthDate        string  `json:"birth_date"`
+	IdentityNumber   string  `json:"identity_number"`
+	Address          string  `json:"address"`
+	EmergencyContact string  `json:"emergency_contact"`
+	EmergencyPhone   string  `json:"emergency_phone"`
+	DepartmentIDs    []int   `json:"department_ids"`
+	PrimaryDeptID    int     `json:"primary_dept_id"`
+}
+
+// UpdateEmployeeRequest is the request for updating an employee
+type UpdateEmployeeRequest struct {
+	Name             string `json:"name"`
+	Email            string `json:"email"`
+	Phone            string `json:"phone"`
+	Telephone        string `json:"telephone"`
+	Avatar           string `json:"avatar"`
+	ThumbAvatar      string `json:"thumb_avatar"`
+	QRCode           string `json:"qrcode"`
+	Gender           string `json:"gender"`
+	EnglishName      string `json:"english_name"`
+	Alias            string `json:"alias"`
+	Position         string `json:"position"`
+	ExternalPosition string `json:"external_position"`
+	MainDepartmentID int    `json:"main_department_id"`
+	HideMobile       bool   `json:"hide_mobile"`
+	BaseLevel        string `json:"base_level"`          // 员工公司等级
+	HireDate         string `json:"hire_date"`
+	BirthDate        string `json:"birth_date"`
+	IdentityNumber   string `json:"identity_number"`
+	Address          string `json:"address"`
+	EmergencyContact string `json:"emergency_contact"`
+	EmergencyPhone   string `json:"emergency_phone"`
+	DepartmentIDs    *[]int `json:"department_ids"`
+	PrimaryDeptID    int    `json:"primary_dept_id"`
+}
+
+// EmployeeListResponse represents employee list response
+type EmployeeListResponse struct {
+	Items    []*Employee `json:"items"`
+	Total    int         `json:"total"`
+	Page     int         `json:"page"`
+	PageSize int         `json:"page_size"`
+}
+
+// EmployeeFilter is used for filtering employees
+type EmployeeFilter struct {
+	Name         string `json:"name"`
+	EmployeeNo   string `json:"employee_no"`
+	DepartmentID *int   `json:"department_id"`
+	Status       string `json:"status"`
+	Gender       string `json:"gender"`
+	WeComUserID  string `json:"wecom_userid"`
+	Page         int    `json:"page"`
+	PageSize     int    `json:"page_size"`
+}
+
+// ImportEmployeeRow is one row in an import request
+type ImportEmployeeRow struct {
+	Name        string `json:"name"`
+	EmployeeNo  string `json:"employee_no"`
+	Gender      string `json:"gender"`
+	Email       string `json:"email"`
+	Phone       string `json:"phone"`
+	Position    string `json:"position"`
+	BaseLevel   string `json:"base_level"`
+	HireDate    string `json:"hire_date"`
+	DepartmentIDs []int `json:"department_ids"`
+}
+
+// ImportRequest is the payload for bulk import
+type ImportRequest struct {
+	Rows      []ImportEmployeeRow `json:"rows" binding:"required"`
+	Overwrite bool                `json:"overwrite"` // true = overwrite duplicates
+}
+
+// ImportResultRow is the result for a single row
+type ImportResultRow struct {
+	EmployeeNo string `json:"employee_no"`
+	Name       string `json:"name"`
+	Action     string `json:"action"` // "created" | "updated" | "skipped" | "error"
+	Error      string `json:"error,omitempty"`
+}
+
+// ImportResult is the full import response
+type ImportResult struct {
+	Total    int               `json:"total"`
+	Created  int               `json:"created"`
+	Updated  int               `json:"updated"`
+	Skipped  int               `json:"skipped"`
+	Errors   int               `json:"errors"`
+	Rows     []ImportResultRow `json:"rows"`
+	Duplicates []string        `json:"duplicates,omitempty"` // employee_nos that already exist (when overwrite=false)
+}
+
+// AssignDepartmentRequest is for assigning employee to department
+type AssignDepartmentRequest struct {
+	DepartmentID int  `json:"department_id" binding:"required"`
+	IsLeader     bool `json:"is_leader"`
+	IsPrimary    bool `json:"is_primary"`
+}
+
+// RemoveDepartmentRequest is for removing employee from department
+type RemoveDepartmentRequest struct {
+	DepartmentID int `json:"department_id" binding:"required"`
+}
+
+// ResignRequest is for employee resignation
+type ResignRequest struct {
+	ResignDate string `json:"resign_date" binding:"required"` // YYYY-MM-DD
+	Reason     string `json:"reason"`
+}
+
+// AuditLog represents employee audit log
+type AuditLog struct {
+	ID         int       `json:"id"`
+	EmployeeID int       `json:"employee_id"`
+	Action     string    `json:"action"`
+	FieldName  string    `json:"field_name,omitempty"`
+	OldValue   string    `json:"old_value,omitempty"`
+	NewValue   string    `json:"new_value,omitempty"`
+	ChangedBy  string    `json:"changed_by"`
+	ChangedAt  time.Time `json:"changed_at"`
+	Remark     string    `json:"remark,omitempty"`
+}
+
+// AuditLogListResponse represents audit log list response
+type AuditLogListResponse struct {
+	Items []*AuditLog `json:"items"`
+	Total int         `json:"total"`
+}

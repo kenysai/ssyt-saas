@@ -1,0 +1,215 @@
+import { apiClient } from '@/api/client'
+import type { ApiResponse, PaginatedResponse } from '@/api/types'
+
+// Types
+export interface Client {
+  id: number
+  name: string
+  short_name?: string
+  industry?: string
+  contact_person?: string
+  contact_email?: string
+  contact_phone?: string
+  address?: string
+  notes?: string
+  status: string
+  created_at: string
+  updated_at: string
+}
+
+export interface Project {
+  id: number
+  client_id: number
+  name: string
+  code?: string
+  description?: string
+  status: string
+  phase?: string
+  owner_id?: number
+  start_date?: string
+  end_date?: string
+  estimated_end_date?: string
+  contract_amount?: number
+  billing_type?: string
+  billing_frequency?: string
+  notes?: string
+  created_at: string
+  updated_at: string
+  client?: Client
+  owner?: {
+    id: number
+    name: string
+    employee_no: string
+  }
+}
+
+export interface ProjectStatusLog {
+  id: number
+  project_id: number
+  old_status?: string
+  new_status: string
+  reason?: string
+  changed_by?: string
+  changed_at: string
+}
+
+export interface ProjectAttachment {
+  id: number
+  project_id: number
+  name: string
+  file_type?: string
+  file_path?: string
+  file_size?: number
+  description?: string
+  uploaded_by?: string
+  uploaded_at: string
+}
+
+export interface CreateClientRequest {
+  name: string
+  short_name?: string
+  industry?: string
+  contact_person?: string
+  contact_email?: string
+  contact_phone?: string
+  address?: string
+  notes?: string
+}
+
+export interface UpdateClientRequest {
+  name?: string
+  short_name?: string
+  industry?: string
+  contact_person?: string
+  contact_email?: string
+  contact_phone?: string
+  address?: string
+  notes?: string
+  status?: string
+}
+
+export interface CreateProjectRequest {
+  client_id: number
+  name: string
+  code?: string
+  description?: string
+  phase?: string
+  owner_id?: number
+  start_date?: string
+  end_date?: string
+  estimated_end_date?: string
+  contract_amount?: number
+  billing_type?: string
+  billing_frequency?: string
+  notes?: string
+}
+
+export interface UpdateProjectRequest {
+  name?: string
+  code?: string
+  description?: string
+  phase?: string
+  owner_id?: number
+  start_date?: string
+  end_date?: string
+  estimated_end_date?: string
+  contract_amount?: number
+  billing_type?: string
+  billing_frequency?: string
+  notes?: string
+}
+
+export interface ChangeProjectStatusRequest {
+  status: string
+  reason?: string
+}
+
+// Client API
+export const clientApi = {
+  list: async (params?: {
+    name?: string
+    status?: string
+    page?: number
+    page_size?: number
+  }): Promise<ApiResponse<PaginatedResponse<Client>>> => {
+    const query = new URLSearchParams()
+    if (params?.name) query.set('name', params.name)
+    if (params?.status) query.set('status', params.status)
+    if (params?.page) query.set('page', String(params.page))
+    if (params?.page_size) query.set('page_size', String(params.page_size))
+    return apiClient.get(`/api/clients?${query}`) as Promise<ApiResponse<PaginatedResponse<Client>>>
+  },
+
+  get: async (id: number): Promise<ApiResponse<Client>> => {
+    return apiClient.get(`/api/clients/${id}`) as Promise<ApiResponse<Client>>
+  },
+
+  create: async (data: CreateClientRequest): Promise<ApiResponse<Client>> => {
+    return apiClient.post('/api/clients', data) as Promise<ApiResponse<Client>>
+  },
+
+  update: async (id: number, data: UpdateClientRequest): Promise<ApiResponse<Client>> => {
+    return apiClient.put(`/api/clients/${id}`, data) as Promise<ApiResponse<Client>>
+  },
+
+  delete: async (id: number): Promise<ApiResponse<null>> => {
+    return apiClient.delete(`/api/clients/${id}`) as Promise<ApiResponse<null>>
+  },
+}
+
+// Project API
+export const projectApi = {
+  list: async (params?: {
+    name?: string
+    client_id?: number
+    status?: string
+    owner_id?: number
+    page?: number
+    page_size?: number
+  }): Promise<ApiResponse<PaginatedResponse<Project>>> => {
+    const query = new URLSearchParams()
+    if (params?.name) query.set('name', params.name)
+    if (params?.client_id) query.set('client_id', String(params.client_id))
+    if (params?.status) query.set('status', params.status)
+    if (params?.owner_id) query.set('owner_id', String(params.owner_id))
+    if (params?.page) query.set('page', String(params.page))
+    if (params?.page_size) query.set('page_size', String(params.page_size))
+    return apiClient.get(`/api/projects?${query}`) as Promise<ApiResponse<PaginatedResponse<Project>>>
+  },
+
+  get: async (id: number): Promise<ApiResponse<Project>> => {
+    return apiClient.get(`/api/projects/${id}`) as Promise<ApiResponse<Project>>
+  },
+
+  create: async (data: CreateProjectRequest): Promise<ApiResponse<Project>> => {
+    return apiClient.post('/api/projects', data) as Promise<ApiResponse<Project>>
+  },
+
+  update: async (id: number, data: UpdateProjectRequest): Promise<ApiResponse<Project>> => {
+    return apiClient.put(`/api/projects/${id}`, data) as Promise<ApiResponse<Project>>
+  },
+
+  delete: async (id: number): Promise<ApiResponse<null>> => {
+    return apiClient.delete(`/api/projects/${id}`) as Promise<ApiResponse<null>>
+  },
+
+  changeStatus: async (id: number, data: ChangeProjectStatusRequest): Promise<ApiResponse<null>> => {
+    return apiClient.put(`/api/projects/${id}/status`, data) as Promise<ApiResponse<null>>
+  },
+
+  getStatusLogs: async (id: number): Promise<ApiResponse<ProjectStatusLog[]>> => {
+    return apiClient.get(`/api/projects/${id}/status-logs`) as Promise<ApiResponse<ProjectStatusLog[]>>
+  },
+
+  getAttachments: async (id: number): Promise<ApiResponse<ProjectAttachment[]>> => {
+    return apiClient.get(`/api/projects/${id}/attachments`) as Promise<ApiResponse<ProjectAttachment[]>>
+  },
+
+  addAttachment: async (projectId: number, data: FormData): Promise<ApiResponse<ProjectAttachment>> => {
+    return apiClient.post(`/api/projects/${projectId}/attachments`, data) as Promise<ApiResponse<ProjectAttachment>>
+  },
+
+  deleteAttachment: async (projectId: number, attachmentId: number): Promise<ApiResponse<null>> => {
+    return apiClient.delete(`/api/projects/${projectId}/attachments/${attachmentId}`) as Promise<ApiResponse<null>>
+  },
+}

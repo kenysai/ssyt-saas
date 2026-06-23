@@ -1,0 +1,125 @@
+package auth
+
+import (
+	"time"
+)
+
+// User represents a system user
+type User struct {
+	ID           string     `json:"id"`
+	EmployeeID   *int       `json:"employee_id,omitempty"`
+	Name         string     `json:"name"`
+	Avatar       string     `json:"avatar,omitempty"`
+	Status       string     `json:"status"`
+	LastLoginAt  *time.Time `json:"last_login_at,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+	DeletedAt    *time.Time `json:"deleted_at,omitempty"`
+	PasswordHash string     `json:"-"` // Never expose in JSON
+	AuthType     string     `json:"auth_type"` // "local" or "wework"
+	Username     string     `json:"username,omitempty"`
+
+	// Related data
+	Roles     []Role     `json:"roles,omitempty"`
+	Employee  *Employee  `json:"employee,omitempty"`
+}
+
+// Employee basic info for user
+type Employee struct {
+	ID         int    `json:"id"`
+	Name       string `json:"name"`
+	EmployeeNo string `json:"employee_no"`
+}
+
+// Role represents a user role
+type Role struct {
+	ID          int      `json:"id"`
+	Code        string   `json:"code"`
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	MenuCodes   []string `json:"menu_codes,omitempty"`
+	IsSystem    bool     `json:"is_system"`
+}
+
+// Permission represents a permission
+type Permission struct {
+	ID          int    `json:"id"`
+	Code        string `json:"code"`
+	Name        string `json:"name"`
+	Resource    string `json:"resource"`
+	Action      string `json:"action"`
+	ParentCode  string `json:"parent_code,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// Request/Response types
+
+type UserListRequest struct {
+	Status     string `form:"status"`
+	RoleCode   string `form:"role_code"`
+	Search     string `form:"search"`
+	Page       int    `form:"page"`
+	PageSize   int    `form:"page_size"`
+}
+
+type UserListResponse struct {
+	Items    []*User `json:"items"`
+	Total    int     `json:"total"`
+	Page     int     `json:"page"`
+	PageSize int     `json:"page_size"`
+}
+
+type CreateUserRequest struct {
+	ID         string `json:"id"`          // wework user_id (optional for local users)
+	EmployeeID *int   `json:"employee_id"` // link to employee
+	Name       string `json:"name"`
+	Avatar     string `json:"avatar,omitempty"`
+	// Local auth fields
+	Username string `json:"username,omitempty"` // required for local auth
+	Password string `json:"password,omitempty"` // required for local auth
+}
+
+type UpdateUserRequest struct {
+	EmployeeID *int   `json:"employee_id"`
+	Name       string `json:"name,omitempty"`
+	Avatar     string `json:"avatar,omitempty"`
+	Status     string `json:"status,omitempty"`
+	// For password change
+	Password string `json:"password,omitempty"`
+}
+
+type SetUserRolesRequest struct {
+	RoleIDs []int `json:"role_ids"`
+}
+
+// Local login request
+type LocalLoginRequest struct {
+	Username string `json:"username" binding:"required"`
+	Password string `json:"password" binding:"required"`
+}
+
+type RoleListResponse struct {
+	Items []*Role `json:"items"`
+	Total int     `json:"total"`
+}
+
+type CreateRoleRequest struct {
+	Code        string   `json:"code"`
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	MenuCodes   []string `json:"menu_codes"`
+}
+
+type UpdateRoleRequest struct {
+	Name        string   `json:"name,omitempty"`
+	Description string   `json:"description,omitempty"`
+	MenuCodes   []string `json:"menu_codes,omitempty"`
+}
+
+type UserMenusResponse struct {
+	Menus []string `json:"menus"`
+}
+
+type UserPermissionsResponse struct {
+	Permissions []string `json:"permissions"`
+}

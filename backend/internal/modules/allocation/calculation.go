@@ -1,0 +1,347 @@
+package allocation
+
+import (
+	"time"
+)
+
+// CalculateMonthlyAllocation calculates allocation percentages for a specific month
+// based on join/leave dates and handles natural month splits.
+// When an employee leaves a project, remaining projects' allocation is normalized to 100%.
+func (s *Service) CalculateMonthlyAllocation(assignments []*ProjectAssignment, month time.Time) []ProjectAllocation {
+	// Normalize month to first day
+	monthStart := time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, time.UTC)
+	monthEnd := monthStart.AddDate(0, 1, -1) // Last day of month
+	daysInMonth := monthEnd.Day()
+
+	// Step 1: Collect all time breakpoints (join/leave dates within the month)
+	breakpoints := collectTimeBreakpoints(assignments, monthStart, monthEnd)
+
+	// Step 2: Calculate allocation for each time segment
+	// Use float for accumulation to preserve precision, then round at the end
+	// Map: projectID -> accumulated percentage (as float for precision)
+	projectAccumulator := make(map[int]float64)
+
+	for i := 0; i < len(breakpoints)-1; i++ {
+		segStart := breakpoints[i]
+		segEnd := breakpoints[i+1].AddDate(0, 0, -1) // Segment ends the day before next breakpoint
+
+		// Skip if segment is outside the month
+		if segEnd.Before(monthStart) || segStart.After(monthEnd) {
+			continue
+		}
+
+		// Clamp segment to month boundaries
+		if segStart.Before(monthStart) {
+			segStart = monthStart
+		}
+		if segEnd.After(monthEnd) {
+			segEnd = monthEnd
+		}
+
+		segDays := segEnd.Day() - segStart.Day() + 1
+		if segDays <= 0 {
+			continue
+		}
+
+		// Step 3: Find active assignments in this segment
+		activeInSegment := make([]*ProjectAssignment, 0)
+		for _, a := range assignments {
+			if isAssignmentActiveInDateRange(a, segStart, segEnd) {
+				activeInSegment = append(activeInSegment, a)
+			}
+		}
+
+		if len(activeInSegment) == 0 {
+			continue
+		}
+
+		// Step 4: Calculate total allocation pct of active assignments
+		totalPct := 0
+		for _, a := range activeInSegment {
+			totalPct += a.AllocationPct
+		}
+
+		// Step 5: Distribute segment days proportionally
+		// If totalPct < 100%, normalize to 100% (employee is under-allocated)
+		// If totalPct > 100%, keep as-is (employee is over-allocated)
+		// If totalPct == 100%, use original percentages
+		for _, a := range activeInSegment {
+			var effectivePct float64
+			if totalPct > 0 {
+				// Normalize: if total is less than 100%, scale up to 100%
+				// This handles the case where employee left some projects
+				if totalPct < 100 {
+					effectivePct = float64(a.AllocationPct) * 100.0 / float64(totalPct)
+				} else {
+					effectivePct = float64(a.AllocationPct)
+				}
+			} else {
+				effectivePct = 0
+			}
+
+			// Accumulate: (segment days / total days in month) * effective percentage
+			contribution := float64(segDays) * effectivePct / float64(daysInMonth)
+			projectAccumulator[a.ProjectID] += contribution
+		}
+	}
+
+	// Step 6: Convert accumulator to result with proper rounding
+	// First pass: collect all percentages with rounding
+	type projectPct struct {
+		assignmentID int
+		projectID    int
+		rawPct       float64 // Keep raw value for adjustment decisions
+		roundedPct   int
+	}
+
+	projectList := make([]projectPct, 0)
+	seenProjects := make(map[int]bool)
+	for _, a := range assignments {
+		if seenProjects[a.ProjectID] {
+			continue
+		}
+		if pct, ok := projectAccumulator[a.ProjectID]; ok && pct > 0 {
+			projectList = append(projectList, projectPct{
+				assignmentID: a.ID,
+				projectID:    a.ProjectID,
+				rawPct:       pct,
+				roundedPct:   int(pct + 0.5), // Round to nearest integer
+			})
+			seenProjects[a.ProjectID] = true
+		}
+	}
+
+	// Calculate total after rounding
+	totalRounded := 0
+	for _, p := range projectList {
+		totalRounded += p.roundedPct
+	}
+
+	// Adjust if total exceeds 100% due to rounding
+	// Reduce from the project that had the largest rounding error (was rounded up the most)
+	if totalRounded > 100 {
+		// Find the project with largest fractional part that was rounded up
+		maxFrac := -1.0
+		maxIdx := -1
+		for i, p := range projectList {
+			frac := p.rawPct - float64(int(p.rawPct)) // Fractional part
+			// This project was rounded up (fractional part >= 0.5)
+			if frac >= 0.5 && frac > maxFrac {
+				maxFrac = frac
+				maxIdx = i
+			}
+		}
+		// Reduce the project that was rounded up the most
+		if maxIdx >= 0 {
+			projectList[maxIdx].roundedPct -= (totalRounded - 100)
+		}
+	}
+
+	// Build final result
+	result := make([]ProjectAllocation, 0)
+	for _, p := range projectList {
+		result = append(result, ProjectAllocation{
+			AssignmentID: p.assignmentID,
+			ProjectID:    p.projectID,
+			Percentage:   p.roundedPct,
+		})
+	}
+
+	return result
+}
+
+// collectTimeBreakpoints collects all unique dates that mark changes in allocation
+// (join dates, leave dates, and month boundaries)
+func collectTimeBreakpoints(assignments []*ProjectAssignment, monthStart, monthEnd time.Time) []time.Time {
+	points := make(map[time.Time]bool)
+
+	// Always include month boundaries
+	points[monthStart] = true
+	points[monthEnd.AddDate(0, 0, 1)] = true // Day after month end (for segment calculation)
+
+	for _, a := range assignments {
+		// Include join date if within or before month
+		if !a.JoinDate.After(monthEnd) {
+			joinInMonth := a.JoinDate
+			if joinInMonth.Before(monthStart) {
+				joinInMonth = monthStart
+			}
+			points[joinInMonth] = true
+		}
+
+		// Include leave date if within month
+		if a.LeaveDate != nil && !a.LeaveDate.Before(monthStart) && !a.LeaveDate.After(monthEnd) {
+			points[*a.LeaveDate] = true
+		}
+
+		// Include planned leave date if within month
+		if a.PlannedLeave != nil && !a.PlannedLeave.Before(monthStart) && !a.PlannedLeave.After(monthEnd) {
+			points[*a.PlannedLeave] = true
+		}
+	}
+
+	// Convert to sorted slice
+	result := make([]time.Time, 0, len(points))
+	for t := range points {
+		result = append(result, t)
+	}
+
+	// Sort by date
+	for i := 0; i < len(result)-1; i++ {
+		for j := i + 1; j < len(result); j++ {
+			if result[j].Before(result[i]) {
+				result[i], result[j] = result[j], result[i]
+			}
+		}
+	}
+
+	return result
+}
+
+// isAssignmentActiveInDateRange checks if an assignment is active throughout a date range
+func isAssignmentActiveInDateRange(a *ProjectAssignment, start, end time.Time) bool {
+	// Check if assignment joined after the range ends
+	if a.JoinDate.After(end) {
+		return false
+	}
+
+	// Check if assignment left before or on the range starts
+	// LeaveDate is the first day the employee is NOT on the project
+	if a.Status == AssignmentStatusLeft && a.LeaveDate != nil {
+		if !a.LeaveDate.After(start) {
+			return false
+		}
+	}
+
+	// Check if planned leave is before or on range starts
+	if a.PlannedLeave != nil && !a.PlannedLeave.After(start) {
+		return false
+	}
+
+	return true
+}
+
+// calculateEffectiveDays returns the number of days the assignment is active in the month
+func (s *Service) calculateEffectiveDays(a *ProjectAssignment, monthStart, monthEnd time.Time, daysInMonth int) int {
+	// Determine effective start date
+	effectiveStart := monthStart
+	if a.JoinDate.After(monthStart) {
+		effectiveStart = a.JoinDate
+	}
+
+	// Determine effective end date
+	effectiveEnd := monthEnd
+	if a.LeaveDate != nil && a.LeaveDate.Before(monthEnd) {
+		effectiveEnd = *a.LeaveDate
+	} else if a.PlannedLeave != nil && a.PlannedLeave.Before(monthEnd) {
+		effectiveEnd = *a.PlannedLeave
+	}
+
+	// Calculate days
+	if effectiveEnd.Before(effectiveStart) {
+		return 0
+	}
+
+	// Add 1 because both start and end days are inclusive
+	days := effectiveEnd.Day() - effectiveStart.Day() + 1
+
+	// Handle case where join/leave is in different month but overlaps
+	if effectiveStart.Month() != effectiveEnd.Month() {
+		// Recalculate based on actual dates
+		days = 0
+		for d := effectiveStart; !d.After(effectiveEnd); d = d.AddDate(0, 0, 1) {
+			if d.Month() == monthStart.Month() && d.Year() == monthStart.Year() {
+				days++
+			}
+		}
+	}
+
+	return days
+}
+
+// CalculateAllocationForDateRange calculates allocation for a date range
+func (s *Service) CalculateAllocationForDateRange(a *ProjectAssignment, start, end time.Time) int {
+	// Normalize dates
+	start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC)
+	end = time.Date(end.Year(), end.Month(), end.Day(), 23, 59, 59, 0, time.UTC)
+
+	// Determine effective start
+	effectiveStart := start
+	if a.JoinDate.After(start) {
+		effectiveStart = a.JoinDate
+	}
+
+	// Determine effective end
+	effectiveEnd := end
+	if a.LeaveDate != nil && a.LeaveDate.Before(end) {
+		effectiveEnd = *a.LeaveDate
+	}
+
+	// Calculate total days in range
+	totalDays := int(end.Sub(start).Hours()/24) + 1
+
+	// Calculate effective days
+	if effectiveEnd.Before(effectiveStart) {
+		return 0
+	}
+
+	effectiveDays := int(effectiveEnd.Sub(effectiveStart).Hours()/24) + 1
+
+	// Calculate percentage
+	if totalDays <= 0 {
+		return 0
+	}
+
+	return (effectiveDays * a.AllocationPct) / totalDays
+}
+
+// GetMonthsBetween returns all months between two dates (inclusive)
+func GetMonthsBetween(start, end time.Time) []time.Time {
+	months := make([]time.Time, 0)
+
+	// Normalize to first day of month
+	current := time.Date(start.Year(), start.Month(), 1, 0, 0, 0, 0, time.UTC)
+	endMonth := time.Date(end.Year(), end.Month(), 1, 0, 0, 0, 0, time.UTC)
+
+	for !current.After(endMonth) {
+		months = append(months, current)
+		current = current.AddDate(0, 1, 0)
+	}
+
+	return months
+}
+
+// IsAssignmentActiveInMonth checks if an assignment is active in a given month
+func IsAssignmentActiveInMonth(a *ProjectAssignment, month time.Time) bool {
+	monthStart := time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, time.UTC)
+	monthEnd := monthStart.AddDate(0, 1, -1)
+
+	// Check if assignment starts after this month
+	if a.JoinDate.After(monthEnd) {
+		return false
+	}
+
+	// Check if assignment ended before this month
+	if a.Status == AssignmentStatusLeft && a.LeaveDate != nil {
+		if a.LeaveDate.Before(monthStart) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// CalculateTotalAllocation sums up allocation percentages
+func CalculateTotalAllocation(allocations []ProjectAllocation) int {
+	total := 0
+	for _, a := range allocations {
+		total += a.Percentage
+	}
+	return total
+}
+
+// ValidateAllocation checks if total allocation equals 100%
+func ValidateAllocation(allocations []ProjectAllocation) (int, bool) {
+	total := CalculateTotalAllocation(allocations)
+	return total, total == 100
+}

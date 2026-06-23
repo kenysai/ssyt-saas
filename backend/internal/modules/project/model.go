@@ -1,0 +1,196 @@
+package project
+
+import (
+	"time"
+)
+
+// Client represents a client entity
+type Client struct {
+	ID            int        `json:"id"`
+	Name          string     `json:"name"`
+	ShortName     *string    `json:"short_name,omitempty"`
+	Industry      *string    `json:"industry,omitempty"`
+	ContactPerson *string    `json:"contact_person,omitempty"`
+	ContactEmail  *string    `json:"contact_email,omitempty"`
+	ContactPhone  *string    `json:"contact_phone,omitempty"`
+	Address       *string    `json:"address,omitempty"`
+	Notes         *string    `json:"notes,omitempty"`
+	Status        string     `json:"status"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	DeletedAt     *time.Time `json:"deleted_at,omitempty"`
+}
+
+// ProjectStatus represents project status
+type ProjectStatus string
+
+const (
+	ProjectStatusPending   ProjectStatus = "pending"
+	ProjectStatusActive    ProjectStatus = "active"
+	ProjectStatusCompleted ProjectStatus = "completed"
+	ProjectStatusCancelled ProjectStatus = "cancelled"
+	ProjectStatusOnHold    ProjectStatus = "on_hold"
+)
+
+// Project represents a project entity
+type Project struct {
+	ID               int           `json:"id"`
+	ClientID         int           `json:"client_id"`
+	Name             string        `json:"name"`
+	Code             *string       `json:"code,omitempty"`
+	Description      *string       `json:"description,omitempty"`
+	Status           ProjectStatus `json:"status"`
+	Phase            *string       `json:"phase,omitempty"`
+	OwnerID          *int          `json:"owner_id,omitempty"`
+	StartDate        *time.Time    `json:"start_date,omitempty"`
+	EndDate          *time.Time    `json:"end_date,omitempty"`
+	EstimatedEndDate *time.Time    `json:"estimated_end_date,omitempty"`
+	ContractAmount   *float64      `json:"contract_amount,omitempty"`
+	BillingType      *string       `json:"billing_type,omitempty"`
+	BillingFrequency *string       `json:"billing_frequency,omitempty"`
+	Notes            *string       `json:"notes,omitempty"`
+	// Level system fields
+	LevelSystemName *string  `json:"level_system_name,omitempty"` // 等级体系名称，如"W系列"
+	LevelValues     []string `json:"level_values,omitempty"`      // 项目等级值列表
+	LevelLabels     *string  `json:"level_labels,omitempty"`      // 等级中文别名 JSON
+	CertLevels      []string `json:"cert_levels,omitempty"`       // 认证等级列表
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+	DeletedAt       *time.Time `json:"deleted_at,omitempty"`
+
+	// Relations
+	Client *Client     `json:"client,omitempty"`
+	Owner  *EmployeeInfo `json:"owner,omitempty"`
+}
+
+// EmployeeInfo is lightweight employee info
+type EmployeeInfo struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	EmployeeNo  string `json:"employee_no"`
+}
+
+// ProjectStatusLog represents project status change history
+type ProjectStatusLog struct {
+	ID        int       `json:"id"`
+	ProjectID int       `json:"project_id"`
+	OldStatus *string   `json:"old_status,omitempty"`
+	NewStatus string    `json:"new_status"`
+	Reason    *string   `json:"reason,omitempty"`
+	ChangedBy string    `json:"changed_by"`
+	ChangedAt time.Time `json:"changed_at"`
+}
+
+// ProjectAttachment represents a project attachment
+type ProjectAttachment struct {
+	ID          int        `json:"id"`
+	ProjectID   int        `json:"project_id"`
+	Name        string     `json:"name"`
+	FileType    *string    `json:"file_type,omitempty"`
+	FilePath    *string    `json:"file_path,omitempty"`
+	FileSize    *int       `json:"file_size,omitempty"`
+	Description *string    `json:"description,omitempty"`
+	UploadedBy  *string    `json:"uploaded_by,omitempty"`
+	UploadedAt  time.Time  `json:"uploaded_at"`
+	DeletedAt   *time.Time `json:"deleted_at,omitempty"`
+}
+
+// Request/Response types
+
+type CreateClientRequest struct {
+	Name          string `json:"name" binding:"required"`
+	ShortName     string `json:"short_name"`
+	Industry      string `json:"industry"`
+	ContactPerson string `json:"contact_person"`
+	ContactEmail  string `json:"contact_email"`
+	ContactPhone  string `json:"contact_phone"`
+	Address       string `json:"address"`
+	Notes         string `json:"notes"`
+}
+
+type UpdateClientRequest struct {
+	Name          string `json:"name"`
+	ShortName     string `json:"short_name"`
+	Industry      string `json:"industry"`
+	ContactPerson string `json:"contact_person"`
+	ContactEmail  string `json:"contact_email"`
+	ContactPhone  string `json:"contact_phone"`
+	Address       string `json:"address"`
+	Notes         string `json:"notes"`
+	Status        string `json:"status"`
+}
+
+type CreateProjectRequest struct {
+	ClientID         int     `json:"client_id" binding:"required"`
+	Name             string  `json:"name" binding:"required"`
+	Code             string  `json:"code"`
+	Description      string  `json:"description"`
+	Phase            string  `json:"phase"`
+	OwnerID          int     `json:"owner_id"`
+	StartDate        string  `json:"start_date"`
+	EndDate          string  `json:"end_date"`
+	EstimatedEndDate string  `json:"estimated_end_date"`
+	ContractAmount   float64 `json:"contract_amount"`
+	BillingType      string  `json:"billing_type"`
+	BillingFrequency string  `json:"billing_frequency"`
+	Notes            string  `json:"notes"`
+}
+
+type UpdateProjectRequest struct {
+	Name             string  `json:"name"`
+	Code             string  `json:"code"`
+	Description      string  `json:"description"`
+	Phase            string  `json:"phase"`
+	OwnerID          int     `json:"owner_id"`
+	StartDate        string  `json:"start_date"`
+	EndDate          string  `json:"end_date"`
+	EstimatedEndDate string  `json:"estimated_end_date"`
+	ContractAmount   float64 `json:"contract_amount"`
+	BillingType      string  `json:"billing_type"`
+	BillingFrequency string  `json:"billing_frequency"`
+	Notes            string  `json:"notes"`
+}
+
+type ChangeProjectStatusRequest struct {
+	Status string `json:"status" binding:"required"`
+	Reason string `json:"reason"`
+}
+
+type CreateAttachmentRequest struct {
+	Name        string `json:"name" binding:"required"`
+	FileType    string `json:"file_type"`
+	FilePath    string `json:"file_path"`
+	FileSize    int    `json:"file_size"`
+	Description string `json:"description"`
+}
+
+type ClientListResponse struct {
+	Items    []*Client `json:"items"`
+	Total    int       `json:"total"`
+	Page     int       `json:"page"`
+	PageSize int       `json:"page_size"`
+}
+
+type ProjectListResponse struct {
+	Items    []*Project `json:"items"`
+	Total    int        `json:"total"`
+	Page     int        `json:"page"`
+	PageSize int        `json:"page_size"`
+}
+
+type ClientFilter struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Page   int    `json:"page"`
+	PageSize int  `json:"page_size"`
+}
+
+type ProjectFilter struct {
+	Name     string `json:"name"`
+	Code     string `json:"code"`
+	ClientID *int   `json:"client_id"`
+	Status   string `json:"status"`
+	OwnerID  *int   `json:"owner_id"`
+	Page     int    `json:"page"`
+	PageSize int    `json:"page_size"`
+}

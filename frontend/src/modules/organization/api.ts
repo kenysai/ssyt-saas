@@ -1,0 +1,90 @@
+import { apiClient } from '@/api/client'
+import type { ApiResponse, PaginatedResponse } from '@/api/types'
+
+// Types
+export interface Department {
+  id: number
+  name: string
+  parent_id?: number
+  leader_id?: number
+  wecom_id?: number              // 企业微信部门ID
+  wecom_parent_id?: number       // 企业微信父部门ID
+  order_index: number            // 排序
+  department_leader?: string     // 部门负责人UserID列表，逗号分隔
+  hide_dept?: boolean            // 是否隐藏该部门
+  created_at: string
+  updated_at: string
+  children?: Department[]
+  leader?: {
+    id: number
+    name: string
+    employee_no: string
+    position?: string
+  }
+}
+
+export interface CreateDepartmentRequest {
+  name: string
+  parent_id?: number
+  leader_id?: number
+  wecom_id?: number
+  wecom_parent_id?: number
+  order_index?: number
+  department_leader?: string
+  hide_dept?: boolean
+}
+
+export interface UpdateDepartmentRequest {
+  name?: string
+  parent_id?: number
+  leader_id?: number
+  order_index?: number
+  department_leader?: string
+  hide_dept?: boolean
+}
+
+export interface ReorderItem {
+  id: number
+  sort_order: number
+}
+
+// API
+export const departmentApi = {
+  list: async (params?: {
+    name?: string
+    parent_id?: number
+    page?: number
+    page_size?: number
+  }): Promise<ApiResponse<PaginatedResponse<Department>>> => {
+    const query = new URLSearchParams()
+    if (params?.name) query.set('name', params.name)
+    if (params?.parent_id) query.set('parent_id', String(params.parent_id))
+    if (params?.page) query.set('page', String(params.page))
+    if (params?.page_size) query.set('page_size', String(params.page_size))
+    return apiClient.get(`/api/departments?${query}`) as Promise<ApiResponse<PaginatedResponse<Department>>>
+  },
+
+  tree: async (): Promise<ApiResponse<{ departments: Department[] }>> => {
+    return apiClient.get('/api/departments/tree') as Promise<ApiResponse<{ departments: Department[] }>>
+  },
+
+  get: async (id: number): Promise<ApiResponse<Department>> => {
+    return apiClient.get(`/api/departments/${id}`) as Promise<ApiResponse<Department>>
+  },
+
+  create: async (data: CreateDepartmentRequest): Promise<ApiResponse<Department>> => {
+    return apiClient.post('/api/departments', data) as Promise<ApiResponse<Department>>
+  },
+
+  update: async (id: number, data: UpdateDepartmentRequest): Promise<ApiResponse<Department>> => {
+    return apiClient.put(`/api/departments/${id}`, data) as Promise<ApiResponse<Department>>
+  },
+
+  delete: async (id: number): Promise<ApiResponse<null>> => {
+    return apiClient.delete(`/api/departments/${id}`) as Promise<ApiResponse<null>>
+  },
+
+  reorder: async (items: ReorderItem[]): Promise<ApiResponse<null>> => {
+    return apiClient.put('/api/departments/reorder', { items }) as Promise<ApiResponse<null>>
+  },
+}

@@ -1,0 +1,120 @@
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { MainLayout } from '@/layouts/MainLayout'
+import { AuthLayout } from '@/layouts/AuthLayout'
+import { Dashboard } from '@/pages/Dashboard'
+import { Login } from '@/pages/Login'
+import { SettingsPage } from '@/pages/SettingsPage'
+import { DepartmentTreePage } from '@/modules/organization/pages/DepartmentTreePage'
+import { EmployeeListPage } from '@/modules/employee/pages/EmployeeListPage'
+import { ProjectListPage } from '@/modules/project/pages/ProjectListPage'
+import { AllocationListPage } from '@/modules/allocation/pages/AllocationListPage'
+import { HRSummaryPage } from '@/modules/hr/pages/HRSummaryPage'
+import { JobListPage } from '@/modules/hr/pages/JobListPage'
+import { CandidateListPage } from '@/modules/hr/pages/CandidateListPage'
+import { ReportDashboardPage } from '@/modules/report/pages/ReportDashboardPage'
+import { EmployeeAllocationReport } from '@/modules/report/pages/EmployeeAllocationReport'
+import { ProjectSummaryReport } from '@/modules/report/pages/ProjectSummaryReport'
+import { DepartmentSummaryReport } from '@/modules/report/pages/DepartmentSummaryReport'
+import { RecruitmentFunnelReport } from '@/modules/report/pages/RecruitmentFunnelReport'
+import { MonthlyTrendReport } from '@/modules/report/pages/MonthlyTrendReport'
+import { UserListPage } from '@/modules/user/pages/UserListPage'
+import { useAuthStore } from '@/store/authStore'
+import { Box, Typography } from '@mui/material'
+
+// Route to menu code mapping
+const routeMenuMap: Record<string, string> = {
+  '/': 'menu:dashboard',
+  '/departments': 'menu:departments',
+  '/employees': 'menu:employees',
+  '/projects': 'menu:projects',
+  '/allocation': 'menu:allocation',
+  '/hr': 'menu:hr',
+  '/reports': 'menu:reports',
+  '/users': 'menu:users',
+  '/settings': 'menu:settings',
+}
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated } = useAuthStore()
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />
+  }
+  return <>{children}</>
+}
+
+// Menu permission guard
+function MenuGuard({ children }: { children: React.ReactNode }) {
+  const { hasMenu, user } = useAuthStore()
+  const location = useLocation()
+
+  // Get the base path (for nested routes like /hr/*)
+  const basePath = '/' + location.pathname.split('/')[1]
+  const menuCode = routeMenuMap[basePath] || routeMenuMap[location.pathname]
+
+  // Admin has all access
+  if (user?.roles?.includes('admin')) {
+    return <>{children}</>
+  }
+
+  // Check menu permission
+  if (menuCode && !hasMenu(menuCode)) {
+    return (
+      <Box sx={{ p: 4, textAlign: 'center' }}>
+        <Typography variant="h5" color="error">
+          无访问权限
+        </Typography>
+        <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
+          您没有权限访问此页面，请联系管理员
+        </Typography>
+      </Box>
+    )
+  }
+
+  return <>{children}</>
+}
+
+export function AppRouter() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            <AuthLayout>
+              <Login />
+            </AuthLayout>
+          }
+        />
+        <Route
+          path="/"
+          element={
+            <ProtectedRoute>
+              <MainLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route index element={<MenuGuard><Dashboard /></MenuGuard>} />
+          <Route path="departments" element={<MenuGuard><DepartmentTreePage /></MenuGuard>} />
+          <Route path="employees" element={<MenuGuard><EmployeeListPage /></MenuGuard>} />
+          <Route path="projects" element={<MenuGuard><ProjectListPage /></MenuGuard>} />
+          <Route path="allocation" element={<MenuGuard><AllocationListPage /></MenuGuard>} />
+          <Route path="hr" element={<MenuGuard><Outlet /></MenuGuard>}>
+            <Route index element={<HRSummaryPage />} />
+            <Route path="jobs" element={<JobListPage />} />
+            <Route path="candidates" element={<CandidateListPage />} />
+          </Route>
+          <Route path="reports" element={<MenuGuard><Outlet /></MenuGuard>}>
+            <Route index element={<ReportDashboardPage />} />
+            <Route path="employee-allocation" element={<EmployeeAllocationReport />} />
+            <Route path="project-summary" element={<ProjectSummaryReport />} />
+            <Route path="department-summary" element={<DepartmentSummaryReport />} />
+            <Route path="recruitment-funnel" element={<RecruitmentFunnelReport />} />
+            <Route path="monthly-trend" element={<MonthlyTrendReport />} />
+          </Route>
+          <Route path="users" element={<MenuGuard><UserListPage /></MenuGuard>} />
+          <Route path="settings" element={<MenuGuard><SettingsPage /></MenuGuard>} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  )
+}

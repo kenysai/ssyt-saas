@@ -1,0 +1,448 @@
+package organization
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Repository handles department data access
+type Repository struct {
+	pool *pgxpool.Pool
+}
+
+// NewRepository creates a new department repository
+func NewRepository(pool *pgxpool.Pool) *Repository {
+	return &Repository{pool: pool}
+}
+
+// Create creates a new department
+func (r *Repository) Create(ctx context.Context, dept *Department) error {
+	query := `
+		INSERT INTO departments (name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+		RETURNING id, created_at, updated_at
+	`
+
+	now := time.Now()
+	err := r.pool.QueryRow(ctx, query,
+		dept.Name,
+		dept.ParentID,
+		dept.LeaderID,
+		dept.WeComID,
+		dept.WeComParentID,
+		dept.OrderIndex,
+		dept.DepartmentLeader,
+		dept.HideDept,
+		now,
+	).Scan(&dept.ID, &dept.CreatedAt, &dept.UpdatedAt)
+
+	if err != nil {
+		return fmt.Errorf("failed to create department: %w", err)
+	}
+
+	return nil
+}
+
+// GetByID gets a department by ID
+func (r *Repository) GetByID(ctx context.Context, id int) (*Department, error) {
+	query := `
+		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
+		FROM departments
+		WHERE id = $1 AND deleted_at IS NULL
+	`
+
+	dept := &Department{}
+	err := r.pool.QueryRow(ctx, query, id).Scan(
+		&dept.ID,
+		&dept.Name,
+		&dept.ParentID,
+		&dept.LeaderID,
+		&dept.WeComID,
+		&dept.WeComParentID,
+		&dept.OrderIndex,
+		&dept.DepartmentLeader,
+		&dept.HideDept,
+		&dept.CreatedAt,
+		&dept.UpdatedAt,
+		&dept.DeletedAt,
+	)
+
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get department: %w", err)
+	}
+
+	return dept, nil
+}
+
+// GetByWeComID gets a department by WeCom ID
+func (r *Repository) GetByWeComID(ctx context.Context, wecomID int) (*Department, error) {
+	query := `
+		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
+		FROM departments
+		WHERE wx_dept_id = $1 AND deleted_at IS NULL
+	`
+
+	dept := &Department{}
+	err := r.pool.QueryRow(ctx, query, wecomID).Scan(
+		&dept.ID,
+		&dept.Name,
+		&dept.ParentID,
+		&dept.LeaderID,
+		&dept.WeComID,
+		&dept.WeComParentID,
+		&dept.OrderIndex,
+		&dept.DepartmentLeader,
+		&dept.HideDept,
+		&dept.CreatedAt,
+		&dept.UpdatedAt,
+		&dept.DeletedAt,
+	)
+
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get department by wecom_id: %w", err)
+	}
+
+	return dept, nil
+}
+
+// List lists all departments
+func (r *Repository) List(ctx context.Context, filter *DepartmentFilter) ([]*Department, int, error) {
+	var conditions []string
+	var args []any
+	argIndex := 1
+
+	conditions = append(conditions, "deleted_at IS NULL")
+
+	if filter.Name != "" {
+		conditions = append(conditions, fmt.Sprintf("name ILIKE $%d", argIndex))
+		args = append(args, "%"+filter.Name+"%")
+		argIndex++
+	}
+
+	if filter.ParentID != nil {
+		conditions = append(conditions, fmt.Sprintf("parent_id = $%d", argIndex))
+		args = append(args, *filter.ParentID)
+		argIndex++
+	}
+
+	if filter.WeComID != 0 {
+		conditions = append(conditions, fmt.Sprintf("wx_dept_id = $%d", argIndex))
+		args = append(args, filter.WeComID)
+		argIndex++
+	}
+
+	whereClause := strings.Join(conditions, " AND ")
+
+	// Get total count
+	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM departments WHERE %s", whereClause)
+	var total int
+	err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to count departments: %w", err)
+	}
+
+	// Get paginated results
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := filter.PageSize
+	if pageSize < 1 {
+		pageSize = 20
+	}
+
+	offset := (page - 1) * pageSize
+	args = append(args, pageSize, offset)
+
+	listQuery := fmt.Sprintf(`
+		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
+		FROM departments
+		WHERE %s
+		ORDER BY sort_order, name
+		LIMIT $%d OFFSET $%d
+	`, whereClause, argIndex, argIndex+1)
+
+	rows, err := r.pool.Query(ctx, listQuery, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to list departments: %w", err)
+	}
+	defer rows.Close()
+
+	departments := make([]*Department, 0)
+	for rows.Next() {
+		dept := &Department{}
+		err := rows.Scan(
+			&dept.ID,
+			&dept.Name,
+			&dept.ParentID,
+			&dept.LeaderID,
+			&dept.WeComID,
+			&dept.WeComParentID,
+			&dept.OrderIndex,
+			&dept.DepartmentLeader,
+			&dept.HideDept,
+			&dept.CreatedAt,
+			&dept.UpdatedAt,
+			&dept.DeletedAt,
+		)
+		if err != nil {
+			return nil, 0, fmt.Errorf("failed to scan department: %w", err)
+		}
+		departments = append(departments, dept)
+	}
+
+	return departments, total, nil
+}
+
+// GetTree gets all departments as a tree structure
+func (r *Repository) GetTree(ctx context.Context) ([]*Department, error) {
+	query := `
+		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
+		FROM departments
+		WHERE deleted_at IS NULL
+		ORDER BY sort_order, name
+	`
+
+	rows, err := r.pool.Query(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get departments for tree: %w", err)
+	}
+	defer rows.Close()
+
+	allDepts := make([]*Department, 0)
+	deptMap := make(map[int]*Department)
+
+	for rows.Next() {
+		dept := &Department{}
+		err := rows.Scan(
+			&dept.ID,
+			&dept.Name,
+			&dept.ParentID,
+			&dept.LeaderID,
+			&dept.WeComID,
+			&dept.WeComParentID,
+			&dept.OrderIndex,
+			&dept.DepartmentLeader,
+			&dept.HideDept,
+			&dept.CreatedAt,
+			&dept.UpdatedAt,
+			&dept.DeletedAt,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan department: %w", err)
+		}
+		allDepts = append(allDepts, dept)
+		deptMap[dept.ID] = dept
+	}
+
+	// Check for row scan errors
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating department rows: %w", err)
+	}
+
+	// Build tree structure
+	rootDepts := make([]*Department, 0)
+	for _, dept := range allDepts {
+		if dept.ParentID == nil {
+			rootDepts = append(rootDepts, dept)
+		} else {
+			parent, ok := deptMap[*dept.ParentID]
+			if ok {
+				parent.Children = append(parent.Children, dept)
+			}
+		}
+	}
+
+	return rootDepts, nil
+}
+
+// Update updates a department
+func (r *Repository) Update(ctx context.Context, dept *Department) error {
+	query := `
+		UPDATE departments
+		SET name = $2, parent_id = $3, leader_id = $4, sort_order = $5, department_leader = $6, hide_dept = $7, updated_at = $8
+		WHERE id = $1 AND deleted_at IS NULL
+	`
+
+	now := time.Now()
+	result, err := r.pool.Exec(ctx, query,
+		dept.ID,
+		dept.Name,
+		dept.ParentID,
+		dept.LeaderID,
+		dept.OrderIndex,
+		dept.DepartmentLeader,
+		dept.HideDept,
+		now,
+	)
+
+	if err != nil {
+		return fmt.Errorf("failed to update department: %w", err)
+	}
+
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("department not found or deleted")
+	}
+
+	dept.UpdatedAt = now
+	return nil
+}
+
+// Delete soft deletes a department
+func (r *Repository) Delete(ctx context.Context, id int) error {
+	query := `
+		UPDATE departments
+		SET deleted_at = $2
+		WHERE id = $1 AND deleted_at IS NULL
+	`
+
+	now := time.Now()
+	result, err := r.pool.Exec(ctx, query, id, now)
+
+	if err != nil {
+		return fmt.Errorf("failed to delete department: %w", err)
+	}
+
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("department not found or already deleted")
+	}
+
+	return nil
+}
+
+// GetChildren gets child departments
+func (r *Repository) GetChildren(ctx context.Context, parentID int) ([]*Department, error) {
+	query := `
+		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
+		FROM departments
+		WHERE parent_id = $1 AND deleted_at IS NULL
+		ORDER BY sort_order, name
+	`
+
+	rows, err := r.pool.Query(ctx, query, parentID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get child departments: %w", err)
+	}
+	defer rows.Close()
+
+	departments := make([]*Department, 0)
+	for rows.Next() {
+		dept := &Department{}
+		err := rows.Scan(
+			&dept.ID,
+			&dept.Name,
+			&dept.ParentID,
+			&dept.LeaderID,
+			&dept.WeComID,
+			&dept.WeComParentID,
+			&dept.OrderIndex,
+			&dept.DepartmentLeader,
+			&dept.HideDept,
+			&dept.CreatedAt,
+			&dept.UpdatedAt,
+			&dept.DeletedAt,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan department: %w", err)
+		}
+		departments = append(departments, dept)
+	}
+
+	return departments, nil
+}
+
+// HasCycle checks if setting parent would create a cycle
+func (r *Repository) HasCycle(ctx context.Context, deptID int, newParentID int) (bool, error) {
+	// Walk up the tree from newParent to see if we reach deptID
+	currentID := newParentID
+	maxDepth := 100 // Prevent infinite loops
+
+	for i := 0; i < maxDepth; i++ {
+		if currentID == deptID {
+			return true, nil // Would create a cycle
+		}
+
+		dept, err := r.GetByID(ctx, currentID)
+		if err != nil {
+			return false, err
+		}
+		if dept == nil || dept.ParentID == nil {
+			break // Reached root or non-existent
+		}
+		currentID = *dept.ParentID
+	}
+
+	return false, nil
+}
+
+// GetDepartmentLeader gets the leader info for a department
+func (r *Repository) GetDepartmentLeader(ctx context.Context, leaderID int) (*EmployeeInfo, error) {
+	query := `
+		SELECT id, name, employee_no, position
+		FROM employees
+		WHERE id = $1 AND deleted_at IS NULL
+	`
+
+	info := &EmployeeInfo{}
+	err := r.pool.QueryRow(ctx, query, leaderID).Scan(
+		&info.ID,
+		&info.Name,
+		&info.EmployeeNo,
+		&info.Position,
+	)
+
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get department leader: %w", err)
+	}
+
+	return info, nil
+}
+
+// BatchUpdateSortOrder updates sort_order for multiple departments in a single query
+func (r *Repository) BatchUpdateSortOrder(ctx context.Context, items []ReorderItem) error {
+	if len(items) == 0 {
+		return nil
+	}
+
+	// Build arrays for unnest
+	ids := make([]int, len(items))
+	sortOrders := make([]int, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+		sortOrders[i] = item.SortOrder
+	}
+
+	query := `
+		UPDATE departments
+		SET sort_order = data.new_sort_order, updated_at = NOW()
+		FROM (
+			SELECT unnest($1::int[]) as id, unnest($2::int[]) as new_sort_order
+		) as data
+		WHERE departments.id = data.id AND departments.deleted_at IS NULL
+	`
+
+	result, err := r.pool.Exec(ctx, query, ids, sortOrders)
+	if err != nil {
+		return fmt.Errorf("failed to batch update sort order: %w", err)
+	}
+
+	if result.RowsAffected() != int64(len(items)) {
+		return fmt.Errorf("some departments not found or deleted")
+	}
+
+	return nil
+}
