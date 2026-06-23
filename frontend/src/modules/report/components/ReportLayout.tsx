@@ -1,0 +1,95 @@
+import { ReactNode } from 'react'
+import {
+  Box,
+  Typography,
+  Card,
+  CardContent,
+  Button,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  CircularProgress,
+  Alert,
+} from '@mui/material'
+import { Download as DownloadIcon, Refresh as RefreshIcon } from '@mui/icons-material'
+
+interface ReportLayoutProps {
+  title: string
+  children: ReactNode
+  filters?: ReactNode
+  onRefresh?: () => void
+  onExport?: () => void
+  exportLoading?: boolean
+  exportFormat?: 'xlsx' | 'csv'
+  onFormatChange?: (format: 'xlsx' | 'csv') => void
+  loading?: boolean
+  error?: string | null
+}
+
+export function ReportLayout({
+  title,
+  children,
+  filters,
+  onRefresh,
+  onExport,
+  exportLoading,
+  exportFormat = 'xlsx',
+  onFormatChange,
+  loading,
+  error,
+}: ReportLayoutProps) {
+  return (
+    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+        <Typography variant="h6">{title}</Typography>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+          {onFormatChange && (
+            <FormControl size="small" sx={{ minWidth: 100 }}>
+              <InputLabel>格式</InputLabel>
+              <Select
+                value={exportFormat}
+                label="格式"
+                onChange={(e) => onFormatChange(e.target.value as 'xlsx' | 'csv')}
+              >
+                <MenuItem value="xlsx">Excel</MenuItem>
+                <MenuItem value="csv">CSV</MenuItem>
+              </Select>
+            </FormControl>
+          )}
+          {onExport && (
+            <Button
+              variant="contained"
+              startIcon={exportLoading ? <CircularProgress size={16} /> : <DownloadIcon />}
+              onClick={onExport}
+              disabled={exportLoading}
+            >
+              {exportLoading ? '导出中...' : '导出'}
+            </Button>
+          )}
+          {onRefresh && (
+            <Button startIcon={<RefreshIcon />} onClick={onRefresh}>
+              刷新
+            </Button>
+          )}
+        </Box>
+      </Box>
+
+      {filters && <Card sx={{ mb: 2 }}><CardContent>{filters}</CardContent></Card>}
+
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+
+      <Card sx={{ flex: 1, overflow: 'auto' }}>
+        <CardContent>
+          {loading ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+              <CircularProgress />
+            </Box>
+          ) : (
+            children
+          )}
+        </CardContent>
+      </Card>
+    </Box>
+  )
+}

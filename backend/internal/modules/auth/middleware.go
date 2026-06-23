@@ -1,0 +1,191 @@
+package auth
+
+import (
+	"strings"
+
+	"github.com/dgt-saas/backend/internal/pkg/response"
+	"github.com/gin-gonic/gin"
+)
+
+// AuthMiddleware validates JWT token and loads session
+type AuthMiddleware struct {
+	jwtMgr      *JWTManager
+	sessionMgr  *SessionManager
+	isDevMode   bool
+}
+
+// NewAuthMiddleware creates a new auth middleware
+func NewAuthMiddleware(jwtMgr *JWTManager, sessionMgr *SessionManager) *AuthMiddleware {
+	return &AuthMiddleware{
+		jwtMgr:     jwtMgr,
+		sessionMgr: sessionMgr,
+		isDevMode:  false,
+	}
+}
+
+// SetDevMode enables development mode (accepts mock tokens)
+func (am *AuthMiddleware) SetDevMode(enabled bool) {
+	am.isDevMode = enabled
+}
+
+// RequireAuth requires authentication
+func (am *AuthMiddleware) RequireAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tokenString := extractToken(c)
+		if tokenString == "" {
+			response.Unauthorized(c, "Authorization token required")
+			c.Abort()
+			return
+		}
+
+		// Development mode: accept mock-dev-token
+		if am.isDevMode && strings.HasPrefix(tokenString, "mock-dev-token") {
+			// Set mock claims for development
+			c.Set("claims", &JWTClaims{
+				UserID:     "dev_user",
+				EmployeeID: 0,
+				Name:       "Developer",
+				Roles:      []string{"admin"},
+				TokenType:  "access",
+				TokenID:    "dev-token",
+			})
+			c.Set("user_id", "dev_user")
+			c.Set("employee_id", 0)
+			c.Set("roles", []string{"admin"})
+			c.Next()
+			return
+		}
+
+		claims, err := am.jwtMgr.ValidateAccessToken(tokenString)
+		if err != nil {
+			if err == ErrTokenExpired {
+				response.Unauthorized(c, "Token expired")
+			} else {
+				response.Unauthorized(c, "Invalid token")
+			}
+			c.Abort()
+			return
+		}
+
+		// Verify session exists in Redis (optional, for session validation)
+		if am.sessionMgr != nil {
+			session, err := am.sessionMgr.GetSession(c.Request.Context(), claims.TokenID)
+			if err != nil {
+				response.Unauthorized(c, "Session not found or expired")
+				c.Abort()
+				return
+			}
+
+			// Store session in context
+			c.Set("session", session)
+		}
+
+		// Store claims in context
+		c.Set("claims", claims)
+		c.Set("user_id", claims.UserID)
+		c.Set("employee_id", claims.EmployeeID)
+		c.Set("roles", claims.Roles)
+
+		c.Next()
+	}
+}
+
+// OptionalAuth allows access without auth, but populates context if token present
+func (am *AuthMiddleware) OptionalAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tokenString := extractToken(c)
+		if tokenString == "" {
+			c.Next()
+			return
+		}
+
+		claims, err := am.jwtMgr.ValidateAccessToken(tokenString)
+		if err != nil {
+			c.Next()
+			return
+		}
+
+		c.Set("claims", claims)
+		c.Set("user_id", claims.UserID)
+		c.Set("employee_id", claims.EmployeeID)
+		c.Set("roles", claims.Roles)
+
+		c.Next()
+	}
+}
+
+// extractToken extracts token from Authorization header or query param
+func extractToken(c *gin.Context) string {
+	// From Authorization header
+	authHeader := c.GetHeader("Authorization")
+	if authHeader != "" {
+		if strings.HasPrefix(authHeader, "Bearer ") {
+			return strings.TrimPrefix(authHeader, "Bearer ")
+		}
+		return authHeader
+	}
+
+	// From query parameter
+	token := c.Query("token")
+	if token != "" {
+		return token
+	}
+
+	// From cookie
+	token, _ = c.Cookie("access_token")
+	if token != "" {
+		return token
+	}
+
+	return ""
+}
+
+// GetClaims retrieves claims from context
+func GetClaims(c *gin.Context) *JWTClaims {
+	if claims, exists := c.Get("claims"); exists {
+		if jwtClaims, ok := claims.(*JWTClaims); ok {
+			return jwtClaims
+		}
+	}
+	return nil
+}
+
+// GetSession retrieves session from context
+func GetSession(c *gin.Context) *Session {
+	if session, exists := c.Get("session"); exists {
+		if s, ok := session.(*Session); ok {
+			return s
+		}
+	}
+	return nil
+}
+
+// GetUserID retrieves user ID from context
+func GetUserID(c *gin.Context) string {
+	if userID, exists := c.Get("user_id"); exists {
+		if id, ok := userID.(string); ok {
+			return id
+		}
+	}
+	return ""
+}
+
+// GetEmployeeID retrieves employee ID from context
+func GetEmployeeID(c *gin.Context) int {
+	if employeeID, exists := c.Get("employee_id"); exists {
+		if id, ok := employeeID.(int); ok {
+			return id
+		}
+	}
+	return 0
+}
+
+// GetRoles retrieves roles from context
+func GetRoles(c *gin.Context) []string {
+	if roles, exists := c.Get("roles"); exists {
+		if r, ok := roles.([]string); ok {
+			return r
+		}
+	}
+	return nil
+}

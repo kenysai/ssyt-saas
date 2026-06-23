@@ -1,0 +1,190 @@
+package organization
+
+import (
+	"log"
+	"strconv"
+
+	"github.com/dgt-saas/backend/internal/pkg/response"
+	"github.com/gin-gonic/gin"
+)
+
+// Handler handles department HTTP requests
+type Handler struct {
+	service *Service
+}
+
+// NewHandler creates a new department handler
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
+// Create handles POST /departments
+func (h *Handler) Create(c *gin.Context) {
+	var req CreateDepartmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	dept, err := h.service.Create(c.Request.Context(), &req)
+	if err != nil {
+		switch err {
+		case ErrDepartmentNameRequired:
+			response.BadRequest(c, err.Error())
+		case ErrDepartmentNotFound:
+			response.NotFound(c, "Parent department not found")
+		default:
+			response.InternalError(c, "Failed to create department")
+		}
+		return
+	}
+
+	response.Created(c, dept)
+}
+
+// Get handles GET /departments/:id
+func (h *Handler) Get(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid department ID")
+		return
+	}
+
+	dept, err := h.service.GetByID(c.Request.Context(), id)
+	if err != nil {
+		switch err {
+		case ErrDepartmentNotFound:
+			response.NotFound(c, "Department not found")
+		default:
+			response.InternalError(c, "Failed to get department")
+		}
+		return
+	}
+
+	response.OK(c, dept)
+}
+
+// List handles GET /departments
+func (h *Handler) List(c *gin.Context) {
+	filter := &DepartmentFilter{
+		Name:     c.Query("name"),
+		Page:     1,
+		PageSize: 20,
+	}
+
+	if page, err := strconv.Atoi(c.Query("page")); err == nil && page > 0 {
+		filter.Page = page
+	}
+	if pageSize, err := strconv.Atoi(c.Query("page_size")); err == nil && pageSize > 0 {
+		filter.PageSize = pageSize
+	}
+	if parentID := c.Query("parent_id"); parentID != "" {
+		if id, err := strconv.Atoi(parentID); err == nil {
+			filter.ParentID = &id
+		}
+	}
+	if wecomID := c.Query("wecom_id"); wecomID != "" {
+		if id, err := strconv.Atoi(wecomID); err == nil {
+			filter.WeComID = id
+		}
+	}
+
+	result, err := h.service.List(c.Request.Context(), filter)
+	if err != nil {
+		response.InternalError(c, "Failed to list departments")
+		return
+	}
+
+	response.OK(c, result)
+}
+
+// Tree handles GET /departments/tree
+func (h *Handler) Tree(c *gin.Context) {
+	departments, err := h.service.GetTree(c.Request.Context())
+	if err != nil {
+		log.Printf("Failed to get department tree: %v", err)
+		response.InternalError(c, "Failed to get department tree")
+		return
+	}
+
+	response.OK(c, &DepartmentTreeResponse{Departments: departments})
+}
+
+// Update handles PUT /departments/:id
+func (h *Handler) Update(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid department ID")
+		return
+	}
+
+	var req UpdateDepartmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	dept, err := h.service.Update(c.Request.Context(), id, &req)
+	if err != nil {
+		switch err {
+		case ErrDepartmentNotFound:
+			response.NotFound(c, "Department not found")
+		case ErrDepartmentCycle:
+			response.BadRequest(c, "Cannot create cycle in department hierarchy")
+		default:
+			response.InternalError(c, "Failed to update department")
+		}
+		return
+	}
+
+	response.OK(c, dept)
+}
+
+// Delete handles DELETE /departments/:id
+func (h *Handler) Delete(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid department ID")
+		return
+	}
+
+	if err := h.service.Delete(c.Request.Context(), id); err != nil {
+		switch err {
+		case ErrDepartmentNotFound:
+			response.NotFound(c, "Department not found")
+		case ErrDepartmentHasChildren:
+			response.BadRequest(c, "Cannot delete department with children")
+		default:
+			response.InternalError(c, "Failed to delete department")
+		}
+		return
+	}
+
+	response.NoContent(c)
+}
+
+// Reorder handles PUT /departments/reorder
+func (h *Handler) Reorder(c *gin.Context) {
+	var req ReorderDepartmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	if len(req.Items) == 0 {
+		response.BadRequest(c, "No items to reorder")
+		return
+	}
+
+	if err := h.service.Reorder(c.Request.Context(), req.Items); err != nil {
+		switch err {
+		case ErrDepartmentNotFound:
+			response.NotFound(c, "One or more departments not found")
+		default:
+			response.InternalError(c, "Failed to reorder departments")
+		}
+		return
+	}
+
+	response.OK(c, nil)
+}

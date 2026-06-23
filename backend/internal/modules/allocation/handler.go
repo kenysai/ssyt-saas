@@ -1,0 +1,637 @@
+package allocation
+
+import (
+	"strconv"
+
+	"github.com/dgt-saas/backend/internal/pkg/response"
+	"github.com/gin-gonic/gin"
+)
+
+type Handler struct {
+	service *Service
+}
+
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
+func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
+	assignments := r.Group("/allocations/assignments")
+	{
+		assignments.GET("", h.ListAssignments)
+		assignments.POST("", h.JoinProject)
+		assignments.GET("/:id", h.GetAssignment)
+		assignments.PUT("/:id", h.UpdateAssignment)
+		assignments.DELETE("/:id", h.DeleteAssignment)
+		assignments.POST("/:id/leave", h.LeaveProject)
+	}
+
+	adjustments := r.Group("/allocations/adjustments")
+	{
+		adjustments.GET("", h.ListAdjustments)
+		adjustments.POST("", h.CreateAdjustment)
+		adjustments.POST("/:id/approve", h.ApproveAdjustment)
+	}
+
+	// 项目认证路由
+	certifications := r.Group("/certifications")
+	{
+		certifications.GET("", h.ListCertifications)
+		certifications.POST("", h.CreateCertification)
+		certifications.GET("/:id", h.GetCertification)
+		certifications.DELETE("/:id", h.DeleteCertification)
+	}
+
+	// 客户认证路由
+	clientCertifications := r.Group("/client-certifications")
+	{
+		clientCertifications.GET("", h.ListClientCertifications)
+		clientCertifications.POST("", h.CreateClientCertification)
+		clientCertifications.GET("/:id", h.GetClientCertification)
+		clientCertifications.PUT("/:id", h.UpdateClientCertification)
+		clientCertifications.DELETE("/:id", h.DeleteClientCertification)
+	}
+
+	allocations := r.Group("/allocations")
+	{
+		allocations.GET("/monthly", h.GetMonthlyAllocations)
+		allocations.GET("/validate", h.ValidateAllocations)
+		allocations.GET("/employee/:employeeID", h.GetEmployeeAllocations)
+		allocations.GET("/project/:projectID", h.GetProjectAllocations)
+		allocations.GET("/unallocated", h.GetUnallocatedEmployees)
+		allocations.GET("/anomalies", h.GetAllocationAnomalies)
+		allocations.POST("/recalculate", h.RecalculateAllocations)
+		// 聚合查询：获取员工所有认证（客户认证 + 项目认证）
+		allocations.GET("/certifications/employee/:employeeID", h.GetEmployeeAllCertifications)
+	}
+}
+
+// Assignment handlers
+
+func (h *Handler) JoinProject(c *gin.Context) {
+	var req CreateAssignmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+
+	if req.EmployeeID == 0 {
+		response.BadRequest(c, "employee_id is required")
+		return
+	}
+	if req.ProjectID == 0 {
+		response.BadRequest(c, "project_id is required")
+		return
+	}
+	if req.JoinDate == "" {
+		response.BadRequest(c, "join_date is required")
+		return
+	}
+
+	createdBy := getUserFromContext(c)
+	assignment, err := h.service.JoinProject(c.Request.Context(), &req, createdBy)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.Created(c, assignment)
+}
+
+func (h *Handler) GetAssignment(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	assignment, err := h.service.GetAssignment(c.Request.Context(), id)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.OK(c, assignment)
+}
+
+func (h *Handler) ListAssignments(c *gin.Context) {
+	filter := &AssignmentFilter{
+		Status:   AssignmentStatus(c.Query("status")),
+		Page:     parseIntParam(c, "page", 1),
+		PageSize: parseIntParam(c, "page_size", 20),
+	}
+
+	if employeeID := c.Query("employee_id"); employeeID != "" {
+		if id, err := strconv.Atoi(employeeID); err == nil {
+			filter.EmployeeID = &id
+		}
+	}
+	if projectID := c.Query("project_id"); projectID != "" {
+		if id, err := strconv.Atoi(projectID); err == nil {
+			filter.ProjectID = &id
+		}
+	}
+
+	resp, err := h.service.ListAssignments(c.Request.Context(), filter)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, resp)
+}
+
+func (h *Handler) UpdateAssignment(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	var req UpdateAssignmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+
+	assignment, err := h.service.UpdateAssignment(c.Request.Context(), id, &req)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.OK(c, assignment)
+}
+
+func (h *Handler) DeleteAssignment(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	err = h.service.DeleteAssignment(c.Request.Context(), id)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.NoContent(c)
+}
+
+func (h *Handler) LeaveProject(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	var req LeaveProjectRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+
+	if req.LeaveDate == "" {
+		response.BadRequest(c, "leave_date is required")
+		return
+	}
+
+	assignment, err := h.service.LeaveProject(c.Request.Context(), id, &req)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.OK(c, assignment)
+}
+
+// Adjustment handlers
+
+func (h *Handler) CreateAdjustment(c *gin.Context) {
+	var req CreateAdjustmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+
+	if req.AssignmentID == 0 {
+		response.BadRequest(c, "assignment_id is required")
+		return
+	}
+	if req.Month == "" {
+		response.BadRequest(c, "month is required")
+		return
+	}
+	if req.Reason == "" {
+		response.BadRequest(c, "reason is required")
+		return
+	}
+
+	createdBy := getUserFromContext(c)
+	adjustment, err := h.service.CreateAdjustment(c.Request.Context(), &req, createdBy)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.Created(c, adjustment)
+}
+
+func (h *Handler) ListAdjustments(c *gin.Context) {
+	var employeeID *int
+	if eid := c.Query("employee_id"); eid != "" {
+		if id, err := strconv.Atoi(eid); err == nil {
+			employeeID = &id
+		}
+	}
+	month := c.Query("month")
+
+	adjustments, err := h.service.ListAdjustments(c.Request.Context(), employeeID, month)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, adjustments)
+}
+
+func (h *Handler) ApproveAdjustment(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	approvedBy := getUserIDFromContext(c)
+	if approvedBy == 0 {
+		response.Unauthorized(c, "unauthorized")
+		return
+	}
+
+	err = h.service.ApproveAdjustment(c.Request.Context(), id, approvedBy)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.NoContent(c)
+}
+
+// Allocation handlers
+
+func (h *Handler) GetMonthlyAllocations(c *gin.Context) {
+	month := c.Query("month")
+	if month == "" {
+		response.BadRequest(c, "month is required (YYYY-MM format)")
+		return
+	}
+
+	allocations, err := h.service.GetMonthlyAllocations(c.Request.Context(), month)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, allocations)
+}
+
+func (h *Handler) GetEmployeeAllocations(c *gin.Context) {
+	employeeID, err := strconv.Atoi(c.Param("employeeID"))
+	if err != nil {
+		response.BadRequest(c, "invalid employee_id")
+		return
+	}
+
+	month := c.Query("month")
+	if month == "" {
+		response.BadRequest(c, "month is required (YYYY-MM format)")
+		return
+	}
+
+	allocation, err := h.service.GetEmployeeAllocations(c.Request.Context(), employeeID, month)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.OK(c, allocation)
+}
+
+func (h *Handler) GetProjectAllocations(c *gin.Context) {
+	projectID, err := strconv.Atoi(c.Param("projectID"))
+	if err != nil {
+		response.BadRequest(c, "invalid project_id")
+		return
+	}
+
+	month := c.Query("month")
+	if month == "" {
+		response.BadRequest(c, "month is required (YYYY-MM format)")
+		return
+	}
+
+	allocations, err := h.service.GetProjectAllocations(c.Request.Context(), projectID, month)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, allocations)
+}
+
+func (h *Handler) GetUnallocatedEmployees(c *gin.Context) {
+	month := c.Query("month")
+	if month == "" {
+		response.BadRequest(c, "month is required (YYYY-MM format)")
+		return
+	}
+
+	employees, err := h.service.GetUnallocatedEmployees(c.Request.Context(), month)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, gin.H{"employees": employees})
+}
+
+func (h *Handler) GetAllocationAnomalies(c *gin.Context) {
+	month := c.Query("month")
+	if month == "" {
+		response.BadRequest(c, "month is required (YYYY-MM format)")
+		return
+	}
+
+	result, err := h.service.ValidateMonthlyAllocations(c.Request.Context(), month)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, result)
+}
+
+func (h *Handler) ValidateAllocations(c *gin.Context) {
+	month := c.Query("month")
+	if month == "" {
+		response.BadRequest(c, "month is required (YYYY-MM format)")
+		return
+	}
+
+	result, err := h.service.ValidateMonthlyAllocations(c.Request.Context(), month)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, result)
+}
+
+func (h *Handler) RecalculateAllocations(c *gin.Context) {
+	var req struct {
+		Month string `json:"month"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+
+	if req.Month == "" {
+		response.BadRequest(c, "month is required (YYYY-MM format)")
+		return
+	}
+
+	err := h.service.RecalculateMonthlyAllocations(c.Request.Context(), req.Month)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, gin.H{"message": "recalculation completed"})
+}
+
+// Certification handlers
+
+func (h *Handler) CreateCertification(c *gin.Context) {
+	var req CreateCertificationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+
+	cert, err := h.service.CreateCertification(c.Request.Context(), &req)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.Created(c, cert)
+}
+
+func (h *Handler) ListCertifications(c *gin.Context) {
+	employeeID := parseIntParam(c, "employee_id", 0)
+	projectID := parseIntParam(c, "project_id", 0)
+
+	var certs []*EmployeeProjectCertification
+	var err error
+
+	if employeeID > 0 {
+		certs, err = h.service.GetCertificationsByEmployee(c.Request.Context(), employeeID)
+	} else if projectID > 0 {
+		certs, err = h.service.GetCertificationsByProject(c.Request.Context(), projectID)
+	} else {
+		response.BadRequest(c, "employee_id or project_id required")
+		return
+	}
+
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, certs)
+}
+
+func (h *Handler) GetCertification(c *gin.Context) {
+	// This endpoint is not implemented - use ListCertifications with filters
+	response.BadRequest(c, "use employee_id or project_id filter")
+}
+
+func (h *Handler) DeleteCertification(c *gin.Context) {
+	idStr := c.Param("id")
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	err = h.service.DeleteCertification(c.Request.Context(), id)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.OK(c, gin.H{"message": "certification deleted"})
+}
+
+// Client Certification handlers
+
+func (h *Handler) CreateClientCertification(c *gin.Context) {
+	var req CreateClientCertificationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+
+	cert, err := h.service.CreateClientCertification(c.Request.Context(), &req)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.Created(c, cert)
+}
+
+func (h *Handler) ListClientCertifications(c *gin.Context) {
+	employeeID := parseIntParam(c, "employee_id", 0)
+	clientID := parseIntParam(c, "client_id", 0)
+
+	var certs []*EmployeeClientCertification
+	var err error
+
+	if employeeID > 0 {
+		certs, err = h.service.GetClientCertificationsByEmployee(c.Request.Context(), employeeID)
+	} else if clientID > 0 {
+		certs, err = h.service.GetClientCertificationsByClient(c.Request.Context(), clientID)
+	} else {
+		response.BadRequest(c, "employee_id or client_id required")
+		return
+	}
+
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, certs)
+}
+
+func (h *Handler) GetClientCertification(c *gin.Context) {
+	idStr := c.Param("id")
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	cert, err := h.service.GetClientCertificationByID(c.Request.Context(), id)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.OK(c, cert)
+}
+
+func (h *Handler) UpdateClientCertification(c *gin.Context) {
+	idStr := c.Param("id")
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	var req UpdateCertificationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request")
+		return
+	}
+
+	cert, err := h.service.UpdateClientCertification(c.Request.Context(), id, &req)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.OK(c, cert)
+}
+
+func (h *Handler) DeleteClientCertification(c *gin.Context) {
+	idStr := c.Param("id")
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	err = h.service.DeleteClientCertification(c.Request.Context(), id)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.OK(c, gin.H{"message": "client certification deleted"})
+}
+
+// GetEmployeeAllCertifications 获取员工所有认证（客户认证 + 项目认证）
+func (h *Handler) GetEmployeeAllCertifications(c *gin.Context) {
+	employeeIDStr := c.Param("employeeID")
+	employeeID, err := strconv.Atoi(employeeIDStr)
+	if err != nil {
+		response.BadRequest(c, "invalid employee_id")
+		return
+	}
+
+	allCerts, err := h.service.GetEmployeeAllCertifications(c.Request.Context(), employeeID)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.OK(c, allCerts)
+}
+
+// Helpers
+
+func parseIntParam(c *gin.Context, key string, defaultVal int) int {
+	val := c.Query(key)
+	if val == "" {
+		return defaultVal
+	}
+	i, err := strconv.Atoi(val)
+	if err != nil {
+		return defaultVal
+	}
+	return i
+}
+
+func getUserFromContext(c *gin.Context) string {
+	if user, exists := c.Get("user"); exists {
+		if u, ok := user.(string); ok {
+			return u
+		}
+	}
+	return "system"
+}
+
+func getUserIDFromContext(c *gin.Context) int {
+	if userID, exists := c.Get("user_id"); exists {
+		if id, ok := userID.(int); ok {
+			return id
+		}
+	}
+	return 0
+}
+
+func handleError(c *gin.Context, err error) {
+	errStr := err.Error()
+	switch {
+	case errStr == "assignment not found" || errStr == "employee not found" || errStr == "project not found" || errStr == "adjustment not found" || errStr == "certification not found":
+		response.NotFound(c, errStr)
+	case errStr == "employee already assigned to this project" || errStr == "cannot update left assignment" || errStr == "employee already left this project":
+		response.BadRequest(c, errStr)
+	default:
+		response.Error(c, err)
+	}
+}

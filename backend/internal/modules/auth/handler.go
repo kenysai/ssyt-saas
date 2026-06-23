@@ -1,0 +1,270 @@
+package auth
+
+import (
+	"github.com/dgt-saas/backend/internal/pkg/response"
+	"github.com/gin-gonic/gin"
+)
+
+// Handler handles auth HTTP requests
+type Handler struct {
+	wecomAuthService *WeComAuthService
+	jwtMgr           *JWTManager
+	sessionMgr       *SessionManager
+	service          *Service
+}
+
+// NewHandler creates a new auth handler
+func NewHandler(wecomAuthService *WeComAuthService, jwtMgr *JWTManager, sessionMgr *SessionManager) *Handler {
+	return &Handler{
+		wecomAuthService: wecomAuthService,
+		jwtMgr:           jwtMgr,
+		sessionMgr:       sessionMgr,
+	}
+}
+
+// SetService sets the auth service for user operations
+func (h *Handler) SetService(service *Service) {
+	h.service = service
+}
+
+// Login handles WeCom login
+func (h *Handler) Login(c *gin.Context) {
+	var req LoginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	var result *LoginResponse
+	var err error
+
+	if req.Type == "oauth" {
+		result, err = h.wecomAuthService.LoginByOAuth(c.Request.Context(), req.Code)
+	} else {
+		// Default to QR code login
+		result, err = h.wecomAuthService.LoginByQRCode(c.Request.Context(), req.Code)
+	}
+
+	if err != nil {
+		response.InternalError(c, "Login failed: "+err.Error())
+		return
+	}
+
+	response.OK(c, result)
+}
+
+// LocalLogin handles username/password login
+func (h *Handler) LocalLogin(c *gin.Context) {
+	var req LocalLoginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	if h.service == nil {
+		response.InternalError(c, "Service not initialized")
+		return
+	}
+
+	user, err := h.service.LocalLogin(c.Request.Context(), req.Username, req.Password)
+	if err != nil {
+		response.Unauthorized(c, err.Error())
+		return
+	}
+
+	// Generate JWT token
+	roleCodes := make([]string, len(user.Roles))
+	for i, r := range user.Roles {
+		roleCodes[i] = r.Code
+	}
+
+	claims := &JWTClaims{
+		UserID:     user.ID,
+		EmployeeID: 0,
+		Name:       user.Name,
+		Roles:      roleCodes,
+		TokenType:  "access",
+		TokenID:    user.ID + "_" + "local",
+	}
+
+	accessToken, err := h.jwtMgr.GenerateAccessTokenFromClaims(claims)
+	if err != nil {
+		response.InternalError(c, "Failed to generate token")
+		return
+	}
+
+	// Capture access token ID before generating refresh token (which overwrites claims.TokenID)
+	accessTokenID := claims.TokenID
+
+	refreshToken, err := h.jwtMgr.GenerateRefreshTokenFromClaims(claims)
+	if err != nil {
+		response.InternalError(c, "Failed to generate refresh token")
+		return
+	}
+
+	// Create session in Redis keyed by access token ID
+	if h.sessionMgr != nil {
+		session := &Session{
+			UserID:  user.ID,
+			Name:    user.Name,
+			Roles:   roleCodes,
+			TokenID: accessTokenID,
+		}
+		if err := h.sessionMgr.CreateSession(c.Request.Context(), session); err != nil {
+			response.InternalError(c, "Failed to create session")
+			return
+		}
+	}
+
+	response.OK(c, &LoginResponse{
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+		ExpiresIn:    7200,
+		User: UserInfo{
+			UserID:     user.ID,
+			EmployeeID: user.EmployeeID,
+			Name:       user.Name,
+			Avatar:     user.Avatar,
+			Roles:      roleCodes,
+		},
+	})
+}
+
+// Logout handles logout
+func (h *Handler) Logout(c *gin.Context) {
+	claims := GetClaims(c)
+	if claims == nil {
+		response.Unauthorized(c, "No authentication found")
+		return
+	}
+
+	if err := h.wecomAuthService.Logout(c.Request.Context(), claims.TokenID); err != nil {
+		response.InternalError(c, "Logout failed")
+		return
+	}
+
+	response.NoContent(c)
+}
+
+// RefreshToken handles token refresh
+func (h *Handler) RefreshToken(c *gin.Context) {
+	var req struct {
+		RefreshToken string `json:"refresh_token" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request")
+		return
+	}
+
+	result, err := h.wecomAuthService.RefreshToken(c.Request.Context(), req.RefreshToken)
+	if err != nil {
+		response.Unauthorized(c, "Invalid refresh token")
+		return
+	}
+
+	response.OK(c, result)
+}
+
+// Me returns current user info
+func (h *Handler) Me(c *gin.Context) {
+	claims := GetClaims(c)
+	if claims == nil {
+		response.Unauthorized(c, "No authentication found")
+		return
+	}
+
+	response.OK(c, gin.H{
+		"user_id":     claims.UserID,
+		"employee_id": claims.EmployeeID,
+		"name":        claims.Name,
+		"roles":       claims.Roles,
+	})
+}
+
+// MyMenus returns current user's menu permissions
+func (h *Handler) MyMenus(c *gin.Context) {
+	claims := GetClaims(c)
+	if claims == nil {
+		response.Unauthorized(c, "No authentication found")
+		return
+	}
+
+	// Check if admin role - return all menus
+	for _, role := range claims.Roles {
+		if role == "admin" {
+			response.OK(c, &UserMenusResponse{
+				Menus: []string{
+					"menu:dashboard", "menu:departments", "menu:employees",
+					"menu:projects", "menu:allocation", "menu:hr",
+					"menu:reports", "menu:settings", "menu:users",
+				},
+			})
+			return
+		}
+	}
+
+	if h.service == nil {
+		response.InternalError(c, "Service not initialized")
+		return
+	}
+
+	menus, err := h.service.GetUserMenus(c.Request.Context(), claims.UserID)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, menus)
+}
+
+// MyPermissions returns current user's all permissions
+func (h *Handler) MyPermissions(c *gin.Context) {
+	claims := GetClaims(c)
+	if claims == nil {
+		response.Unauthorized(c, "No authentication found")
+		return
+	}
+
+	// Check if admin role - return all permissions
+	for _, role := range claims.Roles {
+		if role == "admin" {
+			response.OK(c, &UserPermissionsResponse{
+				Permissions: []string{
+					"admin:all",
+					"menu:dashboard", "menu:departments", "menu:employees",
+					"menu:projects", "menu:allocation", "menu:hr",
+					"menu:reports", "menu:settings", "menu:users",
+					"employee:view", "employee:create", "employee:edit", "employee:delete",
+					"project:view", "project:create", "project:edit", "project:delete",
+					"allocation:view", "allocation:edit",
+					"hr:view", "hr:edit",
+				},
+			})
+			return
+		}
+	}
+
+	if h.service == nil {
+		response.InternalError(c, "Service not initialized")
+		return
+	}
+
+	perms, err := h.service.GetUserPermissions(c.Request.Context(), claims.UserID)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, perms)
+}
+
+// WeComQRURL returns the WeCom QR login URL
+func (h *Handler) WeComQRURL(c *gin.Context) {
+	// This would typically come from config
+	// WeCom QR login URL format: https://open.work.weixin.qq.com/wwopen/sso/qrConnect?appid=APPID&agentid=AGENTID&redirect_uri=REDIRECT_URI&state=STATE
+	// For now, return a placeholder
+	response.OK(c, gin.H{
+		"url": "https://open.work.weixin.qq.com/wwopen/sso/qrConnect",
+		"message": "WeCom QR login URL should be configured with actual appid and redirect_uri",
+	})
+}

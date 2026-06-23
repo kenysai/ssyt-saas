@@ -1,0 +1,176 @@
+package app
+
+import (
+	"github.com/dgt-saas/backend/internal/infra/config"
+	"github.com/dgt-saas/backend/internal/infra/db"
+	"github.com/dgt-saas/backend/internal/infra/redis"
+	"github.com/dgt-saas/backend/internal/modules/allocation"
+	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/modules/employee"
+	"github.com/dgt-saas/backend/internal/modules/organization"
+	"github.com/dgt-saas/backend/internal/modules/position_config"
+	"github.com/dgt-saas/backend/internal/modules/project"
+	"github.com/dgt-saas/backend/internal/modules/recruitment"
+	"github.com/dgt-saas/backend/internal/modules/wecom"
+	"github.com/dgt-saas/backend/internal/modules/wecom/client"
+	"go.uber.org/zap"
+)
+
+type Application struct {
+	Router              *Router
+	db                  *db.DB
+	redis               *redis.Redis
+	log                 *zap.Logger
+	AuthHandler         *auth.Handler
+	UserHandler         *auth.UserHandler
+	AuthMiddleware      *auth.AuthMiddleware
+	RBACMiddleware      *auth.RBACMiddleware
+	DeptHandler         *organization.Handler
+	EmployeeHandler     *employee.Handler
+	ProjectHandler      *project.Handler
+	AllocationHandler   *allocation.Handler
+	RecruitmentHandler  *recruitment.Handler
+	WecomHandler        *wecom.Handler
+	PositionConfigHandler *position_config.Handler
+}
+
+func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
+	// Initialize database
+	database, err := db.New(&cfg.Database)
+	if err != nil {
+		return nil, err
+	}
+	log.Info("Database connected")
+
+	// Initialize Redis
+	rd, err := redis.New(&cfg.Redis)
+	if err != nil {
+		log.Warn("Redis connection failed, using fallback memory cache", zap.Error(err))
+		// Continue without Redis - will use memory cache for sessions
+		rd = &redis.Redis{Client: nil}
+	} else {
+		log.Info("Redis connected")
+	}
+
+	// Initialize WeCom client (if configured)
+	var wecomClient *client.Client
+	if cfg.WeCom.CorpID != "" && cfg.WeCom.Secret != "" {
+		wecomCfg := client.DefaultConfig()
+		wecomCfg.CorpID = cfg.WeCom.CorpID
+		wecomCfg.AgentID = cfg.WeCom.AgentID
+		wecomCfg.Secret = cfg.WeCom.Secret
+
+		tokenMgr := client.NewTokenManager(wecomCfg, rd.Client, log)
+		wecomClient = client.NewClient(wecomCfg, tokenMgr, log)
+		log.Info("WeCom client initialized")
+	}
+
+	// Initialize auth module
+	jwtMgr := auth.NewJWTManager(cfg.JWT.SecretKey)
+	sessionMgr := auth.NewSessionManager(rd.Client)
+	rbacMgr := auth.NewRBACManager()
+
+	// Initialize user management repository and service
+	authRepo := auth.NewRepository(database.Pool)
+	authService := auth.NewService(authRepo)
+
+	var wecomAuthService *auth.WeComAuthService
+	if wecomClient != nil {
+		wecomAuthService = auth.NewWeComAuthService(wecomClient, jwtMgr, sessionMgr)
+	}
+
+	authHandler := auth.NewHandler(wecomAuthService, jwtMgr, sessionMgr)
+	authHandler.SetService(authService)
+	userHandler := auth.NewUserHandler(authService)
+	authMiddleware := auth.NewAuthMiddleware(jwtMgr, sessionMgr)
+	rbacMiddleware := auth.NewRBACMiddleware(rbacMgr)
+
+	// Enable dev mode for authentication in development
+	if cfg.IsDevelopment() {
+		authMiddleware.SetDevMode(true)
+		log.Info("Development mode enabled - mock tokens accepted")
+	}
+
+	// Initialize organization module
+	deptRepo := organization.NewRepository(database.Pool)
+	deptService := organization.NewService(deptRepo)
+	deptHandler := organization.NewHandler(deptService)
+
+	// Initialize employee module
+	empRepo := employee.NewRepository(database.Pool)
+	empService := employee.NewService(empRepo, database.Pool)
+	empHandler := employee.NewHandler(empService)
+
+	// Initialize project module
+	projectRepo := project.NewRepository(database.Pool)
+	projectService := project.NewService(projectRepo)
+	projectHandler := project.NewHandler(projectService)
+
+	// Initialize allocation module
+	allocationRepo := allocation.NewRepository(database.Pool)
+	allocationService := allocation.NewService(allocationRepo)
+	allocationHandler := allocation.NewHandler(allocationService)
+
+	// Initialize recruitment module
+	recruitmentRepo := recruitment.NewRepository(database.Pool)
+	recruitmentService := recruitment.NewService(recruitmentRepo)
+	recruitmentHandler := recruitment.NewHandler(recruitmentService)
+
+	// Initialize position_config module
+	positionConfigRepo := position_config.NewRepository(database.Pool)
+	positionConfigService := position_config.NewService(positionConfigRepo)
+	positionConfigHandler := position_config.NewHandler(positionConfigService)
+
+	// Initialize WeCom module (if client is available)
+	var wecomHandler *wecom.Handler
+	if wecomClient != nil {
+		approvalService := wecom.NewApprovalService(wecomClient, database.Pool)
+		calendarService := wecom.NewCalendarService(database.Pool)
+		notificationService := wecom.NewNotificationService(wecomClient, database.Pool)
+		orgSyncService := wecom.NewOrgSyncService(wecomClient, database.Pool)
+		wecomHandler = wecom.NewHandler(approvalService, calendarService, notificationService, orgSyncService)
+		log.Info("WeCom module initialized")
+	}
+
+	// Initialize router
+	router := NewRouter(cfg, log, authHandler, userHandler, authMiddleware, rbacMiddleware, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, wecomHandler, positionConfigHandler)
+
+	return &Application{
+		Router:                router,
+		db:                    database,
+		redis:                 rd,
+		log:                   log,
+		AuthHandler:           authHandler,
+		UserHandler:           userHandler,
+		AuthMiddleware:        authMiddleware,
+		RBACMiddleware:        rbacMiddleware,
+		DeptHandler:           deptHandler,
+		EmployeeHandler:       empHandler,
+		ProjectHandler:        projectHandler,
+		AllocationHandler:     allocationHandler,
+		RecruitmentHandler:    recruitmentHandler,
+		WecomHandler:          wecomHandler,
+		PositionConfigHandler: positionConfigHandler,
+	}, nil
+}
+
+func (a *Application) Close() error {
+	var errs []error
+
+	if a.db != nil {
+		if err := a.db.Close(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	if a.redis != nil {
+		if err := a.redis.Close(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	if len(errs) > 0 {
+		return errs[0]
+	}
+	return nil
+}

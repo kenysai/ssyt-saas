@@ -1,0 +1,290 @@
+package employee
+
+import (
+	"log"
+	"strconv"
+
+	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/response"
+	"github.com/gin-gonic/gin"
+)
+
+// Handler handles employee HTTP requests
+type Handler struct {
+	service *Service
+}
+
+// NewHandler creates a new employee handler
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
+// Create handles POST /employees
+func (h *Handler) Create(c *gin.Context) {
+	var req CreateEmployeeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	userID := auth.GetUserID(c)
+
+	emp, err := h.service.Create(c.Request.Context(), &req, userID)
+	if err != nil {
+		switch err {
+		case ErrEmployeeNameRequired, ErrEmployeeNoRequired:
+			response.BadRequest(c, err.Error())
+		case ErrDuplicateEmployeeNo:
+			response.BadRequest(c, "Employee number already exists")
+		case ErrDuplicateWeComUserID:
+			response.BadRequest(c, "WeCom user ID already exists")
+		default:
+			response.InternalError(c, "Failed to create employee")
+		}
+		return
+	}
+
+	response.Created(c, emp)
+}
+
+// Get handles GET /employees/:id
+func (h *Handler) Get(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid employee ID")
+		return
+	}
+
+	emp, err := h.service.GetByID(c.Request.Context(), id)
+	if err != nil {
+		switch err {
+		case ErrEmployeeNotFound:
+			response.NotFound(c, "Employee not found")
+		default:
+			response.InternalError(c, "Failed to get employee")
+		}
+		return
+	}
+
+	log.Printf("Get employee %d: returning %d departments", id, len(emp.Departments))
+	response.OK(c, emp)
+}
+
+// List handles GET /employees
+func (h *Handler) List(c *gin.Context) {
+	filter := &EmployeeFilter{
+		Name:        c.Query("name"),
+		EmployeeNo:  c.Query("employee_no"),
+		Status:      c.Query("status"),
+		Gender:      c.Query("gender"),
+		WeComUserID: c.Query("wecom_userid"),
+		Page:        1,
+		PageSize:    20,
+	}
+
+	if page, err := strconv.Atoi(c.Query("page")); err == nil && page > 0 {
+		filter.Page = page
+	}
+	if pageSize, err := strconv.Atoi(c.Query("page_size")); err == nil && pageSize > 0 {
+		filter.PageSize = pageSize
+	}
+	if deptID := c.Query("department_id"); deptID != "" {
+		if id, err := strconv.Atoi(deptID); err == nil {
+			filter.DepartmentID = &id
+		}
+	}
+
+	result, err := h.service.List(c.Request.Context(), filter)
+	if err != nil {
+		response.InternalError(c, "Failed to list employees")
+		return
+	}
+
+	response.OK(c, result)
+}
+
+// Update handles PUT /employees/:id
+func (h *Handler) Update(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid employee ID")
+		return
+	}
+
+	var req UpdateEmployeeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	log.Printf("Update employee %d: DepartmentIDs=%v, PrimaryDeptID=%d", id, req.DepartmentIDs, req.PrimaryDeptID)
+
+	userID := auth.GetUserID(c)
+
+	emp, err := h.service.Update(c.Request.Context(), id, &req, userID)
+	if err != nil {
+		switch err {
+		case ErrEmployeeNotFound:
+			response.NotFound(c, "Employee not found")
+		default:
+			response.InternalError(c, "Failed to update employee: "+err.Error())
+		}
+		return
+	}
+
+	response.OK(c, emp)
+}
+
+// Delete handles DELETE /employees/:id
+func (h *Handler) Delete(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid employee ID")
+		return
+	}
+
+	userID := auth.GetUserID(c)
+
+	if err := h.service.Delete(c.Request.Context(), id, userID); err != nil {
+		switch err {
+		case ErrEmployeeNotFound:
+			response.NotFound(c, "Employee not found")
+		default:
+			response.InternalError(c, "Failed to delete employee")
+		}
+		return
+	}
+
+	response.NoContent(c)
+}
+
+// AssignDepartment handles POST /employees/:id/departments
+func (h *Handler) AssignDepartment(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid employee ID")
+		return
+	}
+
+	var req AssignDepartmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	userID := auth.GetUserID(c)
+
+	if err := h.service.AssignDepartment(c.Request.Context(), id, &req, userID); err != nil {
+		switch err {
+		case ErrEmployeeNotFound:
+			response.NotFound(c, "Employee not found")
+		default:
+			response.InternalError(c, "Failed to assign department")
+		}
+		return
+	}
+
+	response.NoContent(c)
+}
+
+// RemoveDepartment handles DELETE /employees/:id/departments/:dept_id
+func (h *Handler) RemoveDepartment(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid employee ID")
+		return
+	}
+
+	deptID, err := strconv.Atoi(c.Param("dept_id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid department ID")
+		return
+	}
+
+	userID := auth.GetUserID(c)
+
+	if err := h.service.RemoveDepartment(c.Request.Context(), id, deptID, userID); err != nil {
+		response.InternalError(c, "Failed to remove department")
+		return
+	}
+
+	response.NoContent(c)
+}
+
+// Resign handles POST /employees/:id/resign
+func (h *Handler) Resign(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid employee ID")
+		return
+	}
+
+	var req ResignRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	userID := auth.GetUserID(c)
+
+	emp, err := h.service.Resign(c.Request.Context(), id, &req, userID)
+	if err != nil {
+		switch err {
+		case ErrEmployeeNotFound:
+			response.NotFound(c, "Employee not found")
+		case ErrEmployeeAlreadyResigned:
+			response.BadRequest(c, "Employee already resigned")
+		case ErrInvalidResignDate:
+			response.BadRequest(c, "Invalid resign date format (use YYYY-MM-DD)")
+		default:
+			response.InternalError(c, "Failed to process resignation")
+		}
+		return
+	}
+
+	response.OK(c, emp)
+}
+
+// GetAuditLogs handles GET /employees/:id/audit-logs
+func (h *Handler) GetAuditLogs(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid employee ID")
+		return
+	}
+
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	if limit <= 0 {
+		limit = 50
+	}
+
+	result, err := h.service.GetAuditLogs(c.Request.Context(), id, limit)
+	if err != nil {
+		response.InternalError(c, "Failed to get audit logs")
+		return
+	}
+
+	response.OK(c, result)
+}
+
+// Import handles POST /employees/import
+func (h *Handler) Import(c *gin.Context) {
+	var req ImportRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	if len(req.Rows) == 0 {
+		response.BadRequest(c, "No rows provided")
+		return
+	}
+
+	userID := auth.GetUserID(c)
+	result, err := h.service.Import(c.Request.Context(), &req, userID)
+	if err != nil {
+		response.InternalError(c, "Import failed")
+		return
+	}
+
+	response.OK(c, result)
+}
