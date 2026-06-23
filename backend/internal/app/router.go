@@ -44,7 +44,8 @@ func NewRouter(
 	// Global middleware
 	engine.Use(middleware.Recovery(log))
 	engine.Use(middleware.Logging(log))
-	engine.Use(middleware.CORS([]string{"*"}))
+	corsOrigins := cfg.AllowedOrigins()
+	engine.Use(middleware.CORS(corsOrigins))
 
 	// Health check
 	engine.GET("/health", func(c *gin.Context) {

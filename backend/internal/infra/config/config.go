@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -15,6 +16,7 @@ type Config struct {
 	Redis    RedisConfig
 	WeCom    WeComConfig
 	JWT      JWTConfig
+	CORS     CORSConfig
 }
 
 type DatabaseConfig struct {
@@ -31,15 +33,19 @@ type RedisConfig struct {
 }
 
 type WeComConfig struct {
-	CorpID        string
-	AgentID       int
-	Secret        string
-	Token         string
+	CorpID         string
+	AgentID        int
+	Secret         string
+	Token          string
 	EncodingAESKey string
 }
 
 type JWTConfig struct {
 	SecretKey string
+}
+
+type CORSConfig struct {
+	AllowedOrigins string
 }
 
 func Load() (*Config, error) {
@@ -49,11 +55,13 @@ func Load() (*Config, error) {
 	port, _ := strconv.Atoi(getEnv("APP_PORT", "8080"))
 	agentID, _ := strconv.Atoi(getEnv("WECOM_AGENT_ID", "0"))
 
+	env := getEnv("APP_ENV", "development")
+
 	cfg := &Config{
-		Env:  getEnv("APP_ENV", "development"),
+		Env:  env,
 		Port: port,
 		Database: DatabaseConfig{
-			URL:             getEnv("DATABASE_URL", "postgres://dgt:dgt123@localhost:5432/dgt_saas?sslmode=disable"),
+			URL:             getEnv("DATABASE_URL", ""),
 			MaxConns:        25,
 			MinConns:        5,
 			MaxConnLifetime: 300,
@@ -71,8 +79,41 @@ func Load() (*Config, error) {
 			EncodingAESKey: getEnv("WECOM_ENCODING_AES_KEY", ""),
 		},
 		JWT: JWTConfig{
-			SecretKey: getEnv("JWT_SECRET_KEY", "dgt-saas-default-secret-change-in-production"),
+			SecretKey: getEnv("JWT_SECRET_KEY", ""),
 		},
+		CORS: CORSConfig{
+			AllowedOrigins: getEnv("CORS_ALLOWED_ORIGINS", ""),
+		},
+	}
+
+	// Dev fallbacks (never applied in production)
+	if cfg.IsDevelopment() {
+		if cfg.Database.URL == "" {
+			cfg.Database.URL = "postgres://dgt:dgt123@localhost:5432/dgt_saas?sslmode=disable"
+		}
+		if cfg.JWT.SecretKey == "" {
+			cfg.JWT.SecretKey = "dgt-saas-dev-secret"
+		}
+		if cfg.CORS.AllowedOrigins == "" {
+			cfg.CORS.AllowedOrigins = "*"
+		}
+	}
+
+	// Production: enforce required values
+	if cfg.IsProduction() {
+		var missing []string
+		if cfg.Database.URL == "" {
+			missing = append(missing, "DATABASE_URL")
+		}
+		if cfg.JWT.SecretKey == "" {
+			missing = append(missing, "JWT_SECRET_KEY")
+		}
+		if cfg.CORS.AllowedOrigins == "" {
+			missing = append(missing, "CORS_ALLOWED_ORIGINS")
+		}
+		if len(missing) > 0 {
+			return nil, fmt.Errorf("missing required environment variables for production: %s", strings.Join(missing, ", "))
+		}
 	}
 
 	return cfg, nil
@@ -84,6 +125,18 @@ func (c *Config) IsDevelopment() bool {
 
 func (c *Config) IsProduction() bool {
 	return c.Env == "production"
+}
+
+// AllowedOrigins returns the list of allowed CORS origins
+func (c *Config) AllowedOrigins() []string {
+	if c.CORS.AllowedOrigins == "" {
+		return []string{"*"}
+	}
+	origins := strings.Split(c.CORS.AllowedOrigins, ",")
+	for i, o := range origins {
+		origins[i] = strings.TrimSpace(o)
+	}
+	return origins
 }
 
 func getEnv(key, defaultValue string) string {
