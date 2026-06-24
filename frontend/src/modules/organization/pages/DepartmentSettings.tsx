@@ -388,6 +388,7 @@ function SortableTreeItem({ dept, depth, onAdd, onEdit, onDelete }: SortableTree
         <Typography sx={{ fontWeight: depth === 0 ? 600 : 400, fontSize: depth === 0 ? '0.9rem' : '0.85rem' }}>
           {dept.name}
         </Typography>
+        <Chip label={`ID: ${dept.id}`} size="small" variant="outlined" sx={{ ml: 0.5 }} />
         {dept.leader && (
           <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
             {dept.leader.name}
