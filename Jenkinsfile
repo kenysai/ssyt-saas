@@ -3,7 +3,7 @@ pipeline {
 
     environment {
         COMPOSE_FILE = 'docker-compose.prod.yml'
-        ENV_FILE     = '/Users/kyu/deploy/.env'
+        ENV_FILE     = '/Users/lunar/deploy/.env'
     }
 
     stages {
