@@ -60,7 +60,7 @@ export function MonthlyTrendReport() {
     setLoading(true)
     setError(null)
     try {
-      const url = new URL(`${REPORT_API}/reports/monthly-trend`)
+      const url = new URL(`${REPORT_API}/reports/monthly-trend`, window.location.origin)
       url.searchParams.append('metric', metric)
       url.searchParams.append('start_month', startMonth)
       url.searchParams.append('end_month', endMonth)
@@ -152,14 +152,16 @@ export function MonthlyTrendReport() {
       <Typography variant="body2" color="text.secondary">
         平均: <strong>{data.average.toFixed(1)}</strong>
       </Typography>
-      <Typography variant="body2" color="text.secondary">
-        趋势:{' '}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant="body2" color="text.secondary">
+          趋势:
+        </Typography>
         <Chip
           label={data.trend === 'up' ? '上升' : data.trend === 'down' ? '下降' : '稳定'}
           size="small"
           color={data.trend === 'up' ? 'success' : data.trend === 'down' ? 'error' : 'default'}
         />
-      </Typography>
+      </Box>
     </Box>
   ) : null
 
