@@ -226,6 +226,8 @@ class ReportService:
             SELECT
                 d.id as department_id,
                 d.name as department_name,
+                d.parent_id as parent_id,
+                d.sort_order as sort_order,
                 COUNT(DISTINCT ed.employee_id) as employee_count,
                 COUNT(DISTINCT CASE WHEN p.status = 'active' THEN p.id END) as active_project_count,
                 COALESCE(SUM(a.allocation_pct), 0) as total_allocation,
@@ -236,24 +238,45 @@ class ReportService:
             LEFT JOIN project_assignments a ON a.employee_id = e.id AND a.status = 'active' AND a.deleted_at IS NULL
             LEFT JOIN projects p ON a.project_id = p.id
             WHERE d.deleted_at IS NULL
-            GROUP BY d.id, d.name
-            ORDER BY d.name
+            GROUP BY d.id, d.name, d.parent_id, d.sort_order
+            ORDER BY d.sort_order, d.name
         """
 
         result = self.db.execute(text(query))
         rows = result.fetchall()
 
-        reports = []
+        all_reports = []
+        by_parent: Dict[Optional[int], List[DepartmentSummaryReport]] = {}
         for row in rows:
             report = DepartmentSummaryReport(
                 department_id=row[0],
                 department_name=row[1],
-                employee_count=row[2] or 0,
-                active_project_count=row[3] or 0,
-                total_allocation=row[4] or 0,
-                avg_allocation=float(row[5] or 0),
+                employee_count=row[4] or 0,
+                active_project_count=row[5] or 0,
+                total_allocation=row[6] or 0,
+                avg_allocation=float(row[7] or 0),
             )
-            reports.append(report)
+            all_reports.append(report)
+            by_parent.setdefault(row[2], []).append(report)
+
+        reports = []
+        seen_ids = set()
+
+        def append_children(parent_id: Optional[int], depth: int) -> None:
+            for report in by_parent.get(parent_id, []):
+                report.depth = depth
+                reports.append(report)
+                seen_ids.add(report.department_id)
+                append_children(report.department_id, depth + 1)
+
+        append_children(None, 0)
+
+        for report in all_reports:
+            if report.department_id not in seen_ids:
+                report.depth = 0
+                reports.append(report)
+                seen_ids.add(report.department_id)
+                append_children(report.department_id, 1)
 
         total = len(reports)
         start = (page - 1) * page_size

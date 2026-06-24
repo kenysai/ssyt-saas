@@ -9,6 +9,7 @@ const REPORT_API = '/api'
 interface DepartmentSummary {
   department_id: number
   department_name: string
+  depth: number
   employee_count: number
   active_project_count: number
   total_allocation: number
@@ -54,7 +55,14 @@ export function DepartmentSummaryReport() {
   }
 
   const columns = [
-    { key: 'department_name', label: '部门名称', width: 150 },
+    {
+      key: 'department_name',
+      label: '部门名称',
+      width: 150,
+      render: (value: string, row: DepartmentSummary) => (
+        <Box sx={{ pl: row.depth * 2 }}>{value}</Box>
+      ),
+    },
     {
       key: 'employee_count',
       label: '员工数',
