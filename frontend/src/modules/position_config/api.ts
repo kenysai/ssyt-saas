@@ -30,11 +30,11 @@ export interface ReorderItem {
 }
 
 export const positionConfigApi = {
-  list: async (params?: { category?: string; is_active?: boolean }): Promise<ApiResponse<PositionConfig[]>> => {
+  list: async (params?: { category?: string; is_active?: boolean }): Promise<ApiResponse<{ items: PositionConfig[]; total: number }>> => {
     const query = new URLSearchParams()
     if (params?.category) query.set('category', params.category)
     if (params?.is_active !== undefined) query.set('is_active', String(params.is_active))
-    return apiClient.get(`/api/position-configs?${query}`) as Promise<ApiResponse<PositionConfig[]>>
+    return apiClient.get(`/api/position-configs?${query}`) as Promise<ApiResponse<{ items: PositionConfig[]; total: number }>>
   },
 
   getActive: async (): Promise<ApiResponse<PositionConfig[]>> => {
