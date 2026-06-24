@@ -1,0 +1,54 @@
+pipeline {
+    agent any
+
+    environment {
+        COMPOSE_FILE = 'docker-compose.prod.yml'
+        ENV_FILE     = '/Users/kyu/deploy/.env'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Prepare Env') {
+            steps {
+                sh 'cp $ENV_FILE .env'
+            }
+        }
+
+        stage('Build Images') {
+            steps {
+                sh 'docker compose -f $COMPOSE_FILE build --no-cache'
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                sh 'docker compose -f $COMPOSE_FILE down --remove-orphans || true'
+                sh 'docker compose -f $COMPOSE_FILE up -d'
+            }
+        }
+
+        stage('Health Check') {
+            steps {
+                sh '''
+                    sleep 15
+                    docker compose -f docker-compose.prod.yml ps
+                    curl -f http://localhost/api/health || exit 1
+                '''
+            }
+        }
+    }
+
+    post {
+        failure {
+            sh 'docker compose -f $COMPOSE_FILE logs --tail=100'
+        }
+        success {
+            echo 'Deploy succeeded.'
+        }
+    }
+}
