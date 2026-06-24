@@ -11,7 +11,7 @@ import { ReportLayout } from '../components/ReportLayout'
 import { ReportTable } from '../components/ReportTable'
 import { useExport } from '../components/useReport'
 
-const REPORT_API = 'http://localhost:8001'
+const REPORT_API = '/api'
 
 interface EmployeeAllocation {
   employee_id: number

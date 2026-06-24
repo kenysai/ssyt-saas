@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react'
 import { useToast } from '@/components'
 
-const REPORT_API = 'http://localhost:8001'
+const REPORT_API = '/api'
 
 interface UseReportOptions<T> {
   endpoint: string
@@ -27,7 +27,7 @@ export function useReport<T>(options: UseReportOptions<T>): UseReportReturn<T> {
     setLoading(true)
     setError(null)
     try {
-      const url = new URL(`${REPORT_API}${endpoint}`)
+      const url = new URL(`${REPORT_API}${endpoint}`, window.location.origin)
       if (params) {
         Object.entries(params).forEach(([key, value]) => {
           if (value !== undefined && value !== null && value !== '') {

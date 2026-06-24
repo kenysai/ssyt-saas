@@ -16,7 +16,7 @@ import {
   Warning as WarningIcon,
 } from '@mui/icons-material'
 
-const REPORT_API = 'http://localhost:8001'
+const REPORT_API = '/api'
 
 interface DashboardStats {
   total_employees: number
