@@ -34,6 +34,15 @@ pipeline {
             }
         }
 
+        stage('Init Admin') {
+            steps {
+                sh '''
+                    sleep 10
+                    docker exec dgt-backend ./create_admin || true
+                '''
+            }
+        }
+
         stage('Health Check') {
             steps {
                 sh '''
