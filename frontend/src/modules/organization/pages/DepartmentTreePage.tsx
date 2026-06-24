@@ -129,6 +129,7 @@ export function DepartmentTreePage() {
         </Grid>
         <Grid size={{ xs: 12, md: 9 }}>
           <DeptDetailPanel
+            departmentId={selectedDeptId}
             departmentName={selectedDeptName}
             employees={selectedDeptEmployees}
             isLoading={selectedDeptId !== undefined && deptEmpLoading}

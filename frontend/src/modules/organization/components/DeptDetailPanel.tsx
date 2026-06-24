@@ -8,12 +8,13 @@ import { EmployeeProjectInfo } from '@/modules/employee/components/EmployeeProje
 import { StatusChip, WeComStatusChip } from '@/components'
 
 interface DeptDetailPanelProps {
+  departmentId?: number
   departmentName?: string
   employees: Employee[]
   isLoading?: boolean
 }
 
-export function DeptDetailPanel({ departmentName, employees, isLoading }: DeptDetailPanelProps) {
+export function DeptDetailPanel({ departmentId, departmentName, employees, isLoading }: DeptDetailPanelProps) {
   const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
 
@@ -169,9 +170,14 @@ export function DeptDetailPanel({ departmentName, employees, isLoading }: DeptDe
 
   return (
     <Paper sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <Typography variant="h6" sx={{ mb: 2 }}>
-        {departmentName} - 部门详情
-      </Typography>
+      <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
+        <Typography variant="h6">
+          {departmentName} - 部门详情
+        </Typography>
+        {departmentId && (
+          <Chip label={`ID: ${departmentId}`} size="small" variant="outlined" />
+        )}
+      </Box>
 
       {/* 岗位统计 */}
       <Box sx={{ mb: 3 }}>
