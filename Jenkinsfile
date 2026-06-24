@@ -3,7 +3,6 @@ pipeline {
 
     environment {
         COMPOSE_FILE = 'docker-compose.prod.yml'
-        ENV_FILE     = '/Users/lunar/deploy/.env'
     }
 
     stages {
@@ -15,7 +14,9 @@ pipeline {
 
         stage('Prepare Env') {
             steps {
-                sh 'cp $ENV_FILE .env'
+                withCredentials([file(credentialsId: 'ssyt-saas-env', variable: 'ENV_FILE')]) {
+                    sh 'cp $ENV_FILE .env'
+                }
             }
         }
 
