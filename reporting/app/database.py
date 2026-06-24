@@ -6,7 +6,7 @@ from app.config import get_settings
 settings = get_settings()
 
 engine = create_engine(
-    settings.database_url,
+    settings.database_url.replace("postgres://", "postgresql://", 1),
     pool_size=10,
     max_overflow=20,
     pool_pre_ping=True,
