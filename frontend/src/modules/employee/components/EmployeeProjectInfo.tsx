@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Box, Typography, Card, CardContent, Chip, Grid, IconButton, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, FormControl, InputLabel, Select, MenuItem, Skeleton, Divider, Tabs, Tab } from '@mui/material'
+import { Box, Typography, Card, CardContent, Chip, Grid, IconButton, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, FormControl, InputLabel, Select, MenuItem, Skeleton, Tabs, Tab } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { certificationApi, clientCertificationApi, type ProjectAssignment, type EmployeeClientCertification, type EmployeeProjectCertification } from '@/modules/employee/api'
+import { certificationApi, clientCertificationApi, type EmployeeClientCertification, type EmployeeProjectCertification } from '@/modules/employee/api'
 import { projectApi } from '@/modules/project/api'
 import { useToast } from '@/components'
 
@@ -24,13 +24,6 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
   })
   const toast = useToast()
   const queryClient = useQueryClient()
-
-  // 获取员工的项目分配
-  const { data: assignmentsData, isLoading: assignmentsLoading } = useQuery({
-    queryKey: ['assignments', 'employee', employeeId],
-    queryFn: () => certificationApi.list({ employee_id: employeeId }),
-    enabled: employeeId > 0,
-  })
 
   // 获取员工的所有认证（客户认证 + 项目认证）
   const { data: allCertsData, isLoading: certsLoading } = useQuery({
@@ -91,7 +84,6 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
     onError: () => toast.error('客户认证删除失败'),
   })
 
-  const assignments = assignmentsData?.success ? assignmentsData.data : []
   const clientCerts = allCertsData?.success ? allCertsData.data.client_certifications : []
   const projectCerts = allCertsData?.success ? allCertsData.data.project_certifications : []
 
@@ -112,7 +104,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
     return Array.from(clientMap.values())
   })()
 
-  const isLoading = assignmentsLoading || certsLoading
+  const isLoading = certsLoading
 
   if (isLoading) {
     return (
