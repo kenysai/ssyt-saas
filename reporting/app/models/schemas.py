@@ -91,6 +91,7 @@ class ProjectSummaryReportResponse(PaginatedResponse):
 class DepartmentSummaryReport(BaseModel):
     department_id: int
     department_name: str
+    depth: int = 0
     employee_count: int
     active_project_count: int
     total_allocation: int
