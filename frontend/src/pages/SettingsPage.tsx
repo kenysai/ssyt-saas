@@ -257,7 +257,7 @@ function PositionConfigSettings() {
     onError: () => toast.error('排序更新失败'),
   })
 
-  const configs = configData?.success ? configData.data.items : []
+  const configs = configData?.success ? configData.data : []
 
   const resetForm = () => {
     setFormData({ name: '', category: 'general', is_active: true })
