@@ -39,7 +39,7 @@ pipeline {
                 sh '''
                     sleep 15
                     docker-compose -f docker-compose.prod.yml ps
-                    curl -f http://localhost/health || exit 1
+                    curl -f http://host.docker.internal/health || exit 1
                 '''
             }
         }
