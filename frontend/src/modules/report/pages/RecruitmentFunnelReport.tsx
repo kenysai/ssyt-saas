@@ -60,7 +60,7 @@ export function RecruitmentFunnelReport() {
     setLoading(true)
     setError(null)
     try {
-      const url = new URL(`${REPORT_API}/reports/recruitment-funnel`)
+      const url = new URL(`${REPORT_API}/reports/recruitment-funnel`, window.location.origin)
       if (status) url.searchParams.append('status', status)
       const response = await fetch(url.toString())
       if (!response.ok) throw new Error('获取数据失败')

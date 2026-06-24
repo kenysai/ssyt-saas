@@ -58,7 +58,7 @@ export function ProjectSummaryReport() {
     setLoading(true)
     setError(null)
     try {
-      const url = new URL(`${REPORT_API}/reports/project-summary`)
+      const url = new URL(`${REPORT_API}/reports/project-summary`, window.location.origin)
       if (status) url.searchParams.append('status', status)
       const response = await fetch(url.toString())
       if (!response.ok) throw new Error('获取数据失败')
