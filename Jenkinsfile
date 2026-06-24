@@ -5,6 +5,10 @@ pipeline {
         COMPOSE_FILE = 'docker-compose.prod.yml'
     }
 
+    triggers {
+        pollSCM('H/5 * * * *')
+    }
+
     stages {
         stage('Checkout') {
             steps {
