@@ -335,15 +335,20 @@ export function EmployeeListPage() {
     reader.readAsArrayBuffer(file)
   }
 
-  // Flatten departments for select
-  const flattenDepartments = (depts: any[], result: { id: number; name: string }[] = []): { id: number; name: string }[] => {
+  // Build dept path map (id → "祖父/父/子") and flat list with indent level for select
+  const buildDeptMeta = (depts: any[], path = '', depth = 0, pathMap: Record<number, string> = [], selectList: { id: number; name: string; depth: number }[] = []) => {
     for (const dept of depts) {
-      result.push({ id: dept.id, name: dept.name })
-      if (dept.children) flattenDepartments(dept.children, result)
+      const fullPath = path ? `${path}/${dept.name}` : dept.name
+      pathMap[dept.id] = fullPath
+      selectList.push({ id: dept.id, name: dept.name, depth })
+      if (dept.children?.length) buildDeptMeta(dept.children, fullPath, depth + 1, pathMap, selectList)
     }
-    return result
+    return { pathMap, selectList }
   }
-  const deptOptions = deptData?.success ? flattenDepartments(deptData.data.departments) : []
+  const { pathMap: deptPathMap, selectList: deptSelectList } = deptData?.success
+    ? buildDeptMeta(deptData.data.departments)
+    : { pathMap: {} as Record<number, string>, selectList: [] }
+  const deptOptions = deptSelectList
 
   const employees = data?.success ? data.data.items : []
 
@@ -390,9 +395,9 @@ export function EmployeeListPage() {
     {
       field: 'departments',
       headerName: '部门',
-      flex: 1,
-      minWidth: 120,
-      valueGetter: (_, row) => row.departments?.[0]?.department?.name || '-',
+      flex: 1.5,
+      minWidth: 160,
+      valueGetter: (_, row) => row.departments?.map((d: any) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '-',
     },
     {
       field: 'status',
@@ -482,7 +487,7 @@ export function EmployeeListPage() {
               <Select value={search.department_id} label="部门" onChange={(e) => updateSearch({ department_id: e.target.value })}>
                 <MenuItem value="">全部</MenuItem>
                 {deptOptions.map((d) => (
-                  <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>
+                  <MenuItem key={d.id} value={String(d.id)} sx={{ pl: 2 + d.depth * 2 }}>{d.name}</MenuItem>
                 ))}
               </Select>
             </FormControl>
