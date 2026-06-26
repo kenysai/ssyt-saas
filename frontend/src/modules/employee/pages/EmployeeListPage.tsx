@@ -42,6 +42,11 @@ import { usePageActions } from '@/hooks/usePageActions'
 
 export function EmployeeListPage() {
   const [search, setSearch] = useState({ name: '', status: '', gender: '', department_id: '' })
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const updateSearch = (patch: Partial<typeof search>) => {
+    setSearch(s => ({ ...s, ...patch }))
+    setPaginationModel(m => ({ ...m, page: 0 }))
+  }
   const [modalOpen, setModalOpen] = useState(false)
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -74,11 +79,12 @@ export function EmployeeListPage() {
   const queryClient = useQueryClient()
 
   const { data } = useQuery({
-    queryKey: ['employees', search],
+    queryKey: ['employees', search, paginationModel],
     queryFn: () => employeeApi.list({
       ...search,
       department_id: search.department_id ? Number(search.department_id) : undefined,
-      page_size: 100,
+      page: paginationModel.page + 1,
+      page_size: paginationModel.pageSize,
     }),
   })
 
@@ -408,7 +414,7 @@ export function EmployeeListPage() {
               placeholder="搜索姓名"
               size="small"
               value={search.name}
-              onChange={(e) => setSearch({ ...search, name: e.target.value })}
+              onChange={(e) => updateSearch({ name: e.target.value })}
               slotProps={{
                 input: {
                   startAdornment: (
@@ -421,7 +427,7 @@ export function EmployeeListPage() {
             />
             <FormControl size="small" sx={{ minWidth: 120 }}>
               <InputLabel>状态</InputLabel>
-              <Select value={search.status} label="状态" onChange={(e) => setSearch({ ...search, status: e.target.value })}>
+              <Select value={search.status} label="状态" onChange={(e) => updateSearch({ status: e.target.value })}>
                 <MenuItem value="">全部</MenuItem>
                 <MenuItem value="active">在职</MenuItem>
                 <MenuItem value="inactive">已停用</MenuItem>
@@ -431,7 +437,7 @@ export function EmployeeListPage() {
             </FormControl>
             <FormControl size="small" sx={{ minWidth: 100 }}>
               <InputLabel>性别</InputLabel>
-              <Select value={search.gender} label="性别" onChange={(e) => setSearch({ ...search, gender: e.target.value })}>
+              <Select value={search.gender} label="性别" onChange={(e) => updateSearch({ gender: e.target.value })}>
                 <MenuItem value="">全部</MenuItem>
                 <MenuItem value="male">男</MenuItem>
                 <MenuItem value="female">女</MenuItem>
@@ -439,7 +445,7 @@ export function EmployeeListPage() {
             </FormControl>
             <FormControl size="small" sx={{ minWidth: 140 }}>
               <InputLabel>部门</InputLabel>
-              <Select value={search.department_id} label="部门" onChange={(e) => setSearch({ ...search, department_id: e.target.value })}>
+              <Select value={search.department_id} label="部门" onChange={(e) => updateSearch({ department_id: e.target.value })}>
                 <MenuItem value="">全部</MenuItem>
                 {deptOptions.map((d) => (
                   <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>
@@ -452,7 +458,10 @@ export function EmployeeListPage() {
           <DataGrid
             rows={employees}
             columns={columns}
-            initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+            rowCount={data?.success ? data.data.total : 0}
+            paginationMode="server"
+            paginationModel={paginationModel}
+            onPaginationModelChange={setPaginationModel}
             pageSizeOptions={[20, 50, 100]}
             disableRowSelectionOnClick
             sx={{ height: '100%', '& .MuiDataGrid-cell': { display: 'flex', alignItems: 'center' } }}
