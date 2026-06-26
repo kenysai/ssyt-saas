@@ -56,6 +56,7 @@ export function EmployeeListPage() {
   // Import state
   const [importDialogOpen, setImportDialogOpen] = useState(false)
   const [importRows, setImportRows] = useState<ImportEmployeeRow[]>([])
+  const [importWarnings, setImportWarnings] = useState<string[][]>([])
   const [importFileName, setImportFileName] = useState('')
   const [importResult, setImportResult] = useState<ImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
@@ -277,28 +278,59 @@ export function EmployeeListPage() {
       const lines = text.split(/\r?\n/).filter(l => l.trim())
       if (lines.length < 2) { toast.error('CSV 文件为空或缺少表头'); return }
       const headers = lines[0].split(',').map(h => h.trim().toLowerCase())
+      const baseLevelMap: Record<string, string> = {
+        '实习': 'intern', '初级': 'junior', '中级': 'mid',
+        '高级': 'senior', '资深': 'staff', '专家': 'expert',
+        'intern': 'intern', 'junior': 'junior', 'mid': 'mid',
+        'senior': 'senior', 'staff': 'staff', 'expert': 'expert',
+      }
+      const normalizeDate = (d: string) => {
+        if (!d) return ''
+        const m = d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+        return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : d
+      }
+      const cleanText = (s: string) => s.replace(/[ ﻿​　]/g, ' ').trim()
+
       const rows: ImportEmployeeRow[] = []
+      const warnings: string[][] = []
       for (let i = 1; i < lines.length; i++) {
-        const vals = lines[i].split(',').map(v => v.trim())
+        const vals = lines[i].split(',').map(v => cleanText(v))
         const get = (key: string) => vals[headers.indexOf(key)] || ''
-        const deptRaw = get('department_ids') || get('部门ID')
+        const deptRaw = get('department_ids') || get('部门id')
         const genderRaw = get('gender') || get('性别')
         const gender = genderRaw === '男' ? 'male' : genderRaw === '女' ? 'female' : genderRaw
+        const baseLevelRaw = get('base_level') || get('等级')
+        const base_level = baseLevelMap[baseLevelRaw] || baseLevelRaw
+        const hire_date = normalizeDate(get('hire_date') || get('入职日期'))
+        const deptIds = deptRaw ? deptRaw.split('|').map(Number).filter(Boolean) : []
+
         const row: ImportEmployeeRow = {
-          name: get('name') || get('姓名'),
-          employee_no: get('employee_no') || get('工号'),
+          name: cleanText(get('name') || get('姓名')),
+          employee_no: cleanText(get('employee_no') || get('工号')),
           gender,
           email: get('email') || get('邮箱'),
           phone: get('phone') || get('手机'),
           position: get('position') || get('岗位'),
-          base_level: get('base_level') || get('等级'),
-          hire_date: get('hire_date') || get('入职日期'),
-          department_ids: deptRaw ? deptRaw.split('|').map(Number).filter(Boolean) : [],
+          base_level,
+          hire_date,
+          department_ids: deptIds,
         }
-        if (row.name) rows.push(row)
+        if (!row.name) continue
+
+        const rowWarnings: string[] = []
+        if (!row.employee_no) rowWarnings.push('缺少工号')
+        if (gender && gender !== 'male' && gender !== 'female') rowWarnings.push(`性别值"${genderRaw}"无法识别`)
+        if (baseLevelRaw && !baseLevelMap[baseLevelRaw]) rowWarnings.push(`等级"${baseLevelRaw}"无法识别`)
+        if (hire_date && !/^\d{4}-\d{2}-\d{2}$/.test(hire_date)) rowWarnings.push(`入职日期"${hire_date}"格式有误`)
+        const invalidDepts = deptIds.filter(id => !deptOptions.find(d => d.id === id))
+        if (invalidDepts.length) rowWarnings.push(`部门ID不存在：${invalidDepts.join('、')}`)
+
+        rows.push(row)
+        warnings.push(rowWarnings)
       }
       if (!rows.length) { toast.error('未解析到有效数据，请检查表头'); return }
       setImportRows(rows)
+      setImportWarnings(warnings)
     }
     reader.readAsArrayBuffer(file)
   }
@@ -397,7 +429,7 @@ export function EmployeeListPage() {
 
   usePageActions(
     <>
-      <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportFileName(''); setImportDialogOpen(true) }}>
+      <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportWarnings([]); setImportFileName(''); setImportDialogOpen(true) }}>
         导入
       </Button>
       <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
@@ -745,6 +777,50 @@ export function EmployeeListPage() {
                 </Typography>
               )}
             </Box>
+
+            {/* Preview table */}
+            {importRows.length > 0 && !importResult && (
+              <Box>
+                {importWarnings.some(w => w.length > 0) && (
+                  <Alert severity="warning" sx={{ mb: 1 }}>
+                    部分行存在问题，已标注，请确认后再提交
+                  </Alert>
+                )}
+                <Table size="small" sx={{ tableLayout: 'fixed' }}>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell width={40}>#</TableCell>
+                      <TableCell>姓名</TableCell>
+                      <TableCell>工号</TableCell>
+                      <TableCell>性别</TableCell>
+                      <TableCell>等级</TableCell>
+                      <TableCell>入职日期</TableCell>
+                      <TableCell>部门ID</TableCell>
+                      <TableCell>问题</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {importRows.map((row, i) => {
+                      const warns = importWarnings[i] || []
+                      return (
+                        <TableRow key={i} sx={warns.length ? { bgcolor: 'warning.50' } : {}}>
+                          <TableCell>{i + 1}</TableCell>
+                          <TableCell>{row.name}</TableCell>
+                          <TableCell>{row.employee_no || <span style={{ color: '#f57c00' }}>缺失</span>}</TableCell>
+                          <TableCell>{row.gender === 'male' ? '男' : row.gender === 'female' ? '女' : row.gender || '-'}</TableCell>
+                          <TableCell>{row.base_level || '-'}</TableCell>
+                          <TableCell>{row.hire_date || '-'}</TableCell>
+                          <TableCell>{row.department_ids?.join('、') || '-'}</TableCell>
+                          <TableCell sx={{ color: 'warning.main', fontSize: '0.75rem' }}>
+                            {warns.join('；') || ''}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </Box>
+            )}
 
             {/* Duplicate warning */}
             {importResult?.duplicates && importResult.duplicates.length > 0 && (
