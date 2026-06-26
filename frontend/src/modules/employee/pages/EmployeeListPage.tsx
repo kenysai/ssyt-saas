@@ -245,6 +245,8 @@ export function EmployeeListPage() {
           setPendingOverwrite(sourceRows)
         } else {
           setPendingOverwrite(null)
+          setImportRows([])
+          setImportFileName('')
           queryClient.invalidateQueries({ queryKey: ['employees'] })
         }
       } else {
