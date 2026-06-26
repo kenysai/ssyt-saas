@@ -47,14 +47,15 @@ func (h *Handler) Export(c *gin.Context) {
 			response.InternalError(c, "Failed to export table: "+table)
 			return
 		}
-		defer rows.Close()
 
 		descs := rows.FieldDescriptions()
 		var tableRows []map[string]any
 		for rows.Next() {
 			vals, err := rows.Values()
 			if err != nil {
-				continue
+				rows.Close()
+				response.InternalError(c, fmt.Sprintf("Failed to read rows from %s: %v", table, err))
+				return
 			}
 			row := make(map[string]any, len(descs))
 			for i, fd := range descs {
@@ -62,6 +63,12 @@ func (h *Handler) Export(c *gin.Context) {
 			}
 			tableRows = append(tableRows, row)
 		}
+		rows.Close()
+		if rows.Err() != nil {
+			response.InternalError(c, fmt.Sprintf("Query error on %s: %v", table, rows.Err()))
+			return
+		}
+
 		if tableRows == nil {
 			tableRows = []map[string]any{}
 		}
