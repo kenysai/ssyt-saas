@@ -55,7 +55,8 @@ migrations/*.lock
 tmp/
 temp/
 
-# Python
+# Data
+data/
 __pycache__/
 *.pyc
 *.pyo
