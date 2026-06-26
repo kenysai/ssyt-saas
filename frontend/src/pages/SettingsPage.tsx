@@ -532,8 +532,8 @@ function DataManagement() {
   const handleExport = async () => {
     setExporting(true)
     try {
-      const res = await apiClient.get('/admin/export')
-      const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' })
+      const res = await apiClient.get('/api/admin/export')
+      const blob = new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -558,8 +558,8 @@ function DataManagement() {
       try {
         const parsed = JSON.parse(ev.target?.result as string)
         const data = parsed.data ?? parsed
-        const res = await apiClient.post('/admin/import', { data, overwrite })
-        setImportResult(res.data?.data?.imported ?? {})
+        const res = await apiClient.post('/api/admin/import', { data, overwrite })
+        setImportResult((res as any)?.data?.imported ?? {})
       } catch (err: any) {
         setImportError(err?.response?.data?.message ?? err?.message ?? '导入失败')
       } finally {
