@@ -528,9 +528,11 @@ function DataManagement() {
   const [overwrite, setOverwrite] = useState(false)
   const [importResult, setImportResult] = useState<Record<string, number> | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
+  const [exportError, setExportError] = useState<string | null>(null)
 
   const handleExport = async () => {
     setExporting(true)
+    setExportError(null)
     try {
       const res = await apiClient.get('/api/admin/export')
       const blob = new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' })
@@ -540,6 +542,8 @@ function DataManagement() {
       a.download = 'dgt_export.json'
       a.click()
       URL.revokeObjectURL(url)
+    } catch (err: any) {
+      setExportError(err?.response?.data?.error?.message ?? err?.message ?? '导出失败')
     } finally {
       setExporting(false)
     }
@@ -578,6 +582,9 @@ function DataManagement() {
       <Button variant="contained" onClick={handleExport} disabled={exporting}>
         {exporting ? '导出中...' : '导出数据'}
       </Button>
+      {exportError && (
+        <Typography variant="body2" color="error" sx={{ mt: 1 }}>{exportError}</Typography>
+      )}
 
       <Divider sx={{ my: 4 }} />
 
