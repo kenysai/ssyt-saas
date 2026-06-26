@@ -282,10 +282,12 @@ export function EmployeeListPage() {
         const vals = lines[i].split(',').map(v => v.trim())
         const get = (key: string) => vals[headers.indexOf(key)] || ''
         const deptRaw = get('department_ids') || get('部门ID')
+        const genderRaw = get('gender') || get('性别')
+        const gender = genderRaw === '男' ? 'male' : genderRaw === '女' ? 'female' : genderRaw
         const row: ImportEmployeeRow = {
           name: get('name') || get('姓名'),
           employee_no: get('employee_no') || get('工号'),
-          gender: get('gender') || get('性别'),
+          gender,
           email: get('email') || get('邮箱'),
           phone: get('phone') || get('手机'),
           position: get('position') || get('岗位'),
@@ -720,7 +722,7 @@ export function EmployeeListPage() {
         <DialogContent>
           <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Typography variant="body2" color="text.secondary">
-              CSV 表头（支持中英文）：name/姓名、employee_no/工号、gender/性别、email/邮箱、phone/手机、position/岗位、base_level/等级、hire_date/入职日期
+              CSV 表头（支持中英文）：name/姓名、employee_no/工号、gender/性别（male/female 或 男/女）、email/邮箱、phone/手机、position/岗位、base_level/等级、hire_date/入职日期、department_ids/部门ID（多个用 | 分隔）
             </Typography>
 
             {/* File picker */}
