@@ -2,6 +2,7 @@ package app
 
 import (
 	"github.com/dgt-saas/backend/internal/infra/config"
+	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/employee"
@@ -27,6 +28,7 @@ func NewRouter(
 	userHandler *auth.UserHandler,
 	authMiddleware *auth.AuthMiddleware,
 	rbacMiddleware *auth.RBACMiddleware,
+	adminHandler *admin.Handler,
 	deptHandler *organization.Handler,
 	empHandler *employee.Handler,
 	projectHandler *project.Handler,
@@ -113,6 +115,11 @@ func NewRouter(
 				wecomGroup := protected.Group("/wecom")
 				wecomHandler.RegisterRoutes(wecomGroup)
 			}
+
+			// Admin routes (require admin role)
+			adminGroup := protected.Group("/admin")
+			adminGroup.Use(rbacMiddleware.RequireRole("admin"))
+			adminHandler.RegisterRoutes(adminGroup)
 		}
 	}
 

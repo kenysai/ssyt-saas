@@ -25,8 +25,13 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 
+import { useAuthStore } from '@/store/authStore'
+import { apiClient } from '@/api/client'
+
 export function SettingsPage() {
   const [activeTab, setActiveTab] = useState(0)
+  const { user } = useAuthStore()
+  const isAdmin = user?.roles?.includes('admin') ?? false
 
   const handleTabChange = (_event: SyntheticEvent, newValue: number) => {
     setActiveTab(newValue)
@@ -47,6 +52,7 @@ export function SettingsPage() {
           <Tab label="通知设置" />
           <Tab label="安全设置" />
           <Tab label="角色管理" />
+          {isAdmin && <Tab label="数据管理" />}
         </Tabs>
         <Box sx={{ mt: 2 }}>
           {activeTab === 0 && <GeneralSettings />}
@@ -57,6 +63,7 @@ export function SettingsPage() {
           {activeTab === 5 && <NotificationSettings />}
           {activeTab === 6 && <SecuritySettings />}
           {activeTab === 7 && <RoleManagement />}
+          {activeTab === 8 && isAdmin && <DataManagement />}
         </Box>
       </CardContent>
     </Card>
@@ -511,6 +518,94 @@ function SecuritySettings() {
           <Button variant="contained">保存安全设置</Button>
         </Grid>
       </Grid>
+    </Box>
+  )
+}
+
+function DataManagement() {
+  const [importing, setImporting] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [overwrite, setOverwrite] = useState(false)
+  const [importResult, setImportResult] = useState<Record<string, number> | null>(null)
+  const [importError, setImportError] = useState<string | null>(null)
+
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const res = await apiClient.get('/admin/export')
+      const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'dgt_export.json'
+      a.click()
+      URL.revokeObjectURL(url)
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    e.target.value = ''
+
+    const reader = new FileReader()
+    reader.onload = async (ev) => {
+      setImportResult(null)
+      setImportError(null)
+      setImporting(true)
+      try {
+        const parsed = JSON.parse(ev.target?.result as string)
+        const data = parsed.data ?? parsed
+        const res = await apiClient.post('/admin/import', { data, overwrite })
+        setImportResult(res.data?.data?.imported ?? {})
+      } catch (err: any) {
+        setImportError(err?.response?.data?.message ?? err?.message ?? '导入失败')
+      } finally {
+        setImporting(false)
+      }
+    }
+    reader.readAsText(file)
+  }
+
+  return (
+    <Box sx={{ maxWidth: 600 }}>
+      <Typography variant="h6" sx={{ mb: 2 }}>数据导出</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        导出所有业务数据为 JSON 文件，可用于备份或迁移至其他环境。
+      </Typography>
+      <Button variant="contained" onClick={handleExport} disabled={exporting}>
+        {exporting ? '导出中...' : '导出数据'}
+      </Button>
+
+      <Divider sx={{ my: 4 }} />
+
+      <Typography variant="h6" sx={{ mb: 2 }}>数据导入</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        从 JSON 文件导入数据。启用「覆盖」将清空现有数据后再导入。
+      </Typography>
+      <FormControlLabel
+        control={<Switch checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} color="warning" />}
+        label="覆盖现有数据（危险）"
+        sx={{ mb: 2, display: 'block' }}
+      />
+      <Button variant="outlined" component="label" disabled={importing}>
+        {importing ? '导入中...' : '选择 JSON 文件'}
+        <input type="file" accept=".json" hidden onChange={handleImport} />
+      </Button>
+
+      {importResult && (
+        <Box sx={{ mt: 2 }}>
+          <Typography variant="body2" color="success.main" sx={{ mb: 1 }}>导入成功：</Typography>
+          {Object.entries(importResult).map(([table, count]) => (
+            <Typography key={table} variant="body2">{table}: {count} 条</Typography>
+          ))}
+        </Box>
+      )}
+      {importError && (
+        <Typography variant="body2" color="error" sx={{ mt: 2 }}>{importError}</Typography>
+      )}
     </Box>
   )
 }

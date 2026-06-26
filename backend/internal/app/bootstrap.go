@@ -4,6 +4,7 @@ import (
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/infra/db"
 	"github.com/dgt-saas/backend/internal/infra/redis"
+	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/employee"
@@ -25,6 +26,7 @@ type Application struct {
 	UserHandler         *auth.UserHandler
 	AuthMiddleware      *auth.AuthMiddleware
 	RBACMiddleware      *auth.RBACMiddleware
+	AdminHandler        *admin.Handler
 	DeptHandler         *organization.Handler
 	EmployeeHandler     *employee.Handler
 	ProjectHandler      *project.Handler
@@ -132,8 +134,11 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		log.Info("WeCom module initialized")
 	}
 
+	// Initialize admin module
+	adminHandler := admin.NewHandler(database.Pool)
+
 	// Initialize router
-	router := NewRouter(cfg, log, authHandler, userHandler, authMiddleware, rbacMiddleware, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, wecomHandler, positionConfigHandler)
+	router := NewRouter(cfg, log, authHandler, userHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, wecomHandler, positionConfigHandler)
 
 	return &Application{
 		Router:                router,
@@ -144,6 +149,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		UserHandler:           userHandler,
 		AuthMiddleware:        authMiddleware,
 		RBACMiddleware:        rbacMiddleware,
+		AdminHandler:          adminHandler,
 		DeptHandler:           deptHandler,
 		EmployeeHandler:       empHandler,
 		ProjectHandler:        projectHandler,
