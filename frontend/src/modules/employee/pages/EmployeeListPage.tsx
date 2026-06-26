@@ -263,7 +263,9 @@ export function EmployeeListPage() {
     setPendingOverwrite(null)
     const reader = new FileReader()
     reader.onload = (e) => {
-      const text = e.target?.result as string
+      const buf = e.target?.result as ArrayBuffer
+      let text = new TextDecoder('utf-8').decode(buf)
+      if (text.includes('�')) text = new TextDecoder('gbk').decode(buf)
       const lines = text.split(/\r?\n/).filter(l => l.trim())
       if (lines.length < 2) { toast.error('CSV 文件为空或缺少表头'); return }
       const headers = lines[0].split(',').map(h => h.trim().toLowerCase())
@@ -271,6 +273,7 @@ export function EmployeeListPage() {
       for (let i = 1; i < lines.length; i++) {
         const vals = lines[i].split(',').map(v => v.trim())
         const get = (key: string) => vals[headers.indexOf(key)] || ''
+        const deptRaw = get('department_ids') || get('部门ID')
         const row: ImportEmployeeRow = {
           name: get('name') || get('姓名'),
           employee_no: get('employee_no') || get('工号'),
@@ -280,13 +283,14 @@ export function EmployeeListPage() {
           position: get('position') || get('岗位'),
           base_level: get('base_level') || get('等级'),
           hire_date: get('hire_date') || get('入职日期'),
+          department_ids: deptRaw ? deptRaw.split('|').map(Number).filter(Boolean) : [],
         }
-        if (row.name && row.employee_no) rows.push(row)
+        if (row.name) rows.push(row)
       }
       if (!rows.length) { toast.error('未解析到有效数据，请检查表头'); return }
       setImportRows(rows)
     }
-    reader.readAsText(file, 'UTF-8')
+    reader.readAsArrayBuffer(file)
   }
 
   // Flatten departments for select
