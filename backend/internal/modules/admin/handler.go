@@ -99,19 +99,40 @@ func (h *Handler) Import(c *gin.Context) {
 	}
 	defer tx.Rollback(ctx)
 
+	// Disable FK triggers for the duration of this transaction
+	if _, err := tx.Exec(ctx, "SET session_replication_role = replica"); err != nil {
+		response.InternalError(c, "Failed to disable FK checks: "+err.Error())
+		return
+	}
+
 	stats := make(map[string]int)
+
+	// Collect tables that are present in the payload
+	var tablesToProcess []string
+	for _, table := range exportableTables {
+		if rows, ok := payload.Data[table]; ok && len(rows) > 0 {
+			tablesToProcess = append(tablesToProcess, table)
+		}
+	}
+
+	// Truncate all at once in reverse dependency order to avoid FK conflicts
+	if payload.Overwrite && len(tablesToProcess) > 0 {
+		// Reverse the list so leaf tables are truncated before parent tables
+		reversed := make([]string, len(tablesToProcess))
+		for i, t := range tablesToProcess {
+			reversed[len(tablesToProcess)-1-i] = t
+		}
+		truncateSQL := fmt.Sprintf("TRUNCATE TABLE %s RESTART IDENTITY CASCADE", strings.Join(reversed, ", "))
+		if _, err := tx.Exec(ctx, truncateSQL); err != nil {
+			response.InternalError(c, "Failed to truncate tables: "+err.Error())
+			return
+		}
+	}
 
 	for _, table := range exportableTables {
 		rows, ok := payload.Data[table]
 		if !ok || len(rows) == 0 {
 			continue
-		}
-
-		if payload.Overwrite {
-			if _, err := tx.Exec(ctx, fmt.Sprintf("TRUNCATE TABLE %s CASCADE", table)); err != nil {
-				response.InternalError(c, "Failed to truncate table: "+table)
-				return
-			}
 		}
 
 		for _, row := range rows {
