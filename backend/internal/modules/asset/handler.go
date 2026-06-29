@@ -1,0 +1,259 @@
+package asset
+
+import (
+	"errors"
+	"strconv"
+
+	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/response"
+	"github.com/gin-gonic/gin"
+)
+
+type Handler struct {
+	service *Service
+}
+
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
+func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
+	assets := r.Group("/assets")
+	{
+		assets.GET("", h.List)
+		assets.POST("", h.Create)
+		assets.GET("/stats", h.Stats)
+		assets.GET("/snapshot", h.Snapshot)
+		assets.GET("/:id", h.GetByID)
+		assets.PUT("/:id", h.Update)
+		assets.DELETE("/:id", h.Delete)
+		assets.POST("/:id/assign", h.Assign)
+		assets.POST("/:id/unassign", h.Unassign)
+		assets.POST("/:id/repair-start", h.RepairStart)
+		assets.POST("/:id/repair-end", h.RepairEnd)
+		assets.POST("/:id/outbound", h.Outbound)
+		assets.GET("/:id/events", h.ListEvents)
+	}
+}
+
+func (h *Handler) List(c *gin.Context) {
+	f := AssetFilter{
+		Keyword:   c.Query("keyword"),
+		AssetType: c.Query("asset_type"),
+		Status:    c.Query("status"),
+	}
+	if p, err := strconv.Atoi(c.DefaultQuery("page", "1")); err == nil {
+		f.Page = p
+	}
+	if ps, err := strconv.Atoi(c.DefaultQuery("page_size", "20")); err == nil {
+		f.PageSize = ps
+	}
+
+	result, err := h.service.List(c.Request.Context(), f)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.OK(c, result)
+}
+
+func (h *Handler) GetByID(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+	a, err := h.service.GetByID(c.Request.Context(), id)
+	if err != nil {
+		if errors.Is(err, ErrAssetNotFound) {
+			response.NotFound(c, "asset not found")
+			return
+		}
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.OK(c, a)
+}
+
+func (h *Handler) Create(c *gin.Context) {
+	var req CreateAssetRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	a, err := h.service.Create(c.Request.Context(), &req, auth.GetUserID(c))
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Created(c, a)
+}
+
+func (h *Handler) Update(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+	var req UpdateAssetRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	a, err := h.service.Update(c.Request.Context(), id, &req)
+	if err != nil {
+		if errors.Is(err, ErrAssetNotFound) {
+			response.NotFound(c, "asset not found")
+			return
+		}
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.OK(c, a)
+}
+
+func (h *Handler) Delete(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+	if err := h.service.Delete(c.Request.Context(), id); err != nil {
+		if errors.Is(err, ErrAssetNotFound) {
+			response.NotFound(c, "asset not found")
+			return
+		}
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.NoContent(c)
+}
+
+func (h *Handler) Assign(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+	var req AssignRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	a, err := h.service.Assign(c.Request.Context(), id, &req, auth.GetUserID(c))
+	if err := h.handleActionError(c, err); err != nil {
+		return
+	}
+	response.OK(c, a)
+}
+
+func (h *Handler) Unassign(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+	var req ActionRequest
+	c.ShouldBindJSON(&req)
+	a, err := h.service.Unassign(c.Request.Context(), id, req.Note, auth.GetUserID(c))
+	if err := h.handleActionError(c, err); err != nil {
+		return
+	}
+	response.OK(c, a)
+}
+
+func (h *Handler) RepairStart(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+	var req ActionRequest
+	c.ShouldBindJSON(&req)
+	a, err := h.service.RepairStart(c.Request.Context(), id, req.Note, auth.GetUserID(c))
+	if err := h.handleActionError(c, err); err != nil {
+		return
+	}
+	response.OK(c, a)
+}
+
+func (h *Handler) RepairEnd(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+	var req ActionRequest
+	c.ShouldBindJSON(&req)
+	a, err := h.service.RepairEnd(c.Request.Context(), id, req.Note, auth.GetUserID(c))
+	if err := h.handleActionError(c, err); err != nil {
+		return
+	}
+	response.OK(c, a)
+}
+
+func (h *Handler) Outbound(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+	var req ActionRequest
+	c.ShouldBindJSON(&req)
+	a, err := h.service.Outbound(c.Request.Context(), id, req.Note, auth.GetUserID(c))
+	if err := h.handleActionError(c, err); err != nil {
+		return
+	}
+	response.OK(c, a)
+}
+
+func (h *Handler) ListEvents(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+	events, err := h.service.ListEvents(c.Request.Context(), id)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.OK(c, events)
+}
+
+func (h *Handler) Stats(c *gin.Context) {
+	stats, err := h.service.Stats(c.Request.Context())
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.OK(c, stats)
+}
+
+func (h *Handler) Snapshot(c *gin.Context) {
+	date := c.Query("date")
+	if date == "" {
+		response.BadRequest(c, "date parameter required (YYYY-MM-DD)")
+		return
+	}
+	items, err := h.service.Snapshot(c.Request.Context(), date)
+	if err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	response.OK(c, items)
+}
+
+func (h *Handler) handleActionError(c *gin.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, ErrAssetNotFound) {
+		response.NotFound(c, "asset not found")
+	} else if errors.Is(err, ErrInvalidTransition) {
+		response.BadRequest(c, err.Error())
+	} else {
+		response.InternalError(c, err.Error())
+	}
+	return err
+}

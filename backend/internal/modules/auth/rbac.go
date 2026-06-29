@@ -6,7 +6,8 @@ var (
 	RoleManager      = &Role{ID: 2, Name: "部门经理", Code: "manager", Description: "Department manager with project and allocation access"}
 	RoleHR           = &Role{ID: 3, Name: "HR人员", Code: "hr", Description: "HR department member with employee and recruitment access"}
 	RoleEmployee     = &Role{ID: 4, Name: "普通员工", Code: "employee", Description: "Regular employee with limited access"}
-	RoleProjectMgr   = &Role{ID: 5, Name: "项目经理", Code: "project_manager", Description: "Project manager with project focus"}
+	RoleProjectMgr      = &Role{ID: 5, Name: "项目经理", Code: "project_manager", Description: "Project manager with project focus"}
+	RoleAdministration  = &Role{ID: 6, Name: "行政", Code: "administration", Description: "Administration staff with asset management access"}
 )
 
 // Predefined permissions
@@ -31,6 +32,10 @@ var (
 
 	// Admin permissions
 	PermAdminAll = &Permission{ID: 100, Name: "Full Admin", Code: "admin:all", Resource: "*", Action: "*"}
+
+	// Asset permissions
+	PermAssetRead  = &Permission{ID: 11, Name: "Read Assets", Code: "asset:read", Resource: "asset", Action: "read"}
+	PermAssetWrite = &Permission{ID: 12, Name: "Write Assets", Code: "asset:write", Resource: "asset", Action: "write"}
 )
 
 // RBACManager manages role-based access control
@@ -54,6 +59,7 @@ func NewRBACManager() *RBACManager {
 	rbac.roles[RoleHR.ID] = RoleHR
 	rbac.roles[RoleEmployee.ID] = RoleEmployee
 	rbac.roles[RoleProjectMgr.ID] = RoleProjectMgr
+	rbac.roles[RoleAdministration.ID] = RoleAdministration
 
 	// Initialize default permissions
 	rbac.permissions[PermEmployeeRead.ID] = PermEmployeeRead
@@ -67,6 +73,8 @@ func NewRBACManager() *RBACManager {
 	rbac.permissions[PermHRRead.ID] = PermHRRead
 	rbac.permissions[PermHRWrite.ID] = PermHRWrite
 	rbac.permissions[PermAdminAll.ID] = PermAdminAll
+	rbac.permissions[PermAssetRead.ID] = PermAssetRead
+	rbac.permissions[PermAssetWrite.ID] = PermAssetWrite
 
 	// Assign permissions to roles
 	rbac.rolePerms[RoleAdmin.ID] = []int{PermAdminAll.ID}
@@ -84,6 +92,9 @@ func NewRBACManager() *RBACManager {
 	rbac.rolePerms[RoleProjectMgr.ID] = []int{
 		PermProjectRead.ID, PermProjectWrite.ID,
 		PermAllocationRead.ID, PermAllocationWrite.ID,
+	}
+	rbac.rolePerms[RoleAdministration.ID] = []int{
+		PermAssetRead.ID, PermAssetWrite.ID,
 	}
 
 	return rbac
