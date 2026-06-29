@@ -27,6 +27,7 @@ import { CSS } from '@dnd-kit/utilities'
 
 import { useAuthStore } from '@/store/authStore'
 import { apiClient } from '@/api/client'
+import { assetApi, AssetCategory } from '@/modules/asset/api'
 
 export function SettingsPage() {
   const [activeTab, setActiveTab] = useState(0)
@@ -52,6 +53,7 @@ export function SettingsPage() {
           <Tab label="通知设置" />
           <Tab label="安全设置" />
           <Tab label="角色管理" />
+          <Tab label="资产分类" />
           {isAdmin && <Tab label="数据管理" />}
         </Tabs>
         <Box sx={{ mt: 2 }}>
@@ -63,7 +65,8 @@ export function SettingsPage() {
           {activeTab === 5 && <NotificationSettings />}
           {activeTab === 6 && <SecuritySettings />}
           {activeTab === 7 && <RoleManagement />}
-          {activeTab === 8 && isAdmin && <DataManagement />}
+          {activeTab === 8 && <AssetCategorySettings />}
+          {activeTab === 9 && isAdmin && <DataManagement />}
         </Box>
       </CardContent>
     </Card>
@@ -613,6 +616,91 @@ function DataManagement() {
       {importError && (
         <Typography variant="body2" color="error" sx={{ mt: 2 }}>{importError}</Typography>
       )}
+    </Box>
+  )
+}
+
+function AssetCategorySettings() {
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editing, setEditing] = useState<AssetCategory | null>(null)
+  const [name, setName] = useState('')
+  const [deleteConfirm, setDeleteConfirm] = useState<AssetCategory | null>(null)
+
+  const { data } = useQuery({
+    queryKey: ['asset-categories'],
+    queryFn: () => assetApi.listCategories(),
+  })
+  const categories = data?.success ? data.data : []
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['asset-categories'] })
+
+  const createMutation = useMutation({
+    mutationFn: (n: string) => assetApi.createCategory(n),
+    onSuccess: () => { toast.success('分类已创建'); invalidate(); setDialogOpen(false) },
+    onError: () => toast.error('创建失败'),
+  })
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, n }: { id: number; n: string }) => assetApi.updateCategory(id, n),
+    onSuccess: () => { toast.success('分类已更新'); invalidate(); setDialogOpen(false) },
+    onError: () => toast.error('更新失败'),
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => assetApi.deleteCategory(id),
+    onSuccess: () => { toast.success('分类已删除'); invalidate(); setDeleteConfirm(null) },
+    onError: () => toast.error('删除失败'),
+  })
+
+  const openCreate = () => { setEditing(null); setName(''); setDialogOpen(true) }
+  const openEdit = (c: AssetCategory) => { setEditing(c); setName(c.name); setDialogOpen(true) }
+
+  const handleSave = () => {
+    if (!name.trim()) { toast.error('请填写分类名称'); return }
+    if (editing) { updateMutation.mutate({ id: editing.id, n: name }) }
+    else { createMutation.mutate(name) }
+  }
+
+  return (
+    <Box sx={{ maxWidth: 500 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+        <Typography variant="h6">资产用途分类</Typography>
+        <Button variant="contained" size="small" startIcon={<AddIcon />} onClick={openCreate}>新增分类</Button>
+      </Box>
+      <Paper variant="outlined">
+        {categories.length === 0 ? (
+          <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>暂无分类，点击新增</Typography>
+        ) : categories.map((c, i) => (
+          <Box key={c.id} sx={{ display: 'flex', alignItems: 'center', px: 2, py: 1.25,
+            borderBottom: i < categories.length - 1 ? '1px solid' : 'none', borderColor: 'divider' }}>
+            <Typography sx={{ flex: 1 }}>{c.name}</Typography>
+            <IconButton size="small" onClick={() => openEdit(c)}><EditIcon fontSize="small" /></IconButton>
+            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(c)}><DeleteIcon fontSize="small" /></IconButton>
+          </Box>
+        ))}
+      </Paper>
+
+      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{editing ? '编辑分类' : '新增分类'}</DialogTitle>
+        <DialogContent>
+          <TextField fullWidth required label="分类名称" value={name}
+            onChange={e => setName(e.target.value)} sx={{ mt: 1 }}
+            onKeyDown={e => e.key === 'Enter' && handleSave()} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDialogOpen(false)}>取消</Button>
+          <Button variant="contained" onClick={handleSave}
+            disabled={createMutation.isPending || updateMutation.isPending}>保存</Button>
+        </DialogActions>
+      </Dialog>
+
+      <ConfirmDialog open={!!deleteConfirm} title="删除分类"
+        message={`确定要删除分类「${deleteConfirm?.name}」吗？已使用该分类的资产将变为无分类。`}
+        onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
+        onCancel={() => setDeleteConfirm(null)} confirmColor="error" confirmText="删除"
+        loading={deleteMutation.isPending} />
     </Box>
   )
 }

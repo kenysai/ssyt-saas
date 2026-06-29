@@ -24,6 +24,10 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 		assets.POST("", h.Create)
 		assets.GET("/stats", h.Stats)
 		assets.GET("/snapshot", h.Snapshot)
+		assets.GET("/categories", h.ListCategories)
+		assets.POST("/categories", h.CreateCategory)
+		assets.PUT("/categories/:cid", h.UpdateCategory)
+		assets.DELETE("/categories/:cid", h.DeleteCategory)
 		assets.GET("/:id", h.GetByID)
 		assets.PUT("/:id", h.Update)
 		assets.DELETE("/:id", h.Delete)
@@ -35,6 +39,69 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 		assets.GET("/:id/events", h.ListEvents)
 	}
 }
+
+// --- Categories ---
+
+func (h *Handler) ListCategories(c *gin.Context) {
+	items, err := h.service.ListCategories(c.Request.Context())
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.OK(c, items)
+}
+
+func (h *Handler) CreateCategory(c *gin.Context) {
+	var req CategoryRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	cat, err := h.service.CreateCategory(c.Request.Context(), req.Name)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Created(c, cat)
+}
+
+func (h *Handler) UpdateCategory(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("cid"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+	var req CategoryRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	cat, err := h.service.UpdateCategory(c.Request.Context(), id, req.Name)
+	if err != nil {
+		if errors.Is(err, ErrAssetNotFound) {
+			response.NotFound(c, "category not found")
+			return
+		}
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.OK(c, cat)
+}
+
+func (h *Handler) DeleteCategory(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("cid"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+	if err := h.service.DeleteCategory(c.Request.Context(), id); err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.NoContent(c)
+}
+
+// --- Assets ---
 
 func (h *Handler) List(c *gin.Context) {
 	f := AssetFilter{
@@ -48,7 +115,6 @@ func (h *Handler) List(c *gin.Context) {
 	if ps, err := strconv.Atoi(c.DefaultQuery("page_size", "20")); err == nil {
 		f.PageSize = ps
 	}
-
 	result, err := h.service.List(c.Request.Context(), f)
 	if err != nil {
 		response.InternalError(c, err.Error())
@@ -200,7 +266,7 @@ func (h *Handler) Outbound(c *gin.Context) {
 	}
 	var req ActionRequest
 	c.ShouldBindJSON(&req)
-	a, err := h.service.Outbound(c.Request.Context(), id, req.Note, auth.GetUserID(c))
+	a, err := h.service.Outbound(c.Request.Context(), id, &req, auth.GetUserID(c))
 	if err := h.handleActionError(c, err); err != nil {
 		return
 	}

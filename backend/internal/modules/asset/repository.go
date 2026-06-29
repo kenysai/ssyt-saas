@@ -18,6 +18,72 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
+// --- Asset Categories ---
+
+func (r *Repository) ListCategories(ctx context.Context) ([]*AssetCategory, error) {
+	rows, err := r.pool.Query(ctx, `SELECT id, name, created_at FROM asset_categories ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*AssetCategory
+	for rows.Next() {
+		c := &AssetCategory{}
+		if err := rows.Scan(&c.ID, &c.Name, &c.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, c)
+	}
+	if items == nil {
+		items = []*AssetCategory{}
+	}
+	return items, rows.Err()
+}
+
+func (r *Repository) CreateCategory(ctx context.Context, name string) (*AssetCategory, error) {
+	c := &AssetCategory{}
+	err := r.pool.QueryRow(ctx,
+		`INSERT INTO asset_categories (name) VALUES ($1) RETURNING id, name, created_at`, name,
+	).Scan(&c.ID, &c.Name, &c.CreatedAt)
+	return c, err
+}
+
+func (r *Repository) UpdateCategory(ctx context.Context, id int, name string) (*AssetCategory, error) {
+	c := &AssetCategory{}
+	err := r.pool.QueryRow(ctx,
+		`UPDATE asset_categories SET name=$1 WHERE id=$2 RETURNING id, name, created_at`, name, id,
+	).Scan(&c.ID, &c.Name, &c.CreatedAt)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	return c, err
+}
+
+func (r *Repository) DeleteCategory(ctx context.Context, id int) error {
+	_, err := r.pool.Exec(ctx, `DELETE FROM asset_categories WHERE id=$1`, id)
+	return err
+}
+
+// --- Assets ---
+
+const assetSelectCols = `
+	a.id, a.asset_no, a.name, a.serial_number, a.asset_type,
+	a.category_id, ac.name,
+	a.brand, a.model, a.purchase_date, a.purchase_price, a.warranty_expiry,
+	a.status, a.assigned_to, ae.name,
+	a.notes, a.unit, a.quantity,
+	a.department_id, d.name,
+	a.manager_id, me.name,
+	a.purchase_channel, a.location,
+	a.created_at, a.updated_at`
+
+const assetJoins = `
+	FROM assets a
+	LEFT JOIN asset_categories ac ON ac.id = a.category_id
+	LEFT JOIN employees ae ON ae.id = a.assigned_to AND ae.deleted_at IS NULL
+	LEFT JOIN departments d ON d.id = a.department_id
+	LEFT JOIN employees me ON me.id = a.manager_id AND me.deleted_at IS NULL`
+
 func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, error) {
 	if f.Page < 1 {
 		f.Page = 1
@@ -33,7 +99,8 @@ func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, er
 	conditions = append(conditions, "a.deleted_at IS NULL")
 
 	if f.Keyword != "" {
-		conditions = append(conditions, fmt.Sprintf("(a.name ILIKE $%d OR a.serial_number ILIKE $%d)", i, i))
+		conditions = append(conditions, fmt.Sprintf(
+			"(a.name ILIKE $%d OR a.serial_number ILIKE $%d OR a.asset_no ILIKE $%d)", i, i, i))
 		args = append(args, "%"+f.Keyword+"%")
 		i++
 	}
@@ -58,16 +125,8 @@ func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, er
 
 	offset := (f.Page - 1) * f.PageSize
 	args = append(args, f.PageSize, offset)
-	query := fmt.Sprintf(`
-		SELECT a.id, a.name, a.serial_number, a.asset_type, a.brand, a.model,
-		       a.purchase_date, a.purchase_price, a.warranty_expiry,
-		       a.status, a.assigned_to, e.name as assignee_name, a.notes,
-		       a.created_at, a.updated_at
-		FROM assets a
-		LEFT JOIN employees e ON e.id = a.assigned_to AND e.deleted_at IS NULL
-		WHERE %s
-		ORDER BY a.id DESC
-		LIMIT $%d OFFSET $%d`, where, i, i+1)
+	query := fmt.Sprintf(`SELECT %s %s WHERE %s ORDER BY a.id DESC LIMIT $%d OFFSET $%d`,
+		assetSelectCols, assetJoins, where, i, i+1)
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
@@ -90,14 +149,9 @@ func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, er
 }
 
 func (r *Repository) GetByID(ctx context.Context, id int) (*Asset, error) {
-	row := r.pool.QueryRow(ctx, `
-		SELECT a.id, a.name, a.serial_number, a.asset_type, a.brand, a.model,
-		       a.purchase_date, a.purchase_price, a.warranty_expiry,
-		       a.status, a.assigned_to, e.name as assignee_name, a.notes,
-		       a.created_at, a.updated_at
-		FROM assets a
-		LEFT JOIN employees e ON e.id = a.assigned_to AND e.deleted_at IS NULL
-		WHERE a.id = $1 AND a.deleted_at IS NULL`, id)
+	row := r.pool.QueryRow(ctx,
+		fmt.Sprintf(`SELECT %s %s WHERE a.id = $1 AND a.deleted_at IS NULL`, assetSelectCols, assetJoins),
+		id)
 	a, err := scanAsset(row)
 	if err == pgx.ErrNoRows {
 		return nil, nil
@@ -106,67 +160,63 @@ func (r *Repository) GetByID(ctx context.Context, id int) (*Asset, error) {
 }
 
 func (r *Repository) Create(ctx context.Context, req *CreateAssetRequest) (*Asset, error) {
-	var serialNumber, brand, model, purchaseDate, warrantyExpiry, notes *string
-	if req.SerialNumber != "" {
-		serialNumber = &req.SerialNumber
+	assetNo := optStr(req.AssetNo)
+	serialNumber := optStr(req.SerialNumber)
+	brand := optStr(req.Brand)
+	model := optStr(req.Model)
+	purchaseDate := optStr(req.PurchaseDate)
+	warrantyExpiry := optStr(req.WarrantyExpiry)
+	notes := optStr(req.Notes)
+	unit := req.Unit
+	if unit == "" {
+		unit = "台"
 	}
-	if req.Brand != "" {
-		brand = &req.Brand
-	}
-	if req.Model != "" {
-		model = &req.Model
-	}
-	if req.PurchaseDate != "" {
-		purchaseDate = &req.PurchaseDate
-	}
-	if req.WarrantyExpiry != "" {
-		warrantyExpiry = &req.WarrantyExpiry
-	}
-	if req.Notes != "" {
-		notes = &req.Notes
-	}
+	purchaseChannel := optStr(req.PurchaseChannel)
+	location := optStr(req.Location)
 
 	var id int
-	var createdAt, updatedAt time.Time
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO assets (name, serial_number, asset_type, brand, model, purchase_date, purchase_price, warranty_expiry, notes)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-		RETURNING id, created_at, updated_at`,
-		req.Name, serialNumber, req.AssetType, brand, model, purchaseDate, req.PurchasePrice, warrantyExpiry, notes,
-	).Scan(&id, &createdAt, &updatedAt)
+		INSERT INTO assets (asset_no, name, serial_number, asset_type, category_id, brand, model,
+		                    purchase_date, purchase_price, warranty_expiry, notes,
+		                    unit, quantity, department_id, manager_id, purchase_channel, location)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+		RETURNING id`,
+		assetNo, req.Name, serialNumber, req.AssetType, req.CategoryID, brand, model,
+		purchaseDate, req.PurchasePrice, warrantyExpiry, notes,
+		unit, 1, req.DepartmentID, req.ManagerID, purchaseChannel, location,
+	).Scan(&id)
 	if err != nil {
 		return nil, err
 	}
-
 	return r.GetByID(ctx, id)
 }
 
 func (r *Repository) Update(ctx context.Context, id int, req *UpdateAssetRequest) error {
-	var serialNumber, brand, model, purchaseDate, warrantyExpiry, notes *string
-	if req.SerialNumber != "" {
-		serialNumber = &req.SerialNumber
+	assetNo := optStr(req.AssetNo)
+	serialNumber := optStr(req.SerialNumber)
+	brand := optStr(req.Brand)
+	model := optStr(req.Model)
+	purchaseDate := optStr(req.PurchaseDate)
+	warrantyExpiry := optStr(req.WarrantyExpiry)
+	notes := optStr(req.Notes)
+	unit := req.Unit
+	if unit == "" {
+		unit = "台"
 	}
-	if req.Brand != "" {
-		brand = &req.Brand
-	}
-	if req.Model != "" {
-		model = &req.Model
-	}
-	if req.PurchaseDate != "" {
-		purchaseDate = &req.PurchaseDate
-	}
-	if req.WarrantyExpiry != "" {
-		warrantyExpiry = &req.WarrantyExpiry
-	}
-	if req.Notes != "" {
-		notes = &req.Notes
-	}
+	purchaseChannel := optStr(req.PurchaseChannel)
+	location := optStr(req.Location)
 
 	result, err := r.pool.Exec(ctx, `
-		UPDATE assets SET name=$1, serial_number=$2, asset_type=$3, brand=$4, model=$5,
-		purchase_date=$6, purchase_price=$7, warranty_expiry=$8, notes=$9, updated_at=NOW()
-		WHERE id=$10 AND deleted_at IS NULL`,
-		req.Name, serialNumber, req.AssetType, brand, model, purchaseDate, req.PurchasePrice, warrantyExpiry, notes, id,
+		UPDATE assets SET
+			asset_no=$1, name=$2, serial_number=$3, asset_type=$4, category_id=$5,
+			brand=$6, model=$7, purchase_date=$8, purchase_price=$9, warranty_expiry=$10,
+			notes=$11, unit=$12, department_id=$13, manager_id=$14,
+			purchase_channel=$15, location=$16, updated_at=NOW()
+		WHERE id=$17 AND deleted_at IS NULL`,
+		assetNo, req.Name, serialNumber, req.AssetType, req.CategoryID,
+		brand, model, purchaseDate, req.PurchasePrice, warrantyExpiry,
+		notes, unit, req.DepartmentID, req.ManagerID,
+		purchaseChannel, location, id,
 	)
 	if err != nil {
 		return err
@@ -205,10 +255,20 @@ func (r *Repository) SoftDelete(ctx context.Context, id int) error {
 }
 
 func (r *Repository) AddEvent(ctx context.Context, evt *LifecycleEvent) error {
+	var borrowDueDate *time.Time
+	if evt.BorrowDueDate != nil {
+		t, err := time.Parse("2006-01-02", *evt.BorrowDueDate)
+		if err == nil {
+			borrowDueDate = &t
+		}
+	}
 	_, err := r.pool.Exec(ctx, `
-		INSERT INTO asset_lifecycle_events (asset_id, event_type, employee_id, occurred_at, note, created_by)
-		VALUES ($1,$2,$3,$4,$5,$6)`,
-		evt.AssetID, evt.EventType, evt.EmployeeID, evt.OccurredAt, evt.Note, evt.CreatedBy,
+		INSERT INTO asset_lifecycle_events
+		    (asset_id, event_type, employee_id, occurred_at, note,
+		     assign_type, borrow_due_date, outbound_reason, created_by)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		evt.AssetID, evt.EventType, evt.EmployeeID, evt.OccurredAt, evt.Note,
+		evt.AssignType, borrowDueDate, evt.OutboundReason, evt.CreatedBy,
 	)
 	return err
 }
@@ -216,7 +276,8 @@ func (r *Repository) AddEvent(ctx context.Context, evt *LifecycleEvent) error {
 func (r *Repository) ListEvents(ctx context.Context, assetID int) ([]*LifecycleEvent, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT e.id, e.asset_id, e.event_type, e.employee_id, emp.name,
-		       e.occurred_at, e.note, e.created_by, e.created_at
+		       e.occurred_at, e.note, e.assign_type, e.borrow_due_date, e.outbound_reason,
+		       e.created_by, e.created_at
 		FROM asset_lifecycle_events e
 		LEFT JOIN employees emp ON emp.id = e.employee_id
 		WHERE e.asset_id = $1
@@ -229,9 +290,15 @@ func (r *Repository) ListEvents(ctx context.Context, assetID int) ([]*LifecycleE
 	var items []*LifecycleEvent
 	for rows.Next() {
 		ev := &LifecycleEvent{}
+		var borrowDueDate *time.Time
 		if err := rows.Scan(&ev.ID, &ev.AssetID, &ev.EventType, &ev.EmployeeID, &ev.EmployeeName,
-			&ev.OccurredAt, &ev.Note, &ev.CreatedBy, &ev.CreatedAt); err != nil {
+			&ev.OccurredAt, &ev.Note, &ev.AssignType, &borrowDueDate, &ev.OutboundReason,
+			&ev.CreatedBy, &ev.CreatedAt); err != nil {
 			return nil, err
+		}
+		if borrowDueDate != nil {
+			s := borrowDueDate.Format("2006-01-02")
+			ev.BorrowDueDate = &s
 		}
 		items = append(items, ev)
 	}
@@ -244,7 +311,6 @@ func (r *Repository) ListEvents(ctx context.Context, assetID int) ([]*LifecycleE
 func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
 	stats := &AssetStats{}
 
-	// Status counts
 	rows, err := r.pool.Query(ctx,
 		`SELECT status, COUNT(*) FROM assets WHERE deleted_at IS NULL GROUP BY status`)
 	if err != nil {
@@ -270,7 +336,6 @@ func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
 	}
 	rows.Close()
 
-	// By type
 	typeRows, err := r.pool.Query(ctx,
 		`SELECT asset_type, COUNT(*) FROM assets WHERE deleted_at IS NULL AND status != 'retired' GROUP BY asset_type ORDER BY COUNT(*) DESC`)
 	if err != nil {
@@ -288,7 +353,6 @@ func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
 	}
 	typeRows.Close()
 
-	// By employee
 	empRows, err := r.pool.Query(ctx, `
 		SELECT e.id, e.name, a.name
 		FROM assets a
@@ -328,7 +392,6 @@ func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
 }
 
 func (r *Repository) Snapshot(ctx context.Context, date time.Time) ([]*SnapshotAsset, error) {
-	// For each asset that existed before the snapshot date, derive status from last event <= date
 	rows, err := r.pool.Query(ctx, `
 		SELECT DISTINCT ON (a.id)
 		    a.id, a.name, a.serial_number, a.asset_type, a.brand, a.model,
@@ -370,7 +433,6 @@ func (r *Repository) Snapshot(ctx context.Context, date time.Time) ([]*SnapshotA
 	return items, rows.Err()
 }
 
-// scanAsset scans a row that has the standard asset+assignee_name column set.
 type assetScanner interface {
 	Scan(dest ...any) error
 }
@@ -379,9 +441,14 @@ func scanAsset(row assetScanner) (*Asset, error) {
 	a := &Asset{}
 	var purchaseDate, warrantyExpiry *time.Time
 	err := row.Scan(
-		&a.ID, &a.Name, &a.SerialNumber, &a.AssetType, &a.Brand, &a.Model,
-		&purchaseDate, &a.PurchasePrice, &warrantyExpiry,
-		&a.Status, &a.AssignedTo, &a.AssigneeName, &a.Notes,
+		&a.ID, &a.AssetNo, &a.Name, &a.SerialNumber, &a.AssetType,
+		&a.CategoryID, &a.CategoryName,
+		&a.Brand, &a.Model, &purchaseDate, &a.PurchasePrice, &warrantyExpiry,
+		&a.Status, &a.AssignedTo, &a.AssigneeName,
+		&a.Notes, &a.Unit, &a.Quantity,
+		&a.DepartmentID, &a.DepartmentName,
+		&a.ManagerID, &a.ManagerName,
+		&a.PurchaseChannel, &a.Location,
 		&a.CreatedAt, &a.UpdatedAt,
 	)
 	if err != nil {
@@ -396,4 +463,11 @@ func scanAsset(row assetScanner) (*Asset, error) {
 		a.WarrantyExpiry = &s
 	}
 	return a, nil
+}
+
+func optStr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
