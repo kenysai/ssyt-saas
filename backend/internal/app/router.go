@@ -4,6 +4,7 @@ import (
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
+	"github.com/dgt-saas/backend/internal/modules/asset"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/employee"
 	"github.com/dgt-saas/backend/internal/modules/organization"
@@ -36,6 +37,7 @@ func NewRouter(
 	recruitmentHandler *recruitment.Handler,
 	wecomHandler *wecom.Handler,
 	positionConfigHandler *position_config.Handler,
+	assetHandler *asset.Handler,
 ) *Router {
 	if cfg.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
@@ -108,6 +110,13 @@ func NewRouter(
 			// Position config routes
 			if positionConfigHandler != nil {
 				positionConfigHandler.RegisterRoutes(protected)
+			}
+
+			// Asset routes (require admin or administration role)
+			if assetHandler != nil {
+				assetGroup := protected.Group("")
+				assetGroup.Use(rbacMiddleware.RequireRole("admin", "administration"))
+				assetHandler.RegisterRoutes(assetGroup)
 			}
 
 			// WeCom routes

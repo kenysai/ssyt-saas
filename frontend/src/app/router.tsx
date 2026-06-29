@@ -18,6 +18,8 @@ import { DepartmentSummaryReport } from '@/modules/report/pages/DepartmentSummar
 import { RecruitmentFunnelReport } from '@/modules/report/pages/RecruitmentFunnelReport'
 import { MonthlyTrendReport } from '@/modules/report/pages/MonthlyTrendReport'
 import { UserListPage } from '@/modules/user/pages/UserListPage'
+import { AssetListPage } from '@/modules/asset/pages/AssetListPage'
+import { AssetReportPage } from '@/modules/asset/pages/AssetReportPage'
 import { useAuthStore } from '@/store/authStore'
 import { Box, Typography } from '@mui/material'
 
@@ -29,6 +31,9 @@ const routeMenuMap: Record<string, string> = {
   '/projects': 'menu:projects',
   '/allocation': 'menu:allocation',
   '/hr': 'menu:hr',
+  '/assets': 'menu:assets',
+  '/assets/list': 'menu:assets',
+  '/assets/report': 'menu:assets',
   '/reports': 'menu:reports',
   '/users': 'menu:users',
   '/settings': 'menu:settings',
@@ -102,6 +107,11 @@ export function AppRouter() {
             <Route index element={<HRSummaryPage />} />
             <Route path="jobs" element={<JobListPage />} />
             <Route path="candidates" element={<CandidateListPage />} />
+          </Route>
+          <Route path="assets" element={<MenuGuard><Outlet /></MenuGuard>}>
+            <Route index element={<AssetListPage />} />
+            <Route path="list" element={<AssetListPage />} />
+            <Route path="report" element={<AssetReportPage />} />
           </Route>
           <Route path="reports" element={<MenuGuard><Outlet /></MenuGuard>}>
             <Route index element={<ReportDashboardPage />} />

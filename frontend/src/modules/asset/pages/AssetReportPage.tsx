@@ -1,0 +1,185 @@
+import { useState } from 'react'
+import {
+  Box, Card, CardContent, Typography, Grid, TextField, Table,
+  TableHead, TableBody, TableRow, TableCell, TableContainer, Paper,
+  Chip, CircularProgress, Stack,
+} from '@mui/material'
+import { useQuery } from '@tanstack/react-query'
+import { assetApi, AssetStatus, ASSET_TYPE_LABELS, ASSET_STATUS_LABELS } from '../api'
+
+const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'error' | 'info'> = {
+  in_stock: 'success',
+  assigned: 'info',
+  under_repair: 'warning',
+  retired: 'default',
+}
+
+function StatCard({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <Card>
+      <CardContent>
+        <Typography variant="h3" sx={{ color, fontWeight: 700 }}>{value}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{label}</Typography>
+      </CardContent>
+    </Card>
+  )
+}
+
+export function AssetReportPage() {
+  const [snapshotDate, setSnapshotDate] = useState('')
+
+  const { data: statsData, isLoading: statsLoading } = useQuery({
+    queryKey: ['asset-stats'],
+    queryFn: () => assetApi.stats(),
+  })
+
+  const { data: snapshotData, isLoading: snapshotLoading } = useQuery({
+    queryKey: ['asset-snapshot', snapshotDate],
+    queryFn: () => assetApi.snapshot(snapshotDate),
+    enabled: !!snapshotDate,
+  })
+
+  const stats = statsData?.success ? statsData.data : null
+  const snapshot = snapshotData?.success ? snapshotData.data : []
+
+  return (
+    <Box sx={{ maxWidth: 1200 }}>
+      {/* Status summary cards */}
+      <Typography variant="h6" sx={{ mb: 2 }}>设备状态概览</Typography>
+      {statsLoading ? (
+        <CircularProgress size={24} />
+      ) : stats ? (
+        <Grid container spacing={2} sx={{ mb: 4 }}>
+          <Grid size={{ xs: 6, sm: 3 }}>
+            <StatCard label="在库" value={stats.in_stock} color="#2e7d32" />
+          </Grid>
+          <Grid size={{ xs: 6, sm: 3 }}>
+            <StatCard label="已分配" value={stats.assigned} color="#0288d1" />
+          </Grid>
+          <Grid size={{ xs: 6, sm: 3 }}>
+            <StatCard label="维修中" value={stats.under_repair} color="#ed6c02" />
+          </Grid>
+          <Grid size={{ xs: 6, sm: 3 }}>
+            <StatCard label="已出库" value={stats.retired} color="#757575" />
+          </Grid>
+        </Grid>
+      ) : null}
+
+      <Grid container spacing={3} sx={{ mb: 4 }}>
+        {/* By type */}
+        <Grid size={{ xs: 12, md: 5 }}>
+          <Typography variant="h6" sx={{ mb: 1.5 }}>按设备类型分布</Typography>
+          <TableContainer component={Paper} variant="outlined">
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>设备类型</TableCell>
+                  <TableCell align="right">数量</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {stats?.by_type?.length ? stats.by_type.map(tc => (
+                  <TableRow key={tc.asset_type}>
+                    <TableCell>{ASSET_TYPE_LABELS[tc.asset_type]}</TableCell>
+                    <TableCell align="right">{tc.count}</TableCell>
+                  </TableRow>
+                )) : (
+                  <TableRow>
+                    <TableCell colSpan={2} align="center">
+                      <Typography variant="body2" color="text.secondary">暂无数据</Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Grid>
+
+        {/* By employee */}
+        <Grid size={{ xs: 12, md: 7 }}>
+          <Typography variant="h6" sx={{ mb: 1.5 }}>员工持有设备</Typography>
+          <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 360, overflow: 'auto' }}>
+            <Table size="small" stickyHeader>
+              <TableHead>
+                <TableRow>
+                  <TableCell>员工</TableCell>
+                  <TableCell>持有设备</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {stats?.by_employee?.length ? stats.by_employee.map(ea => (
+                  <TableRow key={ea.employee_id}>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{ea.employee_name}</TableCell>
+                    <TableCell>
+                      <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', gap: 0.5 }}>
+                        {ea.assets.map((name, i) => (
+                          <Chip key={i} size="small" label={name} variant="outlined" />
+                        ))}
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
+                )) : (
+                  <TableRow>
+                    <TableCell colSpan={2} align="center">
+                      <Typography variant="body2" color="text.secondary">暂无已分配设备</Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Grid>
+      </Grid>
+
+      {/* Snapshot */}
+      <Typography variant="h6" sx={{ mb: 1.5 }}>历史时间点快照</Typography>
+      <Box sx={{ mb: 2 }}>
+        <TextField
+          label="选择日期" type="date" value={snapshotDate}
+          onChange={e => setSnapshotDate(e.target.value)}
+          slotProps={{ inputLabel: { shrink: true } }} size="small" sx={{ width: 200 }}
+        />
+      </Box>
+      {snapshotDate && (
+        snapshotLoading ? (
+          <CircularProgress size={24} />
+        ) : (
+          <TableContainer component={Paper} variant="outlined">
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>设备名称</TableCell>
+                  <TableCell>序列号</TableCell>
+                  <TableCell>类型</TableCell>
+                  <TableCell>品牌/型号</TableCell>
+                  <TableCell>状态</TableCell>
+                  <TableCell>持有人</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {snapshot.length ? snapshot.map(s => (
+                  <TableRow key={s.id}>
+                    <TableCell>{s.name}</TableCell>
+                    <TableCell>{s.serial_number ?? '-'}</TableCell>
+                    <TableCell>{ASSET_TYPE_LABELS[s.asset_type]}</TableCell>
+                    <TableCell>{[s.brand, s.model].filter(Boolean).join(' ') || '-'}</TableCell>
+                    <TableCell>
+                      <Chip size="small" label={ASSET_STATUS_LABELS[s.status]} color={STATUS_COLORS[s.status]} />
+                    </TableCell>
+                    <TableCell>{s.assignee_name ?? '-'}</TableCell>
+                  </TableRow>
+                )) : (
+                  <TableRow>
+                    <TableCell colSpan={6} align="center">
+                      <Typography variant="body2" color="text.secondary">该日期暂无数据</Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )
+      )}
+    </Box>
+  )
+}

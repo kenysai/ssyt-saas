@@ -6,6 +6,7 @@ import (
 	"github.com/dgt-saas/backend/internal/infra/redis"
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
+	"github.com/dgt-saas/backend/internal/modules/asset"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/employee"
 	"github.com/dgt-saas/backend/internal/modules/organization"
@@ -26,14 +27,15 @@ type Application struct {
 	UserHandler         *auth.UserHandler
 	AuthMiddleware      *auth.AuthMiddleware
 	RBACMiddleware      *auth.RBACMiddleware
-	AdminHandler        *admin.Handler
-	DeptHandler         *organization.Handler
-	EmployeeHandler     *employee.Handler
-	ProjectHandler      *project.Handler
-	AllocationHandler   *allocation.Handler
-	RecruitmentHandler  *recruitment.Handler
-	WecomHandler        *wecom.Handler
+	AdminHandler          *admin.Handler
+	DeptHandler           *organization.Handler
+	EmployeeHandler       *employee.Handler
+	ProjectHandler        *project.Handler
+	AllocationHandler     *allocation.Handler
+	RecruitmentHandler    *recruitment.Handler
+	WecomHandler          *wecom.Handler
 	PositionConfigHandler *position_config.Handler
+	AssetHandler          *asset.Handler
 }
 
 func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
@@ -137,8 +139,13 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	// Initialize admin module
 	adminHandler := admin.NewHandler(database.Pool)
 
+	// Initialize asset module
+	assetRepo := asset.NewRepository(database.Pool)
+	assetService := asset.NewService(assetRepo)
+	assetHandler := asset.NewHandler(assetService)
+
 	// Initialize router
-	router := NewRouter(cfg, log, authHandler, userHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, wecomHandler, positionConfigHandler)
+	router := NewRouter(cfg, log, authHandler, userHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, wecomHandler, positionConfigHandler, assetHandler)
 
 	return &Application{
 		Router:                router,
@@ -157,6 +164,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		RecruitmentHandler:    recruitmentHandler,
 		WecomHandler:          wecomHandler,
 		PositionConfigHandler: positionConfigHandler,
+		AssetHandler:          assetHandler,
 	}, nil
 }
 

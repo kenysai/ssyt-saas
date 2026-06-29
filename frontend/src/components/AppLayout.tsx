@@ -37,6 +37,7 @@ import {
   ChevronRight as ChevronRightIcon,
   AdminPanelSettings as AdminIcon,
   NavigateNext as NavigateNextIcon,
+  Inventory as InventoryIcon,
 } from '@mui/icons-material'
 import { useAuthStore } from '@/store/authStore'
 import { usePageActionsStore } from '@/store/pageActionsStore'
@@ -68,6 +69,16 @@ const allMenuItems: MenuItem[] = [
     children: [
       { key: '/hr/jobs', label: '职位管理' },
       { key: '/hr/candidates', label: '候选人管理' },
+    ],
+  },
+  {
+    key: '/assets',
+    icon: <InventoryIcon />,
+    label: '资产管理',
+    menuCode: 'menu:assets',
+    children: [
+      { key: '/assets/list', label: '设备列表' },
+      { key: '/assets/report', label: '资产报表' },
     ],
   },
   {
