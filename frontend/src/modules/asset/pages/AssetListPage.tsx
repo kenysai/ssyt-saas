@@ -3,7 +3,7 @@ import {
   Box, Card, CardContent, TextField, Select, MenuItem, FormControl, InputLabel,
   Button, Dialog, DialogTitle, DialogContent, DialogActions, Grid,
   Drawer, Typography, Chip, IconButton, Divider, Stack,
-  Autocomplete,
+  Autocomplete, RadioGroup, FormControlLabel, Radio,
 } from '@mui/material'
 import {
   Add as AddIcon,
@@ -23,6 +23,7 @@ import { usePageActions } from '@/hooks/usePageActions'
 import {
   assetApi, Asset, AssetType, AssetStatus, LifecycleEvent,
   ASSET_TYPE_LABELS, ASSET_STATUS_LABELS, EVENT_TYPE_LABELS,
+  ASSIGN_TYPE_LABELS, OUTBOUND_REASON_LABELS, AssignType, OutboundReason,
 } from '../api'
 import { employeeApi } from '@/modules/employee/api'
 
@@ -35,6 +36,7 @@ const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'er
 
 const ASSET_TYPES: AssetType[] = ['laptop', 'desktop', 'monitor', 'phone', 'tablet', 'peripheral', 'server', 'other']
 const ASSET_STATUSES: AssetStatus[] = ['in_stock', 'assigned', 'under_repair', 'retired']
+const OUTBOUND_REASONS: OutboundReason[] = ['retired', 'sold', 'donated', 'lost', 'transferred', 'other']
 
 function ActionDialog({
   open, title, onClose, onConfirm, loading, children,
@@ -74,9 +76,16 @@ export function AssetListPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<Asset | null>(null)
   const [eventsAsset, setEventsAsset] = useState<Asset | null>(null)
   const [actionDialog, setActionDialog] = useState<{ type: string; asset: Asset } | null>(null)
+
+  // Assign dialog state
   const [assignEmployee, setAssignEmployee] = useState<{ id: number; name: string; position?: string; dept?: string } | null>(null)
   const [empSearchInput, setEmpSearchInput] = useState('')
   const [empSearchKeyword, setEmpSearchKeyword] = useState('')
+  const [assignType, setAssignType] = useState<AssignType>('assign')
+  const [borrowDueDate, setBorrowDueDate] = useState('')
+
+  // Outbound dialog state
+  const [outboundReason, setOutboundReason] = useState<OutboundReason | ''>('')
 
   const debouncedSetKeyword = useCallback(
     (() => {
@@ -86,9 +95,10 @@ export function AssetListPage() {
   )
 
   const [form, setForm] = useState({
-    name: '', serial_number: '', asset_type: 'laptop' as AssetType,
-    brand: '', model: '', purchase_date: '', purchase_price: '',
-    warranty_expiry: '', notes: '', inbound_note: '',
+    asset_no: '', name: '', serial_number: '', asset_type: 'laptop' as AssetType,
+    category_id: '' as string | number, brand: '', model: '',
+    purchase_date: '', purchase_price: '', warranty_expiry: '',
+    notes: '', unit: '台', purchase_channel: '', location: '', inbound_note: '',
   })
 
   const { data, isLoading } = useQuery({
@@ -105,18 +115,27 @@ export function AssetListPage() {
     enabled: !!eventsAsset,
   })
 
+  const { data: categoriesData } = useQuery({
+    queryKey: ['asset-categories'],
+    queryFn: () => assetApi.listCategories(),
+  })
+
   const { data: empSearchData } = useQuery({
     queryKey: ['employee-search', empSearchKeyword],
     queryFn: () => employeeApi.list({ name: empSearchKeyword, page: 1, page_size: 10 }),
     enabled: empSearchKeyword.length > 0,
   })
 
+  const categories = categoriesData?.success ? categoriesData.data : []
+
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['assets'] })
 
   const createMutation = useMutation({
     mutationFn: (d: typeof form) => assetApi.create({
       ...d,
+      asset_no: d.asset_no || undefined,
       asset_type: d.asset_type,
+      category_id: d.category_id ? Number(d.category_id) : null,
       purchase_price: d.purchase_price ? Number(d.purchase_price) : null,
     }),
     onSuccess: () => { toast.success('设备创建成功'); invalidate(); setEditOpen(false) },
@@ -126,7 +145,9 @@ export function AssetListPage() {
   const updateMutation = useMutation({
     mutationFn: (d: typeof form) => assetApi.update(editingAsset!.id, {
       ...d,
+      asset_no: d.asset_no || undefined,
       asset_type: d.asset_type,
+      category_id: d.category_id ? Number(d.category_id) : null,
       purchase_price: d.purchase_price ? Number(d.purchase_price) : null,
     }),
     onSuccess: () => { toast.success('更新成功'); invalidate(); setEditOpen(false) },
@@ -139,14 +160,19 @@ export function AssetListPage() {
     onError: () => toast.error('删除失败'),
   })
 
+  const resetActionState = () => {
+    setAssignEmployee(null); setEmpSearchInput(''); setEmpSearchKeyword('')
+    setAssignType('assign'); setBorrowDueDate(''); setOutboundReason('')
+  }
+
   const actionMutation = useMutation({
-    mutationFn: ({ type, asset, note, empId }: { type: string; asset: Asset; note: string; empId?: number }) => {
+    mutationFn: ({ type, asset, note }: { type: string; asset: Asset; note: string }) => {
       switch (type) {
-        case 'assign': return assetApi.assign(asset.id, empId!, note)
+        case 'assign': return assetApi.assign(asset.id, assignEmployee!.id, note, assignType, borrowDueDate || undefined)
         case 'unassign': return assetApi.unassign(asset.id, note)
         case 'repair_start': return assetApi.repairStart(asset.id, note)
         case 'repair_end': return assetApi.repairEnd(asset.id, note)
-        case 'outbound': return assetApi.outbound(asset.id, note)
+        case 'outbound': return assetApi.outbound(asset.id, note, outboundReason || undefined)
         default: throw new Error('unknown action')
       }
     },
@@ -155,27 +181,29 @@ export function AssetListPage() {
       invalidate()
       queryClient.invalidateQueries({ queryKey: ['asset-events', actionDialog?.asset.id] })
       setActionDialog(null)
-      setAssignEmployee(null)
-      setEmpSearchInput('')
-      setEmpSearchKeyword('')
+      resetActionState()
     },
     onError: (err: any) => toast.error(err?.error?.message ?? '操作失败'),
   })
 
   const openCreate = () => {
     setEditingAsset(null)
-    setForm({ name: '', serial_number: '', asset_type: 'laptop', brand: '', model: '',
-      purchase_date: '', purchase_price: '', warranty_expiry: '', notes: '', inbound_note: '' })
+    setForm({ asset_no: '', name: '', serial_number: '', asset_type: 'laptop', category_id: '',
+      brand: '', model: '', purchase_date: '', purchase_price: '', warranty_expiry: '',
+      notes: '', unit: '台', purchase_channel: '', location: '', inbound_note: '' })
     setEditOpen(true)
   }
 
   const openEdit = (a: Asset) => {
     setEditingAsset(a)
     setForm({
-      name: a.name, serial_number: a.serial_number ?? '', asset_type: a.asset_type,
+      asset_no: a.asset_no ?? '', name: a.name, serial_number: a.serial_number ?? '',
+      asset_type: a.asset_type, category_id: a.category_id ?? '',
       brand: a.brand ?? '', model: a.model ?? '',
       purchase_date: a.purchase_date ?? '', purchase_price: a.purchase_price?.toString() ?? '',
-      warranty_expiry: a.warranty_expiry ?? '', notes: a.notes ?? '', inbound_note: '',
+      warranty_expiry: a.warranty_expiry ?? '', notes: a.notes ?? '',
+      unit: a.unit ?? '台', purchase_channel: a.purchase_channel ?? '',
+      location: a.location ?? '', inbound_note: '',
     })
     setEditOpen(true)
   }
@@ -187,9 +215,8 @@ export function AssetListPage() {
 
   const handleAction = (note: string) => {
     if (!actionDialog) return
-    const empId = actionDialog.type === 'assign' ? assignEmployee?.id : undefined
-    if (actionDialog.type === 'assign' && !empId) { toast.error('请选择员工'); return }
-    actionMutation.mutate({ type: actionDialog.type, asset: actionDialog.asset, note, empId })
+    if (actionDialog.type === 'assign' && !assignEmployee?.id) { toast.error('请选择员工'); return }
+    actionMutation.mutate({ type: actionDialog.type, asset: actionDialog.asset, note })
   }
 
   const updateSearch = (fn: () => void) => { setPaginationModel(p => ({ ...p, page: 0 })); fn() }
@@ -203,21 +230,20 @@ export function AssetListPage() {
   const events: LifecycleEvent[] = eventsData?.success ? eventsData.data : []
 
   const columns: GridColDef[] = [
-    { field: 'name', headerName: '设备名称', flex: 1, minWidth: 140 },
-    { field: 'serial_number', headerName: '序列号', width: 140, valueGetter: (_: unknown, row: Asset) => row.serial_number ?? '-' },
-    { field: 'asset_type', headerName: '类型', width: 100, valueGetter: (_: unknown, row: Asset) => ASSET_TYPE_LABELS[row.asset_type] },
-    { field: 'brand_model', headerName: '品牌/型号', width: 150, valueGetter: (_: unknown, row: Asset) => [row.brand, row.model].filter(Boolean).join(' ') || '-' },
+    { field: 'asset_no', headerName: '资产编号', width: 130, valueGetter: (_: unknown, row: Asset) => row.asset_no ?? '-' },
+    { field: 'name', headerName: '设备名称', flex: 1, minWidth: 130 },
+    { field: 'category_name', headerName: '用途分类', width: 110, valueGetter: (_: unknown, row: Asset) => row.category_name ?? '-' },
+    { field: 'asset_type', headerName: '设备类型', width: 100, valueGetter: (_: unknown, row: Asset) => ASSET_TYPE_LABELS[row.asset_type] },
+    { field: 'brand_model', headerName: '品牌/型号', width: 140, valueGetter: (_: unknown, row: Asset) => [row.brand, row.model].filter(Boolean).join(' ') || '-' },
     {
-      field: 'status', headerName: '状态', width: 110,
+      field: 'status', headerName: '状态', width: 100,
       renderCell: ({ row }: { row: Asset }) => (
         <Chip size="small" label={ASSET_STATUS_LABELS[row.status]} color={STATUS_COLORS[row.status]} />
       ),
     },
-    { field: 'assignee_name', headerName: '持有人', width: 110, valueGetter: (_: unknown, row: Asset) => row.assignee_name ?? '-' },
-    {
-      field: 'warranty_expiry', headerName: '保修到期', width: 110,
-      valueGetter: (_: unknown, row: Asset) => row.warranty_expiry ?? '-',
-    },
+    { field: 'assignee_name', headerName: '持有人', width: 100, valueGetter: (_: unknown, row: Asset) => row.assignee_name ?? '-' },
+    { field: 'location', headerName: '存放位置', width: 110, valueGetter: (_: unknown, row: Asset) => row.location ?? '-' },
+    { field: 'warranty_expiry', headerName: '保修到期', width: 105, valueGetter: (_: unknown, row: Asset) => row.warranty_expiry ?? '-' },
     {
       field: 'actions', headerName: '操作', width: 220, sortable: false,
       renderCell: ({ row }: { row: Asset }) => (
@@ -283,6 +309,10 @@ export function AssetListPage() {
         <DialogContent>
           <Grid container spacing={2} sx={{ pt: 1 }}>
             <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField fullWidth label="资产编号（留空自动生成）" value={form.asset_no}
+                onChange={e => setForm({ ...form, asset_no: e.target.value })} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
               <TextField fullWidth required label="设备名称" value={form.name}
                 onChange={e => setForm({ ...form, name: e.target.value })} />
             </Grid>
@@ -292,6 +322,16 @@ export function AssetListPage() {
                 <Select value={form.asset_type} label="设备类型"
                   onChange={e => setForm({ ...form, asset_type: e.target.value as AssetType })}>
                   {ASSET_TYPES.map(t => <MenuItem key={t} value={t}>{ASSET_TYPE_LABELS[t]}</MenuItem>)}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <FormControl fullWidth>
+                <InputLabel>用途分类</InputLabel>
+                <Select value={form.category_id} label="用途分类"
+                  onChange={e => setForm({ ...form, category_id: e.target.value })}>
+                  <MenuItem value="">无</MenuItem>
+                  {categories.map(c => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
                 </Select>
               </FormControl>
             </Grid>
@@ -306,6 +346,18 @@ export function AssetListPage() {
             <Grid size={{ xs: 12, sm: 6 }}>
               <TextField fullWidth label="型号" value={form.model}
                 onChange={e => setForm({ ...form, model: e.target.value })} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField fullWidth label="计量单位" value={form.unit}
+                onChange={e => setForm({ ...form, unit: e.target.value })} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField fullWidth label="采购渠道" value={form.purchase_channel}
+                onChange={e => setForm({ ...form, purchase_channel: e.target.value })} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField fullWidth label="存放位置" value={form.location}
+                onChange={e => setForm({ ...form, location: e.target.value })} />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
               <TextField fullWidth label="购入日期" type="date" value={form.purchase_date}
@@ -346,37 +398,56 @@ export function AssetListPage() {
       <ActionDialog
         open={!!actionDialog}
         title={actionDialog ? actionTitles[actionDialog.type] : ''}
-        onClose={() => { setActionDialog(null); setAssignEmployee(null); setEmpSearchInput(''); setEmpSearchKeyword('') }}
+        onClose={() => { setActionDialog(null); resetActionState() }}
         onConfirm={handleAction}
         loading={actionMutation.isPending}
       >
         {actionDialog?.type === 'assign' && (
-          <Autocomplete
-            sx={{ mt: 1 }}
-            options={empSearchData?.success ? empSearchData.data.items : []}
-            getOptionLabel={o => {
-              const dept = o.departments?.find((d: { is_primary: boolean }) => d.is_primary)?.department?.name ?? o.departments?.[0]?.department?.name
-              return `${o.name}${o.position ? ` - ${o.position}` : ''}${dept ? ` - ${dept}` : ''}`
-            }}
-            filterOptions={x => x}
-            inputValue={empSearchInput}
-            value={assignEmployee as any ?? null}
-            onInputChange={(_, v, reason) => {
-              setEmpSearchInput(v)
-              debouncedSetKeyword(v)
-              if (reason === 'input') setAssignEmployee(null)
-            }}
-            onChange={(_, v) => {
-              if (!v) { setAssignEmployee(null); return }
-              const dept = v.departments?.find((d: any) => d.is_primary)?.department?.name ?? v.departments?.[0]?.department?.name
-              setAssignEmployee({ id: v.id, name: v.name, position: v.position, dept })
-              setEmpSearchInput(`${v.name}${v.position ? ` - ${v.position}` : ''}${dept ? ` - ${dept}` : ''}`)
-            }}
-            isOptionEqualToValue={(o, v) => o.id === v.id}
-            renderInput={params => (
-              <TextField {...params} required label="搜索员工" placeholder="输入姓名搜索" />
+          <Box sx={{ mt: 1 }}>
+            <Autocomplete
+              options={empSearchData?.success ? empSearchData.data.items : []}
+              getOptionLabel={o => {
+                const dept = o.departments?.find((d: { is_primary: boolean }) => d.is_primary)?.department?.name ?? o.departments?.[0]?.department?.name
+                return `${o.name}${o.position ? ` - ${o.position}` : ''}${dept ? ` - ${dept}` : ''}`
+              }}
+              filterOptions={x => x}
+              inputValue={empSearchInput}
+              value={assignEmployee as any ?? null}
+              onInputChange={(_, v, reason) => {
+                setEmpSearchInput(v)
+                debouncedSetKeyword(v)
+                if (reason === 'input') setAssignEmployee(null)
+              }}
+              onChange={(_, v) => {
+                if (!v) { setAssignEmployee(null); return }
+                const dept = v.departments?.find((d: any) => d.is_primary)?.department?.name ?? v.departments?.[0]?.department?.name
+                setAssignEmployee({ id: v.id, name: v.name, position: v.position, dept })
+                setEmpSearchInput(`${v.name}${v.position ? ` - ${v.position}` : ''}${dept ? ` - ${dept}` : ''}`)
+              }}
+              isOptionEqualToValue={(o, v) => o.id === v.id}
+              renderInput={params => (
+                <TextField {...params} required label="搜索员工" placeholder="输入姓名搜索" />
+              )}
+            />
+            <RadioGroup row value={assignType} onChange={(_, v) => setAssignType(v as AssignType)} sx={{ mt: 1.5 }}>
+              <FormControlLabel value="assign" control={<Radio size="small" />} label={ASSIGN_TYPE_LABELS.assign} />
+              <FormControlLabel value="borrow" control={<Radio size="small" />} label={ASSIGN_TYPE_LABELS.borrow} />
+            </RadioGroup>
+            {assignType === 'borrow' && (
+              <TextField fullWidth label="预计归还日期" type="date" value={borrowDueDate}
+                onChange={e => setBorrowDueDate(e.target.value)}
+                slotProps={{ inputLabel: { shrink: true } }} sx={{ mt: 1 }} />
             )}
-          />
+          </Box>
+        )}
+        {actionDialog?.type === 'outbound' && (
+          <FormControl fullWidth sx={{ mt: 1 }} required>
+            <InputLabel>出库原因</InputLabel>
+            <Select value={outboundReason} label="出库原因"
+              onChange={e => setOutboundReason(e.target.value as OutboundReason)}>
+              {OUTBOUND_REASONS.map(r => <MenuItem key={r} value={r}>{OUTBOUND_REASON_LABELS[r]}</MenuItem>)}
+            </Select>
+          </FormControl>
         )}
       </ActionDialog>
 
@@ -388,8 +459,8 @@ export function AssetListPage() {
 
       {/* Lifecycle Events Drawer */}
       <Drawer anchor="right" open={!!eventsAsset} onClose={() => setEventsAsset(null)}
-        slotProps={{ paper: { sx: { width: 400, p: 3 } } }}>
-        <Typography variant="h6" sx={{ mb: 1 }}>{eventsAsset?.name}</Typography>
+        slotProps={{ paper: { sx: { width: 420, p: 3 } } }}>
+        <Typography variant="h6" sx={{ mb: 0.5 }}>{eventsAsset?.name}</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>生命周期记录</Typography>
         <Divider sx={{ mb: 2 }} />
         {events.length === 0 ? (
@@ -397,13 +468,26 @@ export function AssetListPage() {
         ) : events.map(ev => (
           <Box key={ev.id} sx={{ mb: 2, pb: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <Chip size="small" label={EVENT_TYPE_LABELS[ev.event_type]} />
+              <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                <Chip size="small" label={EVENT_TYPE_LABELS[ev.event_type]} />
+                {ev.assign_type && (
+                  <Chip size="small" variant="outlined"
+                    label={ev.assign_type === 'borrow' ? '借用' : '领用'} />
+                )}
+                {ev.outbound_reason && (
+                  <Chip size="small" variant="outlined"
+                    label={OUTBOUND_REASON_LABELS[ev.outbound_reason] ?? ev.outbound_reason} />
+                )}
+              </Stack>
               <Typography variant="caption" color="text.secondary">
                 {new Date(ev.occurred_at).toLocaleString('zh-CN')}
               </Typography>
             </Stack>
             {ev.employee_name && (
               <Typography variant="body2" sx={{ mt: 0.5 }}>员工：{ev.employee_name}</Typography>
+            )}
+            {ev.borrow_due_date && (
+              <Typography variant="body2" sx={{ mt: 0.5 }}>归还日期：{ev.borrow_due_date}</Typography>
             )}
             {ev.note && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{ev.note}</Typography>}
             {ev.created_by && <Typography variant="caption" color="text.secondary">操作人：{ev.created_by}</Typography>}

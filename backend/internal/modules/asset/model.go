@@ -35,34 +35,54 @@ const (
 	EventTypeOutbound    EventType = "outbound"
 )
 
+type AssetCategory struct {
+	ID        int       `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type Asset struct {
-	ID             int         `json:"id"`
-	Name           string      `json:"name"`
-	SerialNumber   *string     `json:"serial_number"`
-	AssetType      AssetType   `json:"asset_type"`
-	Brand          *string     `json:"brand"`
-	Model          *string     `json:"model"`
-	PurchaseDate   *string     `json:"purchase_date"`
-	PurchasePrice  *float64    `json:"purchase_price"`
-	WarrantyExpiry *string     `json:"warranty_expiry"`
-	Status         AssetStatus `json:"status"`
-	AssignedTo     *int        `json:"assigned_to"`
-	AssigneeName   *string     `json:"assignee_name"`
-	Notes          *string     `json:"notes"`
-	CreatedAt      time.Time   `json:"created_at"`
-	UpdatedAt      time.Time   `json:"updated_at"`
+	ID              int         `json:"id"`
+	AssetNo         *string     `json:"asset_no"`
+	Name            string      `json:"name"`
+	SerialNumber    *string     `json:"serial_number"`
+	AssetType       AssetType   `json:"asset_type"`
+	CategoryID      *int        `json:"category_id"`
+	CategoryName    *string     `json:"category_name"`
+	Brand           *string     `json:"brand"`
+	Model           *string     `json:"model"`
+	PurchaseDate    *string     `json:"purchase_date"`
+	PurchasePrice   *float64    `json:"purchase_price"`
+	WarrantyExpiry  *string     `json:"warranty_expiry"`
+	Status          AssetStatus `json:"status"`
+	AssignedTo      *int        `json:"assigned_to"`
+	AssigneeName    *string     `json:"assignee_name"`
+	Notes           *string     `json:"notes"`
+	Unit            string      `json:"unit"`
+	Quantity        int         `json:"quantity"`
+	DepartmentID    *int        `json:"department_id"`
+	DepartmentName  *string     `json:"department_name"`
+	ManagerID       *int        `json:"manager_id"`
+	ManagerName     *string     `json:"manager_name"`
+	PurchaseChannel *string     `json:"purchase_channel"`
+	Location        *string     `json:"location"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
 }
 
 type LifecycleEvent struct {
-	ID           int       `json:"id"`
-	AssetID      int       `json:"asset_id"`
-	EventType    EventType `json:"event_type"`
-	EmployeeID   *int      `json:"employee_id"`
-	EmployeeName *string   `json:"employee_name"`
-	OccurredAt   time.Time `json:"occurred_at"`
-	Note         *string   `json:"note"`
-	CreatedBy    *string   `json:"created_by"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID             int       `json:"id"`
+	AssetID        int       `json:"asset_id"`
+	EventType      EventType `json:"event_type"`
+	EmployeeID     *int      `json:"employee_id"`
+	EmployeeName   *string   `json:"employee_name"`
+	OccurredAt     time.Time `json:"occurred_at"`
+	Note           *string   `json:"note"`
+	AssignType     *string   `json:"assign_type"`
+	BorrowDueDate  *string   `json:"borrow_due_date"`
+	OutboundReason *string   `json:"outbound_reason"`
+	CreatedBy      *string   `json:"created_by"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 type SnapshotAsset struct {
@@ -78,12 +98,12 @@ type SnapshotAsset struct {
 }
 
 type AssetStats struct {
-	InStock      int            `json:"in_stock"`
-	Assigned     int            `json:"assigned"`
-	UnderRepair  int            `json:"under_repair"`
-	Retired      int            `json:"retired"`
-	ByType       []TypeCount    `json:"by_type"`
-	ByEmployee   []EmployeeAssets `json:"by_employee"`
+	InStock     int              `json:"in_stock"`
+	Assigned    int              `json:"assigned"`
+	UnderRepair int              `json:"under_repair"`
+	Retired     int              `json:"retired"`
+	ByType      []TypeCount      `json:"by_type"`
+	ByEmployee  []EmployeeAssets `json:"by_employee"`
 }
 
 type TypeCount struct {
@@ -99,38 +119,59 @@ type EmployeeAssets struct {
 
 // Request DTOs
 
+type CategoryRequest struct {
+	Name string `json:"name" binding:"required"`
+}
+
 type CreateAssetRequest struct {
-	Name           string    `json:"name" binding:"required"`
-	SerialNumber   string    `json:"serial_number"`
-	AssetType      AssetType `json:"asset_type" binding:"required"`
-	Brand          string    `json:"brand"`
-	Model          string    `json:"model"`
-	PurchaseDate   string    `json:"purchase_date"`
-	PurchasePrice  *float64  `json:"purchase_price"`
-	WarrantyExpiry string    `json:"warranty_expiry"`
-	Notes          string    `json:"notes"`
-	InboundNote    string    `json:"inbound_note"`
+	AssetNo         string    `json:"asset_no"`
+	Name            string    `json:"name" binding:"required"`
+	SerialNumber    string    `json:"serial_number"`
+	AssetType       AssetType `json:"asset_type" binding:"required"`
+	CategoryID      *int      `json:"category_id"`
+	Brand           string    `json:"brand"`
+	Model           string    `json:"model"`
+	PurchaseDate    string    `json:"purchase_date"`
+	PurchasePrice   *float64  `json:"purchase_price"`
+	WarrantyExpiry  string    `json:"warranty_expiry"`
+	Notes           string    `json:"notes"`
+	Unit            string    `json:"unit"`
+	DepartmentID    *int      `json:"department_id"`
+	ManagerID       *int      `json:"manager_id"`
+	PurchaseChannel string    `json:"purchase_channel"`
+	Location        string    `json:"location"`
+	InboundNote     string    `json:"inbound_note"`
 }
 
 type UpdateAssetRequest struct {
-	Name           string    `json:"name"`
-	SerialNumber   string    `json:"serial_number"`
-	AssetType      AssetType `json:"asset_type"`
-	Brand          string    `json:"brand"`
-	Model          string    `json:"model"`
-	PurchaseDate   string    `json:"purchase_date"`
-	PurchasePrice  *float64  `json:"purchase_price"`
-	WarrantyExpiry string    `json:"warranty_expiry"`
-	Notes          string    `json:"notes"`
+	AssetNo         string    `json:"asset_no"`
+	Name            string    `json:"name"`
+	SerialNumber    string    `json:"serial_number"`
+	AssetType       AssetType `json:"asset_type"`
+	CategoryID      *int      `json:"category_id"`
+	Brand           string    `json:"brand"`
+	Model           string    `json:"model"`
+	PurchaseDate    string    `json:"purchase_date"`
+	PurchasePrice   *float64  `json:"purchase_price"`
+	WarrantyExpiry  string    `json:"warranty_expiry"`
+	Notes           string    `json:"notes"`
+	Unit            string    `json:"unit"`
+	DepartmentID    *int      `json:"department_id"`
+	ManagerID       *int      `json:"manager_id"`
+	PurchaseChannel string    `json:"purchase_channel"`
+	Location        string    `json:"location"`
 }
 
 type AssignRequest struct {
-	EmployeeID int    `json:"employee_id" binding:"required"`
-	Note       string `json:"note"`
+	EmployeeID    int    `json:"employee_id" binding:"required"`
+	Note          string `json:"note"`
+	AssignType    string `json:"assign_type"`  // "assign" or "borrow"
+	BorrowDueDate string `json:"borrow_due_date"` // YYYY-MM-DD, for borrow
 }
 
 type ActionRequest struct {
-	Note string `json:"note"`
+	Note           string `json:"note"`
+	OutboundReason string `json:"outbound_reason"` // for outbound only
 }
 
 type AssetFilter struct {

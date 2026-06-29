@@ -4,6 +4,8 @@ import type { ApiResponse } from '@/api/types'
 export type AssetType = 'laptop' | 'desktop' | 'monitor' | 'phone' | 'tablet' | 'peripheral' | 'server' | 'other'
 export type AssetStatus = 'in_stock' | 'assigned' | 'under_repair' | 'retired'
 export type EventType = 'inbound' | 'assign' | 'unassign' | 'repair_start' | 'repair_end' | 'outbound'
+export type AssignType = 'assign' | 'borrow'
+export type OutboundReason = 'retired' | 'sold' | 'donated' | 'lost' | 'transferred' | 'other'
 
 export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   laptop: '笔记本',
@@ -32,11 +34,34 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   outbound: '出库',
 }
 
+export const ASSIGN_TYPE_LABELS: Record<AssignType, string> = {
+  assign: '领用',
+  borrow: '借用',
+}
+
+export const OUTBOUND_REASON_LABELS: Record<OutboundReason, string> = {
+  retired: '报废',
+  sold: '出售',
+  donated: '捐赠',
+  lost: '丢失',
+  transferred: '调拨',
+  other: '其他',
+}
+
+export interface AssetCategory {
+  id: number
+  name: string
+  created_at: string
+}
+
 export interface Asset {
   id: number
+  asset_no: string | null
   name: string
   serial_number: string | null
   asset_type: AssetType
+  category_id: number | null
+  category_name: string | null
   brand: string | null
   model: string | null
   purchase_date: string | null
@@ -46,6 +71,14 @@ export interface Asset {
   assigned_to: number | null
   assignee_name: string | null
   notes: string | null
+  unit: string
+  quantity: number
+  department_id: number | null
+  department_name: string | null
+  manager_id: number | null
+  manager_name: string | null
+  purchase_channel: string | null
+  location: string | null
   created_at: string
   updated_at: string
 }
@@ -58,6 +91,9 @@ export interface LifecycleEvent {
   employee_name: string | null
   occurred_at: string
   note: string | null
+  assign_type: AssignType | null
+  borrow_due_date: string | null
+  outbound_reason: OutboundReason | null
   created_by: string | null
   created_at: string
 }
@@ -102,6 +138,18 @@ export interface AssetListResponse {
 }
 
 export const assetApi = {
+  listCategories: () =>
+    apiClient.get('/api/assets/categories') as Promise<ApiResponse<AssetCategory[]>>,
+
+  createCategory: (name: string) =>
+    apiClient.post('/api/assets/categories', { name }) as Promise<ApiResponse<AssetCategory>>,
+
+  updateCategory: (id: number, name: string) =>
+    apiClient.put(`/api/assets/categories/${id}`, { name }) as Promise<ApiResponse<AssetCategory>>,
+
+  deleteCategory: (id: number) =>
+    apiClient.delete(`/api/assets/categories/${id}`) as Promise<ApiResponse<null>>,
+
   list: (params: {
     keyword?: string
     asset_type?: string
@@ -122,35 +170,49 @@ export const assetApi = {
     apiClient.get(`/api/assets/${id}`) as Promise<ApiResponse<Asset>>,
 
   create: (data: {
+    asset_no?: string
     name: string
     serial_number?: string
     asset_type: AssetType
+    category_id?: number | null
     brand?: string
     model?: string
     purchase_date?: string
     purchase_price?: number | null
     warranty_expiry?: string
     notes?: string
+    unit?: string
+    department_id?: number | null
+    manager_id?: number | null
+    purchase_channel?: string
+    location?: string
     inbound_note?: string
   }) => apiClient.post('/api/assets', data) as Promise<ApiResponse<Asset>>,
 
   update: (id: number, data: Partial<{
+    asset_no: string
     name: string
     serial_number: string
     asset_type: AssetType
+    category_id: number | null
     brand: string
     model: string
     purchase_date: string
     purchase_price: number | null
     warranty_expiry: string
     notes: string
+    unit: string
+    department_id: number | null
+    manager_id: number | null
+    purchase_channel: string
+    location: string
   }>) => apiClient.put(`/api/assets/${id}`, data) as Promise<ApiResponse<Asset>>,
 
   delete: (id: number) =>
     apiClient.delete(`/api/assets/${id}`) as Promise<ApiResponse<null>>,
 
-  assign: (id: number, employee_id: number, note?: string) =>
-    apiClient.post(`/api/assets/${id}/assign`, { employee_id, note }) as Promise<ApiResponse<Asset>>,
+  assign: (id: number, employee_id: number, note?: string, assign_type?: string, borrow_due_date?: string) =>
+    apiClient.post(`/api/assets/${id}/assign`, { employee_id, note, assign_type, borrow_due_date }) as Promise<ApiResponse<Asset>>,
 
   unassign: (id: number, note?: string) =>
     apiClient.post(`/api/assets/${id}/unassign`, { note }) as Promise<ApiResponse<Asset>>,
@@ -161,8 +223,8 @@ export const assetApi = {
   repairEnd: (id: number, note?: string) =>
     apiClient.post(`/api/assets/${id}/repair-end`, { note }) as Promise<ApiResponse<Asset>>,
 
-  outbound: (id: number, note?: string) =>
-    apiClient.post(`/api/assets/${id}/outbound`, { note }) as Promise<ApiResponse<Asset>>,
+  outbound: (id: number, note?: string, outbound_reason?: string) =>
+    apiClient.post(`/api/assets/${id}/outbound`, { note, outbound_reason }) as Promise<ApiResponse<Asset>>,
 
   listEvents: (id: number) =>
     apiClient.get(`/api/assets/${id}/events`) as Promise<ApiResponse<LifecycleEvent[]>>,

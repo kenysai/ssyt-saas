@@ -8,11 +8,10 @@ import (
 )
 
 var (
-	ErrAssetNotFound    = errors.New("asset not found")
+	ErrAssetNotFound     = errors.New("asset not found")
 	ErrInvalidTransition = errors.New("invalid status transition")
 )
 
-// validTransitions maps current status to allowed event types.
 var validTransitions = map[AssetStatus][]EventType{
 	AssetStatusInStock:     {EventTypeAssign, EventTypeRepairStart, EventTypeOutbound},
 	AssetStatusAssigned:    {EventTypeUnassign, EventTypeRepairStart},
@@ -20,7 +19,6 @@ var validTransitions = map[AssetStatus][]EventType{
 	AssetStatusRetired:     {},
 }
 
-// nextStatus returns the status after an event.
 var nextStatus = map[EventType]AssetStatus{
 	EventTypeAssign:      AssetStatusAssigned,
 	EventTypeUnassign:    AssetStatusInStock,
@@ -35,6 +33,29 @@ type Service struct {
 
 func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
+}
+
+func (s *Service) ListCategories(ctx context.Context) ([]*AssetCategory, error) {
+	return s.repo.ListCategories(ctx)
+}
+
+func (s *Service) CreateCategory(ctx context.Context, name string) (*AssetCategory, error) {
+	return s.repo.CreateCategory(ctx, name)
+}
+
+func (s *Service) UpdateCategory(ctx context.Context, id int, name string) (*AssetCategory, error) {
+	c, err := s.repo.UpdateCategory(ctx, id, name)
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		return nil, ErrAssetNotFound
+	}
+	return c, nil
+}
+
+func (s *Service) DeleteCategory(ctx context.Context, id int) error {
+	return s.repo.DeleteCategory(ctx, id)
 }
 
 func (s *Service) List(ctx context.Context, f AssetFilter) (*AssetListResponse, error) {
@@ -69,7 +90,6 @@ func (s *Service) Create(ctx context.Context, req *CreateAssetRequest, createdBy
 		return nil, err
 	}
 
-	// Record inbound event
 	note := req.InboundNote
 	evt := &LifecycleEvent{
 		AssetID:    a.ID,
@@ -112,26 +132,42 @@ func (s *Service) Delete(ctx context.Context, id int) error {
 }
 
 func (s *Service) Assign(ctx context.Context, id int, req *AssignRequest, createdBy string) (*Asset, error) {
-	return s.transition(ctx, id, EventTypeAssign, &req.EmployeeID, req.Note, createdBy)
+	assignType := req.AssignType
+	if assignType == "" {
+		assignType = "assign"
+	}
+	var borrowDueDate *string
+	if req.BorrowDueDate != "" {
+		borrowDueDate = &req.BorrowDueDate
+	}
+	return s.transition(ctx, id, EventTypeAssign, &req.EmployeeID, req.Note, createdBy, &assignType, borrowDueDate, nil)
 }
 
 func (s *Service) Unassign(ctx context.Context, id int, note, createdBy string) (*Asset, error) {
-	return s.transition(ctx, id, EventTypeUnassign, nil, note, createdBy)
+	return s.transition(ctx, id, EventTypeUnassign, nil, note, createdBy, nil, nil, nil)
 }
 
 func (s *Service) RepairStart(ctx context.Context, id int, note, createdBy string) (*Asset, error) {
-	return s.transition(ctx, id, EventTypeRepairStart, nil, note, createdBy)
+	return s.transition(ctx, id, EventTypeRepairStart, nil, note, createdBy, nil, nil, nil)
 }
 
 func (s *Service) RepairEnd(ctx context.Context, id int, note, createdBy string) (*Asset, error) {
-	return s.transition(ctx, id, EventTypeRepairEnd, nil, note, createdBy)
+	return s.transition(ctx, id, EventTypeRepairEnd, nil, note, createdBy, nil, nil, nil)
 }
 
-func (s *Service) Outbound(ctx context.Context, id int, note, createdBy string) (*Asset, error) {
-	return s.transition(ctx, id, EventTypeOutbound, nil, note, createdBy)
+func (s *Service) Outbound(ctx context.Context, id int, req *ActionRequest, createdBy string) (*Asset, error) {
+	var reason *string
+	if req.OutboundReason != "" {
+		reason = &req.OutboundReason
+	}
+	return s.transition(ctx, id, EventTypeOutbound, nil, req.Note, createdBy, nil, nil, reason)
 }
 
-func (s *Service) transition(ctx context.Context, id int, evtType EventType, employeeID *int, note, createdBy string) (*Asset, error) {
+func (s *Service) transition(
+	ctx context.Context, id int, evtType EventType,
+	employeeID *int, note, createdBy string,
+	assignType *string, borrowDueDate *string, outboundReason *string,
+) (*Asset, error) {
 	a, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -163,11 +199,14 @@ func (s *Service) transition(ctx context.Context, id int, evtType EventType, emp
 	}
 
 	evt := &LifecycleEvent{
-		AssetID:    id,
-		EventType:  evtType,
-		EmployeeID: employeeID,
-		OccurredAt: time.Now(),
-		CreatedBy:  &createdBy,
+		AssetID:        id,
+		EventType:      evtType,
+		EmployeeID:     employeeID,
+		OccurredAt:     time.Now(),
+		CreatedBy:      &createdBy,
+		AssignType:     assignType,
+		BorrowDueDate:  borrowDueDate,
+		OutboundReason: outboundReason,
 	}
 	if note != "" {
 		evt.Note = &note
@@ -192,7 +231,6 @@ func (s *Service) Snapshot(ctx context.Context, dateStr string) ([]*SnapshotAsse
 	if err != nil {
 		return nil, fmt.Errorf("invalid date format, expected YYYY-MM-DD: %w", err)
 	}
-	// End of the given day
 	date = date.Add(24*time.Hour - time.Second)
 	return s.repo.Snapshot(ctx, date)
 }
