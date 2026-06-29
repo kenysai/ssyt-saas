@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import {
   Box, Card, CardContent, TextField, Select, MenuItem, FormControl, InputLabel,
   Button, Dialog, DialogTitle, DialogContent, DialogActions, Grid,
   Drawer, Typography, Chip, IconButton, Divider, Stack,
+  Autocomplete,
 } from '@mui/material'
 import {
   Add as AddIcon,
@@ -23,6 +24,7 @@ import {
   assetApi, Asset, AssetType, AssetStatus, LifecycleEvent,
   ASSET_TYPE_LABELS, ASSET_STATUS_LABELS, EVENT_TYPE_LABELS,
 } from '../api'
+import { employeeApi } from '@/modules/employee/api'
 
 const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'error' | 'info'> = {
   in_stock: 'success',
@@ -72,7 +74,16 @@ export function AssetListPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<Asset | null>(null)
   const [eventsAsset, setEventsAsset] = useState<Asset | null>(null)
   const [actionDialog, setActionDialog] = useState<{ type: string; asset: Asset } | null>(null)
-  const [assignEmployeeId, setAssignEmployeeId] = useState('')
+  const [assignEmployee, setAssignEmployee] = useState<{ id: number; name: string; position?: string; dept?: string } | null>(null)
+  const [empSearchInput, setEmpSearchInput] = useState('')
+  const [empSearchKeyword, setEmpSearchKeyword] = useState('')
+
+  const debouncedSetKeyword = useCallback(
+    (() => {
+      let t: ReturnType<typeof setTimeout>
+      return (v: string) => { clearTimeout(t); t = setTimeout(() => setEmpSearchKeyword(v), 300) }
+    })(), []
+  )
 
   const [form, setForm] = useState({
     name: '', serial_number: '', asset_type: 'laptop' as AssetType,
@@ -92,6 +103,12 @@ export function AssetListPage() {
     queryKey: ['asset-events', eventsAsset?.id],
     queryFn: () => assetApi.listEvents(eventsAsset!.id),
     enabled: !!eventsAsset,
+  })
+
+  const { data: empSearchData } = useQuery({
+    queryKey: ['employee-search', empSearchKeyword],
+    queryFn: () => employeeApi.list({ name: empSearchKeyword, page: 1, page_size: 10 }),
+    enabled: empSearchKeyword.length > 0,
   })
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['assets'] })
@@ -138,7 +155,9 @@ export function AssetListPage() {
       invalidate()
       queryClient.invalidateQueries({ queryKey: ['asset-events', actionDialog?.asset.id] })
       setActionDialog(null)
-      setAssignEmployeeId('')
+      setAssignEmployee(null)
+      setEmpSearchInput('')
+      setEmpSearchKeyword('')
     },
     onError: (err: any) => toast.error(err?.error?.message ?? '操作失败'),
   })
@@ -168,8 +187,8 @@ export function AssetListPage() {
 
   const handleAction = (note: string) => {
     if (!actionDialog) return
-    const empId = actionDialog.type === 'assign' ? Number(assignEmployeeId) : undefined
-    if (actionDialog.type === 'assign' && !empId) { toast.error('请填写员工ID'); return }
+    const empId = actionDialog.type === 'assign' ? assignEmployee?.id : undefined
+    if (actionDialog.type === 'assign' && !empId) { toast.error('请选择员工'); return }
     actionMutation.mutate({ type: actionDialog.type, asset: actionDialog.asset, note, empId })
   }
 
@@ -327,13 +346,37 @@ export function AssetListPage() {
       <ActionDialog
         open={!!actionDialog}
         title={actionDialog ? actionTitles[actionDialog.type] : ''}
-        onClose={() => { setActionDialog(null); setAssignEmployeeId('') }}
+        onClose={() => { setActionDialog(null); setAssignEmployee(null); setEmpSearchInput(''); setEmpSearchKeyword('') }}
         onConfirm={handleAction}
         loading={actionMutation.isPending}
       >
         {actionDialog?.type === 'assign' && (
-          <TextField fullWidth required label="员工ID" type="number" value={assignEmployeeId}
-            onChange={e => setAssignEmployeeId(e.target.value)} sx={{ mt: 1 }} />
+          <Autocomplete
+            sx={{ mt: 1 }}
+            options={empSearchData?.success ? empSearchData.data.items : []}
+            getOptionLabel={o => {
+              const dept = o.departments?.find((d: { is_primary: boolean }) => d.is_primary)?.department?.name ?? o.departments?.[0]?.department?.name
+              return `${o.name}${o.position ? ` - ${o.position}` : ''}${dept ? ` - ${dept}` : ''}`
+            }}
+            filterOptions={x => x}
+            inputValue={empSearchInput}
+            value={assignEmployee as any ?? null}
+            onInputChange={(_, v, reason) => {
+              setEmpSearchInput(v)
+              debouncedSetKeyword(v)
+              if (reason === 'input') setAssignEmployee(null)
+            }}
+            onChange={(_, v) => {
+              if (!v) { setAssignEmployee(null); return }
+              const dept = v.departments?.find((d: any) => d.is_primary)?.department?.name ?? v.departments?.[0]?.department?.name
+              setAssignEmployee({ id: v.id, name: v.name, position: v.position, dept })
+              setEmpSearchInput(`${v.name}${v.position ? ` - ${v.position}` : ''}${dept ? ` - ${dept}` : ''}`)
+            }}
+            isOptionEqualToValue={(o, v) => o.id === v.id}
+            renderInput={params => (
+              <TextField {...params} required label="搜索员工" placeholder="输入姓名搜索" />
+            )}
+          />
         )}
       </ActionDialog>
 
