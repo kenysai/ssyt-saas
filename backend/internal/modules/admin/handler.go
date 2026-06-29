@@ -35,6 +35,9 @@ var exportableTables = []string{
 	"employee_client_certifications",
 	"employee_project_certifications",
 	"position_configs",
+	"asset_categories",
+	"assets",
+	"asset_lifecycle_events",
 }
 
 func (h *Handler) Export(c *gin.Context) {
