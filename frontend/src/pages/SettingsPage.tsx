@@ -1,5 +1,5 @@
-import { Card, CardContent, Tabs, Tab, Box, TextField, Button, Switch, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Divider, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper } from '@mui/material'
-import { useState, SyntheticEvent } from 'react'
+import { Card, CardContent, Box, TextField, Button, Switch, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Divider, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText } from '@mui/material'
+import { useState } from 'react'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon } from '@mui/icons-material'
 import { DepartmentSettings } from '@/modules/organization/pages/DepartmentSettings'
 import { ClientListPage } from '@/modules/project/pages/ClientListPage'
@@ -29,13 +29,56 @@ import { useAuthStore } from '@/store/authStore'
 import { apiClient } from '@/api/client'
 import { assetApi, AssetCategory } from '@/modules/asset/api'
 
+type NavItem = { key: string; label: string; adminOnly?: boolean }
+type NavGroup = { header: string; items: NavItem[] }
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    header: '系统设置',
+    items: [
+      { key: 'general', label: '通用设置' },
+      { key: 'roles', label: '角色管理' },
+      { key: 'security', label: '安全设置' },
+    ],
+  },
+  {
+    header: '环境配置',
+    items: [
+      { key: 'wecom', label: '企微集成' },
+      { key: 'notifications', label: '通知设置' },
+      { key: 'data', label: '数据管理', adminOnly: true },
+    ],
+  },
+  {
+    header: '数据字典',
+    items: [
+      { key: 'departments', label: '组织架构' },
+      { key: 'positions', label: '岗位管理' },
+      { key: 'clients', label: '客户管理' },
+      { key: 'asset-categories', label: '资产分类' },
+    ],
+  },
+]
+
 export function SettingsPage() {
-  const [activeTab, setActiveTab] = useState(0)
+  const [activeItem, setActiveItem] = useState('general')
   const { user } = useAuthStore()
   const isAdmin = user?.roles?.includes('admin') ?? false
 
-  const handleTabChange = (_event: SyntheticEvent, newValue: number) => {
-    setActiveTab(newValue)
+  const renderContent = () => {
+    switch (activeItem) {
+      case 'general': return <GeneralSettings />
+      case 'roles': return <RoleManagement />
+      case 'security': return <SecuritySettings />
+      case 'wecom': return <WeComSettings />
+      case 'notifications': return <NotificationSettings />
+      case 'data': return isAdmin ? <DataManagement /> : null
+      case 'departments': return <DepartmentSettings />
+      case 'positions': return <PositionConfigSettings />
+      case 'clients': return <ClientListPage />
+      case 'asset-categories': return <AssetCategorySettings />
+      default: return null
+    }
   }
 
   return (
@@ -44,29 +87,43 @@ export function SettingsPage() {
         <Typography variant="h5" sx={{ mb: 2 }}>
           系统设置
         </Typography>
-        <Tabs value={activeTab} onChange={handleTabChange} sx={{ mb: 3 }}>
-          <Tab label="通用设置" />
-          <Tab label="组织架构" />
-          <Tab label="岗位管理" />
-          <Tab label="客户管理" />
-          <Tab label="企微集成" />
-          <Tab label="通知设置" />
-          <Tab label="安全设置" />
-          <Tab label="角色管理" />
-          <Tab label="资产分类" />
-          {isAdmin && <Tab label="数据管理" />}
-        </Tabs>
-        <Box sx={{ mt: 2 }}>
-          {activeTab === 0 && <GeneralSettings />}
-          {activeTab === 1 && <DepartmentSettings />}
-          {activeTab === 2 && <PositionConfigSettings />}
-          {activeTab === 3 && <ClientListPage />}
-          {activeTab === 4 && <WeComSettings />}
-          {activeTab === 5 && <NotificationSettings />}
-          {activeTab === 6 && <SecuritySettings />}
-          {activeTab === 7 && <RoleManagement />}
-          {activeTab === 8 && <AssetCategorySettings />}
-          {activeTab === 9 && isAdmin && <DataManagement />}
+        <Box sx={{ display: 'flex', gap: 3 }}>
+          {/* Left nav */}
+          <Box sx={{ width: 200, flexShrink: 0 }}>
+            <List dense disablePadding>
+              {NAV_GROUPS.map((group) => (
+                <Box key={group.header}>
+                  <Typography
+                    variant="overline"
+                    color="text.secondary"
+                    sx={{ px: 1.5, mt: 2, mb: 0.5, display: 'block', fontSize: '0.7rem' }}
+                  >
+                    {group.header}
+                  </Typography>
+                  {group.items
+                    .filter((item) => !item.adminOnly || isAdmin)
+                    .map((item) => (
+                      <ListItemButton
+                        key={item.key}
+                        selected={activeItem === item.key}
+                        onClick={() => setActiveItem(item.key)}
+                        sx={{ borderRadius: 1, py: 0.75, px: 1.5 }}
+                      >
+                        <ListItemText
+                          primary={item.label}
+                          slotProps={{ primary: { sx: { fontSize: '0.8125rem' } } }}
+                        />
+                      </ListItemButton>
+                    ))}
+                </Box>
+              ))}
+            </List>
+          </Box>
+
+          {/* Right content */}
+          <Box sx={{ flex: 1 }}>
+            {renderContent()}
+          </Box>
         </Box>
       </CardContent>
     </Card>
@@ -103,6 +160,10 @@ function GeneralSettings() {
           <Button variant="contained">保存设置</Button>
         </Grid>
       </Grid>
+      <Box sx={{ mt: 3, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+        <Typography variant="body2" color="text.secondary">系统版本</Typography>
+        <Typography variant="body1" sx={{ mt: 0.5, fontFamily: 'monospace' }}>v0.1.0</Typography>
+      </Box>
     </Box>
   )
 }
