@@ -12,6 +12,7 @@ import {
   Chip,
   Tooltip,
 } from '@mui/material'
+import { useTranslation } from 'react-i18next'
 
 interface Column<T> {
   key: keyof T | string
@@ -32,10 +33,13 @@ interface ReportTableProps<T> {
 export function ReportTable<T extends Record<string, any>>({
   columns,
   data,
-  emptyMessage = '暂无数据',
+  emptyMessage,
   stickyHeader = true,
   onRowClick,
 }: ReportTableProps<T>) {
+  const { t } = useTranslation()
+  const emptyMsg = emptyMessage ?? t('report.table.noData')
+
   const getValue = (row: T, key: keyof T | string): any => {
     if (typeof key === 'string' && key.includes('.')) {
       const keys = key.split('.')
@@ -50,15 +54,47 @@ export function ReportTable<T extends Record<string, any>>({
 
   const defaultRender = (value: any): ReactNode => {
     if (value === null || value === undefined) return '-'
-    if (typeof value === 'boolean') return value ? '是' : '否'
+    if (typeof value === 'boolean') return value ? t('common.bool.yes') : t('common.bool.no')
     if (typeof value === 'number') return value.toLocaleString()
     if (typeof value === 'object') return JSON.stringify(value)
     return String(value)
   }
 
   return (
-    <TableContainer component={Paper} sx={{ maxHeight: stickyHeader ? 600 : undefined }}>
-      <Table stickyHeader={stickyHeader} size="small">
+    <TableContainer
+      component={Paper}
+      variant="outlined"
+      elevation={0}
+      sx={{
+        maxHeight: stickyHeader ? 600 : undefined,
+        border: '1px solid #E0E0EA',
+        borderRadius: '12px',
+        bgcolor: '#FFFFFF',
+      }}
+    >
+      <Table
+        stickyHeader={stickyHeader}
+        size="small"
+        sx={{
+          '& .MuiTableCell-head': {
+            bgcolor: '#F0F0F5',
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            color: '#6E6E73',
+            borderBottom: '1px solid #E0E0EA',
+          },
+          '& .MuiTableCell-body': {
+            fontSize: '0.8125rem',
+            borderBottom: '1px solid #EBEBF0',
+          },
+          '& .MuiTableBody-root .MuiTableRow-root:last-child .MuiTableCell-body': {
+            borderBottom: 'none',
+          },
+          '& .MuiTableBody-root .MuiTableRow-root:hover': {
+            bgcolor: '#F8F8FC',
+          },
+        }}
+      >
         <TableHead>
           <TableRow>
             {columns.map((col) => (
@@ -66,7 +102,6 @@ export function ReportTable<T extends Record<string, any>>({
                 key={String(col.key)}
                 width={col.width}
                 align={col.align || 'left'}
-                sx={{ fontWeight: 'bold', bgcolor: 'background.default' }}
               >
                 {col.label}
               </TableCell>
@@ -77,14 +112,13 @@ export function ReportTable<T extends Record<string, any>>({
           {data.length === 0 ? (
             <TableRow>
               <TableCell colSpan={columns.length} align="center" sx={{ py: 4 }}>
-                <Typography color="text.secondary">{emptyMessage}</Typography>
+                <Typography color="text.secondary">{emptyMsg}</Typography>
               </TableCell>
             </TableRow>
           ) : (
             data.map((row, index) => (
               <TableRow
                 key={index}
-                hover={!!onRowClick}
                 onClick={() => onRowClick?.(row)}
                 sx={{ cursor: onRowClick ? 'pointer' : 'default' }}
               >
@@ -106,7 +140,7 @@ export function ReportTable<T extends Record<string, any>>({
   )
 }
 
-export function renderStatus(status: string): ReactNode {
+export function renderStatus(status: string, t?: (key: string, opts?: any) => string): ReactNode {
   const colors: Record<string, 'success' | 'warning' | 'error' | 'info' | 'default'> = {
     active: 'success',
     inactive: 'warning',
@@ -119,19 +153,10 @@ export function renderStatus(status: string): ReactNode {
     draft: 'default',
     filled: 'success',
   }
-  const labels: Record<string, string> = {
-    active: '活跃',
-    inactive: '非活跃',
-    pending: '待定',
-    completed: '已完成',
-    cancelled: '已取消',
-    on_hold: '暂停',
-    open: '开放',
-    closed: '已关闭',
-    draft: '草稿',
-    filled: '已满',
-  }
-  return <Chip label={labels[status] || status} color={colors[status] || 'default'} size="small" />
+  const label = t
+    ? t(`report.table.status.${status}`, { defaultValue: status })
+    : status
+  return <Chip label={label} color={colors[status] || 'default'} size="small" />
 }
 
 export function renderPercent(value: number, target: number = 100): ReactNode {

@@ -13,6 +13,7 @@ import {
   Alert,
 } from '@mui/material'
 import { Download as DownloadIcon, Refresh as RefreshIcon } from '@mui/icons-material'
+import { useTranslation } from 'react-i18next'
 
 interface ReportLayoutProps {
   title: string
@@ -39,17 +40,19 @@ export function ReportLayout({
   loading,
   error,
 }: ReportLayoutProps) {
+  const { t } = useTranslation()
+
   return (
-    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <Box sx={{ height: 'calc(100vh - 80px)', display: 'flex', flexDirection: 'column' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
         <Typography variant="h6">{title}</Typography>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
           {onFormatChange && (
             <FormControl size="small" sx={{ minWidth: 100 }}>
-              <InputLabel>格式</InputLabel>
+              <InputLabel>{t('report.layout.format')}</InputLabel>
               <Select
                 value={exportFormat}
-                label="格式"
+                label={t('report.layout.format')}
                 onChange={(e) => onFormatChange(e.target.value as 'xlsx' | 'csv')}
               >
                 <MenuItem value="xlsx">Excel</MenuItem>
@@ -64,12 +67,12 @@ export function ReportLayout({
               onClick={onExport}
               disabled={exportLoading}
             >
-              {exportLoading ? '导出中...' : '导出'}
+              {exportLoading ? t('report.layout.exporting') : t('report.layout.export')}
             </Button>
           )}
           {onRefresh && (
             <Button startIcon={<RefreshIcon />} onClick={onRefresh}>
-              刷新
+              {t('common.action.refresh')}
             </Button>
           )}
         </Box>

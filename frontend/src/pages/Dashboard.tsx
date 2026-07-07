@@ -1,88 +1,131 @@
-import { Card, CardContent, Typography, Box, Grid, LinearProgress, CircularProgress } from '@mui/material'
-import { People as PeopleIcon, Folder as FolderIcon, Business as BusinessIcon, Work as WorkIcon } from '@mui/icons-material'
+import { Card, CardContent, Typography, Box, Grid, CircularProgress, Alert } from '@mui/material'
+import {
+  People as PeopleIcon,
+  Folder as FolderIcon,
+  Work as WorkIcon,
+  Warning as WarningIcon,
+} from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
-import { employeeApi } from '@/modules/employee/api'
-import { projectApi } from '@/modules/project/api'
-import { departmentApi } from '@/modules/organization/api'
-import { jobApi } from '@/modules/hr/api'
+import { useTranslation } from 'react-i18next'
+import { TrendLineChart } from '@/modules/report/components/charts/TrendLineChart'
+import { StatusPieChart } from '@/modules/report/components/charts/StatusPieChart'
+import { CategoryBarChart } from '@/modules/report/components/charts/CategoryBarChart'
 
-interface StatCardProps {
-  title: string
-  value: number
-  icon: React.ReactNode
-  subtitle?: string
-  progress?: number
-  progressColor?: 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'
+const REPORT_API = '/api'
+
+interface DashboardStats {
+  total_employees: number
+  active_employees: number
+  total_projects: number
+  active_projects: number
+  total_clients: number
+  open_positions: number
+  pending_approvals: number
+  allocation_issues: number
 }
 
-function StatCard({ title, value, icon, subtitle, progress, progressColor = 'primary' }: StatCardProps) {
+interface DashboardData {
+  stats: DashboardStats
+  allocation_summary: { name: string; employee_count: number; avg_allocation: number }[]
+  project_status_distribution: { status: string; count: number }[]
+  recruitment_pipeline: { status: string; count: number }[]
+}
+
+interface TrendResponse {
+  data: { month: string; value: number }[]
+}
+
+function StatCard({
+  label,
+  value,
+  color,
+  icon,
+}: {
+  label: string
+  value: number
+  color: string
+  icon: React.ReactNode
+}) {
   return (
     <Card>
       <CardContent>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-          <Box sx={{ color: 'primary.main' }}>{icon}</Box>
-          <Typography variant="h6">{value}</Typography>
-        </Box>
-        <Typography variant="body2" color="text.secondary">
-          {title}
-        </Typography>
-        {progress !== undefined && (
-          <Box sx={{ mt: 1 }}>
-            <LinearProgress
-              variant="determinate"
-              value={progress}
-              color={progressColor}
-              sx={{ mb: 0.5 }}
-            />
-            <Typography variant="caption" color="text.secondary">
-              {subtitle}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <Box
+            sx={{
+              width: 40,
+              height: 40,
+              borderRadius: '10px',
+              bgcolor: `${color}18`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              color,
+            }}
+          >
+            {icon}
+          </Box>
+          <Box>
+            <Typography variant="h5" sx={{ fontWeight: 700, lineHeight: 1 }}>
+              {value}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+              {label}
             </Typography>
           </Box>
-        )}
+        </Box>
+      </CardContent>
+    </Card>
+  )
+}
+
+function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Card sx={{ height: '100%' }}>
+      <CardContent>
+        <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5 }}>
+          {title}
+        </Typography>
+        {children}
       </CardContent>
     </Card>
   )
 }
 
 export function Dashboard() {
-  const { data: employeeData, isLoading: empLoading } = useQuery({
-    queryKey: ['dashboard-employees'],
-    queryFn: () => employeeApi.list({ page_size: 1 }),
+  const { t } = useTranslation()
+
+  const currentMonth = () => {
+    const now = new Date()
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  }
+  const monthsAgo = (n: number) => {
+    const d = new Date()
+    d.setMonth(d.getMonth() - n)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  }
+
+  const { data: dashboard, isLoading, isError } = useQuery<DashboardData>({
+    queryKey: ['report-dashboard'],
+    queryFn: async () => {
+      const r = await fetch(`${REPORT_API}/reports/dashboard`)
+      if (!r.ok) throw new Error('dashboard fetch failed')
+      return r.json()
+    },
   })
 
-  const { data: projectData, isLoading: projLoading } = useQuery({
-    queryKey: ['dashboard-projects'],
-    queryFn: () => projectApi.list({ page_size: 1 }),
+  const { data: trend } = useQuery<TrendResponse>({
+    queryKey: ['report-trend', 'active_employees'],
+    queryFn: async () => {
+      const url = new URL(`${REPORT_API}/reports/monthly-trend`, window.location.origin)
+      url.searchParams.append('metric', 'active_employees')
+      url.searchParams.append('start_month', monthsAgo(5))
+      url.searchParams.append('end_month', currentMonth())
+      const r = await fetch(url.toString())
+      if (!r.ok) throw new Error('trend fetch failed')
+      return r.json()
+    },
   })
-
-  const { data: deptData, isLoading: deptLoading } = useQuery({
-    queryKey: ['dashboard-departments'],
-    queryFn: () => departmentApi.list({ page_size: 1 }),
-  })
-
-  const { data: jobData, isLoading: jobLoading } = useQuery({
-    queryKey: ['dashboard-jobs'],
-    queryFn: () => jobApi.list({ status: 'open', page_size: 1 }),
-  })
-
-  const { data: activeProjectData } = useQuery({
-    queryKey: ['dashboard-active-projects'],
-    queryFn: () => projectApi.list({ status: 'active', page_size: 1 }),
-  })
-
-  const { data: activeEmployeeData } = useQuery({
-    queryKey: ['dashboard-active-employees'],
-    queryFn: () => employeeApi.list({ status: 'active', page_size: 1 }),
-  })
-
-  const totalEmployees = employeeData?.success ? employeeData.data.total : 0
-  const activeEmployees = activeEmployeeData?.success ? activeEmployeeData.data.total : 0
-  const totalProjects = projectData?.success ? projectData.data.total : 0
-  const activeProjects = activeProjectData?.success ? activeProjectData.data.total : 0
-  const totalDepts = deptData?.success ? deptData.data.total : 0
-  const openJobs = jobData?.success ? jobData.data.total : 0
-
-  const isLoading = empLoading || projLoading || deptLoading || jobLoading
 
   if (isLoading) {
     return (
@@ -92,79 +135,83 @@ export function Dashboard() {
     )
   }
 
+  if (isError || !dashboard) {
+    return (
+      <Box>
+        <Typography variant="h5" sx={{ mb: 3 }}>Dashboard</Typography>
+        <Alert severity="warning">{t('report.dashboard.serviceAlert', { url: REPORT_API })}</Alert>
+      </Box>
+    )
+  }
+
+  const stats = dashboard.stats
+
+  const projectStatusData = (dashboard.project_status_distribution ?? []).map((d) => ({
+    label: t(`project.status.${d.status === 'on_hold' ? 'onHold' : d.status}`, { defaultValue: d.status }),
+    value: d.count,
+  }))
+
+  const pipelineData = (dashboard.recruitment_pipeline ?? []).map((d) => ({
+    name: t(`hr.candidate.status.${d.status}`, { defaultValue: d.status }),
+    value: d.count,
+  }))
+
+  const deptData = (dashboard.allocation_summary ?? []).map((d) => ({
+    name: d.name,
+    value: d.employee_count,
+  }))
+
+  const trendData = trend?.data ?? []
+
   return (
     <Box>
       <Typography variant="h5" sx={{ mb: 3 }}>
-        Dashboard
+        {t('report.dashboard.overview')}
       </Typography>
 
-      <Grid container spacing={3}>
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard
-            title="员工总数"
-            value={totalEmployees}
-            icon={<PeopleIcon />}
-            progress={totalEmployees > 0 ? Math.round((activeEmployees / totalEmployees) * 100) : 0}
-            subtitle={`${activeEmployees} 在职`}
-          />
+      {/* KPI row */}
+      <Grid container spacing={2} sx={{ mb: 2 }}>
+        <Grid size={{ xs: 6, sm: 3 }}>
+          <StatCard label={t('report.dashboard.totalEmployees')} value={stats.total_employees} color="#4F46E5" icon={<PeopleIcon fontSize="small" />} />
         </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard
-            title="项目总数"
-            value={totalProjects}
-            icon={<FolderIcon />}
-            progress={totalProjects > 0 ? Math.round((activeProjects / totalProjects) * 100) : 0}
-            progressColor="success"
-            subtitle={`${activeProjects} 进行中`}
-          />
+        <Grid size={{ xs: 6, sm: 3 }}>
+          <StatCard label={t('report.dashboard.activeProjects')} value={stats.active_projects} color="#10B981" icon={<FolderIcon fontSize="small" />} />
         </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard title="部门数量" value={totalDepts} icon={<BusinessIcon />} />
+        <Grid size={{ xs: 6, sm: 3 }}>
+          <StatCard label={t('report.dashboard.openPositions')} value={stats.open_positions} color="#F59E0B" icon={<WorkIcon fontSize="small" />} />
         </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard title="开放职位" value={openJobs} icon={<WorkIcon />} />
+        <Grid size={{ xs: 6, sm: 3 }}>
+          <StatCard label={t('report.dashboard.allocationIssues')} value={stats.allocation_issues} color="#EF4444" icon={<WarningIcon fontSize="small" />} />
         </Grid>
       </Grid>
 
-      <Card sx={{ mt: 3 }}>
-        <CardContent>
-          <Typography variant="h6" sx={{ mb: 2 }}>
-            快速概览
-          </Typography>
-          <Grid container spacing={3}>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <Card variant="outlined">
-                <CardContent>
-                  <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-                    员工状态
-                  </Typography>
-                  <Typography variant="h4">
-                    {totalEmployees > 0 ? Math.round((activeEmployees / totalEmployees) * 100) : 0}%
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    在职率
-                  </Typography>
-                </CardContent>
-              </Card>
-            </Grid>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <Card variant="outlined">
-                <CardContent>
-                  <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-                    项目状态
-                  </Typography>
-                  <Typography variant="h4">
-                    {totalProjects > 0 ? Math.round((activeProjects / totalProjects) * 100) : 0}%
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    活跃率
-                  </Typography>
-                </CardContent>
-              </Card>
-            </Grid>
-          </Grid>
-        </CardContent>
-      </Card>
+      {/* Trend + project status */}
+      <Grid container spacing={2} sx={{ mb: 2 }}>
+        <Grid size={{ xs: 12, md: 7 }}>
+          <ChartCard title={t('report.chart.employeeTrend')}>
+            <TrendLineChart data={trendData} />
+          </ChartCard>
+        </Grid>
+        <Grid size={{ xs: 12, md: 5 }}>
+          <ChartCard title={t('report.chart.projectStatus')}>
+            <StatusPieChart data={projectStatusData} />
+          </ChartCard>
+        </Grid>
+      </Grid>
+
+      {/* Department + recruitment funnel */}
+      <Grid container spacing={2}>
+        <Grid size={{ xs: 12, md: 6 }}>
+          <ChartCard title={t('report.chart.deptHeadcount')}>
+            <CategoryBarChart data={deptData} />
+          </ChartCard>
+        </Grid>
+        <Grid size={{ xs: 12, md: 6 }}>
+          <ChartCard title={t('report.chart.recruitmentPipeline')}>
+            <CategoryBarChart data={pipelineData} horizontal color="#7C3AED" />
+          </ChartCard>
+        </Grid>
+      </Grid>
     </Box>
   )
 }

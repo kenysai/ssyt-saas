@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 
 const REPORT_API = '/api'
@@ -22,6 +23,7 @@ export function useReport<T>(options: UseReportOptions<T>): UseReportReturn<T> {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const toast = useToast()
+  const { t } = useTranslation()
 
   const fetchData = useCallback(async (params?: Record<string, any>): Promise<T | null> => {
     setLoading(true)
@@ -37,20 +39,20 @@ export function useReport<T>(options: UseReportOptions<T>): UseReportReturn<T> {
       }
       const response = await fetch(url.toString())
       if (!response.ok) {
-        throw new Error(`请求失败: ${response.status}`)
+        throw new Error(`${t('report.error.requestFailed')}: ${response.status}`)
       }
       const result = await response.json()
       setData(result)
       return result
     } catch (err) {
-      const message = err instanceof Error ? err.message : '请求失败'
+      const message = err instanceof Error ? err.message : t('report.error.requestFailed')
       setError(message)
       toast.error(message)
       return null
     } finally {
       setLoading(false)
     }
-  }, [endpoint, toast])
+  }, [endpoint, toast, t])
 
   const exportReport = useCallback(async (
     reportType: string,
@@ -71,7 +73,7 @@ export function useReport<T>(options: UseReportOptions<T>): UseReportReturn<T> {
       })
 
       if (!response.ok) {
-        throw new Error('导出失败')
+        throw new Error(t('report.error.exportFailed'))
       }
 
       const result = await response.json()
@@ -88,17 +90,17 @@ export function useReport<T>(options: UseReportOptions<T>): UseReportReturn<T> {
           a.click()
           window.URL.revokeObjectURL(url)
           document.body.removeChild(a)
-          toast.success('报表导出成功')
+          toast.success(t('report.toast.exportSuccess'))
           return true
         }
       }
-      throw new Error('下载失败')
+      throw new Error(t('report.error.downloadFailed'))
     } catch (err) {
-      const message = err instanceof Error ? err.message : '导出失败'
+      const message = err instanceof Error ? err.message : t('report.error.exportFailed')
       toast.error(message)
       return false
     }
-  }, [toast])
+  }, [toast, t])
 
   return { data, loading, error, fetchData, exportReport }
 }
@@ -106,6 +108,7 @@ export function useReport<T>(options: UseReportOptions<T>): UseReportReturn<T> {
 export function useExport() {
   const [exportLoading, setExportLoading] = useState(false)
   const toast = useToast()
+  const { t } = useTranslation()
 
   const exportReport = useCallback(async (
     reportType: string,
@@ -127,7 +130,7 @@ export function useExport() {
       })
 
       if (!response.ok) {
-        throw new Error('导出失败')
+        throw new Error(t('report.error.exportFailed'))
       }
 
       const result = await response.json()
@@ -144,19 +147,19 @@ export function useExport() {
           a.click()
           window.URL.revokeObjectURL(url)
           document.body.removeChild(a)
-          toast.success('报表导出成功')
+          toast.success(t('report.toast.exportSuccess'))
           return true
         }
       }
-      throw new Error('下载失败')
+      throw new Error(t('report.error.downloadFailed'))
     } catch (err) {
-      const message = err instanceof Error ? err.message : '导出失败'
+      const message = err instanceof Error ? err.message : t('report.error.exportFailed')
       toast.error(message)
       return false
     } finally {
       setExportLoading(false)
     }
-  }, [toast])
+  }, [toast, t])
 
   return { exportReport, exportLoading }
 }
