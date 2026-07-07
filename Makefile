@@ -106,6 +106,9 @@ backend:
 	@echo "  - Reporting service: http://localhost:8001"
 	@echo "  - Backend API: http://localhost:8080"
 	@echo ""
+	@lsof -ti:8001 | xargs kill 2>/dev/null || true
+	@lsof -ti:8080 | xargs kill 2>/dev/null || true
+	@sleep 1
 	@pip3 install -q -r reporting/requirements.txt 2>/dev/null || true
 	@(cd reporting && uvicorn app.main:app --reload --port 8001) &
 	@sleep 2
