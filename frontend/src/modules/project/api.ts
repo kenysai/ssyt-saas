@@ -124,6 +124,64 @@ export interface ChangeProjectStatusRequest {
   reason?: string
 }
 
+export interface ImportClientRow {
+  name: string
+  short_name?: string
+  industry?: string
+  contact_person?: string
+  contact_email?: string
+  contact_phone?: string
+  address?: string
+  notes?: string
+}
+
+export interface ImportClientResultRow {
+  name: string
+  action: 'created' | 'updated' | 'skipped' | 'error'
+  error?: string
+}
+
+export interface ImportClientResult {
+  total: number
+  created: number
+  updated: number
+  skipped: number
+  errors: number
+  rows: ImportClientResultRow[]
+}
+
+export interface ImportProjectRow {
+  client_name: string
+  name: string
+  code?: string
+  description?: string
+  phase?: string
+  owner_employee_no?: string
+  start_date?: string
+  end_date?: string
+  estimated_end_date?: string
+  contract_amount?: number
+  billing_type?: string
+  billing_frequency?: string
+  notes?: string
+}
+
+export interface ImportProjectResultRow {
+  name: string
+  code?: string
+  action: 'created' | 'updated' | 'skipped' | 'error'
+  error?: string
+}
+
+export interface ImportProjectResult {
+  total: number
+  created: number
+  updated: number
+  skipped: number
+  errors: number
+  rows: ImportProjectResultRow[]
+}
+
 // Client API
 export const clientApi = {
   list: async (params?: {
@@ -154,6 +212,10 @@ export const clientApi = {
 
   delete: async (id: number): Promise<ApiResponse<null>> => {
     return apiClient.delete(`/api/clients/${id}`) as Promise<ApiResponse<null>>
+  },
+
+  import: async (rows: ImportClientRow[], overwrite: boolean): Promise<ApiResponse<ImportClientResult>> => {
+    return apiClient.post('/api/clients/import', { rows, overwrite }) as Promise<ApiResponse<ImportClientResult>>
   },
 }
 
@@ -211,5 +273,9 @@ export const projectApi = {
 
   deleteAttachment: async (projectId: number, attachmentId: number): Promise<ApiResponse<null>> => {
     return apiClient.delete(`/api/projects/${projectId}/attachments/${attachmentId}`) as Promise<ApiResponse<null>>
+  },
+
+  import: async (rows: ImportProjectRow[], overwrite: boolean): Promise<ApiResponse<ImportProjectResult>> => {
+    return apiClient.post('/api/projects/import', { rows, overwrite }) as Promise<ApiResponse<ImportProjectResult>>
   },
 }

@@ -24,20 +24,13 @@ import {
   ListItemText,
 } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon, Search as SearchIcon, Refresh as RefreshIcon, Visibility as VisibilityIcon, MoreVert as MoreVertIcon, PlayArrow as PlayArrowIcon, Pause as PauseIcon, Stop as StopIcon, CheckCircle as CheckCircleIcon, Replay as ReplayIcon, Edit as EditIcon } from '@mui/icons-material'
-import { DataGrid, GridColDef } from '@mui/x-data-grid'
+import { GridColDef } from '@mui/x-data-grid'
+import { useTranslation } from 'react-i18next'
 import { jobApi, type Job } from '../api'
 import { departmentApi } from '@/modules/organization/api'
 import type { Department } from '@/modules/organization/api'
-import { useToast, ConfirmDialog } from '@/components'
+import { useToast, ConfirmDialog, DataTable, ListPageShell } from '@/components'
 import { usePageActions } from '@/hooks/usePageActions'
-
-const jobStatusText: Record<string, string> = {
-  draft: '草稿',
-  open: '招聘中',
-  closed: '已关闭',
-  on_hold: '暂停',
-  filled: '已招满',
-}
 
 const jobStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
   draft: 'default',
@@ -47,36 +40,46 @@ const jobStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'err
   filled: 'success',
 }
 
-const employmentTypeText: Record<string, string> = {
-  full_time: '全职',
-  part_time: '兼职',
-  contract: '合同制',
-  internship: '实习',
-}
-
-// Valid status transitions for jobs
-const validJobTransitions: Record<string, { value: string; label: string; icon: string }[]> = {
-  draft: [
-    { value: 'open', label: '发布招聘', icon: 'play' },
-  ],
-  open: [
-    { value: 'on_hold', label: '暂停招聘', icon: 'pause' },
-    { value: 'closed', label: '关闭职位', icon: 'stop' },
-    { value: 'filled', label: '标记招满', icon: 'check' },
-  ],
-  on_hold: [
-    { value: 'open', label: '恢复招聘', icon: 'play' },
-    { value: 'closed', label: '关闭职位', icon: 'stop' },
-  ],
-  closed: [
-    { value: 'open', label: '重新开放', icon: 'replay' },
-  ],
-  filled: [
-    { value: 'open', label: '重新开放', icon: 'replay' },
-  ],
-}
-
 export function JobListPage() {
+  const { t } = useTranslation()
+
+  const jobStatusText: Record<string, string> = {
+    draft: t('hr.job.status.draft'),
+    open: t('hr.job.status.open'),
+    closed: t('hr.job.status.closed'),
+    on_hold: t('hr.job.status.on_hold'),
+    filled: t('hr.job.status.filled'),
+  }
+
+  const employmentTypeText: Record<string, string> = {
+    full_time: t('hr.job.employmentType.full_time'),
+    part_time: t('hr.job.employmentType.part_time'),
+    contract: t('hr.job.employmentType.contract'),
+    internship: t('hr.job.employmentType.internship'),
+  }
+
+  // Valid status transitions for jobs
+  const validJobTransitions: Record<string, { value: string; label: string; icon: string }[]> = {
+    draft: [
+      { value: 'open', label: t('hr.job.transition.publish'), icon: 'play' },
+    ],
+    open: [
+      { value: 'on_hold', label: t('hr.job.transition.pause'), icon: 'pause' },
+      { value: 'closed', label: t('hr.job.transition.close'), icon: 'stop' },
+      { value: 'filled', label: t('hr.job.transition.fill'), icon: 'check' },
+    ],
+    on_hold: [
+      { value: 'open', label: t('hr.job.transition.resume'), icon: 'play' },
+      { value: 'closed', label: t('hr.job.transition.close'), icon: 'stop' },
+    ],
+    closed: [
+      { value: 'open', label: t('hr.job.transition.reopen'), icon: 'replay' },
+    ],
+    filled: [
+      { value: 'open', label: t('hr.job.transition.reopen'), icon: 'replay' },
+    ],
+  }
+
   const [jobs, setJobs] = useState<Job[]>([])
   const [loading, setLoading] = useState(false)
   const [searchTitle, setSearchTitle] = useState('')
@@ -130,7 +133,7 @@ export function JobListPage() {
         setJobs(res.data.items)
       }
     } catch {
-      toast.error('加载职位列表失败')
+      toast.error(t('hr.job.toast.loadFailed'))
     } finally {
       setLoading(false)
     }
@@ -140,7 +143,6 @@ export function JobListPage() {
     try {
       const res = await departmentApi.tree()
       if (res.success && res.data) {
-        // Flatten tree for select options
         const flattenDepartments = (deps: Department[], result: Department[] = []): Department[] => {
           for (const dep of deps) {
             result.push(dep)
@@ -159,7 +161,7 @@ export function JobListPage() {
 
   const handleCreate = async () => {
     if (!formData.title || !formData.employment_type) {
-      toast.error('请填写必填字段')
+      toast.error(t('common.toast.requiredFields'))
       return
     }
     try {
@@ -181,15 +183,15 @@ export function JobListPage() {
         benefits: formData.benefits || undefined,
       })
       if (res.success) {
-        toast.success('职位创建成功')
+        toast.success(t('hr.job.toast.createSuccess'))
         setCreateModalVisible(false)
         resetForm()
         loadJobs()
       } else {
-        toast.error(res.error?.message || '创建失败')
+        toast.error(res.error?.message || t('hr.job.toast.createFailed'))
       }
     } catch {
-      toast.error('创建职位失败')
+      toast.error(t('hr.job.toast.createFailed'))
     }
   }
 
@@ -197,7 +199,7 @@ export function JobListPage() {
     try {
       const res = await jobApi.updateStatus(id, status)
       if (res.success) {
-        toast.success('状态更新成功')
+        toast.success(t('hr.job.toast.statusSuccess'))
         loadJobs()
         if (selectedJob?.id === id) {
           const updated = await jobApi.get(id)
@@ -206,10 +208,10 @@ export function JobListPage() {
           }
         }
       } else {
-        toast.error(res.error?.message || '更新失败')
+        toast.error(res.error?.message || t('hr.job.toast.statusFailed'))
       }
     } catch {
-      toast.error('更新状态失败')
+      toast.error(t('hr.job.toast.statusFailed'))
     }
   }
 
@@ -233,19 +235,19 @@ export function JobListPage() {
     try {
       const res = await jobApi.delete(id)
       if (res.success) {
-        toast.success('职位删除成功')
+        toast.success(t('hr.job.toast.deleteSuccess'))
         loadJobs()
       } else {
-        toast.error(res.error?.message || '删除失败')
+        toast.error(res.error?.message || t('hr.job.toast.deleteFailed'))
       }
     } catch {
-      toast.error('删除职位失败')
+      toast.error(t('hr.job.toast.deleteFailed'))
     }
   }
 
   const handleEdit = async () => {
     if (!selectedJob || !formData.title || !formData.employment_type) {
-      toast.error('请填写必填字段')
+      toast.error(t('common.toast.requiredFields'))
       return
     }
     try {
@@ -267,19 +269,18 @@ export function JobListPage() {
         benefits: formData.benefits || undefined,
       })
       if (res.success) {
-        toast.success('职位更新成功')
+        toast.success(t('hr.job.toast.updateSuccess'))
         setEditModalVisible(false)
         loadJobs()
-        // Refresh selected job
         const updated = await jobApi.get(selectedJob.id)
         if (updated.success && updated.data) {
           setSelectedJob(updated.data)
         }
       } else {
-        toast.error(res.error?.message || '更新失败')
+        toast.error(res.error?.message || t('hr.job.toast.updateFailed'))
       }
     } catch {
-      toast.error('更新职位失败')
+      toast.error(t('hr.job.toast.updateFailed'))
     }
   }
 
@@ -333,30 +334,30 @@ export function JobListPage() {
         setDetailDrawerOpen(true)
       }
     } catch {
-      toast.error('获取职位详情失败')
+      toast.error(t('hr.job.toast.detailFailed'))
     }
   }
 
   const columns: GridColDef[] = [
-    { field: 'code', headerName: '编码', width: 100, valueGetter: (value) => value || '-' },
-    { field: 'title', headerName: '职位名称', flex: 1.5, minWidth: 160 },
+    { field: 'code', headerName: t('hr.job.column.code'), width: 100, valueGetter: (value) => value || '-' },
+    { field: 'title', headerName: t('hr.job.column.title'), flex: 1.5, minWidth: 160 },
     {
       field: 'department',
-      headerName: '部门',
+      headerName: t('hr.job.column.department'),
       flex: 1,
       minWidth: 100,
       valueGetter: (_, row) => row.department?.name || '-',
     },
-    { field: 'location', headerName: '地点', width: 100, valueGetter: (value) => value || '-' },
+    { field: 'location', headerName: t('hr.job.column.location'), width: 100, valueGetter: (value) => value || '-' },
     {
       field: 'employment_type',
-      headerName: '类型',
+      headerName: t('hr.job.column.type'),
       width: 80,
       valueGetter: (value) => employmentTypeText[value] || value,
     },
     {
       field: 'status',
-      headerName: '状态',
+      headerName: t('hr.job.column.status'),
       width: 100,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
@@ -366,13 +367,13 @@ export function JobListPage() {
     },
     {
       field: 'headcount',
-      headerName: '招聘人数',
+      headerName: t('hr.job.column.headcount'),
       width: 100,
       valueGetter: (_, row) => `${row.filled_count}/${row.headcount}`,
     },
     {
       field: 'salary',
-      headerName: '薪资范围',
+      headerName: t('hr.job.column.salaryRange'),
       width: 150,
       valueGetter: (_, row) => {
         if (!row.min_salary && !row.max_salary) return '-'
@@ -383,7 +384,7 @@ export function JobListPage() {
     },
     {
       field: 'actions',
-      headerName: '操作',
+      headerName: t('common.label.actions'),
       width: 250,
       sortable: false,
       renderCell: (params) => {
@@ -392,20 +393,20 @@ export function JobListPage() {
         const canEdit = row.status === 'closed' || row.status === 'draft'
         return (
           <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', height: '100%' }}>
-            <IconButton size="small" onClick={() => handleViewDetail(row)} title="查看详情">
+            <IconButton size="small" onClick={() => handleViewDetail(row)} title={t('common.action.viewDetail')}>
               <VisibilityIcon fontSize="small" />
             </IconButton>
             {canEdit && (
-              <IconButton size="small" onClick={() => handleOpenEdit(row)} title="编辑">
+              <IconButton size="small" onClick={() => handleOpenEdit(row)} title={t('common.action.edit')}>
                 <EditIcon fontSize="small" />
               </IconButton>
             )}
             {transitions.length > 0 && (
-              <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, row)} title="状态操作">
+              <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, row)} title={t('hr.job.action.statusOp')}>
                 <MoreVertIcon fontSize="small" />
               </IconButton>
             )}
-            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(row)} title="删除">
+            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(row)} title={t('common.action.delete')}>
               <DeleteIcon fontSize="small" />
             </IconButton>
           </Box>
@@ -416,75 +417,67 @@ export function JobListPage() {
 
   usePageActions(
     <>
-      <Button startIcon={<RefreshIcon />} onClick={loadJobs}>刷新</Button>
-      <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>新建职位</Button>
+      <Button startIcon={<RefreshIcon />} onClick={loadJobs}>{t('common.action.refresh')}</Button>
+      <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('hr.job.action.create')}</Button>
     </>
   )
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)' }}>
-
-      <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <CardContent sx={{ flexShrink: 0 }}>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
-            <TextField
-              placeholder="搜索职位名称"
-              size="small"
-              value={searchTitle}
-              onChange={(e) => setSearchTitle(e.target.value)}
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon />
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
-            <FormControl size="small" sx={{ minWidth: 120 }}>
-              <InputLabel>状态</InputLabel>
-              <Select value={filterStatus} label="状态" onChange={(e) => setFilterStatus(e.target.value)}>
-                <MenuItem value="">全部</MenuItem>
-                {Object.entries(jobStatusText).map(([value, label]) => (
-                  <MenuItem key={value} value={value}>{label}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <FormControl size="small" sx={{ minWidth: 150 }}>
-              <InputLabel>部门</InputLabel>
-              <Select value={filterDepartment} label="部门" onChange={(e) => setFilterDepartment(e.target.value)}>
-                <MenuItem value="">全部</MenuItem>
-                {departments.map((dep) => (
-                  <MenuItem key={dep.id} value={dep.id}>{dep.name}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Box>
-        </CardContent>
-
-        <Box sx={{ flex: 1, px: 2, pb: 2, minHeight: 0 }}>
-          <DataGrid
-            rows={jobs}
-            columns={columns}
-            initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
-            pageSizeOptions={[20, 50, 100]}
-            disableRowSelectionOnClick
-            loading={loading}
-            sx={{ height: '100%', '& .MuiDataGrid-cell': { display: 'flex', alignItems: 'center' } }}
+    <ListPageShell
+      filters={
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
+          <TextField
+            placeholder={t('hr.job.filter.searchTitle')}
+            size="small"
+            value={searchTitle}
+            onChange={(e) => setSearchTitle(e.target.value)}
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon />
+                  </InputAdornment>
+                ),
+              },
+            }}
           />
+          <FormControl size="small" sx={{ minWidth: 120 }}>
+            <InputLabel>{t('common.label.status')}</InputLabel>
+            <Select value={filterStatus} label={t('common.label.status')} onChange={(e) => setFilterStatus(e.target.value)}>
+              <MenuItem value="">{t('common.label.all')}</MenuItem>
+              {Object.entries(jobStatusText).map(([value, label]) => (
+                <MenuItem key={value} value={value}>{label}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 150 }}>
+            <InputLabel>{t('common.label.department')}</InputLabel>
+            <Select value={filterDepartment} label={t('common.label.department')} onChange={(e) => setFilterDepartment(e.target.value)}>
+              <MenuItem value="">{t('common.label.all')}</MenuItem>
+              {departments.map((dep) => (
+                <MenuItem key={dep.id} value={dep.id}>{dep.name}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
         </Box>
-      </Card>
+      }
+    >
+      <DataTable
+        rows={jobs}
+        columns={columns}
+        initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+        loading={loading}
+      />
 
       {/* Create Dialog */}
       <Dialog open={createModalVisible} onClose={() => setCreateModalVisible(false)} maxWidth="md" fullWidth>
-        <DialogTitle>新建职位</DialogTitle>
+        <DialogTitle>{t('hr.job.dialog.create')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="职位名称"
+                  label={t('hr.job.field.title')}
                   required
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
@@ -493,7 +486,7 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="职位编码"
+                  label={t('hr.job.field.code')}
                   value={formData.code}
                   onChange={(e) => setFormData({ ...formData, code: e.target.value })}
                   fullWidth
@@ -501,13 +494,13 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth>
-                  <InputLabel>所属部门</InputLabel>
+                  <InputLabel>{t('hr.job.field.department')}</InputLabel>
                   <Select
                     value={formData.department_id}
-                    label="所属部门"
+                    label={t('hr.job.field.department')}
                     onChange={(e) => setFormData({ ...formData, department_id: e.target.value })}
                   >
-                    <MenuItem value="">无</MenuItem>
+                    <MenuItem value="">{t('common.label.none')}</MenuItem>
                     {departments.map((dep) => (
                       <MenuItem key={dep.id} value={dep.id}>{dep.name}</MenuItem>
                     ))}
@@ -516,7 +509,7 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="工作地点"
+                  label={t('hr.job.field.location')}
                   value={formData.location}
                   onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                   fullWidth
@@ -524,10 +517,10 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth required>
-                  <InputLabel>用工类型</InputLabel>
+                  <InputLabel>{t('hr.job.field.employmentType')}</InputLabel>
                   <Select
                     value={formData.employment_type}
-                    label="用工类型"
+                    label={t('hr.job.field.employmentType')}
                     onChange={(e) => setFormData({ ...formData, employment_type: e.target.value })}
                   >
                     {Object.entries(employmentTypeText).map(([value, label]) => (
@@ -538,7 +531,7 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="招聘人数"
+                  label={t('hr.job.field.headcount')}
                   type="number"
                   value={formData.headcount}
                   onChange={(e) => setFormData({ ...formData, headcount: Number(e.target.value) })}
@@ -547,23 +540,23 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth>
-                  <InputLabel>学历要求</InputLabel>
+                  <InputLabel>{t('hr.job.field.education')}</InputLabel>
                   <Select
                     value={formData.min_education}
-                    label="学历要求"
+                    label={t('hr.job.field.education')}
                     onChange={(e) => setFormData({ ...formData, min_education: e.target.value })}
                   >
-                    <MenuItem value="">无</MenuItem>
-                    <MenuItem value="high_school">高中</MenuItem>
-                    <MenuItem value="bachelor">本科</MenuItem>
-                    <MenuItem value="master">硕士</MenuItem>
-                    <MenuItem value="doctor">博士</MenuItem>
+                    <MenuItem value="">{t('common.label.none')}</MenuItem>
+                    <MenuItem value="high_school">{t('hr.job.education.high_school')}</MenuItem>
+                    <MenuItem value="bachelor">{t('hr.job.education.bachelor')}</MenuItem>
+                    <MenuItem value="master">{t('hr.job.education.master')}</MenuItem>
+                    <MenuItem value="doctor">{t('hr.job.education.doctor')}</MenuItem>
                   </Select>
                 </FormControl>
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="岗位职责"
+                  label={t('hr.job.field.responsibilities')}
                   multiline
                   rows={4}
                   value={formData.responsibilities}
@@ -573,7 +566,7 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="任职要求"
+                  label={t('hr.job.field.requirements')}
                   multiline
                   rows={4}
                   value={formData.requirements}
@@ -585,20 +578,20 @@ export function JobListPage() {
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setCreateModalVisible(false)}>取消</Button>
-          <Button variant="contained" onClick={handleCreate}>创建</Button>
+          <Button onClick={() => setCreateModalVisible(false)}>{t('common.action.cancel')}</Button>
+          <Button variant="contained" onClick={handleCreate}>{t('common.action.create')}</Button>
         </DialogActions>
       </Dialog>
 
       {/* Edit Dialog */}
       <Dialog open={editModalVisible} onClose={() => setEditModalVisible(false)} maxWidth="md" fullWidth>
-        <DialogTitle>编辑职位</DialogTitle>
+        <DialogTitle>{t('hr.job.dialog.edit')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="职位名称"
+                  label={t('hr.job.field.title')}
                   required
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
@@ -607,7 +600,7 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="职位编码"
+                  label={t('hr.job.field.code')}
                   value={formData.code}
                   onChange={(e) => setFormData({ ...formData, code: e.target.value })}
                   fullWidth
@@ -615,13 +608,13 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth>
-                  <InputLabel>所属部门</InputLabel>
+                  <InputLabel>{t('hr.job.field.department')}</InputLabel>
                   <Select
                     value={formData.department_id}
-                    label="所属部门"
+                    label={t('hr.job.field.department')}
                     onChange={(e) => setFormData({ ...formData, department_id: e.target.value })}
                   >
-                    <MenuItem value="">无</MenuItem>
+                    <MenuItem value="">{t('common.label.none')}</MenuItem>
                     {departments.map((dep) => (
                       <MenuItem key={dep.id} value={dep.id}>{dep.name}</MenuItem>
                     ))}
@@ -630,7 +623,7 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="工作地点"
+                  label={t('hr.job.field.location')}
                   value={formData.location}
                   onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                   fullWidth
@@ -638,10 +631,10 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth required>
-                  <InputLabel>用工类型</InputLabel>
+                  <InputLabel>{t('hr.job.field.employmentType')}</InputLabel>
                   <Select
                     value={formData.employment_type}
-                    label="用工类型"
+                    label={t('hr.job.field.employmentType')}
                     onChange={(e) => setFormData({ ...formData, employment_type: e.target.value })}
                   >
                     {Object.entries(employmentTypeText).map(([value, label]) => (
@@ -652,7 +645,7 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="招聘人数"
+                  label={t('hr.job.field.headcount')}
                   type="number"
                   value={formData.headcount}
                   onChange={(e) => setFormData({ ...formData, headcount: Number(e.target.value) })}
@@ -661,7 +654,7 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="最低薪资"
+                  label={t('hr.job.field.minSalary')}
                   type="number"
                   value={formData.min_salary}
                   onChange={(e) => setFormData({ ...formData, min_salary: e.target.value })}
@@ -670,7 +663,7 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="最高薪资"
+                  label={t('hr.job.field.maxSalary')}
                   type="number"
                   value={formData.max_salary}
                   onChange={(e) => setFormData({ ...formData, max_salary: e.target.value })}
@@ -679,7 +672,7 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="最低经验(年)"
+                  label={t('hr.job.field.minExperience')}
                   type="number"
                   value={formData.min_experience}
                   onChange={(e) => setFormData({ ...formData, min_experience: e.target.value })}
@@ -688,7 +681,7 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="最高经验(年)"
+                  label={t('hr.job.field.maxExperience')}
                   type="number"
                   value={formData.max_experience}
                   onChange={(e) => setFormData({ ...formData, max_experience: e.target.value })}
@@ -697,23 +690,23 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth>
-                  <InputLabel>学历要求</InputLabel>
+                  <InputLabel>{t('hr.job.field.education')}</InputLabel>
                   <Select
                     value={formData.min_education}
-                    label="学历要求"
+                    label={t('hr.job.field.education')}
                     onChange={(e) => setFormData({ ...formData, min_education: e.target.value })}
                   >
-                    <MenuItem value="">无</MenuItem>
-                    <MenuItem value="high_school">高中</MenuItem>
-                    <MenuItem value="bachelor">本科</MenuItem>
-                    <MenuItem value="master">硕士</MenuItem>
-                    <MenuItem value="doctor">博士</MenuItem>
+                    <MenuItem value="">{t('common.label.none')}</MenuItem>
+                    <MenuItem value="high_school">{t('hr.job.education.high_school')}</MenuItem>
+                    <MenuItem value="bachelor">{t('hr.job.education.bachelor')}</MenuItem>
+                    <MenuItem value="master">{t('hr.job.education.master')}</MenuItem>
+                    <MenuItem value="doctor">{t('hr.job.education.doctor')}</MenuItem>
                   </Select>
                 </FormControl>
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="岗位职责"
+                  label={t('hr.job.field.responsibilities')}
                   multiline
                   rows={4}
                   value={formData.responsibilities}
@@ -723,7 +716,7 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="任职要求"
+                  label={t('hr.job.field.requirements')}
                   multiline
                   rows={4}
                   value={formData.requirements}
@@ -733,7 +726,7 @@ export function JobListPage() {
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="福利待遇"
+                  label={t('hr.job.field.benefits')}
                   multiline
                   rows={3}
                   value={formData.benefits}
@@ -745,20 +738,20 @@ export function JobListPage() {
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setEditModalVisible(false)}>取消</Button>
-          <Button variant="contained" onClick={handleEdit}>保存</Button>
+          <Button onClick={() => setEditModalVisible(false)}>{t('common.action.cancel')}</Button>
+          <Button variant="contained" onClick={handleEdit}>{t('common.action.save')}</Button>
         </DialogActions>
       </Dialog>
 
       {/* Delete Confirm Dialog */}
       <ConfirmDialog
         open={!!deleteConfirm}
-        title="删除职位"
-        message={`确定要删除 "${deleteConfirm?.title}" 吗？`}
+        title={t('hr.job.dialog.delete')}
+        message={t('hr.job.dialog.deleteConfirm', { name: deleteConfirm?.title })}
         onConfirm={() => deleteConfirm && handleDelete(deleteConfirm.id)}
         onCancel={() => setDeleteConfirm(null)}
         confirmColor="error"
-        confirmText="删除"
+        confirmText={t('common.action.delete')}
       />
 
       {/* Detail Drawer */}
@@ -767,33 +760,35 @@ export function JobListPage() {
           {selectedJob && (
             <>
               <Typography variant="h6" sx={{ mb: 2 }}>
-                职位详情 - {selectedJob.title}
+                {t('hr.job.detail.title', { name: selectedJob.title })}
               </Typography>
               <Card variant="outlined" sx={{ mb: 2 }}>
                 <CardContent>
-                  <Typography><strong>编码：</strong>{selectedJob.code || '-'}</Typography>
-                  <Typography><strong>部门：</strong>{selectedJob.department?.name || '-'}</Typography>
-                  <Typography><strong>地点：</strong>{selectedJob.location || '-'}</Typography>
-                  <Typography><strong>类型：</strong>{employmentTypeText[selectedJob.employment_type] || selectedJob.employment_type}</Typography>
-                  <Typography><strong>状态：</strong>{jobStatusText[selectedJob.status] || selectedJob.status}</Typography>
-                  <Typography><strong>招聘人数：</strong>{selectedJob.filled_count}/{selectedJob.headcount}</Typography>
-                  <Typography><strong>薪资范围：</strong>{
+                  <Typography><strong>{t('hr.job.detail.code')}</strong>{selectedJob.code || '-'}</Typography>
+                  <Typography><strong>{t('hr.job.detail.department')}</strong>{selectedJob.department?.name || '-'}</Typography>
+                  <Typography><strong>{t('hr.job.detail.location')}</strong>{selectedJob.location || '-'}</Typography>
+                  <Typography><strong>{t('hr.job.detail.type')}</strong>{employmentTypeText[selectedJob.employment_type] || selectedJob.employment_type}</Typography>
+                  <Typography><strong>{t('hr.job.detail.status')}</strong>{jobStatusText[selectedJob.status] || selectedJob.status}</Typography>
+                  <Typography><strong>{t('hr.job.detail.headcount')}</strong>{selectedJob.filled_count}/{selectedJob.headcount}</Typography>
+                  <Typography><strong>{t('hr.job.detail.salaryRange')}</strong>{
                     selectedJob.min_salary && selectedJob.max_salary
                       ? `${selectedJob.min_salary}-${selectedJob.max_salary} ${selectedJob.currency || 'CNY'}`
                       : '-'
                   }</Typography>
-                  <Typography><strong>经验要求：</strong>{
+                  <Typography><strong>{t('hr.job.detail.experience')}</strong>{
                     selectedJob.min_experience && selectedJob.max_experience
-                      ? `${selectedJob.min_experience}-${selectedJob.max_experience}年`
-                      : selectedJob.min_experience ? `${selectedJob.min_experience}年以上` : '-'
+                      ? t('hr.job.detail.experienceRange', { min: selectedJob.min_experience, max: selectedJob.max_experience })
+                      : selectedJob.min_experience
+                      ? t('hr.job.detail.experienceMin', { min: selectedJob.min_experience })
+                      : '-'
                   }</Typography>
-                  <Typography><strong>学历要求：</strong>{selectedJob.min_education || '-'}</Typography>
+                  <Typography><strong>{t('hr.job.detail.education')}</strong>{selectedJob.min_education || '-'}</Typography>
                 </CardContent>
               </Card>
               {selectedJob.responsibilities && (
                 <Card variant="outlined" sx={{ mb: 2 }}>
                   <CardContent>
-                    <Typography variant="subtitle2">岗位职责</Typography>
+                    <Typography variant="subtitle2">{t('hr.job.field.responsibilities')}</Typography>
                     <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedJob.responsibilities}</Typography>
                   </CardContent>
                 </Card>
@@ -801,7 +796,7 @@ export function JobListPage() {
               {selectedJob.requirements && (
                 <Card variant="outlined" sx={{ mb: 2 }}>
                   <CardContent>
-                    <Typography variant="subtitle2">任职要求</Typography>
+                    <Typography variant="subtitle2">{t('hr.job.field.requirements')}</Typography>
                     <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedJob.requirements}</Typography>
                   </CardContent>
                 </Card>
@@ -809,7 +804,7 @@ export function JobListPage() {
               {selectedJob.benefits && (
                 <Card variant="outlined">
                   <CardContent>
-                    <Typography variant="subtitle2">福利待遇</Typography>
+                    <Typography variant="subtitle2">{t('hr.job.field.benefits')}</Typography>
                     <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedJob.benefits}</Typography>
                   </CardContent>
                 </Card>
@@ -818,9 +813,9 @@ export function JobListPage() {
               {/* Status Actions */}
               <Card variant="outlined" sx={{ mt: 2 }}>
                 <CardContent>
-                  <Typography variant="subtitle2" sx={{ mb: 1 }}>状态操作</Typography>
+                  <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('hr.job.detail.statusActions')}</Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-                    <Typography variant="body2">当前状态：</Typography>
+                    <Typography variant="body2">{t('hr.job.detail.currentStatus')}</Typography>
                     <Chip
                       label={jobStatusText[selectedJob.status] || selectedJob.status}
                       color={jobStatusColors[selectedJob.status] || 'default'}
@@ -876,6 +871,6 @@ export function JobListPage() {
           </MenuItem>
         ))}
       </Menu>
-    </Box>
+    </ListPageShell>
   )
 }

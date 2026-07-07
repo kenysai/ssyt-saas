@@ -48,6 +48,29 @@ export interface ReorderItem {
   sort_order: number
 }
 
+export interface ImportDepartmentRow {
+  name: string
+  parent_path: string
+  order_index?: number
+  hide_dept?: boolean
+}
+
+export interface ImportDepartmentResultRow {
+  name: string
+  path: string
+  action: 'created' | 'updated' | 'skipped' | 'error'
+  error?: string
+}
+
+export interface ImportDepartmentResult {
+  total: number
+  created: number
+  updated: number
+  skipped: number
+  errors: number
+  rows: ImportDepartmentResultRow[]
+}
+
 // API
 export const departmentApi = {
   list: async (params?: {
@@ -86,5 +109,9 @@ export const departmentApi = {
 
   reorder: async (items: ReorderItem[]): Promise<ApiResponse<null>> => {
     return apiClient.put('/api/departments/reorder', { items }) as Promise<ApiResponse<null>>
+  },
+
+  import: async (rows: ImportDepartmentRow[], overwrite: boolean): Promise<ApiResponse<ImportDepartmentResult>> => {
+    return apiClient.post('/api/departments/import', { rows, overwrite }) as Promise<ApiResponse<ImportDepartmentResult>>
   },
 }

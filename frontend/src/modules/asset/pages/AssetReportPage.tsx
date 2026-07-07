@@ -5,6 +5,7 @@ import {
   Chip, CircularProgress, Stack,
 } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { assetApi, AssetStatus, ASSET_TYPE_LABELS, ASSET_STATUS_LABELS } from '../api'
 
 const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'error' | 'info'> = {
@@ -26,6 +27,7 @@ function StatCard({ label, value, color }: { label: string; value: number; color
 }
 
 export function AssetReportPage() {
+  const { t } = useTranslation()
   const [snapshotDate, setSnapshotDate] = useState('')
 
   const { data: statsData, isLoading: statsLoading } = useQuery({
@@ -45,22 +47,22 @@ export function AssetReportPage() {
   return (
     <Box sx={{ maxWidth: 1200 }}>
       {/* Status summary cards */}
-      <Typography variant="h6" sx={{ mb: 2 }}>设备状态概览</Typography>
+      <Typography variant="h6" sx={{ mb: 2 }}>{t('assetReport.statusOverview')}</Typography>
       {statsLoading ? (
         <CircularProgress size={24} />
       ) : stats ? (
         <Grid container spacing={2} sx={{ mb: 4 }}>
           <Grid size={{ xs: 6, sm: 3 }}>
-            <StatCard label="在库" value={stats.in_stock} color="#2e7d32" />
+            <StatCard label={t('assetReport.status.in_stock')} value={stats.in_stock} color="#2e7d32" />
           </Grid>
           <Grid size={{ xs: 6, sm: 3 }}>
-            <StatCard label="已分配" value={stats.assigned} color="#0288d1" />
+            <StatCard label={t('assetReport.status.assigned')} value={stats.assigned} color="#0288d1" />
           </Grid>
           <Grid size={{ xs: 6, sm: 3 }}>
-            <StatCard label="维修中" value={stats.under_repair} color="#ed6c02" />
+            <StatCard label={t('assetReport.status.under_repair')} value={stats.under_repair} color="#ed6c02" />
           </Grid>
           <Grid size={{ xs: 6, sm: 3 }}>
-            <StatCard label="已出库" value={stats.retired} color="#757575" />
+            <StatCard label={t('assetReport.status.retired')} value={stats.retired} color="#757575" />
           </Grid>
         </Grid>
       ) : null}
@@ -68,13 +70,13 @@ export function AssetReportPage() {
       <Grid container spacing={3} sx={{ mb: 4 }}>
         {/* By type */}
         <Grid size={{ xs: 12, md: 5 }}>
-          <Typography variant="h6" sx={{ mb: 1.5 }}>按设备类型分布</Typography>
+          <Typography variant="h6" sx={{ mb: 1.5 }}>{t('assetReport.byType')}</Typography>
           <TableContainer component={Paper} variant="outlined">
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell>设备类型</TableCell>
-                  <TableCell align="right">数量</TableCell>
+                  <TableCell>{t('assetReport.col.deviceType')}</TableCell>
+                  <TableCell align="right">{t('assetReport.col.count')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -86,7 +88,7 @@ export function AssetReportPage() {
                 )) : (
                   <TableRow>
                     <TableCell colSpan={2} align="center">
-                      <Typography variant="body2" color="text.secondary">暂无数据</Typography>
+                      <Typography variant="body2" color="text.secondary">{t('assetReport.noData')}</Typography>
                     </TableCell>
                   </TableRow>
                 )}
@@ -97,13 +99,13 @@ export function AssetReportPage() {
 
         {/* By employee */}
         <Grid size={{ xs: 12, md: 7 }}>
-          <Typography variant="h6" sx={{ mb: 1.5 }}>员工持有设备</Typography>
+          <Typography variant="h6" sx={{ mb: 1.5 }}>{t('assetReport.byEmployee')}</Typography>
           <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 360, overflow: 'auto' }}>
             <Table size="small" stickyHeader>
               <TableHead>
                 <TableRow>
-                  <TableCell>员工</TableCell>
-                  <TableCell>持有设备</TableCell>
+                  <TableCell>{t('assetReport.col.employee')}</TableCell>
+                  <TableCell>{t('assetReport.col.heldDevices')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -121,7 +123,7 @@ export function AssetReportPage() {
                 )) : (
                   <TableRow>
                     <TableCell colSpan={2} align="center">
-                      <Typography variant="body2" color="text.secondary">暂无已分配设备</Typography>
+                      <Typography variant="body2" color="text.secondary">{t('assetReport.noAssigned')}</Typography>
                     </TableCell>
                   </TableRow>
                 )}
@@ -132,10 +134,10 @@ export function AssetReportPage() {
       </Grid>
 
       {/* Snapshot */}
-      <Typography variant="h6" sx={{ mb: 1.5 }}>历史时间点快照</Typography>
+      <Typography variant="h6" sx={{ mb: 1.5 }}>{t('assetReport.snapshot')}</Typography>
       <Box sx={{ mb: 2 }}>
         <TextField
-          label="选择日期" type="date" value={snapshotDate}
+          label={t('assetReport.selectDate')} type="date" value={snapshotDate}
           onChange={e => setSnapshotDate(e.target.value)}
           slotProps={{ inputLabel: { shrink: true } }} size="small" sx={{ width: 200 }}
         />
@@ -148,12 +150,12 @@ export function AssetReportPage() {
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell>设备名称</TableCell>
-                  <TableCell>序列号</TableCell>
-                  <TableCell>类型</TableCell>
-                  <TableCell>品牌/型号</TableCell>
-                  <TableCell>状态</TableCell>
-                  <TableCell>持有人</TableCell>
+                  <TableCell>{t('assetReport.col.deviceName')}</TableCell>
+                  <TableCell>{t('assetReport.col.serialNumber')}</TableCell>
+                  <TableCell>{t('assetReport.col.type')}</TableCell>
+                  <TableCell>{t('assetReport.col.brandModel')}</TableCell>
+                  <TableCell>{t('assetReport.col.status')}</TableCell>
+                  <TableCell>{t('assetReport.col.assignee')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -171,7 +173,7 @@ export function AssetReportPage() {
                 )) : (
                   <TableRow>
                     <TableCell colSpan={6} align="center">
-                      <Typography variant="body2" color="text.secondary">该日期暂无数据</Typography>
+                      <Typography variant="body2" color="text.secondary">{t('assetReport.noSnapshotData')}</Typography>
                     </TableCell>
                   </TableRow>
                 )}

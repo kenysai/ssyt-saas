@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Typography, Divider, Box, CircularProgress, TextField } from '@mui/material'
+import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { authApi, apiClient } from '@/api/client'
@@ -10,14 +11,13 @@ export function Login() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const toast = useToast()
+  const { t } = useTranslation()
   const [loading, setLoading] = useState(false)
   const [wecomLoading, setWecomLoading] = useState(false)
 
-  // Local login form
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
 
-  // Handle WeCom OAuth callback
   useEffect(() => {
     const code = searchParams.get('code')
     if (code) {
@@ -31,23 +31,22 @@ export function Login() {
       const response = await authApi.login(code, type)
       if (response.success) {
         login(response.data.access_token, response.data.refresh_token, response.data.user)
-        toast.success('登录成功')
+        toast.success(t('login.success'))
         navigate('/')
       } else {
-        toast.error(response.error?.message || '登录失败')
+        toast.error(response.error?.message || t('login.failed'))
       }
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : '登录失败'
+      const errorMessage = err instanceof Error ? err.message : t('login.failed')
       toast.error(errorMessage)
     } finally {
       setWecomLoading(false)
     }
   }
 
-  // Local login with username/password
   const handleLocalLogin = async () => {
     if (!username || !password) {
-      toast.error('请输入用户名和密码')
+      toast.error(t('login.fillCredentials'))
       return
     }
     setLoading(true)
@@ -63,20 +62,19 @@ export function Login() {
       }
       if (response.success && response.data) {
         login(response.data.access_token, response.data.refresh_token, response.data.user)
-        toast.success('登录成功')
+        toast.success(t('login.success'))
         navigate('/')
       } else {
-        toast.error(response.error?.message || '登录失败')
+        toast.error(response.error?.message || t('login.failed'))
       }
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : '登录失败'
+      const errorMessage = err instanceof Error ? err.message : t('login.failed')
       toast.error(errorMessage)
     } finally {
       setLoading(false)
     }
   }
 
-  // Development mock login (bypass WeCom for testing)
   const handleMockLogin = async () => {
     setLoading(true)
     try {
@@ -86,25 +84,24 @@ export function Login() {
         roles: ['admin'],
       }
       login('mock-dev-token', 'mock-refresh-token', mockUser)
-      toast.success('模拟登录成功 (仅开发环境)')
+      toast.success(t('login.mockSuccess'))
       navigate('/')
     } catch {
-      toast.error('模拟登录失败')
+      toast.error(t('login.mockFailed'))
     } finally {
       setLoading(false)
     }
   }
 
-  // WeCom QR login URL generation
   const handleWeComQRLogin = async () => {
     setWecomLoading(true)
     try {
       const response = await authApi.getWeComQRUrl()
       if (response.success && response.data.url) {
-        toast.info('企业微信登录需要配置企业微信')
+        toast.info(t('login.wecomConfigRequired'))
       }
     } catch {
-      toast.error('获取企业微信登录链接失败')
+      toast.error(t('login.wecomUrlFailed'))
     } finally {
       setWecomLoading(false)
     }
@@ -113,25 +110,24 @@ export function Login() {
   return (
     <Box sx={{ textAlign: 'center' }}>
       <Typography variant="h5" sx={{ mb: 1, fontWeight: 'bold' }}>
-        DGT SaaS
+        {t('login.title')}
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        企业管理平台
+        {t('login.subtitle')}
       </Typography>
 
       {wecomLoading || loading ? (
         <Box sx={{ py: 5 }}>
           <CircularProgress />
           <Typography variant="body2" sx={{ mt: 2 }} color="text.secondary">
-            登录中...
+            {t('login.loading')}
           </Typography>
         </Box>
       ) : (
         <>
-          {/* Local Login Form */}
           <Box sx={{ mb: 3 }}>
             <TextField
-              label="用户名"
+              label={t('login.username')}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               fullWidth
@@ -139,7 +135,7 @@ export function Login() {
               onKeyDown={(e) => e.key === 'Enter' && handleLocalLogin()}
             />
             <TextField
-              label="密码"
+              label={t('login.password')}
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -155,16 +151,15 @@ export function Login() {
             onClick={handleLocalLogin}
             sx={{ mb: 2 }}
           >
-            登录
+            {t('login.submit')}
           </Button>
 
           <Divider sx={{ my: 2 }}>
             <Typography variant="caption" color="text.secondary">
-              其他方式
+              {t('login.otherMethods')}
             </Typography>
           </Divider>
 
-          {/* WeCom Login Button */}
           <Button
             variant="outlined"
             size="large"
@@ -172,10 +167,9 @@ export function Login() {
             onClick={handleWeComQRLogin}
             sx={{ mb: 2 }}
           >
-            企业微信登录
+            {t('login.wecom')}
           </Button>
 
-          {/* Mock Login for Development */}
           {import.meta.env.DEV && (
             <>
               <Divider sx={{ my: 2 }}>

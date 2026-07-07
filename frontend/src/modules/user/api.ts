@@ -28,6 +28,17 @@ export interface Role {
   description?: string
   menu_codes?: string[]
   is_system: boolean
+  data_scope: string // 'all' | 'department'
+}
+
+export interface Permission {
+  id: number
+  code: string
+  name: string
+  resource: string
+  action: string
+  parent_code?: string
+  description?: string
 }
 
 // API
@@ -102,6 +113,7 @@ export const userApi = {
     name: string
     description?: string
     menu_codes: string[]
+    data_scope?: string
   }): Promise<ApiResponse<Role>> => {
     return apiClient.post('/api/roles', data) as Promise<ApiResponse<Role>>
   },
@@ -110,11 +122,24 @@ export const userApi = {
     name?: string
     description?: string
     menu_codes?: string[]
+    data_scope?: string
   }): Promise<ApiResponse<Role>> => {
     return apiClient.put(`/api/roles/${id}`, data) as Promise<ApiResponse<Role>>
   },
 
   deleteRole: async (id: number): Promise<ApiResponse<null>> => {
     return apiClient.delete(`/api/roles/${id}`) as Promise<ApiResponse<null>>
+  },
+
+  listPermissions: async (): Promise<ApiResponse<{ items: Permission[] }>> => {
+    return apiClient.get('/api/permissions') as Promise<ApiResponse<{ items: Permission[] }>>
+  },
+
+  getRolePermissions: async (roleId: number): Promise<ApiResponse<{ permission_codes: string[] }>> => {
+    return apiClient.get(`/api/roles/${roleId}/permissions`) as Promise<ApiResponse<{ permission_codes: string[] }>>
+  },
+
+  setRolePermissions: async (roleId: number, permission_codes: string[]): Promise<ApiResponse<null>> => {
+    return apiClient.put(`/api/roles/${roleId}/permissions`, { permission_codes }) as Promise<ApiResponse<null>>
   },
 }

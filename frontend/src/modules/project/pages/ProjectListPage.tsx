@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Card,
   CardContent,
@@ -40,10 +41,12 @@ import {
   Edit as EditIcon,
   Check as CheckIcon,
   History as HistoryIcon,
+  Upload as UploadIcon,
 } from '@mui/icons-material'
-import { DataGrid, GridColDef } from '@mui/x-data-grid'
-import { projectApi, clientApi, type Project, type Client, type ProjectStatusLog } from '../api'
-import { useToast, ConfirmDialog } from '@/components'
+import { GridColDef } from '@mui/x-data-grid'
+import { projectApi, clientApi, type Project, type Client, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow } from '../api'
+import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell } from '@/components'
+import { parseTableFile, cleanText } from '@/utils/importFile'
 import { usePageActions } from '@/hooks/usePageActions'
 
 const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
@@ -52,14 +55,6 @@ const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 
   completed: 'success',
   cancelled: 'error',
   on_hold: 'warning',
-}
-
-const projectStatusText: Record<string, string> = {
-  pending: '待启动',
-  active: '进行中',
-  completed: '已完成',
-  cancelled: '已取消',
-  on_hold: '暂停',
 }
 
 // Define valid status transitions
@@ -72,6 +67,15 @@ const statusTransitions: Record<string, string[]> = {
 }
 
 export function ProjectListPage() {
+  const { t } = useTranslation()
+
+  const projectStatusText: Record<string, string> = {
+    pending: t('project.status.pending'),
+    active: t('project.status.active'),
+    completed: t('project.status.completed'),
+    cancelled: t('project.status.cancelled'),
+    on_hold: t('project.status.onHold'),
+  }
   const [projects, setProjects] = useState<Project[]>([])
   const [clients, setClients] = useState<Client[]>([])
   const [loading, setLoading] = useState(false)
@@ -119,7 +123,7 @@ export function ProjectListPage() {
         setProjects(res.data.items)
       }
     } catch {
-      toast.error('加载项目列表失败')
+      toast.error(t('project.toast.loadFailed'))
     } finally {
       setLoading(false)
     }
@@ -136,9 +140,73 @@ export function ProjectListPage() {
     }
   }
 
+  // Batch import
+  const [importOpen, setImportOpen] = useState(false)
+  const [importRows, setImportRows] = useState<ImportProjectRow[]>([])
+  const [importFileName, setImportFileName] = useState('')
+  const [importResult, setImportResult] = useState<ImportProjectResult | null>(null)
+  const [importLoading, setImportLoading] = useState(false)
+  const [importOverwrite, setImportOverwrite] = useState(false)
+
+  const openImport = () => {
+    setImportRows([]); setImportFileName(''); setImportResult(null); setImportOverwrite(false); setImportOpen(true)
+  }
+
+  const PROJECT_FIELD_MAP: Record<keyof ImportProjectRow, string> = {
+    client_name: 'client_name', name: 'name', code: 'code', description: 'description', phase: 'phase',
+    owner_employee_no: 'owner_employee_no', start_date: 'start_date', end_date: 'end_date',
+    estimated_end_date: 'estimated_end_date', contract_amount: 'contract_amount',
+    billing_type: 'billing_type', billing_frequency: 'billing_frequency', notes: 'notes',
+  }
+
+  const handleImportFile = async (file: File) => {
+    setImportFileName(file.name)
+    setImportResult(null)
+    try {
+      const { headers, rows: rawRows } = await parseTableFile(file)
+      if (!headers.length || !rawRows.length) { toast.error(t('importDialog.toast.emptyFile')); return }
+      const rows: ImportProjectRow[] = rawRows
+        .map((r) => {
+          const row: ImportProjectRow = { client_name: '', name: '' }
+          for (const key of Object.keys(PROJECT_FIELD_MAP) as (keyof ImportProjectRow)[]) {
+            const idx = headers.indexOf(PROJECT_FIELD_MAP[key])
+            if (idx >= 0 && r[idx]) {
+              const val = cleanText(r[idx])
+              if (key === 'contract_amount') (row as unknown as Record<string, unknown>)[key] = Number(val) || undefined
+              else (row as unknown as Record<string, unknown>)[key] = val
+            }
+          }
+          return row
+        })
+        .filter((r) => r.client_name && r.name)
+      if (!rows.length) { toast.error(t('importDialog.toast.noData')); return }
+      setImportRows(rows)
+    } catch {
+      toast.error(t('importDialog.toast.parseFailed'))
+    }
+  }
+
+  const handleImportSubmit = async () => {
+    if (!importRows.length) return
+    setImportLoading(true)
+    try {
+      const res = await projectApi.import(importRows, importOverwrite)
+      if (res.success && res.data) {
+        setImportResult(res.data)
+        loadProjects()
+      } else {
+        toast.error(t('importDialog.toast.failed'))
+      }
+    } catch {
+      toast.error(t('importDialog.toast.requestFailed'))
+    } finally {
+      setImportLoading(false)
+    }
+  }
+
   const handleCreate = async () => {
     if (!formData.client_id || !formData.name) {
-      toast.error('请填写必填字段')
+      toast.error(t('common.toast.requiredFields'))
       return
     }
     try {
@@ -151,15 +219,15 @@ export function ProjectListPage() {
         end_date: formData.end_date || undefined,
       })
       if (res.success) {
-        toast.success('项目创建成功')
+        toast.success(t('project.toast.createSuccess'))
         setCreateModalVisible(false)
         setFormData({ client_id: '', name: '', code: '', description: '', start_date: '', end_date: '' })
         loadProjects()
       } else {
-        toast.error(res.error?.message || '创建失败')
+        toast.error(res.error?.message || t('project.toast.createFailed'))
       }
     } catch {
-      toast.error('创建项目失败')
+      toast.error(t('project.toast.createFailed'))
     }
   }
 
@@ -167,13 +235,13 @@ export function ProjectListPage() {
     try {
       const res = await projectApi.delete(id)
       if (res.success) {
-        toast.success('项目删除成功')
+        toast.success(t('project.toast.deleteSuccess'))
         loadProjects()
       } else {
-        toast.error(res.error?.message || '删除失败')
+        toast.error(res.error?.message || t('project.toast.deleteFailed'))
       }
     } catch {
-      toast.error('删除项目失败')
+      toast.error(t('project.toast.deleteFailed'))
     }
   }
 
@@ -186,7 +254,7 @@ export function ProjectListPage() {
         loadStatusLogs(project.id)
       }
     } catch {
-      toast.error('获取项目详情失败')
+      toast.error(t('project.toast.detailFailed'))
     }
   }
 
@@ -225,17 +293,17 @@ export function ProjectListPage() {
         reason: statusChangeDialog.reason || undefined,
       })
       if (res.success) {
-        toast.success('状态更新成功')
+        toast.success(t('project.toast.statusSuccess'))
         setStatusChangeDialog({ open: false, newStatus: '', reason: '' })
         loadProjects()
         if (detailDrawerOpen) {
           handleViewDetail(selectedProject)
         }
       } else {
-        toast.error(res.error?.message || '状态更新失败')
+        toast.error(res.error?.message || t('project.toast.statusFailed'))
       }
     } catch {
-      toast.error('状态更新失败')
+      toast.error(t('project.toast.statusFailed'))
     }
   }
 
@@ -254,7 +322,7 @@ export function ProjectListPage() {
 
   const handleUpdate = async () => {
     if (!selectedProject || !formData.name) {
-      toast.error('请填写必填字段')
+      toast.error(t('common.toast.requiredFields'))
       return
     }
     try {
@@ -266,29 +334,29 @@ export function ProjectListPage() {
         end_date: formData.end_date || undefined,
       })
       if (res.success) {
-        toast.success('项目更新成功')
+        toast.success(t('project.toast.updateSuccess'))
         setEditModalVisible(false)
         setFormData({ client_id: '', name: '', code: '', description: '', start_date: '', end_date: '' })
         loadProjects()
       } else {
-        toast.error(res.error?.message || '更新失败')
+        toast.error(res.error?.message || t('project.toast.updateFailed'))
       }
     } catch {
-      toast.error('更新项目失败')
+      toast.error(t('project.toast.updateFailed'))
     }
   }
 
   const columns: GridColDef[] = [
-    { field: 'code', headerName: '项目编码', width: 120, valueGetter: (value) => value || '-' },
-    { field: 'name', headerName: '项目名称', flex: 1.5, minWidth: 160 },
+    { field: 'code', headerName: t('project.column.code'), width: 120, valueGetter: (value) => value || '-' },
+    { field: 'name', headerName: t('project.column.name'), flex: 1.5, minWidth: 160 },
     {
       field: 'client',
-      headerName: '客户',
+      headerName: t('project.column.client'),
       width: 120, valueGetter: (_, row) => row.client?.name || '-',
     },
     {
       field: 'status',
-      headerName: '状态',
+      headerName: t('common.label.status'),
       width: 100,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
@@ -302,15 +370,15 @@ export function ProjectListPage() {
     },
     {
       field: 'owner',
-      headerName: '负责人',
+      headerName: t('project.column.owner'),
       width: 120,
       valueGetter: (_, row) => row.owner?.name || '-',
     },
-    { field: 'start_date', headerName: '开始日期', width: 120, valueGetter: (value) => value || '-' },
-    { field: 'end_date', headerName: '结束日期', width: 120, valueGetter: (value) => value || '-' },
+    { field: 'start_date', headerName: t('project.column.startDate'), width: 120, valueGetter: (value) => value || '-' },
+    { field: 'end_date', headerName: t('project.column.endDate'), width: 120, valueGetter: (value) => value || '-' },
     {
       field: 'actions',
-      headerName: '操作',
+      headerName: t('common.label.actions'),
       width: 180,
       sortable: false,
       renderCell: (params) => {
@@ -318,18 +386,18 @@ export function ProjectListPage() {
         const allowedTransitions = statusTransitions[row.status] || []
         return (
           <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <IconButton size="small" onClick={() => handleViewDetail(row)} title="查看详情">
+            <IconButton size="small" onClick={() => handleViewDetail(row)} title={t('common.action.viewDetail')}>
               <VisibilityIcon fontSize="small" />
             </IconButton>
-            <IconButton size="small" onClick={() => handleEdit(row)} title="编辑">
+            <IconButton size="small" onClick={() => handleEdit(row)} title={t('common.action.edit')}>
               <EditIcon fontSize="small" />
             </IconButton>
             {allowedTransitions.length > 0 && (
-              <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, row)} title="更改状态">
+              <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, row)} title={t('project.action.changeStatus')}>
                 <CheckIcon fontSize="small" />
               </IconButton>
             )}
-            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(row)} title="删除">
+            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(row)} title={t('common.action.delete')}>
               <DeleteIcon fontSize="small" />
             </IconButton>
           </Box>
@@ -340,77 +408,71 @@ export function ProjectListPage() {
 
   usePageActions(
     <>
-      <Button startIcon={<RefreshIcon />} onClick={loadProjects}>刷新</Button>
-      <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>新建项目</Button>
+      <Button startIcon={<RefreshIcon />} onClick={loadProjects}>{t('common.action.refresh')}</Button>
+      <Button startIcon={<UploadIcon />} onClick={openImport}>{t('project.action.import')}</Button>
+      <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('project.action.create')}</Button>
     </>
   )
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)' }}>
-
-      <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <CardContent sx={{ flexShrink: 0 }}>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
-            <TextField
-              placeholder="搜索项目名称"
-              size="small"
-              value={searchName}
-              onChange={(e) => setSearchName(e.target.value)}
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon />
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
-            <FormControl size="small" sx={{ minWidth: 150 }}>
-              <InputLabel>客户</InputLabel>
-              <Select value={filterClientId} label="客户" onChange={(e) => setFilterClientId(e.target.value)}>
-                <MenuItem value="">全部</MenuItem>
-                {clients.map((c) => (
-                  <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <FormControl size="small" sx={{ minWidth: 120 }}>
-              <InputLabel>状态</InputLabel>
-              <Select value={filterStatus} label="状态" onChange={(e) => setFilterStatus(e.target.value)}>
-                <MenuItem value="">全部</MenuItem>
-                {Object.entries(projectStatusText).map(([value, label]) => (
-                  <MenuItem key={value} value={value}>{label}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Box>
-        </CardContent>
-        <Box sx={{ flex: 1, px: 2, pb: 2, minHeight: 0 }}>
-          <DataGrid
-            rows={projects}
-            columns={columns}
-            initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
-            pageSizeOptions={[20, 50, 100]}
-            disableRowSelectionOnClick
-            loading={loading}
-            sx={{ height: '100%', '& .MuiDataGrid-cell': { display: 'flex', alignItems: 'center' } }}
+    <ListPageShell
+      filters={
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
+          <TextField
+            placeholder={t('project.filter.searchName')}
+            size="small"
+            value={searchName}
+            onChange={(e) => setSearchName(e.target.value)}
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon />
+                  </InputAdornment>
+                ),
+              },
+            }}
           />
+          <FormControl size="small" sx={{ minWidth: 150 }}>
+            <InputLabel>{t('project.field.client')}</InputLabel>
+            <Select value={filterClientId} label={t('project.field.client')} onChange={(e) => setFilterClientId(e.target.value)}>
+              <MenuItem value="">{t('common.option.all')}</MenuItem>
+              {clients.map((c) => (
+                <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 120 }}>
+            <InputLabel>{t('common.label.status')}</InputLabel>
+            <Select value={filterStatus} label={t('common.label.status')} onChange={(e) => setFilterStatus(e.target.value)}>
+              <MenuItem value="">{t('common.option.all')}</MenuItem>
+              {Object.entries(projectStatusText).map(([value, label]) => (
+                <MenuItem key={value} value={value}>{label}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
         </Box>
-      </Card>
+      }
+    >
+      <DataTable
+        rows={projects}
+        columns={columns}
+        initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+        loading={loading}
+      />
 
       {/* Create Dialog */}
       <Dialog open={createModalVisible} onClose={() => setCreateModalVisible(false)} maxWidth="md" fullWidth>
-        <DialogTitle>新建项目</DialogTitle>
+        <DialogTitle>{t('project.dialog.create')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12 }}>
                 <FormControl fullWidth required>
-                  <InputLabel>客户</InputLabel>
+                  <InputLabel>{t('project.field.client')}</InputLabel>
                   <Select
                     value={formData.client_id}
-                    label="客户"
+                    label={t('project.field.client')}
                     onChange={(e) => setFormData({ ...formData, client_id: e.target.value })}
                   >
                     {clients.map((c) => (
@@ -423,7 +485,7 @@ export function ProjectListPage() {
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="项目名称"
+                  label={t('project.field.projectName')}
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -432,7 +494,7 @@ export function ProjectListPage() {
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="项目编码"
+                  label={t('project.field.projectCode')}
                   value={formData.code}
                   onChange={(e) => setFormData({ ...formData, code: e.target.value })}
                   fullWidth
@@ -440,7 +502,7 @@ export function ProjectListPage() {
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="项目描述"
+                  label={t('project.field.description')}
                   multiline
                   rows={3}
                   value={formData.description}
@@ -450,7 +512,7 @@ export function ProjectListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="开始日期"
+                  label={t('project.field.startDate')}
                   type="date"
                   value={formData.start_date}
                   onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
@@ -460,7 +522,7 @@ export function ProjectListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="结束日期"
+                  label={t('project.field.endDate')}
                   type="date"
                   value={formData.end_date}
                   onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
@@ -472,9 +534,9 @@ export function ProjectListPage() {
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setCreateModalVisible(false)}>取消</Button>
+          <Button onClick={() => setCreateModalVisible(false)}>{t('common.action.cancel')}</Button>
           <Button variant="contained" onClick={handleCreate}>
-            创建
+            {t('common.action.create')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -482,23 +544,23 @@ export function ProjectListPage() {
       {/* Delete Confirm Dialog */}
       <ConfirmDialog
         open={!!deleteConfirm}
-        title="删除项目"
-        message={`确定要删除 "${deleteConfirm?.name}" 吗？`}
+        title={t('project.dialog.delete')}
+        message={t('project.dialog.confirmDelete', { name: deleteConfirm?.name })}
         onConfirm={() => deleteConfirm && handleDelete(deleteConfirm.id)}
         onCancel={() => setDeleteConfirm(null)}
         confirmColor="error"
-        confirmText="删除"
+        confirmText={t('common.action.delete')}
       />
 
       {/* Edit Dialog */}
       <Dialog open={editModalVisible} onClose={() => setEditModalVisible(false)} maxWidth="md" fullWidth>
-        <DialogTitle>编辑项目</DialogTitle>
+        <DialogTitle>{t('project.dialog.edit')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="项目名称"
+                  label={t('project.field.projectName')}
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -507,7 +569,7 @@ export function ProjectListPage() {
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="项目编码"
+                  label={t('project.field.projectCode')}
                   value={formData.code}
                   onChange={(e) => setFormData({ ...formData, code: e.target.value })}
                   fullWidth
@@ -515,7 +577,7 @@ export function ProjectListPage() {
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="项目描述"
+                  label={t('project.field.description')}
                   multiline
                   rows={3}
                   value={formData.description}
@@ -525,7 +587,7 @@ export function ProjectListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="开始日期"
+                  label={t('project.field.startDate')}
                   type="date"
                   value={formData.start_date}
                   onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
@@ -535,7 +597,7 @@ export function ProjectListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="结束日期"
+                  label={t('project.field.endDate')}
                   type="date"
                   value={formData.end_date}
                   onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
@@ -547,9 +609,9 @@ export function ProjectListPage() {
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setEditModalVisible(false)}>取消</Button>
+          <Button onClick={() => setEditModalVisible(false)}>{t('common.action.cancel')}</Button>
           <Button variant="contained" onClick={handleUpdate}>
-            保存
+            {t('common.action.save')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -575,27 +637,27 @@ export function ProjectListPage() {
 
       {/* Status Change Dialog */}
       <Dialog open={statusChangeDialog.open} onClose={() => setStatusChangeDialog({ open: false, newStatus: '', reason: '' })}>
-        <DialogTitle>更改项目状态</DialogTitle>
+        <DialogTitle>{t('project.action.changeStatus')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1, minWidth: 300 }}>
             <Typography sx={{ mb: 2 }}>
-              将状态更改为：<Chip label={projectStatusText[statusChangeDialog.newStatus]} color={projectStatusColors[statusChangeDialog.newStatus]} size="small" sx={{ ml: 1 }} />
+              {t('project.dialog.changeStatusTo')}<Chip label={projectStatusText[statusChangeDialog.newStatus]} color={projectStatusColors[statusChangeDialog.newStatus]} size="small" sx={{ ml: 1 }} />
             </Typography>
             <TextField
-              label="原因说明"
+              label={t('project.field.reason')}
               multiline
               rows={3}
               value={statusChangeDialog.reason}
               onChange={(e) => setStatusChangeDialog({ ...statusChangeDialog, reason: e.target.value })}
               fullWidth
-              placeholder="请输入状态变更原因（可选）"
+              placeholder={t('project.dialog.reasonPlaceholder')}
             />
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setStatusChangeDialog({ open: false, newStatus: '', reason: '' })}>取消</Button>
+          <Button onClick={() => setStatusChangeDialog({ open: false, newStatus: '', reason: '' })}>{t('common.action.cancel')}</Button>
           <Button variant="contained" onClick={confirmStatusChange}>
-            确认
+            {t('common.action.confirm')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -606,13 +668,13 @@ export function ProjectListPage() {
           {selectedProject && (
             <>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                <Typography variant="h6">项目详情 - {selectedProject.name}</Typography>
+                <Typography variant="h6">{t('project.detail.title', { name: selectedProject.name })}</Typography>
                 <Box>
-                  <IconButton size="small" onClick={() => handleEdit(selectedProject)} title="编辑">
+                  <IconButton size="small" onClick={() => handleEdit(selectedProject)} title={t('common.action.edit')}>
                     <EditIcon fontSize="small" />
                   </IconButton>
                   {statusTransitions[selectedProject.status]?.length > 0 && (
-                    <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, selectedProject)} title="更改状态">
+                    <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, selectedProject)} title={t('project.action.changeStatus')}>
                       <CheckIcon fontSize="small" />
                     </IconButton>
                   )}
@@ -620,10 +682,10 @@ export function ProjectListPage() {
               </Box>
               <Card variant="outlined" sx={{ mb: 2 }}>
                 <CardContent>
-                  <Typography><strong>编码：</strong>{selectedProject.code || '-'}</Typography>
-                  <Typography><strong>客户：</strong>{selectedProject.client?.name || '-'}</Typography>
+                  <Typography><strong>{t('project.detail.code')}</strong>{selectedProject.code || '-'}</Typography>
+                  <Typography><strong>{t('project.detail.client')}</strong>{selectedProject.client?.name || '-'}</Typography>
                   <Typography>
-                    <strong>状态：</strong>
+                    <strong>{t('project.detail.status')}</strong>
                     <Chip
                       label={projectStatusText[selectedProject.status] || selectedProject.status}
                       color={projectStatusColors[selectedProject.status] || 'default'}
@@ -631,22 +693,22 @@ export function ProjectListPage() {
                       sx={{ ml: 1 }}
                     />
                   </Typography>
-                  <Typography><strong>负责人：</strong>{selectedProject.owner?.name || '-'}</Typography>
-                  <Typography><strong>阶段：</strong>{selectedProject.phase || '-'}</Typography>
-                  <Typography><strong>开始日期：</strong>{selectedProject.start_date || '-'}</Typography>
-                  <Typography><strong>结束日期：</strong>{selectedProject.end_date || '-'}</Typography>
-                  <Typography><strong>预计结束：</strong>{selectedProject.estimated_end_date || '-'}</Typography>
+                  <Typography><strong>{t('project.detail.owner')}</strong>{selectedProject.owner?.name || '-'}</Typography>
+                  <Typography><strong>{t('project.detail.phase')}</strong>{selectedProject.phase || '-'}</Typography>
+                  <Typography><strong>{t('project.detail.startDate')}</strong>{selectedProject.start_date || '-'}</Typography>
+                  <Typography><strong>{t('project.detail.endDate')}</strong>{selectedProject.end_date || '-'}</Typography>
+                  <Typography><strong>{t('project.detail.estEndDate')}</strong>{selectedProject.estimated_end_date || '-'}</Typography>
                   {selectedProject.contract_amount && (
-                    <Typography><strong>合同金额：</strong>{selectedProject.contract_amount}</Typography>
+                    <Typography><strong>{t('project.detail.contractAmount')}</strong>{selectedProject.contract_amount}</Typography>
                   )}
-                  <Typography><strong>结算方式：</strong>{selectedProject.billing_type || '-'}</Typography>
-                  <Typography><strong>结算频率：</strong>{selectedProject.billing_frequency || '-'}</Typography>
+                  <Typography><strong>{t('project.detail.billingType')}</strong>{selectedProject.billing_type || '-'}</Typography>
+                  <Typography><strong>{t('project.detail.billingFreq')}</strong>{selectedProject.billing_frequency || '-'}</Typography>
                 </CardContent>
               </Card>
               {selectedProject.description && (
                 <Card variant="outlined" sx={{ mb: 2 }}>
                   <CardContent>
-                    <Typography variant="subtitle2">项目描述</Typography>
+                    <Typography variant="subtitle2">{t('project.detail.descriptionSection')}</Typography>
                     <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedProject.description}</Typography>
                   </CardContent>
                 </Card>
@@ -654,7 +716,7 @@ export function ProjectListPage() {
               {selectedProject.notes && (
                 <Card variant="outlined" sx={{ mb: 2 }}>
                   <CardContent>
-                    <Typography variant="subtitle2">备注</Typography>
+                    <Typography variant="subtitle2">{t('project.detail.notes')}</Typography>
                     <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedProject.notes}</Typography>
                   </CardContent>
                 </Card>
@@ -664,7 +726,7 @@ export function ProjectListPage() {
                 <CardContent>
                   <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                     <HistoryIcon sx={{ mr: 1 }} fontSize="small" />
-                    <Typography variant="subtitle2">状态变更历史</Typography>
+                    <Typography variant="subtitle2">{t('project.detail.statusHistory')}</Typography>
                   </Box>
                   {statusLogs.length > 0 ? (
                     <Timeline position="left" sx={{ m: 0, p: 0, '& .MuiTimelineItem-root': { minHeight: 40 } }}>
@@ -677,7 +739,7 @@ export function ProjectListPage() {
                           <TimelineContent sx={{ py: 0.5 }}>
                             <Typography variant="body2">
                               <Chip
-                                label={log.old_status ? (projectStatusText[log.old_status] || log.old_status) : '初始'}
+                                label={log.old_status ? (projectStatusText[log.old_status] || log.old_status) : t('project.detail.initialStatus')}
                                 size="small"
                                 sx={{ mr: 0.5 }}
                               />
@@ -692,7 +754,7 @@ export function ProjectListPage() {
                             {log.reason && (
                               <Box sx={{ display: 'block' }}>
                                 <Typography variant="caption" color="text.secondary">
-                                  原因：{log.reason}
+                                  {t('project.detail.reason', { reason: log.reason })}
                                 </Typography>
                               </Box>
                             )}
@@ -707,7 +769,7 @@ export function ProjectListPage() {
                     </Timeline>
                   ) : (
                     <Typography variant="body2" color="text.secondary">
-                      暂无状态变更记录
+                      {t('project.detail.noStatusHistory')}
                     </Typography>
                   )}
                 </CardContent>
@@ -716,6 +778,48 @@ export function ProjectListPage() {
           )}
         </Box>
       </Drawer>
-    </Box>
+
+      <ImportDialog<ImportProjectRow, ImportProjectResultRow>
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title={t('project.import.title')}
+        hint={t('project.import.hint')}
+        fileName={importFileName}
+        onSelectFile={handleImportFile}
+        rows={importRows}
+        previewColumns={[
+          { header: t('project.client.column.name'), render: (row) => row.client_name },
+          { header: t('project.column.name'), render: (row) => row.name },
+          { header: t('project.column.code'), render: (row) => row.code || '-' },
+        ]}
+        overwrite={importOverwrite}
+        onOverwriteChange={setImportOverwrite}
+        overwriteLabel={t('importDialog.overwrite')}
+        result={importResult}
+        resultColumns={[
+          { header: t('project.column.name'), render: (r) => r.name },
+          { header: t('project.column.code'), render: (r) => r.code || '-' },
+        ]}
+        loading={importLoading}
+        onSubmit={handleImportSubmit}
+        sampleFileName="projects_sample.xlsx"
+        sampleColumns={[
+          { key: 'client_name', zh: '客户名称', en: 'Client Name' },
+          { key: 'name', zh: '项目名称', en: 'Project Name' },
+          { key: 'code', zh: '项目编码', en: 'Project Code' },
+          { key: 'description', zh: '描述', en: 'Description' },
+          { key: 'phase', zh: '阶段', en: 'Phase' },
+          { key: 'owner_employee_no', zh: '负责人工号', en: 'Owner Employee No' },
+          { key: 'start_date', zh: '开始日期', en: 'Start Date' },
+          { key: 'end_date', zh: '结束日期', en: 'End Date' },
+          { key: 'estimated_end_date', zh: '预计结束日期', en: 'Estimated End Date' },
+          { key: 'contract_amount', zh: '合同金额', en: 'Contract Amount' },
+          { key: 'billing_type', zh: '结算方式', en: 'Billing Type' },
+          { key: 'billing_frequency', zh: '结算频率', en: 'Billing Frequency' },
+          { key: 'notes', zh: '备注', en: 'Notes' },
+        ]}
+        sampleExampleRow={['示例客户有限公司', '示例项目', 'PRJ001', '', 'in_progress', 'E0001', '2026-01-01', '', '2026-12-31', '100000', '', '', '']}
+      />
+    </ListPageShell>
   )
 }

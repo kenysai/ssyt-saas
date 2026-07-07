@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Box, Grid, Card, CardContent, Typography, CircularProgress } from '@mui/material'
 import { Business as BusinessIcon, People as PeopleIcon } from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
@@ -25,6 +26,7 @@ function StatCard({ title, value, icon }: { title: string; value: number; icon: 
 
 export function DepartmentTreePage() {
   const [selectedDeptId, setSelectedDeptId] = useState<number | undefined>()
+  const { t } = useTranslation()
 
   // 获取部门树形结构
   const { data: treeData, isLoading: treeLoading } = useQuery({
@@ -61,16 +63,6 @@ export function DepartmentTreePage() {
   const departments = useMemo(() => {
     return treeData?.success ? treeData.data.departments : []
   }, [treeData])
-
-  // 计算部门总数（递归统计）
-  const totalDepts = useMemo(() => {
-    const countDepts = (depts: typeof departments): number => {
-      return depts.reduce((sum, dept) => {
-        return sum + 1 + (dept.children ? countDepts(dept.children) : 0)
-      }, 0)
-    }
-    return countDepts(departments)
-  }, [departments])
 
   // 选中部门名称（递归查找）
   const selectedDeptName = useMemo(() => {
@@ -109,10 +101,10 @@ export function DepartmentTreePage() {
       {/* 统计卡片 */}
       <Grid container spacing={3} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 6 }}>
-          <StatCard title="部门总数" value={totalDepts} icon={<BusinessIcon />} />
+          <StatCard title={t('org.stats.buCount')} value={departments.length} icon={<BusinessIcon />} />
         </Grid>
         <Grid size={{ xs: 12, sm: 6 }}>
-          <StatCard title="员工总数" value={totalEmployees} icon={<PeopleIcon />} />
+          <StatCard title={t('org.stats.totalEmployees')} value={totalEmployees} icon={<PeopleIcon />} />
         </Grid>
       </Grid>
 

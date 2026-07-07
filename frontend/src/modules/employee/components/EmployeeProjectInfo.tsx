@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Box, Typography, Card, CardContent, Chip, Grid, IconButton, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, FormControl, InputLabel, Select, MenuItem, Skeleton, Tabs, Tab } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { certificationApi, clientCertificationApi, type EmployeeClientCertification, type EmployeeProjectCertification } from '@/modules/employee/api'
 import { projectApi } from '@/modules/project/api'
 import { useToast } from '@/components'
@@ -12,6 +13,7 @@ interface EmployeeProjectInfoProps {
 }
 
 export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjectInfoProps) {
+  const { t } = useTranslation()
   const [tabValue, setTabValue] = useState(0)
   const [certDialogOpen, setCertDialogOpen] = useState(false)
   const [clientCertDialogOpen, setClientCertDialogOpen] = useState(false)
@@ -25,74 +27,65 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
   const toast = useToast()
   const queryClient = useQueryClient()
 
-  // 获取员工的所有认证（客户认证 + 项目认证）
   const { data: allCertsData, isLoading: certsLoading } = useQuery({
     queryKey: ['certifications', 'all', employeeId],
     queryFn: () => certificationApi.getAllByEmployee(employeeId),
     enabled: employeeId > 0,
   })
 
-  // 获取所有项目（用于选择客户）
   const { data: projectsData } = useQuery({
     queryKey: ['projects'],
     queryFn: () => projectApi.list({ page_size: 100 }),
   })
 
-  // 创建项目认证记录
   const createCertMutation = useMutation({
     mutationFn: (data: { employee_id: number; project_id: number; level: string; certified_at: string; notes?: string }) =>
       certificationApi.create(data),
     onSuccess: () => {
-      toast.success('项目认证创建成功')
+      toast.success(t('employeeCert.toast.projectCreateSuccess'))
       queryClient.invalidateQueries({ queryKey: ['certifications', 'all', employeeId] })
       setCertDialogOpen(false)
       setCertForm({ level: '', certified_at: '', notes: '' })
     },
-    onError: () => toast.error('项目认证创建失败'),
+    onError: () => toast.error(t('employeeCert.toast.projectCreateFailed')),
   })
 
-  // 创建客户认证记录
   const createClientCertMutation = useMutation({
     mutationFn: (data: { employee_id: number; client_id: number; level: string; certified_at: string; notes?: string }) =>
       clientCertificationApi.create(data),
     onSuccess: () => {
-      toast.success('客户认证创建成功')
+      toast.success(t('employeeCert.toast.clientCreateSuccess'))
       queryClient.invalidateQueries({ queryKey: ['certifications', 'all', employeeId] })
       setClientCertDialogOpen(false)
       setCertForm({ level: '', certified_at: '', notes: '' })
     },
-    onError: () => toast.error('客户认证创建失败'),
+    onError: () => toast.error(t('employeeCert.toast.clientCreateFailed')),
   })
 
-  // 删除项目认证记录
   const deleteCertMutation = useMutation({
     mutationFn: (id: number) => certificationApi.delete(id),
     onSuccess: () => {
-      toast.success('项目认证删除成功')
+      toast.success(t('employeeCert.toast.projectDeleteSuccess'))
       queryClient.invalidateQueries({ queryKey: ['certifications', 'all', employeeId] })
     },
-    onError: () => toast.error('项目认证删除失败'),
+    onError: () => toast.error(t('employeeCert.toast.projectDeleteFailed')),
   })
 
-  // 删除客户认证记录
   const deleteClientCertMutation = useMutation({
     mutationFn: (id: number) => clientCertificationApi.delete(id),
     onSuccess: () => {
-      toast.success('客户认证删除成功')
+      toast.success(t('employeeCert.toast.clientDeleteSuccess'))
       queryClient.invalidateQueries({ queryKey: ['certifications', 'all', employeeId] })
     },
-    onError: () => toast.error('客户认证删除失败'),
+    onError: () => toast.error(t('employeeCert.toast.clientDeleteFailed')),
   })
 
   const clientCerts = allCertsData?.success ? allCertsData.data.client_certifications : []
   const projectCerts = allCertsData?.success ? allCertsData.data.project_certifications : []
 
-  // 按客户分组客户认证
   const clientCertsByClient = allCertsData?.success ? allCertsData.data.client_certifications_by_client || {} : {}
-  // 按项目分组项目认证
   const projectCertsByProject = allCertsData?.success ? allCertsData.data.project_certifications_by_project || {} : {}
 
-  // 提取所有客户（从项目中）
   const clients = (() => {
     const clientMap = new Map<number, { id: number; name: string }>()
     const projects = projectsData?.success ? projectsData.data.items : []
@@ -119,18 +112,17 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
 
   return (
     <Box>
-      {/* 标签页切换 */}
       <Tabs value={tabValue} onChange={(_, newValue) => setTabValue(newValue)} sx={{ mb: 2 }}>
-        <Tab label={`客户认证 (${clientCerts.length})`} />
-        <Tab label={`项目认证 (${projectCerts.length})`} />
+        <Tab label={t('employeeCert.tab.client', { count: clientCerts.length })} />
+        <Tab label={t('employeeCert.tab.project', { count: projectCerts.length })} />
       </Tabs>
 
-      {/* 客户认证 */}
+      {/* Client Certifications */}
       {tabValue === 0 && (
         <Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
             <Typography variant="subtitle2" color="text.secondary">
-              客户认证覆盖该客户所有项目
+              {t('employeeCert.client.subtitle')}
             </Typography>
             <Button
               size="small"
@@ -138,13 +130,13 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
               startIcon={<AddIcon />}
               onClick={() => setClientCertDialogOpen(true)}
             >
-              添加客户认证
+              {t('employeeCert.client.addBtn')}
             </Button>
           </Box>
 
           {clientCerts.length === 0 ? (
             <Typography color="text.secondary" sx={{ mt: 1 }}>
-              暂无客户认证
+              {t('employeeCert.client.noData')}
             </Typography>
           ) : (
             <Grid container spacing={1}>
@@ -153,7 +145,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
                   <Card variant="outlined">
                     <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
                       <Typography variant="subtitle1" sx={{ mb: 1 }}>
-                        {(certs[0] as EmployeeClientCertification)?.client?.name || `客户 ${clientId}`}
+                        {(certs[0] as EmployeeClientCertification)?.client?.name || t('employeeCert.client.fallback', { id: clientId })}
                       </Typography>
                       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                         {(certs as EmployeeClientCertification[]).map((cert) => (
@@ -185,16 +177,16 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
         </Box>
       )}
 
-      {/* 项目认证 */}
+      {/* Project Certifications */}
       {tabValue === 1 && (
         <Box>
           <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
-            项目特定认证（额外要求）
+            {t('employeeCert.project.subtitle')}
           </Typography>
 
           {projectCerts.length === 0 ? (
             <Typography color="text.secondary" sx={{ mt: 1 }}>
-              暂无项目认证
+              {t('employeeCert.project.noData')}
             </Typography>
           ) : (
             <Grid container spacing={1}>
@@ -204,7 +196,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
                     <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <Typography variant="subtitle1">
-                          {(certs[0] as EmployeeProjectCertification)?.project?.name || `项目 ${projectId}`}
+                          {(certs[0] as EmployeeProjectCertification)?.project?.name || t('employeeCert.project.fallback', { id: projectId })}
                         </Typography>
                         <Button
                           size="small"
@@ -214,7 +206,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
                             setCertDialogOpen(true)
                           }}
                         >
-                          添加认证
+                          {t('employeeCert.project.addBtn')}
                         </Button>
                       </Box>
                       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 1 }}>
@@ -247,25 +239,25 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
         </Box>
       )}
 
-      {/* 添加项目认证对话框 */}
+      {/* Add Project Cert Dialog */}
       <Dialog open={certDialogOpen} onClose={() => setCertDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>添加项目认证 - {employeeName}</DialogTitle>
+        <DialogTitle>{t('employeeCert.dialog.addProject', { name: employeeName })}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="认证等级"
+                  label={t('employeeCert.field.level')}
                   required
                   value={certForm.level}
                   onChange={(e) => setCertForm({ ...certForm, level: e.target.value })}
                   fullWidth
-                  placeholder="如: L1, L2, L3"
+                  placeholder={t('employeeCert.field.levelPlaceholder')}
                 />
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="认证日期"
+                  label={t('employeeCert.field.certDate')}
                   type="date"
                   required
                   value={certForm.certified_at}
@@ -276,7 +268,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="备注"
+                  label={t('employeeCert.field.notes')}
                   value={certForm.notes}
                   onChange={(e) => setCertForm({ ...certForm, notes: e.target.value })}
                   fullWidth
@@ -288,12 +280,12 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setCertDialogOpen(false)}>取消</Button>
+          <Button onClick={() => setCertDialogOpen(false)}>{t('common.action.cancel')}</Button>
           <Button
             variant="contained"
             onClick={() => {
               if (!certForm.level || !certForm.certified_at) {
-                toast.error('请填写认证等级和日期')
+                toast.error(t('employeeCert.toast.levelAndDateRequired'))
                 return
               }
               createCertMutation.mutate({
@@ -306,23 +298,23 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
             }}
             disabled={createCertMutation.isPending}
           >
-            创建
+            {t('common.action.create')}
           </Button>
         </DialogActions>
       </Dialog>
 
-      {/* 添加客户认证对话框 */}
+      {/* Add Client Cert Dialog */}
       <Dialog open={clientCertDialogOpen} onClose={() => setClientCertDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>添加客户认证 - {employeeName}</DialogTitle>
+        <DialogTitle>{t('employeeCert.dialog.addClient', { name: employeeName })}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12 }}>
                 <FormControl fullWidth required>
-                  <InputLabel>客户</InputLabel>
+                  <InputLabel>{t('employeeCert.field.client')}</InputLabel>
                   <Select
                     value={selectedClientId}
-                    label="客户"
+                    label={t('employeeCert.field.client')}
                     onChange={(e) => setSelectedClientId(e.target.value as number)}
                   >
                     {clients.map((client) => (
@@ -335,17 +327,17 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="认证等级"
+                  label={t('employeeCert.field.level')}
                   required
                   value={certForm.level}
                   onChange={(e) => setCertForm({ ...certForm, level: e.target.value })}
                   fullWidth
-                  placeholder="如: L1, L2, L3"
+                  placeholder={t('employeeCert.field.levelPlaceholder')}
                 />
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="认证日期"
+                  label={t('employeeCert.field.certDate')}
                   type="date"
                   required
                   value={certForm.certified_at}
@@ -356,7 +348,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="备注"
+                  label={t('employeeCert.field.notes')}
                   value={certForm.notes}
                   onChange={(e) => setCertForm({ ...certForm, notes: e.target.value })}
                   fullWidth
@@ -368,12 +360,12 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setClientCertDialogOpen(false)}>取消</Button>
+          <Button onClick={() => setClientCertDialogOpen(false)}>{t('common.action.cancel')}</Button>
           <Button
             variant="contained"
             onClick={() => {
               if (!selectedClientId || !certForm.level || !certForm.certified_at) {
-                toast.error('请选择客户并填写认证等级和日期')
+                toast.error(t('employeeCert.toast.clientLevelDateRequired'))
                 return
               }
               createClientCertMutation.mutate({
@@ -386,7 +378,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
             }}
             disabled={createClientCertMutation.isPending}
           >
-            创建
+            {t('common.action.create')}
           </Button>
         </DialogActions>
       </Dialog>
