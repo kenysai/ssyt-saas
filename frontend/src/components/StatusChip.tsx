@@ -1,4 +1,5 @@
 import { Chip, ChipProps } from '@mui/material'
+import { useTranslation } from 'react-i18next'
 
 const statusColors: Record<string, ChipProps['color']> = {
   active: 'success',
@@ -11,17 +12,6 @@ const statusColors: Record<string, ChipProps['color']> = {
   archived: 'error',
 }
 
-const statusLabels: Record<string, string> = {
-  active: '在职',
-  inactive: '已停用',
-  pending: '待入职',
-  resigned: '已离职',
-  open: '开放',
-  closed: '已关闭',
-  draft: '草稿',
-  archived: '已归档',
-}
-
 interface StatusChipProps {
   status: string
   label?: string
@@ -29,21 +19,22 @@ interface StatusChipProps {
 }
 
 export function StatusChip({ status, label, size = 'small' }: StatusChipProps) {
+  const { t } = useTranslation()
+  const defaultLabel = t(`status.${status}`, { defaultValue: status })
   return (
     <Chip
-      label={label || statusLabels[status] || status}
+      label={label || defaultLabel}
       color={statusColors[status] || 'default'}
       size={size}
     />
   )
 }
 
-// WeCom status chip
-const wecomStatusMap: Record<number, { label: string; color: ChipProps['color'] }> = {
-  1: { label: '已激活', color: 'success' },
-  2: { label: '已禁用', color: 'error' },
-  4: { label: '未激活', color: 'warning' },
-  5: { label: '已退出', color: 'default' },
+const wecomStatusKeys: Record<number, { key: string; color: ChipProps['color'] }> = {
+  1: { key: 'status.wecom.activated', color: 'success' },
+  2: { key: 'status.wecom.disabled', color: 'error' },
+  4: { key: 'status.wecom.notActivated', color: 'warning' },
+  5: { key: 'status.wecom.exited', color: 'default' },
 }
 
 interface WeComStatusChipProps {
@@ -52,6 +43,7 @@ interface WeComStatusChipProps {
 }
 
 export function WeComStatusChip({ status, size = 'small' }: WeComStatusChipProps) {
-  const info = wecomStatusMap[status] || { label: '未知', color: 'default' }
-  return <Chip label={info.label} color={info.color} size={size} />
+  const { t } = useTranslation()
+  const info = wecomStatusKeys[status] || { key: 'status.wecom.unknown', color: 'default' as const }
+  return <Chip label={t(info.key)} color={info.color} size={size} />
 }
