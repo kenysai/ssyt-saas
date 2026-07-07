@@ -1,4 +1,5 @@
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Typography } from '@mui/material'
+import { useTranslation } from 'react-i18next'
 
 interface ConfirmDialogProps {
   open: boolean
@@ -18,11 +19,14 @@ export function ConfirmDialog({
   message,
   onConfirm,
   onCancel,
-  confirmText = '确认',
-  cancelText = '取消',
+  confirmText,
+  cancelText,
   confirmColor = 'primary',
   loading = false,
 }: ConfirmDialogProps) {
+  const { t } = useTranslation()
+  const resolvedConfirmText = confirmText ?? t('common.action.confirm')
+  const resolvedCancelText = cancelText ?? t('common.action.cancel')
   return (
     <Dialog open={open} onClose={onCancel}>
       <DialogTitle>{title}</DialogTitle>
@@ -31,10 +35,10 @@ export function ConfirmDialog({
       </DialogContent>
       <DialogActions>
         <Button onClick={onCancel} disabled={loading}>
-          {cancelText}
+          {resolvedCancelText}
         </Button>
         <Button onClick={onConfirm} color={confirmColor} variant="contained" disabled={loading}>
-          {confirmText}
+          {resolvedConfirmText}
         </Button>
       </DialogActions>
     </Dialog>

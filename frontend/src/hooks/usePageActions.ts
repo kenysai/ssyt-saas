@@ -6,6 +6,8 @@ export function usePageActions(actions: ReactNode) {
   const setActions = usePageActionsStore((s) => s.setActions)
   useLayoutEffect(() => {
     setActions(actions)
-    return () => setActions(null)
   })
+  useLayoutEffect(() => {
+    return () => setActions(null)
+  }, [])
 }

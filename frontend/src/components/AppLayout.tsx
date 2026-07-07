@@ -9,8 +9,6 @@ import {
   Typography,
   IconButton,
   Avatar,
-  Menu,
-  MenuItem,
   List,
   ListItemButton,
   ListItemIcon,
@@ -31,99 +29,76 @@ import {
   Work as WorkIcon,
   Settings as SettingsIcon,
   Menu as MenuIcon,
-  Logout as LogoutIcon,
   Assessment as AssessmentIcon,
   ChevronLeft as ChevronLeftIcon,
   ChevronRight as ChevronRightIcon,
-  AdminPanelSettings as AdminIcon,
   NavigateNext as NavigateNextIcon,
   Inventory as InventoryIcon,
 } from '@mui/icons-material'
+import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
 import { usePageActionsStore } from '@/store/pageActionsStore'
+import { CONTROL_HEIGHT } from './PageToolbar'
 
 const SIDEBAR_BG = '#0F172A'
 const SIDEBAR_WIDTH = 220
 const SIDEBAR_COLLAPSED_WIDTH = 56
 
-type ChildItem = { key: string; label: string }
-type MenuItem = {
+type ChildItem = { key: string; labelKey: string }
+type MenuItemDef = {
   key: string
   icon: React.ReactNode
-  label: string
+  labelKey: string
   menuCode: string
   children?: ChildItem[]
 }
 
-const allMenuItems: MenuItem[] = [
-  { key: '/', icon: <DashboardIcon />, label: '仪表盘', menuCode: 'menu:dashboard' },
-  { key: '/departments', icon: <BusinessIcon />, label: '部门管理', menuCode: 'menu:departments' },
-  { key: '/employees', icon: <PeopleIcon />, label: '员工管理', menuCode: 'menu:employees' },
-  { key: '/projects', icon: <FolderIcon />, label: '项目管理', menuCode: 'menu:projects' },
-  { key: '/allocation', icon: <AccountTreeIcon />, label: '人员分配', menuCode: 'menu:allocation' },
+const menuDefs: MenuItemDef[] = [
+  { key: '/', icon: <DashboardIcon />, labelKey: 'nav.dashboard', menuCode: 'menu:dashboard' },
+  { key: '/departments', icon: <BusinessIcon />, labelKey: 'nav.departments', menuCode: 'menu:departments' },
+  { key: '/employees', icon: <PeopleIcon />, labelKey: 'nav.employees', menuCode: 'menu:employees' },
+  { key: '/projects', icon: <FolderIcon />, labelKey: 'nav.projects', menuCode: 'menu:projects' },
+  { key: '/allocation', icon: <AccountTreeIcon />, labelKey: 'nav.allocation', menuCode: 'menu:allocation' },
   {
     key: '/hr',
     icon: <WorkIcon />,
-    label: '招聘管理',
+    labelKey: 'nav.hr',
     menuCode: 'menu:hr',
     children: [
-      { key: '/hr/jobs', label: '职位管理' },
-      { key: '/hr/candidates', label: '候选人管理' },
+      { key: '/hr/jobs', labelKey: 'nav.hrJobs' },
+      { key: '/hr/candidates', labelKey: 'nav.hrCandidates' },
     ],
   },
   {
     key: '/assets',
     icon: <InventoryIcon />,
-    label: '资产管理',
+    labelKey: 'nav.assets',
     menuCode: 'menu:assets',
     children: [
-      { key: '/assets/list', label: '设备列表' },
-      { key: '/assets/report', label: '资产报表' },
+      { key: '/assets/list', labelKey: 'nav.assetsList' },
+      { key: '/assets/report', labelKey: 'nav.assetsReport' },
     ],
   },
   {
     key: '/reports',
     icon: <AssessmentIcon />,
-    label: '数据报表',
+    labelKey: 'nav.reports',
     menuCode: 'menu:reports',
     children: [
-      { key: '/reports/employee-allocation', label: '员工分配' },
-      { key: '/reports/project-summary', label: '项目汇总' },
-      { key: '/reports/department-summary', label: '部门汇总' },
-      { key: '/reports/recruitment-funnel', label: '招聘漏斗' },
-      { key: '/reports/monthly-trend', label: '月度趋势' },
+      { key: '/reports/employee-allocation', labelKey: 'nav.reportsEmployeeAllocation' },
+      { key: '/reports/project-summary', labelKey: 'nav.reportsProjectSummary' },
+      { key: '/reports/department-summary', labelKey: 'nav.reportsDepartmentSummary' },
+      { key: '/reports/recruitment-funnel', labelKey: 'nav.reportsRecruitmentFunnel' },
+      { key: '/reports/monthly-trend', labelKey: 'nav.reportsMonthlyTrend' },
     ],
   },
-  { key: '/users', icon: <AdminIcon />, label: '用户权限', menuCode: 'menu:users' },
-  { key: '/settings', icon: <SettingsIcon />, label: '系统设置', menuCode: 'menu:settings' },
 ]
-
-function getBreadcrumbs(pathname: string) {
-  for (const item of allMenuItems) {
-    for (const child of item.children ?? []) {
-      if (pathname.startsWith(child.key)) {
-        return [
-          { label: '首页', href: '/' },
-          { label: item.label, href: item.key },
-          { label: child.label },
-        ]
-      }
-    }
-    if (item.key !== '/' && pathname.startsWith(item.key)) {
-      return [{ label: '首页', href: '/' }, { label: item.label }]
-    }
-    if (item.key === pathname) {
-      return [{ label: '首页', href: '/' }, { label: item.label }]
-    }
-  }
-  return [{ label: '首页' }]
-}
 
 function PageActionsSlot() {
   const actions = usePageActionsStore((s) => s.actions)
   if (!actions) return null
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ml: 1, flexShrink: 0 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ml: 1, flexShrink: 0, '& .MuiButton-root': { height: CONTROL_HEIGHT } }}>
       {actions}
     </Box>
   )
@@ -135,6 +110,7 @@ export function AppLayout() {
   const theme = useTheme()
   const isMobile = useMediaQuery(theme.breakpoints.down('md'))
   const { logout, user, menus, loadUserMenus, hasMenu } = useAuthStore()
+  const { t } = useTranslation()
 
   useEffect(() => {
     if (user && menus.length === 0) {
@@ -142,19 +118,43 @@ export function AppLayout() {
     }
   }, [user])
 
-  const menuItems = allMenuItems.filter((item) => hasMenu(item.menuCode))
+  const menuItems = menuDefs.filter((item) => hasMenu(item.menuCode))
 
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
-  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
 
   const currentDrawerWidth = collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_WIDTH
+
+  const getBreadcrumbs = (pathname: string) => {
+    for (const item of menuDefs) {
+      for (const child of item.children ?? []) {
+        if (pathname.startsWith(child.key)) {
+          return [
+            { label: t('nav.home'), href: '/' },
+            { label: t(item.labelKey), href: item.key },
+            { label: t(child.labelKey) },
+          ]
+        }
+      }
+      if (item.key !== '/' && pathname.startsWith(item.key)) {
+        return [{ label: t('nav.home'), href: '/' }, { label: t(item.labelKey) }]
+      }
+      if (item.key === pathname) {
+        return [{ label: t('nav.home'), href: '/' }, { label: t(item.labelKey) }]
+      }
+    }
+    // Settings is reachable from the sidebar user-area icon (not in the nav menu)
+    if (pathname.startsWith('/settings')) {
+      return [{ label: t('nav.home'), href: '/' }, { label: t('nav.settings') }]
+    }
+    return [{ label: t('nav.home') }]
+  }
+
   const breadcrumbs = getBreadcrumbs(location.pathname)
 
   const handleLogout = () => {
     logout()
     navigate('/login')
-    setAnchorEl(null)
   }
 
   const itemSelectedSx = {
@@ -225,6 +225,7 @@ export function AppLayout() {
       {/* Menu */}
       <List sx={{ flex: 1, pt: 1, px: 0.75, overflowY: 'auto', overflowX: 'hidden' }}>
         {menuItems.map((item) => {
+          const label = t(item.labelKey)
           const isParentActive =
             item.key !== '/'
               ? location.pathname.startsWith(item.key)
@@ -233,7 +234,7 @@ export function AppLayout() {
 
           return (
             <Box key={item.key}>
-              <Tooltip title={collapsed ? item.label : ''} placement="right" arrow>
+              <Tooltip title={collapsed ? label : ''} placement="right" arrow>
                 <ListItemButton
                   selected={isExactSelected || (isParentActive && !item.children)}
                   onClick={() => {
@@ -265,7 +266,7 @@ export function AppLayout() {
                   </ListItemIcon>
                   {!collapsed && (
                     <ListItemText
-                      primary={item.label}
+                      primary={label}
                       sx={{ '& .MuiListItemText-primary': { fontSize: '0.8125rem', fontWeight: isParentActive ? 500 : 400 } }}
                     />
                   )}
@@ -277,6 +278,7 @@ export function AppLayout() {
                 <Collapse in={isParentActive} timeout="auto" unmountOnExit>
                   <List disablePadding sx={{ pl: 1.5 }}>
                     {item.children.map((child) => {
+                      const childLabel = t(child.labelKey)
                       const isChildSelected = location.pathname.startsWith(child.key)
                       return (
                         <ListItemButton
@@ -311,7 +313,7 @@ export function AppLayout() {
                           }}
                         >
                           <ListItemText
-                            primary={child.label}
+                            primary={childLabel}
                             sx={{ '& .MuiListItemText-primary': { fontSize: '0.75rem', fontWeight: isChildSelected ? 500 : 400 } }}
                           />
                         </ListItemButton>
@@ -328,20 +330,22 @@ export function AppLayout() {
       <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)' }} />
 
       {/* User area */}
-      <Box sx={{ px: 0.75, py: 1 }}>
-        <Tooltip title={collapsed ? (user?.name || 'User') : ''} placement="right" arrow>
+      <Box sx={{ px: 0.75, py: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+        <Tooltip title={collapsed ? (user?.name || 'User') : t('nav.logout')} placement="top" arrow>
           <Box
             sx={{
               display: 'flex',
               alignItems: 'center',
               gap: 1,
+              flex: 1,
+              minWidth: 0,
               cursor: 'pointer',
               borderRadius: '6px',
               px: collapsed ? 1 : 1.25,
               py: 0.875,
               '&:hover': { bgcolor: 'rgba(255,255,255,0.06)' },
             }}
-            onClick={(e) => setAnchorEl(e.currentTarget)}
+            onClick={handleLogout}
           >
             <Avatar
               src={user?.avatar}
@@ -381,21 +385,22 @@ export function AppLayout() {
             )}
           </Box>
         </Tooltip>
+        {!collapsed && (
+          <Tooltip title={t('nav.settings')} placement="top" arrow>
+            <IconButton
+              size="small"
+              onClick={() => { navigate('/settings'); if (isMobile) setMobileOpen(false) }}
+              sx={{
+                color: 'rgba(255,255,255,0.45)',
+                flexShrink: 0,
+                '&:hover': { color: '#fff', bgcolor: 'rgba(255,255,255,0.08)' },
+              }}
+            >
+              <SettingsIcon sx={{ fontSize: '1.0625rem' }} />
+            </IconButton>
+          </Tooltip>
+        )}
       </Box>
-
-      <Menu
-        anchorEl={anchorEl}
-        open={Boolean(anchorEl)}
-        onClose={() => setAnchorEl(null)}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-        transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        slotProps={{ paper: { sx: { minWidth: 150 } } }}
-      >
-        <MenuItem onClick={handleLogout}>
-          <ListItemIcon><LogoutIcon fontSize="small" /></ListItemIcon>
-          <ListItemText>退出登录</ListItemText>
-        </MenuItem>
-      </Menu>
     </Box>
   )
 
