@@ -1,4 +1,5 @@
 import { useState, useEffect, SyntheticEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Card,
   CardContent,
@@ -24,16 +25,17 @@ import {
   Drawer,
 } from '@mui/material'
 import { Add as AddIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, History as HistoryIcon, Close as CloseIcon } from '@mui/icons-material'
-import { DataGrid, GridColDef } from '@mui/x-data-grid'
+import { GridColDef } from '@mui/x-data-grid'
 import dayjs from 'dayjs'
 import { allocationApi, type MonthlyAllocation, type AllocationValidationResult, type ProjectAssignment } from '../api'
 import { employeeApi, type Employee } from '@/modules/employee/api'
 import { projectApi, type Project } from '@/modules/project/api'
 import { departmentApi, type Department } from '@/modules/organization/api'
-import { useToast } from '@/components'
+import { useToast, DataTable } from '@/components'
 import { usePageActions } from '@/hooks/usePageActions'
 
 export function AllocationListPage() {
+  const { t } = useTranslation()
   const [allocations, setAllocations] = useState<MonthlyAllocation[]>([])
   const [assignments, setAssignments] = useState<ProjectAssignment[]>([])
   const [employees, setEmployees] = useState<Employee[]>([])
@@ -113,7 +115,7 @@ export function AllocationListPage() {
         setAllocations(data)
       }
     } catch {
-      toast.error('加载分配数据失败')
+      toast.error(t('allocation.toast.loadFailed'))
     } finally {
       setLoading(false)
     }
@@ -179,14 +181,14 @@ export function AllocationListPage() {
     try {
       const res = await allocationApi.recalculate(selectedMonth)
       if (res.success) {
-        toast.success('重新计算完成')
+        toast.success(t('allocation.toast.recalcDone'))
         loadAllocations()
         loadValidation()
       } else {
-        toast.error(res.error?.message || '计算失败')
+        toast.error(res.error?.message || t('allocation.toast.recalcFailed'))
       }
     } catch {
-      toast.error('重新计算失败')
+      toast.error(t('allocation.toast.recalcFailed'))
     } finally {
       setLoading(false)
     }
@@ -204,7 +206,7 @@ export function AllocationListPage() {
 
   const handleJoinProject = async () => {
     if (!selectedEmployee || !formData.project_id || !formData.join_date) {
-      toast.error('请填写必填字段')
+      toast.error(t('common.toast.requiredFields'))
       return
     }
     try {
@@ -216,16 +218,16 @@ export function AllocationListPage() {
         role: formData.role || undefined,
       })
       if (res.success) {
-        toast.success('加入项目成功')
+        toast.success(t('allocation.toast.joinSuccess'))
         setJoinModalVisible(false)
         setFormData({ project_id: '', role: '', join_date: '', allocation_pct: 100 })
         loadAllocations()
         loadAssignments()
       } else {
-        toast.error(res.error?.message || '加入失败')
+        toast.error(res.error?.message || t('allocation.toast.joinFailed'))
       }
     } catch {
-      toast.error('加入失败')
+      toast.error(t('allocation.toast.joinFailed'))
     }
   }
 
@@ -237,7 +239,7 @@ export function AllocationListPage() {
 
   const handleLeaveProject = async () => {
     if (!selectedAssignment || !leaveFormData.leave_date) {
-      toast.error('请填写离场日期')
+      toast.error(t('allocation.toast.fillLeaveDate'))
       return
     }
     try {
@@ -246,17 +248,17 @@ export function AllocationListPage() {
         reason: leaveFormData.reason || undefined,
       })
       if (res.success) {
-        toast.success('撤出项目成功')
+        toast.success(t('allocation.toast.leaveSuccess'))
         setLeaveModalVisible(false)
         setSelectedAssignment(null)
         setLeaveFormData({ leave_date: dayjs().format('YYYY-MM-DD'), reason: '' })
         loadAllocations()
         loadAssignments()
       } else {
-        toast.error(res.error?.message || '撤出失败')
+        toast.error(res.error?.message || t('allocation.toast.leaveFailed'))
       }
     } catch {
-      toast.error('撤出失败')
+      toast.error(t('allocation.toast.leaveFailed'))
     }
   }
 
@@ -270,7 +272,7 @@ export function AllocationListPage() {
         setHistoryAssignments(res.data.items)
       }
     } catch {
-      toast.error('加载历史记录失败')
+      toast.error(t('allocation.toast.historyFailed'))
     } finally {
       setHistoryLoading(false)
     }
@@ -285,10 +287,10 @@ export function AllocationListPage() {
   }
 
   const columns: GridColDef[] = [
-    { field: 'employee_name', headerName: '员工', width: 150 },
+    { field: 'employee_name', headerName: t('allocation.column.employee'), width: 150 },
     {
       field: 'total_pct',
-      headerName: '总分配率',
+      headerName: t('allocation.column.totalPct'),
       width: 100,
       renderCell: (params) => {
         // Ensure total_pct does not exceed 100%
@@ -306,12 +308,12 @@ export function AllocationListPage() {
     },
     {
       field: 'is_valid',
-      headerName: '状态',
+      headerName: t('common.label.status'),
       width: 80,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <Chip
-            label={params.value ? '正常' : '异常'}
+            label={params.value ? t('allocation.status.normal') : t('allocation.status.abnormal')}
             color={params.value ? 'success' : 'warning'}
             size="small"
           />
@@ -320,7 +322,7 @@ export function AllocationListPage() {
     },
     {
       field: 'projects',
-      headerName: '项目分配',
+      headerName: t('allocation.column.projectAllocation'),
       flex: 1,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', height: '100%', gap: 0.5, py: 0.5 }}>
@@ -337,12 +339,12 @@ export function AllocationListPage() {
     },
     {
       field: 'actions',
-      headerName: '操作',
+      headerName: t('common.label.actions'),
       width: 120,
       sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Tooltip title="项目操作">
+          <Tooltip title={t('allocation.action.projectOps')}>
             <IconButton
               size="small"
               color="primary"
@@ -351,7 +353,7 @@ export function AllocationListPage() {
               <AddIcon fontSize="small" />
             </IconButton>
           </Tooltip>
-          <Tooltip title="查看历史">
+          <Tooltip title={t('allocation.action.viewHistory')}>
             <IconButton
               size="small"
               onClick={() => handleViewHistory(params.row.employee_id, params.row.employee_name)}
@@ -365,15 +367,15 @@ export function AllocationListPage() {
   ]
 
   const issueColumns: GridColDef[] = [
-    { field: 'employee_name', headerName: '员工', width: 150 },
+    { field: 'employee_name', headerName: t('allocation.column.employee'), width: 150 },
     {
       field: 'total_pct',
-      headerName: '总分配率',
+      headerName: t('allocation.column.totalPct'),
       width: 100,
       valueGetter: (value) => `${Math.min(value, 100)}%`
     },
-    { field: 'issue_type', headerName: '问题类型', width: 120 },
-    { field: 'message', headerName: '说明', flex: 1 },
+    { field: 'issue_type', headerName: t('allocation.column.issueType'), width: 120 },
+    { field: 'message', headerName: t('allocation.column.description'), flex: 1 },
   ]
 
   const currentEmployeeAssignments = selectedEmployee ? getEmployeeAssignments(selectedEmployee.id) : []
@@ -382,13 +384,13 @@ export function AllocationListPage() {
     <>
       <TextField type="month" size="small" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} />
       <FormControl size="small" sx={{ minWidth: 150 }}>
-        <InputLabel>部门</InputLabel>
-        <Select value={filterDepartmentId} label="部门" onChange={(e) => setFilterDepartmentId(e.target.value)}>
-          <MenuItem value="">全部</MenuItem>
+        <InputLabel>{t('common.label.department')}</InputLabel>
+        <Select value={filterDepartmentId} label={t('common.label.department')} onChange={(e) => setFilterDepartmentId(e.target.value)}>
+          <MenuItem value="">{t('common.option.all')}</MenuItem>
           {departments.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
         </Select>
       </FormControl>
-      <Button startIcon={<RefreshIcon />} onClick={handleRecalculate} disabled={loading}>重新计算</Button>
+      <Button startIcon={<RefreshIcon />} onClick={handleRecalculate} disabled={loading}>{t('allocation.action.recalculate')}</Button>
     </>
   )
 
@@ -398,8 +400,8 @@ export function AllocationListPage() {
       <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <CardContent sx={{ flexShrink: 0, pb: 0 }}>
           <Tabs value={activeTab} onChange={handleTabChange}>
-            <Tab label="分配概览" />
-            <Tab label="异常列表" />
+            <Tab label={t('allocation.tab.overview')} />
+            <Tab label={t('allocation.tab.issues')} />
           </Tabs>
         </CardContent>
 
@@ -412,7 +414,7 @@ export function AllocationListPage() {
                 icon={<WarningIcon />}
                 sx={{ mb: 2 }}
               >
-                <Typography variant="subtitle2">发现 {validationResult.invalid_count} 个分配异常</Typography>
+                <Typography variant="subtitle2">{t('allocation.alert.anomalies', { count: validationResult.invalid_count })}</Typography>
                 <Box component="ul" sx={{ m: 0, pl: 2 }}>
                   {validationResult.issues.slice(0, 5).map((issue, idx) => (
                     <Box component="li" key={idx}>
@@ -428,7 +430,7 @@ export function AllocationListPage() {
                 <Grid size={{ xs: 12, sm: 4 }}>
                   <Card variant="outlined">
                     <CardContent>
-                      <Typography variant="body2" color="text.secondary">总员工数</Typography>
+                      <Typography variant="body2" color="text.secondary">{t('allocation.stat.totalEmployees')}</Typography>
                       <Typography variant="h5">{validationResult.total_employees}</Typography>
                     </CardContent>
                   </Card>
@@ -436,7 +438,7 @@ export function AllocationListPage() {
                 <Grid size={{ xs: 12, sm: 4 }}>
                   <Card variant="outlined">
                     <CardContent>
-                      <Typography variant="body2" color="text.secondary">正常分配</Typography>
+                      <Typography variant="body2" color="text.secondary">{t('allocation.stat.normalCount')}</Typography>
                       <Typography variant="h5" color="success.main">{validationResult.valid_count}</Typography>
                     </CardContent>
                   </Card>
@@ -444,7 +446,7 @@ export function AllocationListPage() {
                 <Grid size={{ xs: 12, sm: 4 }}>
                   <Card variant="outlined">
                     <CardContent>
-                      <Typography variant="body2" color="text.secondary">异常分配</Typography>
+                      <Typography variant="body2" color="text.secondary">{t('allocation.stat.abnormalCount')}</Typography>
                       <Typography variant="h5" color={validationResult.invalid_count > 0 ? 'error.main' : 'success.main'}>
                         {validationResult.invalid_count}
                       </Typography>
@@ -455,15 +457,12 @@ export function AllocationListPage() {
             )}
 
             <Box sx={{ height: 'calc(100% - 200px)', minHeight: 300 }}>
-              <DataGrid
+              <DataTable
                 rows={allocations}
                 columns={columns}
                 getRowId={(row) => row.employee_id}
                 initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
-                pageSizeOptions={[20, 50, 100]}
-                disableRowSelectionOnClick
                 loading={loading}
-                sx={{ '& .MuiDataGrid-cell': { display: 'flex', alignItems: 'center' } }}
               />
             </Box>
           </>
@@ -471,13 +470,11 @@ export function AllocationListPage() {
 
         {activeTab === 1 && (
           <Box sx={{ height: 'calc(100% - 80px)', minHeight: 300 }}>
-            <DataGrid
+            <DataTable
               rows={validationResult?.issues || []}
               columns={issueColumns}
               getRowId={(row: any) => row.employee_id}
               initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
-              pageSizeOptions={[20, 50, 100]}
-              disableRowSelectionOnClick
               loading={loading}
             />
           </Box>
@@ -489,19 +486,19 @@ export function AllocationListPage() {
       <Drawer open={operationDrawerOpen} onClose={() => setOperationDrawerOpen(false)} anchor="right">
         <Box sx={{ width: 400, p: 2 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-            <Typography variant="h6">项目分配 - {selectedEmployee?.name}</Typography>
+            <Typography variant="h6">{t('allocation.drawer.projectAssignment', { name: selectedEmployee?.name })}</Typography>
             <IconButton onClick={() => setOperationDrawerOpen(false)}>
               <CloseIcon />
             </IconButton>
           </Box>
 
           <Button variant="contained" startIcon={<AddIcon />} onClick={handleOpenJoinModal} fullWidth sx={{ mb: 2 }}>
-            加入新项目
+            {t('allocation.action.joinProject')}
           </Button>
 
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>当前项目</Typography>
+          <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('allocation.drawer.currentProjects')}</Typography>
           {currentEmployeeAssignments.length === 0 ? (
-            <Alert severity="info">暂无项目分配</Alert>
+            <Alert severity="info">{t('allocation.drawer.noProjects')}</Alert>
           ) : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
               {currentEmployeeAssignments.map((a) => (
@@ -513,11 +510,11 @@ export function AllocationListPage() {
                           {a.project?.name} {a.project?.code && `(${a.project?.code})`}
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
-                          {a.role && `角色：${a.role} | `}
-                          分配：{a.allocation_pct}%
+                          {a.role && `${t('allocation.field.role', { role: a.role })} | `}
+                          {t('allocation.field.allocation', { pct: a.allocation_pct })}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          加入：{a.join_date}
+                          {t('allocation.field.joinDate', { date: a.join_date })}
                         </Typography>
                       </Box>
                       <Button
@@ -526,7 +523,7 @@ export function AllocationListPage() {
                         startIcon={<LeaveIcon />}
                         onClick={() => handleOpenLeaveModal(a)}
                       >
-                        撤出
+                        {t('allocation.action.leave')}
                       </Button>
                     </Box>
                   </CardContent>
@@ -539,15 +536,15 @@ export function AllocationListPage() {
 
       {/* Join Project Dialog */}
       <Dialog open={joinModalVisible} onClose={() => setJoinModalVisible(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>加入项目</DialogTitle>
+        <DialogTitle>{t('allocation.dialog.joinProject')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="info">员工：{selectedEmployee?.name}</Alert>
+            <Alert severity="info">{t('allocation.dialog.employee', { name: selectedEmployee?.name })}</Alert>
             <FormControl fullWidth required>
-              <InputLabel>项目</InputLabel>
+              <InputLabel>{t('allocation.dialog.project')}</InputLabel>
               <Select
                 value={formData.project_id}
-                label="项目"
+                label={t('allocation.dialog.project')}
                 onChange={(e) => setFormData({ ...formData, project_id: e.target.value })}
               >
                 {projects.map((proj) => (
@@ -558,13 +555,13 @@ export function AllocationListPage() {
               </Select>
             </FormControl>
             <TextField
-              label="角色"
+              label={t('allocation.dialog.role')}
               value={formData.role}
               onChange={(e) => setFormData({ ...formData, role: e.target.value })}
               fullWidth
             />
             <TextField
-              label="加入日期"
+              label={t('allocation.dialog.joinDate')}
               required
               type="date"
               value={formData.join_date}
@@ -573,36 +570,36 @@ export function AllocationListPage() {
               slotProps={{ inputLabel: { shrink: true } }}
             />
             <TextField
-              label="分配比例 (%)"
+              label={t('allocation.dialog.allocationPct')}
               type="number"
               value={formData.allocation_pct}
               onChange={(e) => setFormData({ ...formData, allocation_pct: Number(e.target.value) })}
               fullWidth
               slotProps={{ htmlInput: { min: 0, max: 100 } }}
-              helperText="该员工在此项目上的投入比例，多项目时按比例分配"
+              helperText={t('allocation.dialog.allocationHelp')}
             />
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setJoinModalVisible(false)}>取消</Button>
-          <Button variant="contained" onClick={handleJoinProject}>确定</Button>
+          <Button onClick={() => setJoinModalVisible(false)}>{t('common.action.cancel')}</Button>
+          <Button variant="contained" onClick={handleJoinProject}>{t('common.action.confirm')}</Button>
         </DialogActions>
       </Dialog>
 
       {/* Leave Project Dialog */}
       <Dialog open={leaveModalVisible} onClose={() => setLeaveModalVisible(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>撤出项目</DialogTitle>
+        <DialogTitle>{t('allocation.dialog.leaveProject')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
             {selectedAssignment && (
               <Alert severity="info">
-                员工：<strong>{selectedAssignment.employee?.name}</strong><br />
-                项目：<strong>{selectedAssignment.project?.name}</strong><br />
-                当前分配：<strong>{selectedAssignment.allocation_pct}%</strong>
+                {t('allocation.dialog.employee', { name: selectedAssignment.employee?.name })}<br />
+                {t('allocation.dialog.project')}：<strong>{selectedAssignment.project?.name}</strong><br />
+                {t('allocation.dialog.currentAllocation', { pct: selectedAssignment.allocation_pct })}
               </Alert>
             )}
             <TextField
-              label="离场日期"
+              label={t('allocation.dialog.leaveDate')}
               required
               type="date"
               value={leaveFormData.leave_date}
@@ -611,7 +608,7 @@ export function AllocationListPage() {
               slotProps={{ inputLabel: { shrink: true } }}
             />
             <TextField
-              label="离场原因"
+              label={t('allocation.dialog.leaveReason')}
               multiline
               rows={2}
               value={leaveFormData.reason}
@@ -621,9 +618,9 @@ export function AllocationListPage() {
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setLeaveModalVisible(false)}>取消</Button>
+          <Button onClick={() => setLeaveModalVisible(false)}>{t('common.action.cancel')}</Button>
           <Button variant="contained" color="error" onClick={handleLeaveProject}>
-            确认撤出
+            {t('allocation.dialog.confirmLeave')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -632,16 +629,16 @@ export function AllocationListPage() {
       <Drawer open={historyDrawerOpen} onClose={() => setHistoryDrawerOpen(false)} anchor="right">
         <Box sx={{ width: 450, p: 2 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-            <Typography variant="h6">分配历史 - {historyEmployee?.name}</Typography>
+            <Typography variant="h6">{t('allocation.drawer.historyTitle', { name: historyEmployee?.name })}</Typography>
             <IconButton onClick={() => setHistoryDrawerOpen(false)}>
               <CloseIcon />
             </IconButton>
           </Box>
 
           {historyLoading ? (
-            <Typography>加载中...</Typography>
+            <Typography>{t('common.message.loading')}</Typography>
           ) : historyAssignments.length === 0 ? (
-            <Alert severity="info">暂无分配记录</Alert>
+            <Alert severity="info">{t('allocation.history.noRecords')}</Alert>
           ) : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
               {historyAssignments.map((a) => (
@@ -653,30 +650,30 @@ export function AllocationListPage() {
                           {a.project?.name} {a.project?.code && `(${a.project?.code})`}
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
-                          {a.role && `角色：${a.role} | `}
-                          分配：{a.allocation_pct}%
+                          {a.role && `${t('allocation.field.role', { role: a.role })} | `}
+                          {t('allocation.field.allocation', { pct: a.allocation_pct })}
                         </Typography>
                       </Box>
                       <Chip
-                        label={a.status === 'active' ? '进行中' : '已离开'}
+                        label={a.status === 'active' ? t('common.status.active') : t('allocation.status.left')}
                         color={a.status === 'active' ? 'success' : 'default'}
                         size="small"
                       />
                     </Box>
                     <Box sx={{ mt: 1, display: 'flex', gap: 3 }}>
                       <Typography variant="caption" color="text.secondary">
-                        加入：{a.join_date}
+                        {t('allocation.field.joinDate', { date: a.join_date })}
                       </Typography>
                       {a.leave_date && (
                         <Typography variant="caption" color="text.secondary">
-                          离开：{a.leave_date}
+                          {t('allocation.field.leaveDate', { date: a.leave_date })}
                         </Typography>
                       )}
                     </Box>
                     {a.notes && (
                       <Box sx={{ mt: 0.5 }}>
                         <Typography variant="caption" color="text.secondary">
-                          备注：{a.notes}
+                          {t('allocation.field.notes', { notes: a.notes })}
                         </Typography>
                       </Box>
                     )}

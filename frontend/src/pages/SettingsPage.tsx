@@ -1,12 +1,15 @@
 import { Card, CardContent, Box, TextField, Button, Switch, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Divider, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText } from '@mui/material'
 import { useState } from 'react'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon } from '@mui/icons-material'
+import { useTranslation } from 'react-i18next'
+import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon } from '@mui/icons-material'
 import { DepartmentSettings } from '@/modules/organization/pages/DepartmentSettings'
 import { ClientListPage } from '@/modules/project/pages/ClientListPage'
 import { RoleManagement } from '@/modules/user/components/RoleManagement'
-import { positionConfigApi, type PositionConfig, type ReorderItem } from '@/modules/position_config/api'
+import { UserListPage } from '@/modules/user/pages/UserListPage'
+import { positionConfigApi, type PositionConfig, type ReorderItem, type ImportPositionRow, type ImportPositionResult, type ImportPositionResultRow } from '@/modules/position_config/api'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useToast, ConfirmDialog } from '@/components'
+import { useToast, ConfirmDialog, ImportDialog } from '@/components'
+import { parseTableFile, cleanText } from '@/utils/importFile'
 import {
   DndContext,
   closestCenter,
@@ -27,46 +30,56 @@ import { CSS } from '@dnd-kit/utilities'
 
 import { useAuthStore } from '@/store/authStore'
 import { apiClient } from '@/api/client'
-import { assetApi, AssetCategory } from '@/modules/asset/api'
+import { assetApi, AssetCategory, type ImportAssetCategoryRow, type ImportAssetCategoryResult, type ImportAssetCategoryResultRow } from '@/modules/asset/api'
+import { techStackConfigApi, type TechStackConfig, type ImportTechStackRow, type ImportTechStackResult, type ImportTechStackResultRow } from '@/modules/tech_stack_config/api'
 
 type NavItem = { key: string; label: string; adminOnly?: boolean }
 type NavGroup = { header: string; items: NavItem[] }
 
-const NAV_GROUPS: NavGroup[] = [
-  {
-    header: '系统设置',
-    items: [
-      { key: 'general', label: '通用设置' },
-      { key: 'roles', label: '角色管理' },
-      { key: 'security', label: '安全设置' },
-    ],
-  },
-  {
-    header: '环境配置',
-    items: [
-      { key: 'wecom', label: '企微集成' },
-      { key: 'notifications', label: '通知设置' },
-      { key: 'data', label: '数据管理', adminOnly: true },
-    ],
-  },
-  {
-    header: '数据字典',
-    items: [
-      { key: 'departments', label: '组织架构' },
-      { key: 'positions', label: '岗位管理' },
-      { key: 'clients', label: '客户管理' },
-      { key: 'asset-categories', label: '资产分类' },
-    ],
-  },
-]
-
 export function SettingsPage() {
   const [activeItem, setActiveItem] = useState('general')
   const { user } = useAuthStore()
+  const { t } = useTranslation()
   const isAdmin = user?.roles?.includes('admin') ?? false
+
+  const NAV_GROUPS: NavGroup[] = [
+    {
+      header: t('settings.nav.generalGroup'),
+      items: [
+        { key: 'general', label: t('settings.general.title') },
+        { key: 'security', label: t('settings.security.title') },
+      ],
+    },
+    {
+      header: t('settings.nav.usersGroup'),
+      items: [
+        { key: 'users', label: t('settings.nav.userList') },
+        { key: 'roles', label: t('settings.nav.roleList') },
+      ],
+    },
+    {
+      header: t('settings.nav.wecomGroup'),
+      items: [
+        { key: 'wecom', label: t('settings.nav.wecom') },
+        { key: 'notifications', label: t('settings.nav.notifications') },
+        { key: 'data', label: t('settings.nav.data'), adminOnly: true },
+      ],
+    },
+    {
+      header: t('settings.nav.dataDict'),
+      items: [
+        { key: 'departments', label: t('nav.departments') },
+        { key: 'positions', label: t('settings.nav.position') },
+        { key: 'clients', label: t('settings.nav.clients') },
+        { key: 'asset-categories', label: t('settings.nav.assetCategory') },
+        { key: 'tech-stacks', label: t('settings.nav.techStack') },
+      ],
+    },
+  ]
 
   const renderContent = () => {
     switch (activeItem) {
+      case 'users': return <UserListPage embedded />
       case 'general': return <GeneralSettings />
       case 'roles': return <RoleManagement />
       case 'security': return <SecuritySettings />
@@ -75,8 +88,9 @@ export function SettingsPage() {
       case 'data': return isAdmin ? <DataManagement /> : null
       case 'departments': return <DepartmentSettings />
       case 'positions': return <PositionConfigSettings />
-      case 'clients': return <ClientListPage />
+      case 'clients': return <ClientListPage embedded />
       case 'asset-categories': return <AssetCategorySettings />
+      case 'tech-stacks': return <TechStackSettings />
       default: return null
     }
   }
@@ -85,7 +99,7 @@ export function SettingsPage() {
     <Card>
       <CardContent>
         <Typography variant="h5" sx={{ mb: 2 }}>
-          系统设置
+          {t('settings.nav.general')}
         </Typography>
         <Box sx={{ display: 'flex', gap: 3 }}>
           {/* Left nav */}
@@ -121,7 +135,7 @@ export function SettingsPage() {
           </Box>
 
           {/* Right content */}
-          <Box sx={{ flex: 1 }}>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
             {renderContent()}
           </Box>
         </Box>
@@ -131,37 +145,36 @@ export function SettingsPage() {
 }
 
 function GeneralSettings() {
+  const { t, i18n } = useTranslation()
   return (
     <Box sx={{ maxWidth: 600 }}>
       <Grid container spacing={3}>
-        <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label="公司名称" placeholder="请输入公司名称" />
-        </Grid>
         <Grid size={{ xs: 12, sm: 6 }}>
           <FormControl fullWidth>
-            <InputLabel>默认语言</InputLabel>
-            <Select defaultValue="zh" label="默认语言">
-              <MenuItem value="en">English</MenuItem>
-              <MenuItem value="zh">中文</MenuItem>
+            <InputLabel>{t('settings.general.language')}</InputLabel>
+            <Select
+              value={i18n.language}
+              label={t('settings.general.language')}
+              onChange={(e) => i18n.changeLanguage(e.target.value)}
+            >
+              <MenuItem value="zh">{t('settings.general.languageZh')}</MenuItem>
+              <MenuItem value="en">{t('settings.general.languageEn')}</MenuItem>
             </Select>
           </FormControl>
         </Grid>
         <Grid size={{ xs: 12, sm: 6 }}>
           <FormControl fullWidth>
-            <InputLabel>日期格式</InputLabel>
-            <Select defaultValue="YYYY-MM-DD" label="日期格式">
+            <InputLabel>{t('settings.general.dateFormat')}</InputLabel>
+            <Select defaultValue="YYYY-MM-DD" label={t('settings.general.dateFormat')}>
               <MenuItem value="YYYY-MM-DD">YYYY-MM-DD</MenuItem>
               <MenuItem value="DD/MM/YYYY">DD/MM/YYYY</MenuItem>
               <MenuItem value="MM/DD/YYYY">MM/DD/YYYY</MenuItem>
             </Select>
           </FormControl>
         </Grid>
-        <Grid size={{ xs: 12 }}>
-          <Button variant="contained">保存设置</Button>
-        </Grid>
       </Grid>
       <Box sx={{ mt: 3, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
-        <Typography variant="body2" color="text.secondary">系统版本</Typography>
+        <Typography variant="body2" color="text.secondary">{t('settings.version.title')}</Typography>
         <Typography variant="body1" sx={{ mt: 0.5, fontFamily: 'monospace' }}>v0.1.0</Typography>
       </Box>
     </Box>
@@ -169,46 +182,47 @@ function GeneralSettings() {
 }
 
 function WeComSettings() {
+  const { t } = useTranslation()
   return (
     <Box sx={{ maxWidth: 600 }}>
       <Typography variant="h6" sx={{ mb: 2 }}>
-        企微配置
+        {t('settings.wecom.configTitle')}
       </Typography>
       <Grid container spacing={3}>
         <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label="企业ID" placeholder="请输入企微企业ID" />
+          <TextField fullWidth label={t('settings.wecom.corpId')} placeholder={t('settings.wecom.corpIdPlaceholder')} />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label="应用ID" placeholder="请输入企微应用ID" />
+          <TextField fullWidth label={t('settings.wecom.agentId')} placeholder={t('settings.wecom.agentIdPlaceholder')} />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label="Secret" type="password" placeholder="请输入企微Secret" />
+          <TextField fullWidth label="Secret" type="password" placeholder={t('settings.wecom.secretPlaceholder')} />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label="Token（回调用）" placeholder="请输入回调Token" />
+          <TextField fullWidth label="Token" placeholder={t('settings.wecom.callbackTokenPlaceholder')} />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label="Encoding AES Key" type="password" placeholder="请输入Encoding AES Key" />
+          <TextField fullWidth label="Encoding AES Key" type="password" placeholder={t('settings.wecom.callbackKeyPlaceholder')} />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <Button variant="contained">保存企微配置</Button>
+          <Button variant="contained">{t('settings.wecom.save')}</Button>
         </Grid>
       </Grid>
 
       <Divider sx={{ my: 4 }} />
 
       <Typography variant="h6" sx={{ mb: 2 }}>
-        企微功能
+        {t('settings.wecom.featuresTitle')}
       </Typography>
       <Grid container spacing={2}>
         <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch defaultChecked />} label="启用企微登录" />
+          <FormControlLabel control={<Switch defaultChecked />} label={t('settings.wecom.enableLogin')} />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch defaultChecked />} label="启用组织架构同步" />
+          <FormControlLabel control={<Switch defaultChecked />} label={t('settings.wecom.enableOrgSync')} />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch defaultChecked />} label="启用审批集成" />
+          <FormControlLabel control={<Switch defaultChecked />} label={t('settings.wecom.enableApproval')} />
         </Grid>
       </Grid>
     </Box>
@@ -216,51 +230,52 @@ function WeComSettings() {
 }
 
 function NotificationSettings() {
+  const { t } = useTranslation()
   return (
     <Box sx={{ maxWidth: 600 }}>
       <Typography variant="h6" sx={{ mb: 2 }}>
-        邮件通知
+        {t('settings.notifications.emailTitle')}
       </Typography>
       <Grid container spacing={3}>
         <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch />} label="启用邮件通知" />
+          <FormControlLabel control={<Switch />} label={t('settings.notifications.enableEmail')} />
         </Grid>
         <Grid size={{ xs: 12, sm: 8 }}>
-          <TextField fullWidth label="SMTP服务器" placeholder="smtp.example.com" />
+          <TextField fullWidth label={t('settings.notifications.smtpServer')} placeholder="smtp.example.com" />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <TextField fullWidth label="SMTP端口" type="number" placeholder="587" />
+          <TextField fullWidth label={t('settings.notifications.smtpPort')} type="number" placeholder="587" />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label="SMTP用户名" placeholder="请输入SMTP用户名" />
+          <TextField fullWidth label={t('settings.notifications.smtpUser')} placeholder={t('settings.notifications.smtpUserPlaceholder')} />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label="SMTP密码" type="password" placeholder="请输入SMTP密码" />
+          <TextField fullWidth label={t('settings.notifications.smtpPassword')} type="password" placeholder={t('settings.notifications.smtpPasswordPlaceholder')} />
         </Grid>
       </Grid>
 
       <Divider sx={{ my: 4 }} />
 
       <Typography variant="h6" sx={{ mb: 2 }}>
-        企微通知
+        {t('settings.notifications.wecomTitle')}
       </Typography>
       <Grid container spacing={3}>
         <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch defaultChecked />} label="启用企微通知" />
+          <FormControlLabel control={<Switch defaultChecked />} label={t('settings.notifications.enableWecom')} />
         </Grid>
         <Grid size={{ xs: 12 }}>
           <FormControl fullWidth>
-            <InputLabel>通知类型</InputLabel>
-            <Select multiple defaultValue={['project_update', 'allocation_change']} label="通知类型">
-              <MenuItem value="project_update">项目更新</MenuItem>
-              <MenuItem value="allocation_change">分配变更</MenuItem>
-              <MenuItem value="approval_request">审批请求</MenuItem>
-              <MenuItem value="hr_update">人事更新</MenuItem>
+            <InputLabel>{t('settings.notifications.notifTypes')}</InputLabel>
+            <Select multiple defaultValue={['project_update', 'allocation_change']} label={t('settings.notifications.notifTypes')}>
+              <MenuItem value="project_update">{t('settings.notifications.projectUpdate')}</MenuItem>
+              <MenuItem value="allocation_change">{t('settings.notifications.allocationChange')}</MenuItem>
+              <MenuItem value="approval_request">{t('settings.notifications.approvalRequest')}</MenuItem>
+              <MenuItem value="hr_update">{t('settings.notifications.hrUpdate')}</MenuItem>
             </Select>
           </FormControl>
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <Button variant="contained">保存通知设置</Button>
+          <Button variant="contained">{t('settings.notifications.save')}</Button>
         </Grid>
       </Grid>
     </Box>
@@ -279,6 +294,7 @@ function PositionConfigSettings() {
   })
   const toast = useToast()
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
 
   const { data: configData } = useQuery({
     queryKey: ['position-configs'],
@@ -289,35 +305,35 @@ function PositionConfigSettings() {
     mutationFn: (data: { name: string; category: string; sort_order: number }) =>
       positionConfigApi.create(data),
     onSuccess: () => {
-      toast.success('岗位创建成功')
+      toast.success(t('settings.position.createSuccess'))
       queryClient.invalidateQueries({ queryKey: ['position-configs'] })
       setDialogOpen(false)
       resetForm()
     },
-    onError: () => toast.error('岗位创建失败'),
+    onError: () => toast.error(t('settings.position.createFailed')),
   })
 
   const updateMutation = useMutation({
     mutationFn: (data: { id: number; data: { name?: string; category?: string; is_active?: boolean } }) =>
       positionConfigApi.update(data.id, data.data),
     onSuccess: () => {
-      toast.success('岗位更新成功')
+      toast.success(t('settings.position.updateSuccess'))
       queryClient.invalidateQueries({ queryKey: ['position-configs'] })
       setDialogOpen(false)
       setEditingConfig(null)
       resetForm()
     },
-    onError: () => toast.error('岗位更新失败'),
+    onError: () => toast.error(t('settings.position.updateFailed')),
   })
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => positionConfigApi.delete(id),
     onSuccess: () => {
-      toast.success('岗位删除成功')
+      toast.success(t('settings.position.deleteSuccess'))
       queryClient.invalidateQueries({ queryKey: ['position-configs'] })
       setDeleteConfirm(null)
     },
-    onError: () => toast.error('岗位删除失败'),
+    onError: () => toast.error(t('settings.position.deleteFailed2')),
   })
 
   const reorderMutation = useMutation({
@@ -325,7 +341,7 @@ function PositionConfigSettings() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['position-configs'] })
     },
-    onError: () => toast.error('排序更新失败'),
+    onError: () => toast.error(t('settings.position.reorderFailed')),
   })
 
   const configs = configData?.success ? (configData.data.items || configData.data) : []
@@ -351,7 +367,7 @@ function PositionConfigSettings() {
 
   const handleSubmit = () => {
     if (!formData.name) {
-      toast.error('请填写岗位名称')
+      toast.error(t('settings.position.nameRequired'))
       return
     }
     if (editingConfig) {
@@ -396,21 +412,78 @@ function PositionConfigSettings() {
   }
 
   const categoryLabels: Record<string, string> = {
-    tech: '技术',
-    management: '管理',
-    operation: '运营',
-    general: '通用',
+    tech: t('settings.position.categoryTech'),
+    management: t('settings.position.categoryManagement'),
+    operation: t('settings.position.categoryOperation'),
+    general: t('settings.position.categoryGeneral'),
   }
 
   const configIds = configs.map((c) => String(c.id))
 
+  // Batch import
+  const [importOpen, setImportOpen] = useState(false)
+  const [importRows, setImportRows] = useState<ImportPositionRow[]>([])
+  const [importFileName, setImportFileName] = useState('')
+  const [importResult, setImportResult] = useState<ImportPositionResult | null>(null)
+  const [importLoading, setImportLoading] = useState(false)
+  const [importOverwrite, setImportOverwrite] = useState(false)
+
+  const openImport = () => {
+    setImportRows([]); setImportFileName(''); setImportResult(null); setImportOverwrite(false); setImportOpen(true)
+  }
+
+  const handleImportFile = async (file: File) => {
+    setImportFileName(file.name)
+    setImportResult(null)
+    try {
+      const { headers, rows: rawRows } = await parseTableFile(file)
+      const nameIdx = headers.indexOf('name')
+      const categoryIdx = headers.indexOf('category')
+      const sortIdx = headers.indexOf('sort_order')
+      if (!headers.length || !rawRows.length) { toast.error(t('importDialog.toast.emptyFile')); return }
+      const rows: ImportPositionRow[] = rawRows
+        .map((r) => {
+          const row: ImportPositionRow = { name: cleanText(r[nameIdx] || '') }
+          if (categoryIdx >= 0 && r[categoryIdx]) row.category = cleanText(r[categoryIdx])
+          if (sortIdx >= 0 && r[sortIdx]) row.sort_order = Number(cleanText(r[sortIdx])) || undefined
+          return row
+        })
+        .filter((r) => r.name)
+      if (!rows.length) { toast.error(t('importDialog.toast.noData')); return }
+      setImportRows(rows)
+    } catch {
+      toast.error(t('importDialog.toast.parseFailed'))
+    }
+  }
+
+  const handleImportSubmit = async () => {
+    if (!importRows.length) return
+    setImportLoading(true)
+    try {
+      const res = await positionConfigApi.import(importRows, importOverwrite)
+      if (res.success && res.data) {
+        setImportResult(res.data)
+        queryClient.invalidateQueries({ queryKey: ['position-configs'] })
+      } else {
+        toast.error(t('importDialog.toast.failed'))
+      }
+    } catch {
+      toast.error(t('importDialog.toast.requestFailed'))
+    } finally {
+      setImportLoading(false)
+    }
+  }
+
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography variant="h6">岗位配置</Typography>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>
-          添加岗位
-        </Button>
+        <Typography variant="h6">{t('settings.position.configTitle')}</Typography>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>
+            {t('settings.position.dialogCreate')}
+          </Button>
+        </Box>
       </Box>
 
       <Paper variant="outlined" sx={{ p: 2 }}>
@@ -434,45 +507,73 @@ function PositionConfigSettings() {
       </Paper>
 
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{editingConfig ? '编辑岗位' : '添加岗位'}</DialogTitle>
+        <DialogTitle>{editingConfig ? t('settings.position.dialogEdit') : t('settings.position.dialogCreate')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12 }}>
-                <TextField label="岗位名称" required value={formData.name}
+                <TextField label={t('settings.position.positionName')} required value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })} fullWidth />
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <FormControl fullWidth>
-                  <InputLabel>分类</InputLabel>
-                  <Select value={formData.category} label="分类"
+                  <InputLabel>{t('settings.position.category')}</InputLabel>
+                  <Select value={formData.category} label={t('settings.position.category')}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value })}>
-                    <MenuItem value="tech">技术</MenuItem>
-                    <MenuItem value="management">管理</MenuItem>
-                    <MenuItem value="operation">运营</MenuItem>
-                    <MenuItem value="general">通用</MenuItem>
+                    <MenuItem value="tech">{t('settings.position.categoryTech')}</MenuItem>
+                    <MenuItem value="management">{t('settings.position.categoryManagement')}</MenuItem>
+                    <MenuItem value="operation">{t('settings.position.categoryOperation')}</MenuItem>
+                    <MenuItem value="general">{t('settings.position.categoryGeneral')}</MenuItem>
                   </Select>
                 </FormControl>
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <FormControlLabel
                   control={<Switch checked={formData.is_active} onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })} />}
-                  label="启用"
+                  label={t('settings.position.enable')}
                 />
               </Grid>
             </Grid>
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>取消</Button>
+          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
           <Button variant="contained" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
-            {editingConfig ? '更新' : '创建'}
+            {editingConfig ? t('common.action.update') : t('common.action.create')}
           </Button>
         </DialogActions>
       </Dialog>
-      <ConfirmDialog open={!!deleteConfirm} title="删除岗位" message={`确定要删除岗位 "${deleteConfirm?.name}" 吗？`}
+      <ConfirmDialog open={!!deleteConfirm} title={t('settings.position.deletePosition')} message={t('settings.position.confirmDelete', { name: deleteConfirm?.name })}
         onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
-        onCancel={() => setDeleteConfirm(null)} confirmColor="error" confirmText="删除" loading={deleteMutation.isPending} />
+        onCancel={() => setDeleteConfirm(null)} confirmColor="error" confirmText={t('common.action.delete')} loading={deleteMutation.isPending} />
+
+      <ImportDialog<ImportPositionRow, ImportPositionResultRow>
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title={t('settings.position.importTitle')}
+        hint={t('settings.position.importHint')}
+        fileName={importFileName}
+        onSelectFile={handleImportFile}
+        rows={importRows}
+        previewColumns={[
+          { header: t('settings.position.positionName'), render: (row) => row.name },
+          { header: t('settings.position.category'), render: (row) => row.category ? (categoryLabels[row.category] ?? row.category) : categoryLabels.general },
+        ]}
+        overwrite={importOverwrite}
+        onOverwriteChange={setImportOverwrite}
+        overwriteLabel={t('importDialog.overwrite')}
+        result={importResult}
+        resultColumns={[{ header: t('settings.position.positionName'), render: (r) => r.name }]}
+        loading={importLoading}
+        onSubmit={handleImportSubmit}
+        sampleFileName="position_configs_sample.xlsx"
+        sampleColumns={[
+          { key: 'name', zh: '名称', en: 'Name' },
+          { key: 'category', zh: '分类', en: 'Category' },
+          { key: 'sort_order', zh: '排序', en: 'Order' },
+        ]}
+        sampleExampleRow={['前端工程师', 'tech', '1']}
+      />
     </Box>
   )
 }
@@ -486,6 +587,7 @@ interface SortablePositionItemProps {
 }
 
 function SortablePositionItem({ config, categoryLabels, onEdit, onDelete }: SortablePositionItemProps) {
+  const { t } = useTranslation()
   const {
     attributes,
     listeners,
@@ -530,7 +632,7 @@ function SortablePositionItem({ config, categoryLabels, onEdit, onDelete }: Sort
         {/* 岗位信息 */}
         <Typography sx={{ fontWeight: 500 }}>{config.name}</Typography>
         <Chip size="small" label={categoryLabels[config.category] || config.category} />
-        <Chip size="small" label={config.is_active ? '启用' : '禁用'} color={config.is_active ? 'success' : 'default'} />
+        <Chip size="small" label={config.is_active ? t('common.action.enable') : t('common.action.disable')} color={config.is_active ? 'success' : 'default'} />
 
         {/* 操作按钮 */}
         <Box sx={{ ml: 'auto', display: 'flex', gap: 0.5 }}>
@@ -546,40 +648,41 @@ function SortablePositionItem({ config, categoryLabels, onEdit, onDelete }: Sort
   )
 }
 function SecuritySettings() {
+  const { t } = useTranslation()
   return (
     <Box sx={{ maxWidth: 600 }}>
       <Typography variant="h6" sx={{ mb: 2 }}>
-        认证设置
+        {t('settings.security.authTitle')}
       </Typography>
       <Grid container spacing={3}>
         <Grid size={{ xs: 12, sm: 6 }}>
-          <TextField fullWidth label="会话超时（分钟）" type="number" placeholder="60" />
+          <TextField fullWidth label={t('settings.security.sessionTimeout')} type="number" placeholder="60" />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch />} label="启用双因素认证" />
+          <FormControlLabel control={<Switch />} label={t('settings.security.enable2fa')} />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch defaultChecked />} label="允许模拟登录（仅开发环境）" />
+          <FormControlLabel control={<Switch defaultChecked />} label={t('settings.security.allowMockLogin')} />
         </Grid>
       </Grid>
 
       <Divider sx={{ my: 4 }} />
 
       <Typography variant="h6" sx={{ mb: 2 }}>
-        密码策略
+        {t('settings.security.policyTitle')}
       </Typography>
       <Grid container spacing={3}>
         <Grid size={{ xs: 12, sm: 6 }}>
-          <TextField fullWidth label="最小密码长度" type="number" placeholder="8" />
+          <TextField fullWidth label={t('settings.security.minLength')} type="number" placeholder="8" />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch />} label="要求特殊字符" />
+          <FormControlLabel control={<Switch />} label={t('settings.security.requireSpecialChar')} />
         </Grid>
         <Grid size={{ xs: 12, sm: 6 }}>
-          <TextField fullWidth label="密码过期天数" type="number" placeholder="90" />
+          <TextField fullWidth label={t('settings.security.expiryDays')} type="number" placeholder="90" />
         </Grid>
         <Grid size={{ xs: 12 }}>
-          <Button variant="contained">保存安全设置</Button>
+          <Button variant="contained">{t('settings.security.saveBtn')}</Button>
         </Grid>
       </Grid>
     </Box>
@@ -593,6 +696,7 @@ function DataManagement() {
   const [importResult, setImportResult] = useState<Record<string, number> | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
+  const { t } = useTranslation()
 
   const handleExport = async () => {
     setExporting(true)
@@ -607,7 +711,7 @@ function DataManagement() {
       a.click()
       URL.revokeObjectURL(url)
     } catch (err: any) {
-      setExportError(err?.response?.data?.error?.message ?? err?.message ?? '导出失败')
+      setExportError(err?.response?.data?.error?.message ?? err?.message ?? t('settings.data.exportFailed'))
     } finally {
       setExporting(false)
     }
@@ -629,7 +733,7 @@ function DataManagement() {
         const res = await apiClient.post('/api/admin/import', { data, overwrite })
         setImportResult((res as any)?.data?.imported ?? {})
       } catch (err: any) {
-        setImportError(err?.response?.data?.message ?? err?.message ?? '导入失败')
+        setImportError(err?.response?.data?.message ?? err?.message ?? t('settings.data.importFailed'))
       } finally {
         setImporting(false)
       }
@@ -639,12 +743,12 @@ function DataManagement() {
 
   return (
     <Box sx={{ maxWidth: 600 }}>
-      <Typography variant="h6" sx={{ mb: 2 }}>数据导出</Typography>
+      <Typography variant="h6" sx={{ mb: 2 }}>{t('settings.data.exportTitle')}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        导出所有业务数据为 JSON 文件，可用于备份或迁移至其他环境。
+        {t('settings.data.exportDesc')}
       </Typography>
       <Button variant="contained" onClick={handleExport} disabled={exporting}>
-        {exporting ? '导出中...' : '导出数据'}
+        {exporting ? t('settings.data.exportingBtn') : t('settings.data.exportBtn')}
       </Button>
       {exportError && (
         <Typography variant="body2" color="error" sx={{ mt: 1 }}>{exportError}</Typography>
@@ -652,25 +756,25 @@ function DataManagement() {
 
       <Divider sx={{ my: 4 }} />
 
-      <Typography variant="h6" sx={{ mb: 2 }}>数据导入</Typography>
+      <Typography variant="h6" sx={{ mb: 2 }}>{t('settings.data.importTitle')}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        从 JSON 文件导入数据。启用「覆盖」将清空现有数据后再导入。
+        {t('settings.data.importDesc')}
       </Typography>
       <FormControlLabel
         control={<Switch checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} color="warning" />}
-        label="覆盖现有数据（危险）"
+        label={t('settings.data.overwriteLabel')}
         sx={{ mb: 2, display: 'block' }}
       />
       <Button variant="outlined" component="label" disabled={importing}>
-        {importing ? '导入中...' : '选择 JSON 文件'}
+        {importing ? t('settings.data.importingBtn') : t('settings.data.importBtn')}
         <input type="file" accept=".json" hidden onChange={handleImport} />
       </Button>
 
       {importResult && (
         <Box sx={{ mt: 2 }}>
-          <Typography variant="body2" color="success.main" sx={{ mb: 1 }}>导入成功：</Typography>
+          <Typography variant="body2" color="success.main" sx={{ mb: 1 }}>{t('settings.data.importSuccess')}</Typography>
           {Object.entries(importResult).map(([table, count]) => (
-            <Typography key={table} variant="body2">{table}: {count} 条</Typography>
+            <Typography key={table} variant="body2">{table}: {count} {t('settings.data.importRowCount', { count }).replace(/^\d+ /, '')}</Typography>
           ))}
         </Box>
       )}
@@ -684,6 +788,7 @@ function DataManagement() {
 function AssetCategorySettings() {
   const toast = useToast()
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<AssetCategory | null>(null)
   const [name, setName] = useState('')
@@ -699,40 +804,89 @@ function AssetCategorySettings() {
 
   const createMutation = useMutation({
     mutationFn: (n: string) => assetApi.createCategory(n),
-    onSuccess: () => { toast.success('分类已创建'); invalidate(); setDialogOpen(false) },
-    onError: () => toast.error('创建失败'),
+    onSuccess: () => { toast.success(t('settings.assetCategory.createSuccess')); invalidate(); setDialogOpen(false) },
+    onError: () => toast.error(t('settings.assetCategory.createFailed')),
   })
 
   const updateMutation = useMutation({
     mutationFn: ({ id, n }: { id: number; n: string }) => assetApi.updateCategory(id, n),
-    onSuccess: () => { toast.success('分类已更新'); invalidate(); setDialogOpen(false) },
-    onError: () => toast.error('更新失败'),
+    onSuccess: () => { toast.success(t('settings.assetCategory.updateSuccess')); invalidate(); setDialogOpen(false) },
+    onError: () => toast.error(t('settings.assetCategory.updateFailed')),
   })
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => assetApi.deleteCategory(id),
-    onSuccess: () => { toast.success('分类已删除'); invalidate(); setDeleteConfirm(null) },
-    onError: () => toast.error('删除失败'),
+    onSuccess: () => { toast.success(t('settings.assetCategory.deleteSuccess')); invalidate(); setDeleteConfirm(null) },
+    onError: () => toast.error(t('settings.assetCategory.deleteFailed2')),
   })
 
   const openCreate = () => { setEditing(null); setName(''); setDialogOpen(true) }
   const openEdit = (c: AssetCategory) => { setEditing(c); setName(c.name); setDialogOpen(true) }
 
   const handleSave = () => {
-    if (!name.trim()) { toast.error('请填写分类名称'); return }
+    if (!name.trim()) { toast.error(t('settings.assetCategory.nameRequired')); return }
     if (editing) { updateMutation.mutate({ id: editing.id, n: name }) }
     else { createMutation.mutate(name) }
   }
 
+  // Batch import
+  const [importOpen, setImportOpen] = useState(false)
+  const [importRows, setImportRows] = useState<ImportAssetCategoryRow[]>([])
+  const [importFileName, setImportFileName] = useState('')
+  const [importResult, setImportResult] = useState<ImportAssetCategoryResult | null>(null)
+  const [importLoading, setImportLoading] = useState(false)
+  const [importOverwrite, setImportOverwrite] = useState(false)
+
+  const openImport = () => {
+    setImportRows([]); setImportFileName(''); setImportResult(null); setImportOverwrite(false); setImportOpen(true)
+  }
+
+  const handleImportFile = async (file: File) => {
+    setImportFileName(file.name)
+    setImportResult(null)
+    try {
+      const { headers, rows: rawRows } = await parseTableFile(file)
+      if (!headers.length || !rawRows.length) { toast.error(t('importDialog.toast.emptyFile')); return }
+      const rows: ImportAssetCategoryRow[] = rawRows
+        .map((r) => ({ name: cleanText(r[headers.indexOf('name')] || '') }))
+        .filter((r) => r.name)
+      if (!rows.length) { toast.error(t('importDialog.toast.noData')); return }
+      setImportRows(rows)
+    } catch {
+      toast.error(t('importDialog.toast.parseFailed'))
+    }
+  }
+
+  const handleImportSubmit = async () => {
+    if (!importRows.length) return
+    setImportLoading(true)
+    try {
+      const res = await assetApi.importCategories(importRows, importOverwrite)
+      if (res.success && res.data) {
+        setImportResult(res.data)
+        invalidate()
+      } else {
+        toast.error(t('importDialog.toast.failed'))
+      }
+    } catch {
+      toast.error(t('importDialog.toast.requestFailed'))
+    } finally {
+      setImportLoading(false)
+    }
+  }
+
   return (
-    <Box sx={{ maxWidth: 500 }}>
+    <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography variant="h6">资产用途分类</Typography>
-        <Button variant="contained" size="small" startIcon={<AddIcon />} onClick={openCreate}>新增分类</Button>
+        <Typography variant="h6">{t('settings.assetCategory.configTitle')}</Typography>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('settings.assetCategory.addBtn')}</Button>
+        </Box>
       </Box>
       <Paper variant="outlined">
         {categories.length === 0 ? (
-          <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>暂无分类，点击新增</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{t('settings.assetCategory.empty')}</Typography>
         ) : categories.map((c, i) => (
           <Box key={c.id} sx={{ display: 'flex', alignItems: 'center', px: 2, py: 1.25,
             borderBottom: i < categories.length - 1 ? '1px solid' : 'none', borderColor: 'divider' }}>
@@ -744,24 +898,215 @@ function AssetCategorySettings() {
       </Paper>
 
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{editing ? '编辑分类' : '新增分类'}</DialogTitle>
+        <DialogTitle>{editing ? t('settings.assetCategory.dialogEdit') : t('settings.assetCategory.dialogCreate')}</DialogTitle>
         <DialogContent>
-          <TextField fullWidth required label="分类名称" value={name}
+          <TextField fullWidth required label={t('settings.assetCategory.categoryLabel')} value={name}
             onChange={e => setName(e.target.value)} sx={{ mt: 1 }}
             onKeyDown={e => e.key === 'Enter' && handleSave()} />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>取消</Button>
+          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
           <Button variant="contained" onClick={handleSave}
-            disabled={createMutation.isPending || updateMutation.isPending}>保存</Button>
+            disabled={createMutation.isPending || updateMutation.isPending}>{t('common.action.save')}</Button>
         </DialogActions>
       </Dialog>
 
-      <ConfirmDialog open={!!deleteConfirm} title="删除分类"
-        message={`确定要删除分类「${deleteConfirm?.name}」吗？已使用该分类的资产将变为无分类。`}
+      <ConfirmDialog open={!!deleteConfirm} title={t('settings.assetCategory.deleteCategory')}
+        message={t('settings.assetCategory.confirmDeleteFull', { name: deleteConfirm?.name })}
         onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
-        onCancel={() => setDeleteConfirm(null)} confirmColor="error" confirmText="删除"
+        onCancel={() => setDeleteConfirm(null)} confirmColor="error" confirmText={t('common.action.delete')}
         loading={deleteMutation.isPending} />
+
+      <ImportDialog<ImportAssetCategoryRow, ImportAssetCategoryResultRow>
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title={t('settings.assetCategory.importTitle')}
+        hint={t('settings.assetCategory.importHint')}
+        fileName={importFileName}
+        onSelectFile={handleImportFile}
+        rows={importRows}
+        previewColumns={[{ header: t('settings.assetCategory.categoryLabel'), render: (row) => row.name }]}
+        overwrite={importOverwrite}
+        onOverwriteChange={setImportOverwrite}
+        overwriteLabel={t('importDialog.overwrite')}
+        result={importResult}
+        resultColumns={[{ header: t('settings.assetCategory.categoryLabel'), render: (r) => r.name }]}
+        loading={importLoading}
+        onSubmit={handleImportSubmit}
+        sampleFileName="asset_categories_sample.xlsx"
+        sampleColumns={[{ key: 'name', zh: '名称', en: 'Name' }]}
+        sampleExampleRow={['笔记本电脑']}
+      />
+    </Box>
+  )
+}
+
+function TechStackSettings() {
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const { t } = useTranslation()
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editing, setEditing] = useState<TechStackConfig | null>(null)
+  const [name, setName] = useState('')
+  const [deleteConfirm, setDeleteConfirm] = useState<TechStackConfig | null>(null)
+
+  const { data } = useQuery({
+    queryKey: ['tech-stack-configs'],
+    queryFn: () => techStackConfigApi.list(),
+  })
+  const items = data?.success ? data.data.items : []
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['tech-stack-configs'] })
+
+  const createMutation = useMutation({
+    mutationFn: (n: string) => techStackConfigApi.create(n, items.length),
+    onSuccess: () => { toast.success(t('settings.techStack.createSuccess')); invalidate(); setDialogOpen(false) },
+    onError: () => toast.error(t('settings.techStack.createFailed')),
+  })
+  const updateMutation = useMutation({
+    mutationFn: ({ id, n }: { id: number; n: string }) => techStackConfigApi.update(id, { name: n }),
+    onSuccess: () => { toast.success(t('settings.techStack.updateSuccess')); invalidate(); setDialogOpen(false) },
+    onError: () => toast.error(t('settings.techStack.updateFailed')),
+  })
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => techStackConfigApi.delete(id),
+    onSuccess: () => { toast.success(t('settings.techStack.deleteSuccess')); invalidate(); setDeleteConfirm(null) },
+    onError: () => toast.error(t('settings.techStack.deleteFailed')),
+  })
+  const toggleMutation = useMutation({
+    mutationFn: ({ id, is_active }: { id: number; is_active: boolean }) => techStackConfigApi.update(id, { is_active }),
+    onSuccess: () => invalidate(),
+    onError: () => toast.error(t('settings.techStack.updateFailed')),
+  })
+
+  const openCreate = () => { setEditing(null); setName(''); setDialogOpen(true) }
+  const openEdit = (ts: TechStackConfig) => { setEditing(ts); setName(ts.name); setDialogOpen(true) }
+  const handleSave = () => {
+    if (!name.trim()) { toast.error(t('settings.techStack.nameRequired')); return }
+    if (editing) { updateMutation.mutate({ id: editing.id, n: name }) }
+    else { createMutation.mutate(name) }
+  }
+
+  // Batch import
+  const [importOpen, setImportOpen] = useState(false)
+  const [importRows, setImportRows] = useState<ImportTechStackRow[]>([])
+  const [importFileName, setImportFileName] = useState('')
+  const [importResult, setImportResult] = useState<ImportTechStackResult | null>(null)
+  const [importLoading, setImportLoading] = useState(false)
+  const [importOverwrite, setImportOverwrite] = useState(false)
+
+  const openImport = () => {
+    setImportRows([]); setImportFileName(''); setImportResult(null); setImportOverwrite(false); setImportOpen(true)
+  }
+
+  const handleImportFile = async (file: File) => {
+    setImportFileName(file.name)
+    setImportResult(null)
+    try {
+      const { headers, rows: rawRows } = await parseTableFile(file)
+      const nameIdx = headers.indexOf('name')
+      const sortIdx = headers.indexOf('sort_order')
+      if (!headers.length || !rawRows.length) { toast.error(t('importDialog.toast.emptyFile')); return }
+      const rows: ImportTechStackRow[] = rawRows
+        .map((r) => {
+          const row: ImportTechStackRow = { name: cleanText(r[nameIdx] || '') }
+          if (sortIdx >= 0 && r[sortIdx]) row.sort_order = Number(cleanText(r[sortIdx])) || undefined
+          return row
+        })
+        .filter((r) => r.name)
+      if (!rows.length) { toast.error(t('importDialog.toast.noData')); return }
+      setImportRows(rows)
+    } catch {
+      toast.error(t('importDialog.toast.parseFailed'))
+    }
+  }
+
+  const handleImportSubmit = async () => {
+    if (!importRows.length) return
+    setImportLoading(true)
+    try {
+      const res = await techStackConfigApi.import(importRows, importOverwrite)
+      if (res.success && res.data) {
+        setImportResult(res.data)
+        invalidate()
+      } else {
+        toast.error(t('importDialog.toast.failed'))
+      }
+    } catch {
+      toast.error(t('importDialog.toast.requestFailed'))
+    } finally {
+      setImportLoading(false)
+    }
+  }
+
+  return (
+    <Box>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+        <Typography variant="h6">{t('settings.techStack.configTitle')}</Typography>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('settings.techStack.addBtn')}</Button>
+        </Box>
+      </Box>
+      <Paper variant="outlined">
+        {items.length === 0 ? (
+          <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{t('settings.techStack.empty')}</Typography>
+        ) : items.map((ts, i) => (
+          <Box key={ts.id} sx={{ display: 'flex', alignItems: 'center', px: 2, py: 1.25,
+            borderBottom: i < items.length - 1 ? '1px solid' : 'none', borderColor: 'divider',
+            opacity: ts.is_active ? 1 : 0.5 }}>
+            <Typography sx={{ flex: 1 }}>{ts.name}</Typography>
+            <Chip size="small" label={ts.is_active ? t('common.action.enable') : t('common.action.disable')} color={ts.is_active ? 'success' : 'default'}
+              onClick={() => toggleMutation.mutate({ id: ts.id, is_active: !ts.is_active })}
+              sx={{ cursor: 'pointer', mr: 1 }} />
+            <IconButton size="small" onClick={() => openEdit(ts)}><EditIcon fontSize="small" /></IconButton>
+            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(ts)}><DeleteIcon fontSize="small" /></IconButton>
+          </Box>
+        ))}
+      </Paper>
+
+      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{editing ? t('settings.techStack.dialogEdit') : t('settings.techStack.dialogCreate')}</DialogTitle>
+        <DialogContent>
+          <TextField fullWidth required label={t('settings.techStack.nameLabel')} value={name}
+            onChange={e => setName(e.target.value)} sx={{ mt: 1 }}
+            onKeyDown={e => e.key === 'Enter' && handleSave()} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
+          <Button variant="contained" onClick={handleSave}
+            disabled={createMutation.isPending || updateMutation.isPending}>{t('common.action.save')}</Button>
+        </DialogActions>
+      </Dialog>
+
+      <ConfirmDialog open={!!deleteConfirm} title={t('settings.techStack.dialogEdit')}
+        message={t('settings.techStack.confirmDelete', { name: deleteConfirm?.name })}
+        onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
+        onCancel={() => setDeleteConfirm(null)} confirmColor="error" confirmText={t('common.action.delete')}
+        loading={deleteMutation.isPending} />
+
+      <ImportDialog<ImportTechStackRow, ImportTechStackResultRow>
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title={t('settings.techStack.importTitle')}
+        hint={t('settings.techStack.importHint')}
+        fileName={importFileName}
+        onSelectFile={handleImportFile}
+        rows={importRows}
+        previewColumns={[{ header: t('settings.techStack.nameLabel'), render: (row) => row.name }]}
+        overwrite={importOverwrite}
+        onOverwriteChange={setImportOverwrite}
+        overwriteLabel={t('importDialog.overwrite')}
+        result={importResult}
+        resultColumns={[{ header: t('settings.techStack.nameLabel'), render: (r) => r.name }]}
+        loading={importLoading}
+        onSubmit={handleImportSubmit}
+        sampleFileName="tech_stacks_sample.xlsx"
+        sampleColumns={[
+          { key: 'name', zh: '名称', en: 'Name' },
+          { key: 'sort_order', zh: '排序', en: 'Order' },
+        ]}
+        sampleExampleRow={['React', '1']}
+      />
     </Box>
   )
 }

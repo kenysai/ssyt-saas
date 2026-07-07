@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Box, Typography, Card, CardContent, Grid, Table, TableBody, TableCell, TableHead, TableRow, Paper, Skeleton, Chip, IconButton, Drawer, Accordion, AccordionSummary, AccordionDetails } from '@mui/material'
+import { useTranslation } from 'react-i18next'
+import { Box, Typography, Card, CardContent, Table, TableBody, TableCell, TableHead, TableRow, Paper, Skeleton, Chip, IconButton, Drawer, Accordion, AccordionSummary, AccordionDetails } from '@mui/material'
 import { Visibility as VisibilityIcon, ExpandMore as ExpandMoreIcon } from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
 import type { Employee, AuditLog, EmployeeProjectCertification, EmployeeClientCertification } from '@/modules/employee/api'
@@ -17,6 +18,7 @@ interface DeptDetailPanelProps {
 export function DeptDetailPanel({ departmentId, departmentName, employees, isLoading }: DeptDetailPanelProps) {
   const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const { t } = useTranslation()
 
   // 获取部门内所有员工的认证信息（批量查询，使用聚合API）
   const employeeIds = employees.map(emp => emp.id)
@@ -90,7 +92,7 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
       map[Number(empId)] = Object.values(byClient)
         .map((cert) => ({
           level: cert.level,
-          source: cert.client?.name || `客户${cert.client_id}`,
+          source: cert.client?.name || t('org.deptDetail.cert.clientFallback', { id: cert.client_id }),
           sourceType: 'client' as const,
           certifiedAt: cert.certified_at,
         }))
@@ -119,7 +121,7 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
       const projectCertsList = Object.values(byProject)
         .map((cert) => ({
           level: cert.level,
-          source: cert.project?.name || `项目${cert.project_id}`,
+          source: cert.project?.name || t('org.deptDetail.cert.projectFallback', { id: cert.project_id }),
           sourceType: 'project' as const,
           certifiedAt: cert.certified_at,
         }))
@@ -142,7 +144,7 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
   const positionStats = (() => {
     const stats: Record<string, number> = {}
     employees.forEach((emp) => {
-      const pos = emp.position || '未设置'
+      const pos = emp.position || t('common.value.unset')
       stats[pos] = (stats[pos] || 0) + 1
     })
     return Object.entries(stats)
@@ -163,7 +165,7 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
   if (!departmentName) {
     return (
       <Paper sx={{ p: 2, height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Typography color="text.secondary">请选择左侧部门查看详情</Typography>
+        <Typography color="text.secondary">{t('org.deptDetail.placeholder')}</Typography>
       </Paper>
     )
   }
@@ -172,7 +174,7 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
     <Paper sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
         <Typography variant="h6">
-          {departmentName} - 部门详情
+          {t('org.deptDetail.title', { name: departmentName })}
         </Typography>
         {departmentId && (
           <Chip label={`ID: ${departmentId}`} size="small" variant="outlined" />
@@ -180,42 +182,34 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
       </Box>
 
       {/* 岗位统计 */}
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
-          岗位统计 ({positionStats.length} 种岗位)
-        </Typography>
-        <Grid container spacing={1}>
-          {positionStats.map(({ position, count }) => (
-            <Grid size={{ xs: 6, sm: 4, md: 3 }} key={position}>
-              <Card variant="outlined">
-                <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-                  <Typography variant="body2" noWrap>
-                    {position}
-                  </Typography>
-                  <Typography variant="h6" color="primary">
-                    {count} 人
-                  </Typography>
-                </CardContent>
-              </Card>
-            </Grid>
-          ))}
-        </Grid>
+      <Box sx={{ mb: 2, display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+        {positionStats.map(({ position, count }) => (
+          <Box key={position} sx={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            width: 160, px: 1.5, py: 0.75,
+            border: '1px solid', borderColor: 'divider', borderRadius: 2,
+            bgcolor: 'background.paper',
+          }}>
+            <Typography variant="caption" noWrap sx={{ flex: 1, mr: 1 }} title={position}>{position}</Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0, fontWeight: 500 }}>{t('org.deptDetail.personCount', { count })}</Typography>
+          </Box>
+        ))}
       </Box>
 
       {/* 人员名单 */}
       <Box sx={{ flex: 1, overflow: 'auto' }}>
         <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
-          人员名单 ({employees.length} 人)
+          {t('org.deptDetail.memberList', { count: employees.length })}
         </Typography>
         <Table size="small" sx={{ tableLayout: 'fixed' }}>
           <TableHead>
             <TableRow>
-              <TableCell sx={{ width: 90 }}>姓名</TableCell>
-              <TableCell sx={{ width: 80 }}>工号</TableCell>
-              <TableCell sx={{ width: 130 }}>岗位等级</TableCell>
-              <TableCell>认证</TableCell>
-              <TableCell sx={{ width: 80 }}>状态</TableCell>
-              <TableCell sx={{ width: 56 }}>操作</TableCell>
+              <TableCell sx={{ width: 90 }}>{t('common.label.name')}</TableCell>
+              <TableCell sx={{ width: 80 }}>{t('employee.field.employeeNo')}</TableCell>
+              <TableCell sx={{ width: 130 }}>{t('employee.field.displayTitle')}</TableCell>
+              <TableCell>{t('org.deptDetail.col.certification')}</TableCell>
+              <TableCell sx={{ width: 80 }}>{t('common.label.status')}</TableCell>
+              <TableCell sx={{ width: 56 }}>{t('common.label.actions')}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -240,7 +234,9 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
                           label={`${cert.source}: ${cert.level}`}
                           color={cert.sourceType === 'client' ? 'primary' : 'secondary'}
                           variant="outlined"
-                          title={`${cert.sourceType === 'client' ? '客户认证' : '项目认证'} - 认证时间: ${new Date(cert.certifiedAt).toLocaleDateString()}`}
+                          title={cert.sourceType === 'client'
+                            ? t('org.deptDetail.cert.clientTooltip', { date: new Date(cert.certifiedAt).toLocaleDateString() })
+                            : t('org.deptDetail.cert.projectTooltip', { date: new Date(cert.certifiedAt).toLocaleDateString() })}
                         />
                       ))}
                     </Box>
@@ -268,7 +264,7 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
           {selectedEmp && (
             <>
               <Typography variant="h6" sx={{ mb: 2 }}>
-                员工详情
+                {t('employee.drawer.title')}
               </Typography>
               <Card variant="outlined" sx={{ mb: 2 }}>
                 <CardContent>
@@ -277,20 +273,18 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
                       <img src={selectedEmp.avatar} alt="" style={{ width: 80, height: 80, borderRadius: '50%' }} />
                     </Box>
                   )}
-                  <Typography><strong>姓名:</strong> {selectedEmp.name}</Typography>
-                  {selectedEmp.english_name && <Typography><strong>英文名:</strong> {selectedEmp.english_name}</Typography>}
-                  {selectedEmp.alias && <Typography><strong>别名:</strong> {selectedEmp.alias}</Typography>}
-                  <Typography><strong>工号:</strong> {selectedEmp.employee_no}</Typography>
-                  <Typography><strong>状态:</strong> <StatusChip status={selectedEmp.status} /></Typography>
-                  <Typography><strong>职位:</strong> {selectedEmp.position || '-'}</Typography>
-                  <Typography><strong>等级:</strong> {BASE_LEVEL_LABELS[selectedEmp.base_level as BaseLevel] || selectedEmp.base_level}</Typography>
-                  <Typography><strong>邮箱:</strong> {selectedEmp.email || '-'}</Typography>
-                  <Typography><strong>手机:</strong> {selectedEmp.phone || '-'}</Typography>
-                  {selectedEmp.telephone && <Typography><strong>座机:</strong> {selectedEmp.telephone}</Typography>}
-                  <Typography><strong>部门:</strong> {selectedEmp.departments?.map((d) => d.department?.name).join(', ') || '-'}</Typography>
+                  <Typography><strong>{t('common.label.name')}:</strong> {selectedEmp.name}</Typography>
+                  {selectedEmp.english_name && <Typography><strong>{t('employee.field.englishName')}:</strong> {selectedEmp.english_name}</Typography>}
+                  <Typography><strong>{t('employee.field.employeeNo')}:</strong> {selectedEmp.employee_no}</Typography>
+                  <Typography><strong>{t('common.label.status')}:</strong> <StatusChip status={selectedEmp.status} /></Typography>
+                  <Typography><strong>{t('employee.field.position')}:</strong> {selectedEmp.position || '-'}</Typography>
+                  <Typography><strong>{t('employee.field.baseLevel')}:</strong> {BASE_LEVEL_LABELS[selectedEmp.base_level as BaseLevel] || selectedEmp.base_level}</Typography>
+                  <Typography><strong>{t('employee.field.email')}:</strong> {selectedEmp.email || '-'}</Typography>
+                  <Typography><strong>{t('employee.field.phone')}:</strong> {selectedEmp.phone || '-'}</Typography>
+                  <Typography><strong>{t('employee.field.primaryDept')}:</strong> {selectedEmp.departments?.map((d) => d.department?.name).join(', ') || '-'}</Typography>
                   {selectedEmp.wecom_userid && <Typography><strong>WeCom ID:</strong> {selectedEmp.wecom_userid}</Typography>}
                   {selectedEmp.wecom_status && (
-                    <Typography><strong>WeCom 状态:</strong> <WeComStatusChip status={selectedEmp.wecom_status} /></Typography>
+                    <Typography><strong>{t('org.wecomStatus')}:</strong> <WeComStatusChip status={selectedEmp.wecom_status} /></Typography>
                   )}
                 </CardContent>
               </Card>
@@ -302,7 +296,7 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
               <Accordion defaultExpanded={false} sx={{ mt: 2 }}>
                 <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                   <Typography variant="subtitle1">
-                    审计历史 ({auditData?.success ? auditData.data.items.length : 0}条记录)
+                    {t('employee.audit.title', { count: auditData?.success ? auditData.data.items.length : 0 })}
                   </Typography>
                 </AccordionSummary>
                 <AccordionDetails>
@@ -311,18 +305,18 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
                       auditData.data.items.map((log: AuditLog) => (
                         <Box key={log.id} sx={{ mb: 1, borderBottom: '1px solid #eee', pb: 1 }}>
                           <Typography variant="body2"><strong>{log.action}</strong> - {log.field_name || 'N/A'}</Typography>
-                          {log.old_value && <Typography variant="caption" sx={{ display: 'block' }}>旧值: {log.old_value}</Typography>}
-                          {log.new_value && <Typography variant="caption" sx={{ display: 'block' }}>新值: {log.new_value}</Typography>}
+                          {log.old_value && <Typography variant="caption" sx={{ display: 'block' }}>{t('employee.audit.oldValue')}{log.old_value}</Typography>}
+                          {log.new_value && <Typography variant="caption" sx={{ display: 'block' }}>{t('employee.audit.newValue')}{log.new_value}</Typography>}
                           <Typography variant="caption" color="text.secondary">
                             {new Date(log.changed_at).toLocaleString()} by {log.changed_by}
                           </Typography>
                         </Box>
                       ))
                     ) : (
-                      <Typography variant="body2" color="text.secondary">无记录</Typography>
+                      <Typography variant="body2" color="text.secondary">{t('common.message.noRecords')}</Typography>
                     )
                   ) : (
-                    <Typography variant="body2" color="text.secondary">加载中...</Typography>
+                    <Typography variant="body2" color="text.secondary">{t('common.message.loading')}</Typography>
                   )}
                 </AccordionDetails>
               </Accordion>

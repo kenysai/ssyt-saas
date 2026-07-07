@@ -22,23 +22,55 @@ import {
   AccordionSummary,
   AccordionDetails,
   Autocomplete,
-  Alert,
-  Table,
-  TableHead,
-  TableRow,
-  TableCell,
-  TableBody,
   Chip,
+  Tooltip,
 } from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Visibility as VisibilityIcon, ExpandMore as ExpandMoreIcon, Upload as UploadIcon } from '@mui/icons-material'
-import { DataGrid, GridColDef } from '@mui/x-data-grid'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { employeeApi, type Employee, type CreateEmployeeRequest, type AuditLog, BASE_LEVEL_LABELS, type BaseLevel, type ImportEmployeeRow, type ImportResult } from '../api'
+import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Visibility as VisibilityIcon, ExpandMore as ExpandMoreIcon, Upload as UploadIcon, WarningAmber as WarningIcon } from '@mui/icons-material'
+import { GridColDef } from '@mui/x-data-grid'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { employeeApi, type Employee, type CreateEmployeeRequest, type AuditLog, BASE_LEVEL_LABELS, type BaseLevel, type ImportEmployeeRow, type ImportResult, type ImportResultRow } from '../api'
+import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { EmployeeProjectInfo } from '../components/EmployeeProjectInfo'
 import { departmentApi } from '@/modules/organization/api'
 import { positionConfigApi } from '@/modules/position_config/api'
-import { useToast, ConfirmDialog, StatusChip, WeComStatusChip } from '@/components'
+import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell } from '@/components'
+import type { SampleColumn } from '@/utils/importFile'
 import { usePageActions } from '@/hooks/usePageActions'
+
+const IMPORT_PAGE_SIZE = 50
+
+const EMPLOYEE_SAMPLE_COLUMNS: SampleColumn[] = [
+  { key: 'name', zh: '姓名', en: 'Name' },
+  { key: 'employee_no', zh: '工号', en: 'Employee No' },
+  { key: 'wecom_userid', zh: '账号', en: 'WeCom Account' },
+  { key: 'gender', zh: '性别', en: 'Gender' },
+  { key: 'email', zh: '邮箱', en: 'Email' },
+  { key: 'phone', zh: '手机', en: 'Phone' },
+  { key: 'telephone', zh: '座机', en: 'Telephone' },
+  { key: 'alias', zh: '别名', en: 'Alias' },
+  { key: 'position', zh: '岗位', en: 'Position' },
+  { key: 'base_level', zh: '等级', en: 'Base Level' },
+  { key: 'hire_date', zh: '入职日期', en: 'Hire Date' },
+  { key: 'department_ids', zh: '部门id', en: 'Department IDs' },
+]
+
+function computeRowWarnings(
+  row: ImportEmployeeRow,
+  deptOptions: { id: number; name: string; depth: number }[]
+): string[] {
+  const warns: string[] = []
+  if (!row.employee_no) warns.push('missingNo')
+  if (row.gender && row.gender !== 'male' && row.gender !== 'female')
+    warns.push(`genderUnknown:${row.gender}`)
+  if (row.base_level && !Object.keys(BASE_LEVEL_LABELS).includes(row.base_level))
+    warns.push(`levelUnknown:${row.base_level}`)
+  if (row.hire_date && !/^\d{4}-\d{2}-\d{2}$/.test(row.hire_date))
+    warns.push('hireDateFormat')
+  const invalidDepts = (row.department_ids ?? []).filter(id => !deptOptions.find(d => d.id === id))
+  if (invalidDepts.length) warns.push(`deptNotFound:${invalidDepts.join('、')}`)
+  return warns
+}
 
 export function EmployeeListPage() {
   const [search, setSearch] = useState({ name: '', status: '', gender: '', department_id: '' })
@@ -56,28 +88,27 @@ export function EmployeeListPage() {
   // Import state
   const [importDialogOpen, setImportDialogOpen] = useState(false)
   const [importRows, setImportRows] = useState<ImportEmployeeRow[]>([])
-  const [importWarnings, setImportWarnings] = useState<string[][]>([])
   const [importFileName, setImportFileName] = useState('')
   const [importResult, setImportResult] = useState<ImportResult | null>(null)
   const [importLoading, setImportLoading] = useState(false)
-  const [pendingOverwrite, setPendingOverwrite] = useState<ImportEmployeeRow[] | null>(null)
+  const [importOverwrite, setImportOverwrite] = useState(false)
   const [formData, setFormData] = useState({
     name: '',
     english_name: '',
-    alias: '',
     employee_no: '',
     email: '',
     phone: '',
-    telephone: '',
     position: '',
     gender: '',
     base_level: 'junior' as BaseLevel,
+    tech_stack: [] as string[],
     hire_date: '',
     department_ids: [] as number[],
     primary_dept_id: '' as string,
   })
   const toast = useToast()
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
 
   const { data } = useQuery({
     queryKey: ['employees', search, paginationModel],
@@ -87,6 +118,7 @@ export function EmployeeListPage() {
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
     }),
+    placeholderData: keepPreviousData,
   })
 
   const { data: deptData } = useQuery({
@@ -106,53 +138,59 @@ export function EmployeeListPage() {
     queryFn: () => positionConfigApi.getActive(),
   })
 
+  // 获取技术栈配置列表
+  const { data: techStackData } = useQuery({
+    queryKey: ['tech-stack-configs', 'active'],
+    queryFn: () => techStackConfigApi.listActive(),
+  })
+
   const activePositions = positionConfigData?.success ? positionConfigData.data.map(p => p.name) : []
+  const techStackOptions = techStackData?.success ? techStackData.data.map(t => t.name) : []
 
   const createMutation = useMutation({
     mutationFn: (data: CreateEmployeeRequest) => employeeApi.create(data),
     onSuccess: () => {
-      toast.success('员工创建成功')
+      toast.success(t('employee.toast.createSuccess'))
       queryClient.invalidateQueries({ queryKey: ['employees'] })
       setModalOpen(false)
       resetForm()
     },
-    onError: () => toast.error('员工创建失败'),
+    onError: () => toast.error(t('employee.toast.createError')),
   })
 
   const updateMutation = useMutation({
     mutationFn: (data: { id: number; data: any }) => employeeApi.update(data.id, data.data),
     onSuccess: () => {
-      toast.success('员工更新成功')
+      toast.success(t('employee.toast.updateSuccess'))
       queryClient.invalidateQueries({ queryKey: ['employees'] })
       setModalOpen(false)
       setEditingEmp(null)
       resetForm()
     },
-    onError: () => toast.error('员工更新失败'),
+    onError: () => toast.error(t('employee.toast.updateError')),
   })
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => employeeApi.delete(id),
     onSuccess: () => {
-      toast.success('员工删除成功')
+      toast.success(t('employee.toast.deleteSuccess'))
       queryClient.invalidateQueries({ queryKey: ['employees'] })
       setDeleteConfirm(null)
     },
-    onError: () => toast.error('员工删除失败'),
+    onError: () => toast.error(t('employee.toast.deleteError')),
   })
 
   const resetForm = () => {
     setFormData({
       name: '',
       english_name: '',
-      alias: '',
       employee_no: '',
       email: '',
       phone: '',
-      telephone: '',
       position: '',
       gender: '',
       base_level: 'junior',
+      tech_stack: [],
       hire_date: '',
       department_ids: [],
       primary_dept_id: '',
@@ -169,14 +207,13 @@ export function EmployeeListPage() {
           setFormData({
             name: data.name || '',
             english_name: data.english_name || '',
-            alias: data.alias || '',
             employee_no: data.employee_no || '',
             email: data.email || '',
             phone: data.phone || '',
-            telephone: data.telephone || '',
             position: data.position || '',
             gender: data.gender || '',
             base_level: data.base_level || 'junior',
+            tech_stack: data.tech_stack || [],
             hire_date: data.hire_date ? data.hire_date.substring(0, 10) : '',
             department_ids: data.departments?.map((d) => d.department_id) || [],
             primary_dept_id: String(data.departments?.find((d) => d.is_primary)?.department_id || ''),
@@ -195,7 +232,7 @@ export function EmployeeListPage() {
 
   const handleSubmit = () => {
     if (!formData.name || (!editingEmp && !formData.employee_no)) {
-      toast.error('请填写必填字段')
+      toast.error(t('common.toast.requiredFields'))
       return
     }
     if (editingEmp) {
@@ -204,13 +241,12 @@ export function EmployeeListPage() {
         data: {
           name: formData.name,
           english_name: formData.english_name || undefined,
-          alias: formData.alias || undefined,
           email: formData.email || undefined,
           phone: formData.phone || undefined,
-          telephone: formData.telephone || undefined,
           position: formData.position || undefined,
           gender: formData.gender || undefined,
           base_level: formData.base_level,
+          tech_stack: formData.tech_stack,
           hire_date: formData.hire_date || undefined,
           department_ids: formData.department_ids,
           primary_dept_id: formData.primary_dept_id ? Number(formData.primary_dept_id) : undefined,
@@ -221,13 +257,12 @@ export function EmployeeListPage() {
         name: formData.name,
         employee_no: formData.employee_no,
         english_name: formData.english_name || undefined,
-        alias: formData.alias || undefined,
         email: formData.email || undefined,
         phone: formData.phone || undefined,
-        telephone: formData.telephone || undefined,
         position: formData.position || undefined,
         gender: formData.gender || undefined,
         base_level: formData.base_level,
+        tech_stack: formData.tech_stack,
         hire_date: formData.hire_date || undefined,
         department_ids: formData.department_ids,
         primary_dept_id: formData.primary_dept_id ? Number(formData.primary_dept_id) : undefined,
@@ -240,44 +275,47 @@ export function EmployeeListPage() {
     setDrawerOpen(true)
   }
 
-  const handleImport = async (overwrite: boolean, rows?: ImportEmployeeRow[]) => {
-    const sourceRows = rows ?? importRows
-    if (!sourceRows.length) return
+  const handleImport = async () => {
+    if (!importRows.length) return
     setImportLoading(true)
     try {
-      const res = await employeeApi.import(sourceRows, overwrite)
+      const res = await employeeApi.import(importRows, importOverwrite)
       if (res.success && res.data) {
         setImportResult(res.data)
-        if (!overwrite && res.data.duplicates && res.data.duplicates.length > 0) {
-          setPendingOverwrite(sourceRows)
-        } else {
-          setPendingOverwrite(null)
-          setImportRows([])
-          setImportFileName('')
-          queryClient.invalidateQueries({ queryKey: ['employees'] })
-        }
+        queryClient.invalidateQueries({ queryKey: ['employees'] })
       } else {
-        toast.error('导入失败')
+        toast.error(t('employee.import.toast.failed'))
       }
     } catch {
-      toast.error('导入请求失败')
+      toast.error(t('employee.import.toast.requestFailed'))
     } finally {
       setImportLoading(false)
     }
   }
 
-  const handleCsvFile = (file: File) => {
+  const handleCsvFile = async (file: File) => {
     setImportFileName(file.name)
     setImportResult(null)
-    setPendingOverwrite(null)
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const buf = e.target?.result as ArrayBuffer
-      let text = new TextDecoder('utf-8').decode(buf)
-      if (text.includes('�')) text = new TextDecoder('gbk').decode(buf)
-      const lines = text.split(/\r?\n/).filter(l => l.trim())
-      if (lines.length < 2) { toast.error('CSV 文件为空或缺少表头'); return }
-      const headers = lines[0].split(',').map(h => h.trim().toLowerCase())
+    try {
+      const buf = await file.arrayBuffer()
+      let headers: string[]
+      let rawRows: string[][]
+      if (/\.xlsx?$/i.test(file.name)) {
+        const XLSX = await import('xlsx')
+        const wb = XLSX.read(buf, { type: 'array' })
+        const sheet = wb.Sheets[wb.SheetNames[0]]
+        const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false, defval: '', raw: false })
+        const all = matrix.map(r => r.map(v => String(v ?? '')))
+        headers = (all.shift() ?? []).map(h => h.trim().toLowerCase())
+        rawRows = all.filter(r => r.some(v => v.trim()))
+      } else {
+        let text = new TextDecoder('utf-8').decode(buf)
+        if (text.includes('�')) text = new TextDecoder('gbk').decode(buf)
+        const lines = text.split(/\r?\n/).filter(l => l.trim())
+        headers = (lines.shift()?.split(',') ?? []).map(h => h.trim().toLowerCase())
+        rawRows = lines.map(l => l.split(','))
+      }
+      if (!headers.length || !rawRows.length) { toast.error(t('employee.import.toast.emptyFile')); return }
       const baseLevelMap: Record<string, string> = {
         '实习': 'intern', '初级': 'junior', '中级': 'mid',
         '高级': 'senior', '资深': 'staff', '专家': 'expert',
@@ -292,9 +330,8 @@ export function EmployeeListPage() {
       const cleanText = (s: string) => s.replace(/[ ﻿​　]/g, ' ').trim()
 
       const rows: ImportEmployeeRow[] = []
-      const warnings: string[][] = []
-      for (let i = 1; i < lines.length; i++) {
-        const vals = lines[i].split(',').map(v => cleanText(v))
+      for (const rawRow of rawRows) {
+        const vals = rawRow.map(v => cleanText(v))
         const get = (key: string) => vals[headers.indexOf(key)] || ''
         const deptRaw = get('department_ids') || get('部门id')
         const genderRaw = get('gender') || get('性别')
@@ -307,32 +344,44 @@ export function EmployeeListPage() {
         const row: ImportEmployeeRow = {
           name: cleanText(get('name') || get('姓名')),
           employee_no: cleanText(get('employee_no') || get('工号')),
+          wecom_userid: get('wecom_userid') || get('账号') || undefined,
           gender,
-          email: get('email') || get('邮箱'),
+          email: get('email') || get('邮箱') || get('企业邮箱'),
           phone: get('phone') || get('手机'),
-          position: get('position') || get('岗位'),
+          telephone: get('telephone') || get('座机') || undefined,
+          alias: get('alias') || get('别名') || undefined,
+          position: get('position') || get('岗位') || get('职务'),
           base_level,
           hire_date,
           department_ids: deptIds,
         }
         if (!row.name) continue
 
-        const rowWarnings: string[] = []
-        if (!row.employee_no) rowWarnings.push('缺少工号')
-        if (gender && gender !== 'male' && gender !== 'female') rowWarnings.push(`性别值"${genderRaw}"无法识别`)
-        if (baseLevelRaw && !baseLevelMap[baseLevelRaw]) rowWarnings.push(`等级"${baseLevelRaw}"无法识别`)
-        if (hire_date && !/^\d{4}-\d{2}-\d{2}$/.test(hire_date)) rowWarnings.push(`入职日期"${hire_date}"格式有误`)
-        const invalidDepts = deptIds.filter(id => !deptOptions.find(d => d.id === id))
-        if (invalidDepts.length) rowWarnings.push(`部门ID不存在：${invalidDepts.join('、')}`)
-
         rows.push(row)
-        warnings.push(rowWarnings)
       }
-      if (!rows.length) { toast.error('未解析到有效数据，请检查表头'); return }
+      if (!rows.length) { toast.error(t('employee.import.toast.noData')); return }
       setImportRows(rows)
-      setImportWarnings(warnings)
+    } catch {
+      toast.error(t('employee.import.toast.parseFailed'))
     }
-    reader.readAsArrayBuffer(file)
+  }
+
+  const updateImportRow = (index: number, field: keyof ImportEmployeeRow, value: unknown) => {
+    setImportRows(prev => {
+      const next = [...prev]
+      next[index] = { ...next[index], [field]: value }
+      return next
+    })
+  }
+
+  const warningLabel = (w: string): string => {
+    if (w === 'missingNo') return t('employee.import.warn.missingNo')
+    if (w === 'hireDateFormat') return t('employee.import.warn.hireDateFormat')
+    if (w.startsWith('genderUnknown:')) return t('employee.import.warn.genderUnknown', { value: w.split(':')[1] })
+    if (w.startsWith('levelUnknown:')) return t('employee.import.warn.levelUnknown', { value: w.split(':')[1] })
+    if (w.startsWith('levelMismatch:')) return t('employee.import.warn.levelMismatch', { level: w.split(':')[1] })
+    if (w.startsWith('deptNotFound:')) return t('employee.import.warn.deptNotFound', { ids: w.split(':')[1] })
+    return w
   }
 
   // Build dept path map (id → "祖父/父/子") and flat list with indent level for select
@@ -353,10 +402,10 @@ export function EmployeeListPage() {
   const employees = data?.success ? data.data.items : []
 
   const columns: GridColDef[] = [
-    { field: 'employee_no', headerName: '工号', width: 100 },
+    { field: 'employee_no', headerName: t('employee.field.employeeNo'), width: 100 },
     {
       field: 'name',
-      headerName: '姓名',
+      headerName: t('employee.field.name'),
       flex: 1,
       minWidth: 140,
       renderCell: (params) => {
@@ -372,36 +421,52 @@ export function EmployeeListPage() {
     },
     {
       field: 'gender',
-      headerName: '性别',
+      headerName: t('common.label.gender'),
       width: 70,
-      valueGetter: (_, row) => row.gender === 'male' ? '男' : row.gender === 'female' ? '女' : '-',
+      valueGetter: (_, row) => row.gender === 'male' ? t('common.gender.male') : row.gender === 'female' ? t('common.gender.female') : '-',
     },
     {
       field: 'display_title',
-      headerName: '岗位等级',
+      headerName: t('employee.field.displayTitle'),
       flex: 1,
-      minWidth: 140,
-      valueGetter: (_, row) => {
-        const levelLabel = BASE_LEVEL_LABELS[row.base_level as BaseLevel] || row.base_level
+      minWidth: 160,
+      renderCell: (params) => {
+        const row = params.row as Employee
+        const levelLabel = t(`employee.baseLevel.${row.base_level}`, { defaultValue: row.base_level })
         const position = row.position || ''
-        if (!position) return levelLabel
-        // 避免重复（如岗位名已是"高级产品经理")
-        if (position.startsWith(levelLabel)) return position
-        return `${levelLabel}${position}`
+        const display = !position ? levelLabel : position.startsWith(levelLabel) ? position : `${levelLabel}${position}`
+        const validLevels = Object.keys(BASE_LEVEL_LABELS)
+        const levelMismatch = row.base_level && !validLevels.includes(row.base_level)
+        const positionMismatch = activePositions.length > 0 && position && !activePositions.includes(position)
+        const hasMismatch = levelMismatch || positionMismatch
+        const warnings = [
+          levelMismatch ? t('employee.warning.levelNotConfigured', { level: row.base_level }) : '',
+          positionMismatch ? t('employee.warning.positionNotConfigured', { position }) : '',
+        ].filter(Boolean).join('；')
+        return (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <span>{display}</span>
+            {hasMismatch && (
+              <Tooltip title={t('employee.warning.editSuggestion', { warnings })} arrow>
+                <WarningIcon sx={{ fontSize: 16, color: 'warning.main', cursor: 'help', flexShrink: 0 }} />
+              </Tooltip>
+            )}
+          </Box>
+        )
       },
     },
-    { field: 'email', headerName: '邮箱', flex: 1.5, minWidth: 160 },
-    { field: 'phone', headerName: '手机', width: 130 },
+    { field: 'email', headerName: t('employee.field.email'), flex: 1.5, minWidth: 160 },
+    { field: 'phone', headerName: t('employee.field.phone'), width: 130 },
     {
       field: 'departments',
-      headerName: '部门',
+      headerName: t('common.label.department'),
       flex: 1.5,
       minWidth: 160,
       valueGetter: (_, row) => row.departments?.map((d: any) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '-',
     },
     {
       field: 'status',
-      headerName: '状态',
+      headerName: t('common.label.status'),
       width: 100,
       renderCell: (params) => <StatusChip status={params.value} />,
     },
@@ -413,7 +478,7 @@ export function EmployeeListPage() {
     },
     {
       field: 'actions',
-      headerName: '操作',
+      headerName: t('common.label.actions'),
       width: 120,
       sortable: false,
       renderCell: (params) => (
@@ -434,89 +499,82 @@ export function EmployeeListPage() {
 
   usePageActions(
     <>
-      <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportWarnings([]); setImportFileName(''); setImportDialogOpen(true) }}>
-        导入
+      <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportFileName(''); setImportOverwrite(false); setImportDialogOpen(true) }}>
+        {t('employee.action.import')}
       </Button>
       <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
-        添加员工
+        {t('employee.action.add')}
       </Button>
     </>
   )
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)' }}>
-
-      <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <CardContent sx={{ flexShrink: 0 }}>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
-            <TextField
-              placeholder="搜索姓名"
-              size="small"
-              value={search.name}
-              onChange={(e) => updateSearch({ name: e.target.value })}
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon />
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
-            <FormControl size="small" sx={{ minWidth: 120 }}>
-              <InputLabel>状态</InputLabel>
-              <Select value={search.status} label="状态" onChange={(e) => updateSearch({ status: e.target.value })}>
-                <MenuItem value="">全部</MenuItem>
-                <MenuItem value="active">在职</MenuItem>
-                <MenuItem value="inactive">已停用</MenuItem>
-                <MenuItem value="resigned">已离职</MenuItem>
-                <MenuItem value="pending">待入职</MenuItem>
-              </Select>
-            </FormControl>
-            <FormControl size="small" sx={{ minWidth: 100 }}>
-              <InputLabel>性别</InputLabel>
-              <Select value={search.gender} label="性别" onChange={(e) => updateSearch({ gender: e.target.value })}>
-                <MenuItem value="">全部</MenuItem>
-                <MenuItem value="male">男</MenuItem>
-                <MenuItem value="female">女</MenuItem>
-              </Select>
-            </FormControl>
-            <FormControl size="small" sx={{ minWidth: 140 }}>
-              <InputLabel>部门</InputLabel>
-              <Select value={search.department_id} label="部门" onChange={(e) => updateSearch({ department_id: e.target.value })}>
-                <MenuItem value="">全部</MenuItem>
-                {deptOptions.map((d) => (
-                  <MenuItem key={d.id} value={String(d.id)} sx={{ pl: 2 + d.depth * 2 }}>{d.name}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Box>
-        </CardContent>
-        <Box sx={{ flex: 1, px: 2, pb: 2, minHeight: 0 }}>
-          <DataGrid
-            rows={employees}
-            columns={columns}
-            rowCount={data?.success ? data.data.total : 0}
-            paginationMode="server"
-            paginationModel={paginationModel}
-            onPaginationModelChange={setPaginationModel}
-            pageSizeOptions={[20, 50, 100]}
-            disableRowSelectionOnClick
-            sx={{ height: '100%', '& .MuiDataGrid-cell': { display: 'flex', alignItems: 'center' } }}
+    <ListPageShell
+      filters={
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
+          <TextField
+            placeholder={t('employee.filter.searchName')}
+            size="small"
+            value={search.name}
+            onChange={(e) => updateSearch({ name: e.target.value })}
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon />
+                  </InputAdornment>
+                ),
+              },
+            }}
           />
+          <FormControl size="small" sx={{ minWidth: 120 }}>
+            <InputLabel>{t('common.label.status')}</InputLabel>
+            <Select value={search.status} label={t('common.label.status')} onChange={(e) => updateSearch({ status: e.target.value })}>
+              <MenuItem value="">{t('common.option.all')}</MenuItem>
+              <MenuItem value="active">{t('employee.status.active')}</MenuItem>
+              <MenuItem value="inactive">{t('employee.status.inactive')}</MenuItem>
+              <MenuItem value="resigned">{t('employee.status.resigned')}</MenuItem>
+              <MenuItem value="pending">{t('employee.status.pending')}</MenuItem>
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 100 }}>
+            <InputLabel>{t('common.label.gender')}</InputLabel>
+            <Select value={search.gender} label={t('common.label.gender')} onChange={(e) => updateSearch({ gender: e.target.value })}>
+              <MenuItem value="">{t('common.option.all')}</MenuItem>
+              <MenuItem value="male">{t('common.gender.male')}</MenuItem>
+              <MenuItem value="female">{t('common.gender.female')}</MenuItem>
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 140 }}>
+            <InputLabel>{t('common.label.department')}</InputLabel>
+            <Select value={search.department_id} label={t('common.label.department')} onChange={(e) => updateSearch({ department_id: e.target.value })}>
+              <MenuItem value="">{t('common.option.all')}</MenuItem>
+              {deptOptions.map((d) => (
+                <MenuItem key={d.id} value={String(d.id)} sx={{ pl: 2 + d.depth * 2 }}>{d.name}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
         </Box>
-      </Card>
+      }
+    >
+      <DataTable
+        rows={employees}
+        columns={columns}
+        rowCount={data?.success ? data.data.total : 0}
+        paginationMode="server"
+        paginationModel={paginationModel}
+        onPaginationModelChange={setPaginationModel}
+      />
 
       {/* Add/Edit Dialog */}
       <Dialog open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>{editingEmp ? '编辑员工' : '添加员工'}</DialogTitle>
+        <DialogTitle>{editingEmp ? t('employee.dialog.editTitle') : t('employee.dialog.addTitle')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="姓名"
+                  label={t('employee.field.name')}
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -525,7 +583,7 @@ export function EmployeeListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="英文名"
+                  label={t('employee.field.englishName')}
                   value={formData.english_name}
                   onChange={(e) => setFormData({ ...formData, english_name: e.target.value })}
                   fullWidth
@@ -533,15 +591,7 @@ export function EmployeeListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="别名"
-                  value={formData.alias}
-                  onChange={(e) => setFormData({ ...formData, alias: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label="工号"
+                  label={t('employee.field.employeeNo')}
                   required={!editingEmp}
                   disabled={!!editingEmp}
                   value={formData.employee_no}
@@ -551,7 +601,7 @@ export function EmployeeListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="邮箱"
+                  label={t('employee.field.email')}
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   fullWidth
@@ -559,17 +609,9 @@ export function EmployeeListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="手机"
+                  label={t('employee.field.phone')}
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label="座机"
-                  value={formData.telephone}
-                  onChange={(e) => setFormData({ ...formData, telephone: e.target.value })}
                   fullWidth
                 />
               </Grid>
@@ -579,34 +621,43 @@ export function EmployeeListPage() {
                   value={formData.position}
                   onChange={(_e, value) => setFormData({ ...formData, position: value || '' })}
                   disableClearable
-                  renderInput={(params) => <TextField {...params} label="岗位" required />}
+                  renderInput={(params) => <TextField {...params} label={t('employee.field.position')} required />}
+                />
+              </Grid>
+              <Grid size={{ xs: 12 }}>
+                <Autocomplete
+                  multiple
+                  options={techStackOptions}
+                  value={formData.tech_stack}
+                  onChange={(_e, value) => setFormData({ ...formData, tech_stack: value })}
+                  renderInput={(params) => <TextField {...params} label={t('employee.field.techStack')} />}
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth>
-                  <InputLabel>性别</InputLabel>
+                  <InputLabel>{t('common.label.gender')}</InputLabel>
                   <Select
                     value={formData.gender}
-                    label="性别"
+                    label={t('common.label.gender')}
                     onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
                   >
-                    <MenuItem value="">无</MenuItem>
-                    <MenuItem value="male">男</MenuItem>
-                    <MenuItem value="female">女</MenuItem>
+                    <MenuItem value="">{t('common.option.none')}</MenuItem>
+                    <MenuItem value="male">{t('common.gender.male')}</MenuItem>
+                    <MenuItem value="female">{t('common.gender.female')}</MenuItem>
                   </Select>
                 </FormControl>
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth>
-                  <InputLabel>员工等级</InputLabel>
+                  <InputLabel>{t('employee.field.baseLevel')}</InputLabel>
                   <Select
                     value={formData.base_level}
-                    label="员工等级"
+                    label={t('employee.field.baseLevel')}
                     onChange={(e) => setFormData({ ...formData, base_level: e.target.value as BaseLevel })}
                   >
-                    {Object.entries(BASE_LEVEL_LABELS).map(([value, label]) => (
+                    {(Object.keys(BASE_LEVEL_LABELS) as BaseLevel[]).map((value) => (
                       <MenuItem key={value} value={value}>
-                        {label}
+                        {t(`employee.baseLevel.${value}`)}
                       </MenuItem>
                     ))}
                   </Select>
@@ -614,7 +665,7 @@ export function EmployeeListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="入职日期"
+                  label={t('employee.field.hireDate')}
                   type="date"
                   value={formData.hire_date}
                   onChange={(e) => setFormData({ ...formData, hire_date: e.target.value })}
@@ -624,11 +675,11 @@ export function EmployeeListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth>
-                  <InputLabel>部门</InputLabel>
+                  <InputLabel>{t('common.label.department')}</InputLabel>
                   <Select
                     multiple
                     value={formData.department_ids}
-                    label="部门"
+                    label={t('common.label.department')}
                     onChange={(e) => setFormData({ ...formData, department_ids: e.target.value as number[] })}
                   >
                     {deptOptions.map((dept) => (
@@ -641,13 +692,13 @@ export function EmployeeListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth>
-                  <InputLabel>主部门</InputLabel>
+                  <InputLabel>{t('employee.field.primaryDept')}</InputLabel>
                   <Select
                     value={formData.primary_dept_id}
-                    label="主部门"
+                    label={t('employee.field.primaryDept')}
                     onChange={(e) => setFormData({ ...formData, primary_dept_id: e.target.value })}
                   >
-                    <MenuItem value="">无</MenuItem>
+                    <MenuItem value="">{t('common.option.none')}</MenuItem>
                     {deptOptions.map((dept) => (
                       <MenuItem key={dept.id} value={String(dept.id)}>
                         {dept.name}
@@ -660,9 +711,9 @@ export function EmployeeListPage() {
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setModalOpen(false)}>取消</Button>
+          <Button onClick={() => setModalOpen(false)}>{t('common.action.cancel')}</Button>
           <Button variant="contained" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
-            {editingEmp ? '更新' : '创建'}
+            {editingEmp ? t('common.action.update') : t('common.action.create')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -673,7 +724,7 @@ export function EmployeeListPage() {
           {selectedEmp && (
             <>
               <Typography variant="h6" sx={{ mb: 2 }}>
-                员工详情
+                {t('employee.drawer.title')}
               </Typography>
               <Card variant="outlined" sx={{ mb: 2 }}>
                 <CardContent>
@@ -682,25 +733,31 @@ export function EmployeeListPage() {
                       <img src={selectedEmp.avatar} alt="" style={{ width: 80, height: 80, borderRadius: '50%' }} />
                     </Box>
                   )}
-                  <Typography><strong>姓名:</strong> {selectedEmp.name}</Typography>
-                  {selectedEmp.english_name && <Typography><strong>英文名:</strong> {selectedEmp.english_name}</Typography>}
-                  {selectedEmp.alias && <Typography><strong>别名:</strong> {selectedEmp.alias}</Typography>}
-                  <Typography><strong>工号:</strong> {selectedEmp.employee_no}</Typography>
-                  <Typography><strong>状态:</strong> <StatusChip status={selectedEmp.status} /></Typography>
-                  <Typography><strong>岗位等级:</strong> {(() => {
-                    const levelLabel = BASE_LEVEL_LABELS[selectedEmp.base_level as BaseLevel] || selectedEmp.base_level
+                  <Typography><strong>{t('employee.field.name')}:</strong> {selectedEmp.name}</Typography>
+                  {selectedEmp.english_name && <Typography><strong>{t('employee.field.englishName')}:</strong> {selectedEmp.english_name}</Typography>}
+                  <Typography><strong>{t('employee.field.employeeNo')}:</strong> {selectedEmp.employee_no}</Typography>
+                  <Typography><strong>{t('common.label.status')}:</strong> <StatusChip status={selectedEmp.status} /></Typography>
+                  <Typography><strong>{t('employee.field.displayTitle')}:</strong> {(() => {
+                    const levelLabel = t(`employee.baseLevel.${selectedEmp.base_level}`, { defaultValue: selectedEmp.base_level })
                     const position = selectedEmp.position || ''
                     if (!position) return levelLabel
                     if (position.startsWith(levelLabel)) return position
                     return `${levelLabel}${position}`
                   })()}</Typography>
-                  <Typography><strong>邮箱:</strong> {selectedEmp.email || '-'}</Typography>
-                  <Typography><strong>手机:</strong> {selectedEmp.phone || '-'}</Typography>
-                  {selectedEmp.telephone && <Typography><strong>座机:</strong> {selectedEmp.telephone}</Typography>}
-                  <Typography><strong>部门:</strong> {selectedEmp.departments?.map((d) => d.department?.name).join(', ') || '-'}</Typography>
-                  {selectedEmp.wecom_userid && <Typography><strong>WeCom ID:</strong> {selectedEmp.wecom_userid}</Typography>}
+                  {selectedEmp.tech_stack && selectedEmp.tech_stack.length > 0 && (
+                    <Box sx={{ mt: 0.5 }}>
+                      <Typography component="span"><strong>{t('employee.field.techStack')}:</strong></Typography>
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
+                        {selectedEmp.tech_stack.map(ts => <Chip key={ts} label={ts} size="small" />)}
+                      </Box>
+                    </Box>
+                  )}
+                  <Typography><strong>{t('employee.field.email')}:</strong> {selectedEmp.email || '-'}</Typography>
+                  <Typography><strong>{t('employee.field.phone')}:</strong> {selectedEmp.phone || '-'}</Typography>
+                  <Typography><strong>{t('common.label.department')}:</strong> {selectedEmp.departments?.map((d) => d.department?.name).join(', ') || '-'}</Typography>
+                  {selectedEmp.wecom_userid && <Typography><strong>{t('employee.field.wecomUserid')}:</strong> {selectedEmp.wecom_userid}</Typography>}
                   {selectedEmp.wecom_status && (
-                    <Typography><strong>WeCom 状态:</strong> <WeComStatusChip status={selectedEmp.wecom_status} /></Typography>
+                    <Typography><strong>{t('employee.field.wecomStatus')}:</strong> <WeComStatusChip status={selectedEmp.wecom_status} /></Typography>
                   )}
                 </CardContent>
               </Card>
@@ -712,7 +769,7 @@ export function EmployeeListPage() {
               <Accordion defaultExpanded={false} sx={{ mt: 2 }}>
                 <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                   <Typography variant="subtitle1">
-                    审计历史 ({auditData?.success ? auditData.data.items.length : 0}条记录)
+                    {t('employee.audit.title', { count: auditData?.success ? auditData.data.items.length : 0 })}
                   </Typography>
                 </AccordionSummary>
                 <AccordionDetails>
@@ -721,18 +778,18 @@ export function EmployeeListPage() {
                       auditData.data.items.map((log: AuditLog) => (
                         <Box key={log.id} sx={{ mb: 1, borderBottom: '1px solid #eee', pb: 1 }}>
                           <Typography variant="body2"><strong>{log.action}</strong> - {log.field_name || 'N/A'}</Typography>
-                          {log.old_value && <Typography variant="caption" sx={{ display: 'block' }}>旧值: {log.old_value}</Typography>}
-                          {log.new_value && <Typography variant="caption" sx={{ display: 'block' }}>新值: {log.new_value}</Typography>}
+                          {log.old_value && <Typography variant="caption" sx={{ display: 'block' }}>{t('employee.audit.oldValue')}{log.old_value}</Typography>}
+                          {log.new_value && <Typography variant="caption" sx={{ display: 'block' }}>{t('employee.audit.newValue')}{log.new_value}</Typography>}
                           <Typography variant="caption" color="text.secondary">
                             {new Date(log.changed_at).toLocaleString()} by {log.changed_by}
                           </Typography>
                         </Box>
                       ))
                     ) : (
-                      <Typography variant="body2" color="text.secondary">无记录</Typography>
+                      <Typography variant="body2" color="text.secondary">{t('common.message.noRecords')}</Typography>
                     )
                   ) : (
-                    <Typography variant="body2" color="text.secondary">加载中...</Typography>
+                    <Typography variant="body2" color="text.secondary">{t('common.message.loading')}</Typography>
                   )}
                 </AccordionDetails>
               </Accordion>
@@ -744,152 +801,131 @@ export function EmployeeListPage() {
       {/* Delete Confirm Dialog */}
       <ConfirmDialog
         open={!!deleteConfirm}
-        title="删除员工"
-        message={`确定要删除 "${deleteConfirm?.name}" 吗？`}
+        title={t('employee.dialog.deleteTitle')}
+        message={t('employee.dialog.deleteConfirm', { name: deleteConfirm?.name })}
         onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
         onCancel={() => setDeleteConfirm(null)}
         confirmColor="error"
-        confirmText="删除"
+        confirmText={t('common.action.delete')}
         loading={deleteMutation.isPending}
       />
 
       {/* Import Dialog */}
-      <Dialog open={importDialogOpen} onClose={() => setImportDialogOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>导入员工</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Typography variant="body2" color="text.secondary">
-              CSV 表头（支持中英文）：name/姓名、employee_no/工号、gender/性别（male/female 或 男/女）、email/邮箱、phone/手机、position/岗位、base_level/等级、hire_date/入职日期、department_ids/部门ID（多个用 | 分隔）
-            </Typography>
-
-            {/* File picker */}
-            <Box>
-              <input
-                id="csv-upload"
-                type="file"
-                accept=".csv"
-                style={{ display: 'none' }}
-                onChange={(e) => { const f = e.target.files?.[0]; if (f) handleCsvFile(f); e.target.value = '' }}
+      <ImportDialog<ImportEmployeeRow, ImportResultRow>
+        open={importDialogOpen}
+        onClose={() => setImportDialogOpen(false)}
+        title={t('employee.import.dialogTitle')}
+        hint={t('employee.import.csvHint')}
+        fileName={importFileName}
+        onSelectFile={handleCsvFile}
+        rows={importRows}
+        pageSize={IMPORT_PAGE_SIZE}
+        rowWarning={(row) => computeRowWarnings(row, deptOptions)}
+        warningHint={t('employee.import.hasWarnings')}
+        previewColumns={[
+          { header: t('employee.field.name'), width: 80, render: (row) => row.name },
+          {
+            header: `${t('employee.field.employeeNo')} *`,
+            width: 110,
+            render: (row, i) => (
+              <TextField
+                size="small"
+                value={row.employee_no || ''}
+                placeholder={t('common.placeholder.fill')}
+                error={!row.employee_no}
+                onChange={(e) => updateImportRow(i, 'employee_no', e.target.value)}
+                sx={{ width: '100%', '& .MuiInputBase-input': { py: '4px', fontSize: '0.8rem' } }}
               />
-              <label htmlFor="csv-upload">
-                <Button variant="outlined" component="span" startIcon={<UploadIcon />}>
-                  选择 CSV 文件
-                </Button>
-              </label>
-              {importFileName && (
-                <Typography variant="body2" sx={{ mt: 1 }}>
-                  已选择：{importFileName}，解析到 <strong>{importRows.length}</strong> 条记录
-                </Typography>
-              )}
-            </Box>
-
-            {/* Preview table */}
-            {importRows.length > 0 && !importResult && (
-              <Box>
-                {importWarnings.some(w => w.length > 0) && (
-                  <Alert severity="warning" sx={{ mb: 1 }}>
-                    部分行存在问题，已标注，请确认后再提交
-                  </Alert>
-                )}
-                <Table size="small" sx={{ tableLayout: 'fixed' }}>
-                  <TableHead>
-                    <TableRow>
-                      <TableCell width={40}>#</TableCell>
-                      <TableCell>姓名</TableCell>
-                      <TableCell>工号</TableCell>
-                      <TableCell>性别</TableCell>
-                      <TableCell>等级</TableCell>
-                      <TableCell>入职日期</TableCell>
-                      <TableCell>部门ID</TableCell>
-                      <TableCell>问题</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {importRows.map((row, i) => {
-                      const warns = importWarnings[i] || []
-                      return (
-                        <TableRow key={i} sx={warns.length ? { bgcolor: 'warning.50' } : {}}>
-                          <TableCell>{i + 1}</TableCell>
-                          <TableCell>{row.name}</TableCell>
-                          <TableCell>{row.employee_no || <span style={{ color: '#f57c00' }}>缺失</span>}</TableCell>
-                          <TableCell>{row.gender === 'male' ? '男' : row.gender === 'female' ? '女' : row.gender || '-'}</TableCell>
-                          <TableCell>{row.base_level || '-'}</TableCell>
-                          <TableCell>{row.hire_date || '-'}</TableCell>
-                          <TableCell>{row.department_ids?.join('、') || '-'}</TableCell>
-                          <TableCell sx={{ color: 'warning.main', fontSize: '0.75rem' }}>
-                            {warns.join('；') || ''}
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-              </Box>
-            )}
-
-            {/* Duplicate warning */}
-            {importResult?.duplicates && importResult.duplicates.length > 0 && (
-              <Alert severity="warning">
-                以下工号已存在：<strong>{importResult.duplicates.join('、')}</strong>。确认覆盖？
-                <Box sx={{ mt: 1, display: 'flex', gap: 1 }}>
-                  <Button size="small" variant="contained" color="warning"
-                    onClick={() => pendingOverwrite && handleImport(true, pendingOverwrite)}
-                    disabled={importLoading}>
-                    确认覆盖
-                  </Button>
-                  <Button size="small" onClick={() => { setImportResult(null); setPendingOverwrite(null) }}>
-                    取消
-                  </Button>
-                </Box>
-              </Alert>
-            )}
-
-            {/* Result summary */}
-            {importResult && !importResult.duplicates?.length && (
-              <Alert severity={importResult.errors > 0 ? 'warning' : 'success'}>
-                导入完成：新增 {importResult.created}，更新 {importResult.updated}，跳过 {importResult.skipped}，错误 {importResult.errors}
-              </Alert>
-            )}
-
-            {/* Row results */}
-            {importResult?.rows && importResult.rows.length > 0 && !importResult.duplicates?.length && (
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>工号</TableCell>
-                    <TableCell>姓名</TableCell>
-                    <TableCell>结果</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {importResult.rows.map((r, i) => (
-                    <TableRow key={i}>
-                      <TableCell>{r.employee_no}</TableCell>
-                      <TableCell>{r.name}</TableCell>
-                      <TableCell>
-                        <Chip size="small"
-                          label={r.action === 'created' ? '新增' : r.action === 'updated' ? '更新' : r.action === 'skipped' ? '跳过' : r.error || '错误'}
-                          color={r.action === 'created' ? 'success' : r.action === 'updated' ? 'info' : r.action === 'error' ? 'error' : 'default'}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setImportDialogOpen(false)}>关闭</Button>
-          {!importResult?.duplicates?.length && (
-            <Button variant="contained"
-              onClick={() => handleImport(false)}
-              disabled={importLoading || importRows.length === 0}>
-              {importLoading ? '导入中...' : `导入 ${importRows.length} 条`}
-            </Button>
-          )}
-        </DialogActions>
-      </Dialog>
-    </Box>
+            ),
+          },
+          { header: t('employee.field.wecomUserid'), width: 90, render: (row) => row.wecom_userid || '-' },
+          { header: t('employee.field.position'), width: 90, render: (row) => row.position || '-' },
+          {
+            header: t('employee.field.baseLevel'),
+            width: 105,
+            render: (row, i) => (
+              <Select
+                size="small"
+                displayEmpty
+                value={row.base_level || ''}
+                onChange={(e) => updateImportRow(i, 'base_level', e.target.value)}
+                sx={{
+                  width: '100%',
+                  fontSize: '0.8rem',
+                  ...(!row.base_level ? { '& .MuiOutlinedInput-notchedOutline': { borderColor: 'warning.main' } } : {}),
+                }}
+              >
+                <MenuItem value=""><em style={{ color: '#bbb' }}>{t('common.placeholder.select')}</em></MenuItem>
+                {(Object.entries(BASE_LEVEL_LABELS) as [BaseLevel, string][]).map(([v, label]) => (
+                  <MenuItem key={v} value={v}>{label}</MenuItem>
+                ))}
+              </Select>
+            ),
+          },
+          {
+            header: t('employee.field.hireDate'),
+            width: 140,
+            render: (row, i) => (
+              <TextField
+                size="small"
+                type="date"
+                value={row.hire_date || ''}
+                onChange={(e) => updateImportRow(i, 'hire_date', e.target.value)}
+                sx={{ width: '100%', '& .MuiInputBase-input': { py: '4px', fontSize: '0.8rem' } }}
+              />
+            ),
+          },
+          {
+            header: t('employee.field.department'),
+            width: 150,
+            render: (row, i) => (
+              <Select
+                size="small"
+                multiple
+                displayEmpty
+                value={row.department_ids || []}
+                onChange={(e) => updateImportRow(i, 'department_ids', e.target.value as number[])}
+                renderValue={(selected) => {
+                  if (!(selected as number[]).length) return <em style={{ color: '#bbb' }}>{t('common.placeholder.select')}</em>
+                  return (selected as number[]).map((id) => deptOptions.find((d) => d.id === id)?.name ?? id).join('、')
+                }}
+                sx={{
+                  width: '100%',
+                  fontSize: '0.8rem',
+                  ...(!row.department_ids?.length ? { '& .MuiOutlinedInput-notchedOutline': { borderColor: 'warning.main' } } : {}),
+                }}
+                MenuProps={{ slotProps: { paper: { style: { maxHeight: 280 } } } }}
+              >
+                {deptOptions.map((d) => (
+                  <MenuItem key={d.id} value={d.id} sx={{ pl: 2 + d.depth * 1.5, fontSize: '0.85rem' }}>
+                    {d.name}
+                  </MenuItem>
+                ))}
+              </Select>
+            ),
+          },
+          {
+            header: t('employee.import.issueColumn'),
+            render: (row) => {
+              const warns = computeRowWarnings(row, deptOptions)
+              return warns.map(warningLabel).join('；')
+            },
+          },
+        ]}
+        overwrite={importOverwrite}
+        onOverwriteChange={setImportOverwrite}
+        overwriteLabel={t('importDialog.overwrite')}
+        result={importResult}
+        resultColumns={[
+          { header: t('employee.field.employeeNo'), render: (r) => r.employee_no },
+          { header: t('employee.field.name'), render: (r) => r.name },
+        ]}
+        loading={importLoading}
+        onSubmit={handleImport}
+        sampleFileName="employee_import_template.xlsx"
+        sampleColumns={EMPLOYEE_SAMPLE_COLUMNS}
+        sampleExampleRow={['张三', 'E0001', 'zhangsan', 'male', 'zhangsan@example.com', '13800000000', '', '', '前端工程师', 'senior', '2024-01-15', '1|2']}
+      />
+    </ListPageShell>
   )
 }

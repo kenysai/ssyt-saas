@@ -1,43 +1,12 @@
 import { Box, Card, CardContent, CircularProgress, Grid, Typography, Chip } from '@mui/material'
 import { Work as WorkIcon, People as PeopleIcon } from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { jobApi, candidateApi } from '../api'
 
-const jobStatusText: Record<string, string> = {
-  open: '招募中',
-  in_progress: '进行中',
-  closed: '已关闭',
-  on_hold: '暂停',
-}
-
-const jobStatusColor: Record<string, 'default' | 'primary' | 'success' | 'warning' | 'error'> = {
-  open: 'primary',
-  in_progress: 'warning',
-  closed: 'default',
-  on_hold: 'error',
-}
-
-const candidateStatusText: Record<string, string> = {
-  new: '新简历',
-  screening: '初筛',
-  interviewing: '面试中',
-  offer: '已发 Offer',
-  hired: '已入职',
-  rejected: '已淘汰',
-  withdrawn: '已放弃',
-}
-
-const candidateStatusColor: Record<string, 'default' | 'primary' | 'success' | 'warning' | 'error' | 'info'> = {
-  new: 'default',
-  screening: 'info',
-  interviewing: 'warning',
-  offer: 'primary',
-  hired: 'success',
-  rejected: 'error',
-  withdrawn: 'default',
-}
-
 export function HRSummaryPage() {
+  const { t } = useTranslation()
+
   const { data: jobData, isLoading: jobLoading } = useQuery({
     queryKey: ['hr-summary-jobs'],
     queryFn: () => jobApi.list({ page_size: 200 }),
@@ -61,6 +30,40 @@ export function HRSummaryPage() {
     candidatesByStatus[c.status] = (candidatesByStatus[c.status] || 0) + 1
   }
 
+  const jobStatusText: Record<string, string> = {
+    open: t('hr.summary.jobStatus.open'),
+    in_progress: t('hr.summary.jobStatus.in_progress'),
+    closed: t('hr.summary.jobStatus.closed'),
+    on_hold: t('hr.summary.jobStatus.on_hold'),
+  }
+
+  const jobStatusColor: Record<string, 'default' | 'primary' | 'success' | 'warning' | 'error'> = {
+    open: 'primary',
+    in_progress: 'warning',
+    closed: 'default',
+    on_hold: 'error',
+  }
+
+  const candidateStatusText: Record<string, string> = {
+    new: t('hr.summary.candidateStatus.new'),
+    screening: t('hr.summary.candidateStatus.screening'),
+    interviewing: t('hr.summary.candidateStatus.interviewing'),
+    offer: t('hr.summary.candidateStatus.offer'),
+    hired: t('hr.summary.candidateStatus.hired'),
+    rejected: t('hr.summary.candidateStatus.rejected'),
+    withdrawn: t('hr.summary.candidateStatus.withdrawn'),
+  }
+
+  const candidateStatusColor: Record<string, 'default' | 'primary' | 'success' | 'warning' | 'error' | 'info'> = {
+    new: 'default',
+    screening: 'info',
+    interviewing: 'warning',
+    offer: 'primary',
+    hired: 'success',
+    rejected: 'error',
+    withdrawn: 'default',
+  }
+
   const isLoading = jobLoading || candidateLoading
 
   if (isLoading) {
@@ -81,7 +84,7 @@ export function HRSummaryPage() {
                 <WorkIcon sx={{ color: 'primary.main', fontSize: '1.25rem' }} />
                 <Typography variant="h5" sx={{ fontWeight: 600 }}>{jobs.length}</Typography>
               </Box>
-              <Typography variant="body2" color="text.secondary">职位总数</Typography>
+              <Typography variant="body2" color="text.secondary">{t('hr.summary.totalJobs')}</Typography>
             </CardContent>
           </Card>
         </Grid>
@@ -92,7 +95,7 @@ export function HRSummaryPage() {
                 <WorkIcon sx={{ color: 'success.main', fontSize: '1.25rem' }} />
                 <Typography variant="h5" sx={{ fontWeight: 600 }}>{jobsByStatus['open'] || 0}</Typography>
               </Box>
-              <Typography variant="body2" color="text.secondary">招募中职位</Typography>
+              <Typography variant="body2" color="text.secondary">{t('hr.summary.openJobs')}</Typography>
             </CardContent>
           </Card>
         </Grid>
@@ -103,7 +106,7 @@ export function HRSummaryPage() {
                 <PeopleIcon sx={{ color: 'primary.main', fontSize: '1.25rem' }} />
                 <Typography variant="h5" sx={{ fontWeight: 600 }}>{candidates.length}</Typography>
               </Box>
-              <Typography variant="body2" color="text.secondary">候选人总数</Typography>
+              <Typography variant="body2" color="text.secondary">{t('hr.summary.totalCandidates')}</Typography>
             </CardContent>
           </Card>
         </Grid>
@@ -116,7 +119,7 @@ export function HRSummaryPage() {
                   {(candidatesByStatus['interviewing'] || 0) + (candidatesByStatus['screening'] || 0)}
                 </Typography>
               </Box>
-              <Typography variant="body2" color="text.secondary">进行中候选人</Typography>
+              <Typography variant="body2" color="text.secondary">{t('hr.summary.inProgressCandidates')}</Typography>
             </CardContent>
           </Card>
         </Grid>
@@ -126,7 +129,7 @@ export function HRSummaryPage() {
         <Grid size={{ xs: 12, md: 6 }}>
           <Card>
             <CardContent>
-              <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>职位状态分布</Typography>
+              <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>{t('hr.summary.jobStatusDist')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                 {Object.entries(jobStatusText).map(([status, label]) => (
                   <Box key={status} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -143,7 +146,7 @@ export function HRSummaryPage() {
         <Grid size={{ xs: 12, md: 6 }}>
           <Card>
             <CardContent>
-              <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>候选人流程分布</Typography>
+              <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>{t('hr.summary.candidatePipelineDist')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                 {Object.entries(candidateStatusText).map(([status, label]) => (
                   <Box key={status} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
