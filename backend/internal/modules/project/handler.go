@@ -20,6 +20,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 	{
 		clients.GET("", h.ListClients)
 		clients.POST("", h.CreateClient)
+		clients.POST("/import", h.ImportClients)
 		clients.GET("/:id", h.GetClient)
 		clients.PUT("/:id", h.UpdateClient)
 		clients.DELETE("/:id", h.DeleteClient)
@@ -29,6 +30,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 	{
 		projects.GET("", h.ListProjects)
 		projects.POST("", h.CreateProject)
+		projects.POST("/import", h.ImportProjects)
 		projects.GET("/:id", h.GetProject)
 		projects.PUT("/:id", h.UpdateProject)
 		projects.DELETE("/:id", h.DeleteProject)
@@ -127,6 +129,24 @@ func (h *Handler) UpdateClient(c *gin.Context) {
 	response.OK(c, client)
 }
 
+func (h *Handler) ImportClients(c *gin.Context) {
+	var req ImportClientRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	if len(req.Rows) == 0 {
+		response.BadRequest(c, "No rows provided")
+		return
+	}
+	result, err := h.service.ImportClients(c.Request.Context(), &req)
+	if err != nil {
+		response.InternalError(c, "Import failed")
+		return
+	}
+	response.OK(c, result)
+}
+
 func (h *Handler) DeleteClient(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
@@ -177,6 +197,24 @@ func (h *Handler) CreateProject(c *gin.Context) {
 	}
 
 	response.Created(c, project)
+}
+
+func (h *Handler) ImportProjects(c *gin.Context) {
+	var req ImportProjectRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	if len(req.Rows) == 0 {
+		response.BadRequest(c, "No rows provided")
+		return
+	}
+	result, err := h.service.ImportProjects(c.Request.Context(), &req)
+	if err != nil {
+		response.InternalError(c, "Import failed")
+		return
+	}
+	response.OK(c, result)
 }
 
 func (h *Handler) GetProject(c *gin.Context) {

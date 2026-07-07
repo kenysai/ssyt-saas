@@ -150,3 +150,68 @@ func (s *Service) Reorder(ctx context.Context, items []ReorderPositionItem) erro
 
 	return s.repo.BatchUpdateSortOrder(ctx, items)
 }
+
+// Import bulk-imports position configs. If overwrite=false and a name already
+// exists, that row is skipped. If overwrite=true, existing records are updated.
+func (s *Service) Import(ctx context.Context, req *ImportPositionRequest) (*ImportPositionResult, error) {
+	result := &ImportPositionResult{Total: len(req.Rows)}
+
+	for _, row := range req.Rows {
+		r := ImportPositionResultRow{Name: row.Name}
+		if row.Name == "" {
+			r.Action = "error"
+			r.Error = "name is required"
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		existing, err := s.repo.GetByName(ctx, row.Name)
+		if err != nil {
+			r.Action = "error"
+			r.Error = err.Error()
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		category := row.Category
+		if category == "" {
+			category = CategoryGeneral
+		}
+
+		if existing != nil && req.Overwrite {
+			existing.Category = category
+			existing.SortOrder = row.SortOrder
+			if err := s.repo.Update(ctx, existing); err != nil {
+				r.Action = "error"
+				r.Error = err.Error()
+				result.Errors++
+			} else {
+				r.Action = "updated"
+				result.Updated++
+			}
+		} else if existing != nil {
+			r.Action = "skipped"
+			result.Skipped++
+		} else {
+			config := &PositionConfig{
+				Name:      row.Name,
+				Category:  category,
+				SortOrder: row.SortOrder,
+				IsActive:  true,
+			}
+			if err := s.repo.Create(ctx, config); err != nil {
+				r.Action = "error"
+				r.Error = err.Error()
+				result.Errors++
+			} else {
+				r.Action = "created"
+				result.Created++
+			}
+		}
+		result.Rows = append(result.Rows, r)
+	}
+
+	return result, nil
+}

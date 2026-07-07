@@ -65,6 +65,29 @@ func (r *Repository) GetClientByID(ctx context.Context, id int) (*Client, error)
 	return client, nil
 }
 
+func (r *Repository) GetClientByName(ctx context.Context, name string) (*Client, error) {
+	query := `
+		SELECT id, name, short_name, industry, contact_person, contact_email, contact_phone, address, notes, status, created_at, updated_at, deleted_at
+		FROM clients WHERE name = $1 AND deleted_at IS NULL
+	`
+
+	client := &Client{}
+	err := r.pool.QueryRow(ctx, query, name).Scan(
+		&client.ID, &client.Name, &client.ShortName, &client.Industry,
+		&client.ContactPerson, &client.ContactEmail, &client.ContactPhone,
+		&client.Address, &client.Notes, &client.Status,
+		&client.CreatedAt, &client.UpdatedAt, &client.DeletedAt,
+	)
+
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get client by name: %w", err)
+	}
+	return client, nil
+}
+
 func (r *Repository) ListClients(ctx context.Context, filter *ClientFilter) ([]*Client, int, error) {
 	var conditions []string
 	var args []any
@@ -473,6 +496,62 @@ func (r *Repository) DeleteAttachment(ctx context.Context, id int) error {
 	return nil
 }
 
+func (r *Repository) GetProjectByCode(ctx context.Context, code string) (*Project, error) {
+	query := `
+		SELECT id, client_id, name, code, description, status, phase, owner_id,
+			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
+			level_system_name, level_values, level_labels, cert_levels,
+			created_at, updated_at, deleted_at
+		FROM projects WHERE code = $1 AND deleted_at IS NULL
+	`
+
+	project := &Project{}
+	err := r.pool.QueryRow(ctx, query, code).Scan(
+		&project.ID, &project.ClientID, &project.Name, &project.Code, &project.Description,
+		&project.Status, &project.Phase, &project.OwnerID,
+		&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
+		&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
+		&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
+		&project.CreatedAt, &project.UpdatedAt, &project.DeletedAt,
+	)
+
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get project by code: %w", err)
+	}
+	return project, nil
+}
+
+func (r *Repository) GetProjectByClientAndName(ctx context.Context, clientID int, name string) (*Project, error) {
+	query := `
+		SELECT id, client_id, name, code, description, status, phase, owner_id,
+			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
+			level_system_name, level_values, level_labels, cert_levels,
+			created_at, updated_at, deleted_at
+		FROM projects WHERE client_id = $1 AND name = $2 AND deleted_at IS NULL
+	`
+
+	project := &Project{}
+	err := r.pool.QueryRow(ctx, query, clientID, name).Scan(
+		&project.ID, &project.ClientID, &project.Name, &project.Code, &project.Description,
+		&project.Status, &project.Phase, &project.OwnerID,
+		&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
+		&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
+		&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
+		&project.CreatedAt, &project.UpdatedAt, &project.DeletedAt,
+	)
+
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get project by client and name: %w", err)
+	}
+	return project, nil
+}
+
 func (r *Repository) GetProjectOwner(ctx context.Context, ownerID int) (*EmployeeInfo, error) {
 	query := `SELECT id, name, employee_no FROM employees WHERE id = $1 AND deleted_at IS NULL`
 
@@ -483,6 +562,20 @@ func (r *Repository) GetProjectOwner(ctx context.Context, ownerID int) (*Employe
 			return nil, nil
 		}
 		return nil, fmt.Errorf("failed to get project owner: %w", err)
+	}
+	return info, nil
+}
+
+func (r *Repository) GetEmployeeByEmployeeNo(ctx context.Context, employeeNo string) (*EmployeeInfo, error) {
+	query := `SELECT id, name, employee_no FROM employees WHERE employee_no = $1 AND deleted_at IS NULL`
+
+	info := &EmployeeInfo{}
+	err := r.pool.QueryRow(ctx, query, employeeNo).Scan(&info.ID, &info.Name, &info.EmployeeNo)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get employee by employee_no: %w", err)
 	}
 	return info, nil
 }

@@ -136,6 +136,86 @@ func (s *Service) UpdateClient(ctx context.Context, id int, req *UpdateClientReq
 	return client, nil
 }
 
+// ImportClients bulk-imports clients, matching existing clients by name.
+func (s *Service) ImportClients(ctx context.Context, req *ImportClientRequest) (*ImportClientResult, error) {
+	result := &ImportClientResult{Total: len(req.Rows)}
+
+	for _, row := range req.Rows {
+		r := ImportClientResultRow{Name: row.Name}
+		if row.Name == "" {
+			r.Action = "error"
+			r.Error = "name is required"
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		existing, err := s.repo.GetClientByName(ctx, row.Name)
+		if err != nil {
+			r.Action = "error"
+			r.Error = err.Error()
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		if existing != nil && !req.Overwrite {
+			r.Action = "skipped"
+			result.Skipped++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		client := &Client{Name: row.Name, Status: "active"}
+		if row.ShortName != "" {
+			client.ShortName = &row.ShortName
+		}
+		if row.Industry != "" {
+			client.Industry = &row.Industry
+		}
+		if row.ContactPerson != "" {
+			client.ContactPerson = &row.ContactPerson
+		}
+		if row.ContactEmail != "" {
+			client.ContactEmail = &row.ContactEmail
+		}
+		if row.ContactPhone != "" {
+			client.ContactPhone = &row.ContactPhone
+		}
+		if row.Address != "" {
+			client.Address = &row.Address
+		}
+		if row.Notes != "" {
+			client.Notes = &row.Notes
+		}
+
+		if existing != nil {
+			client.ID = existing.ID
+			client.Status = existing.Status
+			if err := s.repo.UpdateClient(ctx, client); err != nil {
+				r.Action = "error"
+				r.Error = err.Error()
+				result.Errors++
+			} else {
+				r.Action = "updated"
+				result.Updated++
+			}
+		} else {
+			if err := s.repo.CreateClient(ctx, client); err != nil {
+				r.Action = "error"
+				r.Error = err.Error()
+				result.Errors++
+			} else {
+				r.Action = "created"
+				result.Created++
+			}
+		}
+		result.Rows = append(result.Rows, r)
+	}
+
+	return result, nil
+}
+
 func (s *Service) DeleteClient(ctx context.Context, id int) error {
 	// Check if client has active projects
 	filter := &ProjectFilter{ClientID: &id, Status: "active"}
@@ -422,6 +502,177 @@ func (s *Service) ChangeProjectStatus(ctx context.Context, id int, req *ChangePr
 
 func (s *Service) DeleteProject(ctx context.Context, id int) error {
 	return s.repo.DeleteProject(ctx, id)
+}
+
+// ImportProjects bulk-imports projects. ClientName must resolve to an existing
+// client (missing clients are treated as an error, not auto-created).
+// OwnerEmployeeNo, if provided, must resolve to an existing employee.
+// Rows are matched to existing projects by Code when provided, otherwise by
+// (client, name).
+func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest) (*ImportProjectResult, error) {
+	result := &ImportProjectResult{Total: len(req.Rows)}
+
+	for _, row := range req.Rows {
+		r := ImportProjectResultRow{Name: row.Name, Code: row.Code}
+
+		if row.Name == "" {
+			r.Action = "error"
+			r.Error = "name is required"
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+		if row.ClientName == "" {
+			r.Action = "error"
+			r.Error = "client_name is required"
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		client, err := s.repo.GetClientByName(ctx, row.ClientName)
+		if err != nil {
+			r.Action = "error"
+			r.Error = err.Error()
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+		if client == nil {
+			r.Action = "error"
+			r.Error = fmt.Sprintf("client not found: %s", row.ClientName)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		var ownerID *int
+		if row.OwnerEmployeeNo != "" {
+			owner, err := s.repo.GetEmployeeByEmployeeNo(ctx, row.OwnerEmployeeNo)
+			if err != nil {
+				r.Action = "error"
+				r.Error = err.Error()
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			if owner == nil {
+				r.Action = "error"
+				r.Error = fmt.Sprintf("owner employee not found: %s", row.OwnerEmployeeNo)
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			ownerID = &owner.ID
+		}
+
+		var existing *Project
+		if row.Code != "" {
+			existing, err = s.repo.GetProjectByCode(ctx, row.Code)
+		} else {
+			existing, err = s.repo.GetProjectByClientAndName(ctx, client.ID, row.Name)
+		}
+		if err != nil {
+			r.Action = "error"
+			r.Error = err.Error()
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		if existing != nil && !req.Overwrite {
+			r.Action = "skipped"
+			result.Skipped++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		project := &Project{
+			ClientID: client.ID,
+			Name:     row.Name,
+			OwnerID:  ownerID,
+		}
+		if row.Code != "" {
+			project.Code = &row.Code
+		}
+		if row.Description != "" {
+			project.Description = &row.Description
+		}
+		if row.Phase != "" {
+			project.Phase = &row.Phase
+		}
+		if row.StartDate != "" {
+			t, err := time.Parse("2006-01-02", row.StartDate)
+			if err != nil {
+				r.Action = "error"
+				r.Error = "invalid start_date format"
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			project.StartDate = &t
+		}
+		if row.EndDate != "" {
+			t, err := time.Parse("2006-01-02", row.EndDate)
+			if err != nil {
+				r.Action = "error"
+				r.Error = "invalid end_date format"
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			project.EndDate = &t
+		}
+		if row.EstimatedEndDate != "" {
+			t, err := time.Parse("2006-01-02", row.EstimatedEndDate)
+			if err != nil {
+				r.Action = "error"
+				r.Error = "invalid estimated_end_date format"
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			project.EstimatedEndDate = &t
+		}
+		if row.ContractAmount > 0 {
+			project.ContractAmount = &row.ContractAmount
+		}
+		if row.BillingType != "" {
+			project.BillingType = &row.BillingType
+		}
+		if row.BillingFrequency != "" {
+			project.BillingFrequency = &row.BillingFrequency
+		}
+		if row.Notes != "" {
+			project.Notes = &row.Notes
+		}
+
+		if existing != nil {
+			project.ID = existing.ID
+			project.Status = existing.Status
+			if err := s.repo.UpdateProject(ctx, project); err != nil {
+				r.Action = "error"
+				r.Error = err.Error()
+				result.Errors++
+			} else {
+				r.Action = "updated"
+				result.Updated++
+			}
+		} else {
+			project.Status = ProjectStatusPending
+			if err := s.repo.CreateProject(ctx, project); err != nil {
+				r.Action = "error"
+				r.Error = err.Error()
+				result.Errors++
+			} else {
+				r.Action = "created"
+				result.Created++
+			}
+		}
+		result.Rows = append(result.Rows, r)
+	}
+
+	return result, nil
 }
 
 func (s *Service) GetProjectStatusLogs(ctx context.Context, projectID int) ([]*ProjectStatusLog, error) {

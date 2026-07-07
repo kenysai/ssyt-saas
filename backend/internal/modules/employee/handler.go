@@ -94,6 +94,11 @@ func (h *Handler) List(c *gin.Context) {
 		}
 	}
 
+	// Apply data_scope: restrict to user's departments if scope is 'department'
+	if auth.GetDataScope(c) == "department" {
+		filter.DepartmentIDs = auth.GetScopeDeptIDs(c)
+	}
+
 	result, err := h.service.List(c.Request.Context(), filter)
 	if err != nil {
 		response.InternalError(c, "Failed to list employees")

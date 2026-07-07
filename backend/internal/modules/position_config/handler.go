@@ -21,6 +21,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 		positions.GET("", h.List)
 		positions.GET("/active", h.GetActivePositions)
 		positions.PUT("/reorder", h.Reorder)
+		positions.POST("/import", h.Import)
 		positions.GET("/:id", h.Get)
 		positions.POST("", h.Create)
 		positions.PUT("/:id", h.Update)
@@ -164,6 +165,27 @@ func (h *Handler) Reorder(c *gin.Context) {
 	}
 
 	response.OK(c, nil)
+}
+
+// Import handles POST /position-configs/import
+func (h *Handler) Import(c *gin.Context) {
+	var req ImportPositionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	if len(req.Rows) == 0 {
+		response.BadRequest(c, "No rows provided")
+		return
+	}
+
+	result, err := h.service.Import(c.Request.Context(), &req)
+	if err != nil {
+		response.InternalError(c, "Import failed")
+		return
+	}
+
+	response.OK(c, result)
 }
 
 // Helper
