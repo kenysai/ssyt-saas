@@ -46,6 +46,7 @@ type Employee struct {
 	MainDepartmentID *int          `json:"main_department_id,omitempty"` // 主部门ID
 	HideMobile       bool          `json:"hide_mobile"`               // 是否隐藏手机号
 	BaseLevel        BaseLevel     `json:"base_level"`                // 员工公司等级
+	TechStack        []string      `json:"tech_stack"`                // 技术栈
 	Status           EmployeeStatus `json:"status"`
 	WeComStatus      *int          `json:"wecom_status,omitempty"`    // 企业微信状态: 1=已激活, 2=已禁用, 4=未激活, 5=退出企业
 	HireDate         *time.Time    `json:"hire_date,omitempty"`
@@ -101,6 +102,7 @@ type CreateEmployeeRequest struct {
 	MainDepartmentID int       `json:"main_department_id"`  // 主部门ID
 	HideMobile       bool      `json:"hide_mobile"`         // 是否隐藏手机号
 	BaseLevel        string    `json:"base_level"`          // 员工公司等级
+	TechStack        []string  `json:"tech_stack"`          // 技术栈
 	HireDate         string    `json:"hire_date"` // YYYY-MM-DD
 	BirthDate        string  `json:"birth_date"`
 	IdentityNumber   string  `json:"identity_number"`
@@ -128,6 +130,7 @@ type UpdateEmployeeRequest struct {
 	MainDepartmentID int    `json:"main_department_id"`
 	HideMobile       bool   `json:"hide_mobile"`
 	BaseLevel        string `json:"base_level"`          // 员工公司等级
+	TechStack        []string `json:"tech_stack"`        // 技术栈
 	HireDate         string `json:"hire_date"`
 	BirthDate        string `json:"birth_date"`
 	IdentityNumber   string `json:"identity_number"`
@@ -148,27 +151,31 @@ type EmployeeListResponse struct {
 
 // EmployeeFilter is used for filtering employees
 type EmployeeFilter struct {
-	Name         string `json:"name"`
-	EmployeeNo   string `json:"employee_no"`
-	DepartmentID *int   `json:"department_id"`
-	Status       string `json:"status"`
-	Gender       string `json:"gender"`
-	WeComUserID  string `json:"wecom_userid"`
-	Page         int    `json:"page"`
-	PageSize     int    `json:"page_size"`
+	Name          string `json:"name"`
+	EmployeeNo    string `json:"employee_no"`
+	DepartmentID  *int   `json:"department_id"`
+	DepartmentIDs []int  `json:"department_ids"` // for data_scope filtering
+	Status        string `json:"status"`
+	Gender        string `json:"gender"`
+	WeComUserID   string `json:"wecom_userid"`
+	Page          int    `json:"page"`
+	PageSize      int    `json:"page_size"`
 }
 
 // ImportEmployeeRow is one row in an import request
 type ImportEmployeeRow struct {
-	Name        string `json:"name"`
-	EmployeeNo  string `json:"employee_no"`
-	Gender      string `json:"gender"`
-	Email       string `json:"email"`
-	Phone       string `json:"phone"`
-	Position    string `json:"position"`
-	BaseLevel   string `json:"base_level"`
-	HireDate    string `json:"hire_date"`
-	DepartmentIDs []int `json:"department_ids"`
+	Name          string `json:"name"`
+	EmployeeNo    string `json:"employee_no"`
+	WeComUserID   string `json:"wecom_userid"`   // 企业微信账号
+	Gender        string `json:"gender"`
+	Email         string `json:"email"`
+	Phone         string `json:"phone"`
+	Telephone     string `json:"telephone"`      // 座机
+	Alias         string `json:"alias"`          // 别名
+	Position      string `json:"position"`
+	BaseLevel     string `json:"base_level"`
+	HireDate      string `json:"hire_date"`
+	DepartmentIDs []int  `json:"department_ids"`
 }
 
 // ImportRequest is the payload for bulk import

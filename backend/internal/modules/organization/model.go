@@ -87,3 +87,37 @@ type ReorderItem struct {
 	ID        int `json:"id" binding:"required"`
 	SortOrder int `json:"sort_order"`
 }
+
+// ImportDepartmentRow is one row in a department import request.
+// ParentPath is the full name path of ancestor departments joined by "/"
+// (e.g. "公司/技术部"). Empty means the department is at the root level.
+type ImportDepartmentRow struct {
+	Name       string `json:"name"`
+	ParentPath string `json:"parent_path"`
+	OrderIndex int    `json:"order_index"`
+	HideDept   bool   `json:"hide_dept"`
+}
+
+// ImportDepartmentRequest is the payload for bulk department import
+type ImportDepartmentRequest struct {
+	Rows      []ImportDepartmentRow `json:"rows" binding:"required"`
+	Overwrite bool                  `json:"overwrite"`
+}
+
+// ImportDepartmentResultRow is the result for a single row
+type ImportDepartmentResultRow struct {
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	Action string `json:"action"` // "created" | "updated" | "skipped" | "error"
+	Error  string `json:"error,omitempty"`
+}
+
+// ImportDepartmentResult is the full import response
+type ImportDepartmentResult struct {
+	Total   int                         `json:"total"`
+	Created int                         `json:"created"`
+	Updated int                         `json:"updated"`
+	Skipped int                         `json:"skipped"`
+	Errors  int                         `json:"errors"`
+	Rows    []ImportDepartmentResultRow `json:"rows"`
+}

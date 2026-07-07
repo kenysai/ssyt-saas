@@ -13,6 +13,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/position_config"
 	"github.com/dgt-saas/backend/internal/modules/project"
 	"github.com/dgt-saas/backend/internal/modules/recruitment"
+	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
 	"github.com/dgt-saas/backend/internal/modules/wecom/client"
 	"go.uber.org/zap"
@@ -35,6 +36,7 @@ type Application struct {
 	RecruitmentHandler    *recruitment.Handler
 	WecomHandler          *wecom.Handler
 	PositionConfigHandler *position_config.Handler
+	TechStackConfigHandler *tech_stack_config.Handler
 	AssetHandler          *asset.Handler
 }
 
@@ -87,7 +89,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	authHandler.SetService(authService)
 	userHandler := auth.NewUserHandler(authService)
 	authMiddleware := auth.NewAuthMiddleware(jwtMgr, sessionMgr)
-	rbacMiddleware := auth.NewRBACMiddleware(rbacMgr)
+	rbacMiddleware := auth.NewRBACMiddleware(rbacMgr, authRepo)
 
 	// Enable dev mode for authentication in development
 	if cfg.IsDevelopment() {
@@ -125,6 +127,11 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	positionConfigService := position_config.NewService(positionConfigRepo)
 	positionConfigHandler := position_config.NewHandler(positionConfigService)
 
+	// Initialize tech_stack_config module
+	techStackRepo := tech_stack_config.NewRepository(database.Pool)
+	techStackService := tech_stack_config.NewService(techStackRepo)
+	techStackHandler := tech_stack_config.NewHandler(techStackService)
+
 	// Initialize WeCom module (if client is available)
 	var wecomHandler *wecom.Handler
 	if wecomClient != nil {
@@ -145,7 +152,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	assetHandler := asset.NewHandler(assetService)
 
 	// Initialize router
-	router := NewRouter(cfg, log, authHandler, userHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, wecomHandler, positionConfigHandler, assetHandler)
+	router := NewRouter(cfg, log, authHandler, userHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, wecomHandler, positionConfigHandler, techStackHandler, assetHandler)
 
 	return &Application{
 		Router:                router,
@@ -164,6 +171,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		RecruitmentHandler:    recruitmentHandler,
 		WecomHandler:          wecomHandler,
 		PositionConfigHandler: positionConfigHandler,
+		TechStackConfigHandler: techStackHandler,
 		AssetHandler:          assetHandler,
 	}, nil
 }

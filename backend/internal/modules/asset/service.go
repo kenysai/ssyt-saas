@@ -54,6 +54,47 @@ func (s *Service) UpdateCategory(ctx context.Context, id int, name string) (*Ass
 	return c, nil
 }
 
+// ImportCategories bulk-imports asset categories. Since name is the only
+// field, existing categories are always skipped rather than updated.
+func (s *Service) ImportCategories(ctx context.Context, req *ImportCategoryRequest) (*ImportCategoryResult, error) {
+	result := &ImportCategoryResult{Total: len(req.Rows)}
+
+	for _, row := range req.Rows {
+		r := ImportCategoryResultRow{Name: row.Name}
+		if row.Name == "" {
+			r.Action = "error"
+			r.Error = "name is required"
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		existing, err := s.repo.GetCategoryByName(ctx, row.Name)
+		if err != nil {
+			r.Action = "error"
+			r.Error = err.Error()
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		if existing != nil {
+			r.Action = "skipped"
+			result.Skipped++
+		} else if _, err := s.repo.CreateCategory(ctx, row.Name); err != nil {
+			r.Action = "error"
+			r.Error = err.Error()
+			result.Errors++
+		} else {
+			r.Action = "created"
+			result.Created++
+		}
+		result.Rows = append(result.Rows, r)
+	}
+
+	return result, nil
+}
+
 func (s *Service) DeleteCategory(ctx context.Context, id int) error {
 	return s.repo.DeleteCategory(ctx, id)
 }

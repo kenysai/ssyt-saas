@@ -71,3 +71,33 @@ type ReorderPositionItem struct {
 	ID        int `json:"id" binding:"required"`
 	SortOrder int `json:"sort_order"`
 }
+
+// ImportPositionRow is one row in a position config import request
+type ImportPositionRow struct {
+	Name      string `json:"name"`
+	Category  string `json:"category"`
+	SortOrder int    `json:"sort_order"`
+}
+
+// ImportPositionRequest is the payload for bulk position config import
+type ImportPositionRequest struct {
+	Rows      []ImportPositionRow `json:"rows" binding:"required"`
+	Overwrite bool                `json:"overwrite"`
+}
+
+// ImportPositionResultRow is the result for a single row
+type ImportPositionResultRow struct {
+	Name   string `json:"name"`
+	Action string `json:"action"` // "created" | "updated" | "skipped" | "error"
+	Error  string `json:"error,omitempty"`
+}
+
+// ImportPositionResult is the full import response
+type ImportPositionResult struct {
+	Total   int                        `json:"total"`
+	Created int                        `json:"created"`
+	Updated int                        `json:"updated"`
+	Skipped int                        `json:"skipped"`
+	Errors  int                        `json:"errors"`
+	Rows    []ImportPositionResultRow `json:"rows"`
+}

@@ -136,6 +136,11 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	if req.EmergencyPhone != "" {
 		emp.EmergencyPhone = &req.EmergencyPhone
 	}
+	if len(req.TechStack) > 0 {
+		emp.TechStack = req.TechStack
+	} else {
+		emp.TechStack = []string{}
+	}
 
 	if err := s.repo.Create(ctx, emp); err != nil {
 		return nil, err
@@ -385,6 +390,11 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 		emp.BaseLevel = BaseLevel(req.BaseLevel)
 	}
 
+	// Update tech_stack (always overwrite; nil means no change, empty slice clears it)
+	if req.TechStack != nil {
+		emp.TechStack = req.TechStack
+	}
+
 	if err := s.repo.Update(ctx, emp); err != nil {
 		return nil, err
 	}
@@ -624,6 +634,8 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 				Gender:      row.Gender,
 				Email:       row.Email,
 				Phone:       row.Phone,
+				Telephone:   row.Telephone,
+				Alias:       row.Alias,
 				Position:    row.Position,
 				BaseLevel:   row.BaseLevel,
 				HireDate:    row.HireDate,
@@ -645,9 +657,12 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 			createReq := &CreateEmployeeRequest{
 				Name:          row.Name,
 				EmployeeNo:    row.EmployeeNo,
+				WeComUserID:   row.WeComUserID,
 				Gender:        row.Gender,
 				Email:         row.Email,
 				Phone:         row.Phone,
+				Telephone:     row.Telephone,
+				Alias:         row.Alias,
 				Position:      row.Position,
 				BaseLevel:     row.BaseLevel,
 				HireDate:      row.HireDate,

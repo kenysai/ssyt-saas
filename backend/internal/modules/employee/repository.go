@@ -26,9 +26,9 @@ func (r *Repository) Create(ctx context.Context, emp *Employee) error {
 		INSERT INTO employees (
 			name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
 			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
-			base_level, status, hire_date, birth_date, identity_number, address,
+			base_level, tech_stack, status, hire_date, birth_date, identity_number, address,
 			emergency_contact, emergency_phone, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $25)
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $26)
 		RETURNING id, created_at, updated_at
 	`
 
@@ -51,6 +51,7 @@ func (r *Repository) Create(ctx context.Context, emp *Employee) error {
 		emp.MainDepartmentID,
 		emp.HideMobile,
 		emp.BaseLevel,
+		emp.TechStack,
 		emp.Status,
 		emp.HireDate,
 		emp.BirthDate,
@@ -73,7 +74,7 @@ func (r *Repository) GetByID(ctx context.Context, id int) (*Employee, error) {
 	query := `
 		SELECT id, name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
 			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
-			base_level, status, hire_date, resign_date, birth_date, identity_number, address,
+			base_level, tech_stack, status, hire_date, resign_date, birth_date, identity_number, address,
 			emergency_contact, emergency_phone, wecom_status, created_at, updated_at, deleted_at
 		FROM employees
 		WHERE id = $1 AND deleted_at IS NULL
@@ -84,7 +85,7 @@ func (r *Repository) GetByID(ctx context.Context, id int) (*Employee, error) {
 		&emp.ID, &emp.Name, &emp.EmployeeNo, &emp.WeComUserID, &emp.Email, &emp.Phone, &emp.Telephone,
 		&emp.Avatar, &emp.ThumbAvatar, &emp.QRCode, &emp.Gender, &emp.EnglishName, &emp.Alias,
 		&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile,
-		&emp.BaseLevel, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
+		&emp.BaseLevel, &emp.TechStack, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
 		&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus,
 		&emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
 	)
@@ -104,7 +105,7 @@ func (r *Repository) GetByEmployeeNo(ctx context.Context, employeeNo string) (*E
 	query := `
 		SELECT id, name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
 			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
-			base_level, status, hire_date, resign_date, birth_date, identity_number, address,
+			base_level, tech_stack, status, hire_date, resign_date, birth_date, identity_number, address,
 			emergency_contact, emergency_phone, wecom_status, created_at, updated_at, deleted_at
 		FROM employees
 		WHERE employee_no = $1 AND deleted_at IS NULL
@@ -115,7 +116,7 @@ func (r *Repository) GetByEmployeeNo(ctx context.Context, employeeNo string) (*E
 		&emp.ID, &emp.Name, &emp.EmployeeNo, &emp.WeComUserID, &emp.Email, &emp.Phone, &emp.Telephone,
 		&emp.Avatar, &emp.ThumbAvatar, &emp.QRCode, &emp.Gender, &emp.EnglishName, &emp.Alias,
 		&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile,
-		&emp.BaseLevel, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
+		&emp.BaseLevel, &emp.TechStack, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
 		&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus,
 		&emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
 	)
@@ -135,7 +136,7 @@ func (r *Repository) GetByWeComUserID(ctx context.Context, wecomUserID string) (
 	query := `
 		SELECT id, name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
 			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
-			base_level, status, hire_date, resign_date, birth_date, identity_number, address,
+			base_level, tech_stack, status, hire_date, resign_date, birth_date, identity_number, address,
 			emergency_contact, emergency_phone, wecom_status, created_at, updated_at, deleted_at
 		FROM employees
 		WHERE wecom_userid = $1 AND deleted_at IS NULL
@@ -146,7 +147,7 @@ func (r *Repository) GetByWeComUserID(ctx context.Context, wecomUserID string) (
 		&emp.ID, &emp.Name, &emp.EmployeeNo, &emp.WeComUserID, &emp.Email, &emp.Phone, &emp.Telephone,
 		&emp.Avatar, &emp.ThumbAvatar, &emp.QRCode, &emp.Gender, &emp.EnglishName, &emp.Alias,
 		&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile,
-		&emp.BaseLevel, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
+		&emp.BaseLevel, &emp.TechStack, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
 		&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus,
 		&emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
 	)
@@ -194,8 +195,21 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 	}
 
 	if filter.DepartmentID != nil {
-		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM employee_departments ed WHERE ed.employee_id = e.id AND ed.department_id = $%d)", argIndex))
+		conditions = append(conditions, fmt.Sprintf(`EXISTS (
+			WITH RECURSIVE subdepts AS (
+				SELECT id FROM departments WHERE id = $%d
+				UNION ALL
+				SELECT d.id FROM departments d JOIN subdepts s ON d.parent_id = s.id
+			)
+			SELECT 1 FROM employee_departments ed WHERE ed.employee_id = e.id AND ed.department_id IN (SELECT id FROM subdepts)
+		)`, argIndex))
 		args = append(args, *filter.DepartmentID)
+		argIndex++
+	}
+
+	if len(filter.DepartmentIDs) > 0 {
+		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM employee_departments ed WHERE ed.employee_id = e.id AND ed.department_id = ANY($%d))", argIndex))
+		args = append(args, filter.DepartmentIDs)
 		argIndex++
 	}
 
@@ -232,7 +246,7 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 		SELECT e.id, e.name, e.employee_no, e.wecom_userid, e.email, e.phone, e.telephone,
 			e.avatar, e.thumb_avatar, e.qrcode, e.gender, e.english_name, e.alias,
 			e.position, e.external_position, e.main_department_id, e.hide_mobile, e.base_level,
-			e.status, e.hire_date, e.resign_date, e.birth_date, e.identity_number, e.address,
+			e.tech_stack, e.status, e.hire_date, e.resign_date, e.birth_date, e.identity_number, e.address,
 			e.emergency_contact, e.emergency_phone, e.wecom_status, e.created_at, e.updated_at, e.deleted_at
 		FROM employees e
 		WHERE %s
@@ -253,7 +267,7 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 			&emp.ID, &emp.Name, &emp.EmployeeNo, &emp.WeComUserID, &emp.Email, &emp.Phone, &emp.Telephone,
 			&emp.Avatar, &emp.ThumbAvatar, &emp.QRCode, &emp.Gender, &emp.EnglishName, &emp.Alias,
 			&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile, &emp.BaseLevel,
-			&emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
+			&emp.TechStack, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
 			&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus,
 			&emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
 		)
@@ -273,9 +287,9 @@ func (r *Repository) Update(ctx context.Context, emp *Employee) error {
 		SET name = $2, email = $3, phone = $4, telephone = $5, avatar = $6, thumb_avatar = $7,
 			qrcode = $8, gender = $9, english_name = $10, alias = $11, position = $12,
 			external_position = $13, main_department_id = $14, hide_mobile = $15, base_level = $16,
-			hire_date = $17, birth_date = $18, identity_number = $19, address = $20,
-			emergency_contact = $21, emergency_phone = $22, status = $23, resign_date = $24,
-			updated_at = $25
+			tech_stack = $17, hire_date = $18, birth_date = $19, identity_number = $20, address = $21,
+			emergency_contact = $22, emergency_phone = $23, status = $24, resign_date = $25,
+			updated_at = $26
 		WHERE id = $1 AND deleted_at IS NULL
 	`
 
@@ -283,7 +297,7 @@ func (r *Repository) Update(ctx context.Context, emp *Employee) error {
 	result, err := r.pool.Exec(ctx, query,
 		emp.ID, emp.Name, emp.Email, emp.Phone, emp.Telephone, emp.Avatar, emp.ThumbAvatar,
 		emp.QRCode, emp.Gender, emp.EnglishName, emp.Alias, emp.Position, emp.ExternalPosition,
-		emp.MainDepartmentID, emp.HideMobile, emp.BaseLevel, emp.HireDate, emp.BirthDate, emp.IdentityNumber,
+		emp.MainDepartmentID, emp.HideMobile, emp.BaseLevel, emp.TechStack, emp.HireDate, emp.BirthDate, emp.IdentityNumber,
 		emp.Address, emp.EmergencyContact, emp.EmergencyPhone, emp.Status, emp.ResignDate, now,
 	)
 

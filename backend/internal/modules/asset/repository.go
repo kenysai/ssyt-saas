@@ -40,6 +40,17 @@ func (r *Repository) ListCategories(ctx context.Context) ([]*AssetCategory, erro
 	return items, rows.Err()
 }
 
+func (r *Repository) GetCategoryByName(ctx context.Context, name string) (*AssetCategory, error) {
+	c := &AssetCategory{}
+	err := r.pool.QueryRow(ctx,
+		`SELECT id, name, created_at FROM asset_categories WHERE name = $1`, name,
+	).Scan(&c.ID, &c.Name, &c.CreatedAt)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	return c, err
+}
+
 func (r *Repository) CreateCategory(ctx context.Context, name string) (*AssetCategory, error) {
 	c := &AssetCategory{}
 	err := r.pool.QueryRow(ctx,
@@ -112,6 +123,11 @@ func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, er
 	if f.Status != "" {
 		conditions = append(conditions, fmt.Sprintf("a.status = $%d", i))
 		args = append(args, f.Status)
+		i++
+	}
+	if len(f.DepartmentIDs) > 0 {
+		conditions = append(conditions, fmt.Sprintf("a.department_id = ANY($%d)", i))
+		args = append(args, f.DepartmentIDs)
 		i++
 	}
 

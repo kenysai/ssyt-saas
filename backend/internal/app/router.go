@@ -11,6 +11,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/position_config"
 	"github.com/dgt-saas/backend/internal/modules/project"
 	"github.com/dgt-saas/backend/internal/modules/recruitment"
+	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
 	"github.com/dgt-saas/backend/internal/pkg/middleware"
 	"github.com/dgt-saas/backend/internal/pkg/response"
@@ -37,6 +38,7 @@ func NewRouter(
 	recruitmentHandler *recruitment.Handler,
 	wecomHandler *wecom.Handler,
 	positionConfigHandler *position_config.Handler,
+	techStackHandler *tech_stack_config.Handler,
 	assetHandler *asset.Handler,
 ) *Router {
 	if cfg.IsProduction() {
@@ -76,6 +78,7 @@ func NewRouter(
 		// Protected routes
 		protected := api.Group("")
 		protected.Use(authMiddleware.RequireAuth())
+		protected.Use(rbacMiddleware.InjectDataScope())
 		{
 			// User & Role management routes (require admin role)
 			if userHandler != nil {
@@ -110,6 +113,11 @@ func NewRouter(
 			// Position config routes
 			if positionConfigHandler != nil {
 				positionConfigHandler.RegisterRoutes(protected)
+			}
+
+			// Tech stack config routes
+			if techStackHandler != nil {
+				techStackHandler.RegisterRoutes(protected)
 			}
 
 			// Asset routes (require admin or administration role)
