@@ -1,0 +1,1446 @@
+{
+  "common": {
+    "action": {
+      "cancel": "Cancel",
+      "save": "Save",
+      "create": "Create",
+      "delete": "Delete",
+      "edit": "Edit",
+      "update": "Update",
+      "confirm": "Confirm",
+      "close": "Close",
+      "refresh": "Refresh",
+      "viewDetail": "View Detail",
+      "add": "Add",
+      "enable": "Enable",
+      "disable": "Disable",
+      "import": "Batch Import"
+    },
+    "label": {
+      "all": "All",
+      "none": "None",
+      "status": "Status",
+      "department": "Department",
+      "name": "Name",
+      "actions": "Actions",
+      "keyword": "Keyword",
+      "gender": "Gender",
+      "index": "#"
+    },
+    "option": {
+      "all": "All",
+      "none": "None"
+    },
+    "message": {
+      "loading": "Loading...",
+      "noRecords": "No records"
+    },
+    "gender": {
+      "male": "Male",
+      "female": "Female"
+    },
+    "bool": {
+      "yes": "Yes",
+      "no": "No"
+    },
+    "placeholder": {
+      "fill": "Please fill in",
+      "select": "Please select"
+    },
+    "toast": {
+      "requiredFields": "Please fill in all required fields",
+      "fillRequired": "Please fill in all required fields",
+      "actionSuccess": "Action successful",
+      "actionFailed": "Action failed"
+    },
+    "field": {
+      "createdAt": "Created At"
+    },
+    "dialog": {
+      "confirmDelete": "Confirm Delete"
+    },
+    "column": {
+      "status": "Status",
+      "actions": "Actions",
+      "department": "Department",
+      "createdAt": "Created At"
+    },
+    "status": {
+      "active": "Active",
+      "onHold": "On Hold"
+    },
+    "value": {
+      "unset": "Not Set"
+    },
+    "empty": {
+      "noRecords": "No records"
+    },
+    "error": {
+      "noAccess": "Access Denied",
+      "noAccessDetail": "You do not have permission to access this page. Please contact your administrator."
+    }
+  },
+  "importDialog": {
+    "selectFile": "Select File",
+    "downloadSample": "Download Sample File",
+    "fileSelected": "Selected: {{name}}, {{count}} rows parsed",
+    "overwrite": "Overwrite existing records",
+    "importing": "Importing...",
+    "submitButton": "Import {{count}} rows",
+    "resultSummary": "Import complete: {{created}} created, {{updated}} updated, {{skipped}} skipped, {{errors}} errors",
+    "resultColumn": "Result",
+    "rowAction": {
+      "created": "Created",
+      "updated": "Updated",
+      "skipped": "Skipped",
+      "error": "Error"
+    },
+    "toast": {
+      "emptyFile": "File is empty or missing headers",
+      "noData": "No valid data parsed, please check headers",
+      "parseFailed": "Failed to parse file, please check format",
+      "failed": "Import failed",
+      "requestFailed": "Import request failed"
+    }
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "departments": "Departments",
+    "employees": "Employees",
+    "projects": "Projects",
+    "allocation": "Allocation",
+    "hr": "Recruitment",
+    "hrJobs": "Job Openings",
+    "hrCandidates": "Candidates",
+    "assets": "Assets",
+    "assetsList": "Device List",
+    "assetsReport": "Asset Report",
+    "reports": "Reports",
+    "reportsEmployeeAllocation": "Employee Allocation",
+    "reportsProjectSummary": "Project Summary",
+    "reportsDepartmentSummary": "Department Summary",
+    "reportsRecruitmentFunnel": "Recruitment Funnel",
+    "reportsMonthlyTrend": "Monthly Trend",
+    "settings": "Settings",
+    "home": "Home",
+    "logout": "Sign Out",
+    "users": "User Management"
+  },
+  "login": {
+    "title": "DGT SaaS",
+    "subtitle": "Enterprise Management Platform",
+    "username": "Username",
+    "password": "Password",
+    "submit": "Sign In",
+    "otherMethods": "Other methods",
+    "wecom": "WeCom Login",
+    "loading": "Signing in...",
+    "success": "Signed in successfully",
+    "failed": "Sign in failed",
+    "fillCredentials": "Please enter username and password",
+    "mockSuccess": "Mock login successful (dev only)",
+    "mockFailed": "Mock login failed",
+    "wecomConfigRequired": "WeCom login requires WeCom configuration",
+    "wecomUrlFailed": "Failed to get WeCom login URL"
+  },
+  "status": {
+    "active": "Active",
+    "inactive": "Inactive",
+    "pending": "Pending",
+    "resigned": "Resigned",
+    "open": "Open",
+    "closed": "Closed",
+    "draft": "Draft",
+    "archived": "Archived",
+    "wecom": {
+      "activated": "Activated",
+      "disabled": "Disabled",
+      "notActivated": "Not Activated",
+      "exited": "Exited",
+      "unknown": "Unknown"
+    }
+  },
+  "settings": {
+    "nav": {
+      "general": "General",
+      "security": "Security",
+      "wecom": "WeCom",
+      "notifications": "Notifications",
+      "position": "Position Config",
+      "assetCategory": "Asset Category",
+      "techStack": "Tech Stack",
+      "data": "Data Management",
+      "usersGroup": "Users & Permissions",
+      "dataDict": "Data Dictionary",
+      "clients": "Clients",
+      "generalGroup": "General & Security",
+      "wecomGroup": "WeCom & Notifications",
+      "userList": "User List",
+      "roleList": "Roles"
+    },
+    "general": {
+      "title": "General Settings",
+      "language": "Language",
+      "languageZh": "Chinese",
+      "languageEn": "English",
+      "timezone": "Timezone",
+      "timezoneValue": "Asia/Shanghai (UTC+8)",
+      "dateFormat": "Date Format",
+      "dateFormatValue": "YYYY-MM-DD"
+    },
+    "security": {
+      "title": "Security Settings",
+      "changePassword": "Change Password",
+      "currentPassword": "Current Password",
+      "newPassword": "New Password",
+      "confirmPassword": "Confirm New Password",
+      "passwordMismatch": "Passwords do not match",
+      "save": "Save Password",
+      "authTitle": "Authentication Settings",
+      "sessionTimeout": "Session Timeout (minutes)",
+      "enable2fa": "Enable Two-Factor Authentication",
+      "allowMockLogin": "Allow Mock Login (dev only)",
+      "policyTitle": "Password Policy",
+      "minLength": "Minimum Password Length",
+      "requireSpecialChar": "Require Special Characters",
+      "expiryDays": "Password Expiry Days",
+      "saveBtn": "Save Security Settings"
+    },
+    "wecom": {
+      "title": "WeCom Integration",
+      "corpId": "Corp ID",
+      "corpIdHelper": "Found in WeCom Admin → My Company → Company Info",
+      "agentId": "Agent ID",
+      "agentIdHelper": "Found in App Management → your app",
+      "secret": "App Secret",
+      "secretHelper": "Found in App Management → your app, click View to generate",
+      "callbackToken": "Callback Token",
+      "callbackTokenHelper": "Custom string for verifying WeCom push message authenticity",
+      "callbackKey": "Callback EncodingAESKey",
+      "callbackKeyHelper": "43-character string for message encryption",
+      "callbackUrl": "Callback URL",
+      "callbackUrlHelper": "Enter this URL in WeCom app's Receive Message URL config",
+      "save": "Save Config",
+      "test": "Test Connection",
+      "syncNow": "Sync Now",
+      "testSuccess": "WeCom connection successful",
+      "testFailed": "Connection failed",
+      "syncSuccess": "Sync successful",
+      "syncFailed": "Sync failed",
+      "configTitle": "WeCom Config",
+      "corpIdPlaceholder": "Enter WeCom Corp ID",
+      "agentIdPlaceholder": "Enter WeCom Agent ID",
+      "secretPlaceholder": "Enter WeCom Secret",
+      "callbackTokenPlaceholder": "Enter callback Token",
+      "callbackKeyPlaceholder": "Enter Encoding AES Key",
+      "featuresTitle": "WeCom Features",
+      "enableLogin": "Enable WeCom Login",
+      "enableOrgSync": "Enable Org Sync",
+      "enableApproval": "Enable Approval Integration"
+    },
+    "notifications": {
+      "title": "Notification Settings",
+      "emailAlert": "Email Alerts",
+      "emailAlertDesc": "Send email notifications on employee resignation or allocation anomalies",
+      "allocationAlert": "Allocation Anomaly Alert",
+      "allocationAlertDesc": "Alert when employee total allocation exceeds 100% or falls below acceptable range",
+      "save": "Save Settings",
+      "emailTitle": "Email Notifications",
+      "enableEmail": "Enable Email Notifications",
+      "smtpServer": "SMTP Server",
+      "smtpPort": "SMTP Port",
+      "smtpUser": "SMTP Username",
+      "smtpPassword": "SMTP Password",
+      "smtpUserPlaceholder": "Enter SMTP username",
+      "smtpPasswordPlaceholder": "Enter SMTP password",
+      "wecomTitle": "WeCom Notifications",
+      "enableWecom": "Enable WeCom Notifications",
+      "notifTypes": "Notification Types",
+      "projectUpdate": "Project Updates",
+      "allocationChange": "Allocation Changes",
+      "approvalRequest": "Approval Requests",
+      "hrUpdate": "HR Updates"
+    },
+    "position": {
+      "title": "Position Config",
+      "addCategory": "Add Category",
+      "addPosition": "Add Position",
+      "categoryName": "Category Name",
+      "positionName": "Position Name",
+      "editCategory": "Edit Category",
+      "editPosition": "Edit Position",
+      "deleteCategory": "Delete Category",
+      "deletePosition": "Delete Position",
+      "confirmDeleteCategory": "Delete category \"{{name}}\" and all its positions?",
+      "confirmDeletePosition": "Delete position \"{{name}}\"?",
+      "loadFailed": "Load failed",
+      "saveFailed": "Save failed",
+      "deleteFailed": "Delete failed",
+      "noPositions": "No positions",
+      "configTitle": "Position Config",
+      "category": "Category",
+      "categoryTech": "Technology",
+      "categoryManagement": "Management",
+      "categoryOperation": "Operations",
+      "categoryGeneral": "General",
+      "enable": "Enable",
+      "createSuccess": "Position created",
+      "createFailed": "Failed to create position",
+      "updateSuccess": "Position updated",
+      "updateFailed": "Failed to update position",
+      "deleteSuccess": "Position deleted",
+      "deleteFailed2": "Failed to delete position",
+      "reorderFailed": "Failed to update order",
+      "nameRequired": "Position name is required",
+      "dialogCreate": "Add Position",
+      "dialogEdit": "Edit Position",
+      "confirmDelete": "Delete position \"{{name}}\"?",
+      "importTitle": "Batch Import Positions",
+      "importHint": "Supports CSV / Excel. Columns: name, category (tech/management/operation/general, defaults to general), sort_order"
+    },
+    "assetCategory": {
+      "title": "Asset Category",
+      "addCategory": "Add Category",
+      "categoryName": "Category Name",
+      "editCategory": "Edit Category",
+      "deleteCategory": "Delete Category",
+      "confirmDelete": "Delete category \"{{name}}\"?",
+      "loadFailed": "Load failed",
+      "saveFailed": "Save failed",
+      "deleteFailed": "Delete failed",
+      "configTitle": "Asset Usage Categories",
+      "addBtn": "Add Category",
+      "empty": "No categories yet, click to add",
+      "categoryLabel": "Category Name",
+      "dialogCreate": "Add Category",
+      "dialogEdit": "Edit Category",
+      "confirmDeleteFull": "Delete category \"{{name}}\"? Assets using this category will become uncategorized.",
+      "createSuccess": "Category created",
+      "updateSuccess": "Category updated",
+      "deleteSuccess": "Category deleted",
+      "createFailed": "Create failed",
+      "updateFailed": "Update failed",
+      "deleteFailed2": "Delete failed",
+      "nameRequired": "Category name is required",
+      "importTitle": "Batch Import Asset Categories",
+      "importHint": "Supports CSV / Excel. Columns: name"
+    },
+    "techStack": {
+      "title": "Tech Stack Config",
+      "configTitle": "Tech Stack Config",
+      "addBtn": "Add",
+      "empty": "No config yet, click to add",
+      "dialogCreate": "Add Tech Stack",
+      "dialogEdit": "Edit Tech Stack",
+      "nameLabel": "Name",
+      "confirmDelete": "Delete \"{{name}}\"?",
+      "createSuccess": "Tech stack created",
+      "updateSuccess": "Tech stack updated",
+      "deleteSuccess": "Tech stack deleted",
+      "createFailed": "Create failed",
+      "updateFailed": "Update failed",
+      "deleteFailed": "Delete failed",
+      "nameRequired": "Tech stack name is required",
+      "importTitle": "Batch Import Tech Stacks",
+      "importHint": "Supports CSV / Excel. Columns: name, sort_order"
+    },
+    "data": {
+      "title": "Data Management",
+      "exportTitle": "Export Data",
+      "exportDesc": "Export all data as JSON for backup or migration",
+      "exportBtn": "Export Data",
+      "exportingBtn": "Exporting...",
+      "importTitle": "Import Data",
+      "importDesc": "Restore data from a previously exported JSON file. Enable 'Overwrite' to clear existing data before import.",
+      "importBtn": "Select JSON File",
+      "importingBtn": "Importing...",
+      "overwriteLabel": "Overwrite existing data (dangerous)",
+      "importSuccess": "Import successful:",
+      "importRowCount": "{{count}} records",
+      "exportSuccess": "Export successful",
+      "exportFailed": "Export failed",
+      "importFailed": "Import failed"
+    },
+    "version": {
+      "title": "Version Info"
+    }
+  },
+  "employee": {
+    "action": {
+      "import": "Import",
+      "add": "Add Employee"
+    },
+    "filter": {
+      "searchName": "Search by name"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive",
+      "resigned": "Resigned",
+      "pending": "Pending"
+    },
+    "field": {
+      "employeeNo": "Employee No.",
+      "name": "Name",
+      "englishName": "English Name",
+      "email": "Email",
+      "phone": "Phone",
+      "position": "Position",
+      "techStack": "Tech Stack",
+      "baseLevel": "Level",
+      "displayTitle": "Title",
+      "hireDate": "Hire Date",
+      "primaryDept": "Primary Dept",
+      "wecomUserid": "Account",
+      "wecomStatus": "WeCom Status"
+    },
+    "baseLevel": {
+      "intern": "Intern",
+      "junior": "Junior",
+      "mid": "Mid",
+      "senior": "Senior",
+      "staff": "Staff",
+      "expert": "Expert"
+    },
+    "warning": {
+      "levelNotConfigured": "Level \"{{level}}\" is not configured in the system",
+      "positionNotConfigured": "Position \"{{position}}\" is not configured in the system",
+      "editSuggestion": "{{warnings}}, please edit to correct"
+    },
+    "dialog": {
+      "editTitle": "Edit Employee",
+      "addTitle": "Add Employee",
+      "deleteTitle": "Delete Employee",
+      "deleteConfirm": "Delete \"{{name}}\"?"
+    },
+    "drawer": {
+      "title": "Employee Detail"
+    },
+    "audit": {
+      "title": "Audit History ({{count}} records)",
+      "oldValue": "Old: ",
+      "newValue": "New: "
+    },
+    "import": {
+      "dialogTitle": "Import Employees",
+      "csvHint": "Supports CSV / Excel files. Headers (zh/en supported): name/姓名, employee_no/工号, wecom_userid/账号, gender/性别, email/邮箱, phone/手机, telephone/座机, alias/别名, position/岗位, base_level/等级, hire_date/入职日期, department_ids/部门",
+      "selectFile": "Select File",
+      "fileSelected": "Selected: {{name}}, {{count}} records parsed",
+      "hasWarnings": "Some rows have issues (orange/red border). Fill them in the table before submitting.",
+      "issueColumn": "Issues",
+      "missingNoCount": "{{count}} rows missing employee number",
+      "importing": "Importing...",
+      "submitButton": "Import {{count}} records",
+      "resultSummary": "Import complete: Created {{created}}, Updated {{updated}}, Skipped {{skipped}}, Errors {{errors}}",
+      "resultColumn": "Result",
+      "duplicatesExist": "The following employee numbers already exist: {{nos}}. Overwrite?",
+      "confirmOverwrite": "Confirm Overwrite",
+      "rowAction": {
+        "created": "Created",
+        "updated": "Updated",
+        "skipped": "Skipped",
+        "error": "Error"
+      },
+      "warn": {
+        "missingNo": "Missing employee number",
+        "missingLevel": "Missing level",
+        "missingDept": "Missing department",
+        "genderUnknown": "Unrecognized gender value \"{{value}}\"",
+        "levelMismatch": "Level \"{{level}}\" not in position config",
+        "levelUnknown": "Unrecognized level \"{{value}}\"",
+        "hireDateFormat": "Invalid hire date format",
+        "deptNotFound": "Department ID not found: {{ids}}"
+      },
+      "toast": {
+        "failed": "Import failed",
+        "requestFailed": "Import request failed",
+        "emptyFile": "File is empty or missing headers",
+        "noData": "No valid data parsed, please check headers",
+        "parseFailed": "Failed to parse file, please check the format"
+      }
+    },
+    "toast": {
+      "createSuccess": "Employee created",
+      "createError": "Failed to create employee",
+      "updateSuccess": "Employee updated",
+      "updateError": "Failed to update employee",
+      "deleteSuccess": "Employee deleted",
+      "deleteError": "Failed to delete employee"
+    }
+  },
+  "org": {
+    "deptList": {
+      "title": "Organization",
+      "total": "Total: {{count}}"
+    },
+    "deptDetail": {
+      "placeholder": "Select a department on the left to view details",
+      "title": "{{name}} - Department Detail",
+      "personCount": "{{count}} people",
+      "memberList": "Members ({{count}})",
+      "col": {
+        "certification": "Certification"
+      },
+      "cert": {
+        "clientTooltip": "Client Cert - Certified: {{date}}",
+        "projectTooltip": "Project Cert - Certified: {{date}}",
+        "clientFallback": "Client {{id}}",
+        "projectFallback": "Project {{id}}"
+      }
+    },
+    "cert": {
+      "type": {
+        "client": "Client Cert",
+        "project": "Project Cert"
+      }
+    },
+    "stats": {
+      "buCount": "BU Count",
+      "totalEmployees": "Total Employees"
+    },
+    "wecomStatus": "WeCom Status"
+  },
+  "user": {
+    "filter": {
+      "search": "Search users"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive",
+      "suspended": "Suspended"
+    },
+    "field": {
+      "id": "User ID",
+      "username": "Username",
+      "usernameHelper": "Used for login",
+      "password": "Password",
+      "passwordHelper": "At least 6 characters",
+      "newPassword": "New Password",
+      "newPasswordHelper": "Leave blank to keep unchanged, min 6 chars if changing",
+      "authType": "Auth Type",
+      "roles": "Roles",
+      "linkedEmployee": "Linked Employee",
+      "lastLogin": "Last Login",
+      "selectRole": "Select role"
+    },
+    "authType": {
+      "local": "Local",
+      "wecom": "WeCom"
+    },
+    "role": {
+      "unassigned": "Unassigned"
+    },
+    "action": {
+      "create": "Create User",
+      "setRole": "Set Role",
+      "disable": "Disable",
+      "enable": "Enable"
+    },
+    "dialog": {
+      "createTitle": "Create Local User",
+      "editTitle": "Edit User",
+      "setRoleTitle": "Set Role — {{name}}",
+      "deleteConfirm": "Delete user {{name}}? This cannot be undone.",
+      "detailTitle": "User Detail"
+    },
+    "toast": {
+      "loadFailed": "Failed to load users",
+      "roleSetSuccess": "Role set successfully",
+      "setFailed": "Set failed",
+      "setRoleError": "Failed to set role",
+      "statusUpdateSuccess": "Status updated",
+      "updateFailed": "Update failed",
+      "updateStatusError": "Failed to update status",
+      "passwordTooShort": "Password must be at least 6 characters",
+      "createSuccess": "User created",
+      "createFailed": "Create failed",
+      "createError": "Failed to create user",
+      "nameRequired": "Name is required",
+      "updateSuccess": "User updated",
+      "updateError": "Failed to update user",
+      "deleteSuccess": "User deleted",
+      "deleteFailed": "Delete failed",
+      "deleteError": "Failed to delete user",
+      "detailFailed": "Failed to load user detail"
+    }
+  },
+  "role": {
+    "field": {
+      "code": "Role Code",
+      "codeHelper": "Unique identifier, e.g.: manager, hr",
+      "name": "Role Name",
+      "description": "Description",
+      "dataScope": "Data Scope",
+      "accessibleMenus": "Accessible Menus",
+      "isSystem": "System Role"
+    },
+    "dataScope": {
+      "all": "All Data",
+      "department": "Own Dept & Sub-depts",
+      "allShort": "All",
+      "departmentShort": "Own Dept"
+    },
+    "resource": {
+      "employee": "Employee",
+      "project": "Project",
+      "allocation": "Allocation",
+      "hr": "Recruitment",
+      "asset": "Asset"
+    },
+    "action": {
+      "create": "Create Role",
+      "permissions": "Action Permissions"
+    },
+    "dialog": {
+      "createTitle": "Create Role",
+      "editTitle": "Edit Role",
+      "permissionsTitle": "Action Permissions — {{name}}",
+      "deleteConfirm": "Delete role {{name}}? This cannot be undone."
+    },
+    "perm": {
+      "tab": {
+        "menu": "Menu Permissions",
+        "actions": "Action Permissions"
+      },
+      "noActionPerms": "No action permissions configured"
+    },
+    "toast": {
+      "loadFailed": "Failed to load roles",
+      "codeAndNameRequired": "Role code and name are required",
+      "createSuccess": "Role created",
+      "createFailed": "Create failed",
+      "createError": "Failed to create role",
+      "nameRequired": "Role name is required",
+      "updateSuccess": "Role updated",
+      "updateFailed": "Update failed",
+      "updateError": "Failed to update role",
+      "permSaveSuccess": "Permissions saved",
+      "saveFailed": "Save failed",
+      "permSaveError": "Failed to save permissions",
+      "deleteSuccess": "Role deleted",
+      "deleteFailed": "Delete failed",
+      "deleteError": "Failed to delete role"
+    }
+  },
+  "asset": {
+    "type": {
+      "laptop": "Laptop",
+      "desktop": "Desktop",
+      "monitor": "Monitor",
+      "phone": "Phone",
+      "tablet": "Tablet",
+      "peripheral": "Peripheral",
+      "server": "Server",
+      "other": "Other"
+    },
+    "status": {
+      "in_stock": "In Stock",
+      "assigned": "Assigned",
+      "under_repair": "Under Repair",
+      "retired": "Retired"
+    },
+    "event": {
+      "inbound": "Inbound",
+      "assign": "Assign",
+      "unassign": "Unassign",
+      "repair_start": "Send for Repair",
+      "repair_end": "Repair Done",
+      "outbound": "Outbound"
+    },
+    "assignType": {
+      "assign": "Assign",
+      "borrow": "Borrow"
+    },
+    "outboundReason": {
+      "retired": "Retired",
+      "sold": "Sold",
+      "donated": "Donated",
+      "lost": "Lost",
+      "transferred": "Transferred",
+      "other": "Other"
+    },
+    "action": {
+      "add": "Add Device",
+      "edit": "Edit Device",
+      "delete": "Delete Device",
+      "assign": "Assign Device",
+      "unassign": "Unassign",
+      "repairStart": "Send for Repair",
+      "repairEnd": "Repair Done",
+      "outbound": "Outbound"
+    },
+    "field": {
+      "assetNo": "Asset No.",
+      "name": "Device Name",
+      "category": "Category",
+      "type": "Device Type",
+      "brandModel": "Brand/Model",
+      "assignee": "Assignee",
+      "location": "Location",
+      "warrantyExpiry": "Warranty Expiry",
+      "serialNumber": "Serial Number",
+      "brand": "Brand",
+      "model": "Model",
+      "unit": "Unit",
+      "purchaseChannel": "Purchase Channel",
+      "purchaseDate": "Purchase Date",
+      "purchasePrice": "Purchase Price",
+      "warrantyExpiryFull": "Warranty Expiry Date",
+      "notes": "Notes",
+      "inboundNote": "Inbound Note",
+      "unitDefault": "unit"
+    },
+    "toast": {
+      "nameRequired": "Please enter the device name",
+      "selectEmployee": "Please select an employee",
+      "confirmDelete": "Are you sure you want to delete device \"{{name}}\"?"
+    },
+    "assign": {
+      "searchEmployee": "Search employee",
+      "searchPlaceholder": "Enter name to search",
+      "dueDate": "Expected return date"
+    },
+    "outbound": {
+      "reason": "Outbound reason"
+    },
+    "lifecycle": {
+      "title": "Lifecycle Records",
+      "employee": "Employee",
+      "returnDate": "Return date",
+      "operator": "Operator"
+    }
+  },
+  "allocation": {
+    "tab": {
+      "overview": "Allocation Overview",
+      "issues": "Issue List"
+    },
+    "column": {
+      "employee": "Employee",
+      "totalPct": "Total %",
+      "projectAllocation": "Project Allocation",
+      "issueType": "Issue Type",
+      "description": "Description"
+    },
+    "status": {
+      "normal": "Normal",
+      "abnormal": "Abnormal",
+      "left": "Left"
+    },
+    "alert": {
+      "anomalies": "Found {{count}} allocation anomalies"
+    },
+    "stat": {
+      "totalEmployees": "Total Employees",
+      "normalCount": "Normal",
+      "abnormalCount": "Abnormal"
+    },
+    "action": {
+      "recalculate": "Recalculate",
+      "joinProject": "Join New Project",
+      "leave": "Leave",
+      "projectOps": "Project Operations",
+      "viewHistory": "View History"
+    },
+    "drawer": {
+      "projectAssignment": "Project Assignment - {{name}}",
+      "currentProjects": "Current Projects",
+      "noProjects": "No project assignments",
+      "historyTitle": "Assignment History - {{name}}"
+    },
+    "dialog": {
+      "joinProject": "Join Project",
+      "employee": "Employee: {{name}}",
+      "project": "Project",
+      "role": "Role",
+      "joinDate": "Join Date",
+      "allocationPct": "Allocation (%)",
+      "allocationHelp": "Percentage of this employee's time on this project",
+      "leaveProject": "Leave Project",
+      "leaveDate": "Leave Date",
+      "leaveReason": "Leave Reason",
+      "confirmLeave": "Confirm Leave",
+      "currentAllocation": "Current Allocation: {{pct}}%"
+    },
+    "field": {
+      "role": "Role: {{role}}",
+      "allocation": "Allocation: {{pct}}%",
+      "joinDate": "Joined: {{date}}",
+      "leaveDate": "Left: {{date}}",
+      "notes": "Notes: {{notes}}"
+    },
+    "history": {
+      "noRecords": "No assignment records"
+    },
+    "toast": {
+      "loadFailed": "Failed to load allocation data",
+      "recalcDone": "Recalculation complete",
+      "recalcFailed": "Recalculation failed",
+      "joinSuccess": "Joined project successfully",
+      "joinFailed": "Failed to join",
+      "leaveSuccess": "Left project successfully",
+      "leaveFailed": "Failed to leave",
+      "historyFailed": "Failed to load history",
+      "fillLeaveDate": "Please fill in the leave date"
+    }
+  },
+  "project": {
+    "status": {
+      "pending": "Pending",
+      "active": "Active",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "onHold": "On Hold"
+    },
+    "column": {
+      "code": "Project Code",
+      "name": "Project Name",
+      "client": "Client",
+      "owner": "Owner",
+      "startDate": "Start Date",
+      "endDate": "End Date"
+    },
+    "action": {
+      "create": "New Project",
+      "changeStatus": "Change Project Status",
+      "import": "Batch Import"
+    },
+    "filter": {
+      "searchName": "Search project name"
+    },
+    "field": {
+      "client": "Client",
+      "projectName": "Project Name",
+      "projectCode": "Project Code",
+      "description": "Description",
+      "startDate": "Start Date",
+      "endDate": "End Date",
+      "reason": "Reason"
+    },
+    "detail": {
+      "title": "Project Detail - {{name}}",
+      "code": "Code: ",
+      "client": "Client: ",
+      "status": "Status: ",
+      "owner": "Owner: ",
+      "phase": "Phase: ",
+      "startDate": "Start Date: ",
+      "endDate": "End Date: ",
+      "estEndDate": "Est. End: ",
+      "contractAmount": "Contract Amount: ",
+      "billingType": "Billing Type: ",
+      "billingFreq": "Billing Frequency: ",
+      "descriptionSection": "Description",
+      "notes": "Notes",
+      "statusHistory": "Status History",
+      "noStatusHistory": "No status change records",
+      "initialStatus": "Initial",
+      "reason": "Reason: {{reason}}"
+    },
+    "dialog": {
+      "create": "New Project",
+      "edit": "Edit Project",
+      "delete": "Delete Project",
+      "changeStatusTo": "Change status to: ",
+      "reasonPlaceholder": "Enter reason for status change (optional)",
+      "confirmDelete": "Are you sure you want to delete \"{{name}}\"?"
+    },
+    "toast": {
+      "loadFailed": "Failed to load projects",
+      "createSuccess": "Project created successfully",
+      "createFailed": "Failed to create project",
+      "deleteSuccess": "Project deleted successfully",
+      "deleteFailed": "Failed to delete project",
+      "detailFailed": "Failed to load project detail",
+      "statusSuccess": "Status updated successfully",
+      "statusFailed": "Failed to update status",
+      "updateSuccess": "Project updated successfully",
+      "updateFailed": "Failed to update project"
+    },
+    "import": {
+      "title": "Batch Import Projects",
+      "hint": "Supports CSV / Excel. Columns: client_name (must exist), name, code, description, phase, owner_employee_no (must exist if provided), start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes. Import clients first, then projects."
+    },
+    "client": {
+      "column": {
+        "name": "Name",
+        "shortName": "Short Name",
+        "industry": "Industry",
+        "contact": "Contact",
+        "email": "Email",
+        "phone": "Phone",
+        "address": "Address"
+      },
+      "action": {
+        "add": "Add Client",
+        "import": "Batch Import"
+      },
+      "filter": {
+        "search": "Search name"
+      },
+      "field": {
+        "name": "Name",
+        "shortName": "Short Name",
+        "industry": "Industry",
+        "contact": "Contact",
+        "email": "Email",
+        "phone": "Phone",
+        "address": "Address",
+        "notes": "Notes"
+      },
+      "dialog": {
+        "add": "Add Client",
+        "edit": "Edit Client",
+        "delete": "Delete Client",
+        "confirmDelete": "Are you sure you want to delete \"{{name}}\"?",
+        "update": "Update"
+      },
+      "toast": {
+        "createSuccess": "Client created successfully",
+        "createFailed": "Failed to create client",
+        "updateSuccess": "Client updated successfully",
+        "updateFailed": "Failed to update client",
+        "deleteSuccess": "Client deleted successfully",
+        "deleteFailed": "Failed to delete client",
+        "nameRequired": "Please enter a client name"
+      },
+      "import": {
+        "title": "Batch Import Clients",
+        "hint": "Supports CSV / Excel. Columns: name, short_name, industry, contact_person, contact_email, contact_phone, address, notes"
+      }
+    }
+  },
+  "hr": {
+    "job": {
+      "status": {
+        "draft": "Draft",
+        "open": "Open",
+        "closed": "Closed",
+        "on_hold": "On Hold",
+        "filled": "Filled"
+      },
+      "employmentType": {
+        "full_time": "Full-time",
+        "part_time": "Part-time",
+        "contract": "Contract",
+        "internship": "Internship"
+      },
+      "education": {
+        "high_school": "High School",
+        "bachelor": "Bachelor",
+        "master": "Master",
+        "doctor": "Doctor"
+      },
+      "transition": {
+        "publish": "Publish",
+        "pause": "Pause",
+        "close": "Close",
+        "fill": "Mark Filled",
+        "resume": "Resume",
+        "reopen": "Reopen"
+      },
+      "field": {
+        "title": "Job Title",
+        "code": "Job Code",
+        "department": "Department",
+        "location": "Location",
+        "employmentType": "Employment Type",
+        "headcount": "Headcount",
+        "minSalary": "Min Salary",
+        "maxSalary": "Max Salary",
+        "minExperience": "Min Experience (yrs)",
+        "maxExperience": "Max Experience (yrs)",
+        "education": "Education",
+        "responsibilities": "Responsibilities",
+        "requirements": "Requirements",
+        "benefits": "Benefits"
+      },
+      "detail": {
+        "title": "Job Detail - {{name}}",
+        "code": "Code: ",
+        "department": "Department: ",
+        "location": "Location: ",
+        "type": "Type: ",
+        "status": "Status: ",
+        "headcount": "Headcount: ",
+        "salaryRange": "Salary Range: ",
+        "experience": "Experience: ",
+        "experienceRange": "{{min}}-{{max}} yrs",
+        "experienceMin": "{{min}}+ yrs",
+        "education": "Education: ",
+        "statusActions": "Status Actions",
+        "currentStatus": "Current Status: "
+      },
+      "column": {
+        "code": "Code",
+        "title": "Job Title",
+        "department": "Department",
+        "location": "Location",
+        "type": "Type",
+        "status": "Status",
+        "headcount": "Headcount",
+        "salaryRange": "Salary Range"
+      },
+      "action": {
+        "create": "New Job",
+        "delete": "Delete Job",
+        "statusOp": "Status Actions"
+      },
+      "filter": {
+        "searchTitle": "Search job title"
+      },
+      "dialog": {
+        "create": "New Job",
+        "edit": "Edit Job",
+        "delete": "Delete Job",
+        "deleteConfirm": "Delete \"{{name}}\"?"
+      },
+      "toast": {
+        "loadFailed": "Failed to load jobs",
+        "createSuccess": "Job created",
+        "createFailed": "Failed to create job",
+        "updateSuccess": "Job updated",
+        "updateFailed": "Failed to update job",
+        "deleteSuccess": "Job deleted",
+        "deleteFailed": "Failed to delete job",
+        "statusSuccess": "Status updated",
+        "statusFailed": "Failed to update status",
+        "detailFailed": "Failed to load job detail"
+      }
+    },
+    "candidate": {
+      "status": {
+        "resume_uploaded": "Resume Uploaded",
+        "screening": "Screening",
+        "hr_intview": "HR Interview",
+        "internal_intview": "Internal Interview",
+        "project_intview": "Project Interview",
+        "offer": "Offer Stage",
+        "onboarding_confirmed": "Onboarding Confirmed",
+        "hired": "Hired",
+        "rejected": "Rejected",
+        "withdrawn": "Withdrawn"
+      },
+      "source": {
+        "referral": "Referral",
+        "website": "Job Site",
+        "recruiter": "Recruiter",
+        "linkedin": "LinkedIn",
+        "other": "Other"
+      },
+      "transition": {
+        "startScreening": "Start Screening",
+        "scheduleHR": "Schedule HR Interview",
+        "scheduleInternal": "Schedule Internal Interview",
+        "scheduleProject": "Schedule Project Interview",
+        "sendOffer": "Send Offer",
+        "confirmOnboarding": "Confirm Onboarding",
+        "completeOnboarding": "Complete Onboarding",
+        "reject": "Reject",
+        "withdraw": "Withdraw"
+      },
+      "field": {
+        "name": "Name",
+        "phone": "Phone",
+        "email": "Email",
+        "source": "Source",
+        "currentCompany": "Current Company",
+        "currentTitle": "Current Title",
+        "experience": "Experience (yrs)",
+        "expectedSalary": "Expected Salary",
+        "resumeUrl": "Resume URL",
+        "resumeUrlHelper": "Enter URL to resume file (e.g. cloud storage, doc link)",
+        "resumeUrlEditHelper": "Enter URL to resume file",
+        "linkedJob": "Linked Job",
+        "notes": "Notes"
+      },
+      "column": {
+        "name": "Name",
+        "phone": "Phone",
+        "email": "Email",
+        "source": "Source",
+        "status": "Status",
+        "linkedJob": "Linked Job",
+        "currentCompany": "Current Company",
+        "expectedSalary": "Expected Salary",
+        "createdAt": "Created At"
+      },
+      "detail": {
+        "title": "Candidate Detail - {{name}}",
+        "workflow": "Recruitment Workflow",
+        "basicInfo": "Basic Info",
+        "phone": "Phone: ",
+        "email": "Email: ",
+        "source": "Source: ",
+        "currentCompany": "Current Company: ",
+        "currentTitle": "Current Title: ",
+        "experience": "Experience: ",
+        "yearsUnit": " yrs",
+        "expectedSalary": "Expected Salary: ",
+        "resumeAttachments": "Resume & Attachments",
+        "resumeLink": "Resume Link",
+        "viewResume": "View Resume",
+        "noResume": "No resume or attachments. Upload or add a resume URL.",
+        "statusActions": "Status Actions",
+        "currentStatus": "Current Status: ",
+        "actionNote": "Action Note (optional)",
+        "trackLogs": "Track Logs",
+        "noLogs": "No records",
+        "logNote": "Note: {{note}}",
+        "hiredAlert": "Candidate has been hired",
+        "rejectedAlert": "Candidate has been rejected",
+        "withdrawnAlert": "Candidate has withdrawn"
+      },
+      "upload": {
+        "btn": "Upload File",
+        "uploading": "Uploading... {{pct}}%"
+      },
+      "action": {
+        "create": "New Candidate",
+        "quickOp": "Quick Actions"
+      },
+      "filter": {
+        "searchName": "Search name",
+        "linkedJob": "Linked Job"
+      },
+      "dialog": {
+        "create": "New Candidate",
+        "edit": "Edit Candidate",
+        "delete": "Delete Candidate",
+        "deleteConfirm": "Delete \"{{name}}\"?"
+      },
+      "toast": {
+        "loadFailed": "Failed to load candidates",
+        "createSuccess": "Candidate created",
+        "createFailed": "Failed to create candidate",
+        "updateSuccess": "Candidate updated",
+        "updateFailed": "Failed to update candidate",
+        "jobUpdateFailed": "Candidate updated but job link update failed",
+        "stageSuccess": "Status updated",
+        "stageFailed": "Failed to update status",
+        "uploadSuccess": "File uploaded",
+        "uploadFailed": "File upload failed",
+        "deleteAttachSuccess": "File deleted",
+        "deleteAttachFailed": "Failed to delete file"
+      }
+    },
+    "summary": {
+      "totalJobs": "Total Jobs",
+      "openJobs": "Open Jobs",
+      "totalCandidates": "Total Candidates",
+      "inProgressCandidates": "In Progress",
+      "jobStatusDist": "Job Status Distribution",
+      "candidatePipelineDist": "Candidate Pipeline",
+      "jobStatus": {
+        "open": "Open",
+        "in_progress": "In Progress",
+        "closed": "Closed",
+        "on_hold": "On Hold"
+      },
+      "candidateStatus": {
+        "new": "New",
+        "screening": "Screening",
+        "interviewing": "Interviewing",
+        "offer": "Offer Sent",
+        "hired": "Hired",
+        "rejected": "Rejected",
+        "withdrawn": "Withdrawn"
+      }
+    }
+  },
+  "report": {
+    "layout": {
+      "format": "Format",
+      "export": "Export",
+      "exporting": "Exporting..."
+    },
+    "table": {
+      "noData": "No data",
+      "status": {
+        "active": "Active",
+        "inactive": "Inactive",
+        "pending": "Pending",
+        "completed": "Completed",
+        "cancelled": "Cancelled",
+        "on_hold": "On Hold",
+        "open": "Open",
+        "closed": "Closed",
+        "draft": "Draft",
+        "filled": "Filled"
+      }
+    },
+    "dashboard": {
+      "totalEmployees": "Total Employees",
+      "activeProjects": "Active Projects",
+      "openPositions": "Open Positions",
+      "allocationIssues": "Allocation Issues",
+      "serviceAlert": "Cannot connect to report service ({{url}}), make sure it's running (make reporting)",
+      "serviceInfo": "Report service running at {{url}}, select a report type from the left menu",
+      "totalProjects": "Total Projects",
+      "totalDepts": "Departments",
+      "openJobs": "Open Positions",
+      "activeEmployees": "{{count}} active",
+      "activeProjectsCount": "{{count}} active",
+      "overview": "Quick Overview",
+      "employeeStatus": "Employee Status",
+      "activeRate": "Active Rate",
+      "projectStatus": "Project Status",
+      "projectActiveRate": "Active Rate"
+    },
+    "dept": {
+      "title": "Department Summary Report",
+      "col": {
+        "deptName": "Department",
+        "employeeCount": "Employees",
+        "activeProjectCount": "Active Projects",
+        "totalAllocation": "Total Allocation",
+        "avgAllocation": "Avg Allocation"
+      },
+      "stat": {
+        "totalDepts": "Total Departments",
+        "totalEmployees": "Total Employees",
+        "totalProjects": "Total Projects"
+      },
+      "fetchFailed": "Failed to fetch data"
+    },
+    "empAlloc": {
+      "title": "Employee Allocation Report",
+      "col": {
+        "employeeNo": "Employee No.",
+        "employeeName": "Employee Name",
+        "department": "Department",
+        "allocation": "Allocation",
+        "projectCount": "Projects",
+        "projectDetail": "Project Detail"
+      },
+      "stat": {
+        "totalCount": "Total",
+        "normalCount": "Normal",
+        "abnormalCount": "Abnormal"
+      },
+      "tooltip": {
+        "normal": "Allocation normal",
+        "abnormal": "Allocation abnormal"
+      },
+      "filter": {
+        "month": "Month"
+      },
+      "fetchFailed": "Failed to fetch data"
+    },
+    "project": {
+      "title": "Project Summary Report",
+      "col": {
+        "projectCode": "Code",
+        "projectName": "Project Name",
+        "client": "Client",
+        "status": "Status",
+        "phase": "Phase",
+        "owner": "Owner",
+        "startDate": "Start Date",
+        "endDate": "End Date",
+        "contractAmount": "Contract Amount",
+        "employeeCount": "Employees",
+        "totalAllocation": "Total Allocation"
+      },
+      "statusOption": {
+        "all": "All",
+        "pending": "Pending",
+        "active": "Active",
+        "completed": "Completed",
+        "cancelled": "Cancelled",
+        "on_hold": "On Hold"
+      },
+      "stat": {
+        "totalProjects": "Total Projects",
+        "totalEmployees": "Total Employees",
+        "totalContract": "Total Contract"
+      },
+      "fetchFailed": "Failed to fetch data"
+    },
+    "funnel": {
+      "title": "Recruitment Funnel Report",
+      "col": {
+        "jobTitle": "Job Title",
+        "department": "Department",
+        "status": "Status",
+        "headcount": "Headcount",
+        "filled": "Hired",
+        "new": "New",
+        "screening": "Screening",
+        "interview": "Interview",
+        "offered": "Offered",
+        "hired": "Hired",
+        "rejected": "Rejected",
+        "conversionRate": "Conversion"
+      },
+      "statusOption": {
+        "all": "All",
+        "draft": "Draft",
+        "open": "Open",
+        "closed": "Closed",
+        "on_hold": "On Hold",
+        "filled": "Filled"
+      },
+      "stat": {
+        "totalJobs": "Total Jobs",
+        "totalHeadcount": "Total Headcount",
+        "totalHired": "Total Hired",
+        "avgConversion": "Avg Conversion"
+      },
+      "fetchFailed": "Failed to fetch data"
+    },
+    "trend": {
+      "title": "Monthly Trend Report",
+      "metric": {
+        "active_employees": "Active Employees",
+        "active_projects": "Active Projects",
+        "new_candidates": "New Candidates",
+        "hired_count": "Hired Count",
+        "allocation_issues": "Allocation Issues"
+      },
+      "col": {
+        "month": "Month",
+        "value": "Value",
+        "notes": "Notes"
+      },
+      "monthFormat": "{{year}}-{{month}}",
+      "filter": {
+        "metric": "Metric",
+        "startMonth": "Start Month",
+        "endMonth": "End Month"
+      },
+      "stat": {
+        "total": "Total",
+        "average": "Average",
+        "trend": "Trend"
+      },
+      "trendValue": {
+        "up": "Rising",
+        "down": "Falling",
+        "stable": "Stable"
+      },
+      "fetchFailed": "Failed to fetch data"
+    },
+    "error": {
+      "requestFailed": "Request failed",
+      "exportFailed": "Export failed",
+      "downloadFailed": "Download failed"
+    },
+    "toast": {
+      "exportSuccess": "Report exported successfully"
+    },
+    "chart": {
+      "employeeTrend": "Active Employee Trend",
+      "projectStatus": "Project Status",
+      "deptHeadcount": "Department Headcount",
+      "recruitmentPipeline": "Recruitment Pipeline"
+    }
+  },
+  "deptSettings": {
+    "title": "Department Management",
+    "addRoot": "Add Root Department",
+    "hidden": "Hidden",
+    "dialog": {
+      "add": "Add Department",
+      "edit": "Edit Department"
+    },
+    "field": {
+      "name": "Name",
+      "leader": "Leader",
+      "hideDept": "Hide Department"
+    },
+    "delete": {
+      "title": "Delete Department",
+      "confirm": "Delete \"{{name}}\"?"
+    },
+    "toast": {
+      "createSuccess": "Department created",
+      "createFailed": "Failed to create department",
+      "updateSuccess": "Department updated",
+      "updateFailed": "Failed to update department",
+      "deleteSuccess": "Department deleted",
+      "deleteFailed": "Failed to delete department",
+      "reorderFailed": "Failed to update order",
+      "sameLevelOnly": "Can only reorder within the same level",
+      "nameRequired": "Please enter department name"
+    },
+    "action": {
+      "addChild": "Add Sub-department",
+      "import": "Batch Import"
+    },
+    "import": {
+      "title": "Batch Import Departments",
+      "hint": "Supports CSV / Excel. Columns: name, parent_path (ancestor names joined by '/', e.g. \"Company/Tech\"; empty means root level), order_index, hide_dept",
+      "parentPath": "Parent Path"
+    }
+  },
+  "employeeCert": {
+    "tab": {
+      "client": "Client Certs ({{count}})",
+      "project": "Project Certs ({{count}})"
+    },
+    "client": {
+      "subtitle": "Client certification covers all projects under this client",
+      "addBtn": "Add Client Cert",
+      "noData": "No client certifications",
+      "fallback": "Client {{id}}"
+    },
+    "project": {
+      "subtitle": "Project-specific certifications (additional requirements)",
+      "noData": "No project certifications",
+      "addBtn": "Add Cert",
+      "fallback": "Project {{id}}"
+    },
+    "field": {
+      "level": "Cert Level",
+      "levelPlaceholder": "e.g. L1, L2, L3",
+      "certDate": "Cert Date",
+      "notes": "Notes",
+      "client": "Client"
+    },
+    "dialog": {
+      "addProject": "Add Project Cert - {{name}}",
+      "addClient": "Add Client Cert - {{name}}"
+    },
+    "toast": {
+      "projectCreateSuccess": "Project cert created",
+      "projectCreateFailed": "Failed to create project cert",
+      "clientCreateSuccess": "Client cert created",
+      "clientCreateFailed": "Failed to create client cert",
+      "projectDeleteSuccess": "Project cert deleted",
+      "projectDeleteFailed": "Failed to delete project cert",
+      "clientDeleteSuccess": "Client cert deleted",
+      "clientDeleteFailed": "Failed to delete client cert",
+      "levelAndDateRequired": "Please fill in cert level and date",
+      "clientLevelDateRequired": "Please select a client and fill in cert level and date"
+    }
+  },
+  "assetReport": {
+    "statusOverview": "Device Status Overview",
+    "byType": "By Device Type",
+    "byEmployee": "Employee Holdings",
+    "snapshot": "Historical Snapshot",
+    "col": {
+      "deviceType": "Device Type",
+      "count": "Count",
+      "employee": "Employee",
+      "heldDevices": "Held Devices",
+      "deviceName": "Device Name",
+      "serialNumber": "Serial No.",
+      "type": "Type",
+      "brandModel": "Brand/Model",
+      "status": "Status",
+      "assignee": "Assignee"
+    },
+    "status": {
+      "in_stock": "In Stock",
+      "assigned": "Assigned",
+      "under_repair": "Under Repair",
+      "retired": "Retired"
+    },
+    "noData": "No data",
+    "noAssigned": "No assigned devices",
+    "noSnapshotData": "No data for this date",
+    "selectDate": "Select Date"
+  }
+}
