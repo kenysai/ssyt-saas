@@ -10,6 +10,7 @@ import {
   Box,
   Chip,
 } from '@mui/material'
+import { useTranslation } from 'react-i18next'
 import { ReportLayout } from '../components/ReportLayout'
 import { ReportTable } from '../components/ReportTable'
 import { useExport } from '../components/useReport'
@@ -30,17 +31,18 @@ interface MonthlyTrendData {
   trend: string
 }
 
-const metricOptions = [
-  { value: 'active_employees', label: '活跃员工' },
-  { value: 'active_projects', label: '活跃项目' },
-  { value: 'new_candidates', label: '新候选人' },
-  { value: 'hired_count', label: '入职人数' },
-  { value: 'allocation_issues', label: '分配问题' },
-]
-
 export function MonthlyTrendReport() {
+  const { t } = useTranslation()
   const now = new Date()
   const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1)
+
+  const metricOptions = [
+    { value: 'active_employees', label: t('report.trend.metric.active_employees') },
+    { value: 'active_projects', label: t('report.trend.metric.active_projects') },
+    { value: 'new_candidates', label: t('report.trend.metric.new_candidates') },
+    { value: 'hired_count', label: t('report.trend.metric.hired_count') },
+    { value: 'allocation_issues', label: t('report.trend.metric.allocation_issues') },
+  ]
 
   const [metric, setMetric] = useState('active_employees')
   const [startMonth, setStartMonth] = useState(
@@ -65,11 +67,11 @@ export function MonthlyTrendReport() {
       url.searchParams.append('start_month', startMonth)
       url.searchParams.append('end_month', endMonth)
       const response = await fetch(url.toString())
-      if (!response.ok) throw new Error('获取数据失败')
+      if (!response.ok) throw new Error(t('report.trend.fetchFailed'))
       const result = await response.json()
       setData(result)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '获取数据失败')
+      setError(err instanceof Error ? err.message : t('report.trend.fetchFailed'))
     } finally {
       setLoading(false)
     }
@@ -86,23 +88,23 @@ export function MonthlyTrendReport() {
   const columns = [
     {
       key: 'month',
-      label: '月份',
+      label: t('report.trend.col.month'),
       width: 120,
       render: (value: string) => {
         const [year, month] = value.split('-')
-        return `${year}年${parseInt(month)}月`
+        return t('report.trend.monthFormat', { year, month: parseInt(month) })
       },
     },
     {
       key: 'value',
-      label: '数值',
+      label: t('report.trend.col.value'),
       width: 100,
       align: 'center' as const,
       render: (value: number) => value.toLocaleString(),
     },
     {
       key: 'label',
-      label: '备注',
+      label: t('report.trend.col.notes'),
       render: (value?: string) => value || '-',
     },
   ]
@@ -111,8 +113,8 @@ export function MonthlyTrendReport() {
     <Grid container spacing={2} sx={{ alignItems: 'center' }}>
       <Grid size={{ xs: 12, sm: 3 }}>
         <FormControl fullWidth>
-          <InputLabel>指标</InputLabel>
-          <Select value={metric} label="指标" onChange={(e) => setMetric(e.target.value)}>
+          <InputLabel>{t('report.trend.filter.metric')}</InputLabel>
+          <Select value={metric} label={t('report.trend.filter.metric')} onChange={(e) => setMetric(e.target.value)}>
             {metricOptions.map((opt) => (
               <MenuItem key={opt.value} value={opt.value}>
                 {opt.label}
@@ -123,7 +125,7 @@ export function MonthlyTrendReport() {
       </Grid>
       <Grid size={{ xs: 12, sm: 3 }}>
         <TextField
-          label="开始月份"
+          label={t('report.trend.filter.startMonth')}
           type="month"
           value={startMonth}
           onChange={(e) => setStartMonth(e.target.value)}
@@ -133,7 +135,7 @@ export function MonthlyTrendReport() {
       </Grid>
       <Grid size={{ xs: 12, sm: 3 }}>
         <TextField
-          label="结束月份"
+          label={t('report.trend.filter.endMonth')}
           type="month"
           value={endMonth}
           onChange={(e) => setEndMonth(e.target.value)}
@@ -147,17 +149,23 @@ export function MonthlyTrendReport() {
   const stats = data ? (
     <Box sx={{ mb: 2, display: 'flex', gap: 3, alignItems: 'center' }}>
       <Typography variant="body2" color="text.secondary">
-        总计: <strong>{data.total.toLocaleString()}</strong>
+        {t('report.trend.stat.total')}: <strong>{data.total.toLocaleString()}</strong>
       </Typography>
       <Typography variant="body2" color="text.secondary">
-        平均: <strong>{data.average.toFixed(1)}</strong>
+        {t('report.trend.stat.average')}: <strong>{data.average.toFixed(1)}</strong>
       </Typography>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <Typography variant="body2" color="text.secondary">
-          趋势:
+          {t('report.trend.stat.trend')}:
         </Typography>
         <Chip
-          label={data.trend === 'up' ? '上升' : data.trend === 'down' ? '下降' : '稳定'}
+          label={
+            data.trend === 'up'
+              ? t('report.trend.trendValue.up')
+              : data.trend === 'down'
+              ? t('report.trend.trendValue.down')
+              : t('report.trend.trendValue.stable')
+          }
           size="small"
           color={data.trend === 'up' ? 'success' : data.trend === 'down' ? 'error' : 'default'}
         />
@@ -167,7 +175,7 @@ export function MonthlyTrendReport() {
 
   return (
     <ReportLayout
-      title="月度趋势报表"
+      title={t('report.trend.title')}
       filters={filters}
       onRefresh={fetchData}
       onExport={handleExport}

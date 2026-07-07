@@ -175,11 +175,12 @@ type ActionRequest struct {
 }
 
 type AssetFilter struct {
-	Keyword   string
-	AssetType string
-	Status    string
-	Page      int
-	PageSize  int
+	Keyword       string
+	AssetType     string
+	Status        string
+	DepartmentIDs []int // for data_scope filtering
+	Page          int
+	PageSize      int
 }
 
 type AssetListResponse struct {
@@ -187,4 +188,31 @@ type AssetListResponse struct {
 	Total    int      `json:"total"`
 	Page     int      `json:"page"`
 	PageSize int      `json:"page_size"`
+}
+
+// ImportCategoryRow is one row in an asset category import request
+type ImportCategoryRow struct {
+	Name string `json:"name"`
+}
+
+// ImportCategoryRequest is the payload for bulk asset category import
+type ImportCategoryRequest struct {
+	Rows      []ImportCategoryRow `json:"rows" binding:"required"`
+	Overwrite bool                `json:"overwrite"`
+}
+
+// ImportCategoryResultRow is the result for a single row
+type ImportCategoryResultRow struct {
+	Name   string `json:"name"`
+	Action string `json:"action"` // "created" | "skipped" | "error"
+	Error  string `json:"error,omitempty"`
+}
+
+// ImportCategoryResult is the full import response
+type ImportCategoryResult struct {
+	Total   int                        `json:"total"`
+	Created int                        `json:"created"`
+	Skipped int                        `json:"skipped"`
+	Errors  int                        `json:"errors"`
+	Rows    []ImportCategoryResultRow `json:"rows"`
 }

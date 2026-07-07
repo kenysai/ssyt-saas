@@ -20,20 +20,19 @@ export interface Employee {
   wecom_userid?: string
   email?: string
   phone?: string
-  telephone?: string           // 座机
   avatar?: string
-  thumb_avatar?: string        // 头像缩略图
-  qrcode?: string              // 员工个人二维码
+  thumb_avatar?: string
+  qrcode?: string
   gender?: string
-  english_name?: string        // 英文名
-  alias?: string               // 别名
+  english_name?: string
   position?: string
-  external_position?: string   // 对外职务
-  main_department_id?: number  // 主部门ID
-  hide_mobile?: boolean        // 是否隐藏手机号
-  base_level: BaseLevel        // 员工公司等级
+  external_position?: string
+  main_department_id?: number
+  hide_mobile?: boolean
+  base_level: BaseLevel
+  tech_stack?: string[]
   status: 'active' | 'inactive' | 'resigned' | 'pending'
-  wecom_status?: number        // 企业微信状态: 1=已激活, 2=已禁用, 4=未激活, 5=退出企业
+  wecom_status?: number
   hire_date?: string
   resign_date?: string
   birth_date?: string
@@ -63,18 +62,17 @@ export interface CreateEmployeeRequest {
   wecom_userid?: string
   email?: string
   phone?: string
-  telephone?: string
   avatar?: string
   thumb_avatar?: string
   qrcode?: string
   gender?: string
   english_name?: string
-  alias?: string
   position?: string
   external_position?: string
   main_department_id?: number
   hide_mobile?: boolean
-  base_level?: BaseLevel       // 员工公司等级
+  base_level?: BaseLevel
+  tech_stack?: string[]
   hire_date?: string
   birth_date?: string
   identity_number?: string
@@ -89,18 +87,17 @@ export interface UpdateEmployeeRequest {
   name?: string
   email?: string
   phone?: string
-  telephone?: string
   avatar?: string
   thumb_avatar?: string
   qrcode?: string
   gender?: string
   english_name?: string
-  alias?: string
   position?: string
   external_position?: string
   main_department_id?: number
   hide_mobile?: boolean
-  base_level?: BaseLevel       // 员工公司等级
+  base_level?: BaseLevel
+  tech_stack?: string[]
   hire_date?: string
   birth_date?: string
   identity_number?: string
@@ -287,9 +284,12 @@ export interface ResignRequest {
 export interface ImportEmployeeRow {
   name: string
   employee_no: string
+  wecom_userid?: string   // 企业微信账号
   gender?: string
   email?: string
   phone?: string
+  telephone?: string      // 座机
+  alias?: string          // 别名
   position?: string
   base_level?: string
   hire_date?: string

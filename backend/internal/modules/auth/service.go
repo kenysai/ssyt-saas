@@ -255,6 +255,7 @@ func (s *Service) CreateRole(ctx context.Context, req *CreateRoleRequest) (*Role
 		Name:        req.Name,
 		Description: req.Description,
 		MenuCodes:   req.MenuCodes,
+		DataScope:   req.DataScope,
 	}
 
 	err := s.repo.CreateRole(ctx, role)
@@ -273,9 +274,6 @@ func (s *Service) UpdateRole(ctx context.Context, id int, req *UpdateRoleRequest
 	if role == nil {
 		return nil, errors.New("role not found")
 	}
-	if role.IsSystem {
-		return nil, errors.New("cannot modify system role")
-	}
 
 	if req.Name != "" {
 		role.Name = req.Name
@@ -285,6 +283,9 @@ func (s *Service) UpdateRole(ctx context.Context, id int, req *UpdateRoleRequest
 	}
 	if req.MenuCodes != nil {
 		role.MenuCodes = req.MenuCodes
+	}
+	if req.DataScope != "" {
+		role.DataScope = req.DataScope
 	}
 
 	err = s.repo.UpdateRole(ctx, role)
@@ -297,6 +298,31 @@ func (s *Service) UpdateRole(ctx context.Context, id int, req *UpdateRoleRequest
 
 func (s *Service) DeleteRole(ctx context.Context, id int) error {
 	return s.repo.DeleteRole(ctx, id)
+}
+
+// Permission operations
+
+func (s *Service) ListPermissions(ctx context.Context) (*PermissionListResponse, error) {
+	perms, err := s.repo.ListPermissions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &PermissionListResponse{Items: perms}, nil
+}
+
+func (s *Service) GetRolePermissions(ctx context.Context, roleID int) ([]string, error) {
+	return s.repo.GetRolePermissionCodes(ctx, roleID)
+}
+
+func (s *Service) SetRolePermissions(ctx context.Context, roleID int, req *SetRolePermissionsRequest) error {
+	role, err := s.repo.GetRoleByID(ctx, roleID)
+	if err != nil {
+		return err
+	}
+	if role == nil {
+		return errors.New("role not found")
+	}
+	return s.repo.SetRolePermissions(ctx, roleID, req.PermissionCodes)
 }
 
 // Menu & Permission operations

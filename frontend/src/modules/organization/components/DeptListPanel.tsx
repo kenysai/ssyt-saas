@@ -1,6 +1,7 @@
 import { Box, Typography, Paper, Skeleton, IconButton } from '@mui/material'
 import { ExpandMore as ExpandMoreIcon, ChevronRight as ChevronRightIcon } from '@mui/icons-material'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { Department } from '../api'
 
 interface DeptListPanelProps {
@@ -19,8 +20,15 @@ export function DeptListPanel({
   isLoading,
 }: DeptListPanelProps) {
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set())
+  const { t } = useTranslation()
 
   const totalCount = Object.values(deptEmployeeCounts).reduce((sum, count) => sum + count, 0)
+
+  const getRecursiveCount = (dept: Department): number => {
+    const own = deptEmployeeCounts[dept.id] || 0
+    const childSum = dept.children ? dept.children.reduce((s, c) => s + getRecursiveCount(c), 0) : 0
+    return own + childSum
+  }
 
   const toggleExpand = (deptId: number) => {
     setExpandedIds((prev) => {
@@ -37,7 +45,7 @@ export function DeptListPanel({
   // 递归渲染树节点
   const renderTreeNode = (dept: Department, depth: number = 0) => {
     const isSelected = dept.id === selectedDeptId
-    const count = deptEmployeeCounts[dept.id] || 0
+    const count = getRecursiveCount(dept)
     const hasChildren = dept.children && dept.children.length > 0
     const isExpanded = expandedIds.has(dept.id)
 
@@ -120,7 +128,7 @@ export function DeptListPanel({
   return (
     <Paper sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Typography variant="h6" sx={{ mb: 2 }}>
-        组织架构
+        {t('org.deptList.title')}
       </Typography>
 
       <Box sx={{ flex: 1, overflow: 'auto' }}>
@@ -129,7 +137,7 @@ export function DeptListPanel({
 
       <Box sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider' }}>
         <Typography variant="body2" color="text.secondary">
-          合计: <strong>{totalCount}</strong> 人
+          {t('org.deptList.total', { count: totalCount })}
         </Typography>
       </Box>
     </Paper>

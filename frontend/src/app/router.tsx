@@ -21,6 +21,7 @@ import { UserListPage } from '@/modules/user/pages/UserListPage'
 import { AssetListPage } from '@/modules/asset/pages/AssetListPage'
 import { AssetReportPage } from '@/modules/asset/pages/AssetReportPage'
 import { useAuthStore } from '@/store/authStore'
+import { useTranslation } from 'react-i18next'
 import { Box, Typography } from '@mui/material'
 
 // Route to menu code mapping
@@ -50,6 +51,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 // Menu permission guard
 function MenuGuard({ children }: { children: React.ReactNode }) {
   const { hasMenu, user } = useAuthStore()
+  const { t } = useTranslation()
   const location = useLocation()
 
   // Get the base path (for nested routes like /hr/*)
@@ -66,10 +68,10 @@ function MenuGuard({ children }: { children: React.ReactNode }) {
     return (
       <Box sx={{ p: 4, textAlign: 'center' }}>
         <Typography variant="h5" color="error">
-          无访问权限
+          {t('common.error.noAccess')}
         </Typography>
         <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
-          您没有权限访问此页面，请联系管理员
+          {t('common.error.noAccessDetail')}
         </Typography>
       </Box>
     )

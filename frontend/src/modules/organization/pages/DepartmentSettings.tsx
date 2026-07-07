@@ -19,11 +19,13 @@ import {
   IconButton,
   Chip,
 } from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon } from '@mui/icons-material'
+import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { departmentApi, type Department, type CreateDepartmentRequest, type ReorderItem } from '../api'
+import { useTranslation } from 'react-i18next'
+import { departmentApi, type Department, type CreateDepartmentRequest, type ReorderItem, type ImportDepartmentRow, type ImportDepartmentResult, type ImportDepartmentResultRow } from '../api'
 import { employeeApi } from '@/modules/employee/api'
-import { useToast, ConfirmDialog } from '@/components'
+import { useToast, ConfirmDialog, ImportDialog } from '@/components'
+import { parseTableFile, cleanText } from '@/utils/importFile'
 import {
   DndContext,
   closestCenter,
@@ -43,6 +45,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 
 export function DepartmentSettings() {
+  const { t } = useTranslation()
   const [modalOpen, setModalOpen] = useState(false)
   const [editingDept, setEditingDept] = useState<Department | null>(null)
   const [selectedParentId, setSelectedParentId] = useState<number | undefined>()
@@ -68,34 +71,34 @@ export function DepartmentSettings() {
   const createMutation = useMutation({
     mutationFn: (data: CreateDepartmentRequest) => departmentApi.create(data),
     onSuccess: () => {
-      toast.success('部门创建成功')
+      toast.success(t('deptSettings.toast.createSuccess'))
       queryClient.invalidateQueries({ queryKey: ['departments'] })
       setModalOpen(false)
       resetForm()
     },
-    onError: () => toast.error('部门创建失败'),
+    onError: () => toast.error(t('deptSettings.toast.createFailed')),
   })
 
   const updateMutation = useMutation({
     mutationFn: (data: { id: number; data: Partial<Department> }) => departmentApi.update(data.id, data.data),
     onSuccess: () => {
-      toast.success('部门更新成功')
+      toast.success(t('deptSettings.toast.updateSuccess'))
       queryClient.invalidateQueries({ queryKey: ['departments'] })
       setModalOpen(false)
       setEditingDept(null)
       resetForm()
     },
-    onError: () => toast.error('部门更新失败'),
+    onError: () => toast.error(t('deptSettings.toast.updateFailed')),
   })
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => departmentApi.delete(id),
     onSuccess: () => {
-      toast.success('部门删除成功')
+      toast.success(t('deptSettings.toast.deleteSuccess'))
       queryClient.invalidateQueries({ queryKey: ['departments'] })
       setDeleteConfirm(null)
     },
-    onError: () => toast.error('部门删除失败'),
+    onError: () => toast.error(t('deptSettings.toast.deleteFailed')),
   })
 
   const reorderMutation = useMutation({
@@ -103,7 +106,7 @@ export function DepartmentSettings() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['departments'] })
     },
-    onError: () => toast.error('排序更新失败'),
+    onError: () => toast.error(t('deptSettings.toast.reorderFailed')),
   })
 
   const resetForm = () => {
@@ -129,7 +132,7 @@ export function DepartmentSettings() {
 
   const handleSubmit = () => {
     if (!formData.name) {
-      toast.error('请输入部门名称')
+      toast.error(t('deptSettings.toast.nameRequired'))
       return
     }
     if (editingDept) {
@@ -165,45 +168,37 @@ export function DepartmentSettings() {
       const activeId = Number(active.id)
       const overId = Number(over.id)
 
-      // 找到这两个部门
       const activeDept = findDepartmentById(treeDepartments, activeId)
       const overDept = findDepartmentById(treeDepartments, overId)
 
       if (!activeDept || !overDept) return
 
-      // 只允许在同一父节点下拖拽
       const activeParentId = activeDept.parent_id
       const overParentId = overDept.parent_id
 
       if (activeParentId !== overParentId) {
-        toast.warning('只能在同一层级内调整顺序')
+        toast.warning(t('deptSettings.toast.sameLevelOnly'))
         return
       }
 
-      // 找到同一父节点下的所有兄弟节点
       const siblings = findSiblingsByParentId(treeDepartments, activeParentId)
 
-      // 找到 active 和 over 在 siblings 中的索引
       const activeIndex = siblings.findIndex((d) => d.id === activeId)
       const overIndex = siblings.findIndex((d) => d.id === overId)
 
       if (activeIndex === -1 || overIndex === -1) return
 
-      // 使用 arrayMove 计算新顺序
       const newOrder = arrayMove(siblings, activeIndex, overIndex)
 
-      // 构建 reorder items
       const reorderItems: ReorderItem[] = newOrder.map((dept, index) => ({
         id: dept.id,
         sort_order: index,
       }))
 
-      // 调用 reorder API
       reorderMutation.mutate(reorderItems)
     }
   }
 
-  // 辅助函数：根据 ID 找部门
   const findDepartmentById = (depts: Department[], id: number): Department | null => {
     for (const dept of depts) {
       if (dept.id === id) return dept
@@ -215,10 +210,8 @@ export function DepartmentSettings() {
     return null
   }
 
-  // 辅助函数：根据 parent_id 找兄弟节点
   const findSiblingsByParentId = (depts: Department[], parentId: number | undefined): Department[] => {
     if (parentId === undefined) {
-      // 根节点
       return depts
     }
     const parent = findDepartmentById(depts, parentId)
@@ -227,6 +220,64 @@ export function DepartmentSettings() {
 
   const employees = employeeData?.success ? employeeData.data.items : []
   const treeDepartments = treeData?.success ? treeData.data.departments : []
+
+  // Batch import
+  const [importOpen, setImportOpen] = useState(false)
+  const [importRows, setImportRows] = useState<ImportDepartmentRow[]>([])
+  const [importFileName, setImportFileName] = useState('')
+  const [importResult, setImportResult] = useState<ImportDepartmentResult | null>(null)
+  const [importLoading, setImportLoading] = useState(false)
+  const [importOverwrite, setImportOverwrite] = useState(false)
+
+  const openImport = () => {
+    setImportRows([]); setImportFileName(''); setImportResult(null); setImportOverwrite(false); setImportOpen(true)
+  }
+
+  const handleImportFile = async (file: File) => {
+    setImportFileName(file.name)
+    setImportResult(null)
+    try {
+      const { headers, rows: rawRows } = await parseTableFile(file)
+      const nameIdx = headers.indexOf('name')
+      const parentPathIdx = headers.indexOf('parent_path')
+      const orderIdx = headers.indexOf('order_index')
+      const hideIdx = headers.indexOf('hide_dept')
+      if (!headers.length || !rawRows.length) { toast.error(t('importDialog.toast.emptyFile')); return }
+      const rows: ImportDepartmentRow[] = rawRows
+        .map((r) => {
+          const row: ImportDepartmentRow = {
+            name: cleanText(r[nameIdx] || ''),
+            parent_path: parentPathIdx >= 0 ? cleanText(r[parentPathIdx] || '') : '',
+          }
+          if (orderIdx >= 0 && r[orderIdx]) row.order_index = Number(cleanText(r[orderIdx])) || undefined
+          if (hideIdx >= 0 && r[hideIdx]) row.hide_dept = ['1', 'true', '是', 'yes'].includes(cleanText(r[hideIdx]).toLowerCase())
+          return row
+        })
+        .filter((r) => r.name)
+      if (!rows.length) { toast.error(t('importDialog.toast.noData')); return }
+      setImportRows(rows)
+    } catch {
+      toast.error(t('importDialog.toast.parseFailed'))
+    }
+  }
+
+  const handleImportSubmit = async () => {
+    if (!importRows.length) return
+    setImportLoading(true)
+    try {
+      const res = await departmentApi.import(importRows, importOverwrite)
+      if (res.success && res.data) {
+        setImportResult(res.data)
+        queryClient.invalidateQueries({ queryKey: ['departments'] })
+      } else {
+        toast.error(t('importDialog.toast.failed'))
+      }
+    } catch {
+      toast.error(t('importDialog.toast.requestFailed'))
+    } finally {
+      setImportLoading(false)
+    }
+  }
 
   if (isLoading) {
     return (
@@ -242,11 +293,14 @@ export function DepartmentSettings() {
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
         <Typography variant="h6">
-          部门管理
+          {t('deptSettings.title')}
         </Typography>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
-          添加根部门
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('deptSettings.action.import')}</Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
+            {t('deptSettings.addRoot')}
+          </Button>
+        </Box>
       </Box>
 
       <Paper variant="outlined" sx={{ p: 2 }}>
@@ -272,24 +326,24 @@ export function DepartmentSettings() {
 
       {/* Add/Edit Dialog */}
       <Dialog open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{editingDept ? '编辑部门' : '添加部门'}</DialogTitle>
+        <DialogTitle>{editingDept ? t('deptSettings.dialog.edit') : t('deptSettings.dialog.add')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField
-              label="名称"
+              label={t('deptSettings.field.name')}
               required
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               fullWidth
             />
             <FormControl fullWidth>
-              <InputLabel>负责人</InputLabel>
+              <InputLabel>{t('deptSettings.field.leader')}</InputLabel>
               <Select
                 value={formData.leader_id}
-                label="负责人"
+                label={t('deptSettings.field.leader')}
                 onChange={(e) => setFormData({ ...formData, leader_id: e.target.value })}
               >
-                <MenuItem value="">无</MenuItem>
+                <MenuItem value="">{t('common.label.none')}</MenuItem>
                 {employees.map((emp) => (
                   <MenuItem key={emp.id} value={String(emp.id)}>
                     {emp.name} ({emp.employee_no})
@@ -299,14 +353,14 @@ export function DepartmentSettings() {
             </FormControl>
             <FormControlLabel
               control={<Switch checked={formData.hide_dept} onChange={(e) => setFormData({ ...formData, hide_dept: e.target.checked })} />}
-              label="隐藏部门"
+              label={t('deptSettings.field.hideDept')}
             />
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setModalOpen(false)}>取消</Button>
+          <Button onClick={() => setModalOpen(false)}>{t('common.action.cancel')}</Button>
           <Button variant="contained" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
-            {editingDept ? '更新' : '创建'}
+            {editingDept ? t('common.action.update') : t('common.action.create')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -314,19 +368,51 @@ export function DepartmentSettings() {
       {/* Delete Confirm Dialog */}
       <ConfirmDialog
         open={!!deleteConfirm}
-        title="删除部门"
-        message={`确定要删除 "${deleteConfirm?.name}" 吗？`}
+        title={t('deptSettings.delete.title')}
+        message={t('deptSettings.delete.confirm', { name: deleteConfirm?.name })}
         onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
         onCancel={() => setDeleteConfirm(null)}
         confirmColor="error"
-        confirmText="删除"
+        confirmText={t('common.action.delete')}
         loading={deleteMutation.isPending}
+      />
+
+      <ImportDialog<ImportDepartmentRow, ImportDepartmentResultRow>
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title={t('deptSettings.import.title')}
+        hint={t('deptSettings.import.hint')}
+        fileName={importFileName}
+        onSelectFile={handleImportFile}
+        rows={importRows}
+        previewColumns={[
+          { header: t('deptSettings.field.name'), render: (row) => row.name },
+          { header: t('deptSettings.import.parentPath'), render: (row) => row.parent_path || '-' },
+        ]}
+        overwrite={importOverwrite}
+        onOverwriteChange={setImportOverwrite}
+        overwriteLabel={t('importDialog.overwrite')}
+        result={importResult}
+        resultColumns={[
+          { header: t('deptSettings.field.name'), render: (r) => r.name },
+          { header: t('deptSettings.import.parentPath'), render: (r) => r.path || '-' },
+        ]}
+        loading={importLoading}
+        onSubmit={handleImportSubmit}
+        sampleFileName="departments_sample.xlsx"
+        sampleColumns={[
+          { key: 'name', zh: '名称', en: 'Name' },
+          { key: 'parent_path', zh: '上级部门路径', en: 'Parent Path' },
+          { key: 'order_index', zh: '排序', en: 'Order' },
+          { key: 'hide_dept', zh: '是否隐藏', en: 'Hidden' },
+        ]}
+        sampleExampleRow={['技术部', '', '1', '']}
       />
     </Box>
   )
 }
 
-// SortableTreeItem 组件
+// SortableTreeItem component
 interface SortableTreeItemProps {
   dept: Department
   depth: number
@@ -336,6 +422,7 @@ interface SortableTreeItemProps {
 }
 
 function SortableTreeItem({ dept, depth, onAdd, onEdit, onDelete }: SortableTreeItemProps) {
+  const { t } = useTranslation()
   const {
     attributes,
     listeners,
@@ -374,7 +461,6 @@ function SortableTreeItem({ dept, depth, onAdd, onEdit, onDelete }: SortableTree
           },
         }}
       >
-        {/* 拖拽手柄 */}
         <IconButton
           {...attributes}
           {...listeners}
@@ -384,7 +470,6 @@ function SortableTreeItem({ dept, depth, onAdd, onEdit, onDelete }: SortableTree
           <DragIndicatorIcon fontSize="small" color="action" />
         </IconButton>
 
-        {/* 部门信息 */}
         <Typography sx={{ fontWeight: depth === 0 ? 600 : 400, fontSize: depth === 0 ? '0.9rem' : '0.85rem' }}>
           {dept.name}
         </Typography>
@@ -398,24 +483,22 @@ function SortableTreeItem({ dept, depth, onAdd, onEdit, onDelete }: SortableTree
           <Chip label={`WX:${dept.wecom_id}`} size="small" color="primary" variant="outlined" />
         )}
         {dept.hide_dept && (
-          <Chip label="隐藏" size="small" color="default" variant="outlined" />
+          <Chip label={t('deptSettings.hidden')} size="small" color="default" variant="outlined" />
         )}
 
-        {/* 操作按钮 */}
         <Box sx={{ ml: 'auto', display: 'flex', gap: 0.5 }}>
-          <IconButton size="small" onClick={() => onAdd(undefined, dept.id)} title="添加子部门">
+          <IconButton size="small" onClick={() => onAdd(undefined, dept.id)} title={t('deptSettings.action.addChild')}>
             <AddIcon fontSize="small" />
           </IconButton>
-          <IconButton size="small" onClick={() => onEdit(dept)} title="编辑">
+          <IconButton size="small" onClick={() => onEdit(dept)} title={t('common.action.edit')}>
             <EditIcon fontSize="small" />
           </IconButton>
-          <IconButton size="small" color="error" onClick={() => onDelete(dept)} title="删除">
+          <IconButton size="small" color="error" onClick={() => onDelete(dept)} title={t('common.action.delete')}>
             <DeleteIcon fontSize="small" />
           </IconButton>
         </Box>
       </Box>
 
-      {/* 子节点 */}
       {dept.children && dept.children.length > 0 && (
         <SortableContext items={childIds} strategy={verticalListSortingStrategy}>
           {dept.children.map((child) => (

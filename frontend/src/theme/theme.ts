@@ -1,10 +1,11 @@
 import { createTheme } from '@mui/material/styles'
+import type {} from '@mui/x-data-grid/themeAugmentation'
 import palette from './palette'
 
 const theme = createTheme({
   palette,
   typography: {
-    fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
+    fontFamily: '"Plus Jakarta Sans", "Helvetica", "Arial", sans-serif',
     // All font sizes reduced for compact, Cloudflare-like appearance
     h1: {
       fontSize: '1.5rem',    // 24px (was 2.5rem/40px)
@@ -54,38 +55,43 @@ const theme = createTheme({
     },
   },
   shape: {
-    borderRadius: 6,  // Slightly smaller radius
+    borderRadius: 10,
   },
   // Compact spacing
   spacing: 8,  // Base spacing unit
   components: {
     MuiButton: {
+      defaultProps: {
+        disableElevation: true,
+      },
       styleOverrides: {
         root: {
           textTransform: 'none',
           fontWeight: 500,
-          fontSize: '0.8125rem',  // 13px
-          padding: '6px 12px',    // More compact
+          fontSize: '0.8125rem',
+          padding: '6px 12px',
+          borderRadius: '8px',
         },
         sizeSmall: {
           padding: '4px 10px',
-          fontSize: '0.75rem',   // 12px
+          fontSize: '0.75rem',
+          borderRadius: '6px',
         },
         sizeMedium: {
           padding: '6px 14px',
         },
         sizeLarge: {
           padding: '8px 16px',
-          fontSize: '0.875rem',  // 14px
+          fontSize: '0.875rem',
         },
       },
     },
     MuiCard: {
       styleOverrides: {
         root: {
-          boxShadow: 'none',
-          borderRadius: '8px',
-          border: '1px solid #E2E8F0',
+          boxShadow: '0 1px 2px 0 rgba(16,24,40,0.04), 0 4px 12px -2px rgba(16,24,40,0.05)',
+          borderRadius: '16px',
+          border: '1px solid #E0E0EA',
         },
       },
     },
@@ -358,6 +364,50 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           backgroundImage: 'none',
+        },
+        rounded: {
+          borderRadius: '12px',
+        },
+      },
+    },
+    MuiDataGrid: {
+      styleOverrides: {
+        root: {
+          border: '1px solid #E0E0EA',
+          borderRadius: '12px',
+          backgroundColor: '#FFFFFF',
+          '& .MuiDataGrid-columnHeaderRow': {
+            backgroundColor: '#F0F0F5',
+          },
+          '& .MuiDataGrid-columnHeader': {
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            color: '#6E6E73',
+            '&:focus, &:focus-within': { outline: 'none' },
+          },
+          '& .MuiDataGrid-filler': {
+            backgroundColor: '#F0F0F5',
+            borderBottom: '1px solid #E0E0EA',
+          },
+          '& .MuiDataGrid-scrollbarFiller': {
+            backgroundColor: '#F0F0F5',
+          },
+          '& .MuiDataGrid-cell': {
+            borderBottom: '1px solid #EBEBF0',
+            '&:focus, &:focus-within': { outline: 'none' },
+          },
+          '& .MuiDataGrid-row': {
+            '&:hover': { backgroundColor: '#F8F8FC' },
+            '&.Mui-selected': {
+              backgroundColor: '#EDE9FE',
+              '&:hover': { backgroundColor: '#DDD6FE' },
+            },
+          },
+          '& .MuiDataGrid-footerContainer': {
+            borderTop: '1px solid #E0E0EA',
+            backgroundColor: '#F0F0F5',
+            borderRadius: '0 0 12px 12px',
+          },
         },
       },
     },

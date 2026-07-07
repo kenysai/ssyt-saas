@@ -29,6 +29,27 @@ export interface ReorderItem {
   sort_order: number
 }
 
+export interface ImportPositionRow {
+  name: string
+  category?: string
+  sort_order?: number
+}
+
+export interface ImportPositionResultRow {
+  name: string
+  action: 'created' | 'updated' | 'skipped' | 'error'
+  error?: string
+}
+
+export interface ImportPositionResult {
+  total: number
+  created: number
+  updated: number
+  skipped: number
+  errors: number
+  rows: ImportPositionResultRow[]
+}
+
 export const positionConfigApi = {
   list: async (params?: { category?: string; is_active?: boolean }): Promise<ApiResponse<{ items: PositionConfig[]; total: number }>> => {
     const query = new URLSearchParams()
@@ -55,5 +76,9 @@ export const positionConfigApi = {
 
   reorder: async (items: ReorderItem[]): Promise<ApiResponse<null>> => {
     return apiClient.put('/api/position-configs/reorder', { items }) as Promise<ApiResponse<null>>
+  },
+
+  import: async (rows: ImportPositionRow[], overwrite: boolean): Promise<ApiResponse<ImportPositionResult>> => {
+    return apiClient.post('/api/position-configs/import', { rows, overwrite }) as Promise<ApiResponse<ImportPositionResult>>
   },
 }

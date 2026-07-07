@@ -188,3 +188,24 @@ func (h *Handler) Reorder(c *gin.Context) {
 
 	response.OK(c, nil)
 }
+
+// Import handles POST /departments/import
+func (h *Handler) Import(c *gin.Context) {
+	var req ImportDepartmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	if len(req.Rows) == 0 {
+		response.BadRequest(c, "No rows provided")
+		return
+	}
+
+	result, err := h.service.Import(c.Request.Context(), &req, req.Overwrite)
+	if err != nil {
+		response.InternalError(c, "Import failed")
+		return
+	}
+
+	response.OK(c, result)
+}

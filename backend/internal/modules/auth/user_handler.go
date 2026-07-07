@@ -37,6 +37,14 @@ func (h *UserHandler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *RBACMid
 		roles.GET("/:id", h.GetRole)
 		roles.PUT("/:id", h.UpdateRole)
 		roles.DELETE("/:id", h.DeleteRole)
+		roles.GET("/:id/permissions", h.GetRolePermissions)
+		roles.PUT("/:id/permissions", h.SetRolePermissions)
+	}
+
+	perms := r.Group("/permissions")
+	perms.Use(rbacMiddleware.RequireRole("admin"))
+	{
+		perms.GET("", h.ListPermissions)
 	}
 }
 
@@ -243,5 +251,46 @@ func (h *UserHandler) DeleteRole(c *gin.Context) {
 		return
 	}
 
+	response.NoContent(c)
+}
+
+func (h *UserHandler) ListPermissions(c *gin.Context) {
+	result, err := h.service.ListPermissions(c.Request.Context())
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+func (h *UserHandler) GetRolePermissions(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid role id")
+		return
+	}
+	codes, err := h.service.GetRolePermissions(c.Request.Context(), id)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"permission_codes": codes})
+}
+
+func (h *UserHandler) SetRolePermissions(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid role id")
+		return
+	}
+	var req SetRolePermissionsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	if err := h.service.SetRolePermissions(c.Request.Context(), id, &req); err != nil {
+		response.Error(c, err)
+		return
+	}
 	response.NoContent(c)
 }

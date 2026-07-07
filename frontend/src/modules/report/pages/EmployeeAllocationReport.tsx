@@ -7,6 +7,7 @@ import {
   Box,
   Tooltip,
 } from '@mui/material'
+import { useTranslation } from 'react-i18next'
 import { ReportLayout } from '../components/ReportLayout'
 import { ReportTable } from '../components/ReportTable'
 import { useExport } from '../components/useReport'
@@ -34,6 +35,7 @@ interface ReportResponse {
 }
 
 export function EmployeeAllocationReport() {
+  const { t } = useTranslation()
   const [month, setMonth] = useState(() => {
     const now = new Date()
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
@@ -50,11 +52,11 @@ export function EmployeeAllocationReport() {
     setError(null)
     try {
       const response = await fetch(`${REPORT_API}/reports/employee-allocation?month=${month}`)
-      if (!response.ok) throw new Error('获取数据失败')
+      if (!response.ok) throw new Error(t('report.empAlloc.fetchFailed'))
       const result = await response.json()
       setData(result)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '获取数据失败')
+      setError(err instanceof Error ? err.message : t('report.empAlloc.fetchFailed'))
     } finally {
       setLoading(false)
     }
@@ -69,16 +71,16 @@ export function EmployeeAllocationReport() {
   }
 
   const columns = [
-    { key: 'employee_no', label: '员工编号', width: 100 },
-    { key: 'employee_name', label: '员工姓名', width: 120 },
-    { key: 'department_name', label: '部门', width: 120 },
+    { key: 'employee_no', label: t('report.empAlloc.col.employeeNo'), width: 100 },
+    { key: 'employee_name', label: t('report.empAlloc.col.employeeName'), width: 120 },
+    { key: 'department_name', label: t('report.empAlloc.col.department'), width: 120 },
     {
       key: 'total_allocation',
-      label: '分配率',
+      label: t('report.empAlloc.col.allocation'),
       width: 80,
       align: 'center' as const,
       render: (value: number, row: EmployeeAllocation) => (
-        <Tooltip title={row.is_valid ? '分配正常' : '分配异常'}>
+        <Tooltip title={row.is_valid ? t('report.empAlloc.tooltip.normal') : t('report.empAlloc.tooltip.abnormal')}>
           <Chip
             label={`${value}%`}
             size="small"
@@ -87,10 +89,10 @@ export function EmployeeAllocationReport() {
         </Tooltip>
       ),
     },
-    { key: 'project_count', label: '项目数', width: 80, align: 'center' as const },
+    { key: 'project_count', label: t('report.empAlloc.col.projectCount'), width: 80, align: 'center' as const },
     {
       key: 'projects',
-      label: '项目详情',
+      label: t('report.empAlloc.col.projectDetail'),
       render: (projects: EmployeeAllocation['projects']) => (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
           {projects?.slice(0, 3).map((p) => (
@@ -108,7 +110,7 @@ export function EmployeeAllocationReport() {
     <Grid container spacing={2} sx={{ alignItems: 'center' }}>
       <Grid size={{ xs: 12, sm: 4 }}>
         <TextField
-          label="月份"
+          label={t('report.empAlloc.filter.month')}
           type="month"
           value={month}
           onChange={(e) => setMonth(e.target.value)}
@@ -122,20 +124,20 @@ export function EmployeeAllocationReport() {
   const stats = data ? (
     <Box sx={{ mb: 2, display: 'flex', gap: 3 }}>
       <Typography variant="body2" color="text.secondary">
-        总人数: <strong>{data.total}</strong>
+        {t('report.empAlloc.stat.totalCount')}: <strong>{data.total}</strong>
       </Typography>
       <Typography variant="body2" color="text.secondary">
-        分配正常: <strong style={{ color: 'green' }}>{data.items.filter((i) => i.is_valid).length}</strong>
+        {t('report.empAlloc.stat.normalCount')}: <strong style={{ color: 'green' }}>{data.items.filter((i) => i.is_valid).length}</strong>
       </Typography>
       <Typography variant="body2" color="text.secondary">
-        分配异常: <strong style={{ color: 'red' }}>{data.items.filter((i) => !i.is_valid).length}</strong>
+        {t('report.empAlloc.stat.abnormalCount')}: <strong style={{ color: 'red' }}>{data.items.filter((i) => !i.is_valid).length}</strong>
       </Typography>
     </Box>
   ) : null
 
   return (
     <ReportLayout
-      title="员工分配报表"
+      title={t('report.empAlloc.title')}
       filters={filters}
       onRefresh={fetchData}
       onExport={handleExport}

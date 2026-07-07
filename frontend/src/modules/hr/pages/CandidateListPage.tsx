@@ -26,25 +26,14 @@ import {
   Menu,
   ListItemIcon,
   ListItemText,
+  Alert,
 } from '@mui/material'
 import { Add as AddIcon, Search as SearchIcon, Refresh as RefreshIcon, Visibility as VisibilityIcon, Edit as EditIcon, Upload as UploadIcon, Download as DownloadIcon, Delete as DeleteIcon, MoreVert as MoreVertIcon, ArrowForward as ArrowForwardIcon, Cancel as CancelIcon } from '@mui/icons-material'
-import { DataGrid, GridColDef } from '@mui/x-data-grid'
+import { GridColDef } from '@mui/x-data-grid'
+import { useTranslation } from 'react-i18next'
 import { candidateApi, jobApi, applicationApi, type Candidate, type CandidateTrackLog, type CandidateAttachment, type Job } from '../api'
-import { useToast, ConfirmDialog } from '@/components'
+import { useToast, ConfirmDialog, DataTable, ListPageShell } from '@/components'
 import { usePageActions } from '@/hooks/usePageActions'
-
-const candidateStatusText: Record<string, string> = {
-  resume_uploaded: '简历上传',
-  screening: '筛选中',
-  hr_intview: 'HR面试',
-  internal_intview: '内部面试',
-  project_intview: '项目面试',
-  offer: 'Offer阶段',
-  onboarding_confirmed: '入职确认',
-  hired: '已入职',
-  rejected: '已拒绝',
-  withdrawn: '已撤回',
-}
 
 const candidateStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
   resume_uploaded: 'default',
@@ -57,64 +46,6 @@ const candidateStatusColors: Record<string, 'default' | 'primary' | 'secondary' 
   hired: 'success',
   rejected: 'error',
   withdrawn: 'default',
-}
-
-const sourceText: Record<string, string> = {
-  referral: '内部推荐',
-  website: '招聘网站',
-  recruiter: '猎头',
-  linkedin: 'LinkedIn',
-  other: '其他',
-}
-
-const jobStatusText: Record<string, string> = {
-  draft: '草稿',
-  open: '招聘中',
-  closed: '已关闭',
-  on_hold: '暂停',
-  filled: '已招满',
-}
-
-// Valid status transitions
-const validTransitions: Record<string, { value: string; label: string }[]> = {
-  resume_uploaded: [
-    { value: 'screening', label: '开始筛选' },
-    { value: 'rejected', label: '拒绝' },
-    { value: 'withdrawn', label: '撤回' },
-  ],
-  screening: [
-    { value: 'hr_intview', label: '安排HR面试' },
-    { value: 'rejected', label: '拒绝' },
-    { value: 'withdrawn', label: '撤回' },
-  ],
-  hr_intview: [
-    { value: 'internal_intview', label: '安排内部面试' },
-    { value: 'rejected', label: '拒绝' },
-    { value: 'withdrawn', label: '撤回' },
-  ],
-  internal_intview: [
-    { value: 'project_intview', label: '安排项目面试' },
-    { value: 'rejected', label: '拒绝' },
-    { value: 'withdrawn', label: '撤回' },
-  ],
-  project_intview: [
-    { value: 'offer', label: '发Offer' },
-    { value: 'rejected', label: '拒绝' },
-    { value: 'withdrawn', label: '撤回' },
-  ],
-  offer: [
-    { value: 'onboarding_confirmed', label: '确认入职' },
-    { value: 'rejected', label: '拒绝' },
-    { value: 'withdrawn', label: '撤回' },
-  ],
-  onboarding_confirmed: [
-    { value: 'hired', label: '完成入职' },
-    { value: 'rejected', label: '拒绝' },
-    { value: 'withdrawn', label: '撤回' },
-  ],
-  hired: [],
-  rejected: [],
-  withdrawn: [],
 }
 
 // Workflow steps for visual progress
@@ -130,6 +61,79 @@ const workflowSteps = [
 ]
 
 export function CandidateListPage() {
+  const { t } = useTranslation()
+
+  const candidateStatusText: Record<string, string> = {
+    resume_uploaded: t('hr.candidate.status.resume_uploaded'),
+    screening: t('hr.candidate.status.screening'),
+    hr_intview: t('hr.candidate.status.hr_intview'),
+    internal_intview: t('hr.candidate.status.internal_intview'),
+    project_intview: t('hr.candidate.status.project_intview'),
+    offer: t('hr.candidate.status.offer'),
+    onboarding_confirmed: t('hr.candidate.status.onboarding_confirmed'),
+    hired: t('hr.candidate.status.hired'),
+    rejected: t('hr.candidate.status.rejected'),
+    withdrawn: t('hr.candidate.status.withdrawn'),
+  }
+
+  const sourceText: Record<string, string> = {
+    referral: t('hr.candidate.source.referral'),
+    website: t('hr.candidate.source.website'),
+    recruiter: t('hr.candidate.source.recruiter'),
+    linkedin: t('hr.candidate.source.linkedin'),
+    other: t('hr.candidate.source.other'),
+  }
+
+  const jobStatusText: Record<string, string> = {
+    draft: t('hr.job.status.draft'),
+    open: t('hr.job.status.open'),
+    closed: t('hr.job.status.closed'),
+    on_hold: t('hr.job.status.on_hold'),
+    filled: t('hr.job.status.filled'),
+  }
+
+  // Valid status transitions
+  const validTransitions: Record<string, { value: string; label: string }[]> = {
+    resume_uploaded: [
+      { value: 'screening', label: t('hr.candidate.transition.startScreening') },
+      { value: 'rejected', label: t('hr.candidate.transition.reject') },
+      { value: 'withdrawn', label: t('hr.candidate.transition.withdraw') },
+    ],
+    screening: [
+      { value: 'hr_intview', label: t('hr.candidate.transition.scheduleHR') },
+      { value: 'rejected', label: t('hr.candidate.transition.reject') },
+      { value: 'withdrawn', label: t('hr.candidate.transition.withdraw') },
+    ],
+    hr_intview: [
+      { value: 'internal_intview', label: t('hr.candidate.transition.scheduleInternal') },
+      { value: 'rejected', label: t('hr.candidate.transition.reject') },
+      { value: 'withdrawn', label: t('hr.candidate.transition.withdraw') },
+    ],
+    internal_intview: [
+      { value: 'project_intview', label: t('hr.candidate.transition.scheduleProject') },
+      { value: 'rejected', label: t('hr.candidate.transition.reject') },
+      { value: 'withdrawn', label: t('hr.candidate.transition.withdraw') },
+    ],
+    project_intview: [
+      { value: 'offer', label: t('hr.candidate.transition.sendOffer') },
+      { value: 'rejected', label: t('hr.candidate.transition.reject') },
+      { value: 'withdrawn', label: t('hr.candidate.transition.withdraw') },
+    ],
+    offer: [
+      { value: 'onboarding_confirmed', label: t('hr.candidate.transition.confirmOnboarding') },
+      { value: 'rejected', label: t('hr.candidate.transition.reject') },
+      { value: 'withdrawn', label: t('hr.candidate.transition.withdraw') },
+    ],
+    onboarding_confirmed: [
+      { value: 'hired', label: t('hr.candidate.transition.completeOnboarding') },
+      { value: 'rejected', label: t('hr.candidate.transition.reject') },
+      { value: 'withdrawn', label: t('hr.candidate.transition.withdraw') },
+    ],
+    hired: [],
+    rejected: [],
+    withdrawn: [],
+  }
+
   const [candidates, setCandidates] = useState<Candidate[]>([])
   const [loading, setLoading] = useState(false)
   const [searchName, setSearchName] = useState('')
@@ -185,7 +189,7 @@ export function CandidateListPage() {
         setCandidates(res.data.items)
       }
     } catch {
-      toast.error('加载候选人列表失败')
+      toast.error(t('hr.candidate.toast.loadFailed'))
     } finally {
       setLoading(false)
     }
@@ -232,23 +236,23 @@ export function CandidateListPage() {
     setUploadProgress(0)
 
     try {
-      const formData = new FormData()
-      formData.append('file', file)
-      formData.append('name', file.name)
-      formData.append('file_type', file.name.toLowerCase().endsWith('.pdf') ? 'resume' : 'other')
+      const uploadForm = new FormData()
+      uploadForm.append('file', file)
+      uploadForm.append('name', file.name)
+      uploadForm.append('file_type', file.name.toLowerCase().endsWith('.pdf') ? 'resume' : 'other')
 
       // Simulate progress for UX
       const progressInterval = setInterval(() => {
         setUploadProgress(prev => Math.min(prev + 10, 90))
       }, 100)
 
-      const res = await candidateApi.uploadAttachment(selectedCandidate.id, formData)
+      const res = await candidateApi.uploadAttachment(selectedCandidate.id, uploadForm)
 
       clearInterval(progressInterval)
       setUploadProgress(100)
 
       if (res.success) {
-        toast.success('文件上传成功')
+        toast.success(t('hr.candidate.toast.uploadSuccess'))
         loadAttachments(selectedCandidate.id)
         // Refresh candidate to update resume_url if it's a resume
         const updated = await candidateApi.get(selectedCandidate.id)
@@ -257,10 +261,10 @@ export function CandidateListPage() {
           loadCandidates()
         }
       } else {
-        toast.error(res.error?.message || '上传失败')
+        toast.error(res.error?.message || t('hr.candidate.toast.uploadFailed'))
       }
     } catch {
-      toast.error('文件上传失败')
+      toast.error(t('hr.candidate.toast.uploadFailed'))
     } finally {
       setUploadingFile(false)
       setUploadProgress(0)
@@ -275,13 +279,13 @@ export function CandidateListPage() {
     try {
       const res = await candidateApi.deleteAttachment(selectedCandidate.id, attachment.id)
       if (res.success) {
-        toast.success('文件删除成功')
+        toast.success(t('hr.candidate.toast.deleteAttachSuccess'))
         loadAttachments(selectedCandidate.id)
       } else {
-        toast.error(res.error?.message || '删除失败')
+        toast.error(res.error?.message || t('hr.candidate.toast.deleteAttachFailed'))
       }
     } catch {
-      toast.error('删除文件失败')
+      toast.error(t('hr.candidate.toast.deleteAttachFailed'))
     }
   }
 
@@ -303,7 +307,7 @@ export function CandidateListPage() {
 
   const handleCreate = async () => {
     if (!formData.name || !formData.phone || !formData.source) {
-      toast.error('请填写必填字段')
+      toast.error(t('common.toast.requiredFields'))
       return
     }
     try {
@@ -327,21 +331,21 @@ export function CandidateListPage() {
             job_id: Number(formData.job_id),
           })
         }
-        toast.success('候选人创建成功')
+        toast.success(t('hr.candidate.toast.createSuccess'))
         setCreateModalVisible(false)
         resetForm()
         loadCandidates()
       } else {
-        toast.error(res.error?.message || '创建失败')
+        toast.error(res.error?.message || t('hr.candidate.toast.createFailed'))
       }
     } catch {
-      toast.error('创建候选人失败')
+      toast.error(t('hr.candidate.toast.createFailed'))
     }
   }
 
   const handleEdit = async () => {
     if (!selectedCandidate || !formData.name || !formData.phone) {
-      toast.error('请填写必填字段')
+      toast.error(t('common.toast.requiredFields'))
       return
     }
     try {
@@ -377,10 +381,10 @@ export function CandidateListPage() {
             }
           } catch (appError) {
             console.error('Failed to update application:', appError)
-            toast.warning('候选人信息已更新，但职位关联更新失败')
+            toast.warning(t('hr.candidate.toast.jobUpdateFailed'))
           }
         }
-        toast.success('候选人更新成功')
+        toast.success(t('hr.candidate.toast.updateSuccess'))
         setEditModalVisible(false)
         loadCandidates()
         // Refresh selected candidate
@@ -389,10 +393,10 @@ export function CandidateListPage() {
           setSelectedCandidate(updated.data)
         }
       } else {
-        toast.error(res.error?.message || '更新失败')
+        toast.error(res.error?.message || t('hr.candidate.toast.updateFailed'))
       }
     } catch {
-      toast.error('更新候选人失败')
+      toast.error(t('hr.candidate.toast.updateFailed'))
     }
   }
 
@@ -427,7 +431,7 @@ export function CandidateListPage() {
     try {
       const res = await candidateApi.changeStage(candidateId, { to_stage: toStage, note })
       if (res.success) {
-        toast.success('状态更新成功')
+        toast.success(t('hr.candidate.toast.stageSuccess'))
         loadCandidates()
         if (selectedCandidate?.id === candidateId) {
           loadTrackLogs(candidateId)
@@ -438,10 +442,10 @@ export function CandidateListPage() {
           }
         }
       } else {
-        toast.error(res.error?.message || '更新失败')
+        toast.error(res.error?.message || t('hr.candidate.toast.stageFailed'))
       }
     } catch {
-      toast.error('更新状态失败')
+      toast.error(t('hr.candidate.toast.stageFailed'))
     }
   }
 
@@ -468,13 +472,13 @@ export function CandidateListPage() {
   }
 
   const columns: GridColDef[] = [
-    { field: 'name', headerName: '姓名', width: 100 },
-    { field: 'phone', headerName: '电话', width: 130 },
-    { field: 'email', headerName: '邮箱', flex: 1.5, minWidth: 150, valueGetter: (value) => value || '-' },
-    { field: 'source', headerName: '来源', width: 100, valueGetter: (value) => sourceText[value] || value },
+    { field: 'name', headerName: t('hr.candidate.column.name'), width: 100 },
+    { field: 'phone', headerName: t('hr.candidate.column.phone'), width: 130 },
+    { field: 'email', headerName: t('hr.candidate.column.email'), flex: 1.5, minWidth: 150, valueGetter: (value) => value || '-' },
+    { field: 'source', headerName: t('hr.candidate.column.source'), width: 100, valueGetter: (value) => sourceText[value] || value },
     {
       field: 'status',
-      headerName: '状态',
+      headerName: t('hr.candidate.column.status'),
       width: 120,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
@@ -484,7 +488,7 @@ export function CandidateListPage() {
     },
     {
       field: 'job',
-      headerName: '关联职位',
+      headerName: t('hr.candidate.column.linkedJob'),
       flex: 1,
       minWidth: 120,
       valueGetter: (_, row) => {
@@ -492,17 +496,17 @@ export function CandidateListPage() {
         return app?.job?.title || '-'
       },
     },
-    { field: 'current_company', headerName: '当前公司', width: 150, valueGetter: (value) => value || '-' },
+    { field: 'current_company', headerName: t('hr.candidate.column.currentCompany'), width: 150, valueGetter: (value) => value || '-' },
     {
       field: 'expected_salary',
-      headerName: '期望薪资',
+      headerName: t('hr.candidate.column.expectedSalary'),
       width: 120,
       valueGetter: (_, row) => row.expected_salary ? `${row.expected_salary}${row.currency || 'CNY'}` : '-',
     },
-    { field: 'created_at', headerName: '创建时间', width: 160, valueGetter: (value) => (value as string)?.slice(0, 10) || '-' },
+    { field: 'created_at', headerName: t('hr.candidate.column.createdAt'), width: 160, valueGetter: (value) => (value as string)?.slice(0, 10) || '-' },
     {
       field: 'actions',
-      headerName: '操作',
+      headerName: t('common.label.actions'),
       width: 200,
       sortable: false,
       renderCell: (params) => {
@@ -511,16 +515,16 @@ export function CandidateListPage() {
         const canEdit = !['offer', 'onboarding_confirmed', 'hired'].includes(row.status)
         return (
           <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', height: '100%' }}>
-            <IconButton size="small" onClick={() => handleViewDetail(row)} title="查看详情">
+            <IconButton size="small" onClick={() => handleViewDetail(row)} title={t('common.action.viewDetail')}>
               <VisibilityIcon fontSize="small" />
             </IconButton>
             {canEdit && (
-              <IconButton size="small" onClick={() => handleOpenEdit(row)} title="编辑">
+              <IconButton size="small" onClick={() => handleOpenEdit(row)} title={t('common.action.edit')}>
                 <EditIcon fontSize="small" />
               </IconButton>
             )}
             {transitions.length > 0 && (
-              <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, row)} title="快速操作">
+              <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, row)} title={t('hr.candidate.action.quickOp')}>
                 <MoreVertIcon fontSize="small" />
               </IconButton>
             )}
@@ -532,77 +536,69 @@ export function CandidateListPage() {
 
   usePageActions(
     <>
-      <Button startIcon={<RefreshIcon />} onClick={loadCandidates}>刷新</Button>
-      <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>新建候选人</Button>
+      <Button startIcon={<RefreshIcon />} onClick={loadCandidates}>{t('common.action.refresh')}</Button>
+      <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('hr.candidate.action.create')}</Button>
     </>
   )
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)' }}>
-
-      <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <CardContent sx={{ flexShrink: 0 }}>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
-            <TextField
-              placeholder="搜索姓名"
-              size="small"
-              value={searchName}
-              onChange={(e) => setSearchName(e.target.value)}
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon />
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
-            <FormControl size="small" sx={{ minWidth: 150 }}>
-              <InputLabel>状态</InputLabel>
-              <Select value={filterStatus} label="状态" onChange={(e) => setFilterStatus(e.target.value)}>
-                <MenuItem value="">全部</MenuItem>
-                {Object.entries(candidateStatusText).map(([value, label]) => (
-                  <MenuItem key={value} value={value}>{label}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <FormControl size="small" sx={{ minWidth: 200 }}>
-              <InputLabel>关联职位</InputLabel>
-              <Select value={filterJobId} label="关联职位" onChange={(e) => setFilterJobId(e.target.value)}>
-                <MenuItem value="">全部</MenuItem>
-                {jobs.map((job) => (
-                  <MenuItem key={job.id} value={job.id}>
-                    {job.title} {job.department?.name ? `(${job.department.name})` : ''}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Box>
-        </CardContent>
-
-        <Box sx={{ flex: 1, px: 2, pb: 2, minHeight: 0 }}>
-          <DataGrid
-            rows={candidates}
-            columns={columns}
-            initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
-            pageSizeOptions={[20, 50, 100]}
-            disableRowSelectionOnClick
-            loading={loading}
-            sx={{ height: '100%', '& .MuiDataGrid-cell': { display: 'flex', alignItems: 'center' } }}
+    <ListPageShell
+      filters={
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
+          <TextField
+            placeholder={t('hr.candidate.filter.searchName')}
+            size="small"
+            value={searchName}
+            onChange={(e) => setSearchName(e.target.value)}
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon />
+                  </InputAdornment>
+                ),
+              },
+            }}
           />
+          <FormControl size="small" sx={{ minWidth: 150 }}>
+            <InputLabel>{t('common.label.status')}</InputLabel>
+            <Select value={filterStatus} label={t('common.label.status')} onChange={(e) => setFilterStatus(e.target.value)}>
+              <MenuItem value="">{t('common.label.all')}</MenuItem>
+              {Object.entries(candidateStatusText).map(([value, label]) => (
+                <MenuItem key={value} value={value}>{label}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 200 }}>
+            <InputLabel>{t('hr.candidate.filter.linkedJob')}</InputLabel>
+            <Select value={filterJobId} label={t('hr.candidate.filter.linkedJob')} onChange={(e) => setFilterJobId(e.target.value)}>
+              <MenuItem value="">{t('common.label.all')}</MenuItem>
+              {jobs.map((job) => (
+                <MenuItem key={job.id} value={job.id}>
+                  {job.title} {job.department?.name ? `(${job.department.name})` : ''}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
         </Box>
-      </Card>
+      }
+    >
+      <DataTable
+        rows={candidates}
+        columns={columns}
+        initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+        loading={loading}
+      />
 
       {/* Create Dialog */}
       <Dialog open={createModalVisible} onClose={() => setCreateModalVisible(false)} maxWidth="md" fullWidth>
-        <DialogTitle>新建候选人</DialogTitle>
+        <DialogTitle>{t('hr.candidate.dialog.create')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="姓名"
+                  label={t('hr.candidate.field.name')}
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -611,7 +607,7 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="电话"
+                  label={t('hr.candidate.field.phone')}
                   required
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
@@ -620,7 +616,7 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="邮箱"
+                  label={t('hr.candidate.field.email')}
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   fullWidth
@@ -628,10 +624,10 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth required>
-                  <InputLabel>来源</InputLabel>
+                  <InputLabel>{t('hr.candidate.field.source')}</InputLabel>
                   <Select
                     value={formData.source}
-                    label="来源"
+                    label={t('hr.candidate.field.source')}
                     onChange={(e) => setFormData({ ...formData, source: e.target.value })}
                   >
                     {Object.entries(sourceText).map(([value, label]) => (
@@ -642,7 +638,7 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="当前公司"
+                  label={t('hr.candidate.field.currentCompany')}
                   value={formData.current_company}
                   onChange={(e) => setFormData({ ...formData, current_company: e.target.value })}
                   fullWidth
@@ -650,7 +646,7 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="当前职位"
+                  label={t('hr.candidate.field.currentTitle')}
                   value={formData.current_title}
                   onChange={(e) => setFormData({ ...formData, current_title: e.target.value })}
                   fullWidth
@@ -658,7 +654,7 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="工作年限"
+                  label={t('hr.candidate.field.experience')}
                   type="number"
                   value={formData.experience}
                   onChange={(e) => setFormData({ ...formData, experience: e.target.value })}
@@ -667,7 +663,7 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="期望薪资"
+                  label={t('hr.candidate.field.expectedSalary')}
                   type="number"
                   value={formData.expected_salary}
                   onChange={(e) => setFormData({ ...formData, expected_salary: e.target.value })}
@@ -676,13 +672,13 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth>
-                  <InputLabel>关联职位</InputLabel>
+                  <InputLabel>{t('hr.candidate.field.linkedJob')}</InputLabel>
                   <Select
                     value={formData.job_id}
-                    label="关联职位"
+                    label={t('hr.candidate.field.linkedJob')}
                     onChange={(e) => setFormData({ ...formData, job_id: e.target.value })}
                   >
-                    <MenuItem value="">无</MenuItem>
+                    <MenuItem value="">{t('common.label.none')}</MenuItem>
                     {jobs.map((job) => (
                       <MenuItem key={job.id} value={job.id}>
                         {job.title} {job.department?.name ? `(${job.department.name})` : ''} [{jobStatusText[job.status] || job.status}]
@@ -693,16 +689,16 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="简历链接"
+                  label={t('hr.candidate.field.resumeUrl')}
                   value={formData.resume_url}
                   onChange={(e) => setFormData({ ...formData, resume_url: e.target.value })}
                   fullWidth
-                  helperText="请输入简历文件的URL链接（如网盘链接、文档链接等）"
+                  helperText={t('hr.candidate.field.resumeUrlHelper')}
                 />
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="备注"
+                  label={t('hr.candidate.field.notes')}
                   multiline
                   rows={3}
                   value={formData.notes}
@@ -714,20 +710,20 @@ export function CandidateListPage() {
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setCreateModalVisible(false)}>取消</Button>
-          <Button variant="contained" onClick={handleCreate}>创建</Button>
+          <Button onClick={() => setCreateModalVisible(false)}>{t('common.action.cancel')}</Button>
+          <Button variant="contained" onClick={handleCreate}>{t('common.action.create')}</Button>
         </DialogActions>
       </Dialog>
 
       {/* Edit Dialog */}
       <Dialog open={editModalVisible} onClose={() => setEditModalVisible(false)} maxWidth="md" fullWidth>
-        <DialogTitle>编辑候选人</DialogTitle>
+        <DialogTitle>{t('hr.candidate.dialog.edit')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="姓名"
+                  label={t('hr.candidate.field.name')}
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -736,7 +732,7 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="电话"
+                  label={t('hr.candidate.field.phone')}
                   required
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
@@ -745,7 +741,7 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="邮箱"
+                  label={t('hr.candidate.field.email')}
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   fullWidth
@@ -753,7 +749,7 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="当前公司"
+                  label={t('hr.candidate.field.currentCompany')}
                   value={formData.current_company}
                   onChange={(e) => setFormData({ ...formData, current_company: e.target.value })}
                   fullWidth
@@ -761,7 +757,7 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="当前职位"
+                  label={t('hr.candidate.field.currentTitle')}
                   value={formData.current_title}
                   onChange={(e) => setFormData({ ...formData, current_title: e.target.value })}
                   fullWidth
@@ -769,7 +765,7 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="工作年限"
+                  label={t('hr.candidate.field.experience')}
                   type="number"
                   value={formData.experience}
                   onChange={(e) => setFormData({ ...formData, experience: e.target.value })}
@@ -778,7 +774,7 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
-                  label="期望薪资"
+                  label={t('hr.candidate.field.expectedSalary')}
                   type="number"
                   value={formData.expected_salary}
                   onChange={(e) => setFormData({ ...formData, expected_salary: e.target.value })}
@@ -787,13 +783,13 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth>
-                  <InputLabel>关联职位</InputLabel>
+                  <InputLabel>{t('hr.candidate.field.linkedJob')}</InputLabel>
                   <Select
                     value={formData.job_id}
-                    label="关联职位"
+                    label={t('hr.candidate.field.linkedJob')}
                     onChange={(e) => setFormData({ ...formData, job_id: e.target.value })}
                   >
-                    <MenuItem value="">无</MenuItem>
+                    <MenuItem value="">{t('common.label.none')}</MenuItem>
                     {jobs.map((job) => (
                       <MenuItem key={job.id} value={job.id}>
                         {job.title} {job.department?.name ? `(${job.department.name})` : ''} [{jobStatusText[job.status] || job.status}]
@@ -804,16 +800,16 @@ export function CandidateListPage() {
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="简历链接"
+                  label={t('hr.candidate.field.resumeUrl')}
                   value={formData.resume_url}
                   onChange={(e) => setFormData({ ...formData, resume_url: e.target.value })}
                   fullWidth
-                  helperText="请输入简历文件的URL链接"
+                  helperText={t('hr.candidate.field.resumeUrlEditHelper')}
                 />
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="备注"
+                  label={t('hr.candidate.field.notes')}
                   multiline
                   rows={3}
                   value={formData.notes}
@@ -825,8 +821,8 @@ export function CandidateListPage() {
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setEditModalVisible(false)}>取消</Button>
-          <Button variant="contained" onClick={handleEdit}>保存</Button>
+          <Button onClick={() => setEditModalVisible(false)}>{t('common.action.cancel')}</Button>
+          <Button variant="contained" onClick={handleEdit}>{t('common.action.save')}</Button>
         </DialogActions>
       </Dialog>
 
@@ -837,11 +833,11 @@ export function CandidateListPage() {
             <>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                 <Typography variant="h6">
-                  候选人详情 - {selectedCandidate.name}
+                  {t('hr.candidate.detail.title', { name: selectedCandidate.name })}
                 </Typography>
                 {!['offer', 'onboarding_confirmed', 'hired'].includes(selectedCandidate.status) && (
                   <Button size="small" startIcon={<EditIcon />} onClick={() => { setDetailDrawerOpen(false); handleOpenEdit(selectedCandidate); }}>
-                    编辑
+                    {t('common.action.edit')}
                   </Button>
                 )}
               </Box>
@@ -849,7 +845,7 @@ export function CandidateListPage() {
               {/* Workflow Progress */}
               <Card variant="outlined" sx={{ mb: 2 }}>
                 <CardContent>
-                  <Typography variant="subtitle2" sx={{ mb: 1 }}>招聘流程</Typography>
+                  <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('hr.candidate.detail.workflow')}</Typography>
                   <Stepper activeStep={getActiveStep(selectedCandidate.status)} alternativeLabel>
                     {workflowSteps.slice(0, -1).map((step) => (
                       <Step key={step}>
@@ -863,28 +859,28 @@ export function CandidateListPage() {
               {/* Basic Info */}
               <Card variant="outlined" sx={{ mb: 2 }}>
                 <CardContent>
-                  <Typography variant="subtitle2" sx={{ mb: 1 }}>基本信息</Typography>
+                  <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('hr.candidate.detail.basicInfo')}</Typography>
                   <Grid container spacing={1}>
                     <Grid size={{ xs: 6 }}>
-                      <Typography variant="body2"><strong>电话：</strong>{selectedCandidate.phone}</Typography>
+                      <Typography variant="body2"><strong>{t('hr.candidate.detail.phone')}</strong>{selectedCandidate.phone}</Typography>
                     </Grid>
                     <Grid size={{ xs: 6 }}>
-                      <Typography variant="body2"><strong>邮箱：</strong>{selectedCandidate.email || '-'}</Typography>
+                      <Typography variant="body2"><strong>{t('hr.candidate.detail.email')}</strong>{selectedCandidate.email || '-'}</Typography>
                     </Grid>
                     <Grid size={{ xs: 6 }}>
-                      <Typography variant="body2"><strong>来源：</strong>{sourceText[selectedCandidate.source] || selectedCandidate.source}</Typography>
+                      <Typography variant="body2"><strong>{t('hr.candidate.detail.source')}</strong>{sourceText[selectedCandidate.source] || selectedCandidate.source}</Typography>
                     </Grid>
                     <Grid size={{ xs: 6 }}>
-                      <Typography variant="body2"><strong>当前公司：</strong>{selectedCandidate.current_company || '-'}</Typography>
+                      <Typography variant="body2"><strong>{t('hr.candidate.detail.currentCompany')}</strong>{selectedCandidate.current_company || '-'}</Typography>
                     </Grid>
                     <Grid size={{ xs: 6 }}>
-                      <Typography variant="body2"><strong>当前职位：</strong>{selectedCandidate.current_title || '-'}</Typography>
+                      <Typography variant="body2"><strong>{t('hr.candidate.detail.currentTitle')}</strong>{selectedCandidate.current_title || '-'}</Typography>
                     </Grid>
                     <Grid size={{ xs: 6 }}>
-                      <Typography variant="body2"><strong>工作年限：</strong>{selectedCandidate.experience || '-'}年</Typography>
+                      <Typography variant="body2"><strong>{t('hr.candidate.detail.experience')}</strong>{selectedCandidate.experience || '-'}{t('hr.candidate.detail.yearsUnit')}</Typography>
                     </Grid>
                     <Grid size={{ xs: 6 }}>
-                      <Typography variant="body2"><strong>期望薪资：</strong>{selectedCandidate.expected_salary || '-'}</Typography>
+                      <Typography variant="body2"><strong>{t('hr.candidate.detail.expectedSalary')}</strong>{selectedCandidate.expected_salary || '-'}</Typography>
                     </Grid>
                   </Grid>
                 </CardContent>
@@ -894,7 +890,7 @@ export function CandidateListPage() {
               <Card variant="outlined" sx={{ mb: 2 }}>
                 <CardContent>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                    <Typography variant="subtitle2">简历与附件</Typography>
+                    <Typography variant="subtitle2">{t('hr.candidate.detail.resumeAttachments')}</Typography>
                     <Box>
                       <input
                         type="file"
@@ -910,7 +906,7 @@ export function CandidateListPage() {
                         onClick={() => fileInputRef.current?.click()}
                         disabled={uploadingFile}
                       >
-                        上传文件
+                        {t('hr.candidate.upload.btn')}
                       </Button>
                     </Box>
                   </Box>
@@ -919,7 +915,7 @@ export function CandidateListPage() {
                     <Box sx={{ mb: 2 }}>
                       <LinearProgress variant="determinate" value={uploadProgress} />
                       <Typography variant="caption" color="text.secondary">
-                        上传中... {uploadProgress}%
+                        {t('hr.candidate.upload.uploading', { pct: uploadProgress })}
                       </Typography>
                     </Box>
                   )}
@@ -927,7 +923,7 @@ export function CandidateListPage() {
                   {/* Resume URL if exists */}
                   {selectedCandidate.resume_url && (
                     <Box sx={{ mb: 2, p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>
-                      <Typography variant="caption" color="text.secondary">简历链接</Typography>
+                      <Typography variant="caption" color="text.secondary">{t('hr.candidate.detail.resumeLink')}</Typography>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
                         <Button
                           variant="text"
@@ -935,7 +931,7 @@ export function CandidateListPage() {
                           startIcon={<VisibilityIcon />}
                           onClick={() => window.open(selectedCandidate.resume_url!, '_blank')}
                         >
-                          查看简历
+                          {t('hr.candidate.detail.viewResume')}
                         </Button>
                         <Typography variant="caption" color="text.secondary" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {selectedCandidate.resume_url}
@@ -989,7 +985,7 @@ export function CandidateListPage() {
                   ) : (
                     !selectedCandidate.resume_url && (
                       <Typography variant="body2" color="text.secondary">
-                        暂无简历或附件，请上传或编辑添加简历链接
+                        {t('hr.candidate.detail.noResume')}
                       </Typography>
                     )
                   )}
@@ -999,9 +995,9 @@ export function CandidateListPage() {
               {/* Status & Actions */}
               <Card variant="outlined" sx={{ mb: 2 }}>
                 <CardContent>
-                  <Typography variant="subtitle2" sx={{ mb: 1 }}>状态操作</Typography>
+                  <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('hr.candidate.detail.statusActions')}</Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-                    <Typography variant="body2">当前状态：</Typography>
+                    <Typography variant="body2">{t('hr.candidate.detail.currentStatus')}</Typography>
                     <Chip
                       label={candidateStatusText[selectedCandidate.status] || selectedCandidate.status}
                       color={candidateStatusColors[selectedCandidate.status] || 'default'}
@@ -1010,7 +1006,7 @@ export function CandidateListPage() {
                   {validTransitions[selectedCandidate.status]?.length > 0 && (
                     <>
                       <TextField
-                        label="操作备注（可选）"
+                        label={t('hr.candidate.detail.actionNote')}
                         size="small"
                         value={stageChangeNote}
                         onChange={(e) => setStageChangeNote(e.target.value)}
@@ -1036,13 +1032,13 @@ export function CandidateListPage() {
                     </>
                   )}
                   {selectedCandidate.status === 'hired' && (
-                    <Alert severity="success">候选人已成功入职</Alert>
+                    <Alert severity="success">{t('hr.candidate.detail.hiredAlert')}</Alert>
                   )}
                   {selectedCandidate.status === 'rejected' && (
-                    <Alert severity="error">候选人已被拒绝</Alert>
+                    <Alert severity="error">{t('hr.candidate.detail.rejectedAlert')}</Alert>
                   )}
                   {selectedCandidate.status === 'withdrawn' && (
-                    <Alert severity="warning">候选人已撤回</Alert>
+                    <Alert severity="warning">{t('hr.candidate.detail.withdrawnAlert')}</Alert>
                   )}
                 </CardContent>
               </Card>
@@ -1050,7 +1046,7 @@ export function CandidateListPage() {
               {/* Track Logs */}
               <Card variant="outlined">
                 <CardContent>
-                  <Typography variant="subtitle2" sx={{ mb: 1 }}>流转记录</Typography>
+                  <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('hr.candidate.detail.trackLogs')}</Typography>
                   {trackLogs.length > 0 ? (
                     trackLogs.map((log) => (
                       <Box key={log.id} sx={{ mb: 2, borderBottom: '1px solid #eee', pb: 1 }}>
@@ -1067,13 +1063,13 @@ export function CandidateListPage() {
                         )}
                         {log.note && (
                           <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                            备注: {log.note}
+                            {t('hr.candidate.detail.logNote', { note: log.note })}
                           </Typography>
                         )}
                       </Box>
                     ))
                   ) : (
-                    <Typography variant="body2" color="text.secondary">暂无记录</Typography>
+                    <Typography variant="body2" color="text.secondary">{t('hr.candidate.detail.noLogs')}</Typography>
                   )}
                 </CardContent>
               </Card>
@@ -1085,12 +1081,12 @@ export function CandidateListPage() {
       {/* Delete Confirm Dialog */}
       <ConfirmDialog
         open={!!deleteConfirm}
-        title="删除候选人"
-        message={`确定要删除 "${deleteConfirm?.name}" 吗？`}
+        title={t('hr.candidate.dialog.delete')}
+        message={t('hr.candidate.dialog.deleteConfirm', { name: deleteConfirm?.name })}
         onConfirm={() => deleteConfirm && handleChangeStage(deleteConfirm.id, 'rejected')}
         onCancel={() => setDeleteConfirm(null)}
         confirmColor="error"
-        confirmText="拒绝"
+        confirmText={t('hr.candidate.transition.reject')}
       />
 
       {/* Quick Status Change Menu */}
@@ -1118,9 +1114,6 @@ export function CandidateListPage() {
           </MenuItem>
         ))}
       </Menu>
-    </Box>
+    </ListPageShell>
   )
 }
-
-// Import Alert component
-import { Alert } from '@mui/material'

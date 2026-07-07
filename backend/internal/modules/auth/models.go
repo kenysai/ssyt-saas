@@ -39,6 +39,7 @@ type Role struct {
 	Description string   `json:"description,omitempty"`
 	MenuCodes   []string `json:"menu_codes,omitempty"`
 	IsSystem    bool     `json:"is_system"`
+	DataScope   string   `json:"data_scope"` // all | department
 }
 
 // Permission represents a permission
@@ -108,12 +109,22 @@ type CreateRoleRequest struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description,omitempty"`
 	MenuCodes   []string `json:"menu_codes"`
+	DataScope   string   `json:"data_scope"`
 }
 
 type UpdateRoleRequest struct {
 	Name        string   `json:"name,omitempty"`
 	Description string   `json:"description,omitempty"`
 	MenuCodes   []string `json:"menu_codes,omitempty"`
+	DataScope   string   `json:"data_scope,omitempty"`
+}
+
+type SetRolePermissionsRequest struct {
+	PermissionCodes []string `json:"permission_codes"`
+}
+
+type PermissionListResponse struct {
+	Items []*Permission `json:"items"`
 }
 
 type UserMenusResponse struct {

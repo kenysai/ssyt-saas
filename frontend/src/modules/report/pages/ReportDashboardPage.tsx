@@ -15,6 +15,7 @@ import {
   Work as WorkIcon,
   Warning as WarningIcon,
 } from '@mui/icons-material'
+import { useTranslation } from 'react-i18next'
 
 const REPORT_API = '/api'
 
@@ -78,6 +79,7 @@ function StatCard({
 }
 
 export function ReportDashboardPage() {
+  const { t } = useTranslation()
   const [dashboard, setDashboard] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -104,7 +106,7 @@ export function ReportDashboardPage() {
 
       {!loading && error && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          无法连接报表服务 ({REPORT_API})，请确保已启动 (make reporting)
+          {t('report.dashboard.serviceAlert', { url: REPORT_API })}
         </Alert>
       )}
 
@@ -113,7 +115,7 @@ export function ReportDashboardPage() {
           <Grid container spacing={2} sx={{ mb: 3 }}>
             <Grid size={{ xs: 6, sm: 3 }}>
               <StatCard
-                label="员工总数"
+                label={t('report.dashboard.totalEmployees')}
                 value={dashboard.stats?.total_employees ?? 0}
                 color="#2563EB"
                 icon={<PeopleIcon fontSize="small" />}
@@ -121,7 +123,7 @@ export function ReportDashboardPage() {
             </Grid>
             <Grid size={{ xs: 6, sm: 3 }}>
               <StatCard
-                label="活跃项目"
+                label={t('report.dashboard.activeProjects')}
                 value={dashboard.stats?.active_projects ?? 0}
                 color="#16A34A"
                 icon={<FolderIcon fontSize="small" />}
@@ -129,7 +131,7 @@ export function ReportDashboardPage() {
             </Grid>
             <Grid size={{ xs: 6, sm: 3 }}>
               <StatCard
-                label="招聘职位"
+                label={t('report.dashboard.openPositions')}
                 value={dashboard.stats?.open_positions ?? 0}
                 color="#D97706"
                 icon={<WorkIcon fontSize="small" />}
@@ -137,7 +139,7 @@ export function ReportDashboardPage() {
             </Grid>
             <Grid size={{ xs: 6, sm: 3 }}>
               <StatCard
-                label="分配异常"
+                label={t('report.dashboard.allocationIssues')}
                 value={dashboard.stats?.allocation_issues ?? 0}
                 color="#DC2626"
                 icon={<WarningIcon fontSize="small" />}
@@ -148,7 +150,7 @@ export function ReportDashboardPage() {
           <Divider sx={{ mb: 3 }} />
 
           <Alert severity="info" variant="outlined">
-            报表服务运行在 {REPORT_API}，详细报表请从左侧菜单选择具体报表类型
+            {t('report.dashboard.serviceInfo', { url: REPORT_API })}
           </Alert>
         </>
       )}

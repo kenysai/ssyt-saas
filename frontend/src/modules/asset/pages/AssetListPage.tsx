@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react'
 import {
-  Box, Card, CardContent, TextField, Select, MenuItem, FormControl, InputLabel,
+  Box, TextField, Select, MenuItem, FormControl, InputLabel,
   Button, Dialog, DialogTitle, DialogContent, DialogActions, Grid,
   Drawer, Typography, Chip, IconButton, Divider, Stack,
   Autocomplete, RadioGroup, FormControlLabel, Radio,
@@ -16,14 +16,15 @@ import {
   CheckCircle as RepairEndIcon,
   ExitToApp as OutboundIcon,
 } from '@mui/icons-material'
-import { DataGrid, GridColDef } from '@mui/x-data-grid'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useToast, ConfirmDialog } from '@/components'
+import { GridColDef } from '@mui/x-data-grid'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { useToast, ConfirmDialog, DataTable, ListPageShell } from '@/components'
 import { usePageActions } from '@/hooks/usePageActions'
 import {
   assetApi, Asset, AssetType, AssetStatus, LifecycleEvent,
-  ASSET_TYPE_LABELS, ASSET_STATUS_LABELS, EVENT_TYPE_LABELS,
-  ASSIGN_TYPE_LABELS, OUTBOUND_REASON_LABELS, AssignType, OutboundReason,
+  EVENT_TYPE_LABELS,
+  AssignType, OutboundReason,
 } from '../api'
 import { employeeApi } from '@/modules/employee/api'
 
@@ -44,6 +45,7 @@ function ActionDialog({
   open: boolean; title: string; onClose: () => void; onConfirm: (note: string) => void; loading: boolean; children?: React.ReactNode
 }) {
   const [note, setNote] = useState('')
+  const { t } = useTranslation()
   const handleConfirm = () => { onConfirm(note); setNote('') }
   const handleClose = () => { setNote(''); onClose() }
   return (
@@ -51,12 +53,12 @@ function ActionDialog({
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         {children}
-        <TextField fullWidth label="说明（可选）" multiline rows={2} value={note}
+        <TextField fullWidth label={t('common.placeholder.fill')} multiline rows={2} value={note}
           onChange={e => setNote(e.target.value)} sx={{ mt: 2 }} />
       </DialogContent>
       <DialogActions>
-        <Button onClick={handleClose}>取消</Button>
-        <Button variant="contained" onClick={handleConfirm} disabled={loading}>确认</Button>
+        <Button onClick={handleClose}>{t('common.action.cancel')}</Button>
+        <Button variant="contained" onClick={handleConfirm} disabled={loading}>{t('common.action.confirm')}</Button>
       </DialogActions>
     </Dialog>
   )
@@ -65,6 +67,7 @@ function ActionDialog({
 export function AssetListPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const [keyword, setKeyword] = useState('')
@@ -98,7 +101,7 @@ export function AssetListPage() {
     asset_no: '', name: '', serial_number: '', asset_type: 'laptop' as AssetType,
     category_id: '' as string | number, brand: '', model: '',
     purchase_date: '', purchase_price: '', warranty_expiry: '',
-    notes: '', unit: '台', purchase_channel: '', location: '', inbound_note: '',
+    notes: '', unit: '', purchase_channel: '', location: '', inbound_note: '',
   })
 
   const { data, isLoading } = useQuery({
@@ -107,6 +110,7 @@ export function AssetListPage() {
       keyword, asset_type: assetTypeFilter, status: statusFilter,
       page: paginationModel.page + 1, page_size: paginationModel.pageSize,
     }),
+    placeholderData: keepPreviousData,
   })
 
   const { data: eventsData } = useQuery({
@@ -138,8 +142,8 @@ export function AssetListPage() {
       category_id: d.category_id ? Number(d.category_id) : null,
       purchase_price: d.purchase_price ? Number(d.purchase_price) : null,
     }),
-    onSuccess: () => { toast.success('设备创建成功'); invalidate(); setEditOpen(false) },
-    onError: () => toast.error('创建失败'),
+    onSuccess: () => { toast.success(t('common.action.create') + ' OK'); invalidate(); setEditOpen(false) },
+    onError: () => toast.error(t('common.action.create') + ' failed'),
   })
 
   const updateMutation = useMutation({
@@ -150,14 +154,14 @@ export function AssetListPage() {
       category_id: d.category_id ? Number(d.category_id) : null,
       purchase_price: d.purchase_price ? Number(d.purchase_price) : null,
     }),
-    onSuccess: () => { toast.success('更新成功'); invalidate(); setEditOpen(false) },
-    onError: () => toast.error('更新失败'),
+    onSuccess: () => { toast.success(t('common.action.update') + ' OK'); invalidate(); setEditOpen(false) },
+    onError: () => toast.error(t('common.action.update') + ' failed'),
   })
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => assetApi.delete(id),
-    onSuccess: () => { toast.success('删除成功'); invalidate(); setDeleteConfirm(null) },
-    onError: () => toast.error('删除失败'),
+    onSuccess: () => { toast.success(t('common.action.delete') + ' OK'); invalidate(); setDeleteConfirm(null) },
+    onError: () => toast.error(t('common.action.delete') + ' failed'),
   })
 
   const resetActionState = () => {
@@ -177,20 +181,20 @@ export function AssetListPage() {
       }
     },
     onSuccess: () => {
-      toast.success('操作成功')
+      toast.success(t('common.toast.actionSuccess'))
       invalidate()
       queryClient.invalidateQueries({ queryKey: ['asset-events', actionDialog?.asset.id] })
       setActionDialog(null)
       resetActionState()
     },
-    onError: (err: any) => toast.error(err?.error?.message ?? '操作失败'),
+    onError: (err: any) => toast.error(err?.error?.message ?? t('common.toast.actionFailed')),
   })
 
   const openCreate = () => {
     setEditingAsset(null)
     setForm({ asset_no: '', name: '', serial_number: '', asset_type: 'laptop', category_id: '',
       brand: '', model: '', purchase_date: '', purchase_price: '', warranty_expiry: '',
-      notes: '', unit: '台', purchase_channel: '', location: '', inbound_note: '' })
+      notes: '', unit: t('asset.field.unitDefault'), purchase_channel: '', location: '', inbound_note: '' })
     setEditOpen(true)
   }
 
@@ -202,27 +206,27 @@ export function AssetListPage() {
       brand: a.brand ?? '', model: a.model ?? '',
       purchase_date: a.purchase_date ?? '', purchase_price: a.purchase_price?.toString() ?? '',
       warranty_expiry: a.warranty_expiry ?? '', notes: a.notes ?? '',
-      unit: a.unit ?? '台', purchase_channel: a.purchase_channel ?? '',
+      unit: a.unit ?? t('asset.field.unitDefault'), purchase_channel: a.purchase_channel ?? '',
       location: a.location ?? '', inbound_note: '',
     })
     setEditOpen(true)
   }
 
   const handleSubmit = () => {
-    if (!form.name) { toast.error('请填写设备名称'); return }
+    if (!form.name) { toast.error(t('asset.toast.nameRequired')); return }
     if (editingAsset) { updateMutation.mutate(form) } else { createMutation.mutate(form) }
   }
 
   const handleAction = (note: string) => {
     if (!actionDialog) return
-    if (actionDialog.type === 'assign' && !assignEmployee?.id) { toast.error('请选择员工'); return }
+    if (actionDialog.type === 'assign' && !assignEmployee?.id) { toast.error(t('asset.toast.selectEmployee')); return }
     actionMutation.mutate({ type: actionDialog.type, asset: actionDialog.asset, note })
   }
 
   const updateSearch = (fn: () => void) => { setPaginationModel(p => ({ ...p, page: 0 })); fn() }
 
   usePageActions(
-    <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>新增设备</Button>
+    <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('asset.action.add')}</Button>
   )
 
   const assets = data?.success ? data.data.items : []
@@ -230,166 +234,163 @@ export function AssetListPage() {
   const events: LifecycleEvent[] = eventsData?.success ? eventsData.data : []
 
   const columns: GridColDef[] = [
-    { field: 'asset_no', headerName: '资产编号', width: 130, valueGetter: (_: unknown, row: Asset) => row.asset_no ?? '-' },
-    { field: 'name', headerName: '设备名称', flex: 1, minWidth: 130 },
-    { field: 'category_name', headerName: '用途分类', width: 110, valueGetter: (_: unknown, row: Asset) => row.category_name ?? '-' },
-    { field: 'asset_type', headerName: '设备类型', width: 100, valueGetter: (_: unknown, row: Asset) => ASSET_TYPE_LABELS[row.asset_type] },
-    { field: 'brand_model', headerName: '品牌/型号', width: 140, valueGetter: (_: unknown, row: Asset) => [row.brand, row.model].filter(Boolean).join(' ') || '-' },
+    { field: 'asset_no', headerName: t('asset.field.assetNo'), width: 130, valueGetter: (_: unknown, row: Asset) => row.asset_no ?? '-' },
+    { field: 'name', headerName: t('asset.field.name'), flex: 1, minWidth: 130 },
+    { field: 'category_name', headerName: t('asset.field.category'), width: 110, valueGetter: (_: unknown, row: Asset) => row.category_name ?? '-' },
+    { field: 'asset_type', headerName: t('asset.field.type'), width: 100, valueGetter: (_: unknown, row: Asset) => t(`asset.type.${row.asset_type}`, { defaultValue: row.asset_type }) },
+    { field: 'brand_model', headerName: t('asset.field.brandModel'), width: 140, valueGetter: (_: unknown, row: Asset) => [row.brand, row.model].filter(Boolean).join(' ') || '-' },
     {
-      field: 'status', headerName: '状态', width: 100,
+      field: 'status', headerName: t('common.label.status'), width: 100,
       renderCell: ({ row }: { row: Asset }) => (
-        <Chip size="small" label={ASSET_STATUS_LABELS[row.status]} color={STATUS_COLORS[row.status]} />
+        <Chip size="small" label={t(`asset.status.${row.status}`, { defaultValue: row.status })} color={STATUS_COLORS[row.status]} />
       ),
     },
-    { field: 'assignee_name', headerName: '持有人', width: 100, valueGetter: (_: unknown, row: Asset) => row.assignee_name ?? '-' },
-    { field: 'location', headerName: '存放位置', width: 110, valueGetter: (_: unknown, row: Asset) => row.location ?? '-' },
-    { field: 'warranty_expiry', headerName: '保修到期', width: 105, valueGetter: (_: unknown, row: Asset) => row.warranty_expiry ?? '-' },
+    { field: 'assignee_name', headerName: t('asset.field.assignee'), width: 100, valueGetter: (_: unknown, row: Asset) => row.assignee_name ?? '-' },
+    { field: 'location', headerName: t('asset.field.location'), width: 110, valueGetter: (_: unknown, row: Asset) => row.location ?? '-' },
+    { field: 'warranty_expiry', headerName: t('asset.field.warrantyExpiry'), width: 105, valueGetter: (_: unknown, row: Asset) => row.warranty_expiry ?? '-' },
     {
-      field: 'actions', headerName: '操作', width: 220, sortable: false,
+      field: 'actions', headerName: t('common.label.actions'), width: 220, sortable: false,
       renderCell: ({ row }: { row: Asset }) => (
         <Stack direction="row" spacing={0.5}>
-          <IconButton size="small" title="编辑" onClick={() => openEdit(row)}><EditIcon fontSize="small" /></IconButton>
-          <IconButton size="small" title="生命周期" onClick={() => setEventsAsset(row)}><HistoryIcon fontSize="small" /></IconButton>
-          {row.status === 'in_stock' && <IconButton size="small" title="分配" onClick={() => setActionDialog({ type: 'assign', asset: row })}><AssignIcon fontSize="small" /></IconButton>}
-          {row.status === 'assigned' && <IconButton size="small" title="取消分配" onClick={() => setActionDialog({ type: 'unassign', asset: row })}><UnassignIcon fontSize="small" /></IconButton>}
-          {(row.status === 'in_stock' || row.status === 'assigned') && <IconButton size="small" title="送修" onClick={() => setActionDialog({ type: 'repair_start', asset: row })}><RepairIcon fontSize="small" /></IconButton>}
-          {row.status === 'under_repair' && <IconButton size="small" title="修复" onClick={() => setActionDialog({ type: 'repair_end', asset: row })}><RepairEndIcon fontSize="small" /></IconButton>}
-          {row.status === 'in_stock' && <IconButton size="small" title="出库" color="error" onClick={() => setActionDialog({ type: 'outbound', asset: row })}><OutboundIcon fontSize="small" /></IconButton>}
-          <IconButton size="small" color="error" title="删除" onClick={() => setDeleteConfirm(row)}><DeleteIcon fontSize="small" /></IconButton>
+          <IconButton size="small" title={t('common.action.edit')} onClick={() => openEdit(row)}><EditIcon fontSize="small" /></IconButton>
+          <IconButton size="small" title="History" onClick={() => setEventsAsset(row)}><HistoryIcon fontSize="small" /></IconButton>
+          {row.status === 'in_stock' && <IconButton size="small" title={t('asset.action.assign')} onClick={() => setActionDialog({ type: 'assign', asset: row })}><AssignIcon fontSize="small" /></IconButton>}
+          {row.status === 'assigned' && <IconButton size="small" title={t('asset.action.unassign')} onClick={() => setActionDialog({ type: 'unassign', asset: row })}><UnassignIcon fontSize="small" /></IconButton>}
+          {(row.status === 'in_stock' || row.status === 'assigned') && <IconButton size="small" title={t('asset.action.repairStart')} onClick={() => setActionDialog({ type: 'repair_start', asset: row })}><RepairIcon fontSize="small" /></IconButton>}
+          {row.status === 'under_repair' && <IconButton size="small" title={t('asset.action.repairEnd')} onClick={() => setActionDialog({ type: 'repair_end', asset: row })}><RepairEndIcon fontSize="small" /></IconButton>}
+          {row.status === 'in_stock' && <IconButton size="small" title={t('asset.action.outbound')} color="error" onClick={() => setActionDialog({ type: 'outbound', asset: row })}><OutboundIcon fontSize="small" /></IconButton>}
+          <IconButton size="small" color="error" title={t('common.action.delete')} onClick={() => setDeleteConfirm(row)}><DeleteIcon fontSize="small" /></IconButton>
         </Stack>
       ),
     },
   ]
 
   const actionTitles: Record<string, string> = {
-    assign: '分配设备', unassign: '取消分配', repair_start: '送修',
-    repair_end: '修复完成', outbound: '出库',
+    assign: t('asset.action.assign'),
+    unassign: t('asset.action.unassign'),
+    repair_start: t('asset.action.repairStart'),
+    repair_end: t('asset.action.repairEnd'),
+    outbound: t('asset.action.outbound'),
   }
 
   return (
-    <Box sx={{ height: 'calc(100vh - 80px)', display: 'flex', flexDirection: 'column' }}>
-      <Card sx={{ flexShrink: 0, mb: 1 }}>
-        <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-          <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap' }}>
-            <TextField size="small" label="关键词" value={keyword}
-              onChange={e => updateSearch(() => setKeyword(e.target.value))} sx={{ width: 200 }} />
-            <FormControl size="small" sx={{ width: 140 }}>
-              <InputLabel>设备类型</InputLabel>
-              <Select value={assetTypeFilter} label="设备类型"
-                onChange={e => updateSearch(() => setAssetTypeFilter(e.target.value))}>
-                <MenuItem value="">全部</MenuItem>
-                {ASSET_TYPES.map(t => <MenuItem key={t} value={t}>{ASSET_TYPE_LABELS[t]}</MenuItem>)}
-              </Select>
-            </FormControl>
-            <FormControl size="small" sx={{ width: 130 }}>
-              <InputLabel>状态</InputLabel>
-              <Select value={statusFilter} label="状态"
-                onChange={e => updateSearch(() => setStatusFilter(e.target.value))}>
-                <MenuItem value="">全部</MenuItem>
-                {ASSET_STATUSES.map(s => <MenuItem key={s} value={s}>{ASSET_STATUS_LABELS[s]}</MenuItem>)}
-              </Select>
-            </FormControl>
-          </Stack>
-        </CardContent>
-      </Card>
-
-      <Box sx={{ flex: 1, minHeight: 0 }}>
-        <DataGrid
-          rows={assets} columns={columns} loading={isLoading}
-          rowCount={total} paginationMode="server"
-          paginationModel={paginationModel} onPaginationModelChange={setPaginationModel}
-          pageSizeOptions={[20, 50, 100]} disableRowSelectionOnClick
-          sx={{ height: '100%', '& .MuiDataGrid-cell': { display: 'flex', alignItems: 'center' } }}
-        />
-      </Box>
+    <ListPageShell
+      filters={
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
+          <TextField size="small" label={t('common.label.keyword')} value={keyword}
+            onChange={e => updateSearch(() => setKeyword(e.target.value))} sx={{ width: 200 }} />
+          <FormControl size="small" sx={{ width: 140 }}>
+            <InputLabel>{t('asset.field.type')}</InputLabel>
+            <Select value={assetTypeFilter} label={t('asset.field.type')}
+              onChange={e => updateSearch(() => setAssetTypeFilter(e.target.value))}>
+              <MenuItem value="">{t('common.option.all')}</MenuItem>
+              {ASSET_TYPES.map(type => <MenuItem key={type} value={type}>{t(`asset.type.${type}`, { defaultValue: type })}</MenuItem>)}
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ width: 130 }}>
+            <InputLabel>{t('common.label.status')}</InputLabel>
+            <Select value={statusFilter} label={t('common.label.status')}
+              onChange={e => updateSearch(() => setStatusFilter(e.target.value))}>
+              <MenuItem value="">{t('common.option.all')}</MenuItem>
+              {ASSET_STATUSES.map(s => <MenuItem key={s} value={s}>{t(`asset.status.${s}`, { defaultValue: s })}</MenuItem>)}
+            </Select>
+          </FormControl>
+        </Box>
+      }
+    >
+      <DataTable
+        rows={assets} columns={columns} loading={isLoading}
+        rowCount={total} paginationMode="server"
+        paginationModel={paginationModel} onPaginationModelChange={setPaginationModel}
+      />
 
       {/* Create / Edit Dialog */}
       <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>{editingAsset ? '编辑设备' : '新增设备'}</DialogTitle>
+        <DialogTitle>{editingAsset ? t('asset.action.edit') : t('asset.action.add')}</DialogTitle>
         <DialogContent>
           <Grid container spacing={2} sx={{ pt: 1 }}>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label="资产编号（留空自动生成）" value={form.asset_no}
+              <TextField fullWidth label={t('asset.field.assetNo')} value={form.asset_no}
                 onChange={e => setForm({ ...form, asset_no: e.target.value })} />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth required label="设备名称" value={form.name}
+              <TextField fullWidth required label={t('asset.field.name')} value={form.name}
                 onChange={e => setForm({ ...form, name: e.target.value })} />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
               <FormControl fullWidth required>
-                <InputLabel>设备类型</InputLabel>
-                <Select value={form.asset_type} label="设备类型"
+                <InputLabel>{t('asset.field.type')}</InputLabel>
+                <Select value={form.asset_type} label={t('asset.field.type')}
                   onChange={e => setForm({ ...form, asset_type: e.target.value as AssetType })}>
-                  {ASSET_TYPES.map(t => <MenuItem key={t} value={t}>{ASSET_TYPE_LABELS[t]}</MenuItem>)}
+                  {ASSET_TYPES.map(type => <MenuItem key={type} value={type}>{t(`asset.type.${type}`, { defaultValue: type })}</MenuItem>)}
                 </Select>
               </FormControl>
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
               <FormControl fullWidth>
-                <InputLabel>用途分类</InputLabel>
-                <Select value={form.category_id} label="用途分类"
+                <InputLabel>{t('asset.field.category')}</InputLabel>
+                <Select value={form.category_id} label={t('asset.field.category')}
                   onChange={e => setForm({ ...form, category_id: e.target.value })}>
-                  <MenuItem value="">无</MenuItem>
+                  <MenuItem value="">{t('common.option.none')}</MenuItem>
                   {categories.map(c => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
                 </Select>
               </FormControl>
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label="序列号" value={form.serial_number}
+              <TextField fullWidth label={t('asset.field.serialNumber')} value={form.serial_number}
                 onChange={e => setForm({ ...form, serial_number: e.target.value })} />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label="品牌" value={form.brand}
+              <TextField fullWidth label={t('asset.field.brand')} value={form.brand}
                 onChange={e => setForm({ ...form, brand: e.target.value })} />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label="型号" value={form.model}
+              <TextField fullWidth label={t('asset.field.model')} value={form.model}
                 onChange={e => setForm({ ...form, model: e.target.value })} />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label="计量单位" value={form.unit}
+              <TextField fullWidth label={t('asset.field.unit')} value={form.unit}
                 onChange={e => setForm({ ...form, unit: e.target.value })} />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label="采购渠道" value={form.purchase_channel}
+              <TextField fullWidth label={t('asset.field.purchaseChannel')} value={form.purchase_channel}
                 onChange={e => setForm({ ...form, purchase_channel: e.target.value })} />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label="存放位置" value={form.location}
+              <TextField fullWidth label={t('asset.field.location')} value={form.location}
                 onChange={e => setForm({ ...form, location: e.target.value })} />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label="购入日期" type="date" value={form.purchase_date}
+              <TextField fullWidth label={t('asset.field.purchaseDate')} type="date" value={form.purchase_date}
                 onChange={e => setForm({ ...form, purchase_date: e.target.value })}
                 slotProps={{ inputLabel: { shrink: true } }} />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label="购入价格" type="number" value={form.purchase_price}
+              <TextField fullWidth label={t('asset.field.purchasePrice')} type="number" value={form.purchase_price}
                 onChange={e => setForm({ ...form, purchase_price: e.target.value })} />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label="保修到期日" type="date" value={form.warranty_expiry}
+              <TextField fullWidth label={t('asset.field.warrantyExpiryFull')} type="date" value={form.warranty_expiry}
                 onChange={e => setForm({ ...form, warranty_expiry: e.target.value })}
                 slotProps={{ inputLabel: { shrink: true } }} />
             </Grid>
             <Grid size={{ xs: 12 }}>
-              <TextField fullWidth multiline rows={2} label="备注" value={form.notes}
+              <TextField fullWidth multiline rows={2} label={t('asset.field.notes')} value={form.notes}
                 onChange={e => setForm({ ...form, notes: e.target.value })} />
             </Grid>
             {!editingAsset && (
               <Grid size={{ xs: 12 }}>
-                <TextField fullWidth label="入库说明" value={form.inbound_note}
+                <TextField fullWidth label={t('asset.field.inboundNote')} value={form.inbound_note}
                   onChange={e => setForm({ ...form, inbound_note: e.target.value })} />
               </Grid>
             )}
           </Grid>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setEditOpen(false)}>取消</Button>
+          <Button onClick={() => setEditOpen(false)}>{t('common.action.cancel')}</Button>
           <Button variant="contained" onClick={handleSubmit}
             disabled={createMutation.isPending || updateMutation.isPending}>
-            {editingAsset ? '更新' : '创建'}
+            {editingAsset ? t('common.action.update') : t('common.action.create')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -426,15 +427,15 @@ export function AssetListPage() {
               }}
               isOptionEqualToValue={(o, v) => o.id === v.id}
               renderInput={params => (
-                <TextField {...params} required label="搜索员工" placeholder="输入姓名搜索" />
+                <TextField {...params} required label={t('asset.assign.searchEmployee')} placeholder={t('asset.assign.searchPlaceholder')} />
               )}
             />
             <RadioGroup row value={assignType} onChange={(_, v) => setAssignType(v as AssignType)} sx={{ mt: 1.5 }}>
-              <FormControlLabel value="assign" control={<Radio size="small" />} label={ASSIGN_TYPE_LABELS.assign} />
-              <FormControlLabel value="borrow" control={<Radio size="small" />} label={ASSIGN_TYPE_LABELS.borrow} />
+              <FormControlLabel value="assign" control={<Radio size="small" />} label={t('asset.assignType.assign')} />
+              <FormControlLabel value="borrow" control={<Radio size="small" />} label={t('asset.assignType.borrow')} />
             </RadioGroup>
             {assignType === 'borrow' && (
-              <TextField fullWidth label="预计归还日期" type="date" value={borrowDueDate}
+              <TextField fullWidth label={t('asset.assign.dueDate')} type="date" value={borrowDueDate}
                 onChange={e => setBorrowDueDate(e.target.value)}
                 slotProps={{ inputLabel: { shrink: true } }} sx={{ mt: 1 }} />
             )}
@@ -442,41 +443,41 @@ export function AssetListPage() {
         )}
         {actionDialog?.type === 'outbound' && (
           <FormControl fullWidth sx={{ mt: 1 }} required>
-            <InputLabel>出库原因</InputLabel>
-            <Select value={outboundReason} label="出库原因"
+            <InputLabel>{t('asset.outbound.reason')}</InputLabel>
+            <Select value={outboundReason} label={t('asset.outbound.reason')}
               onChange={e => setOutboundReason(e.target.value as OutboundReason)}>
-              {OUTBOUND_REASONS.map(r => <MenuItem key={r} value={r}>{OUTBOUND_REASON_LABELS[r]}</MenuItem>)}
+              {OUTBOUND_REASONS.map(r => <MenuItem key={r} value={r}>{t(`asset.outboundReason.${r}`, { defaultValue: r })}</MenuItem>)}
             </Select>
           </FormControl>
         )}
       </ActionDialog>
 
-      <ConfirmDialog open={!!deleteConfirm} title="删除设备"
-        message={`确定要删除设备 "${deleteConfirm?.name}" 吗？`}
+      <ConfirmDialog open={!!deleteConfirm} title={t('asset.action.delete')}
+        message={t('asset.toast.confirmDelete', { name: deleteConfirm?.name })}
         onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
-        onCancel={() => setDeleteConfirm(null)} confirmColor="error" confirmText="删除"
+        onCancel={() => setDeleteConfirm(null)} confirmColor="error" confirmText={t('common.action.delete')}
         loading={deleteMutation.isPending} />
 
       {/* Lifecycle Events Drawer */}
       <Drawer anchor="right" open={!!eventsAsset} onClose={() => setEventsAsset(null)}
         slotProps={{ paper: { sx: { width: 420, p: 3 } } }}>
         <Typography variant="h6" sx={{ mb: 0.5 }}>{eventsAsset?.name}</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>生命周期记录</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('asset.lifecycle.title')}</Typography>
         <Divider sx={{ mb: 2 }} />
         {events.length === 0 ? (
-          <Typography color="text.secondary" variant="body2">暂无记录</Typography>
+          <Typography color="text.secondary" variant="body2">{t('common.empty.noRecords')}</Typography>
         ) : events.map(ev => (
           <Box key={ev.id} sx={{ mb: 2, pb: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
               <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                <Chip size="small" label={EVENT_TYPE_LABELS[ev.event_type]} />
+                <Chip size="small" label={t(`asset.event.${ev.event_type}`, { defaultValue: EVENT_TYPE_LABELS[ev.event_type] })} />
                 {ev.assign_type && (
                   <Chip size="small" variant="outlined"
-                    label={ev.assign_type === 'borrow' ? '借用' : '领用'} />
+                    label={t(`asset.assignType.${ev.assign_type}`, { defaultValue: ev.assign_type })} />
                 )}
                 {ev.outbound_reason && (
                   <Chip size="small" variant="outlined"
-                    label={OUTBOUND_REASON_LABELS[ev.outbound_reason] ?? ev.outbound_reason} />
+                    label={t(`asset.outboundReason.${ev.outbound_reason}`, { defaultValue: ev.outbound_reason })} />
                 )}
               </Stack>
               <Typography variant="caption" color="text.secondary">
@@ -484,16 +485,16 @@ export function AssetListPage() {
               </Typography>
             </Stack>
             {ev.employee_name && (
-              <Typography variant="body2" sx={{ mt: 0.5 }}>员工：{ev.employee_name}</Typography>
+              <Typography variant="body2" sx={{ mt: 0.5 }}>{t('asset.lifecycle.employee')}：{ev.employee_name}</Typography>
             )}
             {ev.borrow_due_date && (
-              <Typography variant="body2" sx={{ mt: 0.5 }}>归还日期：{ev.borrow_due_date}</Typography>
+              <Typography variant="body2" sx={{ mt: 0.5 }}>{t('asset.lifecycle.returnDate')}：{ev.borrow_due_date}</Typography>
             )}
             {ev.note && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{ev.note}</Typography>}
-            {ev.created_by && <Typography variant="caption" color="text.secondary">操作人：{ev.created_by}</Typography>}
+            {ev.created_by && <Typography variant="caption" color="text.secondary">{t('asset.lifecycle.operator')}：{ev.created_by}</Typography>}
           </Box>
         ))}
       </Drawer>
-    </Box>
+    </ListPageShell>
   )
 }

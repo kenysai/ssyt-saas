@@ -3,6 +3,9 @@ package organization
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sort"
+	"strings"
 )
 
 var (
@@ -271,4 +274,138 @@ func (s *Service) Reorder(ctx context.Context, items []ReorderItem) error {
 	}
 
 	return s.repo.BatchUpdateSortOrder(ctx, items)
+}
+
+// Import bulk-imports departments. Rows are processed in order of parent-path
+// depth (shallowest first) so that parents are created before their children,
+// regardless of the order they appear in the input file.
+func (s *Service) Import(ctx context.Context, req *ImportDepartmentRequest, overwrite bool) (*ImportDepartmentResult, error) {
+	result := &ImportDepartmentResult{Total: len(req.Rows)}
+
+	// Sort by depth of parent path so ancestors are resolved before descendants
+	rows := make([]ImportDepartmentRow, len(req.Rows))
+	copy(rows, req.Rows)
+	sort.SliceStable(rows, func(i, j int) bool {
+		return depth(rows[i].ParentPath) < depth(rows[j].ParentPath)
+	})
+
+	// Cache of resolved path -> department ID, seeded lazily via lookups/creates
+	resolved := make(map[string]int)
+
+	for _, row := range rows {
+		fullPath := row.ParentPath
+		if fullPath != "" {
+			fullPath = fullPath + "/" + row.Name
+		} else {
+			fullPath = row.Name
+		}
+		r := ImportDepartmentResultRow{Name: row.Name, Path: fullPath}
+
+		if row.Name == "" {
+			r.Action = "error"
+			r.Error = "name is required"
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		parentID, err := s.resolveParentPath(ctx, row.ParentPath, resolved)
+		if err != nil {
+			r.Action = "error"
+			r.Error = err.Error()
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		existing, err := s.repo.GetByNameAndParentID(ctx, row.Name, parentID)
+		if err != nil {
+			r.Action = "error"
+			r.Error = err.Error()
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		if existing != nil && overwrite {
+			existing.OrderIndex = row.OrderIndex
+			existing.HideDept = row.HideDept
+			if err := s.repo.Update(ctx, existing); err != nil {
+				r.Action = "error"
+				r.Error = err.Error()
+				result.Errors++
+			} else {
+				r.Action = "updated"
+				result.Updated++
+				resolved[fullPath] = existing.ID
+			}
+		} else if existing != nil {
+			r.Action = "skipped"
+			result.Skipped++
+			resolved[fullPath] = existing.ID
+		} else {
+			dept := &Department{
+				Name:       row.Name,
+				ParentID:   parentID,
+				OrderIndex: row.OrderIndex,
+				HideDept:   row.HideDept,
+			}
+			if err := s.repo.Create(ctx, dept); err != nil {
+				r.Action = "error"
+				r.Error = err.Error()
+				result.Errors++
+			} else {
+				r.Action = "created"
+				result.Created++
+				resolved[fullPath] = dept.ID
+			}
+		}
+		result.Rows = append(result.Rows, r)
+	}
+
+	return result, nil
+}
+
+// resolveParentPath resolves a "/"-separated department name path to a parent ID,
+// using the resolved cache first and falling back to a DB lookup by name+parent.
+func (s *Service) resolveParentPath(ctx context.Context, path string, resolved map[string]int) (*int, error) {
+	if path == "" {
+		return nil, nil
+	}
+	if id, ok := resolved[path]; ok {
+		return &id, nil
+	}
+
+	segments := strings.Split(path, "/")
+	var parentID *int
+	var walked string
+	for _, seg := range segments {
+		if walked != "" {
+			walked += "/" + seg
+		} else {
+			walked = seg
+		}
+		if id, ok := resolved[walked]; ok {
+			parentID = &id
+			continue
+		}
+		dept, err := s.repo.GetByNameAndParentID(ctx, seg, parentID)
+		if err != nil {
+			return nil, err
+		}
+		if dept == nil {
+			return nil, fmt.Errorf("parent department not found: %s", walked)
+		}
+		resolved[walked] = dept.ID
+		parentID = &dept.ID
+	}
+	return parentID, nil
+}
+
+// depth returns the number of "/"-separated segments in a path (0 for empty)
+func depth(path string) int {
+	if path == "" {
+		return 0
+	}
+	return len(strings.Split(path, "/"))
 }

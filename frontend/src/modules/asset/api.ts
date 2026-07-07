@@ -54,6 +54,25 @@ export interface AssetCategory {
   created_at: string
 }
 
+export interface ImportAssetCategoryRow {
+  name: string
+}
+
+export interface ImportAssetCategoryResultRow {
+  name: string
+  action: 'created' | 'updated' | 'skipped' | 'error'
+  error?: string
+}
+
+export interface ImportAssetCategoryResult {
+  total: number
+  created: number
+  updated: number
+  skipped: number
+  errors: number
+  rows: ImportAssetCategoryResultRow[]
+}
+
 export interface Asset {
   id: number
   asset_no: string | null
@@ -149,6 +168,9 @@ export const assetApi = {
 
   deleteCategory: (id: number) =>
     apiClient.delete(`/api/assets/categories/${id}`) as Promise<ApiResponse<null>>,
+
+  importCategories: (rows: ImportAssetCategoryRow[], overwrite: boolean) =>
+    apiClient.post('/api/assets/categories/import', { rows, overwrite }) as Promise<ApiResponse<ImportAssetCategoryResult>>,
 
   list: (params: {
     keyword?: string

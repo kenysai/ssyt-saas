@@ -82,6 +82,52 @@ func (r *Repository) GetByID(ctx context.Context, id int) (*Department, error) {
 	return dept, nil
 }
 
+// GetByNameAndParentID gets a department by name under a given parent (nil = root level)
+func (r *Repository) GetByNameAndParentID(ctx context.Context, name string, parentID *int) (*Department, error) {
+	var query string
+	var row pgx.Row
+	if parentID == nil {
+		query = `
+			SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
+			FROM departments
+			WHERE name = $1 AND parent_id IS NULL AND deleted_at IS NULL
+		`
+		row = r.pool.QueryRow(ctx, query, name)
+	} else {
+		query = `
+			SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
+			FROM departments
+			WHERE name = $1 AND parent_id = $2 AND deleted_at IS NULL
+		`
+		row = r.pool.QueryRow(ctx, query, name, *parentID)
+	}
+
+	dept := &Department{}
+	err := row.Scan(
+		&dept.ID,
+		&dept.Name,
+		&dept.ParentID,
+		&dept.LeaderID,
+		&dept.WeComID,
+		&dept.WeComParentID,
+		&dept.OrderIndex,
+		&dept.DepartmentLeader,
+		&dept.HideDept,
+		&dept.CreatedAt,
+		&dept.UpdatedAt,
+		&dept.DeletedAt,
+	)
+
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get department by name and parent: %w", err)
+	}
+
+	return dept, nil
+}
+
 // GetByWeComID gets a department by WeCom ID
 func (r *Repository) GetByWeComID(ctx context.Context, wecomID int) (*Department, error) {
 	query := `

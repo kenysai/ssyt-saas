@@ -243,10 +243,10 @@ func (r *Repository) ListUsers(ctx context.Context, req *UserListRequest) ([]*Us
 // Role operations
 
 func (r *Repository) GetRoleByID(ctx context.Context, id int) (*Role, error) {
-	query := `SELECT id, code, name, description, menu_codes, is_system FROM roles WHERE id = $1`
+	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope FROM roles WHERE id = $1`
 	role := &Role{}
 	err := r.pool.QueryRow(ctx, query, id).Scan(
-		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem,
+		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -258,10 +258,10 @@ func (r *Repository) GetRoleByID(ctx context.Context, id int) (*Role, error) {
 }
 
 func (r *Repository) GetRoleByCode(ctx context.Context, code string) (*Role, error) {
-	query := `SELECT id, code, name, description, menu_codes, is_system FROM roles WHERE code = $1`
+	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope FROM roles WHERE code = $1`
 	role := &Role{}
 	err := r.pool.QueryRow(ctx, query, code).Scan(
-		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem,
+		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -273,7 +273,7 @@ func (r *Repository) GetRoleByCode(ctx context.Context, code string) (*Role, err
 }
 
 func (r *Repository) ListRoles(ctx context.Context) ([]*Role, error) {
-	query := `SELECT id, code, name, description, menu_codes, is_system FROM roles ORDER BY id`
+	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope FROM roles ORDER BY id`
 	rows, err := r.pool.Query(ctx, query)
 	if err != nil {
 		return nil, err
@@ -284,7 +284,7 @@ func (r *Repository) ListRoles(ctx context.Context) ([]*Role, error) {
 	for rows.Next() {
 		role := &Role{}
 		err := rows.Scan(
-			&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem,
+			&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope,
 		)
 		if err != nil {
 			return nil, err
@@ -295,30 +295,33 @@ func (r *Repository) ListRoles(ctx context.Context) ([]*Role, error) {
 }
 
 func (r *Repository) CreateRole(ctx context.Context, role *Role) error {
+	if role.DataScope == "" {
+		role.DataScope = "all"
+	}
 	query := `
-		INSERT INTO roles (code, name, description, menu_codes, is_system)
-		VALUES ($1, $2, $3, $4, false)
+		INSERT INTO roles (code, name, description, menu_codes, is_system, data_scope)
+		VALUES ($1, $2, $3, $4, false, $5)
 		RETURNING id
 	`
 	err := r.pool.QueryRow(ctx, query,
-		role.Code, role.Name, role.Description, role.MenuCodes,
+		role.Code, role.Name, role.Description, role.MenuCodes, role.DataScope,
 	).Scan(&role.ID)
 	return err
 }
 
 func (r *Repository) UpdateRole(ctx context.Context, role *Role) error {
 	query := `
-		UPDATE roles SET name = $2, description = $3, menu_codes = $4
-		WHERE id = $1 AND is_system = false
+		UPDATE roles SET name = $2, description = $3, menu_codes = $4, data_scope = $5
+		WHERE id = $1
 	`
 	result, err := r.pool.Exec(ctx, query,
-		role.ID, role.Name, role.Description, role.MenuCodes,
+		role.ID, role.Name, role.Description, role.MenuCodes, role.DataScope,
 	)
 	if err != nil {
 		return err
 	}
 	if result.RowsAffected() == 0 {
-		return errors.New("role not found or is system role")
+		return errors.New("role not found")
 	}
 	return nil
 }
@@ -335,11 +338,127 @@ func (r *Repository) DeleteRole(ctx context.Context, id int) error {
 	return nil
 }
 
+// Permission CRUD
+
+func (r *Repository) ListPermissions(ctx context.Context) ([]*Permission, error) {
+	query := `SELECT id, code, name, resource, action, COALESCE(parent_code,''), COALESCE(description,'') FROM permissions ORDER BY id`
+	rows, err := r.pool.Query(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	perms := make([]*Permission, 0)
+	for rows.Next() {
+		p := &Permission{}
+		if err := rows.Scan(&p.ID, &p.Code, &p.Name, &p.Resource, &p.Action, &p.ParentCode, &p.Description); err != nil {
+			return nil, err
+		}
+		perms = append(perms, p)
+	}
+	return perms, nil
+}
+
+func (r *Repository) GetRolePermissionCodes(ctx context.Context, roleID int) ([]string, error) {
+	query := `SELECT p.code FROM permissions p JOIN role_permissions rp ON p.id = rp.permission_id WHERE rp.role_id = $1`
+	rows, err := r.pool.Query(ctx, query, roleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	codes := make([]string, 0)
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		codes = append(codes, code)
+	}
+	return codes, nil
+}
+
+func (r *Repository) SetRolePermissions(ctx context.Context, roleID int, permCodes []string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `DELETE FROM role_permissions WHERE role_id = $1`, roleID); err != nil {
+		return err
+	}
+
+	if len(permCodes) > 0 {
+		query := `
+			INSERT INTO role_permissions (role_id, permission_id)
+			SELECT $1, id FROM permissions WHERE code = ANY($2)
+			ON CONFLICT DO NOTHING
+		`
+		if _, err := tx.Exec(ctx, query, roleID, permCodes); err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit(ctx)
+}
+
+// GetUserDepartmentIDs returns all department IDs the user's employee belongs to (including sub-departments for data_scope=department)
+func (r *Repository) GetUserDepartmentIDs(ctx context.Context, userID string) ([]int, error) {
+	query := `
+		WITH RECURSIVE subdepts AS (
+			SELECT d.id FROM departments d
+			JOIN employee_departments ed ON ed.department_id = d.id
+			JOIN employees e ON e.id = ed.employee_id
+			JOIN users u ON u.employee_id = e.id
+			WHERE u.id = $1
+			UNION ALL
+			SELECT d2.id FROM departments d2
+			JOIN subdepts s ON d2.parent_id = s.id
+		)
+		SELECT id FROM subdepts
+	`
+	rows, err := r.pool.Query(ctx, query, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	ids := make([]int, 0)
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+// GetUserDataScope returns the most permissive data_scope across all of a user's roles
+func (r *Repository) GetUserDataScope(ctx context.Context, userID string) (string, error) {
+	query := `
+		SELECT COALESCE(
+			CASE WHEN bool_or(ro.data_scope = 'all') THEN 'all' ELSE 'department' END,
+			'all'
+		)
+		FROM roles ro
+		JOIN user_roles ur ON ro.id = ur.role_id
+		WHERE ur.user_id = $1
+	`
+	var scope string
+	err := r.pool.QueryRow(ctx, query, userID).Scan(&scope)
+	if err != nil {
+		return "all", nil
+	}
+	return scope, nil
+}
+
 // User-Role operations
 
 func (r *Repository) GetUserRoles(ctx context.Context, userID string) ([]Role, error) {
 	query := `
-		SELECT r.id, r.code, r.name, r.description, r.menu_codes, r.is_system
+		SELECT r.id, r.code, r.name, r.description, r.menu_codes, r.is_system, r.data_scope
 		FROM roles r
 		JOIN user_roles ur ON r.id = ur.role_id
 		WHERE ur.user_id = $1
@@ -355,7 +474,7 @@ func (r *Repository) GetUserRoles(ctx context.Context, userID string) ([]Role, e
 	for rows.Next() {
 		role := Role{}
 		err := rows.Scan(
-			&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem,
+			&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope,
 		)
 		if err != nil {
 			return nil, err
@@ -378,12 +497,26 @@ func (r *Repository) SetUserRoles(ctx context.Context, userID string, roleIDs []
 		return err
 	}
 
+	// assigned_by has a FK to users(id); dev/mock sessions use a synthetic
+	// user_id (e.g. "dev_user") with no row in `users`, so fall back to NULL
+	// instead of violating the constraint.
+	var assignedByPtr *string
+	if assignedBy != "" {
+		var exists bool
+		if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)", assignedBy).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			assignedByPtr = &assignedBy
+		}
+	}
+
 	// Insert new roles
 	if len(roleIDs) > 0 {
 		query := `INSERT INTO user_roles (user_id, role_id, assigned_at, assigned_by) VALUES ($1, $2, $3, $4)`
 		now := time.Now()
 		for _, roleID := range roleIDs {
-			_, err = tx.Exec(ctx, query, userID, roleID, now, assignedBy)
+			_, err = tx.Exec(ctx, query, userID, roleID, now, assignedByPtr)
 			if err != nil {
 				return err
 			}

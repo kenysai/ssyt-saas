@@ -178,6 +178,79 @@ type ProjectListResponse struct {
 	PageSize int        `json:"page_size"`
 }
 
+// ImportClientRow is one row in a client import request
+type ImportClientRow struct {
+	Name          string `json:"name"`
+	ShortName     string `json:"short_name"`
+	Industry      string `json:"industry"`
+	ContactPerson string `json:"contact_person"`
+	ContactEmail  string `json:"contact_email"`
+	ContactPhone  string `json:"contact_phone"`
+	Address       string `json:"address"`
+	Notes         string `json:"notes"`
+}
+
+type ImportClientRequest struct {
+	Rows      []ImportClientRow `json:"rows" binding:"required"`
+	Overwrite bool              `json:"overwrite"`
+}
+
+type ImportClientResultRow struct {
+	Name   string `json:"name"`
+	Action string `json:"action"` // "created" | "updated" | "skipped" | "error"
+	Error  string `json:"error,omitempty"`
+}
+
+type ImportClientResult struct {
+	Total   int                      `json:"total"`
+	Created int                      `json:"created"`
+	Updated int                      `json:"updated"`
+	Skipped int                      `json:"skipped"`
+	Errors  int                      `json:"errors"`
+	Rows    []ImportClientResultRow `json:"rows"`
+}
+
+// ImportProjectRow is one row in a project import request.
+// ClientName is resolved to client_id (client must already exist).
+// OwnerEmployeeNo is resolved to owner_id via employee_no (optional).
+// Code is the unique key when provided; otherwise (ClientName, Name) is used.
+type ImportProjectRow struct {
+	ClientName       string  `json:"client_name"`
+	Name             string  `json:"name"`
+	Code             string  `json:"code"`
+	Description      string  `json:"description"`
+	Phase            string  `json:"phase"`
+	OwnerEmployeeNo  string  `json:"owner_employee_no"`
+	StartDate        string  `json:"start_date"`
+	EndDate          string  `json:"end_date"`
+	EstimatedEndDate string  `json:"estimated_end_date"`
+	ContractAmount   float64 `json:"contract_amount"`
+	BillingType      string  `json:"billing_type"`
+	BillingFrequency string  `json:"billing_frequency"`
+	Notes            string  `json:"notes"`
+}
+
+type ImportProjectRequest struct {
+	Rows      []ImportProjectRow `json:"rows" binding:"required"`
+	Overwrite bool               `json:"overwrite"`
+}
+
+type ImportProjectResultRow struct {
+	Name   string `json:"name"`
+	Code   string `json:"code"`
+	Action string `json:"action"` // "created" | "updated" | "skipped" | "error"
+	Error  string `json:"error,omitempty"`
+}
+
+type ImportProjectResult struct {
+	Total   int                       `json:"total"`
+	Created int                       `json:"created"`
+	Updated int                       `json:"updated"`
+	Skipped int                       `json:"skipped"`
+	Errors  int                       `json:"errors"`
+	Rows    []ImportProjectResultRow `json:"rows"`
+}
+
 type ClientFilter struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`

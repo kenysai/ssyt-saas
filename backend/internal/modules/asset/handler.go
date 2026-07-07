@@ -26,6 +26,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 		assets.GET("/snapshot", h.Snapshot)
 		assets.GET("/categories", h.ListCategories)
 		assets.POST("/categories", h.CreateCategory)
+		assets.POST("/categories/import", h.ImportCategories)
 		assets.PUT("/categories/:cid", h.UpdateCategory)
 		assets.DELETE("/categories/:cid", h.DeleteCategory)
 		assets.GET("/:id", h.GetByID)
@@ -88,6 +89,24 @@ func (h *Handler) UpdateCategory(c *gin.Context) {
 	response.OK(c, cat)
 }
 
+func (h *Handler) ImportCategories(c *gin.Context) {
+	var req ImportCategoryRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	if len(req.Rows) == 0 {
+		response.BadRequest(c, "No rows provided")
+		return
+	}
+	result, err := h.service.ImportCategories(c.Request.Context(), &req)
+	if err != nil {
+		response.InternalError(c, "Import failed")
+		return
+	}
+	response.OK(c, result)
+}
+
 func (h *Handler) DeleteCategory(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("cid"))
 	if err != nil {
@@ -114,6 +133,9 @@ func (h *Handler) List(c *gin.Context) {
 	}
 	if ps, err := strconv.Atoi(c.DefaultQuery("page_size", "20")); err == nil {
 		f.PageSize = ps
+	}
+	if auth.GetDataScope(c) == "department" {
+		f.DepartmentIDs = auth.GetScopeDeptIDs(c)
 	}
 	result, err := h.service.List(c.Request.Context(), f)
 	if err != nil {
