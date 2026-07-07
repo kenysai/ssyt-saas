@@ -9,6 +9,7 @@ import {
   Box,
   Chip,
 } from '@mui/material'
+import { useTranslation } from 'react-i18next'
 import { ReportLayout } from '../components/ReportLayout'
 import { ReportTable, renderStatus } from '../components/ReportTable'
 import { useExport } from '../components/useReport'
@@ -39,22 +40,23 @@ interface ReportResponse {
   total_pages: number
 }
 
-const statusOptions = [
-  { value: '', label: '全部' },
-  { value: 'draft', label: '草稿' },
-  { value: 'open', label: '开放' },
-  { value: 'closed', label: '已关闭' },
-  { value: 'on_hold', label: '暂停' },
-  { value: 'filled', label: '已满' },
-]
-
 export function RecruitmentFunnelReport() {
+  const { t } = useTranslation()
   const [status, setStatus] = useState('')
   const [data, setData] = useState<ReportResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
   const { exportReport, exportLoading } = useExport()
+
+  const statusOptions = [
+    { value: '', label: t('report.funnel.statusOption.all') },
+    { value: 'draft', label: t('report.funnel.statusOption.draft') },
+    { value: 'open', label: t('report.funnel.statusOption.open') },
+    { value: 'closed', label: t('report.funnel.statusOption.closed') },
+    { value: 'on_hold', label: t('report.funnel.statusOption.on_hold') },
+    { value: 'filled', label: t('report.funnel.statusOption.filled') },
+  ]
 
   const fetchData = async () => {
     setLoading(true)
@@ -63,11 +65,11 @@ export function RecruitmentFunnelReport() {
       const url = new URL(`${REPORT_API}/reports/recruitment-funnel`, window.location.origin)
       if (status) url.searchParams.append('status', status)
       const response = await fetch(url.toString())
-      if (!response.ok) throw new Error('获取数据失败')
+      if (!response.ok) throw new Error(t('report.funnel.fetchFailed'))
       const result = await response.json()
       setData(result)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '获取数据失败')
+      setError(err instanceof Error ? err.message : t('report.funnel.fetchFailed'))
     } finally {
       setLoading(false)
     }
@@ -84,72 +86,72 @@ export function RecruitmentFunnelReport() {
   }
 
   const columns = [
-    { key: 'job_title', label: '职位名称', width: 150 },
-    { key: 'department_name', label: '部门', width: 100 },
+    { key: 'job_title', label: t('report.funnel.col.jobTitle'), width: 150 },
+    { key: 'department_name', label: t('report.funnel.col.department'), width: 100 },
     {
       key: 'status',
-      label: '状态',
+      label: t('report.funnel.col.status'),
       width: 80,
       align: 'center' as const,
-      render: (value: string) => renderStatus(value),
+      render: (value: string) => renderStatus(value, t),
     },
     {
       key: 'headcount',
-      label: '招聘人数',
+      label: t('report.funnel.col.headcount'),
       width: 80,
       align: 'center' as const,
     },
     {
       key: 'filled_count',
-      label: '已入职',
+      label: t('report.funnel.col.filled'),
       width: 70,
       align: 'center' as const,
     },
     {
       key: 'candidates_new',
-      label: '新候选人',
+      label: t('report.funnel.col.new'),
       width: 80,
       align: 'center' as const,
       render: (value: number) => value || 0,
     },
     {
       key: 'candidates_screening',
-      label: '筛选中',
+      label: t('report.funnel.col.screening'),
       width: 70,
       align: 'center' as const,
       render: (value: number) => value || 0,
     },
     {
       key: 'candidates_interview',
-      label: '面试中',
+      label: t('report.funnel.col.interview'),
       width: 70,
       align: 'center' as const,
       render: (value: number) => value || 0,
     },
     {
       key: 'candidates_offered',
-      label: '已发Offer',
+      label: t('report.funnel.col.offered'),
       width: 80,
       align: 'center' as const,
       render: (value: number) => value || 0,
     },
     {
       key: 'candidates_hired',
-      label: '已入职',
+      label: t('report.funnel.col.hired'),
       width: 70,
       align: 'center' as const,
       render: (value: number) => value || 0,
     },
     {
       key: 'candidates_rejected',
-      label: '已拒绝',
+      label: t('report.funnel.col.rejected'),
       width: 70,
       align: 'center' as const,
       render: (value: number) => value || 0,
     },
     {
       key: 'conversion_rate',
-      label: '转化率',
+      label: t('report.funnel.col.conversionRate'),
       width: 80,
       align: 'center' as const,
       render: (value: number) => (
@@ -166,8 +168,8 @@ export function RecruitmentFunnelReport() {
     <Grid container spacing={2} sx={{ alignItems: 'center' }}>
       <Grid size={{ xs: 12, sm: 4 }}>
         <FormControl fullWidth>
-          <InputLabel>状态</InputLabel>
-          <Select value={status} label="状态" onChange={(e) => setStatus(e.target.value)}>
+          <InputLabel>{t('report.funnel.col.status')}</InputLabel>
+          <Select value={status} label={t('report.funnel.col.status')} onChange={(e) => setStatus(e.target.value)}>
             {statusOptions.map((opt) => (
               <MenuItem key={opt.value} value={opt.value}>
                 {opt.label}
@@ -182,16 +184,16 @@ export function RecruitmentFunnelReport() {
   const stats = data ? (
     <Box sx={{ mb: 2, display: 'flex', gap: 3 }}>
       <Typography variant="body2" color="text.secondary">
-        总职位数: <strong>{data.total}</strong>
+        {t('report.funnel.stat.totalJobs')}: <strong>{data.total}</strong>
       </Typography>
       <Typography variant="body2" color="text.secondary">
-        总招聘人数: <strong>{data.items.reduce((sum, j) => sum + j.headcount, 0)}</strong>
+        {t('report.funnel.stat.totalHeadcount')}: <strong>{data.items.reduce((sum, j) => sum + j.headcount, 0)}</strong>
       </Typography>
       <Typography variant="body2" color="text.secondary">
-        已入职: <strong>{data.items.reduce((sum, j) => sum + j.filled_count, 0)}</strong>
+        {t('report.funnel.stat.totalHired')}: <strong>{data.items.reduce((sum, j) => sum + j.filled_count, 0)}</strong>
       </Typography>
       <Typography variant="body2" color="text.secondary">
-        平均转化率:{' '}
+        {t('report.funnel.stat.avgConversion')}:{' '}
         <strong>
           {(
             data.items.reduce((sum, j) => sum + j.conversion_rate, 0) / Math.max(data.items.length, 1)
@@ -204,7 +206,7 @@ export function RecruitmentFunnelReport() {
 
   return (
     <ReportLayout
-      title="招聘漏斗报表"
+      title={t('report.funnel.title')}
       filters={filters}
       onRefresh={fetchData}
       onExport={handleExport}

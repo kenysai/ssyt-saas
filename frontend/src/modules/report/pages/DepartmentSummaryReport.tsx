@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Typography, Box } from '@mui/material'
+import { useTranslation } from 'react-i18next'
 import { ReportLayout } from '../components/ReportLayout'
 import { ReportTable } from '../components/ReportTable'
 import { useExport } from '../components/useReport'
@@ -25,6 +26,7 @@ interface ReportResponse {
 }
 
 export function DepartmentSummaryReport() {
+  const { t } = useTranslation()
   const [data, setData] = useState<ReportResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -36,11 +38,11 @@ export function DepartmentSummaryReport() {
     setError(null)
     try {
       const response = await fetch(`${REPORT_API}/reports/department-summary`)
-      if (!response.ok) throw new Error('获取数据失败')
+      if (!response.ok) throw new Error(t('report.dept.fetchFailed'))
       const result = await response.json()
       setData(result)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '获取数据失败')
+      setError(err instanceof Error ? err.message : t('report.dept.fetchFailed'))
     } finally {
       setLoading(false)
     }
@@ -57,7 +59,7 @@ export function DepartmentSummaryReport() {
   const columns = [
     {
       key: 'department_name',
-      label: '部门名称',
+      label: t('report.dept.col.deptName'),
       width: 150,
       render: (value: string, row: DepartmentSummary) => (
         <Box sx={{ pl: row.depth * 2 }}>{value}</Box>
@@ -65,26 +67,26 @@ export function DepartmentSummaryReport() {
     },
     {
       key: 'employee_count',
-      label: '员工数',
+      label: t('report.dept.col.employeeCount'),
       width: 100,
       align: 'center' as const,
     },
     {
       key: 'active_project_count',
-      label: '活跃项目数',
+      label: t('report.dept.col.activeProjectCount'),
       width: 100,
       align: 'center' as const,
     },
     {
       key: 'total_allocation',
-      label: '总分配率',
+      label: t('report.dept.col.totalAllocation'),
       width: 100,
       align: 'center' as const,
       render: (value: number) => `${value}%`,
     },
     {
       key: 'avg_allocation',
-      label: '平均分配率',
+      label: t('report.dept.col.avgAllocation'),
       width: 100,
       align: 'center' as const,
       render: (value: number) => `${value.toFixed(1)}%`,
@@ -94,20 +96,20 @@ export function DepartmentSummaryReport() {
   const stats = data ? (
     <Box sx={{ mb: 2, display: 'flex', gap: 3 }}>
       <Typography variant="body2" color="text.secondary">
-        总部门数: <strong>{data.total}</strong>
+        {t('report.dept.stat.totalDepts')}: <strong>{data.total}</strong>
       </Typography>
       <Typography variant="body2" color="text.secondary">
-        总员工数: <strong>{data.items.reduce((sum, d) => sum + d.employee_count, 0)}</strong>
+        {t('report.dept.stat.totalEmployees')}: <strong>{data.items.reduce((sum, d) => sum + d.employee_count, 0)}</strong>
       </Typography>
       <Typography variant="body2" color="text.secondary">
-        总项目数: <strong>{data.items.reduce((sum, d) => sum + d.active_project_count, 0)}</strong>
+        {t('report.dept.stat.totalProjects')}: <strong>{data.items.reduce((sum, d) => sum + d.active_project_count, 0)}</strong>
       </Typography>
     </Box>
   ) : null
 
   return (
     <ReportLayout
-      title="部门汇总报表"
+      title={t('report.dept.title')}
       onRefresh={fetchData}
       onExport={handleExport}
       exportLoading={exportLoading}
