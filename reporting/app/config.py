@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     # Export settings
     export_dir: str = "/tmp/exports"
 
+    # DeepSeek (OpenAI-compatible) — leave deepseek_api_key empty to use the
+    # local fallback summary instead of calling out to the provider.
+    deepseek_api_key: str = ""
+    deepseek_base_url: str = "https://api.deepseek.com/v1"
+    deepseek_model: str = "deepseek-chat"
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"

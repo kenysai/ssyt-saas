@@ -31,6 +31,42 @@ export interface Job {
   }
 }
 
+export interface BatchImportResult {
+  candidate_id: number
+  name: string
+  phone: string
+  score: number
+  advantages: string[]
+  job_title: string
+}
+
+export interface BatchImportTask {
+  task_id: string
+  status: 'pending' | 'running' | 'done' | 'error'
+  total: number
+  done: number
+  success_count: number
+  dup_count: number
+  fail_count: number
+  current_file: string
+  logs: string[]
+  results: BatchImportResult[]
+  operator: string
+  created_at: string
+}
+
+export interface ResumeScore {
+  total_score: number
+  dimensions: {
+    tech_match: number
+    background_match: number
+    stability_match: number
+  }
+  core_advantages: string[]
+  risk_warnings: string[]
+  interview_suggestions: string
+}
+
 export interface Candidate {
   id: number
   name: string
@@ -53,6 +89,10 @@ export interface Candidate {
   created_at: string
   updated_at: string
   applications?: Application[]
+  // AI resume analysis (see internal/modules/recruitment/ai_analysis.go)
+  ai_parsed_info?: string // raw JSON string of ResumeScore
+  ai_match_score?: number
+  analysis_status?: 'none' | 'analyzing' | 'done' | 'failed'
 }
 
 export interface Application {
@@ -108,7 +148,6 @@ export interface Offer {
   work_location?: string
   benefits?: string
   notes?: string
-  wecom_approval_instance_id?: string
   sent_at?: string
   expires_at?: string
   responded_at?: string
@@ -190,6 +229,16 @@ export interface CreateInterviewRequest {
   duration?: number
   location?: string
   interviewer_ids?: number[]
+}
+
+export interface UpdateInterviewRequest {
+  scheduled_at?: string
+  duration?: number
+  location?: string
+  notes?: string
+  feedback?: string
+  rating?: number
+  recommendation?: string
 }
 
 export interface CreateOfferRequest {
@@ -282,6 +331,10 @@ export const candidateApi = {
     return apiClient.get(`/api/candidates/${id}/track-logs`) as Promise<ApiResponse<{ items: CandidateTrackLog[]; total: number }>>
   },
 
+  getApplications: async (id: number): Promise<ApiResponse<Application[]>> => {
+    return apiClient.get(`/api/candidates/${id}/applications`) as Promise<ApiResponse<Application[]>>
+  },
+
   changeStage: async (id: number, data: { to_stage: string; note?: string }): Promise<ApiResponse<null>> => {
     return apiClient.post(`/api/candidates/${id}/change-stage`, data) as Promise<ApiResponse<null>>
   },
@@ -291,11 +344,34 @@ export const candidateApi = {
   },
 
   uploadAttachment: async (id: number, data: FormData): Promise<ApiResponse<CandidateAttachment>> => {
-    return apiClient.post(`/api/candidates/${id}/attachments`, data) as Promise<ApiResponse<CandidateAttachment>>
+    return apiClient.postForm(`/api/candidates/${id}/attachments`, data) as Promise<ApiResponse<CandidateAttachment>>
   },
 
   deleteAttachment: async (candidateId: number, attachmentId: number): Promise<ApiResponse<null>> => {
     return apiClient.delete(`/api/candidates/${candidateId}/attachments/${attachmentId}`) as Promise<ApiResponse<null>>
+  },
+
+  analyzeResume: async (id: number): Promise<ApiResponse<ResumeScore>> => {
+    return apiClient.post(`/api/candidates/${id}/analyze-resume`) as Promise<ApiResponse<ResumeScore>>
+  },
+
+  batchUpload: async (jobId: number, files: File[]): Promise<ApiResponse<{ task_id: string; total: number }>> => {
+    const form = new FormData()
+    form.append('job_id', String(jobId))
+    files.forEach((file) => form.append('files', file))
+    return apiClient.postForm('/api/candidates/batch-upload', form) as Promise<ApiResponse<{ task_id: string; total: number }>>
+  },
+
+  getBatchProgress: async (taskId: string): Promise<ApiResponse<BatchImportTask>> => {
+    return apiClient.get(`/api/candidates/batch-progress/${taskId}`) as Promise<ApiResponse<BatchImportTask>>
+  },
+
+  uploadCreate: async (file: File, source: string, jobId?: number): Promise<ApiResponse<{ candidate: Candidate; score?: ResumeScore }>> => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('source', source)
+    if (jobId) form.append('job_id', String(jobId))
+    return apiClient.postForm('/api/candidates/upload-create', form) as Promise<ApiResponse<{ candidate: Candidate; score?: ResumeScore }>>
   },
 }
 
@@ -315,6 +391,22 @@ export const applicationApi = {
   delete: async (id: number): Promise<ApiResponse<null>> => {
     return apiClient.delete(`/api/applications/${id}`) as Promise<ApiResponse<null>>
   },
+
+  listInterviews: async (applicationId: number): Promise<ApiResponse<Interview[]>> => {
+    return apiClient.get(`/api/applications/${applicationId}/interviews`) as Promise<ApiResponse<Interview[]>>
+  },
+
+  createInterview: async (applicationId: number, data: Omit<CreateInterviewRequest, 'application_id'>): Promise<ApiResponse<Interview>> => {
+    return apiClient.post(`/api/applications/${applicationId}/interviews`, data) as Promise<ApiResponse<Interview>>
+  },
+
+  listOffers: async (applicationId: number): Promise<ApiResponse<Offer[]>> => {
+    return apiClient.get(`/api/applications/${applicationId}/offers`) as Promise<ApiResponse<Offer[]>>
+  },
+
+  createOffer: async (applicationId: number, data: Omit<CreateOfferRequest, 'application_id'>): Promise<ApiResponse<Offer>> => {
+    return apiClient.post(`/api/applications/${applicationId}/offers`, data) as Promise<ApiResponse<Offer>>
+  },
 }
 
 export const interviewApi = {
@@ -326,12 +418,24 @@ export const interviewApi = {
     return apiClient.get(`/api/interviews/${id}`) as Promise<ApiResponse<Interview>>
   },
 
-  update: async (id: number, data: Partial<CreateInterviewRequest & { feedback?: string; rating?: number }>): Promise<ApiResponse<Interview>> => {
+  update: async (id: number, data: UpdateInterviewRequest): Promise<ApiResponse<Interview>> => {
     return apiClient.put(`/api/interviews/${id}`, data) as Promise<ApiResponse<Interview>>
   },
 
   complete: async (id: number): Promise<ApiResponse<null>> => {
-    return apiClient.post(`/api/interviews/${id}/complete`) as Promise<ApiResponse<null>>
+    return apiClient.put(`/api/interviews/${id}/complete`) as Promise<ApiResponse<null>>
+  },
+
+  cancel: async (id: number): Promise<ApiResponse<null>> => {
+    return apiClient.put(`/api/interviews/${id}/cancel`) as Promise<ApiResponse<null>>
+  },
+
+  updateFeedback: async (interviewId: number, interviewerId: number, data: { feedback: string; rating: number }): Promise<ApiResponse<null>> => {
+    return apiClient.put(`/api/interviews/${interviewId}/interviewers/${interviewerId}/feedback`, data) as Promise<ApiResponse<null>>
+  },
+
+  generateFeedbackToken: async (interviewId: number, interviewerId: number): Promise<ApiResponse<{ token: string; link: string; expires_at: string }>> => {
+    return apiClient.post(`/api/interviews/${interviewId}/interviewers/${interviewerId}/feedback-token`) as Promise<ApiResponse<{ token: string; link: string; expires_at: string }>>
   },
 }
 
@@ -348,19 +452,27 @@ export const offerApi = {
     return apiClient.put(`/api/offers/${id}`, data) as Promise<ApiResponse<Offer>>
   },
 
-  submitApproval: async (id: number): Promise<ApiResponse<null>> => {
-    return apiClient.post(`/api/offers/${id}/submit-approval`) as Promise<ApiResponse<null>>
-  },
-
   send: async (id: number): Promise<ApiResponse<null>> => {
-    return apiClient.post(`/api/offers/${id}/send`) as Promise<ApiResponse<null>>
+    return apiClient.put(`/api/offers/${id}/send`) as Promise<ApiResponse<null>>
   },
 
   accept: async (id: number): Promise<ApiResponse<null>> => {
-    return apiClient.post(`/api/offers/${id}/accept`) as Promise<ApiResponse<null>>
+    return apiClient.put(`/api/offers/${id}/accept`) as Promise<ApiResponse<null>>
   },
 
-  decline: async (id: number): Promise<ApiResponse<null>> => {
-    return apiClient.post(`/api/offers/${id}/decline`) as Promise<ApiResponse<null>>
+  reject: async (id: number): Promise<ApiResponse<null>> => {
+    return apiClient.put(`/api/offers/${id}/reject`) as Promise<ApiResponse<null>>
+  },
+
+  withdraw: async (id: number): Promise<ApiResponse<null>> => {
+    return apiClient.put(`/api/offers/${id}/withdraw`) as Promise<ApiResponse<null>>
+  },
+
+  delete: async (id: number): Promise<ApiResponse<null>> => {
+    return apiClient.delete(`/api/offers/${id}`) as Promise<ApiResponse<null>>
+  },
+
+  generateLink: async (id: number): Promise<ApiResponse<{ token: string; link: string; expires_at: string }>> => {
+    return apiClient.post(`/api/offers/${id}/generate-link`) as Promise<ApiResponse<{ token: string; link: string; expires_at: string }>>
   },
 }

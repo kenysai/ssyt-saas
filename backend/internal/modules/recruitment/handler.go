@@ -1,10 +1,18 @@
 package recruitment
 
 import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
 	"strconv"
+	"time"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
+	"github.com/dgt-saas/backend/internal/pkg/middleware"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 )
 
 type Handler struct {
@@ -15,6 +23,29 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
+// RegisterPublicRoutes registers token-based, unauthenticated endpoints
+// (offer self-service links, interviewer feedback links).
+func (h *Handler) RegisterPublicRoutes(r *gin.RouterGroup, redisClient *redis.Client) {
+	offerLink := r.Group("/offer-link")
+	{
+		offerLink.GET("/:token/meta", h.GetOfferLinkMeta)
+		offerLink.POST("/:token/verify", h.VerifyOfferLinkPhone)
+		offerLink.GET("/:token/detail", h.GetOfferLinkDetail)
+		offerLink.POST("/:token/accept", h.AcceptOfferLink)
+		offerLink.POST("/:token/decline", h.DeclineOfferLink)
+	}
+
+	// Tighter limits than the general /public bucket, matching rims-bodao's
+	// interviews.py (_RATE_GET_MAX=20, _RATE_POST_MAX=10 per minute).
+	feedbackGet := r.Group("/interview-feedback")
+	feedbackGet.Use(middleware.RateLimitByIP(redisClient, "interview-feedback-get", 20, time.Minute))
+	feedbackGet.GET("/:token", h.GetInterviewFeedbackView)
+
+	feedbackPost := r.Group("/interview-feedback")
+	feedbackPost.Use(middleware.RateLimitByIP(redisClient, "interview-feedback-post", 10, time.Minute))
+	feedbackPost.POST("/:token", h.SubmitInterviewFeedback)
+}
+
 func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 	jobs := r.Group("/jobs")
 	{
@@ -23,6 +54,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 		jobs.GET("/:id", h.GetJob)
 		jobs.PUT("/:id", h.UpdateJob)
 		jobs.PUT("/:id/status", h.UpdateJobStatus)
+		jobs.PUT("/:id/stability-template", h.SetJobStabilityTemplate)
 		jobs.DELETE("/:id", h.DeleteJob)
 		jobs.GET("/:id/applications", h.ListJobApplications)
 	}
@@ -31,9 +63,11 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 	{
 		candidates.GET("", h.ListCandidates)
 		candidates.POST("", h.CreateCandidate)
+		candidates.POST("/upload-create", h.UploadAndCreateCandidate)
 		candidates.GET("/:id", h.GetCandidate)
 		candidates.PUT("/:id", h.UpdateCandidate)
 		candidates.PUT("/:id/status", h.UpdateCandidateStatus)
+		candidates.PUT("/:id/stability-qa", h.SetCandidateStabilityQA)
 		candidates.DELETE("/:id", h.DeleteCandidate)
 		candidates.GET("/:id/applications", h.ListCandidateApplications)
 		candidates.GET("/:id/track-logs", h.GetCandidateTrackLogs)
@@ -41,6 +75,10 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 		candidates.GET("/:id/attachments", h.GetCandidateAttachments)
 		candidates.POST("/:id/attachments", h.UploadCandidateAttachment)
 		candidates.DELETE("/:id/attachments/:attachmentId", h.DeleteCandidateAttachment)
+		candidates.GET("/:id/attachments/:attachmentId/content", h.DownloadCandidateAttachment)
+		candidates.POST("/:id/analyze-resume", h.AnalyzeCandidateResume)
+		candidates.POST("/batch-upload", h.BatchUploadCandidates)
+		candidates.GET("/batch-progress/:taskId", h.GetBatchProgress)
 	}
 
 	applications := r.Group("/applications")
@@ -63,6 +101,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 		interviews.PUT("/:id/cancel", h.CancelInterview)
 		interviews.DELETE("/:id", h.DeleteInterview)
 		interviews.PUT("/:id/interviewers/:interviewerId/feedback", h.UpdateInterviewerFeedback)
+		interviews.POST("/:id/interviewers/:interviewerId/feedback-token", h.GenerateInterviewFeedbackToken)
 	}
 
 	offers := r.Group("/offers")
@@ -75,6 +114,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 		offers.PUT("/:id/reject", h.RejectOffer)
 		offers.PUT("/:id/withdraw", h.WithdrawOffer)
 		offers.DELETE("/:id", h.DeleteOffer)
+		offers.POST("/:id/generate-link", h.GenerateOfferLink)
 	}
 
 	r.POST("/onboarding", h.ConfirmOnboarding)
@@ -206,6 +246,32 @@ func (h *Handler) UpdateJobStatus(c *gin.Context) {
 	response.OK(c, gin.H{"success": true})
 }
 
+func (h *Handler) SetJobStabilityTemplate(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	var req SetJobStabilityTemplateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+
+	job, err := h.service.SetJobStabilityTemplate(c.Request.Context(), id, &req)
+	if err != nil {
+		if err.Error() == "job not found" {
+			response.NotFound(c, err.Error())
+			return
+		}
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, job)
+}
+
 func (h *Handler) DeleteJob(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
@@ -271,6 +337,55 @@ func (h *Handler) CreateCandidate(c *gin.Context) {
 	}
 
 	response.Created(c, candidate)
+}
+
+func (h *Handler) UploadAndCreateCandidate(c *gin.Context) {
+	source := c.PostForm("source")
+	if source == "" {
+		response.BadRequest(c, "source is required")
+		return
+	}
+	jobID, _ := strconv.Atoi(c.PostForm("job_id")) // optional, 0 = not linked to a job yet
+
+	file, header, err := c.Request.FormFile("file")
+	if err != nil {
+		response.BadRequest(c, "file is required")
+		return
+	}
+	defer file.Close()
+
+	content, err := io.ReadAll(file)
+	if err != nil {
+		response.BadRequest(c, "failed to read uploaded file")
+		return
+	}
+
+	result, err := h.service.UploadAndCreateCandidate(c.Request.Context(), &UploadCreateCandidateRequest{
+		Filename: header.Filename,
+		Content:  content,
+		Source:   source,
+		JobID:    jobID,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrResumeTooShort), errors.Is(err, ErrResumeNoPhone):
+			response.BadRequest(c, err.Error())
+		default:
+			response.Error(c, err)
+		}
+		return
+	}
+
+	if result.Duplicate {
+		response.Conflict(c, fmt.Sprintf("candidate with phone %s already exists (id=%d, name=%s)",
+			result.ExistingCandidate.Phone, result.ExistingCandidate.ID, result.ExistingCandidate.Name))
+		return
+	}
+
+	response.Created(c, gin.H{
+		"candidate": result.Candidate,
+		"score":     result.Score,
+	})
 }
 
 func (h *Handler) GetCandidate(c *gin.Context) {
@@ -370,6 +485,32 @@ func (h *Handler) UpdateCandidateStatus(c *gin.Context) {
 	}
 
 	response.NoContent(c)
+}
+
+func (h *Handler) SetCandidateStabilityQA(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	var req SetCandidateStabilityQARequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+
+	candidate, err := h.service.SetCandidateStabilityQA(c.Request.Context(), id, &req)
+	if err != nil {
+		if err.Error() == "candidate not found" {
+			response.NotFound(c, err.Error())
+			return
+		}
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, candidate)
 }
 
 func (h *Handler) DeleteCandidate(c *gin.Context) {
@@ -715,6 +856,77 @@ func (h *Handler) UpdateInterviewerFeedback(c *gin.Context) {
 	response.NoContent(c)
 }
 
+func (h *Handler) GenerateInterviewFeedbackToken(c *gin.Context) {
+	interviewerID, err := strconv.Atoi(c.Param("interviewerId"))
+	if err != nil {
+		response.BadRequest(c, "invalid interviewer id")
+		return
+	}
+
+	token, expiry, err := h.service.GenerateInterviewFeedbackToken(c.Request.Context(), interviewerID)
+	if err != nil {
+		if err.Error() == "interviewer not found" {
+			response.NotFound(c, err.Error())
+			return
+		}
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, gin.H{
+		"token":      token,
+		"link":       fmt.Sprintf("/feedback/%s", token),
+		"expires_at": expiry,
+	})
+}
+
+// Interview feedback link handlers (public, token-based)
+
+func (h *Handler) GetInterviewFeedbackView(c *gin.Context) {
+	view, err := h.service.GetInterviewFeedbackView(c.Request.Context(), c.Param("token"))
+	if err != nil {
+		respondFeedbackLinkError(c, err)
+		return
+	}
+	response.OK(c, view)
+}
+
+func (h *Handler) SubmitInterviewFeedback(c *gin.Context) {
+	var req InterviewFeedbackSubmitRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	if req.TechnicalFeedback == "" {
+		response.BadRequest(c, "technical_feedback is required")
+		return
+	}
+
+	if err := h.service.SubmitInterviewFeedback(c.Request.Context(), c.Param("token"), &req); err != nil {
+		respondFeedbackLinkError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"ok": true, "message": "反馈已提交，感谢您的评价！"})
+}
+
+func respondFeedbackLinkError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrFeedbackLinkNotFound):
+		response.NotFound(c, err.Error())
+	case errors.Is(err, ErrFeedbackLinkExpired):
+		c.JSON(http.StatusGone, response.Response{
+			Success: false,
+			Error:   &response.ErrorInfo{Code: "FEEDBACK_LINK_EXPIRED", Message: err.Error()},
+		})
+	case errors.Is(err, ErrFeedbackAlreadySubmitted):
+		response.Conflict(c, err.Error())
+	case errors.Is(err, ErrFeedbackInvalidRecommendation):
+		response.BadRequest(c, err.Error())
+	default:
+		response.Error(c, err)
+	}
+}
+
 // Offer handlers
 
 func (h *Handler) CreateOffer(c *gin.Context) {
@@ -915,6 +1127,121 @@ func (h *Handler) DeleteOffer(c *gin.Context) {
 	response.NoContent(c)
 }
 
+func (h *Handler) GenerateOfferLink(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	token, expiry, err := h.service.GenerateOfferLink(c.Request.Context(), id)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrOfferLinkNotSendable):
+			response.BadRequest(c, err.Error())
+		case err.Error() == "offer not found":
+			response.NotFound(c, err.Error())
+		default:
+			response.Error(c, err)
+		}
+		return
+	}
+
+	response.OK(c, gin.H{
+		"token":      token,
+		"link":       fmt.Sprintf("/offer/%s", token),
+		"expires_at": expiry,
+	})
+}
+
+// Offer self-service link handlers (public, token-based)
+
+func (h *Handler) GetOfferLinkMeta(c *gin.Context) {
+	meta, err := h.service.GetOfferLinkMeta(c.Request.Context(), c.Param("token"))
+	if err != nil {
+		respondOfferLinkError(c, err)
+		return
+	}
+	response.OK(c, meta)
+}
+
+func (h *Handler) VerifyOfferLinkPhone(c *gin.Context) {
+	var req struct {
+		Phone4 string `json:"phone4"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+
+	result, err := h.service.VerifyOfferLinkPhone(c.Request.Context(), c.Param("token"), req.Phone4)
+	if err != nil {
+		respondOfferLinkError(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+func (h *Handler) GetOfferLinkDetail(c *gin.Context) {
+	detail, err := h.service.GetOfferLinkDetail(c.Request.Context(), c.Param("token"), c.Query("phone4"))
+	if err != nil {
+		respondOfferLinkError(c, err)
+		return
+	}
+	response.OK(c, detail)
+}
+
+func (h *Handler) AcceptOfferLink(c *gin.Context) {
+	var req OfferLinkAcceptRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+
+	if err := h.service.AcceptOfferLink(c.Request.Context(), c.Param("token"), &req, c.ClientIP()); err != nil {
+		respondOfferLinkError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"ok": true})
+}
+
+func (h *Handler) DeclineOfferLink(c *gin.Context) {
+	var req OfferLinkDeclineRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+
+	if err := h.service.DeclineOfferLink(c.Request.Context(), c.Param("token"), &req, c.ClientIP()); err != nil {
+		respondOfferLinkError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"ok": true})
+}
+
+// respondOfferLinkError maps offer-link sentinel errors to their appropriate
+// HTTP status, matching rims-bodao's offer_link.py status code choices
+// (404/410/409/401/429).
+func respondOfferLinkError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrOfferLinkNotFound):
+		response.NotFound(c, err.Error())
+	case errors.Is(err, ErrOfferLinkExpired):
+		c.JSON(http.StatusGone, response.Response{
+			Success: false,
+			Error:   &response.ErrorInfo{Code: "OFFER_LINK_EXPIRED", Message: err.Error()},
+		})
+	case errors.Is(err, ErrOfferLinkNotActive):
+		response.Conflict(c, err.Error())
+	case errors.Is(err, ErrOfferLinkWrongPhone):
+		response.Unauthorized(c, err.Error())
+	case errors.Is(err, ErrOfferLinkTooManyTries):
+		response.Error(c, apperrors.New(apperrors.ErrTooManyReq, err.Error()))
+	default:
+		response.Error(c, err)
+	}
+}
+
 // Onboarding handler
 
 func (h *Handler) ConfirmOnboarding(c *gin.Context) {
@@ -1027,6 +1354,119 @@ func (h *Handler) DeleteCandidateAttachment(c *gin.Context) {
 	}
 
 	response.NoContent(c)
+}
+
+func (h *Handler) DownloadCandidateAttachment(c *gin.Context) {
+	attachmentID, err := strconv.Atoi(c.Param("attachmentId"))
+	if err != nil {
+		response.BadRequest(c, "invalid attachment id")
+		return
+	}
+
+	att, f, err := h.service.OpenCandidateAttachment(c.Request.Context(), attachmentID)
+	if err != nil {
+		if err.Error() == "candidate attachment not found" {
+			response.NotFound(c, err.Error())
+			return
+		}
+		response.Error(c, err)
+		return
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		response.InternalError(c, "failed to read attachment file")
+		return
+	}
+
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, att.Name))
+	c.DataFromReader(http.StatusOK, info.Size(), "application/octet-stream", f, nil)
+}
+
+func (h *Handler) AnalyzeCandidateResume(c *gin.Context) {
+	candidateID, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid candidate id")
+		return
+	}
+
+	score, err := h.service.AnalyzeCandidateResume(c.Request.Context(), candidateID)
+	if err != nil {
+		if err.Error() == "candidate has no resume attachment" {
+			response.BadRequest(c, err.Error())
+			return
+		}
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, score)
+}
+
+func (h *Handler) BatchUploadCandidates(c *gin.Context) {
+	jobID, err := strconv.Atoi(c.PostForm("job_id"))
+	if err != nil || jobID <= 0 {
+		response.BadRequest(c, "job_id is required")
+		return
+	}
+
+	form, err := c.MultipartForm()
+	if err != nil {
+		response.BadRequest(c, "multipart form is required")
+		return
+	}
+	fileHeaders := form.File["files"]
+	if len(fileHeaders) == 0 {
+		response.BadRequest(c, "at least one file is required")
+		return
+	}
+
+	files := make([]BatchFile, 0, len(fileHeaders))
+	for _, fh := range fileHeaders {
+		f, err := fh.Open()
+		if err != nil {
+			response.BadRequest(c, fmt.Sprintf("failed to read file %s", fh.Filename))
+			return
+		}
+		content, err := io.ReadAll(f)
+		f.Close()
+		if err != nil {
+			response.BadRequest(c, fmt.Sprintf("failed to read file %s", fh.Filename))
+			return
+		}
+		files = append(files, BatchFile{Filename: fh.Filename, Content: content})
+	}
+
+	operatorID := getUserIDFromContext(c)
+
+	taskID, err := h.service.StartBatchImport(c.Request.Context(), jobID, files, operatorID)
+	if err != nil {
+		if err.Error() == "job not found" {
+			response.NotFound(c, err.Error())
+			return
+		}
+		response.Error(c, err)
+		return
+	}
+
+	response.Created(c, gin.H{"task_id": taskID, "total": len(files)})
+}
+
+func (h *Handler) GetBatchProgress(c *gin.Context) {
+	taskID := c.Param("taskId")
+
+	task, err := h.service.GetBatchProgress(c.Request.Context(), taskID)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	if task == nil {
+		response.NotFound(c, "batch task not found")
+		return
+	}
+
+	response.OK(c, task)
 }
 
 // Helpers

@@ -27,11 +27,18 @@ import {
   ListItemIcon,
   ListItemText,
   Alert,
+  Tabs,
+  Tab,
 } from '@mui/material'
-import { Add as AddIcon, Search as SearchIcon, Refresh as RefreshIcon, Visibility as VisibilityIcon, Edit as EditIcon, Upload as UploadIcon, Download as DownloadIcon, Delete as DeleteIcon, MoreVert as MoreVertIcon, ArrowForward as ArrowForwardIcon, Cancel as CancelIcon } from '@mui/icons-material'
+import { Add as AddIcon, Search as SearchIcon, Refresh as RefreshIcon, Visibility as VisibilityIcon, Edit as EditIcon, Upload as UploadIcon, Download as DownloadIcon, Delete as DeleteIcon, MoreVert as MoreVertIcon, ArrowForward as ArrowForwardIcon, Cancel as CancelIcon, ViewKanban as ViewKanbanIcon, UploadFile as UploadFileIcon, AutoAwesome as AutoAwesomeIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useTranslation } from 'react-i18next'
-import { candidateApi, jobApi, applicationApi, type Candidate, type CandidateTrackLog, type CandidateAttachment, type Job } from '../api'
+import { useNavigate } from 'react-router-dom'
+import { candidateApi, jobApi, applicationApi, type Candidate, type CandidateTrackLog, type CandidateAttachment, type Job, type ResumeScore } from '../api'
+import { BatchUploadDialog } from '../components/BatchUploadDialog'
+import { CandidateInterviewSection } from '../components/CandidateInterviewSection'
+import { CandidateOfferSection } from '../components/CandidateOfferSection'
+import { CandidateExamSection } from '../components/CandidateExamSection'
 import { useToast, ConfirmDialog, DataTable, ListPageShell } from '@/components'
 import { usePageActions } from '@/hooks/usePageActions'
 
@@ -62,6 +69,7 @@ const workflowSteps = [
 
 export function CandidateListPage() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
 
   const candidateStatusText: Record<string, string> = {
     resume_uploaded: t('hr.candidate.status.resume_uploaded'),
@@ -152,6 +160,8 @@ export function CandidateListPage() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [statusMenuAnchor, setStatusMenuAnchor] = useState<null | HTMLElement>(null)
   const [statusMenuCandidate, setStatusMenuCandidate] = useState<Candidate | null>(null)
+  const [analyzingResume, setAnalyzingResume] = useState(false)
+  const [batchUploadOpen, setBatchUploadOpen] = useState(false)
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
@@ -167,6 +177,14 @@ export function CandidateListPage() {
   })
   const [jobs, setJobs] = useState<Job[]>([])
   const toast = useToast()
+
+  // "New Candidate" dialog: manual form vs upload-resume tab
+  const [createTab, setCreateTab] = useState<'manual' | 'upload'>('manual')
+  const [uploadResumeFile, setUploadResumeFile] = useState<File | null>(null)
+  const [uploadResumeSource, setUploadResumeSource] = useState('')
+  const [uploadResumeJobId, setUploadResumeJobId] = useState('')
+  const [uploadResumeSubmitting, setUploadResumeSubmitting] = useState(false)
+  const uploadResumeInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     loadCandidates()
@@ -289,6 +307,37 @@ export function CandidateListPage() {
     }
   }
 
+  const parseResumeScore = (candidate: Candidate): ResumeScore | null => {
+    if (!candidate.ai_parsed_info) return null
+    try {
+      return JSON.parse(candidate.ai_parsed_info) as ResumeScore
+    } catch {
+      return null
+    }
+  }
+
+  const handleAnalyzeResume = async () => {
+    if (!selectedCandidate) return
+    setAnalyzingResume(true)
+    try {
+      const res = await candidateApi.analyzeResume(selectedCandidate.id)
+      if (res.success) {
+        toast.success(t('hr.candidate.toast.analyzeSuccess'))
+        const updated = await candidateApi.get(selectedCandidate.id)
+        if (updated.success && updated.data) {
+          setSelectedCandidate(updated.data)
+          loadCandidates()
+        }
+      } else {
+        toast.error(res.error?.message || t('hr.candidate.toast.analyzeFailed'))
+      }
+    } catch {
+      toast.error(t('hr.candidate.toast.analyzeFailed'))
+    } finally {
+      setAnalyzingResume(false)
+    }
+  }
+
   const handleStatusMenuOpen = (event: React.MouseEvent<HTMLElement>, candidate: Candidate) => {
     setStatusMenuAnchor(event.currentTarget)
     setStatusMenuCandidate(candidate)
@@ -340,6 +389,61 @@ export function CandidateListPage() {
       }
     } catch {
       toast.error(t('hr.candidate.toast.createFailed'))
+    }
+  }
+
+  const closeCreateModal = () => {
+    setCreateModalVisible(false)
+    setCreateTab('manual')
+    resetForm()
+    setUploadResumeFile(null)
+    setUploadResumeSource('')
+    setUploadResumeJobId('')
+    if (uploadResumeInputRef.current) uploadResumeInputRef.current.value = ''
+  }
+
+  const handleUploadCreate = async () => {
+    if (!uploadResumeFile) {
+      toast.error(t('hr.candidate.createTab.fileRequired'))
+      return
+    }
+    if (!uploadResumeSource) {
+      toast.error(t('hr.candidate.createTab.sourceRequired'))
+      return
+    }
+
+    setUploadResumeSubmitting(true)
+    try {
+      const res = await candidateApi.uploadCreate(
+        uploadResumeFile,
+        uploadResumeSource,
+        uploadResumeJobId ? Number(uploadResumeJobId) : undefined
+      )
+      if (res.success && res.data) {
+        const score = res.data.score?.total_score
+        toast.success(
+          score != null
+            ? t('hr.candidate.createTab.successWithScore', { score })
+            : t('hr.candidate.createTab.successNoScore')
+        )
+        closeCreateModal()
+        loadCandidates()
+      } else {
+        toast.error(res.error?.message || t('hr.candidate.toast.createFailed'))
+      }
+    } catch (err: any) {
+      const message: string = err?.response?.data?.error?.message || ''
+      if (err?.response?.status === 409) {
+        toast.error(message || t('hr.candidate.createTab.duplicateError', { name: '' }))
+      } else if (message.includes('phone number')) {
+        toast.error(t('hr.candidate.createTab.noPhoneError'))
+      } else if (message.includes('too short')) {
+        toast.error(t('hr.candidate.createTab.tooShortError'))
+      } else {
+        toast.error(message || t('hr.candidate.toast.createFailed'))
+      }
+    } finally {
+      setUploadResumeSubmitting(false)
     }
   }
 
@@ -536,6 +640,8 @@ export function CandidateListPage() {
 
   usePageActions(
     <>
+      <Button startIcon={<ViewKanbanIcon />} onClick={() => navigate('/hr/candidates/kanban')}>{t('common.action.kanbanView')}</Button>
+      <Button startIcon={<UploadFileIcon />} onClick={() => setBatchUploadOpen(true)}>{t('hr.candidate.action.batchUpload')}</Button>
       <Button startIcon={<RefreshIcon />} onClick={loadCandidates}>{t('common.action.refresh')}</Button>
       <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('hr.candidate.action.create')}</Button>
     </>
@@ -591,128 +697,217 @@ export function CandidateListPage() {
       />
 
       {/* Create Dialog */}
-      <Dialog open={createModalVisible} onClose={() => setCreateModalVisible(false)} maxWidth="md" fullWidth>
+      <Dialog open={createModalVisible} onClose={closeCreateModal} maxWidth="md" fullWidth>
         <DialogTitle>{t('hr.candidate.dialog.create')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1 }}>
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('hr.candidate.field.name')}
-                  required
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('hr.candidate.field.phone')}
-                  required
-                  value={formData.phone}
-                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('hr.candidate.field.email')}
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <FormControl fullWidth required>
-                  <InputLabel>{t('hr.candidate.field.source')}</InputLabel>
-                  <Select
-                    value={formData.source}
-                    label={t('hr.candidate.field.source')}
-                    onChange={(e) => setFormData({ ...formData, source: e.target.value })}
-                  >
-                    {Object.entries(sourceText).map(([value, label]) => (
-                      <MenuItem key={value} value={value}>{label}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('hr.candidate.field.currentCompany')}
-                  value={formData.current_company}
-                  onChange={(e) => setFormData({ ...formData, current_company: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('hr.candidate.field.currentTitle')}
-                  value={formData.current_title}
-                  onChange={(e) => setFormData({ ...formData, current_title: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('hr.candidate.field.experience')}
-                  type="number"
-                  value={formData.experience}
-                  onChange={(e) => setFormData({ ...formData, experience: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('hr.candidate.field.expectedSalary')}
-                  type="number"
-                  value={formData.expected_salary}
-                  onChange={(e) => setFormData({ ...formData, expected_salary: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <FormControl fullWidth>
-                  <InputLabel>{t('hr.candidate.field.linkedJob')}</InputLabel>
-                  <Select
-                    value={formData.job_id}
-                    label={t('hr.candidate.field.linkedJob')}
-                    onChange={(e) => setFormData({ ...formData, job_id: e.target.value })}
-                  >
-                    <MenuItem value="">{t('common.label.none')}</MenuItem>
-                    {jobs.map((job) => (
-                      <MenuItem key={job.id} value={job.id}>
-                        {job.title} {job.department?.name ? `(${job.department.name})` : ''} [{jobStatusText[job.status] || job.status}]
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('hr.candidate.field.resumeUrl')}
-                  value={formData.resume_url}
-                  onChange={(e) => setFormData({ ...formData, resume_url: e.target.value })}
-                  fullWidth
-                  helperText={t('hr.candidate.field.resumeUrlHelper')}
-                />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('hr.candidate.field.notes')}
-                  multiline
-                  rows={3}
-                  value={formData.notes}
-                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-            </Grid>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setCreateModalVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleCreate}>{t('common.action.create')}</Button>
-        </DialogActions>
+        <Tabs value={createTab} onChange={(_, v) => setCreateTab(v)} sx={{ px: 3, borderBottom: 1, borderColor: 'divider' }}>
+          <Tab label={t('hr.candidate.createTab.manual')} value="manual" />
+          <Tab label={t('hr.candidate.createTab.uploadResume')} value="upload" />
+        </Tabs>
+        {createTab === 'manual' ? (
+          <>
+            <DialogContent>
+              <Box sx={{ pt: 1 }}>
+                <Grid container spacing={2}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.name')}
+                      required
+                      value={formData.name}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      fullWidth
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.phone')}
+                      required
+                      value={formData.phone}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      fullWidth
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.email')}
+                      value={formData.email}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      fullWidth
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <FormControl fullWidth required>
+                      <InputLabel>{t('hr.candidate.field.source')}</InputLabel>
+                      <Select
+                        value={formData.source}
+                        label={t('hr.candidate.field.source')}
+                        onChange={(e) => setFormData({ ...formData, source: e.target.value })}
+                      >
+                        {Object.entries(sourceText).map(([value, label]) => (
+                          <MenuItem key={value} value={value}>{label}</MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.currentCompany')}
+                      value={formData.current_company}
+                      onChange={(e) => setFormData({ ...formData, current_company: e.target.value })}
+                      fullWidth
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.currentTitle')}
+                      value={formData.current_title}
+                      onChange={(e) => setFormData({ ...formData, current_title: e.target.value })}
+                      fullWidth
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.experience')}
+                      type="number"
+                      value={formData.experience}
+                      onChange={(e) => setFormData({ ...formData, experience: e.target.value })}
+                      fullWidth
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.expectedSalary')}
+                      type="number"
+                      value={formData.expected_salary}
+                      onChange={(e) => setFormData({ ...formData, expected_salary: e.target.value })}
+                      fullWidth
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <FormControl fullWidth>
+                      <InputLabel>{t('hr.candidate.field.linkedJob')}</InputLabel>
+                      <Select
+                        value={formData.job_id}
+                        label={t('hr.candidate.field.linkedJob')}
+                        onChange={(e) => setFormData({ ...formData, job_id: e.target.value })}
+                      >
+                        <MenuItem value="">{t('common.label.none')}</MenuItem>
+                        {jobs.map((job) => (
+                          <MenuItem key={job.id} value={job.id}>
+                            {job.title} {job.department?.name ? `(${job.department.name})` : ''} [{jobStatusText[job.status] || job.status}]
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  </Grid>
+                  <Grid size={{ xs: 12 }}>
+                    <TextField
+                      label={t('hr.candidate.field.resumeUrl')}
+                      value={formData.resume_url}
+                      onChange={(e) => setFormData({ ...formData, resume_url: e.target.value })}
+                      fullWidth
+                      helperText={t('hr.candidate.field.resumeUrlHelper')}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12 }}>
+                    <TextField
+                      label={t('hr.candidate.field.notes')}
+                      multiline
+                      rows={3}
+                      value={formData.notes}
+                      onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                      fullWidth
+                    />
+                  </Grid>
+                </Grid>
+              </Box>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={closeCreateModal}>{t('common.action.cancel')}</Button>
+              <Button variant="contained" onClick={handleCreate}>{t('common.action.create')}</Button>
+            </DialogActions>
+          </>
+        ) : (
+          <>
+            <DialogContent>
+              <Box sx={{ pt: 1 }}>
+                <Grid container spacing={2}>
+                  <Grid size={{ xs: 12 }}>
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                      {t('hr.candidate.createTab.helper')}
+                    </Typography>
+                    <input
+                      type="file"
+                      ref={uploadResumeInputRef}
+                      onChange={(e) => setUploadResumeFile(e.target.files?.[0] || null)}
+                      accept=".pdf,.docx,.txt"
+                      style={{ display: 'none' }}
+                    />
+                    <Button
+                      variant="outlined"
+                      startIcon={<UploadFileIcon />}
+                      onClick={() => uploadResumeInputRef.current?.click()}
+                      disabled={uploadResumeSubmitting}
+                    >
+                      {t('hr.candidate.createTab.selectFile')}
+                    </Button>
+                    {uploadResumeFile && (
+                      <Typography variant="body2" sx={{ mt: 1 }}>
+                        {t('hr.candidate.createTab.selectedFile', { name: uploadResumeFile.name })}
+                      </Typography>
+                    )}
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <FormControl fullWidth required>
+                      <InputLabel>{t('hr.candidate.field.source')}</InputLabel>
+                      <Select
+                        value={uploadResumeSource}
+                        label={t('hr.candidate.field.source')}
+                        onChange={(e) => setUploadResumeSource(e.target.value)}
+                        disabled={uploadResumeSubmitting}
+                      >
+                        {Object.entries(sourceText).map(([value, label]) => (
+                          <MenuItem key={value} value={value}>{label}</MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <FormControl fullWidth>
+                      <InputLabel>{t('hr.candidate.field.linkedJob')}</InputLabel>
+                      <Select
+                        value={uploadResumeJobId}
+                        label={t('hr.candidate.field.linkedJob')}
+                        onChange={(e) => setUploadResumeJobId(e.target.value)}
+                        disabled={uploadResumeSubmitting}
+                      >
+                        <MenuItem value="">{t('common.label.none')}</MenuItem>
+                        {jobs.map((job) => (
+                          <MenuItem key={job.id} value={job.id}>
+                            {job.title} {job.department?.name ? `(${job.department.name})` : ''} [{jobStatusText[job.status] || job.status}]
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  </Grid>
+                  {uploadResumeSubmitting && (
+                    <Grid size={{ xs: 12 }}>
+                      <LinearProgress />
+                      <Typography variant="caption" color="text.secondary">
+                        {t('hr.candidate.createTab.uploading')}
+                      </Typography>
+                    </Grid>
+                  )}
+                </Grid>
+              </Box>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={closeCreateModal}>{t('common.action.cancel')}</Button>
+              <Button variant="contained" onClick={handleUploadCreate} disabled={uploadResumeSubmitting}>
+                {t('hr.candidate.createTab.submit')}
+              </Button>
+            </DialogActions>
+          </>
+        )}
       </Dialog>
 
       {/* Edit Dialog */}
@@ -886,6 +1081,96 @@ export function CandidateListPage() {
                 </CardContent>
               </Card>
 
+              {/* AI Resume Score */}
+              {(selectedCandidate.analysis_status && selectedCandidate.analysis_status !== 'none') && (
+                <Card variant="outlined" sx={{ mb: 2 }}>
+                  <CardContent>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                      <Typography variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <AutoAwesomeIcon fontSize="small" color="primary" />
+                        {t('hr.candidate.detail.aiScore')}
+                      </Typography>
+                      <Button
+                        size="small"
+                        startIcon={analyzingResume ? undefined : <AutoAwesomeIcon />}
+                        onClick={handleAnalyzeResume}
+                        disabled={analyzingResume || selectedCandidate.analysis_status === 'analyzing'}
+                      >
+                        {t('hr.candidate.detail.reanalyze')}
+                      </Button>
+                    </Box>
+                    {selectedCandidate.analysis_status === 'analyzing' && (
+                      <Typography variant="body2" color="text.secondary">{t('hr.candidate.detail.analyzing')}</Typography>
+                    )}
+                    {selectedCandidate.analysis_status === 'failed' && (
+                      <Alert severity="warning">{t('hr.candidate.detail.analyzeFailedAlert')}</Alert>
+                    )}
+                    {selectedCandidate.analysis_status === 'done' && (() => {
+                      const score = parseResumeScore(selectedCandidate)
+                      if (!score) return null
+                      const dimensions: { key: keyof ResumeScore['dimensions']; label: string }[] = [
+                        { key: 'tech_match', label: t('hr.candidate.detail.techMatch') },
+                        { key: 'background_match', label: t('hr.candidate.detail.backgroundMatch') },
+                        { key: 'stability_match', label: t('hr.candidate.detail.stabilityMatch') },
+                      ]
+                      return (
+                        <>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
+                            <Typography variant="h5" color="primary">{score.total_score}</Typography>
+                            <Typography variant="caption" color="text.secondary">{t('hr.candidate.detail.totalScore')}</Typography>
+                          </Box>
+                          {dimensions.map(({ key, label }) => (
+                            <Box key={key} sx={{ mb: 1 }}>
+                              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                                <Typography variant="caption">{label}</Typography>
+                                <Typography variant="caption">{score.dimensions?.[key] ?? '-'}</Typography>
+                              </Box>
+                              <LinearProgress
+                                variant="determinate"
+                                value={Math.min(score.dimensions?.[key] ?? 0, 100)}
+                                color={(score.dimensions?.[key] ?? 0) >= 70 ? 'success' : (score.dimensions?.[key] ?? 0) >= 40 ? 'warning' : 'error'}
+                              />
+                            </Box>
+                          ))}
+                          {score.core_advantages?.length > 0 && (
+                            <Box sx={{ mt: 1.5 }}>
+                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                                {t('hr.candidate.detail.coreAdvantages')}
+                              </Typography>
+                              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                                {score.core_advantages.map((adv, i) => (
+                                  <Chip key={i} label={adv} size="small" color="success" variant="outlined" />
+                                ))}
+                              </Box>
+                            </Box>
+                          )}
+                          {score.risk_warnings?.length > 0 && (
+                            <Box sx={{ mt: 1.5 }}>
+                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                                {t('hr.candidate.detail.riskWarnings')}
+                              </Typography>
+                              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                                {score.risk_warnings.map((risk, i) => (
+                                  <Chip key={i} label={risk} size="small" color="warning" variant="outlined" />
+                                ))}
+                              </Box>
+                            </Box>
+                          )}
+                          {score.interview_suggestions && (
+                            <Box sx={{ mt: 1.5 }}>
+                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                                {t('hr.candidate.detail.interviewSuggestions')}
+                              </Typography>
+                              <Typography variant="body2">{score.interview_suggestions}</Typography>
+                            </Box>
+                          )}
+                        </>
+                      )
+                    })()}
+                  </CardContent>
+                </Card>
+              )}
+
               {/* Resume & Attachments */}
               <Card variant="outlined" sx={{ mb: 2 }}>
                 <CardContent>
@@ -1043,6 +1328,15 @@ export function CandidateListPage() {
                 </CardContent>
               </Card>
 
+              {/* Interview Records */}
+              <CandidateInterviewSection candidate={selectedCandidate} />
+
+              {/* Offers */}
+              <CandidateOfferSection candidate={selectedCandidate} />
+
+              {/* Written Exam */}
+              <CandidateExamSection candidate={selectedCandidate} />
+
               {/* Track Logs */}
               <Card variant="outlined">
                 <CardContent>
@@ -1114,6 +1408,13 @@ export function CandidateListPage() {
           </MenuItem>
         ))}
       </Menu>
+
+      <BatchUploadDialog
+        open={batchUploadOpen}
+        onClose={() => setBatchUploadOpen(false)}
+        jobs={jobs}
+        onDone={loadCandidates}
+      />
     </ListPageShell>
   )
 }

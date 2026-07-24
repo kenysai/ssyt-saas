@@ -1,8 +1,12 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { MainLayout } from '@/layouts/MainLayout'
 import { AuthLayout } from '@/layouts/AuthLayout'
+import { PublicLayout } from '@/layouts/PublicLayout'
 import { Dashboard } from '@/pages/Dashboard'
 import { Login } from '@/pages/Login'
+import { OfferLinkPage } from '@/modules/public/pages/OfferLinkPage'
+import { InterviewFeedbackPage } from '@/modules/public/pages/InterviewFeedbackPage'
+import { ExamPage } from '@/modules/public/pages/ExamPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { DepartmentTreePage } from '@/modules/organization/pages/DepartmentTreePage'
 import { EmployeeListPage } from '@/modules/employee/pages/EmployeeListPage'
@@ -11,6 +15,7 @@ import { AllocationListPage } from '@/modules/allocation/pages/AllocationListPag
 import { HRSummaryPage } from '@/modules/hr/pages/HRSummaryPage'
 import { JobListPage } from '@/modules/hr/pages/JobListPage'
 import { CandidateListPage } from '@/modules/hr/pages/CandidateListPage'
+import { CandidateKanbanPage } from '@/modules/hr/pages/CandidateKanbanPage'
 import { ReportDashboardPage } from '@/modules/report/pages/ReportDashboardPage'
 import { EmployeeAllocationReport } from '@/modules/report/pages/EmployeeAllocationReport'
 import { ProjectSummaryReport } from '@/modules/report/pages/ProjectSummaryReport'
@@ -93,6 +98,30 @@ export function AppRouter() {
           }
         />
         <Route
+          path="/public/offer/:token"
+          element={
+            <PublicLayout>
+              <OfferLinkPage />
+            </PublicLayout>
+          }
+        />
+        <Route
+          path="/public/interview-feedback/:token"
+          element={
+            <PublicLayout>
+              <InterviewFeedbackPage />
+            </PublicLayout>
+          }
+        />
+        <Route
+          path="/public/exam/:token"
+          element={
+            <PublicLayout>
+              <ExamPage />
+            </PublicLayout>
+          }
+        />
+        <Route
           path="/"
           element={
             <ProtectedRoute>
@@ -109,6 +138,7 @@ export function AppRouter() {
             <Route index element={<HRSummaryPage />} />
             <Route path="jobs" element={<JobListPage />} />
             <Route path="candidates" element={<CandidateListPage />} />
+            <Route path="candidates/kanban" element={<CandidateKanbanPage />} />
           </Route>
           <Route path="assets" element={<MenuGuard><Outlet /></MenuGuard>}>
             <Route index element={<AssetListPage />} />

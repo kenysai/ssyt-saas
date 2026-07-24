@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   FormControl,
   InputLabel,
@@ -8,7 +8,12 @@ import {
   Typography,
   Box,
   Chip,
+  Card,
+  CardContent,
+  Button,
+  CircularProgress,
 } from '@mui/material'
+import { AutoAwesome as AutoAwesomeIcon } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
 import { ReportLayout } from '../components/ReportLayout'
 import { ReportTable, renderStatus } from '../components/ReportTable'
@@ -38,6 +43,87 @@ interface ReportResponse {
   page: number
   page_size: number
   total_pages: number
+}
+
+type AIInsightState = 'idle' | 'running' | 'done' | 'error'
+
+function AIInsightCard({ status }: { status: string }) {
+  const { t } = useTranslation()
+  const [state, setState] = useState<AIInsightState>('idle')
+  const [text, setText] = useState('')
+  const [usedAI, setUsedAI] = useState(true)
+  const eventSourceRef = useRef<EventSource | null>(null)
+
+  useEffect(() => {
+    return () => {
+      eventSourceRef.current?.close()
+    }
+  }, [])
+
+  const generate = () => {
+    eventSourceRef.current?.close()
+
+    setState('running')
+    setText('')
+    setUsedAI(true)
+
+    const url = new URL(`${REPORT_API}/reports/recruitment-funnel/ai-summary-stream`, window.location.origin)
+    if (status) url.searchParams.set('status', status)
+
+    const es = new EventSource(url.toString())
+    eventSourceRef.current = es
+
+    es.onmessage = (event) => {
+      const payload = JSON.parse(event.data) as { stage: string; text?: string; used_ai?: boolean }
+      if (payload.stage === 'delta' && payload.text) {
+        setText((prev) => prev + payload.text)
+      } else if (payload.stage === 'done') {
+        setUsedAI(payload.used_ai ?? false)
+        setState('done')
+        es.close()
+      } else if (payload.stage === 'error' && !payload.text) {
+        // 'error' stage without text is a mid-stream notice (e.g. falling
+        // back), not fatal - the generator still emits delta/done after it.
+      }
+    }
+
+    es.onerror = () => {
+      setState((prev) => (prev === 'running' && text === '' ? 'error' : prev))
+      es.close()
+    }
+  }
+
+  return (
+    <Card sx={{ mb: 2 }}>
+      <CardContent>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: text ? 1 : 0 }}>
+          <Typography variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <AutoAwesomeIcon fontSize="small" color="primary" />
+            {t('report.funnel.aiInsight.title')}
+          </Typography>
+          <Button
+            size="small"
+            startIcon={state === 'running' ? <CircularProgress size={14} /> : <AutoAwesomeIcon />}
+            onClick={generate}
+            disabled={state === 'running'}
+          >
+            {state === 'idle' ? t('report.funnel.aiInsight.button') : t('report.funnel.aiInsight.regenerate')}
+          </Button>
+        </Box>
+        {text && (
+          <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap' }}>
+            {text}
+            {!usedAI && ` ${t('report.funnel.aiInsight.fallbackNotice')}`}
+          </Typography>
+        )}
+        {state === 'error' && !text && (
+          <Typography variant="body2" color="error">
+            {t('report.funnel.aiInsight.fetchFailed')}
+          </Typography>
+        )}
+      </CardContent>
+    </Card>
+  )
 }
 
 export function RecruitmentFunnelReport() {
@@ -216,6 +302,7 @@ export function RecruitmentFunnelReport() {
       loading={loading}
       error={error}
     >
+      <AIInsightCard status={status} />
       {stats}
       <ReportTable columns={columns} data={data?.items || []} />
     </ReportLayout>

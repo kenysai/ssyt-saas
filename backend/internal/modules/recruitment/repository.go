@@ -49,7 +49,7 @@ func (r *Repository) GetJobByID(ctx context.Context, id int) (*Job, error) {
 		SELECT id, title, code, department_id, location, employment_type, status, headcount, filled_count,
 			min_salary, max_salary, currency, min_experience, max_experience, min_education,
 			responsibilities, requirements, benefits, posted_at, closed_at, created_by,
-			created_at, updated_at, deleted_at
+			created_at, updated_at, deleted_at, stability_template
 		FROM jobs WHERE id = $1 AND deleted_at IS NULL
 	`
 
@@ -60,7 +60,7 @@ func (r *Repository) GetJobByID(ctx context.Context, id int) (*Job, error) {
 		&job.MinExperience, &job.MaxExperience, &job.MinEducation,
 		&job.Responsibilities, &job.Requirements, &job.Benefits,
 		&job.PostedAt, &job.ClosedAt, &job.CreatedBy,
-		&job.CreatedAt, &job.UpdatedAt, &job.DeletedAt,
+		&job.CreatedAt, &job.UpdatedAt, &job.DeletedAt, &job.StabilityTemplate,
 	)
 
 	if err != nil {
@@ -202,6 +202,20 @@ func (r *Repository) UpdateJobFilledCount(ctx context.Context, id int, filledCou
 	return nil
 }
 
+// UpdateJobStabilityTemplate sets the phone-assessment question template for
+// a job. stabilityTemplate is a raw JSON array string, e.g. `["Q1","Q2"]`.
+func (r *Repository) UpdateJobStabilityTemplate(ctx context.Context, id int, stabilityTemplate string) error {
+	query := `UPDATE jobs SET stability_template = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`
+	result, err := r.pool.Exec(ctx, query, id, stabilityTemplate, time.Now())
+	if err != nil {
+		return fmt.Errorf("failed to update job stability template: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("job not found")
+	}
+	return nil
+}
+
 func (r *Repository) DeleteJob(ctx context.Context, id int) error {
 	query := `UPDATE jobs SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`
 	result, err := r.pool.Exec(ctx, query, id, time.Now())
@@ -243,7 +257,9 @@ func (r *Repository) GetCandidateByID(ctx context.Context, id int) (*Candidate, 
 	query := `
 		SELECT id, name, email, phone, source, source_detail, status, current_company, current_title,
 			experience, education, location, expected_salary, currency, available_date,
-			resume_url, linkedin_url, notes, created_at, updated_at, deleted_at
+			resume_url, linkedin_url, notes, created_at, updated_at, deleted_at,
+			ai_parsed_info, ai_match_score, work_experience, project_experience,
+			ai_education, skill_assessment, ai_mandatory_check, analysis_status, stability_qa
 		FROM candidates WHERE id = $1 AND deleted_at IS NULL
 	`
 
@@ -255,6 +271,9 @@ func (r *Repository) GetCandidateByID(ctx context.Context, id int) (*Candidate, 
 		&candidate.Education, &candidate.Location, &candidate.ExpectedSalary, &candidate.Currency,
 		&candidate.AvailableDate, &candidate.ResumeURL, &candidate.LinkedInURL, &candidate.Notes,
 		&candidate.CreatedAt, &candidate.UpdatedAt, &candidate.DeletedAt,
+		&candidate.AIParsedInfo, &candidate.AIMatchScore, &candidate.WorkExperience, &candidate.ProjectExperience,
+		&candidate.AIEducation, &candidate.SkillAssessment, &candidate.AIMandatoryCheck, &candidate.AnalysisStatus,
+		&candidate.StabilityQA,
 	)
 
 	if err != nil {
@@ -346,7 +365,8 @@ func (r *Repository) ListCandidates(ctx context.Context, filter *CandidateFilter
 	listQuery := fmt.Sprintf(`
 		SELECT c.id, c.name, c.email, c.phone, c.source, c.source_detail, c.status, c.current_company,
 			c.current_title, c.experience, c.education, c.location, c.expected_salary, c.currency,
-			c.available_date, c.resume_url, c.linkedin_url, c.notes, c.created_at, c.updated_at, c.deleted_at
+			c.available_date, c.resume_url, c.linkedin_url, c.notes, c.created_at, c.updated_at, c.deleted_at,
+			c.ai_match_score, c.analysis_status
 		FROM candidates c WHERE %s ORDER BY c.created_at DESC LIMIT $%d OFFSET $%d
 	`, whereClause, argIndex, argIndex+1)
 
@@ -366,6 +386,7 @@ func (r *Repository) ListCandidates(ctx context.Context, filter *CandidateFilter
 			&candidate.Education, &candidate.Location, &candidate.ExpectedSalary, &candidate.Currency,
 			&candidate.AvailableDate, &candidate.ResumeURL, &candidate.LinkedInURL, &candidate.Notes,
 			&candidate.CreatedAt, &candidate.UpdatedAt, &candidate.DeletedAt,
+			&candidate.AIMatchScore, &candidate.AnalysisStatus,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan candidate: %w", err)
@@ -409,6 +430,58 @@ func (r *Repository) UpdateCandidateStatus(ctx context.Context, id int, status C
 	result, err := r.pool.Exec(ctx, query, id, status, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to update candidate status: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("candidate not found")
+	}
+	return nil
+}
+
+// UpdateCandidateStabilityQA sets the phone-assessment answer record.
+// stabilityQA is a raw JSON array string, e.g. `[{"question":"Q1","answer":"A1"}]`.
+func (r *Repository) UpdateCandidateStabilityQA(ctx context.Context, id int, stabilityQA string) error {
+	query := `UPDATE candidates SET stability_qa = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`
+	result, err := r.pool.Exec(ctx, query, id, stabilityQA, time.Now())
+	if err != nil {
+		return fmt.Errorf("failed to update candidate stability qa: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("candidate not found")
+	}
+	return nil
+}
+
+// UpdateCandidateAIAnalysis persists the result of an AI resume analysis run.
+// analysisStatus is one of "analyzing", "done", "failed".
+func (r *Repository) UpdateCandidateAIAnalysis(ctx context.Context, id int, candidate *Candidate) error {
+	query := `
+		UPDATE candidates SET
+			ai_parsed_info = $2, ai_match_score = $3, work_experience = $4, project_experience = $5,
+			ai_education = $6, skill_assessment = $7, ai_mandatory_check = $8, analysis_status = $9,
+			updated_at = $10
+		WHERE id = $1 AND deleted_at IS NULL
+	`
+	result, err := r.pool.Exec(ctx, query,
+		id, candidate.AIParsedInfo, candidate.AIMatchScore, candidate.WorkExperience, candidate.ProjectExperience,
+		candidate.AIEducation, candidate.SkillAssessment, candidate.AIMandatoryCheck, candidate.AnalysisStatus,
+		time.Now(),
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update candidate ai analysis: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("candidate not found")
+	}
+	return nil
+}
+
+// UpdateCandidateAnalysisStatus updates only the analysis_status column, used
+// to mark a candidate as "analyzing" before the AI call starts.
+func (r *Repository) UpdateCandidateAnalysisStatus(ctx context.Context, id int, status string) error {
+	query := `UPDATE candidates SET analysis_status = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`
+	result, err := r.pool.Exec(ctx, query, id, status, time.Now())
+	if err != nil {
+		return fmt.Errorf("failed to update candidate analysis status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
 		return fmt.Errorf("candidate not found")
@@ -980,13 +1053,13 @@ func (r *Repository) GetTrackLogs(ctx context.Context, candidateID int, limit in
 
 func (r *Repository) CreateCandidateAttachment(ctx context.Context, att *CandidateAttachment) error {
 	query := `
-		INSERT INTO candidate_attachments (candidate_id, name, file_type, file_url, file_size, uploaded_by, uploaded_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO candidate_attachments (candidate_id, name, file_type, file_url, file_size, storage_key, uploaded_by, uploaded_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING id, uploaded_at
 	`
 
 	err := r.pool.QueryRow(ctx, query,
-		att.CandidateID, att.Name, att.FileType, att.FileURL, att.FileSize, att.UploadedBy, time.Now(),
+		att.CandidateID, att.Name, att.FileType, att.FileURL, att.FileSize, att.StorageKey, att.UploadedBy, time.Now(),
 	).Scan(&att.ID, &att.UploadedAt)
 
 	if err != nil {
@@ -995,9 +1068,41 @@ func (r *Repository) CreateCandidateAttachment(ctx context.Context, att *Candida
 	return nil
 }
 
+// attachFileURL sets the download URL on an already-created attachment. It
+// exists separately from CreateCandidateAttachment because the URL embeds the
+// attachment's own ID, which is only known after insert.
+func (r *Repository) attachFileURL(ctx context.Context, id int, fileURL string) error {
+	_, err := r.pool.Exec(ctx, `UPDATE candidate_attachments SET file_url = $2 WHERE id = $1`, id, fileURL)
+	if err != nil {
+		return fmt.Errorf("failed to set attachment file url: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) GetCandidateAttachmentByID(ctx context.Context, id int) (*CandidateAttachment, error) {
+	query := `
+		SELECT id, candidate_id, name, file_type, file_url, file_size, storage_key, uploaded_by, uploaded_at
+		FROM candidate_attachments
+		WHERE id = $1 AND deleted_at IS NULL
+	`
+
+	att := &CandidateAttachment{}
+	err := r.pool.QueryRow(ctx, query, id).Scan(
+		&att.ID, &att.CandidateID, &att.Name, &att.FileType, &att.FileURL,
+		&att.FileSize, &att.StorageKey, &att.UploadedBy, &att.UploadedAt,
+	)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get candidate attachment: %w", err)
+	}
+	return att, nil
+}
+
 func (r *Repository) GetCandidateAttachments(ctx context.Context, candidateID int) ([]*CandidateAttachment, error) {
 	query := `
-		SELECT id, candidate_id, name, file_type, file_url, file_size, uploaded_by, uploaded_at
+		SELECT id, candidate_id, name, file_type, file_url, file_size, storage_key, uploaded_by, uploaded_at
 		FROM candidate_attachments
 		WHERE candidate_id = $1 AND deleted_at IS NULL
 		ORDER BY uploaded_at DESC
@@ -1014,7 +1119,7 @@ func (r *Repository) GetCandidateAttachments(ctx context.Context, candidateID in
 		att := &CandidateAttachment{}
 		err := rows.Scan(
 			&att.ID, &att.CandidateID, &att.Name, &att.FileType, &att.FileURL,
-			&att.FileSize, &att.UploadedBy, &att.UploadedAt,
+			&att.FileSize, &att.StorageKey, &att.UploadedBy, &att.UploadedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan candidate attachment: %w", err)

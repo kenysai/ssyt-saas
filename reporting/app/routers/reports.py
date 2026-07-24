@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Query, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from typing import Optional
 import os
@@ -22,6 +22,7 @@ from app.models.schemas import (
 )
 from app.services.report_service import ReportService
 from app.services.export_service import ExportService
+from app.services.ai_insight_service import recruitment_funnel_ai_summary_stream
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -157,6 +158,25 @@ def get_recruitment_funnel_report(
         page=page,
         page_size=page_size,
         total_pages=total_pages,
+    )
+
+
+@router.get("/recruitment-funnel/ai-summary-stream")
+def get_recruitment_funnel_ai_summary_stream(
+    department_id: Optional[int] = None,
+    status: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Stream an AI-written narrative insight over the recruitment funnel
+    report data (SSE). Events: open / init / calling / delta / done / error."""
+    return StreamingResponse(
+        recruitment_funnel_ai_summary_stream(db, department_id=department_id, status=status),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
     )
 
 

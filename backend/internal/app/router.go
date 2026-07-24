@@ -1,12 +1,15 @@
 package app
 
 import (
+	"time"
+
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/asset"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/employee"
+	"github.com/dgt-saas/backend/internal/modules/exam"
 	"github.com/dgt-saas/backend/internal/modules/organization"
 	"github.com/dgt-saas/backend/internal/modules/position_config"
 	"github.com/dgt-saas/backend/internal/modules/project"
@@ -16,6 +19,7 @@ import (
 	"github.com/dgt-saas/backend/internal/pkg/middleware"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 )
 
@@ -26,6 +30,7 @@ type Router struct {
 func NewRouter(
 	cfg *config.Config,
 	log *zap.Logger,
+	redisClient *redis.Client,
 	authHandler *auth.Handler,
 	userHandler *auth.UserHandler,
 	authMiddleware *auth.AuthMiddleware,
@@ -36,6 +41,7 @@ func NewRouter(
 	projectHandler *project.Handler,
 	allocationHandler *allocation.Handler,
 	recruitmentHandler *recruitment.Handler,
+	examHandler *exam.Handler,
 	wecomHandler *wecom.Handler,
 	positionConfigHandler *position_config.Handler,
 	techStackHandler *tech_stack_config.Handler,
@@ -75,6 +81,18 @@ func NewRouter(
 			auth.RegisterRoutes(api, authHandler, authMiddleware)
 		}
 
+		// Public routes: token-based access (offer self-service, interviewer
+		// feedback, exam links) instead of JWT auth. No RequireAuth/InjectDataScope.
+		// Rate limited by IP since there's no authenticated user to key on.
+		public := api.Group("/public")
+		public.Use(middleware.RateLimitByIP(redisClient, "public", 30, time.Minute))
+		if recruitmentHandler != nil {
+			recruitmentHandler.RegisterPublicRoutes(public, redisClient)
+		}
+		if examHandler != nil {
+			examHandler.RegisterPublicRoutes(public, redisClient)
+		}
+
 		// Protected routes
 		protected := api.Group("")
 		protected.Use(authMiddleware.RequireAuth())
@@ -108,6 +126,11 @@ func NewRouter(
 			// Recruitment (HR) routes
 			if recruitmentHandler != nil {
 				recruitmentHandler.RegisterRoutes(protected)
+			}
+
+			// Exam (AI written exam) routes
+			if examHandler != nil {
+				examHandler.RegisterRoutes(protected)
 			}
 
 			// Position config routes

@@ -39,11 +39,13 @@ services:
       APP_PORT: 8080
       DATABASE_URL: postgres://dgt:dgt123@postgres:5432/dgt_saas?sslmode=disable
       REDIS_URL: redis://redis:6379/0
+      STORAGE_BASE_DIR: /data/uploads
     ports:
       - "8080:8080"
     volumes:
       - ./backend:/app
       - backend_mod:/go/pkg/mod
+      - backend_uploads:/data/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -67,4 +69,5 @@ volumes:
   postgres_data:
   redis_data:
   backend_mod:
+  backend_uploads:
   frontend_node_modules:

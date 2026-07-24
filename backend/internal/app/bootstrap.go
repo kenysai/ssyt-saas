@@ -1,14 +1,17 @@
 package app
 
 import (
+	"github.com/dgt-saas/backend/internal/infra/aiclient"
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/infra/db"
 	"github.com/dgt-saas/backend/internal/infra/redis"
+	"github.com/dgt-saas/backend/internal/infra/storage"
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/asset"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/employee"
+	"github.com/dgt-saas/backend/internal/modules/exam"
 	"github.com/dgt-saas/backend/internal/modules/organization"
 	"github.com/dgt-saas/backend/internal/modules/position_config"
 	"github.com/dgt-saas/backend/internal/modules/project"
@@ -16,6 +19,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
 	"github.com/dgt-saas/backend/internal/modules/wecom/client"
+	"github.com/dgt-saas/backend/internal/pkg/batchprogress"
 	"go.uber.org/zap"
 )
 
@@ -34,6 +38,7 @@ type Application struct {
 	ProjectHandler        *project.Handler
 	AllocationHandler     *allocation.Handler
 	RecruitmentHandler    *recruitment.Handler
+	ExamHandler           *exam.Handler
 	WecomHandler          *wecom.Handler
 	PositionConfigHandler *position_config.Handler
 	TechStackConfigHandler *tech_stack_config.Handler
@@ -117,10 +122,27 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	allocationService := allocation.NewService(allocationRepo)
 	allocationHandler := allocation.NewHandler(allocationService)
 
+	// Initialize file storage (candidate resumes/attachments) and AI client
+	// (DeepSeek-compatible; falls back to local heuristics when no API key is set)
+	fileStorage, err := storage.New(cfg.Storage.BaseDir)
+	if err != nil {
+		return nil, err
+	}
+	aiClient := aiclient.New(cfg.AI.APIKey, cfg.AI.BaseURL, cfg.AI.Model)
+	if !aiClient.Configured() {
+		log.Warn("DEEPSEEK_API_KEY not set - AI resume scoring will use local heuristic fallback")
+	}
+
 	// Initialize recruitment module
+	batchProgressStore := batchprogress.New(rd.Client)
 	recruitmentRepo := recruitment.NewRepository(database.Pool)
-	recruitmentService := recruitment.NewService(recruitmentRepo)
+	recruitmentService := recruitment.NewService(recruitmentRepo, fileStorage, aiClient, batchProgressStore)
 	recruitmentHandler := recruitment.NewHandler(recruitmentService)
+
+	// Initialize exam module (AI written exams, shares the same aiClient)
+	examRepo := exam.NewRepository(database.Pool)
+	examService := exam.NewService(examRepo, aiClient)
+	examHandler := exam.NewHandler(examService)
 
 	// Initialize position_config module
 	positionConfigRepo := position_config.NewRepository(database.Pool)
@@ -152,7 +174,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	assetHandler := asset.NewHandler(assetService)
 
 	// Initialize router
-	router := NewRouter(cfg, log, authHandler, userHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, wecomHandler, positionConfigHandler, techStackHandler, assetHandler)
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, positionConfigHandler, techStackHandler, assetHandler)
 
 	return &Application{
 		Router:                router,
@@ -169,6 +191,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		ProjectHandler:        projectHandler,
 		AllocationHandler:     allocationHandler,
 		RecruitmentHandler:    recruitmentHandler,
+		ExamHandler:           examHandler,
 		WecomHandler:          wecomHandler,
 		PositionConfigHandler: positionConfigHandler,
 		TechStackConfigHandler: techStackHandler,

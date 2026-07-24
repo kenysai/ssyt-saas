@@ -17,6 +17,8 @@ type Config struct {
 	WeCom    WeComConfig
 	JWT      JWTConfig
 	CORS     CORSConfig
+	Storage  StorageConfig
+	AI       AIConfig
 }
 
 type DatabaseConfig struct {
@@ -46,6 +48,19 @@ type JWTConfig struct {
 
 type CORSConfig struct {
 	AllowedOrigins string
+}
+
+type StorageConfig struct {
+	// BaseDir is the local disk directory that uploaded files are written under.
+	BaseDir string
+}
+
+type AIConfig struct {
+	// APIKey is the DeepSeek (OpenAI-compatible) API key. Empty means AI features
+	// fall back to local heuristic scoring instead of calling out to the provider.
+	APIKey  string
+	BaseURL string
+	Model   string
 }
 
 func Load() (*Config, error) {
@@ -83,6 +98,14 @@ func Load() (*Config, error) {
 		},
 		CORS: CORSConfig{
 			AllowedOrigins: getEnv("CORS_ALLOWED_ORIGINS", ""),
+		},
+		Storage: StorageConfig{
+			BaseDir: getEnv("STORAGE_BASE_DIR", "./data/uploads"),
+		},
+		AI: AIConfig{
+			APIKey:  getEnv("DEEPSEEK_API_KEY", ""),
+			BaseURL: getEnv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1"),
+			Model:   getEnv("DEEPSEEK_MODEL", "deepseek-chat"),
 		},
 	}
 

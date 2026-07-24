@@ -1,18 +1,29 @@
 package recruitment
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
+
+	"github.com/dgt-saas/backend/internal/infra/aiclient"
+	"github.com/dgt-saas/backend/internal/infra/storage"
+	"github.com/dgt-saas/backend/internal/pkg/batchprogress"
+	"github.com/dgt-saas/backend/internal/pkg/resumetext"
 )
 
 type Service struct {
-	repo *Repository
+	repo          *Repository
+	storage       *storage.Storage
+	ai            *aiclient.Client
+	batchProgress *batchprogress.Store
 }
 
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
+func NewService(repo *Repository, fileStorage *storage.Storage, ai *aiclient.Client, batchProgress *batchprogress.Store) *Service {
+	return &Service{repo: repo, storage: fileStorage, ai: ai, batchProgress: batchProgress}
 }
 
 // Job operations
@@ -1129,6 +1140,25 @@ func (s *Service) GetCandidateAttachments(ctx context.Context, candidateID int) 
 	return s.repo.GetCandidateAttachments(ctx, candidateID)
 }
 
+// OpenCandidateAttachment returns the attachment metadata and an open file
+// handle for its stored content. The caller must Close the returned file.
+func (s *Service) OpenCandidateAttachment(ctx context.Context, attachmentID int) (*CandidateAttachment, *os.File, error) {
+	att, err := s.repo.GetCandidateAttachmentByID(ctx, attachmentID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get candidate attachment: %w", err)
+	}
+	if att == nil || att.StorageKey == nil {
+		return nil, nil, errors.New("candidate attachment not found")
+	}
+
+	f, err := s.storage.Open(*att.StorageKey)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to open attachment file: %w", err)
+	}
+
+	return att, f, nil
+}
+
 func (s *Service) UploadCandidateAttachment(ctx context.Context, candidateID int, req *UploadAttachmentRequest, uploadedBy int) (*CandidateAttachment, error) {
 	// Verify candidate exists
 	candidate, err := s.repo.GetCandidateByID(ctx, candidateID)
@@ -1139,16 +1169,24 @@ func (s *Service) UploadCandidateAttachment(ctx context.Context, candidateID int
 		return nil, errors.New("candidate not found")
 	}
 
-	// For now, we store the file content in file_url as base64 or a placeholder
-	// In production, you would upload to S3/OSS and store the URL
-	// Here we use a simple approach: store file metadata and a placeholder URL
-	fileSize := int(req.Header.Size)
+	fileBytes, err := req.ReadContent()
+	if err != nil {
+		return nil, fmt.Errorf("failed to read uploaded file: %w", err)
+	}
+
+	ext := filepath.Ext(req.Header.Filename)
+	namespace := fmt.Sprintf("candidates/%d", candidateID)
+	storageKey, size, err := s.storage.Save(namespace, ext, bytes.NewReader(fileBytes))
+	if err != nil {
+		return nil, fmt.Errorf("failed to store file: %w", err)
+	}
+	fileSize := int(size)
 
 	att := &CandidateAttachment{
 		CandidateID: candidateID,
 		Name:        req.Name,
 		FileType:    &req.FileType,
-		FileURL:     strPtr(fmt.Sprintf("/api/candidates/%d/attachments/%d/content", candidateID, 0)), // Placeholder
+		StorageKey:  &storageKey,
 		FileSize:    &fileSize,
 	}
 
@@ -1161,14 +1199,56 @@ func (s *Service) UploadCandidateAttachment(ctx context.Context, candidateID int
 		return nil, fmt.Errorf("failed to create attachment: %w", err)
 	}
 
-	// Update FileURL with actual ID
 	att.FileURL = strPtr(fmt.Sprintf("/api/candidates/%d/attachments/%d/content", candidateID, att.ID))
+	if err := s.repo.attachFileURL(ctx, att.ID, *att.FileURL); err != nil {
+		return nil, fmt.Errorf("failed to set attachment file url: %w", err)
+	}
+
+	// If this is a resume, extract its text and kick off AI scoring
+	// synchronously. A parse/scoring failure should not fail the upload
+	// itself - the attachment is already saved - so errors here only
+	// mark analysis_status=failed via analyzeCandidateResumeText's own handling.
+	if req.FileType == "resume" {
+		if text, extractErr := resumetext.Extract(ext, fileBytes); extractErr == nil {
+			jobID := s.mostRecentApplicationJobID(ctx, candidateID)
+			_, _ = s.analyzeCandidateResumeText(ctx, candidateID, text, jobID)
+		}
+	}
 
 	return att, nil
 }
 
+// mostRecentApplicationJobID returns the job ID of the candidate's most
+// recent application, or 0 if the candidate has no applications yet. Used to
+// pick a JD for AI resume scoring.
+func (s *Service) mostRecentApplicationJobID(ctx context.Context, candidateID int) int {
+	apps, err := s.repo.ListApplications(ctx, nil, &candidateID)
+	if err != nil || len(apps) == 0 {
+		return 0
+	}
+	return apps[0].JobID
+}
+
 func (s *Service) DeleteCandidateAttachment(ctx context.Context, attachmentID int) error {
-	return s.repo.DeleteCandidateAttachment(ctx, attachmentID)
+	att, err := s.repo.GetCandidateAttachmentByID(ctx, attachmentID)
+	if err != nil {
+		return fmt.Errorf("failed to get candidate attachment: %w", err)
+	}
+	if att == nil {
+		return errors.New("candidate attachment not found")
+	}
+
+	if err := s.repo.DeleteCandidateAttachment(ctx, attachmentID); err != nil {
+		return err
+	}
+
+	if att.StorageKey != nil {
+		// Best-effort: the DB soft-delete already succeeded, so we don't fail
+		// the request if the underlying file cleanup errors.
+		_ = s.storage.Delete(*att.StorageKey)
+	}
+
+	return nil
 }
 
 // Helper function

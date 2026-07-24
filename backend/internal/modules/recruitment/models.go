@@ -44,6 +44,12 @@ type Job struct {
 	UpdatedAt       time.Time `json:"updated_at"`
 	DeletedAt       *time.Time `json:"deleted_at,omitempty"`
 
+	// StabilityTemplate is a raw JSON array of question strings HR asks the
+	// candidate over the phone to assess job-hopping risk, e.g.
+	// ["您上一份工作为什么离职？", "..."]. Surfaced as a raw JSON string
+	// (like other JSONB columns in this module) rather than pre-parsed.
+	StabilityTemplate *string `json:"stability_template,omitempty"`
+
 	// Related data
 	Department *DepartmentInfo `json:"department,omitempty"`
 }
@@ -108,6 +114,23 @@ type Candidate struct {
 	CreatedAt     time.Time      `json:"created_at"`
 	UpdatedAt     time.Time      `json:"updated_at"`
 	DeletedAt     *time.Time     `json:"deleted_at,omitempty"`
+
+	// AI resume analysis (populated by Service.AnalyzeCandidateResume). All
+	// JSONB columns are surfaced as raw JSON strings, mirroring the existing
+	// project.Project.LevelLabels convention rather than pre-parsing server-side.
+	AIParsedInfo      *string `json:"ai_parsed_info,omitempty"`
+	AIMatchScore      *int    `json:"ai_match_score,omitempty"`
+	WorkExperience    *string `json:"work_experience,omitempty"`
+	ProjectExperience *string `json:"project_experience,omitempty"`
+	AIEducation       *string `json:"ai_education,omitempty"`
+	SkillAssessment   *string `json:"skill_assessment,omitempty"`
+	AIMandatoryCheck  *string `json:"ai_mandatory_check,omitempty"`
+	AnalysisStatus    string  `json:"analysis_status"` // none, analyzing, done, failed
+
+	// StabilityQA is the HR-filled phone assessment record, a raw JSON array
+	// of {"question":"...","answer":"..."} objects. The question set comes
+	// from the candidate's applied job's StabilityTemplate.
+	StabilityQA *string `json:"stability_qa,omitempty"`
 
 	// Related data
 	Applications []*Application `json:"applications,omitempty"`
@@ -181,6 +204,11 @@ type Interviewer struct {
 	Feedback     *string   `json:"feedback,omitempty"`
 	Rating       *int      `json:"rating,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
+
+	// Public feedback link (self-service, no login required)
+	FeedbackToken        *string    `json:"-"` // never exposed over the authenticated API; only surfaced via the generate-token response
+	FeedbackTokenExpiry   *time.Time `json:"feedback_token_expiry,omitempty"`
+	FeedbackSubmittedAt   *time.Time `json:"feedback_submitted_at,omitempty"`
 }
 
 // OfferStatus represents the status of an offer
@@ -235,6 +263,16 @@ type Offer struct {
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
 	DeletedAt       *time.Time  `json:"deleted_at,omitempty"`
+
+	// Candidate self-service accept/decline via public token link
+	OfferToken          *string    `json:"-"` // never exposed over the authenticated API; only surfaced via the generate-link response
+	OfferTokenExpiry     *time.Time `json:"offer_token_expiry,omitempty"`
+	PhoneVerifyAttempts  int        `json:"-"`
+	CandidateDecidedAt   *time.Time `json:"candidate_decided_at,omitempty"`
+	CandidateIP          *string    `json:"-"`
+	SignatureData        *string    `json:"signature_data,omitempty"`
+	CandidateNote        *string    `json:"candidate_note,omitempty"`
+	DeclineReason        *string    `json:"decline_reason,omitempty"`
 
 	// Related data
 	Application *Application `json:"application,omitempty"`
@@ -442,6 +480,7 @@ type CandidateAttachment struct {
 	FileType    *string    `json:"file_type,omitempty"` // resume, portfolio, certificate, other
 	FileURL     *string    `json:"file_url,omitempty"`
 	FileSize    *int       `json:"file_size,omitempty"`
+	StorageKey  *string    `json:"-"` // internal/infra/storage key; not exposed over API, used to open/delete the underlying file
 	UploadedBy  *int       `json:"uploaded_by,omitempty"`
 	UploadedAt  time.Time  `json:"uploaded_at"`
 	DeletedAt   *time.Time `json:"deleted_at,omitempty"`
