@@ -38,24 +38,26 @@ interface TrendResponse {
 function StatCard({
   label,
   value,
+  subLabel,
   color,
   icon,
 }: {
   label: string
   value: number
+  subLabel?: string
   color: string
   icon: React.ReactNode
 }) {
   return (
     <Card>
       <CardContent>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
           <Box
             sx={{
               width: 40,
               height: 40,
               borderRadius: '10px',
-              bgcolor: `${color}18`,
+              bgcolor: `${color}20`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -65,13 +67,18 @@ function StatCard({
           >
             {icon}
           </Box>
-          <Box>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography variant="h5" sx={{ fontWeight: 700, lineHeight: 1 }}>
               {value}
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
               {label}
             </Typography>
+            {subLabel && (
+              <Typography variant="caption" sx={{ color, fontWeight: 500, mt: 0.5, display: 'block' }}>
+                {subLabel}
+              </Typography>
+            )}
           </Box>
         </Box>
       </CardContent>
@@ -172,16 +179,38 @@ export function Dashboard() {
       {/* KPI row */}
       <Grid container spacing={2} sx={{ mb: 2 }}>
         <Grid size={{ xs: 6, sm: 3 }}>
-          <StatCard label={t('report.dashboard.totalEmployees')} value={stats.total_employees} color="#4F46E5" icon={<PeopleIcon fontSize="small" />} />
+          <StatCard
+            label={t('report.dashboard.totalEmployees')}
+            value={stats.total_employees}
+            subLabel={t('report.dashboard.activeEmployees', { count: stats.active_employees })}
+            color="#4F46E5"
+            icon={<PeopleIcon fontSize="small" />}
+          />
         </Grid>
         <Grid size={{ xs: 6, sm: 3 }}>
-          <StatCard label={t('report.dashboard.activeProjects')} value={stats.active_projects} color="#10B981" icon={<FolderIcon fontSize="small" />} />
+          <StatCard
+            label={t('report.dashboard.activeProjects')}
+            value={stats.active_projects}
+            subLabel={t('report.dashboard.activeProjectsCount', { count: stats.total_projects })}
+            color="#10B981"
+            icon={<FolderIcon fontSize="small" />}
+          />
         </Grid>
         <Grid size={{ xs: 6, sm: 3 }}>
-          <StatCard label={t('report.dashboard.openPositions')} value={stats.open_positions} color="#F59E0B" icon={<WorkIcon fontSize="small" />} />
+          <StatCard
+            label={t('report.dashboard.openPositions')}
+            value={stats.open_positions}
+            color="#F59E0B"
+            icon={<WorkIcon fontSize="small" />}
+          />
         </Grid>
         <Grid size={{ xs: 6, sm: 3 }}>
-          <StatCard label={t('report.dashboard.allocationIssues')} value={stats.allocation_issues} color="#EF4444" icon={<WarningIcon fontSize="small" />} />
+          <StatCard
+            label={t('report.dashboard.allocationIssues')}
+            value={stats.allocation_issues}
+            color="#EF4444"
+            icon={<WarningIcon fontSize="small" />}
+          />
         </Grid>
       </Grid>
 

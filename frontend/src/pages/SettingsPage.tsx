@@ -185,34 +185,11 @@ function WeComSettings() {
   const { t } = useTranslation()
   return (
     <Box sx={{ maxWidth: 600 }}>
-      <Typography variant="h6" sx={{ mb: 2 }}>
-        {t('settings.wecom.configTitle')}
-      </Typography>
-      <Grid container spacing={3}>
-        <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label={t('settings.wecom.corpId')} placeholder={t('settings.wecom.corpIdPlaceholder')} />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label={t('settings.wecom.agentId')} placeholder={t('settings.wecom.agentIdPlaceholder')} />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label="Secret" type="password" placeholder={t('settings.wecom.secretPlaceholder')} />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label="Token" placeholder={t('settings.wecom.callbackTokenPlaceholder')} />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label="Encoding AES Key" type="password" placeholder={t('settings.wecom.callbackKeyPlaceholder')} />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <Button variant="contained">{t('settings.wecom.save')}</Button>
-        </Grid>
-      </Grid>
-
-      <Divider sx={{ my: 4 }} />
-
-      <Typography variant="h6" sx={{ mb: 2 }}>
+      <Typography variant="h6" sx={{ mb: 1 }}>
         {t('settings.wecom.featuresTitle')}
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+        {t('settings.wecom.credentialsEnvHint')}
       </Typography>
       <Grid container spacing={2}>
         <Grid size={{ xs: 12 }}>

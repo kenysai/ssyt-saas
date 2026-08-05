@@ -103,15 +103,26 @@ down:
 
 backend:
 	@echo "Starting backend and reporting service..."
-	@echo "  - Reporting service: http://localhost:8001"
-	@echo "  - Backend API: http://localhost:8080"
+	@echo "  - Reporting service: http://localhost:38020"
+	@echo "  - Backend API: http://localhost:38010"
 	@echo ""
-	@lsof -ti:8001 | xargs kill 2>/dev/null || true
-	@lsof -ti:8080 | xargs kill 2>/dev/null || true
+	@lsof -ti:38020 | xargs kill 2>/dev/null || true
+	@lsof -ti:38010 | xargs kill 2>/dev/null || true
 	@sleep 1
 	@pip3 install -q -r reporting/requirements.txt 2>/dev/null || true
-	@(cd reporting && uvicorn app.main:app --reload --port 8001) &
-	@sleep 2
+	@(cd reporting && uvicorn app.main:app --reload --port 38020) &
+	@echo "Waiting for reporting service to be ready..."
+	@for i in $$(seq 1 30); do \
+		if curl -sf http://localhost:38020/health >/dev/null 2>&1; then \
+			echo "  ✓ Reporting service ready"; \
+			break; \
+		fi; \
+		if [ $$i -eq 30 ]; then \
+			echo "  ✗ Reporting service did not start in time, continuing anyway"; \
+		else \
+			sleep 1; \
+		fi; \
+	done
 	@cd backend && go mod tidy && go run ./cmd/server
 
 frontend:
@@ -120,7 +131,7 @@ frontend:
 
 reporting:
 	@echo "Starting reporting service..."
-	cd reporting && pip3 install -r requirements.txt && uvicorn app.main:app --reload --port 8001
+	cd reporting && pip3 install -r requirements.txt && uvicorn app.main:app --reload --port 38020
 
 # ============================================
 # Docker Development (All in Docker)

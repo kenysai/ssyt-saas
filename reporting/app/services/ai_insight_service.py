@@ -69,7 +69,7 @@ def _fallback_summary(context: dict) -> str:
     return (
         f"当前共有 {context['total_jobs']} 个招聘岗位，编制 {context['total_headcount']} 人，"
         f"已入职 {context['total_filled']} 人，累计入库简历 {context['total_new_resumes']} 份。"
-        "由于未配置 DeepSeek，此处为本地兜底摘要：请关注转化率最低的岗位，排查是筛选标准还是面试环节的问题。"
+        "由于未配置 AI_API_KEY，此处为本地兜底摘要：请关注转化率最低的岗位，排查是筛选标准还是面试环节的问题。"
         "1. 优先跟进高转化率岗位的候选人。2. 复盘低转化率岗位的JD与筛选标准。3. 加快offer发放节奏。"
     )
 
@@ -106,20 +106,20 @@ def recruitment_funnel_ai_summary_stream(
     yield _sse({"stage": "open", "total_jobs": total})
     yield _sse({"stage": "init", "msg": "整合招聘漏斗指标..."})
 
-    if not settings.deepseek_api_key:
-        yield _sse({"stage": "calling", "msg": "未配置 DEEPSEEK_API_KEY，使用本地兜底摘要"})
+    if not settings.ai_api_key:
+        yield _sse({"stage": "calling", "msg": "未配置 AI_API_KEY，使用本地兜底摘要"})
         for chunk in _stream_text(_fallback_summary(context)):
             yield _sse({"stage": "delta", "text": chunk})
         yield _sse({"stage": "done", "used_ai": False})
         return
 
-    yield _sse({"stage": "calling", "msg": f"正在连接 DeepSeek · {settings.deepseek_model}"})
+    yield _sse({"stage": "calling", "msg": f"正在连接 AI · {settings.ai_model}"})
     try:
         from openai import OpenAI
 
-        client = OpenAI(api_key=settings.deepseek_api_key, base_url=settings.deepseek_base_url)
+        client = OpenAI(api_key=settings.ai_api_key, base_url=settings.ai_base_url)
         stream = client.chat.completions.create(
-            model=settings.deepseek_model,
+            model=settings.ai_model,
             messages=[
                 {"role": "system", "content": AI_SYSTEM_PROMPT},
                 {"role": "user", "content": f"以下是当前招聘漏斗数据（JSON）：\n{json.dumps(context, ensure_ascii=False, indent=2)}"},
@@ -146,7 +146,7 @@ def recruitment_funnel_ai_summary_stream(
 
         yield _sse({"stage": "done", "used_ai": True})
     except Exception as e:
-        logger.exception("DeepSeek 流式洞察异常：%s", e)
+        logger.exception("AI 流式洞察异常：%s", e)
         yield _sse({"stage": "error", "msg": f"调用异常：{e}"})
         for chunk in _stream_text(_fallback_summary(context)):
             yield _sse({"stage": "delta", "text": chunk})

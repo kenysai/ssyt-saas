@@ -10,16 +10,17 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5174,
+    port: 35173,
+    strictPort: true,
     host: true,
     proxy: {
       '/api/reports': {
-        target: 'http://localhost:8001',
+        target: 'http://localhost:38020',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
       '/api': {
-        target: 'http://localhost:8080',
+        target: 'http://localhost:38010',
         changeOrigin: true,
       },
     },

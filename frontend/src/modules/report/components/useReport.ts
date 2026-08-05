@@ -1,8 +1,7 @@
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
-
-const REPORT_API = '/api'
+import { apiClient } from '@/api/client'
 
 interface UseReportOptions<T> {
   endpoint: string
@@ -17,6 +16,21 @@ interface UseReportReturn<T> {
   exportReport: (reportType: string, format: 'xlsx' | 'csv', filters: Record<string, any>, includeCharts?: boolean) => Promise<boolean>
 }
 
+// reporting service returns raw JSON (not the ApiResponse wrapper), so we
+// bypass the interceptor's .data unwrap via transformResponse.
+async function reportGet<T>(endpoint: string, params?: Record<string, any>): Promise<T> {
+  const res = await apiClient.get<T>(endpoint, { params, transformResponse: [(d) => d] })
+  return JSON.parse(res as unknown as string) as T
+}
+
+async function downloadBlob(url: string, token?: string): Promise<Blob> {
+  const headers: Record<string, string> = {}
+  if (token) headers['Authorization'] = `Bearer ${token}`
+  const res = await fetch(url, { headers })
+  if (!res.ok) throw new Error(`download failed: ${res.status}`)
+  return res.blob()
+}
+
 export function useReport<T>(options: UseReportOptions<T>): UseReportReturn<T> {
   const { endpoint, initialData } = options
   const [data, setData] = useState<T | null>(initialData ?? null)
@@ -29,19 +43,7 @@ export function useReport<T>(options: UseReportOptions<T>): UseReportReturn<T> {
     setLoading(true)
     setError(null)
     try {
-      const url = new URL(`${REPORT_API}${endpoint}`, window.location.origin)
-      if (params) {
-        Object.entries(params).forEach(([key, value]) => {
-          if (value !== undefined && value !== null && value !== '') {
-            url.searchParams.append(key, String(value))
-          }
-        })
-      }
-      const response = await fetch(url.toString())
-      if (!response.ok) {
-        throw new Error(`${t('report.error.requestFailed')}: ${response.status}`)
-      }
-      const result = await response.json()
+      const result = await reportGet<T>(endpoint, params)
       setData(result)
       return result
     } catch (err) {
@@ -61,38 +63,26 @@ export function useReport<T>(options: UseReportOptions<T>): UseReportReturn<T> {
     includeCharts: boolean = false
   ): Promise<boolean> => {
     try {
-      const response = await fetch(`${REPORT_API}/reports/export`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          report_type: reportType,
-          format,
-          filters,
-          include_charts: includeCharts,
-        }),
-      })
+      const result = await apiClient.post<{ file_path: string; file_name?: string }>('/reports/export', {
+        report_type: reportType,
+        format,
+        filters,
+        include_charts: includeCharts,
+      }) as unknown as { file_path: string; file_name?: string }
 
-      if (!response.ok) {
-        throw new Error(t('report.error.exportFailed'))
-      }
-
-      const result = await response.json()
       if (result.file_path) {
-        const downloadUrl = `${REPORT_API}${result.file_path}`
-        const fileResponse = await fetch(downloadUrl)
-        if (fileResponse.ok) {
-          const blob = await fileResponse.blob()
-          const url = window.URL.createObjectURL(blob)
-          const a = document.createElement('a')
-          a.href = url
-          a.download = result.file_name || `report.${format}`
-          document.body.appendChild(a)
-          a.click()
-          window.URL.revokeObjectURL(url)
-          document.body.removeChild(a)
-          toast.success(t('report.toast.exportSuccess'))
-          return true
-        }
+        const token = localStorage.getItem('access_token') ?? undefined
+        const blob = await downloadBlob(`/api${result.file_path}`, token)
+        const url = window.URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = result.file_name || `report.${format}`
+        document.body.appendChild(a)
+        a.click()
+        window.URL.revokeObjectURL(url)
+        document.body.removeChild(a)
+        toast.success(t('report.toast.exportSuccess'))
+        return true
       }
       throw new Error(t('report.error.downloadFailed'))
     } catch (err) {
@@ -118,38 +108,26 @@ export function useExport() {
   ): Promise<boolean> => {
     setExportLoading(true)
     try {
-      const response = await fetch(`${REPORT_API}/reports/export`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          report_type: reportType,
-          format,
-          filters,
-          include_charts: includeCharts,
-        }),
-      })
+      const result = await apiClient.post<{ file_path: string; file_name?: string }>('/reports/export', {
+        report_type: reportType,
+        format,
+        filters,
+        include_charts: includeCharts,
+      }) as unknown as { file_path: string; file_name?: string }
 
-      if (!response.ok) {
-        throw new Error(t('report.error.exportFailed'))
-      }
-
-      const result = await response.json()
       if (result.file_path) {
-        const downloadUrl = `${REPORT_API}${result.file_path}`
-        const fileResponse = await fetch(downloadUrl)
-        if (fileResponse.ok) {
-          const blob = await fileResponse.blob()
-          const url = window.URL.createObjectURL(blob)
-          const a = document.createElement('a')
-          a.href = url
-          a.download = result.file_name || `report.${format}`
-          document.body.appendChild(a)
-          a.click()
-          window.URL.revokeObjectURL(url)
-          document.body.removeChild(a)
-          toast.success(t('report.toast.exportSuccess'))
-          return true
-        }
+        const token = localStorage.getItem('access_token') ?? undefined
+        const blob = await downloadBlob(`/api${result.file_path}`, token)
+        const url = window.URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = result.file_name || `report.${format}`
+        document.body.appendChild(a)
+        a.click()
+        window.URL.revokeObjectURL(url)
+        document.body.removeChild(a)
+        toast.success(t('report.toast.exportSuccess'))
+        return true
       }
       throw new Error(t('report.error.downloadFailed'))
     } catch (err) {

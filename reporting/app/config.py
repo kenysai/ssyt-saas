@@ -23,19 +23,20 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["*"]
 
     # Backend API
-    backend_url: str = "http://localhost:8080"
+    backend_url: str = "http://localhost:38010"
 
     # Export settings
     export_dir: str = "/tmp/exports"
 
-    # DeepSeek (OpenAI-compatible) — leave deepseek_api_key empty to use the
-    # local fallback summary instead of calling out to the provider.
-    deepseek_api_key: str = ""
-    deepseek_base_url: str = "https://api.deepseek.com/v1"
-    deepseek_model: str = "deepseek-chat"
+    # AI (OpenAI-compatible) — leave ai_api_key empty to use the local fallback
+    # summary instead of calling out to the provider.
+    ai_api_key: str = ""
+    ai_base_url: str = "https://api.openai.com/v1"
+    ai_model: str = "gpt-4o"
 
     class Config:
-        env_file = ".env"
+        # Load root .env (ignored if not found — Docker injects vars directly).
+        env_file = "../.env"
         env_file_encoding = "utf-8"
 
 

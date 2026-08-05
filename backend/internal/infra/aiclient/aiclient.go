@@ -1,6 +1,6 @@
-// Package aiclient is a minimal hand-rolled client for the DeepSeek /
-// OpenAI-compatible chat completions API (no SDK dependency). It supports
-// both a plain request/response call and an SSE streaming call.
+// Package aiclient is a minimal hand-rolled client for OpenAI-compatible
+// chat completions APIs (no SDK dependency). It supports both a plain
+// request/response call and an SSE streaming call.
 package aiclient
 
 import (
@@ -15,22 +15,24 @@ import (
 	"time"
 )
 
-// Client talks to a DeepSeek/OpenAI-compatible chat completions endpoint.
+// Client talks to an OpenAI-compatible chat completions endpoint.
 // A zero-value APIKey means no provider is configured; callers should check
 // Configured() and fall back to local heuristics instead of calling Chat/ChatStream.
 type Client struct {
 	apiKey     string
 	baseURL    string
 	model      string
+	timeout    time.Duration
 	httpClient *http.Client
 }
 
-func New(apiKey, baseURL, model string) *Client {
+func New(apiKey, baseURL, model string, timeout time.Duration) *Client {
 	return &Client{
 		apiKey:     apiKey,
 		baseURL:    strings.TrimSuffix(baseURL, "/"),
 		model:      model,
-		httpClient: &http.Client{Timeout: 90 * time.Second},
+		timeout:    timeout,
+		httpClient: &http.Client{},
 	}
 }
 
@@ -145,13 +147,18 @@ func (c *Client) doRequest(ctx context.Context, body chatRequest) (io.ReadCloser
 		return nil, fmt.Errorf("ai client not configured: missing API key")
 	}
 
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	_ = cancel // caller's defer on the returned body will release the conn; cancel fires on body.Close
+
 	jsonBody, err := json.Marshal(body)
 	if err != nil {
+		cancel()
 		return nil, fmt.Errorf("failed to marshal ai request: %w", err)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/chat/completions", bytes.NewReader(jsonBody))
 	if err != nil {
+		cancel()
 		return nil, fmt.Errorf("failed to create ai request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -159,14 +166,27 @@ func (c *Client) doRequest(ctx context.Context, body chatRequest) (io.ReadCloser
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
+		cancel()
 		return nil, fmt.Errorf("ai request failed: %w", err)
 	}
 
 	if resp.StatusCode != http.StatusOK {
+		cancel()
 		defer resp.Body.Close()
 		respBody, _ := io.ReadAll(resp.Body)
 		return nil, fmt.Errorf("ai request returned status %d: %s", resp.StatusCode, string(respBody))
 	}
 
-	return resp.Body, nil
+	// Wrap body so cancel() is called when the caller closes it.
+	return &cancelOnClose{ReadCloser: resp.Body, cancel: cancel}, nil
+}
+
+type cancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (c *cancelOnClose) Close() error {
+	c.cancel()
+	return c.ReadCloser.Close()
 }

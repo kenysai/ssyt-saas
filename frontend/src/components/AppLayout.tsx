@@ -158,7 +158,7 @@ export function AppLayout() {
   }
 
   const itemSelectedSx = {
-    bgcolor: 'rgba(37,99,235,0.25)',
+    bgcolor: 'rgba(79,70,229,0.25)',
     '&::before': {
       content: '""',
       position: 'absolute',
@@ -169,7 +169,7 @@ export function AppLayout() {
       borderRadius: '0 2px 2px 0',
       bgcolor: 'primary.main',
     },
-    '&:hover': { bgcolor: 'rgba(37,99,235,0.3)' },
+    '&:hover': { bgcolor: 'rgba(79,70,229,0.3)' },
   }
 
   const drawerContent = (
@@ -251,7 +251,7 @@ export function AppLayout() {
                     position: 'relative',
                     '&.Mui-selected': itemSelectedSx,
                     '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.85)' },
-                    ...(isParentActive && item.children ? { bgcolor: 'rgba(37,99,235,0.15)', '&:hover': { bgcolor: 'rgba(37,99,235,0.2)' } } : {}),
+                    ...(isParentActive && item.children ? { bgcolor: 'rgba(79,70,229,0.15)', '&:hover': { bgcolor: 'rgba(79,70,229,0.2)' } } : {}),
                   }}
                 >
                   <ListItemIcon
@@ -296,7 +296,7 @@ export function AppLayout() {
                             color: isChildSelected ? '#fff' : 'rgba(255,255,255,0.5)',
                             position: 'relative',
                             '&.Mui-selected': {
-                              bgcolor: 'rgba(37,99,235,0.3)',
+                              bgcolor: 'rgba(79,70,229,0.3)',
                               '&::before': {
                                 content: '""',
                                 position: 'absolute',
@@ -307,7 +307,7 @@ export function AppLayout() {
                                 borderRadius: '0 2px 2px 0',
                                 bgcolor: 'primary.main',
                               },
-                              '&:hover': { bgcolor: 'rgba(37,99,235,0.35)' },
+                              '&:hover': { bgcolor: 'rgba(79,70,229,0.35)' },
                             },
                             '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.85)' },
                           }}

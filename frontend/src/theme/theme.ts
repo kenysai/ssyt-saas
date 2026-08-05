@@ -250,7 +250,7 @@ const theme = createTheme({
     MuiTableRow: {
       styleOverrides: {
         root: {
-          height: 40,
+          height: 44,
         },
       },
     },
@@ -290,9 +290,8 @@ const theme = createTheme({
     },
     MuiTypography: {
       styleOverrides: {
-        root: {
-          fontSize: '0.8125rem',
-        },
+        body1: { fontSize: '0.875rem' },
+        body2: { fontSize: '0.8125rem' },
       },
     },
     MuiTab: {
@@ -397,6 +396,7 @@ const theme = createTheme({
             '&:focus, &:focus-within': { outline: 'none' },
           },
           '& .MuiDataGrid-row': {
+            minHeight: '44px !important',
             '&:hover': { backgroundColor: '#F8F8FC' },
             '&.Mui-selected': {
               backgroundColor: '#EDE9FE',

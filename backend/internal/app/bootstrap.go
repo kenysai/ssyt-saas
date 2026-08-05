@@ -123,14 +123,14 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	allocationHandler := allocation.NewHandler(allocationService)
 
 	// Initialize file storage (candidate resumes/attachments) and AI client
-	// (DeepSeek-compatible; falls back to local heuristics when no API key is set)
+	// (OpenAI-compatible; falls back to local heuristics when no API key is set)
 	fileStorage, err := storage.New(cfg.Storage.BaseDir)
 	if err != nil {
 		return nil, err
 	}
-	aiClient := aiclient.New(cfg.AI.APIKey, cfg.AI.BaseURL, cfg.AI.Model)
+	aiClient := aiclient.New(cfg.AI.APIKey, cfg.AI.BaseURL, cfg.AI.Model, cfg.AI.Timeout)
 	if !aiClient.Configured() {
-		log.Warn("DEEPSEEK_API_KEY not set - AI resume scoring will use local heuristic fallback")
+		log.Warn("AI_API_KEY not set - AI resume scoring will use local heuristic fallback")
 	}
 
 	// Initialize recruitment module

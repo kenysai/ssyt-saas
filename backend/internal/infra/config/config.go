@@ -5,6 +5,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -56,16 +57,18 @@ type StorageConfig struct {
 }
 
 type AIConfig struct {
-	// APIKey is the DeepSeek (OpenAI-compatible) API key. Empty means AI features
-	// fall back to local heuristic scoring instead of calling out to the provider.
+	// APIKey is the AI provider API key. Empty means AI features fall back to
+	// local heuristic scoring instead of calling out to the provider.
 	APIKey  string
 	BaseURL string
 	Model   string
+	// Timeout is the hard deadline for a single AI request (default 90s).
+	Timeout time.Duration
 }
 
 func Load() (*Config, error) {
-	// Load .env file if exists (ignore error if not found)
-	_ = godotenv.Load()
+	// Load root .env (ignored if not found — Docker injects vars directly).
+	_ = godotenv.Load("../.env")
 
 	port, _ := strconv.Atoi(getEnv("APP_PORT", "8080"))
 	agentID, _ := strconv.Atoi(getEnv("WECOM_AGENT_ID", "0"))
@@ -103,9 +106,10 @@ func Load() (*Config, error) {
 			BaseDir: getEnv("STORAGE_BASE_DIR", "./data/uploads"),
 		},
 		AI: AIConfig{
-			APIKey:  getEnv("DEEPSEEK_API_KEY", ""),
-			BaseURL: getEnv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1"),
-			Model:   getEnv("DEEPSEEK_MODEL", "deepseek-chat"),
+			APIKey:  getEnv("AI_API_KEY", ""),
+			BaseURL: getEnv("AI_BASE_URL", "https://api.openai.com/v1"),
+			Model:   getEnv("AI_MODEL", "gpt-4o"),
+			Timeout: 90 * time.Second,
 		},
 	}
 
