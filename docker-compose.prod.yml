@@ -2,7 +2,7 @@ services:
   postgres:
     image: postgres:15-alpine
     container_name: dgt-postgres
-    env_file: .env
+    env_file: .env.production
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -24,7 +24,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: dgt-backend
-    env_file: .env
+    env_file: .env.production
     environment:
       STORAGE_BASE_DIR: /data/uploads
     volumes:
@@ -50,7 +50,7 @@ services:
       context: ./reporting
       dockerfile: Dockerfile
     container_name: dgt-reporting
-    env_file: .env
+    env_file: .env.production
     depends_on:
       postgres:
         condition: service_healthy

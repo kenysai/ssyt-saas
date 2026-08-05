@@ -18,8 +18,8 @@ pipeline {
 
         stage('Prepare Env') {
             steps {
-                withCredentials([file(credentialsId: 'ssyt-saas-env', variable: 'ENV_FILE')]) {
-                    sh 'cp $ENV_FILE .env'
+                withCredentials([file(credentialsId: '4926ec5b-82ee-4c47-bf8f-1a7d71aaa7b0', variable: 'ENV_FILE')]) {
+                    sh 'cp $ENV_FILE .env.production'
                 }
             }
         }

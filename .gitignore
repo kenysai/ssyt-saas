@@ -26,9 +26,11 @@ frontend/.vite/
 
 # Environment
 .env
+.env.production
 .env.local
 .env.*.local
 !.env.example
+!.env.production.example
 
 # IDE
 .idea/

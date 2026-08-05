@@ -29,6 +29,11 @@ func (h *Handler) SetService(service *Service) {
 
 // Login handles WeCom login
 func (h *Handler) Login(c *gin.Context) {
+	if h.wecomAuthService == nil {
+		response.BadRequest(c, "WeCom not configured")
+		return
+	}
+
 	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
@@ -138,9 +143,16 @@ func (h *Handler) Logout(c *gin.Context) {
 		return
 	}
 
-	if err := h.wecomAuthService.Logout(c.Request.Context(), claims.TokenID); err != nil {
-		response.InternalError(c, "Logout failed")
-		return
+	if h.wecomAuthService != nil {
+		if err := h.wecomAuthService.Logout(c.Request.Context(), claims.TokenID); err != nil {
+			response.InternalError(c, "Logout failed")
+			return
+		}
+	} else {
+		if err := h.sessionMgr.DeleteSession(c.Request.Context(), claims.TokenID); err != nil {
+			response.InternalError(c, "Logout failed")
+			return
+		}
 	}
 
 	response.NoContent(c)
@@ -148,6 +160,11 @@ func (h *Handler) Logout(c *gin.Context) {
 
 // RefreshToken handles token refresh
 func (h *Handler) RefreshToken(c *gin.Context) {
+	if h.wecomAuthService == nil {
+		response.Unauthorized(c, "WeCom not configured")
+		return
+	}
+
 	var req struct {
 		RefreshToken string `json:"refresh_token" binding:"required"`
 	}
