@@ -68,6 +68,9 @@ make migrate-down   # Rollback last migration
 make test           # Run tests
 make lint           # Run linters
 make clean          # Clean artifacts
+
+# Git
+git pushall         # Push to both origin (GitHub) and aliyun remotes
 ```
 
 ## Project Structure
