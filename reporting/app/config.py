@@ -38,6 +38,7 @@ class Settings(BaseSettings):
         # Load root .env (ignored if not found — Docker injects vars directly).
         env_file = "../.env"
         env_file_encoding = "utf-8"
+        extra = "ignore"
 
 
 @lru_cache()

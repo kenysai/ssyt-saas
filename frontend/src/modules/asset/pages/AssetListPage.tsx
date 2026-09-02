@@ -15,6 +15,7 @@ import {
   Build as RepairIcon,
   CheckCircle as RepairEndIcon,
   ExitToApp as OutboundIcon,
+  Refresh as RefreshIcon,
 } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
@@ -226,7 +227,10 @@ export function AssetListPage() {
   const updateSearch = (fn: () => void) => { setPaginationModel(p => ({ ...p, page: 0 })); fn() }
 
   usePageActions(
-    <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('asset.action.add')}</Button>
+    <>
+      <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['assets'] })}>{t('common.action.refresh')}</Button>
+      <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('asset.action.add')}</Button>
+    </>
   )
 
   const assets = data?.success ? data.data.items : []

@@ -43,7 +43,7 @@ export function ReportLayout({
   const { t } = useTranslation()
 
   return (
-    <Box sx={{ height: 'calc(100vh - 80px)', display: 'flex', flexDirection: 'column' }}>
+    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
         <Typography variant="h6">{title}</Typography>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -60,19 +60,19 @@ export function ReportLayout({
               </Select>
             </FormControl>
           )}
+          {onRefresh && (
+            <Button startIcon={<RefreshIcon />} onClick={onRefresh}>
+              {t('common.action.refresh')}
+            </Button>
+          )}
           {onExport && (
             <Button
-              variant="contained"
+              variant="outlined"
               startIcon={exportLoading ? <CircularProgress size={16} /> : <DownloadIcon />}
               onClick={onExport}
               disabled={exportLoading}
             >
               {exportLoading ? t('report.layout.exporting') : t('report.layout.export')}
-            </Button>
-          )}
-          {onRefresh && (
-            <Button startIcon={<RefreshIcon />} onClick={onRefresh}>
-              {t('common.action.refresh')}
             </Button>
           )}
         </Box>
@@ -82,8 +82,8 @@ export function ReportLayout({
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
-      <Card sx={{ flex: 1, overflow: 'auto' }}>
-        <CardContent>
+      <Card sx={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        <CardContent sx={{ flex: 1, overflow: 'auto', minHeight: 0, p: 2, '&:last-child': { pb: 2 } }}>
           {loading ? (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
               <CircularProgress />

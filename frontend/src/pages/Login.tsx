@@ -5,6 +5,8 @@ import { useAuthStore } from '@/store/authStore'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { authApi, apiClient } from '@/api/client'
 import { useToast } from '@/components/ToastProvider'
+import { passkeyApi } from '@/modules/user/api'
+import { prepareRequestOptions, serializeAssertion } from '@/utils/webauthn'
 
 export function Login() {
   const { login } = useAuthStore()
@@ -14,6 +16,7 @@ export function Login() {
   const { t } = useTranslation()
   const [loading, setLoading] = useState(false)
   const [wecomLoading, setWecomLoading] = useState(false)
+  const [passkeyLoading, setPasskeyLoading] = useState(false)
 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -107,6 +110,43 @@ export function Login() {
     }
   }
 
+  const handlePasskeyLogin = async () => {
+    if (!window.PublicKeyCredential) {
+      toast.error(t('settings.passkey.notSupported'))
+      return
+    }
+    setPasskeyLoading(true)
+    try {
+      const beginResp = await passkeyApi.loginBegin()
+      if (!beginResp.success) {
+        toast.error(t('login.failed'))
+        return
+      }
+      const { options, challenge } = beginResp.data
+      const assertion = await navigator.credentials.get(
+        prepareRequestOptions(options as Record<string, unknown>)
+      )
+      if (!assertion) {
+        toast.error(t('login.failed'))
+        return
+      }
+      const finishResp = await passkeyApi.loginFinish(challenge, serializeAssertion(assertion as PublicKeyCredential))
+      if (finishResp.success && finishResp.data) {
+        const { access_token, refresh_token, user } = finishResp.data
+        login(access_token, refresh_token, user as { user_id: string; name: string; roles?: string[] })
+        toast.success(t('login.success'))
+        navigate('/')
+      } else {
+        toast.error(t('login.failed'))
+      }
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : t('login.failed')
+      toast.error(errorMessage)
+    } finally {
+      setPasskeyLoading(false)
+    }
+  }
+
   return (
     <Box sx={{ textAlign: 'center' }}>
       <Typography variant="h5" sx={{ mb: 1, fontWeight: 'bold' }}>
@@ -116,7 +156,7 @@ export function Login() {
         {t('login.subtitle')}
       </Typography>
 
-      {wecomLoading || loading ? (
+      {wecomLoading || loading || passkeyLoading ? (
         <Box sx={{ py: 5 }}>
           <CircularProgress />
           <Typography variant="body2" sx={{ mt: 2 }} color="text.secondary">
@@ -168,6 +208,16 @@ export function Login() {
             sx={{ mb: 2 }}
           >
             {t('login.wecom')}
+          </Button>
+
+          <Button
+            variant="outlined"
+            size="large"
+            fullWidth
+            onClick={handlePasskeyLogin}
+            sx={{ mb: 2 }}
+          >
+            {t('login.passkey')}
           </Button>
 
           {import.meta.env.DEV && (

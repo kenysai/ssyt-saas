@@ -239,7 +239,7 @@ export function RoleManagement() {
           {t('role.action.create')}
         </Button>
       </Box>
-      <Box sx={{ height: 'calc(100vh - 320px)', minHeight: 300 }}>
+      <Box sx={{ height: 500 }}>
         <DataTable
           rows={roles} columns={columns} getRowId={(row) => row.id}
           initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}

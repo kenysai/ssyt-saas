@@ -409,7 +409,7 @@ export function ProjectListPage() {
   usePageActions(
     <>
       <Button startIcon={<RefreshIcon />} onClick={loadProjects}>{t('common.action.refresh')}</Button>
-      <Button startIcon={<UploadIcon />} onClick={openImport}>{t('project.action.import')}</Button>
+      <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('project.action.import')}</Button>
       <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('project.action.create')}</Button>
     </>
   )

@@ -12,7 +12,7 @@ interface ListPageShellProps {
 // duplicated across the list pages, so they share one height strategy.
 export function ListPageShell({ filters, children }: ListPageShellProps) {
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {filters && <CardContent sx={{ flexShrink: 0 }}>{filters}</CardContent>}
         <Box sx={{ flex: 1, minHeight: 0, px: 2, pb: 2, pt: filters ? 0 : 2 }}>

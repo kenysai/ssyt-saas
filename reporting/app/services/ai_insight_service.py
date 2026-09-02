@@ -132,10 +132,14 @@ def recruitment_funnel_ai_summary_stream(
         for chunk in stream:
             if not chunk.choices:
                 continue
-            delta = chunk.choices[0].delta.content if chunk.choices[0].delta else None
-            if delta:
+            d = chunk.choices[0].delta
+            if not d:
+                continue
+            # Thinking models (e.g. gemma4) emit text in reasoning_content before content
+            text = d.content or getattr(d, 'reasoning_content', None)
+            if text:
                 got_any = True
-                yield _sse({"stage": "delta", "text": delta})
+                yield _sse({"stage": "delta", "text": text})
 
         if not got_any:
             yield _sse({"stage": "error", "msg": "模型未返回有效内容，使用本地兜底"})

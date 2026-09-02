@@ -13,7 +13,7 @@ import {
   InputAdornment,
   Grid,
 } from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Upload as UploadIcon } from '@mui/icons-material'
+import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Upload as UploadIcon, Refresh as RefreshIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { clientApi, type Client, type CreateClientRequest, type ImportClientRow, type ImportClientResult, type ImportClientResultRow } from '../api'
@@ -212,13 +212,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
 
   const actions = (
     <>
-      <TextField
-        placeholder={t('project.client.filter.search')}
-        size="small"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
-      />
+      <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['clients'] })}>{t('common.action.refresh')}</Button>
       <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('project.client.action.import')}</Button>
       <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>{t('project.client.action.add')}</Button>
     </>
@@ -227,7 +221,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   usePageActions(!embedded ? actions : null)
 
   return (
-    <Box sx={embedded ? {} : { display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)' }}>
+    <Box sx={embedded ? {} : { display: 'flex', flexDirection: 'column', height: '100%' }}>
 
       {embedded && (
         <PageToolbar

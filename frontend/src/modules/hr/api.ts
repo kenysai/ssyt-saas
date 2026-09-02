@@ -67,6 +67,27 @@ export interface ResumeScore {
   interview_suggestions: string
 }
 
+export interface WorkExperienceItem {
+  company: string
+  title: string
+  start_date: string
+  end_date: string
+  description: string
+}
+
+export interface EducationInfo {
+  highest_degree: string
+  school: string
+  major: string
+  graduation_year: string
+}
+
+export interface ProjectItem {
+  name: string
+  role: string
+  description: string
+}
+
 export interface Candidate {
   id: number
   name: string
@@ -93,6 +114,10 @@ export interface Candidate {
   ai_parsed_info?: string // raw JSON string of ResumeScore
   ai_match_score?: number
   analysis_status?: 'none' | 'analyzing' | 'done' | 'failed'
+  // Structured resume sections extracted by AI (raw JSON strings)
+  work_experience?: string // JSON: WorkExperienceItem[]
+  project_experience?: string // JSON: ProjectItem[]
+  ai_education?: string // JSON: EducationInfo
 }
 
 export interface Application {
@@ -352,7 +377,7 @@ export const candidateApi = {
   },
 
   analyzeResume: async (id: number): Promise<ApiResponse<ResumeScore>> => {
-    return apiClient.post(`/api/candidates/${id}/analyze-resume`) as Promise<ApiResponse<ResumeScore>>
+    return apiClient.post(`/api/candidates/${id}/analyze-resume`, null, { timeout: 90000 }) as Promise<ApiResponse<ResumeScore>>
   },
 
   batchUpload: async (jobId: number, files: File[]): Promise<ApiResponse<{ task_id: string; total: number }>> => {
@@ -371,7 +396,7 @@ export const candidateApi = {
     form.append('file', file)
     form.append('source', source)
     if (jobId) form.append('job_id', String(jobId))
-    return apiClient.postForm('/api/candidates/upload-create', form) as Promise<ApiResponse<{ candidate: Candidate; score?: ResumeScore }>>
+    return apiClient.postForm('/api/candidates/upload-create', form, { timeout: 90000 }) as Promise<ApiResponse<{ candidate: Candidate; score?: ResumeScore }>>
   },
 }
 

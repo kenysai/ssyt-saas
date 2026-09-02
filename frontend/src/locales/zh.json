@@ -123,7 +123,8 @@
     "reportsDepartmentSummary": "部门汇总",
     "reportsRecruitmentFunnel": "招聘漏斗",
     "reportsMonthlyTrend": "月度趋势",
-    "settings": "系统设置",
+    "settings": "个人设置",
+    "systemSettings": "系统设置",
     "home": "首页",
     "logout": "退出登录",
     "users": "用户管理"
@@ -143,7 +144,8 @@
     "mockSuccess": "模拟登录成功 (仅开发环境)",
     "mockFailed": "模拟登录失败",
     "wecomConfigRequired": "企业微信登录需要配置企业微信",
-    "wecomUrlFailed": "获取企业微信登录链接失败"
+    "wecomUrlFailed": "获取企业微信登录链接失败",
+    "passkey": "使用 Passkey 登录"
   },
   "status": {
     "active": "在职",
@@ -207,6 +209,48 @@
       "requireSpecialChar": "要求特殊字符",
       "expiryDays": "密码过期天数",
       "saveBtn": "保存安全设置"
+    },
+    "password": {
+      "title": "修改密码",
+      "current": "当前密码",
+      "new": "新密码",
+      "confirm": "确认新密码",
+      "save": "保存",
+      "success": "密码修改成功",
+      "error": "密码修改失败",
+      "fillAll": "请填写所有字段",
+      "tooShort": "新密码至少 8 位",
+      "mismatch": "两次密码不一致",
+      "minLength": "至少 8 位字符"
+    },
+    "passkey": {
+      "title": "Passkey",
+      "add": "添加 Passkey",
+      "name": "名称",
+      "addedAt": "添加时间",
+      "lastUsed": "最近使用",
+      "empty": "暂无 Passkey，点击右上角添加",
+      "addSuccess": "Passkey 添加成功",
+      "addFailed": "添加失败",
+      "deleteSuccess": "已删除",
+      "deleteFailed": "删除失败",
+      "deleteTitle": "删除 Passkey",
+      "deleteConfirm": "确认删除该 Passkey？删除后无法用此设备免密登录。",
+      "nameDialogTitle": "为 Passkey 命名",
+      "namePlaceholder": "设备名称（可选）",
+      "register": "注册",
+      "notSupported": "当前浏览器不支持 Passkey"
+    },
+    "wecomBind": {
+      "title": "绑定企业微信",
+      "boundAs": "当前已绑定",
+      "boundHint": "绑定后可通过企业微信接收通知和审批，并支持企业微信扫码登录。",
+      "unboundHint": "绑定企业微信账号后，可通过企业微信接收通知和审批，并支持扫码登录。",
+      "bind": "绑定企业微信",
+      "unbind": "解除绑定",
+      "unbindSuccess": "已解除绑定",
+      "unbindFailed": "解除绑定失败",
+      "notConfigured": "当前环境未配置企业微信，请联系管理员"
     },
     "wecom": {
       "title": "企业微信集成",
@@ -1078,7 +1122,10 @@
         "stabilityMatch": "稳定性匹配度",
         "coreAdvantages": "核心优势",
         "riskWarnings": "风险提示",
-        "interviewSuggestions": "面试建议"
+        "interviewSuggestions": "面试建议",
+        "workExperience": "工作经历",
+        "education": "教育背景",
+        "projectExperience": "项目经历"
       },
       "upload": {
         "btn": "上传文件",

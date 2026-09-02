@@ -92,6 +92,7 @@ const menuDefs: MenuItemDef[] = [
       { key: '/reports/monthly-trend', labelKey: 'nav.reportsMonthlyTrend' },
     ],
   },
+  { key: '/system-settings', icon: <SettingsIcon />, labelKey: 'nav.systemSettings', menuCode: 'menu:system-settings' },
 ]
 
 function PageActionsSlot() {
@@ -143,7 +144,7 @@ export function AppLayout() {
         return [{ label: t('nav.home'), href: '/' }, { label: t(item.labelKey) }]
       }
     }
-    // Settings is reachable from the sidebar user-area icon (not in the nav menu)
+    // Personal settings is reachable from the sidebar user-area icon (not in the nav menu)
     if (pathname.startsWith('/settings')) {
       return [{ label: t('nav.home'), href: '/' }, { label: t('nav.settings') }]
     }
@@ -501,7 +502,8 @@ export function AppLayout() {
           width: { md: `calc(100% - ${currentDrawerWidth}px)` },
           mt: '48px',
           bgcolor: 'background.default',
-          minHeight: 'calc(100vh - 48px)',
+          height: 'calc(100vh - 48px)',
+          overflow: 'auto',
           transition: theme.transitions.create(['width', 'margin'], {
             easing: theme.transitions.easing.sharp,
             duration: theme.transitions.duration.leavingScreen,

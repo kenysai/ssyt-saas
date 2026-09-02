@@ -123,7 +123,8 @@
     "reportsDepartmentSummary": "Department Summary",
     "reportsRecruitmentFunnel": "Recruitment Funnel",
     "reportsMonthlyTrend": "Monthly Trend",
-    "settings": "Settings",
+    "settings": "Personal Settings",
+    "systemSettings": "System Settings",
     "home": "Home",
     "logout": "Sign Out",
     "users": "User Management"
@@ -143,7 +144,8 @@
     "mockSuccess": "Mock login successful (dev only)",
     "mockFailed": "Mock login failed",
     "wecomConfigRequired": "WeCom login requires WeCom configuration",
-    "wecomUrlFailed": "Failed to get WeCom login URL"
+    "wecomUrlFailed": "Failed to get WeCom login URL",
+    "passkey": "Sign in with Passkey"
   },
   "status": {
     "active": "Active",
@@ -207,6 +209,48 @@
       "requireSpecialChar": "Require Special Characters",
       "expiryDays": "Password Expiry Days",
       "saveBtn": "Save Security Settings"
+    },
+    "password": {
+      "title": "Change Password",
+      "current": "Current Password",
+      "new": "New Password",
+      "confirm": "Confirm New Password",
+      "save": "Save",
+      "success": "Password changed successfully",
+      "error": "Failed to change password",
+      "fillAll": "Please fill in all fields",
+      "tooShort": "New password must be at least 8 characters",
+      "mismatch": "Passwords do not match",
+      "minLength": "At least 8 characters"
+    },
+    "passkey": {
+      "title": "Passkey",
+      "add": "Add Passkey",
+      "name": "Name",
+      "addedAt": "Added",
+      "lastUsed": "Last Used",
+      "empty": "No passkeys yet. Click Add Passkey to register one.",
+      "addSuccess": "Passkey added",
+      "addFailed": "Failed to add passkey",
+      "deleteSuccess": "Passkey deleted",
+      "deleteFailed": "Failed to delete",
+      "deleteTitle": "Delete Passkey",
+      "deleteConfirm": "Delete this passkey? You will no longer be able to sign in with it.",
+      "nameDialogTitle": "Name your Passkey",
+      "namePlaceholder": "e.g. MacBook Touch ID",
+      "register": "Register",
+      "notSupported": "Your browser does not support Passkey"
+    },
+    "wecomBind": {
+      "title": "Bind WeCom",
+      "boundAs": "Currently bound to",
+      "boundHint": "Binding enables WeCom notifications, approvals, and QR-code login.",
+      "unboundHint": "Link your WeCom account to receive notifications, approvals, and use QR-code login.",
+      "bind": "Bind WeCom account",
+      "unbind": "Unbind",
+      "unbindSuccess": "WeCom account unbound",
+      "unbindFailed": "Failed to unbind WeCom account",
+      "notConfigured": "WeCom is not configured in this environment — contact your administrator"
     },
     "wecom": {
       "title": "WeCom Integration",
@@ -1078,7 +1122,10 @@
         "stabilityMatch": "Stability Match",
         "coreAdvantages": "Core Advantages",
         "riskWarnings": "Risk Warnings",
-        "interviewSuggestions": "Interview Suggestions"
+        "interviewSuggestions": "Interview Suggestions",
+        "workExperience": "Work Experience",
+        "education": "Education",
+        "projectExperience": "Project Experience"
       },
       "upload": {
         "btn": "Upload File",

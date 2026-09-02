@@ -200,7 +200,7 @@ export function CandidateKanbanPage() {
 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <Box sx={{ display: 'flex', gap: 2, height: 'calc(100vh - 140px)', overflowX: 'auto', p: 2 }}>
+      <Box sx={{ display: 'flex', gap: 2, height: '100%', overflowX: 'auto', p: 2 }}>
         {KANBAN_STAGES.map((stage) => (
           <KanbanColumn key={stage} stage={stage} label={stageLabels[stage]} candidates={candidatesByStage[stage]} />
         ))}

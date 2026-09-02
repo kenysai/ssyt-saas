@@ -143,3 +143,57 @@ export const userApi = {
     return apiClient.put(`/api/roles/${roleId}/permissions`, { permission_codes }) as Promise<ApiResponse<null>>
   },
 }
+
+// ── Personal settings: change password ────────────────────────────────────
+export interface MeProfile {
+  id: string
+  name: string
+  username?: string
+  auth_type: 'local' | 'wework'
+  wecom_user_id: string | null
+  avatar?: string
+  employee_id?: number
+}
+
+export const meApi = {
+  getProfile: (): Promise<ApiResponse<MeProfile>> =>
+    apiClient.get('/api/auth/me/profile') as Promise<ApiResponse<MeProfile>>,
+
+  changePassword: (body: { current_password: string; new_password: string }): Promise<ApiResponse<{ message: string }>> =>
+    apiClient.patch('/api/auth/me/password', body) as Promise<ApiResponse<{ message: string }>>,
+
+  bindWecom: (code: string): Promise<ApiResponse<{ wecom_user_id: string }>> =>
+    apiClient.post('/api/auth/me/wecom/bind', { code }) as Promise<ApiResponse<{ wecom_user_id: string }>>,
+
+  unbindWecom: (): Promise<ApiResponse<null>> =>
+    apiClient.delete('/api/auth/me/wecom/bind') as Promise<ApiResponse<null>>,
+}
+
+// ── Passkey management ─────────────────────────────────────────────────────
+export interface PasskeyInfo {
+  id: number
+  name: string
+  credential_id: string
+  created_at: string
+  last_used_at: string | null
+}
+
+export const passkeyApi = {
+  list: (): Promise<ApiResponse<PasskeyInfo[]>> =>
+    apiClient.get('/api/auth/passkey') as Promise<ApiResponse<PasskeyInfo[]>>,
+
+  registerBegin: (): Promise<ApiResponse<unknown>> =>
+    apiClient.post('/api/auth/passkey/register/begin', {}) as Promise<ApiResponse<unknown>>,
+
+  registerFinish: (credential: unknown, name: string): Promise<ApiResponse<{ message: string }>> =>
+    apiClient.post('/api/auth/passkey/register/finish', { credential, name }) as Promise<ApiResponse<{ message: string }>>,
+
+  delete: (id: number): Promise<ApiResponse<null>> =>
+    apiClient.delete(`/api/auth/passkey/${id}`) as Promise<ApiResponse<null>>,
+
+  loginBegin: (): Promise<ApiResponse<{ options: unknown; challenge: string }>> =>
+    apiClient.post('/api/auth/passkey/login/begin', {}) as Promise<ApiResponse<{ options: unknown; challenge: string }>>,
+
+  loginFinish: (challenge: string, assertion: unknown): Promise<ApiResponse<{ access_token: string; refresh_token: string; user: unknown }>> =>
+    apiClient.post('/api/auth/passkey/login/finish', { challenge, assertion }) as Promise<ApiResponse<{ access_token: string; refresh_token: string; user: unknown }>>,
+}

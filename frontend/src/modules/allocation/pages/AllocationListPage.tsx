@@ -381,38 +381,38 @@ export function AllocationListPage() {
   const currentEmployeeAssignments = selectedEmployee ? getEmployeeAssignments(selectedEmployee.id) : []
 
   usePageActions(
-    <>
-      <TextField type="month" size="small" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} />
-      <FormControl size="small" sx={{ minWidth: 150 }}>
-        <InputLabel>{t('common.label.department')}</InputLabel>
-        <Select value={filterDepartmentId} label={t('common.label.department')} onChange={(e) => setFilterDepartmentId(e.target.value)}>
-          <MenuItem value="">{t('common.option.all')}</MenuItem>
-          {departments.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
-        </Select>
-      </FormControl>
-      <Button startIcon={<RefreshIcon />} onClick={handleRecalculate} disabled={loading}>{t('allocation.action.recalculate')}</Button>
-    </>
+    <Button variant="outlined" startIcon={<RefreshIcon />} onClick={handleRecalculate} disabled={loading}>{t('allocation.action.recalculate')}</Button>
   )
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
 
       <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <CardContent sx={{ flexShrink: 0, pb: 0 }}>
+        <CardContent sx={{ flexShrink: 0, pb: 1 }}>
+          <Box sx={{ display: 'flex', gap: 2, mb: 1 }}>
+            <TextField type="month" size="small" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} />
+            <FormControl size="small" sx={{ minWidth: 150 }}>
+              <InputLabel>{t('common.label.department')}</InputLabel>
+              <Select value={filterDepartmentId} label={t('common.label.department')} onChange={(e) => setFilterDepartmentId(e.target.value)}>
+                <MenuItem value="">{t('common.option.all')}</MenuItem>
+                {departments.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
+              </Select>
+            </FormControl>
+          </Box>
           <Tabs value={activeTab} onChange={handleTabChange}>
             <Tab label={t('allocation.tab.overview')} />
             <Tab label={t('allocation.tab.issues')} />
           </Tabs>
         </CardContent>
 
-      <Box sx={{ flex: 1, overflow: 'auto', p: 2, pt: 0, minHeight: 0 }}>
+      <Box sx={{ flex: 1, overflow: 'hidden', p: 2, pt: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         {activeTab === 0 && (
           <>
             {validationResult && validationResult.invalid_count > 0 && (
               <Alert
                 severity="warning"
                 icon={<WarningIcon />}
-                sx={{ mb: 2 }}
+                sx={{ mb: 2, flexShrink: 0 }}
               >
                 <Typography variant="subtitle2">{t('allocation.alert.anomalies', { count: validationResult.invalid_count })}</Typography>
                 <Box component="ul" sx={{ m: 0, pl: 2 }}>
@@ -426,7 +426,7 @@ export function AllocationListPage() {
             )}
 
             {validationResult && (
-              <Grid container spacing={2} sx={{ mb: 2 }}>
+              <Grid container spacing={2} sx={{ mb: 2, flexShrink: 0 }}>
                 <Grid size={{ xs: 12, sm: 4 }}>
                   <Card variant="outlined">
                     <CardContent>
@@ -456,7 +456,7 @@ export function AllocationListPage() {
               </Grid>
             )}
 
-            <Box sx={{ height: 'calc(100% - 200px)', minHeight: 300 }}>
+            <Box sx={{ flex: 1, minHeight: 0 }}>
               <DataTable
                 rows={allocations}
                 columns={columns}
@@ -469,7 +469,7 @@ export function AllocationListPage() {
         )}
 
         {activeTab === 1 && (
-          <Box sx={{ height: 'calc(100% - 80px)', minHeight: 300 }}>
+          <Box sx={{ flex: 1, minHeight: 0 }}>
             <DataTable
               rows={validationResult?.issues || []}
               columns={issueColumns}

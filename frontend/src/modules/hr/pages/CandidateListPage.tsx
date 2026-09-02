@@ -34,7 +34,7 @@ import { Add as AddIcon, Search as SearchIcon, Refresh as RefreshIcon, Visibilit
 import { GridColDef } from '@mui/x-data-grid'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { candidateApi, jobApi, applicationApi, type Candidate, type CandidateTrackLog, type CandidateAttachment, type Job, type ResumeScore } from '../api'
+import { candidateApi, jobApi, applicationApi, type Candidate, type CandidateTrackLog, type CandidateAttachment, type Job, type ResumeScore, type WorkExperienceItem, type EducationInfo, type ProjectItem } from '../api'
 import { BatchUploadDialog } from '../components/BatchUploadDialog'
 import { CandidateInterviewSection } from '../components/CandidateInterviewSection'
 import { CandidateOfferSection } from '../components/CandidateOfferSection'
@@ -316,6 +316,21 @@ export function CandidateListPage() {
     }
   }
 
+  const parseWorkExperience = (candidate: Candidate): WorkExperienceItem[] => {
+    if (!candidate.work_experience) return []
+    try { return JSON.parse(candidate.work_experience) as WorkExperienceItem[] } catch { return [] }
+  }
+
+  const parseEducation = (candidate: Candidate): EducationInfo | null => {
+    if (!candidate.ai_education) return null
+    try { return JSON.parse(candidate.ai_education) as EducationInfo } catch { return null }
+  }
+
+  const parseProjects = (candidate: Candidate): ProjectItem[] => {
+    if (!candidate.project_experience) return []
+    try { return JSON.parse(candidate.project_experience) as ProjectItem[] } catch { return [] }
+  }
+
   const handleAnalyzeResume = async () => {
     if (!selectedCandidate) return
     setAnalyzingResume(true)
@@ -434,8 +449,10 @@ export function CandidateListPage() {
     } catch (err: any) {
       const message: string = err?.response?.data?.error?.message || ''
       if (err?.response?.status === 409) {
-        toast.error(message || t('hr.candidate.createTab.duplicateError', { name: '' }))
-      } else if (message.includes('phone number')) {
+        const nameMatch = message.match(/name=([^)]+)/)
+        const name = nameMatch ? nameMatch[1].trim() : ''
+        toast.error(t('hr.candidate.createTab.duplicateError', { name }))
+      } else if (message.includes('phone number') || message.includes('phone')) {
         toast.error(t('hr.candidate.createTab.noPhoneError'))
       } else if (message.includes('too short')) {
         toast.error(t('hr.candidate.createTab.tooShortError'))
@@ -641,8 +658,8 @@ export function CandidateListPage() {
   usePageActions(
     <>
       <Button startIcon={<ViewKanbanIcon />} onClick={() => navigate('/hr/candidates/kanban')}>{t('common.action.kanbanView')}</Button>
-      <Button startIcon={<UploadFileIcon />} onClick={() => setBatchUploadOpen(true)}>{t('hr.candidate.action.batchUpload')}</Button>
       <Button startIcon={<RefreshIcon />} onClick={loadCandidates}>{t('common.action.refresh')}</Button>
+      <Button variant="outlined" startIcon={<UploadFileIcon />} onClick={() => setBatchUploadOpen(true)}>{t('hr.candidate.action.batchUpload')}</Button>
       <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('hr.candidate.action.create')}</Button>
     </>
   )
@@ -1170,6 +1187,64 @@ export function CandidateListPage() {
                   </CardContent>
                 </Card>
               )}
+
+              {/* Structured Resume Sections */}
+              {selectedCandidate.analysis_status === 'done' && (() => {
+                const workExp = parseWorkExperience(selectedCandidate)
+                const education = parseEducation(selectedCandidate)
+                const projects = parseProjects(selectedCandidate)
+                if (!workExp.length && !education && !projects.length) return null
+                return (
+                  <>
+                    {workExp.length > 0 && (
+                      <Card variant="outlined" sx={{ mb: 2 }}>
+                        <CardContent>
+                          <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('hr.candidate.detail.workExperience')}</Typography>
+                          {workExp.map((item, i) => (
+                            <Box key={i} sx={{ mb: i < workExp.length - 1 ? 1.5 : 0 }}>
+                              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                                <Typography variant="body2" sx={{ fontWeight: 'medium' }}>{item.company}</Typography>
+                                <Typography variant="caption" color="text.secondary">{item.start_date} – {item.end_date}</Typography>
+                              </Box>
+                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{item.title}</Typography>
+                              {item.description && <Typography variant="body2" sx={{ mt: 0.5 }}>{item.description}</Typography>}
+                              {i < workExp.length - 1 && <Box sx={{ mt: 1.5, borderBottom: 1, borderColor: 'divider' }} />}
+                            </Box>
+                          ))}
+                        </CardContent>
+                      </Card>
+                    )}
+                    {education && (education.school || education.highest_degree) && (
+                      <Card variant="outlined" sx={{ mb: 2 }}>
+                        <CardContent>
+                          <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('hr.candidate.detail.education')}</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 'medium' }}>{education.school}</Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {[education.highest_degree, education.major, education.graduation_year].filter(Boolean).join(' · ')}
+                          </Typography>
+                        </CardContent>
+                      </Card>
+                    )}
+                    {projects.length > 0 && (
+                      <Card variant="outlined" sx={{ mb: 2 }}>
+                        <CardContent>
+                          <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('hr.candidate.detail.projectExperience')}</Typography>
+                          {projects.map((item, i) => (
+                            <Box key={i} sx={{ mb: i < projects.length - 1 ? 1.5 : 0 }}>
+                              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                                <Typography variant="body2" sx={{ fontWeight: 'medium' }}>{item.name}</Typography>
+                                {item.role && <Typography variant="caption" color="text.secondary">{item.role}</Typography>}
+                              </Box>
+                              {item.description && <Typography variant="body2" sx={{ mt: 0.5 }}>{item.description}</Typography>}
+                              {i < projects.length - 1 && <Box sx={{ mt: 1.5, borderBottom: 1, borderColor: 'divider' }} />}
+                            </Box>
+                          ))}
+                        </CardContent>
+                      </Card>
+                    )}
+                  </>
+                )
+              })()}
 
               {/* Resume & Attachments */}
               <Card variant="outlined" sx={{ mb: 2 }}>

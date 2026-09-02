@@ -1,13 +1,15 @@
-import { Card, CardContent, Box, TextField, Button, Switch, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Divider, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText } from '@mui/material'
+import { Card, CardContent, Box, TextField, Button, Switch, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Divider, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText, InputAdornment, Tooltip, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon } from '@mui/icons-material'
+import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon, Visibility, VisibilityOff } from '@mui/icons-material'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { meApi, passkeyApi } from '@/modules/user/api'
+import { prepareCreationOptions, serializeCredential } from '@/utils/webauthn'
 import { DepartmentSettings } from '@/modules/organization/pages/DepartmentSettings'
 import { ClientListPage } from '@/modules/project/pages/ClientListPage'
 import { RoleManagement } from '@/modules/user/components/RoleManagement'
 import { UserListPage } from '@/modules/user/pages/UserListPage'
 import { positionConfigApi, type PositionConfig, type ReorderItem, type ImportPositionRow, type ImportPositionResult, type ImportPositionResultRow } from '@/modules/position_config/api'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast, ConfirmDialog, ImportDialog } from '@/components'
 import { parseTableFile, cleanText } from '@/utils/importFile'
 import {
@@ -36,25 +38,87 @@ import { techStackConfigApi, type TechStackConfig, type ImportTechStackRow, type
 type NavItem = { key: string; label: string; adminOnly?: boolean }
 type NavGroup = { header: string; items: NavItem[] }
 
-export function SettingsPage() {
+export function PersonalSettingsPage() {
   const [activeItem, setActiveItem] = useState('general')
-  const { user } = useAuthStore()
   const { t } = useTranslation()
-  const isAdmin = user?.roles?.includes('admin') ?? false
 
   const NAV_GROUPS: NavGroup[] = [
     {
       header: t('settings.nav.generalGroup'),
       items: [
         { key: 'general', label: t('settings.general.title') },
-        { key: 'security', label: t('settings.security.title') },
+        { key: 'password', label: t('settings.password.title') },
+        { key: 'passkey', label: t('settings.passkey.title') },
+        { key: 'wecom-bind', label: t('settings.wecomBind.title') },
       ],
     },
+  ]
+
+  const renderContent = () => {
+    switch (activeItem) {
+      case 'general': return <GeneralSettings />
+      case 'password': return <ChangePasswordSettings />
+      case 'passkey': return <PasskeySettings />
+      case 'wecom-bind': return <WeComBindSettings />
+      default: return null
+    }
+  }
+
+  return (
+    <Card>
+      <CardContent>
+        <Typography variant="h5" sx={{ mb: 2 }}>
+          {t('nav.settings')}
+        </Typography>
+        <Box sx={{ display: 'flex', gap: 3 }}>
+          <Box sx={{ width: 200, flexShrink: 0 }}>
+            <List dense disablePadding>
+              {NAV_GROUPS.map((group) => (
+                <Box key={group.header}>
+                  <Typography
+                    variant="overline"
+                    color="text.secondary"
+                    sx={{ px: 1.5, mt: 2, mb: 0.5, display: 'block', fontSize: '0.7rem' }}
+                  >
+                    {group.header}
+                  </Typography>
+                  {group.items.map((item) => (
+                    <ListItemButton
+                      key={item.key}
+                      selected={activeItem === item.key}
+                      onClick={() => setActiveItem(item.key)}
+                      sx={{ borderRadius: 1, py: 0.75, px: 1.5, position: 'relative' }}
+                    >
+                      <ListItemText
+                        primary={item.label}
+                        slotProps={{ primary: { sx: { fontSize: '0.8125rem' } } }}
+                      />
+                    </ListItemButton>
+                  ))}
+                </Box>
+              ))}
+            </List>
+          </Box>
+          <Box sx={{ flex: 1, minWidth: 0 }}>{renderContent()}</Box>
+        </Box>
+      </CardContent>
+    </Card>
+  )
+}
+
+export function SystemSettingsPage() {
+  const [activeItem, setActiveItem] = useState('users')
+  const { user } = useAuthStore()
+  const { t } = useTranslation()
+  const isAdmin = user?.roles?.includes('admin') ?? false
+
+  const NAV_GROUPS: NavGroup[] = [
     {
       header: t('settings.nav.usersGroup'),
       items: [
         { key: 'users', label: t('settings.nav.userList') },
         { key: 'roles', label: t('settings.nav.roleList') },
+        { key: 'security', label: t('settings.security.title') },
       ],
     },
     {
@@ -80,7 +144,6 @@ export function SettingsPage() {
   const renderContent = () => {
     switch (activeItem) {
       case 'users': return <UserListPage embedded />
-      case 'general': return <GeneralSettings />
       case 'roles': return <RoleManagement />
       case 'security': return <SecuritySettings />
       case 'wecom': return <WeComSettings />
@@ -99,7 +162,7 @@ export function SettingsPage() {
     <Card>
       <CardContent>
         <Typography variant="h5" sx={{ mb: 2 }}>
-          {t('settings.nav.general')}
+          {t('nav.systemSettings')}
         </Typography>
         <Box sx={{ display: 'flex', gap: 3 }}>
           {/* Left nav */}
@@ -1083,6 +1146,281 @@ function TechStackSettings() {
           { key: 'sort_order', zh: '排序', en: 'Order' },
         ]}
         sampleExampleRow={['React', '1']}
+      />
+    </Box>
+  )
+}
+
+function ChangePasswordSettings() {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [showCurrent, setShowCurrent] = useState(false)
+  const [showNext, setShowNext] = useState(false)
+
+  const mutation = useMutation({
+    mutationFn: () => meApi.changePassword({ current_password: current, new_password: next }),
+    onSuccess: () => {
+      toast.success(t('settings.password.success'))
+      setCurrent(''); setNext(''); setConfirm('')
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message
+      toast.error(msg ?? t('settings.password.error'))
+    },
+  })
+
+  const handleSubmit = () => {
+    if (!current || !next || !confirm) { toast.error(t('settings.password.fillAll')); return }
+    if (next.length < 8) { toast.error(t('settings.password.tooShort')); return }
+    if (next !== confirm) { toast.error(t('settings.password.mismatch')); return }
+    mutation.mutate()
+  }
+
+  return (
+    <Box sx={{ maxWidth: 480 }}>
+      <Typography variant="h6" sx={{ mb: 3 }}>{t('settings.password.title')}</Typography>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <TextField
+          fullWidth
+          label={t('settings.password.current')}
+          type={showCurrent ? 'text' : 'password'}
+          value={current}
+          onChange={(e) => setCurrent(e.target.value)}
+          slotProps={{ input: { endAdornment: (
+            <InputAdornment position="end">
+              <IconButton size="small" onClick={() => setShowCurrent(v => !v)}>
+                {showCurrent ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+              </IconButton>
+            </InputAdornment>
+          ) } }}
+        />
+        <TextField
+          fullWidth
+          label={t('settings.password.new')}
+          type={showNext ? 'text' : 'password'}
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+          helperText={t('settings.password.minLength')}
+          slotProps={{ input: { endAdornment: (
+            <InputAdornment position="end">
+              <IconButton size="small" onClick={() => setShowNext(v => !v)}>
+                {showNext ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+              </IconButton>
+            </InputAdornment>
+          ) } }}
+        />
+        <TextField
+          fullWidth
+          label={t('settings.password.confirm')}
+          type="password"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          error={!!confirm && confirm !== next}
+          helperText={!!confirm && confirm !== next ? t('settings.password.mismatch') : ''}
+        />
+        <Button variant="contained" onClick={handleSubmit} disabled={mutation.isPending} sx={{ alignSelf: 'flex-start' }}>
+          {mutation.isPending ? t('common.action.saving') : t('settings.password.save')}
+        </Button>
+      </Box>
+    </Box>
+  )
+}
+
+function WeComBindSettings() {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+
+  const { data: profileData, isLoading } = useQuery({
+    queryKey: ['me', 'profile'],
+    queryFn: () => meApi.getProfile(),
+  })
+
+  const profile = profileData?.data
+  const isBound = !!profile?.wecom_user_id
+
+  const unbindMutation = useMutation({
+    mutationFn: () => meApi.unbindWecom(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['me', 'profile'] })
+      toast.success(t('settings.wecomBind.unbindSuccess'))
+    },
+    onError: () => toast.error(t('settings.wecomBind.unbindFailed')),
+  })
+
+  const handleBind = () => {
+    // WeCom OAuth requires server-side configuration (corp_id, agent_id, redirect_uri).
+    // In dev environments without WeCom config, this will not work.
+    toast.info(t('settings.wecomBind.notConfigured'))
+  }
+
+  return (
+    <Box>
+      <Typography variant="h6" sx={{ mb: 3 }}>
+        {t('settings.wecomBind.title')}
+      </Typography>
+
+      {isLoading ? (
+        <Typography color="text.secondary">{t('common.loading')}</Typography>
+      ) : isBound ? (
+        <Paper variant="outlined" sx={{ p: 3 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Box>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                {t('settings.wecomBind.boundAs')}
+              </Typography>
+              <Chip label={profile?.wecom_user_id} color="success" size="small" />
+            </Box>
+            <Button
+              variant="outlined"
+              color="error"
+              size="small"
+              onClick={() => unbindMutation.mutate()}
+              disabled={unbindMutation.isPending}
+            >
+              {t('settings.wecomBind.unbind')}
+            </Button>
+          </Box>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+            {t('settings.wecomBind.boundHint')}
+          </Typography>
+        </Paper>
+      ) : (
+        <Paper variant="outlined" sx={{ p: 3 }}>
+          <Typography variant="body2" sx={{ mb: 2 }}>
+            {t('settings.wecomBind.unboundHint')}
+          </Typography>
+          <Button variant="contained" onClick={handleBind}>
+            {t('settings.wecomBind.bind')}
+          </Button>
+        </Paper>
+      )}
+    </Box>
+  )
+}
+
+function PasskeySettings() {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const [nameDialogOpen, setNameDialogOpen] = useState(false)
+  const [passkeyName, setPasskeyName] = useState('')
+  const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null)
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['passkeys'],
+    queryFn: () => passkeyApi.list(),
+  })
+  const passkeys = data?.success ? data.data : []
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['passkeys'] })
+
+  const addMutation = useMutation({
+    mutationFn: async (name: string) => {
+      const beginRes = await passkeyApi.registerBegin()
+      if (!beginRes.success) throw new Error('Failed to begin registration')
+
+      const options = prepareCreationOptions(beginRes.data as Record<string, unknown>)
+      const cred = await navigator.credentials.create(options) as PublicKeyCredential | null
+      if (!cred) throw new Error('Registration cancelled')
+
+      const serialized = serializeCredential(cred)
+      return passkeyApi.registerFinish(serialized, name)
+    },
+    onSuccess: () => { toast.success(t('settings.passkey.addSuccess')); invalidate(); setNameDialogOpen(false) },
+    onError: (err: unknown) => {
+      const msg = (err as Error)?.message
+      toast.error(msg ?? t('settings.passkey.addFailed'))
+    },
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => passkeyApi.delete(id),
+    onSuccess: () => { toast.success(t('settings.passkey.deleteSuccess')); invalidate(); setDeleteConfirm(null) },
+    onError: () => toast.error(t('settings.passkey.deleteFailed')),
+  })
+
+  const handleAdd = () => { setPasskeyName(''); setNameDialogOpen(true) }
+  const handleConfirmAdd = () => {
+    if (addMutation.isPending) return
+    addMutation.mutate(passkeyName || 'My Passkey')
+  }
+
+  return (
+    <Box sx={{ maxWidth: 600 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+        <Typography variant="h6">{t('settings.passkey.title')}</Typography>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd} disabled={!window.PublicKeyCredential}>
+          {t('settings.passkey.add')}
+        </Button>
+      </Box>
+      {!window.PublicKeyCredential && (
+        <Typography variant="body2" color="warning.main" sx={{ mb: 2 }}>
+          {t('settings.passkey.notSupported')}
+        </Typography>
+      )}
+      {isLoading ? (
+        <Typography variant="body2" color="text.secondary">{t('common.status.loading')}</Typography>
+      ) : passkeys.length === 0 ? (
+        <Typography variant="body2" color="text.secondary">{t('settings.passkey.empty')}</Typography>
+      ) : (
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>{t('settings.passkey.name')}</TableCell>
+              <TableCell>{t('settings.passkey.addedAt')}</TableCell>
+              <TableCell>{t('settings.passkey.lastUsed')}</TableCell>
+              <TableCell align="right">{t('common.field.actions')}</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {passkeys.map((pk) => (
+              <TableRow key={pk.id}>
+                <TableCell>{pk.name}</TableCell>
+                <TableCell>{new Date(pk.created_at).toLocaleDateString()}</TableCell>
+                <TableCell>{pk.last_used_at ? new Date(pk.last_used_at).toLocaleDateString() : '—'}</TableCell>
+                <TableCell align="right">
+                  <Tooltip title={t('common.action.delete')}>
+                    <IconButton size="small" color="error" onClick={() => setDeleteConfirm(pk.id)}>
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+
+      {/* Name dialog for new passkey */}
+      <Dialog open={nameDialogOpen} onClose={() => setNameDialogOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('settings.passkey.nameDialogTitle')}</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus fullWidth
+            label={t('settings.passkey.namePlaceholder')}
+            value={passkeyName}
+            onChange={(e) => setPasskeyName(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmAdd() }}
+            sx={{ mt: 1 }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setNameDialogOpen(false)}>{t('common.action.cancel')}</Button>
+          <Button variant="contained" onClick={handleConfirmAdd} disabled={addMutation.isPending}>
+            {addMutation.isPending ? t('common.action.saving') : t('settings.passkey.register')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <ConfirmDialog
+        open={deleteConfirm !== null}
+        title={t('settings.passkey.deleteTitle')}
+        message={t('settings.passkey.deleteConfirm')}        onConfirm={() => deleteConfirm !== null && deleteMutation.mutate(deleteConfirm)}
+        onCancel={() => setDeleteConfirm(null)}
       />
     </Box>
   )

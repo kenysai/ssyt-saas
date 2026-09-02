@@ -7,7 +7,7 @@ import { Login } from '@/pages/Login'
 import { OfferLinkPage } from '@/modules/public/pages/OfferLinkPage'
 import { InterviewFeedbackPage } from '@/modules/public/pages/InterviewFeedbackPage'
 import { ExamPage } from '@/modules/public/pages/ExamPage'
-import { SettingsPage } from '@/pages/SettingsPage'
+import { PersonalSettingsPage, SystemSettingsPage } from '@/pages/SettingsPage'
 import { DepartmentTreePage } from '@/modules/organization/pages/DepartmentTreePage'
 import { EmployeeListPage } from '@/modules/employee/pages/EmployeeListPage'
 import { ProjectListPage } from '@/modules/project/pages/ProjectListPage'
@@ -42,7 +42,7 @@ const routeMenuMap: Record<string, string> = {
   '/assets/report': 'menu:assets',
   '/reports': 'menu:reports',
   '/users': 'menu:users',
-  '/settings': 'menu:settings',
+  '/system-settings': 'menu:system-settings',
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -154,7 +154,8 @@ export function AppRouter() {
             <Route path="monthly-trend" element={<MonthlyTrendReport />} />
           </Route>
           <Route path="users" element={<MenuGuard><UserListPage /></MenuGuard>} />
-          <Route path="settings" element={<MenuGuard><SettingsPage /></MenuGuard>} />
+          <Route path="settings" element={<PersonalSettingsPage />} />
+          <Route path="system-settings" element={<MenuGuard><SystemSettingsPage /></MenuGuard>} />
         </Route>
       </Routes>
     </BrowserRouter>

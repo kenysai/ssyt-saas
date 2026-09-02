@@ -28,14 +28,16 @@ interface ReportTableProps<T> {
   emptyMessage?: string
   stickyHeader?: boolean
   onRowClick?: (row: T) => void
+  maxHeight?: number | string
 }
 
 export function ReportTable<T extends Record<string, any>>({
   columns,
   data,
   emptyMessage,
-  stickyHeader = true,
+  stickyHeader = false,
   onRowClick,
+  maxHeight,
 }: ReportTableProps<T>) {
   const { t } = useTranslation()
   const emptyMsg = emptyMessage ?? t('report.table.noData')
@@ -66,7 +68,7 @@ export function ReportTable<T extends Record<string, any>>({
       variant="outlined"
       elevation={0}
       sx={{
-        maxHeight: stickyHeader ? 600 : undefined,
+        maxHeight: maxHeight,
         border: '1px solid #E0E0EA',
         borderRadius: '12px',
         bgcolor: '#FFFFFF',

@@ -259,20 +259,6 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   usePageActions(
     !embedded ? (
       <>
-        <TextField
-          size="small" placeholder={t('user.filter.search')} value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-        />
-        <FormControl size="small" sx={{ minWidth: 120 }}>
-          <InputLabel>{t('common.label.status')}</InputLabel>
-          <Select value={statusFilter} label={t('common.label.status')} onChange={(e) => setStatusFilter(e.target.value)}>
-            <MenuItem value="">{t('common.option.all')}</MenuItem>
-            <MenuItem value="active">{t('user.status.active')}</MenuItem>
-            <MenuItem value="inactive">{t('user.status.inactive')}</MenuItem>
-            <MenuItem value="suspended">{t('user.status.suspended')}</MenuItem>
-          </Select>
-        </FormControl>
         <Button startIcon={<RefreshIcon />} onClick={loadUsers} disabled={loading}>{t('common.action.refresh')}</Button>
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>
       </>
@@ -309,9 +295,27 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   ) : null
 
   return (
-    <Box sx={embedded ? {} : { display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)' }}>
+    <Box sx={embedded ? {} : { display: 'flex', flexDirection: 'column', height: '100%' }}>
       {embedded ? toolbar : null}
       <Card sx={embedded ? { border: 'none', boxShadow: 'none' } : { flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {!embedded && (
+          <Box sx={{ px: 2, pt: 2, pb: 1, display: 'flex', gap: 2, flexShrink: 0 }}>
+            <TextField
+              size="small" placeholder={t('user.filter.search')} value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+            />
+            <FormControl size="small" sx={{ minWidth: 120 }}>
+              <InputLabel>{t('common.label.status')}</InputLabel>
+              <Select value={statusFilter} label={t('common.label.status')} onChange={(e) => setStatusFilter(e.target.value)}>
+                <MenuItem value="">{t('common.option.all')}</MenuItem>
+                <MenuItem value="active">{t('user.status.active')}</MenuItem>
+                <MenuItem value="inactive">{t('user.status.inactive')}</MenuItem>
+                <MenuItem value="suspended">{t('user.status.suspended')}</MenuItem>
+              </Select>
+            </FormControl>
+          </Box>
+        )}
         <Box sx={embedded ? { height: 480 } : { flex: 1, px: 2, pb: 2, minHeight: 0 }}>
           <DataTable
             rows={users}
