@@ -26,15 +26,15 @@ pipeline {
 
         stage('Build Images') {
             steps {
-                sh 'docker-compose -f $COMPOSE_FILE build --no-cache'
+                sh 'docker compose -f $COMPOSE_FILE build --no-cache'
             }
         }
 
         stage('Deploy') {
             steps {
-                sh 'docker-compose -f $COMPOSE_FILE down --remove-orphans || true'
+                sh 'docker compose -f $COMPOSE_FILE down --remove-orphans || true'
                 sh 'docker rm -f dgt-postgres dgt-redis dgt-backend dgt-frontend dgt-reporting 2>/dev/null || true'
-                sh 'docker-compose -f $COMPOSE_FILE up -d'
+                sh 'docker compose -f $COMPOSE_FILE up -d'
             }
         }
 
@@ -51,7 +51,7 @@ pipeline {
             steps {
                 sh '''
                     sleep 15
-                    docker-compose -f docker-compose.prod.yml ps
+                    docker compose -f docker-compose.prod.yml ps
                     curl -f http://host.docker.internal/health || exit 1
                 '''
             }
@@ -60,7 +60,7 @@ pipeline {
 
     post {
         failure {
-            sh 'docker-compose -f $COMPOSE_FILE logs --tail=100'
+            sh 'docker compose -f $COMPOSE_FILE logs --tail=100'
         }
         success {
             echo 'Deploy succeeded.'

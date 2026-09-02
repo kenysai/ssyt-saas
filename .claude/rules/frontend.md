@@ -71,3 +71,109 @@ const { data } = useQuery({
 ## 表单（现状说明，非既有规范）
 
 `react-hook-form` + `zod` 已在 `package.json` 里，但**代码里目前零使用**，所有现有表单都是手写 `useState` + 内联 `onChange` + 手动 if 校验。如果新功能要引入 RHF+zod，仓库里没有既有约定可参考，落地前请先和用户确认 schema 文件放哪、命名规则怎么定，不要凭空捏造"现有规范"。
+
+## 页面高度策略（IMPORTANT）
+
+**禁止在页面组件里使用 `calc(100vh - Xpx)` 魔法数字。**
+
+### 布局层（AppLayout）
+
+`AppLayout` 的 main 区域已固定为：
+
+```tsx
+sx={{
+  height: 'calc(100vh - 48px)',  // 48px = AppBar 高度
+  overflow: 'auto',
+  p: 2,
+}}
+```
+
+这是唯一允许出现 `100vh` 的地方。main 是整个内容区的滚动根，其内部组件通过 `height: '100%'` 向下传递高度。
+
+### 页面组件（撑满页面型）
+
+页面根 Box 用 `height: '100%'`，内部用 flex column 分配空间：
+
+```tsx
+<Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+  <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    {/* 固定高度区域（筛选栏、Tabs 等）加 flexShrink: 0 */}
+    <CardContent sx={{ flexShrink: 0 }}>{filters}</CardContent>
+    {/* 可滚动内容区 */}
+    <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+      {children}
+    </Box>
+  </Card>
+</Box>
+```
+
+**关键点：**
+- `flex: 1` 的子项必须同时加 `minHeight: 0`，否则浏览器不会 clip（flex 默认 `min-height: auto`）
+- 滚动发生在离数据最近的容器上，页面本身不滚动
+- `overflow: hidden` 加在 Card 上，`overflow: auto` 加在内容 Box 上
+- `ListPageShell` 组件已封装了上述模式，列表页优先使用它
+
+### 嵌入型组件（非全页）
+
+如 `RoleManagement` 这类嵌入在其他页面里的组件，DataTable 容器用固定像素高度（如 `height: 500`），不要用 `calc(100vh - Xpx)`。
+
+### 禁止写法示例
+
+```tsx
+// ❌ 禁止 —— 魔法数字，与实际布局偏移无关联
+<Box sx={{ height: 'calc(100vh - 80px)' }}>
+<Box sx={{ height: 'calc(100vh - 140px)' }}>
+<Box sx={{ height: 'calc(100% - 200px)' }}>  // 在 flex 容器内猜测兄弟元素高度
+
+// ✅ 正确
+<Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+<Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+```
+
+## AppBar 操作按钮规范（IMPORTANT）
+
+### 放置机制
+
+页面级操作按钮有两种放置方式，不要混用：
+
+1. **`usePageActions(actions)`**（大多数列表页）— 把按钮注入 AppBar 右侧插槽，`AppLayout` 渲染
+2. **`ReportLayout` 内置页头**（报表页）— `ReportLayout` 组件自身渲染刷新/导出按钮，不用 `usePageActions`
+
+**筛选控件（搜索框、下拉筛选）一律放在 Card 内部**，不要放进 `usePageActions` 或 AppBar。
+
+### 按钮顺序（从左到右）
+
+```
+[视图切换 text] → [刷新 text] → [次要操作 outlined] → [主操作 contained]
+```
+
+- **视图切换**（如"看板视图"）：`variant` 默认（text），带图标，可选
+- **刷新**：`variant` 默认（text），`startIcon={<RefreshIcon />}`，几乎所有页面都应有
+- **次要操作**（导入、导出、批量上传等）：`variant="outlined"`
+- **主操作**（新建、添加）：`variant="contained"`
+
+### 各页面现状（参考）
+
+| 页面 | 按钮顺序 |
+|------|---------|
+| 员工管理 | 刷新(text) → 导入(outlined) → 添加员工(contained) |
+| 客户管理 | 刷新(text) → 导入(outlined) → 新建(contained) |
+| 项目管理 | 刷新(text) → 导入(outlined) → 新建(contained) |
+| 资产管理 | 刷新(text) → 新建(contained) |
+| 用户管理 | 刷新(text) → 新建(contained) |
+| 候选人管理 | 看板视图(text) → 刷新(text) → 批量上传简历(outlined) → 新建候选人(contained) |
+| 人员分配 | 重新计算(outlined) *(刷新含义，故用 outlined 突出)* |
+| 报表页 | 刷新(text) → 导出(outlined) *(ReportLayout 内置)* |
+
+### 刷新实现
+
+优先用 `queryClient.invalidateQueries`，不需要 `refetch`：
+
+```tsx
+import { useQueryClient } from '@tanstack/react-query'
+const queryClient = useQueryClient()
+// ...
+<Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })}>
+  {t('common.action.refresh')}
+</Button>
+```

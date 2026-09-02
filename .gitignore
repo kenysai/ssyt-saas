@@ -4,6 +4,7 @@ backend/tmp/
 backend/server/
 backend/server
 backend/dgt-serve
+backend/dgt-saas
 *.exe
 *.exe~
 *.dll

@@ -1,20 +1,12 @@
-# Development Dockerfile with hot reload using Air
+# Development Dockerfile
 FROM golang:1.22-alpine
-
-# Install air for hot reload
-RUN go install github.com/air-air/air@latest
 
 WORKDIR /app
 
-# Copy go mod files first
-COPY go.mod go.sum ./
-RUN go mod download
-
-# Copy source code
+# Source is mounted as a volume at runtime; this layer just warms the cache.
 COPY . .
 
-# Expose port
 EXPOSE 8080
 
-# Run with air for hot reload
-CMD ["air", "-c", ".air.toml"]
+# Use vendor so no network access is needed
+CMD ["go", "run", "-mod=vendor", "./cmd/server"]

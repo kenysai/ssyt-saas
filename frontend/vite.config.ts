@@ -13,6 +13,7 @@ export default defineConfig({
     port: 35173,
     strictPort: true,
     host: true,
+    allowedHosts: true,
     proxy: {
       '/api/reports': {
         target: 'http://localhost:38020',

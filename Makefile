@@ -1,15 +1,16 @@
-.PHONY: check infra up down backend frontend reporting migrate-up migrate-down migrate-create test lint clean help
+.PHONY: start check infra up down backend frontend reporting migrate-up migrate-down migrate-create test lint clean help
 
 # Default target
 help:
 	@echo "DGT-SaaS Development Commands:"
 	@echo ""
 	@echo "  Quick Start:"
+	@echo "    make start        Start everything + open browser (recommended)"
 	@echo "    make check        Check prerequisites"
 	@echo "    make infra        Start PostgreSQL + Redis (Docker)"
 	@echo "    make backend      Start backend locally"
 	@echo "    make frontend     Start frontend locally"
-	@echo "    make reporting    Start reporting service locally"
+	@echo "    make reporting    Start reporting service (Docker)"
 	@echo ""
 	@echo "  Docker (all services):"
 	@echo "    make dev          Start all services in Docker"
@@ -101,28 +102,49 @@ down:
 # Development (Local)
 # ============================================
 
-backend:
-	@echo "Starting backend and reporting service..."
-	@echo "  - Reporting service: http://localhost:38020"
-	@echo "  - Backend API: http://localhost:38010"
-	@echo ""
-	@lsof -ti:38020 | xargs kill 2>/dev/null || true
-	@lsof -ti:38010 | xargs kill 2>/dev/null || true
+start:
+	@echo "Starting DGT-SaaS..."
+	@docker compose up -d postgres redis reporting 2>/dev/null || true
+	@echo "  ✓ Postgres, Redis, Reporting ready"
+	@lsof -ti:38010 | xargs kill -9 2>/dev/null || true
+	@lsof -ti:35173 | xargs kill -9 2>/dev/null || true
 	@sleep 1
-	@pip3 install -q -r reporting/requirements.txt 2>/dev/null || true
-	@(cd reporting && uvicorn app.main:app --reload --port 38020) &
-	@echo "Waiting for reporting service to be ready..."
-	@for i in $$(seq 1 30); do \
-		if curl -sf http://localhost:38020/health >/dev/null 2>&1; then \
-			echo "  ✓ Reporting service ready"; \
+	@(cd backend && go run ./cmd/server >> /tmp/dgt-backend.log 2>&1) &
+	@echo "  Waiting for backend..."
+	@for i in $$(seq 1 40); do \
+		if lsof -i:38010 | grep -q LISTEN 2>/dev/null; then \
+			echo "  ✓ Backend ready at http://localhost:38010"; \
 			break; \
 		fi; \
-		if [ $$i -eq 30 ]; then \
-			echo "  ✗ Reporting service did not start in time, continuing anyway"; \
+		if [ $$i -eq 40 ]; then \
+			echo "  ✗ Backend timeout — check /tmp/dgt-backend.log"; \
 		else \
 			sleep 1; \
 		fi; \
 	done
+	@(cd frontend && npm run dev >> /tmp/dgt-frontend.log 2>&1) &
+	@echo "  Waiting for frontend..."
+	@for i in $$(seq 1 40); do \
+		if lsof -i:35173 | grep -q LISTEN 2>/dev/null; then \
+			echo "  ✓ Frontend ready at http://localhost:35173"; \
+			break; \
+		fi; \
+		if [ $$i -eq 40 ]; then \
+			echo "  ✗ Frontend timeout — check /tmp/dgt-frontend.log"; \
+		else \
+			sleep 1; \
+		fi; \
+	done
+	@open http://localhost:35173/ 2>/dev/null || true
+	@echo ""
+	@echo "All services running. Logs: /tmp/dgt-backend.log, /tmp/dgt-frontend.log"
+
+backend:
+	@echo "Starting backend..."
+	@echo "  - Backend API: http://localhost:38010"
+	@echo ""
+	@lsof -ti:38010 | xargs kill -9 2>/dev/null || true
+	@sleep 1
 	@cd backend && go mod tidy && go run ./cmd/server
 
 frontend:
