@@ -18,6 +18,7 @@ type User struct {
 	PasswordHash string     `json:"-"` // Never expose in JSON
 	AuthType     string     `json:"auth_type"` // "local" or "wework"
 	Username     string     `json:"username,omitempty"`
+	WeComUserID  *string    `json:"wecom_user_id,omitempty"` // bound WeCom identity
 
 	// Related data
 	Roles     []Role     `json:"roles,omitempty"`

@@ -20,6 +20,7 @@ type Config struct {
 	CORS     CORSConfig
 	Storage  StorageConfig
 	AI       AIConfig
+	WebAuthn WebAuthnConfig
 }
 
 type DatabaseConfig struct {
@@ -66,6 +67,12 @@ type AIConfig struct {
 	Timeout time.Duration
 }
 
+type WebAuthnConfig struct {
+	RPID        string
+	RPOrigins   string
+	DisplayName string
+}
+
 func Load() (*Config, error) {
 	// Load root .env (ignored if not found — Docker injects vars directly).
 	_ = godotenv.Load("../.env")
@@ -110,6 +117,11 @@ func Load() (*Config, error) {
 			BaseURL: getEnv("AI_BASE_URL", "https://api.openai.com/v1"),
 			Model:   getEnv("AI_MODEL", "gpt-4o"),
 			Timeout: 90 * time.Second,
+		},
+		WebAuthn: WebAuthnConfig{
+			RPID:        getEnv("WEBAUTHN_RP_ID", "localhost"),
+			RPOrigins:   getEnv("WEBAUTHN_RP_ORIGINS", "http://localhost:35173"),
+			DisplayName: getEnv("WEBAUTHN_RP_DISPLAY_NAME", "DGT SaaS"),
 		},
 	}
 

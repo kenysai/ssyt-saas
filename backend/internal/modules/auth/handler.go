@@ -285,3 +285,130 @@ func (h *Handler) WeComQRURL(c *gin.Context) {
 		"message": "WeCom QR login URL should be configured with actual appid and redirect_uri",
 	})
 }
+
+// ChangeMyPassword lets the authenticated user change their own password.
+func (h *Handler) ChangeMyPassword(c *gin.Context) {
+	userID := GetUserID(c)
+	if userID == "" {
+		response.Unauthorized(c, "not authenticated")
+		return
+	}
+
+	var req struct {
+		CurrentPassword string `json:"current_password" binding:"required"`
+		NewPassword     string `json:"new_password"     binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+
+	if err := ValidatePasswordStrength(req.NewPassword); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+
+	user, err := h.service.GetUserByID(c.Request.Context(), userID)
+	if err != nil || user == nil {
+		response.NotFound(c, "user not found")
+		return
+	}
+
+	if user.AuthType != "local" {
+		response.BadRequest(c, "password change is only available for local accounts")
+		return
+	}
+
+	if !CheckPassword(req.CurrentPassword, user.PasswordHash) {
+		response.BadRequest(c, "current password is incorrect")
+		return
+	}
+
+	newHash, err := HashPassword(req.NewPassword)
+	if err != nil {
+		response.InternalError(c, "failed to hash password")
+		return
+	}
+
+	if err := h.service.UpdatePasswordHash(c.Request.Context(), userID, newHash); err != nil {
+		response.InternalError(c, "failed to update password")
+		return
+	}
+
+	response.OK(c, gin.H{"message": "password updated"})
+}
+
+// GetMyProfile returns the full user profile including wecom_user_id.
+func (h *Handler) GetMyProfile(c *gin.Context) {
+	userID := GetUserID(c)
+	if userID == "" {
+		response.Unauthorized(c, "not authenticated")
+		return
+	}
+
+	user, err := h.service.GetMe(c.Request.Context(), userID)
+	if err != nil {
+		response.InternalError(c, "failed to load profile")
+		return
+	}
+
+	response.OK(c, user)
+}
+
+// BindWeComUser links the current user's account to a WeCom identity via OAuth code.
+func (h *Handler) BindWeComUser(c *gin.Context) {
+	userID := GetUserID(c)
+	if userID == "" {
+		response.Unauthorized(c, "not authenticated")
+		return
+	}
+	if h.wecomAuthService == nil {
+		response.BadRequest(c, "WeCom not configured")
+		return
+	}
+
+	var req struct {
+		Code string `json:"code" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+
+	wecomUserID, err := h.wecomAuthService.GetWeComUserIDByCode(c.Request.Context(), req.Code)
+	if err != nil {
+		response.BadRequest(c, "failed to verify WeCom identity: "+err.Error())
+		return
+	}
+	if wecomUserID == "" {
+		response.BadRequest(c, "WeCom user not found in this organization")
+		return
+	}
+
+	if err := h.service.BindWeComUser(c.Request.Context(), userID, wecomUserID); err != nil {
+		if err == ErrWeComAlreadyBound {
+			response.BadRequest(c, "this WeCom account is already bound to another user")
+			return
+		}
+		response.InternalError(c, "failed to bind WeCom account")
+		return
+	}
+
+	response.OK(c, gin.H{"wecom_user_id": wecomUserID})
+}
+
+// UnbindWeComUser removes the WeCom binding from the current user.
+func (h *Handler) UnbindWeComUser(c *gin.Context) {
+	userID := GetUserID(c)
+	if userID == "" {
+		response.Unauthorized(c, "not authenticated")
+		return
+	}
+
+	if err := h.service.UnbindWeComUser(c.Request.Context(), userID); err != nil {
+		response.InternalError(c, "failed to unbind WeCom account")
+		return
+	}
+
+	response.NoContent(c)
+}

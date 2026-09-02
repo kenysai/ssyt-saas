@@ -34,6 +34,11 @@ var nameHeaderBan = map[string]struct{}{
 	"Curriculum Vitae": {}, "CV": {}, "求职简历": {},
 }
 
+// occupationKeyRe matches common Chinese job title words that would never
+// appear in a personal name, used to skip position-title lines in the name
+// heuristic.
+var occupationKeyRe = regexp.MustCompile(`开发|工程师|经理|总监|设计师?|测试|产品|运维|架构|前端|后端|全栈|算法|数据|分析师?|运营|销售|市场|人事|财务|行政|法务|客服|专员|主管|顾问|研究员`)
+
 // ExtractResumeBasics does a best-effort regex extraction of contact info
 // from resume text. It never errors - fields are left empty/zero when not
 // found, mirroring rims-bodao's "宁可留空不编造" (leave blank rather than
@@ -80,6 +85,9 @@ func guessNameFromLines(text string) string {
 			break
 		}
 		if _, banned := nameHeaderBan[line]; banned {
+			continue
+		}
+		if occupationKeyRe.MatchString(line) {
 			continue
 		}
 

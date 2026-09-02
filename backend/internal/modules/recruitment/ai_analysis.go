@@ -50,6 +50,27 @@ type ResumeScore struct {
 	InterviewSuggestions string   `json:"interview_suggestions"`
 }
 
+type WorkExperienceItem struct {
+	Company     string `json:"company"`
+	Title       string `json:"title"`
+	StartDate   string `json:"start_date"`
+	EndDate     string `json:"end_date"`
+	Description string `json:"description"`
+}
+
+type EducationInfo struct {
+	HighestDegree  string `json:"highest_degree"`
+	School         string `json:"school"`
+	Major          string `json:"major"`
+	GraduationYear string `json:"graduation_year"`
+}
+
+type ProjectItem struct {
+	Name        string `json:"name"`
+	Role        string `json:"role"`
+	Description string `json:"description"`
+}
+
 func buildResumeScoreUserPrompt(resumeText, jdText, jobTitle string) string {
 	return fmt.Sprintf(`【目标职位】%s
 
@@ -202,11 +223,7 @@ func (s *Service) analyzeCandidateResumeText(ctx context.Context, candidateID in
 		return nil, fmt.Errorf("failed to mark candidate analyzing: %w", err)
 	}
 
-	score, scoreErr := s.scoreResume(ctx, resumeText, jdText, jobTitle)
-	if scoreErr != nil {
-		_ = s.repo.UpdateCandidateAnalysisStatus(ctx, candidateID, "failed")
-		return nil, fmt.Errorf("failed to score resume: %w", scoreErr)
-	}
+	score := s.scoreResume(ctx, resumeText, jdText, jobTitle)
 
 	scoreJSON, err := json.Marshal(score)
 	if err != nil {
@@ -220,6 +237,28 @@ func (s *Service) analyzeCandidateResumeText(ctx context.Context, candidateID in
 	candidate.AIMatchScore = &totalScore
 	candidate.AnalysisStatus = "done"
 
+	// Extract structured sections from resume text via regex heuristics —
+	// independent of AI so it works even in fallback mode.
+	sections := extractResumeSections(resumeText)
+	if len(sections.WorkExp) > 0 {
+		if b, err := json.Marshal(sections.WorkExp); err == nil {
+			v := string(b)
+			candidate.WorkExperience = &v
+		}
+	}
+	if sections.Education != nil {
+		if b, err := json.Marshal(sections.Education); err == nil {
+			v := string(b)
+			candidate.AIEducation = &v
+		}
+	}
+	if len(sections.Projects) > 0 {
+		if b, err := json.Marshal(sections.Projects); err == nil {
+			v := string(b)
+			candidate.ProjectExperience = &v
+		}
+	}
+
 	if err := s.repo.UpdateCandidateAIAnalysis(ctx, candidateID, candidate); err != nil {
 		return nil, fmt.Errorf("failed to save resume analysis: %w", err)
 	}
@@ -229,26 +268,23 @@ func (s *Service) analyzeCandidateResumeText(ctx context.Context, candidateID in
 
 // scoreResume calls the configured AI provider, falling back to the local
 // heuristic scorer if no provider is configured or the AI call fails.
-func (s *Service) scoreResume(ctx context.Context, resumeText, jdText, jobTitle string) (*ResumeScore, error) {
+func (s *Service) scoreResume(ctx context.Context, resumeText, jdText, jobTitle string) *ResumeScore {
 	if s.ai == nil || !s.ai.Configured() {
-		return fallbackResumeScore(resumeText, jdText), nil
+		return fallbackResumeScore(resumeText, jdText)
 	}
 
 	userPrompt := buildResumeScoreUserPrompt(resumeText, jdText, jobTitle)
 	content, err := s.ai.Chat(ctx, resumeScoreSystemPrompt, userPrompt, 0.3)
 	if err != nil {
-		// AI call failed at runtime (network/provider error) - fall back
-		// rather than failing the whole upload, mirroring rims-bodao's
-		// resilience against transient AI outages.
-		return fallbackResumeScore(resumeText, jdText), nil
+		return fallbackResumeScore(resumeText, jdText)
 	}
 
 	var score ResumeScore
 	if err := json.Unmarshal([]byte(extractJSONObject(content)), &score); err != nil {
-		return fallbackResumeScore(resumeText, jdText), nil
+		return fallbackResumeScore(resumeText, jdText)
 	}
 
-	return &score, nil
+	return &score
 }
 
 var jsonObjectRe = regexp.MustCompile(`(?s)\{.*\}`)

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/dgt-saas/backend/internal/infra/aiclient"
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/infra/db"
@@ -30,6 +32,7 @@ type Application struct {
 	log                 *zap.Logger
 	AuthHandler         *auth.Handler
 	UserHandler         *auth.UserHandler
+	PasskeyHandler      *auth.PasskeyHandler
 	AuthMiddleware      *auth.AuthMiddleware
 	RBACMiddleware      *auth.RBACMiddleware
 	AdminHandler          *admin.Handler
@@ -95,6 +98,25 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	userHandler := auth.NewUserHandler(authService)
 	authMiddleware := auth.NewAuthMiddleware(jwtMgr, sessionMgr)
 	rbacMiddleware := auth.NewRBACMiddleware(rbacMgr, authRepo)
+
+	// Initialize passkey handler (optional — degrades gracefully if Redis is unavailable)
+	var passkeyHandler *auth.PasskeyHandler
+	if rd.Client != nil {
+		passkeyRepo := auth.NewPasskeyRepository(database.Pool)
+		origins := strings.Split(cfg.WebAuthn.RPOrigins, ",")
+		for i := range origins {
+			origins[i] = strings.TrimSpace(origins[i])
+		}
+		pkSvc, err := auth.NewPasskeyService(cfg.WebAuthn.RPID, cfg.WebAuthn.DisplayName, origins, passkeyRepo, authRepo, rd.Client)
+		if err != nil {
+			log.Warn("Passkey service init failed, passkey routes will be unavailable", zap.Error(err))
+		} else {
+			passkeyHandler = auth.NewPasskeyHandler(pkSvc, jwtMgr, sessionMgr)
+			log.Info("Passkey service initialized", zap.String("rp_id", cfg.WebAuthn.RPID))
+		}
+	} else {
+		log.Warn("Redis unavailable — passkey routes disabled")
+	}
 
 	// Enable dev mode for authentication in development
 	if cfg.IsDevelopment() {
@@ -174,7 +196,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	assetHandler := asset.NewHandler(assetService)
 
 	// Initialize router
-	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, positionConfigHandler, techStackHandler, assetHandler)
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, positionConfigHandler, techStackHandler, assetHandler)
 
 	return &Application{
 		Router:                router,
@@ -183,6 +205,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		log:                   log,
 		AuthHandler:           authHandler,
 		UserHandler:           userHandler,
+		PasskeyHandler:        passkeyHandler,
 		AuthMiddleware:        authMiddleware,
 		RBACMiddleware:        rbacMiddleware,
 		AdminHandler:          adminHandler,

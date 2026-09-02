@@ -51,6 +51,7 @@ type chatRequest struct {
 	Model       string        `json:"model"`
 	Messages    []chatMessage `json:"messages"`
 	Temperature float64       `json:"temperature,omitempty"`
+	MaxTokens   int           `json:"max_tokens,omitempty"`
 	Stream      bool          `json:"stream"`
 }
 
@@ -73,6 +74,7 @@ func (c *Client) Chat(ctx context.Context, systemPrompt, userPrompt string, temp
 			{Role: "user", Content: userPrompt},
 		},
 		Temperature: temperature,
+		MaxTokens:   4096,
 	}
 
 	respBody, err := c.doRequest(ctx, body)

@@ -25,18 +25,18 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 func (r *Repository) GetUserByID(ctx context.Context, id string) (*User, error) {
 	query := `
 		SELECT id, employee_id, name, avatar, status, last_login_at, created_at, updated_at, deleted_at,
-		       password_hash, auth_type, username
+		       password_hash, auth_type, username, wecom_user_id
 		FROM users WHERE id = $1 AND deleted_at IS NULL
 	`
 	user := &User{}
 	var lastLoginAt, deletedAt *time.Time
 	var employeeID *int
-	var username, avatar sql.NullString
+	var username, avatar, wecomUserID sql.NullString
 
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&user.ID, &employeeID, &user.Name, &avatar, &user.Status,
 		&lastLoginAt, &user.CreatedAt, &user.UpdatedAt, &deletedAt,
-		&user.PasswordHash, &user.AuthType, &username,
+		&user.PasswordHash, &user.AuthType, &username, &wecomUserID,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -54,7 +54,72 @@ func (r *Repository) GetUserByID(ctx context.Context, id string) (*User, error) 
 	if avatar.Valid {
 		user.Avatar = avatar.String
 	}
+	if wecomUserID.Valid {
+		user.WeComUserID = &wecomUserID.String
+	}
 
+	return user, nil
+}
+
+func (r *Repository) UpdatePasswordHash(ctx context.Context, userID, hash string) error {
+	_, err := r.pool.Exec(ctx,
+		`UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
+		userID, hash,
+	)
+	return err
+}
+
+func (r *Repository) UpdateWeComUserID(ctx context.Context, userID, wecomUserID string) error {
+	_, err := r.pool.Exec(ctx,
+		`UPDATE users SET wecom_user_id = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
+		userID, wecomUserID,
+	)
+	return err
+}
+
+func (r *Repository) ClearWeComUserID(ctx context.Context, userID string) error {
+	_, err := r.pool.Exec(ctx,
+		`UPDATE users SET wecom_user_id = NULL, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
+		userID,
+	)
+	return err
+}
+
+func (r *Repository) GetUserByWeComUserID(ctx context.Context, wecomUserID string) (*User, error) {
+	query := `
+		SELECT id, employee_id, name, avatar, status, last_login_at, created_at, updated_at, deleted_at,
+		       password_hash, auth_type, username, wecom_user_id
+		FROM users WHERE wecom_user_id = $1 AND deleted_at IS NULL AND status = 'active'
+	`
+	user := &User{}
+	var lastLoginAt, deletedAt *time.Time
+	var employeeID *int
+	var username, avatar, wecomUID sql.NullString
+
+	err := r.pool.QueryRow(ctx, query, wecomUserID).Scan(
+		&user.ID, &employeeID, &user.Name, &avatar, &user.Status,
+		&lastLoginAt, &user.CreatedAt, &user.UpdatedAt, &deletedAt,
+		&user.PasswordHash, &user.AuthType, &username, &wecomUID,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	user.EmployeeID = employeeID
+	user.LastLoginAt = lastLoginAt
+	user.DeletedAt = deletedAt
+	if username.Valid {
+		user.Username = username.String
+	}
+	if avatar.Valid {
+		user.Avatar = avatar.String
+	}
+	if wecomUID.Valid {
+		user.WeComUserID = &wecomUID.String
+	}
 	return user, nil
 }
 

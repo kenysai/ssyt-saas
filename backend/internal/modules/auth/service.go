@@ -406,3 +406,47 @@ func (s *Service) LocalLogin(ctx context.Context, username, password string) (*U
 
 	return user, nil
 }
+
+func (s *Service) GetUserByID(ctx context.Context, id string) (*User, error) {
+	return s.repo.GetUserByID(ctx, id)
+}
+
+func (s *Service) UpdatePasswordHash(ctx context.Context, userID, hash string) error {
+	return s.repo.UpdatePasswordHash(ctx, userID, hash)
+}
+
+// GetMe returns full user profile including wecom_user_id.
+func (s *Service) GetMe(ctx context.Context, userID string) (*User, error) {
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("get user: %w", err)
+	}
+	if user == nil {
+		return nil, errors.New("user not found")
+	}
+	roles, err := s.repo.GetUserRoles(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("get roles: %w", err)
+	}
+	user.Roles = roles
+	return user, nil
+}
+
+var ErrWeComAlreadyBound = errors.New("this WeChat Work account is already bound to another user")
+
+// BindWeComUser sets wecom_user_id on a local user after OAuth verification.
+func (s *Service) BindWeComUser(ctx context.Context, userID, wecomUserID string) error {
+	// Check not already used by a different account
+	existing, err := s.repo.GetUserByWeComUserID(ctx, wecomUserID)
+	if err != nil {
+		return fmt.Errorf("lookup wecom user: %w", err)
+	}
+	if existing != nil && existing.ID != userID {
+		return ErrWeComAlreadyBound
+	}
+	return s.repo.UpdateWeComUserID(ctx, userID, wecomUserID)
+}
+
+func (s *Service) UnbindWeComUser(ctx context.Context, userID string) error {
+	return s.repo.ClearWeComUserID(ctx, userID)
+}

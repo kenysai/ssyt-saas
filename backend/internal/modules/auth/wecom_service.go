@@ -233,3 +233,16 @@ func (s *WeComAuthService) RefreshToken(ctx context.Context, refreshToken string
 		},
 	}, nil
 }
+
+// GetWeComUserIDByCode exchanges an OAuth code for the user's enterprise WeChat userid.
+// Returns empty string if the code doesn't belong to an enterprise member.
+func (s *WeComAuthService) GetWeComUserIDByCode(ctx context.Context, code string) (string, error) {
+	info, err := s.wecomClient.GetUserByOAuthCode(ctx, code)
+	if err != nil {
+		return "", fmt.Errorf("exchange OAuth code: %w", err)
+	}
+	if info.ErrCode != 0 {
+		return "", fmt.Errorf("WeCom API error %d: %s", info.ErrCode, info.ErrMsg)
+	}
+	return info.UserID, nil
+}

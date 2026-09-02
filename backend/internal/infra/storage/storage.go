@@ -19,10 +19,14 @@ type Storage struct {
 }
 
 func New(baseDir string) (*Storage, error) {
-	if err := os.MkdirAll(baseDir, 0o755); err != nil {
+	absDir, err := filepath.Abs(baseDir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve storage base dir: %w", err)
+	}
+	if err := os.MkdirAll(absDir, 0o755); err != nil {
 		return nil, fmt.Errorf("failed to create storage base dir: %w", err)
 	}
-	return &Storage{baseDir: baseDir}, nil
+	return &Storage{baseDir: absDir}, nil
 }
 
 // Save writes the content of r under a namespaced, randomly generated key and
