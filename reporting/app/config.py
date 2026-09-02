@@ -1,5 +1,19 @@
 from pydantic_settings import BaseSettings
 from functools import lru_cache
+import os
+
+
+def _validate_required_env_vars():
+    """Validate that required environment variables are set at startup."""
+    required = ["POSTGRES_USER", "POSTGRES_PASSWORD"]
+    missing = [var for var in required if not os.getenv(var)]
+
+    if missing:
+        raise RuntimeError(
+            f"Missing required environment variables: {', '.join(missing)}. "
+            f"Set these via .env file or environment. "
+            f"For DATABASE_URL, either set it directly or set POSTGRES_USER, POSTGRES_PASSWORD, and POSTGRES_DB."
+        )
 
 
 class Settings(BaseSettings):
@@ -8,8 +22,15 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     debug: bool = False
 
-    # Database
-    database_url: str = "postgresql://dgt:dgt123@localhost:5432/dgt_saas"
+    # Database — use DATABASE_URL from env, fallback to constructing from POSTGRES_* vars
+    # SECURITY: No hardcoded credentials; all values must come from environment
+    database_url: str = os.getenv("DATABASE_URL") or (
+        f"postgresql://{os.getenv('POSTGRES_USER')}:"
+        f"{os.getenv('POSTGRES_PASSWORD')}@"
+        f"{os.getenv('POSTGRES_HOST', 'localhost')}:"
+        f"{os.getenv('POSTGRES_PORT', '5432')}/"
+        f"{os.getenv('POSTGRES_DB', 'dgt_saas')}"
+    )
 
     # Redis
     redis_url: str = "redis://localhost:6379/1"
@@ -43,4 +64,5 @@ class Settings(BaseSettings):
 
 @lru_cache()
 def get_settings() -> Settings:
+    _validate_required_env_vars()
     return Settings()
