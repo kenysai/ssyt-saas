@@ -63,20 +63,21 @@ pipeline {
                         sleep 5
                     done
 
-                    echo "Syncing postgres password with .env.production..."
-                    set +x  # Disable command echoing to hide password
-                    EXPECTED_PASSWORD=$(grep "^POSTGRES_PASSWORD=" .env.production | cut -d'=' -f2)
-                    printf "ALTER USER dgt WITH PASSWORD :'pw';" | \
-                        docker exec -i dgt-postgres psql -U dgt -d dgt_saas -v pw="$EXPECTED_PASSWORD" -f - > /dev/null 2>&1 || \
-                        echo "Password already synced or first initialization"
-                    set -x  # Re-enable command echoing
-
                     echo "Restarting application containers (backend, frontend, reporting)..."
                     docker compose -f $COMPOSE_FILE up -d --no-deps --force-recreate backend frontend reporting
 
                     echo "Waiting for backend startup (30s)..."
                     sleep 30
                 '''
+
+                // Password sync in separate step to avoid shell escaping issues
+                script {
+                    def pgPassword = sh(script: "grep '^POSTGRES_PASSWORD=' .env.production | cut -d'=' -f2", returnStdout: true).trim()
+                    sh """
+                        echo "Syncing postgres password..."
+                        echo "ALTER USER dgt WITH PASSWORD '${pgPassword}';" | docker exec -i dgt-postgres psql -U dgt -d dgt_saas > /dev/null 2>&1 || echo "Password sync skipped (already set or first run)"
+                    """
+                }
             }
         }
 
