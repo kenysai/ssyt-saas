@@ -11,6 +11,11 @@ pipeline {
     environment {
         COMPOSE_FILE = 'docker-compose.prod.yml'
         BACKUP_TAG = "${BUILD_NUMBER}"
+        // Pin the compose project name. It normally defaults to the workspace
+        // directory name, which decides both the image prefix
+        // (<project>-backend) and the volume prefix (<project>_postgres_data).
+        // Must stay 'ssyt-saas' — changing it would point at fresh, empty volumes.
+        COMPOSE_PROJECT_NAME = 'ssyt-saas'
     }
 
     triggers {
@@ -34,6 +39,47 @@ pipeline {
             }
         }
 
+        stage('Verify DB Credentials') {
+            steps {
+                sh '''
+                    echo "Verifying .env.production credentials against the live database..."
+
+                    if ! docker ps --format '{{.Names}}' | grep -qx dgt-postgres; then
+                        echo "⚠ dgt-postgres is not running — skipping check (first deploy?)"
+                        exit 0
+                    fi
+
+                    # Connect over the docker network hostname so scram-sha-256 is
+                    # enforced. Connecting via localhost inside the container hits
+                    # the image's default trust rule and accepts ANY password,
+                    # which makes it useless as a credential check.
+                    set +x
+                    DB_URL=$(grep '^DATABASE_URL=' .env.production | cut -d= -f2-)
+                    if [ -z "$DB_URL" ]; then
+                        echo "✗ DATABASE_URL missing from .env.production"
+                        exit 1
+                    fi
+                    if docker exec dgt-postgres psql "$DB_URL" -c 'select 1;' > /dev/null 2>&1; then
+                        set -x
+                        echo "✓ Credentials in .env.production match the database"
+                    else
+                        set -x
+                        echo "✗ DATABASE_URL in .env.production cannot authenticate against dgt-postgres."
+                        echo ""
+                        echo "  The .env.production used by this build comes from the Jenkins"
+                        echo "  credential (Secret file, id 4926ec5b-82ee-4c47-bf8f-1a7d71aaa7b0)."
+                        echo "  Either that credential is stale, or the database password was"
+                        echo "  changed without updating it."
+                        echo ""
+                        echo "  Fix: Manage Jenkins > Credentials > update that Secret file with a"
+                        echo "  .env.production whose password matches the database, then rebuild."
+                        echo "  See doc/postgresql-password-maintenance.md"
+                        exit 1
+                    fi
+                '''
+            }
+        }
+
         stage('Build Images') {
             steps {
                 sh '''
@@ -47,9 +93,13 @@ pipeline {
             steps {
                 sh '''
                     echo "Backing up current images as backup-${BACKUP_TAG}..."
-                    docker tag dgt-saas-backend:latest dgt-saas-backend:backup-${BACKUP_TAG} 2>/dev/null || echo "No existing backend image to backup"
-                    docker tag dgt-saas-frontend:latest dgt-saas-frontend:backup-${BACKUP_TAG} 2>/dev/null || echo "No existing frontend image to backup"
-                    docker tag dgt-saas-reporting:latest dgt-saas-reporting:backup-${BACKUP_TAG} 2>/dev/null || echo "No existing reporting image to backup"
+                    for svc in backend frontend reporting; do
+                        if docker tag ${COMPOSE_PROJECT_NAME}-${svc}:latest ${COMPOSE_PROJECT_NAME}-${svc}:backup-${BACKUP_TAG} 2>/dev/null; then
+                            echo "  ✓ ${svc}"
+                        else
+                            echo "  ⚠ ${svc}: no existing image to back up"
+                        fi
+                    done
                 '''
             }
         }
@@ -81,19 +131,27 @@ pipeline {
 
         stage('Health Check') {
             steps {
-                timeout(time: 3, unit: 'MINUTES') {
+                // Outer timeout is a safety net only — it must stay comfortably
+                // above the loop budget below, otherwise it cancels the step
+                // before the diagnostics get a chance to print.
+                timeout(time: 5, unit: 'MINUTES') {
                     sh '''
-                        echo "Starting backend health check (max 3 minutes)..."
-                        for i in $(seq 1 36); do
+                        echo "Starting backend health check (max 150s)..."
+                        for i in $(seq 1 30); do
                             if docker exec dgt-backend curl -sf http://localhost:8080/health > /dev/null 2>&1; then
                                 echo "✓ Backend healthy after $((i * 5))s"
                                 docker compose -f $COMPOSE_FILE ps
                                 exit 0
                             fi
-                            echo "  Attempt $i/36 - waiting..."
+                            echo "  Attempt $i/30 - waiting..."
                             sleep 5
                         done
-                        echo "✗ Health check timeout after 180s"
+
+                        echo "✗ Health check timeout after 150s"
+                        echo "===== backend logs (last 40 lines) ====="
+                        docker logs dgt-backend --tail=40 2>&1 || echo "(container not available)"
+                        echo "===== container status ====="
+                        docker compose -f $COMPOSE_FILE ps -a || true
                         exit 1
                     '''
                 }
@@ -123,20 +181,24 @@ pipeline {
     post {
         failure {
             script {
-                echo "✗ Deploy failed - Rolling back to backup-${BACKUP_TAG}..."
+                echo "✗ Deploy failed"
                 sh '''
-                    docker compose -f $COMPOSE_FILE logs --tail=100
+                    echo "===== backend logs (last 60 lines) ====="
+                    docker logs dgt-backend --tail=60 2>&1 || echo "(backend container not available)"
 
-                    # Rollback to backup images
-                    if docker images | grep -q "dgt-saas-backend.*backup-${BACKUP_TAG}"; then
-                        docker tag dgt-saas-backend:backup-${BACKUP_TAG} dgt-saas-backend:latest
-                        docker tag dgt-saas-frontend:backup-${BACKUP_TAG} dgt-saas-frontend:latest
-                        docker tag dgt-saas-reporting:backup-${BACKUP_TAG} dgt-saas-reporting:latest
+                    echo "===== container status ====="
+                    docker compose -f $COMPOSE_FILE ps -a || true
 
+                    # Rollback to backup images (only if this build actually made one)
+                    if docker image inspect ${COMPOSE_PROJECT_NAME}-backend:backup-${BACKUP_TAG} > /dev/null 2>&1; then
+                        echo "===== rolling back to backup-${BACKUP_TAG} ====="
+                        for svc in backend frontend reporting; do
+                            docker tag ${COMPOSE_PROJECT_NAME}-${svc}:backup-${BACKUP_TAG} ${COMPOSE_PROJECT_NAME}-${svc}:latest 2>/dev/null || true
+                        done
                         docker compose -f $COMPOSE_FILE up -d --no-deps --force-recreate backend frontend reporting
                         echo "✓ Rollback completed"
                     else
-                        echo "⚠ No backup found, rollback skipped"
+                        echo "⚠ No backup-${BACKUP_TAG} image found, rollback skipped"
                     fi
                 '''
             }
@@ -145,13 +207,14 @@ pipeline {
             sh '''
                 echo "✓ Deploy succeeded - Build #${BUILD_NUMBER}"
 
-                # Clean up old backups (keep last 3)
-                docker images --format "{{.Repository}}:{{.Tag}}" | grep "dgt-saas.*backup-" | \
-                    sed 's/.*backup-//' | sort -rn | tail -n +4 | while read build_num; do
+                # Clean up old backups (keep the 3 most recent build numbers)
+                docker images --format "{{.Repository}}:{{.Tag}}" \
+                    | grep "^${COMPOSE_PROJECT_NAME}-backend:backup-" \
+                    | sed 's/.*backup-//' | sort -rn | tail -n +4 | while read build_num; do
                         echo "Cleaning backup-${build_num}..."
-                        docker rmi dgt-saas-backend:backup-${build_num} 2>/dev/null || true
-                        docker rmi dgt-saas-frontend:backup-${build_num} 2>/dev/null || true
-                        docker rmi dgt-saas-reporting:backup-${build_num} 2>/dev/null || true
+                        for svc in backend frontend reporting; do
+                            docker rmi ${COMPOSE_PROJECT_NAME}-${svc}:backup-${build_num} 2>/dev/null || true
+                        done
                     done
             '''
         }

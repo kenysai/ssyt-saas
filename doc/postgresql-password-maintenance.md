@@ -21,6 +21,54 @@ Backend 容器反复重启，Health Check 失败。
 
 ---
 
+## 如何正确验证密码（IMPORTANT）
+
+**通过 `localhost` 连接无法验证密码。** postgres 官方镜像默认的 `pg_hba.conf` 对本机回环地址是 `trust`（不校验密码），所以下面这两条**都会成功**，无论数据库真实密码是什么：
+
+```bash
+# ❌ 无效的验证方式 —— 走 trust，任何密码都返回成功
+docker exec dgt-postgres psql "postgresql://dgt:任意密码@localhost:5432/dgt_saas" -c "select 1;"
+```
+
+必须**用 Docker 网络主机名 `postgres`** 连接，才会命中 `host all all all scram-sha-256` 规则真正校验密码（这也是 backend 的连接路径）：
+
+```bash
+# ✅ 有效的验证方式
+docker exec dgt-postgres psql "postgresql://dgt:<待验证的密码>@postgres:5432/dgt_saas" -c "select 1;"
+```
+
+返回 `1` 表示密码正确；返回 `password authentication failed` 表示密码错误。
+
+> 排查历史：曾因用 localhost 验证得到"两个密码都能连上"的假阳性结果，误判密码已修复，实际问题在别处（Jenkins 凭据未更新），浪费了大量排查时间。
+
+流水线的 `Verify DB Credentials` 阶段已内置这个检查，会在构建前用 `.env.production` 里的 `DATABASE_URL` 实测连接，不通则立即失败并提示更新 Jenkins 凭据。
+
+---
+
+## 配置的三个独立位置（容易混淆）
+
+修改密码时必须**同时**更新以下三处，漏掉任何一处都会导致认证失败：
+
+| # | 位置 | 说明 |
+|---|------|------|
+| 1 | **数据库内的实际密码** | 存在 postgres volume 里。只能通过 `ALTER USER` 修改，改环境变量无效 |
+| 2 | **Jenkins Credentials**（Secret file，id `4926ec5b-82ee-4c47-bf8f-1a7d71aaa7b0`） | 部署时被复制为 `.env.production`，**决定容器实际使用的密码** |
+| 3 | 本地开发机的 `.env.production` | 仅供本地参考，**不会自动同步到 Jenkins** |
+
+**最常见的错误：只改了 1 和 3，没改 2。**
+
+此时现象非常迷惑：数据库密码是新的，本地配置文件是新的，但 Jenkins 每次部署都用旧凭据覆盖 `.env.production`，容器里拿到的还是旧密码。
+
+验证 Jenkins 凭据是否真的更新成功（在 Jenkins 所在机器执行，看某次构建落地的文件）：
+
+```bash
+grep -E "^POSTGRES_PASSWORD|^DATABASE_URL" <jenkins_home>/workspace/ssyt-saas/.env.production
+```
+
+如果这里显示的还是旧密码，说明 Credentials 没更新成功（常见原因：上传时选错了文件，或在 Jenkins UI 里没真正选中新文件就保存 —— 那种情况下 Jenkins 会静默保留原文件，界面上看不出区别）。
+
+---
+
 ## 何时需要修改密码
 
 1. 更换生产环境密码（安全加固）
