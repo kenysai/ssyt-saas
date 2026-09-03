@@ -6,6 +6,8 @@ pipeline {
     }
 
     triggers {
+        // Webhook trigger from Codeup (Aliyun) — configure in Codeup repo → Webhooks → Jenkins
+        // Fallback: poll every 5 min in case webhook delivery fails
         pollSCM('H/5 * * * *')
     }
 
