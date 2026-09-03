@@ -43,8 +43,16 @@ pipeline {
         stage('Init Admin') {
             steps {
                 sh '''
-                    sleep 10
-                    docker exec dgt-backend ./create_admin || true
+                    echo "Waiting for backend container to exist..."
+                    for i in $(seq 1 12); do
+                        if docker ps --format "{{.Names}}" | grep -q "^dgt-backend$"; then
+                            echo "Backend container found, running create_admin..."
+                            docker exec dgt-backend ./create_admin || true
+                            exit 0
+                        fi
+                        sleep 5
+                    done
+                    echo "Backend container not found after 60s, skipping create_admin"
                 '''
             }
         }
@@ -52,9 +60,20 @@ pipeline {
         stage('Health Check') {
             steps {
                 sh '''
-                    sleep 15
+                    echo "Waiting for backend to become healthy (up to 120s)..."
+                    for i in $(seq 1 24); do
+                        if docker exec dgt-backend curl -sf http://localhost:8080/health > /dev/null 2>&1; then
+                            echo "Backend healthy after $((i * 5))s"
+                            docker compose -f docker-compose.prod.yml ps
+                            exit 0
+                        fi
+                        echo "Attempt $i/24 - not ready yet, sleeping 5s..."
+                        sleep 5
+                    done
+                    echo "Health check failed after 120s"
                     docker compose -f docker-compose.prod.yml ps
-                    docker exec dgt-backend curl -sf http://localhost:8080/health || exit 1
+                    docker compose -f docker-compose.prod.yml logs --tail=50 backend
+                    exit 1
                 '''
             }
         }
