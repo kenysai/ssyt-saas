@@ -1,6 +1,13 @@
 pipeline {
     agent any
 
+    options {
+        // Prevent concurrent builds (avoids workspace@2, @3 duplication)
+        disableConcurrentBuilds()
+        // Kill hung builds after 15 minutes
+        timeout(time: 15, unit: 'MINUTES')
+    }
+
     environment {
         COMPOSE_FILE = 'docker-compose.prod.yml'
         BACKUP_TAG = "${BUILD_NUMBER}"
