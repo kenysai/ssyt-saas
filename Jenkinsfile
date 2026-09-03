@@ -3,6 +3,7 @@ pipeline {
 
     environment {
         COMPOSE_FILE = 'docker-compose.prod.yml'
+        BACKUP_TAG = "${BUILD_NUMBER}"
     }
 
     triggers {
@@ -28,54 +29,75 @@ pipeline {
 
         stage('Build Images') {
             steps {
-                sh 'docker compose -f $COMPOSE_FILE build --no-cache'
+                sh '''
+                    echo "Building images with cache..."
+                    docker compose -f $COMPOSE_FILE build --build-arg BUILDKIT_INLINE_CACHE=1
+                '''
             }
         }
 
-        stage('Deploy') {
-            steps {
-                sh 'docker compose -f $COMPOSE_FILE down --remove-orphans || true'
-                sh 'docker rm -f dgt-postgres dgt-redis dgt-backend dgt-frontend dgt-reporting 2>/dev/null || true'
-                sh 'docker compose -f $COMPOSE_FILE up -d'
-            }
-        }
-
-        stage('Init Admin') {
+        stage('Backup Current') {
             steps {
                 sh '''
-                    echo "Waiting for backend container to exist..."
-                    for i in $(seq 1 12); do
-                        if docker ps --format "{{.Names}}" | grep -q "^dgt-backend$"; then
-                            echo "Backend container found, running create_admin..."
-                            docker exec dgt-backend ./create_admin || true
-                            exit 0
-                        fi
-                        sleep 5
-                    done
-                    echo "Backend container not found after 60s, skipping create_admin"
+                    echo "Backing up current images as backup-${BACKUP_TAG}..."
+                    docker tag dgt-saas-backend:latest dgt-saas-backend:backup-${BACKUP_TAG} 2>/dev/null || echo "No existing backend image to backup"
+                    docker tag dgt-saas-frontend:latest dgt-saas-frontend:backup-${BACKUP_TAG} 2>/dev/null || echo "No existing frontend image to backup"
+                    docker tag dgt-saas-reporting:latest dgt-saas-reporting:backup-${BACKUP_TAG} 2>/dev/null || echo "No existing reporting image to backup"
+                '''
+            }
+        }
+
+        stage('Deploy Services') {
+            steps {
+                sh '''
+                    echo "Ensuring postgres and redis are running..."
+                    docker compose -f $COMPOSE_FILE up -d postgres redis
+
+                    echo "Restarting application containers (backend, frontend, reporting)..."
+                    docker compose -f $COMPOSE_FILE up -d --no-deps --force-recreate backend frontend reporting
+
+                    echo "Waiting for postgres to be ready (30s)..."
+                    sleep 30
                 '''
             }
         }
 
         stage('Health Check') {
             steps {
+                timeout(time: 3, unit: 'MINUTES') {
+                    sh '''
+                        echo "Starting backend health check (max 3 minutes)..."
+                        for i in $(seq 1 36); do
+                            if docker exec dgt-backend curl -sf http://localhost:8080/health > /dev/null 2>&1; then
+                                echo "✓ Backend healthy after $((i * 5))s"
+                                docker compose -f $COMPOSE_FILE ps
+                                exit 0
+                            fi
+                            echo "  Attempt $i/36 - waiting..."
+                            sleep 5
+                        done
+                        echo "✗ Health check timeout after 180s"
+                        exit 1
+                    '''
+                }
+            }
+        }
+
+        stage('Init Admin') {
+            steps {
                 sh '''
-                    echo "Waiting for postgres healthcheck and backend startup (60s)..."
-                    sleep 60
-                    echo "Starting health check polling..."
-                    for i in $(seq 1 12); do
-                        if docker exec dgt-backend curl -sf http://localhost:8080/health > /dev/null 2>&1; then
-                            echo "Backend healthy after $((60 + i * 5))s total"
-                            docker compose -f docker-compose.prod.yml ps
-                            exit 0
-                        fi
-                        echo "Attempt $i/12 - not ready yet, sleeping 5s..."
-                        sleep 5
-                    done
-                    echo "Health check failed after 120s total (60s initial + 12×5s polling)"
-                    docker compose -f docker-compose.prod.yml ps
-                    docker compose -f docker-compose.prod.yml logs --tail=50 backend
-                    exit 1
+                    echo "Creating default admin user..."
+                    docker exec dgt-backend ./create_admin || echo "Admin already exists or creation skipped"
+                '''
+            }
+        }
+
+        stage('Smoke Test') {
+            steps {
+                sh '''
+                    echo "Running smoke tests..."
+                    docker exec dgt-backend curl -sf http://localhost:8080/api/ping || exit 1
+                    echo "✓ Smoke tests passed"
                 '''
             }
         }
@@ -83,10 +105,41 @@ pipeline {
 
     post {
         failure {
-            sh 'docker compose -f $COMPOSE_FILE logs --tail=100'
+            script {
+                echo "✗ Deploy failed - Rolling back to backup-${BACKUP_TAG}..."
+                sh '''
+                    docker compose -f $COMPOSE_FILE logs --tail=100
+
+                    # Rollback to backup images
+                    if docker images | grep -q "dgt-saas-backend.*backup-${BACKUP_TAG}"; then
+                        docker tag dgt-saas-backend:backup-${BACKUP_TAG} dgt-saas-backend:latest
+                        docker tag dgt-saas-frontend:backup-${BACKUP_TAG} dgt-saas-frontend:latest
+                        docker tag dgt-saas-reporting:backup-${BACKUP_TAG} dgt-saas-reporting:latest
+
+                        docker compose -f $COMPOSE_FILE up -d --no-deps --force-recreate backend frontend reporting
+                        echo "✓ Rollback completed"
+                    else
+                        echo "⚠ No backup found, rollback skipped"
+                    fi
+                '''
+            }
         }
         success {
-            echo 'Deploy succeeded.'
+            sh '''
+                echo "✓ Deploy succeeded - Build #${BUILD_NUMBER}"
+
+                # Clean up old backups (keep last 3)
+                docker images --format "{{.Repository}}:{{.Tag}}" | grep "dgt-saas.*backup-" | \
+                    sed 's/.*backup-//' | sort -rn | tail -n +4 | while read build_num; do
+                        echo "Cleaning backup-${build_num}..."
+                        docker rmi dgt-saas-backend:backup-${build_num} 2>/dev/null || true
+                        docker rmi dgt-saas-frontend:backup-${build_num} 2>/dev/null || true
+                        docker rmi dgt-saas-reporting:backup-${build_num} 2>/dev/null || true
+                    done
+            '''
+        }
+        always {
+            sh 'docker system prune -f --volumes=false || true'
         }
     }
 }
