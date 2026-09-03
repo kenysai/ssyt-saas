@@ -28,14 +28,15 @@ func NewHandler(wecomAuthService *WeComAuthService, jwtMgr *JWTManager, sessionM
 }
 
 // isAllowedRedirectURI validates that the redirect URI's origin is in the allowlist.
+// Wildcard "*" is intentionally not accepted — it would allow arbitrary redirects.
 func (h *Handler) isAllowedRedirectURI(rawURI string) bool {
 	parsed, err := url.Parse(rawURI)
-	if err != nil {
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return false
 	}
 	origin := parsed.Scheme + "://" + parsed.Host
 	for _, allowed := range h.allowedOrigins {
-		if allowed == "*" || strings.EqualFold(allowed, origin) {
+		if strings.EqualFold(allowed, origin) {
 			return true
 		}
 	}
@@ -302,11 +303,8 @@ func (h *Handler) WeComQRURL(c *gin.Context) {
 		return
 	}
 	redirectURI := c.Query("redirect_uri")
-	if redirectURI == "" {
-		origin := c.Request.Header.Get("Origin")
-		redirectURI = url.QueryEscape(origin + "/wecom-callback")
-	} else if !h.isAllowedRedirectURI(redirectURI) {
-		response.BadRequest(c, "invalid redirect_uri")
+	if redirectURI == "" || !h.isAllowedRedirectURI(redirectURI) {
+		response.BadRequest(c, "redirect_uri is required and must be an allowed origin")
 		return
 	}
 	qrURL := h.wecomAuthService.GetQRURL(redirectURI)
@@ -320,11 +318,8 @@ func (h *Handler) WeComOAuthURL(c *gin.Context) {
 		return
 	}
 	redirectURI := c.Query("redirect_uri")
-	if redirectURI == "" {
-		origin := c.Request.Header.Get("Origin")
-		redirectURI = url.QueryEscape(origin + "/wecom-bind-callback")
-	} else if !h.isAllowedRedirectURI(redirectURI) {
-		response.BadRequest(c, "invalid redirect_uri")
+	if redirectURI == "" || !h.isAllowedRedirectURI(redirectURI) {
+		response.BadRequest(c, "redirect_uri is required and must be an allowed origin")
 		return
 	}
 	state := c.DefaultQuery("state", "bind")
