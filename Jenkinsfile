@@ -60,17 +60,19 @@ pipeline {
         stage('Health Check') {
             steps {
                 sh '''
-                    echo "Waiting for backend to become healthy (up to 120s)..."
-                    for i in $(seq 1 24); do
+                    echo "Waiting for postgres healthcheck and backend startup (60s)..."
+                    sleep 60
+                    echo "Starting health check polling..."
+                    for i in $(seq 1 12); do
                         if docker exec dgt-backend curl -sf http://localhost:8080/health > /dev/null 2>&1; then
-                            echo "Backend healthy after $((i * 5))s"
+                            echo "Backend healthy after $((60 + i * 5))s total"
                             docker compose -f docker-compose.prod.yml ps
                             exit 0
                         fi
-                        echo "Attempt $i/24 - not ready yet, sleeping 5s..."
+                        echo "Attempt $i/12 - not ready yet, sleeping 5s..."
                         sleep 5
                     done
-                    echo "Health check failed after 120s"
+                    echo "Health check failed after 120s total (60s initial + 12×5s polling)"
                     docker compose -f docker-compose.prod.yml ps
                     docker compose -f docker-compose.prod.yml logs --tail=50 backend
                     exit 1
