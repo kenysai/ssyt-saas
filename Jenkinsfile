@@ -30,8 +30,8 @@ pipeline {
         stage('Build Images') {
             steps {
                 sh '''
-                    echo "Building images with cache..."
-                    docker compose -f $COMPOSE_FILE build --build-arg BUILDKIT_INLINE_CACHE=1
+                    echo "Building images (forcing rebuild to ensure latest code)..."
+                    docker compose -f $COMPOSE_FILE build --pull
                 '''
             }
         }
