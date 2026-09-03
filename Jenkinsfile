@@ -53,10 +53,25 @@ pipeline {
                     echo "Ensuring postgres and redis are running..."
                     docker compose -f $COMPOSE_FILE up -d postgres redis
 
+                    echo "Waiting for postgres to be ready..."
+                    for i in $(seq 1 6); do
+                        if docker exec dgt-postgres pg_isready -U dgt > /dev/null 2>&1; then
+                            echo "✓ Postgres ready"
+                            break
+                        fi
+                        echo "  Waiting for postgres... ($i/6)"
+                        sleep 5
+                    done
+
+                    echo "Syncing postgres password with .env.production..."
+                    EXPECTED_PASSWORD=$(grep "^POSTGRES_PASSWORD=" .env.production | cut -d'=' -f2)
+                    docker exec dgt-postgres psql -U dgt -d dgt_saas -c "ALTER USER dgt WITH PASSWORD '$EXPECTED_PASSWORD';" 2>/dev/null || \
+                        echo "Password already synced or first initialization"
+
                     echo "Restarting application containers (backend, frontend, reporting)..."
                     docker compose -f $COMPOSE_FILE up -d --no-deps --force-recreate backend frontend reporting
 
-                    echo "Waiting for postgres to be ready (30s)..."
+                    echo "Waiting for backend startup (30s)..."
                     sleep 30
                 '''
             }
