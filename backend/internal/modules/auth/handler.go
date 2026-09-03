@@ -2,6 +2,7 @@ package auth
 
 import (
 	"net/url"
+	"strings"
 
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -13,15 +14,32 @@ type Handler struct {
 	jwtMgr           *JWTManager
 	sessionMgr       *SessionManager
 	service          *Service
+	allowedOrigins   []string
 }
 
 // NewHandler creates a new auth handler
-func NewHandler(wecomAuthService *WeComAuthService, jwtMgr *JWTManager, sessionMgr *SessionManager) *Handler {
+func NewHandler(wecomAuthService *WeComAuthService, jwtMgr *JWTManager, sessionMgr *SessionManager, allowedOrigins []string) *Handler {
 	return &Handler{
 		wecomAuthService: wecomAuthService,
 		jwtMgr:           jwtMgr,
 		sessionMgr:       sessionMgr,
+		allowedOrigins:   allowedOrigins,
 	}
+}
+
+// isAllowedRedirectURI validates that the redirect URI's origin is in the allowlist.
+func (h *Handler) isAllowedRedirectURI(rawURI string) bool {
+	parsed, err := url.Parse(rawURI)
+	if err != nil {
+		return false
+	}
+	origin := parsed.Scheme + "://" + parsed.Host
+	for _, allowed := range h.allowedOrigins {
+		if allowed == "*" || strings.EqualFold(allowed, origin) {
+			return true
+		}
+	}
+	return false
 }
 
 // SetService sets the auth service for user operations
@@ -285,7 +303,11 @@ func (h *Handler) WeComQRURL(c *gin.Context) {
 	}
 	redirectURI := c.Query("redirect_uri")
 	if redirectURI == "" {
-		redirectURI = url.QueryEscape(c.Request.Header.Get("Origin") + "/wecom-callback")
+		origin := c.Request.Header.Get("Origin")
+		redirectURI = url.QueryEscape(origin + "/wecom-callback")
+	} else if !h.isAllowedRedirectURI(redirectURI) {
+		response.BadRequest(c, "invalid redirect_uri")
+		return
 	}
 	qrURL := h.wecomAuthService.GetQRURL(redirectURI)
 	response.OK(c, gin.H{"url": qrURL})
@@ -299,7 +321,11 @@ func (h *Handler) WeComOAuthURL(c *gin.Context) {
 	}
 	redirectURI := c.Query("redirect_uri")
 	if redirectURI == "" {
-		redirectURI = url.QueryEscape(c.Request.Header.Get("Origin") + "/wecom-bind-callback")
+		origin := c.Request.Header.Get("Origin")
+		redirectURI = url.QueryEscape(origin + "/wecom-bind-callback")
+	} else if !h.isAllowedRedirectURI(redirectURI) {
+		response.BadRequest(c, "invalid redirect_uri")
+		return
 	}
 	state := c.DefaultQuery("state", "bind")
 	oauthURL := h.wecomAuthService.GetOAuthURL(redirectURI, state)

@@ -93,7 +93,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		wecomAuthService = auth.NewWeComAuthService(wecomClient, jwtMgr, sessionMgr)
 	}
 
-	authHandler := auth.NewHandler(wecomAuthService, jwtMgr, sessionMgr)
+	authHandler := auth.NewHandler(wecomAuthService, jwtMgr, sessionMgr, cfg.AllowedOrigins())
 	authHandler.SetService(authService)
 	userHandler := auth.NewUserHandler(authService)
 	authMiddleware := auth.NewAuthMiddleware(jwtMgr, sessionMgr)
