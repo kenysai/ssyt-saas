@@ -69,15 +69,6 @@ pipeline {
                     echo "Waiting for backend startup (30s)..."
                     sleep 30
                 '''
-
-                // Password sync in separate step to avoid shell escaping issues
-                script {
-                    def pgPassword = sh(script: "grep '^POSTGRES_PASSWORD=' .env.production | cut -d'=' -f2", returnStdout: true).trim()
-                    sh """
-                        echo "Syncing postgres password..."
-                        echo "ALTER USER dgt WITH PASSWORD '${pgPassword}';" | docker exec -i dgt-postgres psql -U dgt -d dgt_saas > /dev/null 2>&1 || echo "Password sync skipped (already set or first run)"
-                    """
-                }
             }
         }
 
