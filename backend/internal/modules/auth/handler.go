@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"net/url"
+
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -277,13 +279,31 @@ func (h *Handler) MyPermissions(c *gin.Context) {
 
 // WeComQRURL returns the WeCom QR login URL
 func (h *Handler) WeComQRURL(c *gin.Context) {
-	// This would typically come from config
-	// WeCom QR login URL format: https://open.work.weixin.qq.com/wwopen/sso/qrConnect?appid=APPID&agentid=AGENTID&redirect_uri=REDIRECT_URI&state=STATE
-	// For now, return a placeholder
-	response.OK(c, gin.H{
-		"url": "https://open.work.weixin.qq.com/wwopen/sso/qrConnect",
-		"message": "WeCom QR login URL should be configured with actual appid and redirect_uri",
-	})
+	if h.wecomAuthService == nil {
+		response.BadRequest(c, "WeCom not configured")
+		return
+	}
+	redirectURI := c.Query("redirect_uri")
+	if redirectURI == "" {
+		redirectURI = url.QueryEscape(c.Request.Header.Get("Origin") + "/wecom-callback")
+	}
+	qrURL := h.wecomAuthService.GetQRURL(redirectURI)
+	response.OK(c, gin.H{"url": qrURL})
+}
+
+// WeComOAuthURL returns the WeCom Web OAuth URL (used for binding flow).
+func (h *Handler) WeComOAuthURL(c *gin.Context) {
+	if h.wecomAuthService == nil {
+		response.BadRequest(c, "WeCom not configured")
+		return
+	}
+	redirectURI := c.Query("redirect_uri")
+	if redirectURI == "" {
+		redirectURI = url.QueryEscape(c.Request.Header.Get("Origin") + "/wecom-bind-callback")
+	}
+	state := c.DefaultQuery("state", "bind")
+	oauthURL := h.wecomAuthService.GetOAuthURL(redirectURI, state)
+	response.OK(c, gin.H{"url": oauthURL})
 }
 
 // ChangeMyPassword lets the authenticated user change their own password.

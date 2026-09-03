@@ -101,7 +101,9 @@ export function Login() {
     try {
       const response = await authApi.getWeComQRUrl()
       if (response.success && response.data.url) {
-        toast.info(t('login.wecomConfigRequired'))
+        window.location.href = response.data.url
+      } else {
+        toast.error(t('login.wecomUrlFailed'))
       }
     } catch {
       toast.error(t('login.wecomUrlFailed'))

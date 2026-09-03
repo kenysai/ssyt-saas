@@ -1251,10 +1251,18 @@ function WeComBindSettings() {
     onError: () => toast.error(t('settings.wecomBind.unbindFailed')),
   })
 
-  const handleBind = () => {
-    // WeCom OAuth requires server-side configuration (corp_id, agent_id, redirect_uri).
-    // In dev environments without WeCom config, this will not work.
-    toast.info(t('settings.wecomBind.notConfigured'))
+  const handleBind = async () => {
+    try {
+      const redirectUri = `${window.location.origin}/wecom-bind-callback`
+      const resp = await authApi.getWeComOAuthUrl(redirectUri)
+      if (resp.success && resp.data.url) {
+        window.location.href = resp.data.url
+      } else {
+        toast.error(t('settings.wecomBind.notConfigured'))
+      }
+    } catch {
+      toast.error(t('settings.wecomBind.notConfigured'))
+    }
   }
 
   return (

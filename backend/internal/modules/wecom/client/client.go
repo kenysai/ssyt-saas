@@ -142,3 +142,9 @@ func (c *Client) Get(ctx context.Context, path string, result any) error {
 func (c *Client) Post(ctx context.Context, path string, body any, result any) error {
 	return c.DoRequest(ctx, http.MethodPost, path, body, result)
 }
+
+// CorpID returns the configured CorpID.
+func (c *Client) CorpID() string { return c.cfg.CorpID }
+
+// AgentID returns the configured AgentID.
+func (c *Client) AgentID() int { return c.cfg.AgentID }

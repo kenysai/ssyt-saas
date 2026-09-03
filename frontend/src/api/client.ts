@@ -113,7 +113,10 @@ export const authApi = {
     }>>
   },
 
-  getWeComQRUrl: async (): Promise<ApiResponse<{ url: string; message?: string }>> => {
-    return apiClient.get('/api/auth/wecom/qr-url') as Promise<ApiResponse<{ url: string; message?: string }>>
+  getWeComQRUrl: async (): Promise<ApiResponse<{ url: string }>> => {
+    return apiClient.get('/api/auth/wecom/qr-url') as Promise<ApiResponse<{ url: string }>>
+  },
+  getWeComOAuthUrl: async (redirectUri: string): Promise<ApiResponse<{ url: string }>> => {
+    return apiClient.get(`/api/auth/wecom/oauth-url?redirect_uri=${encodeURIComponent(redirectUri)}&state=bind`) as Promise<ApiResponse<{ url: string }>>
   },
 }

@@ -246,3 +246,23 @@ func (s *WeComAuthService) GetWeComUserIDByCode(ctx context.Context, code string
 	}
 	return info.UserID, nil
 }
+
+// GetQRURL builds the WeCom QR-scan login URL for the given redirect URI.
+func (s *WeComAuthService) GetQRURL(redirectURI string) string {
+	return fmt.Sprintf(
+		"https://open.work.weixin.qq.com/wwopen/sso/qrConnect?appid=%s&agentid=%d&redirect_uri=%s&state=login",
+		s.wecomClient.CorpID(),
+		s.wecomClient.AgentID(),
+		redirectURI,
+	)
+}
+
+// GetOAuthURL builds the WeCom Web OAuth URL (for in-browser bind flow).
+func (s *WeComAuthService) GetOAuthURL(redirectURI, state string) string {
+	return fmt.Sprintf(
+		"https://open.weixin.qq.com/connect/oauth2/authorize?appid=%s&redirect_uri=%s&response_type=code&scope=snsapi_base&state=%s#wechat_redirect",
+		s.wecomClient.CorpID(),
+		redirectURI,
+		state,
+	)
+}

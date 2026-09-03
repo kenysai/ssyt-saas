@@ -13,6 +13,7 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, passkeyHandler *P
 		auth.POST("/login/local", handler.LocalLogin)
 		auth.POST("/refresh", handler.RefreshToken)
 		auth.GET("/wecom/qr-url", handler.WeComQRURL)
+		auth.GET("/wecom/oauth-url", handler.WeComOAuthURL)
 
 		// Passkey public routes (login ceremony — no JWT required)
 		if passkeyHandler != nil {
