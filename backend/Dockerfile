@@ -13,7 +13,7 @@ RUN ARCH=$(uname -m) && \
     chmod +x /usr/local/bin/migrate
 
 FROM alpine:3.19
-RUN apk --no-cache add ca-certificates tzdata
+RUN apk --no-cache add ca-certificates tzdata curl
 WORKDIR /app
 COPY --from=builder /app/server .
 COPY --from=builder /app/create_admin .
