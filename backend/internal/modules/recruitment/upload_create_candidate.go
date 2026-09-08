@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/dgt-saas/backend/internal/pkg/resumetext"
@@ -23,13 +24,41 @@ var ErrResumeNoPhone = errors.New("could not detect a phone number in the resume
 
 // UploadCreateCandidateRequest is the single-file "upload a resume, create a
 // candidate" request - the synchronous counterpart to StartBatchImport's
-// multi-file async flow, both built on the same ExtractResumeBasics /
-// resumetext.Extract / createDedupedCandidate primitives.
+// multi-file async flow. It is also the "confirm" half of the two-step
+// analyze→confirm flow: when Overrides is populated the server uses the
+// human-edited values instead of the regex-derived basics, and when Analysis
+// is non-nil the persisted AI analysis is written verbatim instead of
+// re-running the AI.
 type UploadCreateCandidateRequest struct {
 	Filename string
 	Content  []byte
 	Source   string // referral, website, recruiter, linkedin, other
 	JobID    int    // optional; 0 means no application is linked yet
+
+	// Overrides are optional human-edited field values from the review step,
+	// replacing the regex-derived ExtractResumeBasics values. Empty string
+	// means "use the extracted value / leave blank", matching the manual
+	// form semantics (candidate.EditableFieldsRequest).
+	Overrides *CandidateOverrides
+
+	// Analysis is the persisted AI analysis computed by AnalyzeResume. When
+	// set, the candidate's AI columns are written from it directly and the
+	// AI is NOT re-called.
+	Analysis *ResumeAnalysisPayload
+}
+
+// CandidateOverrides carries the user-editable candidate fields during the
+// review step of an upload-create. Empty string fields are treated as "not
+// provided" and fall back to the resolver logic.
+type CandidateOverrides struct {
+	Name           string
+	Email          string
+	Phone          string
+	CurrentCompany string
+	CurrentTitle   string
+	Experience     string
+	ExpectedSalary string
+	Notes          string
 }
 
 // UploadCreateCandidateResult reports what happened for a single-file
@@ -48,6 +77,12 @@ type UploadCreateCandidateResult struct {
 // synchronously in one request/response cycle (no SSE), matching
 // rims-bodao's "upload one resume and get a candidate back" UX without
 // its background-thread analysis step.
+//
+// It doubles as the "confirm" half of the two-step analyze→confirm flow:
+// when req.Analysis is non-nil the AI result computed by AnalyzeResume is
+// persisted verbatim instead of re-running the model (one AI call total),
+// and req.Overrides carries the human-edited field values from the review
+// step, taking precedence over the regex-derived basics.
 func (s *Service) UploadAndCreateCandidate(ctx context.Context, req *UploadCreateCandidateRequest) (*UploadCreateCandidateResult, error) {
 	if req.Source == "" {
 		return nil, errors.New("source is required")
@@ -63,14 +98,21 @@ func (s *Service) UploadAndCreateCandidate(ctx context.Context, req *UploadCreat
 	}
 
 	basics := ExtractResumeBasics(text)
-	if basics.Phone == "" {
-		return nil, ErrResumeNoPhone
-	}
 	if basics.Name == "" {
-		basics.Name = strings.TrimSuffix(req.Filename, ext)
+		basics.Name = NameFromFilename(strings.TrimSuffix(req.Filename, ext))
 	}
 
-	existing, err := s.repo.GetCandidateByPhone(ctx, basics.Phone)
+	// Resolve the phone to check for duplicates. If the human edited it
+	// during the review step, that value wins over the regex-extracted one.
+	phone := basics.Phone
+	if req.Overrides != nil && req.Overrides.Phone != "" {
+		phone = req.Overrides.Phone
+	}
+	if phone == "" {
+		return nil, ErrResumeNoPhone
+	}
+
+	existing, err := s.repo.GetCandidateByPhone(ctx, phone)
 	if err != nil {
 		return nil, fmt.Errorf("failed to check duplicate: %w", err)
 	}
@@ -80,7 +122,7 @@ func (s *Service) UploadAndCreateCandidate(ctx context.Context, req *UploadCreat
 
 	candidate := &Candidate{
 		Name:   basics.Name,
-		Phone:  basics.Phone,
+		Phone:  phone,
 		Source: req.Source,
 		Status: CandidateStatusResumeUploaded,
 	}
@@ -90,9 +132,16 @@ func (s *Service) UploadAndCreateCandidate(ctx context.Context, req *UploadCreat
 	if basics.YearsOfExperience > 0 {
 		candidate.Experience = &basics.YearsOfExperience
 	}
+	if req.Overrides != nil {
+		applyCandidateOverrides(candidate, req.Overrides)
+	}
 
 	if err := s.repo.CreateCandidate(ctx, candidate); err != nil {
 		return nil, fmt.Errorf("failed to create candidate: %w", err)
+	}
+
+	if req.Analysis != nil {
+		_ = s.repo.UpdateCandidateAIAnalysis(ctx, candidate.ID, analysisCandidate(candidate, req.Analysis))
 	}
 
 	storageKey, size, err := s.storage.Save(fmt.Sprintf("candidates/%d", candidate.ID), ext, bytes.NewReader(req.Content))
@@ -124,6 +173,12 @@ func (s *Service) UploadAndCreateCandidate(ctx context.Context, req *UploadCreat
 		}
 	}
 
+	if req.Analysis != nil {
+		// AI already ran during the analyze step; persist its result without
+		// re-calling the model.
+		return &UploadCreateCandidateResult{Candidate: candidate, Score: req.Analysis.Score()}, nil
+	}
+
 	score, err := s.analyzeCandidateResumeText(ctx, candidate.ID, text, req.JobID)
 	if err != nil {
 		// Candidate + attachment are already saved; scoring failure is
@@ -133,4 +188,84 @@ func (s *Service) UploadAndCreateCandidate(ctx context.Context, req *UploadCreat
 	}
 
 	return &UploadCreateCandidateResult{Candidate: candidate, Score: score}, nil
+}
+
+// applyCandidateOverrides copies non-empty human-edited fields onto the
+// candidate, taking precedence over the regex-derived basics. Empty strings
+// leave the extracted value in place.
+func applyCandidateOverrides(candidate *Candidate, o *CandidateOverrides) {
+	if o.Name != "" {
+		candidate.Name = o.Name
+	}
+	if o.Phone != "" {
+		candidate.Phone = o.Phone
+	}
+	if o.Email != "" {
+		candidate.Email = &o.Email
+	}
+	if o.CurrentCompany != "" {
+		candidate.CurrentCompany = &o.CurrentCompany
+	}
+	if o.CurrentTitle != "" {
+		candidate.CurrentTitle = &o.CurrentTitle
+	}
+	if v, err := strconv.Atoi(o.Experience); err == nil && v > 0 {
+		candidate.Experience = &v
+	}
+	if v, err := strconv.ParseFloat(o.ExpectedSalary, 64); err == nil && v > 0 {
+		candidate.ExpectedSalary = &v
+	}
+	if o.Notes != "" {
+		candidate.Notes = &o.Notes
+	}
+}
+
+// analysisCandidate applies a pre-computed ResumeAnalysisPayload to a
+// candidate so UpdateCandidateAIAnalysis can persist it verbatim.
+func analysisCandidate(candidate *Candidate, a *ResumeAnalysisPayload) *Candidate {
+	candidate.AIParsedInfo = strPtr(a.AIParsedInfo)
+	candidate.AIMatchScore = &a.AIMatchScore
+	candidate.AnalysisStatus = "done"
+	if a.WorkExperience != "" {
+		candidate.WorkExperience = strPtr(a.WorkExperience)
+	}
+	if a.AIEducation != "" {
+		candidate.AIEducation = strPtr(a.AIEducation)
+	}
+	if a.ProjectExperience != "" {
+		candidate.ProjectExperience = strPtr(a.ProjectExperience)
+	}
+	// Fill in AI-extracted profile fields when the human didn't already
+	// override them during the review step (applyCandidateOverrides runs
+	// before this, so a non-nil value here means the human provided one).
+	if score := a.Score(); score != nil {
+		if candidate.CurrentCompany == nil && score.CurrentCompany != "" {
+			candidate.CurrentCompany = &score.CurrentCompany
+		}
+		if candidate.CurrentTitle == nil && score.CurrentTitle != "" {
+			candidate.CurrentTitle = &score.CurrentTitle
+		}
+		if candidate.ExpectedSalary == nil && score.ExpectedSalary > 0 {
+			candidate.ExpectedSalary = &score.ExpectedSalary
+		}
+		// Fill name/phone/email that regex + human overrides left empty, using
+		// the AI score as a last resort. Each value is validated with the same
+		// check the regex path uses, and a candidate value that already looks
+		// real is never overwritten.
+		if candidate.Name == "" {
+			if n := strings.TrimSpace(score.Name); looksLikeName(n) {
+				candidate.Name = n
+			}
+		}
+		if !phoneRe.MatchString(candidate.Phone) {
+			if p := normalizePhoneDigits(normalizeFullWidthDigits(score.Phone)); phoneRe.MatchString(p) {
+				candidate.Phone = p
+			}
+		}
+		if candidate.Email != nil && *candidate.Email == "" && emailRe.MatchString(score.Email) {
+			e := strings.TrimSpace(score.Email)
+			candidate.Email = &e
+		}
+	}
+	return candidate
 }

@@ -22,16 +22,38 @@ var ErrUnsupportedFormat = errors.New("unsupported resume file format")
 // full file content and must support random access for the PDF/DOCX zip
 // readers.
 func Extract(ext string, data []byte) (string, error) {
+	var text string
+	var err error
 	switch strings.ToLower(ext) {
 	case ".pdf":
-		return extractPDF(data)
+		text, err = extractPDF(data)
 	case ".docx":
-		return extractDocx(data)
+		text, err = extractDocx(data)
 	case ".txt":
-		return string(data), nil
+		text = string(data)
 	default:
 		return "", fmt.Errorf("%w: %s", ErrUnsupportedFormat, ext)
 	}
+	if err != nil {
+		return "", err
+	}
+	return normalize(text), nil
+}
+
+var blankLinesRe = regexp.MustCompile(`\n{3,}`)
+
+// normalize strips per-line trailing whitespace and collapses runs of 3+
+// blank lines (common PDF page-break/layout artifacts) down to one, so the
+// AI prompt doesn't spend tokens on formatting noise that carries no signal.
+func normalize(text string) string {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(line, " \t")
+	}
+	text = strings.Join(lines, "\n")
+	text = blankLinesRe.ReplaceAllString(text, "\n\n")
+	return strings.Trim(text, "\n")
 }
 
 func extractPDF(data []byte) (string, error) {

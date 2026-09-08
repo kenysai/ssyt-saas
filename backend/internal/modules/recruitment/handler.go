@@ -1,6 +1,7 @@
 package recruitment
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -64,6 +65,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 		candidates.GET("", h.ListCandidates)
 		candidates.POST("", h.CreateCandidate)
 		candidates.POST("/upload-create", h.UploadAndCreateCandidate)
+		candidates.POST("/analyze", h.AnalyzeResume)
 		candidates.GET("/:id", h.GetCandidate)
 		candidates.PUT("/:id", h.UpdateCandidate)
 		candidates.PUT("/:id/status", h.UpdateCandidateStatus)
@@ -360,12 +362,26 @@ func (h *Handler) UploadAndCreateCandidate(c *gin.Context) {
 		return
 	}
 
-	result, err := h.service.UploadAndCreateCandidate(c.Request.Context(), &UploadCreateCandidateRequest{
+	req := &UploadCreateCandidateRequest{
 		Filename: header.Filename,
 		Content:  content,
 		Source:   source,
 		JobID:    jobID,
-	})
+	}
+
+	if overrides := parseCandidateOverridesForm(c); overrides != nil {
+		req.Overrides = overrides
+	}
+	if analysisJSON := c.PostForm("analysis_json"); analysisJSON != "" {
+		var analysis ResumeAnalysisPayload
+		if err := json.Unmarshal([]byte(analysisJSON), &analysis); err != nil {
+			response.BadRequest(c, "invalid analysis_json")
+			return
+		}
+		req.Analysis = &analysis
+	}
+
+	result, err := h.service.UploadAndCreateCandidate(c.Request.Context(), req)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrResumeTooShort), errors.Is(err, ErrResumeNoPhone):
@@ -386,6 +402,80 @@ func (h *Handler) UploadAndCreateCandidate(c *gin.Context) {
 		"candidate": result.Candidate,
 		"score":     result.Score,
 	})
+}
+
+// AnalyzeResume is the "preview" half of the two-step analyze→confirm flow.
+// It parses a resume, extracts field basics + sections, and runs AI scoring
+// WITHOUT persisting a candidate or saving the file. The client reviews the
+// result, edits fields, then commits via UploadAndCreateCandidate (passing
+// the analysis back as analysis_json to avoid re-running the AI).
+func (h *Handler) AnalyzeResume(c *gin.Context) {
+	jobID, _ := strconv.Atoi(c.PostForm("job_id")) // optional, used only to pick a JD
+
+	file, header, err := c.Request.FormFile("file")
+	if err != nil {
+		response.BadRequest(c, "file is required")
+		return
+	}
+	defer file.Close()
+
+	content, err := io.ReadAll(file)
+	if err != nil {
+		response.BadRequest(c, "failed to read uploaded file")
+		return
+	}
+
+	result, err := h.service.AnalyzeResume(c.Request.Context(), &AnalyzeResumeRequest{
+		Filename: header.Filename,
+		Content:  content,
+		JobID:    jobID,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrResumeTooShort), errors.Is(err, ErrResumeNoPhone):
+			response.BadRequest(c, err.Error())
+		default:
+			response.Error(c, err)
+		}
+		return
+	}
+
+	if result.Duplicate {
+		response.OK(c, gin.H{
+			"duplicate":          true,
+			"existing_candidate": result.ExistingCandidate,
+		})
+		return
+	}
+
+	response.OK(c, gin.H{
+		"duplicate": false,
+		"basics":    result.Basics,
+		"score":     result.Score,
+		"analysis":  result.Analysis,
+	})
+}
+
+// parseCandidateOverridesForm rebuilds a *CandidateOverrides from the optional
+// human-edited multipart fields sent by the review step. Returns nil when
+// none of the override fields are present, so upload-create keeps its
+// original behavior for existing callers.
+func parseCandidateOverridesForm(c *gin.Context) *CandidateOverrides {
+	o := &CandidateOverrides{
+		Name:           c.PostForm("name"),
+		Email:          c.PostForm("email"),
+		Phone:          c.PostForm("phone"),
+		CurrentCompany: c.PostForm("current_company"),
+		CurrentTitle:   c.PostForm("current_title"),
+		Experience:     c.PostForm("experience"),
+		ExpectedSalary: c.PostForm("expected_salary"),
+		Notes:          c.PostForm("notes"),
+	}
+	if o.Name == "" && o.Email == "" && o.Phone == "" && o.CurrentCompany == "" &&
+		o.CurrentTitle == "" && o.Experience == "" && o.ExpectedSalary == "" && o.Notes == "" {
+		return nil
+	}
+	return o
 }
 
 func (h *Handler) GetCandidate(c *gin.Context) {

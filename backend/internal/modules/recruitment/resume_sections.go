@@ -17,7 +17,21 @@ var (
 	projHeaderRe  = regexp.MustCompile(`^(?:项目经[历验]|项目介绍|项目经验)`)
 	otherHeaderRe = regexp.MustCompile(`^(?:个人信息|联系方式|技能特长|专业技能|自我评价|个人评价|证书奖项|荣誉奖励|语言能力|社会经历|志愿服务|兴趣爱好)`)
 
-	dateRangeRe = regexp.MustCompile(`\d{4}[./年]\d{1,2}[月]?\s*[-–至~]\s*(?:\d{4}[./年]\d{1,2}[月]?|至今|present|now)`)
+	// dateRangeRe's year/month separator includes "-" alongside "."/"/"/"年" -
+	// "2024-04 ~ 至今" (ISO-style hyphenated dates) is the most common date
+	// format in Chinese resumes, and without it splitByDateRange can't find
+	// any date boundaries at all, so a whole "工作经历" section with several
+	// jobs collapses into a single WorkExperienceItem instead of being split
+	// per job. Start/end are captured directly (rather than splitting the
+	// matched string on the range separator) because that separator charset
+	// overlaps with "-", which now also appears inside each date token.
+	dateRangeRe = regexp.MustCompile(`(\d{4}[./年-]\d{1,2}[月]?)\s*[-–至~]\s*(\d{4}[./年-]\d{1,2}[月]?|至今|present|now)`)
+	// companySuffixRe splits a work-history header line (with the date range
+	// already stripped) into company + title: "北京南山拓谱科技有限公司 大数据
+	// 开发工程师" -> company ends at the first organization-name suffix, and
+	// whatever trails it is the title. Left unsplit (whole string as Company)
+	// when no known suffix is found, rather than guessing.
+	companySuffixRe = regexp.MustCompile(`^(.*?(?:有限责任公司|股份有限公司|有限公司|集团|公司|事务所|银行|研究院|研究所|合伙企业|中心))\s*(.*)$`)
 	degreeRe    = regexp.MustCompile(`本科|学士|硕士|研究生|博士|大专|专科|高中|MBA|MFA`)
 	schoolRe    = regexp.MustCompile(`[\p{Han}]+(?:大学|学院|高校)`)
 	gradYearRe  = regexp.MustCompile(`(\d{4})[年./]?\s*(?:毕业|结业|graduation)`)
@@ -100,15 +114,21 @@ func parseWorkSection(text string) []WorkExperienceItem {
 			continue
 		}
 		item := WorkExperienceItem{Description: entry}
-		if m := dateRangeRe.FindString(entry); m != "" {
-			parts := regexp.MustCompile(`[-–至~]`).Split(m, 2)
-			if len(parts) == 2 {
-				item.StartDate = strings.TrimSpace(parts[0])
-				item.EndDate = strings.TrimSpace(parts[1])
-			}
+		if m := dateRangeRe.FindStringSubmatch(entry); len(m) > 2 {
+			item.StartDate = strings.TrimSpace(m[1])
+			item.EndDate = strings.TrimSpace(m[2])
 		}
 		if firstLine := strings.TrimSpace(strings.SplitN(entry, "\n", 2)[0]); firstLine != "" {
-			item.Company = firstLine
+			rest := firstLine
+			if loc := dateRangeRe.FindStringIndex(firstLine); loc != nil {
+				rest = strings.TrimSpace(firstLine[:loc[0]] + firstLine[loc[1]:])
+			}
+			if m := companySuffixRe.FindStringSubmatch(rest); len(m) > 2 && m[2] != "" {
+				item.Company = strings.TrimSpace(m[1])
+				item.Title = strings.TrimSpace(m[2])
+			} else {
+				item.Company = rest
+			}
 		}
 		items = append(items, item)
 	}

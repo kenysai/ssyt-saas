@@ -456,14 +456,18 @@ func (r *Repository) UpdateCandidateStabilityQA(ctx context.Context, id int, sta
 func (r *Repository) UpdateCandidateAIAnalysis(ctx context.Context, id int, candidate *Candidate) error {
 	query := `
 		UPDATE candidates SET
-			ai_parsed_info = $2, ai_match_score = $3, work_experience = $4, project_experience = $5,
-			ai_education = $6, skill_assessment = $7, ai_mandatory_check = $8, analysis_status = $9,
-			updated_at = $10
+			name = $2, phone = $3, email = $4,
+			ai_parsed_info = $5, ai_match_score = $6, work_experience = $7, project_experience = $8,
+			ai_education = $9, skill_assessment = $10, ai_mandatory_check = $11, analysis_status = $12,
+			current_company = $13, current_title = $14, expected_salary = $15,
+			updated_at = $16
 		WHERE id = $1 AND deleted_at IS NULL
 	`
 	result, err := r.pool.Exec(ctx, query,
-		id, candidate.AIParsedInfo, candidate.AIMatchScore, candidate.WorkExperience, candidate.ProjectExperience,
+		id, candidate.Name, candidate.Phone, candidate.Email,
+		candidate.AIParsedInfo, candidate.AIMatchScore, candidate.WorkExperience, candidate.ProjectExperience,
 		candidate.AIEducation, candidate.SkillAssessment, candidate.AIMandatoryCheck, candidate.AnalysisStatus,
+		candidate.CurrentCompany, candidate.CurrentTitle, candidate.ExpectedSalary,
 		time.Now(),
 	)
 	if err != nil {

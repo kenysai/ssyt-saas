@@ -169,7 +169,7 @@ func (s *Service) processBatchFile(ctx context.Context, idx, total int, file Bat
 		return
 	}
 	if basics.Name == "" {
-		basics.Name = strings.TrimSuffix(file.Filename, filepath.Ext(file.Filename))
+		basics.Name = NameFromFilename(strings.TrimSuffix(file.Filename, filepath.Ext(file.Filename)))
 	}
 
 	// Check-then-insert must be atomic relative to other goroutines in this

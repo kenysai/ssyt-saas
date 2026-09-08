@@ -21,14 +21,28 @@ const resumeScoreSystemPrompt = `你是一位资深的技术招聘专家与人�
 
 务必：
 1. 必须以严格合法的 JSON 输出，禁止任何额外解释或 Markdown。
-2. total_score: 综合匹配度 0-100 整数，越高代表越值得面试。
-3. dimensions: tech_match(技术与岗位 JD 关键技能命中)、background_match(行业经历/项目背景/学历)、stability_match(过往任职时长/跳槽频率/职业规划)，三项均为 0-100。
-4. core_advantages: 列出该候选人 2~4 条最强项的核心优势，简短精炼。
-5. risk_warnings: 列出 1~3 条对此岗位可能存在的硬伤或风险点（如频繁跳槽、技能错位、地域不匹配等）。
-6. interview_suggestions: 列出 4-6 个面试官应当向该候选人提出的具体面试问题，必须使用编号格式，每条问题独立一行。
+2. 先从简历提取以下候选人信息字段（无法从简历确定时填 null，不要编造）：
+   - name: 候选人真实姓名（取"姓名/Name"标签后的值，或简历页首的人名）
+   - phone: 候选人手机号码/联系电话，仅保留数字本身（可含 11 位手机号）
+   - email: 候选人电子邮箱地址
+   - current_company: 当前/最近任职公司名称
+   - current_title: 当前/最近职位名称
+   - expected_salary: 期望薪资（年薪或月薪的数值），简历未写明时填 null
+   这些字段的值必须是干净的名称/数字本身，禁止附加任何括号说明、推断依据或解释文字（如"（简历未明确标注，依据工作内容推断）"）——不确定就填 null，不要在字段值里写理由。若简历中根本没有姓名/电话/邮箱，也必须填 null，不要用标签名（如"姓名""电话"）充当值。
+3. total_score: 综合匹配度 0-100 整数，越高代表越值得面试。
+4. dimensions: tech_match(技术与岗位 JD 关键技能命中)、background_match(行业经历/项目背景/学历)、stability_match(过往任职时长/跳槽频率/职业规划)，三项均为 0-100。
+5. core_advantages: 列出该候选人 2~4 条最强项的核心优势，简短精炼。
+6. risk_warnings: 列出 1~3 条对此岗位可能存在的硬伤或风险点（如频繁跳槽、技能错位、地域不匹配等）。
+7. interview_suggestions: 列出 4-6 个面试官应当向该候选人提出的具体面试问题，必须使用编号格式，每条问题独立一行。
 
 请确保返回结构为：
 {
+  "name": null,
+  "phone": null,
+  "email": null,
+  "current_company": null,
+  "current_title": null,
+  "expected_salary": null,
   "total_score": 0,
   "dimensions": {"tech_match": 0, "background_match": 0, "stability_match": 0},
   "core_advantages": [],
@@ -37,10 +51,23 @@ const resumeScoreSystemPrompt = `你是一位资深的技术招聘专家与人�
 }`
 
 // ResumeScore is the parsed result of an AI (or heuristic fallback) resume
-// scoring pass, mirroring rims-bodao's ai_parsed_info shape.
+// scoring pass, mirroring rims-bodao's ai_parsed_info shape. The leading
+// profile fields are AI-extracted candidate data used to pre-fill the review
+// form; they are absent in heuristic-fallback mode (left as zero values).
 type ResumeScore struct {
-	TotalScore int `json:"total_score"`
-	Dimensions struct {
+	// Profile fields extracted by the model, used to pre-fill the review form.
+	// Name/Phone/Email are a fallback for the regex extractor: they are only
+	// trusted when the regex left the field empty AND the value passes the
+	// same validation the regex path applies, so a hallucinated value never
+	// clobbers a real one.
+	Name           string  `json:"name,omitempty"`
+	Phone          string  `json:"phone,omitempty"`
+	Email          string  `json:"email,omitempty"`
+	CurrentCompany string  `json:"current_company,omitempty"`
+	CurrentTitle   string  `json:"current_title,omitempty"`
+	ExpectedSalary float64 `json:"expected_salary,omitempty"`
+	TotalScore     int     `json:"total_score"`
+	Dimensions     struct {
 		TechMatch       int `json:"tech_match"`
 		BackgroundMatch int `json:"background_match"`
 		StabilityMatch  int `json:"stability_match"`
@@ -187,6 +214,52 @@ func (s *Service) AnalyzeCandidateResume(ctx context.Context, candidateID int) (
 	return s.analyzeCandidateResumeText(ctx, candidateID, text, jobID)
 }
 
+// applyScoreFallback fills regex-extracted contact basics from the AI score
+// ONLY where the regex left the field empty, and only when the AI value passes
+// the same validation the regex path applies (looksLikeName / phoneRe /
+// emailRe). It never clobbers a value the regex already produced, so a
+// hallucinated AI field can't overwrite a real one.
+func applyScoreFallback(basics *ResumeBasics, score *ResumeScore) {
+	if score == nil {
+		return
+	}
+	if basics.Name == "" {
+		if n := strings.TrimSpace(score.Name); looksLikeName(n) {
+			basics.Name = n
+		}
+	}
+	if basics.Phone == "" {
+		if p := normalizePhoneDigits(normalizeFullWidthDigits(score.Phone)); phoneRe.MatchString(p) {
+			basics.Phone = p
+		}
+	}
+	if basics.Email == "" {
+		if e := strings.TrimSpace(score.Email); emailRe.MatchString(e) {
+			basics.Email = e
+		}
+	}
+}
+
+// applyProfileFallback writes a candidate's name/phone/email from the regex
+// basics (with AI gaps filled by applyScoreFallback), but only where the
+// existing value is absent or plainly not a real value. A human-edited name or a
+// valid DB phone is never clobbered, so this only repairs mis-extracted labels
+// (e.g. a resume heading that was captured as the name) rather than overwriting
+// real data.
+func applyProfileFallback(candidate *Candidate, basics *ResumeBasics, score *ResumeScore) {
+	applyScoreFallback(basics, score)
+	if !looksLikeName(candidate.Name) && basics.Name != "" {
+		candidate.Name = basics.Name
+	}
+	if !phoneRe.MatchString(candidate.Phone) && basics.Phone != "" {
+		candidate.Phone = basics.Phone
+	}
+	if candidate.Email == nil && basics.Email != "" {
+		e := basics.Email
+		candidate.Email = &e
+	}
+}
+
 // analyzeCandidateResumeText runs AI (or heuristic fallback) scoring against a
 // candidate's resume text and the JD of the given job, then persists the
 // result. jobID may be zero if the candidate has no associated job yet, in
@@ -237,6 +310,19 @@ func (s *Service) analyzeCandidateResumeText(ctx context.Context, candidateID in
 	candidate.AIMatchScore = &totalScore
 	candidate.AnalysisStatus = "done"
 
+	// Fill in AI-extracted profile fields, but never clobber a value the
+	// candidate record already has (e.g. a human-edited override, or a prior
+	// analysis run) with a fresh AI guess.
+	if candidate.CurrentCompany == nil && score.CurrentCompany != "" {
+		candidate.CurrentCompany = &score.CurrentCompany
+	}
+	if candidate.CurrentTitle == nil && score.CurrentTitle != "" {
+		candidate.CurrentTitle = &score.CurrentTitle
+	}
+	if candidate.ExpectedSalary == nil && score.ExpectedSalary > 0 {
+		candidate.ExpectedSalary = &score.ExpectedSalary
+	}
+
 	// Extract structured sections from resume text via regex heuristics —
 	// independent of AI so it works even in fallback mode.
 	sections := extractResumeSections(resumeText)
@@ -259,6 +345,13 @@ func (s *Service) analyzeCandidateResumeText(ctx context.Context, candidateID in
 		}
 	}
 
+	// Backfill name/phone/email from re-run regex on the resume text, with the
+	// AI score as an empty-field fallback. This repairs fields the original
+	// creation pass got wrong (e.g. a section heading captured as the name)
+	// without overwriting a value that looks like real data.
+	basics := ExtractResumeBasics(resumeText)
+	applyProfileFallback(candidate, &basics, score)
+
 	if err := s.repo.UpdateCandidateAIAnalysis(ctx, candidateID, candidate); err != nil {
 		return nil, fmt.Errorf("failed to save resume analysis: %w", err)
 	}
@@ -274,7 +367,7 @@ func (s *Service) scoreResume(ctx context.Context, resumeText, jdText, jobTitle 
 	}
 
 	userPrompt := buildResumeScoreUserPrompt(resumeText, jdText, jobTitle)
-	content, err := s.ai.Chat(ctx, resumeScoreSystemPrompt, userPrompt, 0.3)
+	content, err := s.ai.Chat(ctx, "resume_score", resumeScoreSystemPrompt, userPrompt, 0.3)
 	if err != nil {
 		return fallbackResumeScore(resumeText, jdText)
 	}
