@@ -247,6 +247,9 @@
       "boundHint": "Binding enables WeCom notifications, approvals, and QR-code login.",
       "unboundHint": "Link your WeCom account to receive notifications, approvals, and use QR-code login.",
       "bind": "Bind WeCom account",
+      "binding": "Binding WeCom account...",
+      "bindSuccess": "WeCom account bound successfully",
+      "bindFailed": "Failed to bind WeCom account",
       "unbind": "Unbind",
       "unbindSuccess": "WeCom account unbound",
       "unbindFailed": "Failed to unbind WeCom account",
@@ -390,7 +393,8 @@
   "employee": {
     "action": {
       "import": "Import",
-      "add": "Add Employee"
+      "add": "Add Employee",
+      "wecomSync": "WeCom Sync"
     },
     "filter": {
       "searchName": "Search by name"
@@ -414,7 +418,15 @@
       "hireDate": "Hire Date",
       "primaryDept": "Primary Dept",
       "wecomUserid": "Account",
-      "wecomStatus": "WeCom Status"
+      "wecomStatus": "WeCom Status",
+      "salary": "Salary",
+      "salaryFrequency": "Salary Frequency",
+      "effectiveDate": "Effective Date",
+      "notes": "Notes",
+      "birthDate": "Birth Date",
+      "address": "Address",
+      "emergencyContact": "Emergency Contact",
+      "emergencyPhone": "Emergency Phone"
     },
     "baseLevel": {
       "intern": "Intern",
@@ -487,7 +499,19 @@
       "updateSuccess": "Employee updated",
       "updateError": "Failed to update employee",
       "deleteSuccess": "Employee deleted",
-      "deleteError": "Failed to delete employee"
+      "deleteError": "Failed to delete employee",
+      "hrSaveSuccess": "HR profile saved",
+      "hrSaveError": "Failed to save HR profile"
+    },
+    "hr": {
+      "title": "HR Info",
+      "edit": "Edit HR Info",
+      "none": "No HR profile yet",
+      "salaryPlaceholder": "e.g. 15000",
+      "frequencyMonthly": "Monthly",
+      "frequencyAnnual": "Annual",
+      "frequencyHourly": "Hourly",
+      "save": "Save"
     }
   },
   "org": {
@@ -536,14 +560,15 @@
       "username": "Username",
       "usernameHelper": "Used for login",
       "password": "Password",
-      "passwordHelper": "At least 6 characters",
+      "passwordHelper": "At least 8 chars with an uppercase letter, a lowercase letter, and a digit",
       "newPassword": "New Password",
-      "newPasswordHelper": "Leave blank to keep unchanged, min 6 chars if changing",
+      "newPasswordHelper": "Leave empty to keep the current password; new password needs 8+ chars with upper, lower and a digit",
       "authType": "Auth Type",
       "roles": "Roles",
       "linkedEmployee": "Linked Employee",
       "lastLogin": "Last Login",
-      "selectRole": "Select role"
+      "selectRole": "Select role",
+      "createdAt": "Created At"
     },
     "authType": {
       "local": "Local",
@@ -573,7 +598,7 @@
       "statusUpdateSuccess": "Status updated",
       "updateFailed": "Update failed",
       "updateStatusError": "Failed to update status",
-      "passwordTooShort": "Password must be at least 6 characters",
+      "passwordTooShort": "Password must be at least 8 characters",
       "createSuccess": "User created",
       "createFailed": "Create failed",
       "createError": "Failed to create user",
@@ -583,7 +608,8 @@
       "deleteSuccess": "User deleted",
       "deleteFailed": "Delete failed",
       "deleteError": "Failed to delete user",
-      "detailFailed": "Failed to load user detail"
+      "detailFailed": "Failed to load user detail",
+      "passwordComplexity": "Password needs an uppercase letter, a lowercase letter, and a digit"
     }
   },
   "role": {
@@ -594,7 +620,8 @@
       "description": "Description",
       "dataScope": "Data Scope",
       "accessibleMenus": "Accessible Menus",
-      "isSystem": "System Role"
+      "isSystem": "System Role",
+      "codeLockedHelper": "Role code cannot be changed after creation"
     },
     "dataScope": {
       "all": "All Data",
@@ -607,7 +634,10 @@
       "project": "Project",
       "allocation": "Allocation",
       "hr": "Recruitment",
-      "asset": "Asset"
+      "asset": "Asset",
+      "menu": "Menus",
+      "user": "Users",
+      "wecom": "WeCom"
     },
     "action": {
       "create": "Create Role",
@@ -1151,12 +1181,18 @@
         "uploadResume": "Upload Resume",
         "selectFile": "Select resume file",
         "selectedFile": "Selected: {{name}}",
-        "helper": "The name, phone, email etc. will be auto-extracted from the resume and the candidate created with an AI score",
-        "submit": "Upload & Create",
+        "helper": "The name, phone, email etc. will be auto-extracted from the resume. Review and complete the fields after AI analysis, then confirm to import.",
+        "analyzeAction": "Analyze Resume",
+        "reviewTitle": "Review Candidate Info",
+        "prefillHint": "Fields below were auto-extracted from the resume. Review and complete them, then confirm to import.",
+        "scoreTitle": "AI Resume Score",
+        "confirmImport": "Confirm Import",
+        "back": "Back",
         "uploading": "Parsing resume...",
         "successWithScore": "Candidate created, AI score {{score}}",
         "successNoScore": "Candidate created",
         "duplicateError": "A candidate with this phone already exists: {{name}}",
+        "duplicateWarning": "A candidate with this phone already exists: {{name}} ({{phone}}). Cannot import again.",
         "noPhoneError": "Could not detect a phone number in the resume, please use manual entry instead",
         "tooShortError": "Resume text too short, may be an image-only file, please use manual entry instead",
         "fileRequired": "Please select a resume file",
@@ -1704,5 +1740,45 @@
     "noAssigned": "No assigned devices",
     "noSnapshotData": "No data for this date",
     "selectDate": "Select Date"
+  },
+  "wecom": {
+    "sync": {
+      "review": {
+        "entityType": "Type",
+        "wecomId": "WeCom ID",
+        "changeType": "Change",
+        "differences": "Differences",
+        "newRecord": "New record from WeCom",
+        "noDiff": "No reviewable differences",
+        "approve": "Approve",
+        "reject": "Reject",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "reviewed": "Reviewed",
+        "approveAll": "Approve all new",
+        "appliedAll": "Approved {{count}} new records",
+        "type": {
+          "department": "Department",
+          "employee": "Employee"
+        },
+        "change": {
+          "create": "New",
+          "conflict": "Conflict"
+        },
+        "status": {
+          "pending": "Pending",
+          "approved": "Approved",
+          "rejected": "Rejected"
+        }
+      },
+      "triggerSync": "Sync from WeCom",
+      "triggerDepartments": "Sync departments",
+      "triggerEmployees": "Sync employees",
+      "triggerFull": "Full sync",
+      "syncStarted": "Sync started: {{count}} changes staged",
+      "syncFailed": "Failed to start sync",
+      "history": "Sync history",
+      "noHistory": "No sync runs yet"
+    }
   }
 }
