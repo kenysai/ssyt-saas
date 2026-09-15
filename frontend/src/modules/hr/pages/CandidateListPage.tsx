@@ -34,7 +34,7 @@ import { Add as AddIcon, Search as SearchIcon, Refresh as RefreshIcon, Visibilit
 import { GridColDef } from '@mui/x-data-grid'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { candidateApi, jobApi, applicationApi, type Candidate, type CandidateTrackLog, type CandidateAttachment, type Job, type ResumeScore, type WorkExperienceItem, type EducationInfo, type ProjectItem } from '../api'
+import { candidateApi, jobApi, applicationApi, type Candidate, type CandidateTrackLog, type CandidateAttachment, type Job, type ResumeScore, type ResumeAnalysis, type WorkExperienceItem, type EducationInfo, type ProjectItem } from '../api'
 import { BatchUploadDialog } from '../components/BatchUploadDialog'
 import { CandidateInterviewSection } from '../components/CandidateInterviewSection'
 import { CandidateOfferSection } from '../components/CandidateOfferSection'
@@ -178,12 +178,29 @@ export function CandidateListPage() {
   const [jobs, setJobs] = useState<Job[]>([])
   const toast = useToast()
 
-  // "New Candidate" dialog: manual form vs upload-resume tab
-  const [createTab, setCreateTab] = useState<'manual' | 'upload'>('manual')
+  // "New Candidate" dialog: upload-resume tab is the default, manual form is
+  // the fallback. The upload tab is itself a two-step analyze→review flow so
+  // AI extraction happens once and the human confirms before import.
+  const [createTab, setCreateTab] = useState<'manual' | 'upload'>('upload')
+  const [createStep, setCreateStep] = useState<'select' | 'review'>('select')
   const [uploadResumeFile, setUploadResumeFile] = useState<File | null>(null)
   const [uploadResumeSource, setUploadResumeSource] = useState('')
   const [uploadResumeJobId, setUploadResumeJobId] = useState('')
   const [uploadResumeSubmitting, setUploadResumeSubmitting] = useState(false)
+  const [uploadResumeAnalyzing, setUploadResumeAnalyzing] = useState(false)
+  const [uploadResumeScore, setUploadResumeScore] = useState<ResumeScore | null>(null)
+  const [uploadResumeAnalysis, setUploadResumeAnalysis] = useState<ResumeAnalysis | null>(null)
+  const [uploadResumeDuplicate, setUploadResumeDuplicate] = useState<Candidate | null>(null)
+  const [reviewFormData, setReviewFormData] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    current_company: '',
+    current_title: '',
+    experience: '',
+    expected_salary: '',
+    notes: '',
+  })
   const uploadResumeInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -409,15 +426,32 @@ export function CandidateListPage() {
 
   const closeCreateModal = () => {
     setCreateModalVisible(false)
-    setCreateTab('manual')
+    setCreateTab('upload')
+    setCreateStep('select')
     resetForm()
     setUploadResumeFile(null)
     setUploadResumeSource('')
     setUploadResumeJobId('')
+    setUploadResumeScore(null)
+    setUploadResumeAnalysis(null)
+    setUploadResumeDuplicate(null)
+    setReviewFormData({
+      name: '',
+      phone: '',
+      email: '',
+      current_company: '',
+      current_title: '',
+      experience: '',
+      expected_salary: '',
+      notes: '',
+    })
     if (uploadResumeInputRef.current) uploadResumeInputRef.current.value = ''
   }
 
-  const handleUploadCreate = async () => {
+  // Step 1 → Step 2: run AI analysis once, pre-fill the review form from the
+  // extracted basics, and surface a duplicate warning if the phone already
+  // exists - nothing is persisted yet.
+  const handleAnalyzeUploadResume = async () => {
     if (!uploadResumeFile) {
       toast.error(t('hr.candidate.createTab.fileRequired'))
       return
@@ -427,12 +461,88 @@ export function CandidateListPage() {
       return
     }
 
+    setUploadResumeAnalyzing(true)
+    try {
+      const res = await candidateApi.analyzeResumePreview(
+        uploadResumeFile,
+        uploadResumeJobId ? Number(uploadResumeJobId) : undefined
+      )
+      if (res.success && res.data) {
+        if (res.data.duplicate) {
+          setUploadResumeDuplicate(res.data.existing_candidate || null)
+          setUploadResumeScore(null)
+          setUploadResumeAnalysis(null)
+        } else {
+          setUploadResumeDuplicate(null)
+          setUploadResumeScore(res.data.score || null)
+          setUploadResumeAnalysis(res.data.analysis || null)
+          const basics = res.data.basics
+          const score = res.data.score
+          // Pre-fill notes with a condensed AI summary (core advantages + risk
+          // warnings) so the reviewer has context without expanding the score
+          // card below; still freely editable before import.
+          const notesParts: string[] = []
+          if (score?.core_advantages?.length) {
+            notesParts.push(
+              `【${t('hr.candidate.detail.coreAdvantages')}】\n` +
+                score.core_advantages.map((a) => `- ${a}`).join('\n')
+            )
+          }
+          if (score?.risk_warnings?.length) {
+            notesParts.push(
+              `【${t('hr.candidate.detail.riskWarnings')}】\n` +
+                score.risk_warnings.map((r) => `- ${r}`).join('\n')
+            )
+          }
+          setReviewFormData({
+            name: basics?.name || '',
+            phone: basics?.phone || '',
+            email: basics?.email || '',
+            current_company: score?.current_company || '',
+            current_title: score?.current_title || '',
+            experience: basics?.years_of_experience ? String(basics.years_of_experience) : '',
+            expected_salary: score?.expected_salary ? String(score.expected_salary) : '',
+            notes: notesParts.join('\n\n'),
+          })
+        }
+        setCreateStep('review')
+      } else {
+        toast.error(res.error?.message || t('hr.candidate.toast.analyzeFailed'))
+      }
+    } catch (err: any) {
+      const message: string = err?.response?.data?.error?.message || ''
+      if (message.includes('too short')) {
+        toast.error(t('hr.candidate.createTab.tooShortError'))
+      } else {
+        toast.error(message || t('hr.candidate.toast.analyzeFailed'))
+      }
+    } finally {
+      setUploadResumeAnalyzing(false)
+    }
+  }
+
+  const handleBackToSelectStep = () => {
+    setCreateStep('select')
+    setUploadResumeDuplicate(null)
+  }
+
+  // Step 2 → commit: send the human-reviewed field values as overrides plus
+  // the already-computed analysis, so the AI is not re-run.
+  const handleConfirmUploadCreate = async () => {
+    if (!uploadResumeFile || !uploadResumeSource) return
+    if (!reviewFormData.name || !reviewFormData.phone) {
+      toast.error(t('common.toast.requiredFields'))
+      return
+    }
+
     setUploadResumeSubmitting(true)
     try {
       const res = await candidateApi.uploadCreate(
         uploadResumeFile,
         uploadResumeSource,
-        uploadResumeJobId ? Number(uploadResumeJobId) : undefined
+        uploadResumeJobId ? Number(uploadResumeJobId) : undefined,
+        reviewFormData,
+        uploadResumeAnalysis || undefined
       )
       if (res.success && res.data) {
         const score = res.data.score?.total_score
@@ -716,9 +826,9 @@ export function CandidateListPage() {
       {/* Create Dialog */}
       <Dialog open={createModalVisible} onClose={closeCreateModal} maxWidth="md" fullWidth>
         <DialogTitle>{t('hr.candidate.dialog.create')}</DialogTitle>
-        <Tabs value={createTab} onChange={(_, v) => setCreateTab(v)} sx={{ px: 3, borderBottom: 1, borderColor: 'divider' }}>
-          <Tab label={t('hr.candidate.createTab.manual')} value="manual" />
+        <Tabs value={createTab} onChange={(_, v) => { setCreateTab(v); setCreateStep('select') }} sx={{ px: 3, borderBottom: 1, borderColor: 'divider' }}>
           <Tab label={t('hr.candidate.createTab.uploadResume')} value="upload" />
+          <Tab label={t('hr.candidate.createTab.manual')} value="manual" />
         </Tabs>
         {createTab === 'manual' ? (
           <>
@@ -843,7 +953,7 @@ export function CandidateListPage() {
               <Button variant="contained" onClick={handleCreate}>{t('common.action.create')}</Button>
             </DialogActions>
           </>
-        ) : (
+        ) : createStep === 'select' ? (
           <>
             <DialogContent>
               <Box sx={{ pt: 1 }}>
@@ -863,7 +973,7 @@ export function CandidateListPage() {
                       variant="outlined"
                       startIcon={<UploadFileIcon />}
                       onClick={() => uploadResumeInputRef.current?.click()}
-                      disabled={uploadResumeSubmitting}
+                      disabled={uploadResumeAnalyzing}
                     >
                       {t('hr.candidate.createTab.selectFile')}
                     </Button>
@@ -880,7 +990,7 @@ export function CandidateListPage() {
                         value={uploadResumeSource}
                         label={t('hr.candidate.field.source')}
                         onChange={(e) => setUploadResumeSource(e.target.value)}
-                        disabled={uploadResumeSubmitting}
+                        disabled={uploadResumeAnalyzing}
                       >
                         {Object.entries(sourceText).map(([value, label]) => (
                           <MenuItem key={value} value={value}>{label}</MenuItem>
@@ -895,7 +1005,7 @@ export function CandidateListPage() {
                         value={uploadResumeJobId}
                         label={t('hr.candidate.field.linkedJob')}
                         onChange={(e) => setUploadResumeJobId(e.target.value)}
-                        disabled={uploadResumeSubmitting}
+                        disabled={uploadResumeAnalyzing}
                       >
                         <MenuItem value="">{t('common.label.none')}</MenuItem>
                         {jobs.map((job) => (
@@ -906,7 +1016,7 @@ export function CandidateListPage() {
                       </Select>
                     </FormControl>
                   </Grid>
-                  {uploadResumeSubmitting && (
+                  {uploadResumeAnalyzing && (
                     <Grid size={{ xs: 12 }}>
                       <LinearProgress />
                       <Typography variant="caption" color="text.secondary">
@@ -919,8 +1029,187 @@ export function CandidateListPage() {
             </DialogContent>
             <DialogActions>
               <Button onClick={closeCreateModal}>{t('common.action.cancel')}</Button>
-              <Button variant="contained" onClick={handleUploadCreate} disabled={uploadResumeSubmitting}>
-                {t('hr.candidate.createTab.submit')}
+              <Button
+                variant="contained"
+                startIcon={uploadResumeAnalyzing ? undefined : <AutoAwesomeIcon />}
+                onClick={handleAnalyzeUploadResume}
+                disabled={uploadResumeAnalyzing}
+              >
+                {t('hr.candidate.createTab.analyzeAction')}
+              </Button>
+            </DialogActions>
+          </>
+        ) : (
+          <>
+            <DialogContent>
+              <Box sx={{ pt: 1 }}>
+                <Typography variant="subtitle1" sx={{ mb: 1 }}>
+                  {t('hr.candidate.createTab.reviewTitle')}
+                </Typography>
+                {uploadResumeDuplicate ? (
+                  <Alert severity="warning" sx={{ mb: 2 }}>
+                    {t('hr.candidate.createTab.duplicateWarning', { name: uploadResumeDuplicate.name, phone: uploadResumeDuplicate.phone })}
+                  </Alert>
+                ) : (
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    {t('hr.candidate.createTab.prefillHint')}
+                  </Typography>
+                )}
+                <Grid container spacing={2}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.name')}
+                      required
+                      value={reviewFormData.name}
+                      onChange={(e) => setReviewFormData({ ...reviewFormData, name: e.target.value })}
+                      fullWidth
+                      disabled={!!uploadResumeDuplicate}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.phone')}
+                      required
+                      value={reviewFormData.phone}
+                      onChange={(e) => setReviewFormData({ ...reviewFormData, phone: e.target.value })}
+                      fullWidth
+                      disabled={!!uploadResumeDuplicate}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.email')}
+                      value={reviewFormData.email}
+                      onChange={(e) => setReviewFormData({ ...reviewFormData, email: e.target.value })}
+                      fullWidth
+                      disabled={!!uploadResumeDuplicate}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.experience')}
+                      type="number"
+                      value={reviewFormData.experience}
+                      onChange={(e) => setReviewFormData({ ...reviewFormData, experience: e.target.value })}
+                      fullWidth
+                      disabled={!!uploadResumeDuplicate}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.currentCompany')}
+                      value={reviewFormData.current_company}
+                      onChange={(e) => setReviewFormData({ ...reviewFormData, current_company: e.target.value })}
+                      fullWidth
+                      disabled={!!uploadResumeDuplicate}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.currentTitle')}
+                      value={reviewFormData.current_title}
+                      onChange={(e) => setReviewFormData({ ...reviewFormData, current_title: e.target.value })}
+                      fullWidth
+                      disabled={!!uploadResumeDuplicate}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      label={t('hr.candidate.field.expectedSalary')}
+                      type="number"
+                      value={reviewFormData.expected_salary}
+                      onChange={(e) => setReviewFormData({ ...reviewFormData, expected_salary: e.target.value })}
+                      fullWidth
+                      disabled={!!uploadResumeDuplicate}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12 }}>
+                    <TextField
+                      label={t('hr.candidate.field.notes')}
+                      multiline
+                      rows={2}
+                      value={reviewFormData.notes}
+                      onChange={(e) => setReviewFormData({ ...reviewFormData, notes: e.target.value })}
+                      fullWidth
+                      disabled={!!uploadResumeDuplicate}
+                    />
+                  </Grid>
+                </Grid>
+
+                {uploadResumeScore && (
+                  <Card variant="outlined" sx={{ mt: 2 }}>
+                    <CardContent>
+                      <Typography variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}>
+                        <AutoAwesomeIcon fontSize="small" color="primary" />
+                        {t('hr.candidate.createTab.scoreTitle')}
+                      </Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
+                        <Typography variant="h5" color="primary">{uploadResumeScore.total_score}</Typography>
+                        <Typography variant="caption" color="text.secondary">{t('hr.candidate.detail.totalScore')}</Typography>
+                      </Box>
+                      {([
+                        { key: 'tech_match', label: t('hr.candidate.detail.techMatch') },
+                        { key: 'background_match', label: t('hr.candidate.detail.backgroundMatch') },
+                        { key: 'stability_match', label: t('hr.candidate.detail.stabilityMatch') },
+                      ] as { key: keyof ResumeScore['dimensions']; label: string }[]).map(({ key, label }) => (
+                        <Box key={key} sx={{ mb: 1 }}>
+                          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                            <Typography variant="caption">{label}</Typography>
+                            <Typography variant="caption">{uploadResumeScore.dimensions?.[key] ?? '-'}</Typography>
+                          </Box>
+                          <LinearProgress
+                            variant="determinate"
+                            value={Math.min(uploadResumeScore.dimensions?.[key] ?? 0, 100)}
+                            color={(uploadResumeScore.dimensions?.[key] ?? 0) >= 70 ? 'success' : (uploadResumeScore.dimensions?.[key] ?? 0) >= 40 ? 'warning' : 'error'}
+                          />
+                        </Box>
+                      ))}
+                      {uploadResumeScore.core_advantages?.length > 0 && (
+                        <Box sx={{ mt: 1.5 }}>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                            {t('hr.candidate.detail.coreAdvantages')}
+                          </Typography>
+                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                            {uploadResumeScore.core_advantages.map((adv, i) => (
+                              <Chip key={i} label={adv} size="small" color="success" variant="outlined" />
+                            ))}
+                          </Box>
+                        </Box>
+                      )}
+                      {uploadResumeScore.risk_warnings?.length > 0 && (
+                        <Box sx={{ mt: 1.5 }}>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                            {t('hr.candidate.detail.riskWarnings')}
+                          </Typography>
+                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                            {uploadResumeScore.risk_warnings.map((risk, i) => (
+                              <Chip key={i} label={risk} size="small" color="warning" variant="outlined" />
+                            ))}
+                          </Box>
+                        </Box>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+
+                {uploadResumeSubmitting && (
+                  <Box sx={{ mt: 2 }}>
+                    <LinearProgress />
+                  </Box>
+                )}
+              </Box>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={closeCreateModal}>{t('common.action.cancel')}</Button>
+              <Button onClick={handleBackToSelectStep} disabled={uploadResumeSubmitting}>
+                {t('hr.candidate.createTab.back')}
+              </Button>
+              <Button
+                variant="contained"
+                onClick={handleConfirmUploadCreate}
+                disabled={uploadResumeSubmitting || !!uploadResumeDuplicate}
+              >
+                {t('hr.candidate.createTab.confirmImport')}
               </Button>
             </DialogActions>
           </>

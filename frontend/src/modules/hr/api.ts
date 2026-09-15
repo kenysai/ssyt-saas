@@ -56,6 +56,12 @@ export interface BatchImportTask {
 }
 
 export interface ResumeScore {
+  // AI-extracted candidate profile fields, used to pre-fill the review form.
+  // May be absent if the model couldn't determine them (or in heuristic-fallback
+  // mode, where scoring runs without a configured AI provider).
+  current_company?: string
+  current_title?: string
+  expected_salary?: number
   total_score: number
   dimensions: {
     tech_match: number
@@ -65,6 +71,51 @@ export interface ResumeScore {
   core_advantages: string[]
   risk_warnings: string[]
   interview_suggestions: string
+}
+
+// Fields extracted from a resume without AI (regex), used to pre-fill the
+// review form before human confirmation. Empty means "not detected", not an
+// error — the reviewer fills it in (see internal/modules/recruitment/resume_basics.go).
+export interface ResumeBasics {
+  name: string
+  phone: string
+  email: string
+  years_of_experience: number
+}
+
+// The persisted side of an AI resume analysis, echoed back to the server at
+// commit time so it is written verbatim instead of re-running the model
+// (see internal/modules/recruitment/resume_preview.go).
+export interface ResumeAnalysis {
+  ai_parsed_info: string
+  ai_match_score: number
+  work_experience: string
+  ai_education: string
+  project_experience: string
+}
+
+// POST /api/candidates/analyze — the "preview" half of the two-step
+// analyze→confirm flow. A duplicate match short-circuits the AI scoring and
+// returns only existing_candidate (no basics/score/analysis).
+export interface AnalyzeResumeResult {
+  duplicate: boolean
+  existing_candidate?: Candidate
+  basics?: ResumeBasics
+  score?: ResumeScore
+  analysis?: ResumeAnalysis
+}
+
+// Human-edited field values from the review step. Empty string means "use the
+// extracted value / leave blank" (see internal/modules/recruitment/upload_create_candidate.go).
+export interface CandidateOverrides {
+  name: string
+  email: string
+  phone: string
+  current_company: string
+  current_title: string
+  experience: string
+  expected_salary: string
+  notes: string
 }
 
 export interface WorkExperienceItem {
@@ -391,11 +442,40 @@ export const candidateApi = {
     return apiClient.get(`/api/candidates/batch-progress/${taskId}`) as Promise<ApiResponse<BatchImportTask>>
   },
 
-  uploadCreate: async (file: File, source: string, jobId?: number): Promise<ApiResponse<{ candidate: Candidate; score?: ResumeScore }>> => {
+  // Two-step analyze→confirm: preview a resume (parse + AI score, no persist).
+  analyzeResumePreview: async (file: File, jobId?: number, source?: string): Promise<ApiResponse<AnalyzeResumeResult>> => {
+    const form = new FormData()
+    form.append('file', file)
+    if (jobId) form.append('job_id', String(jobId))
+    if (source) form.append('source', source)
+    return apiClient.postForm('/api/candidates/analyze', form, { timeout: 90000 }) as Promise<ApiResponse<AnalyzeResumeResult>>
+  },
+
+  // "Confirm" half of the two-step flow. overrides are the human-edited fields
+  // from the review step; analysis is the preview result echoed back so the
+  // AI is not re-called at commit time.
+  uploadCreate: async (
+    file: File,
+    source: string,
+    jobId?: number,
+    overrides?: Partial<CandidateOverrides>,
+    analysis?: ResumeAnalysis
+  ): Promise<ApiResponse<{ candidate: Candidate; score?: ResumeScore }>> => {
     const form = new FormData()
     form.append('file', file)
     form.append('source', source)
     if (jobId) form.append('job_id', String(jobId))
+    if (overrides) {
+      if (overrides.name) form.append('name', overrides.name)
+      if (overrides.email) form.append('email', overrides.email)
+      if (overrides.phone) form.append('phone', overrides.phone)
+      if (overrides.current_company) form.append('current_company', overrides.current_company)
+      if (overrides.current_title) form.append('current_title', overrides.current_title)
+      if (overrides.experience) form.append('experience', overrides.experience)
+      if (overrides.expected_salary) form.append('expected_salary', overrides.expected_salary)
+      if (overrides.notes) form.append('notes', overrides.notes)
+    }
+    if (analysis) form.append('analysis_json', JSON.stringify(analysis))
     return apiClient.postForm('/api/candidates/upload-create', form, { timeout: 90000 }) as Promise<ApiResponse<{ candidate: Candidate; score?: ResumeScore }>>
   },
 }
