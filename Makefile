@@ -179,11 +179,11 @@ dev-frontend:
 
 migrate-up:
 	@echo "Running migrations..."
-	migrate -path backend/migrations -database "postgres://dgt:dgt123@localhost:5432/dgt_saas?sslmode=disable" up
+	migrate -path backend/migrations -database "postgres://dgt:dgt123@localhost:5433/dgt_saas?sslmode=disable" up
 
 migrate-down:
 	@echo "Rolling back migration..."
-	migrate -path backend/migrations -database "postgres://dgt:dgt123@localhost:5432/dgt_saas?sslmode=disable" down 1
+	migrate -path backend/migrations -database "postgres://dgt:dgt123@localhost:5433/dgt_saas?sslmode=disable" down 1
 
 migrate-create:
 	@if [ -z "$(NAME)" ]; then echo "Error: NAME is required"; exit 1; fi

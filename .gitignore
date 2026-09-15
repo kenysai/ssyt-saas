@@ -68,3 +68,8 @@ reporting/venv/
 
 # Claude Code local config (personal, not shared)
 .claude/settings.local.json
+
+# Local-only scratch: debug output, ad-hoc manual-test files, local seed
+# scripts with sensitive data — never commit, keep them out of the repo root
+.local/
+.playwright-mcp/
