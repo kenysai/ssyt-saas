@@ -4,6 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"go.uber.org/zap"
 )
 
 type Service struct {
@@ -22,7 +27,7 @@ func (s *Service) GetUser(ctx context.Context, id string) (*User, error) {
 		return nil, fmt.Errorf("get user: %w", err)
 	}
 	if user == nil {
-		return nil, errors.New("user not found")
+		return nil, ErrUserNotFound
 	}
 
 	// Load roles
@@ -41,10 +46,12 @@ func (s *Service) GetUser(ctx context.Context, id string) (*User, error) {
 	return user, nil
 }
 
-func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest) (*User, error) {
+// CreateUser creates a new user. The optional actorID (current admin's user id)
+// is used for logging; empty when unavailable.
+func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest, actorID string) (*User, error) {
 	// Determine auth type
 	authType := "wework"
-	if req.Username != "" && req.Password != "" {
+	if req.Username != "" {
 		authType = "local"
 	}
 
@@ -58,11 +65,11 @@ func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest) (*User
 			return nil, err
 		}
 		if existing != nil {
-			return nil, errors.New("user already exists")
+			return nil, ErrUserAlreadyExists
 		}
 	}
 
-	// For local users, check if username already exists
+	// For local users, validate username, password strength, and uniqueness
 	if authType == "local" {
 		if req.Username == "" {
 			return nil, errors.New("username is required for local auth")
@@ -70,30 +77,26 @@ func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest) (*User
 		if req.Password == "" {
 			return nil, errors.New("password is required for local auth")
 		}
+		if err := ValidatePasswordStrength(req.Password); err != nil {
+			return nil, err
+		}
 		existing, err := s.repo.GetUserByUsername(ctx, req.Username)
 		if err != nil {
 			return nil, err
 		}
 		if existing != nil {
-			return nil, errors.New("username already exists")
+			return nil, ErrUsernameExists
 		}
 	}
 
-	// Validate password strength for local users
-	if authType == "local" {
-		if err := ValidatePasswordStrength(req.Password); err != nil {
-			return nil, err
-		}
-	}
-
-	// Hash password for local users
+	// Hash password for local users — the plaintext never reaches the DB layer
 	var passwordHash string
-	var err error
 	if authType == "local" {
-		passwordHash, err = HashPassword(req.Password)
+		hash, err := HashPassword(req.Password)
 		if err != nil {
 			return nil, fmt.Errorf("hash password: %w", err)
 		}
+		passwordHash = hash
 	}
 
 	// Generate ID for local users if not provided
@@ -113,22 +116,40 @@ func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest) (*User
 		Username:     req.Username,
 	}
 
-	err = s.repo.CreateUser(ctx, user)
+	err := s.repo.CreateUser(ctx, user)
 	if err != nil {
+		// Concurrent create with the same username hits the UNIQUE constraint
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && strings.Contains(pgErr.ConstraintName, "username") {
+			return nil, ErrUsernameExists
+		}
 		return nil, err
 	}
+
+	zap.L().Info("user created",
+		zap.String("user_id", user.ID),
+		zap.String("auth_type", authType),
+		zap.String("actor", actorID),
+	)
 
 	return user, nil
 }
 
-func (s *Service) UpdateUser(ctx context.Context, id string, req *UpdateUserRequest) (*User, error) {
+// UpdateUser updates user fields. actorID is the current admin's user id (for audit).
+func (s *Service) UpdateUser(ctx context.Context, id string, req *UpdateUserRequest, actorID string) (*User, error) {
 	user, err := s.repo.GetUserByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	if user == nil {
-		return nil, errors.New("user not found")
+		return nil, ErrUserNotFound
 	}
+
+	if req.Status != "" && req.Status != "active" && req.Status != "inactive" && req.Status != "suspended" {
+		return nil, ErrInvalidStatus
+	}
+
+	oldName, oldStatus := user.Name, user.Status
 
 	if req.EmployeeID != nil {
 		user.EmployeeID = req.EmployeeID
@@ -140,9 +161,6 @@ func (s *Service) UpdateUser(ctx context.Context, id string, req *UpdateUserRequ
 		user.Avatar = req.Avatar
 	}
 	if req.Status != "" {
-		if req.Status != "active" && req.Status != "inactive" && req.Status != "suspended" {
-			return nil, errors.New("invalid status")
-		}
 		user.Status = req.Status
 	}
 	// Handle password update
@@ -157,16 +175,47 @@ func (s *Service) UpdateUser(ctx context.Context, id string, req *UpdateUserRequ
 		user.PasswordHash = passwordHash
 	}
 
-	err = s.repo.UpdateUser(ctx, user)
-	if err != nil {
+	if err := s.repo.UpdateUser(ctx, user); err != nil {
 		return nil, err
 	}
+
+	zap.L().Info("user updated",
+		zap.String("user_id", user.ID),
+		zap.Bool("name_changed", oldName != user.Name),
+		zap.Bool("status_changed", oldStatus != user.Status),
+		zap.Bool("password_reset", req.Password != ""),
+		zap.String("actor", actorID),
+	)
 
 	return user, nil
 }
 
-func (s *Service) DeleteUser(ctx context.Context, id string) error {
-	return s.repo.DeleteUser(ctx, id)
+// DeleteUser removes a user (soft delete). actorID must be a real user id
+// when provided — deleting your own account is rejected.
+func (s *Service) DeleteUser(ctx context.Context, id string, actorID string) error {
+	if actorID != "" && actorID == id {
+		return ErrCannotDeleteSelf
+	}
+
+	user, err := s.repo.GetUserByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if user == nil {
+		return ErrUserNotFound
+	}
+
+	if err := s.repo.DeleteUser(ctx, id); err != nil {
+		return err
+	}
+
+	zap.L().Warn("user deleted",
+		zap.String("user_id", id),
+		zap.String("name", user.Name),
+		zap.String("actor", actorID),
+	)
+
+	return nil
 }
 
 func (s *Service) ListUsers(ctx context.Context, req *UserListRequest) (*UserListResponse, error) {
@@ -205,21 +254,54 @@ func (s *Service) SetUserRoles(ctx context.Context, userID string, roleIDs []int
 		return err
 	}
 	if user == nil {
-		return errors.New("user not found")
+		return ErrUserNotFound
 	}
 
-	// Verify all roles exist
-	for _, roleID := range roleIDs {
-		role, err := s.repo.GetRoleByID(ctx, roleID)
+	// Verify all roles exist (one query, ordered to give a deterministic error)
+	if len(roleIDs) > 0 {
+		roleIDs = sortedUniqueRoleIDs(roleIDs)
+		existing, err := s.repo.GetRoleIDs(ctx, roleIDs)
 		if err != nil {
 			return err
 		}
-		if role == nil {
-			return fmt.Errorf("role %d not found", roleID)
+		if len(existing) != len(roleIDs) {
+			return fmt.Errorf("role %d not found", firstMissing(roleIDs, existing))
 		}
 	}
 
-	return s.repo.SetUserRoles(ctx, userID, roleIDs, assignedBy)
+	if err := s.repo.SetUserRoles(ctx, userID, roleIDs, assignedBy); err != nil {
+		return err
+	}
+
+	zap.L().Info("user roles updated",
+		zap.String("user_id", userID),
+		zap.Ints("role_ids", roleIDs),
+		zap.String("assigned_by", assignedBy),
+	)
+
+	return nil
+}
+
+func sortedUniqueRoleIDs(ids []int) []int {
+	seen := make(map[int]bool, len(ids))
+	out := make([]int, 0, len(ids))
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	sort.Ints(out)
+	return out
+}
+
+func firstMissing(ids []int, existing map[int]bool) int {
+	for _, id := range ids {
+		if !existing[id] {
+			return id
+		}
+	}
+	return 0
 }
 
 func (s *Service) UpdateLastLogin(ctx context.Context, userID string) error {
@@ -243,11 +325,23 @@ func (s *Service) ListRoles(ctx context.Context) (*RoleListResponse, error) {
 	}, nil
 }
 
-func (s *Service) CreateRole(ctx context.Context, req *CreateRoleRequest) (*Role, error) {
-	// Check if code already exists
-	existing, _ := s.repo.GetRoleByCode(ctx, req.Code)
+func (s *Service) CreateRole(ctx context.Context, req *CreateRoleRequest, actorID string) (*Role, error) {
+	if req.Code == "" {
+		return nil, errors.New("role code is required")
+	}
+	if req.Name == "" {
+		return nil, errors.New("role name is required")
+	}
+	if err := validateDataScope(req.DataScope); err != nil {
+		return nil, err
+	}
+
+	existing, err := s.repo.GetRoleByCode(ctx, req.Code)
+	if err != nil {
+		return nil, err
+	}
 	if existing != nil {
-		return nil, errors.New("role code already exists")
+		return nil, ErrRoleCodeExists
 	}
 
 	role := &Role{
@@ -258,23 +352,36 @@ func (s *Service) CreateRole(ctx context.Context, req *CreateRoleRequest) (*Role
 		DataScope:   req.DataScope,
 	}
 
-	err := s.repo.CreateRole(ctx, role)
-	if err != nil {
+	if err := s.repo.CreateRole(ctx, role); err != nil {
 		return nil, err
 	}
+
+	zap.L().Info("role created",
+		zap.Int("role_id", role.ID),
+		zap.String("code", role.Code),
+		zap.String("actor", actorID),
+	)
 
 	return role, nil
 }
 
-func (s *Service) UpdateRole(ctx context.Context, id int, req *UpdateRoleRequest) (*Role, error) {
+func (s *Service) UpdateRole(ctx context.Context, id int, req *UpdateRoleRequest, actorID string) (*Role, error) {
 	role, err := s.repo.GetRoleByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	if role == nil {
-		return nil, errors.New("role not found")
+		return nil, ErrRoleNotFound
 	}
 
+	if req.DataScope != "" {
+		if err := validateDataScope(req.DataScope); err != nil {
+			return nil, err
+		}
+		role.DataScope = req.DataScope
+	}
+
+	oldName := role.Name
 	if req.Name != "" {
 		role.Name = req.Name
 	}
@@ -284,20 +391,51 @@ func (s *Service) UpdateRole(ctx context.Context, id int, req *UpdateRoleRequest
 	if req.MenuCodes != nil {
 		role.MenuCodes = req.MenuCodes
 	}
-	if req.DataScope != "" {
-		role.DataScope = req.DataScope
-	}
 
-	err = s.repo.UpdateRole(ctx, role)
-	if err != nil {
+	if err := s.repo.UpdateRole(ctx, role); err != nil {
 		return nil, err
 	}
+
+	zap.L().Info("role updated",
+		zap.Int("role_id", role.ID),
+		zap.Bool("name_changed", oldName != role.Name),
+		zap.Bool("menu_changed", req.MenuCodes != nil),
+		zap.String("actor", actorID),
+	)
 
 	return role, nil
 }
 
-func (s *Service) DeleteRole(ctx context.Context, id int) error {
-	return s.repo.DeleteRole(ctx, id)
+func (s *Service) DeleteRole(ctx context.Context, id int, actorID string) error {
+	role, err := s.repo.GetRoleByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if role == nil {
+		return ErrRoleNotFound
+	}
+	if role.IsSystem {
+		return ErrRoleIsSystem
+	}
+
+	if err := s.repo.DeleteRole(ctx, id); err != nil {
+		return err
+	}
+
+	zap.L().Warn("role deleted",
+		zap.Int("role_id", id),
+		zap.String("code", role.Code),
+		zap.String("actor", actorID),
+	)
+
+	return nil
+}
+
+func validateDataScope(scope string) error {
+	if scope == "" || scope == "all" || scope == "department" {
+		return nil
+	}
+	return ErrInvalidDataScope
 }
 
 // Permission operations
@@ -314,15 +452,25 @@ func (s *Service) GetRolePermissions(ctx context.Context, roleID int) ([]string,
 	return s.repo.GetRolePermissionCodes(ctx, roleID)
 }
 
-func (s *Service) SetRolePermissions(ctx context.Context, roleID int, req *SetRolePermissionsRequest) error {
+func (s *Service) SetRolePermissions(ctx context.Context, roleID int, req *SetRolePermissionsRequest, actorID string) error {
 	role, err := s.repo.GetRoleByID(ctx, roleID)
 	if err != nil {
 		return err
 	}
 	if role == nil {
-		return errors.New("role not found")
+		return ErrRoleNotFound
 	}
-	return s.repo.SetRolePermissions(ctx, roleID, req.PermissionCodes)
+	if err := s.repo.SetRolePermissions(ctx, roleID, req.PermissionCodes); err != nil {
+		return err
+	}
+
+	zap.L().Info("role permissions updated",
+		zap.Int("role_id", roleID),
+		zap.Int("permission_count", len(req.PermissionCodes)),
+		zap.String("actor", actorID),
+	)
+
+	return nil
 }
 
 // Menu & Permission operations
@@ -381,17 +529,17 @@ func (s *Service) LocalLogin(ctx context.Context, username, password string) (*U
 		return nil, fmt.Errorf("get user: %w", err)
 	}
 	if user == nil {
-		return nil, errors.New("invalid username or password")
+		return nil, ErrInvalidLogin
 	}
 
 	// Verify it's a local auth user
 	if user.AuthType != "local" {
-		return nil, errors.New("this account uses enterprise WeChat login")
+		return nil, ErrInvalidLogin
 	}
 
 	// Verify password
 	if !CheckPassword(password, user.PasswordHash) {
-		return nil, errors.New("invalid username or password")
+		return nil, ErrInvalidLogin
 	}
 
 	// Load roles
@@ -422,7 +570,7 @@ func (s *Service) GetMe(ctx context.Context, userID string) (*User, error) {
 		return nil, fmt.Errorf("get user: %w", err)
 	}
 	if user == nil {
-		return nil, errors.New("user not found")
+		return nil, ErrUserNotFound
 	}
 	roles, err := s.repo.GetUserRoles(ctx, userID)
 	if err != nil {
@@ -431,8 +579,6 @@ func (s *Service) GetMe(ctx context.Context, userID string) (*User, error) {
 	user.Roles = roles
 	return user, nil
 }
-
-var ErrWeComAlreadyBound = errors.New("this WeChat Work account is already bound to another user")
 
 // BindWeComUser sets wecom_user_id on a local user after OAuth verification.
 func (s *Service) BindWeComUser(ctx context.Context, userID, wecomUserID string) error {

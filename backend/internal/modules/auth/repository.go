@@ -519,8 +519,26 @@ func (r *Repository) GetUserDataScope(ctx context.Context, userID string) (strin
 	return scope, nil
 }
 
-// User-Role operations
+// GetRoleIDs returns which of the given role IDs exist in the database
+func (r *Repository) GetRoleIDs(ctx context.Context, ids []int) (map[int]bool, error) {
+	rows, err := r.pool.Query(ctx, "SELECT id FROM roles WHERE id = ANY($1)", ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 
+	existing := make(map[int]bool, len(ids))
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		existing[id] = true
+	}
+	return existing, nil
+}
+
+// GetUserRoles gets roles assigned to a user
 func (r *Repository) GetUserRoles(ctx context.Context, userID string) ([]Role, error) {
 	query := `
 		SELECT r.id, r.code, r.name, r.description, r.menu_codes, r.is_system, r.data_scope

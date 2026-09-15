@@ -5,6 +5,7 @@ import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator a
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '@/api/client'
 import { meApi, passkeyApi } from '@/modules/user/api'
+import { isInWeComClient } from '@/utils/wecom'
 import { prepareCreationOptions, serializeCredential } from '@/utils/webauthn'
 import { DepartmentSettings } from '@/modules/organization/pages/DepartmentSettings'
 import { ClientListPage } from '@/modules/project/pages/ClientListPage'
@@ -1255,7 +1256,9 @@ function WeComBindSettings() {
   const handleBind = async () => {
     try {
       const redirectUri = `${window.location.origin}/wecom-bind-callback`
-      const resp = await authApi.getWeComOAuthUrl(redirectUri)
+      const resp = isInWeComClient()
+        ? await authApi.getWeComOAuthUrl(redirectUri, 'bind')
+        : await authApi.getWeComQRUrl(redirectUri)
       if (resp.success && resp.data.url) {
         window.location.href = resp.data.url
       } else {

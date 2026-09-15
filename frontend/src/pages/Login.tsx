@@ -7,6 +7,7 @@ import { authApi, apiClient } from '@/api/client'
 import { useToast } from '@/components/ToastProvider'
 import { passkeyApi } from '@/modules/user/api'
 import { prepareRequestOptions, serializeAssertion } from '@/utils/webauthn'
+import { isInWeComClient } from '@/utils/wecom'
 
 export function Login() {
   const { login } = useAuthStore()
@@ -24,7 +25,8 @@ export function Login() {
   useEffect(() => {
     const code = searchParams.get('code')
     if (code) {
-      handleWeComLogin(code, 'oauth')
+      const state = searchParams.get('state')
+      handleWeComLogin(code, state === 'login_oauth' ? 'oauth' : 'qr')
     }
   }, [searchParams])
 
@@ -99,7 +101,10 @@ export function Login() {
   const handleWeComQRLogin = async () => {
     setWecomLoading(true)
     try {
-      const response = await authApi.getWeComQRUrl()
+      const redirectUri = `${window.location.origin}/login`
+      const response = isInWeComClient()
+        ? await authApi.getWeComOAuthUrl(redirectUri, 'login_oauth')
+        : await authApi.getWeComQRUrl(redirectUri)
       if (response.success && response.data.url) {
         window.location.href = response.data.url
       } else {

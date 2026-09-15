@@ -33,11 +33,23 @@ func CheckPassword(password, hash string) bool {
 	return err == nil
 }
 
-// ValidatePasswordStrength checks if password meets minimum requirements
+// ValidatePasswordStrength checks if password meets minimum requirements:
+// at least 8 characters with an uppercase letter, a lowercase letter, and a digit.
 // Returns error if password is too weak
 func ValidatePasswordStrength(password string) error {
-	if len(password) < 6 {
-		return errors.New("password must be at least 6 characters")
+	hasUpper, hasLower, hasDigit := false, false, false
+	for _, r := range password {
+		switch {
+		case r >= 'A' && r <= 'Z':
+			hasUpper = true
+		case r >= 'a' && r <= 'z':
+			hasLower = true
+		case r >= '0' && r <= '9':
+			hasDigit = true
+		}
+	}
+	if len(password) < 8 || !hasUpper || !hasLower || !hasDigit {
+		return ErrWeakPassword
 	}
 	return nil
 }

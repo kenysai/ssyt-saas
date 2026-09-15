@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
   Card,
@@ -37,18 +38,14 @@ import { GridColDef } from '@mui/x-data-grid'
 import { userApi, type User, type Role } from '../api'
 import { useToast, PageToolbar, DataTable } from '@/components'
 import { usePageActions } from '@/hooks/usePageActions'
+import { validatePassword, apiErrorMessage } from '@/utils/password'
 
 export function UserListPage({ embedded = false }: { embedded?: boolean }) {
-  const [users, setUsers] = useState<User[]>([])
-  const [roles, setRoles] = useState<Role[]>([])
-  const [loading, setLoading] = useState(false)
-  const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(0)
-  const [pageSize, setPageSize] = useState(20)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
 
-  // Dialogs
+  // Role assignment dialog
   const [roleDialogOpen, setRoleDialogOpen] = useState(false)
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
   const [selectedRoleIds, setSelectedRoleIds] = useState<number[]>([])
@@ -67,50 +64,43 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
 
   // User detail dialog
   const [detailDialogOpen, setDetailDialogOpen] = useState(false)
-  const [userDetail, setUserDetail] = useState<User | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
+  const [userDetailId, setUserDetailId] = useState<string | null>(null)
 
   const [rowMenuAnchor, setRowMenuAnchor] = useState<null | HTMLElement>(null)
   const [rowMenuUser, setRowMenuUser] = useState<User | null>(null)
 
   const toast = useToast()
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
 
-  const loadUsers = async () => {
-    setLoading(true)
-    try {
-      const res = await userApi.listUsers({
-        status: statusFilter || undefined,
-        search: search || undefined,
-        page: page + 1,
-        page_size: pageSize,
-      })
-      if (res.success && res.data) {
-        setUsers(res.data.items)
-        setTotal(res.data.total)
-      }
-    } catch {
-      toast.error(t('user.toast.loadFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }
+  const { data: usersData, isLoading: loading } = useQuery({
+    queryKey: ['users', search, statusFilter, paginationModel],
+    queryFn: () => userApi.listUsers({
+      status: statusFilter || undefined,
+      search: search || undefined,
+      page: paginationModel.page + 1,
+      page_size: paginationModel.pageSize,
+    }),
+    placeholderData: keepPreviousData,
+  })
 
-  const loadRoles = async () => {
-    try {
-      const res = await userApi.listRoles()
-      if (res.success && res.data) setRoles(res.data.items)
-    } catch {
-      console.error('Failed to load roles')
-    }
-  }
+  const { data: rolesData } = useQuery({
+    queryKey: ['roles'],
+    queryFn: () => userApi.listRoles(),
+  })
 
-  useEffect(() => {
-    loadUsers()
-    loadRoles()
-  }, [page, pageSize, statusFilter])
+  const users = usersData?.data?.items ?? []
+  const total = usersData?.data?.total ?? 0
+  const roles = rolesData?.data?.items ?? []
 
-  const handleSearch = () => { setPage(0); loadUsers() }
+  const { data: userDetailData, isFetching: detailFetching } = useQuery({
+    queryKey: ['users', userDetailId],
+    queryFn: () => userApi.getUser(userDetailId!),
+    enabled: userDetailId !== null,
+  })
+  const detailLoading = detailDialogOpen && detailFetching && userDetailData === undefined
+
+  const invalidateUsers = () => queryClient.invalidateQueries({ queryKey: ['users'] })
 
   const handleOpenRoleDialog = (user: User) => {
     setSelectedUser(user)
@@ -118,40 +108,46 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     setRoleDialogOpen(true)
   }
 
-  const handleSaveRoles = async () => {
-    if (!selectedUser) return
-    try {
-      const res = await userApi.setUserRoles(selectedUser.id, selectedRoleIds)
-      if (res.success) {
-        toast.success(t('user.toast.roleSetSuccess'))
-        setRoleDialogOpen(false)
-        loadUsers()
-      } else { toast.error(res.error?.message || t('user.toast.setFailed')) }
-    } catch { toast.error(t('user.toast.setRoleError')) }
-  }
+  const setRolesMutation = useMutation({
+    mutationFn: ({ userId, roleIds }: { userId: string; roleIds: number[] }) =>
+      userApi.setUserRoles(userId, roleIds),
+    onSuccess: () => {
+      toast.success(t('user.toast.roleSetSuccess'))
+      setRoleDialogOpen(false)
+      invalidateUsers()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('user.toast.setRoleError'))),
+  })
 
-  const handleUpdateStatus = async (userId: string, status: string) => {
-    try {
-      const res = await userApi.updateUser(userId, { status })
-      if (res.success) { toast.success(t('user.toast.statusUpdateSuccess')); loadUsers() }
-      else { toast.error(res.error?.message || t('user.toast.updateFailed')) }
-    } catch { toast.error(t('user.toast.updateStatusError')) }
-  }
+  const statusMutation = useMutation({
+    mutationFn: ({ userId, status }: { userId: string; status: string }) =>
+      userApi.updateUser(userId, { status }),
+    onSuccess: () => {
+      toast.success(t('user.toast.statusUpdateSuccess'))
+      invalidateUsers()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('user.toast.updateStatusError'))),
+  })
 
-  const handleCreateUser = async () => {
+  const createMutation = useMutation({
+    mutationFn: (data: { username: string; password: string; name: string }) =>
+      userApi.createUser(data),
+    onSuccess: () => {
+      toast.success(t('user.toast.createSuccess'))
+      setCreateDialogOpen(false)
+      setNewUserForm({ username: '', password: '', name: '' })
+      queryClient.invalidateQueries({ queryKey: ['users', undefined, undefined] })
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('user.toast.createError'))),
+  })
+
+  const handleCreateUser = () => {
     if (!newUserForm.username || !newUserForm.password || !newUserForm.name) {
       toast.error(t('common.toast.fillRequired')); return
     }
-    if (newUserForm.password.length < 6) { toast.error(t('user.toast.passwordTooShort')); return }
-    try {
-      const res = await userApi.createUser(newUserForm)
-      if (res.success) {
-        toast.success(t('user.toast.createSuccess'))
-        setCreateDialogOpen(false)
-        setNewUserForm({ username: '', password: '', name: '' })
-        loadUsers()
-      } else { toast.error(res.error?.message || t('user.toast.createFailed')) }
-    } catch { toast.error(t('user.toast.createError')) }
+    const pwError = validatePassword(t, newUserForm.password)
+    if (pwError) { toast.error(pwError); return }
+    createMutation.mutate(newUserForm)
   }
 
   const handleOpenEditDialog = (user: User) => {
@@ -159,51 +155,57 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     setEditDialogOpen(true)
   }
 
-  const handleEditUser = async () => {
+  const updateMutation = useMutation({
+    mutationFn: ({ id, ...data }: { id: string } & Partial<Record<string, unknown>>) =>
+      userApi.updateUser(id, data),
+    onSuccess: () => {
+      toast.success(t('user.toast.updateSuccess'))
+      setEditDialogOpen(false)
+      invalidateUsers()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('user.toast.updateError'))),
+  })
+
+  const handleEditUser = () => {
     if (!editUserForm.name) { toast.error(t('user.toast.nameRequired')); return }
-    if (editUserForm.password && editUserForm.password.length < 6) { toast.error(t('user.toast.passwordTooShort')); return }
-    try {
-      const res = await userApi.updateUser(editUserForm.id, {
-        name: editUserForm.name,
-        password: editUserForm.password || undefined,
-      })
-      if (res.success) {
-        toast.success(t('user.toast.updateSuccess'))
-        setEditDialogOpen(false)
-        loadUsers()
-      } else { toast.error(res.error?.message || t('user.toast.updateFailed')) }
-    } catch { toast.error(t('user.toast.updateError')) }
+    if (editUserForm.password) {
+      const pwError = validatePassword(t, editUserForm.password)
+      if (pwError) { toast.error(pwError); return }
+    }
+    updateMutation.mutate({
+      id: editUserForm.id,
+      name: editUserForm.name,
+      password: editUserForm.password || undefined,
+    })
   }
 
   const handleOpenDeleteDialog = (user: User) => { setUserToDelete(user); setDeleteDialogOpen(true) }
 
-  const handleDeleteUser = async () => {
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => userApi.deleteUser(id),
+    onSuccess: () => {
+      toast.success(t('user.toast.deleteSuccess'))
+      setDeleteDialogOpen(false)
+      setUserToDelete(null)
+      invalidateUsers()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('user.toast.deleteError'))),
+  })
+
+  const handleDeleteUser = () => {
     if (!userToDelete) return
-    try {
-      const res = await userApi.deleteUser(userToDelete.id)
-      if (res.success) {
-        toast.success(t('user.toast.deleteSuccess'))
-        setDeleteDialogOpen(false)
-        setUserToDelete(null)
-        loadUsers()
-      } else { toast.error(res.error?.message || t('user.toast.deleteFailed')) }
-    } catch { toast.error(t('user.toast.deleteError')) }
+    deleteMutation.mutate(userToDelete.id)
   }
 
-  const handleOpenDetailDialog = async (user: User) => {
-    setDetailLoading(true)
+  const handleOpenDetailDialog = (user: User) => {
     setDetailDialogOpen(true)
-    try {
-      const res = await userApi.getUser(user.id)
-      if (res.success && res.data) { setUserDetail(res.data) }
-      else { toast.error(res.error?.message || t('user.toast.detailFailed')); setDetailDialogOpen(false) }
-    } catch { toast.error(t('user.toast.detailFailed')); setDetailDialogOpen(false) }
-    finally { setDetailLoading(false) }
+    setUserDetailId(user.id)
   }
+
+  const detail = userDetailData?.data ?? null
 
   const columns: GridColDef[] = [
-    { field: 'id', headerName: t('user.field.id'), width: 150 },
-    { field: 'username', headerName: t('user.field.username'), width: 120 },
+    { field: 'username', headerName: t('user.field.username'), width: 140 },
     { field: 'name', headerName: t('common.label.name'), width: 120 },
     {
       field: 'auth_type', headerName: t('user.field.authType'), width: 100,
@@ -235,6 +237,10 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     },
     { field: 'employee', headerName: t('user.field.linkedEmployee'), flex: 1, minWidth: 120, valueGetter: (_, row) => row.employee?.name || '-' },
     {
+      field: 'created_at', headerName: t('user.field.createdAt'), width: 160,
+      valueGetter: (_, row) => new Date(row.created_at).toLocaleString(),
+    },
+    {
       field: 'last_login_at', headerName: t('user.field.lastLogin'), width: 160,
       valueGetter: (_, row) => row.last_login_at ? new Date(row.last_login_at).toLocaleString() : '-',
     },
@@ -256,10 +262,12 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     },
   ]
 
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['users'] })
+
   usePageActions(
     !embedded ? (
       <>
-        <Button startIcon={<RefreshIcon />} onClick={loadUsers} disabled={loading}>{t('common.action.refresh')}</Button>
+        <Button startIcon={<RefreshIcon />} onClick={refresh} disabled={loading}>{t('common.action.refresh')}</Button>
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>
       </>
     ) : null
@@ -271,12 +279,11 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
         <>
           <TextField
             size="small" placeholder={t('user.filter.search')} value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+            onChange={(e) => { setSearch(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}
           />
           <FormControl size="small" sx={{ minWidth: 120 }}>
             <InputLabel>{t('common.label.status')}</InputLabel>
-            <Select value={statusFilter} label={t('common.label.status')} onChange={(e) => setStatusFilter(e.target.value)}>
+            <Select value={statusFilter} label={t('common.label.status')} onChange={(e) => { setStatusFilter(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}>
               <MenuItem value="">{t('common.option.all')}</MenuItem>
               <MenuItem value="active">{t('user.status.active')}</MenuItem>
               <MenuItem value="inactive">{t('user.status.inactive')}</MenuItem>
@@ -287,12 +294,14 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       }
       actions={
         <>
-          <Button startIcon={<RefreshIcon />} onClick={loadUsers} disabled={loading}>{t('common.action.refresh')}</Button>
+          <Button startIcon={<RefreshIcon />} onClick={refresh} disabled={loading}>{t('common.action.refresh')}</Button>
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>
         </>
       }
     />
   ) : null
+
+  const passwordHelper = t('user.field.passwordHelper')
 
   return (
     <Box sx={embedded ? {} : { display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -302,12 +311,11 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
           <Box sx={{ px: 2, pt: 2, pb: 1, display: 'flex', gap: 2, flexShrink: 0 }}>
             <TextField
               size="small" placeholder={t('user.filter.search')} value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+              onChange={(e) => { setSearch(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}
             />
             <FormControl size="small" sx={{ minWidth: 120 }}>
               <InputLabel>{t('common.label.status')}</InputLabel>
-              <Select value={statusFilter} label={t('common.label.status')} onChange={(e) => setStatusFilter(e.target.value)}>
+              <Select value={statusFilter} label={t('common.label.status')} onChange={(e) => { setStatusFilter(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}>
                 <MenuItem value="">{t('common.option.all')}</MenuItem>
                 <MenuItem value="active">{t('user.status.active')}</MenuItem>
                 <MenuItem value="inactive">{t('user.status.inactive')}</MenuItem>
@@ -323,8 +331,8 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
             getRowId={(row) => row.id}
             rowCount={total}
             paginationMode="server"
-            paginationModel={{ page, pageSize }}
-            onPaginationModelChange={({ page: p, pageSize: ps }) => { setPage(p); setPageSize(ps) }}
+            paginationModel={paginationModel}
+            onPaginationModelChange={(pm) => setPaginationModel(pm)}
             pageSizeOptions={[10, 20, 50]}
             loading={loading}
           />
@@ -337,7 +345,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
           <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField label={`${t('user.field.username')} *`} value={newUserForm.username} onChange={(e) => setNewUserForm({ ...newUserForm, username: e.target.value })} fullWidth helperText={t('user.field.usernameHelper')} />
             <TextField label={`${t('common.label.name')} *`} value={newUserForm.name} onChange={(e) => setNewUserForm({ ...newUserForm, name: e.target.value })} fullWidth />
-            <TextField label={`${t('user.field.password')} *`} type="password" value={newUserForm.password} onChange={(e) => setNewUserForm({ ...newUserForm, password: e.target.value })} fullWidth helperText={t('user.field.passwordHelper')} />
+            <TextField label={`${t('user.field.password')} *`} type="password" value={newUserForm.password} onChange={(e) => setNewUserForm({ ...newUserForm, password: e.target.value })} fullWidth helperText={passwordHelper} />
           </Box>
         </DialogContent>
         <DialogActions>
@@ -375,7 +383,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setRoleDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSaveRoles}>{t('common.action.save')}</Button>
+          <Button variant="contained" onClick={() => selectedUser && setRolesMutation.mutate({ userId: selectedUser.id, roleIds: selectedRoleIds })}>{t('common.action.save')}</Button>
         </DialogActions>
       </Dialog>
 
@@ -405,20 +413,19 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
         </DialogActions>
       </Dialog>
 
-      <Dialog open={detailDialogOpen} onClose={() => setDetailDialogOpen(false)} maxWidth="sm" fullWidth>
+      <Dialog open={detailDialogOpen} onClose={() => { setDetailDialogOpen(false); setUserDetailId(null) }} maxWidth="sm" fullWidth>
         <DialogTitle>{t('user.dialog.detailTitle')}</DialogTitle>
         <DialogContent>
           {detailLoading ? (
             <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><Typography>{t('common.message.loading')}</Typography></Box>
-          ) : userDetail ? (
+          ) : detail ? (
             <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
               {[
-                [t('user.field.id'), userDetail.id],
-                [t('user.field.username'), userDetail.username || '-'],
-                [t('common.label.name'), userDetail.name],
-                [t('user.field.linkedEmployee'), userDetail.employee?.name || '-'],
-                [t('user.field.lastLogin'), userDetail.last_login_at ? new Date(userDetail.last_login_at).toLocaleString() : '-'],
-                [t('common.field.createdAt'), new Date(userDetail.created_at).toLocaleString()],
+                [t('user.field.username'), detail.username || '-'],
+                [t('common.label.name'), detail.name],
+                [t('user.field.linkedEmployee'), detail.employee?.name || '-'],
+                [t('user.field.createdAt'), new Date(detail.created_at).toLocaleString()],
+                [t('user.field.lastLogin'), detail.last_login_at ? new Date(detail.last_login_at).toLocaleString() : '-'],
               ].map(([label, value]) => (
                 <Box key={label as string} sx={{ display: 'flex', gap: 2 }}>
                   <Typography sx={{ width: 100, flexShrink: 0 }} color="text.secondary">{label}:</Typography>
@@ -427,24 +434,24 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
               ))}
               <Box sx={{ display: 'flex', gap: 2 }}>
                 <Typography sx={{ width: 100, flexShrink: 0 }} color="text.secondary">{t('user.field.authType')}:</Typography>
-                <Chip label={userDetail.auth_type === 'local' ? t('user.authType.local') : t('user.authType.wecom')} size="small" color={userDetail.auth_type === 'local' ? 'primary' : 'secondary'} />
+                <Chip label={detail.auth_type === 'local' ? t('user.authType.local') : t('user.authType.wecom')} size="small" color={detail.auth_type === 'local' ? 'primary' : 'secondary'} />
               </Box>
               <Box sx={{ display: 'flex', gap: 2 }}>
                 <Typography sx={{ width: 100, flexShrink: 0 }} color="text.secondary">{t('common.label.status')}:</Typography>
-                <Chip label={userDetail.status === 'active' ? t('user.status.active') : userDetail.status === 'inactive' ? t('user.status.inactive') : t('user.status.suspended')} color={userDetail.status === 'active' ? 'success' : 'error'} size="small" />
+                <Chip label={detail.status === 'active' ? t('user.status.active') : detail.status === 'inactive' ? t('user.status.inactive') : t('user.status.suspended')} color={detail.status === 'active' ? 'success' : 'error'} size="small" />
               </Box>
               <Box sx={{ display: 'flex', gap: 2 }}>
                 <Typography sx={{ width: 100, flexShrink: 0 }} color="text.secondary">{t('user.field.roles')}:</Typography>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                  {userDetail.roles?.map((r) => <Chip key={r.id} label={r.name} size="small" color="primary" variant="outlined" />)}
-                  {(!userDetail.roles || userDetail.roles.length === 0) && <Typography color="text.secondary">{t('user.role.unassigned')}</Typography>}
+                  {detail.roles?.map((r) => <Chip key={r.id} label={r.name} size="small" color="primary" variant="outlined" />)}
+                  {(!detail.roles || detail.roles.length === 0) && <Typography color="text.secondary">{t('user.role.unassigned')}</Typography>}
                 </Box>
               </Box>
             </Box>
           ) : null}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDetailDialogOpen(false)}>{t('common.action.close')}</Button>
+          <Button onClick={() => { setDetailDialogOpen(false); setUserDetailId(null) }}>{t('common.action.close')}</Button>
         </DialogActions>
       </Dialog>
 
@@ -454,12 +461,12 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
           <ListItemText>{t('user.action.setRole')}</ListItemText>
         </MenuItem>
         {rowMenuUser?.status === 'active' ? (
-          <MenuItem onClick={() => { if (rowMenuUser) handleUpdateStatus(rowMenuUser.id, 'inactive'); setRowMenuAnchor(null) }}>
+          <MenuItem onClick={() => { if (rowMenuUser) statusMutation.mutate({ userId: rowMenuUser.id, status: 'inactive' }); setRowMenuAnchor(null) }}>
             <ListItemIcon><BlockIcon fontSize="small" color="warning" /></ListItemIcon>
             <ListItemText>{t('user.action.disable')}</ListItemText>
           </MenuItem>
         ) : (
-          <MenuItem onClick={() => { if (rowMenuUser) handleUpdateStatus(rowMenuUser.id, 'active'); setRowMenuAnchor(null) }}>
+          <MenuItem onClick={() => { if (rowMenuUser) statusMutation.mutate({ userId: rowMenuUser.id, status: 'active' }); setRowMenuAnchor(null) }}>
             <ListItemIcon><EnableIcon fontSize="small" color="success" /></ListItemIcon>
             <ListItemText>{t('user.action.enable')}</ListItemText>
           </MenuItem>

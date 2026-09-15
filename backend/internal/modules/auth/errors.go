@@ -1,0 +1,21 @@
+package auth
+
+import "errors"
+
+// Sentinel errors for the user/role/permission management flows.
+// The handler maps these to HTTP status codes (NotFound → 404, Conflict → 409, …).
+var (
+	ErrUserNotFound      = errors.New("user not found")
+	ErrUsernameExists    = errors.New("username already exists")
+	ErrUserAlreadyExists = errors.New("user already exists")
+	ErrInvalidStatus     = errors.New("invalid user status")
+	ErrCannotDeleteSelf  = errors.New("cannot delete your own account")
+	ErrRoleNotFound      = errors.New("role not found")
+	ErrRoleCodeExists    = errors.New("role code already exists")
+	ErrInvalidDataScope  = errors.New("invalid data scope, must be 'all' or 'department'")
+	ErrRoleIsSystem      = errors.New("system roles cannot be deleted")
+	ErrInvalidLogin      = errors.New("invalid username or password")
+	ErrWeakPassword      = errors.New("password must be at least 8 characters with an uppercase letter, a lowercase letter, and a digit")
+
+	ErrWeComAlreadyBound = errors.New("this WeChat Work account is already bound to another user")
+)

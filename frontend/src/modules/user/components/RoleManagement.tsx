@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Box,
@@ -29,20 +29,23 @@ import { GridColDef } from '@mui/x-data-grid'
 import { userApi, type Role, type Permission } from '../api'
 import { useToast, DataTable } from '@/components'
 
-const ALL_MENUS = [
-  { code: 'menu:dashboard', label: '仪表盘' },
-  { code: 'menu:departments', label: '部门管理' },
-  { code: 'menu:employees', label: '员工管理' },
-  { code: 'menu:projects', label: '项目管理' },
-  { code: 'menu:allocation', label: '人员分配' },
-  { code: 'menu:hr', label: '招聘管理' },
-  { code: 'menu:assets', label: '资产管理' },
-  { code: 'menu:reports', label: '报表中心' },
-  { code: 'menu:settings', label: '系统设置' },
-  { code: 'menu:users', label: '用户管理' },
-]
+// Fallback (Chinese) labels for menu permissions, used when no matching
+// navigation translation exists for the menu code.
+const DEFAULT_MENU_LABELS: Record<string, string> = {
+  'menu:dashboard': '仪表盘',
+  'menu:departments': '部门管理',
+  'menu:employees': '员工管理',
+  'menu:projects': '项目管理',
+  'menu:allocation': '人员分配',
+  'menu:hr': '招聘管理',
+  'menu:assets': '资产管理',
+  'menu:reports': '报表中心',
+  'menu:settings': '系统设置',
+  'menu:users': '用户管理',
+}
 
 const RESOURCE_LABELS: Record<string, string> = {
+  menu: '菜单', user: '用户', wecom: '企业微信',
   employee: '员工', project: '项目', allocation: '分配', hr: '招聘', asset: '资产',
 }
 
@@ -146,6 +149,13 @@ export function RoleManagement() {
     permGroups[p.resource].push(p)
   }
 
+  // Menu checkboxes are derived from the permissions service (menu:* perms),
+  // so adding a menu only requires a backend seed — no frontend change.
+  const menuPermissions = useMemo(
+    () => allPermissions.filter(p => p.resource === 'menu').sort((a, b) => a.code.localeCompare(b.code)),
+    [allPermissions]
+  )
+
   const handleOpenDelete = (role: Role) => { setRoleToDelete(role); setDeleteOpen(true) }
 
   const handleDelete = async () => {
@@ -161,12 +171,18 @@ export function RoleManagement() {
     } catch { toast.error(t('role.toast.deleteError')) }
   }
 
+  const menuLabel = (code: string) => {
+    const navKey = `nav.${code.split(':')[1]}`
+    const translated = t(navKey, { defaultValue: '' })
+    return translated || t(`user.menu.${code.split(':')[1]}`, { defaultValue: DEFAULT_MENU_LABELS[code] || code })
+  }
+
   const MenuSelector = ({ codes, onChange }: { codes: string[], onChange: (c: string[]) => void }) => (
     <FormGroup row>
-      {ALL_MENUS.map(m => (
-        <FormControlLabel key={m.code} sx={{ width: '48%' }}
-          control={<Checkbox size="small" checked={codes.includes(m.code)} onChange={() => toggleMenuCode(m.code, codes, onChange)} />}
-          label={t(`nav.${m.code.split(':')[1]}`, { defaultValue: m.label })}
+      {menuPermissions.map(p => (
+        <FormControlLabel key={p.code} sx={{ width: '48%' }}
+          control={<Checkbox size="small" checked={codes.includes(p.code)} onChange={() => toggleMenuCode(p.code, codes, onChange)} />}
+          label={menuLabel(p.code)}
         />
       ))}
     </FormGroup>
@@ -191,8 +207,10 @@ export function RoleManagement() {
       headerName: t('role.field.dataScope'),
       width: 120,
       renderCell: (params) => (
-        <Chip label={params.value === 'department' ? t('role.dataScope.departmentShort') : t('role.dataScope.allShort')} size="small"
-          color={params.value === 'department' ? 'warning' : 'default'} />
+        <Tooltip title={params.value === 'department' ? t('role.dataScope.department') : t('role.dataScope.all')}>
+          <Chip label={params.value === 'department' ? t('role.dataScope.departmentShort') : t('role.dataScope.allShort')} size="small"
+            color={params.value === 'department' ? 'warning' : 'default'} sx={{ height: 24 }} />
+        </Tooltip>
       ),
     },
     {
@@ -273,7 +291,7 @@ export function RoleManagement() {
         <DialogTitle>{t('role.dialog.editTitle')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <TextField label={t('role.field.code')} value={roleToEdit?.code} fullWidth disabled />
+            <TextField label={t('role.field.code')} value={roleToEdit?.code} fullWidth disabled helperText={t('role.field.codeLockedHelper')} />
             <TextField label={`${t('role.field.name')} *`} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} fullWidth />
             <TextField label={t('role.field.description')} value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} fullWidth multiline rows={2} />
             <Divider />

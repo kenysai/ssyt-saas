@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/pkg/response"
@@ -85,9 +86,14 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 		return
 	}
 
-	user, err := h.service.CreateUser(c.Request.Context(), &req)
+	user, err := h.service.CreateUser(c.Request.Context(), &req, GetUserID(c))
 	if err != nil {
-		response.Error(c, err)
+		switch err {
+		case ErrUsernameExists, ErrUserAlreadyExists:
+			response.Conflict(c, err.Error())
+		default:
+			response.Error(c, err)
+		}
 		return
 	}
 
@@ -103,9 +109,16 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 		return
 	}
 
-	user, err := h.service.UpdateUser(c.Request.Context(), id, &req)
+	user, err := h.service.UpdateUser(c.Request.Context(), id, &req, GetUserID(c))
 	if err != nil {
-		response.Error(c, err)
+		switch err {
+		case ErrUserNotFound:
+			response.NotFound(c, err.Error())
+		case ErrInvalidStatus:
+			response.BadRequest(c, err.Error())
+		default:
+			response.Error(c, err)
+		}
 		return
 	}
 
@@ -115,9 +128,16 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 func (h *UserHandler) DeleteUser(c *gin.Context) {
 	id := c.Param("id")
 
-	err := h.service.DeleteUser(c.Request.Context(), id)
+	err := h.service.DeleteUser(c.Request.Context(), id, GetUserID(c))
 	if err != nil {
-		response.Error(c, err)
+		switch err {
+		case ErrUserNotFound:
+			response.NotFound(c, err.Error())
+		case ErrCannotDeleteSelf:
+			response.Forbidden(c, err.Error())
+		default:
+			response.Error(c, err)
+		}
 		return
 	}
 
@@ -133,14 +153,16 @@ func (h *UserHandler) SetUserRoles(c *gin.Context) {
 		return
 	}
 
-	// Get current user as assigned_by
-	assignedBy := c.GetString("user_id")
-	if assignedBy == "" {
-		assignedBy = userID // self-assign fallback
-	}
+	// assigned_by records who made the change; the dev/mock token has no
+	// users row, so the repository falls back to NULL for that case.
+	assignedBy := GetUserID(c)
 
 	err := h.service.SetUserRoles(c.Request.Context(), userID, req.RoleIDs, assignedBy)
 	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			response.NotFound(c, err.Error())
+			return
+		}
 		response.Error(c, err)
 		return
 	}
@@ -207,8 +229,12 @@ func (h *UserHandler) CreateRole(c *gin.Context) {
 		return
 	}
 
-	role, err := h.service.CreateRole(c.Request.Context(), &req)
+	role, err := h.service.CreateRole(c.Request.Context(), &req, GetUserID(c))
 	if err != nil {
+		if err == ErrRoleCodeExists {
+			response.Conflict(c, err.Error())
+			return
+		}
 		response.Error(c, err)
 		return
 	}
@@ -229,9 +255,16 @@ func (h *UserHandler) UpdateRole(c *gin.Context) {
 		return
 	}
 
-	role, err := h.service.UpdateRole(c.Request.Context(), id, &req)
+	role, err := h.service.UpdateRole(c.Request.Context(), id, &req, GetUserID(c))
 	if err != nil {
-		response.Error(c, err)
+		switch err {
+		case ErrRoleNotFound:
+			response.NotFound(c, err.Error())
+		case ErrInvalidDataScope:
+			response.BadRequest(c, err.Error())
+		default:
+			response.Error(c, err)
+		}
 		return
 	}
 
@@ -245,9 +278,16 @@ func (h *UserHandler) DeleteRole(c *gin.Context) {
 		return
 	}
 
-	err = h.service.DeleteRole(c.Request.Context(), id)
+	err = h.service.DeleteRole(c.Request.Context(), id, GetUserID(c))
 	if err != nil {
-		response.Error(c, err)
+		switch err {
+		case ErrRoleNotFound:
+			response.NotFound(c, err.Error())
+		case ErrRoleIsSystem:
+			response.Forbidden(c, err.Error())
+		default:
+			response.Error(c, err)
+		}
 		return
 	}
 
@@ -288,7 +328,11 @@ func (h *UserHandler) SetRolePermissions(c *gin.Context) {
 		response.BadRequest(c, err.Error())
 		return
 	}
-	if err := h.service.SetRolePermissions(c.Request.Context(), id, &req); err != nil {
+	if err := h.service.SetRolePermissions(c.Request.Context(), id, &req, GetUserID(c)); err != nil {
+		if err == ErrRoleNotFound {
+			response.NotFound(c, err.Error())
+			return
+		}
 		response.Error(c, err)
 		return
 	}

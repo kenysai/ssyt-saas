@@ -111,6 +111,65 @@ func (rm *RBACMiddleware) RequirePermission(permCode string) gin.HandlerFunc {
 	}
 }
 
+// RequireDBPermission requires a permission granted through the database
+// (permissions/role_permissions tables). Unlike RequirePermission, which checks
+// the in-memory RBACManager whose codes don't match the seeded DB codes, this
+// reflects what RoleManagement actually assigns. Admin passes all checks.
+func (rm *RBACMiddleware) RequireDBPermission(permCode string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		roles := GetRoles(c)
+		if roles == nil {
+			response.Unauthorized(c, "No roles found")
+			c.Abort()
+			return
+		}
+
+		if !rm.checkDBPermission(c, permCode) {
+			response.Forbidden(c, "Insufficient permissions")
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+// HasDBPermission reports whether the current user holds a DB-granted
+// permission, without aborting the request. Intended for optional checks
+// such as field-level desensitization.
+func (rm *RBACMiddleware) HasDBPermission(c *gin.Context, permCode string) bool {
+	return rm.checkDBPermission(c, permCode)
+}
+
+// checkDBPermission verifies permCode against the user's DB permission list.
+// The list is loaded once per request and cached in the gin context.
+func (rm *RBACMiddleware) checkDBPermission(c *gin.Context, permCode string) bool {
+	if IsAdmin(c) {
+		return true
+	}
+	if rm.repo == nil {
+		return false
+	}
+
+	var perms []string
+	if v, ok := c.Get("db_permissions"); ok {
+		perms, _ = v.([]string)
+	} else {
+		var err error
+		perms, err = rm.repo.GetUserPermissions(c.Request.Context(), GetUserID(c))
+		if err != nil {
+			return false
+		}
+		c.Set("db_permissions", perms)
+	}
+
+	for _, p := range perms {
+		if p == permCode {
+			return true
+		}
+	}
+	return false
+}
+
 // RequireResourceAction requires permission on resource with action
 func (rm *RBACMiddleware) RequireResourceAction(resource, action string) gin.HandlerFunc {
 	return func(c *gin.Context) {
