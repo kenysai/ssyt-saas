@@ -150,7 +150,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	if err != nil {
 		return nil, err
 	}
-	aiClient := aiclient.New(cfg.AI.APIKey, cfg.AI.BaseURL, cfg.AI.Model, cfg.AI.Timeout)
+	aiClient := aiclient.New(cfg.AI.APIKey, cfg.AI.BaseURL, cfg.AI.Model, cfg.AI.Timeout, log)
 	if !aiClient.Configured() {
 		log.Warn("AI_API_KEY not set - AI resume scoring will use local heuristic fallback")
 	}

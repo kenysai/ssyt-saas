@@ -127,7 +127,7 @@ func (s *Service) GenerateExamStream(ctx context.Context, candidateID int, req *
 	userPrompt := buildExamGenerateUserPrompt(candidateContext, jdText, jobTitle, req)
 
 	var accumulated strings.Builder
-	err = s.ai.ChatStream(ctx, examGenerateSystemPrompt, userPrompt, 0.5, func(chunk string) {
+	err = s.ai.ChatStream(ctx, "exam_generate", examGenerateSystemPrompt, userPrompt, 0.5, func(chunk string) {
 		accumulated.WriteString(chunk)
 		onChunk(chunk)
 	})
@@ -342,7 +342,7 @@ func (s *Service) GradeExamStream(ctx context.Context, examID int, onChunk func(
 	userPrompt := buildExamGradeUserPrompt(*exam.Questions, *exam.Answers, jdText, jobTitle)
 
 	var accumulated strings.Builder
-	err = s.ai.ChatStream(ctx, examGradeSystemPrompt, userPrompt, 0.3, func(chunk string) {
+	err = s.ai.ChatStream(ctx, "exam_grade", examGradeSystemPrompt, userPrompt, 0.3, func(chunk string) {
 		accumulated.WriteString(chunk)
 		onChunk(chunk)
 	})
