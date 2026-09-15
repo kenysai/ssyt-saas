@@ -156,11 +156,11 @@ func (s *CallbackService) handleContactChange(ctx context.Context, payload []byt
 	switch changeReq.ChangeType {
 	case "create_user", "update_user", "delete_user":
 		// Sync user changes
-		_, err := s.orgSyncService.SyncEmployees(ctx)
+		_, err := s.orgSyncService.SyncEmployees(ctx, "wecom_callback")
 		return err
 	case "create_party", "update_party", "delete_party":
 		// Sync department changes
-		_, err := s.orgSyncService.SyncDepartments(ctx)
+		_, err := s.orgSyncService.SyncDepartments(ctx, "wecom_callback")
 		return err
 	}
 

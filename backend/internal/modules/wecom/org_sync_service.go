@@ -2,7 +2,9 @@ package wecom
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,7 +13,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// OrgSyncService handles organization sync with WeCom
+// OrgSyncService handles organization sync with WeCom.
+//
+// Syncs never write departments/employees directly. Each run creates a
+// wecom_sync_records row and stages the proposed creates/conflicts into
+// wecom_sync_pending_changes; a human approves/rejects them (see
+// ListPendingChanges / ApprovePendingChange / ApproveAllNew). This is the
+// "manual confirmation" model that distinguishes a brand-new WeCom record
+// (change_type=create) from one that matched an existing local record but has
+// conflicting field values (change_type=conflict).
 type OrgSyncService struct {
 	client *client.Client
 	pool   *pgxpool.Pool
@@ -21,145 +31,181 @@ func NewOrgSyncService(client *client.Client, pool *pgxpool.Pool) *OrgSyncServic
 	return &OrgSyncService{client: client, pool: pool}
 }
 
-// SyncDepartments syncs departments from WeCom
-func (s *OrgSyncService) SyncDepartments(ctx context.Context) (*OrgSyncRecord, error) {
-	record := &OrgSyncRecord{
-		SyncType:  "department",
-		Status:    "running",
-		StartedAt: time.Now(),
+// SyncDepartments fetches WeCom departments and stages them for review. It
+// never writes to departments directly.
+func (s *OrgSyncService) SyncDepartments(ctx context.Context, triggeredBy string) (*OrgSyncRecord, error) {
+	record := &OrgSyncRecord{SyncType: "department", Status: "running", StartedAt: time.Now()}
+	if triggeredBy != "" {
+		record.TriggeredBy = &triggeredBy
 	}
 
-	// Create sync record
-	err := s.createSyncRecord(ctx, record)
-	if err != nil {
+	if err := s.createSyncRecord(ctx, record); err != nil {
 		return nil, fmt.Errorf("failed to create sync record: %w", err)
 	}
 
-	// Get departments from WeCom
 	depts, err := s.client.GetDepartmentList(ctx)
 	if err != nil {
 		s.markSyncFailed(ctx, record, err.Error())
 		return record, fmt.Errorf("failed to get departments from WeCom: %w", err)
 	}
 
-	// Sync each department
-	syncedCount := 0
+	var staged, failed, skipped int
+	seen := make(map[int]bool, len(depts.Department))
 	for _, dept := range depts.Department {
-		err := s.syncDepartment(ctx, dept)
-		if err == nil {
-			syncedCount++
+		seen[dept.ID] = true
+		change, err := s.stageDepartment(ctx, record.ID, dept)
+		if err != nil {
+			failed++
+			continue
+		}
+		if change == nil {
+			skipped++
+			continue
+		}
+		staged++
+	}
+
+	// Soft-delete local departments no longer present in WeCom.
+	for _, localID := range s.listLocalDepartmentIDs(ctx) {
+		if !seen[localID.wxDeptID] {
+			if err := s.markDepartmentDeleted(ctx, localID.wxDeptID); err != nil {
+				failed++
+			}
 		}
 	}
 
-	// Mark sync complete
 	now := time.Now()
 	record.Status = "completed"
 	record.CompletedAt = &now
-	details := fmt.Sprintf(`{"synced": %d, "total": %d}`, syncedCount, len(depts.Department))
-	record.Details = &details
+	record.TotalCount = len(depts.Department)
+	record.SuccessCount = staged
+	record.FailCount = failed
+	s.setDetails(record, map[string]any{
+		"staged":  staged,
+		"skipped": skipped,
+		"total":   len(depts.Department),
+	})
 	s.updateSyncRecord(ctx, record)
-
 	return record, nil
 }
 
-// SyncEmployees syncs employees from WeCom
-func (s *OrgSyncService) SyncEmployees(ctx context.Context) (*OrgSyncRecord, error) {
-	record := &OrgSyncRecord{
-		SyncType:  "employee",
-		Status:    "running",
-		StartedAt: time.Now(),
+// SyncEmployees fetches WeCom employees (across all departments) and stages
+// them for review. It never writes to employees directly.
+func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) (*OrgSyncRecord, error) {
+	record := &OrgSyncRecord{SyncType: "employee", Status: "running", StartedAt: time.Now()}
+	if triggeredBy != "" {
+		record.TriggeredBy = &triggeredBy
 	}
 
-	err := s.createSyncRecord(ctx, record)
-	if err != nil {
+	if err := s.createSyncRecord(ctx, record); err != nil {
 		return nil, fmt.Errorf("failed to create sync record: %w", err)
 	}
 
-	// Get all departments first
 	depts, err := s.client.GetDepartmentList(ctx)
 	if err != nil {
 		s.markSyncFailed(ctx, record, err.Error())
 		return record, fmt.Errorf("failed to get departments: %w", err)
 	}
 
-	// Sync employees from each department
-	syncedCount := 0
+	var staged, failed, skipped int
+	seen := make(map[string]bool)
 	for _, dept := range depts.Department {
 		users, err := s.client.GetDepartmentUsers(ctx, dept.ID)
 		if err != nil {
+			failed++
 			continue
 		}
-
 		for _, user := range users.UserList {
-			err := s.syncEmployee(ctx, user)
-			if err == nil {
-				syncedCount++
+			seen[user.UserID] = true
+			change, err := s.stageEmployee(ctx, record.ID, user)
+			if err != nil {
+				failed++
+				continue
+			}
+			if change == nil {
+				skipped++
+				continue
+			}
+			staged++
+		}
+	}
+
+	// Unlink employees no longer present in any WeCom department.
+	for _, wxUserID := range s.listEmployeeWxUserIDs(ctx) {
+		if !seen[wxUserID] {
+			if err := s.markEmployeeWxIDDeleted(ctx, wxUserID); err != nil {
+				failed++
 			}
 		}
 	}
 
-	// Mark sync complete
 	now := time.Now()
 	record.Status = "completed"
 	record.CompletedAt = &now
-	details := fmt.Sprintf(`{"synced": %d}`, syncedCount)
-	record.Details = &details
+	record.TotalCount = staged + skipped + failed
+	record.SuccessCount = staged
+	record.FailCount = failed
+	s.setDetails(record, map[string]any{
+		"staged":  staged,
+		"skipped": skipped,
+		"total":   staged + skipped + failed,
+	})
 	s.updateSyncRecord(ctx, record)
-
 	return record, nil
 }
 
-// SyncFull performs full organization sync
-func (s *OrgSyncService) SyncFull(ctx context.Context) (*OrgSyncRecord, error) {
-	record := &OrgSyncRecord{
-		SyncType:  "full",
-		Status:    "running",
-		StartedAt: time.Now(),
+// SyncFull performs both department and employee sync as a single run. Like
+// the individual syncs it only stages; nothing is written until approved.
+func (s *OrgSyncService) SyncFull(ctx context.Context, triggeredBy string) (*OrgSyncRecord, error) {
+	record := &OrgSyncRecord{SyncType: "full", Status: "running", StartedAt: time.Now()}
+	if triggeredBy != "" {
+		record.TriggeredBy = &triggeredBy
 	}
 
-	err := s.createSyncRecord(ctx, record)
-	if err != nil {
+	if err := s.createSyncRecord(ctx, record); err != nil {
 		return nil, fmt.Errorf("failed to create sync record: %w", err)
 	}
 
-	// Sync departments first
-	_, err = s.SyncDepartments(ctx)
+	_, err := s.SyncDepartments(ctx, "full")
 	if err != nil {
 		s.markSyncFailed(ctx, record, err.Error())
 		return record, err
 	}
 
-	// Then sync employees
-	empRecord, err := s.SyncEmployees(ctx)
+	empRecord, err := s.SyncEmployees(ctx, "full")
 	if err != nil {
 		s.markSyncFailed(ctx, record, err.Error())
 		return record, err
 	}
 
-	// Mark sync complete
 	now := time.Now()
 	record.Status = "completed"
 	record.CompletedAt = &now
-	record.Details = empRecord.Details
+	record.TotalCount = empRecord.TotalCount
+	record.SuccessCount = empRecord.SuccessCount
+	record.FailCount = empRecord.FailCount
+	s.setDetails(record, map[string]any{
+		"employees_staged": empRecord.SuccessCount,
+		"full":             true,
+	})
 	s.updateSyncRecord(ctx, record)
-
 	return record, nil
 }
 
-// GetSyncRecord retrieves a sync record
+// GetSyncRecord retrieves a sync record.
 func (s *OrgSyncService) GetSyncRecord(ctx context.Context, id int) (*OrgSyncRecord, error) {
 	return s.getSyncRecordByID(ctx, id)
 }
 
-// ListSyncRecords lists sync records
+// ListSyncRecords lists recent sync records.
 func (s *OrgSyncService) ListSyncRecords(ctx context.Context, limit int) ([]*OrgSyncRecord, error) {
 	if limit <= 0 {
 		limit = 20
 	}
 
 	query := `
-		SELECT id, sync_type, status, started_at, completed_at, details, error_msg
-		FROM org_sync_records ORDER BY started_at DESC LIMIT $1
+		SELECT id, sync_type, status, total_count, success_count, fail_count, error_message, details_json, started_at, completed_at, triggered_by
+		FROM wecom_sync_records ORDER BY started_at DESC LIMIT $1
 	`
 
 	rows, err := s.pool.Query(ctx, query, limit)
@@ -172,8 +218,10 @@ func (s *OrgSyncService) ListSyncRecords(ctx context.Context, limit int) ([]*Org
 	for rows.Next() {
 		record := &OrgSyncRecord{}
 		err := rows.Scan(
-			&record.ID, &record.SyncType, &record.Status, &record.StartedAt,
-			&record.CompletedAt, &record.Details, &record.ErrorMsg,
+			&record.ID, &record.SyncType, &record.Status,
+			&record.TotalCount, &record.SuccessCount, &record.FailCount,
+			&record.ErrorMessage, &record.DetailsJSON,
+			&record.StartedAt, &record.CompletedAt, &record.TriggeredBy,
 		)
 		if err != nil {
 			return nil, err
@@ -184,146 +232,434 @@ func (s *OrgSyncService) ListSyncRecords(ctx context.Context, limit int) ([]*Org
 	return records, nil
 }
 
-// HandleDepartmentCallback handles department change callback from WeCom
+// HandleDepartmentCallback handles department change callback from WeCom.
 func (s *OrgSyncService) HandleDepartmentCallback(ctx context.Context, deptID int, changeType string) error {
 	switch changeType {
 	case "create", "update":
-		// Fetch department info and sync
 		dept, err := s.client.GetDepartment(ctx, deptID)
 		if err != nil {
 			return err
 		}
-		return s.syncDepartment(ctx, dept.Department)
+		record, err := s.createCallbackSyncRecord(ctx, "department")
+		if err != nil {
+			return err
+		}
+		_, err = s.stageDepartment(ctx, record.ID, dept.Department)
+		return err
 	case "delete":
-		// Mark department as deleted
 		return s.markDepartmentDeleted(ctx, deptID)
 	}
 	return nil
 }
 
-// HandleEmployeeCallback handles employee change callback from WeCom
+// HandleEmployeeCallback handles employee change callback from WeCom.
 func (s *OrgSyncService) HandleEmployeeCallback(ctx context.Context, wxUserID string, changeType string) error {
 	switch changeType {
 	case "create", "update":
-		// Fetch user info and sync
 		user, err := s.client.GetUser(ctx, wxUserID)
 		if err != nil {
 			return err
 		}
-		return s.syncEmployee(ctx, *user)
+		record, err := s.createCallbackSyncRecord(ctx, "employee")
+		if err != nil {
+			return err
+		}
+		_, err = s.stageEmployee(ctx, record.ID, *user)
+		return err
 	case "delete":
-		// Mark employee as deleted or unlink WeCom ID
 		return s.markEmployeeWxIDDeleted(ctx, wxUserID)
 	}
 	return nil
 }
 
-// Helper methods
+// ListPendingChanges lists the staged review queue with optional filters.
+func (s *OrgSyncService) ListPendingChanges(ctx context.Context, filter *PendingChangeFilter) (*PendingChangeListResponse, error) {
+	if filter == nil {
+		filter = &PendingChangeFilter{}
+	}
+	if filter.Page <= 0 {
+		filter.Page = 1
+	}
+	if filter.PageSize <= 0 {
+		filter.PageSize = 20
+	}
 
-func (s *OrgSyncService) syncDepartment(ctx context.Context, dept client.Department) error {
-	// Check if department exists by wx_dept_id
-	existingID, err := s.getDepartmentByWxID(ctx, dept.ID)
+	conditions := make([]string, 0)
+	args := make([]any, 0)
+	argIndex := 1
+
+	if filter.SyncRecordID != nil {
+		conditions = append(conditions, fmt.Sprintf("sync_record_id = $%d", argIndex))
+		args = append(args, *filter.SyncRecordID)
+		argIndex++
+	}
+	if filter.Status != "" {
+		conditions = append(conditions, fmt.Sprintf("status = $%d", argIndex))
+		args = append(args, filter.Status)
+		argIndex++
+	}
+	if filter.EntityType != "" {
+		conditions = append(conditions, fmt.Sprintf("entity_type = $%d", argIndex))
+		args = append(args, filter.EntityType)
+		argIndex++
+	}
+
+	whereClause := ""
+	if len(conditions) > 0 {
+		whereClause = " WHERE " + strings.Join(conditions, " AND ")
+	}
+
+	var total int
+	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM wecom_sync_pending_changes%s`, whereClause)
+	if err := s.pool.QueryRow(ctx, countQuery, args...).Scan(&total); err != nil {
+		return nil, err
+	}
+
+	args = append(args, filter.PageSize)
+	args = append(args, (filter.Page-1)*filter.PageSize)
+	listQuery := fmt.Sprintf(`
+		SELECT id, sync_record_id, entity_type, wecom_id, local_entity_id, change_type,
+		       proposed_data, current_data, diff_fields, status, reviewed_by, reviewed_at, created_at
+		FROM wecom_sync_pending_changes%s
+		ORDER BY created_at DESC
+		LIMIT $%d OFFSET $%d
+	`, whereClause, argIndex, argIndex+1)
+
+	rows, err := s.pool.Query(ctx, listQuery, args...)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := make([]*PendingChange, 0)
+	for rows.Next() {
+		change := &PendingChange{}
+		err := rows.Scan(
+			&change.ID, &change.SyncRecordID, &change.EntityType, &change.WecomID,
+			&change.LocalEntityID, &change.ChangeType, &change.ProposedData,
+			&change.CurrentData, &change.DiffFields, &change.Status,
+			&change.ReviewedBy, &change.ReviewedAt, &change.CreatedAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, change)
 	}
 
-	if existingID > 0 {
-		// Update existing department
-		return s.updateDepartment(ctx, existingID, dept)
-	}
-
-	// Create new department
-	return s.createDepartment(ctx, dept)
+	return &PendingChangeListResponse{
+		Items:    items,
+		Total:    total,
+		Page:     filter.Page,
+		PageSize: filter.PageSize,
+	}, nil
 }
 
-func (s *OrgSyncService) syncEmployee(ctx context.Context, user client.UserResponse) error {
-	// Check if employee exists by wx_userid
+// GetPendingChange retrieves a single staged change.
+func (s *OrgSyncService) GetPendingChange(ctx context.Context, id int) (*PendingChange, error) {
+	return s.getPendingChangeByID(ctx, id)
+}
+
+// ApprovePendingChange applies a staged change to departments/employees and
+// records the review decision.
+func (s *OrgSyncService) ApprovePendingChange(ctx context.Context, id int, reviewerID string) error {
+	return s.reviewPendingChange(ctx, id, reviewerID, true)
+}
+
+// RejectPendingChange discards a staged change without applying it.
+func (s *OrgSyncService) RejectPendingChange(ctx context.Context, id int, reviewerID string) error {
+	return s.reviewPendingChange(ctx, id, reviewerID, false)
+}
+
+// ApproveAllNew approves every still-pending staged "create" for a sync run in
+// one shot (used for the common case of a fresh, uncontested org sync).
+func (s *OrgSyncService) ApproveAllNew(ctx context.Context, syncRecordID int, reviewerID string) (int, error) {
+	query := `
+		SELECT id, sync_record_id, entity_type, wecom_id, local_entity_id, change_type,
+		       proposed_data, current_data, diff_fields, status, reviewed_by, reviewed_at, created_at
+		FROM wecom_sync_pending_changes
+		WHERE sync_record_id = $1 AND change_type = 'create' AND status = 'pending'
+		ORDER BY id
+	`
+	rows, err := s.pool.Query(ctx, query, syncRecordID)
+	if err != nil {
+		return 0, err
+	}
+	changes := make([]*PendingChange, 0)
+	for rows.Next() {
+		change := &PendingChange{}
+		err := rows.Scan(
+			&change.ID, &change.SyncRecordID, &change.EntityType, &change.WecomID,
+			&change.LocalEntityID, &change.ChangeType, &change.ProposedData,
+			&change.CurrentData, &change.DiffFields, &change.Status,
+			&change.ReviewedBy, &change.ReviewedAt, &change.CreatedAt,
+		)
+		if err != nil {
+			rows.Close()
+			return 0, err
+		}
+		changes = append(changes, change)
+	}
+	rows.Close()
+
+	applied := 0
+	hasDepartment := false
+	for _, change := range changes {
+		entityType, err := s.applyPendingChange(ctx, change)
+		if err != nil {
+			continue
+		}
+		if entityType == "department" {
+			hasDepartment = true
+		}
+		if err := s.setPendingChangeReviewed(ctx, change.ID, reviewerID, PendingChangeStatusApproved); err != nil {
+			continue
+		}
+		applied++
+	}
+	if hasDepartment {
+		if err := s.ResolveParentIDs(ctx); err != nil {
+			return applied, err
+		}
+	}
+	return applied, nil
+}
+
+// ----------------------------------------------------------------------------
+// Staging
+// ----------------------------------------------------------------------------
+
+// stageDepartment computes a PendingChange for one WeCom department and inserts
+// it. Returns nil when the local record already matches (no conflict), and an
+// error when the record could not be staged.
+func (s *OrgSyncService) stageDepartment(ctx context.Context, syncRecordID int, dept client.Department) (*PendingChange, error) {
+	existingID, err := s.getDepartmentByWxID(ctx, dept.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	changeType := PendingChangeCreate
+	curData := (*string)(nil)
+	diffFields := []string{}
+
+	if existingID > 0 {
+		current, err := s.getDepartmentCurrent(ctx, existingID)
+		if err != nil {
+			return nil, err
+		}
+		diffFields = diffDepartment(dept, current)
+		if len(diffFields) == 0 {
+			// Local already matches WeCom; nothing for a human to review.
+			return nil, nil
+		}
+		changeType = PendingChangeConflict
+		curData = &current
+	}
+
+	proposedJSON, err := marshalJSONValue(dept)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.insertPendingChange(ctx, &PendingChange{
+		SyncRecordID: syncRecordID,
+		EntityType:   "department",
+		WecomID:      strconv.Itoa(dept.ID),
+		LocalEntityID: boolPtrToIntPtr(existingID > 0, existingID),
+		ChangeType:   changeType,
+		ProposedData: string(proposedJSON),
+		CurrentData:  curData,
+		DiffFields:   diffFields,
+		Status:       PendingChangeStatusPending,
+		CreatedAt:    time.Now(),
+	})
+}
+
+// stageEmployee computes a PendingChange for one WeCom employee and inserts it.
+// Returns nil when the local record already matches, and an error when the
+// record could not be staged.
+func (s *OrgSyncService) stageEmployee(ctx context.Context, syncRecordID int, user client.UserResponse) (*PendingChange, error) {
 	existingID, err := s.getEmployeeByWxUserID(ctx, user.UserID)
+	if err != nil {
+		return nil, err
+	}
+
+	matchedBy := "wx_userid"
+	if existingID == 0 && user.Email != "" {
+		existingID, _ = s.getEmployeeByEmail(ctx, user.Email)
+		if existingID > 0 {
+			matchedBy = "email"
+		}
+	}
+
+	changeType := PendingChangeCreate
+	curData := (*string)(nil)
+	diffFields := []string{}
+	var localEntityID *int
+
+	if existingID > 0 {
+		current, err := s.getEmployeeCurrent(ctx, existingID)
+		if err != nil {
+			return nil, err
+		}
+		diffFields = diffEmployee(user, current, matchedBy == "email")
+		if len(diffFields) == 0 {
+			return nil, nil
+		}
+		changeType = PendingChangeConflict
+		curData = &current
+		localEntityID = &existingID
+	}
+
+	proposedJSON, err := marshalJSONValue(user)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.insertPendingChange(ctx, &PendingChange{
+		SyncRecordID:  syncRecordID,
+		EntityType:    "employee",
+		WecomID:       user.UserID,
+		LocalEntityID: localEntityID,
+		ChangeType:    changeType,
+		ProposedData:  string(proposedJSON),
+		CurrentData:   curData,
+		DiffFields:    diffFields,
+		Status:        PendingChangeStatusPending,
+		CreatedAt:     time.Now(),
+	})
+}
+
+func (s *OrgSyncService) insertPendingChange(ctx context.Context, change *PendingChange) (*PendingChange, error) {
+	query := `
+		INSERT INTO wecom_sync_pending_changes (
+			sync_record_id, entity_type, wecom_id, local_entity_id, change_type,
+			proposed_data, current_data, diff_fields, status, created_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		RETURNING id
+	`
+	err := s.pool.QueryRow(ctx, query,
+		change.SyncRecordID, change.EntityType, change.WecomID, change.LocalEntityID,
+		change.ChangeType, change.ProposedData, change.CurrentData, change.DiffFields,
+		change.Status, change.CreatedAt,
+	).Scan(&change.ID)
+	if err != nil {
+		return nil, err
+	}
+	return change, nil
+}
+
+// ----------------------------------------------------------------------------
+// Approval / rejection
+// ----------------------------------------------------------------------------
+
+func (s *OrgSyncService) reviewPendingChange(ctx context.Context, id int, reviewerID string, approve bool) error {
+	change, err := s.getPendingChangeByID(ctx, id)
 	if err != nil {
 		return err
 	}
+	if change == nil {
+		return pgx.ErrNoRows
+	}
+	if change.Status != PendingChangeStatusPending {
+		return fmt.Errorf("change %d has already been reviewed", id)
+	}
 
-	if existingID > 0 {
-		// Update existing employee's WeCom info
-		err := s.updateEmployeeWxInfo(ctx, existingID, user)
+	if approve {
+		entityType, err := s.applyPendingChange(ctx, change)
 		if err != nil {
 			return err
 		}
-		// Sync department relationships
-		return s.SyncEmployeeDepartments(ctx, existingID, user.Department, user.IsLeaderIn)
-	}
-
-	// Try to find employee by email
-	if user.Email != "" {
-		existingID, _ = s.getEmployeeByEmail(ctx, user.Email)
-		if existingID > 0 {
-			err := s.updateEmployeeWxInfo(ctx, existingID, user)
-			if err != nil {
+		// Parent links resolve only after the write is visible (i.e. committed).
+		if entityType == "department" {
+			if err := s.ResolveParentIDs(ctx); err != nil {
 				return err
 			}
-			// Sync department relationships
-			return s.SyncEmployeeDepartments(ctx, existingID, user.Department, user.IsLeaderIn)
 		}
 	}
+	return s.setPendingChangeReviewed(ctx, id, reviewerID, boolStatus(approve))
+}
 
-	// Create new employee from WeCom
-	err = s.createEmployeeFromWx(ctx, user)
+// applyPendingChange writes a staged change to departments/employees inside one
+// transaction. It returns the staged entity type so callers can run post-write
+// work (e.g. ResolveParentIDs) after the transaction commits. This is the only
+// place a staged WeCom change touches live data.
+func (s *OrgSyncService) applyPendingChange(ctx context.Context, change *PendingChange) (string, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+
+	switch change.EntityType {
+	case "department":
+		var dept client.Department
+		if err := json.Unmarshal([]byte(change.ProposedData), &dept); err != nil {
+			return "", err
+		}
+		if err := s.upsertDepartment(ctx, tx, dept); err != nil {
+			return "", err
+		}
+	case "employee":
+		var user client.UserResponse
+		if err := json.Unmarshal([]byte(change.ProposedData), &user); err != nil {
+			return "", err
+		}
+		if err := s.upsertEmployee(ctx, tx, user); err != nil {
+			return "", err
+		}
+		employeeID, err := s.getEmployeeByWxUserIDFromTx(ctx, tx, user.UserID)
+		if err != nil {
+			return "", err
+		}
+		if employeeID > 0 {
+			if err := s.SyncEmployeeDepartments(ctx, employeeID, user.Department, user.IsLeaderIn); err != nil {
+				return "", err
+			}
+		}
+	default:
+		return "", fmt.Errorf("unknown entity type %q", change.EntityType)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return "", err
+	}
+	return change.EntityType, nil
+}
+
+func (s *OrgSyncService) setPendingChangeReviewed(ctx context.Context, id int, reviewerID string, status PendingChangeStatus) error {
+	now := time.Now()
+	query := `
+		UPDATE wecom_sync_pending_changes
+		SET status = $2, reviewed_by = $3, reviewed_at = $4
+		WHERE id = $1
+	`
+	_, err := s.pool.Exec(ctx, query, id, string(status), reviewerID, now)
+	return err
+}
+
+// upsertDepartment writes a department by its WeCom id.
+func (s *OrgSyncService) upsertDepartment(ctx context.Context, tx pgx.Tx, dept client.Department) error {
+	existingID, err := s.getDepartmentByWxIDFromTx(ctx, tx, dept.ID)
 	if err != nil {
 		return err
 	}
-
-	// Get the newly created employee ID
-	newID, _ := s.getEmployeeByWxUserID(ctx, user.UserID)
-	if newID > 0 {
-		// Sync department relationships
-		return s.SyncEmployeeDepartments(ctx, newID, user.Department, user.IsLeaderIn)
-	}
-
-	return nil
-}
-
-func (s *OrgSyncService) getDepartmentByWxID(ctx context.Context, wxDeptID int) (int, error) {
-	query := `SELECT id FROM departments WHERE wx_dept_id = $1 AND deleted_at IS NULL`
-	var id int
-	err := s.pool.QueryRow(ctx, query, wxDeptID).Scan(&id)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return 0, nil
-		}
-		return 0, err
-	}
-	return id, nil
-}
-
-func (s *OrgSyncService) getEmployeeByWxUserID(ctx context.Context, wxUserID string) (int, error) {
-	query := `SELECT id FROM employees WHERE wx_userid = $1 AND deleted_at IS NULL`
-	var id int
-	err := s.pool.QueryRow(ctx, query, wxUserID).Scan(&id)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return 0, nil
-		}
-		return 0, err
-	}
-	return id, nil
-}
-
-func (s *OrgSyncService) getEmployeeByEmail(ctx context.Context, email string) (int, error) {
-	query := `SELECT id FROM employees WHERE email = $1 AND deleted_at IS NULL`
-	var id int
-	err := s.pool.QueryRow(ctx, query, email).Scan(&id)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return 0, nil
-		}
-		return 0, err
-	}
-	return id, nil
-}
-
-func (s *OrgSyncService) createDepartment(ctx context.Context, dept client.Department) error {
 	departmentLeader := strings.Join(dept.DepartmentLeader, ",")
 	hideDept := dept.HideDept == 1
+
+	// parent_id is set to NULL here; ResolveParentIDs fills it after the batch.
+	if existingID > 0 {
+		query := `
+			UPDATE departments SET
+				name = $2, wx_parent_id = $3, sort_order = $4,
+				department_leader = $5, hide_dept = $6, updated_at = $7
+			WHERE id = $1
+		`
+		_, err := tx.Exec(ctx, query,
+			existingID, dept.Name, dept.ParentID, dept.Order,
+			departmentLeader, hideDept, time.Now(),
+		)
+		return err
+	}
 
 	query := `
 		INSERT INTO departments (
@@ -331,188 +667,440 @@ func (s *OrgSyncService) createDepartment(ctx context.Context, dept client.Depar
 			department_leader, hide_dept, created_at, updated_at
 		) VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, $7)
 	`
-	// Note: parent_id needs to be resolved from wx_parent_id after all departments are synced
-	_, err := s.pool.Exec(ctx, query,
+	_, err = tx.Exec(ctx, query,
 		dept.Name, dept.ID, dept.ParentID, dept.Order,
 		departmentLeader, hideDept, time.Now(),
 	)
 	return err
 }
 
-func (s *OrgSyncService) updateDepartment(ctx context.Context, id int, dept client.Department) error {
-	departmentLeader := strings.Join(dept.DepartmentLeader, ",")
-	hideDept := dept.HideDept == 1
-
-	query := `
-		UPDATE departments SET
-			name = $2, wx_parent_id = $3, sort_order = $4,
-			department_leader = $5, hide_dept = $6, updated_at = $7
-		WHERE id = $1
-	`
-	_, err := s.pool.Exec(ctx, query,
-		id, dept.Name, dept.ParentID, dept.Order,
-		departmentLeader, hideDept, time.Now(),
-	)
-	return err
-}
-
-func (s *OrgSyncService) markDepartmentDeleted(ctx context.Context, wxDeptID int) error {
-	query := `UPDATE departments SET deleted_at = $2 WHERE wx_dept_id = $1`
-	_, err := s.pool.Exec(ctx, query, wxDeptID, time.Now())
-	return err
-}
-
-func (s *OrgSyncService) updateEmployeeWxInfo(ctx context.Context, id int, user client.UserResponse) error {
-	query := `
-		UPDATE employees SET
-			wx_userid = $2,
-			name = $3,
-			english_name = $4,
-			alias = $5,
-			position = $6,
-			external_position = $7,
-			phone = $8,
-			telephone = $9,
-			email = $10,
-			avatar = $11,
-			thumb_avatar = $12,
-			qrcode = $13,
-			gender = $14,
-			main_department_id = $15,
-			hide_mobile = $16,
-			wecom_status = $17,
-			updated_at = $18
-		WHERE id = $1
-	`
-	gender := convertWeComGender(user.Gender)
-	hideMobile := user.HideMobile == 1
-
-	_, err := s.pool.Exec(ctx, query,
-		id,
-		user.UserID,
-		user.Name,
-		user.EnglishName,
-		user.Alias,
-		user.Position,
-		user.ExternalPosition,
-		user.Mobile,
-		user.Telephone,
-		user.Email,
-		user.Avatar,
-		user.ThumbAvatar,
-		user.QRCode,
-		gender,
-		user.MainDepartment,
-		hideMobile,
-		user.Status,
-		time.Now(),
-	)
-	return err
-}
-
-func (s *OrgSyncService) createEmployeeFromWx(ctx context.Context, user client.UserResponse) error {
-	// Generate employee_no from WeCom user ID if not available
-	employeeNo := user.UserID
-	if employeeNo == "" {
-		employeeNo = fmt.Sprintf("WX%d", time.Now().Unix())
+// upsertEmployee writes an employee by its WeCom userid, binding phone/email
+// and syncing its member fields from the WeCom payload.
+func (s *OrgSyncService) upsertEmployee(ctx context.Context, tx pgx.Tx, user client.UserResponse) error {
+	existingID, err := s.getEmployeeByWxUserIDFromTx(ctx, tx, user.UserID)
+	if err != nil {
+		return err
+	}
+	if existingID == 0 && user.Email != "" {
+		existingID, _ = s.getEmployeeByEmailFromTx(ctx, tx, user.Email)
 	}
 
 	gender := convertWeComGender(user.Gender)
 	hideMobile := user.HideMobile == 1
 
+	if existingID > 0 {
+		query := `
+			UPDATE employees SET
+				name = $2, english_name = $3, alias = $4, position = $5,
+				external_position = $6, phone = $7, telephone = $8, email = $9,
+				avatar = $10, thumb_avatar = $11, qrcode = $12, gender = $13,
+				main_department_id = $14, hide_mobile = $15, wecom_status = $16,
+				updated_at = $17
+			WHERE id = $1
+		`
+		_, err := tx.Exec(ctx, query,
+			existingID, user.Name, user.EnglishName, user.Alias, user.Position,
+			user.ExternalPosition, user.Mobile, user.Telephone, user.Email,
+			user.Avatar, user.ThumbAvatar, user.QRCode, gender,
+			user.MainDepartment, hideMobile, user.Status, time.Now(),
+		)
+		if err != nil {
+			return err
+		}
+		// Bind a previously-unlinked local record to its WeCom userid.
+		_, err = tx.Exec(ctx,
+			`UPDATE employees SET wecom_userid = $2, updated_at = $3 WHERE id = $1`,
+			existingID, user.UserID, time.Now(),
+		)
+		return err
+	}
+
+	employeeNo := user.UserID
+	if employeeNo == "" {
+		employeeNo = fmt.Sprintf("WX%d", time.Now().Unix())
+	}
+
 	query := `
 		INSERT INTO employees (
-			name, employee_no, wx_userid, english_name, alias, position, external_position,
+			name, employee_no, wecom_userid, english_name, alias, position, external_position,
 			phone, telephone, email, avatar, thumb_avatar, qrcode, gender,
 			main_department_id, hide_mobile, wecom_status, status, created_at, updated_at
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'active', $18, $18
 		)
 	`
-	_, err := s.pool.Exec(ctx, query,
-		user.Name,
-		employeeNo,
-		user.UserID,
-		user.EnglishName,
-		user.Alias,
-		user.Position,
-		user.ExternalPosition,
-		user.Mobile,
-		user.Telephone,
-		user.Email,
-		user.Avatar,
-		user.ThumbAvatar,
-		user.QRCode,
-		gender,
-		user.MainDepartment,
-		hideMobile,
-		user.Status,
-		time.Now(),
+	_, err = tx.Exec(ctx, query,
+		user.Name, employeeNo, user.UserID, user.EnglishName, user.Alias,
+		user.Position, user.ExternalPosition, user.Mobile, user.Telephone, user.Email,
+		user.Avatar, user.ThumbAvatar, user.QRCode, gender,
+		user.MainDepartment, hideMobile, user.Status, time.Now(),
 	)
 	return err
 }
 
-func (s *OrgSyncService) markEmployeeWxIDDeleted(ctx context.Context, wxUserID string) error {
-	// Clear wx_userid instead of deleting employee
-	query := `UPDATE employees SET wx_userid = NULL, updated_at = $2 WHERE wx_userid = $1`
-	_, err := s.pool.Exec(ctx, query, wxUserID, time.Now())
-	return err
+// ----------------------------------------------------------------------------
+// Diff helpers
+// ----------------------------------------------------------------------------
+
+// diffDepartment returns the field names whose local value differs from the
+// WeCom value. Empty diff means the local record already matches WeCom.
+func diffDepartment(dept client.Department, current string) []string {
+	cur := map[string]string{}
+	_ = json.Unmarshal([]byte(current), &cur)
+
+	diffFields := make([]string, 0, 5)
+	if normStr(cur["name"]) != dept.Name {
+		diffFields = append(diffFields, "name")
+	}
+	if normInt(cur["wx_parent_id"]) != dept.ParentID {
+		diffFields = append(diffFields, "wx_parent_id")
+	}
+	if normInt(cur["sort_order"]) != dept.Order {
+		diffFields = append(diffFields, "sort_order")
+	}
+	if normStr(cur["department_leader"]) != strings.Join(dept.DepartmentLeader, ",") {
+		diffFields = append(diffFields, "department_leader")
+	}
+	if normBool(cur["hide_dept"]) != (dept.HideDept == 1) {
+		diffFields = append(diffFields, "hide_dept")
+	}
+	return diffFields
 }
 
-// Database operations
+// diffEmployee returns the conflict fields between a WeCom user and the local
+// employee. Avatar-type fields (avatar/thumb_avatar/qrcode/telephone) are
+// excluded from conflict detection per the approved design. When bindByEmail
+// is true (matched by email, not by wecom_userid), the wecom_userid binding is
+// itself reported as a conflict so the reviewer sees it.
+func diffEmployee(user client.UserResponse, current string, bindByEmail bool) []string {
+	cur := map[string]string{}
+	_ = json.Unmarshal([]byte(current), &cur)
+
+	diffFields := make([]string, 0, 12)
+	addIfDiff := func(field, proposed, local string) {
+		if normStr(local) != normStr(proposed) {
+			diffFields = append(diffFields, field)
+		}
+	}
+
+	if bindByEmail && normStr(cur["wecom_userid"]) != user.UserID {
+		diffFields = append(diffFields, "wecom_userid")
+	}
+	addIfDiff("name", user.Name, cur["name"])
+	addIfDiff("email", user.Email, cur["email"])
+	addIfDiff("phone", user.Mobile, cur["phone"])
+	addIfDiff("english_name", user.EnglishName, cur["english_name"])
+	addIfDiff("alias", user.Alias, cur["alias"])
+	addIfDiff("position", user.Position, cur["position"])
+	addIfDiff("external_position", user.ExternalPosition, cur["external_position"])
+	addIfDiff("gender", convertWeComGender(user.Gender), cur["gender"])
+	if normInt(cur["main_department_id"]) != user.MainDepartment {
+		diffFields = append(diffFields, "main_department_id")
+	}
+	if normBool(cur["hide_mobile"]) != (user.HideMobile == 1) {
+		diffFields = append(diffFields, "hide_mobile")
+	}
+	if normInt(cur["wecom_status"]) != user.Status {
+		diffFields = append(diffFields, "wecom_status")
+	}
+	return diffFields
+}
+
+func normStr(v string) string { return strings.TrimSpace(v) }
+func normInt(v string) int {
+	i, _ := strconv.Atoi(strings.TrimSpace(v))
+	return i
+}
+func normBool(v string) bool { return strings.TrimSpace(v) == "true" }
+
+// getDepartmentCurrent reads the reviewable fields of a local department as a
+// JSON string for the current_data column.
+func (s *OrgSyncService) getDepartmentCurrent(ctx context.Context, id int) (string, error) {
+	var name, departmentLeader string
+	var parentID, sortOrder, hideDept int
+	err := s.pool.QueryRow(ctx, `
+		SELECT name, COALESCE(wx_parent_id, 0), COALESCE(sort_order, 0),
+		       COALESCE(department_leader, ''), COALESCE(hide_dept, 0)
+		FROM departments WHERE id = $1 AND deleted_at IS NULL
+	`, id).Scan(&name, &parentID, &sortOrder, &departmentLeader, &hideDept)
+	if err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(map[string]any{
+		"name":              name,
+		"wx_parent_id":      parentID,
+		"sort_order":        sortOrder,
+		"department_leader": departmentLeader,
+		"hide_dept":         hideDept,
+	})
+	return string(b), err
+}
+
+// getEmployeeCurrent reads the reviewable fields of a local employee as a JSON
+// string for the current_data column.
+func (s *OrgSyncService) getEmployeeCurrent(ctx context.Context, id int) (string, error) {
+	var (
+		wecomUserID, name, email, phone string
+		englishName, alias, position    string
+		externalPosition, gender        string
+		mainDepartmentID                int
+		hideMobile                      bool
+		wecomStatus                     int
+	)
+	err := s.pool.QueryRow(ctx, `
+		SELECT COALESCE(wecom_userid, ''), COALESCE(name, ''), COALESCE(email, ''), COALESCE(phone, ''),
+		       COALESCE(english_name, ''), COALESCE(alias, ''), COALESCE(position, ''),
+		       COALESCE(external_position, ''), COALESCE(gender, ''),
+		       COALESCE(main_department_id, 0), COALESCE(hide_mobile, false), COALESCE(wecom_status, 0)
+		FROM employees WHERE id = $1 AND deleted_at IS NULL
+	`, id).Scan(
+		&wecomUserID, &name, &email, &phone,
+		&englishName, &alias, &position,
+		&externalPosition, &gender,
+		&mainDepartmentID, &hideMobile, &wecomStatus,
+	)
+	if err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(map[string]any{
+		"wecom_userid":       wecomUserID,
+		"name":               name,
+		"email":              email,
+		"phone":              phone,
+		"english_name":       englishName,
+		"alias":              alias,
+		"position":           position,
+		"external_position":  externalPosition,
+		"gender":             gender,
+		"main_department_id": mainDepartmentID,
+		"hide_mobile":        hideMobile,
+		"wecom_status":       wecomStatus,
+	})
+	return string(b), err
+}
+
+// ----------------------------------------------------------------------------
+// Lookups
+// ----------------------------------------------------------------------------
+
+func (s *OrgSyncService) getDepartmentByWxID(ctx context.Context, wxDeptID int) (int, error) {
+	var id int
+	err := s.pool.QueryRow(ctx,
+		`SELECT id FROM departments WHERE wx_dept_id = $1 AND deleted_at IS NULL`, wxDeptID,
+	).Scan(&id)
+	if err == pgx.ErrNoRows {
+		return 0, nil
+	}
+	return id, err
+}
+
+func (s *OrgSyncService) getDepartmentByWxIDFromTx(ctx context.Context, tx pgx.Tx, wxDeptID int) (int, error) {
+	var id int
+	err := tx.QueryRow(ctx,
+		`SELECT id FROM departments WHERE wx_dept_id = $1 AND deleted_at IS NULL`, wxDeptID,
+	).Scan(&id)
+	if err == pgx.ErrNoRows {
+		return 0, nil
+	}
+	return id, err
+}
+
+func (s *OrgSyncService) getEmployeeByWxUserID(ctx context.Context, wxUserID string) (int, error) {
+	var id int
+	err := s.pool.QueryRow(ctx,
+		`SELECT id FROM employees WHERE wecom_userid = $1 AND deleted_at IS NULL`, wxUserID,
+	).Scan(&id)
+	if err == pgx.ErrNoRows {
+		return 0, nil
+	}
+	return id, err
+}
+
+func (s *OrgSyncService) getEmployeeByWxUserIDFromTx(ctx context.Context, tx pgx.Tx, wxUserID string) (int, error) {
+	var id int
+	err := tx.QueryRow(ctx,
+		`SELECT id FROM employees WHERE wecom_userid = $1 AND deleted_at IS NULL`, wxUserID,
+	).Scan(&id)
+	if err == pgx.ErrNoRows {
+		return 0, nil
+	}
+	return id, err
+}
+
+func (s *OrgSyncService) getEmployeeByEmail(ctx context.Context, email string) (int, error) {
+	var id int
+	err := s.pool.QueryRow(ctx,
+		`SELECT id FROM employees WHERE email = $1 AND deleted_at IS NULL`, email,
+	).Scan(&id)
+	if err == pgx.ErrNoRows {
+		return 0, nil
+	}
+	return id, err
+}
+
+func (s *OrgSyncService) getEmployeeByEmailFromTx(ctx context.Context, tx pgx.Tx, email string) (int, error) {
+	var id int
+	err := tx.QueryRow(ctx,
+		`SELECT id FROM employees WHERE email = $1 AND deleted_at IS NULL`, email,
+	).Scan(&id)
+	if err == pgx.ErrNoRows {
+		return 0, nil
+	}
+	return id, err
+}
+
+func (s *OrgSyncService) getPendingChangeByID(ctx context.Context, id int) (*PendingChange, error) {
+	change := &PendingChange{}
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, sync_record_id, entity_type, wecom_id, local_entity_id, change_type,
+		       proposed_data, current_data, diff_fields, status, reviewed_by, reviewed_at, created_at
+		FROM wecom_sync_pending_changes WHERE id = $1
+	`, id).Scan(
+		&change.ID, &change.SyncRecordID, &change.EntityType, &change.WecomID,
+		&change.LocalEntityID, &change.ChangeType, &change.ProposedData,
+		&change.CurrentData, &change.DiffFields, &change.Status,
+		&change.ReviewedBy, &change.ReviewedAt, &change.CreatedAt,
+	)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	return change, err
+}
+
+// ----------------------------------------------------------------------------
+// Sync-record persistence
+// ----------------------------------------------------------------------------
 
 func (s *OrgSyncService) createSyncRecord(ctx context.Context, record *OrgSyncRecord) error {
 	query := `
-		INSERT INTO org_sync_records (sync_type, status, started_at)
-		VALUES ($1, $2, $3)
+		INSERT INTO wecom_sync_records (sync_type, status, started_at, triggered_by)
+		VALUES ($1, $2, $3, $4)
 		RETURNING id, started_at
 	`
 	return s.pool.QueryRow(ctx, query,
-		record.SyncType, record.Status, record.StartedAt,
+		record.SyncType, record.Status, record.StartedAt, record.TriggeredBy,
 	).Scan(&record.ID, &record.StartedAt)
 }
 
-func (s *OrgSyncService) getSyncRecordByID(ctx context.Context, id int) (*OrgSyncRecord, error) {
-	query := `
-		SELECT id, sync_type, status, started_at, completed_at, details, error_msg
-		FROM org_sync_records WHERE id = $1
-	`
-
-	record := &OrgSyncRecord{}
-	err := s.pool.QueryRow(ctx, query, id).Scan(
-		&record.ID, &record.SyncType, &record.Status, &record.StartedAt,
-		&record.CompletedAt, &record.Details, &record.ErrorMsg,
-	)
-
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return nil, nil
-		}
+func (s *OrgSyncService) createCallbackSyncRecord(ctx context.Context, syncType string) (*OrgSyncRecord, error) {
+	record := &OrgSyncRecord{SyncType: syncType, Status: "completed", StartedAt: time.Now()}
+	triggeredBy := "wecom_callback"
+	record.TriggeredBy = &triggeredBy
+	now := time.Now()
+	record.CompletedAt = &now
+	if err := s.createSyncRecord(ctx, record); err != nil {
+		return nil, err
+	}
+	if err := s.updateSyncRecord(ctx, record); err != nil {
 		return nil, err
 	}
 	return record, nil
 }
 
+func (s *OrgSyncService) getSyncRecordByID(ctx context.Context, id int) (*OrgSyncRecord, error) {
+	record := &OrgSyncRecord{}
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, sync_type, status, total_count, success_count, fail_count, error_message, details_json, started_at, completed_at, triggered_by
+		FROM wecom_sync_records WHERE id = $1
+	`, id).Scan(
+		&record.ID, &record.SyncType, &record.Status,
+		&record.TotalCount, &record.SuccessCount, &record.FailCount,
+		&record.ErrorMessage, &record.DetailsJSON,
+		&record.StartedAt, &record.CompletedAt, &record.TriggeredBy,
+	)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	return record, err
+}
+
 func (s *OrgSyncService) updateSyncRecord(ctx context.Context, record *OrgSyncRecord) error {
 	query := `
-		UPDATE org_sync_records SET status = $2, completed_at = $3, details = $4, error_msg = $5
+		UPDATE wecom_sync_records
+		SET status = $2, total_count = $3, success_count = $4, fail_count = $5,
+		    error_message = $6, details_json = $7, completed_at = $8
 		WHERE id = $1
 	`
 	_, err := s.pool.Exec(ctx, query,
-		record.ID, record.Status, record.CompletedAt, record.Details, record.ErrorMsg,
+		record.ID, record.Status, record.TotalCount, record.SuccessCount, record.FailCount,
+		record.ErrorMessage, record.DetailsJSON, record.CompletedAt,
 	)
 	return err
+}
+
+func (s *OrgSyncService) setDetails(record *OrgSyncRecord, details map[string]any) {
+	if b, err := json.Marshal(details); err == nil {
+		s := string(b)
+		record.DetailsJSON = &s
+	}
 }
 
 func (s *OrgSyncService) markSyncFailed(ctx context.Context, record *OrgSyncRecord, errMsg string) {
 	now := time.Now()
 	record.Status = "failed"
 	record.CompletedAt = &now
-	record.ErrorMsg = &errMsg
+	record.ErrorMessage = &errMsg
 	s.updateSyncRecord(ctx, record)
 }
 
-// ResolveParentIDs resolves parent_id from wx_parent_id after sync
+// ----------------------------------------------------------------------------
+// Deletes / relationships
+// ----------------------------------------------------------------------------
+
+func (s *OrgSyncService) markDepartmentDeleted(ctx context.Context, wxDeptID int) error {
+	_, err := s.pool.Exec(ctx,
+		`UPDATE departments SET deleted_at = $2 WHERE wx_dept_id = $1 AND deleted_at IS NULL`,
+		wxDeptID, time.Now(),
+	)
+	return err
+}
+
+func (s *OrgSyncService) markEmployeeWxIDDeleted(ctx context.Context, wxUserID string) error {
+	_, err := s.pool.Exec(ctx,
+		`UPDATE employees SET wecom_userid = NULL, updated_at = $2 WHERE wecom_userid = $1`,
+		wxUserID, time.Now(),
+	)
+	return err
+}
+
+type localDepartmentID struct{ id, wxDeptID int }
+
+func (s *OrgSyncService) listLocalDepartmentIDs(ctx context.Context) []localDepartmentID {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id, wx_dept_id FROM departments WHERE wx_dept_id IS NOT NULL AND deleted_at IS NULL`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	ids := make([]localDepartmentID, 0)
+	for rows.Next() {
+		var d localDepartmentID
+		if rows.Scan(&d.id, &d.wxDeptID) == nil {
+			ids = append(ids, d)
+		}
+	}
+	return ids
+}
+
+func (s *OrgSyncService) listEmployeeWxUserIDs(ctx context.Context) []string {
+	rows, err := s.pool.Query(ctx,
+		`SELECT wecom_userid FROM employees WHERE wecom_userid IS NOT NULL AND deleted_at IS NULL`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	ids := make([]string, 0)
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// ResolveParentIDs fills parent_id from wx_parent_id once a batch of
+// departments has been written.
 func (s *OrgSyncService) ResolveParentIDs(ctx context.Context) error {
 	query := `
 		UPDATE departments d1 SET parent_id = (
@@ -524,23 +1112,19 @@ func (s *OrgSyncService) ResolveParentIDs(ctx context.Context) error {
 	return err
 }
 
-// SyncEmployeeDepartments syncs employee department relationships from WeCom
+// SyncEmployeeDepartments syncs employee department relationships from WeCom.
 func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, employeeID int, departments []int, isLeaderIn []int) error {
-	// First, remove existing department relationships
 	_, err := s.pool.Exec(ctx, `DELETE FROM employee_departments WHERE employee_id = $1`, employeeID)
 	if err != nil {
 		return err
 	}
 
-	// Add new department relationships
 	for _, deptWxID := range departments {
-		// Find local department ID from WeCom department ID
 		var localDeptID int
 		err := s.pool.QueryRow(ctx, `SELECT id FROM departments WHERE wx_dept_id = $1 AND deleted_at IS NULL`, deptWxID).Scan(&localDeptID)
 		if err != nil {
-			continue // Skip if department not found
+			continue
 		}
-
 		isLeader := false
 		for _, leaderDeptID := range isLeaderIn {
 			if leaderDeptID == deptWxID {
@@ -548,8 +1132,6 @@ func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, employeeID
 				break
 			}
 		}
-
-		// Insert relationship
 		_, err = s.pool.Exec(ctx, `
 			INSERT INTO employee_departments (employee_id, department_id, is_leader, is_primary, created_at)
 			VALUES ($1, $2, $3, $4, $5)
@@ -558,11 +1140,13 @@ func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, employeeID
 			continue
 		}
 	}
-
 	return nil
 }
 
-// convertWeComGender converts WeCom gender code to internal value
+// ----------------------------------------------------------------------------
+// Misc helpers
+// ----------------------------------------------------------------------------
+
 func convertWeComGender(gender string) string {
 	switch gender {
 	case "1":
@@ -572,4 +1156,22 @@ func convertWeComGender(gender string) string {
 	default:
 		return ""
 	}
+}
+
+func marshalJSONValue(v any) ([]byte, error) {
+	return json.Marshal(v)
+}
+
+func boolPtrToIntPtr(cond bool, id int) *int {
+	if !cond {
+		return nil
+	}
+	return &id
+}
+
+func boolStatus(approve bool) PendingChangeStatus {
+	if approve {
+		return PendingChangeStatusApproved
+	}
+	return PendingChangeStatusRejected
 }

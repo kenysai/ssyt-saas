@@ -154,7 +154,7 @@ func NewRouter(
 			// WeCom routes
 			if wecomHandler != nil {
 				wecomGroup := protected.Group("/wecom")
-				wecomHandler.RegisterRoutes(wecomGroup)
+				wecomHandler.RegisterRoutes(wecomGroup, rbacMiddleware)
 			}
 
 			// Admin routes (require admin role)

@@ -8,6 +8,8 @@ import { OfferLinkPage } from '@/modules/public/pages/OfferLinkPage'
 import { InterviewFeedbackPage } from '@/modules/public/pages/InterviewFeedbackPage'
 import { ExamPage } from '@/modules/public/pages/ExamPage'
 import { PersonalSettingsPage, SystemSettingsPage } from '@/pages/SettingsPage'
+import { WeComBindCallbackPage } from '@/pages/WeComBindCallbackPage'
+import { SyncReviewPage } from '@/modules/wecom/pages/SyncReviewPage'
 import { DepartmentTreePage } from '@/modules/organization/pages/DepartmentTreePage'
 import { EmployeeListPage } from '@/modules/employee/pages/EmployeeListPage'
 import { ProjectListPage } from '@/modules/project/pages/ProjectListPage'
@@ -132,6 +134,8 @@ export function AppRouter() {
           <Route index element={<MenuGuard><Dashboard /></MenuGuard>} />
           <Route path="departments" element={<MenuGuard><DepartmentTreePage /></MenuGuard>} />
           <Route path="employees" element={<MenuGuard><EmployeeListPage /></MenuGuard>} />
+          {/* 企业微信同步作为员工管理的子视图，入口在员工列表页，wecom:sync 权限门控 */}
+          <Route path="employees/wecom-sync" element={<MenuGuard><SyncReviewPage /></MenuGuard>} />
           <Route path="projects" element={<MenuGuard><ProjectListPage /></MenuGuard>} />
           <Route path="allocation" element={<MenuGuard><AllocationListPage /></MenuGuard>} />
           <Route path="hr" element={<MenuGuard><Outlet /></MenuGuard>}>
@@ -155,6 +159,7 @@ export function AppRouter() {
           </Route>
           <Route path="users" element={<MenuGuard><UserListPage /></MenuGuard>} />
           <Route path="settings" element={<PersonalSettingsPage />} />
+          <Route path="wecom-bind-callback" element={<WeComBindCallbackPage />} />
           <Route path="system-settings" element={<MenuGuard><SystemSettingsPage /></MenuGuard>} />
         </Route>
       </Routes>

@@ -2,7 +2,6 @@ package wecom
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -13,7 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// NotificationService handles WeCom notifications
+// NotificationService handles WeCom notifications. Records are persisted to the
+// real `notifications` table (see migrations/000006_wecom.up.sql), which stores
+// WeCom user/department/tag IDs as text[] and the current user as `created_by`.
 type NotificationService struct {
 	client *client.Client
 	pool   *pgxpool.Pool
@@ -23,55 +24,56 @@ func NewNotificationService(client *client.Client, pool *pgxpool.Pool) *Notifica
 	return &NotificationService{client: client, pool: pool}
 }
 
-// SendNotification sends a notification via WeCom
-func (s *NotificationService) SendNotification(ctx context.Context, req *SendNotificationRequest) (*Notification, error) {
+// SendNotification sends a notification via WeCom and records the outcome.
+func (s *NotificationService) SendNotification(ctx context.Context, req *SendNotificationRequest, createdBy *int) (*Notification, error) {
+	nType := req.NotificationType
+	if nType == "" {
+		nType = "text"
+	}
+
 	notification := &Notification{
-		Type:      req.Type,
-		ToUsers:   req.ToUsers,
-		ToParties: req.ToParties,
-		Title:     req.Title,
-		Content:   req.Content,
-		Status:    "pending",
+		NotificationType: nType,
+		ToUsers:          req.ToUserids,
+		ToParties:        req.ToPartyids,
+		ToTags:           req.ToTagids,
+		Content:          req.Content,
+		SendStatus:       "pending",
+		CreatedBy:        createdBy,
+	}
+	if req.Title != "" {
+		notification.Title = &req.Title
 	}
 
-	if req.URL != "" {
-		notification.URL = &req.URL
-	}
-
-	// Save notification record
-	err := s.createNotificationRecord(ctx, notification)
-	if err != nil {
+	if err := s.createNotificationRecord(ctx, notification); err != nil {
 		return nil, fmt.Errorf("failed to create notification record: %w", err)
 	}
 
-	// Convert employee IDs to WeCom user IDs if needed
-	wxUserIDs := s.convertToWxUserIDs(ctx, req.ToUsers)
+	// Numeric entries are internal employee IDs; resolve them to WeCom user IDs.
+	wxUserIDs := s.convertToWxUserIDs(ctx, req.ToUserids)
 
-	// Send via WeCom
 	var sendErr error
-	switch req.Type {
-	case "message":
-		sendErr = s.sendTextMessage(ctx, wxUserIDs, req.ToParties, req.Content)
-	case "card":
-		sendErr = s.sendCardMessage(ctx, wxUserIDs, req.ToParties, req.Title, req.Content, req.URL)
-	case "announcement":
-		sendErr = s.sendAnnouncement(ctx, wxUserIDs, req.ToParties, req.Title, req.Content)
+	switch nType {
+	case "markdown":
+		sendErr = s.sendMarkdownMessage(ctx, wxUserIDs, req.ToPartyids, req.ToTagids, req.Title, req.Content)
+	case "template_card", "textcard":
+		sendErr = s.sendCardMessage(ctx, wxUserIDs, req.ToPartyids, req.ToTagids, req.Title, req.Content)
 	default:
-		sendErr = s.sendTextMessage(ctx, wxUserIDs, req.ToParties, req.Content)
+		sendErr = s.sendTextMessage(ctx, wxUserIDs, req.ToPartyids, req.ToTagids, req.Content)
 	}
 
-	// Update notification status
 	now := time.Now()
 	if sendErr != nil {
-		notification.Status = "failed"
+		notification.SendStatus = "failed"
 		errMsg := sendErr.Error()
-		notification.ErrorMsg = &errMsg
+		notification.ErrorMessage = &errMsg
 	} else {
-		notification.Status = "sent"
+		notification.SendStatus = "sent"
 		notification.SentAt = &now
 	}
 
-	s.updateNotificationRecord(ctx, notification)
+	if err := s.updateNotificationRecord(ctx, notification); err != nil {
+		return nil, fmt.Errorf("failed to update notification record: %w", err)
+	}
 
 	return notification, sendErr
 }
@@ -89,25 +91,22 @@ func (s *NotificationService) ListNotifications(ctx context.Context, page, pageS
 // Helper methods
 
 func (s *NotificationService) convertToWxUserIDs(ctx context.Context, userIDs []string) []string {
-	wxIDs := make([]string, 0)
+	wxIDs := make([]string, 0, len(userIDs))
 	for _, id := range userIDs {
-		// If it looks like an employee ID (numeric), convert to wx_userid
 		if isNumeric(id) {
-			employeeID := parseInt(id)
-			wxID, err := s.getEmployeeWxUserID(ctx, employeeID)
-			if err == nil {
+			wxID, err := s.getEmployeeWxUserID(ctx, parseInt(id))
+			if err == nil && wxID != "" {
 				wxIDs = append(wxIDs, wxID)
 			}
-		} else {
-			// Already a WeCom user ID
-			wxIDs = append(wxIDs, id)
+			continue
 		}
+		wxIDs = append(wxIDs, id)
 	}
 	return wxIDs
 }
 
 func (s *NotificationService) getEmployeeWxUserID(ctx context.Context, employeeID int) (string, error) {
-	query := `SELECT wx_userid FROM employees WHERE id = $1 AND deleted_at IS NULL`
+	query := `SELECT wecom_userid FROM employees WHERE id = $1 AND deleted_at IS NULL`
 	var wxUserID string
 	err := s.pool.QueryRow(ctx, query, employeeID).Scan(&wxUserID)
 	if err != nil {
@@ -116,53 +115,55 @@ func (s *NotificationService) getEmployeeWxUserID(ctx context.Context, employeeI
 	return wxUserID, nil
 }
 
-func (s *NotificationService) sendTextMessage(ctx context.Context, toUsers []string, toParties []int, content string) error {
+func (s *NotificationService) sendTextMessage(ctx context.Context, toUsers, toParties, toTags []string, content string) error {
 	req := map[string]interface{}{
 		"msgtype": "text",
-		"text": map[string]string{
-			"content": content,
-		},
+		"text":    map[string]string{"content": content},
 	}
-
-	if len(toUsers) > 0 {
-		req["touser"] = strings.Join(toUsers, "|")
-	}
-	if len(toParties) > 0 {
-		req["toparty"] = joinInts(toParties, "|")
-	}
-
-	var result client.APIResponse
-	err := s.client.Post(ctx, "/message/send", req, &result)
-	if err != nil {
-		return err
-	}
-	if !result.IsSuccess() {
-		return errors.New(result.Error())
-	}
-	return nil
+	applyWeComTarget(req, toUsers, toParties, toTags)
+	return s.postMessage(ctx, req)
 }
 
-func (s *NotificationService) sendCardMessage(ctx context.Context, toUsers []string, toParties []int, title, content, url string) error {
+func (s *NotificationService) sendMarkdownMessage(ctx context.Context, toUsers, toParties, toTags []string, title, content string) error {
+	md := content
+	if title != "" {
+		md = fmt.Sprintf("**%s**\n\n%s", title, content)
+	}
+	req := map[string]interface{}{
+		"msgtype":  "markdown",
+		"markdown": map[string]string{"content": md},
+	}
+	applyWeComTarget(req, toUsers, toParties, toTags)
+	return s.postMessage(ctx, req)
+}
+
+func (s *NotificationService) sendCardMessage(ctx context.Context, toUsers, toParties, toTags []string, title, content string) error {
 	req := map[string]interface{}{
 		"msgtype": "textcard",
 		"textcard": map[string]string{
 			"title":       title,
 			"description": content,
-			"url":         url,
-			"btntxt":      "查看详情",
 		},
 	}
+	applyWeComTarget(req, toUsers, toParties, toTags)
+	return s.postMessage(ctx, req)
+}
 
+func applyWeComTarget(req map[string]interface{}, toUsers, toParties, toTags []string) {
 	if len(toUsers) > 0 {
 		req["touser"] = strings.Join(toUsers, "|")
 	}
 	if len(toParties) > 0 {
-		req["toparty"] = joinInts(toParties, "|")
+		req["toparty"] = strings.Join(toParties, "|")
 	}
+	if len(toTags) > 0 {
+		req["totag"] = strings.Join(toTags, "|")
+	}
+}
 
+func (s *NotificationService) postMessage(ctx context.Context, req map[string]interface{}) error {
 	var result client.APIResponse
-	err := s.client.Post(ctx, "/message/send", req, &result)
-	if err != nil {
+	if err := s.client.Post(ctx, "/message/send", req, &result); err != nil {
 		return err
 	}
 	if !result.IsSuccess() {
@@ -171,44 +172,36 @@ func (s *NotificationService) sendCardMessage(ctx context.Context, toUsers []str
 	return nil
 }
 
-func (s *NotificationService) sendAnnouncement(ctx context.Context, toUsers []string, toParties []int, title, content string) error {
-	// Announcement uses text message with formatted content
-	fullContent := fmt.Sprintf("【%s】\n\n%s", title, content)
-	return s.sendTextMessage(ctx, toUsers, toParties, fullContent)
-}
-
 // Database operations
 
 func (s *NotificationService) createNotificationRecord(ctx context.Context, notification *Notification) error {
-	toUsersJSON, _ := json.Marshal(notification.ToUsers)
-	toPartiesJSON, _ := json.Marshal(notification.ToParties)
-
 	query := `
-		INSERT INTO wecom_notifications (type, to_users, to_parties, title, content, url, status, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO notifications (notification_type, to_userids, to_partyids, to_tagids,
+			content, title, send_status, created_by, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING id, created_at
 	`
 
-	err := s.pool.QueryRow(ctx, query,
-		notification.Type, toUsersJSON, toPartiesJSON, notification.Title,
-		notification.Content, notification.URL, notification.Status, time.Now(),
+	return s.pool.QueryRow(ctx, query,
+		notification.NotificationType, notification.ToUsers, notification.ToParties,
+		notification.ToTags, notification.Content, notification.Title,
+		notification.SendStatus, notification.CreatedBy, time.Now(),
 	).Scan(&notification.ID, &notification.CreatedAt)
-
-	return err
 }
 
 func (s *NotificationService) getNotificationByID(ctx context.Context, id int) (*Notification, error) {
 	query := `
-		SELECT id, type, to_users, to_parties, title, content, url, sent_at, status, error_msg, created_at
-		FROM wecom_notifications WHERE id = $1
+		SELECT id, notification_type, to_userids, to_partyids, to_tagids, content, title,
+			send_status, error_message, sent_at, created_by, created_at
+		FROM notifications WHERE id = $1
 	`
 
 	notification := &Notification{}
-	var toUsersJSON, toPartiesJSON []byte
 	err := s.pool.QueryRow(ctx, query, id).Scan(
-		&notification.ID, &notification.Type, &toUsersJSON, &toPartiesJSON,
-		&notification.Title, &notification.Content, &notification.URL,
-		&notification.SentAt, &notification.Status, &notification.ErrorMsg, &notification.CreatedAt,
+		&notification.ID, &notification.NotificationType, &notification.ToUsers,
+		&notification.ToParties, &notification.ToTags, &notification.Content,
+		&notification.Title, &notification.SendStatus, &notification.ErrorMessage,
+		&notification.SentAt, &notification.CreatedBy, &notification.CreatedAt,
 	)
 
 	if err != nil {
@@ -217,34 +210,28 @@ func (s *NotificationService) getNotificationByID(ctx context.Context, id int) (
 		}
 		return nil, err
 	}
-
-	json.Unmarshal(toUsersJSON, &notification.ToUsers)
-	json.Unmarshal(toPartiesJSON, &notification.ToParties)
-
 	return notification, nil
 }
 
 func (s *NotificationService) updateNotificationRecord(ctx context.Context, notification *Notification) error {
-	query := `UPDATE wecom_notifications SET status = $2, sent_at = $3, error_msg = $4 WHERE id = $1`
+	query := `UPDATE notifications SET send_status = $2, sent_at = $3, error_message = $4 WHERE id = $1`
 	_, err := s.pool.Exec(ctx, query,
-		notification.ID, notification.Status, notification.SentAt, notification.ErrorMsg,
+		notification.ID, notification.SendStatus, notification.SentAt, notification.ErrorMessage,
 	)
 	return err
 }
 
 func (s *NotificationService) listNotifications(ctx context.Context, page, pageSize int) ([]*Notification, int, error) {
-	// Count
 	var total int
-	err := s.pool.QueryRow(ctx, "SELECT COUNT(*) FROM wecom_notifications").Scan(&total)
-	if err != nil {
+	if err := s.pool.QueryRow(ctx, "SELECT COUNT(*) FROM notifications").Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
-	// List
 	offset := (page - 1) * pageSize
 	query := `
-		SELECT id, type, to_users, to_parties, title, content, url, sent_at, status, error_msg, created_at
-		FROM wecom_notifications ORDER BY created_at DESC LIMIT $1 OFFSET $2
+		SELECT id, notification_type, to_userids, to_partyids, to_tagids, content, title,
+			send_status, error_message, sent_at, created_by, created_at
+		FROM notifications ORDER BY created_at DESC LIMIT $1 OFFSET $2
 	`
 
 	rows, err := s.pool.Query(ctx, query, pageSize, offset)
@@ -256,18 +243,14 @@ func (s *NotificationService) listNotifications(ctx context.Context, page, pageS
 	notifications := make([]*Notification, 0)
 	for rows.Next() {
 		notification := &Notification{}
-		var toUsersJSON, toPartiesJSON []byte
-		err := rows.Scan(
-			&notification.ID, &notification.Type, &toUsersJSON, &toPartiesJSON,
-			&notification.Title, &notification.Content, &notification.URL,
-			&notification.SentAt, &notification.Status, &notification.ErrorMsg, &notification.CreatedAt,
-		)
-		if err != nil {
+		if err := rows.Scan(
+			&notification.ID, &notification.NotificationType, &notification.ToUsers,
+			&notification.ToParties, &notification.ToTags, &notification.Content,
+			&notification.Title, &notification.SendStatus, &notification.ErrorMessage,
+			&notification.SentAt, &notification.CreatedBy, &notification.CreatedAt,
+		); err != nil {
 			return nil, 0, err
 		}
-
-		json.Unmarshal(toUsersJSON, &notification.ToUsers)
-		json.Unmarshal(toPartiesJSON, &notification.ToParties)
 		notifications = append(notifications, notification)
 	}
 
@@ -291,12 +274,4 @@ func parseInt(s string) int {
 		result = result*10 + int(c-'0')
 	}
 	return result
-}
-
-func joinInts(ints []int, sep string) string {
-	var parts []string
-	for _, i := range ints {
-		parts = append(parts, fmt.Sprintf("%d", i))
-	}
-	return strings.Join(parts, sep)
 }

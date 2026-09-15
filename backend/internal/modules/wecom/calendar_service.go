@@ -11,7 +11,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// CalendarService handles WeCom calendar integration
+// CalendarService handles calendar events. It is a purely local event store —
+// the WeCom client exposes no calendar API, so events live only in
+// `calendar_events` / `calendar_event_attendees` (see
+// migrations/000006_wecom.up.sql).
 type CalendarService struct {
 	pool *pgxpool.Pool
 }
@@ -22,13 +25,6 @@ func NewCalendarService(pool *pgxpool.Pool) *CalendarService {
 
 // CreateEvent creates a calendar event
 func (s *CalendarService) CreateEvent(ctx context.Context, req *CreateCalendarEventRequest) (*CalendarEvent, error) {
-	// Get organizer's WeCom user ID
-	organizerWxID, err := s.getEmployeeWxUserID(ctx, req.OrganizerID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get organizer wx user id: %w", err)
-	}
-
-	// Parse times
 	startTime, err := time.Parse(time.RFC3339, req.StartTime)
 	if err != nil {
 		return nil, fmt.Errorf("invalid start_time format: %w", err)
@@ -38,14 +34,13 @@ func (s *CalendarService) CreateEvent(ctx context.Context, req *CreateCalendarEv
 		return nil, fmt.Errorf("invalid end_time format: %w", err)
 	}
 
-	// Create event record
 	event := &CalendarEvent{
 		Title:        req.Title,
 		StartTime:    startTime,
 		EndTime:      endTime,
 		OrganizerID:  req.OrganizerID,
-		OrganizerWxID: organizerWxID,
 		Status:       "scheduled",
+		ReminderMinutes: 15,
 		Attendees:    make([]CalendarAttendee, 0),
 	}
 
@@ -56,26 +51,19 @@ func (s *CalendarService) CreateEvent(ctx context.Context, req *CreateCalendarEv
 		event.Location = &req.Location
 	}
 
-	// Save event
-	err = s.createEventRecord(ctx, event)
-	if err != nil {
+	if err = s.createEventRecord(ctx, event); err != nil {
 		return nil, fmt.Errorf("failed to create event: %w", err)
 	}
 
-	// Add attendees
 	for _, attendeeID := range req.AttendeeIDs {
-		wxID, err := s.getEmployeeWxUserID(ctx, attendeeID)
-		if err != nil {
-			continue // Skip if no WeCom ID
-		}
-
 		attendee := CalendarAttendee{
-			EventID:      event.ID,
-			EmployeeID:   attendeeID,
-			EmployeeWxID: wxID,
-			Status:       "invited",
+			EventID:        event.ID,
+			EmployeeID:     attendeeID,
+			ResponseStatus: "pending",
 		}
-		s.addEventAttendee(ctx, &attendee)
+		if err := s.addEventAttendee(ctx, &attendee); err != nil {
+			return nil, fmt.Errorf("failed to add attendee %d: %w", attendeeID, err)
+		}
 		event.Attendees = append(event.Attendees, attendee)
 	}
 
@@ -92,8 +80,10 @@ func (s *CalendarService) GetEvent(ctx context.Context, id int) (*CalendarEvent,
 		return nil, errors.New("event not found")
 	}
 
-	// Load attendees
-	attendees, _ := s.getEventAttendees(ctx, id)
+	attendees, err := s.getEventAttendees(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	event.Attendees = attendees
 
 	return event, nil
@@ -106,9 +96,11 @@ func (s *CalendarService) ListEvents(ctx context.Context, filter *CalendarEventF
 		return nil, err
 	}
 
-	// Load attendees for each event
 	for _, event := range events {
-		attendees, _ := s.getEventAttendees(ctx, event.ID)
+		attendees, err := s.getEventAttendees(ctx, event.ID)
+		if err != nil {
+			return nil, err
+		}
 		event.Attendees = attendees
 	}
 
@@ -167,8 +159,7 @@ func (s *CalendarService) UpdateEvent(ctx context.Context, id int, req *CreateCa
 		event.EndTime = t
 	}
 
-	err = s.updateEventRecord(ctx, event)
-	if err != nil {
+	if err = s.updateEventRecord(ctx, event); err != nil {
 		return nil, fmt.Errorf("failed to update event: %w", err)
 	}
 
@@ -189,7 +180,7 @@ func (s *CalendarService) CancelEvent(ctx context.Context, id int) error {
 		return errors.New("cannot cancel completed event")
 	}
 
-	event.Status = "canceled"
+	event.Status = "cancelled"
 	return s.updateEventRecord(ctx, event)
 }
 
@@ -209,18 +200,11 @@ func (s *CalendarService) CompleteEvent(ctx context.Context, id int) error {
 
 // AddAttendee adds an attendee to an event
 func (s *CalendarService) AddAttendee(ctx context.Context, eventID int, employeeID int) error {
-	wxID, err := s.getEmployeeWxUserID(ctx, employeeID)
-	if err != nil {
-		return errors.New("employee has no WeCom user ID")
-	}
-
 	attendee := CalendarAttendee{
-		EventID:      eventID,
-		EmployeeID:   employeeID,
-		EmployeeWxID: wxID,
-		Status:       "invited",
+		EventID:        eventID,
+		EmployeeID:     employeeID,
+		ResponseStatus: "pending",
 	}
-
 	return s.addEventAttendee(ctx, &attendee)
 }
 
@@ -233,8 +217,8 @@ func (s *CalendarService) RemoveAttendee(ctx context.Context, eventID int, emplo
 
 // UpdateAttendeeStatus updates attendee's response status
 func (s *CalendarService) UpdateAttendeeStatus(ctx context.Context, eventID int, employeeID int, status string) error {
-	query := `UPDATE calendar_event_attendees SET status = $3 WHERE event_id = $1 AND employee_id = $2`
-	_, err := s.pool.Exec(ctx, query, eventID, employeeID, status)
+	query := `UPDATE calendar_event_attendees SET response_status = $3, responded_at = $4 WHERE event_id = $1 AND employee_id = $2`
+	_, err := s.pool.Exec(ctx, query, eventID, employeeID, status, time.Now())
 	return err
 }
 
@@ -242,10 +226,11 @@ func (s *CalendarService) UpdateAttendeeStatus(ctx context.Context, eventID int,
 func (s *CalendarService) GetEmployeeUpcomingEvents(ctx context.Context, employeeID int) ([]*CalendarEvent, error) {
 	query := `
 		SELECT e.id, e.title, e.description, e.start_time, e.end_time, e.location,
-			e.organizer_id, e.organizer_wx_id, e.calendar_id, e.event_id, e.status, e.created_at, e.updated_at
+			e.organizer_id, e.status, e.wecom_calendar_id, e.created_at, e.updated_at
 		FROM calendar_events e
 		JOIN calendar_event_attendees a ON e.id = a.event_id
 		WHERE a.employee_id = $1 AND e.status = 'scheduled' AND e.start_time > $2
+			AND e.deleted_at IS NULL
 		ORDER BY e.start_time
 	`
 
@@ -257,13 +242,7 @@ func (s *CalendarService) GetEmployeeUpcomingEvents(ctx context.Context, employe
 
 	events := make([]*CalendarEvent, 0)
 	for rows.Next() {
-		event := &CalendarEvent{}
-		err := rows.Scan(
-			&event.ID, &event.Title, &event.Description, &event.StartTime, &event.EndTime,
-			&event.Location, &event.OrganizerID, &event.OrganizerWxID,
-			&event.CalendarID, &event.EventID, &event.Status,
-			&event.CreatedAt, &event.UpdatedAt,
-		)
+		event, err := scanCalendarEvent(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -273,65 +252,43 @@ func (s *CalendarService) GetEmployeeUpcomingEvents(ctx context.Context, employe
 	return events, nil
 }
 
-// Helper methods
-
-func (s *CalendarService) getEmployeeWxUserID(ctx context.Context, employeeID int) (string, error) {
-	query := `SELECT wx_userid FROM employees WHERE id = $1 AND deleted_at IS NULL`
-	var wxUserID string
-	err := s.pool.QueryRow(ctx, query, employeeID).Scan(&wxUserID)
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return "", errors.New("employee not found")
-		}
-		return "", err
-	}
-	if wxUserID == "" {
-		return "", errors.New("employee has no WeCom user ID")
-	}
-	return wxUserID, nil
-}
-
 // Database operations
+
+func scanCalendarEvent(row pgx.Row) (*CalendarEvent, error) {
+	event := &CalendarEvent{}
+	err := row.Scan(
+		&event.ID, &event.Title, &event.Description, &event.StartTime, &event.EndTime,
+		&event.Location, &event.OrganizerID, &event.Status,
+		&event.WecomCalendarID, &event.CreatedAt, &event.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return event, nil
+}
 
 func (s *CalendarService) createEventRecord(ctx context.Context, event *CalendarEvent) error {
 	query := `
 		INSERT INTO calendar_events (title, description, start_time, end_time, location,
-			organizer_id, organizer_wx_id, status, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+			organizer_id, status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
 		RETURNING id, created_at, updated_at
 	`
 
 	now := time.Now()
-	err := s.pool.QueryRow(ctx, query,
+	return s.pool.QueryRow(ctx, query,
 		event.Title, event.Description, event.StartTime, event.EndTime, event.Location,
-		event.OrganizerID, event.OrganizerWxID, event.Status, now,
+		event.OrganizerID, event.Status, now,
 	).Scan(&event.ID, &event.CreatedAt, &event.UpdatedAt)
-
-	return err
 }
 
 func (s *CalendarService) getEventByID(ctx context.Context, id int) (*CalendarEvent, error) {
 	query := `
 		SELECT id, title, description, start_time, end_time, location,
-			organizer_id, organizer_wx_id, calendar_id, event_id, status, created_at, updated_at
-		FROM calendar_events WHERE id = $1
+			organizer_id, status, wecom_calendar_id, created_at, updated_at
+		FROM calendar_events WHERE id = $1 AND deleted_at IS NULL
 	`
-
-	event := &CalendarEvent{}
-	err := s.pool.QueryRow(ctx, query, id).Scan(
-		&event.ID, &event.Title, &event.Description, &event.StartTime, &event.EndTime,
-		&event.Location, &event.OrganizerID, &event.OrganizerWxID,
-		&event.CalendarID, &event.EventID, &event.Status,
-		&event.CreatedAt, &event.UpdatedAt,
-	)
-
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return event, nil
+	return scanCalendarEvent(s.pool.QueryRow(ctx, query, id))
 }
 
 func (s *CalendarService) updateEventRecord(ctx context.Context, event *CalendarEvent) error {
@@ -348,7 +305,7 @@ func (s *CalendarService) updateEventRecord(ctx context.Context, event *Calendar
 }
 
 func (s *CalendarService) listEvents(ctx context.Context, filter *CalendarEventFilter) ([]*CalendarEvent, int, error) {
-	conditions := make([]string, 0)
+	conditions := []string{"deleted_at IS NULL"}
 	args := make([]any, 0)
 	argIndex := 1
 
@@ -375,20 +332,14 @@ func (s *CalendarService) listEvents(ctx context.Context, filter *CalendarEventF
 		argIndex++
 	}
 
-	whereClause := ""
-	if len(conditions) > 0 {
-		whereClause = "WHERE " + strings.Join(conditions, " AND ")
-	}
+	whereClause := "WHERE " + strings.Join(conditions, " AND ")
 
-	// Count
 	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM calendar_events %s", whereClause)
 	var total int
-	err := s.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
-	if err != nil {
+	if err := s.pool.QueryRow(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
-	// List
 	page := filter.Page
 	if page < 1 {
 		page = 1
@@ -402,7 +353,7 @@ func (s *CalendarService) listEvents(ctx context.Context, filter *CalendarEventF
 
 	listQuery := fmt.Sprintf(`
 		SELECT id, title, description, start_time, end_time, location,
-			organizer_id, organizer_wx_id, calendar_id, event_id, status, created_at, updated_at
+			organizer_id, status, wecom_calendar_id, created_at, updated_at
 		FROM calendar_events %s ORDER BY start_time LIMIT $%d OFFSET $%d
 	`, whereClause, argIndex, argIndex+1)
 
@@ -414,13 +365,7 @@ func (s *CalendarService) listEvents(ctx context.Context, filter *CalendarEventF
 
 	events := make([]*CalendarEvent, 0)
 	for rows.Next() {
-		event := &CalendarEvent{}
-		err := rows.Scan(
-			&event.ID, &event.Title, &event.Description, &event.StartTime, &event.EndTime,
-			&event.Location, &event.OrganizerID, &event.OrganizerWxID,
-			&event.CalendarID, &event.EventID, &event.Status,
-			&event.CreatedAt, &event.UpdatedAt,
-		)
+		event, err := scanCalendarEvent(rows)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -432,18 +377,18 @@ func (s *CalendarService) listEvents(ctx context.Context, filter *CalendarEventF
 
 func (s *CalendarService) addEventAttendee(ctx context.Context, attendee *CalendarAttendee) error {
 	query := `
-		INSERT INTO calendar_event_attendees (event_id, employee_id, employee_wx_id, status)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO calendar_event_attendees (event_id, employee_id, response_status)
+		VALUES ($1, $2, $3)
 		RETURNING id
 	`
 	return s.pool.QueryRow(ctx, query,
-		attendee.EventID, attendee.EmployeeID, attendee.EmployeeWxID, attendee.Status,
+		attendee.EventID, attendee.EmployeeID, attendee.ResponseStatus,
 	).Scan(&attendee.ID)
 }
 
 func (s *CalendarService) getEventAttendees(ctx context.Context, eventID int) ([]CalendarAttendee, error) {
 	query := `
-		SELECT id, event_id, employee_id, employee_wx_id, status
+		SELECT id, event_id, employee_id, response_status, responded_at
 		FROM calendar_event_attendees WHERE event_id = $1
 	`
 
@@ -456,8 +401,7 @@ func (s *CalendarService) getEventAttendees(ctx context.Context, eventID int) ([
 	attendees := make([]CalendarAttendee, 0)
 	for rows.Next() {
 		a := CalendarAttendee{}
-		err := rows.Scan(&a.ID, &a.EventID, &a.EmployeeID, &a.EmployeeWxID, &a.Status)
-		if err != nil {
+		if err := rows.Scan(&a.ID, &a.EventID, &a.EmployeeID, &a.ResponseStatus, &a.RespondedAt); err != nil {
 			return nil, err
 		}
 		attendees = append(attendees, a)

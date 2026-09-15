@@ -7,109 +7,180 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ApprovalType represents different approval types
+// ApprovalType represents different approval types. Values match the
+// `approval_instances.business_type` column and the frontend contract.
 type ApprovalType string
 
 const (
-	ApprovalTypeResignation  ApprovalType = "resignation"
-	ApprovalTypeLeave        ApprovalType = "leave"
-	ApprovalTypeOvertime     ApprovalType = "overtime"
-	ApprovalTypeExpense      ApprovalType = "expense"
-	ApprovalTypeRecruitment  ApprovalType = "recruitment"
+	ApprovalTypeOffer      ApprovalType = "offer"
+	ApprovalTypeResignation ApprovalType = "resignation"
+	ApprovalTypeTransfer   ApprovalType = "transfer"
+	ApprovalTypeLeave      ApprovalType = "leave"
+	ApprovalTypeExpense    ApprovalType = "expense"
 )
 
-// ApprovalStatus represents approval status
+// ApprovalStatus represents approval status. Values match the
+// `approval_instances.approval_status` column (WeCom calls cancellation "cancelled").
 type ApprovalStatus string
 
 const (
-	ApprovalStatusPending  ApprovalStatus = "pending"
-	ApprovalStatusApproved ApprovalStatus = "approved"
-	ApprovalStatusRejected ApprovalStatus = "rejected"
-	ApprovalStatusCanceled ApprovalStatus = "canceled"
+	ApprovalStatusPending   ApprovalStatus = "pending"
+	ApprovalStatusApproved  ApprovalStatus = "approved"
+	ApprovalStatusRejected  ApprovalStatus = "rejected"
+	ApprovalStatusCancelled ApprovalStatus = "cancelled"
 )
 
-// ApprovalRecord represents an approval record in our system
+// ApprovalRecord mirrors the real `approval_instances` table shape (see
+// migrations/000006_wecom.up.sql). WeCom's approval instance ID (sp_no) is
+// stored in `wecom_instance_id`; form data lives in `raw_payload`.
 type ApprovalRecord struct {
-	ID             int            `json:"id"`
-	ApprovalType   ApprovalType   `json:"approval_type"`
-	SpNo           string         `json:"sp_no"`         // WeCom approval number
-	TemplateID     string         `json:"template_id"`
-	InitiatorID    int            `json:"initiator_id"`  // Internal employee ID
-	InitiatorWxID  string         `json:"initiator_wx_id"` // WeCom user ID
-	Status         ApprovalStatus `json:"status"`
-	BusinessID     *int           `json:"business_id,omitempty"` // Related business entity ID
-	BusinessType   *string        `json:"business_type,omitempty"`
-	Title          string         `json:"title"`
-	FormData       string         `json:"form_data"` // JSON string of form data
-	SubmittedAt    time.Time      `json:"submitted_at"`
-	ApprovedAt     *time.Time     `json:"approved_at,omitempty"`
-	CallbackData   *string        `json:"callback_data,omitempty"` // Raw callback data
-	CreatedAt      time.Time      `json:"created_at"`
-	UpdatedAt      time.Time      `json:"updated_at"`
+	ID               int              `json:"id"`
+	BusinessType     ApprovalType     `json:"business_type"`
+	BusinessID       int              `json:"business_id"`
+	WecomInstanceID  *string          `json:"wecom_instance_id,omitempty"`
+	ApprovalStatus   ApprovalStatus   `json:"approval_status"`
+	Title            string           `json:"title"`
+	InitiatorID      *int             `json:"initiator_id,omitempty"`
+	ApproverUserids  []string         `json:"approver_userids,omitempty"`
+	RawPayload       *string          `json:"raw_payload,omitempty"` // JSON object, for display
+	StartedAt        time.Time        `json:"started_at"`
+	CompletedAt      *time.Time       `json:"completed_at,omitempty"`
+	CallbackReceivedAt *time.Time     `json:"callback_received_at,omitempty"`
 }
 
-// CalendarEvent represents a calendar event
+// CalendarEvent mirrors the real `calendar_events` table (see
+// migrations/000006_wecom.up.sql). It is a purely local event store — the
+// WeCom client has no calendar API, so there is no outbound calendar sync.
 type CalendarEvent struct {
-	ID           int        `json:"id"`
-	Title        string     `json:"title"`
-	Description  *string    `json:"description,omitempty"`
-	StartTime    time.Time  `json:"start_time"`
-	EndTime      time.Time  `json:"end_time"`
-	Location     *string    `json:"location,omitempty"`
-	OrganizerID  int        `json:"organizer_id"` // Internal employee ID
-	OrganizerWxID string   `json:"organizer_wx_id"`
-	CalendarID   string     `json:"calendar_id"` // WeCom calendar ID
-	EventID      string     `json:"event_id"`    // WeCom event ID
-	Status       string     `json:"status"`      // scheduled, completed, canceled
-	Attendees    []CalendarAttendee `json:"attendees"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	ID              int                 `json:"id"`
+	WecomCalendarID *string             `json:"wecom_calendar_id,omitempty"`
+	Title           string              `json:"title"`
+	Description     *string             `json:"description,omitempty"`
+	OrganizerID     int                 `json:"organizer_id"` // Internal employee ID
+	StartTime       time.Time           `json:"start_time"`
+	EndTime         time.Time           `json:"end_time"`
+	Location        *string             `json:"location,omitempty"`
+	MeetingURL      *string             `json:"meeting_url,omitempty"`
+	Status          string              `json:"status"` // scheduled, cancelled, completed
+	ReminderMinutes int                 `json:"reminder_minutes"`
+	IsAllDay        bool                `json:"is_all_day"`
+	Attendees       []CalendarAttendee  `json:"attendees"`
+	CreatedAt       time.Time           `json:"created_at"`
+	UpdatedAt       time.Time           `json:"updated_at"`
 }
 
-// CalendarAttendee represents an event attendee
+// CalendarAttendee represents an event attendee. The WeCom guest user ID is
+// derived from the employee's `wecom_userid` when needed; it is not stored on
+// the attendee row.
 type CalendarAttendee struct {
-	ID          int    `json:"id"`
-	EventID     int    `json:"event_id"`
-	EmployeeID  int    `json:"employee_id"`
-	EmployeeWxID string `json:"employee_wx_id"`
-	Status      string `json:"status"` // invited, accepted, declined
+	ID             int        `json:"id"`
+	EventID        int        `json:"event_id"`
+	EmployeeID     int        `json:"employee_id"`
+	ResponseStatus string     `json:"response_status"` // pending, accepted, declined, tentative
+	RespondedAt    *time.Time `json:"responded_at,omitempty"`
 }
 
-// Notification represents a WeCom notification
+// Notification mirrors the real `notifications` table (see
+// migrations/000006_wecom.up.sql).
 type Notification struct {
-	ID          int       `json:"id"`
-	Type        string    `json:"type"` // message, card, announcement
-	ToUsers     []string  `json:"to_users"` // WeCom user IDs
-	ToParties  []int     `json:"to_parties"` // Department IDs
-	Title       string    `json:"title"`
-	Content     string    `json:"content"`
-	URL         *string   `json:"url,omitempty"`
-	SentAt      *time.Time `json:"sent_at,omitempty"`
-	Status      string    `json:"status"` // pending, sent, failed
-	ErrorMsg    *string   `json:"error_msg,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID               int        `json:"id"`
+	NotificationType string     `json:"notification_type"` // text, markdown, template_card
+	ToUsers          []string   `json:"to_userids"`        // WeCom user IDs
+	ToParties        []string   `json:"to_partyids"`       // department IDs
+	ToTags           []string   `json:"to_tagids"`         // tag IDs
+	Content          string     `json:"content"`
+	Title            *string    `json:"title,omitempty"`
+	TemplateID       *string    `json:"template_id,omitempty"`
+	SendStatus       string     `json:"send_status"` // pending, sent, failed
+	ErrorMessage     *string    `json:"error_message,omitempty"`
+	SentAt           *time.Time `json:"sent_at,omitempty"`
+	CreatedBy        *int       `json:"created_by,omitempty"`
+	CreatedAt        time.Time  `json:"created_at"`
 }
 
-// OrgSyncRecord represents an organization sync record
+// OrgSyncRecord represents an organization sync run, backed by the real
+// wecom_sync_records table. A "sync" only computes and stages proposed
+// changes (see PendingChange) — it never writes departments/employees
+// directly; SuccessCount/FailCount count staged-vs-errored WeCom records, not
+// applied writes.
 type OrgSyncRecord struct {
-	ID         int       `json:"id"`
-	SyncType   string    `json:"sync_type"` // department, employee, full
-	Status     string    `json:"status"`    // running, completed, failed
-	StartedAt  time.Time `json:"started_at"`
-	CompletedAt *time.Time `json:"completed_at,omitempty"`
-	Details    *string   `json:"details,omitempty"` // JSON sync details
-	ErrorMsg   *string   `json:"error_msg,omitempty"`
+	ID           int        `json:"id"`
+	SyncType     string     `json:"sync_type"` // department, employee, full
+	Status       string     `json:"status"`    // running, completed, failed
+	TotalCount   int        `json:"total_count"`
+	SuccessCount int        `json:"success_count"`
+	FailCount    int        `json:"fail_count"`
+	ErrorMessage *string    `json:"error_message,omitempty"`
+	DetailsJSON  *string    `json:"details_json,omitempty"`
+	StartedAt    time.Time  `json:"started_at"`
+	CompletedAt  *time.Time `json:"completed_at,omitempty"`
+	TriggeredBy  *string    `json:"triggered_by,omitempty"`
+}
+
+// PendingChangeType distinguishes a brand-new WeCom record from one that
+// matched an existing local record but has conflicting field values.
+type PendingChangeType string
+
+const (
+	PendingChangeCreate   PendingChangeType = "create"
+	PendingChangeConflict PendingChangeType = "conflict"
+)
+
+// PendingChangeStatus tracks human review of a staged change.
+type PendingChangeStatus string
+
+const (
+	PendingChangeStatusPending  PendingChangeStatus = "pending"
+	PendingChangeStatusApproved PendingChangeStatus = "approved"
+	PendingChangeStatusRejected PendingChangeStatus = "rejected"
+)
+
+// PendingChange is a single staged create/update proposal from a WeCom org
+// sync run (or a live contact-change callback), awaiting human approval
+// before it is written to departments/employees.
+type PendingChange struct {
+	ID            int                  `json:"id"`
+	SyncRecordID  int                  `json:"sync_record_id"`
+	EntityType    string               `json:"entity_type"` // department, employee
+	WecomID       string               `json:"wecom_id"`
+	LocalEntityID *int                 `json:"local_entity_id,omitempty"`
+	ChangeType    PendingChangeType    `json:"change_type"`
+	ProposedData  string               `json:"proposed_data"` // JSON object
+	CurrentData   *string              `json:"current_data,omitempty"`
+	DiffFields    []string             `json:"diff_fields"`
+	Status        PendingChangeStatus  `json:"status"`
+	ReviewedBy    *string              `json:"reviewed_by,omitempty"`
+	ReviewedAt    *time.Time           `json:"reviewed_at,omitempty"`
+	CreatedAt     time.Time            `json:"created_at"`
+}
+
+// PendingChangeFilter filters the pending-change review queue.
+type PendingChangeFilter struct {
+	SyncRecordID *int
+	Status       string // "", pending, approved, rejected
+	EntityType   string // "", department, employee
+	Page         int
+	PageSize     int
+}
+
+// PendingChangeListResponse is the paginated response for ListPendingChanges.
+type PendingChangeListResponse struct {
+	Items    []*PendingChange `json:"items"`
+	Total    int              `json:"total"`
+	Page     int              `json:"page"`
+	PageSize int              `json:"page_size"`
 }
 
 // Request/Response types
 
 type InitiateApprovalRequest struct {
-	ApprovalType ApprovalType `json:"approval_type"`
-	InitiatorID  int          `json:"initiator_id"`
-	BusinessID   int          `json:"business_id,omitempty"`
-	BusinessType string       `json:"business_type,omitempty"`
-	Title        string       `json:"title"`
-	FormData     map[string]interface{} `json:"form_data"`
+	BusinessType    ApprovalType           `json:"business_type"`
+	BusinessID      int                    `json:"business_id"`
+	Title           string                 `json:"title"`
+	InitiatorID     int                    `json:"initiator_id"`
+	TemplateID      string                 `json:"template_id,omitempty"`
+	FormData        map[string]interface{} `json:"form_data,omitempty"`
+	ApproverUserids []string               `json:"approver_userids,omitempty"`
 }
 
 type ApprovalCallbackRequest struct {
@@ -132,12 +203,12 @@ type CreateCalendarEventRequest struct {
 }
 
 type SendNotificationRequest struct {
-	Type       string   `json:"type"`
-	ToUsers    []string `json:"to_users,omitempty"` // WeCom user IDs or employee IDs
-	ToParties  []int    `json:"to_parties,omitempty"`
-	Title      string   `json:"title"`
-	Content    string   `json:"content"`
-	URL        string   `json:"url,omitempty"`
+	NotificationType string   `json:"notification_type"` // text, markdown, template_card
+	ToUserids        []string `json:"to_userids,omitempty"` // WeCom user IDs or employee IDs
+	ToPartyids       []string `json:"to_partyids,omitempty"`
+	ToTagids         []string `json:"to_tagids,omitempty"`
+	Title            string   `json:"title,omitempty"`
+	Content          string   `json:"content"`
 }
 
 type SyncOrgRequest struct {
@@ -159,7 +230,7 @@ type CalendarEventListResponse struct {
 }
 
 type ApprovalFilter struct {
-	ApprovalType ApprovalType `json:"approval_type,omitempty"`
+	BusinessType ApprovalType `json:"type,omitempty"`
 	Status       ApprovalStatus `json:"status,omitempty"`
 	InitiatorID  *int         `json:"initiator_id,omitempty"`
 	Page         int          `json:"page,omitempty"`

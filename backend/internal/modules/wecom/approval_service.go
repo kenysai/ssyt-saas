@@ -2,7 +2,6 @@ package wecom
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ApprovalService handles WeCom approval integration
+// ApprovalService handles WeCom approval integration.
 type ApprovalService struct {
 	client *client.Client
 	pool   *pgxpool.Pool
@@ -23,28 +22,22 @@ func NewApprovalService(client *client.Client, pool *pgxpool.Pool) *ApprovalServ
 	return &ApprovalService{client: client, pool: pool}
 }
 
-// InitiateApproval starts a WeCom approval process
+// InitiateApproval starts a WeCom approval process.
 func (s *ApprovalService) InitiateApproval(ctx context.Context, req *InitiateApprovalRequest) (*ApprovalRecord, error) {
-	// Get employee's WeCom user ID
-	wxUserID, err := s.getEmployeeWxUserID(ctx, req.InitiatorID)
+	// Look up the employee's WeCom user ID.
+	userID, err := s.getEmployeeWecomUserID(ctx, req.InitiatorID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get employee wx user id: %w", err)
+		return nil, fmt.Errorf("failed to get employee wecom user id: %w", err)
 	}
 
-	// Get template ID for approval type
-	templateID, err := s.getTemplateID(req.ApprovalType)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get template id: %w", err)
-	}
-
-	// Build approval form data
+	// The template ID stored in the request is passed through as a form hint for
+	// WeCom; business_type is kept for local routing.
 	applyData := s.buildApprovalFormData(req)
 
-	// Create WeCom approval
 	applyReq := &client.ApprovalApplyRequest{
-		CreatorUserID: wxUserID,
-		TemplateID:    templateID,
-		UseTemplate:   true,
+		CreatorUserID: userID,
+		TemplateID:    req.TemplateID,
+		UseTemplate:   req.TemplateID != "",
 		ApplyData:     applyData,
 		Summary: []client.ApprovalSummary{
 			{
@@ -60,38 +53,38 @@ func (s *ApprovalService) InitiateApproval(ctx context.Context, req *InitiateApp
 		return nil, fmt.Errorf("failed to create wecom approval: %w", err)
 	}
 
-	// Save approval record
-	formDataJSON, _ := json.Marshal(req.FormData)
-	record := &ApprovalRecord{
-		ApprovalType:  req.ApprovalType,
-		SpNo:          resp.SpNo,
-		TemplateID:    templateID,
-		InitiatorID:   req.InitiatorID,
-		InitiatorWxID: wxUserID,
-		Status:        ApprovalStatusPending,
-		Title:         req.Title,
-		FormData:      string(formDataJSON),
-		SubmittedAt:   time.Now(),
+	// Persist the approval instance. raw_payload stores the form data + WeCom sp_no.
+	payload := map[string]interface{}{
+		"sp_no":     resp.SpNo,
+		"form_data": req.FormData,
+	}
+	if payloadJSON, err := json.Marshal(payload); err == nil {
+		payloadStr := string(payloadJSON)
+		record := &ApprovalRecord{
+			BusinessType:    req.BusinessType,
+			BusinessID:      req.BusinessID,
+			WecomInstanceID: &resp.SpNo,
+			ApprovalStatus:  ApprovalStatusPending,
+			Title:           req.Title,
+			InitiatorID:     &req.InitiatorID,
+			ApproverUserids: req.ApproverUserids,
+			RawPayload:      &payloadStr,
+			StartedAt:       time.Now(),
+		}
+
+		if err := s.createApprovalRecord(ctx, record); err != nil {
+			return nil, fmt.Errorf("failed to save approval record: %w", err)
+		}
+		return record, nil
 	}
 
-	if req.BusinessID > 0 {
-		record.BusinessID = &req.BusinessID
-	}
-	if req.BusinessType != "" {
-		record.BusinessType = &req.BusinessType
-	}
-
-	err = s.createApprovalRecord(ctx, record)
-	if err != nil {
-		return nil, fmt.Errorf("failed to save approval record: %w", err)
-	}
-
-	return record, nil
+	// JSON marshal could fail only for unsupported map values; report it clearly.
+	return nil, errors.New("failed to serialize approval form data")
 }
 
-// HandleCallback processes WeCom approval callback
+// HandleCallback processes a WeCom approval status-change callback.
 func (s *ApprovalService) HandleCallback(ctx context.Context, req *ApprovalCallbackRequest) error {
-	record, err := s.getApprovalBySpNo(ctx, req.SpNo)
+	record, err := s.getApprovalByWecomInstanceID(ctx, req.SpNo)
 	if err != nil {
 		return fmt.Errorf("failed to get approval record: %w", err)
 	}
@@ -99,39 +92,31 @@ func (s *ApprovalService) HandleCallback(ctx context.Context, req *ApprovalCallb
 		return errors.New("approval record not found")
 	}
 
-	// Map WeCom status to our status
-	var status ApprovalStatus
-	switch req.SpStatus {
-	case 1:
-		status = ApprovalStatusPending
-	case 2:
-		status = ApprovalStatusApproved
-	case 3:
-		status = ApprovalStatusRejected
-	case 4:
-		status = ApprovalStatusCanceled
-	default:
-		return fmt.Errorf("unknown approval status: %d", req.SpStatus)
+	status, err := mapSpStatus(req.SpStatus)
+	if err != nil {
+		return err
 	}
 
-	// Update approval record
 	now := time.Now()
-	record.Status = status
-	record.ApprovedAt = &now
+	record.ApprovalStatus = status
+	record.CallbackReceivedAt = &now
+	if status == ApprovalStatusApproved || status == ApprovalStatusRejected || status == ApprovalStatusCancelled {
+		record.CompletedAt = &now
+	}
 
-	callbackData, _ := json.Marshal(req)
-	callbackDataStr := string(callbackData)
-	record.CallbackData = &callbackDataStr
+	// Stash the callback body into raw_payload so the human can audit why it changed.
+	if cb, err := json.Marshal(req); err == nil {
+		cbStr := string(cb)
+		record.RawPayload = &cbStr
+	}
 
-	err = s.updateApprovalRecord(ctx, record)
-	if err != nil {
+	if err := s.updateApprovalStatus(ctx, record); err != nil {
 		return fmt.Errorf("failed to update approval record: %w", err)
 	}
 
-	// Handle business logic based on approval type
+	// Trigger business side effects once the request is approved.
 	if status == ApprovalStatusApproved {
-		err = s.handleApprovalApproved(ctx, record)
-		if err != nil {
+		if err := s.handleApprovalApproved(ctx, record); err != nil {
 			return fmt.Errorf("failed to handle approval approved: %w", err)
 		}
 	}
@@ -139,17 +124,17 @@ func (s *ApprovalService) HandleCallback(ctx context.Context, req *ApprovalCallb
 	return nil
 }
 
-// GetApproval retrieves an approval record
+// GetApproval retrieves an approval record by local ID.
 func (s *ApprovalService) GetApproval(ctx context.Context, id int) (*ApprovalRecord, error) {
 	return s.getApprovalByID(ctx, id)
 }
 
-// GetApprovalBySpNo retrieves an approval by WeCom sp_no
+// GetApprovalBySpNo retrieves an approval by WeCom instance ID (sp_no).
 func (s *ApprovalService) GetApprovalBySpNo(ctx context.Context, spNo string) (*ApprovalRecord, error) {
-	return s.getApprovalBySpNo(ctx, spNo)
+	return s.getApprovalByWecomInstanceID(ctx, spNo)
 }
 
-// ListApprovals lists approvals with filtering
+// ListApprovals lists approvals with pagination and filtering.
 func (s *ApprovalService) ListApprovals(ctx context.Context, filter *ApprovalFilter) (*ApprovalListResponse, error) {
 	records, total, err := s.listApprovals(ctx, filter)
 	if err != nil {
@@ -173,7 +158,7 @@ func (s *ApprovalService) ListApprovals(ctx context.Context, filter *ApprovalFil
 	}, nil
 }
 
-// CancelApproval cancels a pending approval
+// CancelApproval cancels a pending approval.
 func (s *ApprovalService) CancelApproval(ctx context.Context, id int) error {
 	record, err := s.getApprovalByID(ctx, id)
 	if err != nil {
@@ -183,54 +168,40 @@ func (s *ApprovalService) CancelApproval(ctx context.Context, id int) error {
 		return errors.New("approval not found")
 	}
 
-	if record.Status != ApprovalStatusPending {
+	if record.ApprovalStatus != ApprovalStatusPending {
 		return errors.New("can only cancel pending approvals")
 	}
 
-	// Update status
-	record.Status = ApprovalStatusCanceled
 	now := time.Now()
-	record.ApprovedAt = &now
+	record.ApprovalStatus = ApprovalStatusCancelled
+	record.CompletedAt = &now
 
-	return s.updateApprovalRecord(ctx, record)
+	return s.updateApprovalStatus(ctx, record)
 }
 
 // Helper methods
 
-func (s *ApprovalService) getEmployeeWxUserID(ctx context.Context, employeeID int) (string, error) {
-	query := `SELECT wx_userid FROM employees WHERE id = $1 AND deleted_at IS NULL`
-	var wxUserID sql.NullString
-	err := s.pool.QueryRow(ctx, query, employeeID).Scan(&wxUserID)
+// getEmployeeWecomUserID returns the WeCom user ID of the given employee,
+// matching the real `employees.wecom_userid` column.
+func (s *ApprovalService) getEmployeeWecomUserID(ctx context.Context, employeeID int) (string, error) {
+	query := `SELECT wecom_userid FROM employees WHERE id = $1 AND deleted_at IS NULL`
+	var userID *string
+	err := s.pool.QueryRow(ctx, query, employeeID).Scan(&userID)
 	if err != nil {
+		if err == pgx.ErrNoRows {
+			return "", errors.New("employee not found")
+		}
 		return "", err
 	}
-	if !wxUserID.Valid || wxUserID.String == "" {
+	if userID == nil || *userID == "" {
 		return "", errors.New("employee has no WeCom user ID")
 	}
-	return wxUserID.String, nil
-}
-
-func (s *ApprovalService) getTemplateID(approvalType ApprovalType) (string, error) {
-	// In production, this should be configurable
-	templates := map[ApprovalType]string{
-		ApprovalTypeResignation: "resignation_template_id",
-		ApprovalTypeLeave:       "leave_template_id",
-		ApprovalTypeOvertime:    "overtime_template_id",
-		ApprovalTypeExpense:     "expense_template_id",
-		ApprovalTypeRecruitment: "recruitment_template_id",
-	}
-
-	templateID, ok := templates[approvalType]
-	if !ok {
-		return "", fmt.Errorf("unknown approval type: %s", approvalType)
-	}
-	return templateID, nil
+	return *userID, nil
 }
 
 func (s *ApprovalService) buildApprovalFormData(req *InitiateApprovalRequest) client.ApprovalApplyData {
 	contents := make([]client.ApprovalContent, 0)
 
-	// Build form contents based on approval type
 	for key, value := range req.FormData {
 		content := client.ApprovalContent{
 			Control: "Text",
@@ -248,78 +219,75 @@ func (s *ApprovalService) buildApprovalFormData(req *InitiateApprovalRequest) cl
 	return client.ApprovalApplyData{Contents: contents}
 }
 
+// mapSpStatus maps the WeCom callback sp_status enum to our local status.
+func mapSpStatus(spStatus int) (ApprovalStatus, error) {
+	switch spStatus {
+	case 1:
+		return ApprovalStatusPending, nil
+	case 2:
+		return ApprovalStatusApproved, nil
+	case 3:
+		return ApprovalStatusRejected, nil
+	case 4:
+		return ApprovalStatusCancelled, nil
+	default:
+		return "", fmt.Errorf("unknown approval status: %d", spStatus)
+	}
+}
+
 func (s *ApprovalService) handleApprovalApproved(ctx context.Context, record *ApprovalRecord) error {
-	// Handle based on approval type
-	switch record.ApprovalType {
+	switch record.BusinessType {
 	case ApprovalTypeResignation:
-		// Process resignation
-		return s.processResignationApproval(ctx, record)
-	case ApprovalTypeLeave:
-		// Process leave request
-		return s.processLeaveApproval(ctx, record)
-	case ApprovalTypeRecruitment:
-		// Process recruitment approval
-		return s.processRecruitmentApproval(ctx, record)
+		// Resignation is handled by the resignation/employee module, not here. The
+		// related business id is kept on the approval_instances row for that flow.
+		return nil
+	case ApprovalTypeOffer:
+		return s.processOfferApproval(ctx, record)
+	default:
+		return nil
 	}
-	return nil
 }
 
-func (s *ApprovalService) processResignationApproval(ctx context.Context, record *ApprovalRecord) error {
-	// Update resignation status if business_id is set
-	if record.BusinessID != nil {
-		query := `UPDATE resignations SET status = 'approved', approved_at = $2 WHERE id = $1`
-		_, err := s.pool.Exec(ctx, query, *record.BusinessID, time.Now())
-		return err
-	}
-	return nil
-}
-
-func (s *ApprovalService) processLeaveApproval(ctx context.Context, record *ApprovalRecord) error {
-	// Handle leave approval logic
-	return nil
-}
-
-func (s *ApprovalService) processRecruitmentApproval(ctx context.Context, record *ApprovalRecord) error {
-	// Handle recruitment approval logic
+func (s *ApprovalService) processOfferApproval(ctx context.Context, record *ApprovalRecord) error {
+	// No separate offers table exists yet; the approval row carries business_id so
+	// the offer flow can correlate later. Keep this as a no-op for now.
 	return nil
 }
 
 // Database operations
 
+const approvalColumns = `id, business_type, business_id, wecom_instance_id, approval_status,
+	title, initiator_id, approver_userids, raw_payload, started_at, completed_at, callback_received_at`
+
 func (s *ApprovalService) createApprovalRecord(ctx context.Context, record *ApprovalRecord) error {
 	query := `
-		INSERT INTO wecom_approvals (approval_type, sp_no, template_id, initiator_id, initiator_wx_id,
-			status, business_id, business_type, title, form_data, submitted_at, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
-		RETURNING id, created_at, updated_at
+		INSERT INTO approval_instances (business_type, business_id, wecom_instance_id, approval_status,
+			title, initiator_id, approver_userids, raw_payload, started_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		RETURNING id, started_at
 	`
 
-	now := time.Now()
 	err := s.pool.QueryRow(ctx, query,
-		record.ApprovalType, record.SpNo, record.TemplateID, record.InitiatorID, record.InitiatorWxID,
-		record.Status, record.BusinessID, record.BusinessType, record.Title, record.FormData,
-		record.SubmittedAt, now,
-	).Scan(&record.ID, &record.CreatedAt, &record.UpdatedAt)
+		record.BusinessType, record.BusinessID, record.WecomInstanceID, record.ApprovalStatus,
+		record.Title, record.InitiatorID, record.ApproverUserids, record.RawPayload, record.StartedAt,
+	).Scan(&record.ID, &record.StartedAt)
 
 	return err
 }
 
 func (s *ApprovalService) getApprovalByID(ctx context.Context, id int) (*ApprovalRecord, error) {
-	query := `
-		SELECT id, approval_type, sp_no, template_id, initiator_id, initiator_wx_id, status,
-			business_id, business_type, title, form_data, submitted_at, approved_at,
-			callback_data, created_at, updated_at
-		FROM wecom_approvals WHERE id = $1
-	`
+	query := fmt.Sprintf(`SELECT %s FROM approval_instances WHERE id = $1`, approvalColumns)
 
 	record := &ApprovalRecord{}
+	var businessType string
+	var status string
 	err := s.pool.QueryRow(ctx, query, id).Scan(
-		&record.ID, &record.ApprovalType, &record.SpNo, &record.TemplateID,
-		&record.InitiatorID, &record.InitiatorWxID, &record.Status,
-		&record.BusinessID, &record.BusinessType, &record.Title, &record.FormData,
-		&record.SubmittedAt, &record.ApprovedAt, &record.CallbackData,
-		&record.CreatedAt, &record.UpdatedAt,
+		&record.ID, &businessType, &record.BusinessID, &record.WecomInstanceID, &status,
+		&record.Title, &record.InitiatorID, &record.ApproverUserids, &record.RawPayload,
+		&record.StartedAt, &record.CompletedAt, &record.CallbackReceivedAt,
 	)
+	record.BusinessType = ApprovalType(businessType)
+	record.ApprovalStatus = ApprovalStatus(status)
 
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -330,22 +298,19 @@ func (s *ApprovalService) getApprovalByID(ctx context.Context, id int) (*Approva
 	return record, nil
 }
 
-func (s *ApprovalService) getApprovalBySpNo(ctx context.Context, spNo string) (*ApprovalRecord, error) {
-	query := `
-		SELECT id, approval_type, sp_no, template_id, initiator_id, initiator_wx_id, status,
-			business_id, business_type, title, form_data, submitted_at, approved_at,
-			callback_data, created_at, updated_at
-		FROM wecom_approvals WHERE sp_no = $1
-	`
+func (s *ApprovalService) getApprovalByWecomInstanceID(ctx context.Context, spNo string) (*ApprovalRecord, error) {
+	query := fmt.Sprintf(`SELECT %s FROM approval_instances WHERE wecom_instance_id = $1`, approvalColumns)
 
 	record := &ApprovalRecord{}
+	var businessType string
+	var status string
 	err := s.pool.QueryRow(ctx, query, spNo).Scan(
-		&record.ID, &record.ApprovalType, &record.SpNo, &record.TemplateID,
-		&record.InitiatorID, &record.InitiatorWxID, &record.Status,
-		&record.BusinessID, &record.BusinessType, &record.Title, &record.FormData,
-		&record.SubmittedAt, &record.ApprovedAt, &record.CallbackData,
-		&record.CreatedAt, &record.UpdatedAt,
+		&record.ID, &businessType, &record.BusinessID, &record.WecomInstanceID, &status,
+		&record.Title, &record.InitiatorID, &record.ApproverUserids, &record.RawPayload,
+		&record.StartedAt, &record.CompletedAt, &record.CallbackReceivedAt,
 	)
+	record.BusinessType = ApprovalType(businessType)
+	record.ApprovalStatus = ApprovalStatus(status)
 
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -356,30 +321,47 @@ func (s *ApprovalService) getApprovalBySpNo(ctx context.Context, spNo string) (*
 	return record, nil
 }
 
-func (s *ApprovalService) updateApprovalRecord(ctx context.Context, record *ApprovalRecord) error {
+func scanApprovalRow(row pgx.Row) (*ApprovalRecord, error) {
+	record := &ApprovalRecord{}
+	var businessType string
+	var status string
+	err := row.Scan(
+		&record.ID, &businessType, &record.BusinessID, &record.WecomInstanceID, &status,
+		&record.Title, &record.InitiatorID, &record.ApproverUserids, &record.RawPayload,
+		&record.StartedAt, &record.CompletedAt, &record.CallbackReceivedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	record.BusinessType = ApprovalType(businessType)
+	record.ApprovalStatus = ApprovalStatus(status)
+	return record, nil
+}
+
+func (s *ApprovalService) updateApprovalStatus(ctx context.Context, record *ApprovalRecord) error {
 	query := `
-		UPDATE wecom_approvals SET status = $2, approved_at = $3, callback_data = $4, updated_at = $5
+		UPDATE approval_instances
+		SET approval_status = $2, completed_at = $3, callback_received_at = $4, raw_payload = $5
 		WHERE id = $1
 	`
 	_, err := s.pool.Exec(ctx, query,
-		record.ID, record.Status, record.ApprovedAt, record.CallbackData, time.Now(),
+		record.ID, record.ApprovalStatus, record.CompletedAt, record.CallbackReceivedAt, record.RawPayload,
 	)
 	return err
 }
 
 func (s *ApprovalService) listApprovals(ctx context.Context, filter *ApprovalFilter) ([]*ApprovalRecord, int, error) {
-	// Build query conditions
 	conditions := make([]string, 0)
 	args := make([]any, 0)
 	argIndex := 1
 
-	if filter.ApprovalType != "" {
-		conditions = append(conditions, fmt.Sprintf("approval_type = $%d", argIndex))
-		args = append(args, filter.ApprovalType)
+	if filter.BusinessType != "" {
+		conditions = append(conditions, fmt.Sprintf("business_type = $%d", argIndex))
+		args = append(args, filter.BusinessType)
 		argIndex++
 	}
 	if filter.Status != "" {
-		conditions = append(conditions, fmt.Sprintf("status = $%d", argIndex))
+		conditions = append(conditions, fmt.Sprintf("approval_status = $%d", argIndex))
 		args = append(args, filter.Status)
 		argIndex++
 	}
@@ -394,15 +376,12 @@ func (s *ApprovalService) listApprovals(ctx context.Context, filter *ApprovalFil
 		whereClause = "WHERE " + joinStrings(conditions, " AND ")
 	}
 
-	// Count
-	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM wecom_approvals %s", whereClause)
+	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM approval_instances %s", whereClause)
 	var total int
-	err := s.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
-	if err != nil {
+	if err := s.pool.QueryRow(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
-	// List
 	page := filter.Page
 	if page < 1 {
 		page = 1
@@ -415,11 +394,9 @@ func (s *ApprovalService) listApprovals(ctx context.Context, filter *ApprovalFil
 	args = append(args, pageSize, offset)
 
 	listQuery := fmt.Sprintf(`
-		SELECT id, approval_type, sp_no, template_id, initiator_id, initiator_wx_id, status,
-			business_id, business_type, title, form_data, submitted_at, approved_at,
-			callback_data, created_at, updated_at
-		FROM wecom_approvals %s ORDER BY created_at DESC LIMIT $%d OFFSET $%d
-	`, whereClause, argIndex, argIndex+1)
+		SELECT %s
+		FROM approval_instances %s ORDER BY started_at DESC LIMIT $%d OFFSET $%d
+	`, approvalColumns, whereClause, argIndex, argIndex+1)
 
 	rows, err := s.pool.Query(ctx, listQuery, args...)
 	if err != nil {
@@ -429,18 +406,14 @@ func (s *ApprovalService) listApprovals(ctx context.Context, filter *ApprovalFil
 
 	records := make([]*ApprovalRecord, 0)
 	for rows.Next() {
-		record := &ApprovalRecord{}
-		err := rows.Scan(
-			&record.ID, &record.ApprovalType, &record.SpNo, &record.TemplateID,
-			&record.InitiatorID, &record.InitiatorWxID, &record.Status,
-			&record.BusinessID, &record.BusinessType, &record.Title, &record.FormData,
-			&record.SubmittedAt, &record.ApprovedAt, &record.CallbackData,
-			&record.CreatedAt, &record.UpdatedAt,
-		)
+		record, err := scanApprovalRow(rows)
 		if err != nil {
 			return nil, 0, err
 		}
 		records = append(records, record)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
 	}
 
 	return records, total, nil

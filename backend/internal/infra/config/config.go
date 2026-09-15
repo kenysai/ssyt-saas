@@ -50,6 +50,12 @@ type JWTConfig struct {
 
 type CORSConfig struct {
 	AllowedOrigins string
+	// WeComOAuthAllowedOrigins is a separate, security-sensitive allowlist for
+	// validating WeCom OAuth/QR-login redirect_uri origins. It is intentionally
+	// distinct from AllowedOrigins (general CORS) so that relaxing CORS to "*"
+	// can never accidentally relax this open-redirect guard too. Falls back to
+	// AllowedOrigins when unset.
+	WeComOAuthAllowedOrigins string
 }
 
 type StorageConfig struct {
@@ -107,7 +113,8 @@ func Load() (*Config, error) {
 			SecretKey: getEnv("JWT_SECRET_KEY", ""),
 		},
 		CORS: CORSConfig{
-			AllowedOrigins: getEnv("CORS_ALLOWED_ORIGINS", ""),
+			AllowedOrigins:           getEnv("CORS_ALLOWED_ORIGINS", ""),
+			WeComOAuthAllowedOrigins: getEnv("WECOM_OAUTH_ALLOWED_ORIGINS", ""),
 		},
 		Storage: StorageConfig{
 			BaseDir: getEnv("STORAGE_BASE_DIR", "./data/uploads"),
@@ -172,6 +179,26 @@ func (c *Config) AllowedOrigins() []string {
 		return []string{"*"}
 	}
 	origins := strings.Split(c.CORS.AllowedOrigins, ",")
+	for i, o := range origins {
+		origins[i] = strings.TrimSpace(o)
+	}
+	return origins
+}
+
+// WeComOAuthAllowedOrigins returns the allowlist used to validate WeCom
+// OAuth/QR-login redirect_uri origins. Falls back to AllowedOrigins() when
+// WECOM_OAUTH_ALLOWED_ORIGINS is not set, but never falls back to "*" — an
+// unset/empty allowlist here means no redirect_uri will validate, which is
+// the safe default for this security-sensitive check.
+func (c *Config) WeComOAuthAllowedOrigins() []string {
+	raw := c.CORS.WeComOAuthAllowedOrigins
+	if raw == "" {
+		raw = c.CORS.AllowedOrigins
+	}
+	if raw == "" || raw == "*" {
+		return nil
+	}
+	origins := strings.Split(raw, ",")
 	for i, o := range origins {
 		origins[i] = strings.TrimSpace(o)
 	}

@@ -3,6 +3,7 @@ package wecom
 import (
 	"strconv"
 
+	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -28,7 +29,7 @@ func NewHandler(
 	}
 }
 
-func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
+func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
 	// Approval routes
 	approvals := r.Group("/approvals")
 	{
@@ -61,14 +62,20 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 		notifications.GET("/:id", h.GetNotification)
 	}
 
-	// Org sync routes
-	sync := r.Group("/sync")
+	// Org sync routes (WeCom sync management, gated by wecom:sync)
+	sync := r.Group("/sync", rbacMiddleware.RequireDBPermission("wecom:sync"))
 	{
 		sync.GET("/records", h.ListSyncRecords)
 		sync.GET("/records/:id", h.GetSyncRecord)
 		sync.POST("/departments", h.SyncDepartments)
 		sync.POST("/employees", h.SyncEmployees)
 		sync.POST("/full", h.SyncFull)
+
+		sync.GET("/pending", h.ListPendingChanges)
+		sync.GET("/pending/:id", h.GetPendingChange)
+		sync.POST("/pending/:id/approve", h.ApprovePendingChange)
+		sync.POST("/pending/:id/reject", h.RejectPendingChange)
+		sync.POST("/pending/approve-all-new", h.ApproveAllNew)
 	}
 }
 
@@ -87,6 +94,14 @@ func (h *Handler) InitiateApproval(c *gin.Context) {
 	}
 	if req.Title == "" {
 		response.BadRequest(c, "title is required")
+		return
+	}
+	if req.BusinessID == 0 {
+		response.BadRequest(c, "business_id is required")
+		return
+	}
+	if req.BusinessType == "" {
+		response.BadRequest(c, "business_type is required")
 		return
 	}
 
@@ -121,7 +136,7 @@ func (h *Handler) GetApproval(c *gin.Context) {
 
 func (h *Handler) ListApprovals(c *gin.Context) {
 	filter := &ApprovalFilter{
-		ApprovalType: ApprovalType(c.Query("type")),
+		BusinessType: ApprovalType(c.Query("type")),
 		Status:       ApprovalStatus(c.Query("status")),
 		Page:         parseIntParam(c, "page", 1),
 		PageSize:     parseIntParam(c, "page_size", 20),
@@ -381,7 +396,7 @@ func (h *Handler) SendNotification(c *gin.Context) {
 		return
 	}
 
-	notification, err := h.notificationService.SendNotification(c.Request.Context(), &req)
+	notification, err := h.notificationService.SendNotification(c.Request.Context(), &req, currentUserIDPtr(c))
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -431,7 +446,8 @@ func (h *Handler) ListNotifications(c *gin.Context) {
 // Org sync handlers
 
 func (h *Handler) SyncDepartments(c *gin.Context) {
-	record, err := h.orgSyncService.SyncDepartments(c.Request.Context())
+	triggeredBy := currentUserID(c)
+	record, err := h.orgSyncService.SyncDepartments(c.Request.Context(), triggeredBy)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -441,7 +457,8 @@ func (h *Handler) SyncDepartments(c *gin.Context) {
 }
 
 func (h *Handler) SyncEmployees(c *gin.Context) {
-	record, err := h.orgSyncService.SyncEmployees(c.Request.Context())
+	triggeredBy := currentUserID(c)
+	record, err := h.orgSyncService.SyncEmployees(c.Request.Context(), triggeredBy)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -451,13 +468,111 @@ func (h *Handler) SyncEmployees(c *gin.Context) {
 }
 
 func (h *Handler) SyncFull(c *gin.Context) {
-	record, err := h.orgSyncService.SyncFull(c.Request.Context())
+	triggeredBy := currentUserID(c)
+	record, err := h.orgSyncService.SyncFull(c.Request.Context(), triggeredBy)
 	if err != nil {
 		response.Error(c, err)
 		return
 	}
 
 	response.OK(c, record)
+}
+
+func (h *Handler) ListPendingChanges(c *gin.Context) {
+	filter := &PendingChangeFilter{
+		Status:     c.Query("status"),
+		EntityType: c.Query("entity_type"),
+		Page:       parseIntParam(c, "page", 1),
+		PageSize:   parseIntParam(c, "page_size", 20),
+	}
+
+	if syncRecordID := c.Query("sync_record_id"); syncRecordID != "" {
+		if id, err := strconv.Atoi(syncRecordID); err == nil {
+			filter.SyncRecordID = &id
+		}
+	}
+
+	resp, err := h.orgSyncService.ListPendingChanges(c.Request.Context(), filter)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, resp)
+}
+
+func (h *Handler) GetPendingChange(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	change, err := h.orgSyncService.GetPendingChange(c.Request.Context(), id)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	if change == nil {
+		response.NotFound(c, "pending change not found")
+		return
+	}
+
+	response.OK(c, change)
+}
+
+func (h *Handler) ApprovePendingChange(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	err = h.orgSyncService.ApprovePendingChange(c.Request.Context(), id, currentUserID(c))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, gin.H{"id": id, "status": "approved"})
+}
+
+func (h *Handler) RejectPendingChange(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	err = h.orgSyncService.RejectPendingChange(c.Request.Context(), id, currentUserID(c))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, gin.H{"id": id, "status": "rejected"})
+}
+
+func (h *Handler) ApproveAllNew(c *gin.Context) {
+	var req struct {
+		SyncRecordID int `json:"sync_record_id"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	if req.SyncRecordID == 0 {
+		response.BadRequest(c, "sync_record_id is required")
+		return
+	}
+
+	applied, err := h.orgSyncService.ApproveAllNew(c.Request.Context(), req.SyncRecordID, currentUserID(c))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, gin.H{"synced_record_id": req.SyncRecordID, "applied": applied})
 }
 
 func (h *Handler) GetSyncRecord(c *gin.Context) {
@@ -504,4 +619,16 @@ func parseIntParam(c *gin.Context, key string, defaultVal int) int {
 		return defaultVal
 	}
 	return i
+}
+
+func currentUserID(c *gin.Context) string {
+	return auth.GetUserID(c)
+}
+
+func currentUserIDPtr(c *gin.Context) *int {
+	id, err := strconv.Atoi(auth.GetUserID(c))
+	if err != nil {
+		return nil
+	}
+	return &id
 }

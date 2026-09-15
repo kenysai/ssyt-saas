@@ -142,6 +142,40 @@ export interface SyncRecord {
   triggered_by: string
 }
 
+export type PendingChangeType = 'create' | 'conflict'
+export type PendingChangeStatus = 'pending' | 'approved' | 'rejected'
+
+export interface PendingChange {
+  id: number
+  sync_record_id: number
+  entity_type: 'department' | 'employee'
+  wecom_id: string
+  local_entity_id?: number
+  change_type: PendingChangeType
+  proposed_data: Record<string, unknown>
+  current_data?: Record<string, unknown>
+  diff_fields: string[]
+  status: PendingChangeStatus
+  reviewed_by?: string
+  reviewed_at?: string
+  created_at: string
+}
+
+export interface PendingChangeFilter {
+  sync_record_id?: number
+  status?: PendingChangeStatus
+  entity_type?: 'department' | 'employee'
+  page?: number
+  page_size?: number
+}
+
+export interface PendingChangeListResponse {
+  items: PendingChange[]
+  total: number
+  page: number
+  page_size: number
+}
+
 // API
 export const wecomApi = {
   // Approval endpoints
@@ -257,6 +291,32 @@ export const wecomApi = {
 
     full: async (): Promise<ApiResponse<SyncRecord>> => {
       return apiClient.post('/api/wecom/sync/full') as Promise<ApiResponse<SyncRecord>>
+    },
+
+    listPending: async (params?: PendingChangeFilter): Promise<ApiResponse<PendingChangeListResponse>> => {
+      const query = new URLSearchParams()
+      if (params?.sync_record_id) query.set('sync_record_id', String(params.sync_record_id))
+      if (params?.status) query.set('status', params.status)
+      if (params?.entity_type) query.set('entity_type', params.entity_type)
+      if (params?.page) query.set('page', String(params.page))
+      if (params?.page_size) query.set('page_size', String(params.page_size))
+      return apiClient.get(`/api/wecom/sync/pending?${query}`) as Promise<ApiResponse<PendingChangeListResponse>>
+    },
+
+    getPending: async (id: number): Promise<ApiResponse<PendingChange>> => {
+      return apiClient.get(`/api/wecom/sync/pending/${id}`) as Promise<ApiResponse<PendingChange>>
+    },
+
+    approvePending: async (id: number): Promise<ApiResponse<{ id: number; status: string }>> => {
+      return apiClient.post(`/api/wecom/sync/pending/${id}/approve`) as Promise<ApiResponse<{ id: number; status: string }>>
+    },
+
+    rejectPending: async (id: number): Promise<ApiResponse<{ id: number; status: string }>> => {
+      return apiClient.post(`/api/wecom/sync/pending/${id}/reject`) as Promise<ApiResponse<{ id: number; status: string }>>
+    },
+
+    approveAllNew: async (syncRecordId: number): Promise<ApiResponse<{ synced_record_id: number; applied: number }>> => {
+      return apiClient.post('/api/wecom/sync/pending/approve-all-new', { sync_record_id: syncRecordId }) as Promise<ApiResponse<{ synced_record_id: number; applied: number }>>
     },
   },
 }
