@@ -325,6 +325,23 @@ export interface AuditLog {
   remark?: string
 }
 
+// HR-sensitive profile (salary etc.), only visible with employee:view-sensitive
+export interface EmployeeHRProfile {
+  employee_id: number
+  salary?: number
+  salary_frequency?: string
+  effective_date?: string
+  notes?: string
+  updated_at: string
+}
+
+export interface UpdateEmployeeHRProfileRequest {
+  salary?: number
+  salary_frequency?: string
+  effective_date?: string // YYYY-MM-DD
+  notes?: string
+}
+
 // API
 export const employeeApi = {
   list: async (params?: {
@@ -382,5 +399,13 @@ export const employeeApi = {
 
   import: async (rows: ImportEmployeeRow[], overwrite: boolean): Promise<ApiResponse<ImportResult>> => {
     return apiClient.post('/api/employees/import', { rows, overwrite }) as Promise<ApiResponse<ImportResult>>
+  },
+
+  getHrProfile: async (id: number): Promise<ApiResponse<EmployeeHRProfile | null>> => {
+    return apiClient.get(`/api/employees/${id}/hr-profile`) as Promise<ApiResponse<EmployeeHRProfile | null>>
+  },
+
+  updateHrProfile: async (id: number, data: UpdateEmployeeHRProfileRequest): Promise<ApiResponse<EmployeeHRProfile>> => {
+    return apiClient.put(`/api/employees/${id}/hr-profile`, data) as Promise<ApiResponse<EmployeeHRProfile>>
   },
 }

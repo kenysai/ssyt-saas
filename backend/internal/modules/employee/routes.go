@@ -1,30 +1,37 @@
 package employee
 
 import (
+	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterRoutes registers employee routes
-func RegisterRoutes(router *gin.RouterGroup, handler *Handler) {
+// RegisterRoutes registers employee routes.
+// Route permissions use the DB-seeded permission codes (see migration
+// 000009 / 000027), checked via RequireDBPermission.
+func RegisterRoutes(router *gin.RouterGroup, handler *Handler, rbacMiddleware *auth.RBACMiddleware) {
 	employees := router.Group("/employees")
 	{
-		employees.GET("", handler.List)
-		employees.GET("/:id", handler.Get)
-		employees.POST("", handler.Create)
-		employees.PUT("/:id", handler.Update)
-		employees.DELETE("/:id", handler.Delete)
+		employees.GET("", rbacMiddleware.RequireDBPermission("employee:view"), handler.List)
+		employees.GET("/:id", rbacMiddleware.RequireDBPermission("employee:view"), handler.Get)
+		employees.POST("", rbacMiddleware.RequireDBPermission("employee:create"), handler.Create)
+		employees.PUT("/:id", rbacMiddleware.RequireDBPermission("employee:edit"), handler.Update)
+		employees.DELETE("/:id", rbacMiddleware.RequireDBPermission("employee:delete"), handler.Delete)
 
 		// Department assignment
-		employees.POST("/:id/departments", handler.AssignDepartment)
-		employees.DELETE("/:id/departments/:dept_id", handler.RemoveDepartment)
+		employees.POST("/:id/departments", rbacMiddleware.RequireDBPermission("employee:edit"), handler.AssignDepartment)
+		employees.DELETE("/:id/departments/:dept_id", rbacMiddleware.RequireDBPermission("employee:edit"), handler.RemoveDepartment)
 
 		// Resignation
-		employees.POST("/:id/resign", handler.Resign)
+		employees.POST("/:id/resign", rbacMiddleware.RequireDBPermission("employee:delete"), handler.Resign)
 
 		// Audit logs
-		employees.GET("/:id/audit-logs", handler.GetAuditLogs)
+		employees.GET("/:id/audit-logs", rbacMiddleware.RequireDBPermission("employee:view"), handler.GetAuditLogs)
+
+		// HR profile (sensitive data: salary etc.)
+		employees.GET("/:id/hr-profile", rbacMiddleware.RequireDBPermission("employee:view-sensitive"), handler.GetHRProfile)
+		employees.PUT("/:id/hr-profile", rbacMiddleware.RequireDBPermission("employee:view-sensitive"), handler.UpdateHRProfile)
 
 		// Bulk import
-		employees.POST("/import", handler.Import)
+		employees.POST("/import", rbacMiddleware.RequireDBPermission("employee:edit"), handler.Import)
 	}
 }

@@ -111,7 +111,7 @@ func NewRouter(
 
 			// Employee routes
 			if empHandler != nil {
-				employee.RegisterRoutes(protected, empHandler)
+				employee.RegisterRoutes(protected, empHandler, rbacMiddleware)
 			}
 
 			// Project routes

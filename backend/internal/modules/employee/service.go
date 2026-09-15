@@ -169,6 +169,22 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	return emp, nil
 }
 
+// IsEmployeeInDepartments reports whether the employee belongs to at least
+// one of the given departments (used for data_scope checks).
+func (s *Service) IsEmployeeInDepartments(ctx context.Context, employeeID int, deptIDs []int) bool {
+	if len(deptIDs) == 0 {
+		return false
+	}
+	for _, d := range s.repo.listEmployeeDepartmentIDs(ctx, employeeID) {
+		for _, id := range deptIDs {
+			if d == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // GetByID gets an employee by ID
 func (s *Service) GetByID(ctx context.Context, id int) (*Employee, error) {
 	emp, err := s.repo.GetByID(ctx, id)

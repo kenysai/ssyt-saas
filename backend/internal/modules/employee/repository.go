@@ -365,6 +365,26 @@ func (r *Repository) RemoveDepartment(ctx context.Context, employeeID, departmen
 	return nil
 }
 
+// listEmployeeDepartmentIDs returns just the department IDs for an employee
+// (lightweight, used for data_scope checks).
+func (r *Repository) listEmployeeDepartmentIDs(ctx context.Context, employeeID int) []int {
+	rows, err := r.pool.Query(ctx, `SELECT department_id FROM employee_departments WHERE employee_id = $1`, employeeID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	ids := make([]int, 0)
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil
+		}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 // GetEmployeeDepartments gets departments for an employee
 func (r *Repository) GetEmployeeDepartments(ctx context.Context, employeeID int) ([]*EmployeeDepartment, error) {
 	query := `

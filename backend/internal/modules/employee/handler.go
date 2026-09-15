@@ -11,12 +11,34 @@ import (
 
 // Handler handles employee HTTP requests
 type Handler struct {
-	service *Service
+	service       *Service
+	rbacMiddleware *auth.RBACMiddleware
 }
 
 // NewHandler creates a new employee handler
-func NewHandler(service *Service) *Handler {
-	return &Handler{service: service}
+func NewHandler(service *Service, rbacMiddleware *auth.RBACMiddleware) *Handler {
+	return &Handler{service: service, rbacMiddleware: rbacMiddleware}
+}
+
+// checkScopeAccess verifies a department-scoped user may access the given
+// employee. Users with data_scope=all always pass.
+func (h *Handler) checkScopeAccess(c *gin.Context, employeeID int) bool {
+	if auth.GetDataScope(c) != "department" {
+		return true
+	}
+	return h.service.IsEmployeeInDepartments(c.Request.Context(), employeeID, auth.GetScopeDeptIDs(c))
+}
+
+// desensitize clears HR-sensitive fields unless the caller holds
+// employee:view-sensitive.
+func (h *Handler) desensitize(c *gin.Context, emp *Employee) {
+	if h.rbacMiddleware == nil || h.rbacMiddleware.HasDBPermission(c, "employee:view-sensitive") {
+		return
+	}
+	emp.BirthDate = nil
+	emp.Address = nil
+	emp.EmergencyContact = nil
+	emp.EmergencyPhone = nil
 }
 
 // Create handles POST /employees
@@ -66,6 +88,13 @@ func (h *Handler) Get(c *gin.Context) {
 		return
 	}
 
+	if !h.checkScopeAccess(c, id) {
+		response.NotFound(c, "Employee not found")
+		return
+	}
+
+	h.desensitize(c, emp)
+
 	log.Printf("Get employee %d: returning %d departments", id, len(emp.Departments))
 	response.OK(c, emp)
 }
@@ -105,6 +134,11 @@ func (h *Handler) List(c *gin.Context) {
 		return
 	}
 
+	// Desensitize HR-sensitive fields when the caller lacks the permission
+	for _, emp := range result.Items {
+		h.desensitize(c, emp)
+	}
+
 	response.OK(c, result)
 }
 
@@ -124,6 +158,11 @@ func (h *Handler) Update(c *gin.Context) {
 
 	log.Printf("Update employee %d: DepartmentIDs=%v, PrimaryDeptID=%d", id, req.DepartmentIDs, req.PrimaryDeptID)
 
+	if !h.checkScopeAccess(c, id) {
+		response.NotFound(c, "Employee not found")
+		return
+	}
+
 	userID := auth.GetUserID(c)
 
 	emp, err := h.service.Update(c.Request.Context(), id, &req, userID)
@@ -137,6 +176,7 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 
+	h.desensitize(c, emp)
 	response.OK(c, emp)
 }
 
@@ -145,6 +185,11 @@ func (h *Handler) Delete(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		response.BadRequest(c, "Invalid employee ID")
+		return
+	}
+
+	if !h.checkScopeAccess(c, id) {
+		response.NotFound(c, "Employee not found")
 		return
 	}
 
@@ -177,6 +222,11 @@ func (h *Handler) AssignDepartment(c *gin.Context) {
 		return
 	}
 
+	if !h.checkScopeAccess(c, id) {
+		response.NotFound(c, "Employee not found")
+		return
+	}
+
 	userID := auth.GetUserID(c)
 
 	if err := h.service.AssignDepartment(c.Request.Context(), id, &req, userID); err != nil {
@@ -206,6 +256,11 @@ func (h *Handler) RemoveDepartment(c *gin.Context) {
 		return
 	}
 
+	if !h.checkScopeAccess(c, id) {
+		response.NotFound(c, "Employee not found")
+		return
+	}
+
 	userID := auth.GetUserID(c)
 
 	if err := h.service.RemoveDepartment(c.Request.Context(), id, deptID, userID); err != nil {
@@ -227,6 +282,11 @@ func (h *Handler) Resign(c *gin.Context) {
 	var req ResignRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	if !h.checkScopeAccess(c, id) {
+		response.NotFound(c, "Employee not found")
 		return
 	}
 
@@ -270,6 +330,60 @@ func (h *Handler) GetAuditLogs(c *gin.Context) {
 	}
 
 	response.OK(c, result)
+}
+
+// GetHRProfile handles GET /employees/:id/hr-profile
+func (h *Handler) GetHRProfile(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid employee ID")
+		return
+	}
+
+	profile, err := h.service.GetHRProfile(c.Request.Context(), id)
+	if err != nil {
+		switch err {
+		case ErrEmployeeNotFound:
+			response.NotFound(c, "Employee not found")
+		default:
+			response.InternalError(c, "Failed to get HR profile")
+		}
+		return
+	}
+
+	response.OK(c, profile)
+}
+
+// UpdateHRProfile handles PUT /employees/:id/hr-profile
+func (h *Handler) UpdateHRProfile(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid employee ID")
+		return
+	}
+
+	var req UpdateHRProfileRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	userID := auth.GetUserID(c)
+
+	profile, err := h.service.UpdateHRProfile(c.Request.Context(), id, &req, userID)
+	if err != nil {
+		switch err {
+		case ErrEmployeeNotFound:
+			response.NotFound(c, "Employee not found")
+		case ErrInvalidEffectiveDate:
+			response.BadRequest(c, err.Error())
+		default:
+			response.InternalError(c, "Failed to update HR profile")
+		}
+		return
+	}
+
+	response.OK(c, profile)
 }
 
 // Import handles POST /employees/import

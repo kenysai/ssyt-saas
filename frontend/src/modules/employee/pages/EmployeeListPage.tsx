@@ -25,16 +25,18 @@ import {
   Chip,
   Tooltip,
 } from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Visibility as VisibilityIcon, ExpandMore as ExpandMoreIcon, Upload as UploadIcon, WarningAmber as WarningIcon, Refresh as RefreshIcon } from '@mui/icons-material'
+import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Visibility as VisibilityIcon, ExpandMore as ExpandMoreIcon, Upload as UploadIcon, WarningAmber as WarningIcon, Refresh as RefreshIcon, Sync as SyncViewIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
+import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { employeeApi, type Employee, type CreateEmployeeRequest, type AuditLog, BASE_LEVEL_LABELS, type BaseLevel, type ImportEmployeeRow, type ImportResult, type ImportResultRow } from '../api'
+import { employeeApi, type Employee, type CreateEmployeeRequest, type AuditLog, BASE_LEVEL_LABELS, type BaseLevel, type ImportEmployeeRow, type ImportResult, type ImportResultRow, type EmployeeHRProfile } from '../api'
 import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { EmployeeProjectInfo } from '../components/EmployeeProjectInfo'
 import { departmentApi } from '@/modules/organization/api'
 import { positionConfigApi } from '@/modules/position_config/api'
 import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell } from '@/components'
+import { useAuthStore } from '@/store/authStore'
 import type { SampleColumn } from '@/utils/importFile'
 import { usePageActions } from '@/hooks/usePageActions'
 
@@ -109,6 +111,9 @@ export function EmployeeListPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
+  const canViewSensitive = useAuthStore(s => s.hasPermission)('employee:view-sensitive')
+  const canSyncWecom = useAuthStore(s => s.hasPermission)('wecom:sync')
+  const navigate = useNavigate()
 
   const { data } = useQuery({
     queryKey: ['employees', search, paginationModel],
@@ -130,6 +135,13 @@ export function EmployeeListPage() {
     queryKey: ['audit-logs', selectedEmp?.id],
     queryFn: () => employeeApi.getAuditLogs(selectedEmp!.id, 20),
     enabled: !!selectedEmp,
+  })
+
+  // HR-sensitive profile (salary etc.), only fetched with employee:view-sensitive
+  const { data: hrProfileData } = useQuery({
+    queryKey: ['employee-hr-profile', selectedEmp?.id],
+    queryFn: () => employeeApi.getHrProfile(selectedEmp!.id),
+    enabled: !!selectedEmp && canViewSensitive,
   })
 
   // 获取岗位配置列表
@@ -179,6 +191,45 @@ export function EmployeeListPage() {
     },
     onError: () => toast.error(t('employee.toast.deleteError')),
   })
+
+  // HR profile editing state (employee:view-sensitive only)
+  const [hrEditOpen, setHrEditOpen] = useState(false)
+  const [hrForm, setHrForm] = useState({ salary: '', salary_frequency: 'monthly', effective_date: '', notes: '' })
+
+  const openHrEdit = () => {
+    const p: EmployeeHRProfile | null = hrProfileData?.success ? hrProfileData.data : null
+    setHrForm({
+      salary: p?.salary != null ? String(p.salary) : '',
+      salary_frequency: p?.salary_frequency || 'monthly',
+      effective_date: p?.effective_date ? p.effective_date.substring(0, 10) : '',
+      notes: p?.notes || '',
+    })
+    setHrEditOpen(true)
+  }
+
+  const hrUpdateMutation = useMutation({
+    mutationFn: (data: { id: number; data: Parameters<typeof employeeApi.updateHrProfile>[1] }) =>
+      employeeApi.updateHrProfile(data.id, data.data),
+    onSuccess: () => {
+      toast.success(t('employee.toast.hrSaveSuccess'))
+      queryClient.invalidateQueries({ queryKey: ['employee-hr-profile'] })
+      setHrEditOpen(false)
+    },
+    onError: () => toast.error(t('employee.toast.hrSaveError')),
+  })
+
+  const handleHrSubmit = () => {
+    if (!selectedEmp) return
+    hrUpdateMutation.mutate({
+      id: selectedEmp.id,
+      data: {
+        salary: hrForm.salary ? Number(hrForm.salary) : undefined,
+        salary_frequency: hrForm.salary_frequency || undefined,
+        effective_date: hrForm.effective_date || undefined,
+        notes: hrForm.notes || undefined,
+      },
+    })
+  }
 
   const resetForm = () => {
     setFormData({
@@ -499,6 +550,11 @@ export function EmployeeListPage() {
 
   usePageActions(
     <>
+      {canSyncWecom && (
+        <Button startIcon={<SyncViewIcon />} onClick={() => navigate('/employees/wecom-sync')}>
+          {t('employee.action.wecomSync')}
+        </Button>
+      )}
       <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })}>{t('common.action.refresh')}</Button>
       <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportFileName(''); setImportOverwrite(false); setImportDialogOpen(true) }}>
         {t('employee.action.import')}
@@ -766,6 +822,49 @@ export function EmployeeListPage() {
               {/* 项目等级和认证 */}
               <EmployeeProjectInfo employeeId={selectedEmp.id} employeeName={selectedEmp.name} />
 
+              {/* 人事信息（薪资等敏感数据，仅 employee:view-sensitive 可见） */}
+              {canViewSensitive && (
+                <Accordion defaultExpanded={false} sx={{ mt: 2 }}>
+                  <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                    <Typography variant="subtitle1">{t('employee.hr.title')}</Typography>
+                  </AccordionSummary>
+                  <AccordionDetails>
+                    {(() => {
+                      const p: EmployeeHRProfile | null = hrProfileData?.success ? hrProfileData.data : null
+                      if (!hrProfileData) {
+                        return <Typography variant="body2" color="text.secondary">{t('common.message.loading')}</Typography>
+                      }
+                      if (!p) {
+                        return (
+                          <Box>
+                            <Typography variant="body2" color="text.secondary">{t('employee.hr.none')}</Typography>
+                            <Button size="small" sx={{ mt: 1 }} onClick={openHrEdit}>{t('employee.hr.edit')}</Button>
+                          </Box>
+                        )
+                      }
+                      return (
+                        <Box>
+                          <Typography variant="body2"><strong>{t('employee.field.salary')}:</strong> {p.salary != null ? p.salary : '-'}</Typography>
+                          <Typography variant="body2"><strong>{t('employee.field.salaryFrequency')}:</strong> {p.salary_frequency || '-'}</Typography>
+                          <Typography variant="body2"><strong>{t('employee.field.effectiveDate')}:</strong> {p.effective_date ? p.effective_date.substring(0, 10) : '-'}</Typography>
+                          {p.notes && <Typography variant="body2"><strong>{t('employee.field.notes')}:</strong> {p.notes}</Typography>}
+                          <Button size="small" sx={{ mt: 1 }} onClick={openHrEdit}>{t('employee.hr.edit')}</Button>
+                        </Box>
+                      )
+                    })()}
+                    {/* 敏感个人字段（后端已按权限脱敏，有权限时才有值） */}
+                    {(selectedEmp.birth_date || selectedEmp.address || selectedEmp.emergency_contact || selectedEmp.emergency_phone) && (
+                      <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid #eee' }}>
+                        {selectedEmp.birth_date && <Typography variant="body2"><strong>{t('employee.field.birthDate')}:</strong> {selectedEmp.birth_date?.substring(0, 10)}</Typography>}
+                        {selectedEmp.address && <Typography variant="body2"><strong>{t('employee.field.address')}:</strong> {selectedEmp.address}</Typography>}
+                        {selectedEmp.emergency_contact && <Typography variant="body2"><strong>{t('employee.field.emergencyContact')}:</strong> {selectedEmp.emergency_contact}</Typography>}
+                        {selectedEmp.emergency_phone && <Typography variant="body2"><strong>{t('employee.field.emergencyPhone')}:</strong> {selectedEmp.emergency_phone}</Typography>}
+                      </Box>
+                    )}
+                  </AccordionDetails>
+                </Accordion>
+              )}
+
               {/* 审计历史 - 折叠显示 */}
               <Accordion defaultExpanded={false} sx={{ mt: 2 }}>
                 <AccordionSummary expandIcon={<ExpandMoreIcon />}>
@@ -798,6 +897,54 @@ export function EmployeeListPage() {
           )}
         </Box>
       </Drawer>
+
+      {/* HR Profile Edit Dialog */}
+      <Dialog open={hrEditOpen} onClose={() => setHrEditOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('employee.hr.edit')}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+            <TextField
+              label={t('employee.field.salary')}
+              type="number"
+              value={hrForm.salary}
+              placeholder={t('employee.hr.salaryPlaceholder')}
+              onChange={(e) => setHrForm({ ...hrForm, salary: e.target.value })}
+            />
+            <FormControl>
+              <InputLabel>{t('employee.field.salaryFrequency')}</InputLabel>
+              <Select
+                value={hrForm.salary_frequency}
+                label={t('employee.field.salaryFrequency')}
+                onChange={(e) => setHrForm({ ...hrForm, salary_frequency: e.target.value })}
+              >
+                <MenuItem value="monthly">{t('employee.hr.frequencyMonthly')}</MenuItem>
+                <MenuItem value="annual">{t('employee.hr.frequencyAnnual')}</MenuItem>
+                <MenuItem value="hourly">{t('employee.hr.frequencyHourly')}</MenuItem>
+              </Select>
+            </FormControl>
+            <TextField
+              label={t('employee.field.effectiveDate')}
+              type="date"
+              value={hrForm.effective_date}
+              slotProps={{ inputLabel: { shrink: true } }}
+              onChange={(e) => setHrForm({ ...hrForm, effective_date: e.target.value })}
+            />
+            <TextField
+              label={t('employee.field.notes')}
+              value={hrForm.notes}
+              multiline
+              minRows={2}
+              onChange={(e) => setHrForm({ ...hrForm, notes: e.target.value })}
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setHrEditOpen(false)}>{t('common.action.cancel')}</Button>
+          <Button variant="contained" onClick={handleHrSubmit} disabled={hrUpdateMutation.isPending}>
+            {t('employee.hr.save')}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Delete Confirm Dialog */}
       <ConfirmDialog

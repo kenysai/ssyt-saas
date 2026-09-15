@@ -132,7 +132,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	// Initialize employee module
 	empRepo := employee.NewRepository(database.Pool)
 	empService := employee.NewService(empRepo, database.Pool)
-	empHandler := employee.NewHandler(empService)
+	empHandler := employee.NewHandler(empService, rbacMiddleware)
 
 	// Initialize project module
 	projectRepo := project.NewRepository(database.Pool)
