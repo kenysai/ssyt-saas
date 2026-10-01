@@ -38,7 +38,6 @@ import { positionConfigApi } from '@/modules/position_config/api'
 import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import type { SampleColumn } from '@/utils/importFile'
-import { usePageActions } from '@/hooks/usePageActions'
 
 const IMPORT_PAGE_SIZE = 50
 
@@ -548,25 +547,24 @@ export function EmployeeListPage() {
     },
   ]
 
-  usePageActions(
-    <>
-      {canSyncWecom && (
-        <Button startIcon={<SyncViewIcon />} onClick={() => navigate('/employees/wecom-sync')}>
-          {t('employee.action.wecomSync')}
-        </Button>
-      )}
-      <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })}>{t('common.action.refresh')}</Button>
-      <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportFileName(''); setImportOverwrite(false); setImportDialogOpen(true) }}>
-        {t('employee.action.import')}
-      </Button>
-      <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
-        {t('employee.action.add')}
-      </Button>
-    </>
-  )
-
   return (
     <ListPageShell
+      actions={
+        <>
+          {canSyncWecom && (
+            <Button startIcon={<SyncViewIcon />} onClick={() => navigate('/employees/wecom-sync')}>
+              {t('employee.action.wecomSync')}
+            </Button>
+          )}
+          <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })}>{t('common.action.refresh')}</Button>
+          <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportFileName(''); setImportOverwrite(false); setImportDialogOpen(true) }}>
+            {t('employee.action.import')}
+          </Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
+            {t('employee.action.add')}
+          </Button>
+        </>
+      }
       filters={
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
           <TextField

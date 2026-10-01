@@ -36,8 +36,7 @@ import {
 } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { userApi, type User, type Role } from '../api'
-import { useToast, PageToolbar, DataTable } from '@/components'
-import { usePageActions } from '@/hooks/usePageActions'
+import { useToast, PageToolbar, DataTable, ListPageShell } from '@/components'
 import { validatePassword, apiErrorMessage } from '@/utils/password'
 
 export function UserListPage({ embedded = false }: { embedded?: boolean }) {
@@ -264,15 +263,6 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['users'] })
 
-  usePageActions(
-    !embedded ? (
-      <>
-        <Button startIcon={<RefreshIcon />} onClick={refresh} disabled={loading}>{t('common.action.refresh')}</Button>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>
-      </>
-    ) : null
-  )
-
   const toolbar = embedded ? (
     <PageToolbar
       filters={
@@ -304,27 +294,52 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   const passwordHelper = t('user.field.passwordHelper')
 
   return (
-    <Box sx={embedded ? {} : { display: 'flex', flexDirection: 'column', height: '100%' }}>
-      {embedded ? toolbar : null}
-      <Card sx={embedded ? { border: 'none', boxShadow: 'none' } : { flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        {!embedded && (
-          <Box sx={{ px: 2, pt: 2, pb: 1, display: 'flex', gap: 2, flexShrink: 0 }}>
-            <TextField
-              size="small" placeholder={t('user.filter.search')} value={search}
-              onChange={(e) => { setSearch(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}
-            />
-            <FormControl size="small" sx={{ minWidth: 120 }}>
-              <InputLabel>{t('common.label.status')}</InputLabel>
-              <Select value={statusFilter} label={t('common.label.status')} onChange={(e) => { setStatusFilter(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}>
-                <MenuItem value="">{t('common.option.all')}</MenuItem>
-                <MenuItem value="active">{t('user.status.active')}</MenuItem>
-                <MenuItem value="inactive">{t('user.status.inactive')}</MenuItem>
-                <MenuItem value="suspended">{t('user.status.suspended')}</MenuItem>
-              </Select>
-            </FormControl>
-          </Box>
-        )}
-        <Box sx={embedded ? { height: 480 } : { flex: 1, px: 2, pb: 2, minHeight: 0 }}>
+    <>
+      {embedded ? (
+        <Box>
+          {toolbar}
+          <Card sx={{ border: 'none', boxShadow: 'none' }}>
+            <Box sx={{ height: 480 }}>
+              <DataTable
+                rows={users}
+                columns={columns}
+                getRowId={(row) => row.id}
+                rowCount={total}
+                paginationMode="server"
+                paginationModel={paginationModel}
+                onPaginationModelChange={(pm) => setPaginationModel(pm)}
+                pageSizeOptions={[10, 20, 50]}
+                loading={loading}
+              />
+            </Box>
+          </Card>
+        </Box>
+      ) : (
+        <ListPageShell
+          actions={
+            <>
+              <Button startIcon={<RefreshIcon />} onClick={refresh} disabled={loading}>{t('common.action.refresh')}</Button>
+              <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>
+            </>
+          }
+          filters={
+            <Box sx={{ display: 'flex', gap: 2 }}>
+              <TextField
+                size="small" placeholder={t('user.filter.search')} value={search}
+                onChange={(e) => { setSearch(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}
+              />
+              <FormControl size="small" sx={{ minWidth: 120 }}>
+                <InputLabel>{t('common.label.status')}</InputLabel>
+                <Select value={statusFilter} label={t('common.label.status')} onChange={(e) => { setStatusFilter(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}>
+                  <MenuItem value="">{t('common.option.all')}</MenuItem>
+                  <MenuItem value="active">{t('user.status.active')}</MenuItem>
+                  <MenuItem value="inactive">{t('user.status.inactive')}</MenuItem>
+                  <MenuItem value="suspended">{t('user.status.suspended')}</MenuItem>
+                </Select>
+              </FormControl>
+            </Box>
+          }
+        >
           <DataTable
             rows={users}
             columns={columns}
@@ -336,8 +351,8 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
             pageSizeOptions={[10, 20, 50]}
             loading={loading}
           />
-        </Box>
-      </Card>
+        </ListPageShell>
+      )}
 
       <Dialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>{t('user.dialog.createTitle')}</DialogTitle>
@@ -476,6 +491,6 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
           <ListItemText>{t('common.action.delete')}</ListItemText>
         </MenuItem>
       </Menu>
-    </Box>
+    </>
   )
 }

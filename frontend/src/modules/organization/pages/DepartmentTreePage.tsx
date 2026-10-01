@@ -1,6 +1,6 @@
-import { useState, useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Grid, Card, CardContent, Typography, CircularProgress } from '@mui/material'
+import { Box, Grid, Card, CardContent, Typography, CircularProgress, Paper, Divider } from '@mui/material'
 import { Business as BusinessIcon, People as PeopleIcon } from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
 import { departmentApi } from '../api'
@@ -97,8 +97,7 @@ export function DepartmentTreePage() {
   }
 
   return (
-    <Box>
-      {/* 统计卡片 */}
+    <Box sx={{ p: 2 }}>
       <Grid container spacing={3} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 6 }}>
           <StatCard title={t('org.stats.buCount')} value={departments.length} icon={<BusinessIcon />} />
@@ -107,10 +106,8 @@ export function DepartmentTreePage() {
           <StatCard title={t('org.stats.totalEmployees')} value={totalEmployees} icon={<PeopleIcon />} />
         </Grid>
       </Grid>
-
-      {/* 左右分栏布局 */}
-      <Grid container spacing={2} sx={{ minHeight: 500 }}>
-        <Grid size={{ xs: 12, md: 3 }}>
+      <Paper sx={{ minHeight: 500, display: 'flex', flexDirection: { xs: 'column', md: 'row' } }}>
+        <Box sx={{ width: { xs: '100%', md: 280 }, flexShrink: 0 }}>
           <DeptListPanel
             departments={departments}
             deptEmployeeCounts={deptEmployeeCounts}
@@ -118,16 +115,18 @@ export function DepartmentTreePage() {
             onSelect={setSelectedDeptId}
             isLoading={treeLoading}
           />
-        </Grid>
-        <Grid size={{ xs: 12, md: 9 }}>
+        </Box>
+        <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', md: 'block' } }} />
+        <Divider sx={{ display: { xs: 'block', md: 'none' } }} />
+        <Box sx={{ flex: 1, minWidth: 0 }}>
           <DeptDetailPanel
             departmentId={selectedDeptId}
             departmentName={selectedDeptName}
             employees={selectedDeptEmployees}
             isLoading={selectedDeptId !== undefined && deptEmpLoading}
           />
-        </Grid>
-      </Grid>
+        </Box>
+      </Paper>
     </Box>
   )
 }

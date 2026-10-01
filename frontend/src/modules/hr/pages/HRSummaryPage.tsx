@@ -75,7 +75,7 @@ export function HRSummaryPage() {
   }
 
   return (
-    <Box>
+    <Box sx={{ p: 2 }}>
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <Card>

@@ -267,7 +267,7 @@ const theme = createTheme({
     MuiAppBar: {
       styleOverrides: {
         root: {
-          height: 48,
+          height: 40,
         },
       },
     },

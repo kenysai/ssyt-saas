@@ -12,7 +12,6 @@ import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast, DataTable, ListPageShell } from '@/components'
-import { usePageActions } from '@/hooks/usePageActions'
 import { useAuthStore } from '@/store/authStore'
 import { wecomApi, PendingChange, PendingChangeStatus, SyncRecord } from '../api'
 
@@ -122,43 +121,6 @@ export function SyncReviewPage() {
     onError: (err: any) => toast.error(err?.error?.message ?? t('wecom.sync.syncFailed')),
   })
 
-  usePageActions(
-    <>
-      <Button startIcon={<ViewListIcon />} onClick={() => navigate('/employees')}>
-        {t('common.action.listView')}
-      </Button>
-      {canSync && (
-        <>
-          <Button startIcon={<RefreshIcon />} onClick={invalidate}>{t('common.action.refresh')}</Button>
-          <Button variant="outlined" startIcon={<SyncIcon />}
-            disabled={triggerMutation.isPending}
-            onClick={(e) => setSyncMenuAnchor(e.currentTarget)}>
-            {t('wecom.sync.triggerSync')}
-          </Button>
-          <Menu anchorEl={syncMenuAnchor} open={!!syncMenuAnchor} onClose={() => setSyncMenuAnchor(null)}>
-            <MenuItem disabled={triggerMutation.isPending} onClick={() => triggerMutation.mutate('departments')}>
-              <ListItemIcon><DeptIcon fontSize="small" /></ListItemIcon>
-              {t('wecom.sync.triggerDepartments')}
-            </MenuItem>
-            <MenuItem disabled={triggerMutation.isPending} onClick={() => triggerMutation.mutate('employees')}>
-              <ListItemIcon><PeopleIcon fontSize="small" /></ListItemIcon>
-              {t('wecom.sync.triggerEmployees')}
-            </MenuItem>
-            <MenuItem disabled={triggerMutation.isPending} onClick={() => triggerMutation.mutate('full')}>
-              <ListItemIcon><FullIcon fontSize="small" /></ListItemIcon>
-              {t('wecom.sync.triggerFull')}
-            </MenuItem>
-          </Menu>
-          <Button variant="contained" startIcon={<ApproveAllIcon />}
-            disabled={!activeRecordId || approveAllMutation.isPending}
-            onClick={() => activeRecordId && approveAllMutation.mutate(activeRecordId)}>
-            {t('wecom.sync.review.approveAll')}
-          </Button>
-        </>
-      )}
-    </>
-  )
-
   const items = data?.success ? data.data.items : []
   const total = data?.success ? data.data.total : 0
 
@@ -240,6 +202,42 @@ export function SyncReviewPage() {
 
   return (
     <ListPageShell
+      actions={
+        <>
+          <Button startIcon={<ViewListIcon />} onClick={() => navigate('/employees')}>
+            {t('common.action.listView')}
+          </Button>
+          {canSync && (
+            <>
+              <Button startIcon={<RefreshIcon />} onClick={invalidate}>{t('common.action.refresh')}</Button>
+              <Button variant="outlined" startIcon={<SyncIcon />}
+                disabled={triggerMutation.isPending}
+                onClick={(e) => setSyncMenuAnchor(e.currentTarget)}>
+                {t('wecom.sync.triggerSync')}
+              </Button>
+              <Menu anchorEl={syncMenuAnchor} open={!!syncMenuAnchor} onClose={() => setSyncMenuAnchor(null)}>
+                <MenuItem disabled={triggerMutation.isPending} onClick={() => triggerMutation.mutate('departments')}>
+                  <ListItemIcon><DeptIcon fontSize="small" /></ListItemIcon>
+                  {t('wecom.sync.triggerDepartments')}
+                </MenuItem>
+                <MenuItem disabled={triggerMutation.isPending} onClick={() => triggerMutation.mutate('employees')}>
+                  <ListItemIcon><PeopleIcon fontSize="small" /></ListItemIcon>
+                  {t('wecom.sync.triggerEmployees')}
+                </MenuItem>
+                <MenuItem disabled={triggerMutation.isPending} onClick={() => triggerMutation.mutate('full')}>
+                  <ListItemIcon><FullIcon fontSize="small" /></ListItemIcon>
+                  {t('wecom.sync.triggerFull')}
+                </MenuItem>
+              </Menu>
+              <Button variant="contained" startIcon={<ApproveAllIcon />}
+                disabled={!activeRecordId || approveAllMutation.isPending}
+                onClick={() => activeRecordId && approveAllMutation.mutate(activeRecordId)}>
+                {t('wecom.sync.review.approveAll')}
+              </Button>
+            </>
+          )}
+        </>
+      }
       filters={
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
           <FormControl size="small" sx={{ width: 140 }}>

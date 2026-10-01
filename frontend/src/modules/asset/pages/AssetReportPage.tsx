@@ -45,7 +45,7 @@ export function AssetReportPage() {
   const snapshot = snapshotData?.success ? snapshotData.data : []
 
   return (
-    <Box sx={{ maxWidth: 1200 }}>
+    <Box sx={{ maxWidth: 1200, p: 2 }}>
       {/* Status summary cards */}
       <Typography variant="h6" sx={{ mb: 2 }}>{t('assetReport.statusOverview')}</Typography>
       {statsLoading ? (

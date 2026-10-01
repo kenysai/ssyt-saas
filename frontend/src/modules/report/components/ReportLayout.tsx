@@ -78,11 +78,11 @@ export function ReportLayout({
         </Box>
       </Box>
 
-      {filters && <Card sx={{ mb: 2 }}><CardContent>{filters}</CardContent></Card>}
+      {filters && <Card sx={{ mb: 2, border: 'none', boxShadow: 'none' }}><CardContent>{filters}</CardContent></Card>}
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
-      <Card sx={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+      <Card sx={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', border: 'none', boxShadow: 'none' }}>
         <CardContent sx={{ flex: 1, overflow: 'auto', minHeight: 0, p: 2, '&:last-child': { pb: 2 } }}>
           {loading ? (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>

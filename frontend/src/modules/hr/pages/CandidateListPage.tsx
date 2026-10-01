@@ -40,7 +40,6 @@ import { CandidateInterviewSection } from '../components/CandidateInterviewSecti
 import { CandidateOfferSection } from '../components/CandidateOfferSection'
 import { CandidateExamSection } from '../components/CandidateExamSection'
 import { useToast, ConfirmDialog, DataTable, ListPageShell } from '@/components'
-import { usePageActions } from '@/hooks/usePageActions'
 
 const candidateStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
   resume_uploaded: 'default',
@@ -765,17 +764,16 @@ export function CandidateListPage() {
     },
   ]
 
-  usePageActions(
-    <>
-      <Button startIcon={<ViewKanbanIcon />} onClick={() => navigate('/hr/candidates/kanban')}>{t('common.action.kanbanView')}</Button>
-      <Button startIcon={<RefreshIcon />} onClick={loadCandidates}>{t('common.action.refresh')}</Button>
-      <Button variant="outlined" startIcon={<UploadFileIcon />} onClick={() => setBatchUploadOpen(true)}>{t('hr.candidate.action.batchUpload')}</Button>
-      <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('hr.candidate.action.create')}</Button>
-    </>
-  )
-
   return (
     <ListPageShell
+      actions={
+        <>
+          <Button startIcon={<ViewKanbanIcon />} onClick={() => navigate('/hr/candidates/kanban')}>{t('common.action.kanbanView')}</Button>
+          <Button startIcon={<RefreshIcon />} onClick={loadCandidates}>{t('common.action.refresh')}</Button>
+          <Button variant="outlined" startIcon={<UploadFileIcon />} onClick={() => setBatchUploadOpen(true)}>{t('hr.candidate.action.batchUpload')}</Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('hr.candidate.action.create')}</Button>
+        </>
+      }
       filters={
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
           <TextField

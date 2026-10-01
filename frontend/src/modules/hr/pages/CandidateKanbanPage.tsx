@@ -16,7 +16,6 @@ import {
 } from '@dnd-kit/core'
 import { candidateApi, type Candidate } from '../api'
 import { useToast } from '@/components'
-import { usePageActions } from '@/hooks/usePageActions'
 
 // Kanban columns, in workflow order. Terminal states (rejected/withdrawn)
 // are intentionally excluded from the board - they're not "in progress"
@@ -183,28 +182,27 @@ export function CandidateKanbanPage() {
     changeStageMutation.mutate({ id: candidateId, toStage })
   }
 
-  usePageActions(
-    <>
-      <Button startIcon={<ViewListIcon />} onClick={() => navigate('/hr/candidates')}>
-        {t('common.action.listView')}
-      </Button>
-      <Button startIcon={<RefreshIcon />} onClick={() => refetch()}>
-        {t('common.action.refresh')}
-      </Button>
-    </>
-  )
-
   if (isLoading) {
     return null
   }
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <Box sx={{ display: 'flex', gap: 2, height: '100%', overflowX: 'auto', p: 2 }}>
-        {KANBAN_STAGES.map((stage) => (
-          <KanbanColumn key={stage} stage={stage} label={stageLabels[stage]} candidates={candidatesByStage[stage]} />
-        ))}
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, p: 2, pb: 1, flexShrink: 0 }}>
+        <Button startIcon={<ViewListIcon />} onClick={() => navigate('/hr/candidates')}>
+          {t('common.action.listView')}
+        </Button>
+        <Button startIcon={<RefreshIcon />} onClick={() => refetch()}>
+          {t('common.action.refresh')}
+        </Button>
       </Box>
-    </DndContext>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <Box sx={{ display: 'flex', gap: 2, flex: 1, minHeight: 0, overflowX: 'auto', px: 2, pb: 2 }}>
+          {KANBAN_STAGES.map((stage) => (
+            <KanbanColumn key={stage} stage={stage} label={stageLabels[stage]} candidates={candidatesByStage[stage]} />
+          ))}
+        </Box>
+      </DndContext>
+    </Box>
   )
 }

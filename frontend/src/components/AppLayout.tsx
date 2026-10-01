@@ -37,8 +37,6 @@ import {
 } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
-import { usePageActionsStore } from '@/store/pageActionsStore'
-import { CONTROL_HEIGHT } from './PageToolbar'
 
 const SIDEBAR_BG = '#0F172A'
 const SIDEBAR_WIDTH = 220
@@ -94,16 +92,6 @@ const menuDefs: MenuItemDef[] = [
   },
   { key: '/system-settings', icon: <SettingsIcon />, labelKey: 'nav.systemSettings', menuCode: 'menu:system-settings' },
 ]
-
-function PageActionsSlot() {
-  const actions = usePageActionsStore((s) => s.actions)
-  if (!actions) return null
-  return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ml: 1, flexShrink: 0, '& .MuiButton-root': { height: CONTROL_HEIGHT } }}>
-      {actions}
-    </Box>
-  )
-}
 
 export function AppLayout() {
   const navigate = useNavigate()
@@ -182,30 +170,42 @@ export function AppLayout() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: collapsed ? 'center' : 'space-between',
-          minHeight: 48,
+          minHeight: 40,
           flexShrink: 0,
         }}
       >
-        {!collapsed && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Box
-              sx={{
-                width: 22,
-                height: 22,
-                borderRadius: '6px',
-                bgcolor: 'primary.main',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Typography sx={{ color: '#fff', fontSize: '0.625rem', fontWeight: 700, lineHeight: 1 }}>D</Typography>
-            </Box>
-            <Typography sx={{ color: '#fff', fontWeight: 600, fontSize: '0.875rem', letterSpacing: '-0.01em' }}>
-              DGT SaaS
-            </Typography>
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+            opacity: collapsed ? 0 : 1,
+            maxWidth: collapsed ? 0 : 160,
+            overflow: 'hidden',
+            transition: theme.transitions.create(['opacity', 'max-width'], {
+              easing: theme.transitions.easing.sharp,
+              duration: theme.transitions.duration.leavingScreen,
+            }),
+          }}
+        >
+          <Box
+            sx={{
+              width: 22,
+              height: 22,
+              flexShrink: 0,
+              borderRadius: '6px',
+              bgcolor: 'primary.main',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Typography sx={{ color: '#fff', fontSize: '0.625rem', fontWeight: 700, lineHeight: 1 }}>D</Typography>
           </Box>
-        )}
+          <Typography sx={{ color: '#fff', fontWeight: 600, fontSize: '0.875rem', letterSpacing: '-0.01em', whiteSpace: 'nowrap' }}>
+            DGT SaaS
+          </Typography>
+        </Box>
         {!isMobile && (
           <IconButton
             onClick={() => setCollapsed(!collapsed)}
@@ -260,17 +260,28 @@ export function AppLayout() {
                       color: 'inherit',
                       minWidth: collapsed ? 0 : 30,
                       mr: collapsed ? 0 : 1.25,
+                      transition: theme.transitions.create(['min-width', 'margin-right'], {
+                        easing: theme.transitions.easing.sharp,
+                        duration: theme.transitions.duration.leavingScreen,
+                      }),
                       '& .MuiSvgIcon-root': { fontSize: '1.0625rem' },
                     }}
                   >
                     {item.icon}
                   </ListItemIcon>
-                  {!collapsed && (
-                    <ListItemText
-                      primary={label}
-                      sx={{ '& .MuiListItemText-primary': { fontSize: '0.8125rem', fontWeight: isParentActive ? 500 : 400 } }}
-                    />
-                  )}
+                  <ListItemText
+                    primary={label}
+                    sx={{
+                      opacity: collapsed ? 0 : 1,
+                      maxWidth: collapsed ? 0 : 160,
+                      overflow: 'hidden',
+                      transition: theme.transitions.create(['opacity', 'max-width'], {
+                        easing: theme.transitions.easing.sharp,
+                        duration: theme.transitions.duration.leavingScreen,
+                      }),
+                      '& .MuiListItemText-primary': { fontSize: '0.8125rem', fontWeight: isParentActive ? 500 : 400, whiteSpace: 'nowrap' },
+                    }}
+                  />
                 </ListItemButton>
               </Tooltip>
 
@@ -355,35 +366,45 @@ export function AppLayout() {
             >
               {user?.name?.[0] || 'U'}
             </Avatar>
-            {!collapsed && (
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography
-                  sx={{
-                    color: '#fff',
-                    fontWeight: 500,
-                    fontSize: '0.75rem',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    lineHeight: 1.3,
-                  }}
-                >
-                  {user?.name || 'User'}
-                </Typography>
-                <Typography
-                  sx={{
-                    color: 'rgba(255,255,255,0.4)',
-                    fontSize: '0.6875rem',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    lineHeight: 1.2,
-                  }}
-                >
-                  {user?.roles?.join(', ') || 'User'}
-                </Typography>
-              </Box>
-            )}
+            <Box
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                opacity: collapsed ? 0 : 1,
+                maxWidth: collapsed ? 0 : 140,
+                overflow: 'hidden',
+                transition: theme.transitions.create(['opacity', 'max-width'], {
+                  easing: theme.transitions.easing.sharp,
+                  duration: theme.transitions.duration.leavingScreen,
+                }),
+              }}
+            >
+              <Typography
+                sx={{
+                  color: '#fff',
+                  fontWeight: 500,
+                  fontSize: '0.75rem',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  lineHeight: 1.3,
+                }}
+              >
+                {user?.name || 'User'}
+              </Typography>
+              <Typography
+                sx={{
+                  color: 'rgba(255,255,255,0.4)',
+                  fontSize: '0.6875rem',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  lineHeight: 1.2,
+                }}
+              >
+                {user?.roles?.join(', ') || 'User'}
+              </Typography>
+            </Box>
           </Box>
         </Tooltip>
         {!collapsed && (
@@ -413,27 +434,30 @@ export function AppLayout() {
         sx={{
           width: { md: `calc(100% - ${currentDrawerWidth}px)` },
           ml: { md: `${currentDrawerWidth}px` },
-          bgcolor: '#fff',
-          borderBottom: '1px solid',
-          borderColor: 'divider',
+          bgcolor: SIDEBAR_BG,
           transition: theme.transitions.create(['width', 'margin'], {
             easing: theme.transitions.easing.sharp,
             duration: theme.transitions.duration.leavingScreen,
           }),
         }}
       >
-        <Toolbar variant="dense" sx={{ minHeight: 48, px: { xs: 2, md: 2.5 } }}>
+        <Toolbar variant="dense" sx={{ minHeight: 40, px: { xs: 2, md: 2.5 } }}>
           <IconButton
             edge="start"
             onClick={() => setMobileOpen(!mobileOpen)}
-            sx={{ mr: 1.5, display: { md: 'none' }, color: 'text.primary' }}
+            sx={{
+              mr: 1.5,
+              display: { md: 'none' },
+              color: 'rgba(255,255,255,0.4)',
+              '&:hover': { color: 'rgba(255,255,255,0.9)', bgcolor: 'rgba(255,255,255,0.08)' },
+            }}
             size="small"
           >
             <MenuIcon fontSize="small" />
           </IconButton>
 
           <Breadcrumbs
-            separator={<NavigateNextIcon sx={{ fontSize: '0.875rem', color: 'text.disabled' }} />}
+            separator={<NavigateNextIcon sx={{ fontSize: '0.875rem', color: 'rgba(255,255,255,0.3)' }} />}
             sx={{ flex: 1, minWidth: 0 }}
           >
             {breadcrumbs.map((crumb, i) =>
@@ -441,25 +465,38 @@ export function AppLayout() {
                 <Link
                   key={i}
                   underline="hover"
-                  color="text.secondary"
                   onClick={() => navigate(crumb.href!)}
-                  sx={{ cursor: 'pointer', fontSize: '0.8125rem', whiteSpace: 'nowrap' }}
+                  sx={{
+                    cursor: 'pointer',
+                    fontSize: '0.8125rem',
+                    whiteSpace: 'nowrap',
+                    color: 'rgba(255,255,255,0.55)',
+                    '&:hover': { color: 'rgba(255,255,255,0.85)' },
+                  }}
                 >
                   {crumb.label}
                 </Link>
               ) : (
-                <Typography key={i} sx={{ fontSize: '0.8125rem', fontWeight: 500, color: 'text.primary', whiteSpace: 'nowrap' }}>
+                <Typography key={i} sx={{ fontSize: '0.8125rem', fontWeight: 500, color: '#fff', whiteSpace: 'nowrap' }}>
                   {crumb.label}
                 </Typography>
               )
             )}
           </Breadcrumbs>
-
-          <PageActionsSlot />
         </Toolbar>
       </AppBar>
 
-      <Box component="nav" sx={{ width: { md: currentDrawerWidth }, flexShrink: { md: 0 } }}>
+      <Box
+        component="nav"
+        sx={{
+          width: { md: currentDrawerWidth },
+          flexShrink: { md: 0 },
+          transition: theme.transitions.create('width', {
+            easing: theme.transitions.easing.sharp,
+            duration: theme.transitions.duration.leavingScreen,
+          }),
+        }}
+      >
         <Drawer
           variant="temporary"
           open={mobileOpen}
@@ -500,17 +537,26 @@ export function AppLayout() {
           flexGrow: 1,
           p: 2,
           width: { md: `calc(100% - ${currentDrawerWidth}px)` },
-          mt: '48px',
-          bgcolor: 'background.default',
-          height: 'calc(100vh - 48px)',
-          overflow: 'auto',
+          mt: '40px',
+          bgcolor: SIDEBAR_BG,
+          height: 'calc(100vh - 40px)',
           transition: theme.transitions.create(['width', 'margin'], {
             easing: theme.transitions.easing.sharp,
             duration: theme.transitions.duration.leavingScreen,
           }),
         }}
       >
-        <Outlet />
+        <Box
+          sx={{
+            height: '100%',
+            bgcolor: 'background.paper',
+            borderRadius: '16px',
+            boxShadow: '0 1px 2px 0 rgba(16,24,40,0.04), 0 4px 12px -2px rgba(16,24,40,0.05)',
+            overflow: 'auto',
+          }}
+        >
+          <Outlet />
+        </Box>
       </Box>
     </Box>
   )

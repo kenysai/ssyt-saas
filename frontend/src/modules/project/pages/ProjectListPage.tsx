@@ -47,7 +47,6 @@ import { GridColDef } from '@mui/x-data-grid'
 import { projectApi, clientApi, type Project, type Client, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow } from '../api'
 import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell } from '@/components'
 import { parseTableFile, cleanText } from '@/utils/importFile'
-import { usePageActions } from '@/hooks/usePageActions'
 
 const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
   pending: 'default',
@@ -406,16 +405,15 @@ export function ProjectListPage() {
     },
   ]
 
-  usePageActions(
-    <>
-      <Button startIcon={<RefreshIcon />} onClick={loadProjects}>{t('common.action.refresh')}</Button>
-      <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('project.action.import')}</Button>
-      <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('project.action.create')}</Button>
-    </>
-  )
-
   return (
     <ListPageShell
+      actions={
+        <>
+          <Button startIcon={<RefreshIcon />} onClick={loadProjects}>{t('common.action.refresh')}</Button>
+          <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('project.action.import')}</Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('project.action.create')}</Button>
+        </>
+      }
       filters={
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
           <TextField

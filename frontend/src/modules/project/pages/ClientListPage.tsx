@@ -17,9 +17,8 @@ import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as Searc
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { clientApi, type Client, type CreateClientRequest, type ImportClientRow, type ImportClientResult, type ImportClientResultRow } from '../api'
-import { useToast, ConfirmDialog, ImportDialog, PageToolbar, DataTable } from '@/components'
+import { useToast, ConfirmDialog, ImportDialog, PageToolbar, DataTable, ListPageShell } from '@/components'
 import { parseTableFile, cleanText } from '@/utils/importFile'
-import { usePageActions } from '@/hooks/usePageActions'
 
 export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation()
@@ -218,40 +217,41 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
     </>
   )
 
-  usePageActions(!embedded ? actions : null)
-
   return (
-    <Box sx={embedded ? {} : { display: 'flex', flexDirection: 'column', height: '100%' }}>
-
-      {embedded && (
-        <PageToolbar
-          filters={
-            <TextField
-              placeholder={t('project.client.filter.search')}
-              size="small"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
-            />
-          }
-          actions={
-            <>
-              <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('project.client.action.import')}</Button>
-              <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>{t('project.client.action.add')}</Button>
-            </>
-          }
-        />
-      )}
-
-      <Card sx={embedded ? { border: 'none', boxShadow: 'none' } : { flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <Box sx={embedded ? { height: 480 } : { flex: 1, p: 2, minHeight: 0 }}>
+    <>
+      {embedded ? (
+        <Box>
+          <PageToolbar
+            filters={
+              <TextField
+                placeholder={t('project.client.filter.search')}
+                size="small"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+              />
+            }
+            actions={actions}
+          />
+          <Card sx={{ border: 'none', boxShadow: 'none' }}>
+            <Box sx={{ height: 480 }}>
+              <DataTable
+                rows={clients}
+                columns={columns}
+                initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+              />
+            </Box>
+          </Card>
+        </Box>
+      ) : (
+        <ListPageShell actions={actions}>
           <DataTable
             rows={clients}
             columns={columns}
             initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
           />
-        </Box>
-      </Card>
+        </ListPageShell>
+      )}
 
       <Dialog open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="md" fullWidth>
         <DialogTitle>{editingClient ? t('project.client.dialog.edit') : t('project.client.dialog.add')}</DialogTitle>
@@ -381,6 +381,6 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
         ]}
         sampleExampleRow={['示例客户有限公司', '示例客户', '互联网', '张三', 'zhangsan@example.com', '13800000000', '北京市朝阳区', '']}
       />
-    </Box>
+    </>
   )
 }

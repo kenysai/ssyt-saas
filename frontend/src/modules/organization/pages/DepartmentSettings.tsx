@@ -15,7 +15,6 @@ import {
   Switch,
   CircularProgress,
   Typography,
-  Paper,
   IconButton,
   Chip,
 } from '@mui/material'
@@ -303,7 +302,7 @@ export function DepartmentSettings() {
         </Box>
       </Box>
 
-      <Paper variant="outlined" sx={{ p: 2 }}>
+      <Box sx={{ p: 2 }}>
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -322,7 +321,7 @@ export function DepartmentSettings() {
             ))}
           </SortableContext>
         </DndContext>
-      </Paper>
+      </Box>
 
       {/* Add/Edit Dialog */}
       <Dialog open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="sm" fullWidth>

@@ -30,7 +30,6 @@ import { jobApi, type Job } from '../api'
 import { departmentApi } from '@/modules/organization/api'
 import type { Department } from '@/modules/organization/api'
 import { useToast, ConfirmDialog, DataTable, ListPageShell } from '@/components'
-import { usePageActions } from '@/hooks/usePageActions'
 
 const jobStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
   draft: 'default',
@@ -415,15 +414,14 @@ export function JobListPage() {
     },
   ]
 
-  usePageActions(
-    <>
-      <Button startIcon={<RefreshIcon />} onClick={loadJobs}>{t('common.action.refresh')}</Button>
-      <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('hr.job.action.create')}</Button>
-    </>
-  )
-
   return (
     <ListPageShell
+      actions={
+        <>
+          <Button startIcon={<RefreshIcon />} onClick={loadJobs}>{t('common.action.refresh')}</Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('hr.job.action.create')}</Button>
+        </>
+      }
       filters={
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
           <TextField

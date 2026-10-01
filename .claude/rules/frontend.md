@@ -82,7 +82,7 @@ const { data } = useQuery({
 
 ```tsx
 sx={{
-  height: 'calc(100vh - 48px)',  // 48px = AppBar 高度
+  height: 'calc(100vh - 40px)',  // 40px = AppBar 高度
   overflow: 'auto',
   p: 2,
 }}
@@ -134,12 +134,13 @@ sx={{
 
 ### 放置机制
 
-页面级操作按钮有两种放置方式，不要混用：
+顶栏 `AppBar` 只保留面包屑，不放任何操作按钮（`usePageActions`/`pageActionsStore`/`HeaderActionButton` 已删除，不要再使用或重新引入）。页面级操作按钮统一渲染在内容区，放置方式按页面结构选：
 
-1. **`usePageActions(actions)`**（大多数列表页）— 把按钮注入 AppBar 右侧插槽，`AppLayout` 渲染
-2. **`ReportLayout` 内置页头**（报表页）— `ReportLayout` 组件自身渲染刷新/导出按钮，不用 `usePageActions`
+1. **`ListPageShell` 的 `actions` prop**（大多数列表页）— 与 `filters` 同一行，靠右显示，内部用普通 MUI `Button`
+2. **页面自建的内容区头部行**（没有用 `ListPageShell` 的页面，如 `CandidateKanbanPage`）— 在内容顶部自行加一个 `justifyContent: 'flex-end'` 的 `Box` 放按钮
+3. **`ReportLayout` 内置页头**（报表页）— `ReportLayout` 组件自身渲染刷新/导出按钮
 
-**筛选控件（搜索框、下拉筛选）一律放在 Card 内部**，不要放进 `usePageActions` 或 AppBar。
+**筛选控件（搜索框、下拉筛选）一律放在 `ListPageShell` 的 `filters` prop（或对应内容区头部）**，不要和操作按钮混进同一个 prop。
 
 ### 按钮顺序（从左到右）
 

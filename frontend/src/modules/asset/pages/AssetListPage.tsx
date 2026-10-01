@@ -21,7 +21,6 @@ import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast, ConfirmDialog, DataTable, ListPageShell } from '@/components'
-import { usePageActions } from '@/hooks/usePageActions'
 import {
   assetApi, Asset, AssetType, AssetStatus, LifecycleEvent,
   EVENT_TYPE_LABELS,
@@ -226,13 +225,6 @@ export function AssetListPage() {
 
   const updateSearch = (fn: () => void) => { setPaginationModel(p => ({ ...p, page: 0 })); fn() }
 
-  usePageActions(
-    <>
-      <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['assets'] })}>{t('common.action.refresh')}</Button>
-      <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('asset.action.add')}</Button>
-    </>
-  )
-
   const assets = data?.success ? data.data.items : []
   const total = data?.success ? data.data.total : 0
   const events: LifecycleEvent[] = eventsData?.success ? eventsData.data : []
@@ -279,6 +271,12 @@ export function AssetListPage() {
 
   return (
     <ListPageShell
+      actions={
+        <>
+          <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['assets'] })}>{t('common.action.refresh')}</Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('asset.action.add')}</Button>
+        </>
+      }
       filters={
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
           <TextField size="small" label={t('common.label.keyword')} value={keyword}

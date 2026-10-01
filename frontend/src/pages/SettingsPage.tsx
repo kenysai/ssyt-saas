@@ -1,4 +1,4 @@
-import { Card, CardContent, Box, TextField, Button, Switch, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Divider, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText, InputAdornment, Tooltip, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
+import { Box, TextField, Button, Switch, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Divider, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText, InputAdornment, Tooltip, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon, Visibility, VisibilityOff } from '@mui/icons-material'
@@ -67,8 +67,8 @@ export function PersonalSettingsPage() {
   }
 
   return (
-    <Card>
-      <CardContent>
+    <Box sx={{ height: '100%' }}>
+      <Box sx={{ p: 2 }}>
         <Typography variant="h5" sx={{ mb: 2 }}>
           {t('nav.settings')}
         </Typography>
@@ -103,8 +103,8 @@ export function PersonalSettingsPage() {
           </Box>
           <Box sx={{ flex: 1, minWidth: 0 }}>{renderContent()}</Box>
         </Box>
-      </CardContent>
-    </Card>
+      </Box>
+    </Box>
   )
 }
 
@@ -161,8 +161,8 @@ export function SystemSettingsPage() {
   }
 
   return (
-    <Card>
-      <CardContent>
+    <Box sx={{ height: '100%' }}>
+      <Box sx={{ p: 2 }}>
         <Typography variant="h5" sx={{ mb: 2 }}>
           {t('nav.systemSettings')}
         </Typography>
@@ -204,8 +204,8 @@ export function SystemSettingsPage() {
             {renderContent()}
           </Box>
         </Box>
-      </CardContent>
-    </Card>
+      </Box>
+    </Box>
   )
 }
 

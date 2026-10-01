@@ -1,4 +1,4 @@
-import { Box, Typography, Paper, Skeleton, IconButton } from '@mui/material'
+import { Box, Typography, Skeleton, IconButton } from '@mui/material'
 import { ExpandMore as ExpandMoreIcon, ChevronRight as ChevronRightIcon } from '@mui/icons-material'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -118,15 +118,15 @@ export function DeptListPanel({
 
   if (isLoading) {
     return (
-      <Paper sx={{ p: 2, height: '100%' }}>
+      <Box sx={{ p: 2, height: '100%' }}>
         <Skeleton variant="text" width="60%" />
         <Skeleton variant="rectangular" height={200} />
-      </Paper>
+      </Box>
     )
   }
 
   return (
-    <Paper sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <Box sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Typography variant="h6" sx={{ mb: 2 }}>
         {t('org.deptList.title')}
       </Typography>
@@ -140,6 +140,6 @@ export function DeptListPanel({
           {t('org.deptList.total', { count: totalCount })}
         </Typography>
       </Box>
-    </Paper>
+    </Box>
   )
 }

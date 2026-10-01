@@ -31,8 +31,7 @@ import { allocationApi, type MonthlyAllocation, type AllocationValidationResult,
 import { employeeApi, type Employee } from '@/modules/employee/api'
 import { projectApi, type Project } from '@/modules/project/api'
 import { departmentApi, type Department } from '@/modules/organization/api'
-import { useToast, DataTable } from '@/components'
-import { usePageActions } from '@/hooks/usePageActions'
+import { useToast, DataTable, ListPageShell } from '@/components'
 
 export function AllocationListPage() {
   const { t } = useTranslation()
@@ -380,32 +379,32 @@ export function AllocationListPage() {
 
   const currentEmployeeAssignments = selectedEmployee ? getEmployeeAssignments(selectedEmployee.id) : []
 
-  usePageActions(
-    <Button variant="outlined" startIcon={<RefreshIcon />} onClick={handleRecalculate} disabled={loading}>{t('allocation.action.recalculate')}</Button>
-  )
-
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-
-      <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <CardContent sx={{ flexShrink: 0, pb: 1 }}>
-          <Box sx={{ display: 'flex', gap: 2, mb: 1 }}>
-            <TextField type="month" size="small" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} />
-            <FormControl size="small" sx={{ minWidth: 150 }}>
-              <InputLabel>{t('common.label.department')}</InputLabel>
-              <Select value={filterDepartmentId} label={t('common.label.department')} onChange={(e) => setFilterDepartmentId(e.target.value)}>
-                <MenuItem value="">{t('common.option.all')}</MenuItem>
-                {departments.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
-              </Select>
-            </FormControl>
+    <>
+      <ListPageShell
+        actions={
+          <Button variant="outlined" startIcon={<RefreshIcon />} onClick={handleRecalculate} disabled={loading}>{t('allocation.action.recalculate')}</Button>
+        }
+        filters={
+          <Box>
+            <Box sx={{ display: 'flex', gap: 2, mb: 1 }}>
+              <TextField type="month" size="small" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} />
+              <FormControl size="small" sx={{ minWidth: 150 }}>
+                <InputLabel>{t('common.label.department')}</InputLabel>
+                <Select value={filterDepartmentId} label={t('common.label.department')} onChange={(e) => setFilterDepartmentId(e.target.value)}>
+                  <MenuItem value="">{t('common.option.all')}</MenuItem>
+                  {departments.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
+                </Select>
+              </FormControl>
+            </Box>
+            <Tabs value={activeTab} onChange={handleTabChange}>
+              <Tab label={t('allocation.tab.overview')} />
+              <Tab label={t('allocation.tab.issues')} />
+            </Tabs>
           </Box>
-          <Tabs value={activeTab} onChange={handleTabChange}>
-            <Tab label={t('allocation.tab.overview')} />
-            <Tab label={t('allocation.tab.issues')} />
-          </Tabs>
-        </CardContent>
-
-      <Box sx={{ flex: 1, overflow: 'hidden', p: 2, pt: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        }
+      >
+        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {activeTab === 0 && (
           <>
             {validationResult && validationResult.invalid_count > 0 && (
@@ -479,8 +478,8 @@ export function AllocationListPage() {
             />
           </Box>
         )}
-      </Box>
-      </Card>
+        </Box>
+      </ListPageShell>
 
       {/* Operation Drawer */}
       <Drawer open={operationDrawerOpen} onClose={() => setOperationDrawerOpen(false)} anchor="right">
@@ -684,6 +683,6 @@ export function AllocationListPage() {
           )}
         </Box>
       </Drawer>
-    </Box>
+    </>
   )
 }

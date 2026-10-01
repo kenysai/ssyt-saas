@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Typography, Card, CardContent, Table, TableBody, TableCell, TableHead, TableRow, Paper, Skeleton, Chip, IconButton, Drawer, Accordion, AccordionSummary, AccordionDetails } from '@mui/material'
+import { Box, Typography, Card, CardContent, Table, TableBody, TableCell, TableHead, TableRow, Skeleton, Chip, IconButton, Drawer, Accordion, AccordionSummary, AccordionDetails } from '@mui/material'
 import { Visibility as VisibilityIcon, ExpandMore as ExpandMoreIcon } from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
 import type { Employee, AuditLog, EmployeeProjectCertification, EmployeeClientCertification } from '@/modules/employee/api'
@@ -154,24 +154,24 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
 
   if (isLoading) {
     return (
-      <Paper sx={{ p: 2, height: '100%' }}>
+      <Box sx={{ p: 2, height: '100%' }}>
         <Skeleton variant="text" width="40%" />
         <Skeleton variant="rectangular" height={100} sx={{ mb: 2 }} />
         <Skeleton variant="rectangular" height={200} />
-      </Paper>
+      </Box>
     )
   }
 
   if (!departmentName) {
     return (
-      <Paper sx={{ p: 2, height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <Box sx={{ p: 2, height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <Typography color="text.secondary">{t('org.deptDetail.placeholder')}</Typography>
-      </Paper>
+      </Box>
     )
   }
 
   return (
-    <Paper sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <Box sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
         <Typography variant="h6">
           {t('org.deptDetail.title', { name: departmentName })}
@@ -324,6 +324,6 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
           )}
         </Box>
       </Drawer>
-    </Paper>
+    </Box>
   )
 }
