@@ -79,6 +79,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 		candidates.DELETE("/:id/attachments/:attachmentId", h.DeleteCandidateAttachment)
 		candidates.GET("/:id/attachments/:attachmentId/content", h.DownloadCandidateAttachment)
 		candidates.POST("/:id/analyze-resume", h.AnalyzeCandidateResume)
+		candidates.POST("/:id/assess-stability", h.AssessCandidateStability)
 		candidates.POST("/batch-upload", h.BatchUploadCandidates)
 		candidates.GET("/batch-progress/:taskId", h.GetBatchProgress)
 	}
@@ -1492,6 +1493,30 @@ func (h *Handler) AnalyzeCandidateResume(c *gin.Context) {
 	}
 
 	response.OK(c, score)
+}
+
+func (h *Handler) AssessCandidateStability(c *gin.Context) {
+	candidateID, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid candidate id")
+		return
+	}
+
+	result, err := h.service.AssessCandidateStability(c.Request.Context(), candidateID)
+	if err != nil {
+		switch err.Error() {
+		case "candidate not found":
+			response.NotFound(c, err.Error())
+			return
+		case "candidate has no stability assessment answers", "typesafe client not configured":
+			response.BadRequest(c, err.Error())
+			return
+		}
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, result)
 }
 
 func (h *Handler) BatchUploadCandidates(c *gin.Context) {

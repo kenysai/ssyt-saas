@@ -8,6 +8,7 @@ import (
 	"github.com/dgt-saas/backend/internal/infra/db"
 	"github.com/dgt-saas/backend/internal/infra/redis"
 	"github.com/dgt-saas/backend/internal/infra/storage"
+	"github.com/dgt-saas/backend/internal/infra/typesafe"
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/asset"
@@ -154,11 +155,15 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	if !aiClient.Configured() {
 		log.Warn("AI_API_KEY not set - AI resume scoring will use local heuristic fallback")
 	}
+	typeSafeClient := typesafe.New(cfg.TypeSafe.APIKey, cfg.TypeSafe.BaseURL, cfg.TypeSafe.Model, cfg.TypeSafe.Timeout, log)
+	if !typeSafeClient.Configured() {
+		log.Warn("TYPESAFE_API_KEY not set - candidate stability risk assessment will be unavailable")
+	}
 
 	// Initialize recruitment module
 	batchProgressStore := batchprogress.New(rd.Client)
 	recruitmentRepo := recruitment.NewRepository(database.Pool)
-	recruitmentService := recruitment.NewService(recruitmentRepo, fileStorage, aiClient, batchProgressStore)
+	recruitmentService := recruitment.NewService(recruitmentRepo, fileStorage, aiClient, typeSafeClient, batchProgressStore)
 	recruitmentHandler := recruitment.NewHandler(recruitmentService)
 
 	// Initialize exam module (AI written exams, shares the same aiClient)

@@ -259,7 +259,8 @@ func (r *Repository) GetCandidateByID(ctx context.Context, id int) (*Candidate, 
 			experience, education, location, expected_salary, currency, available_date,
 			resume_url, linkedin_url, notes, created_at, updated_at, deleted_at,
 			ai_parsed_info, ai_match_score, work_experience, project_experience,
-			ai_education, skill_assessment, ai_mandatory_check, analysis_status, stability_qa
+			ai_education, skill_assessment, ai_mandatory_check, analysis_status, stability_qa,
+			stability_risk_score, stability_risk_confidence, stability_risk_label, stability_risk_assessed_at
 		FROM candidates WHERE id = $1 AND deleted_at IS NULL
 	`
 
@@ -274,6 +275,7 @@ func (r *Repository) GetCandidateByID(ctx context.Context, id int) (*Candidate, 
 		&candidate.AIParsedInfo, &candidate.AIMatchScore, &candidate.WorkExperience, &candidate.ProjectExperience,
 		&candidate.AIEducation, &candidate.SkillAssessment, &candidate.AIMandatoryCheck, &candidate.AnalysisStatus,
 		&candidate.StabilityQA,
+		&candidate.StabilityRiskScore, &candidate.StabilityRiskConfidence, &candidate.StabilityRiskLabel, &candidate.StabilityRiskAssessedAt,
 	)
 
 	if err != nil {
@@ -366,7 +368,7 @@ func (r *Repository) ListCandidates(ctx context.Context, filter *CandidateFilter
 		SELECT c.id, c.name, c.email, c.phone, c.source, c.source_detail, c.status, c.current_company,
 			c.current_title, c.experience, c.education, c.location, c.expected_salary, c.currency,
 			c.available_date, c.resume_url, c.linkedin_url, c.notes, c.created_at, c.updated_at, c.deleted_at,
-			c.ai_match_score, c.analysis_status
+			c.ai_match_score, c.analysis_status, c.stability_risk_score, c.stability_risk_label
 		FROM candidates c WHERE %s ORDER BY c.created_at DESC LIMIT $%d OFFSET $%d
 	`, whereClause, argIndex, argIndex+1)
 
@@ -386,7 +388,7 @@ func (r *Repository) ListCandidates(ctx context.Context, filter *CandidateFilter
 			&candidate.Education, &candidate.Location, &candidate.ExpectedSalary, &candidate.Currency,
 			&candidate.AvailableDate, &candidate.ResumeURL, &candidate.LinkedInURL, &candidate.Notes,
 			&candidate.CreatedAt, &candidate.UpdatedAt, &candidate.DeletedAt,
-			&candidate.AIMatchScore, &candidate.AnalysisStatus,
+			&candidate.AIMatchScore, &candidate.AnalysisStatus, &candidate.StabilityRiskScore, &candidate.StabilityRiskLabel,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan candidate: %w", err)
@@ -444,6 +446,25 @@ func (r *Repository) UpdateCandidateStabilityQA(ctx context.Context, id int, sta
 	result, err := r.pool.Exec(ctx, query, id, stabilityQA, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to update candidate stability qa: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("candidate not found")
+	}
+	return nil
+}
+
+// UpdateCandidateStabilityRiskAssessment persists the TypeSafe job-hopping
+// risk judgment computed from the candidate's stability_qa.
+func (r *Repository) UpdateCandidateStabilityRiskAssessment(ctx context.Context, id int, score, confidence float64, label string, assessedAt time.Time) error {
+	query := `
+		UPDATE candidates SET
+			stability_risk_score = $2, stability_risk_confidence = $3, stability_risk_label = $4,
+			stability_risk_assessed_at = $5, updated_at = $5
+		WHERE id = $1 AND deleted_at IS NULL
+	`
+	result, err := r.pool.Exec(ctx, query, id, score, confidence, label, assessedAt)
+	if err != nil {
+		return fmt.Errorf("failed to update candidate stability risk assessment: %w", err)
 	}
 	if result.RowsAffected() == 0 {
 		return fmt.Errorf("candidate not found")

@@ -132,6 +132,14 @@ type Candidate struct {
 	// from the candidate's applied job's StabilityTemplate.
 	StabilityQA *string `json:"stability_qa,omitempty"`
 
+	// Stability risk judgment (populated by Service.AssessCandidateStability
+	// from StabilityQA via TypeSafe). StabilityRiskScore is the position on
+	// stabilityRiskLevels (0-indexed, can fall between levels).
+	StabilityRiskScore      *float64   `json:"stability_risk_score,omitempty"`
+	StabilityRiskConfidence *float64   `json:"stability_risk_confidence,omitempty"`
+	StabilityRiskLabel      *string    `json:"stability_risk_label,omitempty"`
+	StabilityRiskAssessedAt *time.Time `json:"stability_risk_assessed_at,omitempty"`
+
 	// Related data
 	Applications []*Application `json:"applications,omitempty"`
 }

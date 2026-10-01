@@ -11,6 +11,7 @@ import (
 
 	"github.com/dgt-saas/backend/internal/infra/aiclient"
 	"github.com/dgt-saas/backend/internal/infra/storage"
+	"github.com/dgt-saas/backend/internal/infra/typesafe"
 	"github.com/dgt-saas/backend/internal/pkg/batchprogress"
 	"github.com/dgt-saas/backend/internal/pkg/resumetext"
 )
@@ -19,11 +20,12 @@ type Service struct {
 	repo          *Repository
 	storage       *storage.Storage
 	ai            *aiclient.Client
+	ts            *typesafe.Client
 	batchProgress *batchprogress.Store
 }
 
-func NewService(repo *Repository, fileStorage *storage.Storage, ai *aiclient.Client, batchProgress *batchprogress.Store) *Service {
-	return &Service{repo: repo, storage: fileStorage, ai: ai, batchProgress: batchProgress}
+func NewService(repo *Repository, fileStorage *storage.Storage, ai *aiclient.Client, ts *typesafe.Client, batchProgress *batchprogress.Store) *Service {
+	return &Service{repo: repo, storage: fileStorage, ai: ai, ts: ts, batchProgress: batchProgress}
 }
 
 // Job operations

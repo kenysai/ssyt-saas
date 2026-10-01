@@ -20,6 +20,7 @@ type Config struct {
 	CORS     CORSConfig
 	Storage  StorageConfig
 	AI       AIConfig
+	TypeSafe TypeSafeConfig
 	WebAuthn WebAuthnConfig
 }
 
@@ -79,6 +80,16 @@ type WebAuthnConfig struct {
 	DisplayName string
 }
 
+type TypeSafeConfig struct {
+	// APIKey is the TypeSafe API key. Empty means TypeSafe-backed features are
+	// unavailable and callers should fall back accordingly.
+	APIKey  string
+	BaseURL string
+	Model   string
+	// Timeout is the hard deadline for a single System One request.
+	Timeout time.Duration
+}
+
 func Load() (*Config, error) {
 	// Load root .env (ignored if not found — Docker injects vars directly).
 	_ = godotenv.Load("../.env")
@@ -124,6 +135,12 @@ func Load() (*Config, error) {
 			BaseURL: getEnv("AI_BASE_URL", "https://api.openai.com/v1"),
 			Model:   getEnv("AI_MODEL", "gpt-4o"),
 			Timeout: 90 * time.Second,
+		},
+		TypeSafe: TypeSafeConfig{
+			APIKey:  getEnv("TYPESAFE_API_KEY", ""),
+			BaseURL: getEnv("TYPESAFE_BASE_URL", "https://api.typesafe.ai/v1"),
+			Model:   getEnv("TYPESAFE_MODEL", "jev-latest"),
+			Timeout: 30 * time.Second,
 		},
 		WebAuthn: WebAuthnConfig{
 			RPID:        getEnv("WEBAUTHN_RP_ID", "localhost"),
