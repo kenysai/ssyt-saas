@@ -42,7 +42,7 @@ export function SyncReviewPage() {
   const queryClient = useQueryClient()
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const canSync = useAuthStore(s => s.hasPermission)('wecom:sync')
+  const canSync = useAuthStore(s => s.hasPermission('wecom:sync'))
 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const [statusFilter, setStatusFilter] = useState<'' | PendingChangeStatus>('')

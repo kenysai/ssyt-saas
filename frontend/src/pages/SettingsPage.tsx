@@ -339,6 +339,7 @@ function PositionConfigSettings() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
+  const canEdit = useAuthStore((s) => s.hasPermission('config:edit'))
 
   const { data: configData } = useQuery({
     queryKey: ['position-configs'],
@@ -522,12 +523,14 @@ function PositionConfigSettings() {
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
         <Typography variant="h6">{t('settings.position.configTitle')}</Typography>
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>
-            {t('settings.position.dialogCreate')}
-          </Button>
-        </Box>
+        {canEdit && (
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>
+              {t('settings.position.dialogCreate')}
+            </Button>
+          </Box>
+        )}
       </Box>
 
       <Paper variant="outlined" sx={{ p: 2 }}>
@@ -542,6 +545,7 @@ function PositionConfigSettings() {
                 key={config.id}
                 config={config}
                 categoryLabels={categoryLabels}
+                canEdit={canEdit}
                 onEdit={handleOpenDialog}
                 onDelete={setDeleteConfirm}
               />
@@ -626,11 +630,12 @@ function PositionConfigSettings() {
 interface SortablePositionItemProps {
   config: PositionConfig
   categoryLabels: Record<string, string>
+  canEdit: boolean
   onEdit: (config: PositionConfig) => void
   onDelete: (config: PositionConfig) => void
 }
 
-function SortablePositionItem({ config, categoryLabels, onEdit, onDelete }: SortablePositionItemProps) {
+function SortablePositionItem({ config, categoryLabels, canEdit, onEdit, onDelete }: SortablePositionItemProps) {
   const { t } = useTranslation()
   const {
     attributes,
@@ -639,7 +644,7 @@ function SortablePositionItem({ config, categoryLabels, onEdit, onDelete }: Sort
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: String(config.id) })
+  } = useSortable({ id: String(config.id), disabled: !canEdit })
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -664,14 +669,16 @@ function SortablePositionItem({ config, categoryLabels, onEdit, onDelete }: Sort
         }}
       >
         {/* 拖拽手柄 */}
-        <IconButton
-          {...attributes}
-          {...listeners}
-          size="small"
-          sx={{ cursor: 'grab' }}
-        >
-          <DragIndicatorIcon fontSize="small" />
-        </IconButton>
+        {canEdit && (
+          <IconButton
+            {...attributes}
+            {...listeners}
+            size="small"
+            sx={{ cursor: 'grab' }}
+          >
+            <DragIndicatorIcon fontSize="small" />
+          </IconButton>
+        )}
 
         {/* 岗位信息 */}
         <Typography sx={{ fontWeight: 500 }}>{config.name}</Typography>
@@ -679,14 +686,16 @@ function SortablePositionItem({ config, categoryLabels, onEdit, onDelete }: Sort
         <Chip size="small" label={config.is_active ? t('common.action.enable') : t('common.action.disable')} color={config.is_active ? 'success' : 'default'} />
 
         {/* 操作按钮 */}
-        <Box sx={{ ml: 'auto', display: 'flex', gap: 0.5 }}>
-          <IconButton size="small" onClick={() => onEdit(config)}>
-            <EditIcon fontSize="small" />
-          </IconButton>
-          <IconButton size="small" color="error" onClick={() => onDelete(config)}>
-            <DeleteIcon fontSize="small" />
-          </IconButton>
-        </Box>
+        {canEdit && (
+          <Box sx={{ ml: 'auto', display: 'flex', gap: 0.5 }}>
+            <IconButton size="small" onClick={() => onEdit(config)}>
+              <EditIcon fontSize="small" />
+            </IconButton>
+            <IconButton size="small" color="error" onClick={() => onDelete(config)}>
+              <DeleteIcon fontSize="small" />
+            </IconButton>
+          </Box>
+        )}
       </Box>
     </Box>
   )
@@ -833,6 +842,7 @@ function AssetCategorySettings() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
+  const canEdit = useAuthStore((s) => s.hasPermission('asset:edit'))
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<AssetCategory | null>(null)
   const [name, setName] = useState('')
@@ -923,10 +933,12 @@ function AssetCategorySettings() {
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
         <Typography variant="h6">{t('settings.assetCategory.configTitle')}</Typography>
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('settings.assetCategory.addBtn')}</Button>
-        </Box>
+        {canEdit && (
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>
+            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('settings.assetCategory.addBtn')}</Button>
+          </Box>
+        )}
       </Box>
       <Paper variant="outlined">
         {categories.length === 0 ? (
@@ -935,8 +947,12 @@ function AssetCategorySettings() {
           <Box key={c.id} sx={{ display: 'flex', alignItems: 'center', px: 2, py: 1.25,
             borderBottom: i < categories.length - 1 ? '1px solid' : 'none', borderColor: 'divider' }}>
             <Typography sx={{ flex: 1 }}>{c.name}</Typography>
-            <IconButton size="small" onClick={() => openEdit(c)}><EditIcon fontSize="small" /></IconButton>
-            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(c)}><DeleteIcon fontSize="small" /></IconButton>
+            {canEdit && (
+              <>
+                <IconButton size="small" onClick={() => openEdit(c)}><EditIcon fontSize="small" /></IconButton>
+                <IconButton size="small" color="error" onClick={() => setDeleteConfirm(c)}><DeleteIcon fontSize="small" /></IconButton>
+              </>
+            )}
           </Box>
         ))}
       </Paper>
@@ -989,6 +1005,7 @@ function TechStackSettings() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
+  const canEdit = useAuthStore((s) => s.hasPermission('config:edit'))
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<TechStackConfig | null>(null)
   const [name, setName] = useState('')
@@ -1086,10 +1103,12 @@ function TechStackSettings() {
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
         <Typography variant="h6">{t('settings.techStack.configTitle')}</Typography>
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('settings.techStack.addBtn')}</Button>
-        </Box>
+        {canEdit && (
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>
+            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('settings.techStack.addBtn')}</Button>
+          </Box>
+        )}
       </Box>
       <Paper variant="outlined">
         {items.length === 0 ? (
@@ -1100,10 +1119,14 @@ function TechStackSettings() {
             opacity: ts.is_active ? 1 : 0.5 }}>
             <Typography sx={{ flex: 1 }}>{ts.name}</Typography>
             <Chip size="small" label={ts.is_active ? t('common.action.enable') : t('common.action.disable')} color={ts.is_active ? 'success' : 'default'}
-              onClick={() => toggleMutation.mutate({ id: ts.id, is_active: !ts.is_active })}
-              sx={{ cursor: 'pointer', mr: 1 }} />
-            <IconButton size="small" onClick={() => openEdit(ts)}><EditIcon fontSize="small" /></IconButton>
-            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(ts)}><DeleteIcon fontSize="small" /></IconButton>
+              onClick={canEdit ? () => toggleMutation.mutate({ id: ts.id, is_active: !ts.is_active }) : undefined}
+              sx={{ cursor: canEdit ? 'pointer' : 'default', mr: 1 }} />
+            {canEdit && (
+              <>
+                <IconButton size="small" onClick={() => openEdit(ts)}><EditIcon fontSize="small" /></IconButton>
+                <IconButton size="small" color="error" onClick={() => setDeleteConfirm(ts)}><DeleteIcon fontSize="small" /></IconButton>
+              </>
+            )}
           </Box>
         ))}
       </Paper>

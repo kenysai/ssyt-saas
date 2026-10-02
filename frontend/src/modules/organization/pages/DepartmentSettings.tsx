@@ -25,6 +25,7 @@ import { departmentApi, type Department, type CreateDepartmentRequest, type Reor
 import { employeeApi } from '@/modules/employee/api'
 import { useToast, ConfirmDialog, ImportDialog } from '@/components'
 import { parseTableFile, cleanText } from '@/utils/importFile'
+import { useAuthStore } from '@/store/authStore'
 import {
   DndContext,
   closestCenter,
@@ -56,6 +57,7 @@ export function DepartmentSettings() {
   })
   const toast = useToast()
   const queryClient = useQueryClient()
+  const canEdit = useAuthStore((s) => s.hasPermission('department:edit'))
 
   const { data: treeData, isLoading } = useQuery({
     queryKey: ['departments', 'tree'],
@@ -294,12 +296,14 @@ export function DepartmentSettings() {
         <Typography variant="h6">
           {t('deptSettings.title')}
         </Typography>
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('deptSettings.action.import')}</Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
-            {t('deptSettings.addRoot')}
-          </Button>
-        </Box>
+        {canEdit && (
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('deptSettings.action.import')}</Button>
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
+              {t('deptSettings.addRoot')}
+            </Button>
+          </Box>
+        )}
       </Box>
 
       <Box sx={{ p: 2 }}>
@@ -314,6 +318,7 @@ export function DepartmentSettings() {
                 key={dept.id}
                 dept={dept}
                 depth={0}
+                canEdit={canEdit}
                 onAdd={handleOpenModal}
                 onEdit={handleOpenModal}
                 onDelete={setDeleteConfirm}
@@ -415,12 +420,13 @@ export function DepartmentSettings() {
 interface SortableTreeItemProps {
   dept: Department
   depth: number
+  canEdit: boolean
   onAdd: (dept?: Department, parentId?: number) => void
   onEdit: (dept: Department) => void
   onDelete: (dept: Department) => void
 }
 
-function SortableTreeItem({ dept, depth, onAdd, onEdit, onDelete }: SortableTreeItemProps) {
+function SortableTreeItem({ dept, depth, canEdit, onAdd, onEdit, onDelete }: SortableTreeItemProps) {
   const { t } = useTranslation()
   const {
     attributes,
@@ -429,7 +435,7 @@ function SortableTreeItem({ dept, depth, onAdd, onEdit, onDelete }: SortableTree
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: String(dept.id) })
+  } = useSortable({ id: String(dept.id), disabled: !canEdit })
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -460,14 +466,16 @@ function SortableTreeItem({ dept, depth, onAdd, onEdit, onDelete }: SortableTree
           },
         }}
       >
-        <IconButton
-          {...attributes}
-          {...listeners}
-          size="small"
-          sx={{ cursor: 'grab', mr: 0.5 }}
-        >
-          <DragIndicatorIcon fontSize="small" color="action" />
-        </IconButton>
+        {canEdit && (
+          <IconButton
+            {...attributes}
+            {...listeners}
+            size="small"
+            sx={{ cursor: 'grab', mr: 0.5 }}
+          >
+            <DragIndicatorIcon fontSize="small" color="action" />
+          </IconButton>
+        )}
 
         <Typography sx={{ fontWeight: depth === 0 ? 600 : 400, fontSize: depth === 0 ? '0.9rem' : '0.85rem' }}>
           {dept.name}
@@ -485,17 +493,19 @@ function SortableTreeItem({ dept, depth, onAdd, onEdit, onDelete }: SortableTree
           <Chip label={t('deptSettings.hidden')} size="small" color="default" variant="outlined" />
         )}
 
-        <Box sx={{ ml: 'auto', display: 'flex', gap: 0.5 }}>
-          <IconButton size="small" onClick={() => onAdd(undefined, dept.id)} title={t('deptSettings.action.addChild')}>
-            <AddIcon fontSize="small" />
-          </IconButton>
-          <IconButton size="small" onClick={() => onEdit(dept)} title={t('common.action.edit')}>
-            <EditIcon fontSize="small" />
-          </IconButton>
-          <IconButton size="small" color="error" onClick={() => onDelete(dept)} title={t('common.action.delete')}>
-            <DeleteIcon fontSize="small" />
-          </IconButton>
-        </Box>
+        {canEdit && (
+          <Box sx={{ ml: 'auto', display: 'flex', gap: 0.5 }}>
+            <IconButton size="small" onClick={() => onAdd(undefined, dept.id)} title={t('deptSettings.action.addChild')}>
+              <AddIcon fontSize="small" />
+            </IconButton>
+            <IconButton size="small" onClick={() => onEdit(dept)} title={t('common.action.edit')}>
+              <EditIcon fontSize="small" />
+            </IconButton>
+            <IconButton size="small" color="error" onClick={() => onDelete(dept)} title={t('common.action.delete')}>
+              <DeleteIcon fontSize="small" />
+            </IconButton>
+          </Box>
+        )}
       </Box>
 
       {dept.children && dept.children.length > 0 && (
@@ -505,6 +515,7 @@ function SortableTreeItem({ dept, depth, onAdd, onEdit, onDelete }: SortableTree
               key={child.id}
               dept={child}
               depth={depth + 1}
+              canEdit={canEdit}
               onAdd={onAdd}
               onEdit={onEdit}
               onDelete={onDelete}

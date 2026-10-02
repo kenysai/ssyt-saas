@@ -110,8 +110,12 @@ export function EmployeeListPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
-  const canViewSensitive = useAuthStore(s => s.hasPermission)('employee:view-sensitive')
-  const canSyncWecom = useAuthStore(s => s.hasPermission)('wecom:sync')
+  // hasPermission is called inside the selector so these re-evaluate once permissions load
+  const canViewSensitive = useAuthStore(s => s.hasPermission('employee:view-sensitive'))
+  const canSyncWecom = useAuthStore(s => s.hasPermission('wecom:sync'))
+  const canCreate = useAuthStore(s => s.hasPermission('employee:create'))
+  const canEdit = useAuthStore(s => s.hasPermission('employee:edit'))
+  const canDelete = useAuthStore(s => s.hasPermission('employee:delete'))
   const navigate = useNavigate()
 
   const { data } = useQuery({
@@ -536,12 +540,16 @@ export function EmployeeListPage() {
           <IconButton size="small" onClick={() => handleViewDetails(params.row)}>
             <VisibilityIcon fontSize="small" />
           </IconButton>
-          <IconButton size="small" onClick={() => handleOpenModal(params.row)}>
-            <EditIcon fontSize="small" />
-          </IconButton>
-          <IconButton size="small" color="error" onClick={() => setDeleteConfirm(params.row)}>
-            <DeleteIcon fontSize="small" />
-          </IconButton>
+          {canEdit && (
+            <IconButton size="small" onClick={() => handleOpenModal(params.row)}>
+              <EditIcon fontSize="small" />
+            </IconButton>
+          )}
+          {canDelete && (
+            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(params.row)}>
+              <DeleteIcon fontSize="small" />
+            </IconButton>
+          )}
         </Box>
       ),
     },
@@ -557,12 +565,16 @@ export function EmployeeListPage() {
             </Button>
           )}
           <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })}>{t('common.action.refresh')}</Button>
-          <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportFileName(''); setImportOverwrite(false); setImportDialogOpen(true) }}>
-            {t('employee.action.import')}
-          </Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
-            {t('employee.action.add')}
-          </Button>
+          {canEdit && (
+            <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportFileName(''); setImportOverwrite(false); setImportDialogOpen(true) }}>
+              {t('employee.action.import')}
+            </Button>
+          )}
+          {canCreate && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
+              {t('employee.action.add')}
+            </Button>
+          )}
         </>
       }
       filters={
