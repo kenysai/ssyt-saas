@@ -79,3 +79,21 @@ func TestInjectDataScopeAll(t *testing.T) {
 		t.Fatalf("expected all scope, got %q", scope)
 	}
 }
+
+func TestInjectDataScopeAdminBypassesDepartmentScope(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rm := &RBACMiddleware{repo: &fakeRBACRepo{scope: "department"}}
+	var scope string
+	r := gin.New()
+	r.GET("/", func(c *gin.Context) {
+		c.Set("user_id", "admin1")
+		c.Set("roles", []string{"admin"})
+	}, rm.InjectDataScope(), func(c *gin.Context) {
+		scope = GetDataScope(c)
+		c.Status(http.StatusOK)
+	})
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	if scope != "all" {
+		t.Fatalf("expected admin to get all scope, got %q", scope)
+	}
+}

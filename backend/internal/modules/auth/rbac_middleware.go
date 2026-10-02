@@ -36,7 +36,7 @@ func NewRBACMiddleware(repo *Repository) *RBACMiddleware {
 func (rm *RBACMiddleware) InjectDataScope() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userID := GetUserID(c)
-		if userID == "" || rm.repo == nil {
+		if userID == "" || rm.repo == nil || IsAdmin(c) {
 			c.Set("data_scope", "all")
 			c.Next()
 			return
