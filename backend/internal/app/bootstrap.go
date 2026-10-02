@@ -83,7 +83,6 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	// Initialize auth module
 	jwtMgr := auth.NewJWTManager(cfg.JWT.SecretKey)
 	sessionMgr := auth.NewSessionManager(rd.Client)
-	rbacMgr := auth.NewRBACManager()
 
 	// Initialize user management repository and service
 	authRepo := auth.NewRepository(database.Pool)
@@ -98,7 +97,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	authHandler.SetService(authService)
 	userHandler := auth.NewUserHandler(authService)
 	authMiddleware := auth.NewAuthMiddleware(jwtMgr, sessionMgr)
-	rbacMiddleware := auth.NewRBACMiddleware(rbacMgr, authRepo)
+	rbacMiddleware := auth.NewRBACMiddleware(authRepo)
 
 	// Initialize passkey handler (optional — degrades gracefully if Redis is unavailable)
 	var passkeyHandler *auth.PasskeyHandler

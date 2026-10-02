@@ -476,10 +476,11 @@ func (r *Repository) GetUserDepartmentIDs(ctx context.Context, userID string) ([
 			JOIN employee_departments ed ON ed.department_id = d.id
 			JOIN employees e ON e.id = ed.employee_id
 			JOIN users u ON u.employee_id = e.id
-			WHERE u.id = $1
+			WHERE u.id = $1 AND d.deleted_at IS NULL AND e.deleted_at IS NULL
 			UNION ALL
 			SELECT d2.id FROM departments d2
 			JOIN subdepts s ON d2.parent_id = s.id
+			WHERE d2.deleted_at IS NULL
 		)
 		SELECT id FROM subdepts
 	`
@@ -512,9 +513,8 @@ func (r *Repository) GetUserDataScope(ctx context.Context, userID string) (strin
 		WHERE ur.user_id = $1
 	`
 	var scope string
-	err := r.pool.QueryRow(ctx, query, userID).Scan(&scope)
-	if err != nil {
-		return "all", nil
+	if err := r.pool.QueryRow(ctx, query, userID).Scan(&scope); err != nil {
+		return "", err
 	}
 	return scope, nil
 }
