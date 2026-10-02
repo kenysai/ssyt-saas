@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import {
   Box, TextField, Select, MenuItem, FormControl, InputLabel,
   Button, Dialog, DialogTitle, DialogContent, DialogActions, Grid,
@@ -27,6 +27,8 @@ import {
   AssignType, OutboundReason,
 } from '../api'
 import { employeeApi } from '@/modules/employee/api'
+import { useAuthStore } from '@/store/authStore'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 
 const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'error' | 'info'> = {
   in_stock: 'success',
@@ -68,9 +70,14 @@ export function AssetListPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
+  const hasPermission = useAuthStore(s => s.hasPermission)
+  const canCreate = hasPermission('asset:create')
+  const canEdit = hasPermission('asset:edit')
+  const canDelete = hasPermission('asset:delete')
 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const [keyword, setKeyword] = useState('')
+  const debouncedKeyword = useDebouncedValue(keyword)
   const [assetTypeFilter, setAssetTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
 
@@ -105,27 +112,27 @@ export function AssetListPage() {
   })
 
   const { data, isLoading } = useQuery({
-    queryKey: ['assets', keyword, assetTypeFilter, statusFilter, paginationModel],
+    queryKey: ['assets', debouncedKeyword, assetTypeFilter, statusFilter, paginationModel],
     queryFn: () => assetApi.list({
-      keyword, asset_type: assetTypeFilter, status: statusFilter,
+      keyword: debouncedKeyword, asset_type: assetTypeFilter, status: statusFilter,
       page: paginationModel.page + 1, page_size: paginationModel.pageSize,
     }),
     placeholderData: keepPreviousData,
   })
 
   const { data: eventsData } = useQuery({
-    queryKey: ['asset-events', eventsAsset?.id],
+    queryKey: ['assets', eventsAsset?.id, 'events'],
     queryFn: () => assetApi.listEvents(eventsAsset!.id),
     enabled: !!eventsAsset,
   })
 
   const { data: categoriesData } = useQuery({
-    queryKey: ['asset-categories'],
+    queryKey: ['assets', 'categories'],
     queryFn: () => assetApi.listCategories(),
   })
 
   const { data: empSearchData } = useQuery({
-    queryKey: ['employee-search', empSearchKeyword],
+    queryKey: ['employees', 'search', empSearchKeyword],
     queryFn: () => employeeApi.list({ name: empSearchKeyword, page: 1, page_size: 10 }),
     enabled: empSearchKeyword.length > 0,
   })
@@ -183,7 +190,7 @@ export function AssetListPage() {
     onSuccess: () => {
       toast.success(t('common.toast.actionSuccess'))
       invalidate()
-      queryClient.invalidateQueries({ queryKey: ['asset-events', actionDialog?.asset.id] })
+      queryClient.invalidateQueries({ queryKey: ['assets', actionDialog?.asset.id, 'events'] })
       setActionDialog(null)
       resetActionState()
     },
@@ -198,7 +205,7 @@ export function AssetListPage() {
     setEditOpen(true)
   }
 
-  const openEdit = (a: Asset) => {
+  const openEdit = useCallback((a: Asset) => {
     setEditingAsset(a)
     setForm({
       asset_no: a.asset_no ?? '', name: a.name, serial_number: a.serial_number ?? '',
@@ -210,7 +217,7 @@ export function AssetListPage() {
       location: a.location ?? '', inbound_note: '',
     })
     setEditOpen(true)
-  }
+  }, [t])
 
   const handleSubmit = () => {
     if (!form.name) { toast.error(t('asset.toast.nameRequired')); return }
@@ -229,7 +236,7 @@ export function AssetListPage() {
   const total = data?.success ? data.data.total : 0
   const events: LifecycleEvent[] = eventsData?.success ? eventsData.data : []
 
-  const columns: GridColDef[] = [
+  const columns: GridColDef[] = useMemo(() => [
     { field: 'asset_no', headerName: t('asset.field.assetNo'), width: 130, valueGetter: (_: unknown, row: Asset) => row.asset_no ?? '-' },
     { field: 'name', headerName: t('asset.field.name'), flex: 1, minWidth: 130 },
     { field: 'category_name', headerName: t('asset.field.category'), width: 110, valueGetter: (_: unknown, row: Asset) => row.category_name ?? '-' },
@@ -248,18 +255,18 @@ export function AssetListPage() {
       field: 'actions', headerName: t('common.label.actions'), width: 220, sortable: false,
       renderCell: ({ row }: { row: Asset }) => (
         <Stack direction="row" spacing={0.5}>
-          <IconButton size="small" title={t('common.action.edit')} onClick={() => openEdit(row)}><EditIcon fontSize="small" /></IconButton>
+          {canEdit && <IconButton size="small" title={t('common.action.edit')} onClick={() => openEdit(row)}><EditIcon fontSize="small" /></IconButton>}
           <IconButton size="small" title="History" onClick={() => setEventsAsset(row)}><HistoryIcon fontSize="small" /></IconButton>
-          {row.status === 'in_stock' && <IconButton size="small" title={t('asset.action.assign')} onClick={() => setActionDialog({ type: 'assign', asset: row })}><AssignIcon fontSize="small" /></IconButton>}
-          {row.status === 'assigned' && <IconButton size="small" title={t('asset.action.unassign')} onClick={() => setActionDialog({ type: 'unassign', asset: row })}><UnassignIcon fontSize="small" /></IconButton>}
-          {(row.status === 'in_stock' || row.status === 'assigned') && <IconButton size="small" title={t('asset.action.repairStart')} onClick={() => setActionDialog({ type: 'repair_start', asset: row })}><RepairIcon fontSize="small" /></IconButton>}
-          {row.status === 'under_repair' && <IconButton size="small" title={t('asset.action.repairEnd')} onClick={() => setActionDialog({ type: 'repair_end', asset: row })}><RepairEndIcon fontSize="small" /></IconButton>}
-          {row.status === 'in_stock' && <IconButton size="small" title={t('asset.action.outbound')} color="error" onClick={() => setActionDialog({ type: 'outbound', asset: row })}><OutboundIcon fontSize="small" /></IconButton>}
-          <IconButton size="small" color="error" title={t('common.action.delete')} onClick={() => setDeleteConfirm(row)}><DeleteIcon fontSize="small" /></IconButton>
+          {canEdit && row.status === 'in_stock' && <IconButton size="small" title={t('asset.action.assign')} onClick={() => setActionDialog({ type: 'assign', asset: row })}><AssignIcon fontSize="small" /></IconButton>}
+          {canEdit && row.status === 'assigned' && <IconButton size="small" title={t('asset.action.unassign')} onClick={() => setActionDialog({ type: 'unassign', asset: row })}><UnassignIcon fontSize="small" /></IconButton>}
+          {canEdit && (row.status === 'in_stock' || row.status === 'assigned') && <IconButton size="small" title={t('asset.action.repairStart')} onClick={() => setActionDialog({ type: 'repair_start', asset: row })}><RepairIcon fontSize="small" /></IconButton>}
+          {canEdit && row.status === 'under_repair' && <IconButton size="small" title={t('asset.action.repairEnd')} onClick={() => setActionDialog({ type: 'repair_end', asset: row })}><RepairEndIcon fontSize="small" /></IconButton>}
+          {canEdit && row.status === 'in_stock' && <IconButton size="small" title={t('asset.action.outbound')} color="error" onClick={() => setActionDialog({ type: 'outbound', asset: row })}><OutboundIcon fontSize="small" /></IconButton>}
+          {canDelete && <IconButton size="small" color="error" title={t('common.action.delete')} onClick={() => setDeleteConfirm(row)}><DeleteIcon fontSize="small" /></IconButton>}
         </Stack>
       ),
     },
-  ]
+  ], [t, canEdit, canDelete, openEdit])
 
   const actionTitles: Record<string, string> = {
     assign: t('asset.action.assign'),
@@ -274,7 +281,7 @@ export function AssetListPage() {
       actions={
         <>
           <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['assets'] })}>{t('common.action.refresh')}</Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('asset.action.add')}</Button>
+          {canCreate && <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('asset.action.add')}</Button>}
         </>
       }
       filters={
