@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef, useMemo, useCallback, useEffect } from 'react'
 import {
   Box,
   Button,
@@ -32,14 +32,18 @@ import {
 } from '@mui/material'
 import { Add as AddIcon, Search as SearchIcon, Refresh as RefreshIcon, Visibility as VisibilityIcon, Edit as EditIcon, Upload as UploadIcon, Download as DownloadIcon, Delete as DeleteIcon, MoreVert as MoreVertIcon, ArrowForward as ArrowForwardIcon, Cancel as CancelIcon, ViewKanban as ViewKanbanIcon, UploadFile as UploadFileIcon, AutoAwesome as AutoAwesomeIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { candidateApi, jobApi, applicationApi, type Candidate, type CandidateTrackLog, type CandidateAttachment, type Job, type ResumeScore, type ResumeAnalysis, type WorkExperienceItem, type EducationInfo, type ProjectItem } from '../api'
+import { candidateApi, jobApi, applicationApi, type Candidate, type CandidateAttachment, type ResumeScore, type ResumeAnalysis, type WorkExperienceItem, type EducationInfo, type ProjectItem } from '../api'
 import { BatchUploadDialog } from '../components/BatchUploadDialog'
 import { CandidateInterviewSection } from '../components/CandidateInterviewSection'
 import { CandidateOfferSection } from '../components/CandidateOfferSection'
 import { CandidateExamSection } from '../components/CandidateExamSection'
 import { useToast, ConfirmDialog, DataTable, ListPageShell } from '@/components'
+import { useAuthStore } from '@/store/authStore'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { apiErrorMessage } from '@/utils/password'
 
 const candidateStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
   resume_uploaded: 'default',
@@ -70,7 +74,7 @@ export function CandidateListPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
 
-  const candidateStatusText: Record<string, string> = {
+  const candidateStatusText: Record<string, string> = useMemo(() => ({
     resume_uploaded: t('hr.candidate.status.resume_uploaded'),
     screening: t('hr.candidate.status.screening'),
     hr_intview: t('hr.candidate.status.hr_intview'),
@@ -81,15 +85,15 @@ export function CandidateListPage() {
     hired: t('hr.candidate.status.hired'),
     rejected: t('hr.candidate.status.rejected'),
     withdrawn: t('hr.candidate.status.withdrawn'),
-  }
+  }), [t])
 
-  const sourceText: Record<string, string> = {
+  const sourceText: Record<string, string> = useMemo(() => ({
     referral: t('hr.candidate.source.referral'),
     website: t('hr.candidate.source.website'),
     recruiter: t('hr.candidate.source.recruiter'),
     linkedin: t('hr.candidate.source.linkedin'),
     other: t('hr.candidate.source.other'),
-  }
+  }), [t])
 
   const jobStatusText: Record<string, string> = {
     draft: t('hr.job.status.draft'),
@@ -100,7 +104,7 @@ export function CandidateListPage() {
   }
 
   // Valid status transitions
-  const validTransitions: Record<string, { value: string; label: string }[]> = {
+  const validTransitions: Record<string, { value: string; label: string }[]> = useMemo(() => ({
     resume_uploaded: [
       { value: 'screening', label: t('hr.candidate.transition.startScreening') },
       { value: 'rejected', label: t('hr.candidate.transition.reject') },
@@ -139,21 +143,19 @@ export function CandidateListPage() {
     hired: [],
     rejected: [],
     withdrawn: [],
-  }
+  }), [t])
 
-  const [candidates, setCandidates] = useState<Candidate[]>([])
-  const [loading, setLoading] = useState(false)
   const [searchName, setSearchName] = useState('')
   const [filterStatus, setFilterStatus] = useState<string>('')
   const [filterJobId, setFilterJobId] = useState<string>('')
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const debouncedSearchName = useDebouncedValue(searchName)
   const [createModalVisible, setCreateModalVisible] = useState(false)
   const [editModalVisible, setEditModalVisible] = useState(false)
   const [detailDrawerOpen, setDetailDrawerOpen] = useState(false)
   const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null)
-  const [trackLogs, setTrackLogs] = useState<CandidateTrackLog[]>([])
   const [deleteConfirm, setDeleteConfirm] = useState<Candidate | null>(null)
   const [stageChangeNote, setStageChangeNote] = useState('')
-  const [attachments, setAttachments] = useState<CandidateAttachment[]>([])
   const [uploadingFile, setUploadingFile] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -174,8 +176,9 @@ export function CandidateListPage() {
     notes: '',
     job_id: '',
   })
-  const [jobs, setJobs] = useState<Job[]>([])
   const toast = useToast()
+  const queryClient = useQueryClient()
+  const canEditHr = useAuthStore(s => s.hasPermission)('hr:edit')
 
   // "New Candidate" dialog: upload-resume tab is the default, manual form is
   // the fallback. The upload tab is itself a two-step analyze→review flow so
@@ -202,63 +205,57 @@ export function CandidateListPage() {
   })
   const uploadResumeInputRef = useRef<HTMLInputElement>(null)
 
+  const resetPage = () => setPaginationModel(m => ({ ...m, page: 0 }))
+
+  const { data: candidatesData, isFetching: loading, isError: listError } = useQuery({
+    queryKey: ['candidates', { name: debouncedSearchName, status: filterStatus, job_id: filterJobId }, paginationModel],
+    queryFn: () => candidateApi.list({
+      name: debouncedSearchName || undefined,
+      status: filterStatus || undefined,
+      job_id: filterJobId ? Number(filterJobId) : undefined,
+      page: paginationModel.page + 1,
+      page_size: paginationModel.pageSize,
+    }),
+    placeholderData: keepPreviousData,
+  })
   useEffect(() => {
-    loadCandidates()
-  }, [searchName, filterStatus, filterJobId])
+    if (listError) toast.error(t('hr.candidate.toast.loadFailed'))
+  }, [listError, toast, t])
+  const candidates = candidatesData?.success ? candidatesData.data.items : []
+  const total = candidatesData?.success ? candidatesData.data.total : 0
 
-  useEffect(() => {
-    loadJobs()
-  }, [])
+  // Job options for the filter / create / edit selects. 1000 = backend page_size cap.
+  const { data: jobsData } = useQuery({
+    queryKey: ['jobs', 'options'],
+    queryFn: () => jobApi.list({ page_size: 1000 }),
+  })
+  const jobs = jobsData?.success ? jobsData.data.items : []
 
-  const loadCandidates = async () => {
-    setLoading(true)
+  const { data: trackLogsData } = useQuery({
+    queryKey: ['candidates', selectedCandidate?.id, 'trackLogs'],
+    queryFn: () => candidateApi.getTrackLogs(selectedCandidate!.id),
+    enabled: detailDrawerOpen && !!selectedCandidate,
+  })
+  const trackLogs = trackLogsData?.success ? trackLogsData.data.items || [] : []
+
+  const { data: attachmentsData } = useQuery({
+    queryKey: ['candidates', selectedCandidate?.id, 'attachments'],
+    queryFn: () => candidateApi.getAttachments(selectedCandidate!.id),
+    enabled: detailDrawerOpen && !!selectedCandidate,
+  })
+  const attachments: CandidateAttachment[] = attachmentsData?.success ? attachmentsData.data || [] : []
+
+  const invalidateCandidates = () => queryClient.invalidateQueries({ queryKey: ['candidates'] })
+
+  // Re-fetch the candidate shown in the drawer so it reflects the latest server state.
+  const refreshSelectedCandidate = async (candidateId: number) => {
     try {
-      const res = await candidateApi.list({
-        name: searchName || undefined,
-        status: filterStatus || undefined,
-        job_id: filterJobId ? Number(filterJobId) : undefined,
-        page_size: 100,
-      })
-      if (res.success && res.data) {
-        setCandidates(res.data.items)
+      const updated = await candidateApi.get(candidateId)
+      if (updated.success && updated.data) {
+        setSelectedCandidate(updated.data)
       }
     } catch {
-      toast.error(t('hr.candidate.toast.loadFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const loadJobs = async () => {
-    try {
-      const res = await jobApi.list({ page_size: 100 })
-      if (res.success && res.data) {
-        setJobs(res.data.items)
-      }
-    } catch {
-      // Ignore job load error
-    }
-  }
-
-  const loadTrackLogs = async (candidateId: number) => {
-    try {
-      const res = await candidateApi.getTrackLogs(candidateId)
-      if (res.success && res.data) {
-        setTrackLogs(res.data.items || [])
-      }
-    } catch {
-      console.error('Failed to load track logs')
-    }
-  }
-
-  const loadAttachments = async (candidateId: number) => {
-    try {
-      const res = await candidateApi.getAttachments(candidateId)
-      if (res.success && res.data) {
-        setAttachments(res.data || [])
-      }
-    } catch {
-      console.error('Failed to load attachments')
+      // keep the previous snapshot
     }
   }
 
@@ -287,13 +284,10 @@ export function CandidateListPage() {
 
       if (res.success) {
         toast.success(t('hr.candidate.toast.uploadSuccess'))
-        loadAttachments(selectedCandidate.id)
-        // Refresh candidate to update resume_url if it's a resume
-        const updated = await candidateApi.get(selectedCandidate.id)
-        if (updated.success && updated.data) {
-          setSelectedCandidate(updated.data)
-          loadCandidates()
-        }
+        // Refreshes list, track logs and attachments; refresh the drawer
+        // candidate too so resume_url updates if it's a resume.
+        invalidateCandidates()
+        await refreshSelectedCandidate(selectedCandidate.id)
       } else {
         toast.error(res.error?.message || t('hr.candidate.toast.uploadFailed'))
       }
@@ -308,19 +302,19 @@ export function CandidateListPage() {
     }
   }
 
-  const handleDeleteAttachment = async (attachment: CandidateAttachment) => {
+  const deleteAttachmentMutation = useMutation({
+    mutationFn: ({ candidateId, attachmentId }: { candidateId: number; attachmentId: number }) =>
+      candidateApi.deleteAttachment(candidateId, attachmentId),
+    onSuccess: () => {
+      toast.success(t('hr.candidate.toast.deleteAttachSuccess'))
+      invalidateCandidates()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('hr.candidate.toast.deleteAttachFailed'))),
+  })
+
+  const handleDeleteAttachment = (attachment: CandidateAttachment) => {
     if (!selectedCandidate) return
-    try {
-      const res = await candidateApi.deleteAttachment(selectedCandidate.id, attachment.id)
-      if (res.success) {
-        toast.success(t('hr.candidate.toast.deleteAttachSuccess'))
-        loadAttachments(selectedCandidate.id)
-      } else {
-        toast.error(res.error?.message || t('hr.candidate.toast.deleteAttachFailed'))
-      }
-    } catch {
-      toast.error(t('hr.candidate.toast.deleteAttachFailed'))
-    }
+    deleteAttachmentMutation.mutate({ candidateId: selectedCandidate.id, attachmentId: attachment.id })
   }
 
   const parseResumeScore = (candidate: Candidate): ResumeScore | null => {
@@ -354,11 +348,8 @@ export function CandidateListPage() {
       const res = await candidateApi.analyzeResume(selectedCandidate.id)
       if (res.success) {
         toast.success(t('hr.candidate.toast.analyzeSuccess'))
-        const updated = await candidateApi.get(selectedCandidate.id)
-        if (updated.success && updated.data) {
-          setSelectedCandidate(updated.data)
-          loadCandidates()
-        }
+        invalidateCandidates()
+        await refreshSelectedCandidate(selectedCandidate.id)
       } else {
         toast.error(res.error?.message || t('hr.candidate.toast.analyzeFailed'))
       }
@@ -369,58 +360,60 @@ export function CandidateListPage() {
     }
   }
 
-  const handleStatusMenuOpen = (event: React.MouseEvent<HTMLElement>, candidate: Candidate) => {
+  const handleStatusMenuOpen = useCallback((event: React.MouseEvent<HTMLElement>, candidate: Candidate) => {
     setStatusMenuAnchor(event.currentTarget)
     setStatusMenuCandidate(candidate)
-  }
+  }, [])
 
   const handleStatusMenuClose = () => {
     setStatusMenuAnchor(null)
     setStatusMenuCandidate(null)
   }
 
-  const handleQuickStatusChange = async (toStage: string) => {
+  const handleQuickStatusChange = (toStage: string) => {
     if (!statusMenuCandidate) return
-    await handleChangeStage(statusMenuCandidate.id, toStage)
+    changeStageMutation.mutate({ candidateId: statusMenuCandidate.id, toStage })
     handleStatusMenuClose()
   }
 
-  const handleCreate = async () => {
+  const createMutation = useMutation({
+    mutationFn: async (data: typeof formData) => {
+      const res = await candidateApi.create({
+        name: data.name,
+        phone: data.phone,
+        email: data.email || undefined,
+        source: data.source,
+        current_company: data.current_company || undefined,
+        current_title: data.current_title || undefined,
+        experience: data.experience ? Number(data.experience) : undefined,
+        expected_salary: data.expected_salary ? Number(data.expected_salary) : undefined,
+        resume_url: data.resume_url || undefined,
+        notes: data.notes || undefined,
+      })
+      // If job_id is selected, create an application
+      if (data.job_id && res.data) {
+        await applicationApi.create({
+          candidate_id: res.data.id,
+          job_id: Number(data.job_id),
+        })
+      }
+      return res
+    },
+    onSuccess: () => {
+      toast.success(t('hr.candidate.toast.createSuccess'))
+      setCreateModalVisible(false)
+      resetForm()
+      invalidateCandidates()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('hr.candidate.toast.createFailed'))),
+  })
+
+  const handleCreate = () => {
     if (!formData.name || !formData.phone || !formData.source) {
       toast.error(t('common.toast.requiredFields'))
       return
     }
-    try {
-      const res = await candidateApi.create({
-        name: formData.name,
-        phone: formData.phone,
-        email: formData.email || undefined,
-        source: formData.source,
-        current_company: formData.current_company || undefined,
-        current_title: formData.current_title || undefined,
-        experience: formData.experience ? Number(formData.experience) : undefined,
-        expected_salary: formData.expected_salary ? Number(formData.expected_salary) : undefined,
-        resume_url: formData.resume_url || undefined,
-        notes: formData.notes || undefined,
-      })
-      if (res.success) {
-        // If job_id is selected, create an application
-        if (formData.job_id && res.data) {
-          await applicationApi.create({
-            candidate_id: res.data.id,
-            job_id: Number(formData.job_id),
-          })
-        }
-        toast.success(t('hr.candidate.toast.createSuccess'))
-        setCreateModalVisible(false)
-        resetForm()
-        loadCandidates()
-      } else {
-        toast.error(res.error?.message || t('hr.candidate.toast.createFailed'))
-      }
-    } catch {
-      toast.error(t('hr.candidate.toast.createFailed'))
-    }
+    createMutation.mutate(formData)
   }
 
   const closeCreateModal = () => {
@@ -551,7 +544,7 @@ export function CandidateListPage() {
             : t('hr.candidate.createTab.successNoScore')
         )
         closeCreateModal()
-        loadCandidates()
+        invalidateCandidates()
       } else {
         toast.error(res.error?.message || t('hr.candidate.toast.createFailed'))
       }
@@ -573,71 +566,66 @@ export function CandidateListPage() {
     }
   }
 
-  const handleEdit = async () => {
+  const updateMutation = useMutation({
+    mutationFn: async ({ candidate, data }: { candidate: Candidate; data: typeof formData }) => {
+      await candidateApi.update(candidate.id, {
+        name: data.name,
+        phone: data.phone,
+        email: data.email || undefined,
+        current_company: data.current_company || undefined,
+        current_title: data.current_title || undefined,
+        experience: data.experience ? Number(data.experience) : undefined,
+        expected_salary: data.expected_salary ? Number(data.expected_salary) : undefined,
+        resume_url: data.resume_url || undefined,
+        notes: data.notes || undefined,
+      })
+      // Handle job association change
+      const currentApp = candidate.applications?.[0]
+      const currentJobId = currentApp?.job_id || null
+      const newJobId = data.job_id ? Number(data.job_id) : null
+
+      if (newJobId !== currentJobId) {
+        try {
+          // Delete old application if exists
+          if (currentApp) {
+            await applicationApi.delete(currentApp.id)
+          }
+          // Create new application if job selected
+          if (newJobId) {
+            await applicationApi.create({
+              candidate_id: candidate.id,
+              job_id: newJobId,
+            })
+          }
+        } catch (appError) {
+          console.error('Failed to update application:', appError)
+          toast.warning(t('hr.candidate.toast.jobUpdateFailed'))
+        }
+      }
+    },
+    onSuccess: (_, { candidate }) => {
+      toast.success(t('hr.candidate.toast.updateSuccess'))
+      setEditModalVisible(false)
+      invalidateCandidates()
+      refreshSelectedCandidate(candidate.id)
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('hr.candidate.toast.updateFailed'))),
+  })
+
+  const handleEdit = () => {
     if (!selectedCandidate || !formData.name || !formData.phone) {
       toast.error(t('common.toast.requiredFields'))
       return
     }
-    try {
-      const res = await candidateApi.update(selectedCandidate.id, {
-        name: formData.name,
-        phone: formData.phone,
-        email: formData.email || undefined,
-        current_company: formData.current_company || undefined,
-        current_title: formData.current_title || undefined,
-        experience: formData.experience ? Number(formData.experience) : undefined,
-        expected_salary: formData.expected_salary ? Number(formData.expected_salary) : undefined,
-        resume_url: formData.resume_url || undefined,
-        notes: formData.notes || undefined,
-      })
-      if (res.success) {
-        // Handle job association change
-        const currentApp = selectedCandidate.applications?.[0]
-        const currentJobId = currentApp?.job_id || null
-        const newJobId = formData.job_id ? Number(formData.job_id) : null
-
-        if (newJobId !== currentJobId) {
-          try {
-            // Delete old application if exists
-            if (currentApp) {
-              await applicationApi.delete(currentApp.id)
-            }
-            // Create new application if job selected
-            if (newJobId) {
-              await applicationApi.create({
-                candidate_id: selectedCandidate.id,
-                job_id: newJobId,
-              })
-            }
-          } catch (appError) {
-            console.error('Failed to update application:', appError)
-            toast.warning(t('hr.candidate.toast.jobUpdateFailed'))
-          }
-        }
-        toast.success(t('hr.candidate.toast.updateSuccess'))
-        setEditModalVisible(false)
-        loadCandidates()
-        // Refresh selected candidate
-        const updated = await candidateApi.get(selectedCandidate.id)
-        if (updated.success && updated.data) {
-          setSelectedCandidate(updated.data)
-        }
-      } else {
-        toast.error(res.error?.message || t('hr.candidate.toast.updateFailed'))
-      }
-    } catch {
-      toast.error(t('hr.candidate.toast.updateFailed'))
-    }
+    updateMutation.mutate({ candidate: selectedCandidate, data: formData })
   }
 
-  const handleViewDetail = async (candidate: Candidate) => {
+  const handleViewDetail = useCallback((candidate: Candidate) => {
     setSelectedCandidate(candidate)
     setDetailDrawerOpen(true)
-    loadTrackLogs(candidate.id)
-    loadAttachments(candidate.id)
-  }
+  }, [])
 
-  const handleOpenEdit = (candidate: Candidate) => {
+  const handleOpenEdit = useCallback((candidate: Candidate) => {
     setSelectedCandidate(candidate)
     // Get the first application's job_id if exists
     const currentJobId = candidate.applications?.[0]?.job_id
@@ -655,29 +643,21 @@ export function CandidateListPage() {
       job_id: currentJobId ? String(currentJobId) : '',
     })
     setEditModalVisible(true)
-  }
+  }, [])
 
-  const handleChangeStage = async (candidateId: number, toStage: string, note?: string) => {
-    try {
-      const res = await candidateApi.changeStage(candidateId, { to_stage: toStage, note })
-      if (res.success) {
-        toast.success(t('hr.candidate.toast.stageSuccess'))
-        loadCandidates()
-        if (selectedCandidate?.id === candidateId) {
-          loadTrackLogs(candidateId)
-          // Refresh selected candidate
-          const updated = await candidateApi.get(candidateId)
-          if (updated.success && updated.data) {
-            setSelectedCandidate(updated.data)
-          }
-        }
-      } else {
-        toast.error(res.error?.message || t('hr.candidate.toast.stageFailed'))
+  const changeStageMutation = useMutation({
+    mutationFn: ({ candidateId, toStage, note }: { candidateId: number; toStage: string; note?: string }) =>
+      candidateApi.changeStage(candidateId, { to_stage: toStage, note }),
+    onSuccess: (_, { candidateId }) => {
+      toast.success(t('hr.candidate.toast.stageSuccess'))
+      // Also refreshes the drawer's track logs (keyed under ['candidates', id, ...]).
+      invalidateCandidates()
+      if (selectedCandidate?.id === candidateId) {
+        refreshSelectedCandidate(candidateId)
       }
-    } catch {
-      toast.error(t('hr.candidate.toast.stageFailed'))
-    }
-  }
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('hr.candidate.toast.stageFailed'))),
+  })
 
   const resetForm = () => {
     setFormData({
@@ -701,7 +681,7 @@ export function CandidateListPage() {
     return idx >= 0 ? idx : 0
   }
 
-  const columns: GridColDef[] = [
+  const columns: GridColDef[] = useMemo(() => [
     { field: 'name', headerName: t('hr.candidate.column.name'), width: 100 },
     { field: 'phone', headerName: t('hr.candidate.column.phone'), width: 130 },
     { field: 'email', headerName: t('hr.candidate.column.email'), flex: 1.5, minWidth: 150, valueGetter: (value) => value || '-' },
@@ -748,12 +728,12 @@ export function CandidateListPage() {
             <IconButton size="small" onClick={() => handleViewDetail(row)} title={t('common.action.viewDetail')}>
               <VisibilityIcon fontSize="small" />
             </IconButton>
-            {canEdit && (
+            {canEditHr && canEdit && (
               <IconButton size="small" onClick={() => handleOpenEdit(row)} title={t('common.action.edit')}>
                 <EditIcon fontSize="small" />
               </IconButton>
             )}
-            {transitions.length > 0 && (
+            {canEditHr && transitions.length > 0 && (
               <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, row)} title={t('hr.candidate.action.quickOp')}>
                 <MoreVertIcon fontSize="small" />
               </IconButton>
@@ -762,16 +742,20 @@ export function CandidateListPage() {
         )
       },
     },
-  ]
+  ], [t, sourceText, candidateStatusText, validTransitions, canEditHr, handleViewDetail, handleOpenEdit, handleStatusMenuOpen])
 
   return (
     <ListPageShell
       actions={
         <>
           <Button startIcon={<ViewKanbanIcon />} onClick={() => navigate('/hr/candidates/kanban')}>{t('common.action.kanbanView')}</Button>
-          <Button startIcon={<RefreshIcon />} onClick={loadCandidates}>{t('common.action.refresh')}</Button>
-          <Button variant="outlined" startIcon={<UploadFileIcon />} onClick={() => setBatchUploadOpen(true)}>{t('hr.candidate.action.batchUpload')}</Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('hr.candidate.action.create')}</Button>
+          <Button startIcon={<RefreshIcon />} onClick={invalidateCandidates}>{t('common.action.refresh')}</Button>
+          {canEditHr && (
+            <>
+              <Button variant="outlined" startIcon={<UploadFileIcon />} onClick={() => setBatchUploadOpen(true)}>{t('hr.candidate.action.batchUpload')}</Button>
+              <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('hr.candidate.action.create')}</Button>
+            </>
+          )}
         </>
       }
       filters={
@@ -780,7 +764,7 @@ export function CandidateListPage() {
             placeholder={t('hr.candidate.filter.searchName')}
             size="small"
             value={searchName}
-            onChange={(e) => setSearchName(e.target.value)}
+            onChange={(e) => { setSearchName(e.target.value); resetPage() }}
             slotProps={{
               input: {
                 startAdornment: (
@@ -793,7 +777,7 @@ export function CandidateListPage() {
           />
           <FormControl size="small" sx={{ minWidth: 150 }}>
             <InputLabel>{t('common.label.status')}</InputLabel>
-            <Select value={filterStatus} label={t('common.label.status')} onChange={(e) => setFilterStatus(e.target.value)}>
+            <Select value={filterStatus} label={t('common.label.status')} onChange={(e) => { setFilterStatus(e.target.value); resetPage() }}>
               <MenuItem value="">{t('common.label.all')}</MenuItem>
               {Object.entries(candidateStatusText).map(([value, label]) => (
                 <MenuItem key={value} value={value}>{label}</MenuItem>
@@ -802,7 +786,7 @@ export function CandidateListPage() {
           </FormControl>
           <FormControl size="small" sx={{ minWidth: 200 }}>
             <InputLabel>{t('hr.candidate.filter.linkedJob')}</InputLabel>
-            <Select value={filterJobId} label={t('hr.candidate.filter.linkedJob')} onChange={(e) => setFilterJobId(e.target.value)}>
+            <Select value={filterJobId} label={t('hr.candidate.filter.linkedJob')} onChange={(e) => { setFilterJobId(e.target.value); resetPage() }}>
               <MenuItem value="">{t('common.label.all')}</MenuItem>
               {jobs.map((job) => (
                 <MenuItem key={job.id} value={job.id}>
@@ -817,7 +801,10 @@ export function CandidateListPage() {
       <DataTable
         rows={candidates}
         columns={columns}
-        initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+        rowCount={total}
+        paginationMode="server"
+        paginationModel={paginationModel}
+        onPaginationModelChange={setPaginationModel}
         loading={loading}
       />
 
@@ -948,7 +935,7 @@ export function CandidateListPage() {
             </DialogContent>
             <DialogActions>
               <Button onClick={closeCreateModal}>{t('common.action.cancel')}</Button>
-              <Button variant="contained" onClick={handleCreate}>{t('common.action.create')}</Button>
+              <Button variant="contained" onClick={handleCreate} disabled={createMutation.isPending}>{t('common.action.create')}</Button>
             </DialogActions>
           </>
         ) : createStep === 'select' ? (
@@ -1321,7 +1308,7 @@ export function CandidateListPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setEditModalVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleEdit}>{t('common.action.save')}</Button>
+          <Button variant="contained" onClick={handleEdit} disabled={updateMutation.isPending}>{t('common.action.save')}</Button>
         </DialogActions>
       </Dialog>
 
@@ -1334,7 +1321,7 @@ export function CandidateListPage() {
                 <Typography variant="h6">
                   {t('hr.candidate.detail.title', { name: selectedCandidate.name })}
                 </Typography>
-                {!['offer', 'onboarding_confirmed', 'hired'].includes(selectedCandidate.status) && (
+                {canEditHr && !['offer', 'onboarding_confirmed', 'hired'].includes(selectedCandidate.status) && (
                   <Button size="small" startIcon={<EditIcon />} onClick={() => { setDetailDrawerOpen(false); handleOpenEdit(selectedCandidate); }}>
                     {t('common.action.edit')}
                   </Button>
@@ -1394,14 +1381,16 @@ export function CandidateListPage() {
                         <AutoAwesomeIcon fontSize="small" color="primary" />
                         {t('hr.candidate.detail.aiScore')}
                       </Typography>
-                      <Button
-                        size="small"
-                        startIcon={analyzingResume ? undefined : <AutoAwesomeIcon />}
-                        onClick={handleAnalyzeResume}
-                        disabled={analyzingResume || selectedCandidate.analysis_status === 'analyzing'}
-                      >
-                        {t('hr.candidate.detail.reanalyze')}
-                      </Button>
+                      {canEditHr && (
+                        <Button
+                          size="small"
+                          startIcon={analyzingResume ? undefined : <AutoAwesomeIcon />}
+                          onClick={handleAnalyzeResume}
+                          disabled={analyzingResume || selectedCandidate.analysis_status === 'analyzing'}
+                        >
+                          {t('hr.candidate.detail.reanalyze')}
+                        </Button>
+                      )}
                     </Box>
                     {selectedCandidate.analysis_status === 'analyzing' && (
                       <Typography variant="body2" color="text.secondary">{t('hr.candidate.detail.analyzing')}</Typography>
@@ -1538,24 +1527,26 @@ export function CandidateListPage() {
                 <CardContent>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
                     <Typography variant="subtitle2">{t('hr.candidate.detail.resumeAttachments')}</Typography>
-                    <Box>
-                      <input
-                        type="file"
-                        ref={fileInputRef}
-                        onChange={handleFileUpload}
-                        accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
-                        style={{ display: 'none' }}
-                      />
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<UploadIcon />}
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={uploadingFile}
-                      >
-                        {t('hr.candidate.upload.btn')}
-                      </Button>
-                    </Box>
+                    {canEditHr && (
+                      <Box>
+                        <input
+                          type="file"
+                          ref={fileInputRef}
+                          onChange={handleFileUpload}
+                          accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+                          style={{ display: 'none' }}
+                        />
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={<UploadIcon />}
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={uploadingFile}
+                        >
+                          {t('hr.candidate.upload.btn')}
+                        </Button>
+                      </Box>
+                    )}
                   </Box>
 
                   {uploadingFile && (
@@ -1622,9 +1613,11 @@ export function CandidateListPage() {
                                 <DownloadIcon fontSize="small" />
                               </IconButton>
                             )}
-                            <IconButton size="small" color="error" onClick={() => handleDeleteAttachment(att)}>
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
+                            {canEditHr && (
+                              <IconButton size="small" color="error" onClick={() => handleDeleteAttachment(att)} disabled={deleteAttachmentMutation.isPending}>
+                                <DeleteIcon fontSize="small" />
+                              </IconButton>
+                            )}
                           </Box>
                         </Box>
                       ))}
@@ -1650,7 +1643,7 @@ export function CandidateListPage() {
                       color={candidateStatusColors[selectedCandidate.status] || 'default'}
                     />
                   </Box>
-                  {validTransitions[selectedCandidate.status]?.length > 0 && (
+                  {canEditHr && validTransitions[selectedCandidate.status]?.length > 0 && (
                     <>
                       <TextField
                         label={t('hr.candidate.detail.actionNote')}
@@ -1668,7 +1661,7 @@ export function CandidateListPage() {
                             variant={transition.value === 'rejected' ? 'outlined' : 'contained'}
                             color={transition.value === 'rejected' ? 'error' : 'primary'}
                             onClick={() => {
-                              handleChangeStage(selectedCandidate.id, transition.value, stageChangeNote || undefined)
+                              changeStageMutation.mutate({ candidateId: selectedCandidate.id, toStage: transition.value, note: stageChangeNote || undefined })
                               setStageChangeNote('')
                             }}
                           >
@@ -1739,7 +1732,7 @@ export function CandidateListPage() {
         open={!!deleteConfirm}
         title={t('hr.candidate.dialog.delete')}
         message={t('hr.candidate.dialog.deleteConfirm', { name: deleteConfirm?.name })}
-        onConfirm={() => deleteConfirm && handleChangeStage(deleteConfirm.id, 'rejected')}
+        onConfirm={() => deleteConfirm && changeStageMutation.mutate({ candidateId: deleteConfirm.id, toStage: 'rejected' })}
         onCancel={() => setDeleteConfirm(null)}
         confirmColor="error"
         confirmText={t('hr.candidate.transition.reject')}
@@ -1775,7 +1768,7 @@ export function CandidateListPage() {
         open={batchUploadOpen}
         onClose={() => setBatchUploadOpen(false)}
         jobs={jobs}
-        onDone={loadCandidates}
+        onDone={invalidateCandidates}
       />
     </ListPageShell>
   )
