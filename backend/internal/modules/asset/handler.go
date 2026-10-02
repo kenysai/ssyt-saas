@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -134,6 +135,7 @@ func (h *Handler) List(c *gin.Context) {
 	if ps, err := strconv.Atoi(c.DefaultQuery("page_size", "20")); err == nil {
 		f.PageSize = ps
 	}
+	f.Page, f.PageSize = pagination.Normalize(f.Page, f.PageSize)
 	if auth.GetDataScope(c) == "department" {
 		f.DeptScoped = true
 		f.DepartmentIDs = auth.GetScopeDeptIDs(c)

@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -117,6 +118,7 @@ func (h *Handler) List(c *gin.Context) {
 	if pageSize, err := strconv.Atoi(c.Query("page_size")); err == nil && pageSize > 0 {
 		filter.PageSize = pageSize
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 	if deptID := c.Query("department_id"); deptID != "" {
 		if id, err := strconv.Atoi(deptID); err == nil {
 			filter.DepartmentID = &id
@@ -322,6 +324,9 @@ func (h *Handler) GetAuditLogs(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.Query("limit"))
 	if limit <= 0 {
 		limit = 50
+	}
+	if limit > pagination.MaxPageSize {
+		limit = pagination.MaxPageSize
 	}
 
 	result, err := h.service.GetAuditLogs(c.Request.Context(), id, limit)

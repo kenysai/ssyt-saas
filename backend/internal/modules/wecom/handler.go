@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -146,6 +147,7 @@ func (h *Handler) ListApprovals(c *gin.Context) {
 		Page:         parseIntParam(c, "page", 1),
 		PageSize:     parseIntParam(c, "page_size", 20),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 
 	if initiatorID := c.Query("initiator_id"); initiatorID != "" {
 		if id, err := strconv.Atoi(initiatorID); err == nil {
@@ -233,6 +235,7 @@ func (h *Handler) ListEvents(c *gin.Context) {
 		Page:      parseIntParam(c, "page", 1),
 		PageSize:  parseIntParam(c, "page_size", 20),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 
 	if organizerID := c.Query("organizer_id"); organizerID != "" {
 		if id, err := strconv.Atoi(organizerID); err == nil {
@@ -415,8 +418,7 @@ func (h *Handler) GetNotification(c *gin.Context) {
 }
 
 func (h *Handler) ListNotifications(c *gin.Context) {
-	page := parseIntParam(c, "page", 1)
-	pageSize := parseIntParam(c, "page_size", 20)
+	page, pageSize := pagination.Normalize(parseIntParam(c, "page", 1), parseIntParam(c, "page_size", 20))
 
 	notifications, total, err := h.notificationService.ListNotifications(c.Request.Context(), page, pageSize)
 	if err != nil {
@@ -474,6 +476,7 @@ func (h *Handler) ListPendingChanges(c *gin.Context) {
 		Page:       parseIntParam(c, "page", 1),
 		PageSize:   parseIntParam(c, "page_size", 20),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 
 	if syncRecordID := c.Query("sync_record_id"); syncRecordID != "" {
 		if id, err := strconv.Atoi(syncRecordID); err == nil {
@@ -585,7 +588,7 @@ func (h *Handler) GetSyncRecord(c *gin.Context) {
 }
 
 func (h *Handler) ListSyncRecords(c *gin.Context) {
-	limit := parseIntParam(c, "limit", 20)
+	_, limit := pagination.Normalize(1, parseIntParam(c, "limit", 20))
 
 	records, err := h.orgSyncService.ListSyncRecords(c.Request.Context(), limit)
 	if err != nil {

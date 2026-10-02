@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -126,6 +127,7 @@ func (h *Handler) ListAssignments(c *gin.Context) {
 		Page:     parseIntParam(c, "page", 1),
 		PageSize: parseIntParam(c, "page_size", 20),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 
 	if employeeID := c.Query("employee_id"); employeeID != "" {
 		if id, err := strconv.Atoi(employeeID); err == nil {

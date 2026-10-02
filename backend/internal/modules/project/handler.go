@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -101,6 +102,7 @@ func (h *Handler) ListClients(c *gin.Context) {
 		Page:     parseIntParam(c, "page", 1),
 		PageSize: parseIntParam(c, "page_size", 20),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 
 	resp, err := h.service.ListClients(c.Request.Context(), filter)
 	if err != nil {
@@ -253,6 +255,7 @@ func (h *Handler) ListProjects(c *gin.Context) {
 		Page:     parseIntParam(c, "page", 1),
 		PageSize: parseIntParam(c, "page_size", 20),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 
 	if clientID := c.Query("client_id"); clientID != "" {
 		if id, err := strconv.Atoi(clientID); err == nil {
