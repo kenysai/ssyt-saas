@@ -3,6 +3,7 @@ package allocation
 import (
 	"strconv"
 
+	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -15,54 +16,59 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
+// RegisterRoutes registers allocation and certification routes: reads require
+// allocation:view, all writes (including recalculate) require allocation:edit.
+func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
+	view := rbacMiddleware.RequireDBPermission("allocation:view")
+	edit := rbacMiddleware.RequireDBPermission("allocation:edit")
+
 	assignments := r.Group("/allocations/assignments")
 	{
-		assignments.GET("", h.ListAssignments)
-		assignments.POST("", h.JoinProject)
-		assignments.GET("/:id", h.GetAssignment)
-		assignments.PUT("/:id", h.UpdateAssignment)
-		assignments.DELETE("/:id", h.DeleteAssignment)
-		assignments.POST("/:id/leave", h.LeaveProject)
+		assignments.GET("", view, h.ListAssignments)
+		assignments.POST("", edit, h.JoinProject)
+		assignments.GET("/:id", view, h.GetAssignment)
+		assignments.PUT("/:id", edit, h.UpdateAssignment)
+		assignments.DELETE("/:id", edit, h.DeleteAssignment)
+		assignments.POST("/:id/leave", edit, h.LeaveProject)
 	}
 
 	adjustments := r.Group("/allocations/adjustments")
 	{
-		adjustments.GET("", h.ListAdjustments)
-		adjustments.POST("", h.CreateAdjustment)
-		adjustments.POST("/:id/approve", h.ApproveAdjustment)
+		adjustments.GET("", view, h.ListAdjustments)
+		adjustments.POST("", edit, h.CreateAdjustment)
+		adjustments.POST("/:id/approve", edit, h.ApproveAdjustment)
 	}
 
 	// 项目认证路由
 	certifications := r.Group("/certifications")
 	{
-		certifications.GET("", h.ListCertifications)
-		certifications.POST("", h.CreateCertification)
-		certifications.GET("/:id", h.GetCertification)
-		certifications.DELETE("/:id", h.DeleteCertification)
+		certifications.GET("", view, h.ListCertifications)
+		certifications.POST("", edit, h.CreateCertification)
+		certifications.GET("/:id", view, h.GetCertification)
+		certifications.DELETE("/:id", edit, h.DeleteCertification)
 	}
 
 	// 客户认证路由
 	clientCertifications := r.Group("/client-certifications")
 	{
-		clientCertifications.GET("", h.ListClientCertifications)
-		clientCertifications.POST("", h.CreateClientCertification)
-		clientCertifications.GET("/:id", h.GetClientCertification)
-		clientCertifications.PUT("/:id", h.UpdateClientCertification)
-		clientCertifications.DELETE("/:id", h.DeleteClientCertification)
+		clientCertifications.GET("", view, h.ListClientCertifications)
+		clientCertifications.POST("", edit, h.CreateClientCertification)
+		clientCertifications.GET("/:id", view, h.GetClientCertification)
+		clientCertifications.PUT("/:id", edit, h.UpdateClientCertification)
+		clientCertifications.DELETE("/:id", edit, h.DeleteClientCertification)
 	}
 
 	allocations := r.Group("/allocations")
 	{
-		allocations.GET("/monthly", h.GetMonthlyAllocations)
-		allocations.GET("/validate", h.ValidateAllocations)
-		allocations.GET("/employee/:employeeID", h.GetEmployeeAllocations)
-		allocations.GET("/project/:projectID", h.GetProjectAllocations)
-		allocations.GET("/unallocated", h.GetUnallocatedEmployees)
-		allocations.GET("/anomalies", h.GetAllocationAnomalies)
-		allocations.POST("/recalculate", h.RecalculateAllocations)
+		allocations.GET("/monthly", view, h.GetMonthlyAllocations)
+		allocations.GET("/validate", view, h.ValidateAllocations)
+		allocations.GET("/employee/:employeeID", view, h.GetEmployeeAllocations)
+		allocations.GET("/project/:projectID", view, h.GetProjectAllocations)
+		allocations.GET("/unallocated", view, h.GetUnallocatedEmployees)
+		allocations.GET("/anomalies", view, h.GetAllocationAnomalies)
+		allocations.POST("/recalculate", edit, h.RecalculateAllocations)
 		// 聚合查询：获取员工所有认证（客户认证 + 项目认证）
-		allocations.GET("/certifications/employee/:employeeID", h.GetEmployeeAllCertifications)
+		allocations.GET("/certifications/employee/:employeeID", view, h.GetEmployeeAllCertifications)
 	}
 }
 
