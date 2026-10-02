@@ -4,7 +4,7 @@ import { Box, Typography, Card, CardContent, Table, TableBody, TableCell, TableH
 import { Visibility as VisibilityIcon, ExpandMore as ExpandMoreIcon } from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
 import type { Employee, AuditLog, EmployeeProjectCertification, EmployeeClientCertification } from '@/modules/employee/api'
-import { BASE_LEVEL_LABELS, type BaseLevel, certificationApi } from '@/modules/employee/api'
+import { BASE_LEVEL_LABELS, type BaseLevel, certificationApi, employeeApi } from '@/modules/employee/api'
 import { EmployeeProjectInfo } from '@/modules/employee/components/EmployeeProjectInfo'
 import { StatusChip, WeComStatusChip } from '@/components'
 
@@ -59,8 +59,8 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
 
   // 获取选中员工的审计日志
   const { data: auditData } = useQuery({
-    queryKey: ['audit-logs', selectedEmp?.id],
-    queryFn: () => fetch(`/api/employees/${selectedEmp!.id}/audit-logs?limit=20`).then(r => r.json()),
+    queryKey: ['employees', selectedEmp?.id, 'audit-logs'],
+    queryFn: () => employeeApi.getAuditLogs(selectedEmp!.id, 20),
     enabled: !!selectedEmp,
   })
 

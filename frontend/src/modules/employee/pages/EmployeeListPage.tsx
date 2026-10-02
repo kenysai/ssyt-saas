@@ -131,7 +131,7 @@ export function EmployeeListPage() {
   })
 
   const { data: auditData } = useQuery({
-    queryKey: ['audit-logs', selectedEmp?.id],
+    queryKey: ['employees', selectedEmp?.id, 'audit-logs'],
     queryFn: () => employeeApi.getAuditLogs(selectedEmp!.id, 20),
     enabled: !!selectedEmp,
   })
