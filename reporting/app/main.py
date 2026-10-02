@@ -2,11 +2,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
+from app.auth import validate_auth_settings
 from app.config import get_settings
 from app.database import engine, Base
 from app.routers import reports
 
 settings = get_settings()
+validate_auth_settings(settings)
 
 
 @asynccontextmanager

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   TextField,
   FormControl,
@@ -14,8 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { ReportLayout } from '../components/ReportLayout'
 import { ReportTable } from '../components/ReportTable'
 import { useExport } from '../components/useReport'
-
-const REPORT_API = '/api'
+import { reportApi } from '../api'
 
 interface MonthlyTrendPoint {
   month: string
@@ -57,29 +56,26 @@ export function MonthlyTrendReport() {
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
   const { exportReport, exportLoading } = useExport()
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     if (!metric || !startMonth || !endMonth) return
     setLoading(true)
     setError(null)
     try {
-      const url = new URL(`${REPORT_API}/reports/monthly-trend`, window.location.origin)
-      url.searchParams.append('metric', metric)
-      url.searchParams.append('start_month', startMonth)
-      url.searchParams.append('end_month', endMonth)
-      const response = await fetch(url.toString())
-      if (!response.ok) throw new Error(t('report.trend.fetchFailed'))
-      const result = await response.json()
-      setData(result)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('report.trend.fetchFailed'))
+      setData(await reportApi.get<MonthlyTrendData>('/monthly-trend', {
+        metric,
+        start_month: startMonth,
+        end_month: endMonth,
+      }))
+    } catch {
+      setError(t('report.trend.fetchFailed'))
     } finally {
       setLoading(false)
     }
-  }
+  }, [metric, startMonth, endMonth, t])
 
   useEffect(() => {
     fetchData()
-  }, [metric, startMonth, endMonth])
+  }, [fetchData])
 
   const handleExport = () => {
     exportReport('monthly_trend', format, { metric, start_month: startMonth, end_month: endMonth }, false)

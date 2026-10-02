@@ -8,9 +8,6 @@ import {
   TableContainer,
   Paper,
   Typography,
-  Box,
-  Chip,
-  Tooltip,
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 
@@ -141,38 +138,5 @@ export function ReportTable<T extends object>({
         </TableBody>
       </Table>
     </TableContainer>
-  )
-}
-
-export function renderStatus(status: string, t?: (key: string, opts?: Record<string, unknown>) => string): ReactNode {
-  const colors: Record<string, 'success' | 'warning' | 'error' | 'info' | 'default'> = {
-    active: 'success',
-    inactive: 'warning',
-    pending: 'warning',
-    completed: 'success',
-    cancelled: 'error',
-    on_hold: 'warning',
-    open: 'success',
-    closed: 'error',
-    draft: 'default',
-    filled: 'success',
-  }
-  const label = t
-    ? t(`report.table.status.${status}`, { defaultValue: status })
-    : status
-  return <Chip label={label} color={colors[status] || 'default'} size="small" />
-}
-
-export function renderPercent(value: number, target: number = 100): ReactNode {
-  const percent = Math.round((value / target) * 100)
-  const color = percent === 100 ? 'success.main' : percent > 100 ? 'warning.main' : 'error.main'
-  return (
-    <Tooltip title={`${value}%`}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Typography variant="body2" color={color}>
-          {percent}%
-        </Typography>
-      </Box>
-    </Tooltip>
   )
 }

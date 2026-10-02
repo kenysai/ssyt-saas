@@ -16,7 +16,9 @@ import {
   Warning as WarningIcon,
 } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
+import { reportApi } from '../api'
 
+// Shown in the service-unavailable hint; requests go through reportApi.
 const REPORT_API = '/api'
 
 interface DashboardStats {
@@ -86,8 +88,8 @@ export function ReportDashboardPage() {
 
   useEffect(() => {
     setLoading(true)
-    fetch(`${REPORT_API}/reports/dashboard`)
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
+    reportApi
+      .get<DashboardData>('/dashboard')
       .then((data) => {
         setDashboard(data)
         setError(false)

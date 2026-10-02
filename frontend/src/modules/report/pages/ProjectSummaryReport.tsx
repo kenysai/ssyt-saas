@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   FormControl,
   InputLabel,
@@ -10,10 +10,10 @@ import {
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { ReportLayout } from '../components/ReportLayout'
-import { ReportTable, renderStatus } from '../components/ReportTable'
+import { ReportTable } from '../components/ReportTable'
+import { renderStatus } from '../components/reportRenderers'
 import { useExport } from '../components/useReport'
-
-const REPORT_API = '/api'
+import { reportApi } from '../api'
 
 interface ProjectSummary {
   project_id: number
@@ -56,26 +56,21 @@ export function ProjectSummaryReport() {
     { value: 'on_hold', label: t('report.project.statusOption.on_hold') },
   ]
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const url = new URL(`${REPORT_API}/reports/project-summary`, window.location.origin)
-      if (status) url.searchParams.append('status', status)
-      const response = await fetch(url.toString())
-      if (!response.ok) throw new Error(t('report.project.fetchFailed'))
-      const result = await response.json()
-      setData(result)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('report.project.fetchFailed'))
+      setData(await reportApi.get<ReportResponse>('/project-summary', status ? { status } : undefined))
+    } catch {
+      setError(t('report.project.fetchFailed'))
     } finally {
       setLoading(false)
     }
-  }
+  }, [status, t])
 
   useEffect(() => {
     fetchData()
-  }, [status])
+  }, [fetchData])
 
   const handleExport = () => {
     const filters: Record<string, unknown> = {}
