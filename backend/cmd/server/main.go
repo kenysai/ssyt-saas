@@ -26,6 +26,8 @@ func main() {
 	// Initialize logger
 	log := logger.New(cfg.Env)
 	defer log.Sync()
+	// Make zap.L() (used by middleware/response/services) write to the real logger.
+	zap.ReplaceGlobals(log)
 
 	// Bootstrap application
 	application, err := app.Bootstrap(cfg, log)
