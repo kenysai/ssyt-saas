@@ -112,7 +112,7 @@ func NewRouter(
 
 			// Organization routes
 			if deptHandler != nil {
-				organization.RegisterRoutes(protected, deptHandler)
+				organization.RegisterRoutes(protected, deptHandler, rbacMiddleware)
 			}
 
 			// Employee routes
@@ -122,12 +122,12 @@ func NewRouter(
 
 			// Project routes
 			if projectHandler != nil {
-				projectHandler.RegisterRoutes(protected)
+				projectHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Allocation routes
 			if allocationHandler != nil {
-				allocationHandler.RegisterRoutes(protected)
+				allocationHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Recruitment (HR) routes
@@ -142,12 +142,12 @@ func NewRouter(
 
 			// Position config routes
 			if positionConfigHandler != nil {
-				positionConfigHandler.RegisterRoutes(protected)
+				positionConfigHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Tech stack config routes
 			if techStackHandler != nil {
-				techStackHandler.RegisterRoutes(protected)
+				techStackHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Asset routes (require admin or administration role)
