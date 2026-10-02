@@ -37,6 +37,7 @@ import {
 } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
+import { useShallow } from 'zustand/react/shallow'
 
 const SIDEBAR_BG = '#0F172A'
 const SIDEBAR_WIDTH = 220
@@ -98,7 +99,9 @@ export function AppLayout() {
   const location = useLocation()
   const theme = useTheme()
   const isMobile = useMediaQuery(theme.breakpoints.down('md'))
-  const { logout, user, menus, loadUserMenus, hasMenu } = useAuthStore()
+  const { logout, user, menus, loadUserMenus, hasMenu } = useAuthStore(
+    useShallow((s) => ({ logout: s.logout, user: s.user, menus: s.menus, loadUserMenus: s.loadUserMenus, hasMenu: s.hasMenu })),
+  )
   const { t } = useTranslation()
 
   useEffect(() => {

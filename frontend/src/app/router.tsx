@@ -48,7 +48,7 @@ const routeMenuMap: Record<string, string> = {
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useAuthStore()
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />
   }
@@ -57,7 +57,6 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 // Menu permission guard
 function MenuGuard({ children }: { children: React.ReactNode }) {
-  const { hasMenu, user } = useAuthStore()
   const { t } = useTranslation()
   const location = useLocation()
 
@@ -65,13 +64,12 @@ function MenuGuard({ children }: { children: React.ReactNode }) {
   const basePath = '/' + location.pathname.split('/')[1]
   const menuCode = routeMenuMap[basePath] || routeMenuMap[location.pathname]
 
-  // Admin has all access
-  if (user?.roles?.includes('admin')) {
-    return <>{children}</>
-  }
+  // Evaluated inside the selector so the guard re-renders when menus/user change
+  // (hasMenu itself is a stable function). hasMenu already grants admin everything.
+  const allowed = useAuthStore((s) => !menuCode || s.hasMenu(menuCode))
 
   // Check menu permission
-  if (menuCode && !hasMenu(menuCode)) {
+  if (!allowed) {
     return (
       <Box sx={{ p: 4, textAlign: 'center' }}>
         <Typography variant="h5" color="error">

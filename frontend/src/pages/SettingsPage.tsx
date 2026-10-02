@@ -112,7 +112,7 @@ export function PersonalSettingsPage() {
 
 export function SystemSettingsPage() {
   const [activeItem, setActiveItem] = useState('users')
-  const { user } = useAuthStore()
+  const user = useAuthStore((s) => s.user)
   const { t } = useTranslation()
   const isAdmin = user?.roles?.includes('admin') ?? false
 
