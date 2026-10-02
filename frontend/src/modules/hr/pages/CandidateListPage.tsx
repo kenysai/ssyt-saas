@@ -501,8 +501,8 @@ export function CandidateListPage() {
       } else {
         toast.error(res.error?.message || t('hr.candidate.toast.analyzeFailed'))
       }
-    } catch (err: any) {
-      const message: string = err?.response?.data?.error?.message || ''
+    } catch (err: unknown) {
+      const message = apiErrorMessage(err, '')
       if (message.includes('too short')) {
         toast.error(t('hr.candidate.createTab.tooShortError'))
       } else {
@@ -548,9 +548,10 @@ export function CandidateListPage() {
       } else {
         toast.error(res.error?.message || t('hr.candidate.toast.createFailed'))
       }
-    } catch (err: any) {
-      const message: string = err?.response?.data?.error?.message || ''
-      if (err?.response?.status === 409) {
+    } catch (err: unknown) {
+      const message = apiErrorMessage(err, '')
+      const status = (err as { response?: { status?: number } })?.response?.status
+      if (status === 409) {
         const nameMatch = message.match(/name=([^)]+)/)
         const name = nameMatch ? nameMatch[1].trim() : ''
         toast.error(t('hr.candidate.createTab.duplicateError', { name }))

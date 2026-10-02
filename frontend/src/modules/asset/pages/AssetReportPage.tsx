@@ -31,12 +31,12 @@ export function AssetReportPage() {
   const [snapshotDate, setSnapshotDate] = useState('')
 
   const { data: statsData, isLoading: statsLoading } = useQuery({
-    queryKey: ['asset-stats'],
+    queryKey: ['assets', 'stats'],
     queryFn: () => assetApi.stats(),
   })
 
   const { data: snapshotData, isLoading: snapshotLoading } = useQuery({
-    queryKey: ['asset-snapshot', snapshotDate],
+    queryKey: ['assets', 'snapshot', snapshotDate],
     queryFn: () => assetApi.snapshot(snapshotDate),
     enabled: !!snapshotDate,
   })

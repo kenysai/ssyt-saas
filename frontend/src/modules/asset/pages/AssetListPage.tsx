@@ -26,8 +26,9 @@ import {
   EVENT_TYPE_LABELS,
   AssignType, OutboundReason,
 } from '../api'
-import { employeeApi } from '@/modules/employee/api'
+import { employeeApi, type Employee } from '@/modules/employee/api'
 import { useAuthStore } from '@/store/authStore'
+import { apiErrorMessage } from '@/utils/password'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 
 const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'error' | 'info'> = {
@@ -88,7 +89,7 @@ export function AssetListPage() {
   const [actionDialog, setActionDialog] = useState<{ type: string; asset: Asset } | null>(null)
 
   // Assign dialog state
-  const [assignEmployee, setAssignEmployee] = useState<{ id: number; name: string; position?: string; dept?: string } | null>(null)
+  const [assignEmployee, setAssignEmployee] = useState<Employee | null>(null)
   const [empSearchInput, setEmpSearchInput] = useState('')
   const [empSearchKeyword, setEmpSearchKeyword] = useState('')
   const [assignType, setAssignType] = useState<AssignType>('assign')
@@ -194,7 +195,7 @@ export function AssetListPage() {
       setActionDialog(null)
       resetActionState()
     },
-    onError: (err: any) => toast.error(err?.error?.message ?? t('common.toast.actionFailed')),
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, t('common.toast.actionFailed'))),
   })
 
   const openCreate = () => {
@@ -422,7 +423,7 @@ export function AssetListPage() {
               }}
               filterOptions={x => x}
               inputValue={empSearchInput}
-              value={assignEmployee as any ?? null}
+              value={assignEmployee}
               onInputChange={(_, v, reason) => {
                 setEmpSearchInput(v)
                 debouncedSetKeyword(v)
@@ -430,8 +431,8 @@ export function AssetListPage() {
               }}
               onChange={(_, v) => {
                 if (!v) { setAssignEmployee(null); return }
-                const dept = v.departments?.find((d: any) => d.is_primary)?.department?.name ?? v.departments?.[0]?.department?.name
-                setAssignEmployee({ id: v.id, name: v.name, position: v.position, dept })
+                const dept = v.departments?.find((d: { is_primary: boolean }) => d.is_primary)?.department?.name ?? v.departments?.[0]?.department?.name
+                setAssignEmployee(v)
                 setEmpSearchInput(`${v.name}${v.position ? ` - ${v.position}` : ''}${dept ? ` - ${dept}` : ''}`)
               }}
               isOptionEqualToValue={(o, v) => o.id === v.id}

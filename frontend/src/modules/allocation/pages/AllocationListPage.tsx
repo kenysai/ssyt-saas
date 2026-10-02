@@ -28,7 +28,7 @@ import { Add as AddIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveC
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type CreateAssignmentRequest, type LeaveProjectRequest } from '../api'
+import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type CreateAssignmentRequest, type LeaveProjectRequest, type AllocationValidationResult } from '../api'
 import { employeeApi } from '@/modules/employee/api'
 import { projectApi } from '@/modules/project/api'
 import { departmentApi } from '@/modules/organization/api'
@@ -286,7 +286,7 @@ export function AllocationListPage() {
       flex: 1,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', height: '100%', gap: 0.5, py: 0.5 }}>
-          {params.value.map((p: any, idx: number) => (
+          {params.value.map((p: MonthlyAllocation['projects'][number], idx: number) => (
             <Chip
               key={idx}
               label={`${p.project_name} ${p.percentage}%${p.role ? ` (${p.role})` : ''}`}
@@ -442,7 +442,7 @@ export function AllocationListPage() {
             <DataTable
               rows={validationResult?.issues || []}
               columns={issueColumns}
-              getRowId={(row: any) => row.employee_id}
+              getRowId={(row: AllocationValidationResult['issues'][number]) => row.employee_id}
               initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
               loading={loading}
             />
