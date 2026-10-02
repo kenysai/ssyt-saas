@@ -6,6 +6,7 @@ import (
 
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 // Handler handles auth HTTP requests
@@ -72,7 +73,8 @@ func (h *Handler) Login(c *gin.Context) {
 	}
 
 	if err != nil {
-		response.InternalError(c, "Login failed: "+err.Error())
+		zap.L().Error("wecom login failed", zap.String("type", req.Type), zap.Error(err))
+		response.InternalError(c, "Login failed")
 		return
 	}
 

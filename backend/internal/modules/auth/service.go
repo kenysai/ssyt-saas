@@ -39,7 +39,12 @@ func (s *Service) GetUser(ctx context.Context, id string) (*User, error) {
 
 	// Load employee info if linked
 	if user.EmployeeID != nil {
-		emp, _ := s.repo.GetEmployeeInfo(ctx, *user.EmployeeID)
+		emp, err := s.repo.GetEmployeeInfo(ctx, *user.EmployeeID)
+		if err != nil {
+			// Best-effort: the user is still valid without embedded employee info.
+			zap.L().Warn("load employee info for user",
+				zap.String("user_id", id), zap.Int("employee_id", *user.EmployeeID), zap.Error(err))
+		}
 		user.Employee = emp
 	}
 
@@ -226,7 +231,10 @@ func (s *Service) ListUsers(ctx context.Context, req *UserListRequest) (*UserLis
 
 	// Load roles for each user
 	for _, user := range users {
-		roles, _ := s.repo.GetUserRoles(ctx, user.ID)
+		roles, err := s.repo.GetUserRoles(ctx, user.ID)
+		if err != nil {
+			return nil, fmt.Errorf("get roles for user %s: %w", user.ID, err)
+		}
 		user.Roles = roles
 	}
 
@@ -512,9 +520,14 @@ func (s *Service) EnsureUserExists(ctx context.Context, weworkUserID, name, avat
 		}
 
 		// Assign default role (employee)
-		role, _ := s.repo.GetRoleByCode(ctx, "employee")
+		role, err := s.repo.GetRoleByCode(ctx, "employee")
+		if err != nil {
+			return nil, fmt.Errorf("get default role: %w", err)
+		}
 		if role != nil {
-			s.repo.SetUserRoles(ctx, weworkUserID, []int{role.ID}, weworkUserID)
+			if err := s.repo.SetUserRoles(ctx, weworkUserID, []int{role.ID}, weworkUserID); err != nil {
+				return nil, fmt.Errorf("assign default role: %w", err)
+			}
 		}
 	}
 

@@ -54,6 +54,12 @@ func NewRouter(
 
 	engine := gin.New()
 
+	// Only trust X-Forwarded-For from known proxies; otherwise ClientIP() would
+	// honour client-supplied headers and per-IP rate limiting could be bypassed.
+	if err := engine.SetTrustedProxies(cfg.TrustedProxyList()); err != nil {
+		log.Fatal("invalid TRUSTED_PROXIES", zap.Error(err))
+	}
+
 	// Global middleware
 	engine.Use(middleware.Recovery(log))
 	engine.Use(middleware.Logging(log))
@@ -79,7 +85,7 @@ func NewRouter(
 
 		// Auth routes (public + protected)
 		if authHandler != nil {
-			auth.RegisterRoutes(api, authHandler, passkeyHandler, authMiddleware)
+			auth.RegisterRoutes(api, authHandler, passkeyHandler, authMiddleware, redisClient)
 		}
 
 		// Public routes: token-based access (offer self-service, interviewer

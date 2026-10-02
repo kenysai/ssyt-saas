@@ -1,22 +1,38 @@
 package auth
 
 import (
+	"context"
+
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
+
+// rbacRepo is the subset of Repository used by RBACMiddleware (a seam for tests).
+type rbacRepo interface {
+	GetUserDataScope(ctx context.Context, userID string) (string, error)
+	GetUserDepartmentIDs(ctx context.Context, userID string) ([]int, error)
+	GetUserPermissions(ctx context.Context, userID string) ([]string, error)
+}
 
 // RBACMiddleware provides role-based access control middleware
 type RBACMiddleware struct {
-	rbac *RBACManager
-	repo *Repository
+	repo rbacRepo
 }
 
 // NewRBACMiddleware creates a new RBAC middleware
-func NewRBACMiddleware(rbac *RBACManager, repo *Repository) *RBACMiddleware {
-	return &RBACMiddleware{rbac: rbac, repo: repo}
+func NewRBACMiddleware(repo *Repository) *RBACMiddleware {
+	rm := &RBACMiddleware{}
+	if repo != nil {
+		rm.repo = repo
+	}
+	return rm
 }
 
-// InjectDataScope reads the user's data_scope from DB and stores it in context
+// InjectDataScope reads the user's data_scope from DB and stores it in context.
+// It fails closed: a DB error aborts the request with 500 instead of silently
+// widening the scope to "all". For department scope, scope_dept_ids is always
+// a non-nil slice (possibly empty, meaning the user can see no departments).
 func (rm *RBACMiddleware) InjectDataScope() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userID := GetUserID(c)
@@ -25,13 +41,29 @@ func (rm *RBACMiddleware) InjectDataScope() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		scope, err := rm.repo.GetUserDataScope(c.Request.Context(), userID)
-		if err != nil || scope != "department" {
+		ctx := c.Request.Context()
+		scope, err := rm.repo.GetUserDataScope(ctx, userID)
+		if err != nil {
+			zap.L().Error("load user data scope", zap.String("user_id", userID), zap.Error(err))
+			response.InternalError(c, "failed to load data scope")
+			c.Abort()
+			return
+		}
+		if scope != "department" {
 			c.Set("data_scope", "all")
 			c.Next()
 			return
 		}
-		deptIDs, _ := rm.repo.GetUserDepartmentIDs(c.Request.Context(), userID)
+		deptIDs, err := rm.repo.GetUserDepartmentIDs(ctx, userID)
+		if err != nil {
+			zap.L().Error("load user department ids", zap.String("user_id", userID), zap.Error(err))
+			response.InternalError(c, "failed to load data scope")
+			c.Abort()
+			return
+		}
+		if deptIDs == nil {
+			deptIDs = []int{}
+		}
 		c.Set("data_scope", "department")
 		c.Set("scope_dept_ids", deptIDs)
 		c.Next()
@@ -82,39 +114,9 @@ func (rm *RBACMiddleware) RequireRole(requiredRoles ...string) gin.HandlerFunc {
 	}
 }
 
-// RequirePermission requires specific permission
-func (rm *RBACMiddleware) RequirePermission(permCode string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		roles := GetRoles(c)
-		if roles == nil {
-			response.Unauthorized(c, "No roles found")
-			c.Abort()
-			return
-		}
-
-		// Convert role codes to role IDs
-		roleIDs := make([]int, 0, len(roles))
-		for _, roleCode := range roles {
-			role := rm.rbac.GetRoleByCode(roleCode)
-			if role != nil {
-				roleIDs = append(roleIDs, role.ID)
-			}
-		}
-
-		if rm.rbac.CheckUserPermission(roleIDs, permCode) {
-			c.Next()
-			return
-		}
-
-		response.Forbidden(c, "Insufficient permissions")
-		c.Abort()
-	}
-}
-
 // RequireDBPermission requires a permission granted through the database
-// (permissions/role_permissions tables). Unlike RequirePermission, which checks
-// the in-memory RBACManager whose codes don't match the seeded DB codes, this
-// reflects what RoleManagement actually assigns. Admin passes all checks.
+// (permissions/role_permissions tables), i.e. what RoleManagement actually
+// assigns. Admin passes all checks.
 func (rm *RBACMiddleware) RequireDBPermission(permCode string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		roles := GetRoles(c)
@@ -168,36 +170,6 @@ func (rm *RBACMiddleware) checkDBPermission(c *gin.Context, permCode string) boo
 		}
 	}
 	return false
-}
-
-// RequireResourceAction requires permission on resource with action
-func (rm *RBACMiddleware) RequireResourceAction(resource, action string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		roles := GetRoles(c)
-		if roles == nil {
-			response.Unauthorized(c, "No roles found")
-			c.Abort()
-			return
-		}
-
-		roleIDs := make([]int, 0, len(roles))
-		for _, roleCode := range roles {
-			role := rm.rbac.GetRoleByCode(roleCode)
-			if role != nil {
-				roleIDs = append(roleIDs, role.ID)
-			}
-		}
-
-		for _, roleID := range roleIDs {
-			if rm.rbac.HasResourceAction(roleID, resource, action) {
-				c.Next()
-				return
-			}
-		}
-
-		response.Forbidden(c, "Insufficient permissions")
-		c.Abort()
-	}
 }
 
 // IsAdmin checks if user is admin

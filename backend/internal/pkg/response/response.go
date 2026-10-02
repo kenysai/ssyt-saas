@@ -5,6 +5,7 @@ import (
 
 	"github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 type Response struct {
@@ -139,11 +140,17 @@ func mapCodeToStatus(code string) int {
 	}
 }
 
-// Error handles generic errors
+// Error handles generic errors. Non-AppError errors are logged server-side and
+// answered with a generic message so SQL/constraint details never reach clients.
 func Error(c *gin.Context, err error) {
 	if appErr, ok := err.(*errors.AppError); ok {
 		AppError(c, appErr)
 		return
 	}
-	InternalError(c, err.Error())
+	zap.L().Error("unhandled error",
+		zap.String("method", c.Request.Method),
+		zap.String("path", c.FullPath()),
+		zap.Error(err),
+	)
+	InternalError(c, "internal server error")
 }
