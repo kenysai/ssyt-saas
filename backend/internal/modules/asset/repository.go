@@ -299,7 +299,7 @@ func (r *Repository) ListEvents(ctx context.Context, assetID int) ([]*LifecycleE
 		       e.occurred_at, e.note, e.assign_type, e.borrow_due_date, e.outbound_reason,
 		       e.created_by, e.created_at
 		FROM asset_lifecycle_events e
-		LEFT JOIN employees emp ON emp.id = e.employee_id
+		LEFT JOIN employees emp ON emp.id = e.employee_id AND emp.deleted_at IS NULL
 		WHERE e.asset_id = $1
 		ORDER BY e.occurred_at DESC`, assetID)
 	if err != nil {

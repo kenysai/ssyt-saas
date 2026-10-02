@@ -295,7 +295,7 @@ func (s *CalendarService) updateEventRecord(ctx context.Context, event *Calendar
 	query := `
 		UPDATE calendar_events SET title = $2, description = $3, start_time = $4, end_time = $5,
 			location = $6, status = $7, updated_at = $8
-		WHERE id = $1
+		WHERE id = $1 AND deleted_at IS NULL
 	`
 	_, err := s.pool.Exec(ctx, query,
 		event.ID, event.Title, event.Description, event.StartTime, event.EndTime,

@@ -1,6 +1,7 @@
 package wecom
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
@@ -521,6 +522,10 @@ func (h *Handler) ApprovePendingChange(c *gin.Context) {
 	}
 
 	err = h.orgSyncService.ApprovePendingChange(c.Request.Context(), id, currentUserID(c))
+	if errors.Is(err, ErrSyncTargetDeleted) {
+		response.Conflict(c, err.Error())
+		return
+	}
 	if err != nil {
 		response.Error(c, err)
 		return

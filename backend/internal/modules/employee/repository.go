@@ -197,9 +197,9 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 	if filter.DepartmentID != nil {
 		conditions = append(conditions, fmt.Sprintf(`EXISTS (
 			WITH RECURSIVE subdepts AS (
-				SELECT id FROM departments WHERE id = $%d
+				SELECT id FROM departments WHERE id = $%d AND deleted_at IS NULL
 				UNION ALL
-				SELECT d.id FROM departments d JOIN subdepts s ON d.parent_id = s.id
+				SELECT d.id FROM departments d JOIN subdepts s ON d.parent_id = s.id WHERE d.deleted_at IS NULL
 			)
 			SELECT 1 FROM employee_departments ed WHERE ed.employee_id = e.id AND ed.department_id IN (SELECT id FROM subdepts)
 		)`, argIndex))
