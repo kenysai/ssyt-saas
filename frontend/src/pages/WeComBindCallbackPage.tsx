@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { meApi } from '@/modules/user/api'
-import { useToast } from '@/components/ToastProvider'
+import { useToast } from '@/components/useToast'
 
 export function WeComBindCallbackPage() {
   const { t } = useTranslation()
