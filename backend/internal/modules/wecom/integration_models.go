@@ -2,9 +2,6 @@ package wecom
 
 import (
 	"time"
-
-	"github.com/dgt-saas/backend/internal/modules/wecom/client"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // ApprovalType represents different approval types. Values match the
@@ -246,22 +243,4 @@ type CalendarEventFilter struct {
 	PageSize    int     `json:"page_size,omitempty"`
 }
 
-// ApprovalIntegration handles WeCom approval integration
-type ApprovalIntegration struct {
-	client *client.Client
-	pool   *pgxpool.Pool
-}
 
-func NewApprovalIntegration(client *client.Client, pool *pgxpool.Pool) *ApprovalIntegration {
-	return &ApprovalIntegration{client: client, pool: pool}
-}
-
-// CalendarIntegration handles WeCom calendar integration
-type CalendarIntegration struct {
-	client *client.Client
-	pool   *pgxpool.Pool
-}
-
-func NewCalendarIntegration(client *client.Client, pool *pgxpool.Pool) *CalendarIntegration {
-	return &CalendarIntegration{client: client, pool: pool}
-}
