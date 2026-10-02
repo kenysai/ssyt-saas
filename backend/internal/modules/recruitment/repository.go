@@ -69,17 +69,16 @@ func (r *Repository) CreateJob(ctx context.Context, job *Job) error {
 	return nil
 }
 
-func (r *Repository) GetJobByID(ctx context.Context, id int) (*Job, error) {
-	query := `
-		SELECT id, title, code, department_id, location, employment_type, status, headcount, filled_count,
-			min_salary, max_salary, currency, min_experience, max_experience, min_education,
-			responsibilities, requirements, benefits, posted_at, closed_at, created_by,
-			created_at, updated_at, deleted_at, stability_template
-		FROM jobs WHERE id = $1 AND deleted_at IS NULL
-	`
+const jobColumns = `
+	id, title, code, department_id, location, employment_type, status, headcount, filled_count,
+	min_salary, max_salary, currency, min_experience, max_experience, min_education,
+	responsibilities, requirements, benefits, posted_at, closed_at, created_by,
+	created_at, updated_at, deleted_at, stability_template
+`
 
+func scanJob(row pgx.Row) (*Job, error) {
 	job := &Job{}
-	err := r.db.QueryRow(ctx, query, id).Scan(
+	err := row.Scan(
 		&job.ID, &job.Title, &job.Code, &job.DepartmentID, &job.Location, &job.EmploymentType,
 		&job.Status, &job.Headcount, &job.FilledCount, &job.MinSalary, &job.MaxSalary, &job.Currency,
 		&job.MinExperience, &job.MaxExperience, &job.MinEducation,
@@ -87,7 +86,13 @@ func (r *Repository) GetJobByID(ctx context.Context, id int) (*Job, error) {
 		&job.PostedAt, &job.ClosedAt, &job.CreatedBy,
 		&job.CreatedAt, &job.UpdatedAt, &job.DeletedAt, &job.StabilityTemplate,
 	)
+	return job, err
+}
 
+func (r *Repository) GetJobByID(ctx context.Context, id int) (*Job, error) {
+	query := fmt.Sprintf(`SELECT %s FROM jobs WHERE id = $1 AND deleted_at IS NULL`, jobColumns)
+
+	job, err := scanJob(r.db.QueryRow(ctx, query, id))
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil
@@ -95,6 +100,33 @@ func (r *Repository) GetJobByID(ctx context.Context, id int) (*Job, error) {
 		return nil, fmt.Errorf("failed to get job: %w", err)
 	}
 	return job, nil
+}
+
+// GetJobsByIDs batch-loads non-deleted jobs keyed by ID; missing IDs are
+// simply absent from the map.
+func (r *Repository) GetJobsByIDs(ctx context.Context, ids []int) (map[int]*Job, error) {
+	jobs := make(map[int]*Job, len(ids))
+	if len(ids) == 0 {
+		return jobs, nil
+	}
+	query := fmt.Sprintf(`SELECT %s FROM jobs WHERE id = ANY($1) AND deleted_at IS NULL`, jobColumns)
+	rows, err := r.db.Query(ctx, query, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get jobs: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		job, err := scanJob(rows)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan job: %w", err)
+		}
+		jobs[job.ID] = job
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate jobs: %w", err)
+	}
+	return jobs, nil
 }
 
 func (r *Repository) ListJobs(ctx context.Context, filter *JobFilter) ([]*Job, int, error) {
@@ -147,8 +179,10 @@ func (r *Repository) ListJobs(ctx context.Context, filter *JobFilter) ([]*Job, i
 			j.headcount, j.filled_count, j.min_salary, j.max_salary, j.currency,
 			j.min_experience, j.max_experience, j.min_education,
 			j.responsibilities, j.requirements, j.benefits, j.posted_at, j.closed_at, j.created_by,
-			j.created_at, j.updated_at, j.deleted_at
-		FROM jobs j WHERE %s ORDER BY j.created_at DESC LIMIT $%d OFFSET $%d
+			j.created_at, j.updated_at, j.deleted_at, d.id, d.name
+		FROM jobs j
+		LEFT JOIN departments d ON d.id = j.department_id AND d.deleted_at IS NULL
+		WHERE %s ORDER BY j.created_at DESC LIMIT $%d OFFSET $%d
 	`, whereClause, argIndex, argIndex+1)
 
 	rows, err := r.db.Query(ctx, listQuery, args...)
@@ -160,18 +194,26 @@ func (r *Repository) ListJobs(ctx context.Context, filter *JobFilter) ([]*Job, i
 	jobs := make([]*Job, 0)
 	for rows.Next() {
 		job := &Job{}
+		var deptID *int
+		var deptName *string
 		err := rows.Scan(
 			&job.ID, &job.Title, &job.Code, &job.DepartmentID, &job.Location, &job.EmploymentType,
 			&job.Status, &job.Headcount, &job.FilledCount, &job.MinSalary, &job.MaxSalary, &job.Currency,
 			&job.MinExperience, &job.MaxExperience, &job.MinEducation,
 			&job.Responsibilities, &job.Requirements, &job.Benefits,
 			&job.PostedAt, &job.ClosedAt, &job.CreatedBy,
-			&job.CreatedAt, &job.UpdatedAt, &job.DeletedAt,
+			&job.CreatedAt, &job.UpdatedAt, &job.DeletedAt, &deptID, &deptName,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan job: %w", err)
 		}
+		if deptID != nil && deptName != nil {
+			job.Department = &DepartmentInfo{ID: *deptID, Name: *deptName}
+		}
 		jobs = append(jobs, job)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("failed to iterate jobs: %w", err)
 	}
 
 	return jobs, total, nil
@@ -284,19 +326,58 @@ func (r *Repository) CreateCandidate(ctx context.Context, candidate *Candidate) 
 	return nil
 }
 
-func (r *Repository) GetCandidateByID(ctx context.Context, id int) (*Candidate, error) {
-	query := `
-		SELECT id, name, email, phone, source, source_detail, status, current_company, current_title,
-			experience, education, location, expected_salary, currency, available_date,
-			resume_url, linkedin_url, notes, created_at, updated_at, deleted_at,
-			ai_parsed_info, ai_match_score, work_experience, project_experience,
-			ai_education, skill_assessment, ai_mandatory_check, analysis_status, stability_qa,
-			stability_risk_score, stability_risk_confidence, stability_risk_label, stability_risk_assessed_at
-		FROM candidates WHERE id = $1 AND deleted_at IS NULL
-	`
+const candidateColumns = `
+	id, name, email, phone, source, source_detail, status, current_company, current_title,
+	experience, education, location, expected_salary, currency, available_date,
+	resume_url, linkedin_url, notes, created_at, updated_at, deleted_at,
+	ai_parsed_info, ai_match_score, work_experience, project_experience,
+	ai_education, skill_assessment, ai_mandatory_check, analysis_status, stability_qa,
+	stability_risk_score, stability_risk_confidence, stability_risk_label, stability_risk_assessed_at
+`
 
+func (r *Repository) GetCandidateByID(ctx context.Context, id int) (*Candidate, error) {
+	query := fmt.Sprintf(`SELECT %s FROM candidates WHERE id = $1 AND deleted_at IS NULL`, candidateColumns)
+
+	candidate, err := scanCandidate(r.db.QueryRow(ctx, query, id))
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get candidate: %w", err)
+	}
+	return candidate, nil
+}
+
+// GetCandidatesByIDs batch-loads non-deleted candidates keyed by ID; missing
+// IDs are simply absent from the map.
+func (r *Repository) GetCandidatesByIDs(ctx context.Context, ids []int) (map[int]*Candidate, error) {
+	candidates := make(map[int]*Candidate, len(ids))
+	if len(ids) == 0 {
+		return candidates, nil
+	}
+	query := fmt.Sprintf(`SELECT %s FROM candidates WHERE id = ANY($1) AND deleted_at IS NULL`, candidateColumns)
+	rows, err := r.db.Query(ctx, query, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get candidates: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		candidate, err := scanCandidate(rows)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan candidate: %w", err)
+		}
+		candidates[candidate.ID] = candidate
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate candidates: %w", err)
+	}
+	return candidates, nil
+}
+
+func scanCandidate(row pgx.Row) (*Candidate, error) {
 	candidate := &Candidate{}
-	err := r.db.QueryRow(ctx, query, id).Scan(
+	err := row.Scan(
 		&candidate.ID, &candidate.Name, &candidate.Email, &candidate.Phone,
 		&candidate.Source, &candidate.SourceDetail, &candidate.Status,
 		&candidate.CurrentCompany, &candidate.CurrentTitle, &candidate.Experience,
@@ -308,14 +389,7 @@ func (r *Repository) GetCandidateByID(ctx context.Context, id int) (*Candidate, 
 		&candidate.StabilityQA,
 		&candidate.StabilityRiskScore, &candidate.StabilityRiskConfidence, &candidate.StabilityRiskLabel, &candidate.StabilityRiskAssessedAt,
 	)
-
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("failed to get candidate: %w", err)
-	}
-	return candidate, nil
+	return candidate, err
 }
 
 func (r *Repository) GetCandidateByPhone(ctx context.Context, phone string) (*Candidate, error) {
@@ -616,8 +690,60 @@ func (r *Repository) ListApplications(ctx context.Context, jobID *int, candidate
 		argIndex++
 	}
 
-	whereClause := strings.Join(conditions, " AND ")
+	return r.listApplicationsWhere(ctx, strings.Join(conditions, " AND "), args...)
+}
 
+// ListApplicationsByCandidateIDs batch-loads applications (with their job
+// summary) for many candidates, grouped by candidate ID and ordered by
+// applied_at DESC like ListApplications.
+func (r *Repository) ListApplicationsByCandidateIDs(ctx context.Context, candidateIDs []int) (map[int][]*Application, error) {
+	grouped := make(map[int][]*Application, len(candidateIDs))
+	if len(candidateIDs) == 0 {
+		return grouped, nil
+	}
+	apps, err := r.listApplicationsWhere(ctx, "a.deleted_at IS NULL AND a.candidate_id = ANY($1)", candidateIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, app := range apps {
+		grouped[app.CandidateID] = append(grouped[app.CandidateID], app)
+	}
+	return grouped, nil
+}
+
+// GetApplicationsByIDs batch-loads non-deleted applications keyed by ID.
+func (r *Repository) GetApplicationsByIDs(ctx context.Context, ids []int) (map[int]*Application, error) {
+	apps := make(map[int]*Application, len(ids))
+	if len(ids) == 0 {
+		return apps, nil
+	}
+	query := `
+		SELECT id, candidate_id, job_id, status, applied_at, updated_at, deleted_at
+		FROM applications WHERE id = ANY($1) AND deleted_at IS NULL
+	`
+	rows, err := r.db.Query(ctx, query, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get applications: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		app := &Application{}
+		if err := rows.Scan(
+			&app.ID, &app.CandidateID, &app.JobID, &app.Status,
+			&app.AppliedAt, &app.UpdatedAt, &app.DeletedAt,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan application: %w", err)
+		}
+		apps[app.ID] = app
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate applications: %w", err)
+	}
+	return apps, nil
+}
+
+func (r *Repository) listApplicationsWhere(ctx context.Context, whereClause string, args ...any) ([]*Application, error) {
 	query := fmt.Sprintf(`
 		SELECT a.id, a.candidate_id, a.job_id, a.status, a.applied_at, a.updated_at, a.deleted_at,
 		       j.id, j.title, j.code, j.department_id, j.location, j.employment_type, j.status, j.headcount, j.filled_count
@@ -896,6 +1022,39 @@ func (r *Repository) GetInterviewers(ctx context.Context, interviewID int) ([]*I
 	}
 
 	return interviewers, nil
+}
+
+// GetInterviewersByInterviewIDs batch-loads interviewers grouped by
+// interview ID.
+func (r *Repository) GetInterviewersByInterviewIDs(ctx context.Context, interviewIDs []int) (map[int][]*Interviewer, error) {
+	grouped := make(map[int][]*Interviewer, len(interviewIDs))
+	if len(interviewIDs) == 0 {
+		return grouped, nil
+	}
+	query := `
+		SELECT id, interview_id, employee_id, is_primary, feedback, rating, created_at
+		FROM interviewers WHERE interview_id = ANY($1)
+	`
+	rows, err := r.db.Query(ctx, query, interviewIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get interviewers: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		i := &Interviewer{}
+		if err := rows.Scan(
+			&i.ID, &i.InterviewID, &i.EmployeeID, &i.IsPrimary,
+			&i.Feedback, &i.Rating, &i.CreatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan interviewer: %w", err)
+		}
+		grouped[i.InterviewID] = append(grouped[i.InterviewID], i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate interviewers: %w", err)
+	}
+	return grouped, nil
 }
 
 func (r *Repository) UpdateInterviewerFeedback(ctx context.Context, id int, feedback string, rating int) error {

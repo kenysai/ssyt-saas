@@ -127,13 +127,6 @@ func (s *Service) ListJobs(ctx context.Context, filter *JobFilter) (*JobListResp
 		return nil, fmt.Errorf("failed to list jobs: %w", err)
 	}
 
-	for _, job := range jobs {
-		if job.DepartmentID != nil {
-			dept, _ := s.repo.GetDepartmentInfo(ctx, *job.DepartmentID)
-			job.Department = dept
-		}
-	}
-
 	page := filter.Page
 	if page < 1 {
 		page = 1
@@ -341,10 +334,17 @@ func (s *Service) ListCandidates(ctx context.Context, filter *CandidateFilter) (
 		return nil, fmt.Errorf("failed to list candidates: %w", err)
 	}
 
-	// Load applications for each candidate
+	// Load applications for all candidates on the page in one query
+	ids := make([]int, len(candidates))
+	for i, c := range candidates {
+		ids[i] = c.ID
+	}
+	appsByCandidate, err := s.repo.ListApplicationsByCandidateIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list candidate applications: %w", err)
+	}
 	for _, c := range candidates {
-		apps, _ := s.repo.ListApplications(ctx, nil, &c.ID)
-		c.Applications = apps
+		c.Applications = appsByCandidate[c.ID]
 	}
 
 	page := filter.Page
@@ -508,11 +508,23 @@ func (s *Service) ListApplications(ctx context.Context, jobID *int, candidateID 
 		return nil, fmt.Errorf("failed to list applications: %w", err)
 	}
 
+	candidateIDs := make([]int, len(apps))
+	jobIDs := make([]int, len(apps))
+	for i, app := range apps {
+		candidateIDs[i] = app.CandidateID
+		jobIDs[i] = app.JobID
+	}
+	candidates, err := s.repo.GetCandidatesByIDs(ctx, candidateIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load application candidates: %w", err)
+	}
+	jobs, err := s.repo.GetJobsByIDs(ctx, jobIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load application jobs: %w", err)
+	}
 	for _, app := range apps {
-		candidate, _ := s.repo.GetCandidateByID(ctx, app.CandidateID)
-		job, _ := s.repo.GetJobByID(ctx, app.JobID)
-		app.Candidate = candidate
-		app.Job = job
+		app.Candidate = candidates[app.CandidateID]
+		app.Job = jobs[app.JobID]
 	}
 
 	return apps, nil
@@ -647,9 +659,16 @@ func (s *Service) ListInterviews(ctx context.Context, applicationID int) ([]*Int
 		return nil, fmt.Errorf("failed to list interviews: %w", err)
 	}
 
+	ids := make([]int, len(interviews))
+	for idx, i := range interviews {
+		ids[idx] = i.ID
+	}
+	interviewersByInterview, err := s.repo.GetInterviewersByInterviewIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load interviewers: %w", err)
+	}
 	for _, i := range interviews {
-		interviewers, _ := s.repo.GetInterviewers(ctx, i.ID)
-		i.Interviewers = interviewers
+		i.Interviewers = interviewersByInterview[i.ID]
 	}
 
 	return interviews, nil
@@ -817,9 +836,16 @@ func (s *Service) ListOffers(ctx context.Context, applicationID *int) ([]*Offer,
 		return nil, fmt.Errorf("failed to list offers: %w", err)
 	}
 
+	appIDs := make([]int, len(offers))
+	for i, offer := range offers {
+		appIDs[i] = offer.ApplicationID
+	}
+	apps, err := s.repo.GetApplicationsByIDs(ctx, appIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load offer applications: %w", err)
+	}
 	for _, offer := range offers {
-		app, _ := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
-		offer.Application = app
+		offer.Application = apps[offer.ApplicationID]
 	}
 
 	return offers, nil
