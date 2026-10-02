@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Grid, Card, CardContent, Typography, CircularProgress, Paper, Divider } from '@mui/material'
+import { Box, Grid, Card, CardContent, Typography, CircularProgress, Paper, Divider, Alert } from '@mui/material'
 import { Business as BusinessIcon, People as PeopleIcon } from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
 import { departmentApi } from '../api'
 import { employeeApi } from '@/modules/employee/api'
 import { DeptListPanel } from '../components/DeptListPanel'
 import { DeptDetailPanel } from '../components/DeptDetailPanel'
+
+// Backend clamps page_size to this; per-department counts need every employee.
+const FULL_PAGE_SIZE = 1000
 
 function StatCard({ title, value, icon }: { title: string; value: number; icon: React.ReactNode }) {
   return (
@@ -37,13 +40,13 @@ export function DepartmentTreePage() {
   // 获取所有员工（用于统计部门人数）
   const { data: allEmployeeData, isLoading: allEmpLoading } = useQuery({
     queryKey: ['employees', 'for-dept-stats'],
-    queryFn: () => employeeApi.list({ page_size: 1000 }),
+    queryFn: () => employeeApi.list({ page_size: FULL_PAGE_SIZE }),
   })
 
   // 获取选中部门的员工
   const { data: deptEmployeeData, isLoading: deptEmpLoading } = useQuery({
     queryKey: ['employees', 'by-dept', selectedDeptId],
-    queryFn: () => employeeApi.list({ department_id: selectedDeptId, page_size: 1000 }),
+    queryFn: () => employeeApi.list({ department_id: selectedDeptId, page_size: FULL_PAGE_SIZE }),
     enabled: selectedDeptId !== undefined,
   })
 
@@ -86,6 +89,11 @@ export function DepartmentTreePage() {
   // 统计数据
   const totalEmployees = allEmployeeData?.success ? allEmployeeData.data.total : 0
 
+  // Warn when the backend page_size cap cut a full-dataset query short.
+  const truncation = [allEmployeeData, deptEmployeeData]
+    .map(d => (d?.success ? { shown: d.data.items.length, total: d.data.total } : null))
+    .find(c => c && c.total > c.shown)
+
   const isLoading = treeLoading || allEmpLoading
 
   if (isLoading) {
@@ -98,6 +106,11 @@ export function DepartmentTreePage() {
 
   return (
     <Box sx={{ p: 2 }}>
+      {truncation && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {t('common.message.dataTruncated', { shown: truncation.shown, total: truncation.total })}
+        </Alert>
+      )}
       <Grid container spacing={3} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 6 }}>
           <StatCard title={t('org.stats.buCount')} value={departments.length} icon={<BusinessIcon />} />

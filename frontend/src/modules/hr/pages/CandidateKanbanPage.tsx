@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Box, Card, CardContent, Typography, Chip, Avatar, Stack, Button } from '@mui/material'
+import { Box, Card, CardContent, Typography, Chip, Avatar, Stack, Button, Alert } from '@mui/material'
 import { Refresh as RefreshIcon, ViewList as ViewListIcon } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +16,10 @@ import {
 } from '@dnd-kit/core'
 import { candidateApi, type Candidate } from '../api'
 import { useToast } from '@/components'
+import { useAuthStore } from '@/store/authStore'
+
+// Backend clamps page_size to this; the board needs the full candidate set.
+const KANBAN_PAGE_SIZE = 1000
 
 // Kanban columns, in workflow order. Terminal states (rejected/withdrawn)
 // are intentionally excluded from the board - they're not "in progress"
@@ -42,9 +46,10 @@ const stageColors: Record<string, 'default' | 'primary' | 'warning' | 'success'>
   hired: 'success',
 }
 
-function CandidateCard({ candidate }: { candidate: Candidate }) {
+function CandidateCard({ candidate, draggable }: { candidate: Candidate; draggable: boolean }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: String(candidate.id),
+    disabled: !draggable,
   })
 
   const style = transform
@@ -59,7 +64,7 @@ function CandidateCard({ candidate }: { candidate: Candidate }) {
       variant="outlined"
       sx={{
         mb: 1,
-        cursor: 'grab',
+        cursor: draggable ? 'grab' : 'default',
         opacity: isDragging ? 0.5 : 1,
         '&:hover': { boxShadow: 2 },
       }}
@@ -87,7 +92,7 @@ function CandidateCard({ candidate }: { candidate: Candidate }) {
   )
 }
 
-function KanbanColumn({ stage, label, candidates }: { stage: string; label: string; candidates: Candidate[] }) {
+function KanbanColumn({ stage, label, candidates, draggable }: { stage: string; label: string; candidates: Candidate[]; draggable: boolean }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage })
 
   return (
@@ -115,7 +120,7 @@ function KanbanColumn({ stage, label, candidates }: { stage: string; label: stri
       </Box>
       <Box sx={{ flex: 1, overflowY: 'auto', p: 1, minHeight: 0 }}>
         {candidates.map((c) => (
-          <CandidateCard key={c.id} candidate={c} />
+          <CandidateCard key={c.id} candidate={c} draggable={draggable} />
         ))}
       </Box>
     </Box>
@@ -127,6 +132,8 @@ export function CandidateKanbanPage() {
   const toast = useToast()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  // Dragging a card changes the candidate's stage, so it needs hr:edit.
+  const canEditHr = useAuthStore(s => s.hasPermission)('hr:edit')
 
   const stageLabels: Record<string, string> = {
     resume_uploaded: t('hr.candidate.status.resume_uploaded'),
@@ -139,10 +146,12 @@ export function CandidateKanbanPage() {
     hired: t('hr.candidate.status.hired'),
   }
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['candidates', 'kanban'],
-    queryFn: () => candidateApi.list({ page_size: 500 }),
+    queryFn: () => candidateApi.list({ page_size: KANBAN_PAGE_SIZE }),
   })
+  const loadedCount = data?.data?.items.length ?? 0
+  const totalCount = data?.data?.total ?? 0
 
   const candidatesByStage = useMemo(() => {
     const grouped: Record<string, Candidate[]> = {}
@@ -192,14 +201,19 @@ export function CandidateKanbanPage() {
         <Button startIcon={<ViewListIcon />} onClick={() => navigate('/hr/candidates')}>
           {t('common.action.listView')}
         </Button>
-        <Button startIcon={<RefreshIcon />} onClick={() => refetch()}>
+        <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['candidates'] })}>
           {t('common.action.refresh')}
         </Button>
       </Box>
+      {totalCount > loadedCount && (
+        <Alert severity="warning" sx={{ mx: 2, mb: 1, flexShrink: 0 }}>
+          {t('common.message.dataTruncated', { shown: loadedCount, total: totalCount })}
+        </Alert>
+      )}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <Box sx={{ display: 'flex', gap: 2, flex: 1, minHeight: 0, overflowX: 'auto', px: 2, pb: 2 }}>
           {KANBAN_STAGES.map((stage) => (
-            <KanbanColumn key={stage} stage={stage} label={stageLabels[stage]} candidates={candidatesByStage[stage]} />
+            <KanbanColumn key={stage} stage={stage} label={stageLabels[stage]} candidates={candidatesByStage[stage]} draggable={canEditHr} />
           ))}
         </Box>
       </DndContext>

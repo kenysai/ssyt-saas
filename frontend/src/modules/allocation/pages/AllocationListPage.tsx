@@ -1,4 +1,4 @@
-import { useState, useEffect, SyntheticEvent } from 'react'
+import { useState, useMemo, useCallback, useEffect, SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Card,
@@ -26,24 +26,23 @@ import {
 } from '@mui/material'
 import { Add as AddIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, History as HistoryIcon, Close as CloseIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { allocationApi, type MonthlyAllocation, type AllocationValidationResult, type ProjectAssignment } from '../api'
-import { employeeApi, type Employee } from '@/modules/employee/api'
-import { projectApi, type Project } from '@/modules/project/api'
-import { departmentApi, type Department } from '@/modules/organization/api'
+import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type CreateAssignmentRequest, type LeaveProjectRequest } from '../api'
+import { employeeApi } from '@/modules/employee/api'
+import { projectApi } from '@/modules/project/api'
+import { departmentApi } from '@/modules/organization/api'
 import { useToast, DataTable, ListPageShell } from '@/components'
+import { useAuthStore } from '@/store/authStore'
+import { apiErrorMessage } from '@/utils/password'
+
+// Backend clamps page_size to this; these lookups need the full dataset.
+const FULL_PAGE_SIZE = 1000
 
 export function AllocationListPage() {
   const { t } = useTranslation()
-  const [allocations, setAllocations] = useState<MonthlyAllocation[]>([])
-  const [assignments, setAssignments] = useState<ProjectAssignment[]>([])
-  const [employees, setEmployees] = useState<Employee[]>([])
-  const [projects, setProjects] = useState<Project[]>([])
-  const [departments, setDepartments] = useState<Department[]>([])
-  const [loading, setLoading] = useState(false)
   const [selectedMonth, setSelectedMonth] = useState(dayjs().format('YYYY-MM'))
   const [filterDepartmentId, setFilterDepartmentId] = useState<string>('')
-  const [validationResult, setValidationResult] = useState<AllocationValidationResult | null>(null)
   const [activeTab, setActiveTab] = useState(0)
 
   // 员工操作相关状态
@@ -55,8 +54,6 @@ export function AllocationListPage() {
 
   // 历史查看相关状态
   const [historyEmployee, setHistoryEmployee] = useState<{ id: number; name: string } | null>(null)
-  const [historyAssignments, setHistoryAssignments] = useState<ProjectAssignment[]>([])
-  const [historyLoading, setHistoryLoading] = useState(false)
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false)
 
   const [formData, setFormData] = useState({
@@ -70,164 +67,138 @@ export function AllocationListPage() {
     reason: '',
   })
   const toast = useToast()
+  const queryClient = useQueryClient()
+  const canEditAllocation = useAuthStore(s => s.hasPermission)('allocation:edit')
 
-
-  useEffect(() => {
-    loadAllocations()
-    loadValidation()
-    loadEmployees()
-    loadProjects()
-    loadDepartments()
-  }, [selectedMonth, filterDepartmentId])
-
-  useEffect(() => {
-    if (activeTab === 0) {
-      loadAssignments()
-    }
-  }, [activeTab, selectedMonth])
-
-  const loadAllocations = async () => {
-    setLoading(true)
-    try {
+  const { data: monthlyData, isFetching: monthlyFetching, isError: monthlyError } = useQuery({
+    queryKey: ['allocations', 'monthly', selectedMonth],
+    queryFn: async () => {
       const res = await allocationApi.getMonthlyAllocations(selectedMonth)
-      if (res.success && res.data) {
-        let data = res.data
-        // Debug: log any allocation > 100%
-        data.forEach((item: MonthlyAllocation) => {
-          if (item.total_pct > 100) {
-            console.warn(`[Allocation] ${item.employee_name} has total_pct=${item.total_pct}%, capping at 100%`)
-          }
-        })
-        // Ensure no allocation exceeds 100%
-        data = data.map((item: MonthlyAllocation) => ({
-          ...item,
-          total_pct: Math.min(item.total_pct, 100),
-          is_valid: item.total_pct === 100,
-        }))
-        if (filterDepartmentId) {
-          const deptEmployees = employees.filter(e =>
-            e.departments?.some(d => d.department_id === Number(filterDepartmentId))
-          )
-          const deptEmployeeIds = new Set(deptEmployees.map(e => e.id))
-          data = data.filter(a => deptEmployeeIds.has(a.employee_id))
+      if (!res.success || !res.data) return []
+      // Debug: log any allocation > 100%
+      res.data.forEach((item: MonthlyAllocation) => {
+        if (item.total_pct > 100) {
+          console.warn(`[Allocation] ${item.employee_name} has total_pct=${item.total_pct}%, capping at 100%`)
         }
-        setAllocations(data)
-      }
-    } catch {
-      toast.error(t('allocation.toast.loadFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }
+      })
+      // Ensure no allocation exceeds 100%
+      return res.data.map((item: MonthlyAllocation) => ({
+        ...item,
+        total_pct: Math.min(item.total_pct, 100),
+        is_valid: item.total_pct === 100,
+      }))
+    },
+  })
 
-  const loadAssignments = async () => {
-    try {
-      const res = await allocationApi.listAssignments({ status: 'active', page_size: 100 })
-      if (res.success && res.data) {
-        setAssignments(res.data.items)
-      }
-    } catch {
-      console.error('Failed to load assignments')
-    }
-  }
+  const { data: anomaliesData } = useQuery({
+    queryKey: ['allocations', 'anomalies', selectedMonth],
+    queryFn: () => allocationApi.getAllocationAnomalies(selectedMonth),
+  })
+  const validationResult = anomaliesData?.success ? anomaliesData.data : null
 
-  const loadEmployees = async () => {
-    try {
-      const res = await employeeApi.list({ status: 'active', page_size: 500 })
-      if (res.success && res.data) {
-        setEmployees(res.data.items)
-      }
-    } catch {
-      console.error('Failed to load employees')
-    }
-  }
+  const { data: assignmentsData } = useQuery({
+    queryKey: ['allocations', 'assignments', { status: 'active' }],
+    queryFn: () => allocationApi.listAssignments({ status: 'active', page_size: FULL_PAGE_SIZE }),
+    enabled: activeTab === 0,
+  })
+  const assignments = assignmentsData?.success ? assignmentsData.data.items : []
 
-  const loadProjects = async () => {
-    try {
-      const res = await projectApi.list({ status: 'active', page_size: 100 })
-      if (res.success && res.data) {
-        setProjects(res.data.items)
-      }
-    } catch {
-      console.error('Failed to load projects')
-    }
-  }
+  const { data: employeesData } = useQuery({
+    queryKey: ['employees', 'active-all'],
+    queryFn: () => employeeApi.list({ status: 'active', page_size: FULL_PAGE_SIZE }),
+  })
 
-  const loadDepartments = async () => {
-    try {
-      const res = await departmentApi.list({ page_size: 100 })
-      if (res.success && res.data) {
-        setDepartments(res.data.items)
-      }
-    } catch {
-      console.error('Failed to load departments')
-    }
-  }
+  const { data: projectsData } = useQuery({
+    queryKey: ['projects', 'active-all'],
+    queryFn: () => projectApi.list({ status: 'active', page_size: FULL_PAGE_SIZE }),
+  })
+  const projects = projectsData?.success ? projectsData.data.items : []
 
-  const loadValidation = async () => {
-    try {
-      const res = await allocationApi.getAllocationAnomalies(selectedMonth)
-      if (res.success && res.data) {
-        setValidationResult(res.data)
-      }
-    } catch {
-      console.error('Failed to load validation')
-    }
-  }
+  const { data: departmentsData } = useQuery({
+    queryKey: ['departments', 'all'],
+    queryFn: () => departmentApi.list({ page_size: FULL_PAGE_SIZE }),
+  })
+  const departments = departmentsData?.success ? departmentsData.data.items : []
 
-  const handleRecalculate = async () => {
-    setLoading(true)
-    try {
-      const res = await allocationApi.recalculate(selectedMonth)
-      if (res.success) {
-        toast.success(t('allocation.toast.recalcDone'))
-        loadAllocations()
-        loadValidation()
-      } else {
-        toast.error(res.error?.message || t('allocation.toast.recalcFailed'))
-      }
-    } catch {
-      toast.error(t('allocation.toast.recalcFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }
+  const { data: historyData, isFetching: historyLoading, isError: historyError } = useQuery({
+    queryKey: ['allocations', 'assignments', { employee_id: historyEmployee?.id }],
+    queryFn: () => allocationApi.listAssignments({ employee_id: historyEmployee!.id, page_size: FULL_PAGE_SIZE }),
+    enabled: historyDrawerOpen && !!historyEmployee,
+  })
+  const historyAssignments = historyData?.success ? historyData.data.items : []
 
-  const handleOpenOperationDrawer = (employeeId: number, employeeName: string) => {
+  useEffect(() => {
+    if (monthlyError) toast.error(t('allocation.toast.loadFailed'))
+  }, [monthlyError, toast, t])
+  useEffect(() => {
+    if (historyError) toast.error(t('allocation.toast.historyFailed'))
+  }, [historyError, toast, t])
+
+  const allocations = useMemo(() => {
+    const data = monthlyData ?? []
+    if (!filterDepartmentId) return data
+    const employees = employeesData?.success ? employeesData.data.items : []
+    const deptEmployeeIds = new Set(
+      employees
+        .filter(e => e.departments?.some(d => d.department_id === Number(filterDepartmentId)))
+        .map(e => e.id)
+    )
+    return data.filter(a => deptEmployeeIds.has(a.employee_id))
+  }, [monthlyData, employeesData, filterDepartmentId])
+
+  // Lookups loaded with FULL_PAGE_SIZE: warn if the backend cap cut them short.
+  const truncation = [employeesData, assignmentsData, projectsData, departmentsData]
+    .map(d => (d?.success ? { shown: d.data.items.length, total: d.data.total } : null))
+    .find(c => c && c.total > c.shown)
+
+  const invalidateAllocations = () => queryClient.invalidateQueries({ queryKey: ['allocations'] })
+
+  const recalcMutation = useMutation({
+    mutationFn: (month: string) => allocationApi.recalculate(month),
+    onSuccess: () => {
+      toast.success(t('allocation.toast.recalcDone'))
+      invalidateAllocations()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('allocation.toast.recalcFailed'))),
+  })
+
+  const loading = monthlyFetching || recalcMutation.isPending
+
+  const handleRecalculate = () => recalcMutation.mutate(selectedMonth)
+
+  const handleOpenOperationDrawer = useCallback((employeeId: number, employeeName: string) => {
     setSelectedEmployee({ id: employeeId, name: employeeName })
     setOperationDrawerOpen(true)
-  }
+  }, [])
 
   const handleOpenJoinModal = () => {
     setFormData({ project_id: '', role: '', join_date: dayjs().format('YYYY-MM-DD'), allocation_pct: 100 })
     setJoinModalVisible(true)
   }
 
-  const handleJoinProject = async () => {
+  const joinMutation = useMutation({
+    mutationFn: (data: CreateAssignmentRequest) => allocationApi.createAssignment(data),
+    onSuccess: () => {
+      toast.success(t('allocation.toast.joinSuccess'))
+      setJoinModalVisible(false)
+      setFormData({ project_id: '', role: '', join_date: '', allocation_pct: 100 })
+      invalidateAllocations()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('allocation.toast.joinFailed'))),
+  })
+
+  const handleJoinProject = () => {
     if (!selectedEmployee || !formData.project_id || !formData.join_date) {
       toast.error(t('common.toast.requiredFields'))
       return
     }
-    try {
-      const res = await allocationApi.createAssignment({
-        employee_id: selectedEmployee.id,
-        project_id: Number(formData.project_id),
-        join_date: formData.join_date,
-        allocation_pct: formData.allocation_pct,
-        role: formData.role || undefined,
-      })
-      if (res.success) {
-        toast.success(t('allocation.toast.joinSuccess'))
-        setJoinModalVisible(false)
-        setFormData({ project_id: '', role: '', join_date: '', allocation_pct: 100 })
-        loadAllocations()
-        loadAssignments()
-      } else {
-        toast.error(res.error?.message || t('allocation.toast.joinFailed'))
-      }
-    } catch {
-      toast.error(t('allocation.toast.joinFailed'))
-    }
+    joinMutation.mutate({
+      employee_id: selectedEmployee.id,
+      project_id: Number(formData.project_id),
+      join_date: formData.join_date,
+      allocation_pct: formData.allocation_pct,
+      role: formData.role || undefined,
+    })
   }
 
   const handleOpenLeaveModal = (assignment: ProjectAssignment) => {
@@ -236,46 +207,36 @@ export function AllocationListPage() {
     setLeaveModalVisible(true)
   }
 
-  const handleLeaveProject = async () => {
+  const leaveMutation = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: LeaveProjectRequest }) => allocationApi.leaveProject(id, data),
+    onSuccess: () => {
+      toast.success(t('allocation.toast.leaveSuccess'))
+      setLeaveModalVisible(false)
+      setSelectedAssignment(null)
+      setLeaveFormData({ leave_date: dayjs().format('YYYY-MM-DD'), reason: '' })
+      invalidateAllocations()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('allocation.toast.leaveFailed'))),
+  })
+
+  const handleLeaveProject = () => {
     if (!selectedAssignment || !leaveFormData.leave_date) {
       toast.error(t('allocation.toast.fillLeaveDate'))
       return
     }
-    try {
-      const res = await allocationApi.leaveProject(selectedAssignment.id, {
+    leaveMutation.mutate({
+      id: selectedAssignment.id,
+      data: {
         leave_date: leaveFormData.leave_date,
         reason: leaveFormData.reason || undefined,
-      })
-      if (res.success) {
-        toast.success(t('allocation.toast.leaveSuccess'))
-        setLeaveModalVisible(false)
-        setSelectedAssignment(null)
-        setLeaveFormData({ leave_date: dayjs().format('YYYY-MM-DD'), reason: '' })
-        loadAllocations()
-        loadAssignments()
-      } else {
-        toast.error(res.error?.message || t('allocation.toast.leaveFailed'))
-      }
-    } catch {
-      toast.error(t('allocation.toast.leaveFailed'))
-    }
+      },
+    })
   }
 
-  const handleViewHistory = async (employeeId: number, employeeName: string) => {
+  const handleViewHistory = useCallback((employeeId: number, employeeName: string) => {
     setHistoryEmployee({ id: employeeId, name: employeeName })
-    setHistoryLoading(true)
     setHistoryDrawerOpen(true)
-    try {
-      const res = await allocationApi.listAssignments({ employee_id: employeeId, page_size: 100 })
-      if (res.success && res.data) {
-        setHistoryAssignments(res.data.items)
-      }
-    } catch {
-      toast.error(t('allocation.toast.historyFailed'))
-    } finally {
-      setHistoryLoading(false)
-    }
-  }
+  }, [])
 
   const handleTabChange = (_event: SyntheticEvent, newValue: number) => {
     setActiveTab(newValue)
@@ -285,7 +246,7 @@ export function AllocationListPage() {
     return assignments.filter(a => a.employee_id === employeeId && a.status === 'active')
   }
 
-  const columns: GridColDef[] = [
+  const columns: GridColDef[] = useMemo(() => [
     { field: 'employee_name', headerName: t('allocation.column.employee'), width: 150 },
     {
       field: 'total_pct',
@@ -343,15 +304,17 @@ export function AllocationListPage() {
       sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Tooltip title={t('allocation.action.projectOps')}>
-            <IconButton
-              size="small"
-              color="primary"
-              onClick={() => handleOpenOperationDrawer(params.row.employee_id, params.row.employee_name)}
-            >
-              <AddIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
+          {canEditAllocation && (
+            <Tooltip title={t('allocation.action.projectOps')}>
+              <IconButton
+                size="small"
+                color="primary"
+                onClick={() => handleOpenOperationDrawer(params.row.employee_id, params.row.employee_name)}
+              >
+                <AddIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
           <Tooltip title={t('allocation.action.viewHistory')}>
             <IconButton
               size="small"
@@ -363,9 +326,9 @@ export function AllocationListPage() {
         </Box>
       ),
     },
-  ]
+  ], [t, canEditAllocation, handleOpenOperationDrawer, handleViewHistory])
 
-  const issueColumns: GridColDef[] = [
+  const issueColumns: GridColDef[] = useMemo(() => [
     { field: 'employee_name', headerName: t('allocation.column.employee'), width: 150 },
     {
       field: 'total_pct',
@@ -375,7 +338,7 @@ export function AllocationListPage() {
     },
     { field: 'issue_type', headerName: t('allocation.column.issueType'), width: 120 },
     { field: 'message', headerName: t('allocation.column.description'), flex: 1 },
-  ]
+  ], [t])
 
   const currentEmployeeAssignments = selectedEmployee ? getEmployeeAssignments(selectedEmployee.id) : []
 
@@ -383,7 +346,9 @@ export function AllocationListPage() {
     <>
       <ListPageShell
         actions={
-          <Button variant="outlined" startIcon={<RefreshIcon />} onClick={handleRecalculate} disabled={loading}>{t('allocation.action.recalculate')}</Button>
+          canEditAllocation ? (
+            <Button variant="outlined" startIcon={<RefreshIcon />} onClick={handleRecalculate} disabled={loading}>{t('allocation.action.recalculate')}</Button>
+          ) : undefined
         }
         filters={
           <Box>
@@ -405,6 +370,11 @@ export function AllocationListPage() {
         }
       >
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {truncation && (
+          <Alert severity="warning" sx={{ mb: 2, flexShrink: 0 }}>
+            {t('common.message.dataTruncated', { shown: truncation.shown, total: truncation.total })}
+          </Alert>
+        )}
         {activeTab === 0 && (
           <>
             {validationResult && validationResult.invalid_count > 0 && (
@@ -491,9 +461,11 @@ export function AllocationListPage() {
             </IconButton>
           </Box>
 
-          <Button variant="contained" startIcon={<AddIcon />} onClick={handleOpenJoinModal} fullWidth sx={{ mb: 2 }}>
-            {t('allocation.action.joinProject')}
-          </Button>
+          {canEditAllocation && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={handleOpenJoinModal} fullWidth sx={{ mb: 2 }}>
+              {t('allocation.action.joinProject')}
+            </Button>
+          )}
 
           <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('allocation.drawer.currentProjects')}</Typography>
           {currentEmployeeAssignments.length === 0 ? (
@@ -516,14 +488,16 @@ export function AllocationListPage() {
                           {t('allocation.field.joinDate', { date: a.join_date })}
                         </Typography>
                       </Box>
-                      <Button
-                        size="small"
-                        color="error"
-                        startIcon={<LeaveIcon />}
-                        onClick={() => handleOpenLeaveModal(a)}
-                      >
-                        {t('allocation.action.leave')}
-                      </Button>
+                      {canEditAllocation && (
+                        <Button
+                          size="small"
+                          color="error"
+                          startIcon={<LeaveIcon />}
+                          onClick={() => handleOpenLeaveModal(a)}
+                        >
+                          {t('allocation.action.leave')}
+                        </Button>
+                      )}
                     </Box>
                   </CardContent>
                 </Card>
@@ -581,7 +555,7 @@ export function AllocationListPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setJoinModalVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleJoinProject}>{t('common.action.confirm')}</Button>
+          <Button variant="contained" onClick={handleJoinProject} disabled={joinMutation.isPending}>{t('common.action.confirm')}</Button>
         </DialogActions>
       </Dialog>
 
@@ -618,7 +592,7 @@ export function AllocationListPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setLeaveModalVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" color="error" onClick={handleLeaveProject}>
+          <Button variant="contained" color="error" onClick={handleLeaveProject} disabled={leaveMutation.isPending}>
             {t('allocation.dialog.confirmLeave')}
           </Button>
         </DialogActions>
