@@ -672,6 +672,18 @@
       "deleteSuccess": "Role deleted",
       "deleteFailed": "Delete failed",
       "deleteError": "Failed to delete role"
+    },
+    "label": {
+      "dashboard": "Dashboard",
+      "departments": "Departments",
+      "employees": "Employees",
+      "projects": "Projects",
+      "allocation": "Allocation",
+      "hr": "Recruitment",
+      "assets": "Assets",
+      "reports": "Reports",
+      "settings": "System Settings",
+      "users": "User Management"
     }
   },
   "asset": {
@@ -1266,7 +1278,20 @@
         "feedbackSuccess": "Feedback saved",
         "feedbackFailed": "Failed to save feedback",
         "linkCopied": "Feedback link copied",
-        "linkFailed": "Failed to generate link"
+        "linkFailed": "Failed to generate link",
+        "status": {
+          "scheduled": "Scheduled",
+          "completed": "Completed",
+          "cancelled": "Cancelled",
+          "no_show": "No Show"
+        },
+        "label": {
+          "hr": "HR Interview",
+          "internal": "Internal Interview",
+          "project_1": "Project Interview Round 1",
+          "project_2": "Project Interview Round 2",
+          "project_3": "Project Interview Round 3"
+        }
       },
       "offer": {
         "title": "Offers",
@@ -1307,7 +1332,18 @@
         "withdrawSuccess": "Offer withdrawn",
         "withdrawFailed": "Failed to withdraw",
         "linkCopied": "Self-service link copied",
-        "linkFailed": "Failed to generate link"
+        "linkFailed": "Failed to generate link",
+        "status": {
+          "draft": "Draft",
+          "pending_approval": "Pending Approval",
+          "approved": "Approved",
+          "approval_rejected": "Approval Rejected",
+          "sent": "Sent",
+          "accepted": "Accepted",
+          "declined": "Declined",
+          "expired": "Expired",
+          "withdrawn": "Withdrawn"
+        }
       },
       "exam": {
         "title": "Written Exam",
@@ -1346,7 +1382,15 @@
         "deleteSuccess": "Exam record deleted",
         "deleteFailed": "Failed to delete",
         "linkCopied": "Self-service link copied",
-        "linkFailed": "Failed to generate link"
+        "linkFailed": "Failed to generate link",
+        "status": {
+          "draft": "Draft",
+          "sent": "Sent",
+          "submitted": "Awaiting Grading",
+          "graded": "Graded",
+          "expired": "Expired",
+          "void": "Void"
+        }
       }
     },
     "summary": {

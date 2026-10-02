@@ -22,18 +22,6 @@ interface CandidateOfferSectionProps {
   candidate: Candidate
 }
 
-const offerStatusText: Record<string, string> = {
-  draft: '草稿',
-  pending_approval: '审批中',
-  approved: '审批通过',
-  approval_rejected: '审批驳回',
-  sent: '已发送',
-  accepted: '已接受',
-  declined: '已拒绝',
-  expired: '已过期',
-  withdrawn: '已撤回',
-}
-
 const offerStatusColor: Record<string, 'default' | 'primary' | 'success' | 'error' | 'warning'> = {
   draft: 'default',
   pending_approval: 'warning',
@@ -207,7 +195,7 @@ export function CandidateOfferSection({ candidate }: CandidateOfferSectionProps)
           <Box key={offer.id} sx={{ mb: 1.5, p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <Typography variant="body2"><strong>{offer.position_title}</strong></Typography>
-              <Chip size="small" label={offerStatusText[offer.status] || offer.status} color={offerStatusColor[offer.status] || 'default'} />
+              <Chip size="small" label={t(`hr.candidate.offer.status.${offer.status}`, offer.status)} color={offerStatusColor[offer.status] || 'default'} />
             </Box>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
               {offer.salary} {offer.currency} · {offer.salary_frequency}
