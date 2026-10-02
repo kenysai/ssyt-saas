@@ -837,12 +837,12 @@ function AssetCategorySettings() {
   const [deleteConfirm, setDeleteConfirm] = useState<AssetCategory | null>(null)
 
   const { data } = useQuery({
-    queryKey: ['asset-categories'],
+    queryKey: ['assets', 'categories'],
     queryFn: () => assetApi.listCategories(),
   })
   const categories = data?.success ? data.data : []
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['asset-categories'] })
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['assets', 'categories'] })
 
   const createMutation = useMutation({
     mutationFn: (n: string) => assetApi.createCategory(n),

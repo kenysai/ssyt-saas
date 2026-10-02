@@ -51,7 +51,7 @@ export function SyncReviewPage() {
   const resetPage = () => setPaginationModel((p) => ({ ...p, page: 0 }))
 
   const { data, isLoading } = useQuery({
-    queryKey: ['wecom-sync-pending', statusFilter, entityFilter, paginationModel],
+    queryKey: ['wecom', 'sync', 'pending', statusFilter, entityFilter, paginationModel],
     queryFn: () => wecomApi.sync.listPending({
       status: statusFilter || undefined,
       entity_type: entityFilter || undefined,
@@ -62,7 +62,7 @@ export function SyncReviewPage() {
     enabled: canSync,
   })
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['wecom-sync-pending'] })
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['wecom', 'sync', 'pending'] })
 
   const approveMutation = useMutation({
     mutationFn: (id: number) => wecomApi.sync.approvePending(id),
@@ -98,7 +98,7 @@ export function SyncReviewPage() {
 
   // Recent sync runs (history + refresh trigger context)
   const { data: historyData } = useQuery({
-    queryKey: ['wecom-sync-records'],
+    queryKey: ['wecom', 'sync', 'records'],
     queryFn: () => wecomApi.sync.listRecords(10),
     enabled: canSync,
   })
@@ -115,8 +115,8 @@ export function SyncReviewPage() {
       const staged = res?.success ? res.data.success_count : 0
       toast.success(t('wecom.sync.syncStarted', { count: staged }))
       setSyncMenuAnchor(null)
-      queryClient.invalidateQueries({ queryKey: ['wecom-sync-pending'] })
-      queryClient.invalidateQueries({ queryKey: ['wecom-sync-records'] })
+      queryClient.invalidateQueries({ queryKey: ['wecom', 'sync', 'pending'] })
+      queryClient.invalidateQueries({ queryKey: ['wecom', 'sync', 'records'] })
     },
     onError: (err: any) => toast.error(err?.error?.message ?? t('wecom.sync.syncFailed')),
   })

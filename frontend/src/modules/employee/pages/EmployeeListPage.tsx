@@ -138,7 +138,7 @@ export function EmployeeListPage() {
 
   // HR-sensitive profile (salary etc.), only fetched with employee:view-sensitive
   const { data: hrProfileData } = useQuery({
-    queryKey: ['employee-hr-profile', selectedEmp?.id],
+    queryKey: ['employees', selectedEmp?.id, 'hr-profile'],
     queryFn: () => employeeApi.getHrProfile(selectedEmp!.id),
     enabled: !!selectedEmp && canViewSensitive,
   })
@@ -209,9 +209,9 @@ export function EmployeeListPage() {
   const hrUpdateMutation = useMutation({
     mutationFn: (data: { id: number; data: Parameters<typeof employeeApi.updateHrProfile>[1] }) =>
       employeeApi.updateHrProfile(data.id, data.data),
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
       toast.success(t('employee.toast.hrSaveSuccess'))
-      queryClient.invalidateQueries({ queryKey: ['employee-hr-profile'] })
+      queryClient.invalidateQueries({ queryKey: ['employees', vars.id, 'hr-profile'] })
       setHrEditOpen(false)
     },
     onError: () => toast.error(t('employee.toast.hrSaveError')),
