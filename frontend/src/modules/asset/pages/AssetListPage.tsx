@@ -98,12 +98,10 @@ export function AssetListPage() {
   // Outbound dialog state
   const [outboundReason, setOutboundReason] = useState<OutboundReason | ''>('')
 
-  const debouncedSetKeyword = useCallback(
-    (() => {
-      let t: ReturnType<typeof setTimeout>
-      return (v: string) => { clearTimeout(t); t = setTimeout(() => setEmpSearchKeyword(v), 300) }
-    })(), []
-  )
+  const debouncedSetKeyword = useMemo(() => {
+    let t: ReturnType<typeof setTimeout>
+    return (v: string) => { clearTimeout(t); t = setTimeout(() => setEmpSearchKeyword(v), 300) }
+  }, [])
 
   const [form, setForm] = useState({
     asset_no: '', name: '', serial_number: '', asset_type: 'laptop' as AssetType,

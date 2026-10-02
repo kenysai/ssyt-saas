@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Box,
   Button,
@@ -64,7 +64,7 @@ export function CandidateOfferSection({ candidate }: CandidateOfferSectionProps)
   const [withdrawTarget, setWithdrawTarget] = useState<Offer | null>(null)
   const [linkResult, setLinkResult] = useState<{ link: string; expires_at: string } | null>(null)
 
-  const loadOffers = async (appId: number) => {
+  const loadOffers = useCallback(async (appId: number) => {
     setLoading(true)
     try {
       const res = await applicationApi.listOffers(appId)
@@ -72,18 +72,21 @@ export function CandidateOfferSection({ candidate }: CandidateOfferSectionProps)
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
+  // Only the most recent Application's id matters here; depending on it
+  // (rather than the whole applications array) avoids refetching on every
+  // candidate object refresh.
+  const latestApplicationId = candidate.applications?.[0]?.id
   useEffect(() => {
-    const app = candidate.applications?.[0]
-    if (app) {
-      setApplicationId(app.id)
-      loadOffers(app.id)
+    if (latestApplicationId) {
+      setApplicationId(latestApplicationId)
+      loadOffers(latestApplicationId)
     } else {
       setApplicationId(null)
       setOffers([])
     }
-  }, [candidate.id])
+  }, [latestApplicationId, loadOffers])
 
   const handleCreate = async () => {
     if (!applicationId) return

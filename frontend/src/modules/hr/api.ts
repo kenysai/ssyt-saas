@@ -427,6 +427,15 @@ export const candidateApi = {
     return apiClient.delete(`/api/candidates/${candidateId}/attachments/${attachmentId}`) as Promise<ApiResponse<null>>
   },
 
+  // Goes through apiClient (not window.open) so the Bearer token and 401
+  // refresh apply; the response interceptor unwraps to the Blob itself.
+  downloadAttachment: async (candidateId: number, attachmentId: number): Promise<Blob> => {
+    return apiClient.get(`/api/candidates/${candidateId}/attachments/${attachmentId}/content`, {
+      responseType: 'blob',
+      timeout: 90000,
+    }) as Promise<Blob>
+  },
+
   analyzeResume: async (id: number): Promise<ApiResponse<ResumeScore>> => {
     return apiClient.post(`/api/candidates/${id}/analyze-resume`, null, { timeout: 90000 }) as Promise<ApiResponse<ResumeScore>>
   },

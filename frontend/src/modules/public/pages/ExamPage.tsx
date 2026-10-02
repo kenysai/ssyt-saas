@@ -68,14 +68,14 @@ export function ExamPage() {
             setState('exam')
           }
         } else {
-          setError({ message: res.error?.message || t('public.exam.loadFailed') })
+          setError({ message: res.error?.message || '' })
           setState('error')
         }
       })
       .catch((err: unknown) => {
         setError({
           status: isAxiosError(err) ? err.response?.status : undefined,
-          message: apiErrorMessage(err, t('public.exam.loadFailed')),
+          message: apiErrorMessage(err, ''),
         })
         setState('error')
       })

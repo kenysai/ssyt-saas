@@ -1243,6 +1243,7 @@
         "uploadFailed": "File upload failed",
         "deleteAttachSuccess": "File deleted",
         "deleteAttachFailed": "Failed to delete file",
+        "downloadAttachFailed": "Failed to download file",
         "analyzeSuccess": "AI analysis complete",
         "analyzeFailed": "AI analysis failed"
       },

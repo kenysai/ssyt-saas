@@ -1,6 +1,7 @@
 export { AppLayout } from './AppLayout'
 export { ConfirmDialog } from './ConfirmDialog'
-export { ToastProvider, useToast } from './ToastProvider'
+export { ToastProvider } from './ToastProvider'
+export { useToast } from './useToast'
 export { StatusChip, WeComStatusChip } from './StatusChip'
 export { ImportDialog } from './ImportDialog'
 export type { ImportResultRowBase, ImportResultBase, ImportPreviewColumn, ImportResultColumn } from './ImportDialog'

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Box,
   Button,
@@ -56,7 +56,7 @@ export function CandidateInterviewSection({ candidate }: CandidateInterviewSecti
   const [feedbackTarget, setFeedbackTarget] = useState<{ interview: Interview; interviewerId: number } | null>(null)
   const [feedbackForm, setFeedbackForm] = useState({ feedback: '', rating: 3 })
 
-  const loadInterviews = async (appId: number) => {
+  const loadInterviews = useCallback(async (appId: number) => {
     setLoading(true)
     try {
       const res = await applicationApi.listInterviews(appId)
@@ -66,18 +66,21 @@ export function CandidateInterviewSection({ candidate }: CandidateInterviewSecti
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
+  // Only the most recent Application's id matters here; depending on it
+  // (rather than the whole applications array) avoids refetching on every
+  // candidate object refresh.
+  const latestApplicationId = candidate.applications?.[0]?.id
   useEffect(() => {
-    const app = candidate.applications?.[0]
-    if (app) {
-      setApplicationId(app.id)
-      loadInterviews(app.id)
+    if (latestApplicationId) {
+      setApplicationId(latestApplicationId)
+      loadInterviews(latestApplicationId)
     } else {
       setApplicationId(null)
       setInterviews([])
     }
-  }, [candidate.id])
+  }, [latestApplicationId, loadInterviews])
 
   useEffect(() => {
     const timer = setTimeout(async () => {

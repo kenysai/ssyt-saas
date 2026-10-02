@@ -1243,6 +1243,7 @@
         "uploadFailed": "文件上传失败",
         "deleteAttachSuccess": "文件删除成功",
         "deleteAttachFailed": "删除文件失败",
+        "downloadAttachFailed": "下载文件失败",
         "analyzeSuccess": "AI 分析完成",
         "analyzeFailed": "AI 分析失败"
       },

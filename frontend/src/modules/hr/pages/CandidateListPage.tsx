@@ -312,6 +312,22 @@ export function CandidateListPage() {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('hr.candidate.toast.deleteAttachFailed'))),
   })
 
+  const handleDownloadAttachment = async (attachment: CandidateAttachment) => {
+    try {
+      const blob = await candidateApi.downloadAttachment(attachment.candidate_id, attachment.id)
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = attachment.name
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+    } catch {
+      toast.error(t('hr.candidate.toast.downloadAttachFailed'))
+    }
+  }
+
   const handleDeleteAttachment = (attachment: CandidateAttachment) => {
     if (!selectedCandidate) return
     deleteAttachmentMutation.mutate({ candidateId: selectedCandidate.id, attachmentId: attachment.id })
@@ -1610,7 +1626,7 @@ export function CandidateListPage() {
                           </Box>
                           <Box sx={{ display: 'flex', gap: 0.5 }}>
                             {att.file_url && (
-                              <IconButton size="small" onClick={() => window.open(att.file_url!, '_blank')}>
+                              <IconButton size="small" onClick={() => handleDownloadAttachment(att)}>
                                 <DownloadIcon fontSize="small" />
                               </IconButton>
                             )}

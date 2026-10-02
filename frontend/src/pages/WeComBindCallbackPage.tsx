@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { meApi } from '@/modules/user/api'
-import { useToast } from '@/components/ToastProvider'
+import { useToast } from '@/components/useToast'
 
 export function WeComBindCallbackPage() {
   const { t } = useTranslation()
@@ -14,7 +14,7 @@ export function WeComBindCallbackPage() {
   const [searchParams] = useSearchParams()
   const handled = useRef(false)
 
-  const bindMutation = useMutation({
+  const { mutate: bindWecom } = useMutation({
     mutationFn: (code: string) => meApi.bindWecom(code),
     onSuccess: (resp) => {
       if (resp.success) {
@@ -42,8 +42,8 @@ export function WeComBindCallbackPage() {
       navigate('/settings', { replace: true })
       return
     }
-    bindMutation.mutate(code)
-  }, [searchParams])
+    bindWecom(code)
+  }, [searchParams, navigate, t, toast, bindWecom])
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', py: 8 }}>

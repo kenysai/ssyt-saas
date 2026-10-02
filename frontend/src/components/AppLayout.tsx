@@ -109,7 +109,7 @@ export function AppLayout() {
     if (user && menus.length === 0) {
       loadUserMenus()
     }
-  }, [user])
+  }, [user, menus.length, loadUserMenus])
 
   const menuItems = menuDefs.filter((item) => hasMenu(item.menuCode))
 
