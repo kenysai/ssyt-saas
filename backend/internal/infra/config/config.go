@@ -22,6 +22,9 @@ type Config struct {
 	AI       AIConfig
 	TypeSafe TypeSafeConfig
 	WebAuthn WebAuthnConfig
+	// TrustedProxies is the comma-separated list of proxy IPs/CIDRs whose
+	// X-Forwarded-For / X-Real-IP headers gin trusts when resolving ClientIP.
+	TrustedProxies string
 }
 
 type DatabaseConfig struct {
@@ -97,7 +100,9 @@ func Load() (*Config, error) {
 	port, _ := strconv.Atoi(getEnv("APP_PORT", "8080"))
 	agentID, _ := strconv.Atoi(getEnv("WECOM_AGENT_ID", "0"))
 
-	env := getEnv("APP_ENV", "development")
+	// Default to production so a missing APP_ENV never enables dev-only
+	// fallbacks (mock tokens, default JWT secret, wildcard CORS).
+	env := getEnv("APP_ENV", "production")
 
 	cfg := &Config{
 		Env:  env,
@@ -147,6 +152,7 @@ func Load() (*Config, error) {
 			RPOrigins:   getEnv("WEBAUTHN_RP_ORIGINS", "http://localhost:35173"),
 			DisplayName: getEnv("WEBAUTHN_RP_DISPLAY_NAME", "DGT SaaS"),
 		},
+		TrustedProxies: getEnv("TRUSTED_PROXIES", "127.0.0.1/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"),
 	}
 
 	// Dev fallbacks (never applied in production)
@@ -162,8 +168,9 @@ func Load() (*Config, error) {
 		}
 	}
 
-	// Production: enforce required values
-	if cfg.IsProduction() {
+	// Every non-development env (production, staging, ...) must supply
+	// required values explicitly.
+	if !cfg.IsDevelopment() {
 		var missing []string
 		if cfg.Database.URL == "" {
 			missing = append(missing, "DATABASE_URL")
@@ -175,7 +182,7 @@ func Load() (*Config, error) {
 			missing = append(missing, "CORS_ALLOWED_ORIGINS")
 		}
 		if len(missing) > 0 {
-			return nil, fmt.Errorf("missing required environment variables for production: %s", strings.Join(missing, ", "))
+			return nil, fmt.Errorf("missing required environment variables for %s: %s", cfg.Env, strings.Join(missing, ", "))
 		}
 	}
 
@@ -200,6 +207,17 @@ func (c *Config) AllowedOrigins() []string {
 		origins[i] = strings.TrimSpace(o)
 	}
 	return origins
+}
+
+// TrustedProxyList returns the parsed TRUSTED_PROXIES entries.
+func (c *Config) TrustedProxyList() []string {
+	var proxies []string
+	for _, p := range strings.Split(c.TrustedProxies, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			proxies = append(proxies, p)
+		}
+	}
+	return proxies
 }
 
 // WeComOAuthAllowedOrigins returns the allowlist used to validate WeCom
