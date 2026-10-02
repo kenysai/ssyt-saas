@@ -35,7 +35,8 @@
     },
     "message": {
       "loading": "Loading...",
-      "noRecords": "No records"
+      "noRecords": "No records",
+      "dataTruncated": "Data exceeds the per-request limit: showing the first {{shown}} of {{total}} records; figures may be incomplete"
     },
     "gender": {
       "male": "Male",

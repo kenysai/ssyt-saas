@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode } from 'react'
+import { createContext, useContext, useState, useMemo, ReactNode } from 'react'
 import { Snackbar, Alert, AlertColor } from '@mui/material'
 
 interface ToastContextType {
@@ -16,26 +16,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState('')
   const [severity, setSeverity] = useState<AlertColor>('info')
 
-  const showToast = (msg: string, sev: AlertColor = 'info') => {
-    setMessage(msg)
-    setSeverity(sev)
-    setOpen(true)
-  }
+  // Stable context value (only uses state setters), so consumers can safely
+  // list `toast` in hook dependency arrays.
+  const value = useMemo<ToastContextType>(() => {
+    const showToast = (msg: string, sev: AlertColor = 'info') => {
+      setMessage(msg)
+      setSeverity(sev)
+      setOpen(true)
+    }
+    return {
+      showToast,
+      success: (msg) => showToast(msg, 'success'),
+      error: (msg) => showToast(msg, 'error'),
+      warning: (msg) => showToast(msg, 'warning'),
+      info: (msg) => showToast(msg, 'info'),
+    }
+  }, [])
 
   const handleClose = () => {
     setOpen(false)
   }
 
   return (
-    <ToastContext.Provider
-      value={{
-        showToast,
-        success: (msg) => showToast(msg, 'success'),
-        error: (msg) => showToast(msg, 'error'),
-        warning: (msg) => showToast(msg, 'warning'),
-        info: (msg) => showToast(msg, 'info'),
-      }}
-    >
+    <ToastContext.Provider value={value}>
       {children}
       <Snackbar
         open={open}
