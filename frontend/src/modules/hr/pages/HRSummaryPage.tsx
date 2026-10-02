@@ -8,12 +8,12 @@ export function HRSummaryPage() {
   const { t } = useTranslation()
 
   const { data: jobData, isLoading: jobLoading } = useQuery({
-    queryKey: ['hr-summary-jobs'],
+    queryKey: ['jobs', 'summary'],
     queryFn: () => jobApi.list({ page_size: 200 }),
   })
 
   const { data: candidateData, isLoading: candidateLoading } = useQuery({
-    queryKey: ['hr-summary-candidates'],
+    queryKey: ['candidates', 'summary'],
     queryFn: () => candidateApi.list({ page_size: 200 }),
   })
 

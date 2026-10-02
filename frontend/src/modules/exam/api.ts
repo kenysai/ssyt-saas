@@ -1,4 +1,4 @@
-import { apiClient } from '@/api/client'
+import { apiClient, apiBaseURL, refreshAccessToken } from '@/api/client'
 import type { ApiResponse } from '@/api/types'
 
 // Types (mirrors backend/internal/modules/exam/model.go)
@@ -133,10 +133,7 @@ export interface ExamGradeEvent {
 // gin-contrib/sse writes (see AIInsightCard in RecruitmentFunnelReport.tsx
 // for the GET+EventSource equivalent used elsewhere in this codebase).
 async function streamSSE<TEvent>(path: string, body: unknown, onEvent: (event: TEvent) => void): Promise<void> {
-  const baseURL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'
-  const token = localStorage.getItem('access_token')
-
-  const res = await fetch(`${baseURL}${path}`, {
+  const post = (token: string | null) => fetch(`${apiBaseURL}${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -144,6 +141,13 @@ async function streamSSE<TEvent>(path: string, body: unknown, onEvent: (event: T
     },
     body: body ? JSON.stringify(body) : undefined,
   })
+
+  let res = await post(localStorage.getItem('access_token'))
+  // Same single refresh-and-retry as apiClient's 401 interceptor.
+  if (res.status === 401) {
+    const refreshed = await refreshAccessToken()
+    if (refreshed) res = await post(refreshed)
+  }
 
   if (!res.ok || !res.body) {
     throw new Error(`SSE request failed: ${res.status}`)

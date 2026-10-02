@@ -30,10 +30,10 @@ import { GridColDef } from '@mui/x-data-grid'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { employeeApi, type Employee, type CreateEmployeeRequest, type AuditLog, BASE_LEVEL_LABELS, type BaseLevel, type ImportEmployeeRow, type ImportResult, type ImportResultRow, type EmployeeHRProfile } from '../api'
+import { employeeApi, type Employee, type CreateEmployeeRequest, type UpdateEmployeeRequest, type EmployeeDepartment, type AuditLog, BASE_LEVEL_LABELS, type BaseLevel, type ImportEmployeeRow, type ImportResult, type ImportResultRow, type EmployeeHRProfile } from '../api'
 import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { EmployeeProjectInfo } from '../components/EmployeeProjectInfo'
-import { departmentApi } from '@/modules/organization/api'
+import { departmentApi, type Department } from '@/modules/organization/api'
 import { positionConfigApi } from '@/modules/position_config/api'
 import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell } from '@/components'
 import { useAuthStore } from '@/store/authStore'
@@ -110,8 +110,12 @@ export function EmployeeListPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
-  const canViewSensitive = useAuthStore(s => s.hasPermission)('employee:view-sensitive')
-  const canSyncWecom = useAuthStore(s => s.hasPermission)('wecom:sync')
+  // hasPermission is called inside the selector so these re-evaluate once permissions load
+  const canViewSensitive = useAuthStore(s => s.hasPermission('employee:view-sensitive'))
+  const canSyncWecom = useAuthStore(s => s.hasPermission('wecom:sync'))
+  const canCreate = useAuthStore(s => s.hasPermission('employee:create'))
+  const canEdit = useAuthStore(s => s.hasPermission('employee:edit'))
+  const canDelete = useAuthStore(s => s.hasPermission('employee:delete'))
   const navigate = useNavigate()
 
   const { data } = useQuery({
@@ -131,14 +135,14 @@ export function EmployeeListPage() {
   })
 
   const { data: auditData } = useQuery({
-    queryKey: ['audit-logs', selectedEmp?.id],
+    queryKey: ['employees', selectedEmp?.id, 'audit-logs'],
     queryFn: () => employeeApi.getAuditLogs(selectedEmp!.id, 20),
     enabled: !!selectedEmp,
   })
 
   // HR-sensitive profile (salary etc.), only fetched with employee:view-sensitive
   const { data: hrProfileData } = useQuery({
-    queryKey: ['employee-hr-profile', selectedEmp?.id],
+    queryKey: ['employees', selectedEmp?.id, 'hr-profile'],
     queryFn: () => employeeApi.getHrProfile(selectedEmp!.id),
     enabled: !!selectedEmp && canViewSensitive,
   })
@@ -170,7 +174,7 @@ export function EmployeeListPage() {
   })
 
   const updateMutation = useMutation({
-    mutationFn: (data: { id: number; data: any }) => employeeApi.update(data.id, data.data),
+    mutationFn: (data: { id: number; data: UpdateEmployeeRequest }) => employeeApi.update(data.id, data.data),
     onSuccess: () => {
       toast.success(t('employee.toast.updateSuccess'))
       queryClient.invalidateQueries({ queryKey: ['employees'] })
@@ -209,9 +213,9 @@ export function EmployeeListPage() {
   const hrUpdateMutation = useMutation({
     mutationFn: (data: { id: number; data: Parameters<typeof employeeApi.updateHrProfile>[1] }) =>
       employeeApi.updateHrProfile(data.id, data.data),
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
       toast.success(t('employee.toast.hrSaveSuccess'))
-      queryClient.invalidateQueries({ queryKey: ['employee-hr-profile'] })
+      queryClient.invalidateQueries({ queryKey: ['employees', vars.id, 'hr-profile'] })
       setHrEditOpen(false)
     },
     onError: () => toast.error(t('employee.toast.hrSaveError')),
@@ -377,7 +381,7 @@ export function EmployeeListPage() {
         const m = d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
         return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : d
       }
-      const cleanText = (s: string) => s.replace(/[ ﻿​　]/g, ' ').trim()
+      const cleanText = (s: string) => s.replace(/[\u00A0\uFEFF\u200B\u3000]/g, ' ').trim()
 
       const rows: ImportEmployeeRow[] = []
       for (const rawRow of rawRows) {
@@ -435,7 +439,7 @@ export function EmployeeListPage() {
   }
 
   // Build dept path map (id → "祖父/父/子") and flat list with indent level for select
-  const buildDeptMeta = (depts: any[], path = '', depth = 0, pathMap: Record<number, string> = [], selectList: { id: number; name: string; depth: number }[] = []) => {
+  const buildDeptMeta = (depts: Department[], path = '', depth = 0, pathMap: Record<number, string> = [], selectList: { id: number; name: string; depth: number }[] = []) => {
     for (const dept of depts) {
       const fullPath = path ? `${path}/${dept.name}` : dept.name
       pathMap[dept.id] = fullPath
@@ -512,7 +516,7 @@ export function EmployeeListPage() {
       headerName: t('common.label.department'),
       flex: 1.5,
       minWidth: 160,
-      valueGetter: (_, row) => row.departments?.map((d: any) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '-',
+      valueGetter: (_, row) => row.departments?.map((d: EmployeeDepartment) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '-',
     },
     {
       field: 'status',
@@ -536,12 +540,16 @@ export function EmployeeListPage() {
           <IconButton size="small" onClick={() => handleViewDetails(params.row)}>
             <VisibilityIcon fontSize="small" />
           </IconButton>
-          <IconButton size="small" onClick={() => handleOpenModal(params.row)}>
-            <EditIcon fontSize="small" />
-          </IconButton>
-          <IconButton size="small" color="error" onClick={() => setDeleteConfirm(params.row)}>
-            <DeleteIcon fontSize="small" />
-          </IconButton>
+          {canEdit && (
+            <IconButton size="small" onClick={() => handleOpenModal(params.row)}>
+              <EditIcon fontSize="small" />
+            </IconButton>
+          )}
+          {canDelete && (
+            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(params.row)}>
+              <DeleteIcon fontSize="small" />
+            </IconButton>
+          )}
         </Box>
       ),
     },
@@ -557,12 +565,16 @@ export function EmployeeListPage() {
             </Button>
           )}
           <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })}>{t('common.action.refresh')}</Button>
-          <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportFileName(''); setImportOverwrite(false); setImportDialogOpen(true) }}>
-            {t('employee.action.import')}
-          </Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
-            {t('employee.action.add')}
-          </Button>
+          {canEdit && (
+            <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportFileName(''); setImportOverwrite(false); setImportDialogOpen(true) }}>
+              {t('employee.action.import')}
+            </Button>
+          )}
+          {canCreate && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
+              {t('employee.action.add')}
+            </Button>
+          )}
         </>
       }
       filters={

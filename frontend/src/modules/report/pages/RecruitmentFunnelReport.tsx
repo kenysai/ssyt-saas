@@ -166,7 +166,7 @@ export function RecruitmentFunnelReport() {
   }, [status])
 
   const handleExport = () => {
-    const filters: Record<string, any> = {}
+    const filters: Record<string, unknown> = {}
     if (status) filters.status = status
     exportReport('recruitment_funnel', format, filters, true)
   }

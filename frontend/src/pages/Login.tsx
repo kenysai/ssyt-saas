@@ -10,7 +10,7 @@ import { prepareRequestOptions, serializeAssertion } from '@/utils/webauthn'
 import { isInWeComClient } from '@/utils/wecom'
 
 export function Login() {
-  const { login } = useAuthStore()
+  const login = useAuthStore((s) => s.login)
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const toast = useToast()

@@ -28,21 +28,6 @@ interface CandidateInterviewSectionProps {
   candidate: Candidate
 }
 
-const interviewTypeText: Record<string, string> = {
-  hr: 'HR 面试',
-  internal: '内部面试',
-  project_1: '项目面试一轮',
-  project_2: '项目面试二轮',
-  project_3: '项目面试三轮',
-}
-
-const interviewStatusText: Record<string, string> = {
-  scheduled: '待进行',
-  completed: '已完成',
-  cancelled: '已取消',
-  no_show: '未到场',
-}
-
 const interviewStatusColor: Record<string, 'default' | 'primary' | 'success' | 'error' | 'warning'> = {
   scheduled: 'primary',
   completed: 'success',
@@ -220,11 +205,11 @@ export function CandidateInterviewSection({ candidate }: CandidateInterviewSecti
               <Typography variant="body2">
                 <strong>{t('hr.candidate.interview.round', { round: interview.round })}</strong>
                 {' · '}
-                {interviewTypeText[interview.type] || interview.type}
+                {t(`hr.candidate.interview.label.${interview.type}`, interview.type)}
               </Typography>
               <Chip
                 size="small"
-                label={interviewStatusText[interview.status] || interview.status}
+                label={t(`hr.candidate.interview.status.${interview.status}`, interview.status)}
                 color={interviewStatusColor[interview.status] || 'default'}
               />
             </Box>
@@ -272,8 +257,8 @@ export function CandidateInterviewSection({ candidate }: CandidateInterviewSecti
                 label={t('hr.candidate.interview.type')}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, type: e.target.value })}
               >
-                {Object.entries(interviewTypeText).map(([value, label]) => (
-                  <MenuItem key={value} value={value}>{label}</MenuItem>
+                {(['hr', 'internal', 'project_1', 'project_2', 'project_3'] as const).map((value) => (
+                  <MenuItem key={value} value={value}>{t(`hr.candidate.interview.label.${value}`)}</MenuItem>
                 ))}
               </Select>
             </FormControl>

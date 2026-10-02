@@ -31,15 +31,6 @@ interface CandidateExamSectionProps {
 
 type StreamState = 'idle' | 'running' | 'done' | 'error'
 
-const examStatusText: Record<string, string> = {
-  draft: '待发送',
-  sent: '已发送',
-  submitted: '待评分',
-  graded: '已评分',
-  expired: '已过期',
-  void: '已作废',
-}
-
 const examStatusColor: Record<string, 'default' | 'primary' | 'success' | 'error' | 'warning'> = {
   draft: 'default',
   sent: 'primary',
@@ -226,7 +217,7 @@ export function CandidateExamSection({ candidate }: CandidateExamSectionProps) {
                 {exam.ai_recommendation ? ` · ${exam.ai_recommendation}` : ''}
               </Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <Chip size="small" label={examStatusText[exam.status] || exam.status} color={examStatusColor[exam.status] || 'default'} />
+                <Chip size="small" label={t(`hr.candidate.exam.status.${exam.status}`, exam.status)} color={examStatusColor[exam.status] || 'default'} />
                 <IconButton size="small" onClick={() => setDeleteTarget(exam)}>
                   <DeleteIcon fontSize="small" />
                 </IconButton>

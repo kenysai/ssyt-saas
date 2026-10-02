@@ -12,6 +12,8 @@ import {
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { interviewFeedbackApi, type InterviewFeedbackView } from '../api'
+import { isAxiosError } from 'axios'
+import { apiErrorMessage } from '@/utils/password'
 
 type PageState = 'loading' | 'form' | 'submitted' | 'error'
 
@@ -51,10 +53,10 @@ export function InterviewFeedbackPage() {
           setState('error')
         }
       })
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         setError({
-          status: err?.response?.status,
-          message: err?.response?.data?.error?.message || t('public.feedback.loadFailed'),
+          status: isAxiosError(err) ? err.response?.status : undefined,
+          message: apiErrorMessage(err, t('public.feedback.loadFailed')),
         })
         setState('error')
       })
@@ -77,8 +79,8 @@ export function InterviewFeedbackPage() {
       } else {
         setSubmitError(res.error?.message || t('public.feedback.submitFailed'))
       }
-    } catch (err: any) {
-      setSubmitError(err?.response?.data?.error?.message || t('public.feedback.submitFailed'))
+    } catch (err: unknown) {
+      setSubmitError(apiErrorMessage(err, t('public.feedback.submitFailed')))
     } finally {
       setSubmitting(false)
     }

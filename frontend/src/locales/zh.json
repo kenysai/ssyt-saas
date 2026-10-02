@@ -672,6 +672,18 @@
       "deleteSuccess": "角色删除成功",
       "deleteFailed": "删除失败",
       "deleteError": "删除角色失败"
+    },
+    "label": {
+      "dashboard": "仪表盘",
+      "departments": "部门管理",
+      "employees": "员工管理",
+      "projects": "项目管理",
+      "allocation": "人员分配",
+      "hr": "招聘管理",
+      "assets": "资产管理",
+      "reports": "报表中心",
+      "settings": "系统设置",
+      "users": "用户管理"
     }
   },
   "asset": {
@@ -1266,7 +1278,20 @@
         "feedbackSuccess": "反馈已保存",
         "feedbackFailed": "保存反馈失败",
         "linkCopied": "反馈链接已复制",
-        "linkFailed": "生成链接失败"
+        "linkFailed": "生成链接失败",
+        "status": {
+          "scheduled": "待进行",
+          "completed": "已完成",
+          "cancelled": "已取消",
+          "no_show": "未到场"
+        },
+        "label": {
+          "hr": "HR 面试",
+          "internal": "内部面试",
+          "project_1": "项目面试一轮",
+          "project_2": "项目面试二轮",
+          "project_3": "项目面试三轮"
+        }
       },
       "offer": {
         "title": "Offer",
@@ -1307,7 +1332,18 @@
         "withdrawSuccess": "Offer 已撤回",
         "withdrawFailed": "撤回失败",
         "linkCopied": "自助链接已复制",
-        "linkFailed": "生成链接失败"
+        "linkFailed": "生成链接失败",
+        "status": {
+          "draft": "草稿",
+          "pending_approval": "审批中",
+          "approved": "审批通过",
+          "approval_rejected": "审批驳回",
+          "sent": "已发送",
+          "accepted": "已接受",
+          "declined": "已拒绝",
+          "expired": "已过期",
+          "withdrawn": "已撤回"
+        }
       },
       "exam": {
         "title": "笔试",
@@ -1346,7 +1382,15 @@
         "deleteSuccess": "笔试记录已删除",
         "deleteFailed": "删除失败",
         "linkCopied": "自助链接已复制",
-        "linkFailed": "生成链接失败"
+        "linkFailed": "生成链接失败",
+        "status": {
+          "draft": "待发送",
+          "sent": "已发送",
+          "submitted": "待评分",
+          "graded": "已评分",
+          "expired": "已过期",
+          "void": "已作废"
+        }
       }
     },
     "summary": {

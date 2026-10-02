@@ -16,6 +16,8 @@ import {
 import { useTranslation } from 'react-i18next'
 import { examPublicApi, type PublicExamView } from '../api'
 import type { PublicQuestion } from '@/modules/exam/api'
+import { isAxiosError } from 'axios'
+import { apiErrorMessage } from '@/utils/password'
 
 type PageState = 'loading' | 'exam' | 'submitted' | 'error'
 
@@ -70,10 +72,10 @@ export function ExamPage() {
           setState('error')
         }
       })
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         setError({
-          status: err?.response?.status,
-          message: err?.response?.data?.error?.message || t('public.exam.loadFailed'),
+          status: isAxiosError(err) ? err.response?.status : undefined,
+          message: apiErrorMessage(err, t('public.exam.loadFailed')),
         })
         setState('error')
       })
@@ -140,9 +142,9 @@ export function ExamPage() {
         submittedRef.current = false
         setSubmitError(res.error?.message || t('public.exam.submitFailed'))
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       submittedRef.current = false
-      setSubmitError(err?.response?.data?.error?.message || t('public.exam.submitFailed'))
+      setSubmitError(apiErrorMessage(err, t('public.exam.submitFailed')))
     } finally {
       setSubmitting(false)
     }

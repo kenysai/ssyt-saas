@@ -1,10 +1,51 @@
 import axios from 'axios'
 import type { ApiResponse } from './types'
 
-const baseURL = import.meta.env.VITE_API_BASE_URL ?? ''
+export const apiBaseURL = import.meta.env.VITE_API_BASE_URL ?? ''
+
+/**
+ * Exchanges the stored refresh token for a new access token and persists it.
+ * Returns the new access token, or null when there is no refresh token or the
+ * server rejected the refresh. On a failed refresh request the session is
+ * cleared, the user is redirected to /login and the error is rethrown.
+ * Shared by the axios interceptor and the fetch-based SSE helpers.
+ */
+export async function refreshAccessToken(): Promise<string | null> {
+  const refreshToken = localStorage.getItem('refresh_token')
+  if (!refreshToken) return null
+
+  try {
+    const response = await axios.post<ApiResponse<{
+      access_token: string
+      refresh_token?: string
+      user?: { user_id: string; name: string; avatar?: string }
+    }>>(`${apiBaseURL}/api/auth/refresh`, {
+      refresh_token: refreshToken,
+    })
+
+    if (!response.data.success) return null
+
+    const { access_token, refresh_token, user } = response.data.data
+    localStorage.setItem('access_token', access_token)
+    if (refresh_token) {
+      localStorage.setItem('refresh_token', refresh_token)
+    }
+    if (user) {
+      localStorage.setItem('user', JSON.stringify(user))
+    }
+    return access_token
+  } catch (refreshError) {
+    // Refresh failed, clear tokens and redirect to login
+    localStorage.removeItem('access_token')
+    localStorage.removeItem('refresh_token')
+    localStorage.removeItem('user')
+    window.location.href = '/login'
+    throw refreshError
+  }
+}
 
 export const apiClient = axios.create({
-  baseURL,
+  baseURL: apiBaseURL,
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
@@ -39,39 +80,11 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true
 
-      const refreshToken = localStorage.getItem('refresh_token')
-      if (refreshToken) {
-        try {
-          const response = await axios.post<ApiResponse<{
-            access_token: string
-            refresh_token?: string
-            user?: { user_id: string; name: string; avatar?: string }
-          }>>(`${baseURL}/api/auth/refresh`, {
-            refresh_token: refreshToken,
-          })
-
-          if (response.data.success) {
-            const { access_token, refresh_token, user } = response.data.data
-            localStorage.setItem('access_token', access_token)
-            if (refresh_token) {
-              localStorage.setItem('refresh_token', refresh_token)
-            }
-            if (user) {
-              localStorage.setItem('user', JSON.stringify(user))
-            }
-
-            // Retry original request
-            originalRequest.headers.Authorization = `Bearer ${access_token}`
-            return apiClient(originalRequest)
-          }
-        } catch (refreshError) {
-          // Refresh failed, clear tokens and redirect to login
-          localStorage.removeItem('access_token')
-          localStorage.removeItem('refresh_token')
-          localStorage.removeItem('user')
-          window.location.href = '/login'
-          return Promise.reject(refreshError)
-        }
+      const accessToken = await refreshAccessToken()
+      if (accessToken) {
+        // Retry original request
+        originalRequest.headers.Authorization = `Bearer ${accessToken}`
+        return apiClient(originalRequest)
       }
     }
 

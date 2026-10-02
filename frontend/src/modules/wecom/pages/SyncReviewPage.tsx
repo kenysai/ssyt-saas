@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { useToast, DataTable, ListPageShell } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { wecomApi, PendingChange, PendingChangeStatus, SyncRecord } from '../api'
+import { apiErrorMessage } from '@/utils/password'
 
 const STATUS_COLORS: Record<PendingChangeStatus, 'default' | 'success' | 'error' | 'warning'> = {
   pending: 'warning',
@@ -41,7 +42,7 @@ export function SyncReviewPage() {
   const queryClient = useQueryClient()
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const canSync = useAuthStore(s => s.hasPermission)('wecom:sync')
+  const canSync = useAuthStore(s => s.hasPermission('wecom:sync'))
 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const [statusFilter, setStatusFilter] = useState<'' | PendingChangeStatus>('')
@@ -51,7 +52,7 @@ export function SyncReviewPage() {
   const resetPage = () => setPaginationModel((p) => ({ ...p, page: 0 }))
 
   const { data, isLoading } = useQuery({
-    queryKey: ['wecom-sync-pending', statusFilter, entityFilter, paginationModel],
+    queryKey: ['wecom', 'sync', 'pending', statusFilter, entityFilter, paginationModel],
     queryFn: () => wecomApi.sync.listPending({
       status: statusFilter || undefined,
       entity_type: entityFilter || undefined,
@@ -62,7 +63,7 @@ export function SyncReviewPage() {
     enabled: canSync,
   })
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['wecom-sync-pending'] })
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['wecom', 'sync', 'pending'] })
 
   const approveMutation = useMutation({
     mutationFn: (id: number) => wecomApi.sync.approvePending(id),
@@ -71,7 +72,7 @@ export function SyncReviewPage() {
       invalidate()
       void id
     },
-    onError: (err: any) => toast.error(err?.error?.message ?? t('common.toast.actionFailed')),
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, t('common.toast.actionFailed'))),
   })
 
   const rejectMutation = useMutation({
@@ -80,7 +81,7 @@ export function SyncReviewPage() {
       toast.success(t('wecom.sync.review.rejected'))
       invalidate()
     },
-    onError: (err: any) => toast.error(err?.error?.message ?? t('common.toast.actionFailed')),
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, t('common.toast.actionFailed'))),
   })
 
   const approveAllMutation = useMutation({
@@ -90,7 +91,7 @@ export function SyncReviewPage() {
       toast.success(t('wecom.sync.review.appliedAll', { count: applied }))
       invalidate()
     },
-    onError: (err: any) => toast.error(err?.error?.message ?? t('common.toast.actionFailed')),
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, t('common.toast.actionFailed'))),
   })
 
   // Bulk "approve all new" targets the sync run that produced the current queue.
@@ -98,7 +99,7 @@ export function SyncReviewPage() {
 
   // Recent sync runs (history + refresh trigger context)
   const { data: historyData } = useQuery({
-    queryKey: ['wecom-sync-records'],
+    queryKey: ['wecom', 'sync', 'records'],
     queryFn: () => wecomApi.sync.listRecords(10),
     enabled: canSync,
   })
@@ -115,10 +116,10 @@ export function SyncReviewPage() {
       const staged = res?.success ? res.data.success_count : 0
       toast.success(t('wecom.sync.syncStarted', { count: staged }))
       setSyncMenuAnchor(null)
-      queryClient.invalidateQueries({ queryKey: ['wecom-sync-pending'] })
-      queryClient.invalidateQueries({ queryKey: ['wecom-sync-records'] })
+      queryClient.invalidateQueries({ queryKey: ['wecom', 'sync', 'pending'] })
+      queryClient.invalidateQueries({ queryKey: ['wecom', 'sync', 'records'] })
     },
-    onError: (err: any) => toast.error(err?.error?.message ?? t('wecom.sync.syncFailed')),
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, t('wecom.sync.syncFailed'))),
   })
 
   const items = data?.success ? data.data.items : []

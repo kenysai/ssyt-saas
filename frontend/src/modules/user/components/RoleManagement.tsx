@@ -29,26 +29,6 @@ import { GridColDef } from '@mui/x-data-grid'
 import { userApi, type Role, type Permission } from '../api'
 import { useToast, DataTable } from '@/components'
 
-// Fallback (Chinese) labels for menu permissions, used when no matching
-// navigation translation exists for the menu code.
-const DEFAULT_MENU_LABELS: Record<string, string> = {
-  'menu:dashboard': '仪表盘',
-  'menu:departments': '部门管理',
-  'menu:employees': '员工管理',
-  'menu:projects': '项目管理',
-  'menu:allocation': '人员分配',
-  'menu:hr': '招聘管理',
-  'menu:assets': '资产管理',
-  'menu:reports': '报表中心',
-  'menu:settings': '系统设置',
-  'menu:users': '用户管理',
-}
-
-const RESOURCE_LABELS: Record<string, string> = {
-  menu: '菜单', user: '用户', wecom: '企业微信',
-  employee: '员工', project: '项目', allocation: '分配', hr: '招聘', asset: '资产',
-}
-
 export function RoleManagement() {
   const [roles, setRoles] = useState<Role[]>([])
   const [allPermissions, setAllPermissions] = useState<Permission[]>([])
@@ -174,7 +154,7 @@ export function RoleManagement() {
   const menuLabel = (code: string) => {
     const navKey = `nav.${code.split(':')[1]}`
     const translated = t(navKey, { defaultValue: '' })
-    return translated || t(`user.menu.${code.split(':')[1]}`, { defaultValue: DEFAULT_MENU_LABELS[code] || code })
+    return translated || t(`role.label.${code.split(':')[1]}`, code)
   }
 
   const MenuSelector = ({ codes, onChange }: { codes: string[], onChange: (c: string[]) => void }) => (
@@ -331,7 +311,7 @@ export function RoleManagement() {
                 {Object.entries(permGroups).map(([resource, perms]) => (
                   <Box key={resource}>
                     <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
-                      {t(`role.resource.${resource}`, RESOURCE_LABELS[resource] || resource)}
+                      {t(`role.resource.${resource}`, resource)}
                     </Typography>
                     <FormGroup row>
                       {perms.map(p => (
