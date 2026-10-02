@@ -12,6 +12,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/middleware"
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
@@ -178,11 +179,10 @@ func (h *Handler) GetJob(c *gin.Context) {
 
 func (h *Handler) ListJobs(c *gin.Context) {
 	filter := &JobFilter{
-		Title:    c.Query("title"),
-		Status:   JobStatus(c.Query("status")),
-		Page:     parseIntParam(c, "page", 1),
-		PageSize: parseIntParam(c, "page_size", 20),
+		Title:  c.Query("title"),
+		Status: JobStatus(c.Query("status")),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(parseIntParam(c, "page", 1), parseIntParam(c, "page_size", pagination.DefaultPageSize))
 
 	if departmentID := c.Query("department_id"); departmentID != "" {
 		if id, err := strconv.Atoi(departmentID); err == nil {
@@ -476,12 +476,11 @@ func (h *Handler) GetCandidate(c *gin.Context) {
 
 func (h *Handler) ListCandidates(c *gin.Context) {
 	filter := &CandidateFilter{
-		Name:     c.Query("name"),
-		Status:   CandidateStatus(c.Query("status")),
-		Source:   c.Query("source"),
-		Page:     parseIntParam(c, "page", 1),
-		PageSize: parseIntParam(c, "page_size", 20),
+		Name:   c.Query("name"),
+		Status: CandidateStatus(c.Query("status")),
+		Source: c.Query("source"),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(parseIntParam(c, "page", 1), parseIntParam(c, "page_size", pagination.DefaultPageSize))
 
 	if jobIDStr := c.Query("job_id"); jobIDStr != "" {
 		jobID, err := strconv.Atoi(jobIDStr)

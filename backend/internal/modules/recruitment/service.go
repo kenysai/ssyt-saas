@@ -13,6 +13,7 @@ import (
 	"github.com/dgt-saas/backend/internal/infra/storage"
 	"github.com/dgt-saas/backend/internal/infra/typesafe"
 	"github.com/dgt-saas/backend/internal/pkg/batchprogress"
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/resumetext"
 )
 
@@ -127,14 +128,7 @@ func (s *Service) ListJobs(ctx context.Context, filter *JobFilter) (*JobListResp
 		return nil, fmt.Errorf("failed to list jobs: %w", err)
 	}
 
-	page := filter.Page
-	if page < 1 {
-		page = 1
-	}
-	pageSize := filter.PageSize
-	if pageSize < 1 {
-		pageSize = 20
-	}
+	page, pageSize := pagination.Normalize(filter.Page, filter.PageSize)
 
 	return &JobListResponse{
 		Items:    jobs,
@@ -347,14 +341,7 @@ func (s *Service) ListCandidates(ctx context.Context, filter *CandidateFilter) (
 		c.Applications = appsByCandidate[c.ID]
 	}
 
-	page := filter.Page
-	if page < 1 {
-		page = 1
-	}
-	pageSize := filter.PageSize
-	if pageSize < 1 {
-		pageSize = 20
-	}
+	page, pageSize := pagination.Normalize(filter.Page, filter.PageSize)
 
 	return &CandidateListResponse{
 		Items:    candidates,

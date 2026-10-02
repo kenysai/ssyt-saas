@@ -85,6 +85,9 @@ func (r *Repository) ListExamsByCandidate(ctx context.Context, candidateID int) 
 		}
 		exams = append(exams, e)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
+	}
 	return exams, nil
 }
 
@@ -104,7 +107,7 @@ func (r *Repository) SetExamToken(ctx context.Context, id int, token string, exp
 }
 
 func (r *Repository) MarkExamStarted(ctx context.Context, id int, startedAt time.Time) error {
-	_, err := r.pool.Exec(ctx, `UPDATE written_exams SET started_at = $2 WHERE id = $1 AND started_at IS NULL`, id, startedAt)
+	_, err := r.pool.Exec(ctx, `UPDATE written_exams SET started_at = $2 WHERE id = $1 AND started_at IS NULL AND deleted_at IS NULL`, id, startedAt)
 	return err
 }
 

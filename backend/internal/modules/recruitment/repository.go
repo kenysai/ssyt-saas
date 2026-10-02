@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -163,14 +164,7 @@ func (r *Repository) ListJobs(ctx context.Context, filter *JobFilter) ([]*Job, i
 	}
 
 	// List
-	page := filter.Page
-	if page < 1 {
-		page = 1
-	}
-	pageSize := filter.PageSize
-	if pageSize < 1 {
-		pageSize = 20
-	}
+	page, pageSize := pagination.Normalize(filter.Page, filter.PageSize)
 	offset := (page - 1) * pageSize
 	args = append(args, pageSize, offset)
 
@@ -458,14 +452,7 @@ func (r *Repository) ListCandidates(ctx context.Context, filter *CandidateFilter
 	}
 
 	// List
-	page := filter.Page
-	if page < 1 {
-		page = 1
-	}
-	pageSize := filter.PageSize
-	if pageSize < 1 {
-		pageSize = 20
-	}
+	page, pageSize := pagination.Normalize(filter.Page, filter.PageSize)
 	offset := (page - 1) * pageSize
 	args = append(args, pageSize, offset)
 
@@ -499,6 +486,9 @@ func (r *Repository) ListCandidates(ctx context.Context, filter *CandidateFilter
 			return nil, 0, fmt.Errorf("failed to scan candidate: %w", err)
 		}
 		candidates = append(candidates, candidate)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("failed to iterate rows: %w", err)
 	}
 
 	return candidates, total, nil
@@ -805,6 +795,9 @@ func (r *Repository) listApplicationsWhere(ctx context.Context, whereClause stri
 
 		apps = append(apps, app)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
+	}
 
 	return apps, nil
 }
@@ -924,6 +917,9 @@ func (r *Repository) ListInterviews(ctx context.Context, applicationID int) ([]*
 		}
 		interviews = append(interviews, i)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
+	}
 
 	return interviews, nil
 }
@@ -1019,6 +1015,9 @@ func (r *Repository) GetInterviewers(ctx context.Context, interviewID int) ([]*I
 			return nil, fmt.Errorf("failed to scan interviewer: %w", err)
 		}
 		interviewers = append(interviewers, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
 	}
 
 	return interviewers, nil
@@ -1160,6 +1159,9 @@ func (r *Repository) ListOffers(ctx context.Context, applicationID *int) ([]*Off
 			return nil, fmt.Errorf("failed to scan offer: %w", err)
 		}
 		offers = append(offers, offer)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
 	}
 
 	return offers, nil
@@ -1303,6 +1305,9 @@ func (r *Repository) GetTrackLogs(ctx context.Context, candidateID int, limit in
 		}
 		logs = append(logs, log)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
+	}
 
 	return logs, nil
 }
@@ -1330,7 +1335,7 @@ func (r *Repository) CreateCandidateAttachment(ctx context.Context, att *Candida
 // exists separately from CreateCandidateAttachment because the URL embeds the
 // attachment's own ID, which is only known after insert.
 func (r *Repository) attachFileURL(ctx context.Context, id int, fileURL string) error {
-	_, err := r.db.Exec(ctx, `UPDATE candidate_attachments SET file_url = $2 WHERE id = $1`, id, fileURL)
+	_, err := r.db.Exec(ctx, `UPDATE candidate_attachments SET file_url = $2 WHERE id = $1 AND deleted_at IS NULL`, id, fileURL)
 	if err != nil {
 		return fmt.Errorf("failed to set attachment file url: %w", err)
 	}
@@ -1383,6 +1388,9 @@ func (r *Repository) GetCandidateAttachments(ctx context.Context, candidateID in
 			return nil, fmt.Errorf("failed to scan candidate attachment: %w", err)
 		}
 		attachments = append(attachments, att)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
 	}
 
 	return attachments, nil
@@ -1445,6 +1453,9 @@ func (r *Repository) GetOfferEmailLogs(ctx context.Context, offerID int) ([]*Off
 			return nil, fmt.Errorf("failed to scan offer email log: %w", err)
 		}
 		logs = append(logs, log)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
 	}
 
 	return logs, nil
