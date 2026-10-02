@@ -1,16 +1,28 @@
 package auth
 
 import (
+	"time"
+
+	"github.com/dgt-saas/backend/internal/pkg/middleware"
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
+)
+
+// Password login brute-force guard: max attempts per client IP per window.
+const (
+	localLoginRateLimit  = 10
+	localLoginRateWindow = time.Minute
 )
 
 // RegisterRoutes registers auth routes
-func RegisterRoutes(router *gin.RouterGroup, handler *Handler, passkeyHandler *PasskeyHandler, authMiddleware *AuthMiddleware) {
+func RegisterRoutes(router *gin.RouterGroup, handler *Handler, passkeyHandler *PasskeyHandler, authMiddleware *AuthMiddleware, redisClient *redis.Client) {
 	auth := router.Group("/auth")
 	{
 		// Public routes
 		auth.POST("/login", handler.Login)
-		auth.POST("/login/local", handler.LocalLogin)
+		auth.POST("/login/local",
+			middleware.RateLimitByIP(redisClient, "login-local", localLoginRateLimit, localLoginRateWindow),
+			handler.LocalLogin)
 		auth.POST("/refresh", handler.RefreshToken)
 		auth.GET("/wecom/qr-url", handler.WeComQRURL)
 		auth.GET("/wecom/oauth-url", handler.WeComOAuthURL)

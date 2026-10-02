@@ -114,7 +114,7 @@ func (am *AuthMiddleware) OptionalAuth() gin.HandlerFunc {
 	}
 }
 
-// extractToken extracts token from Authorization header or query param
+// extractToken extracts token from Authorization header or cookie
 func extractToken(c *gin.Context) string {
 	// From Authorization header
 	authHeader := c.GetHeader("Authorization")
@@ -125,14 +125,9 @@ func extractToken(c *gin.Context) string {
 		return authHeader
 	}
 
-	// From query parameter
-	token := c.Query("token")
-	if token != "" {
-		return token
-	}
-
-	// From cookie
-	token, _ = c.Cookie("access_token")
+	// From cookie. Query-string tokens are intentionally not accepted: they
+	// leak into access logs, browser history and Referer headers.
+	token, _ := c.Cookie("access_token")
 	if token != "" {
 		return token
 	}
