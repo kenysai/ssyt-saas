@@ -88,6 +88,26 @@ func Conflict(c *gin.Context, message string) {
 	})
 }
 
+func Gone(c *gin.Context, message string) {
+	c.JSON(http.StatusGone, Response{
+		Success: false,
+		Error: &ErrorInfo{
+			Code:    "GONE",
+			Message: message,
+		},
+	})
+}
+
+func PayloadTooLarge(c *gin.Context, message string) {
+	c.JSON(http.StatusRequestEntityTooLarge, Response{
+		Success: false,
+		Error: &ErrorInfo{
+			Code:    "PAYLOAD_TOO_LARGE",
+			Message: message,
+		},
+	})
+}
+
 func InternalError(c *gin.Context, message string) {
 	c.JSON(http.StatusInternalServerError, Response{
 		Success: false,

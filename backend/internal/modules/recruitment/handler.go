@@ -955,10 +955,7 @@ func respondFeedbackLinkError(c *gin.Context, err error) {
 	case errors.Is(err, ErrFeedbackLinkNotFound):
 		response.NotFound(c, err.Error())
 	case errors.Is(err, ErrFeedbackLinkExpired):
-		c.JSON(http.StatusGone, response.Response{
-			Success: false,
-			Error:   &response.ErrorInfo{Code: "FEEDBACK_LINK_EXPIRED", Message: err.Error()},
-		})
+		response.Gone(c, err.Error())
 	case errors.Is(err, ErrFeedbackAlreadySubmitted):
 		response.Conflict(c, err.Error())
 	case errors.Is(err, ErrFeedbackInvalidRecommendation):
@@ -1237,10 +1234,7 @@ func respondOfferLinkError(c *gin.Context, err error) {
 	case errors.Is(err, ErrOfferLinkNotFound):
 		response.NotFound(c, err.Error())
 	case errors.Is(err, ErrOfferLinkExpired):
-		c.JSON(http.StatusGone, response.Response{
-			Success: false,
-			Error:   &response.ErrorInfo{Code: "OFFER_LINK_EXPIRED", Message: err.Error()},
-		})
+		response.Gone(c, err.Error())
 	case errors.Is(err, ErrOfferLinkNotActive):
 		response.Conflict(c, err.Error())
 	case errors.Is(err, ErrOfferLinkWrongPhone):
