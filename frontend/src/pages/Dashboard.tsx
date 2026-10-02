@@ -10,30 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { TrendLineChart } from '@/modules/report/components/charts/TrendLineChart'
 import { StatusPieChart } from '@/modules/report/components/charts/StatusPieChart'
 import { CategoryBarChart } from '@/modules/report/components/charts/CategoryBarChart'
-
-const REPORT_API = '/api'
-
-interface DashboardStats {
-  total_employees: number
-  active_employees: number
-  total_projects: number
-  active_projects: number
-  total_clients: number
-  open_positions: number
-  pending_approvals: number
-  allocation_issues: number
-}
-
-interface DashboardData {
-  stats: DashboardStats
-  allocation_summary: { name: string; employee_count: number; avg_allocation: number }[]
-  project_status_distribution: { status: string; count: number }[]
-  recruitment_pipeline: { status: string; count: number }[]
-}
-
-interface TrendResponse {
-  data: { month: string; value: number }[]
-}
+import { reportApi } from '@/modules/report/api'
 
 function StatCard({
   label,
@@ -112,26 +89,18 @@ export function Dashboard() {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
   }
 
-  const { data: dashboard, isLoading, isError } = useQuery<DashboardData>({
-    queryKey: ['report-dashboard'],
-    queryFn: async () => {
-      const r = await fetch(`${REPORT_API}/reports/dashboard`)
-      if (!r.ok) throw new Error('dashboard fetch failed')
-      return r.json()
-    },
+  const { data: dashboard, isLoading, isError } = useQuery({
+    queryKey: ['reports', 'dashboard'],
+    queryFn: reportApi.dashboard,
   })
 
-  const { data: trend } = useQuery<TrendResponse>({
-    queryKey: ['report-trend', 'active_employees'],
-    queryFn: async () => {
-      const url = new URL(`${REPORT_API}/reports/monthly-trend`, window.location.origin)
-      url.searchParams.append('metric', 'active_employees')
-      url.searchParams.append('start_month', monthsAgo(5))
-      url.searchParams.append('end_month', currentMonth())
-      const r = await fetch(url.toString())
-      if (!r.ok) throw new Error('trend fetch failed')
-      return r.json()
-    },
+  const { data: trend } = useQuery({
+    queryKey: ['reports', 'monthly-trend', 'active_employees'],
+    queryFn: () => reportApi.monthlyTrend({
+      metric: 'active_employees',
+      start_month: monthsAgo(5),
+      end_month: currentMonth(),
+    }),
   })
 
   if (isLoading) {
@@ -145,8 +114,8 @@ export function Dashboard() {
   if (isError || !dashboard) {
     return (
       <Box>
-        <Typography variant="h5" sx={{ mb: 3 }}>Dashboard</Typography>
-        <Alert severity="warning">{t('report.dashboard.serviceAlert', { url: REPORT_API })}</Alert>
+        <Typography variant="h5" sx={{ mb: 3 }}>{t('nav.dashboard')}</Typography>
+        <Alert severity="warning">{t('report.dashboard.serviceAlert', { url: '/api/reports' })}</Alert>
       </Box>
     )
   }
