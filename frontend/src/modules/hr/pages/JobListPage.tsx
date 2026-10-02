@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useMemo, useCallback, useEffect } from 'react'
 import {
   Typography,
   Box,
@@ -25,11 +25,15 @@ import {
 } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon, Search as SearchIcon, Refresh as RefreshIcon, Visibility as VisibilityIcon, MoreVert as MoreVertIcon, PlayArrow as PlayArrowIcon, Pause as PauseIcon, Stop as StopIcon, CheckCircle as CheckCircleIcon, Replay as ReplayIcon, Edit as EditIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { jobApi, type Job } from '../api'
+import { jobApi, type Job, type CreateJobRequest } from '../api'
 import { departmentApi } from '@/modules/organization/api'
 import type { Department } from '@/modules/organization/api'
 import { useToast, ConfirmDialog, DataTable, ListPageShell } from '@/components'
+import { useAuthStore } from '@/store/authStore'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { apiErrorMessage } from '@/utils/password'
 
 const jobStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
   draft: 'default',
@@ -42,23 +46,23 @@ const jobStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'err
 export function JobListPage() {
   const { t } = useTranslation()
 
-  const jobStatusText: Record<string, string> = {
+  const jobStatusText: Record<string, string> = useMemo(() => ({
     draft: t('hr.job.status.draft'),
     open: t('hr.job.status.open'),
     closed: t('hr.job.status.closed'),
     on_hold: t('hr.job.status.on_hold'),
     filled: t('hr.job.status.filled'),
-  }
+  }), [t])
 
-  const employmentTypeText: Record<string, string> = {
+  const employmentTypeText: Record<string, string> = useMemo(() => ({
     full_time: t('hr.job.employmentType.full_time'),
     part_time: t('hr.job.employmentType.part_time'),
     contract: t('hr.job.employmentType.contract'),
     internship: t('hr.job.employmentType.internship'),
-  }
+  }), [t])
 
   // Valid status transitions for jobs
-  const validJobTransitions: Record<string, { value: string; label: string; icon: string }[]> = {
+  const validJobTransitions: Record<string, { value: string; label: string; icon: string }[]> = useMemo(() => ({
     draft: [
       { value: 'open', label: t('hr.job.transition.publish'), icon: 'play' },
     ],
@@ -77,13 +81,13 @@ export function JobListPage() {
     filled: [
       { value: 'open', label: t('hr.job.transition.reopen'), icon: 'replay' },
     ],
-  }
+  }), [t])
 
-  const [jobs, setJobs] = useState<Job[]>([])
-  const [loading, setLoading] = useState(false)
   const [searchTitle, setSearchTitle] = useState('')
   const [filterStatus, setFilterStatus] = useState<string>('')
   const [filterDepartment, setFilterDepartment] = useState<string>('')
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const debouncedSearchTitle = useDebouncedValue(searchTitle)
   const [createModalVisible, setCreateModalVisible] = useState(false)
   const [editModalVisible, setEditModalVisible] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState<Job | null>(null)
@@ -108,182 +112,157 @@ export function JobListPage() {
     requirements: '',
     benefits: '',
   })
-  const [departments, setDepartments] = useState<Department[]>([])
   const toast = useToast()
+  const queryClient = useQueryClient()
+  const canEditHr = useAuthStore(s => s.hasPermission)('hr:edit')
 
+  const resetPage = () => setPaginationModel(m => ({ ...m, page: 0 }))
+
+  const { data: jobsData, isFetching: loading, isError: listError } = useQuery({
+    queryKey: ['jobs', { title: debouncedSearchTitle, status: filterStatus, department_id: filterDepartment }, paginationModel],
+    queryFn: () => jobApi.list({
+      title: debouncedSearchTitle || undefined,
+      status: filterStatus || undefined,
+      department_id: filterDepartment ? Number(filterDepartment) : undefined,
+      page: paginationModel.page + 1,
+      page_size: paginationModel.pageSize,
+    }),
+    placeholderData: keepPreviousData,
+  })
   useEffect(() => {
-    loadJobs()
-  }, [searchTitle, filterStatus, filterDepartment])
+    if (listError) toast.error(t('hr.job.toast.loadFailed'))
+  }, [listError, toast, t])
+  const jobs = jobsData?.success ? jobsData.data.items : []
+  const total = jobsData?.success ? jobsData.data.total : 0
 
-  useEffect(() => {
-    loadDepartments()
-  }, [])
-
-  const loadJobs = async () => {
-    setLoading(true)
-    try {
-      const res = await jobApi.list({
-        title: searchTitle || undefined,
-        status: filterStatus || undefined,
-        department_id: filterDepartment ? Number(filterDepartment) : undefined,
-        page_size: 100,
-      })
-      if (res.success && res.data) {
-        setJobs(res.data.items)
-      }
-    } catch {
-      toast.error(t('hr.job.toast.loadFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const loadDepartments = async () => {
-    try {
-      const res = await departmentApi.tree()
-      if (res.success && res.data) {
-        const flattenDepartments = (deps: Department[], result: Department[] = []): Department[] => {
-          for (const dep of deps) {
-            result.push(dep)
-            if (dep.children?.length) {
-              flattenDepartments(dep.children, result)
-            }
-          }
-          return result
+  const { data: deptTreeData } = useQuery({
+    queryKey: ['departments', 'tree'],
+    queryFn: departmentApi.tree,
+  })
+  const departments = useMemo(() => {
+    const flattenDepartments = (deps: Department[], result: Department[] = []): Department[] => {
+      for (const dep of deps) {
+        result.push(dep)
+        if (dep.children?.length) {
+          flattenDepartments(dep.children, result)
         }
-        setDepartments(flattenDepartments(res.data.departments))
+      }
+      return result
+    }
+    return deptTreeData?.success ? flattenDepartments(deptTreeData.data.departments) : []
+  }, [deptTreeData])
+
+  const invalidateJobs = () => queryClient.invalidateQueries({ queryKey: ['jobs'] })
+
+  // Re-fetch the job shown in the drawer after it changed.
+  const refreshSelectedJob = async (id: number) => {
+    try {
+      const updated = await jobApi.get(id)
+      if (updated.success && updated.data) {
+        setSelectedJob(updated.data)
       }
     } catch {
-      // Ignore department load error
+      // keep the previous snapshot
     }
   }
 
-  const handleCreate = async () => {
+  const toJobRequest = (data: typeof formData): CreateJobRequest => ({
+    title: data.title,
+    code: data.code || undefined,
+    department_id: data.department_id ? Number(data.department_id) : undefined,
+    location: data.location || undefined,
+    employment_type: data.employment_type,
+    headcount: data.headcount,
+    min_salary: data.min_salary ? Number(data.min_salary) : undefined,
+    max_salary: data.max_salary ? Number(data.max_salary) : undefined,
+    currency: data.currency,
+    min_experience: data.min_experience ? Number(data.min_experience) : undefined,
+    max_experience: data.max_experience ? Number(data.max_experience) : undefined,
+    min_education: data.min_education || undefined,
+    responsibilities: data.responsibilities || undefined,
+    requirements: data.requirements || undefined,
+    benefits: data.benefits || undefined,
+  })
+
+  const createMutation = useMutation({
+    mutationFn: (data: CreateJobRequest) => jobApi.create(data),
+    onSuccess: () => {
+      toast.success(t('hr.job.toast.createSuccess'))
+      setCreateModalVisible(false)
+      resetForm()
+      invalidateJobs()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('hr.job.toast.createFailed'))),
+  })
+
+  const handleCreate = () => {
     if (!formData.title || !formData.employment_type) {
       toast.error(t('common.toast.requiredFields'))
       return
     }
-    try {
-      const res = await jobApi.create({
-        title: formData.title,
-        code: formData.code || undefined,
-        department_id: formData.department_id ? Number(formData.department_id) : undefined,
-        location: formData.location || undefined,
-        employment_type: formData.employment_type,
-        headcount: formData.headcount,
-        min_salary: formData.min_salary ? Number(formData.min_salary) : undefined,
-        max_salary: formData.max_salary ? Number(formData.max_salary) : undefined,
-        currency: formData.currency,
-        min_experience: formData.min_experience ? Number(formData.min_experience) : undefined,
-        max_experience: formData.max_experience ? Number(formData.max_experience) : undefined,
-        min_education: formData.min_education || undefined,
-        responsibilities: formData.responsibilities || undefined,
-        requirements: formData.requirements || undefined,
-        benefits: formData.benefits || undefined,
-      })
-      if (res.success) {
-        toast.success(t('hr.job.toast.createSuccess'))
-        setCreateModalVisible(false)
-        resetForm()
-        loadJobs()
-      } else {
-        toast.error(res.error?.message || t('hr.job.toast.createFailed'))
-      }
-    } catch {
-      toast.error(t('hr.job.toast.createFailed'))
-    }
+    createMutation.mutate(toJobRequest(formData))
   }
 
-  const handleUpdateStatus = async (id: number, status: string) => {
-    try {
-      const res = await jobApi.updateStatus(id, status)
-      if (res.success) {
-        toast.success(t('hr.job.toast.statusSuccess'))
-        loadJobs()
-        if (selectedJob?.id === id) {
-          const updated = await jobApi.get(id)
-          if (updated.success && updated.data) {
-            setSelectedJob(updated.data)
-          }
-        }
-      } else {
-        toast.error(res.error?.message || t('hr.job.toast.statusFailed'))
+  const statusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: string }) => jobApi.updateStatus(id, status),
+    onSuccess: (_, { id }) => {
+      toast.success(t('hr.job.toast.statusSuccess'))
+      invalidateJobs()
+      if (selectedJob?.id === id) {
+        refreshSelectedJob(id)
       }
-    } catch {
-      toast.error(t('hr.job.toast.statusFailed'))
-    }
-  }
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('hr.job.toast.statusFailed'))),
+  })
 
-  const handleStatusMenuOpen = (event: React.MouseEvent<HTMLElement>, job: Job) => {
+  const handleUpdateStatus = (id: number, status: string) => statusMutation.mutate({ id, status })
+
+  const handleStatusMenuOpen = useCallback((event: React.MouseEvent<HTMLElement>, job: Job) => {
     setStatusMenuAnchor(event.currentTarget)
     setStatusMenuJob(job)
-  }
+  }, [])
 
   const handleStatusMenuClose = () => {
     setStatusMenuAnchor(null)
     setStatusMenuJob(null)
   }
 
-  const handleQuickStatusChange = async (status: string) => {
+  const handleQuickStatusChange = (status: string) => {
     if (!statusMenuJob) return
-    await handleUpdateStatus(statusMenuJob.id, status)
+    handleUpdateStatus(statusMenuJob.id, status)
     handleStatusMenuClose()
   }
 
-  const handleDelete = async (id: number) => {
-    try {
-      const res = await jobApi.delete(id)
-      if (res.success) {
-        toast.success(t('hr.job.toast.deleteSuccess'))
-        loadJobs()
-      } else {
-        toast.error(res.error?.message || t('hr.job.toast.deleteFailed'))
-      }
-    } catch {
-      toast.error(t('hr.job.toast.deleteFailed'))
-    }
-  }
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => jobApi.delete(id),
+    onSuccess: () => {
+      toast.success(t('hr.job.toast.deleteSuccess'))
+      setDeleteConfirm(null)
+      invalidateJobs()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('hr.job.toast.deleteFailed'))),
+  })
 
-  const handleEdit = async () => {
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: CreateJobRequest }) => jobApi.update(id, data),
+    onSuccess: (_, { id }) => {
+      toast.success(t('hr.job.toast.updateSuccess'))
+      setEditModalVisible(false)
+      invalidateJobs()
+      refreshSelectedJob(id)
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('hr.job.toast.updateFailed'))),
+  })
+
+  const handleEdit = () => {
     if (!selectedJob || !formData.title || !formData.employment_type) {
       toast.error(t('common.toast.requiredFields'))
       return
     }
-    try {
-      const res = await jobApi.update(selectedJob.id, {
-        title: formData.title,
-        code: formData.code || undefined,
-        department_id: formData.department_id ? Number(formData.department_id) : undefined,
-        location: formData.location || undefined,
-        employment_type: formData.employment_type,
-        headcount: formData.headcount,
-        min_salary: formData.min_salary ? Number(formData.min_salary) : undefined,
-        max_salary: formData.max_salary ? Number(formData.max_salary) : undefined,
-        currency: formData.currency,
-        min_experience: formData.min_experience ? Number(formData.min_experience) : undefined,
-        max_experience: formData.max_experience ? Number(formData.max_experience) : undefined,
-        min_education: formData.min_education || undefined,
-        responsibilities: formData.responsibilities || undefined,
-        requirements: formData.requirements || undefined,
-        benefits: formData.benefits || undefined,
-      })
-      if (res.success) {
-        toast.success(t('hr.job.toast.updateSuccess'))
-        setEditModalVisible(false)
-        loadJobs()
-        const updated = await jobApi.get(selectedJob.id)
-        if (updated.success && updated.data) {
-          setSelectedJob(updated.data)
-        }
-      } else {
-        toast.error(res.error?.message || t('hr.job.toast.updateFailed'))
-      }
-    } catch {
-      toast.error(t('hr.job.toast.updateFailed'))
-    }
+    updateMutation.mutate({ id: selectedJob.id, data: toJobRequest(formData) })
   }
 
-  const handleOpenEdit = (job: Job) => {
+  const handleOpenEdit = useCallback((job: Job) => {
     setSelectedJob(job)
     setFormData({
       title: job.title,
@@ -303,7 +282,7 @@ export function JobListPage() {
       benefits: job.benefits || '',
     })
     setEditModalVisible(true)
-  }
+  }, [])
 
   const resetForm = () => {
     setFormData({
@@ -325,7 +304,7 @@ export function JobListPage() {
     })
   }
 
-  const handleViewDetail = async (job: Job) => {
+  const handleViewDetail = useCallback(async (job: Job) => {
     try {
       const res = await jobApi.get(job.id)
       if (res.success && res.data) {
@@ -335,9 +314,9 @@ export function JobListPage() {
     } catch {
       toast.error(t('hr.job.toast.detailFailed'))
     }
-  }
+  }, [toast, t])
 
-  const columns: GridColDef[] = [
+  const columns: GridColDef[] = useMemo(() => [
     { field: 'code', headerName: t('hr.job.column.code'), width: 100, valueGetter: (value) => value || '-' },
     { field: 'title', headerName: t('hr.job.column.title'), flex: 1.5, minWidth: 160 },
     {
@@ -395,31 +374,35 @@ export function JobListPage() {
             <IconButton size="small" onClick={() => handleViewDetail(row)} title={t('common.action.viewDetail')}>
               <VisibilityIcon fontSize="small" />
             </IconButton>
-            {canEdit && (
+            {canEditHr && canEdit && (
               <IconButton size="small" onClick={() => handleOpenEdit(row)} title={t('common.action.edit')}>
                 <EditIcon fontSize="small" />
               </IconButton>
             )}
-            {transitions.length > 0 && (
+            {canEditHr && transitions.length > 0 && (
               <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, row)} title={t('hr.job.action.statusOp')}>
                 <MoreVertIcon fontSize="small" />
               </IconButton>
             )}
-            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(row)} title={t('common.action.delete')}>
-              <DeleteIcon fontSize="small" />
-            </IconButton>
+            {canEditHr && (
+              <IconButton size="small" color="error" onClick={() => setDeleteConfirm(row)} title={t('common.action.delete')}>
+                <DeleteIcon fontSize="small" />
+              </IconButton>
+            )}
           </Box>
         )
       },
     },
-  ]
+  ], [t, employmentTypeText, jobStatusText, validJobTransitions, canEditHr, handleViewDetail, handleOpenEdit, handleStatusMenuOpen])
 
   return (
     <ListPageShell
       actions={
         <>
-          <Button startIcon={<RefreshIcon />} onClick={loadJobs}>{t('common.action.refresh')}</Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('hr.job.action.create')}</Button>
+          <Button startIcon={<RefreshIcon />} onClick={invalidateJobs}>{t('common.action.refresh')}</Button>
+          {canEditHr && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('hr.job.action.create')}</Button>
+          )}
         </>
       }
       filters={
@@ -428,7 +411,7 @@ export function JobListPage() {
             placeholder={t('hr.job.filter.searchTitle')}
             size="small"
             value={searchTitle}
-            onChange={(e) => setSearchTitle(e.target.value)}
+            onChange={(e) => { setSearchTitle(e.target.value); resetPage() }}
             slotProps={{
               input: {
                 startAdornment: (
@@ -441,7 +424,7 @@ export function JobListPage() {
           />
           <FormControl size="small" sx={{ minWidth: 120 }}>
             <InputLabel>{t('common.label.status')}</InputLabel>
-            <Select value={filterStatus} label={t('common.label.status')} onChange={(e) => setFilterStatus(e.target.value)}>
+            <Select value={filterStatus} label={t('common.label.status')} onChange={(e) => { setFilterStatus(e.target.value); resetPage() }}>
               <MenuItem value="">{t('common.label.all')}</MenuItem>
               {Object.entries(jobStatusText).map(([value, label]) => (
                 <MenuItem key={value} value={value}>{label}</MenuItem>
@@ -450,7 +433,7 @@ export function JobListPage() {
           </FormControl>
           <FormControl size="small" sx={{ minWidth: 150 }}>
             <InputLabel>{t('common.label.department')}</InputLabel>
-            <Select value={filterDepartment} label={t('common.label.department')} onChange={(e) => setFilterDepartment(e.target.value)}>
+            <Select value={filterDepartment} label={t('common.label.department')} onChange={(e) => { setFilterDepartment(e.target.value); resetPage() }}>
               <MenuItem value="">{t('common.label.all')}</MenuItem>
               {departments.map((dep) => (
                 <MenuItem key={dep.id} value={dep.id}>{dep.name}</MenuItem>
@@ -463,7 +446,10 @@ export function JobListPage() {
       <DataTable
         rows={jobs}
         columns={columns}
-        initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+        rowCount={total}
+        paginationMode="server"
+        paginationModel={paginationModel}
+        onPaginationModelChange={setPaginationModel}
         loading={loading}
       />
 
@@ -577,7 +563,7 @@ export function JobListPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreateModalVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleCreate}>{t('common.action.create')}</Button>
+          <Button variant="contained" onClick={handleCreate} disabled={createMutation.isPending}>{t('common.action.create')}</Button>
         </DialogActions>
       </Dialog>
 
@@ -737,7 +723,7 @@ export function JobListPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setEditModalVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleEdit}>{t('common.action.save')}</Button>
+          <Button variant="contained" onClick={handleEdit} disabled={updateMutation.isPending}>{t('common.action.save')}</Button>
         </DialogActions>
       </Dialog>
 
@@ -746,10 +732,11 @@ export function JobListPage() {
         open={!!deleteConfirm}
         title={t('hr.job.dialog.delete')}
         message={t('hr.job.dialog.deleteConfirm', { name: deleteConfirm?.title })}
-        onConfirm={() => deleteConfirm && handleDelete(deleteConfirm.id)}
+        onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
         onCancel={() => setDeleteConfirm(null)}
         confirmColor="error"
         confirmText={t('common.action.delete')}
+        loading={deleteMutation.isPending}
       />
 
       {/* Detail Drawer */}
@@ -819,7 +806,7 @@ export function JobListPage() {
                       color={jobStatusColors[selectedJob.status] || 'default'}
                     />
                   </Box>
-                  {validJobTransitions[selectedJob.status]?.length > 0 && (
+                  {canEditHr && validJobTransitions[selectedJob.status]?.length > 0 && (
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                       {validJobTransitions[selectedJob.status].map((transition) => (
                         <Button

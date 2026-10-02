@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Card,
@@ -44,8 +44,12 @@ import {
   Upload as UploadIcon,
 } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
-import { projectApi, clientApi, type Project, type Client, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow } from '../api'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { projectApi, clientApi, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow } from '../api'
 import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell } from '@/components'
+import { useAuthStore } from '@/store/authStore'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { apiErrorMessage } from '@/utils/password'
 import { parseTableFile, cleanText } from '@/utils/importFile'
 
 const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
@@ -68,19 +72,18 @@ const statusTransitions: Record<string, string[]> = {
 export function ProjectListPage() {
   const { t } = useTranslation()
 
-  const projectStatusText: Record<string, string> = {
+  const projectStatusText: Record<string, string> = useMemo(() => ({
     pending: t('project.status.pending'),
     active: t('project.status.active'),
     completed: t('project.status.completed'),
     cancelled: t('project.status.cancelled'),
     on_hold: t('project.status.onHold'),
-  }
-  const [projects, setProjects] = useState<Project[]>([])
-  const [clients, setClients] = useState<Client[]>([])
-  const [loading, setLoading] = useState(false)
+  }), [t])
   const [searchName, setSearchName] = useState('')
   const [filterStatus, setFilterStatus] = useState<string>('')
   const [filterClientId, setFilterClientId] = useState<string>('')
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const debouncedSearchName = useDebouncedValue(searchName)
   const [createModalVisible, setCreateModalVisible] = useState(false)
   const [editModalVisible, setEditModalVisible] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState<Project | null>(null)
@@ -93,7 +96,6 @@ export function ProjectListPage() {
     newStatus: '',
     reason: '',
   })
-  const [statusLogs, setStatusLogs] = useState<ProjectStatusLog[]>([])
   const [formData, setFormData] = useState({
     client_id: '',
     name: '',
@@ -103,41 +105,46 @@ export function ProjectListPage() {
     end_date: '',
   })
   const toast = useToast()
+  const queryClient = useQueryClient()
+  const hasPermission = useAuthStore(s => s.hasPermission)
+  const canCreate = hasPermission('project:create')
+  const canEdit = hasPermission('project:edit')
+  const canDelete = hasPermission('project:delete')
 
+  const resetPage = () => setPaginationModel(m => ({ ...m, page: 0 }))
+
+  const { data: projectsData, isFetching: loading, isError: listError } = useQuery({
+    queryKey: ['projects', { name: debouncedSearchName, status: filterStatus, client_id: filterClientId }, paginationModel],
+    queryFn: () => projectApi.list({
+      name: debouncedSearchName || undefined,
+      status: filterStatus || undefined,
+      client_id: filterClientId ? Number(filterClientId) : undefined,
+      page: paginationModel.page + 1,
+      page_size: paginationModel.pageSize,
+    }),
+    placeholderData: keepPreviousData,
+  })
   useEffect(() => {
-    loadProjects()
-    loadClients()
-  }, [searchName, filterStatus, filterClientId])
+    if (listError) toast.error(t('project.toast.loadFailed'))
+  }, [listError, toast, t])
+  const projects = projectsData?.success ? projectsData.data.items : []
+  const total = projectsData?.success ? projectsData.data.total : 0
 
-  const loadProjects = async () => {
-    setLoading(true)
-    try {
-      const res = await projectApi.list({
-        name: searchName || undefined,
-        status: filterStatus || undefined,
-        client_id: filterClientId ? Number(filterClientId) : undefined,
-        page_size: 100,
-      })
-      if (res.success && res.data) {
-        setProjects(res.data.items)
-      }
-    } catch {
-      toast.error(t('project.toast.loadFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }
+  // Client options for the filter / create selects. 1000 = backend page_size cap.
+  const { data: clientsData } = useQuery({
+    queryKey: ['clients', 'options'],
+    queryFn: () => clientApi.list({ page_size: 1000 }),
+  })
+  const clients = clientsData?.success ? clientsData.data.items : []
 
-  const loadClients = async () => {
-    try {
-      const res = await clientApi.list({ page_size: 100 })
-      if (res.success && res.data) {
-        setClients(res.data.items)
-      }
-    } catch {
-      console.error('Failed to load clients')
-    }
-  }
+  const { data: statusLogsData } = useQuery({
+    queryKey: ['projects', selectedProject?.id, 'statusLogs'],
+    queryFn: () => projectApi.getStatusLogs(selectedProject!.id),
+    enabled: detailDrawerOpen && !!selectedProject,
+  })
+  const statusLogs: ProjectStatusLog[] = statusLogsData?.success ? statusLogsData.data : []
+
+  const invalidateProjects = () => queryClient.invalidateQueries({ queryKey: ['projects'] })
 
   // Batch import
   const [importOpen, setImportOpen] = useState(false)
@@ -192,7 +199,7 @@ export function ProjectListPage() {
       const res = await projectApi.import(importRows, importOverwrite)
       if (res.success && res.data) {
         setImportResult(res.data)
-        loadProjects()
+        invalidateProjects()
       } else {
         toast.error(t('importDialog.toast.failed'))
       }
@@ -203,76 +210,61 @@ export function ProjectListPage() {
     }
   }
 
-  const handleCreate = async () => {
+  const emptyForm = { client_id: '', name: '', code: '', description: '', start_date: '', end_date: '' }
+
+  const createMutation = useMutation({
+    mutationFn: (data: typeof formData) => projectApi.create({
+      client_id: Number(data.client_id),
+      name: data.name,
+      code: data.code || undefined,
+      description: data.description || undefined,
+      start_date: data.start_date || undefined,
+      end_date: data.end_date || undefined,
+    }),
+    onSuccess: () => {
+      toast.success(t('project.toast.createSuccess'))
+      setCreateModalVisible(false)
+      setFormData(emptyForm)
+      invalidateProjects()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.toast.createFailed'))),
+  })
+
+  const handleCreate = () => {
     if (!formData.client_id || !formData.name) {
       toast.error(t('common.toast.requiredFields'))
       return
     }
-    try {
-      const res = await projectApi.create({
-        client_id: Number(formData.client_id),
-        name: formData.name,
-        code: formData.code || undefined,
-        description: formData.description || undefined,
-        start_date: formData.start_date || undefined,
-        end_date: formData.end_date || undefined,
-      })
-      if (res.success) {
-        toast.success(t('project.toast.createSuccess'))
-        setCreateModalVisible(false)
-        setFormData({ client_id: '', name: '', code: '', description: '', start_date: '', end_date: '' })
-        loadProjects()
-      } else {
-        toast.error(res.error?.message || t('project.toast.createFailed'))
-      }
-    } catch {
-      toast.error(t('project.toast.createFailed'))
-    }
+    createMutation.mutate(formData)
   }
 
-  const handleDelete = async (id: number) => {
-    try {
-      const res = await projectApi.delete(id)
-      if (res.success) {
-        toast.success(t('project.toast.deleteSuccess'))
-        loadProjects()
-      } else {
-        toast.error(res.error?.message || t('project.toast.deleteFailed'))
-      }
-    } catch {
-      toast.error(t('project.toast.deleteFailed'))
-    }
-  }
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => projectApi.delete(id),
+    onSuccess: () => {
+      toast.success(t('project.toast.deleteSuccess'))
+      setDeleteConfirm(null)
+      invalidateProjects()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.toast.deleteFailed'))),
+  })
 
-  const handleViewDetail = async (project: Project) => {
+  const handleViewDetail = useCallback(async (project: Project) => {
     try {
       const res = await projectApi.get(project.id)
       if (res.success && res.data) {
         setSelectedProject(res.data)
         setDetailDrawerOpen(true)
-        loadStatusLogs(project.id)
       }
     } catch {
       toast.error(t('project.toast.detailFailed'))
     }
-  }
+  }, [toast, t])
 
-  const loadStatusLogs = async (projectId: number) => {
-    try {
-      const res = await projectApi.getStatusLogs(projectId)
-      if (res.success && res.data) {
-        setStatusLogs(res.data)
-      }
-    } catch {
-      console.error('Failed to load status logs')
-    }
-  }
-
-  const handleStatusMenuOpen = (event: React.MouseEvent<HTMLElement>, project: Project) => {
+  const handleStatusMenuOpen = useCallback((event: React.MouseEvent<HTMLElement>, project: Project) => {
     event.stopPropagation()
     setStatusMenuAnchor(event.currentTarget)
     setStatusChangeProject(project)
-  }
+  }, [])
 
   const handleStatusMenuClose = () => {
     setStatusMenuAnchor(null)
@@ -284,29 +276,31 @@ export function ProjectListPage() {
     handleStatusMenuClose()
   }
 
-  const confirmStatusChange = async () => {
-    if (!selectedProject) return
-    try {
-      const res = await projectApi.changeStatus(selectedProject.id, {
-        status: statusChangeDialog.newStatus,
-        reason: statusChangeDialog.reason || undefined,
-      })
-      if (res.success) {
-        toast.success(t('project.toast.statusSuccess'))
-        setStatusChangeDialog({ open: false, newStatus: '', reason: '' })
-        loadProjects()
-        if (detailDrawerOpen) {
-          handleViewDetail(selectedProject)
-        }
-      } else {
-        toast.error(res.error?.message || t('project.toast.statusFailed'))
+  const statusMutation = useMutation({
+    mutationFn: ({ project, status, reason }: { project: Project; status: string; reason?: string }) =>
+      projectApi.changeStatus(project.id, { status, reason }),
+    onSuccess: (_, { project }) => {
+      toast.success(t('project.toast.statusSuccess'))
+      setStatusChangeDialog({ open: false, newStatus: '', reason: '' })
+      // Also refreshes the drawer's status logs (keyed under ['projects', id, ...]).
+      invalidateProjects()
+      if (detailDrawerOpen) {
+        handleViewDetail(project)
       }
-    } catch {
-      toast.error(t('project.toast.statusFailed'))
-    }
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.toast.statusFailed'))),
+  })
+
+  const confirmStatusChange = () => {
+    if (!selectedProject) return
+    statusMutation.mutate({
+      project: selectedProject,
+      status: statusChangeDialog.newStatus,
+      reason: statusChangeDialog.reason || undefined,
+    })
   }
 
-  const handleEdit = (project: Project) => {
+  const handleEdit = useCallback((project: Project) => {
     setSelectedProject(project)
     setFormData({
       client_id: String(project.client_id),
@@ -317,35 +311,34 @@ export function ProjectListPage() {
       end_date: project.end_date || '',
     })
     setEditModalVisible(true)
-  }
+  }, [])
 
-  const handleUpdate = async () => {
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: typeof formData }) => projectApi.update(id, {
+      name: data.name,
+      code: data.code || undefined,
+      description: data.description || undefined,
+      start_date: data.start_date || undefined,
+      end_date: data.end_date || undefined,
+    }),
+    onSuccess: () => {
+      toast.success(t('project.toast.updateSuccess'))
+      setEditModalVisible(false)
+      setFormData(emptyForm)
+      invalidateProjects()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.toast.updateFailed'))),
+  })
+
+  const handleUpdate = () => {
     if (!selectedProject || !formData.name) {
       toast.error(t('common.toast.requiredFields'))
       return
     }
-    try {
-      const res = await projectApi.update(selectedProject.id, {
-        name: formData.name,
-        code: formData.code || undefined,
-        description: formData.description || undefined,
-        start_date: formData.start_date || undefined,
-        end_date: formData.end_date || undefined,
-      })
-      if (res.success) {
-        toast.success(t('project.toast.updateSuccess'))
-        setEditModalVisible(false)
-        setFormData({ client_id: '', name: '', code: '', description: '', start_date: '', end_date: '' })
-        loadProjects()
-      } else {
-        toast.error(res.error?.message || t('project.toast.updateFailed'))
-      }
-    } catch {
-      toast.error(t('project.toast.updateFailed'))
-    }
+    updateMutation.mutate({ id: selectedProject.id, data: formData })
   }
 
-  const columns: GridColDef[] = [
+  const columns: GridColDef[] = useMemo(() => [
     { field: 'code', headerName: t('project.column.code'), width: 120, valueGetter: (value) => value || '-' },
     { field: 'name', headerName: t('project.column.name'), flex: 1.5, minWidth: 160 },
     {
@@ -388,30 +381,38 @@ export function ProjectListPage() {
             <IconButton size="small" onClick={() => handleViewDetail(row)} title={t('common.action.viewDetail')}>
               <VisibilityIcon fontSize="small" />
             </IconButton>
-            <IconButton size="small" onClick={() => handleEdit(row)} title={t('common.action.edit')}>
-              <EditIcon fontSize="small" />
-            </IconButton>
-            {allowedTransitions.length > 0 && (
+            {canEdit && (
+              <IconButton size="small" onClick={() => handleEdit(row)} title={t('common.action.edit')}>
+                <EditIcon fontSize="small" />
+              </IconButton>
+            )}
+            {canEdit && allowedTransitions.length > 0 && (
               <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, row)} title={t('project.action.changeStatus')}>
                 <CheckIcon fontSize="small" />
               </IconButton>
             )}
-            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(row)} title={t('common.action.delete')}>
-              <DeleteIcon fontSize="small" />
-            </IconButton>
+            {canDelete && (
+              <IconButton size="small" color="error" onClick={() => setDeleteConfirm(row)} title={t('common.action.delete')}>
+                <DeleteIcon fontSize="small" />
+              </IconButton>
+            )}
           </Box>
         )
       },
     },
-  ]
+  ], [t, projectStatusText, canEdit, canDelete, handleViewDetail, handleEdit, handleStatusMenuOpen])
 
   return (
     <ListPageShell
       actions={
         <>
-          <Button startIcon={<RefreshIcon />} onClick={loadProjects}>{t('common.action.refresh')}</Button>
-          <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('project.action.import')}</Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('project.action.create')}</Button>
+          <Button startIcon={<RefreshIcon />} onClick={invalidateProjects}>{t('common.action.refresh')}</Button>
+          {canCreate && (
+            <>
+              <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('project.action.import')}</Button>
+              <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('project.action.create')}</Button>
+            </>
+          )}
         </>
       }
       filters={
@@ -420,7 +421,7 @@ export function ProjectListPage() {
             placeholder={t('project.filter.searchName')}
             size="small"
             value={searchName}
-            onChange={(e) => setSearchName(e.target.value)}
+            onChange={(e) => { setSearchName(e.target.value); resetPage() }}
             slotProps={{
               input: {
                 startAdornment: (
@@ -433,7 +434,7 @@ export function ProjectListPage() {
           />
           <FormControl size="small" sx={{ minWidth: 150 }}>
             <InputLabel>{t('project.field.client')}</InputLabel>
-            <Select value={filterClientId} label={t('project.field.client')} onChange={(e) => setFilterClientId(e.target.value)}>
+            <Select value={filterClientId} label={t('project.field.client')} onChange={(e) => { setFilterClientId(e.target.value); resetPage() }}>
               <MenuItem value="">{t('common.option.all')}</MenuItem>
               {clients.map((c) => (
                 <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>
@@ -442,7 +443,7 @@ export function ProjectListPage() {
           </FormControl>
           <FormControl size="small" sx={{ minWidth: 120 }}>
             <InputLabel>{t('common.label.status')}</InputLabel>
-            <Select value={filterStatus} label={t('common.label.status')} onChange={(e) => setFilterStatus(e.target.value)}>
+            <Select value={filterStatus} label={t('common.label.status')} onChange={(e) => { setFilterStatus(e.target.value); resetPage() }}>
               <MenuItem value="">{t('common.option.all')}</MenuItem>
               {Object.entries(projectStatusText).map(([value, label]) => (
                 <MenuItem key={value} value={value}>{label}</MenuItem>
@@ -455,7 +456,10 @@ export function ProjectListPage() {
       <DataTable
         rows={projects}
         columns={columns}
-        initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+        rowCount={total}
+        paginationMode="server"
+        paginationModel={paginationModel}
+        onPaginationModelChange={setPaginationModel}
         loading={loading}
       />
 
@@ -533,7 +537,7 @@ export function ProjectListPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreateModalVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleCreate}>
+          <Button variant="contained" onClick={handleCreate} disabled={createMutation.isPending}>
             {t('common.action.create')}
           </Button>
         </DialogActions>
@@ -544,10 +548,11 @@ export function ProjectListPage() {
         open={!!deleteConfirm}
         title={t('project.dialog.delete')}
         message={t('project.dialog.confirmDelete', { name: deleteConfirm?.name })}
-        onConfirm={() => deleteConfirm && handleDelete(deleteConfirm.id)}
+        onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
         onCancel={() => setDeleteConfirm(null)}
         confirmColor="error"
         confirmText={t('common.action.delete')}
+        loading={deleteMutation.isPending}
       />
 
       {/* Edit Dialog */}
@@ -608,7 +613,7 @@ export function ProjectListPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setEditModalVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleUpdate}>
+          <Button variant="contained" onClick={handleUpdate} disabled={updateMutation.isPending}>
             {t('common.action.save')}
           </Button>
         </DialogActions>
@@ -654,7 +659,7 @@ export function ProjectListPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setStatusChangeDialog({ open: false, newStatus: '', reason: '' })}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={confirmStatusChange}>
+          <Button variant="contained" onClick={confirmStatusChange} disabled={statusMutation.isPending}>
             {t('common.action.confirm')}
           </Button>
         </DialogActions>
@@ -668,10 +673,12 @@ export function ProjectListPage() {
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                 <Typography variant="h6">{t('project.detail.title', { name: selectedProject.name })}</Typography>
                 <Box>
-                  <IconButton size="small" onClick={() => handleEdit(selectedProject)} title={t('common.action.edit')}>
-                    <EditIcon fontSize="small" />
-                  </IconButton>
-                  {statusTransitions[selectedProject.status]?.length > 0 && (
+                  {canEdit && (
+                    <IconButton size="small" onClick={() => handleEdit(selectedProject)} title={t('common.action.edit')}>
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                  )}
+                  {canEdit && statusTransitions[selectedProject.status]?.length > 0 && (
                     <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, selectedProject)} title={t('project.action.changeStatus')}>
                       <CheckIcon fontSize="small" />
                     </IconButton>

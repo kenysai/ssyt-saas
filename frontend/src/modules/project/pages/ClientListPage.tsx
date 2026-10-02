@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Box,
@@ -15,41 +15,61 @@ import {
 } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Upload as UploadIcon, Refresh as RefreshIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { clientApi, type Client, type CreateClientRequest, type ImportClientRow, type ImportClientResult, type ImportClientResultRow } from '../api'
 import { useToast, ConfirmDialog, ImportDialog, PageToolbar, DataTable, ListPageShell } from '@/components'
+import { useAuthStore } from '@/store/authStore'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { parseTableFile, cleanText } from '@/utils/importFile'
+
+const EMPTY_CLIENT_FORM = {
+  name: '',
+  short_name: '',
+  industry: '',
+  contact_person: '',
+  contact_email: '',
+  contact_phone: '',
+  address: '',
+  notes: '',
+}
 
 export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const debouncedSearch = useDebouncedValue(search)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingClient, setEditingClient] = useState<Client | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<Client | null>(null)
-  const [formData, setFormData] = useState({
-    name: '',
-    short_name: '',
-    industry: '',
-    contact_person: '',
-    contact_email: '',
-    contact_phone: '',
-    address: '',
-    notes: '',
-  })
+  const [formData, setFormData] = useState(EMPTY_CLIENT_FORM)
   const toast = useToast()
   const queryClient = useQueryClient()
+  const hasPermission = useAuthStore(s => s.hasPermission)
+  const canCreate = hasPermission('project:create')
+  const canEdit = hasPermission('project:edit')
+  const canDelete = hasPermission('project:delete')
 
+  const resetPage = () => setPaginationModel(m => ({ ...m, page: 0 }))
 
-  const { data } = useQuery({
-    queryKey: ['clients', search],
-    queryFn: () => clientApi.list({ name: search, page_size: 100 }),
+  const { data: clientsData, isFetching: loading } = useQuery({
+    queryKey: ['clients', debouncedSearch, paginationModel],
+    queryFn: () => clientApi.list({
+      name: debouncedSearch || undefined,
+      page: paginationModel.page + 1,
+      page_size: paginationModel.pageSize,
+    }),
+    placeholderData: keepPreviousData,
   })
+  const clients = clientsData?.success ? clientsData.data.items : []
+  const total = clientsData?.success ? clientsData.data.total : 0
+
+  const invalidateClients = () => queryClient.invalidateQueries({ queryKey: ['clients'] })
 
   const createMutation = useMutation({
     mutationFn: (data: CreateClientRequest) => clientApi.create(data),
     onSuccess: () => {
       toast.success(t('project.client.toast.createSuccess'))
-      queryClient.invalidateQueries({ queryKey: ['clients'] })
+      invalidateClients()
       setModalOpen(false)
       resetForm()
     },
@@ -60,7 +80,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
     mutationFn: (data: { id: number; data: Partial<Client> }) => clientApi.update(data.id, data.data),
     onSuccess: () => {
       toast.success(t('project.client.toast.updateSuccess'))
-      queryClient.invalidateQueries({ queryKey: ['clients'] })
+      invalidateClients()
       setModalOpen(false)
       setEditingClient(null)
       resetForm()
@@ -72,26 +92,15 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
     mutationFn: (id: number) => clientApi.delete(id),
     onSuccess: () => {
       toast.success(t('project.client.toast.deleteSuccess'))
-      queryClient.invalidateQueries({ queryKey: ['clients'] })
+      invalidateClients()
       setDeleteConfirm(null)
     },
     onError: () => toast.error(t('project.client.toast.deleteFailed')),
   })
 
-  const resetForm = () => {
-    setFormData({
-      name: '',
-      short_name: '',
-      industry: '',
-      contact_person: '',
-      contact_email: '',
-      contact_phone: '',
-      address: '',
-      notes: '',
-    })
-  }
+  const resetForm = () => setFormData(EMPTY_CLIENT_FORM)
 
-  const handleOpenModal = (client?: Client) => {
+  const handleOpenModal = useCallback((client?: Client) => {
     if (client) {
       setEditingClient(client)
       setFormData({
@@ -106,10 +115,10 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
       })
     } else {
       setEditingClient(null)
-      resetForm()
+      setFormData(EMPTY_CLIENT_FORM)
     }
     setModalOpen(true)
-  }
+  }, [])
 
   const handleSubmit = () => {
     if (!formData.name) {
@@ -122,8 +131,6 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
       createMutation.mutate(formData)
     }
   }
-
-  const clients = data?.success ? data.data.items : []
 
   // Batch import
   const [importOpen, setImportOpen] = useState(false)
@@ -172,7 +179,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
       const res = await clientApi.import(importRows, importOverwrite)
       if (res.success && res.data) {
         setImportResult(res.data)
-        queryClient.invalidateQueries({ queryKey: ['clients'] })
+        invalidateClients()
       } else {
         toast.error(t('importDialog.toast.failed'))
       }
@@ -183,7 +190,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
     }
   }
 
-  const columns: GridColDef[] = [
+  const columns: GridColDef[] = useMemo(() => [
     { field: 'name', headerName: t('project.client.column.name'), width: 180 },
     { field: 'short_name', headerName: t('project.client.column.shortName'), width: 100 },
     { field: 'industry', headerName: t('project.client.column.industry'), width: 120 },
@@ -198,22 +205,30 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
       sortable: false,
       renderCell: (params) => (
         <Box>
-          <IconButton size="small" onClick={() => handleOpenModal(params.row)}>
-            <EditIcon fontSize="small" />
-          </IconButton>
-          <IconButton size="small" color="error" onClick={() => setDeleteConfirm(params.row)}>
-            <DeleteIcon fontSize="small" />
-          </IconButton>
+          {canEdit && (
+            <IconButton size="small" onClick={() => handleOpenModal(params.row)}>
+              <EditIcon fontSize="small" />
+            </IconButton>
+          )}
+          {canDelete && (
+            <IconButton size="small" color="error" onClick={() => setDeleteConfirm(params.row)}>
+              <DeleteIcon fontSize="small" />
+            </IconButton>
+          )}
         </Box>
       ),
     },
-  ]
+  ], [t, canEdit, canDelete, handleOpenModal])
 
   const actions = (
     <>
-      <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['clients'] })}>{t('common.action.refresh')}</Button>
-      <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('project.client.action.import')}</Button>
-      <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>{t('project.client.action.add')}</Button>
+      <Button startIcon={<RefreshIcon />} onClick={invalidateClients}>{t('common.action.refresh')}</Button>
+      {canCreate && (
+        <>
+          <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('project.client.action.import')}</Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>{t('project.client.action.add')}</Button>
+        </>
+      )}
     </>
   )
 
@@ -227,7 +242,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
                 placeholder={t('project.client.filter.search')}
                 size="small"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); resetPage() }}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
               />
             }
@@ -238,7 +253,11 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
               <DataTable
                 rows={clients}
                 columns={columns}
-                initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+                rowCount={total}
+                paginationMode="server"
+                paginationModel={paginationModel}
+                onPaginationModelChange={setPaginationModel}
+                loading={loading}
               />
             </Box>
           </Card>
@@ -248,7 +267,11 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
           <DataTable
             rows={clients}
             columns={columns}
-            initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+            rowCount={total}
+            paginationMode="server"
+            paginationModel={paginationModel}
+            onPaginationModelChange={setPaginationModel}
+            loading={loading}
           />
         </ListPageShell>
       )}

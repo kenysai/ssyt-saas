@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
@@ -38,9 +38,12 @@ import { GridColDef } from '@mui/x-data-grid'
 import { userApi, type User, type Role } from '../api'
 import { useToast, PageToolbar, DataTable, ListPageShell } from '@/components'
 import { validatePassword, apiErrorMessage } from '@/utils/password'
+import { useAuthStore } from '@/store/authStore'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 
 export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebouncedValue(search)
   const [statusFilter, setStatusFilter] = useState('')
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
 
@@ -71,12 +74,14 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   const toast = useToast()
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  // Backend /api/users, /api/roles, /api/permissions all require the admin role.
+  const isAdmin = useAuthStore(s => !!s.user?.roles?.includes('admin'))
 
   const { data: usersData, isLoading: loading } = useQuery({
-    queryKey: ['users', search, statusFilter, paginationModel],
+    queryKey: ['users', debouncedSearch, statusFilter, paginationModel],
     queryFn: () => userApi.listUsers({
       status: statusFilter || undefined,
-      search: search || undefined,
+      search: debouncedSearch || undefined,
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
     }),
@@ -135,7 +140,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       toast.success(t('user.toast.createSuccess'))
       setCreateDialogOpen(false)
       setNewUserForm({ username: '', password: '', name: '' })
-      queryClient.invalidateQueries({ queryKey: ['users', undefined, undefined] })
+      invalidateUsers()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('user.toast.createError'))),
   })
@@ -149,10 +154,10 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     createMutation.mutate(newUserForm)
   }
 
-  const handleOpenEditDialog = (user: User) => {
+  const handleOpenEditDialog = useCallback((user: User) => {
     setEditUserForm({ id: user.id, name: user.name, password: '' })
     setEditDialogOpen(true)
-  }
+  }, [])
 
   const updateMutation = useMutation({
     mutationFn: ({ id, ...data }: { id: string } & Partial<Record<string, unknown>>) =>
@@ -196,14 +201,14 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     deleteMutation.mutate(userToDelete.id)
   }
 
-  const handleOpenDetailDialog = (user: User) => {
+  const handleOpenDetailDialog = useCallback((user: User) => {
     setDetailDialogOpen(true)
     setUserDetailId(user.id)
-  }
+  }, [])
 
   const detail = userDetailData?.data ?? null
 
-  const columns: GridColDef[] = [
+  const columns: GridColDef[] = useMemo(() => [
     { field: 'username', headerName: t('user.field.username'), width: 140 },
     { field: 'name', headerName: t('common.label.name'), width: 120 },
     {
@@ -250,16 +255,20 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
           <Tooltip title={t('common.action.viewDetail')}>
             <IconButton size="small" onClick={() => handleOpenDetailDialog(params.row)}><ViewIcon fontSize="small" /></IconButton>
           </Tooltip>
-          <Tooltip title={t('common.action.edit')}>
-            <IconButton size="small" onClick={() => handleOpenEditDialog(params.row)}><EditIcon fontSize="small" /></IconButton>
-          </Tooltip>
-          <IconButton size="small" onClick={(e) => { setRowMenuAnchor(e.currentTarget); setRowMenuUser(params.row) }}>
-            <MoreVertIcon fontSize="small" />
-          </IconButton>
+          {isAdmin && (
+            <>
+              <Tooltip title={t('common.action.edit')}>
+                <IconButton size="small" onClick={() => handleOpenEditDialog(params.row)}><EditIcon fontSize="small" /></IconButton>
+              </Tooltip>
+              <IconButton size="small" onClick={(e) => { setRowMenuAnchor(e.currentTarget); setRowMenuUser(params.row) }}>
+                <MoreVertIcon fontSize="small" />
+              </IconButton>
+            </>
+          )}
         </Box>
       ),
     },
-  ]
+  ], [t, isAdmin, handleOpenDetailDialog, handleOpenEditDialog])
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['users'] })
 
@@ -285,7 +294,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       actions={
         <>
           <Button startIcon={<RefreshIcon />} onClick={refresh} disabled={loading}>{t('common.action.refresh')}</Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>
+          {isAdmin && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>}
         </>
       }
     />
@@ -319,7 +328,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
           actions={
             <>
               <Button startIcon={<RefreshIcon />} onClick={refresh} disabled={loading}>{t('common.action.refresh')}</Button>
-              <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>
+              {isAdmin && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>}
             </>
           }
           filters={

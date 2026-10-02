@@ -35,7 +35,8 @@
     },
     "message": {
       "loading": "加载中...",
-      "noRecords": "无记录"
+      "noRecords": "无记录",
+      "dataTruncated": "数据量超出单次加载上限，仅显示前 {{shown}} 条（共 {{total}} 条），统计可能不完整"
     },
     "gender": {
       "male": "男",
