@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/auth"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/middleware"
 	"github.com/dgt-saas/backend/internal/pkg/response"
@@ -21,19 +22,23 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-// RegisterRoutes registers HR-facing (authenticated) endpoints.
-func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
+// RegisterRoutes registers HR-facing (authenticated) endpoints, gated by
+// hr:view (reads) and hr:edit (writes).
+func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
+	view := rbacMiddleware.RequireDBPermission("hr:view")
+	edit := rbacMiddleware.RequireDBPermission("hr:edit")
+
 	candidateExams := r.Group("/candidates/:id/exams")
 	{
-		candidateExams.GET("", h.ListExams)
-		candidateExams.POST("/generate", h.GenerateExam)
+		candidateExams.GET("", view, h.ListExams)
+		candidateExams.POST("/generate", edit, h.GenerateExam)
 	}
 
 	exams := r.Group("/exams")
 	{
-		exams.POST("/:examId/send", h.SendExam)
-		exams.POST("/:examId/grade", h.GradeExam)
-		exams.DELETE("/:examId", h.DeleteExam)
+		exams.POST("/:examId/send", edit, h.SendExam)
+		exams.POST("/:examId/grade", edit, h.GradeExam)
+		exams.DELETE("/:examId", edit, h.DeleteExam)
 	}
 }
 

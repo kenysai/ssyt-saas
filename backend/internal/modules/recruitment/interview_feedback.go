@@ -59,7 +59,7 @@ func (s *Service) GenerateInterviewFeedbackToken(ctx context.Context, interviewe
 		return "", time.Time{}, fmt.Errorf("failed to get interviewer: %w", err)
 	}
 	if interviewer == nil {
-		return "", time.Time{}, errors.New("interviewer not found")
+		return "", time.Time{}, ErrInterviewerNotFound
 	}
 
 	now := time.Now()
@@ -252,7 +252,7 @@ func (r *Repository) GetInterviewerByID(ctx context.Context, id int) (*Interview
 		FROM interviewers WHERE id = $1
 	`
 	i := &Interviewer{}
-	err := r.pool.QueryRow(ctx, query, id).Scan(
+	err := r.db.QueryRow(ctx, query, id).Scan(
 		&i.ID, &i.InterviewID, &i.EmployeeID, &i.IsPrimary, &i.Feedback, &i.Rating, &i.CreatedAt,
 		&i.FeedbackToken, &i.FeedbackTokenExpiry, &i.FeedbackSubmittedAt,
 	)
@@ -272,7 +272,7 @@ func (r *Repository) GetInterviewerByFeedbackToken(ctx context.Context, token st
 		FROM interviewers WHERE feedback_token = $1
 	`
 	i := &Interviewer{}
-	err := r.pool.QueryRow(ctx, query, token).Scan(
+	err := r.db.QueryRow(ctx, query, token).Scan(
 		&i.ID, &i.InterviewID, &i.EmployeeID, &i.IsPrimary, &i.Feedback, &i.Rating, &i.CreatedAt,
 		&i.FeedbackToken, &i.FeedbackTokenExpiry, &i.FeedbackSubmittedAt,
 	)
@@ -290,12 +290,12 @@ func (r *Repository) SetInterviewerFeedbackToken(ctx context.Context, interviewe
 		UPDATE interviewers SET feedback_token = $2, feedback_token_expiry = $3, feedback_submitted_at = NULL
 		WHERE id = $1
 	`
-	result, err := r.pool.Exec(ctx, query, interviewerID, token, expiry)
+	result, err := r.db.Exec(ctx, query, interviewerID, token, expiry)
 	if err != nil {
 		return fmt.Errorf("failed to set feedback token: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("interviewer not found")
+		return ErrInterviewerNotFound
 	}
 	return nil
 }
@@ -305,12 +305,12 @@ func (r *Repository) SubmitInterviewerFeedback(ctx context.Context, interviewerI
 		UPDATE interviewers SET feedback = $2, rating = $3, feedback_submitted_at = $4
 		WHERE id = $1
 	`
-	result, err := r.pool.Exec(ctx, query, interviewerID, feedback, rating, time.Now())
+	result, err := r.db.Exec(ctx, query, interviewerID, feedback, rating, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to submit interviewer feedback: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("interviewer not found")
+		return ErrInterviewerNotFound
 	}
 	return nil
 }

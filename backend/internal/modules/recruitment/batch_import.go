@@ -39,7 +39,7 @@ func (s *Service) StartBatchImport(ctx context.Context, jobID int, files []Batch
 		return "", fmt.Errorf("failed to get job: %w", err)
 	}
 	if job == nil {
-		return "", fmt.Errorf("job not found")
+		return "", ErrJobNotFound
 	}
 
 	taskID, err := randomTaskID()

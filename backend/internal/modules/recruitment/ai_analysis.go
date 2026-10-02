@@ -3,7 +3,6 @@ package recruitment
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math/rand"
@@ -191,7 +190,7 @@ func (s *Service) AnalyzeCandidateResume(ctx context.Context, candidateID int) (
 		}
 	}
 	if resumeAtt == nil || resumeAtt.StorageKey == nil {
-		return nil, errors.New("candidate has no resume attachment")
+		return nil, ErrNoResumeAttachment
 	}
 
 	f, err := s.storage.Open(*resumeAtt.StorageKey)
@@ -270,7 +269,7 @@ func (s *Service) analyzeCandidateResumeText(ctx context.Context, candidateID in
 		return nil, fmt.Errorf("failed to get candidate: %w", err)
 	}
 	if candidate == nil {
-		return nil, errors.New("candidate not found")
+		return nil, ErrCandidateNotFound
 	}
 
 	var jdText, jobTitle string

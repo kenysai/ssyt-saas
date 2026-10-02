@@ -3,7 +3,6 @@ package recruitment
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"time"
@@ -37,7 +36,7 @@ func (s *Service) SetJobStabilityTemplate(ctx context.Context, jobID int, req *S
 		return nil, fmt.Errorf("failed to get job: %w", err)
 	}
 	if job == nil {
-		return nil, errors.New("job not found")
+		return nil, ErrJobNotFound
 	}
 
 	questions := make([]string, 0, len(req.Questions))
@@ -70,7 +69,7 @@ func (s *Service) SetCandidateStabilityQA(ctx context.Context, candidateID int, 
 		return nil, fmt.Errorf("failed to get candidate: %w", err)
 	}
 	if candidate == nil {
-		return nil, errors.New("candidate not found")
+		return nil, ErrCandidateNotFound
 	}
 
 	data, err := json.Marshal(req.Answers)
@@ -114,7 +113,7 @@ type StabilityRiskAssessment struct {
 // SetCandidateStabilityQA, not run automatically on save.
 func (s *Service) AssessCandidateStability(ctx context.Context, candidateID int) (*StabilityRiskAssessment, error) {
 	if s.ts == nil || !s.ts.Configured() {
-		return nil, errors.New("typesafe client not configured")
+		return nil, ErrTypeSafeNotConfigured
 	}
 
 	candidate, err := s.repo.GetCandidateByID(ctx, candidateID)
@@ -122,10 +121,10 @@ func (s *Service) AssessCandidateStability(ctx context.Context, candidateID int)
 		return nil, fmt.Errorf("failed to get candidate: %w", err)
 	}
 	if candidate == nil {
-		return nil, errors.New("candidate not found")
+		return nil, ErrCandidateNotFound
 	}
 	if candidate.StabilityQA == nil || *candidate.StabilityQA == "" {
-		return nil, errors.New("candidate has no stability assessment answers")
+		return nil, ErrNoStabilityAnswers
 	}
 
 	var qa []StabilityQAItem
@@ -133,7 +132,7 @@ func (s *Service) AssessCandidateStability(ctx context.Context, candidateID int)
 		return nil, fmt.Errorf("failed to parse stability qa: %w", err)
 	}
 	if len(qa) == 0 {
-		return nil, errors.New("candidate has no stability assessment answers")
+		return nil, ErrNoStabilityAnswers
 	}
 
 	state := map[string]any{"qa": qa}

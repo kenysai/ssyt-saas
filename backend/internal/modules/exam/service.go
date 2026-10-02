@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/dgt-saas/backend/internal/infra/aiclient"
+	"go.uber.org/zap"
 )
 
 const (
@@ -225,7 +226,9 @@ func (s *Service) GetPublicExamView(ctx context.Context, token string) (*PublicE
 	}
 
 	if exam.Status == StatusSent && exam.StartedAt == nil {
-		_ = s.repo.MarkExamStarted(ctx, exam.ID, time.Now())
+		if err := s.repo.MarkExamStarted(ctx, exam.ID, time.Now()); err != nil {
+			zap.L().Warn("failed to mark exam started", zap.Int("exam_id", exam.ID), zap.Error(err))
+		}
 	}
 
 	candidate, err := s.repo.getCandidateInfo(ctx, exam.CandidateID)

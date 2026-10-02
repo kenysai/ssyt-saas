@@ -13,7 +13,9 @@ import (
 	"github.com/dgt-saas/backend/internal/infra/storage"
 	"github.com/dgt-saas/backend/internal/infra/typesafe"
 	"github.com/dgt-saas/backend/internal/pkg/batchprogress"
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/resumetext"
+	"go.uber.org/zap"
 )
 
 type Service struct {
@@ -32,10 +34,10 @@ func NewService(repo *Repository, fileStorage *storage.Storage, ai *aiclient.Cli
 
 func (s *Service) CreateJob(ctx context.Context, req *CreateJobRequest, createdBy int) (*Job, error) {
 	if req.Title == "" {
-		return nil, errors.New("title is required")
+		return nil, invalidInput("title is required")
 	}
 	if req.EmploymentType == "" {
-		return nil, errors.New("employment_type is required")
+		return nil, invalidInput("employment_type is required")
 	}
 
 	job := &Job{
@@ -110,7 +112,7 @@ func (s *Service) GetJob(ctx context.Context, id int) (*Job, error) {
 		return nil, fmt.Errorf("failed to get job: %w", err)
 	}
 	if job == nil {
-		return nil, errors.New("job not found")
+		return nil, ErrJobNotFound
 	}
 
 	if job.DepartmentID != nil {
@@ -127,21 +129,7 @@ func (s *Service) ListJobs(ctx context.Context, filter *JobFilter) (*JobListResp
 		return nil, fmt.Errorf("failed to list jobs: %w", err)
 	}
 
-	for _, job := range jobs {
-		if job.DepartmentID != nil {
-			dept, _ := s.repo.GetDepartmentInfo(ctx, *job.DepartmentID)
-			job.Department = dept
-		}
-	}
-
-	page := filter.Page
-	if page < 1 {
-		page = 1
-	}
-	pageSize := filter.PageSize
-	if pageSize < 1 {
-		pageSize = 20
-	}
+	page, pageSize := pagination.Normalize(filter.Page, filter.PageSize)
 
 	return &JobListResponse{
 		Items:    jobs,
@@ -157,7 +145,7 @@ func (s *Service) UpdateJob(ctx context.Context, id int, req *UpdateJobRequest) 
 		return nil, fmt.Errorf("failed to get job: %w", err)
 	}
 	if job == nil {
-		return nil, errors.New("job not found")
+		return nil, ErrJobNotFound
 	}
 
 	if req.Title != "" {
@@ -222,14 +210,13 @@ func (s *Service) UpdateJobStatus(ctx context.Context, id int, status JobStatus)
 		return fmt.Errorf("failed to get job: %w", err)
 	}
 	if job == nil {
-		return errors.New("job not found")
+		return ErrJobNotFound
 	}
 
 	now := time.Now()
 	if status == JobStatusOpen && job.PostedAt == nil {
 		// Set posted_at when first opening
 		job.PostedAt = &now
-		s.repo.UpdateJobStatus(ctx, id, status)
 	} else if status == JobStatusClosed || status == JobStatusFilled {
 		if job.ClosedAt == nil {
 			job.ClosedAt = &now
@@ -247,13 +234,13 @@ func (s *Service) DeleteJob(ctx context.Context, id int) error {
 
 func (s *Service) CreateCandidate(ctx context.Context, req *CreateCandidateRequest) (*Candidate, error) {
 	if req.Name == "" {
-		return nil, errors.New("name is required")
+		return nil, invalidInput("name is required")
 	}
 	if req.Phone == "" {
-		return nil, errors.New("phone is required")
+		return nil, invalidInput("phone is required")
 	}
 	if req.Source == "" {
-		return nil, errors.New("source is required")
+		return nil, invalidInput("source is required")
 	}
 
 	// Check for duplicate by phone
@@ -262,7 +249,7 @@ func (s *Service) CreateCandidate(ctx context.Context, req *CreateCandidateReque
 		return nil, fmt.Errorf("failed to check duplicate: %w", err)
 	}
 	if existing != nil {
-		return nil, errors.New("candidate with this phone already exists")
+		return nil, ErrCandidatePhoneExists
 	}
 
 	candidate := &Candidate{
@@ -326,7 +313,7 @@ func (s *Service) GetCandidate(ctx context.Context, id int) (*Candidate, error) 
 		return nil, fmt.Errorf("failed to get candidate: %w", err)
 	}
 	if candidate == nil {
-		return nil, errors.New("candidate not found")
+		return nil, ErrCandidateNotFound
 	}
 
 	// Load applications
@@ -342,20 +329,20 @@ func (s *Service) ListCandidates(ctx context.Context, filter *CandidateFilter) (
 		return nil, fmt.Errorf("failed to list candidates: %w", err)
 	}
 
-	// Load applications for each candidate
+	// Load applications for all candidates on the page in one query
+	ids := make([]int, len(candidates))
+	for i, c := range candidates {
+		ids[i] = c.ID
+	}
+	appsByCandidate, err := s.repo.ListApplicationsByCandidateIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list candidate applications: %w", err)
+	}
 	for _, c := range candidates {
-		apps, _ := s.repo.ListApplications(ctx, nil, &c.ID)
-		c.Applications = apps
+		c.Applications = appsByCandidate[c.ID]
 	}
 
-	page := filter.Page
-	if page < 1 {
-		page = 1
-	}
-	pageSize := filter.PageSize
-	if pageSize < 1 {
-		pageSize = 20
-	}
+	page, pageSize := pagination.Normalize(filter.Page, filter.PageSize)
 
 	return &CandidateListResponse{
 		Items:    candidates,
@@ -371,7 +358,7 @@ func (s *Service) UpdateCandidate(ctx context.Context, id int, req *UpdateCandid
 		return nil, fmt.Errorf("failed to get candidate: %w", err)
 	}
 	if candidate == nil {
-		return nil, errors.New("candidate not found")
+		return nil, ErrCandidateNotFound
 	}
 
 	if req.Name != "" {
@@ -387,7 +374,7 @@ func (s *Service) UpdateCandidate(ctx context.Context, id int, req *UpdateCandid
 			return nil, fmt.Errorf("failed to check duplicate: %w", err)
 		}
 		if existing != nil && existing.ID != id {
-			return nil, errors.New("candidate with this phone already exists")
+			return nil, ErrCandidatePhoneExists
 		}
 		candidate.Phone = req.Phone
 	}
@@ -453,7 +440,7 @@ func (s *Service) CreateApplication(ctx context.Context, req *CreateApplicationR
 		return nil, fmt.Errorf("failed to validate candidate: %w", err)
 	}
 	if candidate == nil {
-		return nil, errors.New("candidate not found")
+		return nil, ErrCandidateNotFound
 	}
 
 	// Validate job
@@ -462,7 +449,7 @@ func (s *Service) CreateApplication(ctx context.Context, req *CreateApplicationR
 		return nil, fmt.Errorf("failed to validate job: %w", err)
 	}
 	if job == nil {
-		return nil, errors.New("job not found")
+		return nil, ErrJobNotFound
 	}
 
 	app := &Application{
@@ -488,7 +475,7 @@ func (s *Service) GetApplication(ctx context.Context, id int) (*Application, err
 		return nil, fmt.Errorf("failed to get application: %w", err)
 	}
 	if app == nil {
-		return nil, errors.New("application not found")
+		return nil, ErrApplicationNotFound
 	}
 
 	candidate, _ := s.repo.GetCandidateByID(ctx, app.CandidateID)
@@ -509,11 +496,23 @@ func (s *Service) ListApplications(ctx context.Context, jobID *int, candidateID 
 		return nil, fmt.Errorf("failed to list applications: %w", err)
 	}
 
+	candidateIDs := make([]int, len(apps))
+	jobIDs := make([]int, len(apps))
+	for i, app := range apps {
+		candidateIDs[i] = app.CandidateID
+		jobIDs[i] = app.JobID
+	}
+	candidates, err := s.repo.GetCandidatesByIDs(ctx, candidateIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load application candidates: %w", err)
+	}
+	jobs, err := s.repo.GetJobsByIDs(ctx, jobIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load application jobs: %w", err)
+	}
 	for _, app := range apps {
-		candidate, _ := s.repo.GetCandidateByID(ctx, app.CandidateID)
-		job, _ := s.repo.GetJobByID(ctx, app.JobID)
-		app.Candidate = candidate
-		app.Job = job
+		app.Candidate = candidates[app.CandidateID]
+		app.Job = jobs[app.JobID]
 	}
 
 	return apps, nil
@@ -525,30 +524,43 @@ func (s *Service) UpdateApplicationStatus(ctx context.Context, id int, status Ca
 		return fmt.Errorf("failed to get application: %w", err)
 	}
 	if app == nil {
-		return errors.New("application not found")
+		return ErrApplicationNotFound
 	}
 
-	err = s.repo.UpdateApplicationStatus(ctx, id, status)
+	if status == CandidateStatusHired {
+		return s.repo.withTx(ctx, func(tx *Repository) error {
+			return markApplicationHired(ctx, tx, app)
+		})
+	}
+
+	return s.repo.withTx(ctx, func(tx *Repository) error {
+		if err := tx.UpdateApplicationStatus(ctx, id, status); err != nil {
+			return err
+		}
+		// Sync candidate status with application status
+		return tx.UpdateCandidateStatus(ctx, app.CandidateID, status)
+	})
+}
+
+// markApplicationHired sets the application and its candidate to hired and,
+// only on the first transition into hired, atomically increments the job's
+// filled_count (flipping it to filled at headcount). Must run inside a
+// transaction (tx) so the row lock and all writes commit together.
+func markApplicationHired(ctx context.Context, tx *Repository, app *Application) error {
+	prev, err := tx.lockApplicationStatus(ctx, app.ID)
 	if err != nil {
 		return err
 	}
-
-	// Sync candidate status with application status
-	s.repo.UpdateCandidateStatus(ctx, app.CandidateID, status)
-
-	// If hired, update job filled count
-	if status == CandidateStatusHired {
-		job, _ := s.repo.GetJobByID(ctx, app.JobID)
-		if job != nil {
-			job.FilledCount++
-				s.repo.UpdateJobFilledCount(ctx, job.ID, job.FilledCount)
-			if job.FilledCount >= job.Headcount {
-				s.repo.UpdateJobStatus(ctx, job.ID, JobStatusFilled)
-			}
-		}
+	if err := tx.UpdateApplicationStatus(ctx, app.ID, CandidateStatusHired); err != nil {
+		return err
 	}
-
-	return nil
+	if err := tx.UpdateCandidateStatus(ctx, app.CandidateID, CandidateStatusHired); err != nil {
+		return err
+	}
+	if prev == CandidateStatusHired {
+		return nil
+	}
+	return tx.IncrementJobFilledCount(ctx, app.JobID)
 }
 
 // Interview operations
@@ -560,7 +572,7 @@ func (s *Service) CreateInterview(ctx context.Context, req *CreateInterviewReque
 		return nil, fmt.Errorf("failed to validate application: %w", err)
 	}
 	if app == nil {
-		return nil, errors.New("application not found")
+		return nil, ErrApplicationNotFound
 	}
 
 	interview := &Interview{
@@ -573,7 +585,7 @@ func (s *Service) CreateInterview(ctx context.Context, req *CreateInterviewReque
 	if req.ScheduledAt != "" {
 		t, err := time.Parse(time.RFC3339, req.ScheduledAt)
 		if err != nil {
-			return nil, fmt.Errorf("invalid scheduled_at format: %w", err)
+			return nil, invalidInput("invalid scheduled_at format: %v", err)
 		}
 		interview.ScheduledAt = &t
 	}
@@ -584,24 +596,32 @@ func (s *Service) CreateInterview(ctx context.Context, req *CreateInterviewReque
 		interview.Location = &req.Location
 	}
 
-	err = s.repo.CreateInterview(ctx, interview)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create interview: %w", err)
-	}
-
-	// Add interviewers
-	for _, employeeID := range req.InterviewerIDs {
-		interviewer := &Interviewer{
-			InterviewID: interview.ID,
-			EmployeeID:  employeeID,
-			CreatedAt:   time.Now(),
+	err = s.repo.withTx(ctx, func(tx *Repository) error {
+		if err := tx.CreateInterview(ctx, interview); err != nil {
+			return fmt.Errorf("failed to create interview: %w", err)
 		}
-		s.repo.CreateInterviewer(ctx, interviewer)
-	}
 
-	// Update application status
-	s.repo.UpdateApplicationStatus(ctx, req.ApplicationID, CandidateStatusHRInterview)
-	s.repo.UpdateCandidateStatus(ctx, app.CandidateID, CandidateStatusHRInterview)
+		// Add interviewers
+		for _, employeeID := range req.InterviewerIDs {
+			interviewer := &Interviewer{
+				InterviewID: interview.ID,
+				EmployeeID:  employeeID,
+				CreatedAt:   time.Now(),
+			}
+			if err := tx.CreateInterviewer(ctx, interviewer); err != nil {
+				return err
+			}
+		}
+
+		// Update application status
+		if err := tx.UpdateApplicationStatus(ctx, req.ApplicationID, CandidateStatusHRInterview); err != nil {
+			return err
+		}
+		return tx.UpdateCandidateStatus(ctx, app.CandidateID, CandidateStatusHRInterview)
+	})
+	if err != nil {
+		return nil, err
+	}
 
 	return interview, nil
 }
@@ -612,7 +632,7 @@ func (s *Service) GetInterview(ctx context.Context, id int) (*Interview, error) 
 		return nil, fmt.Errorf("failed to get interview: %w", err)
 	}
 	if interview == nil {
-		return nil, errors.New("interview not found")
+		return nil, ErrInterviewNotFound
 	}
 
 	interviewers, _ := s.repo.GetInterviewers(ctx, id)
@@ -627,9 +647,16 @@ func (s *Service) ListInterviews(ctx context.Context, applicationID int) ([]*Int
 		return nil, fmt.Errorf("failed to list interviews: %w", err)
 	}
 
+	ids := make([]int, len(interviews))
+	for idx, i := range interviews {
+		ids[idx] = i.ID
+	}
+	interviewersByInterview, err := s.repo.GetInterviewersByInterviewIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load interviewers: %w", err)
+	}
 	for _, i := range interviews {
-		interviewers, _ := s.repo.GetInterviewers(ctx, i.ID)
-		i.Interviewers = interviewers
+		i.Interviewers = interviewersByInterview[i.ID]
 	}
 
 	return interviews, nil
@@ -641,13 +668,13 @@ func (s *Service) UpdateInterview(ctx context.Context, id int, req *UpdateInterv
 		return nil, fmt.Errorf("failed to get interview: %w", err)
 	}
 	if interview == nil {
-		return nil, errors.New("interview not found")
+		return nil, ErrInterviewNotFound
 	}
 
 	if req.ScheduledAt != "" {
 		t, err := time.Parse(time.RFC3339, req.ScheduledAt)
 		if err != nil {
-			return nil, fmt.Errorf("invalid scheduled_at format: %w", err)
+			return nil, invalidInput("invalid scheduled_at format: %v", err)
 		}
 		interview.ScheduledAt = &t
 	}
@@ -703,20 +730,20 @@ func (s *Service) CreateOffer(ctx context.Context, req *CreateOfferRequest, crea
 		return nil, fmt.Errorf("failed to validate application: %w", err)
 	}
 	if app == nil {
-		return nil, errors.New("application not found")
+		return nil, ErrApplicationNotFound
 	}
 
 	if req.PositionTitle == "" {
-		return nil, errors.New("position_title is required")
+		return nil, invalidInput("position_title is required")
 	}
 	if req.Salary <= 0 {
-		return nil, errors.New("salary must be greater than 0")
+		return nil, invalidInput("salary must be greater than 0")
 	}
 	if req.Currency == "" {
-		return nil, errors.New("currency is required")
+		return nil, invalidInput("currency is required")
 	}
 	if req.SalaryFrequency == "" {
-		return nil, errors.New("salary_frequency is required")
+		return nil, invalidInput("salary_frequency is required")
 	}
 
 	offer := &Offer{
@@ -742,7 +769,7 @@ func (s *Service) CreateOffer(ctx context.Context, req *CreateOfferRequest, crea
 	if req.StartDate != "" {
 		t, err := time.Parse("2006-01-02", req.StartDate)
 		if err != nil {
-			return nil, fmt.Errorf("invalid start_date format: %w", err)
+			return nil, invalidInput("invalid start_date format: %v", err)
 		}
 		offer.StartDate = &t
 	}
@@ -761,7 +788,7 @@ func (s *Service) CreateOffer(ctx context.Context, req *CreateOfferRequest, crea
 	if req.ExpiresAt != "" {
 		t, err := time.Parse(time.RFC3339, req.ExpiresAt)
 		if err != nil {
-			return nil, fmt.Errorf("invalid expires_at format: %w", err)
+			return nil, invalidInput("invalid expires_at format: %v", err)
 		}
 		offer.ExpiresAt = &t
 	}
@@ -782,7 +809,7 @@ func (s *Service) GetOffer(ctx context.Context, id int) (*Offer, error) {
 		return nil, fmt.Errorf("failed to get offer: %w", err)
 	}
 	if offer == nil {
-		return nil, errors.New("offer not found")
+		return nil, ErrOfferNotFound
 	}
 
 	app, _ := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
@@ -797,9 +824,16 @@ func (s *Service) ListOffers(ctx context.Context, applicationID *int) ([]*Offer,
 		return nil, fmt.Errorf("failed to list offers: %w", err)
 	}
 
+	appIDs := make([]int, len(offers))
+	for i, offer := range offers {
+		appIDs[i] = offer.ApplicationID
+	}
+	apps, err := s.repo.GetApplicationsByIDs(ctx, appIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load offer applications: %w", err)
+	}
 	for _, offer := range offers {
-		app, _ := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
-		offer.Application = app
+		offer.Application = apps[offer.ApplicationID]
 	}
 
 	return offers, nil
@@ -811,11 +845,11 @@ func (s *Service) UpdateOffer(ctx context.Context, id int, req *UpdateOfferReque
 		return nil, fmt.Errorf("failed to get offer: %w", err)
 	}
 	if offer == nil {
-		return nil, errors.New("offer not found")
+		return nil, ErrOfferNotFound
 	}
 
 	if offer.Status != OfferStatusDraft {
-		return nil, errors.New("can only update draft offers")
+		return nil, ErrOfferNotEditable
 	}
 
 	if req.PositionTitle != "" {
@@ -836,7 +870,7 @@ func (s *Service) UpdateOffer(ctx context.Context, id int, req *UpdateOfferReque
 	if req.StartDate != "" {
 		t, err := time.Parse("2006-01-02", req.StartDate)
 		if err != nil {
-			return nil, fmt.Errorf("invalid start_date format: %w", err)
+			return nil, invalidInput("invalid start_date format: %v", err)
 		}
 		offer.StartDate = &t
 	}
@@ -855,7 +889,7 @@ func (s *Service) UpdateOffer(ctx context.Context, id int, req *UpdateOfferReque
 	if req.ExpiresAt != "" {
 		t, err := time.Parse(time.RFC3339, req.ExpiresAt)
 		if err != nil {
-			return nil, fmt.Errorf("invalid expires_at format: %w", err)
+			return nil, invalidInput("invalid expires_at format: %v", err)
 		}
 		offer.ExpiresAt = &t
 	}
@@ -874,31 +908,39 @@ func (s *Service) SendOffer(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to get offer: %w", err)
 	}
 	if offer == nil {
-		return errors.New("offer not found")
+		return ErrOfferNotFound
 	}
 
 	if offer.Status != OfferStatusDraft {
-		return errors.New("can only send draft offers")
+		return ErrOfferNotDraft
 	}
 
-	now := time.Now()
-	offer.SentAt = &now
-	offer.Status = OfferStatusSent
+	return s.repo.withTx(ctx, func(tx *Repository) error {
+		if err := tx.TransitionOfferStatus(ctx, id, []OfferStatus{OfferStatusDraft}, OfferStatusSent); err != nil {
+			if errors.Is(err, ErrOfferNotPending) {
+				return ErrOfferNotDraft
+			}
+			return err
+		}
+		return setApplicationAndCandidateStatus(ctx, tx, offer.ApplicationID, CandidateStatusOffer)
+	})
+}
 
-	// Update via repository
-	err = s.repo.UpdateOfferStatus(ctx, id, OfferStatusSent)
+// setApplicationAndCandidateStatus moves an offer's application and its
+// candidate to status. A soft-deleted application is skipped (matches the
+// previous nil-check behavior); any other failure is returned.
+func setApplicationAndCandidateStatus(ctx context.Context, tx *Repository, applicationID int, status CandidateStatus) error {
+	app, err := tx.GetApplicationByID(ctx, applicationID)
 	if err != nil {
 		return err
 	}
-
-	// Update application status
-	app, _ := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
-	if app != nil {
-		s.repo.UpdateApplicationStatus(ctx, app.ID, CandidateStatusOffer)
-		s.repo.UpdateCandidateStatus(ctx, app.CandidateID, CandidateStatusOffer)
+	if app == nil {
+		return nil
 	}
-
-	return nil
+	if err := tx.UpdateApplicationStatus(ctx, app.ID, status); err != nil {
+		return err
+	}
+	return tx.UpdateCandidateStatus(ctx, app.CandidateID, status)
 }
 
 func (s *Service) AcceptOffer(ctx context.Context, id int) error {
@@ -907,36 +949,30 @@ func (s *Service) AcceptOffer(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to get offer: %w", err)
 	}
 	if offer == nil {
-		return errors.New("offer not found")
+		return ErrOfferNotFound
 	}
 
-	if offer.Status != OfferStatusSent {
-		return errors.New("can only accept sent offers")
-	}
+	return s.repo.withTx(ctx, func(tx *Repository) error {
+		// Compare-and-set on status='sent': a concurrent second accept gets
+		// ErrOfferNotPending instead of double-counting the hire.
+		if err := tx.TransitionOfferStatus(ctx, id, []OfferStatus{OfferStatusSent}, OfferStatusAccepted); err != nil {
+			return err
+		}
+		return hireForOffer(ctx, tx, offer)
+	})
+}
 
-	err = s.repo.UpdateOfferStatus(ctx, id, OfferStatusAccepted)
+// hireForOffer applies the hire side effects of an accepted offer inside tx.
+// A soft-deleted application is skipped, as before.
+func hireForOffer(ctx context.Context, tx *Repository, offer *Offer) error {
+	app, err := tx.GetApplicationByID(ctx, offer.ApplicationID)
 	if err != nil {
 		return err
 	}
-
-	// Update application status
-	app, _ := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
-	if app != nil {
-		s.repo.UpdateApplicationStatus(ctx, app.ID, CandidateStatusHired)
-		s.repo.UpdateCandidateStatus(ctx, app.CandidateID, CandidateStatusHired)
-
-		// Update job filled count
-		job, _ := s.repo.GetJobByID(ctx, app.JobID)
-		if job != nil {
-			job.FilledCount++
-				s.repo.UpdateJobFilledCount(ctx, job.ID, job.FilledCount)
-			if job.FilledCount >= job.Headcount {
-				s.repo.UpdateJobStatus(ctx, job.ID, JobStatusFilled)
-			}
-		}
+	if app == nil {
+		return nil
 	}
-
-	return nil
+	return markApplicationHired(ctx, tx, app)
 }
 
 func (s *Service) RejectOffer(ctx context.Context, id int) error {
@@ -945,26 +981,27 @@ func (s *Service) RejectOffer(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to get offer: %w", err)
 	}
 	if offer == nil {
-		return errors.New("offer not found")
+		return ErrOfferNotFound
 	}
 
-	err = s.repo.UpdateOfferStatus(ctx, id, OfferStatusDeclined)
-	if err != nil {
-		return err
-	}
+	return s.repo.withTx(ctx, func(tx *Repository) error {
+		if err := tx.TransitionOfferStatus(ctx, id, []OfferStatus{OfferStatusSent}, OfferStatusDeclined); err != nil {
+			return err
+		}
+		// Update application status back to interview
+		return setApplicationAndCandidateStatus(ctx, tx, offer.ApplicationID, CandidateStatusHRInterview)
+	})
+}
 
-	// Update application status back to interview
-	app, _ := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
-	if app != nil {
-		s.repo.UpdateApplicationStatus(ctx, app.ID, CandidateStatusHRInterview)
-		s.repo.UpdateCandidateStatus(ctx, app.CandidateID, CandidateStatusHRInterview)
-	}
-
-	return nil
+// withdrawableOfferStatuses are the non-terminal states an offer can be
+// withdrawn from; accepted/declined/expired/withdrawn offers can't be.
+var withdrawableOfferStatuses = []OfferStatus{
+	OfferStatusDraft, OfferStatusPendingApproval, OfferStatusApproved,
+	OfferStatusApprovalRejected, OfferStatusSent,
 }
 
 func (s *Service) WithdrawOffer(ctx context.Context, id int) error {
-	return s.repo.UpdateOfferStatus(ctx, id, OfferStatusWithdrawn)
+	return s.repo.TransitionOfferStatus(ctx, id, withdrawableOfferStatuses, OfferStatusWithdrawn)
 }
 
 func (s *Service) DeleteOffer(ctx context.Context, id int) error {
@@ -988,11 +1025,11 @@ func (s *Service) ConfirmOnboarding(ctx context.Context, req *OnboardingRequest)
 		return 0, fmt.Errorf("failed to get offer: %w", err)
 	}
 	if offer == nil {
-		return 0, errors.New("offer not found")
+		return 0, ErrOfferNotFound
 	}
 
 	if offer.Status != OfferStatusAccepted {
-		return 0, errors.New("offer must be accepted before onboarding")
+		return 0, ErrOfferNotAccepted
 	}
 
 	// Get application and candidate
@@ -1001,7 +1038,7 @@ func (s *Service) ConfirmOnboarding(ctx context.Context, req *OnboardingRequest)
 		return 0, fmt.Errorf("failed to get application: %w", err)
 	}
 	if app == nil {
-		return 0, errors.New("application not found")
+		return 0, ErrApplicationNotFound
 	}
 
 	candidate, err := s.repo.GetCandidateByID(ctx, app.CandidateID)
@@ -1009,7 +1046,7 @@ func (s *Service) ConfirmOnboarding(ctx context.Context, req *OnboardingRequest)
 		return 0, fmt.Errorf("failed to get candidate: %w", err)
 	}
 	if candidate == nil {
-		return 0, errors.New("candidate not found")
+		return 0, ErrCandidateNotFound
 	}
 
 	// Create employee record (this would typically call employee service)
@@ -1017,7 +1054,9 @@ func (s *Service) ConfirmOnboarding(ctx context.Context, req *OnboardingRequest)
 	// employeeID, err := s.employeeService.CreateEmployeeFromCandidate(ctx, candidate, req)
 
 	// Mark candidate as hired
-	s.repo.UpdateCandidateStatus(ctx, candidate.ID, CandidateStatusHired)
+	if err := s.repo.UpdateCandidateStatus(ctx, candidate.ID, CandidateStatusHired); err != nil {
+		return 0, err
+	}
 
 	// Return candidate ID as placeholder (actual implementation should create employee)
 	return candidate.ID, nil
@@ -1079,35 +1118,40 @@ func (s *Service) ChangeCandidateStage(ctx context.Context, candidateID int, toS
 		return fmt.Errorf("failed to get candidate: %w", err)
 	}
 	if candidate == nil {
-		return errors.New("candidate not found")
+		return ErrCandidateNotFound
 	}
 
 	fromStage := candidate.Status
 
 	// Validate transition
 	if !IsValidCandidateTransition(fromStage, toStage) {
-		return fmt.Errorf("invalid status transition from %s to %s", fromStage, toStage)
+		return fmt.Errorf("%w from %s to %s", ErrInvalidStageChange, fromStage, toStage)
 	}
 
-	// Update candidate status
-	err = s.repo.UpdateCandidateStatus(ctx, candidateID, toStage)
-	if err != nil {
-		return fmt.Errorf("failed to update candidate status: %w", err)
+	trackLog := &CandidateTrackLog{
+		CandidateID: candidateID,
+		Action:      "stage_change",
+		FromStage:   &fromStage,
+		ToStage:     &toStage,
+		CreatedAt:   time.Now(),
+	}
+	if note != "" {
+		trackLog.Note = &note
+	}
+	if operatorID > 0 {
+		trackLog.OperatorID = &operatorID
 	}
 
-	// Create track log
-	_, err = s.CreateTrackLog(ctx, candidateID, &CreateTrackLogRequest{
-		Action:     "stage_change",
-		FromStage:  string(fromStage),
-		ToStage:    string(toStage),
-		Note:       note,
-		OperatorID: operatorID,
+	// Status change and its history entry commit together.
+	return s.repo.withTx(ctx, func(tx *Repository) error {
+		if err := tx.UpdateCandidateStatus(ctx, candidateID, toStage); err != nil {
+			return fmt.Errorf("failed to update candidate status: %w", err)
+		}
+		if err := tx.CreateTrackLog(ctx, trackLog); err != nil {
+			return fmt.Errorf("failed to create track log: %w", err)
+		}
+		return nil
 	})
-	if err != nil {
-		// Log error but don't fail the operation
-	}
-
-	return nil
 }
 
 // ChangeOfferStatus changes offer status with validation
@@ -1117,18 +1161,18 @@ func (s *Service) ChangeOfferStatus(ctx context.Context, offerID int, toStatus O
 		return fmt.Errorf("failed to get offer: %w", err)
 	}
 	if offer == nil {
-		return errors.New("offer not found")
+		return ErrOfferNotFound
 	}
 
 	fromStatus := offer.Status
 
 	// Validate transition
 	if !IsValidOfferTransition(fromStatus, toStatus) {
-		return fmt.Errorf("invalid offer status transition from %s to %s", fromStatus, toStatus)
+		return fmt.Errorf("%w: invalid offer status transition from %s to %s", ErrOfferNotPending, fromStatus, toStatus)
 	}
 
-	// Update offer status
-	err = s.repo.UpdateOfferStatus(ctx, offerID, toStatus)
+	// Update offer status (guarded on the status we validated against)
+	err = s.repo.TransitionOfferStatus(ctx, offerID, []OfferStatus{fromStatus}, toStatus)
 	if err != nil {
 		return fmt.Errorf("failed to update offer status: %w", err)
 	}
@@ -1150,7 +1194,7 @@ func (s *Service) OpenCandidateAttachment(ctx context.Context, attachmentID int)
 		return nil, nil, fmt.Errorf("failed to get candidate attachment: %w", err)
 	}
 	if att == nil || att.StorageKey == nil {
-		return nil, nil, errors.New("candidate attachment not found")
+		return nil, nil, ErrAttachmentNotFound
 	}
 
 	f, err := s.storage.Open(*att.StorageKey)
@@ -1168,7 +1212,7 @@ func (s *Service) UploadCandidateAttachment(ctx context.Context, candidateID int
 		return nil, fmt.Errorf("failed to get candidate: %w", err)
 	}
 	if candidate == nil {
-		return nil, errors.New("candidate not found")
+		return nil, ErrCandidateNotFound
 	}
 
 	fileBytes, err := req.ReadContent()
@@ -1206,18 +1250,44 @@ func (s *Service) UploadCandidateAttachment(ctx context.Context, candidateID int
 		return nil, fmt.Errorf("failed to set attachment file url: %w", err)
 	}
 
-	// If this is a resume, extract its text and kick off AI scoring
-	// synchronously. A parse/scoring failure should not fail the upload
-	// itself - the attachment is already saved - so errors here only
-	// mark analysis_status=failed via analyzeCandidateResumeText's own handling.
+	// If this is a resume, extract its text and kick off AI scoring in the
+	// background so the upload doesn't block on the LLM. analysis_status is
+	// set to "analyzing" before returning, so clients polling the candidate
+	// see the pending state; the background run moves it to done/failed.
+	// A parse/scoring failure never fails the upload itself.
 	if req.FileType == "resume" {
-		if text, extractErr := resumetext.Extract(ext, fileBytes); extractErr == nil {
-			jobID := s.mostRecentApplicationJobID(ctx, candidateID)
-			_, _ = s.analyzeCandidateResumeText(ctx, candidateID, text, jobID)
+		text, extractErr := resumetext.Extract(ext, fileBytes)
+		if extractErr != nil {
+			zap.L().Warn("resume text extraction failed, skipping AI analysis",
+				zap.Int("candidate_id", candidateID), zap.Error(extractErr))
+		} else {
+			if err := s.repo.UpdateCandidateAnalysisStatus(ctx, candidateID, "analyzing"); err != nil {
+				zap.L().Warn("failed to mark candidate analyzing", zap.Int("candidate_id", candidateID), zap.Error(err))
+			}
+			go s.analyzeResumeInBackground(candidateID, text)
 		}
 	}
 
 	return att, nil
+}
+
+// resumeAnalysisTimeout bounds a background resume scoring run.
+const resumeAnalysisTimeout = 5 * time.Minute
+
+// analyzeResumeInBackground runs AI resume scoring detached from the HTTP
+// request (like the batch import pipeline), logging failures and marking
+// analysis_status=failed so the candidate doesn't stay "analyzing" forever.
+func (s *Service) analyzeResumeInBackground(candidateID int, text string) {
+	ctx, cancel := context.WithTimeout(context.Background(), resumeAnalysisTimeout)
+	defer cancel()
+
+	jobID := s.mostRecentApplicationJobID(ctx, candidateID)
+	if _, err := s.analyzeCandidateResumeText(ctx, candidateID, text, jobID); err != nil {
+		zap.L().Error("background resume analysis failed", zap.Int("candidate_id", candidateID), zap.Error(err))
+		if err := s.repo.UpdateCandidateAnalysisStatus(ctx, candidateID, "failed"); err != nil {
+			zap.L().Warn("failed to mark candidate analysis failed", zap.Int("candidate_id", candidateID), zap.Error(err))
+		}
+	}
 }
 
 // mostRecentApplicationJobID returns the job ID of the candidate's most
@@ -1237,7 +1307,7 @@ func (s *Service) DeleteCandidateAttachment(ctx context.Context, attachmentID in
 		return fmt.Errorf("failed to get candidate attachment: %w", err)
 	}
 	if att == nil {
-		return errors.New("candidate attachment not found")
+		return ErrAttachmentNotFound
 	}
 
 	if err := s.repo.DeleteCandidateAttachment(ctx, attachmentID); err != nil {

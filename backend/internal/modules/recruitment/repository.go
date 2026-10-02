@@ -7,16 +7,42 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// querier is the subset of pgx shared by *pgxpool.Pool and pgx.Tx, so the
+// same repository methods can run standalone or inside a transaction.
+type querier interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 type Repository struct {
 	pool *pgxpool.Pool
+	db   querier
 }
 
 func NewRepository(pool *pgxpool.Pool) *Repository {
-	return &Repository{pool: pool}
+	return &Repository{pool: pool, db: pool}
+}
+
+// withTx runs fn in a single transaction. fn receives a Repository whose
+// methods all execute on that transaction; any error rolls everything back.
+func (r *Repository) withTx(ctx context.Context, fn func(tx *Repository) error) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	if err := fn(&Repository{pool: r.pool, db: tx}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // Job operations
@@ -31,7 +57,7 @@ func (r *Repository) CreateJob(ctx context.Context, job *Job) error {
 	`
 
 	now := time.Now()
-	err := r.pool.QueryRow(ctx, query,
+	err := r.db.QueryRow(ctx, query,
 		job.Title, job.Code, job.DepartmentID, job.Location, job.EmploymentType,
 		job.Status, job.Headcount, job.MinSalary, job.MaxSalary, job.Currency,
 		job.MinExperience, job.MaxExperience, job.MinEducation,
@@ -44,17 +70,16 @@ func (r *Repository) CreateJob(ctx context.Context, job *Job) error {
 	return nil
 }
 
-func (r *Repository) GetJobByID(ctx context.Context, id int) (*Job, error) {
-	query := `
-		SELECT id, title, code, department_id, location, employment_type, status, headcount, filled_count,
-			min_salary, max_salary, currency, min_experience, max_experience, min_education,
-			responsibilities, requirements, benefits, posted_at, closed_at, created_by,
-			created_at, updated_at, deleted_at, stability_template
-		FROM jobs WHERE id = $1 AND deleted_at IS NULL
-	`
+const jobColumns = `
+	id, title, code, department_id, location, employment_type, status, headcount, filled_count,
+	min_salary, max_salary, currency, min_experience, max_experience, min_education,
+	responsibilities, requirements, benefits, posted_at, closed_at, created_by,
+	created_at, updated_at, deleted_at, stability_template
+`
 
+func scanJob(row pgx.Row) (*Job, error) {
 	job := &Job{}
-	err := r.pool.QueryRow(ctx, query, id).Scan(
+	err := row.Scan(
 		&job.ID, &job.Title, &job.Code, &job.DepartmentID, &job.Location, &job.EmploymentType,
 		&job.Status, &job.Headcount, &job.FilledCount, &job.MinSalary, &job.MaxSalary, &job.Currency,
 		&job.MinExperience, &job.MaxExperience, &job.MinEducation,
@@ -62,7 +87,13 @@ func (r *Repository) GetJobByID(ctx context.Context, id int) (*Job, error) {
 		&job.PostedAt, &job.ClosedAt, &job.CreatedBy,
 		&job.CreatedAt, &job.UpdatedAt, &job.DeletedAt, &job.StabilityTemplate,
 	)
+	return job, err
+}
 
+func (r *Repository) GetJobByID(ctx context.Context, id int) (*Job, error) {
+	query := fmt.Sprintf(`SELECT %s FROM jobs WHERE id = $1 AND deleted_at IS NULL`, jobColumns)
+
+	job, err := scanJob(r.db.QueryRow(ctx, query, id))
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil
@@ -70,6 +101,33 @@ func (r *Repository) GetJobByID(ctx context.Context, id int) (*Job, error) {
 		return nil, fmt.Errorf("failed to get job: %w", err)
 	}
 	return job, nil
+}
+
+// GetJobsByIDs batch-loads non-deleted jobs keyed by ID; missing IDs are
+// simply absent from the map.
+func (r *Repository) GetJobsByIDs(ctx context.Context, ids []int) (map[int]*Job, error) {
+	jobs := make(map[int]*Job, len(ids))
+	if len(ids) == 0 {
+		return jobs, nil
+	}
+	query := fmt.Sprintf(`SELECT %s FROM jobs WHERE id = ANY($1) AND deleted_at IS NULL`, jobColumns)
+	rows, err := r.db.Query(ctx, query, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get jobs: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		job, err := scanJob(rows)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan job: %w", err)
+		}
+		jobs[job.ID] = job
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate jobs: %w", err)
+	}
+	return jobs, nil
 }
 
 func (r *Repository) ListJobs(ctx context.Context, filter *JobFilter) ([]*Job, int, error) {
@@ -100,20 +158,13 @@ func (r *Repository) ListJobs(ctx context.Context, filter *JobFilter) ([]*Job, i
 	// Count
 	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM jobs j WHERE %s", whereClause)
 	var total int
-	err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
+	err := r.db.QueryRow(ctx, countQuery, args...).Scan(&total)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to count jobs: %w", err)
 	}
 
 	// List
-	page := filter.Page
-	if page < 1 {
-		page = 1
-	}
-	pageSize := filter.PageSize
-	if pageSize < 1 {
-		pageSize = 20
-	}
+	page, pageSize := pagination.Normalize(filter.Page, filter.PageSize)
 	offset := (page - 1) * pageSize
 	args = append(args, pageSize, offset)
 
@@ -122,11 +173,13 @@ func (r *Repository) ListJobs(ctx context.Context, filter *JobFilter) ([]*Job, i
 			j.headcount, j.filled_count, j.min_salary, j.max_salary, j.currency,
 			j.min_experience, j.max_experience, j.min_education,
 			j.responsibilities, j.requirements, j.benefits, j.posted_at, j.closed_at, j.created_by,
-			j.created_at, j.updated_at, j.deleted_at
-		FROM jobs j WHERE %s ORDER BY j.created_at DESC LIMIT $%d OFFSET $%d
+			j.created_at, j.updated_at, j.deleted_at, d.id, d.name
+		FROM jobs j
+		LEFT JOIN departments d ON d.id = j.department_id AND d.deleted_at IS NULL
+		WHERE %s ORDER BY j.created_at DESC LIMIT $%d OFFSET $%d
 	`, whereClause, argIndex, argIndex+1)
 
-	rows, err := r.pool.Query(ctx, listQuery, args...)
+	rows, err := r.db.Query(ctx, listQuery, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to list jobs: %w", err)
 	}
@@ -135,18 +188,26 @@ func (r *Repository) ListJobs(ctx context.Context, filter *JobFilter) ([]*Job, i
 	jobs := make([]*Job, 0)
 	for rows.Next() {
 		job := &Job{}
+		var deptID *int
+		var deptName *string
 		err := rows.Scan(
 			&job.ID, &job.Title, &job.Code, &job.DepartmentID, &job.Location, &job.EmploymentType,
 			&job.Status, &job.Headcount, &job.FilledCount, &job.MinSalary, &job.MaxSalary, &job.Currency,
 			&job.MinExperience, &job.MaxExperience, &job.MinEducation,
 			&job.Responsibilities, &job.Requirements, &job.Benefits,
 			&job.PostedAt, &job.ClosedAt, &job.CreatedBy,
-			&job.CreatedAt, &job.UpdatedAt, &job.DeletedAt,
+			&job.CreatedAt, &job.UpdatedAt, &job.DeletedAt, &deptID, &deptName,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan job: %w", err)
 		}
+		if deptID != nil && deptName != nil {
+			job.Department = &DepartmentInfo{ID: *deptID, Name: *deptName}
+		}
 		jobs = append(jobs, job)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("failed to iterate jobs: %w", err)
 	}
 
 	return jobs, total, nil
@@ -161,7 +222,7 @@ func (r *Repository) UpdateJob(ctx context.Context, job *Job) error {
 	`
 
 	now := time.Now()
-	result, err := r.pool.Exec(ctx, query,
+	result, err := r.db.Exec(ctx, query,
 		job.ID, job.Title, job.Code, job.DepartmentID, job.Location, job.Headcount,
 		job.MinSalary, job.MaxSalary, job.Currency, job.MinExperience, job.MaxExperience,
 		job.MinEducation, job.Responsibilities, job.Requirements, job.Benefits, now,
@@ -171,7 +232,7 @@ func (r *Repository) UpdateJob(ctx context.Context, job *Job) error {
 		return fmt.Errorf("failed to update job: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("job not found")
+		return ErrJobNotFound
 	}
 
 	job.UpdatedAt = now
@@ -180,24 +241,30 @@ func (r *Repository) UpdateJob(ctx context.Context, job *Job) error {
 
 func (r *Repository) UpdateJobStatus(ctx context.Context, id int, status JobStatus) error {
 	query := `UPDATE jobs SET status = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, status, time.Now())
+	result, err := r.db.Exec(ctx, query, id, status, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to update job status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("job not found")
+		return ErrJobNotFound
 	}
 	return nil
 }
 
-func (r *Repository) UpdateJobFilledCount(ctx context.Context, id int, filledCount int) error {
-	query := `UPDATE jobs SET filled_count = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, filledCount, time.Now())
-	if err != nil {
-		return fmt.Errorf("failed to update job filled count: %w", err)
-	}
-	if result.RowsAffected() == 0 {
-		return fmt.Errorf("job not found")
+// IncrementJobFilledCount atomically bumps filled_count and flips the job to
+// "filled" once filled_count reaches headcount, in one statement so
+// concurrent hires can't lose an increment. A missing/soft-deleted job is not
+// an error (the hire itself still stands).
+func (r *Repository) IncrementJobFilledCount(ctx context.Context, id int) error {
+	query := `
+		UPDATE jobs SET
+			filled_count = filled_count + 1,
+			status = CASE WHEN filled_count + 1 >= headcount THEN $2 ELSE status END,
+			updated_at = $3
+		WHERE id = $1 AND deleted_at IS NULL
+	`
+	if _, err := r.db.Exec(ctx, query, id, JobStatusFilled, time.Now()); err != nil {
+		return fmt.Errorf("failed to increment job filled count: %w", err)
 	}
 	return nil
 }
@@ -206,24 +273,24 @@ func (r *Repository) UpdateJobFilledCount(ctx context.Context, id int, filledCou
 // a job. stabilityTemplate is a raw JSON array string, e.g. `["Q1","Q2"]`.
 func (r *Repository) UpdateJobStabilityTemplate(ctx context.Context, id int, stabilityTemplate string) error {
 	query := `UPDATE jobs SET stability_template = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, stabilityTemplate, time.Now())
+	result, err := r.db.Exec(ctx, query, id, stabilityTemplate, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to update job stability template: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("job not found")
+		return ErrJobNotFound
 	}
 	return nil
 }
 
 func (r *Repository) DeleteJob(ctx context.Context, id int) error {
 	query := `UPDATE jobs SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, time.Now())
+	result, err := r.db.Exec(ctx, query, id, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to delete job: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("job not found")
+		return ErrJobNotFound
 	}
 	return nil
 }
@@ -240,7 +307,7 @@ func (r *Repository) CreateCandidate(ctx context.Context, candidate *Candidate) 
 	`
 
 	now := time.Now()
-	err := r.pool.QueryRow(ctx, query,
+	err := r.db.QueryRow(ctx, query,
 		candidate.Name, candidate.Email, candidate.Phone, candidate.Source, candidate.SourceDetail,
 		candidate.Status, candidate.CurrentCompany, candidate.CurrentTitle, candidate.Experience,
 		candidate.Education, candidate.Location, candidate.ExpectedSalary, candidate.Currency,
@@ -253,19 +320,58 @@ func (r *Repository) CreateCandidate(ctx context.Context, candidate *Candidate) 
 	return nil
 }
 
-func (r *Repository) GetCandidateByID(ctx context.Context, id int) (*Candidate, error) {
-	query := `
-		SELECT id, name, email, phone, source, source_detail, status, current_company, current_title,
-			experience, education, location, expected_salary, currency, available_date,
-			resume_url, linkedin_url, notes, created_at, updated_at, deleted_at,
-			ai_parsed_info, ai_match_score, work_experience, project_experience,
-			ai_education, skill_assessment, ai_mandatory_check, analysis_status, stability_qa,
-			stability_risk_score, stability_risk_confidence, stability_risk_label, stability_risk_assessed_at
-		FROM candidates WHERE id = $1 AND deleted_at IS NULL
-	`
+const candidateColumns = `
+	id, name, email, phone, source, source_detail, status, current_company, current_title,
+	experience, education, location, expected_salary, currency, available_date,
+	resume_url, linkedin_url, notes, created_at, updated_at, deleted_at,
+	ai_parsed_info, ai_match_score, work_experience, project_experience,
+	ai_education, skill_assessment, ai_mandatory_check, analysis_status, stability_qa,
+	stability_risk_score, stability_risk_confidence, stability_risk_label, stability_risk_assessed_at
+`
 
+func (r *Repository) GetCandidateByID(ctx context.Context, id int) (*Candidate, error) {
+	query := fmt.Sprintf(`SELECT %s FROM candidates WHERE id = $1 AND deleted_at IS NULL`, candidateColumns)
+
+	candidate, err := scanCandidate(r.db.QueryRow(ctx, query, id))
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get candidate: %w", err)
+	}
+	return candidate, nil
+}
+
+// GetCandidatesByIDs batch-loads non-deleted candidates keyed by ID; missing
+// IDs are simply absent from the map.
+func (r *Repository) GetCandidatesByIDs(ctx context.Context, ids []int) (map[int]*Candidate, error) {
+	candidates := make(map[int]*Candidate, len(ids))
+	if len(ids) == 0 {
+		return candidates, nil
+	}
+	query := fmt.Sprintf(`SELECT %s FROM candidates WHERE id = ANY($1) AND deleted_at IS NULL`, candidateColumns)
+	rows, err := r.db.Query(ctx, query, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get candidates: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		candidate, err := scanCandidate(rows)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan candidate: %w", err)
+		}
+		candidates[candidate.ID] = candidate
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate candidates: %w", err)
+	}
+	return candidates, nil
+}
+
+func scanCandidate(row pgx.Row) (*Candidate, error) {
 	candidate := &Candidate{}
-	err := r.pool.QueryRow(ctx, query, id).Scan(
+	err := row.Scan(
 		&candidate.ID, &candidate.Name, &candidate.Email, &candidate.Phone,
 		&candidate.Source, &candidate.SourceDetail, &candidate.Status,
 		&candidate.CurrentCompany, &candidate.CurrentTitle, &candidate.Experience,
@@ -277,14 +383,7 @@ func (r *Repository) GetCandidateByID(ctx context.Context, id int) (*Candidate, 
 		&candidate.StabilityQA,
 		&candidate.StabilityRiskScore, &candidate.StabilityRiskConfidence, &candidate.StabilityRiskLabel, &candidate.StabilityRiskAssessedAt,
 	)
-
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("failed to get candidate: %w", err)
-	}
-	return candidate, nil
+	return candidate, err
 }
 
 func (r *Repository) GetCandidateByPhone(ctx context.Context, phone string) (*Candidate, error) {
@@ -296,7 +395,7 @@ func (r *Repository) GetCandidateByPhone(ctx context.Context, phone string) (*Ca
 	`
 
 	candidate := &Candidate{}
-	err := r.pool.QueryRow(ctx, query, phone).Scan(
+	err := r.db.QueryRow(ctx, query, phone).Scan(
 		&candidate.ID, &candidate.Name, &candidate.Email, &candidate.Phone,
 		&candidate.Source, &candidate.SourceDetail, &candidate.Status,
 		&candidate.CurrentCompany, &candidate.CurrentTitle, &candidate.Experience,
@@ -347,20 +446,13 @@ func (r *Repository) ListCandidates(ctx context.Context, filter *CandidateFilter
 	// Count
 	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM candidates c WHERE %s", whereClause)
 	var total int
-	err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
+	err := r.db.QueryRow(ctx, countQuery, args...).Scan(&total)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to count candidates: %w", err)
 	}
 
 	// List
-	page := filter.Page
-	if page < 1 {
-		page = 1
-	}
-	pageSize := filter.PageSize
-	if pageSize < 1 {
-		pageSize = 20
-	}
+	page, pageSize := pagination.Normalize(filter.Page, filter.PageSize)
 	offset := (page - 1) * pageSize
 	args = append(args, pageSize, offset)
 
@@ -372,7 +464,7 @@ func (r *Repository) ListCandidates(ctx context.Context, filter *CandidateFilter
 		FROM candidates c WHERE %s ORDER BY c.created_at DESC LIMIT $%d OFFSET $%d
 	`, whereClause, argIndex, argIndex+1)
 
-	rows, err := r.pool.Query(ctx, listQuery, args...)
+	rows, err := r.db.Query(ctx, listQuery, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to list candidates: %w", err)
 	}
@@ -395,6 +487,9 @@ func (r *Repository) ListCandidates(ctx context.Context, filter *CandidateFilter
 		}
 		candidates = append(candidates, candidate)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("failed to iterate rows: %w", err)
+	}
 
 	return candidates, total, nil
 }
@@ -409,7 +504,7 @@ func (r *Repository) UpdateCandidate(ctx context.Context, candidate *Candidate) 
 	`
 
 	now := time.Now()
-	result, err := r.pool.Exec(ctx, query,
+	result, err := r.db.Exec(ctx, query,
 		candidate.ID, candidate.Name, candidate.Email, candidate.Phone, candidate.SourceDetail,
 		candidate.CurrentCompany, candidate.CurrentTitle, candidate.Experience,
 		candidate.Education, candidate.Location, candidate.ExpectedSalary, candidate.Currency,
@@ -420,7 +515,7 @@ func (r *Repository) UpdateCandidate(ctx context.Context, candidate *Candidate) 
 		return fmt.Errorf("failed to update candidate: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 
 	candidate.UpdatedAt = now
@@ -429,12 +524,12 @@ func (r *Repository) UpdateCandidate(ctx context.Context, candidate *Candidate) 
 
 func (r *Repository) UpdateCandidateStatus(ctx context.Context, id int, status CandidateStatus) error {
 	query := `UPDATE candidates SET status = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, status, time.Now())
+	result, err := r.db.Exec(ctx, query, id, status, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to update candidate status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 	return nil
 }
@@ -443,12 +538,12 @@ func (r *Repository) UpdateCandidateStatus(ctx context.Context, id int, status C
 // stabilityQA is a raw JSON array string, e.g. `[{"question":"Q1","answer":"A1"}]`.
 func (r *Repository) UpdateCandidateStabilityQA(ctx context.Context, id int, stabilityQA string) error {
 	query := `UPDATE candidates SET stability_qa = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, stabilityQA, time.Now())
+	result, err := r.db.Exec(ctx, query, id, stabilityQA, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to update candidate stability qa: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 	return nil
 }
@@ -462,12 +557,12 @@ func (r *Repository) UpdateCandidateStabilityRiskAssessment(ctx context.Context,
 			stability_risk_assessed_at = $5, updated_at = $5
 		WHERE id = $1 AND deleted_at IS NULL
 	`
-	result, err := r.pool.Exec(ctx, query, id, score, confidence, label, assessedAt)
+	result, err := r.db.Exec(ctx, query, id, score, confidence, label, assessedAt)
 	if err != nil {
 		return fmt.Errorf("failed to update candidate stability risk assessment: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 	return nil
 }
@@ -484,7 +579,7 @@ func (r *Repository) UpdateCandidateAIAnalysis(ctx context.Context, id int, cand
 			updated_at = $16
 		WHERE id = $1 AND deleted_at IS NULL
 	`
-	result, err := r.pool.Exec(ctx, query,
+	result, err := r.db.Exec(ctx, query,
 		id, candidate.Name, candidate.Phone, candidate.Email,
 		candidate.AIParsedInfo, candidate.AIMatchScore, candidate.WorkExperience, candidate.ProjectExperience,
 		candidate.AIEducation, candidate.SkillAssessment, candidate.AIMandatoryCheck, candidate.AnalysisStatus,
@@ -495,7 +590,7 @@ func (r *Repository) UpdateCandidateAIAnalysis(ctx context.Context, id int, cand
 		return fmt.Errorf("failed to update candidate ai analysis: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 	return nil
 }
@@ -504,24 +599,24 @@ func (r *Repository) UpdateCandidateAIAnalysis(ctx context.Context, id int, cand
 // to mark a candidate as "analyzing" before the AI call starts.
 func (r *Repository) UpdateCandidateAnalysisStatus(ctx context.Context, id int, status string) error {
 	query := `UPDATE candidates SET analysis_status = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, status, time.Now())
+	result, err := r.db.Exec(ctx, query, id, status, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to update candidate analysis status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 	return nil
 }
 
 func (r *Repository) DeleteCandidate(ctx context.Context, id int) error {
 	query := `UPDATE candidates SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, time.Now())
+	result, err := r.db.Exec(ctx, query, id, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to delete candidate: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 	return nil
 }
@@ -536,7 +631,7 @@ func (r *Repository) CreateApplication(ctx context.Context, app *Application) er
 	`
 
 	now := time.Now()
-	err := r.pool.QueryRow(ctx, query,
+	err := r.db.QueryRow(ctx, query,
 		app.CandidateID, app.JobID, app.Status, now,
 	).Scan(&app.ID, &app.AppliedAt, &app.UpdatedAt)
 
@@ -553,7 +648,7 @@ func (r *Repository) GetApplicationByID(ctx context.Context, id int) (*Applicati
 	`
 
 	app := &Application{}
-	err := r.pool.QueryRow(ctx, query, id).Scan(
+	err := r.db.QueryRow(ctx, query, id).Scan(
 		&app.ID, &app.CandidateID, &app.JobID, &app.Status,
 		&app.AppliedAt, &app.UpdatedAt, &app.DeletedAt,
 	)
@@ -585,8 +680,60 @@ func (r *Repository) ListApplications(ctx context.Context, jobID *int, candidate
 		argIndex++
 	}
 
-	whereClause := strings.Join(conditions, " AND ")
+	return r.listApplicationsWhere(ctx, strings.Join(conditions, " AND "), args...)
+}
 
+// ListApplicationsByCandidateIDs batch-loads applications (with their job
+// summary) for many candidates, grouped by candidate ID and ordered by
+// applied_at DESC like ListApplications.
+func (r *Repository) ListApplicationsByCandidateIDs(ctx context.Context, candidateIDs []int) (map[int][]*Application, error) {
+	grouped := make(map[int][]*Application, len(candidateIDs))
+	if len(candidateIDs) == 0 {
+		return grouped, nil
+	}
+	apps, err := r.listApplicationsWhere(ctx, "a.deleted_at IS NULL AND a.candidate_id = ANY($1)", candidateIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, app := range apps {
+		grouped[app.CandidateID] = append(grouped[app.CandidateID], app)
+	}
+	return grouped, nil
+}
+
+// GetApplicationsByIDs batch-loads non-deleted applications keyed by ID.
+func (r *Repository) GetApplicationsByIDs(ctx context.Context, ids []int) (map[int]*Application, error) {
+	apps := make(map[int]*Application, len(ids))
+	if len(ids) == 0 {
+		return apps, nil
+	}
+	query := `
+		SELECT id, candidate_id, job_id, status, applied_at, updated_at, deleted_at
+		FROM applications WHERE id = ANY($1) AND deleted_at IS NULL
+	`
+	rows, err := r.db.Query(ctx, query, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get applications: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		app := &Application{}
+		if err := rows.Scan(
+			&app.ID, &app.CandidateID, &app.JobID, &app.Status,
+			&app.AppliedAt, &app.UpdatedAt, &app.DeletedAt,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan application: %w", err)
+		}
+		apps[app.ID] = app
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate applications: %w", err)
+	}
+	return apps, nil
+}
+
+func (r *Repository) listApplicationsWhere(ctx context.Context, whereClause string, args ...any) ([]*Application, error) {
 	query := fmt.Sprintf(`
 		SELECT a.id, a.candidate_id, a.job_id, a.status, a.applied_at, a.updated_at, a.deleted_at,
 		       j.id, j.title, j.code, j.department_id, j.location, j.employment_type, j.status, j.headcount, j.filled_count
@@ -595,7 +742,7 @@ func (r *Repository) ListApplications(ctx context.Context, jobID *int, candidate
 		WHERE %s ORDER BY a.applied_at DESC
 	`, whereClause)
 
-	rows, err := r.pool.Query(ctx, query, args...)
+	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list applications: %w", err)
 	}
@@ -648,30 +795,50 @@ func (r *Repository) ListApplications(ctx context.Context, jobID *int, candidate
 
 		apps = append(apps, app)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
+	}
 
 	return apps, nil
 }
 
 func (r *Repository) UpdateApplicationStatus(ctx context.Context, id int, status CandidateStatus) error {
 	query := `UPDATE applications SET status = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, status, time.Now())
+	result, err := r.db.Exec(ctx, query, id, status, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to update application status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("application not found")
+		return ErrApplicationNotFound
 	}
 	return nil
 }
 
+// lockApplicationStatus returns the application's current status and, when
+// run inside a transaction, row-locks it until commit so concurrent status
+// changes serialize.
+func (r *Repository) lockApplicationStatus(ctx context.Context, id int) (CandidateStatus, error) {
+	var status CandidateStatus
+	err := r.db.QueryRow(ctx,
+		`SELECT status FROM applications WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id,
+	).Scan(&status)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return "", ErrApplicationNotFound
+		}
+		return "", fmt.Errorf("failed to lock application: %w", err)
+	}
+	return status, nil
+}
+
 func (r *Repository) DeleteApplication(ctx context.Context, id int) error {
 	query := `UPDATE applications SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, time.Now())
+	result, err := r.db.Exec(ctx, query, id, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to delete application: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("application not found")
+		return ErrApplicationNotFound
 	}
 	return nil
 }
@@ -687,7 +854,7 @@ func (r *Repository) CreateInterview(ctx context.Context, interview *Interview) 
 	`
 
 	now := time.Now()
-	err := r.pool.QueryRow(ctx, query,
+	err := r.db.QueryRow(ctx, query,
 		interview.ApplicationID, interview.Type, interview.Round, interview.Status,
 		interview.ScheduledAt, interview.Duration, interview.Location,
 		interview.Notes, interview.Feedback, interview.Rating, interview.Recommendation, now,
@@ -707,7 +874,7 @@ func (r *Repository) GetInterviewByID(ctx context.Context, id int) (*Interview, 
 	`
 
 	interview := &Interview{}
-	err := r.pool.QueryRow(ctx, query, id).Scan(
+	err := r.db.QueryRow(ctx, query, id).Scan(
 		&interview.ID, &interview.ApplicationID, &interview.Type, &interview.Round, &interview.Status,
 		&interview.ScheduledAt, &interview.Duration, &interview.Location,
 		&interview.Notes, &interview.Feedback, &interview.Rating, &interview.Recommendation,
@@ -730,7 +897,7 @@ func (r *Repository) ListInterviews(ctx context.Context, applicationID int) ([]*
 		FROM interviews WHERE application_id = $1 AND deleted_at IS NULL ORDER BY round
 	`
 
-	rows, err := r.pool.Query(ctx, query, applicationID)
+	rows, err := r.db.Query(ctx, query, applicationID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list interviews: %w", err)
 	}
@@ -750,6 +917,9 @@ func (r *Repository) ListInterviews(ctx context.Context, applicationID int) ([]*
 		}
 		interviews = append(interviews, i)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
+	}
 
 	return interviews, nil
 }
@@ -762,7 +932,7 @@ func (r *Repository) UpdateInterview(ctx context.Context, interview *Interview) 
 	`
 
 	now := time.Now()
-	result, err := r.pool.Exec(ctx, query,
+	result, err := r.db.Exec(ctx, query,
 		interview.ID, interview.ScheduledAt, interview.Duration, interview.Location,
 		interview.Notes, interview.Feedback, interview.Rating, interview.Recommendation, now,
 	)
@@ -771,7 +941,7 @@ func (r *Repository) UpdateInterview(ctx context.Context, interview *Interview) 
 		return fmt.Errorf("failed to update interview: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("interview not found")
+		return ErrInterviewNotFound
 	}
 
 	interview.UpdatedAt = now
@@ -780,24 +950,24 @@ func (r *Repository) UpdateInterview(ctx context.Context, interview *Interview) 
 
 func (r *Repository) UpdateInterviewStatus(ctx context.Context, id int, status InterviewStatus) error {
 	query := `UPDATE interviews SET status = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, status, time.Now())
+	result, err := r.db.Exec(ctx, query, id, status, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to update interview status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("interview not found")
+		return ErrInterviewNotFound
 	}
 	return nil
 }
 
 func (r *Repository) DeleteInterview(ctx context.Context, id int) error {
 	query := `UPDATE interviews SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, time.Now())
+	result, err := r.db.Exec(ctx, query, id, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to delete interview: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("interview not found")
+		return ErrInterviewNotFound
 	}
 	return nil
 }
@@ -811,7 +981,7 @@ func (r *Repository) CreateInterviewer(ctx context.Context, interviewer *Intervi
 		RETURNING id, created_at
 	`
 
-	err := r.pool.QueryRow(ctx, query,
+	err := r.db.QueryRow(ctx, query,
 		interviewer.InterviewID, interviewer.EmployeeID, interviewer.IsPrimary,
 		interviewer.Feedback, interviewer.Rating, interviewer.CreatedAt,
 	).Scan(&interviewer.ID, &interviewer.CreatedAt)
@@ -828,7 +998,7 @@ func (r *Repository) GetInterviewers(ctx context.Context, interviewID int) ([]*I
 		FROM interviewers WHERE interview_id = $1
 	`
 
-	rows, err := r.pool.Query(ctx, query, interviewID)
+	rows, err := r.db.Query(ctx, query, interviewID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get interviewers: %w", err)
 	}
@@ -846,18 +1016,54 @@ func (r *Repository) GetInterviewers(ctx context.Context, interviewID int) ([]*I
 		}
 		interviewers = append(interviewers, i)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
+	}
 
 	return interviewers, nil
 }
 
+// GetInterviewersByInterviewIDs batch-loads interviewers grouped by
+// interview ID.
+func (r *Repository) GetInterviewersByInterviewIDs(ctx context.Context, interviewIDs []int) (map[int][]*Interviewer, error) {
+	grouped := make(map[int][]*Interviewer, len(interviewIDs))
+	if len(interviewIDs) == 0 {
+		return grouped, nil
+	}
+	query := `
+		SELECT id, interview_id, employee_id, is_primary, feedback, rating, created_at
+		FROM interviewers WHERE interview_id = ANY($1)
+	`
+	rows, err := r.db.Query(ctx, query, interviewIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get interviewers: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		i := &Interviewer{}
+		if err := rows.Scan(
+			&i.ID, &i.InterviewID, &i.EmployeeID, &i.IsPrimary,
+			&i.Feedback, &i.Rating, &i.CreatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan interviewer: %w", err)
+		}
+		grouped[i.InterviewID] = append(grouped[i.InterviewID], i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate interviewers: %w", err)
+	}
+	return grouped, nil
+}
+
 func (r *Repository) UpdateInterviewerFeedback(ctx context.Context, id int, feedback string, rating int) error {
 	query := `UPDATE interviewers SET feedback = $2, rating = $3 WHERE id = $1`
-	result, err := r.pool.Exec(ctx, query, id, feedback, rating)
+	result, err := r.db.Exec(ctx, query, id, feedback, rating)
 	if err != nil {
 		return fmt.Errorf("failed to update interviewer feedback: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("interviewer not found")
+		return ErrInterviewerNotFound
 	}
 	return nil
 }
@@ -874,7 +1080,7 @@ func (r *Repository) CreateOffer(ctx context.Context, offer *Offer) error {
 	`
 
 	now := time.Now()
-	err := r.pool.QueryRow(ctx, query,
+	err := r.db.QueryRow(ctx, query,
 		offer.ApplicationID, offer.Status, offer.PositionTitle, offer.DepartmentID,
 		offer.Salary, offer.Currency, offer.SalaryFrequency, offer.Bonus,
 		offer.StartDate, offer.ProbationMonths, offer.WorkLocation, offer.Benefits, offer.Notes,
@@ -896,7 +1102,7 @@ func (r *Repository) GetOfferByID(ctx context.Context, id int) (*Offer, error) {
 	`
 
 	offer := &Offer{}
-	err := r.pool.QueryRow(ctx, query, id).Scan(
+	err := r.db.QueryRow(ctx, query, id).Scan(
 		&offer.ID, &offer.ApplicationID, &offer.Status, &offer.PositionTitle, &offer.DepartmentID,
 		&offer.Salary, &offer.Currency, &offer.SalaryFrequency, &offer.Bonus,
 		&offer.StartDate, &offer.ProbationMonths, &offer.WorkLocation, &offer.Benefits, &offer.Notes,
@@ -933,7 +1139,7 @@ func (r *Repository) ListOffers(ctx context.Context, applicationID *int) ([]*Off
 		FROM offers WHERE %s ORDER BY created_at DESC
 	`, whereClause)
 
-	rows, err := r.pool.Query(ctx, query, args...)
+	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list offers: %w", err)
 	}
@@ -954,6 +1160,9 @@ func (r *Repository) ListOffers(ctx context.Context, applicationID *int) ([]*Off
 		}
 		offers = append(offers, offer)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
+	}
 
 	return offers, nil
 }
@@ -967,7 +1176,7 @@ func (r *Repository) UpdateOffer(ctx context.Context, offer *Offer) error {
 	`
 
 	now := time.Now()
-	result, err := r.pool.Exec(ctx, query,
+	result, err := r.db.Exec(ctx, query,
 		offer.ID, offer.PositionTitle, offer.Salary, offer.Currency, offer.SalaryFrequency,
 		offer.Bonus, offer.StartDate, offer.ProbationMonths, offer.WorkLocation,
 		offer.Benefits, offer.Notes, offer.ExpiresAt, now,
@@ -977,33 +1186,59 @@ func (r *Repository) UpdateOffer(ctx context.Context, offer *Offer) error {
 		return fmt.Errorf("failed to update offer: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("offer not found")
+		return ErrOfferNotFound
 	}
 
 	offer.UpdatedAt = now
 	return nil
 }
 
-func (r *Repository) UpdateOfferStatus(ctx context.Context, id int, status OfferStatus) error {
-	query := `UPDATE offers SET status = $2, responded_at = $3, updated_at = $4 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, status, time.Now(), time.Now())
+// TransitionOfferStatus moves an offer to `to` only if its current status is
+// one of `from` (compare-and-set), so concurrent accept/reject/withdraw
+// requests can't both win. Returns ErrOfferNotFound if the offer doesn't
+// exist and ErrOfferNotPending if it exists but is in another state.
+func (r *Repository) TransitionOfferStatus(ctx context.Context, id int, from []OfferStatus, to OfferStatus) error {
+	fromStrs := make([]string, len(from))
+	for i, f := range from {
+		fromStrs[i] = string(f)
+	}
+	now := time.Now()
+	query := `
+		UPDATE offers SET status = $2, responded_at = $3, updated_at = $3
+		WHERE id = $1 AND status = ANY($4) AND deleted_at IS NULL
+	`
+	result, err := r.db.Exec(ctx, query, id, to, now, fromStrs)
 	if err != nil {
 		return fmt.Errorf("failed to update offer status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("offer not found")
+		return r.offerMissingOrNotPending(ctx, id)
 	}
 	return nil
 }
 
+// offerMissingOrNotPending distinguishes the two reasons a guarded offer
+// UPDATE can affect zero rows.
+func (r *Repository) offerMissingOrNotPending(ctx context.Context, id int) error {
+	var exists bool
+	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM offers WHERE id = $1 AND deleted_at IS NULL)`, id).Scan(&exists)
+	if err != nil {
+		return fmt.Errorf("failed to check offer: %w", err)
+	}
+	if !exists {
+		return ErrOfferNotFound
+	}
+	return ErrOfferNotPending
+}
+
 func (r *Repository) DeleteOffer(ctx context.Context, id int) error {
 	query := `UPDATE offers SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, time.Now())
+	result, err := r.db.Exec(ctx, query, id, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to delete offer: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("offer not found")
+		return ErrOfferNotFound
 	}
 	return nil
 }
@@ -1014,7 +1249,7 @@ func (r *Repository) GetDepartmentInfo(ctx context.Context, departmentID int) (*
 	query := `SELECT id, name FROM departments WHERE id = $1 AND deleted_at IS NULL`
 
 	info := &DepartmentInfo{}
-	err := r.pool.QueryRow(ctx, query, departmentID).Scan(&info.ID, &info.Name)
+	err := r.db.QueryRow(ctx, query, departmentID).Scan(&info.ID, &info.Name)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil
@@ -1032,7 +1267,7 @@ func (r *Repository) CreateTrackLog(ctx context.Context, trackLog *CandidateTrac
 		RETURNING id, created_at
 	`
 
-	err := r.pool.QueryRow(ctx, query,
+	err := r.db.QueryRow(ctx, query,
 		trackLog.CandidateID, trackLog.Action, trackLog.FromStage, trackLog.ToStage,
 		trackLog.Note, trackLog.OperatorID, trackLog.CreatedAt,
 	).Scan(&trackLog.ID, &trackLog.CreatedAt)
@@ -1052,7 +1287,7 @@ func (r *Repository) GetTrackLogs(ctx context.Context, candidateID int, limit in
 		LIMIT $2
 	`
 
-	rows, err := r.pool.Query(ctx, query, candidateID, limit)
+	rows, err := r.db.Query(ctx, query, candidateID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get track logs: %w", err)
 	}
@@ -1070,6 +1305,9 @@ func (r *Repository) GetTrackLogs(ctx context.Context, candidateID int, limit in
 		}
 		logs = append(logs, log)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
+	}
 
 	return logs, nil
 }
@@ -1083,7 +1321,7 @@ func (r *Repository) CreateCandidateAttachment(ctx context.Context, att *Candida
 		RETURNING id, uploaded_at
 	`
 
-	err := r.pool.QueryRow(ctx, query,
+	err := r.db.QueryRow(ctx, query,
 		att.CandidateID, att.Name, att.FileType, att.FileURL, att.FileSize, att.StorageKey, att.UploadedBy, time.Now(),
 	).Scan(&att.ID, &att.UploadedAt)
 
@@ -1097,7 +1335,7 @@ func (r *Repository) CreateCandidateAttachment(ctx context.Context, att *Candida
 // exists separately from CreateCandidateAttachment because the URL embeds the
 // attachment's own ID, which is only known after insert.
 func (r *Repository) attachFileURL(ctx context.Context, id int, fileURL string) error {
-	_, err := r.pool.Exec(ctx, `UPDATE candidate_attachments SET file_url = $2 WHERE id = $1`, id, fileURL)
+	_, err := r.db.Exec(ctx, `UPDATE candidate_attachments SET file_url = $2 WHERE id = $1 AND deleted_at IS NULL`, id, fileURL)
 	if err != nil {
 		return fmt.Errorf("failed to set attachment file url: %w", err)
 	}
@@ -1112,7 +1350,7 @@ func (r *Repository) GetCandidateAttachmentByID(ctx context.Context, id int) (*C
 	`
 
 	att := &CandidateAttachment{}
-	err := r.pool.QueryRow(ctx, query, id).Scan(
+	err := r.db.QueryRow(ctx, query, id).Scan(
 		&att.ID, &att.CandidateID, &att.Name, &att.FileType, &att.FileURL,
 		&att.FileSize, &att.StorageKey, &att.UploadedBy, &att.UploadedAt,
 	)
@@ -1133,7 +1371,7 @@ func (r *Repository) GetCandidateAttachments(ctx context.Context, candidateID in
 		ORDER BY uploaded_at DESC
 	`
 
-	rows, err := r.pool.Query(ctx, query, candidateID)
+	rows, err := r.db.Query(ctx, query, candidateID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get candidate attachments: %w", err)
 	}
@@ -1151,18 +1389,21 @@ func (r *Repository) GetCandidateAttachments(ctx context.Context, candidateID in
 		}
 		attachments = append(attachments, att)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
+	}
 
 	return attachments, nil
 }
 
 func (r *Repository) DeleteCandidateAttachment(ctx context.Context, id int) error {
 	query := `UPDATE candidate_attachments SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, time.Now())
+	result, err := r.db.Exec(ctx, query, id, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to delete candidate attachment: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate attachment not found")
+		return ErrAttachmentNotFound
 	}
 	return nil
 }
@@ -1176,7 +1417,7 @@ func (r *Repository) CreateOfferEmailLog(ctx context.Context, log *OfferEmailLog
 		RETURNING id, sent_at
 	`
 
-	err := r.pool.QueryRow(ctx, query,
+	err := r.db.QueryRow(ctx, query,
 		log.OfferID, log.SentTo, log.Subject, log.BodySnapshot, log.SentBy,
 		log.SentAt, log.SendStatus, log.ErrorMessage,
 	).Scan(&log.ID, &log.SentAt)
@@ -1195,7 +1436,7 @@ func (r *Repository) GetOfferEmailLogs(ctx context.Context, offerID int) ([]*Off
 		ORDER BY sent_at DESC
 	`
 
-	rows, err := r.pool.Query(ctx, query, offerID)
+	rows, err := r.db.Query(ctx, query, offerID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get offer email logs: %w", err)
 	}
@@ -1213,6 +1454,9 @@ func (r *Repository) GetOfferEmailLogs(ctx context.Context, offerID int) ([]*Off
 		}
 		logs = append(logs, log)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate rows: %w", err)
+	}
 
 	return logs, nil
 }
@@ -1227,7 +1471,7 @@ func (r *Repository) CreateOnboardingRecord(ctx context.Context, record *Onboard
 	`
 
 	now := time.Now()
-	err := r.pool.QueryRow(ctx, query,
+	err := r.db.QueryRow(ctx, query,
 		record.CandidateID, record.OfferID, record.Status, record.ConfirmedBy,
 		record.ConfirmedAt, record.OnboardDate, record.EmployeeID, record.Notes, now,
 	).Scan(&record.ID, &record.CreatedAt, &record.UpdatedAt)
@@ -1248,7 +1492,7 @@ func (r *Repository) GetOnboardingRecordByCandidate(ctx context.Context, candida
 	`
 
 	record := &OnboardingRecord{}
-	err := r.pool.QueryRow(ctx, query, candidateID).Scan(
+	err := r.db.QueryRow(ctx, query, candidateID).Scan(
 		&record.ID, &record.CandidateID, &record.OfferID, &record.Status, &record.ConfirmedBy,
 		&record.ConfirmedAt, &record.OnboardDate, &record.EmployeeID, &record.Notes,
 		&record.CreatedAt, &record.UpdatedAt,
@@ -1271,7 +1515,7 @@ func (r *Repository) UpdateOnboardingRecord(ctx context.Context, record *Onboard
 	`
 
 	now := time.Now()
-	result, err := r.pool.Exec(ctx, query,
+	result, err := r.db.Exec(ctx, query,
 		record.ID, record.Status, record.ConfirmedBy, record.ConfirmedAt,
 		record.OnboardDate, record.EmployeeID, record.Notes, now,
 	)
@@ -1280,7 +1524,7 @@ func (r *Repository) UpdateOnboardingRecord(ctx context.Context, record *Onboard
 		return fmt.Errorf("failed to update onboarding record: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("onboarding record not found")
+		return ErrOnboardingRecordNotFound
 	}
 
 	record.UpdatedAt = now

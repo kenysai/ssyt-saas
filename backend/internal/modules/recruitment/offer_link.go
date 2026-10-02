@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"go.uber.org/zap"
 )
 
 const (
@@ -75,7 +76,7 @@ func (s *Service) GenerateOfferLink(ctx context.Context, offerID int) (string, t
 		return "", time.Time{}, fmt.Errorf("failed to get offer: %w", err)
 	}
 	if offer == nil {
-		return "", time.Time{}, errors.New("offer not found")
+		return "", time.Time{}, ErrOfferNotFound
 	}
 	if offer.Status != OfferStatusSent {
 		return "", time.Time{}, ErrOfferLinkNotSendable
@@ -178,32 +179,28 @@ func (s *Service) AcceptOfferLink(ctx context.Context, token string, req *OfferL
 		return err
 	}
 
-	if err := s.repo.AcceptOfferSelfService(ctx, offer.ID, req.SignatureData, clientIP); err != nil {
+	err = s.repo.withTx(ctx, func(tx *Repository) error {
+		// Guarded on status='sent': a concurrent second submit fails here
+		// instead of re-running the hire side effects.
+		if err := tx.AcceptOfferSelfService(ctx, offer.ID, req.SignatureData, clientIP); err != nil {
+			return err
+		}
+		if err := hireForOffer(ctx, tx, offer); err != nil {
+			return err
+		}
+		return tx.CreateTrackLog(ctx, &CandidateTrackLog{
+			CandidateID: candidate.ID,
+			Action:      "offer_accepted_self_service",
+			Note:        strPtr("候选人通过自助链接接受 Offer 并完成电子签名"),
+			CreatedAt:   time.Now(),
+		})
+	})
+	if errors.Is(err, ErrOfferNotPending) {
+		return ErrOfferLinkNotActive
+	}
+	if err != nil {
 		return fmt.Errorf("failed to accept offer: %w", err)
 	}
-
-	app, _ := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
-	if app != nil {
-		_ = s.repo.UpdateApplicationStatus(ctx, app.ID, CandidateStatusHired)
-		_ = s.repo.UpdateCandidateStatus(ctx, app.CandidateID, CandidateStatusHired)
-
-		job, _ := s.repo.GetJobByID(ctx, app.JobID)
-		if job != nil {
-			job.FilledCount++
-			_ = s.repo.UpdateJobFilledCount(ctx, job.ID, job.FilledCount)
-			if job.FilledCount >= job.Headcount {
-				_ = s.repo.UpdateJobStatus(ctx, job.ID, JobStatusFilled)
-			}
-		}
-	}
-
-	_ = s.repo.CreateTrackLog(ctx, &CandidateTrackLog{
-		CandidateID: candidate.ID,
-		Action:      "offer_accepted_self_service",
-		Note:        strPtr("候选人通过自助链接接受 Offer 并完成电子签名"),
-		CreatedAt:   time.Now(),
-	})
-
 	return nil
 }
 
@@ -220,27 +217,34 @@ func (s *Service) DeclineOfferLink(ctx context.Context, token string, req *Offer
 		return err
 	}
 
-	if err := s.repo.DeclineOfferSelfService(ctx, offer.ID, req.Reason, req.Note, clientIP); err != nil {
-		return fmt.Errorf("failed to decline offer: %w", err)
-	}
-
-	app, _ := s.repo.GetApplicationByID(ctx, offer.ApplicationID)
-	if app != nil {
-		_ = s.repo.UpdateApplicationStatus(ctx, app.ID, CandidateStatusRejected)
-	}
-	_ = s.repo.UpdateCandidateStatus(ctx, candidate.ID, CandidateStatusRejected)
-
 	note := "候选人通过自助链接拒绝 Offer"
 	if req.Reason != "" {
 		note += fmt.Sprintf("，原因：%s", req.Reason)
 	}
-	_ = s.repo.CreateTrackLog(ctx, &CandidateTrackLog{
-		CandidateID: candidate.ID,
-		Action:      "offer_declined_self_service",
-		Note:        &note,
-		CreatedAt:   time.Now(),
-	})
 
+	err = s.repo.withTx(ctx, func(tx *Repository) error {
+		if err := tx.DeclineOfferSelfService(ctx, offer.ID, req.Reason, req.Note, clientIP); err != nil {
+			return err
+		}
+		if err := tx.UpdateApplicationStatus(ctx, offer.ApplicationID, CandidateStatusRejected); err != nil {
+			return err
+		}
+		if err := tx.UpdateCandidateStatus(ctx, candidate.ID, CandidateStatusRejected); err != nil {
+			return err
+		}
+		return tx.CreateTrackLog(ctx, &CandidateTrackLog{
+			CandidateID: candidate.ID,
+			Action:      "offer_declined_self_service",
+			Note:        &note,
+			CreatedAt:   time.Now(),
+		})
+	})
+	if errors.Is(err, ErrOfferNotPending) {
+		return ErrOfferLinkNotActive
+	}
+	if err != nil {
+		return fmt.Errorf("failed to decline offer: %w", err)
+	}
 	return nil
 }
 
@@ -284,12 +288,18 @@ func (s *Service) verifyOfferPhone(ctx context.Context, offer *Offer, candidate 
 	}
 
 	if midFourDigits(candidate.Phone) != phone4 {
-		_ = s.repo.IncrementOfferPhoneVerifyAttempts(ctx, offer.ID)
+		// If the attempt can't be recorded, fail closed rather than let the
+		// 5-attempt limit be bypassed.
+		if err := s.repo.IncrementOfferPhoneVerifyAttempts(ctx, offer.ID); err != nil {
+			return fmt.Errorf("failed to record verify attempt: %w", err)
+		}
 		return ErrOfferLinkWrongPhone
 	}
 
 	if offer.PhoneVerifyAttempts > 0 {
-		_ = s.repo.ResetOfferPhoneVerifyAttempts(ctx, offer.ID)
+		if err := s.repo.ResetOfferPhoneVerifyAttempts(ctx, offer.ID); err != nil {
+			zap.L().Warn("failed to reset offer phone verify attempts", zap.Int("offer_id", offer.ID), zap.Error(err))
+		}
 	}
 	return nil
 }
@@ -332,7 +342,7 @@ func (r *Repository) GetOfferByToken(ctx context.Context, token string) (*Offer,
 	`
 
 	offer := &Offer{}
-	err := r.pool.QueryRow(ctx, query, token).Scan(
+	err := r.db.QueryRow(ctx, query, token).Scan(
 		&offer.ID, &offer.ApplicationID, &offer.Status, &offer.PositionTitle, &offer.DepartmentID,
 		&offer.Salary, &offer.Currency, &offer.SalaryFrequency, &offer.Bonus,
 		&offer.StartDate, &offer.ProbationMonths, &offer.WorkLocation, &offer.Benefits, &offer.Notes,
@@ -356,23 +366,23 @@ func (r *Repository) SetOfferToken(ctx context.Context, offerID int, token strin
 		UPDATE offers SET offer_token = $2, offer_token_expiry = $3, phone_verify_attempts = 0, updated_at = $4
 		WHERE id = $1 AND deleted_at IS NULL
 	`
-	result, err := r.pool.Exec(ctx, query, offerID, token, expiry, time.Now())
+	result, err := r.db.Exec(ctx, query, offerID, token, expiry, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to set offer token: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("offer not found")
+		return ErrOfferNotFound
 	}
 	return nil
 }
 
 func (r *Repository) IncrementOfferPhoneVerifyAttempts(ctx context.Context, offerID int) error {
-	_, err := r.pool.Exec(ctx, `UPDATE offers SET phone_verify_attempts = phone_verify_attempts + 1 WHERE id = $1`, offerID)
+	_, err := r.db.Exec(ctx, `UPDATE offers SET phone_verify_attempts = phone_verify_attempts + 1 WHERE id = $1 AND deleted_at IS NULL`, offerID)
 	return err
 }
 
 func (r *Repository) ResetOfferPhoneVerifyAttempts(ctx context.Context, offerID int) error {
-	_, err := r.pool.Exec(ctx, `UPDATE offers SET phone_verify_attempts = 0 WHERE id = $1`, offerID)
+	_, err := r.db.Exec(ctx, `UPDATE offers SET phone_verify_attempts = 0 WHERE id = $1 AND deleted_at IS NULL`, offerID)
 	return err
 }
 
@@ -380,15 +390,15 @@ func (r *Repository) AcceptOfferSelfService(ctx context.Context, offerID int, si
 	query := `
 		UPDATE offers SET status = $2, candidate_decided_at = $3, candidate_ip = $4,
 			signature_data = $5, responded_at = $3, updated_at = $3
-		WHERE id = $1 AND deleted_at IS NULL
+		WHERE id = $1 AND status = $6 AND deleted_at IS NULL
 	`
 	now := time.Now()
-	result, err := r.pool.Exec(ctx, query, offerID, OfferStatusAccepted, now, clientIP, signatureData)
+	result, err := r.db.Exec(ctx, query, offerID, OfferStatusAccepted, now, clientIP, signatureData, OfferStatusSent)
 	if err != nil {
 		return fmt.Errorf("failed to accept offer: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("offer not found")
+		return r.offerMissingOrNotPending(ctx, offerID)
 	}
 	return nil
 }
@@ -397,15 +407,15 @@ func (r *Repository) DeclineOfferSelfService(ctx context.Context, offerID int, r
 	query := `
 		UPDATE offers SET status = $2, candidate_decided_at = $3, candidate_ip = $4,
 			decline_reason = $5, candidate_note = $6, responded_at = $3, updated_at = $3
-		WHERE id = $1 AND deleted_at IS NULL
+		WHERE id = $1 AND status = $7 AND deleted_at IS NULL
 	`
 	now := time.Now()
-	result, err := r.pool.Exec(ctx, query, offerID, OfferStatusDeclined, now, clientIP, reason, note)
+	result, err := r.db.Exec(ctx, query, offerID, OfferStatusDeclined, now, clientIP, reason, note, OfferStatusSent)
 	if err != nil {
 		return fmt.Errorf("failed to decline offer: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("offer not found")
+		return r.offerMissingOrNotPending(ctx, offerID)
 	}
 	return nil
 }
