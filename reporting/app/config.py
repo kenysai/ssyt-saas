@@ -1,3 +1,4 @@
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings
 from functools import lru_cache
 import os
@@ -35,10 +36,16 @@ class Settings(BaseSettings):
     # Redis
     redis_url: str = "redis://localhost:6379/1"
 
-    # JWT
-    jwt_secret: str = "your-secret-key"
+    # Mirrors the Go backend: unset APP_ENV means production, so dev-only
+    # behaviour (mock-dev-token) is never enabled by accident.
+    app_env: str = "production"
+
+    # JWT — must be the same HS256 secret the Go backend signs tokens with.
+    # docker-compose passes JWT_SECRET; .env / .env.production use the Go
+    # backend's JWT_SECRET_KEY name, so accept either.
+    jwt_secret: str = Field(default="", validation_alias=AliasChoices("JWT_SECRET", "JWT_SECRET_KEY"))
     jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 60
+    jwt_issuer: str = "dgt-saas"
 
     # CORS
     cors_origins: list[str] = ["*"]

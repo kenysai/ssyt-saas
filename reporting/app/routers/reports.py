@@ -4,6 +4,8 @@ from sqlalchemy.orm import Session
 from typing import Optional
 import os
 
+from app.auth import get_current_user, require_permission
+from app.config import get_settings
 from app.database import get_db
 from app.models.schemas import (
     EmployeeAllocationReportResponse,
@@ -24,10 +26,17 @@ from app.services.report_service import ReportService
 from app.services.export_service import ExportService
 from app.services.ai_insight_service import recruitment_funnel_ai_summary_stream
 
-router = APIRouter(prefix="/reports", tags=["reports"])
+# Every report endpoint requires a valid access token (router-level), plus a
+# per-endpoint permission check. The dashboard figures back the home page
+# (menu:dashboard, granted to every role incl. "employee"); the full reports
+# require menu:reports (admin/hr/manager/project_manager per the migrations).
+router = APIRouter(prefix="/reports", tags=["reports"], dependencies=[Depends(get_current_user)])
+
+REPORTS_ACCESS = Depends(require_permission("menu:reports"))
+DASHBOARD_ACCESS = Depends(require_permission("menu:dashboard", "menu:reports"))
 
 
-@router.get("/dashboard", response_model=DashboardResponse)
+@router.get("/dashboard", response_model=DashboardResponse, dependencies=[DASHBOARD_ACCESS])
 def get_dashboard(db: Session = Depends(get_db)):
     """Get dashboard statistics and summary data."""
     service = ReportService(db)
@@ -45,7 +54,7 @@ def get_dashboard(db: Session = Depends(get_db)):
     )
 
 
-@router.get("/employee-allocation", response_model=EmployeeAllocationReportResponse)
+@router.get("/employee-allocation", response_model=EmployeeAllocationReportResponse, dependencies=[REPORTS_ACCESS])
 def get_employee_allocation_report(
     month: str = Query(..., description="Month in YYYY-MM format"),
     department_id: Optional[int] = None,
@@ -76,7 +85,7 @@ def get_employee_allocation_report(
     )
 
 
-@router.get("/project-summary", response_model=ProjectSummaryReportResponse)
+@router.get("/project-summary", response_model=ProjectSummaryReportResponse, dependencies=[REPORTS_ACCESS])
 def get_project_summary_report(
     status: Optional[str] = None,
     client_id: Optional[int] = None,
@@ -107,7 +116,7 @@ def get_project_summary_report(
     )
 
 
-@router.get("/department-summary", response_model=DepartmentSummaryReportResponse)
+@router.get("/department-summary", response_model=DepartmentSummaryReportResponse, dependencies=[REPORTS_ACCESS])
 def get_department_summary_report(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
@@ -132,7 +141,7 @@ def get_department_summary_report(
     )
 
 
-@router.get("/recruitment-funnel", response_model=RecruitmentFunnelReportResponse)
+@router.get("/recruitment-funnel", response_model=RecruitmentFunnelReportResponse, dependencies=[REPORTS_ACCESS])
 def get_recruitment_funnel_report(
     department_id: Optional[int] = None,
     status: Optional[str] = None,
@@ -161,7 +170,7 @@ def get_recruitment_funnel_report(
     )
 
 
-@router.get("/recruitment-funnel/ai-summary-stream")
+@router.get("/recruitment-funnel/ai-summary-stream", dependencies=[REPORTS_ACCESS])
 def get_recruitment_funnel_ai_summary_stream(
     department_id: Optional[int] = None,
     status: Optional[str] = None,
@@ -180,7 +189,7 @@ def get_recruitment_funnel_ai_summary_stream(
     )
 
 
-@router.get("/monthly-trend", response_model=MonthlyTrendReport)
+@router.get("/monthly-trend", response_model=MonthlyTrendReport, dependencies=[DASHBOARD_ACCESS])
 def get_monthly_trend(
     metric: str = Query(..., description="Metric name: active_employees, active_projects, new_candidates, hired_count, allocation_issues"),
     start_month: str = Query(..., description="Start month in YYYY-MM format"),
@@ -197,7 +206,7 @@ def get_monthly_trend(
     )
 
 
-@router.post("/export", response_model=ExportResponse)
+@router.post("/export", response_model=ExportResponse, dependencies=[REPORTS_ACCESS])
 def export_report(
     request: ExportRequest,
     db: Session = Depends(get_db),
@@ -263,11 +272,15 @@ def export_report(
         raise HTTPException(status_code=400, detail=f"Unsupported export format: {request.format}")
 
 
-@router.get("/download")
+@router.get("/download", dependencies=[REPORTS_ACCESS])
 def download_report(path: str = Query(..., description="File path to download")):
     """Download exported report file."""
-    if not os.path.exists(path):
+    # Only serve files from the export directory — `path` is client-supplied.
+    export_dir = os.path.realpath(get_settings().export_dir)
+    real_path = os.path.realpath(path)
+    if os.path.commonpath([real_path, export_dir]) != export_dir or not os.path.isfile(real_path):
         raise HTTPException(status_code=404, detail="File not found")
+    path = real_path
 
     filename = os.path.basename(path)
     return FileResponse(
