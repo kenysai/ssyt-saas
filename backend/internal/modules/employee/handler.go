@@ -125,6 +125,7 @@ func (h *Handler) List(c *gin.Context) {
 
 	// Apply data_scope: restrict to user's departments if scope is 'department'
 	if auth.GetDataScope(c) == "department" {
+		filter.DeptScoped = true
 		filter.DepartmentIDs = auth.GetScopeDeptIDs(c)
 	}
 

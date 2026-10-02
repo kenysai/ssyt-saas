@@ -207,9 +207,13 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 		argIndex++
 	}
 
-	if len(filter.DepartmentIDs) > 0 {
+	if filter.DeptScoped || len(filter.DepartmentIDs) > 0 {
+		deptIDs := filter.DepartmentIDs
+		if deptIDs == nil {
+			deptIDs = []int{} // scoped to no departments: match nothing
+		}
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM employee_departments ed WHERE ed.employee_id = e.id AND ed.department_id = ANY($%d))", argIndex))
-		args = append(args, filter.DepartmentIDs)
+		args = append(args, deptIDs)
 		argIndex++
 	}
 

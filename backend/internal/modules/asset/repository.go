@@ -125,9 +125,13 @@ func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, er
 		args = append(args, f.Status)
 		i++
 	}
-	if len(f.DepartmentIDs) > 0 {
+	if f.DeptScoped || len(f.DepartmentIDs) > 0 {
+		deptIDs := f.DepartmentIDs
+		if deptIDs == nil {
+			deptIDs = []int{} // scoped to no departments: match nothing
+		}
 		conditions = append(conditions, fmt.Sprintf("a.department_id = ANY($%d)", i))
-		args = append(args, f.DepartmentIDs)
+		args = append(args, deptIDs)
 		i++
 	}
 

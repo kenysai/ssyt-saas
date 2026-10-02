@@ -135,6 +135,7 @@ func (h *Handler) List(c *gin.Context) {
 		f.PageSize = ps
 	}
 	if auth.GetDataScope(c) == "department" {
+		f.DeptScoped = true
 		f.DepartmentIDs = auth.GetScopeDeptIDs(c)
 	}
 	result, err := h.service.List(c.Request.Context(), f)
