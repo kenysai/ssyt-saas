@@ -33,10 +33,9 @@ func NewHandler(
 
 func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
 	// Approval / calendar / notification management, gated by wecom:manage.
-	// NOTE: there is intentionally no approval-result callback route here.
-	// WeCom cannot call a JWT-protected route, and a JWT-only route would let
-	// any logged-in user forge approval results. A callback must be a public
-	// route that verifies msg_signature and decrypts the payload.
+	// NOTE: the approval-result callback is not here (JWT-protected routes are
+	// unreachable for WeCom and forgeable by any logged-in user). It lives in
+	// CallbackHandler as a public, signature-verified route.
 	manage := rbacMiddleware.RequireDBPermission("wecom:manage")
 
 	approvals := r.Group("/approvals", manage)
