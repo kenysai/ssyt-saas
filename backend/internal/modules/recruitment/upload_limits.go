@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path/filepath"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -23,14 +21,6 @@ const (
 	multipartMemory int64 = 32 << 20
 )
 
-// resumeExtensions are the formats internal/pkg/resumetext.Extract can parse;
-// endpoints that must extract text from the upload accept only these.
-var resumeExtensions = []string{".pdf", ".docx", ".txt"}
-
-// attachmentExtensions are accepted for stored candidate attachments. .doc is
-// allowed for storage/download even though it can't be text-extracted.
-var attachmentExtensions = []string{".pdf", ".doc", ".docx", ".txt"}
-
 // parseUploadForm caps the request body at limit and parses the multipart
 // form up front, so an oversized body surfaces as ErrUploadTooLarge instead
 // of being silently swallowed by a later c.PostForm call.
@@ -46,16 +36,12 @@ func parseUploadForm(c *gin.Context, limit int64) error {
 	return nil
 }
 
-// validateUploadFile enforces the per-file size cap and extension whitelist.
-func validateUploadFile(filename string, size int64, allowed []string) error {
+// checkUploadSize enforces the per-file size cap. File type is not checked
+// here: resume endpoints fail later in text extraction for formats they can't
+// parse, and attachments are stored and served as opaque downloads.
+func checkUploadSize(filename string, size int64) error {
 	if size > maxUploadFileBytes {
 		return fmt.Errorf("%w: %s exceeds %d MB", ErrUploadTooLarge, filename, maxUploadFileBytes>>20)
 	}
-	ext := strings.ToLower(filepath.Ext(filename))
-	for _, a := range allowed {
-		if ext == a {
-			return nil
-		}
-	}
-	return fmt.Errorf("%w %q for %s, allowed: %s", ErrUnsupportedFileType, ext, filename, strings.Join(allowed, ", "))
+	return nil
 }

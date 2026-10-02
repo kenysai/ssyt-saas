@@ -14,6 +14,7 @@ import (
 	"github.com/dgt-saas/backend/internal/pkg/middleware"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
+	"github.com/dgt-saas/backend/internal/pkg/resumetext"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 )
@@ -351,7 +352,7 @@ func (h *Handler) UploadAndCreateCandidate(c *gin.Context) {
 	}
 	defer file.Close()
 
-	if err := validateUploadFile(header.Filename, header.Size, resumeExtensions); err != nil {
+	if err := checkUploadSize(header.Filename, header.Size); err != nil {
 		respondError(c, err)
 		return
 	}
@@ -419,7 +420,7 @@ func (h *Handler) AnalyzeResume(c *gin.Context) {
 	}
 	defer file.Close()
 
-	if err := validateUploadFile(header.Filename, header.Size, resumeExtensions); err != nil {
+	if err := checkUploadSize(header.Filename, header.Size); err != nil {
 		respondError(c, err)
 		return
 	}
@@ -955,10 +956,7 @@ func respondFeedbackLinkError(c *gin.Context, err error) {
 	case errors.Is(err, ErrFeedbackLinkNotFound):
 		response.NotFound(c, err.Error())
 	case errors.Is(err, ErrFeedbackLinkExpired):
-		c.JSON(http.StatusGone, response.Response{
-			Success: false,
-			Error:   &response.ErrorInfo{Code: "FEEDBACK_LINK_EXPIRED", Message: err.Error()},
-		})
+		response.Gone(c, err.Error())
 	case errors.Is(err, ErrFeedbackAlreadySubmitted):
 		response.Conflict(c, err.Error())
 	case errors.Is(err, ErrFeedbackInvalidRecommendation):
@@ -1237,10 +1235,7 @@ func respondOfferLinkError(c *gin.Context, err error) {
 	case errors.Is(err, ErrOfferLinkNotFound):
 		response.NotFound(c, err.Error())
 	case errors.Is(err, ErrOfferLinkExpired):
-		c.JSON(http.StatusGone, response.Response{
-			Success: false,
-			Error:   &response.ErrorInfo{Code: "OFFER_LINK_EXPIRED", Message: err.Error()},
-		})
+		response.Gone(c, err.Error())
 	case errors.Is(err, ErrOfferLinkNotActive):
 		response.Conflict(c, err.Error())
 	case errors.Is(err, ErrOfferLinkWrongPhone):
@@ -1312,7 +1307,7 @@ func (h *Handler) UploadCandidateAttachment(c *gin.Context) {
 	}
 	defer file.Close()
 
-	if err := validateUploadFile(header.Filename, header.Size, attachmentExtensions); err != nil {
+	if err := checkUploadSize(header.Filename, header.Size); err != nil {
 		respondError(c, err)
 		return
 	}
@@ -1438,15 +1433,14 @@ func (h *Handler) BatchUploadCandidates(c *gin.Context) {
 		return
 	}
 
-	for _, fh := range fileHeaders {
-		if err := validateUploadFile(fh.Filename, fh.Size, resumeExtensions); err != nil {
-			respondError(c, err)
-			return
-		}
-	}
-
 	files := make([]BatchFile, 0, len(fileHeaders))
 	for _, fh := range fileHeaders {
+		// An oversized file fails on its own in the batch pipeline instead
+		// of rejecting the whole request.
+		if err := checkUploadSize(fh.Filename, fh.Size); err != nil {
+			files = append(files, BatchFile{Filename: fh.Filename, Err: err})
+			continue
+		}
 		f, err := fh.Open()
 		if err != nil {
 			response.BadRequest(c, fmt.Sprintf("failed to read file %s", fh.Filename))
@@ -1507,8 +1501,10 @@ func respondError(c *gin.Context, err error) {
 		errors.Is(err, ErrOfferLinkNotSendable), errors.Is(err, ErrNoResumeAttachment),
 		errors.Is(err, ErrNoStabilityAnswers), errors.Is(err, ErrTypeSafeNotConfigured),
 		errors.Is(err, ErrResumeTooShort), errors.Is(err, ErrResumeNoPhone),
-		errors.Is(err, ErrUnsupportedFileType), errors.Is(err, ErrUploadTooLarge):
+		errors.Is(err, resumetext.ErrUnsupportedFormat):
 		response.BadRequest(c, err.Error())
+	case errors.Is(err, ErrUploadTooLarge):
+		response.PayloadTooLarge(c, err.Error())
 	default:
 		response.Error(c, err)
 	}

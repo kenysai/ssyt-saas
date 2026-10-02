@@ -36,7 +36,6 @@ var (
 	ErrNoStabilityAnswers    = errors.New("candidate has no stability assessment answers")
 	ErrTypeSafeNotConfigured = errors.New("typesafe client not configured")
 	ErrUploadTooLarge        = errors.New("uploaded file is too large")
-	ErrUnsupportedFileType   = errors.New("unsupported file type")
 )
 
 // inputError keeps the original human-readable validation message while

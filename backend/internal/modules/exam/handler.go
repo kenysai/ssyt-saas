@@ -2,7 +2,6 @@ package exam
 
 import (
 	"errors"
-	"net/http"
 	"strconv"
 	"time"
 
@@ -224,10 +223,7 @@ func respondExamError(c *gin.Context, err error) {
 	case errors.Is(err, ErrExamNotFound):
 		response.NotFound(c, err.Error())
 	case errors.Is(err, ErrExamTokenExpired):
-		c.JSON(http.StatusGone, response.Response{
-			Success: false,
-			Error:   &response.ErrorInfo{Code: "EXAM_LINK_EXPIRED", Message: err.Error()},
-		})
+		response.Gone(c, err.Error())
 	case errors.Is(err, ErrExamAlreadySubmitted):
 		response.Conflict(c, err.Error())
 	case errors.Is(err, ErrExamNotSubmittable), errors.Is(err, ErrExamNotGradable), errors.Is(err, ErrExamNoAnswerableContext):
