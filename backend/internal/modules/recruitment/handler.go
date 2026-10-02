@@ -9,11 +9,17 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/auth"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/middleware"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
+)
+
+const (
+	permHRView = "hr:view"
+	permHREdit = "hr:edit"
 )
 
 type Handler struct {
@@ -47,80 +53,87 @@ func (h *Handler) RegisterPublicRoutes(r *gin.RouterGroup, redisClient *redis.Cl
 	feedbackPost.POST("/:token", h.SubmitInterviewFeedback)
 }
 
-func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
+// RegisterRoutes registers HR-facing (authenticated) endpoints. Reads require
+// hr:view and every write (including uploads, AI analysis and link
+// generation) requires hr:edit, so non-HR roles can't see resumes or offer
+// salaries just by being logged in.
+func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
+	view := rbacMiddleware.RequireDBPermission(permHRView)
+	edit := rbacMiddleware.RequireDBPermission(permHREdit)
+
 	jobs := r.Group("/jobs")
 	{
-		jobs.GET("", h.ListJobs)
-		jobs.POST("", h.CreateJob)
-		jobs.GET("/:id", h.GetJob)
-		jobs.PUT("/:id", h.UpdateJob)
-		jobs.PUT("/:id/status", h.UpdateJobStatus)
-		jobs.PUT("/:id/stability-template", h.SetJobStabilityTemplate)
-		jobs.DELETE("/:id", h.DeleteJob)
-		jobs.GET("/:id/applications", h.ListJobApplications)
+		jobs.GET("", view, h.ListJobs)
+		jobs.POST("", edit, h.CreateJob)
+		jobs.GET("/:id", view, h.GetJob)
+		jobs.PUT("/:id", edit, h.UpdateJob)
+		jobs.PUT("/:id/status", edit, h.UpdateJobStatus)
+		jobs.PUT("/:id/stability-template", edit, h.SetJobStabilityTemplate)
+		jobs.DELETE("/:id", edit, h.DeleteJob)
+		jobs.GET("/:id/applications", view, h.ListJobApplications)
 	}
 
 	candidates := r.Group("/candidates")
 	{
-		candidates.GET("", h.ListCandidates)
-		candidates.POST("", h.CreateCandidate)
-		candidates.POST("/upload-create", h.UploadAndCreateCandidate)
-		candidates.POST("/analyze", h.AnalyzeResume)
-		candidates.GET("/:id", h.GetCandidate)
-		candidates.PUT("/:id", h.UpdateCandidate)
-		candidates.PUT("/:id/status", h.UpdateCandidateStatus)
-		candidates.PUT("/:id/stability-qa", h.SetCandidateStabilityQA)
-		candidates.DELETE("/:id", h.DeleteCandidate)
-		candidates.GET("/:id/applications", h.ListCandidateApplications)
-		candidates.GET("/:id/track-logs", h.GetCandidateTrackLogs)
-		candidates.POST("/:id/change-stage", h.ChangeCandidateStage)
-		candidates.GET("/:id/attachments", h.GetCandidateAttachments)
-		candidates.POST("/:id/attachments", h.UploadCandidateAttachment)
-		candidates.DELETE("/:id/attachments/:attachmentId", h.DeleteCandidateAttachment)
-		candidates.GET("/:id/attachments/:attachmentId/content", h.DownloadCandidateAttachment)
-		candidates.POST("/:id/analyze-resume", h.AnalyzeCandidateResume)
-		candidates.POST("/:id/assess-stability", h.AssessCandidateStability)
-		candidates.POST("/batch-upload", h.BatchUploadCandidates)
-		candidates.GET("/batch-progress/:taskId", h.GetBatchProgress)
+		candidates.GET("", view, h.ListCandidates)
+		candidates.POST("", edit, h.CreateCandidate)
+		candidates.POST("/upload-create", edit, h.UploadAndCreateCandidate)
+		candidates.POST("/analyze", edit, h.AnalyzeResume)
+		candidates.GET("/:id", view, h.GetCandidate)
+		candidates.PUT("/:id", edit, h.UpdateCandidate)
+		candidates.PUT("/:id/status", edit, h.UpdateCandidateStatus)
+		candidates.PUT("/:id/stability-qa", edit, h.SetCandidateStabilityQA)
+		candidates.DELETE("/:id", edit, h.DeleteCandidate)
+		candidates.GET("/:id/applications", view, h.ListCandidateApplications)
+		candidates.GET("/:id/track-logs", view, h.GetCandidateTrackLogs)
+		candidates.POST("/:id/change-stage", edit, h.ChangeCandidateStage)
+		candidates.GET("/:id/attachments", view, h.GetCandidateAttachments)
+		candidates.POST("/:id/attachments", edit, h.UploadCandidateAttachment)
+		candidates.DELETE("/:id/attachments/:attachmentId", edit, h.DeleteCandidateAttachment)
+		candidates.GET("/:id/attachments/:attachmentId/content", view, h.DownloadCandidateAttachment)
+		candidates.POST("/:id/analyze-resume", edit, h.AnalyzeCandidateResume)
+		candidates.POST("/:id/assess-stability", edit, h.AssessCandidateStability)
+		candidates.POST("/batch-upload", edit, h.BatchUploadCandidates)
+		candidates.GET("/batch-progress/:taskId", view, h.GetBatchProgress)
 	}
 
 	applications := r.Group("/applications")
 	{
-		applications.POST("", h.CreateApplication)
-		applications.GET("/:id", h.GetApplication)
-		applications.PUT("/:id/status", h.UpdateApplicationStatus)
-		applications.DELETE("/:id", h.DeleteApplication)
-		applications.GET("/:id/interviews", h.ListInterviews)
-		applications.POST("/:id/interviews", h.CreateInterview)
-		applications.GET("/:id/offers", h.ListApplicationOffers)
-		applications.POST("/:id/offers", h.CreateOffer)
+		applications.POST("", edit, h.CreateApplication)
+		applications.GET("/:id", view, h.GetApplication)
+		applications.PUT("/:id/status", edit, h.UpdateApplicationStatus)
+		applications.DELETE("/:id", edit, h.DeleteApplication)
+		applications.GET("/:id/interviews", view, h.ListInterviews)
+		applications.POST("/:id/interviews", edit, h.CreateInterview)
+		applications.GET("/:id/offers", view, h.ListApplicationOffers)
+		applications.POST("/:id/offers", edit, h.CreateOffer)
 	}
 
 	interviews := r.Group("/interviews")
 	{
-		interviews.GET("/:id", h.GetInterview)
-		interviews.PUT("/:id", h.UpdateInterview)
-		interviews.PUT("/:id/complete", h.CompleteInterview)
-		interviews.PUT("/:id/cancel", h.CancelInterview)
-		interviews.DELETE("/:id", h.DeleteInterview)
-		interviews.PUT("/:id/interviewers/:interviewerId/feedback", h.UpdateInterviewerFeedback)
-		interviews.POST("/:id/interviewers/:interviewerId/feedback-token", h.GenerateInterviewFeedbackToken)
+		interviews.GET("/:id", view, h.GetInterview)
+		interviews.PUT("/:id", edit, h.UpdateInterview)
+		interviews.PUT("/:id/complete", edit, h.CompleteInterview)
+		interviews.PUT("/:id/cancel", edit, h.CancelInterview)
+		interviews.DELETE("/:id", edit, h.DeleteInterview)
+		interviews.PUT("/:id/interviewers/:interviewerId/feedback", edit, h.UpdateInterviewerFeedback)
+		interviews.POST("/:id/interviewers/:interviewerId/feedback-token", edit, h.GenerateInterviewFeedbackToken)
 	}
 
 	offers := r.Group("/offers")
 	{
-		offers.GET("", h.ListOffers)
-		offers.GET("/:id", h.GetOffer)
-		offers.PUT("/:id", h.UpdateOffer)
-		offers.PUT("/:id/send", h.SendOffer)
-		offers.PUT("/:id/accept", h.AcceptOffer)
-		offers.PUT("/:id/reject", h.RejectOffer)
-		offers.PUT("/:id/withdraw", h.WithdrawOffer)
-		offers.DELETE("/:id", h.DeleteOffer)
-		offers.POST("/:id/generate-link", h.GenerateOfferLink)
+		offers.GET("", view, h.ListOffers)
+		offers.GET("/:id", view, h.GetOffer)
+		offers.PUT("/:id", edit, h.UpdateOffer)
+		offers.PUT("/:id/send", edit, h.SendOffer)
+		offers.PUT("/:id/accept", edit, h.AcceptOffer)
+		offers.PUT("/:id/reject", edit, h.RejectOffer)
+		offers.PUT("/:id/withdraw", edit, h.WithdrawOffer)
+		offers.DELETE("/:id", edit, h.DeleteOffer)
+		offers.POST("/:id/generate-link", edit, h.GenerateOfferLink)
 	}
 
-	r.POST("/onboarding", h.ConfirmOnboarding)
+	r.POST("/onboarding", edit, h.ConfirmOnboarding)
 }
 
 // Job handlers
