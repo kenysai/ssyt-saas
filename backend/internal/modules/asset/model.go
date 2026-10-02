@@ -179,6 +179,9 @@ type AssetFilter struct {
 	AssetType     string
 	Status        string
 	DepartmentIDs []int // for data_scope filtering
+	// DeptScoped marks a data_scope=department request: DepartmentIDs is then
+	// always applied, so an empty list matches nothing instead of everything.
+	DeptScoped bool
 	Page          int
 	PageSize      int
 }

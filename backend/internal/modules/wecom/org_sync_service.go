@@ -3,6 +3,7 @@ package wecom
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -12,6 +13,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// ErrSyncTargetDeleted is returned when approving a staged change whose local
+// department/employee was soft-deleted after staging. The change is left
+// pending (the transaction rolls back) rather than reviving the deleted row.
+var ErrSyncTargetDeleted = errors.New("target record has been deleted")
 
 // OrgSyncService handles organization sync with WeCom.
 //
@@ -228,6 +234,9 @@ func (s *OrgSyncService) ListSyncRecords(ctx context.Context, limit int) ([]*Org
 		}
 		records = append(records, record)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return records, nil
 }
@@ -345,6 +354,9 @@ func (s *OrgSyncService) ListPendingChanges(ctx context.Context, filter *Pending
 		}
 		items = append(items, change)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return &PendingChangeListResponse{
 		Items:    items,
@@ -398,6 +410,9 @@ func (s *OrgSyncService) ApproveAllNew(ctx context.Context, syncRecordID int, re
 			return 0, err
 		}
 		changes = append(changes, change)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
 	}
 	rows.Close()
 
@@ -652,13 +667,19 @@ func (s *OrgSyncService) upsertDepartment(ctx context.Context, tx pgx.Tx, dept c
 			UPDATE departments SET
 				name = $2, wx_parent_id = $3, sort_order = $4,
 				department_leader = $5, hide_dept = $6, updated_at = $7
-			WHERE id = $1
+			WHERE id = $1 AND deleted_at IS NULL
 		`
-		_, err := tx.Exec(ctx, query,
+		tag, err := tx.Exec(ctx, query,
 			existingID, dept.Name, dept.ParentID, dept.Order,
 			departmentLeader, hideDept, time.Now(),
 		)
-		return err
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return fmt.Errorf("department %d: %w", existingID, ErrSyncTargetDeleted)
+		}
+		return nil
 	}
 
 	query := `
@@ -696,9 +717,9 @@ func (s *OrgSyncService) upsertEmployee(ctx context.Context, tx pgx.Tx, user cli
 				avatar = $10, thumb_avatar = $11, qrcode = $12, gender = $13,
 				main_department_id = $14, hide_mobile = $15, wecom_status = $16,
 				updated_at = $17
-			WHERE id = $1
+			WHERE id = $1 AND deleted_at IS NULL
 		`
-		_, err := tx.Exec(ctx, query,
+		tag, err := tx.Exec(ctx, query,
 			existingID, user.Name, user.EnglishName, user.Alias, user.Position,
 			user.ExternalPosition, user.Mobile, user.Telephone, user.Email,
 			user.Avatar, user.ThumbAvatar, user.QRCode, gender,
@@ -707,9 +728,12 @@ func (s *OrgSyncService) upsertEmployee(ctx context.Context, tx pgx.Tx, user cli
 		if err != nil {
 			return err
 		}
+		if tag.RowsAffected() == 0 {
+			return fmt.Errorf("employee %d: %w", existingID, ErrSyncTargetDeleted)
+		}
 		// Bind a previously-unlinked local record to its WeCom userid.
 		_, err = tx.Exec(ctx,
-			`UPDATE employees SET wecom_userid = $2, updated_at = $3 WHERE id = $1`,
+			`UPDATE employees SET wecom_userid = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`,
 			existingID, user.UserID, time.Now(),
 		)
 		return err
@@ -1055,6 +1079,10 @@ func (s *OrgSyncService) markDepartmentDeleted(ctx context.Context, wxDeptID int
 	return err
 }
 
+// markEmployeeWxIDDeleted unbinds a WeCom userid that no longer exists in
+// WeCom. It deliberately also matches soft-deleted employees: it only clears
+// the (globally UNIQUE) wecom_userid and never revives the row, so the userid
+// becomes free for a future re-add.
 func (s *OrgSyncService) markEmployeeWxIDDeleted(ctx context.Context, wxUserID string) error {
 	_, err := s.pool.Exec(ctx,
 		`UPDATE employees SET wecom_userid = NULL, updated_at = $2 WHERE wecom_userid = $1`,
@@ -1079,6 +1107,9 @@ func (s *OrgSyncService) listLocalDepartmentIDs(ctx context.Context) []localDepa
 			ids = append(ids, d)
 		}
 	}
+	if rows.Err() != nil {
+		return nil
+	}
 	return ids
 }
 
@@ -1095,6 +1126,9 @@ func (s *OrgSyncService) listEmployeeWxUserIDs(ctx context.Context) []string {
 		if rows.Scan(&id) == nil {
 			ids = append(ids, id)
 		}
+	}
+	if rows.Err() != nil {
+		return nil
 	}
 	return ids
 }

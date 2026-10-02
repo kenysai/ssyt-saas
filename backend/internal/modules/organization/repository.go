@@ -247,6 +247,9 @@ func (r *Repository) List(ctx context.Context, filter *DepartmentFilter) ([]*Dep
 		}
 		departments = append(departments, dept)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 
 	return departments, total, nil
 }
@@ -403,6 +406,9 @@ func (r *Repository) GetChildren(ctx context.Context, parentID int) ([]*Departme
 			return nil, fmt.Errorf("failed to scan department: %w", err)
 		}
 		departments = append(departments, dept)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return departments, nil

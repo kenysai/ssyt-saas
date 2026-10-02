@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"go.uber.org/zap"
 )
 
 var (
@@ -77,7 +79,10 @@ func (s *Service) GetByID(ctx context.Context, id int) (*Department, error) {
 
 	// Load leader info
 	if dept.LeaderID != nil {
-		leader, _ := s.repo.GetDepartmentLeader(ctx, *dept.LeaderID)
+		leader, err := s.repo.GetDepartmentLeader(ctx, *dept.LeaderID)
+		if err != nil {
+			return nil, err
+		}
 		dept.Leader = leader
 	}
 
@@ -103,7 +108,10 @@ func (s *Service) List(ctx context.Context, filter *DepartmentFilter) (*Departme
 	// Load leader info for each department
 	for _, dept := range items {
 		if dept.LeaderID != nil {
-			leader, _ := s.repo.GetDepartmentLeader(ctx, *dept.LeaderID)
+			leader, err := s.repo.GetDepartmentLeader(ctx, *dept.LeaderID)
+			if err != nil {
+				return nil, err
+			}
 			dept.Leader = leader
 		}
 	}
@@ -169,9 +177,13 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateDepartmentReque
 		return nil, err
 	}
 
-	// Load leader info
+	// Load leader info. The update has already succeeded, so a failure here
+	// is logged rather than turned into an error response.
 	if dept.LeaderID != nil {
-		leader, _ := s.repo.GetDepartmentLeader(ctx, *dept.LeaderID)
+		leader, err := s.repo.GetDepartmentLeader(ctx, *dept.LeaderID)
+		if err != nil {
+			zap.L().Warn("failed to load department leader", zap.Int("department_id", dept.ID), zap.Error(err))
+		}
 		dept.Leader = leader
 	}
 

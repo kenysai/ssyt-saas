@@ -3,6 +3,8 @@ package project
 import (
 	"strconv"
 
+	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -15,31 +17,38 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
+// RegisterRoutes registers client and project routes, gated by the
+// DB-seeded project:* permission codes.
+func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
+	view := rbacMiddleware.RequireDBPermission("project:view")
+	create := rbacMiddleware.RequireDBPermission("project:create")
+	edit := rbacMiddleware.RequireDBPermission("project:edit")
+	del := rbacMiddleware.RequireDBPermission("project:delete")
+
 	clients := r.Group("/clients")
 	{
-		clients.GET("", h.ListClients)
-		clients.POST("", h.CreateClient)
-		clients.POST("/import", h.ImportClients)
-		clients.GET("/:id", h.GetClient)
-		clients.PUT("/:id", h.UpdateClient)
-		clients.DELETE("/:id", h.DeleteClient)
+		clients.GET("", view, h.ListClients)
+		clients.POST("", create, h.CreateClient)
+		clients.POST("/import", create, h.ImportClients)
+		clients.GET("/:id", view, h.GetClient)
+		clients.PUT("/:id", edit, h.UpdateClient)
+		clients.DELETE("/:id", del, h.DeleteClient)
 	}
 
 	projects := r.Group("/projects")
 	{
-		projects.GET("", h.ListProjects)
-		projects.POST("", h.CreateProject)
-		projects.POST("/import", h.ImportProjects)
-		projects.GET("/:id", h.GetProject)
-		projects.PUT("/:id", h.UpdateProject)
-		projects.DELETE("/:id", h.DeleteProject)
-		projects.PUT("/:id/status", h.ChangeProjectStatus)
-		projects.GET("/:id/logs", h.GetProjectStatusLogs)
-		projects.GET("/:id/status-logs", h.GetProjectStatusLogs)
-		projects.GET("/:id/attachments", h.GetAttachments)
-		projects.POST("/:id/attachments", h.CreateAttachment)
-		projects.DELETE("/:id/attachments/:attId", h.DeleteAttachment)
+		projects.GET("", view, h.ListProjects)
+		projects.POST("", create, h.CreateProject)
+		projects.POST("/import", create, h.ImportProjects)
+		projects.GET("/:id", view, h.GetProject)
+		projects.PUT("/:id", edit, h.UpdateProject)
+		projects.DELETE("/:id", del, h.DeleteProject)
+		projects.PUT("/:id/status", edit, h.ChangeProjectStatus)
+		projects.GET("/:id/logs", view, h.GetProjectStatusLogs)
+		projects.GET("/:id/status-logs", view, h.GetProjectStatusLogs)
+		projects.GET("/:id/attachments", view, h.GetAttachments)
+		projects.POST("/:id/attachments", edit, h.CreateAttachment)
+		projects.DELETE("/:id/attachments/:attId", edit, h.DeleteAttachment)
 	}
 }
 
@@ -93,6 +102,7 @@ func (h *Handler) ListClients(c *gin.Context) {
 		Page:     parseIntParam(c, "page", 1),
 		PageSize: parseIntParam(c, "page_size", 20),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 
 	resp, err := h.service.ListClients(c.Request.Context(), filter)
 	if err != nil {
@@ -245,6 +255,7 @@ func (h *Handler) ListProjects(c *gin.Context) {
 		Page:     parseIntParam(c, "page", 1),
 		PageSize: parseIntParam(c, "page_size", 20),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 
 	if clientID := c.Query("client_id"); clientID != "" {
 		if id, err := strconv.Atoi(clientID); err == nil {

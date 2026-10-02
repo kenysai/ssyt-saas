@@ -248,6 +248,9 @@ func (s *CalendarService) GetEmployeeUpcomingEvents(ctx context.Context, employe
 		}
 		events = append(events, event)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return events, nil
 }
@@ -295,7 +298,7 @@ func (s *CalendarService) updateEventRecord(ctx context.Context, event *Calendar
 	query := `
 		UPDATE calendar_events SET title = $2, description = $3, start_time = $4, end_time = $5,
 			location = $6, status = $7, updated_at = $8
-		WHERE id = $1
+		WHERE id = $1 AND deleted_at IS NULL
 	`
 	_, err := s.pool.Exec(ctx, query,
 		event.ID, event.Title, event.Description, event.StartTime, event.EndTime,
@@ -371,6 +374,9 @@ func (s *CalendarService) listEvents(ctx context.Context, filter *CalendarEventF
 		}
 		events = append(events, event)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 
 	return events, total, nil
 }
@@ -405,6 +411,9 @@ func (s *CalendarService) getEventAttendees(ctx context.Context, eventID int) ([
 			return nil, err
 		}
 		attendees = append(attendees, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return attendees, nil

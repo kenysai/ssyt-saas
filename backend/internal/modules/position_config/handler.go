@@ -3,6 +3,8 @@ package position_config
 import (
 	"strconv"
 
+	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -15,17 +17,21 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
+// RegisterRoutes registers routes. Reads stay open to any authenticated user
+// (used as pickers); writes require config:edit.
+func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
+	edit := rbacMiddleware.RequireDBPermission("config:edit")
+
 	positions := r.Group("/position-configs")
 	{
 		positions.GET("", h.List)
 		positions.GET("/active", h.GetActivePositions)
-		positions.PUT("/reorder", h.Reorder)
-		positions.POST("/import", h.Import)
+		positions.PUT("/reorder", edit, h.Reorder)
+		positions.POST("/import", edit, h.Import)
 		positions.GET("/:id", h.Get)
-		positions.POST("", h.Create)
-		positions.PUT("/:id", h.Update)
-		positions.DELETE("/:id", h.Delete)
+		positions.POST("", edit, h.Create)
+		positions.PUT("/:id", edit, h.Update)
+		positions.DELETE("/:id", edit, h.Delete)
 	}
 }
 
@@ -76,6 +82,7 @@ func (h *Handler) List(c *gin.Context) {
 		Page:     parseIntParam(c, "page", 1),
 		PageSize: parseIntParam(c, "page_size", 20),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 
 	// Parse is_active filter
 	isActiveStr := c.Query("is_active")

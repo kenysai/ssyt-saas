@@ -1,11 +1,12 @@
 package organization
 
 import (
-	"log"
 	"strconv"
 
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 // Handler handles department HTTP requests
@@ -78,6 +79,7 @@ func (h *Handler) List(c *gin.Context) {
 	if pageSize, err := strconv.Atoi(c.Query("page_size")); err == nil && pageSize > 0 {
 		filter.PageSize = pageSize
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 	if parentID := c.Query("parent_id"); parentID != "" {
 		if id, err := strconv.Atoi(parentID); err == nil {
 			filter.ParentID = &id
@@ -102,7 +104,7 @@ func (h *Handler) List(c *gin.Context) {
 func (h *Handler) Tree(c *gin.Context) {
 	departments, err := h.service.GetTree(c.Request.Context())
 	if err != nil {
-		log.Printf("Failed to get department tree: %v", err)
+		zap.L().Error("failed to get department tree", zap.Error(err))
 		response.InternalError(c, "Failed to get department tree")
 		return
 	}

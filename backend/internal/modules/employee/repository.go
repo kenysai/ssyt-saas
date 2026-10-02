@@ -197,9 +197,9 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 	if filter.DepartmentID != nil {
 		conditions = append(conditions, fmt.Sprintf(`EXISTS (
 			WITH RECURSIVE subdepts AS (
-				SELECT id FROM departments WHERE id = $%d
+				SELECT id FROM departments WHERE id = $%d AND deleted_at IS NULL
 				UNION ALL
-				SELECT d.id FROM departments d JOIN subdepts s ON d.parent_id = s.id
+				SELECT d.id FROM departments d JOIN subdepts s ON d.parent_id = s.id WHERE d.deleted_at IS NULL
 			)
 			SELECT 1 FROM employee_departments ed WHERE ed.employee_id = e.id AND ed.department_id IN (SELECT id FROM subdepts)
 		)`, argIndex))
@@ -207,9 +207,13 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 		argIndex++
 	}
 
-	if len(filter.DepartmentIDs) > 0 {
+	if filter.DeptScoped || len(filter.DepartmentIDs) > 0 {
+		deptIDs := filter.DepartmentIDs
+		if deptIDs == nil {
+			deptIDs = []int{} // scoped to no departments: match nothing
+		}
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM employee_departments ed WHERE ed.employee_id = e.id AND ed.department_id = ANY($%d))", argIndex))
-		args = append(args, filter.DepartmentIDs)
+		args = append(args, deptIDs)
 		argIndex++
 	}
 
@@ -276,6 +280,9 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 		}
 		employees = append(employees, emp)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 
 	return employees, total, nil
 }
@@ -335,7 +342,9 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 func (r *Repository) AssignDepartment(ctx context.Context, employeeID, departmentID int, isLeader, isPrimary bool) error {
 	// If isPrimary, first remove primary flag from other departments
 	if isPrimary {
-		_, _ = r.pool.Exec(ctx, `UPDATE employee_departments SET is_primary = FALSE WHERE employee_id = $1`, employeeID)
+		if _, err := r.pool.Exec(ctx, `UPDATE employee_departments SET is_primary = FALSE WHERE employee_id = $1`, employeeID); err != nil {
+			return fmt.Errorf("failed to reset primary department: %w", err)
+		}
 	}
 
 	query := `
@@ -382,6 +391,9 @@ func (r *Repository) listEmployeeDepartmentIDs(ctx context.Context, employeeID i
 		}
 		ids = append(ids, id)
 	}
+	if err := rows.Err(); err != nil {
+		return nil
+	}
 	return ids
 }
 
@@ -415,13 +427,8 @@ func (r *Repository) GetEmployeeDepartments(ctx context.Context, employeeID int)
 		depts = append(depts, ed)
 	}
 
-	// Log the result
-	if len(depts) > 0 {
-		deptIDs := make([]int, len(depts))
-		for i, d := range depts {
-			deptIDs[i] = d.DepartmentID
-		}
-		fmt.Printf("GetEmployeeDepartments(%d): found %d departments: %v\n", employeeID, len(depts), deptIDs)
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate employee departments: %w", err)
 	}
 
 	return depts, nil
@@ -479,6 +486,9 @@ func (r *Repository) GetAuditLogs(ctx context.Context, employeeID int, limit int
 		}
 		logs = append(logs, log)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return logs, nil
 }
@@ -507,6 +517,9 @@ func (r *Repository) GetByEmployeeNos(ctx context.Context, nos []string) (map[st
 			return nil, err
 		}
 		result[emp.EmployeeNo] = emp
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return result, nil
 }

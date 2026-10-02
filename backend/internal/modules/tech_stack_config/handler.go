@@ -3,6 +3,7 @@ package tech_stack_config
 import (
 	"strconv"
 
+	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -15,16 +16,20 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
+// RegisterRoutes registers routes. Reads stay open to any authenticated user
+// (used as pickers); writes require config:edit.
+func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
+	edit := rbacMiddleware.RequireDBPermission("config:edit")
+
 	g := r.Group("/tech-stack-configs")
 	{
 		g.GET("", h.List)
 		g.GET("/active", h.ListActive)
-		g.POST("", h.Create)
-		g.POST("/import", h.Import)
-		g.PUT("/reorder", h.Reorder)
-		g.PUT("/:id", h.Update)
-		g.DELETE("/:id", h.Delete)
+		g.POST("", edit, h.Create)
+		g.POST("/import", edit, h.Import)
+		g.PUT("/reorder", edit, h.Reorder)
+		g.PUT("/:id", edit, h.Update)
+		g.DELETE("/:id", edit, h.Delete)
 	}
 }
 

@@ -160,6 +160,9 @@ func (r *Repository) ListAssignments(ctx context.Context, filter *AssignmentFilt
 		}
 		assignments = append(assignments, a)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 
 	return assignments, total, nil
 }
@@ -196,6 +199,9 @@ func (r *Repository) ListAssignmentsByEmployee(ctx context.Context, employeeID i
 			return nil, fmt.Errorf("failed to scan assignment: %w", err)
 		}
 		assignments = append(assignments, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return assignments, nil
@@ -340,6 +346,9 @@ func (r *Repository) ListAdjustments(ctx context.Context, employeeID *int, month
 		}
 		adjustments = append(adjustments, adj)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return adjustments, nil
 }
@@ -354,80 +363,6 @@ func (r *Repository) ApproveAdjustment(ctx context.Context, id int, approvedBy i
 		return fmt.Errorf("adjustment not found")
 	}
 	return nil
-}
-
-// Snapshot operations
-
-func (r *Repository) CreateOrUpdateSnapshot(ctx context.Context, snapshot *AllocationSnapshot) error {
-	query := `
-		INSERT INTO allocation_snapshots (employee_id, month, total_pct, is_valid, projects, computed_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (employee_id, month) DO UPDATE SET
-			total_pct = EXCLUDED.total_pct,
-			is_valid = EXCLUDED.is_valid,
-			projects = EXCLUDED.projects,
-			updated_at = EXCLUDED.updated_at
-		RETURNING id, updated_at
-	`
-
-	err := r.pool.QueryRow(ctx, query,
-		snapshot.EmployeeID, snapshot.Month, snapshot.TotalPct, snapshot.IsValid,
-		snapshot.Projects, snapshot.ComputedAt, snapshot.UpdatedAt,
-	).Scan(&snapshot.ID, &snapshot.UpdatedAt)
-
-	if err != nil {
-		return fmt.Errorf("failed to create/update snapshot: %w", err)
-	}
-	return nil
-}
-
-func (r *Repository) GetSnapshot(ctx context.Context, employeeID int, month time.Time) (*AllocationSnapshot, error) {
-	query := `
-		SELECT id, employee_id, month, total_pct, is_valid, projects, computed_at, updated_at
-		FROM allocation_snapshots WHERE employee_id = $1 AND month = $2
-	`
-
-	snap := &AllocationSnapshot{}
-	err := r.pool.QueryRow(ctx, query, employeeID, month).Scan(
-		&snap.ID, &snap.EmployeeID, &snap.Month, &snap.TotalPct, &snap.IsValid,
-		&snap.Projects, &snap.ComputedAt, &snap.UpdatedAt,
-	)
-
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("failed to get snapshot: %w", err)
-	}
-	return snap, nil
-}
-
-func (r *Repository) ListSnapshotsByMonth(ctx context.Context, month time.Time) ([]*AllocationSnapshot, error) {
-	query := `
-		SELECT id, employee_id, month, total_pct, is_valid, projects, computed_at, updated_at
-		FROM allocation_snapshots WHERE month = $1 ORDER BY employee_id
-	`
-
-	rows, err := r.pool.Query(ctx, query, month)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list snapshots: %w", err)
-	}
-	defer rows.Close()
-
-	snapshots := make([]*AllocationSnapshot, 0)
-	for rows.Next() {
-		snap := &AllocationSnapshot{}
-		err := rows.Scan(
-			&snap.ID, &snap.EmployeeID, &snap.Month, &snap.TotalPct, &snap.IsValid,
-			&snap.Projects, &snap.ComputedAt, &snap.UpdatedAt,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("failed to scan snapshot: %w", err)
-		}
-		snapshots = append(snapshots, snap)
-	}
-
-	return snapshots, nil
 }
 
 // Related data helpers
@@ -492,6 +427,9 @@ func (r *Repository) ListActiveEmployees(ctx context.Context) ([]*EmployeeInfo, 
 		}
 		employees = append(employees, e)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return employees, nil
 }
@@ -527,6 +465,9 @@ func (r *Repository) ListAssignmentsByProject(ctx context.Context, projectID int
 			return nil, fmt.Errorf("failed to scan assignment: %w", err)
 		}
 		assignments = append(assignments, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return assignments, nil
@@ -580,34 +521,8 @@ func (r *Repository) GetCertificationsByEmployee(ctx context.Context, employeeID
 		}
 		certs = append(certs, c)
 	}
-
-	return certs, nil
-}
-
-func (r *Repository) GetCertificationsByEmployeeProject(ctx context.Context, employeeID, projectID int) ([]*EmployeeProjectCertification, error) {
-	query := `
-		SELECT id, employee_id, project_id, level, certified_at, notes, created_at
-		FROM employee_project_certifications
-		WHERE employee_id = $1 AND project_id = $2
-		ORDER BY certified_at DESC
-	`
-
-	rows, err := r.pool.Query(ctx, query, employeeID, projectID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get certifications: %w", err)
-	}
-	defer rows.Close()
-
-	certs := make([]*EmployeeProjectCertification, 0)
-	for rows.Next() {
-		c := &EmployeeProjectCertification{}
-		err := rows.Scan(
-			&c.ID, &c.EmployeeID, &c.ProjectID, &c.Level, &c.CertifiedAt, &c.Notes, &c.CreatedAt,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("failed to scan certification: %w", err)
-		}
-		certs = append(certs, c)
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return certs, nil
@@ -640,6 +555,9 @@ func (r *Repository) GetCertificationsByProject(ctx context.Context, projectID i
 			return nil, fmt.Errorf("failed to scan certification: %w", err)
 		}
 		certs = append(certs, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return certs, nil
@@ -705,6 +623,9 @@ func (r *Repository) GetClientCertificationsByEmployee(ctx context.Context, empl
 		}
 		certs = append(certs, c)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return certs, nil
 }
@@ -736,6 +657,9 @@ func (r *Repository) GetClientCertificationsByClient(ctx context.Context, client
 			return nil, fmt.Errorf("failed to scan client certification: %w", err)
 		}
 		certs = append(certs, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return certs, nil

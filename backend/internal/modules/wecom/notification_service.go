@@ -253,6 +253,9 @@ func (s *NotificationService) listNotifications(ctx context.Context, page, pageS
 		}
 		notifications = append(notifications, notification)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 
 	return notifications, total, nil
 }

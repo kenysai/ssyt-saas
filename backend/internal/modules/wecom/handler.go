@@ -1,9 +1,11 @@
 package wecom
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -30,18 +32,23 @@ func NewHandler(
 }
 
 func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
-	// Approval routes
-	approvals := r.Group("/approvals")
+	// Approval / calendar / notification management, gated by wecom:manage.
+	// NOTE: there is intentionally no approval-result callback route here.
+	// WeCom cannot call a JWT-protected route, and a JWT-only route would let
+	// any logged-in user forge approval results. A callback must be a public
+	// route that verifies msg_signature and decrypts the payload.
+	manage := rbacMiddleware.RequireDBPermission("wecom:manage")
+
+	approvals := r.Group("/approvals", manage)
 	{
 		approvals.GET("", h.ListApprovals)
 		approvals.POST("", h.InitiateApproval)
 		approvals.GET("/:id", h.GetApproval)
 		approvals.PUT("/:id/cancel", h.CancelApproval)
-		approvals.POST("/callback", h.HandleApprovalCallback)
 	}
 
 	// Calendar routes
-	calendar := r.Group("/calendar")
+	calendar := r.Group("/calendar", manage)
 	{
 		calendar.GET("/events", h.ListEvents)
 		calendar.POST("/events", h.CreateEvent)
@@ -55,7 +62,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 	}
 
 	// Notification routes
-	notifications := r.Group("/notifications")
+	notifications := r.Group("/notifications", manage)
 	{
 		notifications.GET("", h.ListNotifications)
 		notifications.POST("", h.SendNotification)
@@ -141,6 +148,7 @@ func (h *Handler) ListApprovals(c *gin.Context) {
 		Page:         parseIntParam(c, "page", 1),
 		PageSize:     parseIntParam(c, "page_size", 20),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 
 	if initiatorID := c.Query("initiator_id"); initiatorID != "" {
 		if id, err := strconv.Atoi(initiatorID); err == nil {
@@ -171,22 +179,6 @@ func (h *Handler) CancelApproval(c *gin.Context) {
 	}
 
 	response.NoContent(c)
-}
-
-func (h *Handler) HandleApprovalCallback(c *gin.Context) {
-	var req ApprovalCallbackRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
-	}
-
-	err := h.approvalService.HandleCallback(c.Request.Context(), &req)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	response.OK(c, nil)
 }
 
 // Calendar handlers
@@ -244,6 +236,7 @@ func (h *Handler) ListEvents(c *gin.Context) {
 		Page:      parseIntParam(c, "page", 1),
 		PageSize:  parseIntParam(c, "page_size", 20),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 
 	if organizerID := c.Query("organizer_id"); organizerID != "" {
 		if id, err := strconv.Atoi(organizerID); err == nil {
@@ -426,8 +419,7 @@ func (h *Handler) GetNotification(c *gin.Context) {
 }
 
 func (h *Handler) ListNotifications(c *gin.Context) {
-	page := parseIntParam(c, "page", 1)
-	pageSize := parseIntParam(c, "page_size", 20)
+	page, pageSize := pagination.Normalize(parseIntParam(c, "page", 1), parseIntParam(c, "page_size", 20))
 
 	notifications, total, err := h.notificationService.ListNotifications(c.Request.Context(), page, pageSize)
 	if err != nil {
@@ -485,6 +477,7 @@ func (h *Handler) ListPendingChanges(c *gin.Context) {
 		Page:       parseIntParam(c, "page", 1),
 		PageSize:   parseIntParam(c, "page_size", 20),
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 
 	if syncRecordID := c.Query("sync_record_id"); syncRecordID != "" {
 		if id, err := strconv.Atoi(syncRecordID); err == nil {
@@ -529,6 +522,10 @@ func (h *Handler) ApprovePendingChange(c *gin.Context) {
 	}
 
 	err = h.orgSyncService.ApprovePendingChange(c.Request.Context(), id, currentUserID(c))
+	if errors.Is(err, ErrSyncTargetDeleted) {
+		response.Conflict(c, err.Error())
+		return
+	}
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -596,7 +593,7 @@ func (h *Handler) GetSyncRecord(c *gin.Context) {
 }
 
 func (h *Handler) ListSyncRecords(c *gin.Context) {
-	limit := parseIntParam(c, "limit", 20)
+	_, limit := pagination.Normalize(1, parseIntParam(c, "limit", 20))
 
 	records, err := h.orgSyncService.ListSyncRecords(c.Request.Context(), limit)
 	if err != nil {

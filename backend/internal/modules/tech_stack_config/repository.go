@@ -77,6 +77,9 @@ func (r *Repository) List(ctx context.Context, activeOnly bool) ([]*TechStackCon
 		}
 		items = append(items, cfg)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 	return items, total, nil
 }
 

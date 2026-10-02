@@ -1,12 +1,13 @@
 package employee
 
 import (
-	"log"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 // Handler handles employee HTTP requests
@@ -95,7 +96,6 @@ func (h *Handler) Get(c *gin.Context) {
 
 	h.desensitize(c, emp)
 
-	log.Printf("Get employee %d: returning %d departments", id, len(emp.Departments))
 	response.OK(c, emp)
 }
 
@@ -117,6 +117,7 @@ func (h *Handler) List(c *gin.Context) {
 	if pageSize, err := strconv.Atoi(c.Query("page_size")); err == nil && pageSize > 0 {
 		filter.PageSize = pageSize
 	}
+	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 	if deptID := c.Query("department_id"); deptID != "" {
 		if id, err := strconv.Atoi(deptID); err == nil {
 			filter.DepartmentID = &id
@@ -125,6 +126,7 @@ func (h *Handler) List(c *gin.Context) {
 
 	// Apply data_scope: restrict to user's departments if scope is 'department'
 	if auth.GetDataScope(c) == "department" {
+		filter.DeptScoped = true
 		filter.DepartmentIDs = auth.GetScopeDeptIDs(c)
 	}
 
@@ -156,7 +158,7 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 
-	log.Printf("Update employee %d: DepartmentIDs=%v, PrimaryDeptID=%d", id, req.DepartmentIDs, req.PrimaryDeptID)
+	zap.L().Debug("update employee request", zap.Int("employee_id", id), zap.Any("department_ids", req.DepartmentIDs), zap.Int("primary_dept_id", req.PrimaryDeptID))
 
 	if !h.checkScopeAccess(c, id) {
 		response.NotFound(c, "Employee not found")
@@ -321,6 +323,9 @@ func (h *Handler) GetAuditLogs(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.Query("limit"))
 	if limit <= 0 {
 		limit = 50
+	}
+	if limit > pagination.MaxPageSize {
+		limit = pagination.MaxPageSize
 	}
 
 	result, err := h.service.GetAuditLogs(c.Request.Context(), id, limit)

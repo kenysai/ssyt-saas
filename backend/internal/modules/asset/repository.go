@@ -34,6 +34,9 @@ func (r *Repository) ListCategories(ctx context.Context) ([]*AssetCategory, erro
 		}
 		items = append(items, c)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	if items == nil {
 		items = []*AssetCategory{}
 	}
@@ -125,9 +128,13 @@ func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, er
 		args = append(args, f.Status)
 		i++
 	}
-	if len(f.DepartmentIDs) > 0 {
+	if f.DeptScoped || len(f.DepartmentIDs) > 0 {
+		deptIDs := f.DepartmentIDs
+		if deptIDs == nil {
+			deptIDs = []int{} // scoped to no departments: match nothing
+		}
 		conditions = append(conditions, fmt.Sprintf("a.department_id = ANY($%d)", i))
-		args = append(args, f.DepartmentIDs)
+		args = append(args, deptIDs)
 		i++
 	}
 
@@ -157,6 +164,9 @@ func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, er
 			return nil, 0, err
 		}
 		items = append(items, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
 	}
 	if items == nil {
 		items = []*Asset{}
@@ -295,7 +305,7 @@ func (r *Repository) ListEvents(ctx context.Context, assetID int) ([]*LifecycleE
 		       e.occurred_at, e.note, e.assign_type, e.borrow_due_date, e.outbound_reason,
 		       e.created_by, e.created_at
 		FROM asset_lifecycle_events e
-		LEFT JOIN employees emp ON emp.id = e.employee_id
+		LEFT JOIN employees emp ON emp.id = e.employee_id AND emp.deleted_at IS NULL
 		WHERE e.asset_id = $1
 		ORDER BY e.occurred_at DESC`, assetID)
 	if err != nil {
@@ -317,6 +327,9 @@ func (r *Repository) ListEvents(ctx context.Context, assetID int) ([]*LifecycleE
 			ev.BorrowDueDate = &s
 		}
 		items = append(items, ev)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	if items == nil {
 		items = []*LifecycleEvent{}
@@ -350,6 +363,9 @@ func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
 			stats.Retired = count
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	rows.Close()
 
 	typeRows, err := r.pool.Query(ctx,
@@ -366,6 +382,9 @@ func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
 		}
 		tc.AssetType = AssetType(t)
 		stats.ByType = append(stats.ByType, tc)
+	}
+	if err := typeRows.Err(); err != nil {
+		return nil, err
 	}
 	typeRows.Close()
 
@@ -393,6 +412,9 @@ func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
 			empOrder = append(empOrder, empID)
 		}
 		empMap[empID].Assets = append(empMap[empID].Assets, assetName)
+	}
+	if err := empRows.Err(); err != nil {
+		return nil, err
 	}
 	for _, id := range empOrder {
 		stats.ByEmployee = append(stats.ByEmployee, *empMap[id])
@@ -442,6 +464,9 @@ func (r *Repository) Snapshot(ctx context.Context, date time.Time) ([]*SnapshotA
 		}
 		s.Status = AssetStatus(statusStr)
 		items = append(items, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	if items == nil {
 		items = []*SnapshotAsset{}
