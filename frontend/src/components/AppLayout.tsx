@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, Suspense } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import {
   Box,
@@ -38,6 +38,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
 import { useShallow } from 'zustand/react/shallow'
+import { PageFallback } from './PageFallback'
 
 const SIDEBAR_BG = '#0F172A'
 const SIDEBAR_WIDTH = 220
@@ -558,7 +559,9 @@ export function AppLayout() {
             overflow: 'auto',
           }}
         >
-          <Outlet />
+          <Suspense fallback={<PageFallback />}>
+            <Outlet />
+          </Suspense>
         </Box>
       </Box>
     </Box>

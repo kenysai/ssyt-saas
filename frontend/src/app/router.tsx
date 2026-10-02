@@ -1,35 +1,40 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { MainLayout } from '@/layouts/MainLayout'
 import { AuthLayout } from '@/layouts/AuthLayout'
 import { PublicLayout } from '@/layouts/PublicLayout'
-import { Dashboard } from '@/pages/Dashboard'
-import { Login } from '@/pages/Login'
-import { OfferLinkPage } from '@/modules/public/pages/OfferLinkPage'
-import { InterviewFeedbackPage } from '@/modules/public/pages/InterviewFeedbackPage'
-import { ExamPage } from '@/modules/public/pages/ExamPage'
-import { PersonalSettingsPage, SystemSettingsPage } from '@/pages/SettingsPage'
-import { WeComBindCallbackPage } from '@/pages/WeComBindCallbackPage'
-import { SyncReviewPage } from '@/modules/wecom/pages/SyncReviewPage'
-import { DepartmentTreePage } from '@/modules/organization/pages/DepartmentTreePage'
-import { EmployeeListPage } from '@/modules/employee/pages/EmployeeListPage'
-import { ProjectListPage } from '@/modules/project/pages/ProjectListPage'
-import { AllocationListPage } from '@/modules/allocation/pages/AllocationListPage'
-import { HRSummaryPage } from '@/modules/hr/pages/HRSummaryPage'
-import { JobListPage } from '@/modules/hr/pages/JobListPage'
-import { CandidateListPage } from '@/modules/hr/pages/CandidateListPage'
-import { CandidateKanbanPage } from '@/modules/hr/pages/CandidateKanbanPage'
-import { ReportDashboardPage } from '@/modules/report/pages/ReportDashboardPage'
-import { EmployeeAllocationReport } from '@/modules/report/pages/EmployeeAllocationReport'
-import { ProjectSummaryReport } from '@/modules/report/pages/ProjectSummaryReport'
-import { DepartmentSummaryReport } from '@/modules/report/pages/DepartmentSummaryReport'
-import { RecruitmentFunnelReport } from '@/modules/report/pages/RecruitmentFunnelReport'
-import { MonthlyTrendReport } from '@/modules/report/pages/MonthlyTrendReport'
-import { UserListPage } from '@/modules/user/pages/UserListPage'
-import { AssetListPage } from '@/modules/asset/pages/AssetListPage'
-import { AssetReportPage } from '@/modules/asset/pages/AssetReportPage'
 import { useAuthStore } from '@/store/authStore'
 import { useTranslation } from 'react-i18next'
 import { Box, Typography } from '@mui/material'
+import { PageFallback } from '@/components/PageFallback'
+
+// Page components are named exports, so map them onto `default` for React.lazy.
+const Dashboard = lazy(() => import('@/pages/Dashboard').then((m) => ({ default: m.Dashboard })))
+const Login = lazy(() => import('@/pages/Login').then((m) => ({ default: m.Login })))
+const OfferLinkPage = lazy(() => import('@/modules/public/pages/OfferLinkPage').then((m) => ({ default: m.OfferLinkPage })))
+const InterviewFeedbackPage = lazy(() => import('@/modules/public/pages/InterviewFeedbackPage').then((m) => ({ default: m.InterviewFeedbackPage })))
+const ExamPage = lazy(() => import('@/modules/public/pages/ExamPage').then((m) => ({ default: m.ExamPage })))
+const PersonalSettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.PersonalSettingsPage })))
+const SystemSettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.SystemSettingsPage })))
+const WeComBindCallbackPage = lazy(() => import('@/pages/WeComBindCallbackPage').then((m) => ({ default: m.WeComBindCallbackPage })))
+const SyncReviewPage = lazy(() => import('@/modules/wecom/pages/SyncReviewPage').then((m) => ({ default: m.SyncReviewPage })))
+const DepartmentTreePage = lazy(() => import('@/modules/organization/pages/DepartmentTreePage').then((m) => ({ default: m.DepartmentTreePage })))
+const EmployeeListPage = lazy(() => import('@/modules/employee/pages/EmployeeListPage').then((m) => ({ default: m.EmployeeListPage })))
+const ProjectListPage = lazy(() => import('@/modules/project/pages/ProjectListPage').then((m) => ({ default: m.ProjectListPage })))
+const AllocationListPage = lazy(() => import('@/modules/allocation/pages/AllocationListPage').then((m) => ({ default: m.AllocationListPage })))
+const HRSummaryPage = lazy(() => import('@/modules/hr/pages/HRSummaryPage').then((m) => ({ default: m.HRSummaryPage })))
+const JobListPage = lazy(() => import('@/modules/hr/pages/JobListPage').then((m) => ({ default: m.JobListPage })))
+const CandidateListPage = lazy(() => import('@/modules/hr/pages/CandidateListPage').then((m) => ({ default: m.CandidateListPage })))
+const CandidateKanbanPage = lazy(() => import('@/modules/hr/pages/CandidateKanbanPage').then((m) => ({ default: m.CandidateKanbanPage })))
+const ReportDashboardPage = lazy(() => import('@/modules/report/pages/ReportDashboardPage').then((m) => ({ default: m.ReportDashboardPage })))
+const EmployeeAllocationReport = lazy(() => import('@/modules/report/pages/EmployeeAllocationReport').then((m) => ({ default: m.EmployeeAllocationReport })))
+const ProjectSummaryReport = lazy(() => import('@/modules/report/pages/ProjectSummaryReport').then((m) => ({ default: m.ProjectSummaryReport })))
+const DepartmentSummaryReport = lazy(() => import('@/modules/report/pages/DepartmentSummaryReport').then((m) => ({ default: m.DepartmentSummaryReport })))
+const RecruitmentFunnelReport = lazy(() => import('@/modules/report/pages/RecruitmentFunnelReport').then((m) => ({ default: m.RecruitmentFunnelReport })))
+const MonthlyTrendReport = lazy(() => import('@/modules/report/pages/MonthlyTrendReport').then((m) => ({ default: m.MonthlyTrendReport })))
+const UserListPage = lazy(() => import('@/modules/user/pages/UserListPage').then((m) => ({ default: m.UserListPage })))
+const AssetListPage = lazy(() => import('@/modules/asset/pages/AssetListPage').then((m) => ({ default: m.AssetListPage })))
+const AssetReportPage = lazy(() => import('@/modules/asset/pages/AssetReportPage').then((m) => ({ default: m.AssetReportPage })))
 
 // Route to menu code mapping
 const routeMenuMap: Record<string, string> = {
@@ -88,79 +93,81 @@ function MenuGuard({ children }: { children: React.ReactNode }) {
 export function AppRouter() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route
-          path="/login"
-          element={
-            <AuthLayout>
-              <Login />
-            </AuthLayout>
-          }
-        />
-        <Route
-          path="/public/offer/:token"
-          element={
-            <PublicLayout>
-              <OfferLinkPage />
-            </PublicLayout>
-          }
-        />
-        <Route
-          path="/public/interview-feedback/:token"
-          element={
-            <PublicLayout>
-              <InterviewFeedbackPage />
-            </PublicLayout>
-          }
-        />
-        <Route
-          path="/public/exam/:token"
-          element={
-            <PublicLayout>
-              <ExamPage />
-            </PublicLayout>
-          }
-        />
-        <Route
-          path="/"
-          element={
-            <ProtectedRoute>
-              <MainLayout />
-            </ProtectedRoute>
-          }
-        >
-          <Route index element={<MenuGuard><Dashboard /></MenuGuard>} />
-          <Route path="departments" element={<MenuGuard><DepartmentTreePage /></MenuGuard>} />
-          <Route path="employees" element={<MenuGuard><EmployeeListPage /></MenuGuard>} />
-          {/* 企业微信同步作为员工管理的子视图，入口在员工列表页，wecom:sync 权限门控 */}
-          <Route path="employees/wecom-sync" element={<MenuGuard><SyncReviewPage /></MenuGuard>} />
-          <Route path="projects" element={<MenuGuard><ProjectListPage /></MenuGuard>} />
-          <Route path="allocation" element={<MenuGuard><AllocationListPage /></MenuGuard>} />
-          <Route path="hr" element={<MenuGuard><Outlet /></MenuGuard>}>
-            <Route index element={<HRSummaryPage />} />
-            <Route path="jobs" element={<JobListPage />} />
-            <Route path="candidates" element={<CandidateListPage />} />
-            <Route path="candidates/kanban" element={<CandidateKanbanPage />} />
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route
+            path="/login"
+            element={
+              <AuthLayout>
+                <Login />
+              </AuthLayout>
+            }
+          />
+          <Route
+            path="/public/offer/:token"
+            element={
+              <PublicLayout>
+                <OfferLinkPage />
+              </PublicLayout>
+            }
+          />
+          <Route
+            path="/public/interview-feedback/:token"
+            element={
+              <PublicLayout>
+                <InterviewFeedbackPage />
+              </PublicLayout>
+            }
+          />
+          <Route
+            path="/public/exam/:token"
+            element={
+              <PublicLayout>
+                <ExamPage />
+              </PublicLayout>
+            }
+          />
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <MainLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<MenuGuard><Dashboard /></MenuGuard>} />
+            <Route path="departments" element={<MenuGuard><DepartmentTreePage /></MenuGuard>} />
+            <Route path="employees" element={<MenuGuard><EmployeeListPage /></MenuGuard>} />
+            {/* 企业微信同步作为员工管理的子视图，入口在员工列表页，wecom:sync 权限门控 */}
+            <Route path="employees/wecom-sync" element={<MenuGuard><SyncReviewPage /></MenuGuard>} />
+            <Route path="projects" element={<MenuGuard><ProjectListPage /></MenuGuard>} />
+            <Route path="allocation" element={<MenuGuard><AllocationListPage /></MenuGuard>} />
+            <Route path="hr" element={<MenuGuard><Outlet /></MenuGuard>}>
+              <Route index element={<HRSummaryPage />} />
+              <Route path="jobs" element={<JobListPage />} />
+              <Route path="candidates" element={<CandidateListPage />} />
+              <Route path="candidates/kanban" element={<CandidateKanbanPage />} />
+            </Route>
+            <Route path="assets" element={<MenuGuard><Outlet /></MenuGuard>}>
+              <Route index element={<AssetListPage />} />
+              <Route path="list" element={<AssetListPage />} />
+              <Route path="report" element={<AssetReportPage />} />
+            </Route>
+            <Route path="reports" element={<MenuGuard><Outlet /></MenuGuard>}>
+              <Route index element={<ReportDashboardPage />} />
+              <Route path="employee-allocation" element={<EmployeeAllocationReport />} />
+              <Route path="project-summary" element={<ProjectSummaryReport />} />
+              <Route path="department-summary" element={<DepartmentSummaryReport />} />
+              <Route path="recruitment-funnel" element={<RecruitmentFunnelReport />} />
+              <Route path="monthly-trend" element={<MonthlyTrendReport />} />
+            </Route>
+            <Route path="users" element={<MenuGuard><UserListPage /></MenuGuard>} />
+            <Route path="settings" element={<PersonalSettingsPage />} />
+            <Route path="wecom-bind-callback" element={<WeComBindCallbackPage />} />
+            <Route path="system-settings" element={<MenuGuard><SystemSettingsPage /></MenuGuard>} />
           </Route>
-          <Route path="assets" element={<MenuGuard><Outlet /></MenuGuard>}>
-            <Route index element={<AssetListPage />} />
-            <Route path="list" element={<AssetListPage />} />
-            <Route path="report" element={<AssetReportPage />} />
-          </Route>
-          <Route path="reports" element={<MenuGuard><Outlet /></MenuGuard>}>
-            <Route index element={<ReportDashboardPage />} />
-            <Route path="employee-allocation" element={<EmployeeAllocationReport />} />
-            <Route path="project-summary" element={<ProjectSummaryReport />} />
-            <Route path="department-summary" element={<DepartmentSummaryReport />} />
-            <Route path="recruitment-funnel" element={<RecruitmentFunnelReport />} />
-            <Route path="monthly-trend" element={<MonthlyTrendReport />} />
-          </Route>
-          <Route path="users" element={<MenuGuard><UserListPage /></MenuGuard>} />
-          <Route path="settings" element={<PersonalSettingsPage />} />
-          <Route path="wecom-bind-callback" element={<WeComBindCallbackPage />} />
-          <Route path="system-settings" element={<MenuGuard><SystemSettingsPage /></MenuGuard>} />
-        </Route>
-      </Routes>
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }

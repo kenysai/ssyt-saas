@@ -7,3 +7,4 @@ export type { ImportResultRowBase, ImportResultBase, ImportPreviewColumn, Import
 export { PageToolbar, CONTROL_HEIGHT } from './PageToolbar'
 export { DataTable } from './DataTable'
 export { ListPageShell } from './ListPageShell'
+export { PageFallback } from './PageFallback'
