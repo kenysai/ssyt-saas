@@ -30,18 +30,23 @@ func NewHandler(
 }
 
 func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
-	// Approval routes
-	approvals := r.Group("/approvals")
+	// Approval / calendar / notification management, gated by wecom:manage.
+	// NOTE: there is intentionally no approval-result callback route here.
+	// WeCom cannot call a JWT-protected route, and a JWT-only route would let
+	// any logged-in user forge approval results. A callback must be a public
+	// route that verifies msg_signature and decrypts the payload.
+	manage := rbacMiddleware.RequireDBPermission("wecom:manage")
+
+	approvals := r.Group("/approvals", manage)
 	{
 		approvals.GET("", h.ListApprovals)
 		approvals.POST("", h.InitiateApproval)
 		approvals.GET("/:id", h.GetApproval)
 		approvals.PUT("/:id/cancel", h.CancelApproval)
-		approvals.POST("/callback", h.HandleApprovalCallback)
 	}
 
 	// Calendar routes
-	calendar := r.Group("/calendar")
+	calendar := r.Group("/calendar", manage)
 	{
 		calendar.GET("/events", h.ListEvents)
 		calendar.POST("/events", h.CreateEvent)
@@ -55,7 +60,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 	}
 
 	// Notification routes
-	notifications := r.Group("/notifications")
+	notifications := r.Group("/notifications", manage)
 	{
 		notifications.GET("", h.ListNotifications)
 		notifications.POST("", h.SendNotification)
@@ -171,22 +176,6 @@ func (h *Handler) CancelApproval(c *gin.Context) {
 	}
 
 	response.NoContent(c)
-}
-
-func (h *Handler) HandleApprovalCallback(c *gin.Context) {
-	var req ApprovalCallbackRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
-	}
-
-	err := h.approvalService.HandleCallback(c.Request.Context(), &req)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	response.OK(c, nil)
 }
 
 // Calendar handlers
