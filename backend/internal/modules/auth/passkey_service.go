@@ -196,7 +196,11 @@ func (s *PasskeyService) FinishLogin(ctx context.Context, challenge string, r *h
 		return nil, fmt.Errorf("validate login: %w", err)
 	}
 
-	_ = s.repo.UpdateSignCount(ctx, cred.ID, cred.Authenticator.SignCount)
+	// Persisting the sign count is required for cloned-authenticator
+	// detection; if it can't be saved, refuse the login.
+	if err := s.repo.UpdateSignCount(ctx, cred.ID, cred.Authenticator.SignCount); err != nil {
+		return nil, fmt.Errorf("update sign count: %w", err)
+	}
 
 	roles, err := s.authRepo.GetUserRoles(ctx, user.ID)
 	if err == nil {
