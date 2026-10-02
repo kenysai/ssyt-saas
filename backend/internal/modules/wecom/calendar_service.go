@@ -248,6 +248,9 @@ func (s *CalendarService) GetEmployeeUpcomingEvents(ctx context.Context, employe
 		}
 		events = append(events, event)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return events, nil
 }
@@ -371,6 +374,9 @@ func (s *CalendarService) listEvents(ctx context.Context, filter *CalendarEventF
 		}
 		events = append(events, event)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 
 	return events, total, nil
 }
@@ -405,6 +411,9 @@ func (s *CalendarService) getEventAttendees(ctx context.Context, eventID int) ([
 			return nil, err
 		}
 		attendees = append(attendees, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return attendees, nil

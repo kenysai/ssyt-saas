@@ -242,5 +242,3 @@ type CalendarEventFilter struct {
 	Page        int     `json:"page,omitempty"`
 	PageSize    int     `json:"page_size,omitempty"`
 }
-
-

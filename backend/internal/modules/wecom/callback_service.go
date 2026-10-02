@@ -306,6 +306,9 @@ func (s *CallbackService) ListCallbackEvents(ctx context.Context, eventType stri
 		}
 		events = append(events, event)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return events, nil
 }

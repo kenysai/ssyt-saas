@@ -145,6 +145,9 @@ func (r *Repository) List(ctx context.Context, filter PositionConfigFilter) ([]*
 		}
 		configs = append(configs, config)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 
 	return configs, total, nil
 }
@@ -175,6 +178,9 @@ func (r *Repository) GetActivePositions(ctx context.Context) ([]*PositionConfig,
 			return nil, fmt.Errorf("failed to scan position config: %w", err)
 		}
 		configs = append(configs, config)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return configs, nil

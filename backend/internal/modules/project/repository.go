@@ -153,6 +153,9 @@ func (r *Repository) ListClients(ctx context.Context, filter *ClientFilter) ([]*
 		}
 		clients = append(clients, client)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 
 	return clients, total, nil
 }
@@ -335,6 +338,9 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 		}
 		projects = append(projects, project)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 
 	return projects, total, nil
 }
@@ -433,6 +439,9 @@ func (r *Repository) GetStatusLogs(ctx context.Context, projectID int) ([]*Proje
 		}
 		logs = append(logs, log)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return logs, nil
 }
@@ -479,6 +488,9 @@ func (r *Repository) GetAttachments(ctx context.Context, projectID int) ([]*Proj
 			return nil, fmt.Errorf("failed to scan attachment: %w", err)
 		}
 		attachments = append(attachments, att)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return attachments, nil

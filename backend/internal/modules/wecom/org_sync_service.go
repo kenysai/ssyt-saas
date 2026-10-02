@@ -234,6 +234,9 @@ func (s *OrgSyncService) ListSyncRecords(ctx context.Context, limit int) ([]*Org
 		}
 		records = append(records, record)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return records, nil
 }
@@ -351,6 +354,9 @@ func (s *OrgSyncService) ListPendingChanges(ctx context.Context, filter *Pending
 		}
 		items = append(items, change)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return &PendingChangeListResponse{
 		Items:    items,
@@ -404,6 +410,9 @@ func (s *OrgSyncService) ApproveAllNew(ctx context.Context, syncRecordID int, re
 			return 0, err
 		}
 		changes = append(changes, change)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
 	}
 	rows.Close()
 
@@ -1098,6 +1107,9 @@ func (s *OrgSyncService) listLocalDepartmentIDs(ctx context.Context) []localDepa
 			ids = append(ids, d)
 		}
 	}
+	if rows.Err() != nil {
+		return nil
+	}
 	return ids
 }
 
@@ -1114,6 +1126,9 @@ func (s *OrgSyncService) listEmployeeWxUserIDs(ctx context.Context) []string {
 		if rows.Scan(&id) == nil {
 			ids = append(ids, id)
 		}
+	}
+	if rows.Err() != nil {
+		return nil
 	}
 	return ids
 }

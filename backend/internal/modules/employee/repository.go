@@ -280,6 +280,9 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 		}
 		employees = append(employees, emp)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 
 	return employees, total, nil
 }
@@ -388,6 +391,9 @@ func (r *Repository) listEmployeeDepartmentIDs(ctx context.Context, employeeID i
 		}
 		ids = append(ids, id)
 	}
+	if err := rows.Err(); err != nil {
+		return nil
+	}
 	return ids
 }
 
@@ -480,6 +486,9 @@ func (r *Repository) GetAuditLogs(ctx context.Context, employeeID int, limit int
 		}
 		logs = append(logs, log)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return logs, nil
 }
@@ -508,6 +517,9 @@ func (r *Repository) GetByEmployeeNos(ctx context.Context, nos []string) (map[st
 			return nil, err
 		}
 		result[emp.EmployeeNo] = emp
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return result, nil
 }

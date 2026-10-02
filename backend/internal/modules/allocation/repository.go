@@ -160,6 +160,9 @@ func (r *Repository) ListAssignments(ctx context.Context, filter *AssignmentFilt
 		}
 		assignments = append(assignments, a)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 
 	return assignments, total, nil
 }
@@ -196,6 +199,9 @@ func (r *Repository) ListAssignmentsByEmployee(ctx context.Context, employeeID i
 			return nil, fmt.Errorf("failed to scan assignment: %w", err)
 		}
 		assignments = append(assignments, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return assignments, nil
@@ -340,6 +346,9 @@ func (r *Repository) ListAdjustments(ctx context.Context, employeeID *int, month
 		}
 		adjustments = append(adjustments, adj)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return adjustments, nil
 }
@@ -355,7 +364,6 @@ func (r *Repository) ApproveAdjustment(ctx context.Context, id int, approvedBy i
 	}
 	return nil
 }
-
 
 // Related data helpers
 
@@ -419,6 +427,9 @@ func (r *Repository) ListActiveEmployees(ctx context.Context) ([]*EmployeeInfo, 
 		}
 		employees = append(employees, e)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return employees, nil
 }
@@ -454,6 +465,9 @@ func (r *Repository) ListAssignmentsByProject(ctx context.Context, projectID int
 			return nil, fmt.Errorf("failed to scan assignment: %w", err)
 		}
 		assignments = append(assignments, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return assignments, nil
@@ -507,10 +521,12 @@ func (r *Repository) GetCertificationsByEmployee(ctx context.Context, employeeID
 		}
 		certs = append(certs, c)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return certs, nil
 }
-
 
 func (r *Repository) GetCertificationsByProject(ctx context.Context, projectID int) ([]*EmployeeProjectCertification, error) {
 	query := `
@@ -539,6 +555,9 @@ func (r *Repository) GetCertificationsByProject(ctx context.Context, projectID i
 			return nil, fmt.Errorf("failed to scan certification: %w", err)
 		}
 		certs = append(certs, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return certs, nil
@@ -604,6 +623,9 @@ func (r *Repository) GetClientCertificationsByEmployee(ctx context.Context, empl
 		}
 		certs = append(certs, c)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return certs, nil
 }
@@ -635,6 +657,9 @@ func (r *Repository) GetClientCertificationsByClient(ctx context.Context, client
 			return nil, fmt.Errorf("failed to scan client certification: %w", err)
 		}
 		certs = append(certs, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return certs, nil

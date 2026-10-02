@@ -34,6 +34,9 @@ func (r *Repository) ListCategories(ctx context.Context) ([]*AssetCategory, erro
 		}
 		items = append(items, c)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	if items == nil {
 		items = []*AssetCategory{}
 	}
@@ -161,6 +164,9 @@ func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, er
 			return nil, 0, err
 		}
 		items = append(items, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
 	}
 	if items == nil {
 		items = []*Asset{}
@@ -322,6 +328,9 @@ func (r *Repository) ListEvents(ctx context.Context, assetID int) ([]*LifecycleE
 		}
 		items = append(items, ev)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	if items == nil {
 		items = []*LifecycleEvent{}
 	}
@@ -353,6 +362,9 @@ func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
 		case AssetStatusRetired:
 			stats.Retired = count
 		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	rows.Close()
 
@@ -446,6 +458,9 @@ func (r *Repository) Snapshot(ctx context.Context, date time.Time) ([]*SnapshotA
 		}
 		s.Status = AssetStatus(statusStr)
 		items = append(items, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	if items == nil {
 		items = []*SnapshotAsset{}
