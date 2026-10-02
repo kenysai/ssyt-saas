@@ -132,12 +132,12 @@ func NewRouter(
 
 			// Recruitment (HR) routes
 			if recruitmentHandler != nil {
-				recruitmentHandler.RegisterRoutes(protected)
+				recruitmentHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Exam (AI written exam) routes
 			if examHandler != nil {
-				examHandler.RegisterRoutes(protected)
+				examHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Position config routes

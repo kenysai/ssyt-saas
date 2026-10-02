@@ -147,10 +147,10 @@ func Error(c *gin.Context, err error) {
 		AppError(c, appErr)
 		return
 	}
-	zap.L().Error("unhandled error",
-		zap.String("method", c.Request.Method),
-		zap.String("path", c.FullPath()),
-		zap.Error(err),
-	)
+	fields := []zap.Field{zap.String("path", c.FullPath()), zap.Error(err)}
+	if c.Request != nil {
+		fields = append(fields, zap.String("method", c.Request.Method))
+	}
+	zap.L().Error("unhandled error", fields...)
 	InternalError(c, "internal server error")
 }
