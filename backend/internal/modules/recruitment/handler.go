@@ -332,6 +332,11 @@ func (h *Handler) CreateCandidate(c *gin.Context) {
 }
 
 func (h *Handler) UploadAndCreateCandidate(c *gin.Context) {
+	if err := parseUploadForm(c, maxUploadFileBytes+multipartOverhead); err != nil {
+		respondError(c, err)
+		return
+	}
+
 	source := c.PostForm("source")
 	if source == "" {
 		response.BadRequest(c, "source is required")
@@ -345,6 +350,11 @@ func (h *Handler) UploadAndCreateCandidate(c *gin.Context) {
 		return
 	}
 	defer file.Close()
+
+	if err := validateUploadFile(header.Filename, header.Size, resumeExtensions); err != nil {
+		respondError(c, err)
+		return
+	}
 
 	content, err := io.ReadAll(file)
 	if err != nil {
@@ -395,6 +405,11 @@ func (h *Handler) UploadAndCreateCandidate(c *gin.Context) {
 // result, edits fields, then commits via UploadAndCreateCandidate (passing
 // the analysis back as analysis_json to avoid re-running the AI).
 func (h *Handler) AnalyzeResume(c *gin.Context) {
+	if err := parseUploadForm(c, maxUploadFileBytes+multipartOverhead); err != nil {
+		respondError(c, err)
+		return
+	}
+
 	jobID, _ := strconv.Atoi(c.PostForm("job_id")) // optional, used only to pick a JD
 
 	file, header, err := c.Request.FormFile("file")
@@ -403,6 +418,11 @@ func (h *Handler) AnalyzeResume(c *gin.Context) {
 		return
 	}
 	defer file.Close()
+
+	if err := validateUploadFile(header.Filename, header.Size, resumeExtensions); err != nil {
+		respondError(c, err)
+		return
+	}
 
 	content, err := io.ReadAll(file)
 	if err != nil {
@@ -1281,12 +1301,21 @@ func (h *Handler) UploadCandidateAttachment(c *gin.Context) {
 	}
 
 	// Parse multipart form
+	if err := parseUploadForm(c, maxUploadFileBytes+multipartOverhead); err != nil {
+		respondError(c, err)
+		return
+	}
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
 		response.BadRequest(c, "file is required")
 		return
 	}
 	defer file.Close()
+
+	if err := validateUploadFile(header.Filename, header.Size, attachmentExtensions); err != nil {
+		respondError(c, err)
+		return
+	}
 
 	// Get form values
 	name := c.PostForm("name")
@@ -1387,6 +1416,11 @@ func (h *Handler) AssessCandidateStability(c *gin.Context) {
 }
 
 func (h *Handler) BatchUploadCandidates(c *gin.Context) {
+	if err := parseUploadForm(c, maxBatchUploadBytes+multipartOverhead); err != nil {
+		respondError(c, err)
+		return
+	}
+
 	jobID, err := strconv.Atoi(c.PostForm("job_id"))
 	if err != nil || jobID <= 0 {
 		response.BadRequest(c, "job_id is required")
@@ -1402,6 +1436,13 @@ func (h *Handler) BatchUploadCandidates(c *gin.Context) {
 	if len(fileHeaders) == 0 {
 		response.BadRequest(c, "at least one file is required")
 		return
+	}
+
+	for _, fh := range fileHeaders {
+		if err := validateUploadFile(fh.Filename, fh.Size, resumeExtensions); err != nil {
+			respondError(c, err)
+			return
+		}
 	}
 
 	files := make([]BatchFile, 0, len(fileHeaders))

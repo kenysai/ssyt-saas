@@ -15,6 +15,7 @@ import (
 	"github.com/dgt-saas/backend/internal/pkg/batchprogress"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/resumetext"
+	"go.uber.org/zap"
 )
 
 type Service struct {
@@ -1249,18 +1250,44 @@ func (s *Service) UploadCandidateAttachment(ctx context.Context, candidateID int
 		return nil, fmt.Errorf("failed to set attachment file url: %w", err)
 	}
 
-	// If this is a resume, extract its text and kick off AI scoring
-	// synchronously. A parse/scoring failure should not fail the upload
-	// itself - the attachment is already saved - so errors here only
-	// mark analysis_status=failed via analyzeCandidateResumeText's own handling.
+	// If this is a resume, extract its text and kick off AI scoring in the
+	// background so the upload doesn't block on the LLM. analysis_status is
+	// set to "analyzing" before returning, so clients polling the candidate
+	// see the pending state; the background run moves it to done/failed.
+	// A parse/scoring failure never fails the upload itself.
 	if req.FileType == "resume" {
-		if text, extractErr := resumetext.Extract(ext, fileBytes); extractErr == nil {
-			jobID := s.mostRecentApplicationJobID(ctx, candidateID)
-			_, _ = s.analyzeCandidateResumeText(ctx, candidateID, text, jobID)
+		text, extractErr := resumetext.Extract(ext, fileBytes)
+		if extractErr != nil {
+			zap.L().Warn("resume text extraction failed, skipping AI analysis",
+				zap.Int("candidate_id", candidateID), zap.Error(extractErr))
+		} else {
+			if err := s.repo.UpdateCandidateAnalysisStatus(ctx, candidateID, "analyzing"); err != nil {
+				zap.L().Warn("failed to mark candidate analyzing", zap.Int("candidate_id", candidateID), zap.Error(err))
+			}
+			go s.analyzeResumeInBackground(candidateID, text)
 		}
 	}
 
 	return att, nil
+}
+
+// resumeAnalysisTimeout bounds a background resume scoring run.
+const resumeAnalysisTimeout = 5 * time.Minute
+
+// analyzeResumeInBackground runs AI resume scoring detached from the HTTP
+// request (like the batch import pipeline), logging failures and marking
+// analysis_status=failed so the candidate doesn't stay "analyzing" forever.
+func (s *Service) analyzeResumeInBackground(candidateID int, text string) {
+	ctx, cancel := context.WithTimeout(context.Background(), resumeAnalysisTimeout)
+	defer cancel()
+
+	jobID := s.mostRecentApplicationJobID(ctx, candidateID)
+	if _, err := s.analyzeCandidateResumeText(ctx, candidateID, text, jobID); err != nil {
+		zap.L().Error("background resume analysis failed", zap.Int("candidate_id", candidateID), zap.Error(err))
+		if err := s.repo.UpdateCandidateAnalysisStatus(ctx, candidateID, "failed"); err != nil {
+			zap.L().Warn("failed to mark candidate analysis failed", zap.Int("candidate_id", candidateID), zap.Error(err))
+		}
+	}
 }
 
 // mostRecentApplicationJobID returns the job ID of the candidate's most
