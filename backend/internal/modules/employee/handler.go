@@ -1,13 +1,13 @@
 package employee
 
 import (
-	"go.uber.org/zap"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 // Handler handles employee HTTP requests
