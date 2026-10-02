@@ -182,6 +182,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 
 	// Initialize WeCom module (if client is available)
 	var wecomHandler *wecom.Handler
+	var wecomCallbackHandler *wecom.CallbackHandler
 	if wecomClient != nil {
 		approvalService := wecom.NewApprovalService(wecomClient, database.Pool)
 		calendarService := wecom.NewCalendarService(database.Pool)
@@ -189,6 +190,16 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		orgSyncService := wecom.NewOrgSyncService(wecomClient, database.Pool)
 		wecomHandler = wecom.NewHandler(approvalService, calendarService, notificationService, orgSyncService)
 		log.Info("WeCom module initialized")
+
+		// The public callback is only registered when it can be verified.
+		if cfg.WeCom.Token == "" || cfg.WeCom.EncodingAESKey == "" {
+			log.Warn("WECOM_TOKEN / WECOM_ENCODING_AES_KEY not set; WeCom callback route disabled")
+		} else if callbackCrypto, err := wecom.NewCallbackCrypto(cfg.WeCom.Token, cfg.WeCom.EncodingAESKey, cfg.WeCom.CorpID); err != nil {
+			log.Warn("invalid WeCom callback config; WeCom callback route disabled", zap.Error(err))
+		} else {
+			wecomCallbackHandler = wecom.NewCallbackHandler(callbackCrypto, approvalService, orgSyncService)
+			log.Info("WeCom callback enabled at /api/wecom/callback")
+		}
 	}
 
 	// Initialize admin module
@@ -200,7 +211,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	assetHandler := asset.NewHandler(assetService)
 
 	// Initialize router
-	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, positionConfigHandler, techStackHandler, assetHandler)
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler)
 
 	return &Application{
 		Router:                router,

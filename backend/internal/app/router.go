@@ -44,6 +44,7 @@ func NewRouter(
 	recruitmentHandler *recruitment.Handler,
 	examHandler *exam.Handler,
 	wecomHandler *wecom.Handler,
+	wecomCallbackHandler *wecom.CallbackHandler,
 	positionConfigHandler *position_config.Handler,
 	techStackHandler *tech_stack_config.Handler,
 	assetHandler *asset.Handler,
@@ -98,6 +99,13 @@ func NewRouter(
 		}
 		if examHandler != nil {
 			examHandler.RegisterPublicRoutes(public, redisClient)
+		}
+
+		// WeCom "接收消息与事件" callback: public (WeCom servers can't send a
+		// JWT); authenticity is enforced by msg_signature + AES decryption +
+		// corp id check. Only registered when token/AES key are configured.
+		if wecomCallbackHandler != nil {
+			wecomCallbackHandler.RegisterPublicRoutes(api)
 		}
 
 		// Protected routes
