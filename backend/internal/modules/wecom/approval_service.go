@@ -82,14 +82,27 @@ func (s *ApprovalService) InitiateApproval(ctx context.Context, req *InitiateApp
 	return nil, errors.New("failed to serialize approval form data")
 }
 
-// HandleCallback processes a WeCom approval status-change callback.
+// Sentinel errors returned by HandleCallback. The callback endpoint treats
+// both as "nothing to do" (acknowledge, don't make WeCom retry):
+// sys_approval_change fires for every approval in the corp, not just ones
+// initiated by this system.
+var (
+	ErrApprovalNotFound      = errors.New("approval record not found")
+	ErrUnknownApprovalStatus = errors.New("unknown approval status")
+)
+
+// HandleCallback processes a WeCom approval status-change callback. It is
+// idempotent: WeCom retries deliveries, so a callback whose status equals the
+// stored one is a no-op, a late "pending" never overwrites a final state, and
+// the update is conditional on the status read so concurrent duplicate
+// deliveries apply (and trigger side effects) at most once.
 func (s *ApprovalService) HandleCallback(ctx context.Context, req *ApprovalCallbackRequest) error {
 	record, err := s.getApprovalByWecomInstanceID(ctx, req.SpNo)
 	if err != nil {
 		return fmt.Errorf("failed to get approval record: %w", err)
 	}
 	if record == nil {
-		return errors.New("approval record not found")
+		return ErrApprovalNotFound
 	}
 
 	status, err := mapSpStatus(req.SpStatus)
@@ -97,10 +110,15 @@ func (s *ApprovalService) HandleCallback(ctx context.Context, req *ApprovalCallb
 		return err
 	}
 
+	prevStatus := record.ApprovalStatus
+	if !approvalTransitionNeeded(prevStatus, status) {
+		return nil
+	}
+
 	now := time.Now()
 	record.ApprovalStatus = status
 	record.CallbackReceivedAt = &now
-	if status == ApprovalStatusApproved || status == ApprovalStatusRejected || status == ApprovalStatusCancelled {
+	if isFinalApprovalStatus(status) {
 		record.CompletedAt = &now
 	}
 
@@ -110,8 +128,13 @@ func (s *ApprovalService) HandleCallback(ctx context.Context, req *ApprovalCallb
 		record.RawPayload = &cbStr
 	}
 
-	if err := s.updateApprovalStatus(ctx, record); err != nil {
+	applied, err := s.updateApprovalStatusFrom(ctx, record, prevStatus)
+	if err != nil {
 		return fmt.Errorf("failed to update approval record: %w", err)
+	}
+	if !applied {
+		// A concurrent delivery already changed the status.
+		return nil
 	}
 
 	// Trigger business side effects once the request is approved.
@@ -122,6 +145,22 @@ func (s *ApprovalService) HandleCallback(ctx context.Context, req *ApprovalCallb
 	}
 
 	return nil
+}
+
+func isFinalApprovalStatus(s ApprovalStatus) bool {
+	return s == ApprovalStatusApproved || s == ApprovalStatusRejected || s == ApprovalStatusCancelled
+}
+
+// approvalTransitionNeeded reports whether a callback status should be
+// applied over the stored one.
+func approvalTransitionNeeded(current, next ApprovalStatus) bool {
+	if current == next {
+		return false
+	}
+	if isFinalApprovalStatus(current) && next == ApprovalStatusPending {
+		return false
+	}
+	return true
 }
 
 // GetApproval retrieves an approval record by local ID.
@@ -231,7 +270,7 @@ func mapSpStatus(spStatus int) (ApprovalStatus, error) {
 	case 4:
 		return ApprovalStatusCancelled, nil
 	default:
-		return "", fmt.Errorf("unknown approval status: %d", spStatus)
+		return "", fmt.Errorf("%w: %d", ErrUnknownApprovalStatus, spStatus)
 	}
 }
 
@@ -348,6 +387,23 @@ func (s *ApprovalService) updateApprovalStatus(ctx context.Context, record *Appr
 		record.ID, record.ApprovalStatus, record.CompletedAt, record.CallbackReceivedAt, record.RawPayload,
 	)
 	return err
+}
+
+// updateApprovalStatusFrom applies a callback status change only if the row
+// still has prevStatus. It reports whether the row was updated.
+func (s *ApprovalService) updateApprovalStatusFrom(ctx context.Context, record *ApprovalRecord, prevStatus ApprovalStatus) (bool, error) {
+	query := `
+		UPDATE approval_instances
+		SET approval_status = $2, completed_at = $3, callback_received_at = $4, raw_payload = $5
+		WHERE id = $1 AND approval_status = $6
+	`
+	tag, err := s.pool.Exec(ctx, query,
+		record.ID, record.ApprovalStatus, record.CompletedAt, record.CallbackReceivedAt, record.RawPayload, prevStatus,
+	)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
 }
 
 func (s *ApprovalService) listApprovals(ctx context.Context, filter *ApprovalFilter) ([]*ApprovalRecord, int, error) {
