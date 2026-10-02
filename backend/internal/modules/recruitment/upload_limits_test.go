@@ -2,35 +2,35 @@ package recruitment
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 )
 
-func TestValidateUploadFile(t *testing.T) {
+func TestCheckUploadSize(t *testing.T) {
 	cases := []struct {
 		name     string
 		filename string
 		size     int64
-		allowed  []string
 		wantErr  error
 	}{
-		{"pdf resume ok", "cv.PDF", 1024, resumeExtensions, nil},
-		{"docx resume ok", "cv.docx", 1024, resumeExtensions, nil},
-		{"doc not extractable", "cv.doc", 1024, resumeExtensions, ErrUnsupportedFileType},
-		{"doc attachment ok", "cv.doc", 1024, attachmentExtensions, nil},
-		{"exe rejected", "evil.exe", 10, attachmentExtensions, ErrUnsupportedFileType},
-		{"no extension rejected", "resume", 10, attachmentExtensions, ErrUnsupportedFileType},
-		{"at limit ok", "cv.pdf", maxUploadFileBytes, resumeExtensions, nil},
-		{"over limit", "cv.pdf", maxUploadFileBytes + 1, resumeExtensions, ErrUploadTooLarge},
+		{"pdf ok", "cv.PDF", 1024, nil},
+		{"doc ok", "cv.doc", 1024, nil},
+		{"any extension ok", "photo.png", 1024, nil},
+		{"no extension ok", "resume", 10, nil},
+		{"at limit ok", "cv.pdf", maxUploadFileBytes, nil},
+		{"over limit", "cv.pdf", maxUploadFileBytes + 1, ErrUploadTooLarge},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateUploadFile(tc.filename, tc.size, tc.allowed)
+			err := checkUploadSize(tc.filename, tc.size)
 			if tc.wantErr == nil {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
@@ -41,6 +41,30 @@ func TestValidateUploadFile(t *testing.T) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+// A file the handler rejected (e.g. oversized) must be recorded as that
+// file's own failure rather than aborting the batch.
+func TestProcessBatchFileRejectedFileFails(t *testing.T) {
+	var mu sync.Mutex
+	file := BatchFile{Filename: "huge.pdf", Err: checkUploadSize("huge.pdf", maxUploadFileBytes+1)}
+	out := (&Service{}).processBatchFile(context.Background(), 0, 3, file, &Job{ID: 1}, 0, &mu)
+	if !out.fail || out.success || out.dup {
+		t.Fatalf("outcome = %+v, want fail only", out)
+	}
+	if !strings.Contains(out.log, "huge.pdf") {
+		t.Fatalf("log %q should name the file", out.log)
+	}
+}
+
+// Formats the extractor can't parse fail per file, as before the whitelist.
+func TestProcessBatchFileUnsupportedFormatFails(t *testing.T) {
+	var mu sync.Mutex
+	file := BatchFile{Filename: "cv.doc", Content: []byte("legacy word file")}
+	out := (&Service{}).processBatchFile(context.Background(), 0, 1, file, &Job{ID: 1}, 0, &mu)
+	if !out.fail || out.success || out.dup {
+		t.Fatalf("outcome = %+v, want fail only", out)
 	}
 }
 

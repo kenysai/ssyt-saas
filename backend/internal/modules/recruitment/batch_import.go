@@ -28,6 +28,9 @@ const maxBatchConcurrency = 4
 type BatchFile struct {
 	Filename string
 	Content  []byte
+	// Err, if set, marks a file the handler already rejected (e.g. over the
+	// per-file size cap); it is recorded as that file's failure.
+	Err error
 }
 
 // StartBatchImport reads job/operator context, generates a task ID, and
@@ -149,6 +152,12 @@ func (s *Service) processBatchFile(ctx context.Context, idx, total int, file Bat
 	result  *batchprogress.Result
 }) {
 	prefix := fmt.Sprintf("(%d/%d) %s", idx+1, total, file.Filename)
+
+	if file.Err != nil {
+		outcome.log = fmt.Sprintf("%s ✗ 文件被拒绝：%v", prefix, file.Err)
+		outcome.fail = true
+		return
+	}
 
 	text, err := resumetext.Extract(filepath.Ext(file.Filename), file.Content)
 	if err != nil {

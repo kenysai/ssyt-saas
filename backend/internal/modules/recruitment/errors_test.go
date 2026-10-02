@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/dgt-saas/backend/internal/pkg/resumetext"
 	"github.com/gin-gonic/gin"
 )
 
@@ -26,7 +27,9 @@ func TestRespondErrorMapsSentinels(t *testing.T) {
 		{"validation", invalidInput("title is required"), http.StatusBadRequest},
 		{"stage transition", fmt.Errorf("%w from a to b", ErrInvalidStageChange), http.StatusBadRequest},
 		{"duplicate phone", ErrCandidatePhoneExists, http.StatusBadRequest},
-		{"upload too large", ErrUploadTooLarge, http.StatusBadRequest},
+		{"upload too large", ErrUploadTooLarge, http.StatusRequestEntityTooLarge},
+		{"wrapped upload too large", fmt.Errorf("%w (limit 20 MB)", ErrUploadTooLarge), http.StatusRequestEntityTooLarge},
+		{"unsupported resume format", fmt.Errorf("failed to extract resume text: %w", resumetext.ErrUnsupportedFormat), http.StatusBadRequest},
 		{"unknown", errors.New("boom"), http.StatusInternalServerError},
 	}
 
