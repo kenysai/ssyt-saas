@@ -339,7 +339,9 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 func (r *Repository) AssignDepartment(ctx context.Context, employeeID, departmentID int, isLeader, isPrimary bool) error {
 	// If isPrimary, first remove primary flag from other departments
 	if isPrimary {
-		_, _ = r.pool.Exec(ctx, `UPDATE employee_departments SET is_primary = FALSE WHERE employee_id = $1`, employeeID)
+		if _, err := r.pool.Exec(ctx, `UPDATE employee_departments SET is_primary = FALSE WHERE employee_id = $1`, employeeID); err != nil {
+			return fmt.Errorf("failed to reset primary department: %w", err)
+		}
 	}
 
 	query := `
@@ -419,13 +421,8 @@ func (r *Repository) GetEmployeeDepartments(ctx context.Context, employeeID int)
 		depts = append(depts, ed)
 	}
 
-	// Log the result
-	if len(depts) > 0 {
-		deptIDs := make([]int, len(depts))
-		for i, d := range depts {
-			deptIDs[i] = d.DepartmentID
-		}
-		fmt.Printf("GetEmployeeDepartments(%d): found %d departments: %v\n", employeeID, len(depts), deptIDs)
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate employee departments: %w", err)
 	}
 
 	return depts, nil

@@ -1,7 +1,7 @@
 package employee
 
 import (
-	"log"
+	"go.uber.org/zap"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
@@ -96,7 +96,6 @@ func (h *Handler) Get(c *gin.Context) {
 
 	h.desensitize(c, emp)
 
-	log.Printf("Get employee %d: returning %d departments", id, len(emp.Departments))
 	response.OK(c, emp)
 }
 
@@ -159,7 +158,7 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 
-	log.Printf("Update employee %d: DepartmentIDs=%v, PrimaryDeptID=%d", id, req.DepartmentIDs, req.PrimaryDeptID)
+	zap.L().Debug("update employee request", zap.Int("employee_id", id), zap.Any("department_ids", req.DepartmentIDs), zap.Int("primary_dept_id", req.PrimaryDeptID))
 
 	if !h.checkScopeAccess(c, id) {
 		response.NotFound(c, "Employee not found")

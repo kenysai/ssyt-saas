@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"go.uber.org/zap"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -150,7 +150,9 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	for _, deptID := range req.DepartmentIDs {
 		isPrimary := deptID == req.PrimaryDeptID
 		if err := s.repo.AssignDepartment(ctx, emp.ID, deptID, false, isPrimary); err != nil {
-			// Log error but don't fail
+			// The employee row is already created; don't fail the request.
+			zap.L().Warn("failed to assign department to new employee",
+				zap.Int("employee_id", emp.ID), zap.Int("department_id", deptID), zap.Error(err))
 		}
 	}
 
@@ -163,10 +165,22 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 		Remark:     "Employee created",
 	})
 
-	// Load departments
-	emp.Departments, _ = s.repo.GetEmployeeDepartments(ctx, emp.ID)
+	// Reload departments for the response. The write has already succeeded, so
+	// a failure here is logged rather than turned into an error response.
+	s.loadDepartmentsBestEffort(ctx, emp)
 
 	return emp, nil
+}
+
+// loadDepartmentsBestEffort attaches the employee's departments, logging (not
+// returning) a load failure. Only for responses after a successful write.
+func (s *Service) loadDepartmentsBestEffort(ctx context.Context, emp *Employee) {
+	depts, err := s.repo.GetEmployeeDepartments(ctx, emp.ID)
+	if err != nil {
+		zap.L().Warn("failed to reload employee departments", zap.Int("employee_id", emp.ID), zap.Error(err))
+		return
+	}
+	emp.Departments = depts
 }
 
 // IsEmployeeInDepartments reports whether the employee belongs to at least
@@ -198,22 +212,14 @@ func (s *Service) GetByID(ctx context.Context, id int) (*Employee, error) {
 	// Load departments
 	depts, err := s.repo.GetEmployeeDepartments(ctx, emp.ID)
 	if err != nil {
-		log.Printf("Failed to load departments for employee %d: %v", emp.ID, err)
+		return nil, err
 	}
 	emp.Departments = depts
-
-	// Detailed logging
-	deptIDs := make([]int, len(depts))
-	for i, d := range depts {
-		deptIDs[i] = d.DepartmentID
-	}
-	log.Printf("GetByID employee %d (%s): loaded %d departments with IDs: %v", emp.ID, emp.Name, len(depts), deptIDs)
 
 	// Ensure departments is never nil (use empty slice instead)
 	if emp.Departments == nil {
 		emp.Departments = []*EmployeeDepartment{}
 	}
-
 
 		// Compute display title
 		displayTitle := computeDisplayTitle(emp)
@@ -236,12 +242,9 @@ func (s *Service) List(ctx context.Context, filter *EmployeeFilter) (*EmployeeLi
 	for _, emp := range items {
 		depts, err := s.repo.GetEmployeeDepartments(ctx, emp.ID)
 		if err != nil {
-			log.Printf("Failed to load departments for employee %d: %v", emp.ID, err)
+			return nil, err
 		}
 		emp.Departments = depts
-		if len(depts) > 0 {
-			log.Printf("List employee %d: loaded %d departments", emp.ID, len(depts))
-		}
 	}
 
 	return &EmployeeListResponse{
@@ -417,7 +420,6 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 
 		// Update departments if provided (including empty array to remove all)
 		if req.DepartmentIDs != nil {
-			log.Printf("Updating departments for employee %d: %v", emp.ID, *req.DepartmentIDs)
 
 			// Validate: primary_dept_id must be in department_ids
 			effectivePrimaryDeptID := req.PrimaryDeptID
@@ -433,7 +435,8 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 					// If primary_dept_id is not in department_ids, use first department or 0
 					if len(*req.DepartmentIDs) > 0 {
 						effectivePrimaryDeptID = (*req.DepartmentIDs)[0]
-						log.Printf("Primary dept %d not in department_ids, using first dept %d instead", req.PrimaryDeptID, effectivePrimaryDeptID)
+					zap.L().Debug("primary dept not in department_ids, using first dept instead",
+						zap.Int("employee_id", emp.ID), zap.Int("primary_dept_id", req.PrimaryDeptID), zap.Int("effective_primary_dept_id", effectivePrimaryDeptID))
 					} else {
 						effectivePrimaryDeptID = 0
 					}
@@ -441,22 +444,22 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 			}
 
 			// First, remove all existing department assignments
-			existingDepts, _ := s.repo.GetEmployeeDepartments(ctx, emp.ID)
-			log.Printf("Existing departments: %d", len(existingDepts))
+		existingDepts, err := s.repo.GetEmployeeDepartments(ctx, emp.ID)
+		if err != nil {
+			return nil, err
+		}
 			for _, ed := range existingDepts {
-				log.Printf("Removing department %d", ed.DepartmentID)
-				s.repo.RemoveDepartment(ctx, emp.ID, ed.DepartmentID)
+			if err := s.repo.RemoveDepartment(ctx, emp.ID, ed.DepartmentID); err != nil {
+				return nil, err
+			}
 			}
 			// Then assign new departments
 			for _, deptID := range *req.DepartmentIDs {
 				isPrimary := effectivePrimaryDeptID > 0 && deptID == effectivePrimaryDeptID
-				log.Printf("Assigning department %d, isPrimary=%v", deptID, isPrimary)
 				if err := s.repo.AssignDepartment(ctx, emp.ID, deptID, false, isPrimary); err != nil {
-					log.Printf("Failed to assign department: %v", err)
+				return nil, err
 				}
 			}
-		} else {
-			log.Printf("DepartmentIDs is nil, not updating departments")
 		}
 
 	// Write audit logs
@@ -473,8 +476,9 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 		})
 	}
 
-	// Load departments
-	emp.Departments, _ = s.repo.GetEmployeeDepartments(ctx, emp.ID)
+	// Reload departments for the response. The write has already succeeded, so
+	// a failure here is logged rather than turned into an error response.
+	s.loadDepartmentsBestEffort(ctx, emp)
 
 	return emp, nil
 }
@@ -585,8 +589,9 @@ func (s *Service) Resign(ctx context.Context, id int, req *ResignRequest, change
 		Remark:     fmt.Sprintf("Employee resigned. Reason: %s", req.Reason),
 	})
 
-	// Load departments
-	emp.Departments, _ = s.repo.GetEmployeeDepartments(ctx, emp.ID)
+	// Reload departments for the response. The write has already succeeded, so
+	// a failure here is logged rather than turned into an error response.
+	s.loadDepartmentsBestEffort(ctx, emp)
 
 	return emp, nil
 }
@@ -655,7 +660,12 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 				Position:    row.Position,
 				BaseLevel:   row.BaseLevel,
 				HireDate:    row.HireDate,
-				DepartmentIDs: func() *[]int { if len(row.DepartmentIDs) > 0 { return &row.DepartmentIDs }; return nil }(),
+				DepartmentIDs: func() *[]int {
+					if len(row.DepartmentIDs) > 0 {
+						return &row.DepartmentIDs
+					}
+					return nil
+				}(),
 			}
 			if _, err := s.Update(ctx, emp.ID, updateReq, changedBy); err != nil {
 				r.Action = "error"

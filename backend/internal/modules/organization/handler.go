@@ -1,7 +1,7 @@
 package organization
 
 import (
-	"log"
+	"go.uber.org/zap"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
@@ -104,7 +104,7 @@ func (h *Handler) List(c *gin.Context) {
 func (h *Handler) Tree(c *gin.Context) {
 	departments, err := h.service.GetTree(c.Request.Context())
 	if err != nil {
-		log.Printf("Failed to get department tree: %v", err)
+		zap.L().Error("failed to get department tree", zap.Error(err))
 		response.InternalError(c, "Failed to get department tree")
 		return
 	}
