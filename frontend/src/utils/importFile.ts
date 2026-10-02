@@ -26,7 +26,7 @@ export async function parseTableFile(file: File): Promise<{ headers: string[]; r
 }
 
 export function cleanText(s: string): string {
-  return s.replace(/[ ﻿​　]/g, ' ').trim()
+  return s.replace(/[ \uFEFF\u200B\u3000]/g, ' ').trim()
 }
 
 export interface SampleColumn {

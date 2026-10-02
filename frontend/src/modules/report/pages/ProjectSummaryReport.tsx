@@ -78,7 +78,7 @@ export function ProjectSummaryReport() {
   }, [status])
 
   const handleExport = () => {
-    const filters: Record<string, any> = {}
+    const filters: Record<string, unknown> = {}
     if (status) filters.status = status
     exportReport('project_summary', format, filters, true)
   }

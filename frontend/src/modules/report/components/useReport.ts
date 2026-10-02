@@ -12,13 +12,13 @@ interface UseReportReturn<T> {
   data: T | null
   loading: boolean
   error: string | null
-  fetchData: (params?: Record<string, any>) => Promise<T | null>
-  exportReport: (reportType: string, format: 'xlsx' | 'csv', filters: Record<string, any>, includeCharts?: boolean) => Promise<boolean>
+  fetchData: (params?: Record<string, unknown>) => Promise<T | null>
+  exportReport: (reportType: string, format: 'xlsx' | 'csv', filters: Record<string, unknown>, includeCharts?: boolean) => Promise<boolean>
 }
 
 // reporting service returns raw JSON (not the ApiResponse wrapper), so we
 // bypass the interceptor's .data unwrap via transformResponse.
-async function reportGet<T>(endpoint: string, params?: Record<string, any>): Promise<T> {
+async function reportGet<T>(endpoint: string, params?: Record<string, unknown>): Promise<T> {
   const res = await apiClient.get<T>(endpoint, { params, transformResponse: [(d) => d] })
   return JSON.parse(res as unknown as string) as T
 }
@@ -39,7 +39,7 @@ export function useReport<T>(options: UseReportOptions<T>): UseReportReturn<T> {
   const toast = useToast()
   const { t } = useTranslation()
 
-  const fetchData = useCallback(async (params?: Record<string, any>): Promise<T | null> => {
+  const fetchData = useCallback(async (params?: Record<string, unknown>): Promise<T | null> => {
     setLoading(true)
     setError(null)
     try {
@@ -59,7 +59,7 @@ export function useReport<T>(options: UseReportOptions<T>): UseReportReturn<T> {
   const exportReport = useCallback(async (
     reportType: string,
     format: 'xlsx' | 'csv',
-    filters: Record<string, any>,
+    filters: Record<string, unknown>,
     includeCharts: boolean = false
   ): Promise<boolean> => {
     try {
@@ -103,7 +103,7 @@ export function useExport() {
   const exportReport = useCallback(async (
     reportType: string,
     format: 'xlsx' | 'csv',
-    filters: Record<string, any>,
+    filters: Record<string, unknown>,
     includeCharts: boolean = false
   ): Promise<boolean> => {
     setExportLoading(true)

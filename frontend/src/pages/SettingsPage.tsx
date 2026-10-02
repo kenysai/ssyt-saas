@@ -34,6 +34,8 @@ import { CSS } from '@dnd-kit/utilities'
 
 import { useAuthStore } from '@/store/authStore'
 import { apiClient } from '@/api/client'
+import type { ApiResponse } from '@/api/types'
+import { apiErrorMessage } from '@/utils/password'
 import { assetApi, AssetCategory, type ImportAssetCategoryRow, type ImportAssetCategoryResult, type ImportAssetCategoryResultRow } from '@/modules/asset/api'
 import { techStackConfigApi, type TechStackConfig, type ImportTechStackRow, type ImportTechStackResult, type ImportTechStackResultRow } from '@/modules/tech_stack_config/api'
 
@@ -752,8 +754,8 @@ function DataManagement() {
       a.download = 'dgt_export.json'
       a.click()
       URL.revokeObjectURL(url)
-    } catch (err: any) {
-      setExportError(err?.response?.data?.error?.message ?? err?.message ?? t('settings.data.exportFailed'))
+    } catch (err: unknown) {
+      setExportError(apiErrorMessage(err, t('settings.data.exportFailed')))
     } finally {
       setExporting(false)
     }
@@ -772,10 +774,10 @@ function DataManagement() {
       try {
         const parsed = JSON.parse(ev.target?.result as string)
         const data = parsed.data ?? parsed
-        const res = await apiClient.post('/api/admin/import', { data, overwrite })
-        setImportResult((res as any)?.data?.imported ?? {})
-      } catch (err: any) {
-        setImportError(err?.response?.data?.message ?? err?.message ?? t('settings.data.importFailed'))
+        const res = await apiClient.post('/api/admin/import', { data, overwrite }) as ApiResponse<{ imported?: Record<string, number> }>
+        setImportResult(res?.data?.imported ?? {})
+      } catch (err: unknown) {
+        setImportError(apiErrorMessage(err, t('settings.data.importFailed')))
       } finally {
         setImporting(false)
       }

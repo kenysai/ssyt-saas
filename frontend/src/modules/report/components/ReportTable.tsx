@@ -19,6 +19,8 @@ interface Column<T> {
   label: string
   width?: number
   align?: 'left' | 'right' | 'center'
+  // Column value type depends on the (possibly dotted) key, so callers annotate it themselves.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   render?: (value: any, row: T) => ReactNode
 }
 
@@ -31,7 +33,7 @@ interface ReportTableProps<T> {
   maxHeight?: number | string
 }
 
-export function ReportTable<T extends Record<string, any>>({
+export function ReportTable<T extends object>({
   columns,
   data,
   emptyMessage,
@@ -42,19 +44,19 @@ export function ReportTable<T extends Record<string, any>>({
   const { t } = useTranslation()
   const emptyMsg = emptyMessage ?? t('report.table.noData')
 
-  const getValue = (row: T, key: keyof T | string): any => {
+  const getValue = (row: T, key: keyof T | string): unknown => {
     if (typeof key === 'string' && key.includes('.')) {
       const keys = key.split('.')
-      let value: any = row
+      let value: unknown = row
       for (const k of keys) {
-        value = value?.[k]
+        value = (value as Record<string, unknown> | null | undefined)?.[k]
       }
       return value
     }
     return row[key as keyof T]
   }
 
-  const defaultRender = (value: any): ReactNode => {
+  const defaultRender = (value: unknown): ReactNode => {
     if (value === null || value === undefined) return '-'
     if (typeof value === 'boolean') return value ? t('common.bool.yes') : t('common.bool.no')
     if (typeof value === 'number') return value.toLocaleString()
@@ -142,7 +144,7 @@ export function ReportTable<T extends Record<string, any>>({
   )
 }
 
-export function renderStatus(status: string, t?: (key: string, opts?: any) => string): ReactNode {
+export function renderStatus(status: string, t?: (key: string, opts?: Record<string, unknown>) => string): ReactNode {
   const colors: Record<string, 'success' | 'warning' | 'error' | 'info' | 'default'> = {
     active: 'success',
     inactive: 'warning',

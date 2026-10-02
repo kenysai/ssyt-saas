@@ -15,6 +15,8 @@ import {
 } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { offerLinkApi, type OfferLinkDetail } from '../api'
+import { isAxiosError } from 'axios'
+import { apiErrorMessage } from '@/utils/password'
 
 type PageState = 'loading' | 'phone' | 'detail' | 'done' | 'error'
 
@@ -56,10 +58,10 @@ export function OfferLinkPage() {
           setState('error')
         }
       })
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         setError({
-          status: err?.response?.status,
-          message: err?.response?.data?.error?.message || t('public.offer.loadFailed'),
+          status: isAxiosError(err) ? err.response?.status : undefined,
+          message: apiErrorMessage(err, t('public.offer.loadFailed')),
         })
         setState('error')
       })
@@ -83,8 +85,8 @@ export function OfferLinkPage() {
       } else {
         setPhoneError(detailRes.error?.message || t('public.offer.verifyFailed'))
       }
-    } catch (err: any) {
-      setPhoneError(err?.response?.data?.error?.message || t('public.offer.verifyFailed'))
+    } catch (err: unknown) {
+      setPhoneError(apiErrorMessage(err, t('public.offer.verifyFailed')))
     } finally {
       setVerifying(false)
     }

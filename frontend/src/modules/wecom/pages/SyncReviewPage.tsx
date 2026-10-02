@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { useToast, DataTable, ListPageShell } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { wecomApi, PendingChange, PendingChangeStatus, SyncRecord } from '../api'
+import { apiErrorMessage } from '@/utils/password'
 
 const STATUS_COLORS: Record<PendingChangeStatus, 'default' | 'success' | 'error' | 'warning'> = {
   pending: 'warning',
@@ -71,7 +72,7 @@ export function SyncReviewPage() {
       invalidate()
       void id
     },
-    onError: (err: any) => toast.error(err?.error?.message ?? t('common.toast.actionFailed')),
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, t('common.toast.actionFailed'))),
   })
 
   const rejectMutation = useMutation({
@@ -80,7 +81,7 @@ export function SyncReviewPage() {
       toast.success(t('wecom.sync.review.rejected'))
       invalidate()
     },
-    onError: (err: any) => toast.error(err?.error?.message ?? t('common.toast.actionFailed')),
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, t('common.toast.actionFailed'))),
   })
 
   const approveAllMutation = useMutation({
@@ -90,7 +91,7 @@ export function SyncReviewPage() {
       toast.success(t('wecom.sync.review.appliedAll', { count: applied }))
       invalidate()
     },
-    onError: (err: any) => toast.error(err?.error?.message ?? t('common.toast.actionFailed')),
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, t('common.toast.actionFailed'))),
   })
 
   // Bulk "approve all new" targets the sync run that produced the current queue.
@@ -118,7 +119,7 @@ export function SyncReviewPage() {
       queryClient.invalidateQueries({ queryKey: ['wecom', 'sync', 'pending'] })
       queryClient.invalidateQueries({ queryKey: ['wecom', 'sync', 'records'] })
     },
-    onError: (err: any) => toast.error(err?.error?.message ?? t('wecom.sync.syncFailed')),
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, t('wecom.sync.syncFailed'))),
   })
 
   const items = data?.success ? data.data.items : []
