@@ -153,7 +153,7 @@ func (h *Handler) CreateJob(c *gin.Context) {
 	userID := getUserIDFromContext(c)
 	job, err := h.service.CreateJob(c.Request.Context(), &req, userID)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -169,11 +169,7 @@ func (h *Handler) GetJob(c *gin.Context) {
 
 	job, err := h.service.GetJob(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "job not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -196,7 +192,7 @@ func (h *Handler) ListJobs(c *gin.Context) {
 
 	resp, err := h.service.ListJobs(c.Request.Context(), filter)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -218,11 +214,7 @@ func (h *Handler) UpdateJob(c *gin.Context) {
 
 	job, err := h.service.UpdateJob(c.Request.Context(), id, &req)
 	if err != nil {
-		if err.Error() == "job not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -251,11 +243,7 @@ func (h *Handler) UpdateJobStatus(c *gin.Context) {
 
 	err = h.service.UpdateJobStatus(c.Request.Context(), id, JobStatus(req.Status))
 	if err != nil {
-		if err.Error() == "job not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -277,11 +265,7 @@ func (h *Handler) SetJobStabilityTemplate(c *gin.Context) {
 
 	job, err := h.service.SetJobStabilityTemplate(c.Request.Context(), id, &req)
 	if err != nil {
-		if err.Error() == "job not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -297,11 +281,7 @@ func (h *Handler) DeleteJob(c *gin.Context) {
 
 	err = h.service.DeleteJob(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "job not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -317,7 +297,7 @@ func (h *Handler) ListJobApplications(c *gin.Context) {
 
 	apps, err := h.service.ListApplications(c.Request.Context(), &jobID, nil)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -344,11 +324,7 @@ func (h *Handler) CreateCandidate(c *gin.Context) {
 
 	candidate, err := h.service.CreateCandidate(c.Request.Context(), &req)
 	if err != nil {
-		if err.Error() == "candidate with this phone already exists" {
-			response.BadRequest(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -397,12 +373,7 @@ func (h *Handler) UploadAndCreateCandidate(c *gin.Context) {
 
 	result, err := h.service.UploadAndCreateCandidate(c.Request.Context(), req)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrResumeTooShort), errors.Is(err, ErrResumeNoPhone):
-			response.BadRequest(c, err.Error())
-		default:
-			response.Error(c, err)
-		}
+		respondError(c, err)
 		return
 	}
 
@@ -445,12 +416,7 @@ func (h *Handler) AnalyzeResume(c *gin.Context) {
 		JobID:    jobID,
 	})
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrResumeTooShort), errors.Is(err, ErrResumeNoPhone):
-			response.BadRequest(c, err.Error())
-		default:
-			response.Error(c, err)
-		}
+		respondError(c, err)
 		return
 	}
 
@@ -501,11 +467,7 @@ func (h *Handler) GetCandidate(c *gin.Context) {
 
 	candidate, err := h.service.GetCandidate(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "candidate not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -530,7 +492,7 @@ func (h *Handler) ListCandidates(c *gin.Context) {
 
 	resp, err := h.service.ListCandidates(c.Request.Context(), filter)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -552,15 +514,7 @@ func (h *Handler) UpdateCandidate(c *gin.Context) {
 
 	candidate, err := h.service.UpdateCandidate(c.Request.Context(), id, &req)
 	if err != nil {
-		if err.Error() == "candidate not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		if err.Error() == "candidate with this phone already exists" {
-			response.BadRequest(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -584,7 +538,7 @@ func (h *Handler) UpdateCandidateStatus(c *gin.Context) {
 
 	err = h.service.UpdateCandidateStatus(c.Request.Context(), id, CandidateStatus(req.Status))
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -606,11 +560,7 @@ func (h *Handler) SetCandidateStabilityQA(c *gin.Context) {
 
 	candidate, err := h.service.SetCandidateStabilityQA(c.Request.Context(), id, &req)
 	if err != nil {
-		if err.Error() == "candidate not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -626,11 +576,7 @@ func (h *Handler) DeleteCandidate(c *gin.Context) {
 
 	err = h.service.DeleteCandidate(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "candidate not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -646,7 +592,7 @@ func (h *Handler) ListCandidateApplications(c *gin.Context) {
 
 	apps, err := h.service.ListApplications(c.Request.Context(), nil, &candidateID)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -662,7 +608,7 @@ func (h *Handler) GetCandidateTrackLogs(c *gin.Context) {
 
 	logs, err := h.service.GetCandidateTrackLogs(c.Request.Context(), candidateID, 50)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -688,7 +634,7 @@ func (h *Handler) ChangeCandidateStage(c *gin.Context) {
 	operatorID := getUserIDFromContext(c)
 	err = h.service.ChangeCandidateStage(c.Request.Context(), candidateID, CandidateStatus(req.ToStage), operatorID, req.Note)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -715,11 +661,7 @@ func (h *Handler) CreateApplication(c *gin.Context) {
 
 	app, err := h.service.CreateApplication(c.Request.Context(), &req)
 	if err != nil {
-		if err.Error() == "candidate not found" || err.Error() == "job not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -735,11 +677,7 @@ func (h *Handler) GetApplication(c *gin.Context) {
 
 	app, err := h.service.GetApplication(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "application not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -763,7 +701,7 @@ func (h *Handler) UpdateApplicationStatus(c *gin.Context) {
 
 	err = h.service.UpdateApplicationStatus(c.Request.Context(), id, CandidateStatus(req.Status))
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -779,11 +717,7 @@ func (h *Handler) DeleteApplication(c *gin.Context) {
 
 	err = h.service.DeleteApplication(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "application not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -814,11 +748,7 @@ func (h *Handler) CreateInterview(c *gin.Context) {
 
 	interview, err := h.service.CreateInterview(c.Request.Context(), &req)
 	if err != nil {
-		if err.Error() == "application not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -834,11 +764,7 @@ func (h *Handler) GetInterview(c *gin.Context) {
 
 	interview, err := h.service.GetInterview(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "interview not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -854,7 +780,7 @@ func (h *Handler) ListInterviews(c *gin.Context) {
 
 	interviews, err := h.service.ListInterviews(c.Request.Context(), applicationID)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -876,11 +802,7 @@ func (h *Handler) UpdateInterview(c *gin.Context) {
 
 	interview, err := h.service.UpdateInterview(c.Request.Context(), id, &req)
 	if err != nil {
-		if err.Error() == "interview not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -896,7 +818,7 @@ func (h *Handler) CompleteInterview(c *gin.Context) {
 
 	err = h.service.CompleteInterview(c.Request.Context(), id)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -912,7 +834,7 @@ func (h *Handler) CancelInterview(c *gin.Context) {
 
 	err = h.service.CancelInterview(c.Request.Context(), id)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -928,7 +850,7 @@ func (h *Handler) DeleteInterview(c *gin.Context) {
 
 	err = h.service.DeleteInterview(c.Request.Context(), id)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -953,7 +875,7 @@ func (h *Handler) UpdateInterviewerFeedback(c *gin.Context) {
 
 	err = h.service.UpdateInterviewerFeedback(c.Request.Context(), id, req.Feedback, req.Rating)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -969,11 +891,7 @@ func (h *Handler) GenerateInterviewFeedbackToken(c *gin.Context) {
 
 	token, expiry, err := h.service.GenerateInterviewFeedbackToken(c.Request.Context(), interviewerID)
 	if err != nil {
-		if err.Error() == "interviewer not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1027,7 +945,7 @@ func respondFeedbackLinkError(c *gin.Context, err error) {
 	case errors.Is(err, ErrFeedbackInvalidRecommendation):
 		response.BadRequest(c, err.Error())
 	default:
-		response.Error(c, err)
+		respondError(c, err)
 	}
 }
 
@@ -1056,11 +974,7 @@ func (h *Handler) CreateOffer(c *gin.Context) {
 	userID := getUserIDFromContext(c)
 	offer, err := h.service.CreateOffer(c.Request.Context(), &req, userID)
 	if err != nil {
-		if err.Error() == "application not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1076,11 +990,7 @@ func (h *Handler) GetOffer(c *gin.Context) {
 
 	offer, err := h.service.GetOffer(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "offer not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1090,7 +1000,7 @@ func (h *Handler) GetOffer(c *gin.Context) {
 func (h *Handler) ListOffers(c *gin.Context) {
 	offers, err := h.service.ListOffers(c.Request.Context(), nil)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1106,7 +1016,7 @@ func (h *Handler) ListApplicationOffers(c *gin.Context) {
 
 	offers, err := h.service.ListOffers(c.Request.Context(), &applicationID)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1128,15 +1038,7 @@ func (h *Handler) UpdateOffer(c *gin.Context) {
 
 	offer, err := h.service.UpdateOffer(c.Request.Context(), id, &req)
 	if err != nil {
-		if err.Error() == "offer not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		if err.Error() == "can only update draft offers" {
-			response.BadRequest(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1152,15 +1054,7 @@ func (h *Handler) SendOffer(c *gin.Context) {
 
 	err = h.service.SendOffer(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "offer not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		if err.Error() == "can only send draft offers" {
-			response.BadRequest(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1176,7 +1070,7 @@ func (h *Handler) AcceptOffer(c *gin.Context) {
 
 	err = h.service.AcceptOffer(c.Request.Context(), id)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1192,7 +1086,7 @@ func (h *Handler) RejectOffer(c *gin.Context) {
 
 	err = h.service.RejectOffer(c.Request.Context(), id)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1208,7 +1102,7 @@ func (h *Handler) WithdrawOffer(c *gin.Context) {
 
 	err = h.service.WithdrawOffer(c.Request.Context(), id)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1224,7 +1118,7 @@ func (h *Handler) DeleteOffer(c *gin.Context) {
 
 	err = h.service.DeleteOffer(c.Request.Context(), id)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1240,14 +1134,7 @@ func (h *Handler) GenerateOfferLink(c *gin.Context) {
 
 	token, expiry, err := h.service.GenerateOfferLink(c.Request.Context(), id)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrOfferLinkNotSendable):
-			response.BadRequest(c, err.Error())
-		case err.Error() == "offer not found":
-			response.NotFound(c, err.Error())
-		default:
-			response.Error(c, err)
-		}
+		respondError(c, err)
 		return
 	}
 
@@ -1342,7 +1229,7 @@ func respondOfferLinkError(c *gin.Context, err error) {
 	case errors.Is(err, ErrOfferLinkTooManyTries):
 		response.Error(c, apperrors.New(apperrors.ErrTooManyReq, err.Error()))
 	default:
-		response.Error(c, err)
+		respondError(c, err)
 	}
 }
 
@@ -1362,15 +1249,7 @@ func (h *Handler) ConfirmOnboarding(c *gin.Context) {
 
 	employeeID, err := h.service.ConfirmOnboarding(c.Request.Context(), &req)
 	if err != nil {
-		if err.Error() == "offer not found" || err.Error() == "application not found" || err.Error() == "candidate not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		if err.Error() == "offer must be accepted before onboarding" {
-			response.BadRequest(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1388,7 +1267,7 @@ func (h *Handler) GetCandidateAttachments(c *gin.Context) {
 
 	attachments, err := h.service.GetCandidateAttachments(c.Request.Context(), candidateID)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1429,11 +1308,7 @@ func (h *Handler) UploadCandidateAttachment(c *gin.Context) {
 		Header:   header,
 	}, uploadedBy)
 	if err != nil {
-		if err.Error() == "candidate not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1449,11 +1324,7 @@ func (h *Handler) DeleteCandidateAttachment(c *gin.Context) {
 
 	err = h.service.DeleteCandidateAttachment(c.Request.Context(), attachmentID)
 	if err != nil {
-		if err.Error() == "candidate attachment not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1469,11 +1340,7 @@ func (h *Handler) DownloadCandidateAttachment(c *gin.Context) {
 
 	att, f, err := h.service.OpenCandidateAttachment(c.Request.Context(), attachmentID)
 	if err != nil {
-		if err.Error() == "candidate attachment not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 	defer f.Close()
@@ -1497,11 +1364,7 @@ func (h *Handler) AnalyzeCandidateResume(c *gin.Context) {
 
 	score, err := h.service.AnalyzeCandidateResume(c.Request.Context(), candidateID)
 	if err != nil {
-		if err.Error() == "candidate has no resume attachment" {
-			response.BadRequest(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1517,15 +1380,7 @@ func (h *Handler) AssessCandidateStability(c *gin.Context) {
 
 	result, err := h.service.AssessCandidateStability(c.Request.Context(), candidateID)
 	if err != nil {
-		switch err.Error() {
-		case "candidate not found":
-			response.NotFound(c, err.Error())
-			return
-		case "candidate has no stability assessment answers", "typesafe client not configured":
-			response.BadRequest(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1570,11 +1425,7 @@ func (h *Handler) BatchUploadCandidates(c *gin.Context) {
 
 	taskID, err := h.service.StartBatchImport(c.Request.Context(), jobID, files, operatorID)
 	if err != nil {
-		if err.Error() == "job not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 
@@ -1586,7 +1437,7 @@ func (h *Handler) GetBatchProgress(c *gin.Context) {
 
 	task, err := h.service.GetBatchProgress(c.Request.Context(), taskID)
 	if err != nil {
-		response.Error(c, err)
+		respondError(c, err)
 		return
 	}
 	if task == nil {
@@ -1598,6 +1449,30 @@ func (h *Handler) GetBatchProgress(c *gin.Context) {
 }
 
 // Helpers
+
+// respondError maps recruitment sentinel errors (possibly wrapped) to HTTP
+// responses; anything unrecognized falls through to response.Error.
+func respondError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrJobNotFound), errors.Is(err, ErrCandidateNotFound),
+		errors.Is(err, ErrApplicationNotFound), errors.Is(err, ErrInterviewNotFound),
+		errors.Is(err, ErrInterviewerNotFound), errors.Is(err, ErrOfferNotFound),
+		errors.Is(err, ErrAttachmentNotFound), errors.Is(err, ErrOnboardingRecordNotFound):
+		response.NotFound(c, err.Error())
+	case errors.Is(err, ErrOfferNotPending):
+		response.Conflict(c, err.Error())
+	case errors.Is(err, ErrInvalidInput), errors.Is(err, ErrCandidatePhoneExists),
+		errors.Is(err, ErrInvalidStageChange), errors.Is(err, ErrOfferNotEditable),
+		errors.Is(err, ErrOfferNotDraft), errors.Is(err, ErrOfferNotAccepted),
+		errors.Is(err, ErrOfferLinkNotSendable), errors.Is(err, ErrNoResumeAttachment),
+		errors.Is(err, ErrNoStabilityAnswers), errors.Is(err, ErrTypeSafeNotConfigured),
+		errors.Is(err, ErrResumeTooShort), errors.Is(err, ErrResumeNoPhone),
+		errors.Is(err, ErrUnsupportedFileType), errors.Is(err, ErrUploadTooLarge):
+		response.BadRequest(c, err.Error())
+	default:
+		response.Error(c, err)
+	}
+}
 
 func parseIntParam(c *gin.Context, key string, defaultVal int) int {
 	val := c.Query(key)

@@ -171,7 +171,7 @@ func (r *Repository) UpdateJob(ctx context.Context, job *Job) error {
 		return fmt.Errorf("failed to update job: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("job not found")
+		return ErrJobNotFound
 	}
 
 	job.UpdatedAt = now
@@ -185,7 +185,7 @@ func (r *Repository) UpdateJobStatus(ctx context.Context, id int, status JobStat
 		return fmt.Errorf("failed to update job status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("job not found")
+		return ErrJobNotFound
 	}
 	return nil
 }
@@ -197,7 +197,7 @@ func (r *Repository) UpdateJobFilledCount(ctx context.Context, id int, filledCou
 		return fmt.Errorf("failed to update job filled count: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("job not found")
+		return ErrJobNotFound
 	}
 	return nil
 }
@@ -211,7 +211,7 @@ func (r *Repository) UpdateJobStabilityTemplate(ctx context.Context, id int, sta
 		return fmt.Errorf("failed to update job stability template: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("job not found")
+		return ErrJobNotFound
 	}
 	return nil
 }
@@ -223,7 +223,7 @@ func (r *Repository) DeleteJob(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to delete job: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("job not found")
+		return ErrJobNotFound
 	}
 	return nil
 }
@@ -420,7 +420,7 @@ func (r *Repository) UpdateCandidate(ctx context.Context, candidate *Candidate) 
 		return fmt.Errorf("failed to update candidate: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 
 	candidate.UpdatedAt = now
@@ -434,7 +434,7 @@ func (r *Repository) UpdateCandidateStatus(ctx context.Context, id int, status C
 		return fmt.Errorf("failed to update candidate status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 	return nil
 }
@@ -448,7 +448,7 @@ func (r *Repository) UpdateCandidateStabilityQA(ctx context.Context, id int, sta
 		return fmt.Errorf("failed to update candidate stability qa: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 	return nil
 }
@@ -467,7 +467,7 @@ func (r *Repository) UpdateCandidateStabilityRiskAssessment(ctx context.Context,
 		return fmt.Errorf("failed to update candidate stability risk assessment: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 	return nil
 }
@@ -495,7 +495,7 @@ func (r *Repository) UpdateCandidateAIAnalysis(ctx context.Context, id int, cand
 		return fmt.Errorf("failed to update candidate ai analysis: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 	return nil
 }
@@ -509,7 +509,7 @@ func (r *Repository) UpdateCandidateAnalysisStatus(ctx context.Context, id int, 
 		return fmt.Errorf("failed to update candidate analysis status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 	return nil
 }
@@ -521,7 +521,7 @@ func (r *Repository) DeleteCandidate(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to delete candidate: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate not found")
+		return ErrCandidateNotFound
 	}
 	return nil
 }
@@ -659,7 +659,7 @@ func (r *Repository) UpdateApplicationStatus(ctx context.Context, id int, status
 		return fmt.Errorf("failed to update application status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("application not found")
+		return ErrApplicationNotFound
 	}
 	return nil
 }
@@ -671,7 +671,7 @@ func (r *Repository) DeleteApplication(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to delete application: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("application not found")
+		return ErrApplicationNotFound
 	}
 	return nil
 }
@@ -771,7 +771,7 @@ func (r *Repository) UpdateInterview(ctx context.Context, interview *Interview) 
 		return fmt.Errorf("failed to update interview: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("interview not found")
+		return ErrInterviewNotFound
 	}
 
 	interview.UpdatedAt = now
@@ -785,7 +785,7 @@ func (r *Repository) UpdateInterviewStatus(ctx context.Context, id int, status I
 		return fmt.Errorf("failed to update interview status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("interview not found")
+		return ErrInterviewNotFound
 	}
 	return nil
 }
@@ -797,7 +797,7 @@ func (r *Repository) DeleteInterview(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to delete interview: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("interview not found")
+		return ErrInterviewNotFound
 	}
 	return nil
 }
@@ -857,7 +857,7 @@ func (r *Repository) UpdateInterviewerFeedback(ctx context.Context, id int, feed
 		return fmt.Errorf("failed to update interviewer feedback: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("interviewer not found")
+		return ErrInterviewerNotFound
 	}
 	return nil
 }
@@ -977,7 +977,7 @@ func (r *Repository) UpdateOffer(ctx context.Context, offer *Offer) error {
 		return fmt.Errorf("failed to update offer: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("offer not found")
+		return ErrOfferNotFound
 	}
 
 	offer.UpdatedAt = now
@@ -991,7 +991,7 @@ func (r *Repository) UpdateOfferStatus(ctx context.Context, id int, status Offer
 		return fmt.Errorf("failed to update offer status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("offer not found")
+		return ErrOfferNotFound
 	}
 	return nil
 }
@@ -1003,7 +1003,7 @@ func (r *Repository) DeleteOffer(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to delete offer: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("offer not found")
+		return ErrOfferNotFound
 	}
 	return nil
 }
@@ -1162,7 +1162,7 @@ func (r *Repository) DeleteCandidateAttachment(ctx context.Context, id int) erro
 		return fmt.Errorf("failed to delete candidate attachment: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("candidate attachment not found")
+		return ErrAttachmentNotFound
 	}
 	return nil
 }
@@ -1280,7 +1280,7 @@ func (r *Repository) UpdateOnboardingRecord(ctx context.Context, record *Onboard
 		return fmt.Errorf("failed to update onboarding record: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("onboarding record not found")
+		return ErrOnboardingRecordNotFound
 	}
 
 	record.UpdatedAt = now

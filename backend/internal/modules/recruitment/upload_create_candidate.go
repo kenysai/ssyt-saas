@@ -85,7 +85,7 @@ type UploadCreateCandidateResult struct {
 // step, taking precedence over the regex-derived basics.
 func (s *Service) UploadAndCreateCandidate(ctx context.Context, req *UploadCreateCandidateRequest) (*UploadCreateCandidateResult, error) {
 	if req.Source == "" {
-		return nil, errors.New("source is required")
+		return nil, invalidInput("source is required")
 	}
 
 	ext := filepath.Ext(req.Filename)

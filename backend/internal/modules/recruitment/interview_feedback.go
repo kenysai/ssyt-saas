@@ -59,7 +59,7 @@ func (s *Service) GenerateInterviewFeedbackToken(ctx context.Context, interviewe
 		return "", time.Time{}, fmt.Errorf("failed to get interviewer: %w", err)
 	}
 	if interviewer == nil {
-		return "", time.Time{}, errors.New("interviewer not found")
+		return "", time.Time{}, ErrInterviewerNotFound
 	}
 
 	now := time.Now()
@@ -295,7 +295,7 @@ func (r *Repository) SetInterviewerFeedbackToken(ctx context.Context, interviewe
 		return fmt.Errorf("failed to set feedback token: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("interviewer not found")
+		return ErrInterviewerNotFound
 	}
 	return nil
 }
@@ -310,7 +310,7 @@ func (r *Repository) SubmitInterviewerFeedback(ctx context.Context, interviewerI
 		return fmt.Errorf("failed to submit interviewer feedback: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("interviewer not found")
+		return ErrInterviewerNotFound
 	}
 	return nil
 }

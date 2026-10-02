@@ -75,7 +75,7 @@ func (s *Service) GenerateOfferLink(ctx context.Context, offerID int) (string, t
 		return "", time.Time{}, fmt.Errorf("failed to get offer: %w", err)
 	}
 	if offer == nil {
-		return "", time.Time{}, errors.New("offer not found")
+		return "", time.Time{}, ErrOfferNotFound
 	}
 	if offer.Status != OfferStatusSent {
 		return "", time.Time{}, ErrOfferLinkNotSendable
@@ -361,7 +361,7 @@ func (r *Repository) SetOfferToken(ctx context.Context, offerID int, token strin
 		return fmt.Errorf("failed to set offer token: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("offer not found")
+		return ErrOfferNotFound
 	}
 	return nil
 }
@@ -388,7 +388,7 @@ func (r *Repository) AcceptOfferSelfService(ctx context.Context, offerID int, si
 		return fmt.Errorf("failed to accept offer: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("offer not found")
+		return ErrOfferNotFound
 	}
 	return nil
 }
@@ -405,7 +405,7 @@ func (r *Repository) DeclineOfferSelfService(ctx context.Context, offerID int, r
 		return fmt.Errorf("failed to decline offer: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("offer not found")
+		return ErrOfferNotFound
 	}
 	return nil
 }
