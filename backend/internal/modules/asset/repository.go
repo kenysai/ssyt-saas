@@ -383,6 +383,9 @@ func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
 		tc.AssetType = AssetType(t)
 		stats.ByType = append(stats.ByType, tc)
 	}
+	if err := typeRows.Err(); err != nil {
+		return nil, err
+	}
 	typeRows.Close()
 
 	empRows, err := r.pool.Query(ctx, `
@@ -409,6 +412,9 @@ func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
 			empOrder = append(empOrder, empID)
 		}
 		empMap[empID].Assets = append(empMap[empID].Assets, assetName)
+	}
+	if err := empRows.Err(); err != nil {
+		return nil, err
 	}
 	for _, id := range empOrder {
 		stats.ByEmployee = append(stats.ByEmployee, *empMap[id])
