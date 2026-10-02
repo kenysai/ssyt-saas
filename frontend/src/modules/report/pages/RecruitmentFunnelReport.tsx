@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   FormControl,
   InputLabel,
@@ -16,10 +16,10 @@ import {
 import { AutoAwesome as AutoAwesomeIcon } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
 import { ReportLayout } from '../components/ReportLayout'
-import { ReportTable, renderStatus } from '../components/ReportTable'
+import { ReportTable } from '../components/ReportTable'
+import { renderStatus } from '../components/reportRenderers'
 import { useExport } from '../components/useReport'
-
-const REPORT_API = '/api'
+import { reportApi } from '../api'
 
 interface RecruitmentFunnel {
   job_id: number
@@ -52,45 +52,48 @@ function AIInsightCard({ status }: { status: string }) {
   const [state, setState] = useState<AIInsightState>('idle')
   const [text, setText] = useState('')
   const [usedAI, setUsedAI] = useState(true)
-  const eventSourceRef = useRef<EventSource | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     return () => {
-      eventSourceRef.current?.close()
+      abortRef.current?.abort()
     }
   }, [])
 
   const generate = () => {
-    eventSourceRef.current?.close()
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
 
     setState('running')
     setText('')
     setUsedAI(true)
 
-    const url = new URL(`${REPORT_API}/reports/recruitment-funnel/ai-summary-stream`, window.location.origin)
-    if (status) url.searchParams.set('status', status)
-
-    const es = new EventSource(url.toString())
-    eventSourceRef.current = es
-
-    es.onmessage = (event) => {
-      const payload = JSON.parse(event.data) as { stage: string; text?: string; used_ai?: boolean }
-      if (payload.stage === 'delta' && payload.text) {
-        setText((prev) => prev + payload.text)
-      } else if (payload.stage === 'done') {
-        setUsedAI(payload.used_ai ?? false)
-        setState('done')
-        es.close()
-      } else if (payload.stage === 'error' && !payload.text) {
-        // 'error' stage without text is a mid-stream notice (e.g. falling
-        // back), not fatal - the generator still emits delta/done after it.
-      }
-    }
-
-    es.onerror = () => {
-      setState((prev) => (prev === 'running' && text === '' ? 'error' : prev))
-      es.close()
-    }
+    let receivedText = false
+    reportApi
+      .streamFunnelAISummary(
+        { status },
+        (payload) => {
+          if (payload.stage === 'delta' && payload.text) {
+            receivedText = true
+            setText((prev) => prev + payload.text)
+          } else if (payload.stage === 'done') {
+            setUsedAI(payload.used_ai ?? false)
+            setState('done')
+          }
+          // 'error' stage without text is a mid-stream notice (e.g. falling
+          // back), not fatal - the generator still emits delta/done after it.
+        },
+        controller.signal,
+      )
+      .then(() => {
+        // Stream closed without a 'done' event.
+        setState((prev) => (prev === 'running' ? (receivedText ? 'done' : 'error') : prev))
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        setState((prev) => (prev === 'running' && !receivedText ? 'error' : prev))
+      })
   }
 
   return (
@@ -144,26 +147,21 @@ export function RecruitmentFunnelReport() {
     { value: 'filled', label: t('report.funnel.statusOption.filled') },
   ]
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const url = new URL(`${REPORT_API}/reports/recruitment-funnel`, window.location.origin)
-      if (status) url.searchParams.append('status', status)
-      const response = await fetch(url.toString())
-      if (!response.ok) throw new Error(t('report.funnel.fetchFailed'))
-      const result = await response.json()
-      setData(result)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('report.funnel.fetchFailed'))
+      setData(await reportApi.get<ReportResponse>('/recruitment-funnel', status ? { status } : undefined))
+    } catch {
+      setError(t('report.funnel.fetchFailed'))
     } finally {
       setLoading(false)
     }
-  }
+  }, [status, t])
 
   useEffect(() => {
     fetchData()
-  }, [status])
+  }, [fetchData])
 
   const handleExport = () => {
     const filters: Record<string, unknown> = {}

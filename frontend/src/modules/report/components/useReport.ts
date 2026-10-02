@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { apiClient } from '@/api/client'
+import { reportApi } from '../api'
 
 interface UseReportOptions<T> {
   endpoint: string
@@ -23,12 +24,33 @@ async function reportGet<T>(endpoint: string, params?: Record<string, unknown>):
   return JSON.parse(res as unknown as string) as T
 }
 
-async function downloadBlob(url: string, token?: string): Promise<Blob> {
-  const headers: Record<string, string> = {}
-  if (token) headers['Authorization'] = `Bearer ${token}`
-  const res = await fetch(url, { headers })
-  if (!res.ok) throw new Error(`download failed: ${res.status}`)
-  return res.blob()
+// Asks the reporting service to build the file, then downloads it as a blob
+// (both via apiClient, so Authorization + 401 refresh are handled there).
+// Returns false when the service did not return a file path.
+async function exportAndDownload(
+  reportType: string,
+  format: 'xlsx' | 'csv',
+  filters: Record<string, unknown>,
+  includeCharts: boolean,
+): Promise<boolean> {
+  const result = await reportApi.exportReport({
+    report_type: reportType,
+    format,
+    filters,
+    include_charts: includeCharts,
+  })
+  if (!result.file_path) return false
+
+  const blob = await reportApi.download(result.file_path)
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = result.file_name || `report.${format}`
+  document.body.appendChild(a)
+  a.click()
+  window.URL.revokeObjectURL(url)
+  document.body.removeChild(a)
+  return true
 }
 
 export function useReport<T>(options: UseReportOptions<T>): UseReportReturn<T> {
@@ -63,24 +85,7 @@ export function useReport<T>(options: UseReportOptions<T>): UseReportReturn<T> {
     includeCharts: boolean = false
   ): Promise<boolean> => {
     try {
-      const result = await apiClient.post<{ file_path: string; file_name?: string }>('/reports/export', {
-        report_type: reportType,
-        format,
-        filters,
-        include_charts: includeCharts,
-      }) as unknown as { file_path: string; file_name?: string }
-
-      if (result.file_path) {
-        const token = localStorage.getItem('access_token') ?? undefined
-        const blob = await downloadBlob(`/api${result.file_path}`, token)
-        const url = window.URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = result.file_name || `report.${format}`
-        document.body.appendChild(a)
-        a.click()
-        window.URL.revokeObjectURL(url)
-        document.body.removeChild(a)
+      if (await exportAndDownload(reportType, format, filters, includeCharts)) {
         toast.success(t('report.toast.exportSuccess'))
         return true
       }
@@ -108,24 +113,7 @@ export function useExport() {
   ): Promise<boolean> => {
     setExportLoading(true)
     try {
-      const result = await apiClient.post<{ file_path: string; file_name?: string }>('/reports/export', {
-        report_type: reportType,
-        format,
-        filters,
-        include_charts: includeCharts,
-      }) as unknown as { file_path: string; file_name?: string }
-
-      if (result.file_path) {
-        const token = localStorage.getItem('access_token') ?? undefined
-        const blob = await downloadBlob(`/api${result.file_path}`, token)
-        const url = window.URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = result.file_name || `report.${format}`
-        document.body.appendChild(a)
-        a.click()
-        window.URL.revokeObjectURL(url)
-        document.body.removeChild(a)
+      if (await exportAndDownload(reportType, format, filters, includeCharts)) {
         toast.success(t('report.toast.exportSuccess'))
         return true
       }

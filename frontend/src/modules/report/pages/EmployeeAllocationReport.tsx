@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   TextField,
   Grid,
@@ -11,8 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { ReportLayout } from '../components/ReportLayout'
 import { ReportTable } from '../components/ReportTable'
 import { useExport } from '../components/useReport'
-
-const REPORT_API = '/api'
+import { reportApi } from '../api'
 
 interface EmployeeAllocation {
   employee_id: number
@@ -46,25 +45,22 @@ export function EmployeeAllocationReport() {
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
   const { exportReport, exportLoading } = useExport()
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     if (!month) return
     setLoading(true)
     setError(null)
     try {
-      const response = await fetch(`${REPORT_API}/reports/employee-allocation?month=${month}`)
-      if (!response.ok) throw new Error(t('report.empAlloc.fetchFailed'))
-      const result = await response.json()
-      setData(result)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('report.empAlloc.fetchFailed'))
+      setData(await reportApi.get<ReportResponse>('/employee-allocation', { month }))
+    } catch {
+      setError(t('report.empAlloc.fetchFailed'))
     } finally {
       setLoading(false)
     }
-  }
+  }, [month, t])
 
   useEffect(() => {
     fetchData()
-  }, [month])
+  }, [fetchData])
 
   const handleExport = () => {
     exportReport('employee_allocation', format, { month }, true)
