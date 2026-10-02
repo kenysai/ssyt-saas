@@ -49,14 +49,14 @@ export function InterviewFeedbackPage() {
           setView(res.data)
           setState(res.data.already_submitted ? 'submitted' : 'form')
         } else {
-          setError({ message: res.error?.message || t('public.feedback.loadFailed') })
+          setError({ message: res.error?.message || '' })
           setState('error')
         }
       })
       .catch((err: unknown) => {
         setError({
           status: isAxiosError(err) ? err.response?.status : undefined,
-          message: apiErrorMessage(err, t('public.feedback.loadFailed')),
+          message: apiErrorMessage(err, ''),
         })
         setState('error')
       })

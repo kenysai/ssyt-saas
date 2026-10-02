@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Box,
@@ -46,23 +46,23 @@ export function RoleManagement() {
   const toast = useToast()
   const { t } = useTranslation()
 
-  const loadRoles = async () => {
+  const loadRoles = useCallback(async () => {
     try {
       const res = await userApi.listRoles()
       if (res.success && res.data) setRoles(res.data.items)
     } catch {
       toast.error(t('role.toast.loadFailed'))
     }
-  }
+  }, [toast, t])
 
-  const loadPermissions = async () => {
+  const loadPermissions = useCallback(async () => {
     try {
       const res = await userApi.listPermissions()
       if (res.success && res.data) setAllPermissions(res.data.items)
     } catch { /* silent */ }
-  }
+  }, [])
 
-  useEffect(() => { loadRoles(); loadPermissions() }, [])
+  useEffect(() => { loadRoles(); loadPermissions() }, [loadRoles, loadPermissions])
 
   const handleCreate = async () => {
     if (!newForm.code || !newForm.name) { toast.error(t('role.toast.codeAndNameRequired')); return }

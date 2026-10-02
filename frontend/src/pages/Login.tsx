@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Typography, Divider, Box, CircularProgress, TextField } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
@@ -22,15 +22,7 @@ export function Login() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
 
-  useEffect(() => {
-    const code = searchParams.get('code')
-    if (code) {
-      const state = searchParams.get('state')
-      handleWeComLogin(code, state === 'login_oauth' ? 'oauth' : 'qr')
-    }
-  }, [searchParams])
-
-  const handleWeComLogin = async (code: string, type: 'qr' | 'oauth') => {
+  const handleWeComLogin = useCallback(async (code: string, type: 'qr' | 'oauth') => {
     setWecomLoading(true)
     try {
       const response = await authApi.login(code, type)
@@ -47,7 +39,19 @@ export function Login() {
     } finally {
       setWecomLoading(false)
     }
-  }
+  }, [login, navigate, t, toast])
+
+  // OAuth codes are single-use: remember the last one handled so re-running
+  // this effect (dependency identity changes, StrictMode) never exchanges it twice.
+  const handledCodeRef = useRef<string | null>(null)
+  useEffect(() => {
+    const code = searchParams.get('code')
+    if (code && handledCodeRef.current !== code) {
+      handledCodeRef.current = code
+      const state = searchParams.get('state')
+      handleWeComLogin(code, state === 'login_oauth' ? 'oauth' : 'qr')
+    }
+  }, [searchParams, handleWeComLogin])
 
   const handleLocalLogin = async () => {
     if (!username || !password) {

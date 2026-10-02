@@ -14,7 +14,7 @@ export function WeComBindCallbackPage() {
   const [searchParams] = useSearchParams()
   const handled = useRef(false)
 
-  const bindMutation = useMutation({
+  const { mutate: bindWecom } = useMutation({
     mutationFn: (code: string) => meApi.bindWecom(code),
     onSuccess: (resp) => {
       if (resp.success) {
@@ -42,8 +42,8 @@ export function WeComBindCallbackPage() {
       navigate('/settings', { replace: true })
       return
     }
-    bindMutation.mutate(code)
-  }, [searchParams])
+    bindWecom(code)
+  }, [searchParams, navigate, t, toast, bindWecom])
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', py: 8 }}>

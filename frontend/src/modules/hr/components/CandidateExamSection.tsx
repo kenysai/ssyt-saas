@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   Box,
   Button,
@@ -78,7 +78,7 @@ export function CandidateExamSection({ candidate }: CandidateExamSectionProps) {
   const [deleteTarget, setDeleteTarget] = useState<WrittenExam | null>(null)
   const [resultTarget, setResultTarget] = useState<WrittenExam | null>(null)
 
-  const loadExams = async () => {
+  const loadExams = useCallback(async () => {
     setLoading(true)
     try {
       const res = await examApi.list(candidate.id)
@@ -86,11 +86,11 @@ export function CandidateExamSection({ candidate }: CandidateExamSectionProps) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [candidate.id])
 
   useEffect(() => {
     loadExams()
-  }, [candidate.id])
+  }, [loadExams])
 
   const handleGenerate = async () => {
     setGenerateOpen(false)
