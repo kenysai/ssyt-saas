@@ -10,8 +10,10 @@ user_roles -> role_permissions -> permissions (see
 backend/migrations/000009_user_role_permission.up.sql).
 """
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Callable, List
 
+import redis
 from fastapi import Depends, HTTPException, Request, status
 from jose import ExpiredSignatureError, JWTError, jwt
 from sqlalchemy import text
@@ -21,6 +23,7 @@ from app.config import Settings, get_settings
 from app.database import get_db
 
 MOCK_DEV_TOKEN_PREFIX = "mock-dev-token"
+SESSION_KEY_PREFIX = "auth:session:"
 
 
 @dataclass
@@ -53,6 +56,17 @@ def _unauthorized(detail: str) -> HTTPException:
         detail=detail,
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+
+@lru_cache()
+def _session_redis(url: str) -> redis.Redis:
+    return redis.Redis.from_url(url, socket_timeout=2, socket_connect_timeout=2)
+
+
+def session_exists(settings: Settings, token_id: str) -> bool:
+    """Whether the backend still holds the login session; logout deletes it."""
+    client = _session_redis(settings.session_redis_url or settings.redis_url)
+    return bool(client.exists(SESSION_KEY_PREFIX + token_id))
 
 
 def get_current_user(request: Request) -> CurrentUser:
@@ -91,6 +105,17 @@ def get_current_user(request: Request) -> CurrentUser:
     user_id = claims.get("user_id")
     if not user_id:
         raise _unauthorized("Invalid token")
+
+    # Same as the Go AuthMiddleware: the session must still exist, and a Redis
+    # failure fails closed rather than letting logged-out tokens through.
+    token_id = claims.get("token_id")
+    if not token_id:
+        raise _unauthorized("Invalid token")
+    try:
+        if not session_exists(settings, token_id):
+            raise _unauthorized("Session not found or expired")
+    except redis.RedisError:
+        raise _unauthorized("Session not found or expired")
 
     return CurrentUser(
         user_id=user_id,

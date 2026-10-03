@@ -35,6 +35,9 @@ class Settings(BaseSettings):
 
     # Redis
     redis_url: str = "redis://localhost:6379/1"
+    # Where the Go backend stores login sessions (auth:session:<token_id>).
+    # Falls back to redis_url, which in production is the same shared DB.
+    session_redis_url: str = ""
 
     # Mirrors the Go backend: unset APP_ENV means production, so dev-only
     # behaviour (mock-dev-token) is never enabled by accident.

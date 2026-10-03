@@ -43,6 +43,7 @@ class FakeReportService:
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setattr(reports, "ReportService", FakeReportService)
+    monkeypatch.setattr(auth, "session_exists", lambda settings, token_id: True)
     app.dependency_overrides[get_db] = lambda: None
     get_settings.cache_clear()
     yield TestClient(app)
@@ -132,8 +133,9 @@ def test_download_outside_export_dir_rejected(client):
 
 
 def test_startup_requires_secret_outside_dev(monkeypatch):
-    monkeypatch.delenv("JWT_SECRET", raising=False)
-    monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
+    # Empty (not unset) so a developer's ../.env can't supply the secret.
+    monkeypatch.setenv("JWT_SECRET", "")
+    monkeypatch.setenv("JWT_SECRET_KEY", "")
     monkeypatch.setenv("APP_ENV", "production")
     get_settings.cache_clear()
     try:
@@ -154,3 +156,29 @@ def test_secret_falls_back_to_jwt_secret_key(monkeypatch):
         assert get_settings().jwt_secret == "from-backend-name"
     finally:
         get_settings.cache_clear()
+
+
+def test_logged_out_session_rejected(client, monkeypatch):
+    monkeypatch.setattr(auth, "session_exists", lambda settings, token_id: False)
+    resp = client.get(ENDPOINT, headers=bearer(make_token()))
+    assert resp.status_code == 401
+
+
+def test_session_store_error_fails_closed(client, monkeypatch):
+    def boom(settings, token_id):
+        raise auth.redis.ConnectionError("down")
+
+    monkeypatch.setattr(auth, "session_exists", boom)
+    resp = client.get(ENDPOINT, headers=bearer(make_token()))
+    assert resp.status_code == 401
+
+
+def test_token_without_token_id_rejected(client):
+    now = int(time.time())
+    token = jwt.encode(
+        {"user_id": "u1", "roles": ["admin"], "token_type": "access", "iss": "dgt-saas",
+         "iat": now, "nbf": now, "exp": now + 3600},
+        SECRET, algorithm="HS256",
+    )
+    resp = client.get(ENDPOINT, headers=bearer(token))
+    assert resp.status_code == 401

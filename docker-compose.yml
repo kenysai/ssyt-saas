@@ -56,6 +56,8 @@ services:
     env_file: .env
     environment:
       REDIS_URL: redis://redis:6379/1
+      # Login sessions live in the backend's DB 0; logout must revoke report access too
+      SESSION_REDIS_URL: redis://redis:6379/0
       BACKEND_URL: http://backend:8080
       JWT_SECRET: ${JWT_SECRET_KEY:-dgt-saas-dev-secret}
       # .env's DATABASE_URL targets localhost:5433 for host-run processes; inside the container use the service name
