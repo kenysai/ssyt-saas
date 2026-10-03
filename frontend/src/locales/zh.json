@@ -1666,7 +1666,6 @@
       "fetchFailed": "获取数据失败"
     },
     "error": {
-      "requestFailed": "请求失败",
       "exportFailed": "导出失败",
       "downloadFailed": "下载失败"
     },

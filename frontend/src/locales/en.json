@@ -1666,7 +1666,6 @@
       "fetchFailed": "Failed to fetch data"
     },
     "error": {
-      "requestFailed": "Request failed",
       "exportFailed": "Export failed",
       "downloadFailed": "Download failed"
     },

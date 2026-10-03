@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { ReportLayout } from '../components/ReportLayout'
 import { ReportTable } from '../components/ReportTable'
 import { renderStatus } from '../components/reportRenderers'
-import { useExport } from '../components/useReport'
+import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
 
 interface RecruitmentFunnel {
