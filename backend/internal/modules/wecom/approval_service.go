@@ -259,6 +259,10 @@ func (s *ApprovalService) buildApprovalFormData(req *InitiateApprovalRequest) cl
 }
 
 // mapSpStatus maps the WeCom callback sp_status enum to our local status.
+// 6 (已通过后撤销) is recorded as cancelled: the approval no longer stands.
+// Side effects already run by handleApprovalApproved are NOT rolled back —
+// raw_payload keeps sp_status=6 so it stays distinguishable from a plain cancel.
+// 7 (已删除) and 10 (已支付) are left unmapped and only logged.
 func mapSpStatus(spStatus int) (ApprovalStatus, error) {
 	switch spStatus {
 	case 1:
@@ -267,7 +271,7 @@ func mapSpStatus(spStatus int) (ApprovalStatus, error) {
 		return ApprovalStatusApproved, nil
 	case 3:
 		return ApprovalStatusRejected, nil
-	case 4:
+	case 4, 6:
 		return ApprovalStatusCancelled, nil
 	default:
 		return "", fmt.Errorf("%w: %d", ErrUnknownApprovalStatus, spStatus)
