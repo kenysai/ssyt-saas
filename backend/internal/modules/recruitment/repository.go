@@ -240,8 +240,19 @@ func (r *Repository) UpdateJob(ctx context.Context, job *Job) error {
 }
 
 func (r *Repository) UpdateJobStatus(ctx context.Context, id int, status JobStatus) error {
-	query := `UPDATE jobs SET status = $2, updated_at = $3 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.db.Exec(ctx, query, id, status, time.Now())
+	// posted_at is stamped the first time a job is opened; closed_at is stamped
+	// when it is closed/filled and cleared again when it is reopened.
+	query := `
+		UPDATE jobs SET
+			status = $2::varchar,
+			posted_at = CASE WHEN $2::varchar = 'open' THEN COALESCE(posted_at, $3) ELSE posted_at END,
+			closed_at = CASE
+				WHEN $2::varchar IN ('closed', 'filled') THEN COALESCE(closed_at, $3)
+				WHEN $2::varchar = 'open' THEN NULL
+				ELSE closed_at END,
+			updated_at = $3
+		WHERE id = $1 AND deleted_at IS NULL`
+	result, err := r.db.Exec(ctx, query, id, string(status), time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to update job status: %w", err)
 	}
@@ -260,6 +271,7 @@ func (r *Repository) IncrementJobFilledCount(ctx context.Context, id int) error 
 		UPDATE jobs SET
 			filled_count = filled_count + 1,
 			status = CASE WHEN filled_count + 1 >= headcount THEN $2 ELSE status END,
+			closed_at = CASE WHEN filled_count + 1 >= headcount THEN COALESCE(closed_at, $3) ELSE closed_at END,
 			updated_at = $3
 		WHERE id = $1 AND deleted_at IS NULL
 	`
