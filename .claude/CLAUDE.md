@@ -60,6 +60,15 @@ For multi-step tasks, state a brief plan:
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 
+## 5. Tests Gate Releases
+
+**A feature or fix is not done until its chain has automated tests and they pass.** Details, commands and the test environment are in `.claude/rules/testing.md`; the short version:
+
+- New/changed API or business rule → API integration test (`backend/internal/apitest/`). Pure logic → unit test. Shared component → Vitest/RTL test. User-visible flow → Playwright E2E (`frontend/e2e/`). Bug fix → write the failing regression test first.
+- Run the tests that cover your change plus `make test` and `make test-web` before reporting work as done; run `make test-all` before anything is merged/deployed. Never turn a test green by deleting, skipping or loosening it.
+- Tests use the isolated `dgt_saas_test` database and ports 38110/35273 — never the dev database or the dev servers.
+- When you finish a feature, say in your report which tests you added/ran and what is still uncovered.
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.

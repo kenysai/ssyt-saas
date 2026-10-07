@@ -1,0 +1,105 @@
+//go:build integration
+
+package apitest
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/dgt-saas/backend/internal/testutil"
+)
+
+func TestCompanyCRUD(t *testing.T) {
+	env := testutil.New(t)
+	body := map[string]any{"name": "Acme", "employee_no_prefix": "AC", "employee_no_width": 4, "employee_no_next": 1}
+	r := env.Do(t, testutil.Admin, "POST", "/api/companies", body)
+	want(t, r, 201)
+	c := r.Map(t)
+	id := idOf(c)
+	if c["employee_no_prefix"] != "AC" || c["is_wecom_synced"] != false {
+		t.Fatalf("unexpected company %v", c)
+	}
+
+	body["name"] = "Acme 2"
+	r = env.Do(t, testutil.Admin, "PUT", "/api/companies/"+itoa(id), body)
+	want(t, r, 200)
+	if r.Map(t)["name"] != "Acme 2" {
+		t.Fatalf("not renamed: %s", r)
+	}
+
+	var items []map[string]any
+	r = env.Do(t, testutil.Admin, "GET", "/api/companies", nil)
+	r.Decode(t, &items)
+	if len(items) != 2 { // 我司 + Acme 2
+		t.Fatalf("want 2 companies, got %d", len(items))
+	}
+
+	want(t, env.Do(t, testutil.Admin, "DELETE", "/api/companies/"+itoa(id), nil), 204)
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/companies/"+itoa(id), body), 404)
+}
+
+func TestCompanyDuplicateName409(t *testing.T) {
+	env := testutil.New(t)
+	b := map[string]any{"name": "Dup", "employee_no_prefix": "D", "employee_no_width": 3, "employee_no_next": 1}
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/companies", b), 201)
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/companies", b), 409)
+	// default company name also taken
+	b["name"] = "我司"
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/companies", b), 409)
+}
+
+// Marking a company as the WeCom-synced one transfers the flag; there is never more than one.
+func TestCompanyAtMostOneWeComSynced(t *testing.T) {
+	env := testutil.New(t)
+	b := map[string]any{"name": "Second Synced", "employee_no_prefix": "S", "employee_no_width": 3, "employee_no_next": 1, "is_wecom_synced": true}
+	r := env.Do(t, testutil.Admin, "POST", "/api/companies", b)
+	want(t, r, 201)
+	newID := idOf(r.Map(t))
+	if n := env.QueryInt(t, `SELECT count(*) FROM companies WHERE is_wecom_synced AND deleted_at IS NULL`); n != 1 {
+		t.Fatalf("want exactly 1 synced company, got %d", n)
+	}
+	if env.QueryInt(t, `SELECT id FROM companies WHERE is_wecom_synced AND deleted_at IS NULL`) != newID {
+		t.Fatal("flag should have moved to the new company")
+	}
+	// moving the flag back via update keeps the invariant
+	b["name"], b["employee_no_prefix"] = "我司", "SS"
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/companies/"+itoa(env.DefaultCompanyID(t)), b), 200)
+	if env.QueryInt(t, `SELECT count(*) FROM companies WHERE is_wecom_synced AND deleted_at IS NULL`) != 1 {
+		t.Fatal("exactly one synced company expected after update")
+	}
+}
+
+func TestCompanyDeleteBlocked(t *testing.T) {
+	env := testutil.New(t)
+	// synced company 我司 cannot be deleted
+	want(t, env.Do(t, testutil.Admin, "DELETE", "/api/companies/"+itoa(env.DefaultCompanyID(t)), nil), 409)
+
+	// company with employees cannot be deleted
+	cid := env.Company(t, "HasStaff", "H", 3, 1)
+	env.Exec(t, `INSERT INTO employees (name, employee_no, status, company_id) VALUES ('x','H001','active',$1)`, cid)
+	want(t, env.Do(t, testutil.Admin, "DELETE", "/api/companies/"+itoa(cid), nil), 409)
+}
+
+func TestCompanyValidation400(t *testing.T) {
+	env := testutil.New(t)
+	ok := func() map[string]any {
+		return map[string]any{"name": "V", "employee_no_prefix": "V", "employee_no_width": 4, "employee_no_next": 1}
+	}
+	mut := map[string]func(m map[string]any){
+		"empty name":      func(m map[string]any) { m["name"] = "  " },
+		"name too long":   func(m map[string]any) { m["name"] = strings.Repeat("n", 101) },
+		"bad prefix":      func(m map[string]any) { m["employee_no_prefix"] = "A-B!" },
+		"prefix too long": func(m map[string]any) { m["employee_no_prefix"] = strings.Repeat("A", 21) },
+		"width zero":      func(m map[string]any) { m["employee_no_width"] = 0 },
+		"width too big":   func(m map[string]any) { m["employee_no_width"] = 13 },
+		"negative next":   func(m map[string]any) { m["employee_no_next"] = -1 },
+	}
+	for name, f := range mut {
+		t.Run(name, func(t *testing.T) {
+			b := ok()
+			f(b)
+			want(t, env.Do(t, testutil.Admin, "POST", "/api/companies", b), 400)
+		})
+	}
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/companies", "{not json"), 400)
+}

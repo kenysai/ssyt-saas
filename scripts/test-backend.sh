@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Start/stop the REAL backend against the test DB for E2E tests.
+#
+# Usage: scripts/test-backend.sh up|down
+#   up    build backend, start it on :38110 (env below), wait for GET /health
+#   down  stop ONLY the pid in .local/test-backend.pid
+#
+# Interface:
+#   Base URL:        http://localhost:${TEST_BACKEND_PORT:-38110}
+#   Auth:            "Authorization: Bearer mock-dev-token" => admin (APP_ENV=development)
+#   Database:        TEST_DATABASE_URL (default: from scripts/test-db.sh url, i.e. dgt_saas_test on :5433)
+#   Redis:           redis://localhost:6379/14  (override: TEST_REDIS_URL)
+#   WeCom/AI keys are overridden with dummies so the test backend can never call external services.
+#   Files: .local/test-backend.pid, .local/test-backend.log, .local/test-backend-bin
+# Prereq: `scripts/test-db.sh reset` (or `make test-db`). Never touches port 38010.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LOCAL="$ROOT/.local"; mkdir -p "$LOCAL"
+PIDFILE="$LOCAL/test-backend.pid"; LOG="$LOCAL/test-backend.log"
+PORT="${TEST_BACKEND_PORT:-38110}"
+[ "$PORT" = "38010" ] && { echo "refusing port 38010 (dev backend)" >&2; exit 1; }
+
+up() {
+  if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then echo "already running (pid $(cat "$PIDFILE"))"; return; fi
+  local url="${TEST_DATABASE_URL:-$("$ROOT/scripts/test-db.sh" url | sed -n 's/^TEST_DATABASE_URL=//p')}"
+  (cd "$ROOT/backend" && go build -o "$LOCAL/test-backend-bin" ./cmd/server)
+  # NB: no `&&` before the backgrounded command, otherwise $! is the wrapper subshell, not the server
+  cd "$ROOT/backend"
+  env DATABASE_URL="$url" APP_ENV=development APP_PORT="$PORT" \
+    REDIS_URL="${TEST_REDIS_URL:-redis://localhost:6379/14}" \
+    JWT_SECRET_KEY="test-jwt-secret" CORS_ALLOWED_ORIGINS="*" \
+    WECOM_CORP_ID=test-corp WECOM_SECRET=test-secret WECOM_AGENT_ID=1 WECOM_TOKEN= WECOM_ENCODING_AES_KEY= \
+    AI_API_KEY= TYPESAFE_API_KEY= STORAGE_BASE_DIR="$LOCAL/test-uploads" \
+    nohup "$LOCAL/test-backend-bin" >"$LOG" 2>&1 &
+  echo $! >"$PIDFILE"
+  for _ in $(seq 1 60); do
+    if curl -fsS "http://localhost:$PORT/health" >/dev/null 2>&1; then echo "test backend up: http://localhost:$PORT (pid $(cat "$PIDFILE"))"; return; fi
+    kill -0 "$(cat "$PIDFILE")" 2>/dev/null || { echo "backend exited; see $LOG" >&2; tail -20 "$LOG" >&2; exit 1; }
+    sleep 0.5
+  done
+  echo "timeout waiting for /health; see $LOG" >&2; exit 1
+}
+down() {
+  if [ -f "$PIDFILE" ]; then
+    kill "$(cat "$PIDFILE")" 2>/dev/null || true
+    rm -f "$PIDFILE"; echo "test backend stopped"
+  else echo "not running"; fi
+}
+case "${1:-}" in up) up ;; down) down ;; *) sed -n 2,15p "$0"; exit 1 ;; esac

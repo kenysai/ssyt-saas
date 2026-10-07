@@ -74,3 +74,8 @@ reporting/venv/
 # scripts with sensitive data — never commit, keep them out of the repo root
 .local/
 .playwright-mcp/
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/
+frontend/e2e/.auth/

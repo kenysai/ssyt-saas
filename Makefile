@@ -190,15 +190,61 @@ migrate-create:
 	cd backend/migrations && migrate create -ext sql -seq $(NAME)
 
 # ============================================
+
+test-coverage:
+	cd backend && go test -v -race -coverprofile=coverage.out ./...
+	cd backend && go tool cover -html=coverage.out -o coverage.html
+
 # Testing & Quality
 # ============================================
 
 test:
 	cd backend && go test -v -race ./...
+# --- API tests ---
+# test-db: create + migrate + seed the separate dgt_saas_test database (never touches dgt_saas)
+# test-api: Go integration tests (build tag `integration`) against it; needs Postgres :5433 + Redis :6379 (DB 14)
+.PHONY: test-db test-api test-backend-up test-backend-down
+test-db:
+	./scripts/test-db.sh create
+	./scripts/test-db.sh migrate
+	./scripts/test-db.sh seed
 
-test-coverage:
-	cd backend && go test -v -race -coverprofile=coverage.out ./...
-	cd backend && go tool cover -html=coverage.out -o coverage.html
+test-api:
+	cd backend && TEST_DATABASE_URL=$${TEST_DATABASE_URL:-$$(../scripts/test-db.sh url | sed -n 's/^TEST_DATABASE_URL=//p')} \
+		go test -tags integration -p 1 -count=1 ./internal/apitest/...
+
+test-backend-up:
+	./scripts/test-backend.sh up
+
+test-backend-down:
+	./scripts/test-backend.sh down
+# --- end API tests ---
+
+# --- Frontend tests ---
+# test-web: Vitest unit/component tests (no backend needed)
+# test-e2e: Playwright against the test backend :38110 (+ Vite on :35273); run `make test-env-up` first
+.PHONY: test-web test-e2e test-env-up test-env-down
+test-web:
+	cd frontend && npm run test
+
+test-env-up: test-db test-backend-up
+
+test-env-down: test-backend-down
+
+test-e2e:
+	cd frontend && npm run test:e2e
+# --- end Frontend tests ---
+
+# --- Release gate ---
+# test-all: everything that must be green before a release (see .claude/rules/testing.md):
+#   backend unit -> frontend unit -> API integration -> E2E on a freshly reset test DB.
+# The test backend is always stopped afterwards, and the E2E exit code is preserved.
+.PHONY: test-all
+test-all: test test-web test-db test-api
+	./scripts/test-db.sh reset
+	$(MAKE) test-backend-up
+	cd frontend && npm run test:e2e; status=$$?; cd .. && $(MAKE) test-backend-down; exit $$status
+# --- end Release gate ---
 
 lint:
 	cd backend && golangci-lint run ./...
