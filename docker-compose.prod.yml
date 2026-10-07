@@ -45,17 +45,6 @@ services:
       - backend
     restart: unless-stopped
 
-  reporting:
-    build:
-      context: ./reporting
-      dockerfile: Dockerfile
-    container_name: dgt-reporting
-    env_file: .env.production
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: unless-stopped
-
 volumes:
   postgres_data:
   redis_data:

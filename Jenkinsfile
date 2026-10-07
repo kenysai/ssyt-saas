@@ -93,7 +93,7 @@ pipeline {
             steps {
                 sh '''
                     echo "Backing up current images as backup-${BACKUP_TAG}..."
-                    for svc in backend frontend reporting; do
+                    for svc in backend frontend; do
                         if docker tag ${COMPOSE_PROJECT_NAME}-${svc}:latest ${COMPOSE_PROJECT_NAME}-${svc}:backup-${BACKUP_TAG} 2>/dev/null; then
                             echo "  ✓ ${svc}"
                         else
@@ -120,8 +120,8 @@ pipeline {
                         sleep 5
                     done
 
-                    echo "Restarting application containers (backend, frontend, reporting)..."
-                    docker compose -f $COMPOSE_FILE up -d --no-deps --force-recreate backend frontend reporting
+                    echo "Restarting application containers (backend, frontend)..."
+                    docker compose -f $COMPOSE_FILE up -d --no-deps --force-recreate backend frontend
 
                     echo "Waiting for backend startup (30s)..."
                     sleep 30
@@ -192,10 +192,10 @@ pipeline {
                     # Rollback to backup images (only if this build actually made one)
                     if docker image inspect ${COMPOSE_PROJECT_NAME}-backend:backup-${BACKUP_TAG} > /dev/null 2>&1; then
                         echo "===== rolling back to backup-${BACKUP_TAG} ====="
-                        for svc in backend frontend reporting; do
+                        for svc in backend frontend; do
                             docker tag ${COMPOSE_PROJECT_NAME}-${svc}:backup-${BACKUP_TAG} ${COMPOSE_PROJECT_NAME}-${svc}:latest 2>/dev/null || true
                         done
-                        docker compose -f $COMPOSE_FILE up -d --no-deps --force-recreate backend frontend reporting
+                        docker compose -f $COMPOSE_FILE up -d --no-deps --force-recreate backend frontend
                         echo "✓ Rollback completed"
                     else
                         echo "⚠ No backup-${BACKUP_TAG} image found, rollback skipped"
@@ -212,7 +212,7 @@ pipeline {
                     | grep "^${COMPOSE_PROJECT_NAME}-backend:backup-" \
                     | sed 's/.*backup-//' | sort -rn | tail -n +4 | while read build_num; do
                         echo "Cleaning backup-${build_num}..."
-                        for svc in backend frontend reporting; do
+                        for svc in backend frontend; do
                             docker rmi ${COMPOSE_PROJECT_NAME}-${svc}:backup-${build_num} 2>/dev/null || true
                         done
                     done
