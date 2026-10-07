@@ -5,6 +5,9 @@ import (
 	"errors"
 )
 
+// ErrPositionNameExists is returned when a position name is already taken (mapped to 409).
+var ErrPositionNameExists = errors.New("position name already exists")
+
 type Service struct {
 	repo *Repository
 }
@@ -21,7 +24,7 @@ func (s *Service) Create(ctx context.Context, req *CreatePositionConfigRequest) 
 		return nil, err
 	}
 	if existing != nil {
-		return nil, errors.New("position name already exists")
+		return nil, ErrPositionNameExists
 	}
 
 	// Set default values
@@ -83,7 +86,7 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdatePositionConfigR
 			return nil, err
 		}
 		if existing != nil {
-			return nil, errors.New("position name already exists")
+			return nil, ErrPositionNameExists
 		}
 		config.Name = req.Name
 	}

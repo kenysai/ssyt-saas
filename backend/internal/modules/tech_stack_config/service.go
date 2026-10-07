@@ -5,6 +5,7 @@ import (
 	"errors"
 )
 
+var ErrNameExists = errors.New("tech stack name already exists")
 var ErrNotFound = errors.New("tech stack config not found")
 
 type Service struct {

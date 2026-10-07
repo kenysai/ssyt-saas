@@ -2,10 +2,12 @@ package tech_stack_config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -19,11 +21,15 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 
 func (r *Repository) Create(ctx context.Context, cfg *TechStackConfig) error {
 	now := time.Now()
-	return r.pool.QueryRow(ctx,
+	err := r.pool.QueryRow(ctx,
 		`INSERT INTO tech_stack_configs (name, sort_order, is_active, created_at, updated_at)
 		 VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at, updated_at`,
 		cfg.Name, cfg.SortOrder, cfg.IsActive, now, now,
 	).Scan(&cfg.ID, &cfg.CreatedAt, &cfg.UpdatedAt)
+	if isUniqueViolation(err) {
+		return ErrNameExists
+	}
+	return err
 }
 
 func (r *Repository) GetByID(ctx context.Context, id int) (*TechStackConfig, error) {
@@ -89,6 +95,9 @@ func (r *Repository) Update(ctx context.Context, cfg *TechStackConfig) error {
 		 WHERE id=$1 AND deleted_at IS NULL`,
 		cfg.ID, cfg.Name, cfg.SortOrder, cfg.IsActive)
 	if err != nil {
+		if isUniqueViolation(err) {
+			return ErrNameExists
+		}
 		return err
 	}
 	if result.RowsAffected() == 0 {
@@ -124,4 +133,10 @@ func (r *Repository) BatchUpdateSortOrder(ctx context.Context, items []ReorderIt
 		WHERE tech_stack_configs.id = data.id AND tech_stack_configs.deleted_at IS NULL`,
 		ids, orders)
 	return err
+}
+
+// isUniqueViolation reports whether err is a Postgres unique_violation (23505).
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }

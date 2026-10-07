@@ -1,6 +1,7 @@
 package tech_stack_config
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
@@ -59,6 +60,10 @@ func (h *Handler) Create(c *gin.Context) {
 	}
 	cfg, err := h.service.Create(c.Request.Context(), &req)
 	if err != nil {
+		if errors.Is(err, ErrNameExists) {
+			response.Conflict(c, err.Error())
+			return
+		}
 		response.InternalError(c, "Failed to create tech stack config")
 		return
 	}
@@ -78,6 +83,10 @@ func (h *Handler) Update(c *gin.Context) {
 	}
 	cfg, err := h.service.Update(c.Request.Context(), id, &req)
 	if err != nil {
+		if errors.Is(err, ErrNameExists) {
+			response.Conflict(c, err.Error())
+			return
+		}
 		response.InternalError(c, "Failed to update tech stack config")
 		return
 	}

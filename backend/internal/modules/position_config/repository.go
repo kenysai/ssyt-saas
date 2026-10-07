@@ -2,10 +2,12 @@ package position_config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -31,6 +33,9 @@ func (r *Repository) Create(ctx context.Context, config *PositionConfig) error {
 	).Scan(&config.ID, &config.CreatedAt, &config.UpdatedAt)
 
 	if err != nil {
+		if isUniqueViolation(err) {
+			return ErrPositionNameExists
+		}
 		return fmt.Errorf("failed to create position config: %w", err)
 	}
 	return nil
@@ -197,6 +202,9 @@ func (r *Repository) Update(ctx context.Context, config *PositionConfig) error {
 		config.ID, config.Name, config.Category, config.SortOrder, config.IsActive,
 	)
 	if err != nil {
+		if isUniqueViolation(err) {
+			return ErrPositionNameExists
+		}
 		return fmt.Errorf("failed to update position config: %w", err)
 	}
 	if result.RowsAffected() == 0 {
@@ -266,4 +274,9 @@ func (r *Repository) BatchUpdateSortOrder(ctx context.Context, items []ReorderPo
 	}
 
 	return nil
+}
+// isUniqueViolation reports whether err is a Postgres unique_violation (23505).
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }

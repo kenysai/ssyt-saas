@@ -1,6 +1,7 @@
 package position_config
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
@@ -45,6 +46,10 @@ func (h *Handler) Create(c *gin.Context) {
 
 	config, err := h.service.Create(c.Request.Context(), &req)
 	if err != nil {
+		if errors.Is(err, ErrPositionNameExists) {
+			response.Conflict(c, err.Error())
+			return
+		}
 		response.Error(c, err)
 		return
 	}
@@ -128,6 +133,10 @@ func (h *Handler) Update(c *gin.Context) {
 
 	config, err := h.service.Update(c.Request.Context(), id, &req)
 	if err != nil {
+		if errors.Is(err, ErrPositionNameExists) {
+			response.Conflict(c, err.Error())
+			return
+		}
 		response.Error(c, err)
 		return
 	}
