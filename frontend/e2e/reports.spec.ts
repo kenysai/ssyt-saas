@@ -2,22 +2,36 @@ import { expect, test } from '@playwright/test'
 import { BACKEND_URL, t } from './helpers'
 
 test.describe('reports', () => {
+  // The department summary is a Material React Table (role "table"); the others are DataGrids (role "grid").
   const pages = [
-    ['/reports/employee-allocation', 'report.empAlloc.title'],
-    ['/reports/project-summary', 'report.project.title'],
-    ['/reports/department-summary', 'report.dept.title'],
+    ['/reports/employee-allocation', 'report.empAlloc.title', 'grid'],
+    ['/reports/project-summary', 'report.project.title', 'grid'],
+    ['/reports/department-summary', 'report.dept.title', 'table'],
   ] as const
 
-  for (const [url, titleKey] of pages) {
+  for (const [url, titleKey, tableRole] of pages) {
     test(`${url} loads in the shared layout without a duplicate page title`, async ({ page }) => {
       await page.goto(url)
-      await expect(page.getByRole('grid')).toBeVisible()
+      await expect(page.getByRole(tableRole)).toBeVisible()
       // the title lives only in the AppBar breadcrumb, not repeated in the page body
       await expect(page.getByText(t(titleKey), { exact: true })).toHaveCount(0)
       await expect(page.getByRole('button', { name: t('common.action.refresh') })).toBeVisible()
       await expect(page.getByRole('button', { name: t('report.layout.export') })).toBeVisible()
     })
   }
+
+  test('department summary is a tree that can be collapsed and expanded', async ({ page }) => {
+    await page.goto('/reports/department-summary')
+    const rows = page.locator('tbody tr')
+    await expect(rows.first()).toBeVisible()
+    const expanded = await rows.count()
+    await page.getByRole('button', { name: t('report.dept.action.collapseAll') }).click()
+    await expect.poll(() => rows.count()).toBeLessThanOrEqual(expanded)
+    const collapsed = await rows.count()
+    await page.getByRole('button', { name: t('report.dept.action.expandAll') }).click()
+    await expect.poll(() => rows.count()).toBe(expanded)
+    expect(collapsed).toBeGreaterThan(0)
+  })
 
   test('report endpoints reject an invalid or missing token', async ({ request }) => {
     const bad = await request.get(`${BACKEND_URL}/api/reports/dashboard`, { headers: { Authorization: 'Bearer not-a-real-token' } })
