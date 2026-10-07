@@ -203,8 +203,8 @@ func (r *Repository) CreateProject(ctx context.Context, project *Project) error 
 	query := `
 		INSERT INTO projects (client_id, name, code, description, status, phase, owner_id,
 			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
-			level_system_name, level_values, level_labels, cert_levels, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $19)
+			level_system_name, level_values, level_labels, cert_levels, client_owner_name, client_owner_phone, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $21)
 		RETURNING id, created_at, updated_at
 	`
 
@@ -216,6 +216,7 @@ func (r *Repository) CreateProject(ctx context.Context, project *Project) error 
 		project.ContractAmount, project.BillingType, project.BillingFrequency,
 		project.Notes,
 		project.LevelSystemName, project.LevelValues, project.LevelLabels, project.CertLevels,
+		project.ClientOwnerName, project.ClientOwnerPhone,
 		now,
 	).Scan(&project.ID, &project.CreatedAt, &project.UpdatedAt)
 
@@ -230,6 +231,7 @@ func (r *Repository) GetProjectByID(ctx context.Context, id int) (*Project, erro
 		SELECT id, client_id, name, code, description, status, phase, owner_id,
 			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
 			level_system_name, level_values, level_labels, cert_levels,
+			client_owner_name, client_owner_phone,
 			created_at, updated_at, deleted_at
 		FROM projects WHERE id = $1 AND deleted_at IS NULL
 	`
@@ -241,6 +243,7 @@ func (r *Repository) GetProjectByID(ctx context.Context, id int) (*Project, erro
 		&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
 		&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
 		&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
+		&project.ClientOwnerName, &project.ClientOwnerPhone,
 		&project.CreatedAt, &project.UpdatedAt, &project.DeletedAt,
 	)
 
@@ -312,6 +315,7 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 		SELECT p.id, p.client_id, p.name, p.code, p.description, p.status, p.phase, p.owner_id,
 			p.start_date, p.end_date, p.estimated_end_date, p.contract_amount, p.billing_type, p.billing_frequency, p.notes,
 			p.level_system_name, p.level_values, p.level_labels, p.cert_levels,
+			p.client_owner_name, p.client_owner_phone,
 			p.created_at, p.updated_at, p.deleted_at
 		FROM projects p WHERE %s ORDER BY p.name LIMIT $%d OFFSET $%d
 	`, whereClause, argIndex, argIndex+1)
@@ -331,6 +335,7 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 			&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
 			&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
 			&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
+			&project.ClientOwnerName, &project.ClientOwnerPhone,
 			&project.CreatedAt, &project.UpdatedAt, &project.DeletedAt,
 		)
 		if err != nil {
@@ -351,7 +356,7 @@ func (r *Repository) UpdateProject(ctx context.Context, project *Project) error 
 			start_date = $7, end_date = $8, estimated_end_date = $9, contract_amount = $10,
 			billing_type = $11, billing_frequency = $12, notes = $13,
 			level_system_name = $14, level_values = $15, level_labels = $16, cert_levels = $17,
-			updated_at = $18
+			client_owner_name = $18, client_owner_phone = $19, updated_at = $20
 		WHERE id = $1 AND deleted_at IS NULL
 	`
 
@@ -361,6 +366,7 @@ func (r *Repository) UpdateProject(ctx context.Context, project *Project) error 
 		project.StartDate, project.EndDate, project.EstimatedEndDate, project.ContractAmount,
 		project.BillingType, project.BillingFrequency, project.Notes,
 		project.LevelSystemName, project.LevelValues, project.LevelLabels, project.CertLevels,
+		project.ClientOwnerName, project.ClientOwnerPhone,
 		now,
 	)
 
@@ -513,6 +519,7 @@ func (r *Repository) GetProjectByCode(ctx context.Context, code string) (*Projec
 		SELECT id, client_id, name, code, description, status, phase, owner_id,
 			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
 			level_system_name, level_values, level_labels, cert_levels,
+			client_owner_name, client_owner_phone,
 			created_at, updated_at, deleted_at
 		FROM projects WHERE code = $1 AND deleted_at IS NULL
 	`
@@ -524,6 +531,7 @@ func (r *Repository) GetProjectByCode(ctx context.Context, code string) (*Projec
 		&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
 		&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
 		&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
+		&project.ClientOwnerName, &project.ClientOwnerPhone,
 		&project.CreatedAt, &project.UpdatedAt, &project.DeletedAt,
 	)
 
@@ -541,6 +549,7 @@ func (r *Repository) GetProjectByClientAndName(ctx context.Context, clientID int
 		SELECT id, client_id, name, code, description, status, phase, owner_id,
 			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
 			level_system_name, level_values, level_labels, cert_levels,
+			client_owner_name, client_owner_phone,
 			created_at, updated_at, deleted_at
 		FROM projects WHERE client_id = $1 AND name = $2 AND deleted_at IS NULL
 	`
@@ -552,6 +561,7 @@ func (r *Repository) GetProjectByClientAndName(ctx context.Context, clientID int
 		&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
 		&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
 		&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
+		&project.ClientOwnerName, &project.ClientOwnerPhone,
 		&project.CreatedAt, &project.UpdatedAt, &project.DeletedAt,
 	)
 

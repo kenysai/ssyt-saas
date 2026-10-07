@@ -50,24 +50,26 @@ type Project struct {
 	BillingFrequency *string       `json:"billing_frequency,omitempty"`
 	Notes            *string       `json:"notes,omitempty"`
 	// Level system fields
-	LevelSystemName *string  `json:"level_system_name,omitempty"` // 等级体系名称，如"W系列"
-	LevelValues     []string `json:"level_values,omitempty"`      // 项目等级值列表
-	LevelLabels     *string  `json:"level_labels,omitempty"`      // 等级中文别名 JSON
-	CertLevels      []string `json:"cert_levels,omitempty"`       // 认证等级列表
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
-	DeletedAt       *time.Time `json:"deleted_at,omitempty"`
+	LevelSystemName  *string    `json:"level_system_name,omitempty"`  // 等级体系名称，如"W系列"
+	LevelValues      []string   `json:"level_values,omitempty"`       // 项目等级值列表
+	LevelLabels      *string    `json:"level_labels,omitempty"`       // 等级中文别名 JSON
+	CertLevels       []string   `json:"cert_levels,omitempty"`        // 认证等级列表
+	ClientOwnerName  *string    `json:"client_owner_name,omitempty"`  // 客户方负责人姓名
+	ClientOwnerPhone *string    `json:"client_owner_phone,omitempty"` // 客户方负责人电话
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+	DeletedAt        *time.Time `json:"deleted_at,omitempty"`
 
 	// Relations
-	Client *Client     `json:"client,omitempty"`
+	Client *Client       `json:"client,omitempty"`
 	Owner  *EmployeeInfo `json:"owner,omitempty"`
 }
 
 // EmployeeInfo is lightweight employee info
 type EmployeeInfo struct {
-	ID          int    `json:"id"`
-	Name        string `json:"name"`
-	EmployeeNo  string `json:"employee_no"`
+	ID         int    `json:"id"`
+	Name       string `json:"name"`
+	EmployeeNo string `json:"employee_no"`
 }
 
 // ProjectStatusLog represents project status change history
@@ -134,14 +136,17 @@ type CreateProjectRequest struct {
 	BillingType      string  `json:"billing_type"`
 	BillingFrequency string  `json:"billing_frequency"`
 	Notes            string  `json:"notes"`
+	ClientOwnerName  string  `json:"client_owner_name"`
+	ClientOwnerPhone string  `json:"client_owner_phone"`
 }
 
 type UpdateProjectRequest struct {
-	Name             string  `json:"name"`
-	Code             string  `json:"code"`
-	Description      string  `json:"description"`
-	Phase            string  `json:"phase"`
-	OwnerID          int     `json:"owner_id"`
+	Name        string `json:"name"`
+	Code        string `json:"code"`
+	Description string `json:"description"`
+	Phase       string `json:"phase"`
+	// OwnerID: omitted = unchanged, 0 = clear, >0 = set (must be an existing employee).
+	OwnerID          *int    `json:"owner_id"`
 	StartDate        string  `json:"start_date"`
 	EndDate          string  `json:"end_date"`
 	EstimatedEndDate string  `json:"estimated_end_date"`
@@ -149,6 +154,9 @@ type UpdateProjectRequest struct {
 	BillingType      string  `json:"billing_type"`
 	BillingFrequency string  `json:"billing_frequency"`
 	Notes            string  `json:"notes"`
+	// Client owner: omitted = unchanged, "" = clear.
+	ClientOwnerName  *string `json:"client_owner_name"`
+	ClientOwnerPhone *string `json:"client_owner_phone"`
 }
 
 type ChangeProjectStatusRequest struct {
@@ -202,11 +210,11 @@ type ImportClientResultRow struct {
 }
 
 type ImportClientResult struct {
-	Total   int                      `json:"total"`
-	Created int                      `json:"created"`
-	Updated int                      `json:"updated"`
-	Skipped int                      `json:"skipped"`
-	Errors  int                      `json:"errors"`
+	Total   int                     `json:"total"`
+	Created int                     `json:"created"`
+	Updated int                     `json:"updated"`
+	Skipped int                     `json:"skipped"`
+	Errors  int                     `json:"errors"`
 	Rows    []ImportClientResultRow `json:"rows"`
 }
 
@@ -243,19 +251,19 @@ type ImportProjectResultRow struct {
 }
 
 type ImportProjectResult struct {
-	Total   int                       `json:"total"`
-	Created int                       `json:"created"`
-	Updated int                       `json:"updated"`
-	Skipped int                       `json:"skipped"`
-	Errors  int                       `json:"errors"`
+	Total   int                      `json:"total"`
+	Created int                      `json:"created"`
+	Updated int                      `json:"updated"`
+	Skipped int                      `json:"skipped"`
+	Errors  int                      `json:"errors"`
 	Rows    []ImportProjectResultRow `json:"rows"`
 }
 
 type ClientFilter struct {
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	Page   int    `json:"page"`
-	PageSize int  `json:"page_size"`
+	Name     string `json:"name"`
+	Status   string `json:"status"`
+	Page     int    `json:"page"`
+	PageSize int    `json:"page_size"`
 }
 
 type ProjectFilter struct {

@@ -1,6 +1,7 @@
 package project
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
@@ -202,6 +203,9 @@ func (h *Handler) CreateProject(c *gin.Context) {
 	changedBy := getUserFromContext(c)
 	project, err := h.service.CreateProject(c.Request.Context(), &req, changedBy)
 	if err != nil {
+		if mapProjectInputError(c, err) {
+			return
+		}
 		response.Error(c, err)
 		return
 	}
@@ -296,11 +300,24 @@ func (h *Handler) UpdateProject(c *gin.Context) {
 			response.NotFound(c, err.Error())
 			return
 		}
+		if mapProjectInputError(c, err) {
+			return
+		}
 		response.Error(c, err)
 		return
 	}
 
 	response.OK(c, project)
+}
+
+// mapProjectInputError answers 400 for owner / client-owner validation errors.
+func mapProjectInputError(c *gin.Context, err error) bool {
+	switch err {
+	case ErrOwnerNotFound, ErrClientOwnerNameTooLong, ErrClientOwnerPhoneTooLong:
+		response.BadRequest(c, err.Error())
+		return true
+	}
+	return false
 }
 
 func (h *Handler) ChangeProjectStatus(c *gin.Context) {
@@ -326,6 +343,10 @@ func (h *Handler) ChangeProjectStatus(c *gin.Context) {
 	if err != nil {
 		if err.Error() == "project not found" {
 			response.NotFound(c, err.Error())
+			return
+		}
+		if errors.Is(err, ErrInvalidProjectStatus) || errors.Is(err, ErrInvalidStatusTransition) {
+			response.BadRequest(c, err.Error())
 			return
 		}
 		response.Error(c, err)

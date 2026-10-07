@@ -869,6 +869,7 @@
       "name": "Project Name",
       "client": "Client",
       "owner": "Owner",
+      "clientOwner": "Client Contact",
       "startDate": "Start Date",
       "endDate": "End Date"
     },
@@ -885,9 +886,13 @@
       "projectName": "Project Name",
       "projectCode": "Project Code",
       "description": "Description",
+      "owner": "Internal Owner",
       "startDate": "Start Date",
       "endDate": "End Date",
-      "reason": "Reason"
+      "reason": "Reason",
+      "clientOwnerName": "Client Contact Name",
+      "clientOwnerPhone": "Client Contact Phone",
+      "noOwnerOption": "No matching employee"
     },
     "detail": {
       "title": "Project Detail - {{name}}",
@@ -895,6 +900,7 @@
       "client": "Client: ",
       "status": "Status: ",
       "owner": "Owner: ",
+      "clientOwner": "Client Contact: ",
       "phase": "Phase: ",
       "startDate": "Start Date: ",
       "endDate": "End Date: ",

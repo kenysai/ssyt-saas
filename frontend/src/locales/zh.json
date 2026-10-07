@@ -869,6 +869,7 @@
       "name": "项目名称",
       "client": "客户",
       "owner": "负责人",
+      "clientOwner": "客户方负责人",
       "startDate": "开始日期",
       "endDate": "结束日期"
     },
@@ -885,9 +886,13 @@
       "projectName": "项目名称",
       "projectCode": "项目编码",
       "description": "项目描述",
+      "owner": "内部负责人",
       "startDate": "开始日期",
       "endDate": "结束日期",
-      "reason": "原因说明"
+      "reason": "原因说明",
+      "clientOwnerName": "客户方负责人姓名",
+      "clientOwnerPhone": "客户方负责人电话",
+      "noOwnerOption": "无匹配员工"
     },
     "detail": {
       "title": "项目详情 - {{name}}",
@@ -895,6 +900,7 @@
       "client": "客户：",
       "status": "状态：",
       "owner": "负责人：",
+      "clientOwner": "客户方负责人：",
       "phase": "阶段：",
       "startDate": "开始日期：",
       "endDate": "结束日期：",

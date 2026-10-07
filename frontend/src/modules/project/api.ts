@@ -33,6 +33,8 @@ export interface Project {
   billing_type?: string
   billing_frequency?: string
   notes?: string
+  client_owner_name?: string
+  client_owner_phone?: string
   created_at: string
   updated_at: string
   client?: Client
@@ -102,6 +104,8 @@ export interface CreateProjectRequest {
   billing_type?: string
   billing_frequency?: string
   notes?: string
+  client_owner_name?: string
+  client_owner_phone?: string
 }
 
 export interface UpdateProjectRequest {
@@ -109,6 +113,7 @@ export interface UpdateProjectRequest {
   code?: string
   description?: string
   phase?: string
+  /** 0 clears the owner; omitted leaves it unchanged. */
   owner_id?: number
   start_date?: string
   end_date?: string
@@ -117,6 +122,9 @@ export interface UpdateProjectRequest {
   billing_type?: string
   billing_frequency?: string
   notes?: string
+  /** Empty string clears; omitted leaves unchanged. */
+  client_owner_name?: string
+  client_owner_phone?: string
 }
 
 export interface ChangeProjectStatusRequest {

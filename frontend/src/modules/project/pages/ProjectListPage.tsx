@@ -23,6 +23,8 @@ import {
   Menu,
   ListItemIcon,
   ListItemText,
+  Autocomplete,
+  Tooltip,
 } from '@mui/material'
 import {
   Timeline,
@@ -45,7 +47,8 @@ import {
 } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
-import { projectApi, clientApi, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow } from '../api'
+import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow } from '../api'
+import { employeeApi } from '@/modules/employee/api'
 import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -67,6 +70,168 @@ const statusTransitions: Record<string, string[]> = {
   on_hold: ['active', 'cancelled'],
   completed: [],
   cancelled: ['pending'],
+}
+
+interface OwnerOption {
+  id: number
+  name: string
+  employee_no: string
+}
+
+interface ProjectFormData {
+  client_id: string
+  name: string
+  code: string
+  description: string
+  owner: OwnerOption | null
+  client_owner_name: string
+  client_owner_phone: string
+  status: string
+  start_date: string
+  end_date: string
+}
+
+const emptyForm: ProjectFormData = {
+  client_id: '',
+  name: '',
+  code: '',
+  description: '',
+  owner: null,
+  client_owner_name: '',
+  client_owner_phone: '',
+  status: '',
+  start_date: '',
+  end_date: '',
+}
+
+interface ProjectFormFieldsProps {
+  formData: ProjectFormData
+  onChange: (data: ProjectFormData) => void
+  clients: Client[]
+  owners: OwnerOption[]
+  // Edit mode: client is read-only and the status select is shown.
+  editing: boolean
+  statusOptions: string[]
+  statusText: Record<string, string>
+}
+
+function ProjectFormFields({ formData, onChange, clients, owners, editing, statusOptions, statusText }: ProjectFormFieldsProps) {
+  const { t } = useTranslation()
+  const set = (patch: Partial<ProjectFormData>) => onChange({ ...formData, ...patch })
+  return (
+    <Box sx={{ pt: 1 }}>
+      <Grid container spacing={2}>
+        <Grid size={{ xs: 12, sm: editing ? 6 : 12 }}>
+          <FormControl fullWidth required={!editing} disabled={editing}>
+            <InputLabel>{t('project.field.client')}</InputLabel>
+            <Select
+              value={formData.client_id}
+              label={t('project.field.client')}
+              onChange={(e) => set({ client_id: e.target.value })}
+            >
+              {clients.map((c) => (
+                <MenuItem key={c.id} value={String(c.id)}>
+                  {c.name}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        </Grid>
+        {editing && (
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <FormControl fullWidth>
+              <InputLabel>{t('common.label.status')}</InputLabel>
+              <Select
+                value={formData.status}
+                label={t('common.label.status')}
+                onChange={(e) => set({ status: e.target.value })}
+              >
+                {statusOptions.map((st) => (
+                  <MenuItem key={st} value={st}>{statusText[st] || st}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Grid>
+        )}
+        <Grid size={{ xs: 12 }}>
+          <TextField
+            label={t('project.field.projectName')}
+            required
+            value={formData.name}
+            onChange={(e) => set({ name: e.target.value })}
+            fullWidth
+          />
+        </Grid>
+        <Grid size={{ xs: 12 }}>
+          <TextField
+            label={t('project.field.projectCode')}
+            value={formData.code}
+            onChange={(e) => set({ code: e.target.value })}
+            fullWidth
+          />
+        </Grid>
+        <Grid size={{ xs: 12 }}>
+          <Autocomplete
+            options={owners}
+            value={formData.owner}
+            onChange={(_, v) => set({ owner: v })}
+            getOptionLabel={(o) => `${o.name} (${o.employee_no})`}
+            isOptionEqualToValue={(a, b) => a.id === b.id}
+            noOptionsText={t('project.field.noOwnerOption')}
+            renderInput={(params) => <TextField {...params} label={t('project.field.owner')} />}
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField
+            label={t('project.field.clientOwnerName')}
+            value={formData.client_owner_name}
+            onChange={(e) => set({ client_owner_name: e.target.value })}
+            fullWidth
+            slotProps={{ htmlInput: { maxLength: 100 } }}
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField
+            label={t('project.field.clientOwnerPhone')}
+            value={formData.client_owner_phone}
+            onChange={(e) => set({ client_owner_phone: e.target.value })}
+            fullWidth
+            slotProps={{ htmlInput: { maxLength: 50 } }}
+          />
+        </Grid>
+        <Grid size={{ xs: 12 }}>
+          <TextField
+            label={t('project.field.description')}
+            multiline
+            rows={3}
+            value={formData.description}
+            onChange={(e) => set({ description: e.target.value })}
+            fullWidth
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField
+            label={t('project.field.startDate')}
+            type="date"
+            value={formData.start_date}
+            onChange={(e) => set({ start_date: e.target.value })}
+            fullWidth
+            slotProps={{ inputLabel: { shrink: true } }}
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField
+            label={t('project.field.endDate')}
+            type="date"
+            value={formData.end_date}
+            onChange={(e) => set({ end_date: e.target.value })}
+            fullWidth
+            slotProps={{ inputLabel: { shrink: true } }}
+          />
+        </Grid>
+      </Grid>
+    </Box>
+  )
 }
 
 export function ProjectListPage() {
@@ -96,14 +261,7 @@ export function ProjectListPage() {
     newStatus: '',
     reason: '',
   })
-  const [formData, setFormData] = useState({
-    client_id: '',
-    name: '',
-    code: '',
-    description: '',
-    start_date: '',
-    end_date: '',
-  })
+  const [formData, setFormData] = useState<ProjectFormData>(emptyForm)
   const toast = useToast()
   const queryClient = useQueryClient()
   const hasPermission = useAuthStore(s => s.hasPermission)
@@ -136,6 +294,20 @@ export function ProjectListPage() {
     queryFn: () => clientApi.list({ page_size: 1000 }),
   })
   const clients = clientsData?.success ? clientsData.data.items : []
+
+  // Active employees for the internal-owner picker (same key as AllocationListPage).
+  const { data: employeesData } = useQuery({
+    queryKey: ['employees', 'active-all'],
+    queryFn: () => employeeApi.list({ status: 'active', page_size: 1000 }),
+  })
+  const owners: OwnerOption[] = useMemo(() => {
+    const list = employeesData?.success
+      ? employeesData.data.items.map((e) => ({ id: e.id, name: e.name, employee_no: e.employee_no }))
+      : []
+    // Keep the current owner selectable even if inactive / not in the loaded list.
+    const cur = formData.owner
+    return cur && !list.some((o) => o.id === cur.id) ? [cur, ...list] : list
+  }, [employeesData, formData.owner])
 
   const { data: statusLogsData } = useQuery({
     queryKey: ['projects', selectedProject?.id, 'statusLogs'],
@@ -210,14 +382,15 @@ export function ProjectListPage() {
     }
   }
 
-  const emptyForm = { client_id: '', name: '', code: '', description: '', start_date: '', end_date: '' }
-
   const createMutation = useMutation({
-    mutationFn: (data: typeof formData) => projectApi.create({
+    mutationFn: (data: ProjectFormData) => projectApi.create({
       client_id: Number(data.client_id),
       name: data.name,
       code: data.code || undefined,
       description: data.description || undefined,
+      owner_id: data.owner?.id,
+      client_owner_name: data.client_owner_name.trim() || undefined,
+      client_owner_phone: data.client_owner_phone.trim() || undefined,
       start_date: data.start_date || undefined,
       end_date: data.end_date || undefined,
     }),
@@ -307,6 +480,10 @@ export function ProjectListPage() {
       name: project.name,
       code: project.code || '',
       description: project.description || '',
+      owner: project.owner ? { id: project.owner.id, name: project.owner.name, employee_no: project.owner.employee_no } : null,
+      client_owner_name: project.client_owner_name || '',
+      client_owner_phone: project.client_owner_phone || '',
+      status: project.status,
       start_date: project.start_date || '',
       end_date: project.end_date || '',
     })
@@ -314,18 +491,39 @@ export function ProjectListPage() {
   }, [])
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: typeof formData }) => projectApi.update(id, {
-      name: data.name,
-      code: data.code || undefined,
-      description: data.description || undefined,
-      start_date: data.start_date || undefined,
-      end_date: data.end_date || undefined,
-    }),
-    onSuccess: () => {
+    // Status changes go through the dedicated endpoint (transition rules + audit log),
+    // only after the regular update succeeded and only when the status was changed.
+    mutationFn: async ({ project, data }: { project: Project; data: ProjectFormData }) => {
+      await projectApi.update(project.id, {
+        name: data.name,
+        code: data.code || undefined,
+        description: data.description || undefined,
+        owner_id: data.owner?.id ?? 0,
+        client_owner_name: data.client_owner_name.trim(),
+        client_owner_phone: data.client_owner_phone.trim(),
+        start_date: data.start_date || undefined,
+        end_date: data.end_date || undefined,
+      })
+      if (data.status && data.status !== project.status) {
+        try {
+          await projectApi.changeStatus(project.id, { status: data.status })
+        } catch (e) {
+          return { statusError: e }
+        }
+      }
+      return { statusError: undefined }
+    },
+    onSuccess: ({ statusError }, { project }) => {
+      invalidateProjects()
+      if (statusError) {
+        // Fields were saved but the status was rejected: keep the dialog open on the real status.
+        toast.error(apiErrorMessage(statusError, t('project.toast.statusFailed')))
+        setFormData((f) => ({ ...f, status: project.status }))
+        return
+      }
       toast.success(t('project.toast.updateSuccess'))
       setEditModalVisible(false)
       setFormData(emptyForm)
-      invalidateProjects()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.toast.updateFailed'))),
   })
@@ -335,8 +533,10 @@ export function ProjectListPage() {
       toast.error(t('common.toast.requiredFields'))
       return
     }
-    updateMutation.mutate({ id: selectedProject.id, data: formData })
+    updateMutation.mutate({ project: selectedProject, data: formData })
   }
+
+  const editStatusOptions = selectedProject ? [selectedProject.status, ...(statusTransitions[selectedProject.status] || [])] : []
 
   const columns: GridColDef[] = useMemo(() => [
     { field: 'code', headerName: t('project.column.code'), width: 120, valueGetter: (value) => value || '-' },
@@ -365,6 +565,19 @@ export function ProjectListPage() {
       headerName: t('project.column.owner'),
       width: 120,
       valueGetter: (_, row) => row.owner?.name || '-',
+    },
+    {
+      field: 'client_owner',
+      headerName: t('project.column.clientOwner'),
+      width: 140,
+      valueGetter: (_, row) => row.client_owner_name || '-',
+      renderCell: (params) => {
+        const row = params.row as Project
+        const text = row.client_owner_name || '-'
+        return row.client_owner_phone
+          ? <Tooltip title={row.client_owner_phone}><span>{text}</span></Tooltip>
+          : <span>{text}</span>
+      },
     },
     { field: 'start_date', headerName: t('project.column.startDate'), width: 120, valueGetter: (value) => value || '-' },
     { field: 'end_date', headerName: t('project.column.endDate'), width: 120, valueGetter: (value) => value || '-' },
@@ -467,73 +680,15 @@ export function ProjectListPage() {
       <Dialog open={createModalVisible} onClose={() => setCreateModalVisible(false)} maxWidth="md" fullWidth>
         <DialogTitle>{t('project.dialog.create')}</DialogTitle>
         <DialogContent>
-          <Box sx={{ pt: 1 }}>
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12 }}>
-                <FormControl fullWidth required>
-                  <InputLabel>{t('project.field.client')}</InputLabel>
-                  <Select
-                    value={formData.client_id}
-                    label={t('project.field.client')}
-                    onChange={(e) => setFormData({ ...formData, client_id: e.target.value })}
-                  >
-                    {clients.map((c) => (
-                      <MenuItem key={c.id} value={String(c.id)}>
-                        {c.name}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('project.field.projectName')}
-                  required
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('project.field.projectCode')}
-                  value={formData.code}
-                  onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('project.field.description')}
-                  multiline
-                  rows={3}
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('project.field.startDate')}
-                  type="date"
-                  value={formData.start_date}
-                  onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
-                  fullWidth
-                  slotProps={{ inputLabel: { shrink: true } }}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('project.field.endDate')}
-                  type="date"
-                  value={formData.end_date}
-                  onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
-                  fullWidth
-                  slotProps={{ inputLabel: { shrink: true } }}
-                />
-              </Grid>
-            </Grid>
-          </Box>
+          <ProjectFormFields
+            formData={formData}
+            onChange={setFormData}
+            clients={clients}
+            owners={owners}
+            editing={false}
+            statusOptions={[]}
+            statusText={projectStatusText}
+          />
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreateModalVisible(false)}>{t('common.action.cancel')}</Button>
@@ -559,57 +714,15 @@ export function ProjectListPage() {
       <Dialog open={editModalVisible} onClose={() => setEditModalVisible(false)} maxWidth="md" fullWidth>
         <DialogTitle>{t('project.dialog.edit')}</DialogTitle>
         <DialogContent>
-          <Box sx={{ pt: 1 }}>
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('project.field.projectName')}
-                  required
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('project.field.projectCode')}
-                  value={formData.code}
-                  onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('project.field.description')}
-                  multiline
-                  rows={3}
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('project.field.startDate')}
-                  type="date"
-                  value={formData.start_date}
-                  onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
-                  fullWidth
-                  slotProps={{ inputLabel: { shrink: true } }}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('project.field.endDate')}
-                  type="date"
-                  value={formData.end_date}
-                  onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
-                  fullWidth
-                  slotProps={{ inputLabel: { shrink: true } }}
-                />
-              </Grid>
-            </Grid>
-          </Box>
+          <ProjectFormFields
+            formData={formData}
+            onChange={setFormData}
+            clients={clients}
+            owners={owners}
+            editing
+            statusOptions={editStatusOptions}
+            statusText={projectStatusText}
+          />
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setEditModalVisible(false)}>{t('common.action.cancel')}</Button>
@@ -699,6 +812,11 @@ export function ProjectListPage() {
                     />
                   </Typography>
                   <Typography><strong>{t('project.detail.owner')}</strong>{selectedProject.owner?.name || '-'}</Typography>
+                  <Typography>
+                    <strong>{t('project.detail.clientOwner')}</strong>
+                    {selectedProject.client_owner_name || '-'}
+                    {selectedProject.client_owner_phone ? ` (${selectedProject.client_owner_phone})` : ''}
+                  </Typography>
                   <Typography><strong>{t('project.detail.phase')}</strong>{selectedProject.phase || '-'}</Typography>
                   <Typography><strong>{t('project.detail.startDate')}</strong>{selectedProject.start_date || '-'}</Typography>
                   <Typography><strong>{t('project.detail.endDate')}</strong>{selectedProject.end_date || '-'}</Typography>

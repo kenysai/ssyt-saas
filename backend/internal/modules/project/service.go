@@ -4,8 +4,62 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
+
+// Sentinel errors mapped to 400 by the handler.
+var (
+	ErrOwnerNotFound           = errors.New("owner not found")
+	ErrClientOwnerNameTooLong  = errors.New("client_owner_name must be at most 100 characters")
+	ErrClientOwnerPhoneTooLong = errors.New("client_owner_phone must be at most 50 characters")
+	ErrInvalidProjectStatus    = errors.New("invalid project status")
+	ErrInvalidStatusTransition = errors.New("invalid project status transition")
+)
+
+// allowedProjectTransitions is the single source of truth for project status
+// changes; it must match `statusTransitions` in
+// frontend/src/modules/project/pages/ProjectListPage.tsx.
+var allowedProjectTransitions = map[ProjectStatus][]ProjectStatus{
+	ProjectStatusPending:   {ProjectStatusActive, ProjectStatusCancelled},
+	ProjectStatusActive:    {ProjectStatusCompleted, ProjectStatusOnHold, ProjectStatusCancelled},
+	ProjectStatusOnHold:    {ProjectStatusActive, ProjectStatusCancelled},
+	ProjectStatusCompleted: {},
+	ProjectStatusCancelled: {ProjectStatusPending},
+}
+
+// checkProjectTransition returns ErrInvalidProjectStatus for an unknown target
+// status and ErrInvalidStatusTransition (wrapped with from/to) when not allowed.
+func checkProjectTransition(from, to ProjectStatus) error {
+	if _, ok := allowedProjectTransitions[to]; !ok {
+		return fmt.Errorf("%w: %q", ErrInvalidProjectStatus, to)
+	}
+	for _, a := range allowedProjectTransitions[from] {
+		if a == to {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: %s -> %s", ErrInvalidStatusTransition, from, to)
+}
+
+const (
+	maxClientOwnerName  = 100
+	maxClientOwnerPhone = 50
+)
+
+// normalizeOptionalText trims s and returns nil for empty text, or an error
+// result (ok=false) when the trimmed text is longer than max runes.
+func normalizeOptionalText(s string, max int) (*string, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil, true
+	}
+	if utf8.RuneCountInString(s) > max {
+		return nil, false
+	}
+	return &s, true
+}
 
 // Service handles project business logic
 type Service struct {
@@ -21,10 +75,10 @@ func NewService(repo *Repository) *Service {
 
 func (s *Service) CreateClient(ctx context.Context, req *CreateClientRequest) (*Client, error) {
 	client := &Client{
-		Name:          req.Name,
-		Status:        "active",
-		CreatedAt:     time.Now(),
-		UpdatedAt:     time.Now(),
+		Name:      req.Name,
+		Status:    "active",
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
 	}
 
 	if req.ShortName != "" {
@@ -264,9 +318,16 @@ func (s *Service) CreateProject(ctx context.Context, req *CreateProjectRequest, 
 			return nil, fmt.Errorf("failed to validate owner: %w", err)
 		}
 		if owner == nil {
-			return nil, errors.New("owner not found")
+			return nil, ErrOwnerNotFound
 		}
 		project.OwnerID = &req.OwnerID
+	}
+	var ok bool
+	if project.ClientOwnerName, ok = normalizeOptionalText(req.ClientOwnerName, maxClientOwnerName); !ok {
+		return nil, ErrClientOwnerNameTooLong
+	}
+	if project.ClientOwnerPhone, ok = normalizeOptionalText(req.ClientOwnerPhone, maxClientOwnerPhone); !ok {
+		return nil, ErrClientOwnerPhoneTooLong
 	}
 	if req.StartDate != "" {
 		t, err := time.Parse("2006-01-02", req.StartDate)
@@ -403,15 +464,33 @@ func (s *Service) UpdateProject(ctx context.Context, id int, req *UpdateProjectR
 	if req.Phase != "" {
 		project.Phase = &req.Phase
 	}
-	if req.OwnerID > 0 {
-		owner, err := s.repo.GetProjectOwner(ctx, req.OwnerID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to validate owner: %w", err)
+	if req.OwnerID != nil {
+		if *req.OwnerID > 0 {
+			owner, err := s.repo.GetProjectOwner(ctx, *req.OwnerID)
+			if err != nil {
+				return nil, fmt.Errorf("failed to validate owner: %w", err)
+			}
+			if owner == nil {
+				return nil, ErrOwnerNotFound
+			}
+			project.OwnerID = req.OwnerID
+		} else {
+			project.OwnerID = nil
 		}
-		if owner == nil {
-			return nil, errors.New("owner not found")
+	}
+	if req.ClientOwnerName != nil {
+		v, ok := normalizeOptionalText(*req.ClientOwnerName, maxClientOwnerName)
+		if !ok {
+			return nil, ErrClientOwnerNameTooLong
 		}
-		project.OwnerID = &req.OwnerID
+		project.ClientOwnerName = v
+	}
+	if req.ClientOwnerPhone != nil {
+		v, ok := normalizeOptionalText(*req.ClientOwnerPhone, maxClientOwnerPhone)
+		if !ok {
+			return nil, ErrClientOwnerPhoneTooLong
+		}
+		project.ClientOwnerPhone = v
 	}
 	if req.StartDate != "" {
 		t, err := time.Parse("2006-01-02", req.StartDate)
@@ -452,7 +531,7 @@ func (s *Service) UpdateProject(ctx context.Context, id int, req *UpdateProjectR
 		return nil, fmt.Errorf("failed to update project: %w", err)
 	}
 
-	return project, nil
+	return s.GetProject(ctx, id)
 }
 
 func (s *Service) ChangeProjectStatus(ctx context.Context, id int, req *ChangeProjectStatusRequest, changedBy string) error {
@@ -467,20 +546,8 @@ func (s *Service) ChangeProjectStatus(ctx context.Context, id int, req *ChangePr
 	oldStatus := string(project.Status)
 	newStatus := req.Status
 
-	// Validate status transition
-	validStatuses := []ProjectStatus{
-		ProjectStatusPending, ProjectStatusActive, ProjectStatusCompleted,
-		ProjectStatusCancelled, ProjectStatusOnHold,
-	}
-	var isValid bool
-	for _, vs := range validStatuses {
-		if string(vs) == newStatus {
-			isValid = true
-			break
-		}
-	}
-	if !isValid {
-		return fmt.Errorf("invalid status: %s", newStatus)
+	if err := checkProjectTransition(project.Status, ProjectStatus(newStatus)); err != nil {
+		return err
 	}
 
 	err = s.repo.UpdateProjectStatus(ctx, id, ProjectStatus(newStatus))
@@ -650,6 +717,8 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 		if existing != nil {
 			project.ID = existing.ID
 			project.Status = existing.Status
+			project.ClientOwnerName = existing.ClientOwnerName
+			project.ClientOwnerPhone = existing.ClientOwnerPhone
 			if err := s.repo.UpdateProject(ctx, project); err != nil {
 				r.Action = "error"
 				r.Error = err.Error()
