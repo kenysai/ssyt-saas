@@ -52,9 +52,12 @@ function CandidateCard({ candidate, draggable }: { candidate: Candidate; draggab
     disabled: !draggable,
   })
 
-  const style = transform
-    ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`, zIndex: 10 }
-    : undefined
+  const style = {
+    transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
+    // No transition while dragging so the card tracks the pointer; on release it eases back/into place.
+    transition: isDragging ? 'none' : 'transform 200ms cubic-bezier(0.23, 1, 0.32, 1)',
+    zIndex: isDragging ? 10 : 'auto',
+  }
 
   return (
     <Card
@@ -66,6 +69,8 @@ function CandidateCard({ candidate, draggable }: { candidate: Candidate; draggab
         mb: 1,
         cursor: draggable ? 'grab' : 'default',
         opacity: isDragging ? 0.5 : 1,
+        boxShadow: isDragging ? 4 : undefined,
+        transition: 'box-shadow 160ms ease, opacity 160ms ease',
         '&:hover': { boxShadow: 2 },
       }}
       style={style}

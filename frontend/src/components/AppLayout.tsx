@@ -1,4 +1,4 @@
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, Suspense } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import {
   Box,
@@ -43,6 +43,8 @@ import { PageFallback } from './PageFallback'
 const SIDEBAR_BG = '#0F172A'
 const SIDEBAR_WIDTH = 220
 const SIDEBAR_COLLAPSED_WIDTH = 56
+// Inner width of an icon-rail item: the rail minus the List's 6px padding on each side.
+const RAIL_ITEM_WIDTH = SIDEBAR_COLLAPSED_WIDTH - 12
 
 type ChildItem = { key: string; labelKey: string }
 type MenuItemDef = {
@@ -117,6 +119,28 @@ export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false)
 
   const currentDrawerWidth = collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_WIDTH
+  // The mobile drawer is always shown expanded; the icon-rail state is desktop only.
+  const rail = collapsed && !isMobile
+
+  const slideEasing = theme.transitions.easing.sharp
+  const slideDuration = theme.transitions.duration.leavingScreen
+  const fadeTransition = theme.transitions.create('opacity', { easing: slideEasing, duration: slideDuration })
+
+  // Collapse/expand changes layout exactly once (nav/main/AppBar jump to their new
+  // offsets instantly); the visible motion is a transform slide on main/AppBar
+  // (FLIP) plus the sidebar's clip-path, so no layout property animates per frame.
+  const mainRef = useRef<HTMLElement>(null)
+  const appBarRef = useRef<HTMLElement>(null)
+  const prevDrawerWidthRef = useRef(currentDrawerWidth)
+  useLayoutEffect(() => {
+    const delta = prevDrawerWidthRef.current - currentDrawerWidth
+    prevDrawerWidthRef.current = currentDrawerWidth
+    if (isMobile || delta === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const keyframes = [{ transform: `translateX(${delta}px)` }, { transform: 'none' }]
+    const timing = { easing: slideEasing, duration: slideDuration }
+    mainRef.current?.animate(keyframes, timing)
+    appBarRef.current?.animate(keyframes, timing)
+  }, [currentDrawerWidth, isMobile, slideEasing, slideDuration])
 
   const getBreadcrumbs = (pathname: string) => {
     for (const item of menuDefs) {
@@ -170,10 +194,11 @@ export function AppLayout() {
       {/* Logo area */}
       <Box
         sx={{
-          px: collapsed ? 1 : 2,
+          px: 2,
           display: 'flex',
           alignItems: 'center',
-          justifyContent: collapsed ? 'center' : 'space-between',
+          justifyContent: 'space-between',
+          position: 'relative',
           minHeight: 40,
           flexShrink: 0,
         }}
@@ -183,13 +208,10 @@ export function AppLayout() {
             display: 'flex',
             alignItems: 'center',
             gap: 1,
-            opacity: collapsed ? 0 : 1,
-            maxWidth: collapsed ? 0 : 160,
+            opacity: rail ? 0 : 1,
+            pointerEvents: rail ? 'none' : 'auto',
             overflow: 'hidden',
-            transition: theme.transitions.create(['opacity', 'max-width'], {
-              easing: theme.transitions.easing.sharp,
-              duration: theme.transitions.duration.leavingScreen,
-            }),
+            transition: fadeTransition,
           }}
         >
           <Box
@@ -217,10 +239,12 @@ export function AppLayout() {
             sx={{
               color: 'rgba(255,255,255,0.4)',
               p: 0.5,
+              // In the icon rail the toggle is centred over the 56px strip instead of right-aligned.
+              ...(rail ? { position: 'absolute', left: (SIDEBAR_COLLAPSED_WIDTH - 24) / 2 } : {}),
               '&:hover': { color: 'rgba(255,255,255,0.9)', bgcolor: 'rgba(255,255,255,0.08)' },
             }}
           >
-            {collapsed ? <ChevronRightIcon sx={{ fontSize: '1rem' }} /> : <ChevronLeftIcon sx={{ fontSize: '1rem' }} />}
+            {rail ? <ChevronRightIcon sx={{ fontSize: '1rem' }} /> : <ChevronLeftIcon sx={{ fontSize: '1rem' }} />}
           </IconButton>
         )}
       </Box>
@@ -239,7 +263,7 @@ export function AppLayout() {
 
           return (
             <Box key={item.key}>
-              <Tooltip title={collapsed ? label : ''} placement="right" arrow>
+              <Tooltip title={rail ? label : ''} placement="right" arrow>
                 <ListItemButton
                   selected={isExactSelected || (isParentActive && !item.children)}
                   onClick={() => {
@@ -251,8 +275,11 @@ export function AppLayout() {
                     mb: 0.25,
                     color: isParentActive ? '#fff' : 'rgba(255,255,255,0.55)',
                     py: 0.875,
-                    px: collapsed ? 1 : 1.25,
-                    justifyContent: collapsed ? 'center' : 'flex-start',
+                    px: 0,
+                    // The rail is a clip of the full-width sidebar: keep the highlight a 44px
+                    // square (6px inset each side) instead of letting the clip cut it flush.
+                    width: rail ? RAIL_ITEM_WIDTH : undefined,
+                    justifyContent: 'flex-start',
                     position: 'relative',
                     '&.Mui-selected': itemSelectedSx,
                     '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.85)' },
@@ -262,12 +289,10 @@ export function AppLayout() {
                   <ListItemIcon
                     sx={{
                       color: 'inherit',
-                      minWidth: collapsed ? 0 : 30,
-                      mr: collapsed ? 0 : 1.25,
-                      transition: theme.transitions.create(['min-width', 'margin-right'], {
-                        easing: theme.transitions.easing.sharp,
-                        duration: theme.transitions.duration.leavingScreen,
-                      }),
+                      // Same width and centring in both states, so icons never move.
+                      minWidth: RAIL_ITEM_WIDTH,
+                      width: RAIL_ITEM_WIDTH,
+                      justifyContent: 'center',
                       '& .MuiSvgIcon-root': { fontSize: '1.0625rem' },
                     }}
                   >
@@ -276,13 +301,9 @@ export function AppLayout() {
                   <ListItemText
                     primary={label}
                     sx={{
-                      opacity: collapsed ? 0 : 1,
-                      maxWidth: collapsed ? 0 : 160,
-                      overflow: 'hidden',
-                      transition: theme.transitions.create(['opacity', 'max-width'], {
-                        easing: theme.transitions.easing.sharp,
-                        duration: theme.transitions.duration.leavingScreen,
-                      }),
+                      ml: 0.5,
+                      opacity: rail ? 0 : 1,
+                      transition: fadeTransition,
                       '& .MuiListItemText-primary': { fontSize: '0.8125rem', fontWeight: isParentActive ? 500 : 400, whiteSpace: 'nowrap' },
                     }}
                   />
@@ -290,7 +311,7 @@ export function AppLayout() {
               </Tooltip>
 
               {/* Sub-menu items */}
-              {item.children && !collapsed && (
+              {item.children && !rail && (
                 <Collapse in={isParentActive} timeout="auto" unmountOnExit>
                   <List disablePadding sx={{ pl: 1.5 }}>
                     {item.children.map((child) => {
@@ -347,17 +368,18 @@ export function AppLayout() {
 
       {/* User area */}
       <Box sx={{ px: 0.75, py: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-        <Tooltip title={collapsed ? (user?.name || 'User') : t('nav.logout')} placement="top" arrow>
+        <Tooltip title={rail ? (user?.name || 'User') : t('nav.logout')} placement="top" arrow>
           <Box
             sx={{
               display: 'flex',
               alignItems: 'center',
               gap: 1,
-              flex: 1,
+              flex: rail ? 'none' : 1,
+              width: rail ? RAIL_ITEM_WIDTH : undefined,
               minWidth: 0,
               cursor: 'pointer',
               borderRadius: '6px',
-              px: collapsed ? 1 : 1.25,
+              px: 1.25,
               py: 0.875,
               '&:hover': { bgcolor: 'rgba(255,255,255,0.06)' },
             }}
@@ -374,13 +396,9 @@ export function AppLayout() {
               sx={{
                 flex: 1,
                 minWidth: 0,
-                opacity: collapsed ? 0 : 1,
-                maxWidth: collapsed ? 0 : 140,
+                opacity: rail ? 0 : 1,
                 overflow: 'hidden',
-                transition: theme.transitions.create(['opacity', 'max-width'], {
-                  easing: theme.transitions.easing.sharp,
-                  duration: theme.transitions.duration.leavingScreen,
-                }),
+                transition: fadeTransition,
               }}
             >
               <Typography
@@ -411,7 +429,7 @@ export function AppLayout() {
             </Box>
           </Box>
         </Tooltip>
-        {!collapsed && (
+        {!rail && (
           <Tooltip title={t('nav.settings')} placement="top" arrow>
             <IconButton
               size="small"
@@ -431,18 +449,17 @@ export function AppLayout() {
   )
 
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh' }}>
+    // Same navy as the sidebar/AppBar/main so nothing lighter shows through while
+    // main/AppBar slide; overflow-x: clip hides the part that briefly sits past the viewport.
+    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: SIDEBAR_BG, overflowX: 'clip' }}>
       <AppBar
+        ref={appBarRef}
         position="fixed"
         elevation={0}
         sx={{
           width: { md: `calc(100% - ${currentDrawerWidth}px)` },
           ml: { md: `${currentDrawerWidth}px` },
           bgcolor: SIDEBAR_BG,
-          transition: theme.transitions.create(['width', 'margin'], {
-            easing: theme.transitions.easing.sharp,
-            duration: theme.transitions.duration.leavingScreen,
-          }),
         }}
       >
         <Toolbar variant="dense" sx={{ minHeight: 40, px: { xs: 2, md: 2.5 } }}>
@@ -495,10 +512,6 @@ export function AppLayout() {
         sx={{
           width: { md: currentDrawerWidth },
           flexShrink: { md: 0 },
-          transition: theme.transitions.create('width', {
-            easing: theme.transitions.easing.sharp,
-            duration: theme.transitions.duration.leavingScreen,
-          }),
         }}
       >
         <Drawer
@@ -519,13 +532,13 @@ export function AppLayout() {
             display: { xs: 'none', md: 'block' },
             '& .MuiDrawer-paper': {
               boxSizing: 'border-box',
-              width: currentDrawerWidth,
+              // Always full width; the icon rail is this panel clipped to its left 56px,
+              // and clip-path only repaints, so the collapse never triggers layout.
+              width: SIDEBAR_WIDTH,
               bgcolor: SIDEBAR_BG,
               border: 'none',
-              transition: theme.transitions.create('width', {
-                easing: theme.transitions.easing.sharp,
-                duration: theme.transitions.duration.leavingScreen,
-              }),
+              clipPath: `inset(0 ${rail ? SIDEBAR_WIDTH - SIDEBAR_COLLAPSED_WIDTH : 0}px 0 0)`,
+              transition: theme.transitions.create('clip-path', { easing: slideEasing, duration: slideDuration }),
               overflowX: 'hidden',
             },
           }}
@@ -536,6 +549,7 @@ export function AppLayout() {
       </Box>
 
       <Box
+        ref={mainRef}
         component="main"
         sx={{
           flexGrow: 1,
@@ -544,10 +558,6 @@ export function AppLayout() {
           mt: '40px',
           bgcolor: SIDEBAR_BG,
           height: 'calc(100vh - 40px)',
-          transition: theme.transitions.create(['width', 'margin'], {
-            easing: theme.transitions.easing.sharp,
-            duration: theme.transitions.duration.leavingScreen,
-          }),
         }}
       >
         <Box

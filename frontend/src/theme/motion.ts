@@ -1,0 +1,1 @@
+export const HOVER_TRANSITION_MS = 150

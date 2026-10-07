@@ -2,6 +2,7 @@ import { Box, Typography, Skeleton, IconButton } from '@mui/material'
 import { ExpandMore as ExpandMoreIcon, ChevronRight as ChevronRightIcon } from '@mui/icons-material'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { HOVER_TRANSITION_MS } from '@/theme/motion'
 import type { Department } from '../api'
 
 interface DeptListPanelProps {
@@ -63,7 +64,7 @@ export function DeptListPanel({
             cursor: 'pointer',
             bgcolor: isSelected ? 'primary.light' : 'transparent',
             borderRadius: 0.5,
-            transition: 'background-color 0.15s',
+            transition: `background-color ${HOVER_TRANSITION_MS}ms`,
             '&:hover': {
               bgcolor: isSelected ? 'primary.light' : 'action.hover',
             },
