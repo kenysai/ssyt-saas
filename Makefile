@@ -1,4 +1,4 @@
-.PHONY: start check infra up down backend frontend reporting migrate-up migrate-down migrate-create test lint clean help
+.PHONY: start check infra up down backend frontend migrate-up migrate-down migrate-create test lint clean help
 
 # Default target
 help:
@@ -10,7 +10,6 @@ help:
 	@echo "    make infra        Start PostgreSQL + Redis (Docker)"
 	@echo "    make backend      Start backend locally"
 	@echo "    make frontend     Start frontend locally"
-	@echo "    make reporting    Start reporting service (Docker)"
 	@echo ""
 	@echo "  Docker (all services):"
 	@echo "    make dev          Start all services in Docker"
@@ -104,8 +103,8 @@ down:
 
 start:
 	@echo "Starting DGT-SaaS..."
-	@docker compose up -d postgres redis reporting 2>/dev/null || true
-	@echo "  ✓ Postgres, Redis, Reporting ready"
+	@docker compose up -d postgres redis 2>/dev/null || true
+	@echo "  ✓ Postgres, Redis ready"
 	@lsof -ti:38010 | xargs kill -9 2>/dev/null || true
 	@lsof -ti:35173 | xargs kill -9 2>/dev/null || true
 	@sleep 1
@@ -151,10 +150,6 @@ frontend:
 	@echo "Starting frontend..."
 	cd frontend && npm install && npm run dev
 
-reporting:
-	@echo "Starting reporting service..."
-	cd reporting && pip3 install -r requirements.txt && uvicorn app.main:app --reload --port 38020
-
 # ============================================
 # Docker Development (All in Docker)
 # ============================================
@@ -190,16 +185,16 @@ migrate-create:
 	cd backend/migrations && migrate create -ext sql -seq $(NAME)
 
 # ============================================
-
-test-coverage:
-	cd backend && go test -v -race -coverprofile=coverage.out ./...
-	cd backend && go tool cover -html=coverage.out -o coverage.html
-
 # Testing & Quality
 # ============================================
 
 test:
 	cd backend && go test -v -race ./...
+
+test-coverage:
+	cd backend && go test -v -race -coverprofile=coverage.out ./...
+	cd backend && go tool cover -html=coverage.out -o coverage.html
+
 # --- API tests ---
 # test-db: create + migrate + seed the separate dgt_saas_test database (never touches dgt_saas)
 # test-api: Go integration tests (build tag `integration`) against it; needs Postgres :5433 + Redis :6379 (DB 14)

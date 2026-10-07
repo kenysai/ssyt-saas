@@ -48,28 +48,6 @@ services:
       redis:
         condition: service_healthy
 
-  reporting:
-    build:
-      context: ./reporting
-      dockerfile: Dockerfile.dev
-    container_name: dgt-reporting
-    env_file: .env
-    environment:
-      REDIS_URL: redis://redis:6379/1
-      # Login sessions live in the backend's DB 0; logout must revoke report access too
-      SESSION_REDIS_URL: redis://redis:6379/0
-      BACKEND_URL: http://backend:8080
-      JWT_SECRET: ${JWT_SECRET_KEY:-dgt-saas-dev-secret}
-      # .env's DATABASE_URL targets localhost:5433 for host-run processes; inside the container use the service name
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-    ports:
-      - "38020:8000"
-    volumes:
-      - ./reporting:/app
-    depends_on:
-      postgres:
-        condition: service_healthy
-
   frontend:
     build:
       context: ./frontend

@@ -52,11 +52,6 @@ export default defineConfig({
     host: true,
     allowedHosts: true,
     proxy: {
-      '/api/reports': {
-        target: 'http://localhost:38020',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
-      },
       '/api': {
         target: apiTarget,
         changeOrigin: true,
