@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/dgt-saas/backend/internal/infra/aiclient"
@@ -20,6 +22,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/position_config"
 	"github.com/dgt-saas/backend/internal/modules/project"
 	"github.com/dgt-saas/backend/internal/modules/recruitment"
+	"github.com/dgt-saas/backend/internal/modules/report"
 	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
 	"github.com/dgt-saas/backend/internal/modules/wecom/client"
@@ -145,6 +148,10 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	allocationService := allocation.NewService(allocationRepo)
 	allocationHandler := allocation.NewHandler(allocationService)
 
+	// Initialize report module (read-only reports; allocation numbers come from the allocation service)
+	reportRepo := report.NewRepository(database.Pool)
+	reportService := report.NewService(reportRepo, allocationService, log)
+
 	// Initialize file storage (candidate resumes/attachments) and AI client
 	// (OpenAI-compatible; falls back to local heuristics when no API key is set)
 	fileStorage, err := storage.New(cfg.Storage.BaseDir)
@@ -155,6 +162,18 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	if !aiClient.Configured() {
 		log.Warn("AI_API_KEY not set - AI resume scoring will use local heuristic fallback")
 	}
+	exportDir := cfg.Report.ExportDir
+	if exportDir == "" {
+		exportDir = filepath.Join(os.TempDir(), "dgt-report-exports")
+	}
+	exportStore := report.NewExportStore(exportDir)
+	reportService.SetExportStore(exportStore)
+	if n, err := exportStore.Cleanup(report.ExportMaxAge); err != nil {
+		log.Warn("report export cleanup failed", zap.Error(err))
+	} else if n > 0 {
+		log.Info("removed expired report exports", zap.Int("count", n))
+	}
+	reportHandler := report.NewHandler(reportService, log).WithExport(exportStore, report.NewInsightService(aiClient))
 	typeSafeClient := typesafe.New(cfg.TypeSafe.APIKey, cfg.TypeSafe.BaseURL, cfg.TypeSafe.Model, cfg.TypeSafe.Timeout, log)
 	if !typeSafeClient.Configured() {
 		log.Warn("TYPESAFE_API_KEY not set - candidate stability risk assessment will be unavailable")
@@ -217,7 +236,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	assetHandler := asset.NewHandler(assetService)
 
 	// Initialize router
-	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler)
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, reportHandler)
 
 	return &Application{
 		Router:                 router,

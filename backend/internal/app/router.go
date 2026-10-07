@@ -15,6 +15,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/position_config"
 	"github.com/dgt-saas/backend/internal/modules/project"
 	"github.com/dgt-saas/backend/internal/modules/recruitment"
+	"github.com/dgt-saas/backend/internal/modules/report"
 	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
 	"github.com/dgt-saas/backend/internal/pkg/middleware"
@@ -50,6 +51,7 @@ func NewRouter(
 	techStackHandler *tech_stack_config.Handler,
 	assetHandler *asset.Handler,
 	companyHandler *company.Handler,
+	reportHandler *report.Handler,
 ) *Router {
 	if cfg.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
@@ -148,6 +150,11 @@ func NewRouter(
 			// Exam (AI written exam) routes
 			if examHandler != nil {
 				examHandler.RegisterRoutes(protected, rbacMiddleware)
+			}
+
+			// Report routes (read-only)
+			if reportHandler != nil {
+				reportHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Company routes

@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ type Config struct {
 	JWT      JWTConfig
 	CORS     CORSConfig
 	Storage  StorageConfig
+	Report   ReportConfig
 	AI       AIConfig
 	TypeSafe TypeSafeConfig
 	WebAuthn WebAuthnConfig
@@ -65,6 +67,11 @@ type CORSConfig struct {
 type StorageConfig struct {
 	// BaseDir is the local disk directory that uploaded files are written under.
 	BaseDir string
+}
+
+type ReportConfig struct {
+	// ExportDir holds generated report exports (REPORT_EXPORT_DIR); default <tmp>/dgt-report-exports.
+	ExportDir string
 }
 
 type AIConfig struct {
@@ -134,6 +141,9 @@ func Load() (*Config, error) {
 		},
 		Storage: StorageConfig{
 			BaseDir: getEnv("STORAGE_BASE_DIR", "./data/uploads"),
+		},
+		Report: ReportConfig{
+			ExportDir: getEnv("REPORT_EXPORT_DIR", filepath.Join(os.TempDir(), "dgt-report-exports")),
 		},
 		AI: AIConfig{
 			APIKey:  getEnv("AI_API_KEY", ""),

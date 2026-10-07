@@ -135,6 +135,28 @@ func (rm *RBACMiddleware) RequireDBPermission(permCode string) gin.HandlerFunc {
 	}
 }
 
+// RequireAnyDBPermission passes when the user holds at least one of the given
+// DB-granted permissions. Admin passes all checks.
+func (rm *RBACMiddleware) RequireAnyDBPermission(permCodes ...string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		roles := GetRoles(c)
+		if roles == nil {
+			response.Unauthorized(c, "No roles found")
+			c.Abort()
+			return
+		}
+
+		for _, code := range permCodes {
+			if rm.checkDBPermission(c, code) {
+				c.Next()
+				return
+			}
+		}
+		response.Forbidden(c, "Insufficient permissions")
+		c.Abort()
+	}
+}
+
 // HasDBPermission reports whether the current user holds a DB-granted
 // permission, without aborting the request. Intended for optional checks
 // such as field-level desensitization.
