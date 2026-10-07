@@ -29,8 +29,7 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tansta
 import { useTranslation } from 'react-i18next'
 import { jobApi, type Job, type CreateJobRequest } from '../api'
 import { departmentApi } from '@/modules/organization/api'
-import type { Department } from '@/modules/organization/api'
-import { useToast, ConfirmDialog, DataTable, ListPageShell } from '@/components'
+import { useToast, ConfirmDialog, DataTable, ListPageShell, DepartmentCascader } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/password'
@@ -139,18 +138,7 @@ export function JobListPage() {
     queryKey: ['departments', 'tree'],
     queryFn: departmentApi.tree,
   })
-  const departments = useMemo(() => {
-    const flattenDepartments = (deps: Department[], result: Department[] = []): Department[] => {
-      for (const dep of deps) {
-        result.push(dep)
-        if (dep.children?.length) {
-          flattenDepartments(dep.children, result)
-        }
-      }
-      return result
-    }
-    return deptTreeData?.success ? flattenDepartments(deptTreeData.data.departments) : []
-  }, [deptTreeData])
+  const departments = deptTreeData?.success ? deptTreeData.data.departments : []
 
   const invalidateJobs = () => queryClient.invalidateQueries({ queryKey: ['jobs'] })
 
@@ -431,15 +419,15 @@ export function JobListPage() {
               ))}
             </Select>
           </FormControl>
-          <FormControl size="small" sx={{ minWidth: 150 }}>
-            <InputLabel>{t('common.label.department')}</InputLabel>
-            <Select value={filterDepartment} label={t('common.label.department')} onChange={(e) => { setFilterDepartment(e.target.value); resetPage() }}>
-              <MenuItem value="">{t('common.label.all')}</MenuItem>
-              {departments.map((dep) => (
-                <MenuItem key={dep.id} value={dep.id}>{dep.name}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          <DepartmentCascader
+            multiple={false}
+            size="small"
+            minWidth={150}
+            departments={departments}
+            label={t('common.label.department')}
+            value={filterDepartment ? Number(filterDepartment) : null}
+            onChange={(id) => { setFilterDepartment(id == null ? '' : String(id)); resetPage() }}
+          />
         </Box>
       }
     >
@@ -477,19 +465,14 @@ export function JobListPage() {
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <FormControl fullWidth>
-                  <InputLabel>{t('hr.job.field.department')}</InputLabel>
-                  <Select
-                    value={formData.department_id}
-                    label={t('hr.job.field.department')}
-                    onChange={(e) => setFormData({ ...formData, department_id: e.target.value })}
-                  >
-                    <MenuItem value="">{t('common.label.none')}</MenuItem>
-                    {departments.map((dep) => (
-                      <MenuItem key={dep.id} value={dep.id}>{dep.name}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
+                <DepartmentCascader
+                  multiple={false}
+                  fullWidth
+                  departments={departments}
+                  label={t('hr.job.field.department')}
+                  value={formData.department_id ? Number(formData.department_id) : null}
+                  onChange={(id) => setFormData({ ...formData, department_id: id == null ? '' : String(id) })}
+                />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
@@ -591,19 +574,14 @@ export function JobListPage() {
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <FormControl fullWidth>
-                  <InputLabel>{t('hr.job.field.department')}</InputLabel>
-                  <Select
-                    value={formData.department_id}
-                    label={t('hr.job.field.department')}
-                    onChange={(e) => setFormData({ ...formData, department_id: e.target.value })}
-                  >
-                    <MenuItem value="">{t('common.label.none')}</MenuItem>
-                    {departments.map((dep) => (
-                      <MenuItem key={dep.id} value={dep.id}>{dep.name}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
+                <DepartmentCascader
+                  multiple={false}
+                  fullWidth
+                  departments={departments}
+                  label={t('hr.job.field.department')}
+                  value={formData.department_id ? Number(formData.department_id) : null}
+                  onChange={(id) => setFormData({ ...formData, department_id: id == null ? '' : String(id) })}
+                />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
