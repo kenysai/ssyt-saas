@@ -181,7 +181,8 @@
       "generalGroup": "通用与安全",
       "wecomGroup": "企业微信与通知",
       "userList": "用户列表",
-      "roleList": "角色管理"
+      "roleList": "角色管理",
+      "company": "公司"
     },
     "general": {
       "title": "通用设置",
@@ -398,7 +399,8 @@
       "wecomSync": "企业微信同步"
     },
     "filter": {
-      "searchName": "搜索姓名"
+      "searchName": "搜索姓名",
+      "company": "公司"
     },
     "status": {
       "active": "在职",
@@ -427,7 +429,8 @@
       "birthDate": "出生日期",
       "address": "住址",
       "emergencyContact": "紧急联系人",
-      "emergencyPhone": "紧急联系电话"
+      "emergencyPhone": "紧急联系电话",
+      "company": "公司"
     },
     "baseLevel": {
       "intern": "实习",
@@ -492,7 +495,8 @@
         "emptyFile": "文件为空或缺少表头",
         "noData": "未解析到有效数据，请检查表头",
         "parseFailed": "文件解析失败，请检查格式"
-      }
+      },
+      "autoNoPlaceholder": "留空则自动生成"
     },
     "toast": {
       "createSuccess": "员工创建成功",
@@ -513,6 +517,9 @@
       "frequencyAnnual": "年薪",
       "frequencyHourly": "时薪",
       "save": "保存"
+    },
+    "message": {
+      "employeeNoAuto": "保存后按公司规则自动生成"
     }
   },
   "org": {
@@ -1824,6 +1831,53 @@
       "syncFailed": "发起同步失败",
       "history": "同步历史",
       "noHistory": "暂无同步记录"
+    }
+  },
+  "company": {
+    "title": "公司管理",
+    "column": {
+      "name": "公司名称",
+      "prefix": "工号前缀",
+      "width": "序号位数",
+      "next": "下一个序号",
+      "wecom": "同步企业微信",
+      "count": "员工数"
+    },
+    "field": {
+      "name": "公司名称",
+      "prefix": "工号前缀",
+      "width": "序号位数",
+      "next": "下一个序号",
+      "wecom": "同步企业微信",
+      "wecomHint": "开启后，企业微信同步的员工将归属该公司（同一时间仅一家，会自动取消其他公司）"
+    },
+    "action": {
+      "add": "新建公司",
+      "edit": "编辑",
+      "delete": "删除"
+    },
+    "dialog": {
+      "create": "新建公司",
+      "edit": "编辑公司",
+      "delete": "删除公司",
+      "confirmDelete": "确定删除公司“{{name}}”吗？"
+    },
+    "toast": {
+      "createSuccess": "创建成功",
+      "updateSuccess": "更新成功",
+      "deleteSuccess": "删除成功",
+      "createError": "创建失败",
+      "updateError": "更新失败",
+      "deleteError": "删除失败",
+      "nameRequired": "请填写公司名称"
+    },
+    "message": {
+      "previewNext": "下一个工号预览：{{no}}",
+      "empty": "暂无公司"
+    },
+    "status": {
+      "yes": "是",
+      "no": "否"
     }
   }
 }

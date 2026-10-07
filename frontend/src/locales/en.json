@@ -181,7 +181,8 @@
       "generalGroup": "General & Security",
       "wecomGroup": "WeCom & Notifications",
       "userList": "User List",
-      "roleList": "Roles"
+      "roleList": "Roles",
+      "company": "Companies"
     },
     "general": {
       "title": "General Settings",
@@ -398,7 +399,8 @@
       "wecomSync": "WeCom Sync"
     },
     "filter": {
-      "searchName": "Search by name"
+      "searchName": "Search by name",
+      "company": "Company"
     },
     "status": {
       "active": "Active",
@@ -427,7 +429,8 @@
       "birthDate": "Birth Date",
       "address": "Address",
       "emergencyContact": "Emergency Contact",
-      "emergencyPhone": "Emergency Phone"
+      "emergencyPhone": "Emergency Phone",
+      "company": "Company"
     },
     "baseLevel": {
       "intern": "Intern",
@@ -492,7 +495,8 @@
         "emptyFile": "File is empty or missing headers",
         "noData": "No valid data parsed, please check headers",
         "parseFailed": "Failed to parse file, please check the format"
-      }
+      },
+      "autoNoPlaceholder": "Auto-generated if empty"
     },
     "toast": {
       "createSuccess": "Employee created",
@@ -513,6 +517,9 @@
       "frequencyAnnual": "Annual",
       "frequencyHourly": "Hourly",
       "save": "Save"
+    },
+    "message": {
+      "employeeNoAuto": "Generated automatically on save"
     }
   },
   "org": {
@@ -1824,6 +1831,53 @@
       "syncFailed": "Failed to start sync",
       "history": "Sync history",
       "noHistory": "No sync runs yet"
+    }
+  },
+  "company": {
+    "title": "Company Management",
+    "column": {
+      "name": "Company Name",
+      "prefix": "Number Prefix",
+      "width": "Number Width",
+      "next": "Next Number",
+      "wecom": "WeCom Sync",
+      "count": "Employees"
+    },
+    "field": {
+      "name": "Company Name",
+      "prefix": "Employee No. Prefix",
+      "width": "Number Width",
+      "next": "Next Number",
+      "wecom": "Sync with WeCom",
+      "wecomHint": "When on, employees synced from WeCom belong to this company (only one at a time; others are unset automatically)"
+    },
+    "action": {
+      "add": "New Company",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "dialog": {
+      "create": "New Company",
+      "edit": "Edit Company",
+      "delete": "Delete Company",
+      "confirmDelete": "Delete company \"{{name}}\"?"
+    },
+    "toast": {
+      "createSuccess": "Created",
+      "updateSuccess": "Updated",
+      "deleteSuccess": "Deleted",
+      "createError": "Failed to create",
+      "updateError": "Failed to update",
+      "deleteError": "Failed to delete",
+      "nameRequired": "Company name is required"
+    },
+    "message": {
+      "previewNext": "Next employee number preview: {{no}}",
+      "empty": "No companies"
+    },
+    "status": {
+      "yes": "Yes",
+      "no": "No"
     }
   }
 }

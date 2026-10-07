@@ -13,6 +13,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/asset"
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/modules/employee"
 	"github.com/dgt-saas/backend/internal/modules/exam"
 	"github.com/dgt-saas/backend/internal/modules/organization"
@@ -27,26 +28,26 @@ import (
 )
 
 type Application struct {
-	Router              *Router
-	db                  *db.DB
-	redis               *redis.Redis
-	log                 *zap.Logger
-	AuthHandler         *auth.Handler
-	UserHandler         *auth.UserHandler
-	PasskeyHandler      *auth.PasskeyHandler
-	AuthMiddleware      *auth.AuthMiddleware
-	RBACMiddleware      *auth.RBACMiddleware
-	AdminHandler          *admin.Handler
-	DeptHandler           *organization.Handler
-	EmployeeHandler       *employee.Handler
-	ProjectHandler        *project.Handler
-	AllocationHandler     *allocation.Handler
-	RecruitmentHandler    *recruitment.Handler
-	ExamHandler           *exam.Handler
-	WecomHandler          *wecom.Handler
-	PositionConfigHandler *position_config.Handler
+	Router                 *Router
+	db                     *db.DB
+	redis                  *redis.Redis
+	log                    *zap.Logger
+	AuthHandler            *auth.Handler
+	UserHandler            *auth.UserHandler
+	PasskeyHandler         *auth.PasskeyHandler
+	AuthMiddleware         *auth.AuthMiddleware
+	RBACMiddleware         *auth.RBACMiddleware
+	AdminHandler           *admin.Handler
+	DeptHandler            *organization.Handler
+	EmployeeHandler        *employee.Handler
+	ProjectHandler         *project.Handler
+	AllocationHandler      *allocation.Handler
+	RecruitmentHandler     *recruitment.Handler
+	ExamHandler            *exam.Handler
+	WecomHandler           *wecom.Handler
+	PositionConfigHandler  *position_config.Handler
 	TechStackConfigHandler *tech_stack_config.Handler
-	AssetHandler          *asset.Handler
+	AssetHandler           *asset.Handler
 }
 
 func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
@@ -170,6 +171,11 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	examService := exam.NewService(examRepo, aiClient)
 	examHandler := exam.NewHandler(examService)
 
+	// Initialize company module
+	companyRepo := company.NewRepository(database.Pool)
+	companyService := company.NewService(companyRepo)
+	companyHandler := company.NewHandler(companyService)
+
 	// Initialize position_config module
 	positionConfigRepo := position_config.NewRepository(database.Pool)
 	positionConfigService := position_config.NewService(positionConfigRepo)
@@ -211,29 +217,29 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	assetHandler := asset.NewHandler(assetService)
 
 	// Initialize router
-	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler)
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler)
 
 	return &Application{
-		Router:                router,
-		db:                    database,
-		redis:                 rd,
-		log:                   log,
-		AuthHandler:           authHandler,
-		UserHandler:           userHandler,
-		PasskeyHandler:        passkeyHandler,
-		AuthMiddleware:        authMiddleware,
-		RBACMiddleware:        rbacMiddleware,
-		AdminHandler:          adminHandler,
-		DeptHandler:           deptHandler,
-		EmployeeHandler:       empHandler,
-		ProjectHandler:        projectHandler,
-		AllocationHandler:     allocationHandler,
-		RecruitmentHandler:    recruitmentHandler,
-		ExamHandler:           examHandler,
-		WecomHandler:          wecomHandler,
-		PositionConfigHandler: positionConfigHandler,
+		Router:                 router,
+		db:                     database,
+		redis:                  rd,
+		log:                    log,
+		AuthHandler:            authHandler,
+		UserHandler:            userHandler,
+		PasskeyHandler:         passkeyHandler,
+		AuthMiddleware:         authMiddleware,
+		RBACMiddleware:         rbacMiddleware,
+		AdminHandler:           adminHandler,
+		DeptHandler:            deptHandler,
+		EmployeeHandler:        empHandler,
+		ProjectHandler:         projectHandler,
+		AllocationHandler:      allocationHandler,
+		RecruitmentHandler:     recruitmentHandler,
+		ExamHandler:            examHandler,
+		WecomHandler:           wecomHandler,
+		PositionConfigHandler:  positionConfigHandler,
 		TechStackConfigHandler: techStackHandler,
-		AssetHandler:          assetHandler,
+		AssetHandler:           assetHandler,
 	}, nil
 }
 

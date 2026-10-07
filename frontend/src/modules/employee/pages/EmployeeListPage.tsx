@@ -34,8 +34,9 @@ import { employeeApi, type Employee, type CreateEmployeeRequest, type UpdateEmpl
 import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { EmployeeProjectInfo } from '../components/EmployeeProjectInfo'
 import { departmentApi, type Department } from '@/modules/organization/api'
+import { companyApi } from '@/modules/company/api'
 import { positionConfigApi } from '@/modules/position_config/api'
-import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell } from '@/components'
+import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell, DepartmentCascader } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import type { SampleColumn } from '@/utils/importFile'
 
@@ -61,7 +62,6 @@ function computeRowWarnings(
   deptOptions: { id: number; name: string; depth: number }[]
 ): string[] {
   const warns: string[] = []
-  if (!row.employee_no) warns.push('missingNo')
   if (row.gender && row.gender !== 'male' && row.gender !== 'female')
     warns.push(`genderUnknown:${row.gender}`)
   if (row.base_level && !Object.keys(BASE_LEVEL_LABELS).includes(row.base_level))
@@ -74,7 +74,7 @@ function computeRowWarnings(
 }
 
 export function EmployeeListPage() {
-  const [search, setSearch] = useState({ name: '', status: '', gender: '', department_id: '' })
+  const [search, setSearch] = useState({ name: '', status: '', gender: '', department_id: '', company_id: '' })
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const updateSearch = (patch: Partial<typeof search>) => {
     setSearch(s => ({ ...s, ...patch }))
@@ -97,6 +97,7 @@ export function EmployeeListPage() {
     name: '',
     english_name: '',
     employee_no: '',
+    company_id: '' as string,
     email: '',
     phone: '',
     position: '',
@@ -123,6 +124,7 @@ export function EmployeeListPage() {
     queryFn: () => employeeApi.list({
       ...search,
       department_id: search.department_id ? Number(search.department_id) : undefined,
+      company_id: search.company_id ? Number(search.company_id) : undefined,
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
     }),
@@ -133,6 +135,13 @@ export function EmployeeListPage() {
     queryKey: ['departments', 'tree'],
     queryFn: departmentApi.tree,
   })
+
+  const { data: companyData } = useQuery({
+    queryKey: ['companies'],
+    queryFn: companyApi.list,
+  })
+  const companies = companyData?.success ? companyData.data : []
+  const defaultCompanyId = String((companies.find(c => c.is_wecom_synced) ?? companies[0])?.id ?? '')
 
   const { data: auditData } = useQuery({
     queryKey: ['employees', selectedEmp?.id, 'audit-logs'],
@@ -239,6 +248,7 @@ export function EmployeeListPage() {
       name: '',
       english_name: '',
       employee_no: '',
+      company_id: defaultCompanyId,
       email: '',
       phone: '',
       position: '',
@@ -262,6 +272,7 @@ export function EmployeeListPage() {
             name: data.name || '',
             english_name: data.english_name || '',
             employee_no: data.employee_no || '',
+            company_id: String(data.company_id ?? defaultCompanyId),
             email: data.email || '',
             phone: data.phone || '',
             position: data.position || '',
@@ -270,7 +281,7 @@ export function EmployeeListPage() {
             tech_stack: data.tech_stack || [],
             hire_date: data.hire_date ? data.hire_date.substring(0, 10) : '',
             department_ids: data.departments?.map((d) => d.department_id) || [],
-            primary_dept_id: String(data.departments?.find((d) => d.is_primary)?.department_id || ''),
+            primary_dept_id: String(data.departments?.find((d) => d.is_primary)?.department_id || data.departments?.[0]?.department_id || ''),
           })
         }
       } catch {
@@ -285,15 +296,19 @@ export function EmployeeListPage() {
   }
 
   const handleSubmit = () => {
-    if (!formData.name || (!editingEmp && !formData.employee_no)) {
+    if (!formData.name || !formData.company_id) {
       toast.error(t('common.toast.requiredFields'))
       return
     }
+    const primaryDeptId = formData.department_ids.includes(Number(formData.primary_dept_id))
+      ? Number(formData.primary_dept_id)
+      : formData.department_ids[0]
     if (editingEmp) {
       updateMutation.mutate({
         id: editingEmp.id,
         data: {
           name: formData.name,
+          company_id: Number(formData.company_id),
           english_name: formData.english_name || undefined,
           email: formData.email || undefined,
           phone: formData.phone || undefined,
@@ -303,13 +318,13 @@ export function EmployeeListPage() {
           tech_stack: formData.tech_stack,
           hire_date: formData.hire_date || undefined,
           department_ids: formData.department_ids,
-          primary_dept_id: formData.primary_dept_id ? Number(formData.primary_dept_id) : undefined,
+          primary_dept_id: primaryDeptId,
         },
       })
     } else {
       createMutation.mutate({
         name: formData.name,
-        employee_no: formData.employee_no,
+        company_id: Number(formData.company_id),
         english_name: formData.english_name || undefined,
         email: formData.email || undefined,
         phone: formData.phone || undefined,
@@ -319,9 +334,18 @@ export function EmployeeListPage() {
         tech_stack: formData.tech_stack,
         hire_date: formData.hire_date || undefined,
         department_ids: formData.department_ids,
-        primary_dept_id: formData.primary_dept_id ? Number(formData.primary_dept_id) : undefined,
+        primary_dept_id: primaryDeptId,
       })
     }
+  }
+
+  const handleDeptChange = (ids: number[]) => {
+    const primaryStillSelected = ids.includes(Number(formData.primary_dept_id))
+    setFormData({
+      ...formData,
+      department_ids: ids,
+      primary_dept_id: primaryStillSelected ? formData.primary_dept_id : String(ids[0] ?? ''),
+    })
   }
 
   const handleViewDetails = (emp: Employee) => {
@@ -429,7 +453,6 @@ export function EmployeeListPage() {
   }
 
   const warningLabel = (w: string): string => {
-    if (w === 'missingNo') return t('employee.import.warn.missingNo')
     if (w === 'hireDateFormat') return t('employee.import.warn.hireDateFormat')
     if (w.startsWith('genderUnknown:')) return t('employee.import.warn.genderUnknown', { value: w.split(':')[1] })
     if (w.startsWith('levelUnknown:')) return t('employee.import.warn.levelUnknown', { value: w.split(':')[1] })
@@ -509,6 +532,7 @@ export function EmployeeListPage() {
         )
       },
     },
+    { field: 'company', headerName: t('employee.field.company'), width: 130, valueGetter: (_, row) => (row as Employee).company?.name || '-' },
     { field: 'email', headerName: t('employee.field.email'), flex: 1.5, minWidth: 160 },
     { field: 'phone', headerName: t('employee.field.phone'), width: 130 },
     {
@@ -613,14 +637,23 @@ export function EmployeeListPage() {
             </Select>
           </FormControl>
           <FormControl size="small" sx={{ minWidth: 140 }}>
-            <InputLabel>{t('common.label.department')}</InputLabel>
-            <Select value={search.department_id} label={t('common.label.department')} onChange={(e) => updateSearch({ department_id: e.target.value })}>
+            <InputLabel>{t('employee.filter.company')}</InputLabel>
+            <Select value={search.company_id} label={t('employee.filter.company')} onChange={(e) => updateSearch({ company_id: e.target.value })}>
               <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {deptOptions.map((d) => (
-                <MenuItem key={d.id} value={String(d.id)} sx={{ pl: 2 + d.depth * 2 }}>{d.name}</MenuItem>
+              {companies.map((c) => (
+                <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>
               ))}
             </Select>
           </FormControl>
+          <DepartmentCascader
+            multiple={false}
+            size="small"
+            minWidth={140}
+            departments={deptData?.success ? deptData.data.departments : []}
+            label={t('common.label.department')}
+            value={search.department_id ? Number(search.department_id) : null}
+            onChange={(id) => updateSearch({ department_id: id == null ? '' : String(id) })}
+          />
         </Box>
       }
     >
@@ -659,12 +692,26 @@ export function EmployeeListPage() {
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
                   label={t('employee.field.employeeNo')}
-                  required={!editingEmp}
-                  disabled={!!editingEmp}
-                  value={formData.employee_no}
-                  onChange={(e) => setFormData({ ...formData, employee_no: e.target.value })}
+                  disabled
+                  value={editingEmp ? formData.employee_no : ''}
+                  placeholder={editingEmp ? undefined : t('employee.message.employeeNoAuto')}
                   fullWidth
+                  slotProps={{ inputLabel: { shrink: true } }}
                 />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <FormControl fullWidth required>
+                  <InputLabel>{t('employee.field.company')}</InputLabel>
+                  <Select
+                    value={formData.company_id}
+                    label={t('employee.field.company')}
+                    onChange={(e) => setFormData({ ...formData, company_id: e.target.value })}
+                  >
+                    {companies.map((c) => (
+                      <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
@@ -741,34 +788,25 @@ export function EmployeeListPage() {
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <FormControl fullWidth>
-                  <InputLabel>{t('common.label.department')}</InputLabel>
-                  <Select
-                    multiple
-                    value={formData.department_ids}
-                    label={t('common.label.department')}
-                    onChange={(e) => setFormData({ ...formData, department_ids: e.target.value as number[] })}
-                  >
-                    {deptOptions.map((dept) => (
-                      <MenuItem key={dept.id} value={dept.id}>
-                        {dept.name}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
+                <DepartmentCascader
+                  fullWidth
+                  departments={deptData?.success ? deptData.data.departments : []}
+                  label={t('common.label.department')}
+                  value={formData.department_ids}
+                  onChange={handleDeptChange}
+                />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth>
                   <InputLabel>{t('employee.field.primaryDept')}</InputLabel>
                   <Select
-                    value={formData.primary_dept_id}
+                    value={formData.department_ids.includes(Number(formData.primary_dept_id)) ? formData.primary_dept_id : ''}
                     label={t('employee.field.primaryDept')}
                     onChange={(e) => setFormData({ ...formData, primary_dept_id: e.target.value })}
                   >
-                    <MenuItem value="">{t('common.option.none')}</MenuItem>
-                    {deptOptions.map((dept) => (
-                      <MenuItem key={dept.id} value={String(dept.id)}>
-                        {dept.name}
+                    {formData.department_ids.map((id) => (
+                      <MenuItem key={id} value={String(id)}>
+                        {deptPathMap[id] ?? id}
                       </MenuItem>
                     ))}
                   </Select>
@@ -803,6 +841,7 @@ export function EmployeeListPage() {
                   <Typography><strong>{t('employee.field.name')}:</strong> {selectedEmp.name}</Typography>
                   {selectedEmp.english_name && <Typography><strong>{t('employee.field.englishName')}:</strong> {selectedEmp.english_name}</Typography>}
                   <Typography><strong>{t('employee.field.employeeNo')}:</strong> {selectedEmp.employee_no}</Typography>
+                  <Typography><strong>{t('employee.field.company')}:</strong> {selectedEmp.company?.name || '-'}</Typography>
                   <Typography><strong>{t('common.label.status')}:</strong> <StatusChip status={selectedEmp.status} /></Typography>
                   <Typography><strong>{t('employee.field.displayTitle')}:</strong> {(() => {
                     const levelLabel = t(`employee.baseLevel.${selectedEmp.base_level}`, { defaultValue: selectedEmp.base_level })
@@ -983,14 +1022,13 @@ export function EmployeeListPage() {
         previewColumns={[
           { header: t('employee.field.name'), width: 80, render: (row) => row.name },
           {
-            header: `${t('employee.field.employeeNo')} *`,
+            header: t('employee.field.employeeNo'),
             width: 110,
             render: (row, i) => (
               <TextField
                 size="small"
                 value={row.employee_no || ''}
-                placeholder={t('common.placeholder.fill')}
-                error={!row.employee_no}
+                placeholder={t('employee.import.autoNoPlaceholder')}
                 onChange={(e) => updateImportRow(i, 'employee_no', e.target.value)}
                 sx={{ width: '100%', '& .MuiInputBase-input': { py: '4px', fontSize: '0.8rem' } }}
               />

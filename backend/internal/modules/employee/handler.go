@@ -55,8 +55,10 @@ func (h *Handler) Create(c *gin.Context) {
 	emp, err := h.service.Create(c.Request.Context(), &req, userID)
 	if err != nil {
 		switch err {
-		case ErrEmployeeNameRequired, ErrEmployeeNoRequired:
+		case ErrEmployeeNameRequired:
 			response.BadRequest(c, err.Error())
+		case ErrCompanyNotFound:
+			response.BadRequest(c, "Company not found")
 		case ErrDuplicateEmployeeNo:
 			response.BadRequest(c, "Employee number already exists")
 		case ErrDuplicateWeComUserID:
@@ -118,6 +120,11 @@ func (h *Handler) List(c *gin.Context) {
 		filter.PageSize = pageSize
 	}
 	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
+	if cid := c.Query("company_id"); cid != "" {
+		if id, err := strconv.Atoi(cid); err == nil {
+			filter.CompanyID = &id
+		}
+	}
 	if deptID := c.Query("department_id"); deptID != "" {
 		if id, err := strconv.Atoi(deptID); err == nil {
 			filter.DepartmentID = &id
@@ -172,6 +179,8 @@ func (h *Handler) Update(c *gin.Context) {
 		switch err {
 		case ErrEmployeeNotFound:
 			response.NotFound(c, "Employee not found")
+		case ErrCompanyNotFound:
+			response.BadRequest(c, "Company not found")
 		default:
 			response.InternalError(c, "Failed to update employee: "+err.Error())
 		}

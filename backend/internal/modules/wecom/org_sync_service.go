@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/modules/wecom/client"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -627,7 +628,7 @@ func (s *OrgSyncService) applyPendingChange(ctx context.Context, change *Pending
 			return "", err
 		}
 		if employeeID > 0 {
-			if err := s.SyncEmployeeDepartments(ctx, employeeID, user.Department, user.IsLeaderIn); err != nil {
+			if err := s.SyncEmployeeDepartments(ctx, employeeID, user.Department, user.IsLeaderIn, user.MainDepartment); err != nil {
 				return "", err
 			}
 		}
@@ -739,25 +740,36 @@ func (s *OrgSyncService) upsertEmployee(ctx context.Context, tx pgx.Tx, user cli
 		return err
 	}
 
-	employeeNo := user.UserID
-	if employeeNo == "" {
-		employeeNo = fmt.Sprintf("WX%d", time.Now().Unix())
+	// Only the WeCom-synced company's employees come from WeCom, so new ones
+	// land in that company and get a number from its generator. Existing
+	// employees (matched above by wecom_userid/email) are updated without
+	// touching company_id or employee_no.
+	companyID, err := company.SyncedCompanyID(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if companyID == 0 {
+		return fmt.Errorf("no WeCom-synced company configured")
+	}
+	employeeNo, err := company.GenerateEmployeeNo(ctx, tx, companyID)
+	if err != nil {
+		return err
 	}
 
 	query := `
 		INSERT INTO employees (
-			name, employee_no, wecom_userid, english_name, alias, position, external_position,
+			company_id, name, employee_no, wecom_userid, english_name, alias, position, external_position,
 			phone, telephone, email, avatar, thumb_avatar, qrcode, gender,
 			main_department_id, hide_mobile, wecom_status, status, created_at, updated_at
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'active', $18, $18
+			$19, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'active', $18, $18
 		)
 	`
 	_, err = tx.Exec(ctx, query,
 		user.Name, employeeNo, user.UserID, user.EnglishName, user.Alias,
 		user.Position, user.ExternalPosition, user.Mobile, user.Telephone, user.Email,
 		user.Avatar, user.ThumbAvatar, user.QRCode, gender,
-		user.MainDepartment, hideMobile, user.Status, time.Now(),
+		user.MainDepartment, hideMobile, user.Status, time.Now(), companyID,
 	)
 	return err
 }
@@ -1147,12 +1159,21 @@ func (s *OrgSyncService) ResolveParentIDs(ctx context.Context) error {
 }
 
 // SyncEmployeeDepartments syncs employee department relationships from WeCom.
-func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, employeeID int, departments []int, isLeaderIn []int) error {
+// WeCom's main_department becomes the primary department; if it is not among the
+// synced departments, the first resolved department is used so an employee with
+// departments always has exactly one primary.
+func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, employeeID int, departments []int, isLeaderIn []int, mainDeptWxID int) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM employee_departments WHERE employee_id = $1`, employeeID)
 	if err != nil {
 		return err
 	}
 
+	type resolvedDept struct {
+		localID  int
+		wxID     int
+		isLeader bool
+	}
+	resolved := make([]resolvedDept, 0, len(departments))
 	for _, deptWxID := range departments {
 		var localDeptID int
 		err := s.pool.QueryRow(ctx, `SELECT id FROM departments WHERE wx_dept_id = $1 AND deleted_at IS NULL`, deptWxID).Scan(&localDeptID)
@@ -1166,15 +1187,39 @@ func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, employeeID
 				break
 			}
 		}
+		resolved = append(resolved, resolvedDept{localID: localDeptID, wxID: deptWxID, isLeader: isLeader})
+	}
+
+	wxIDs := make([]int, len(resolved))
+	for i, d := range resolved {
+		wxIDs[i] = d.wxID
+	}
+	primaryIdx := primaryDepartmentIndex(wxIDs, mainDeptWxID)
+
+	for i, d := range resolved {
 		_, err = s.pool.Exec(ctx, `
 			INSERT INTO employee_departments (employee_id, department_id, is_leader, is_primary, created_at)
 			VALUES ($1, $2, $3, $4, $5)
-		`, employeeID, localDeptID, isLeader, false, time.Now())
+		`, employeeID, d.localID, d.isLeader, i == primaryIdx, time.Now())
 		if err != nil {
 			continue
 		}
 	}
 	return nil
+}
+
+// primaryDepartmentIndex returns the index of the WeCom main department in
+// deptWxIDs, or 0 (the first) when it is absent; -1 for an empty list.
+func primaryDepartmentIndex(deptWxIDs []int, mainDeptWxID int) int {
+	if len(deptWxIDs) == 0 {
+		return -1
+	}
+	for i, id := range deptWxIDs {
+		if id == mainDeptWxID {
+			return i
+		}
+	}
+	return 0
 }
 
 // ----------------------------------------------------------------------------

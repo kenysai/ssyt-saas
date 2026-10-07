@@ -42,6 +42,8 @@ export interface Employee {
   created_at: string
   updated_at: string
   departments?: EmployeeDepartment[]
+  company_id?: number
+  company?: { id: number; name: string }
 }
 
 export interface EmployeeDepartment {
@@ -58,7 +60,8 @@ export interface EmployeeDepartment {
 
 export interface CreateEmployeeRequest {
   name: string
-  employee_no: string
+  employee_no?: string
+  company_id?: number
   wecom_userid?: string
   email?: string
   phone?: string
@@ -85,6 +88,7 @@ export interface CreateEmployeeRequest {
 
 export interface UpdateEmployeeRequest {
   name?: string
+  company_id?: number
   email?: string
   phone?: string
   avatar?: string
@@ -348,6 +352,7 @@ export const employeeApi = {
     name?: string
     employee_no?: string
     department_id?: number
+    company_id?: number
     status?: string
     gender?: string
     page?: number
@@ -357,6 +362,7 @@ export const employeeApi = {
     if (params?.name) query.set('name', params.name)
     if (params?.employee_no) query.set('employee_no', params.employee_no)
     if (params?.department_id) query.set('department_id', String(params.department_id))
+    if (params?.company_id) query.set('company_id', String(params.company_id))
     if (params?.status) query.set('status', params.status)
     if (params?.gender) query.set('gender', params.gender)
     if (params?.page) query.set('page', String(params.page))

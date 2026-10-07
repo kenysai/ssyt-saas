@@ -8,6 +8,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/asset"
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/modules/employee"
 	"github.com/dgt-saas/backend/internal/modules/exam"
 	"github.com/dgt-saas/backend/internal/modules/organization"
@@ -48,6 +49,7 @@ func NewRouter(
 	positionConfigHandler *position_config.Handler,
 	techStackHandler *tech_stack_config.Handler,
 	assetHandler *asset.Handler,
+	companyHandler *company.Handler,
 ) *Router {
 	if cfg.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
@@ -146,6 +148,11 @@ func NewRouter(
 			// Exam (AI written exam) routes
 			if examHandler != nil {
 				examHandler.RegisterRoutes(protected, rbacMiddleware)
+			}
+
+			// Company routes
+			if companyHandler != nil {
+				companyHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Position config routes

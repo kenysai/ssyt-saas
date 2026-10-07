@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
 )
 
 var (
 	ErrEmployeeNotFound       = errors.New("employee not found")
-	ErrEmployeeNoRequired     = errors.New("employee number is required")
+	ErrCompanyNotFound        = errors.New("company not found")
 	ErrEmployeeNameRequired   = errors.New("employee name is required")
 	ErrDuplicateEmployeeNo    = errors.New("employee number already exists")
 	ErrDuplicateWeComUserID   = errors.New("wecom_userid already exists")
@@ -36,17 +37,36 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	if req.Name == "" {
 		return nil, ErrEmployeeNameRequired
 	}
-	if req.EmployeeNo == "" {
-		return nil, ErrEmployeeNoRequired
+
+	// Resolve the company: explicit, else the WeCom-synced one.
+	var companyID int
+	if req.CompanyID != nil {
+		companyID = *req.CompanyID
+	} else {
+		id, err := company.SyncedCompanyID(ctx, s.dbPool)
+		if err != nil {
+			return nil, err
+		}
+		companyID = id
+	}
+	if companyID == 0 {
+		return nil, ErrCompanyNotFound
+	}
+	if ok, err := s.repo.companyExists(ctx, companyID); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, ErrCompanyNotFound
 	}
 
-	// Check for duplicate employee_no
-	existing, err := s.repo.GetByEmployeeNo(ctx, req.EmployeeNo)
-	if err != nil {
-		return nil, err
-	}
-	if existing != nil {
-		return nil, ErrDuplicateEmployeeNo
+	// An explicit employee_no must be unique; otherwise it is generated below.
+	if req.EmployeeNo != "" {
+		existing, err := s.repo.GetByEmployeeNo(ctx, req.EmployeeNo)
+		if err != nil {
+			return nil, err
+		}
+		if existing != nil {
+			return nil, ErrDuplicateEmployeeNo
+		}
 	}
 
 	// Check for duplicate wecom_userid
@@ -63,6 +83,7 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	emp := &Employee{
 		Name:       req.Name,
 		EmployeeNo: req.EmployeeNo,
+		CompanyID:  &companyID,
 		Status:     StatusActive,
 	}
 
@@ -142,13 +163,31 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 		emp.TechStack = []string{}
 	}
 
-	if err := s.repo.Create(ctx, emp); err != nil {
+	// Number generation and insert share one transaction: the company row lock
+	// taken by the generator serializes concurrent creations.
+	tx, err := s.dbPool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if emp.EmployeeNo == "" {
+		no, err := company.GenerateEmployeeNo(ctx, tx, companyID)
+		if err != nil {
+			return nil, err
+		}
+		emp.EmployeeNo = no
+	}
+	if err := s.repo.createWith(ctx, tx, emp); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 
-	// Assign departments
+	// Assign departments; without an explicit primary, the first one becomes primary.
+	primaryDeptID := pickPrimaryDept(req.PrimaryDeptID, 0, req.DepartmentIDs)
 	for _, deptID := range req.DepartmentIDs {
-		isPrimary := deptID == req.PrimaryDeptID
+		isPrimary := deptID == primaryDeptID
 		if err := s.repo.AssignDepartment(ctx, emp.ID, deptID, false, isPrimary); err != nil {
 			// The employee row is already created; don't fail the request.
 			zap.L().Warn("failed to assign department to new employee",
@@ -168,6 +207,9 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	// Reload departments for the response. The write has already succeeded, so
 	// a failure here is logged rather than turned into an error response.
 	s.loadDepartmentsBestEffort(ctx, emp)
+	if err := s.repo.loadCompanies(ctx, emp); err != nil {
+		zap.L().Warn("failed to load employee company", zap.Int("employee_id", emp.ID), zap.Error(err))
+	}
 
 	return emp, nil
 }
@@ -215,6 +257,9 @@ func (s *Service) GetByID(ctx context.Context, id int) (*Employee, error) {
 		return nil, err
 	}
 	emp.Departments = depts
+	if err := s.repo.loadCompanies(ctx, emp); err != nil {
+		return nil, err
+	}
 
 	// Ensure departments is never nil (use empty slice instead)
 	if emp.Departments == nil {
@@ -245,6 +290,10 @@ func (s *Service) List(ctx context.Context, filter *EmployeeFilter) (*EmployeeLi
 			return nil, err
 		}
 		emp.Departments = depts
+	}
+
+	if err := s.repo.loadCompanies(ctx, items...); err != nil {
+		return nil, err
 	}
 
 	return &EmployeeListResponse{
@@ -414,6 +463,23 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 		emp.TechStack = req.TechStack
 	}
 
+	// Update company (only when provided). employee_no is not editable here.
+	if req.CompanyID != nil && (emp.CompanyID == nil || *emp.CompanyID != *req.CompanyID) {
+		ok, err := s.repo.companyExists(ctx, *req.CompanyID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, ErrCompanyNotFound
+		}
+		old := ""
+		if emp.CompanyID != nil {
+			old = fmt.Sprint(*emp.CompanyID)
+		}
+		changes = append(changes, AuditLog{FieldName: "company_id", OldValue: old, NewValue: fmt.Sprint(*req.CompanyID)})
+		emp.CompanyID = req.CompanyID
+	}
+
 	if err := s.repo.Update(ctx, emp); err != nil {
 		return nil, err
 	}
@@ -421,43 +487,30 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 		// Update departments if provided (including empty array to remove all)
 		if req.DepartmentIDs != nil {
 
-			// Validate: primary_dept_id must be in department_ids
-			effectivePrimaryDeptID := req.PrimaryDeptID
-			if effectivePrimaryDeptID > 0 {
-				found := false
-				for _, deptID := range *req.DepartmentIDs {
-					if deptID == effectivePrimaryDeptID {
-						found = true
-						break
-					}
-				}
-				if !found {
-					// If primary_dept_id is not in department_ids, use first department or 0
-					if len(*req.DepartmentIDs) > 0 {
-						effectivePrimaryDeptID = (*req.DepartmentIDs)[0]
-					zap.L().Debug("primary dept not in department_ids, using first dept instead",
-						zap.Int("employee_id", emp.ID), zap.Int("primary_dept_id", req.PrimaryDeptID), zap.Int("effective_primary_dept_id", effectivePrimaryDeptID))
-					} else {
-						effectivePrimaryDeptID = 0
-					}
-				}
+			existingDepts, err := s.repo.GetEmployeeDepartments(ctx, emp.ID)
+			if err != nil {
+				return nil, err
 			}
-
-			// First, remove all existing department assignments
-		existingDepts, err := s.repo.GetEmployeeDepartments(ctx, emp.ID)
-		if err != nil {
-			return nil, err
-		}
+			existingPrimary := 0
 			for _, ed := range existingDepts {
-			if err := s.repo.RemoveDepartment(ctx, emp.ID, ed.DepartmentID); err != nil {
-				return nil, err
+				if ed.IsPrimary {
+					existingPrimary = ed.DepartmentID
+				}
 			}
+			// The requested primary wins; otherwise keep the current one if it is still
+			// assigned, otherwise fall back to the first department.
+			effectivePrimaryDeptID := pickPrimaryDept(req.PrimaryDeptID, existingPrimary, *req.DepartmentIDs)
+
+			// Replace all existing department assignments
+			for _, ed := range existingDepts {
+				if err := s.repo.RemoveDepartment(ctx, emp.ID, ed.DepartmentID); err != nil {
+					return nil, err
+				}
 			}
-			// Then assign new departments
 			for _, deptID := range *req.DepartmentIDs {
-				isPrimary := effectivePrimaryDeptID > 0 && deptID == effectivePrimaryDeptID
+				isPrimary := deptID == effectivePrimaryDeptID
 				if err := s.repo.AssignDepartment(ctx, emp.ID, deptID, false, isPrimary); err != nil {
-				return nil, err
+					return nil, err
 				}
 			}
 		}
@@ -640,15 +693,16 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 
 	for _, row := range req.Rows {
 		r := ImportResultRow{EmployeeNo: row.EmployeeNo, Name: row.Name}
-		if row.EmployeeNo == "" || row.Name == "" {
+		if row.Name == "" {
 			r.Action = "error"
-			r.Error = "employee_no and name are required"
+			r.Error = "name is required"
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
 		}
 
-		if emp, exists := existing[row.EmployeeNo]; exists && req.Overwrite {
+		// Rows without employee_no are always new employees (number generated by Create).
+		if emp, exists := existing[row.EmployeeNo]; row.EmployeeNo != "" && exists && req.Overwrite {
 			// Update
 			updateReq := &UpdateEmployeeRequest{
 				Name:        row.Name,
@@ -675,7 +729,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 				r.Action = "updated"
 				result.Updated++
 			}
-		} else if _, exists := existing[row.EmployeeNo]; exists {
+		} else if _, exists := existing[row.EmployeeNo]; row.EmployeeNo != "" && exists {
 			r.Action = "skipped"
 			result.Skipped++
 		} else {
@@ -694,11 +748,12 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 				HireDate:      row.HireDate,
 				DepartmentIDs: row.DepartmentIDs,
 			}
-			if _, err := s.Create(ctx, createReq, changedBy); err != nil {
+			if created, err := s.Create(ctx, createReq, changedBy); err != nil {
 				r.Action = "error"
 				r.Error = err.Error()
 				result.Errors++
 			} else {
+				r.EmployeeNo = created.EmployeeNo
 				r.Action = "created"
 				result.Created++
 			}
@@ -737,12 +792,19 @@ func (s *Service) UpsertByWeComUserID(ctx context.Context, wecomUserID string, n
 		return existing, nil
 	}
 
-	// Create new - generate employee_no from wecom_userid
+	// Create new in the WeCom-synced company with a generated employee_no.
+	companyID, err := company.SyncedCompanyID(ctx, s.dbPool)
+	if err != nil {
+		return nil, err
+	}
+	if companyID == 0 {
+		return nil, ErrCompanyNotFound
+	}
 	emp := &Employee{
-		Name:       name,
-		EmployeeNo: wecomUserID, // Use wecom_userid as employee_no initially
+		Name:        name,
+		CompanyID:   &companyID,
 		WeComUserID: &wecomUserID,
-		Status:     StatusActive,
+		Status:      StatusActive,
 	}
 	if position != "" {
 		emp.Position = &position
@@ -751,7 +813,20 @@ func (s *Service) UpsertByWeComUserID(ctx context.Context, wecomUserID string, n
 		emp.Avatar = &avatar
 	}
 
-	if err := s.repo.Create(ctx, emp); err != nil {
+	tx, err := s.dbPool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	no, err := company.GenerateEmployeeNo(ctx, tx, companyID)
+	if err != nil {
+		return nil, err
+	}
+	emp.EmployeeNo = no
+	if err := s.repo.createWith(ctx, tx, emp); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 

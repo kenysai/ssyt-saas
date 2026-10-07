@@ -9,6 +9,7 @@ import { isInWeComClient } from '@/utils/wecom'
 import { prepareCreationOptions, serializeCredential } from '@/utils/webauthn'
 import { DepartmentSettings } from '@/modules/organization/pages/DepartmentSettings'
 import { ClientListPage } from '@/modules/project/pages/ClientListPage'
+import { CompanySettings } from '@/modules/company/components/CompanySettings'
 import { RoleManagement } from '@/modules/user/components/RoleManagement'
 import { UserListPage } from '@/modules/user/pages/UserListPage'
 import { positionConfigApi, type PositionConfig, type ReorderItem, type ImportPositionRow, type ImportPositionResult, type ImportPositionResultRow } from '@/modules/position_config/api'
@@ -136,6 +137,7 @@ export function SystemSettingsPage() {
     {
       header: t('settings.nav.dataDict'),
       items: [
+        { key: 'companies', label: t('settings.nav.company') },
         { key: 'departments', label: t('nav.departments') },
         { key: 'positions', label: t('settings.nav.position') },
         { key: 'clients', label: t('settings.nav.clients') },
@@ -153,6 +155,7 @@ export function SystemSettingsPage() {
       case 'wecom': return <WeComSettings />
       case 'notifications': return <NotificationSettings />
       case 'data': return isAdmin ? <DataManagement /> : null
+      case 'companies': return <CompanySettings />
       case 'departments': return <DepartmentSettings />
       case 'positions': return <PositionConfigSettings />
       case 'clients': return <ClientListPage embedded />

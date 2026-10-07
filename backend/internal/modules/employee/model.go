@@ -48,6 +48,8 @@ type Employee struct {
 	BaseLevel        BaseLevel     `json:"base_level"`                // 员工公司等级
 	TechStack        []string      `json:"tech_stack"`                // 技术栈
 	Status           EmployeeStatus `json:"status"`
+	CompanyID        *int          `json:"company_id,omitempty"`
+	Company          *CompanyInfo  `json:"company,omitempty"`
 	WeComStatus      *int          `json:"wecom_status,omitempty"`    // 企业微信状态: 1=已激活, 2=已禁用, 4=未激活, 5=退出企业
 	HireDate         *time.Time    `json:"hire_date,omitempty"`
 	ResignDate       *time.Time    `json:"resign_date,omitempty"`
@@ -77,6 +79,12 @@ type EmployeeDepartment struct {
 	Department   *DepartmentInfo `json:"department,omitempty"`
 }
 
+// CompanyInfo is lightweight company info
+type CompanyInfo struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
 // DepartmentInfo is lightweight department info
 type DepartmentInfo struct {
 	ID   int    `json:"id"`
@@ -86,7 +94,7 @@ type DepartmentInfo struct {
 // CreateEmployeeRequest is the request for creating an employee
 type CreateEmployeeRequest struct {
 	Name             string    `json:"name" binding:"required"`
-	EmployeeNo       string    `json:"employee_no" binding:"required"`
+	EmployeeNo       string    `json:"employee_no"` // optional: generated from the company rule when empty
 	WeComUserID      string    `json:"wecom_userid"`
 	Email            string    `json:"email"`
 	Phone            string    `json:"phone"`
@@ -111,6 +119,7 @@ type CreateEmployeeRequest struct {
 	EmergencyPhone   string  `json:"emergency_phone"`
 	DepartmentIDs    []int   `json:"department_ids"`
 	PrimaryDeptID    int     `json:"primary_dept_id"`
+	CompanyID        *int    `json:"company_id"` // defaults to the WeCom-synced company
 }
 
 // UpdateEmployeeRequest is the request for updating an employee
@@ -139,6 +148,7 @@ type UpdateEmployeeRequest struct {
 	EmergencyPhone   string `json:"emergency_phone"`
 	DepartmentIDs    *[]int `json:"department_ids"`
 	PrimaryDeptID    int    `json:"primary_dept_id"`
+	CompanyID        *int   `json:"company_id"` // nil = unchanged
 }
 
 // EmployeeListResponse represents employee list response
@@ -161,6 +171,7 @@ type EmployeeFilter struct {
 	Status        string `json:"status"`
 	Gender        string `json:"gender"`
 	WeComUserID   string `json:"wecom_userid"`
+	CompanyID     *int   `json:"company_id"`
 	Page          int    `json:"page"`
 	PageSize      int    `json:"page_size"`
 }
