@@ -1,5 +1,17 @@
 {
   "common": {
+    "monthRange": {
+      "label": "Month range",
+      "prevYear": "Previous year",
+      "nextYear": "Next year",
+      "maxHint": "Up to {{count}} months",
+      "preset": {
+        "m1": "This month",
+        "m3": "Last 3 months",
+        "m6": "Last 6 months",
+        "m12": "Last 12 months"
+      }
+    },
     "action": {
       "cancel": "Cancel",
       "save": "Save",
@@ -788,11 +800,13 @@
       "issues": "Issue List"
     },
     "column": {
+      "totalPctAvg": "Avg. Total %",
       "employee": "Employee",
       "totalPct": "Total %",
       "projectAllocation": "Project Allocation",
       "issueType": "Issue Type",
-      "description": "Description"
+      "description": "Description",
+      "abnormalMonths": "Abnormal Months"
     },
     "status": {
       "normal": "Normal",
@@ -812,7 +826,8 @@
       "joinProject": "Join New Project",
       "leave": "Leave",
       "projectOps": "Project Operations",
-      "viewHistory": "View History"
+      "viewHistory": "View History",
+      "rebalance": "Adjust shares"
     },
     "drawer": {
       "projectAssignment": "Project Assignment - {{name}}",
@@ -832,14 +847,22 @@
       "leaveDate": "Leave Date",
       "leaveReason": "Leave Reason",
       "confirmLeave": "Confirm Leave",
+      "rebalance": "Adjust project shares",
+      "singleProjectHint": "This employee has no parallel projects; the share defaults to 100%",
       "currentAllocation": "Current Allocation: {{pct}}%"
     },
     "field": {
       "role": "Role: {{role}}",
       "allocation": "Allocation: {{pct}}%",
+      "allocationSingle": "Allocation: 100% (single project)",
       "joinDate": "Joined: {{date}}",
       "leaveDate": "Left: {{date}}",
       "notes": "Notes: {{notes}}"
+    },
+    "shares": {
+      "help": "Shares of parallel projects split 100% and must total exactly 100%",
+      "total": "Total {{total}}%",
+      "newProject": "New project"
     },
     "history": {
       "noRecords": "No assignment records"
@@ -852,8 +875,10 @@
       "joinFailed": "Failed to join",
       "leaveSuccess": "Left project successfully",
       "leaveFailed": "Failed to leave",
+      "rebalanceSuccess": "Shares updated",
       "historyFailed": "Failed to load history",
-      "fillLeaveDate": "Please fill in the leave date"
+      "fillLeaveDate": "Please fill in the leave date",
+      "rebalanceFailed": "Failed to update shares"
     }
   },
   "project": {

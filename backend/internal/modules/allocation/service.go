@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 )
 
@@ -50,17 +51,12 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 		return nil, fmt.Errorf("invalid join_date format: %w", err)
 	}
 
-	// Validate allocation percentage
-	if req.AllocationPct < 0 || req.AllocationPct > 100 {
-		return nil, errors.New("allocation_pct must be between 0 and 100")
-	}
-
 	assignment := &ProjectAssignment{
 		EmployeeID:    req.EmployeeID,
 		ProjectID:     req.ProjectID,
 		Status:        AssignmentStatusActive,
 		JoinDate:      joinDate,
-		AllocationPct: req.AllocationPct,
+		AllocationPct: 100,
 	}
 
 	if req.Role != "" {
@@ -77,7 +73,25 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 		assignment.Notes = &req.Notes
 	}
 
-	err = s.repo.CreateAssignment(ctx, assignment)
+	// Parallel-project rule: percentages only matter when intervals overlap.
+	current, err := s.repo.ListAssignmentsByEmployee(ctx, req.EmployeeID, false)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list employee assignments: %w", err)
+	}
+	overlaps := overlappingAssignments(current, joinDate, assignment.PlannedLeave)
+	if len(overlaps) == 0 {
+		err = s.repo.CreateAssignment(ctx, assignment)
+	} else {
+		ids := make([]int, len(overlaps))
+		for i, o := range overlaps {
+			ids[i] = o.ID
+		}
+		if err := validateShares(ids, req.Rebalance, &req.AllocationPct); err != nil {
+			return nil, err
+		}
+		assignment.AllocationPct = req.AllocationPct
+		err = s.repo.JoinWithRebalance(ctx, assignment, req.Rebalance)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to create assignment: %w", err)
 	}
@@ -197,7 +211,23 @@ func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssig
 		if req.AllocationPct > 100 {
 			return nil, errors.New("allocation_pct must be between 0 and 100")
 		}
-		assignment.AllocationPct = req.AllocationPct
+		others, err := s.repo.ListAssignmentsByEmployee(ctx, assignment.EmployeeID, false)
+		if err != nil {
+			return nil, fmt.Errorf("failed to list employee assignments: %w", err)
+		}
+		var rest []*ProjectAssignment
+		for _, o := range others {
+			if o.ID != assignment.ID {
+				rest = append(rest, o)
+			}
+		}
+		if len(overlappingAssignments(rest, assignment.JoinDate, assignment.PlannedLeave)) > 0 {
+			if req.AllocationPct != assignment.AllocationPct {
+				return nil, ErrUseRebalance
+			}
+		} else {
+			assignment.AllocationPct = 100
+		}
 	}
 	if req.PlannedLeave != "" {
 		t, err := time.Parse("2006-01-02", req.PlannedLeave)
@@ -219,6 +249,51 @@ func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssig
 	}
 
 	return assignment, nil
+}
+
+// RebalanceEmployee redistributes 100% across the employee's running or scheduled assignments.
+func (s *Service) RebalanceEmployee(ctx context.Context, req *RebalanceRequest) ([]*ProjectAssignment, error) {
+	employee, err := s.repo.GetEmployeeInfo(ctx, req.EmployeeID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to validate employee: %w", err)
+	}
+	if employee == nil {
+		return nil, errors.New("employee not found")
+	}
+
+	current, err := s.repo.ListAssignmentsByEmployee(ctx, req.EmployeeID, false)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list employee assignments: %w", err)
+	}
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	var ids []int
+	for _, a := range current {
+		if a.Status == AssignmentStatusActive && (a.PlannedLeave == nil || a.PlannedLeave.After(today)) {
+			ids = append(ids, a.ID)
+		}
+	}
+	if err := validateShares(ids, req.Shares, nil); err != nil {
+		return nil, err
+	}
+	if err := s.repo.RebalanceAssignments(ctx, req.EmployeeID, req.Shares); err != nil {
+		return nil, fmt.Errorf("failed to rebalance: %w", err)
+	}
+
+	result := make([]*ProjectAssignment, 0, len(ids))
+	for _, sh := range req.Shares {
+		a, err := s.repo.GetAssignmentByID(ctx, sh.AssignmentID)
+		if err != nil {
+			return nil, err
+		}
+		if a == nil {
+			continue
+		}
+		a.Employee = employee
+		a.Project, _ = s.repo.GetProjectInfo(ctx, a.ProjectID)
+		result = append(result, a)
+	}
+	return result, nil
 }
 
 // DeleteAssignment soft deletes an assignment
@@ -351,170 +426,129 @@ func (s *Service) GetEmployeeAllocations(ctx context.Context, employeeID int, mo
 		result.TotalPct += alloc.Percentage
 	}
 
-	// Ensure total does not exceed 100%
-	if result.TotalPct > 100 {
-		// Reduce from the largest project
-		maxIdx := 0
-		for i := range result.Projects {
-			if result.Projects[i].Percentage > result.Projects[maxIdx].Percentage {
-				maxIdx = i
-			}
-		}
-		result.Projects[maxIdx].Percentage -= (result.TotalPct - 100)
-		result.TotalPct = 100
-	}
-
+	// The total is reported as calculated: an over-allocated employee shows the real
+	// sum (and is flagged invalid) rather than being trimmed to 100%.
 	result.IsValid = result.TotalPct == 100
 
 	return result, nil
 }
 
-// GetMonthlyAllocations gets all employees' allocations for a specific month
-func (s *Service) GetMonthlyAllocations(ctx context.Context, monthStr string) ([]*MonthlyAllocation, error) {
-	month, err := time.Parse("2006-01", monthStr)
-	if err != nil {
-		return nil, fmt.Errorf("invalid month format: %w", err)
+// computeMonth builds one employee's MonthlyAllocation for a month from already-loaded
+// assignments. Projects are merged by id, largest share first (ties by project id); the
+// real total is kept (over-allocation is an anomaly to surface, not to trim).
+func (s *Service) computeMonth(emp *EmployeeInfo, assignments []*ProjectAssignment, month time.Time, lookup func(int) *ProjectInfo) *MonthlyAllocation {
+	res := &MonthlyAllocation{EmployeeID: emp.ID, EmployeeName: emp.Name, Month: month, Projects: []ProjectAllocationDetail{}}
+	allocations := s.CalculateMonthlyAllocation(assignments, month)
+	if len(allocations) == 0 {
+		return res
 	}
 
+	projectDetailsMap := make(map[int]ProjectAllocationDetail)
+	for _, alloc := range allocations {
+		if existing, ok := projectDetailsMap[alloc.ProjectID]; ok {
+			existing.Percentage += alloc.Percentage
+			projectDetailsMap[alloc.ProjectID] = existing
+			continue
+		}
+		detail := ProjectAllocationDetail{ProjectID: alloc.ProjectID, Percentage: alloc.Percentage}
+		if project := lookup(alloc.ProjectID); project != nil {
+			detail.ProjectName = project.Name
+			detail.ProjectCode = project.Code
+		}
+		for _, a := range assignments {
+			if a.ProjectID == alloc.ProjectID {
+				if a.Role != nil {
+					detail.Role = *a.Role
+				}
+				break
+			}
+		}
+		projectDetailsMap[alloc.ProjectID] = detail
+	}
+
+	for _, detail := range projectDetailsMap {
+		res.Projects = append(res.Projects, detail)
+		res.TotalPct += detail.Percentage
+	}
+	sort.Slice(res.Projects, func(i, j int) bool {
+		if res.Projects[i].Percentage != res.Projects[j].Percentage {
+			return res.Projects[i].Percentage > res.Projects[j].Percentage
+		}
+		return res.Projects[i].ProjectID < res.Projects[j].ProjectID
+	})
+	res.IsValid = res.TotalPct == 100
+	return res
+}
+
+// projectLookup returns a per-request cached project info lookup.
+func (s *Service) projectLookup(ctx context.Context) func(int) *ProjectInfo {
+	cache := map[int]*ProjectInfo{}
+	return func(id int) *ProjectInfo {
+		if p, ok := cache[id]; ok {
+			return p
+		}
+		p, _ := s.repo.GetProjectInfo(ctx, id)
+		cache[id] = p
+		return p
+	}
+}
+
+// perEmployeeMonths loads each active employee's assignments once and computes every
+// month in memory, calling fn with the ascending per-month results.
+func (s *Service) perEmployeeMonths(ctx context.Context, months []time.Time, fn func(emp *EmployeeInfo, perMonth []*MonthlyAllocation)) (int, error) {
 	employees, err := s.repo.ListActiveEmployees(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to list employees: %w", err)
+		return 0, fmt.Errorf("failed to list employees: %w", err)
 	}
-
-	result := make([]*MonthlyAllocation, 0, len(employees))
+	lookup := s.projectLookup(ctx)
+	counted := 0
 	for _, emp := range employees {
+		empMonths := countedMonths(months, emp.HireDate)
+		if len(empMonths) == 0 {
+			continue // hired after the whole range: omitted entirely
+		}
+		counted++
 		assignments, err := s.repo.ListAssignmentsByEmployee(ctx, emp.ID, true)
 		if err != nil {
 			continue
 		}
-
-		allocations := s.CalculateMonthlyAllocation(assignments, month)
-		if len(allocations) == 0 {
-			// Employee has no allocations for this month
-			result = append(result, &MonthlyAllocation{
-				EmployeeID:   emp.ID,
-				EmployeeName: emp.Name,
-				Month:        month,
-				TotalPct:     0,
-				IsValid:      false,
-				Projects:     []ProjectAllocationDetail{},
-			})
-			continue
+		perMonth := make([]*MonthlyAllocation, 0, len(empMonths))
+		for _, m := range empMonths {
+			perMonth = append(perMonth, s.computeMonth(emp, assignments, m, lookup))
 		}
-
-		totalPct := 0
-		projectDetailsMap := make(map[int]ProjectAllocationDetail)
-		for _, alloc := range allocations {
-			project, _ := s.repo.GetProjectInfo(ctx, alloc.ProjectID)
-			detail := ProjectAllocationDetail{
-				ProjectID:  alloc.ProjectID,
-				Percentage: alloc.Percentage,
-			}
-			if project != nil {
-				detail.ProjectName = project.Name
-				detail.ProjectCode = project.Code
-			}
-			// Find role from assignment
-			for _, a := range assignments {
-				if a.ProjectID == alloc.ProjectID {
-					if a.Role != nil {
-						detail.Role = *a.Role
-					}
-					break
-				}
-			}
-			// Merge by project_id to avoid duplicates
-			if existing, ok := projectDetailsMap[alloc.ProjectID]; ok {
-				existing.Percentage += alloc.Percentage
-				projectDetailsMap[alloc.ProjectID] = existing
-			} else {
-				projectDetailsMap[alloc.ProjectID] = detail
-			}
-		}
-
-		// Convert map to slice
-		projectDetails := make([]ProjectAllocationDetail, 0, len(projectDetailsMap))
-		for _, detail := range projectDetailsMap {
-			projectDetails = append(projectDetails, detail)
-			totalPct += detail.Percentage
-		}
-
-		// Ensure total does not exceed 100% (safety check for rounding issues)
-		if totalPct > 100 {
-			// Reduce from the largest project
-			maxIdx := 0
-			for i := range projectDetails {
-				if projectDetails[i].Percentage > projectDetails[maxIdx].Percentage {
-					maxIdx = i
-				}
-			}
-			projectDetails[maxIdx].Percentage -= (totalPct - 100)
-			totalPct = 100
-		}
-
-		result = append(result, &MonthlyAllocation{
-			EmployeeID:   emp.ID,
-			EmployeeName: emp.Name,
-			Month:        month,
-			TotalPct:     totalPct,
-			IsValid:      totalPct == 100,
-			Projects:     projectDetails,
-		})
+		fn(emp, perMonth)
 	}
+	return counted, nil
+}
 
+// GetMonthlyAllocations gets all employees' allocations for a month or a period
+// (aggregated per employee, see aggregateMonthly).
+func (s *Service) GetMonthlyAllocations(ctx context.Context, months []time.Time) ([]*MonthlyAllocation, error) {
+	result := make([]*MonthlyAllocation, 0)
+	_, err := s.perEmployeeMonths(ctx, months, func(emp *EmployeeInfo, perMonth []*MonthlyAllocation) {
+		result = append(result, aggregateMonthly(perMonth))
+	})
+	if err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
-// ValidateMonthlyAllocations validates all employees' allocations for a month
-func (s *Service) ValidateMonthlyAllocations(ctx context.Context, monthStr string) (*AllocationValidationResult, error) {
-	month, err := time.Parse("2006-01", monthStr)
-	if err != nil {
-		return nil, fmt.Errorf("invalid month format: %w", err)
-	}
-
-	employees, err := s.repo.ListActiveEmployees(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list employees: %w", err)
-	}
-
-	result := &AllocationValidationResult{
-		Month:          month,
-		TotalEmployees: len(employees),
-		Issues:         make([]AllocationIssue, 0),
-	}
-
-	for _, emp := range employees {
-		assignments, err := s.repo.ListAssignmentsByEmployee(ctx, emp.ID, true)
-		if err != nil {
-			continue
-		}
-
-		allocations := s.CalculateMonthlyAllocation(assignments, month)
-		totalPct := 0
-		for _, a := range allocations {
-			totalPct += a.Percentage
-		}
-
-		if totalPct != 100 {
-			issue := AllocationIssue{
-				EmployeeID:   emp.ID,
-				EmployeeName: emp.Name,
-				TotalPct:     totalPct,
-			}
-			if totalPct > 100 {
-				issue.IssueType = "over_allocated"
-				issue.Message = fmt.Sprintf("Over-allocated: %d%% (exceeds 100%%)", totalPct)
-			} else {
-				issue.IssueType = "under_allocated"
-				issue.Message = fmt.Sprintf("Under-allocated: %d%% (below 100%%)", totalPct)
-			}
-			result.Issues = append(result.Issues, issue)
+// ValidateMonthlyAllocations validates all employees' allocations for a month or period.
+func (s *Service) ValidateMonthlyAllocations(ctx context.Context, months []time.Time) (*AllocationValidationResult, error) {
+	result := &AllocationValidationResult{Month: months[0], Issues: make([]AllocationIssue, 0)}
+	total, err := s.perEmployeeMonths(ctx, months, func(emp *EmployeeInfo, perMonth []*MonthlyAllocation) {
+		if issue := aggregateIssue(perMonth); issue != nil {
+			result.Issues = append(result.Issues, *issue)
 			result.InvalidCount++
 		} else {
 			result.ValidCount++
 		}
+	})
+	if err != nil {
+		return nil, err
 	}
-
+	result.TotalEmployees = total
 	return result, nil
 }
 
@@ -596,8 +630,8 @@ func (s *Service) GetUnallocatedEmployees(ctx context.Context, monthStr string) 
 	return unallocated, nil
 }
 
-// RecalculateMonthlyAllocations recalculates all monthly allocations for a given month
-func (s *Service) RecalculateMonthlyAllocations(ctx context.Context, monthStr string) error {
+// RecalculateMonthlyAllocations recalculates all monthly allocations for the given months
+func (s *Service) RecalculateMonthlyAllocations(ctx context.Context, months []time.Time) error {
 	// This is a no-op for now as allocations are calculated on-the-fly
 	// In the future, this could pre-compute and cache allocations
 	return nil

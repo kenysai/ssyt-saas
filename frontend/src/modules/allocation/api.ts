@@ -33,6 +33,9 @@ export interface MonthlyAllocation {
   month: string
   total_pct: number
   is_valid: boolean
+  // period queries only
+  abnormal_months?: { month: string; total_pct: number }[]
+  months?: number
   projects: {
     project_id: number
     project_name: string
@@ -68,7 +71,18 @@ export interface AllocationValidationResult {
     total_pct: number
     issue_type: string
     message: string
+    months?: { month: string; total_pct: number; issue_type: string }[]
   }[]
+}
+
+export interface AssignmentShare {
+  assignment_id: number
+  allocation_pct: number
+}
+
+export interface RebalanceRequest {
+  employee_id: number
+  shares: AssignmentShare[]
 }
 
 export interface CreateAssignmentRequest {
@@ -78,6 +92,7 @@ export interface CreateAssignmentRequest {
   join_date: string
   planned_leave?: string
   allocation_pct: number
+  rebalance?: AssignmentShare[]
   notes?: string
 }
 
@@ -91,6 +106,15 @@ export interface CreateAdjustmentRequest {
   month: string
   adjusted_pct: number
   reason: string
+}
+
+// A single month ('YYYY-MM') or a period ({start, end}); start === end is sent as a single month.
+export type MonthQuery = string | { start: string; end: string }
+
+function monthParams(q: MonthQuery): Record<string, string> {
+  if (typeof q === 'string') return { month: q }
+  if (q.start === q.end) return { month: q.start }
+  return { start_month: q.start, end_month: q.end }
 }
 
 // API
@@ -116,13 +140,17 @@ export const allocationApi = {
     return apiClient.post('/api/allocations/assignments', data) as Promise<ApiResponse<ProjectAssignment>>
   },
 
+  rebalance: async (data: RebalanceRequest): Promise<ApiResponse<ProjectAssignment[]>> => {
+    return apiClient.post('/api/allocations/rebalance', data) as Promise<ApiResponse<ProjectAssignment[]>>
+  },
+
   leaveProject: async (assignmentId: number, data: LeaveProjectRequest): Promise<ApiResponse<null>> => {
     return apiClient.post(`/api/allocations/assignments/${assignmentId}/leave`, data) as Promise<ApiResponse<null>>
   },
 
   // Monthly Allocations
-  getMonthlyAllocations: async (month: string): Promise<ApiResponse<MonthlyAllocation[]>> => {
-    return apiClient.get(`/api/allocations/monthly?month=${month}`) as Promise<ApiResponse<MonthlyAllocation[]>>
+  getMonthlyAllocations: async (month: MonthQuery): Promise<ApiResponse<MonthlyAllocation[]>> => {
+    return apiClient.get('/api/allocations/monthly', { params: monthParams(month) }) as Promise<ApiResponse<MonthlyAllocation[]>>
   },
 
   getEmployeeMonthlyAllocation: async (employeeId: number, month: string): Promise<ApiResponse<MonthlyAllocation>> => {
@@ -137,12 +165,12 @@ export const allocationApi = {
     return apiClient.get(`/api/allocations/unallocated?month=${month}`) as Promise<ApiResponse<{ employees: { id: number; name: string; employee_no: string }[] }>>
   },
 
-  getAllocationAnomalies: async (month: string): Promise<ApiResponse<AllocationValidationResult>> => {
-    return apiClient.get(`/api/allocations/anomalies?month=${month}`) as Promise<ApiResponse<AllocationValidationResult>>
+  getAllocationAnomalies: async (month: MonthQuery): Promise<ApiResponse<AllocationValidationResult>> => {
+    return apiClient.get('/api/allocations/anomalies', { params: monthParams(month) }) as Promise<ApiResponse<AllocationValidationResult>>
   },
 
-  recalculate: async (month: string): Promise<ApiResponse<null>> => {
-    return apiClient.post('/api/allocations/recalculate', { month }) as Promise<ApiResponse<null>>
+  recalculate: async (month: MonthQuery): Promise<ApiResponse<null>> => {
+    return apiClient.post('/api/allocations/recalculate', monthParams(month)) as Promise<ApiResponse<null>>
   },
 
   // Adjustments

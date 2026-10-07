@@ -294,3 +294,78 @@ func TestCalculateMonthlyAllocation_ThreeWaySplitRounding(t *testing.T) {
 		t.Errorf("Total should be 100%%, got %d%%", total)
 	}
 }
+
+func allocationTotal(allocs []ProjectAllocation) int {
+	total := 0
+	for _, a := range allocs {
+		total += a.Percentage
+	}
+	return total
+}
+
+// Two 100% projects overlapping for a whole month are genuinely over-allocated:
+// the real sum must be reported, not trimmed back to 100%.
+func TestCalculateMonthlyAllocation_OverAllocationKeepsRealSum(t *testing.T) {
+	assignments := []*ProjectAssignment{
+		{ID: 1, ProjectID: 20, Status: AssignmentStatusActive, JoinDate: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), AllocationPct: 100},
+		{ID: 2, ProjectID: 30, Status: AssignmentStatusActive, JoinDate: time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC), AllocationPct: 100},
+	}
+	s := &Service{}
+
+	// Before the second project's join date only the first one counts.
+	june := s.CalculateMonthlyAllocation(assignments, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+	if len(june) != 1 || june[0].ProjectID != 20 || june[0].Percentage != 100 {
+		t.Fatalf("June: want only project 20 at 100%%, got %+v", june)
+	}
+
+	// From the join date on, the two add up.
+	july := s.CalculateMonthlyAllocation(assignments, time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC))
+	if got := allocationTotal(july); got != 200 {
+		t.Fatalf("July: want total 200%%, got %d%% (%+v)", got, july)
+	}
+	for _, a := range july {
+		if a.Percentage != 100 {
+			t.Errorf("July: project %d want 100%%, got %d%%", a.ProjectID, a.Percentage)
+		}
+	}
+}
+
+// A second project joined mid-month: the overlap only counts from the join date.
+func TestCalculateMonthlyAllocation_OverlapStartsAtJoinDate(t *testing.T) {
+	// April has 30 days. Project 1 all month at 100%; project 2 joins 4/11 at 100%.
+	// 4/1-4/10: only project 1 -> 100% for 10 days.
+	// 4/11-4/30: total 200% -> both kept at 100% for 20 days.
+	// Project 1 = 100% of the month; project 2 = 20/30 = 66.67% -> 67%; total 167%.
+	assignments := []*ProjectAssignment{
+		{ID: 1, ProjectID: 1, Status: AssignmentStatusActive, JoinDate: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), AllocationPct: 100},
+		{ID: 2, ProjectID: 2, Status: AssignmentStatusActive, JoinDate: time.Date(2026, 4, 11, 0, 0, 0, 0, time.UTC), AllocationPct: 100},
+	}
+	s := &Service{}
+	result := s.CalculateMonthlyAllocation(assignments, time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC))
+
+	byProject := map[int]int{}
+	for _, a := range result {
+		byProject[a.ProjectID] = a.Percentage
+	}
+	if byProject[1] != 100 || byProject[2] != 67 {
+		t.Fatalf("want project 1 = 100%% and project 2 = 67%%, got %+v", byProject)
+	}
+	if got := allocationTotal(result); got != 167 {
+		t.Fatalf("want total 167%%, got %d%%", got)
+	}
+}
+
+// Rounding drift on an exact 100% total is still trimmed back to 100%.
+func TestCalculateMonthlyAllocation_RoundingDriftStillTrimmed(t *testing.T) {
+	jan := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	assignments := []*ProjectAssignment{
+		{ID: 1, ProjectID: 1, Status: AssignmentStatusActive, JoinDate: jan, AllocationPct: 34},
+		{ID: 2, ProjectID: 2, Status: AssignmentStatusActive, JoinDate: jan, AllocationPct: 33},
+		{ID: 3, ProjectID: 3, Status: AssignmentStatusActive, JoinDate: jan, AllocationPct: 33},
+	}
+	s := &Service{}
+	result := s.CalculateMonthlyAllocation(assignments, time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC))
+	if got := allocationTotal(result); got != 100 {
+		t.Fatalf("want total 100%%, got %d%% (%+v)", got, result)
+	}
+}

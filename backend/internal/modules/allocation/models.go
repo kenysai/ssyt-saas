@@ -83,6 +83,22 @@ type MonthlyAllocation struct {
 	TotalPct     int              `json:"total_pct"`
 	IsValid      bool             `json:"is_valid"`
 	Projects     []ProjectAllocationDetail `json:"projects"`
+	// Period queries only: months whose total != 100, and how many months were aggregated.
+	AbnormalMonths []AbnormalMonth `json:"abnormal_months,omitempty"`
+	Months         int             `json:"months,omitempty"`
+}
+
+// AbnormalMonth is a month in which an employee's total allocation is not 100.
+type AbnormalMonth struct {
+	Month    string `json:"month"` // YYYY-MM
+	TotalPct int    `json:"total_pct"`
+}
+
+// IssueMonth is an abnormal month inside a period anomaly.
+type IssueMonth struct {
+	Month     string `json:"month"` // YYYY-MM
+	TotalPct  int    `json:"total_pct"`
+	IssueType string `json:"issue_type"`
 }
 
 // ProjectAllocationDetail adds project details to allocation
@@ -99,6 +115,8 @@ type EmployeeInfo struct {
 	ID         int    `json:"id"`
 	Name       string `json:"name"`
 	EmployeeNo string `json:"employee_no"`
+	// HireDate is only populated by ListActiveEmployees; NULL means every month counts.
+	HireDate *time.Time `json:"-"`
 }
 
 // ProjectInfo for related data
@@ -118,6 +136,20 @@ type CreateAssignmentRequest struct {
 	PlannedLeave  string  `json:"planned_leave,omitempty"`
 	AllocationPct int     `json:"allocation_pct"` // 0-100
 	Notes         string  `json:"notes,omitempty"`
+	// Rebalance must cover exactly the overlapping (parallel) assignments when any exist.
+	Rebalance []AssignmentShare `json:"rebalance,omitempty"`
+}
+
+// AssignmentShare is one assignment's share of an employee's 100%.
+type AssignmentShare struct {
+	AssignmentID  int `json:"assignment_id"`
+	AllocationPct int `json:"allocation_pct"`
+}
+
+// RebalanceRequest redistributes an employee's 100% across current/scheduled assignments.
+type RebalanceRequest struct {
+	EmployeeID int               `json:"employee_id"`
+	Shares     []AssignmentShare `json:"shares"`
 }
 
 type UpdateAssignmentRequest struct {
@@ -193,6 +225,8 @@ type AllocationIssue struct {
 	TotalPct     int    `json:"total_pct"`
 	IssueType    string `json:"issue_type"` // "over_allocated", "under_allocated"
 	Message      string `json:"message"`
+	// Period queries only: the abnormal months.
+	Months []IssueMonth `json:"months,omitempty"`
 }
 
 // EmployeeProjectCertification represents an employee's certification in a project

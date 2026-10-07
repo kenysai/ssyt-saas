@@ -1,5 +1,17 @@
 {
   "common": {
+    "monthRange": {
+      "label": "月份范围",
+      "prevYear": "上一年",
+      "nextYear": "下一年",
+      "maxHint": "最长 {{count}} 个月",
+      "preset": {
+        "m1": "本月",
+        "m3": "近3个月",
+        "m6": "近6个月",
+        "m12": "近12个月"
+      }
+    },
     "action": {
       "cancel": "取消",
       "save": "保存",
@@ -788,11 +800,13 @@
       "issues": "异常列表"
     },
     "column": {
+      "totalPctAvg": "平均分配率",
       "employee": "员工",
       "totalPct": "总分配率",
       "projectAllocation": "项目分配",
       "issueType": "问题类型",
-      "description": "说明"
+      "description": "说明",
+      "abnormalMonths": "异常月份"
     },
     "status": {
       "normal": "正常",
@@ -812,7 +826,8 @@
       "joinProject": "加入新项目",
       "leave": "撤出",
       "projectOps": "项目操作",
-      "viewHistory": "查看历史"
+      "viewHistory": "查看历史",
+      "rebalance": "调整占比"
     },
     "drawer": {
       "projectAssignment": "项目分配 - {{name}}",
@@ -832,14 +847,22 @@
       "leaveDate": "离场日期",
       "leaveReason": "离场原因",
       "confirmLeave": "确认撤出",
+      "rebalance": "调整项目占比",
+      "singleProjectHint": "该员工当前没有并行项目，占比默认 100%",
       "currentAllocation": "当前分配：{{pct}}%"
     },
     "field": {
       "role": "角色：{{role}}",
       "allocation": "分配：{{pct}}%",
+      "allocationSingle": "分配：100%（单项目）",
       "joinDate": "加入：{{date}}",
       "leaveDate": "离开：{{date}}",
       "notes": "备注：{{notes}}"
+    },
+    "shares": {
+      "help": "并行项目的占比为 100% 的拆分，合计必须等于 100%",
+      "total": "合计 {{total}}%",
+      "newProject": "新项目"
     },
     "history": {
       "noRecords": "暂无分配记录"
@@ -852,8 +875,10 @@
       "joinFailed": "加入失败",
       "leaveSuccess": "撤出项目成功",
       "leaveFailed": "撤出失败",
+      "rebalanceSuccess": "调整占比成功",
       "historyFailed": "加载历史记录失败",
-      "fillLeaveDate": "请填写离场日期"
+      "fillLeaveDate": "请填写离场日期",
+      "rebalanceFailed": "调整占比失败"
     }
   },
   "project": {

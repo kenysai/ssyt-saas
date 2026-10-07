@@ -4,6 +4,9 @@ import (
 	"time"
 )
 
+// rawTotalEpsilon absorbs float error when deciding whether an exact total is "100%".
+const rawTotalEpsilon = 1e-6
+
 // CalculateMonthlyAllocation calculates allocation percentages for a specific month
 // based on join/leave dates and handles natural month splits.
 // When an employee leaves a project, remaining projects' allocation is normalized to 100%.
@@ -113,13 +116,17 @@ func (s *Service) CalculateMonthlyAllocation(assignments []*ProjectAssignment, m
 
 	// Calculate total after rounding
 	totalRounded := 0
+	rawTotal := 0.0
 	for _, p := range projectList {
 		totalRounded += p.roundedPct
+		rawTotal += p.rawPct
 	}
 
-	// Adjust if total exceeds 100% due to rounding
-	// Reduce from the project that had the largest rounding error (was rounded up the most)
-	if totalRounded > 100 {
+	// Trim rounding drift only: when the exact total is 100% but rounding pushed it
+	// to 101%. A genuinely over-allocated employee (exact total above 100%, e.g. two
+	// 100% projects after the second join date) must keep its real sum so it shows up
+	// as an anomaly instead of being silently cut down.
+	if totalRounded > 100 && rawTotal <= 100+rawTotalEpsilon {
 		// Find the project with largest fractional part that was rounded up
 		maxFrac := -1.0
 		maxIdx := -1

@@ -15,7 +15,6 @@ import {
   Tab,
   Chip,
   Alert,
-  Grid,
   FormControl,
   InputLabel,
   Select,
@@ -24,24 +23,67 @@ import {
   Tooltip,
   Drawer,
 } from '@mui/material'
-import { Add as AddIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, History as HistoryIcon, Close as CloseIcon } from '@mui/icons-material'
+import { Add as AddIcon, Calculate as CalculateIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, History as HistoryIcon, Close as CloseIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type CreateAssignmentRequest, type LeaveProjectRequest, type AllocationValidationResult } from '../api'
+import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type CreateAssignmentRequest, type LeaveProjectRequest, type AllocationValidationResult, type RebalanceRequest } from '../api'
+import { ShareEditor } from '../components/ShareEditor'
+import { evenSplit, sharesValid, type ShareRow } from '../components/shares'
 import { employeeApi } from '@/modules/employee/api'
 import { projectApi } from '@/modules/project/api'
-import { departmentApi } from '@/modules/organization/api'
-import { useToast, DataTable, ListPageShell } from '@/components'
+import { departmentApi, type Department } from '@/modules/organization/api'
+import { useToast, DataTable, ListPageShell, PageStats, DepartmentCascader, MonthRangePicker, type MonthRange } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/password'
 
 // Backend clamps page_size to this; these lookups need the full dataset.
 const FULL_PAGE_SIZE = 1000
 
+// ids of the department with the given id and all of its descendants
+function collectDepartmentIds(tree: Department[], rootId: number): Set<number> {
+  const ids = new Set<number>()
+  const add = (node: Department) => {
+    ids.add(node.id)
+    node.children?.forEach(add)
+  }
+  const find = (nodes: Department[]): Department | undefined => {
+    for (const n of nodes) {
+      if (n.id === rootId) return n
+      const hit = n.children && find(n.children)
+      if (hit) return hit
+    }
+    return undefined
+  }
+  const root = find(tree)
+  if (root) add(root)
+  return ids
+}
+
+const dateOnly = (d: string) => d.slice(0, 10)
+
+// existing assignments whose time range overlaps [joinDate, ∞) (half-open; touching ends don't overlap)
+function overlappingAssignments(existing: ProjectAssignment[], joinDate: string): ProjectAssignment[] {
+  if (!joinDate) return []
+  return existing.filter(a => {
+    const end = a.planned_leave || a.leave_date
+    return !end || joinDate < dateOnly(end)
+  })
+}
+
+// editable shares keyed to the set they were derived from, so defaults reset when the set changes
+interface SharesState {
+  key: string
+  values: number[]
+}
+
 export function AllocationListPage() {
   const { t } = useTranslation()
-  const [selectedMonth, setSelectedMonth] = useState(dayjs().format('YYYY-MM'))
+  const [range, setRange] = useState<MonthRange>(() => {
+    const cur = dayjs().format('YYYY-MM')
+    return { start: cur, end: cur }
+  })
+  const isPeriod = range.start !== range.end
   const [filterDepartmentId, setFilterDepartmentId] = useState<string>('')
   const [activeTab, setActiveTab] = useState(0)
 
@@ -55,6 +97,10 @@ export function AllocationListPage() {
   // 历史查看相关状态
   const [historyEmployee, setHistoryEmployee] = useState<{ id: number; name: string } | null>(null)
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false)
+
+  const [joinShares, setJoinShares] = useState<SharesState | null>(null)
+  const [rebalanceVisible, setRebalanceVisible] = useState(false)
+  const [rebalanceShares, setRebalanceShares] = useState<SharesState | null>(null)
 
   const [formData, setFormData] = useState({
     project_id: '',
@@ -71,28 +117,20 @@ export function AllocationListPage() {
   const canEditAllocation = useAuthStore(s => s.hasPermission)('allocation:edit')
 
   const { data: monthlyData, isFetching: monthlyFetching, isError: monthlyError } = useQuery({
-    queryKey: ['allocations', 'monthly', selectedMonth],
+    queryKey: ['allocations', 'monthly', range.start, range.end],
     queryFn: async () => {
-      const res = await allocationApi.getMonthlyAllocations(selectedMonth)
+      const res = await allocationApi.getMonthlyAllocations(range)
       if (!res.success || !res.data) return []
-      // Debug: log any allocation > 100%
-      res.data.forEach((item: MonthlyAllocation) => {
-        if (item.total_pct > 100) {
-          console.warn(`[Allocation] ${item.employee_name} has total_pct=${item.total_pct}%, capping at 100%`)
-        }
-      })
-      // Ensure no allocation exceeds 100%
-      return res.data.map((item: MonthlyAllocation) => ({
-        ...item,
-        total_pct: Math.min(item.total_pct, 100),
-        is_valid: item.total_pct === 100,
-      }))
+      // Shown as calculated: over-allocation (e.g. 200%) is an anomaly, not something to hide.
+      // For a period the backend's is_valid (every month exactly 100) is authoritative; the average alone can hide bad months.
+      if (range.start !== range.end) return res.data
+      return res.data.map((item: MonthlyAllocation) => ({ ...item, is_valid: item.total_pct === 100 }))
     },
   })
 
   const { data: anomaliesData } = useQuery({
-    queryKey: ['allocations', 'anomalies', selectedMonth],
-    queryFn: () => allocationApi.getAllocationAnomalies(selectedMonth),
+    queryKey: ['allocations', 'anomalies', range.start, range.end],
+    queryFn: () => allocationApi.getAllocationAnomalies(range),
   })
   const validationResult = anomaliesData?.success ? anomaliesData.data : null
 
@@ -115,10 +153,13 @@ export function AllocationListPage() {
   const projects = projectsData?.success ? projectsData.data.items : []
 
   const { data: departmentsData } = useQuery({
-    queryKey: ['departments', 'all'],
-    queryFn: () => departmentApi.list({ page_size: FULL_PAGE_SIZE }),
+    queryKey: ['departments', 'tree'],
+    queryFn: departmentApi.tree,
   })
-  const departments = departmentsData?.success ? departmentsData.data.items : []
+  const departments = useMemo(
+    () => (departmentsData?.success ? departmentsData.data.departments : []),
+    [departmentsData],
+  )
 
   const { data: historyData, isFetching: historyLoading, isError: historyError } = useQuery({
     queryKey: ['allocations', 'assignments', { employee_id: historyEmployee?.id }],
@@ -137,24 +178,26 @@ export function AllocationListPage() {
   const allocations = useMemo(() => {
     const data = monthlyData ?? []
     if (!filterDepartmentId) return data
+    // A parent department matches everyone in its sub-departments too.
+    const scopeIds = collectDepartmentIds(departments, Number(filterDepartmentId))
     const employees = employeesData?.success ? employeesData.data.items : []
     const deptEmployeeIds = new Set(
       employees
-        .filter(e => e.departments?.some(d => d.department_id === Number(filterDepartmentId)))
+        .filter(e => e.departments?.some(d => scopeIds.has(d.department_id)))
         .map(e => e.id)
     )
     return data.filter(a => deptEmployeeIds.has(a.employee_id))
-  }, [monthlyData, employeesData, filterDepartmentId])
+  }, [monthlyData, employeesData, departments, filterDepartmentId])
 
   // Lookups loaded with FULL_PAGE_SIZE: warn if the backend cap cut them short.
-  const truncation = [employeesData, assignmentsData, projectsData, departmentsData]
+  const truncation = [employeesData, assignmentsData, projectsData]
     .map(d => (d?.success ? { shown: d.data.items.length, total: d.data.total } : null))
     .find(c => c && c.total > c.shown)
 
   const invalidateAllocations = () => queryClient.invalidateQueries({ queryKey: ['allocations'] })
 
   const recalcMutation = useMutation({
-    mutationFn: (month: string) => allocationApi.recalculate(month),
+    mutationFn: (r: MonthRange) => allocationApi.recalculate(r),
     onSuccess: () => {
       toast.success(t('allocation.toast.recalcDone'))
       invalidateAllocations()
@@ -164,7 +207,7 @@ export function AllocationListPage() {
 
   const loading = monthlyFetching || recalcMutation.isPending
 
-  const handleRecalculate = () => recalcMutation.mutate(selectedMonth)
+  const handleRecalculate = () => recalcMutation.mutate(range)
 
   const handleOpenOperationDrawer = useCallback((employeeId: number, employeeName: string) => {
     setSelectedEmployee({ id: employeeId, name: employeeName })
@@ -173,6 +216,7 @@ export function AllocationListPage() {
 
   const handleOpenJoinModal = () => {
     setFormData({ project_id: '', role: '', join_date: dayjs().format('YYYY-MM-DD'), allocation_pct: 100 })
+    setJoinShares(null)
     setJoinModalVisible(true)
   }
 
@@ -192,12 +236,39 @@ export function AllocationListPage() {
       toast.error(t('common.toast.requiredFields'))
       return
     }
-    joinMutation.mutate({
+    const base = {
       employee_id: selectedEmployee.id,
       project_id: Number(formData.project_id),
       join_date: formData.join_date,
-      allocation_pct: formData.allocation_pct,
       role: formData.role || undefined,
+    }
+    if (joinOverlap.length === 0) {
+      joinMutation.mutate({ ...base, allocation_pct: 100 })
+      return
+    }
+    if (!sharesValid(joinRows)) return
+    joinMutation.mutate({
+      ...base,
+      allocation_pct: joinRows[0].pct,
+      rebalance: joinRows.slice(1).map(r => ({ assignment_id: r.key, allocation_pct: r.pct })),
+    })
+  }
+
+  const rebalanceMutation = useMutation({
+    mutationFn: (data: RebalanceRequest) => allocationApi.rebalance(data),
+    onSuccess: () => {
+      toast.success(t('allocation.toast.rebalanceSuccess'))
+      setRebalanceVisible(false)
+      invalidateAllocations()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('allocation.toast.rebalanceFailed'))),
+  })
+
+  const handleSaveRebalance = () => {
+    if (!selectedEmployee || !sharesValid(rebalanceRows)) return
+    rebalanceMutation.mutate({
+      employee_id: selectedEmployee.id,
+      shares: rebalanceRows.map(r => ({ assignment_id: r.key, allocation_pct: r.pct })),
     })
   }
 
@@ -250,35 +321,39 @@ export function AllocationListPage() {
     { field: 'employee_name', headerName: t('allocation.column.employee'), width: 150 },
     {
       field: 'total_pct',
-      headerName: t('allocation.column.totalPct'),
-      width: 100,
-      renderCell: (params) => {
-        // Ensure total_pct does not exceed 100%
-        const displayValue = Math.min(params.value, 100)
-        return (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <Chip
-              label={`${displayValue}%`}
-              color={displayValue === 100 ? 'success' : displayValue === 0 ? 'default' : 'warning'}
-              size="small"
-            />
-          </Box>
-        )
-      },
+      headerName: isPeriod ? t('allocation.column.totalPctAvg') : t('allocation.column.totalPct'),
+      width: isPeriod ? 120 : 100,
+      renderCell: (params) => (
+        <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+          <Chip
+            label={`${params.value}%`}
+            color={params.value === 100 ? 'success' : params.value > 100 ? 'error' : params.value === 0 ? 'default' : 'warning'}
+            size="small"
+          />
+        </Box>
+      ),
     },
     {
       field: 'is_valid',
       headerName: t('common.label.status'),
       width: 80,
-      renderCell: (params) => (
-        <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+      renderCell: (params) => {
+        const chip = (
           <Chip
             label={params.value ? t('allocation.status.normal') : t('allocation.status.abnormal')}
             color={params.value ? 'success' : 'warning'}
             size="small"
           />
-        </Box>
-      ),
+        )
+        const abnormal: MonthlyAllocation['abnormal_months'] = params.row.abnormal_months
+        return (
+          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+            {isPeriod && !params.value && abnormal?.length ? (
+              <Tooltip title={abnormal.map(m => `${m.month}: ${m.total_pct}%`).join('; ')}>{chip}</Tooltip>
+            ) : chip}
+          </Box>
+        )
+      },
     },
     {
       field: 'projects',
@@ -326,7 +401,7 @@ export function AllocationListPage() {
         </Box>
       ),
     },
-  ], [t, canEditAllocation, handleOpenOperationDrawer, handleViewHistory])
+  ], [t, isPeriod, canEditAllocation, handleOpenOperationDrawer, handleViewHistory])
 
   const issueColumns: GridColDef[] = useMemo(() => [
     { field: 'employee_name', headerName: t('allocation.column.employee'), width: 150 },
@@ -334,98 +409,112 @@ export function AllocationListPage() {
       field: 'total_pct',
       headerName: t('allocation.column.totalPct'),
       width: 100,
-      valueGetter: (value) => `${Math.min(value, 100)}%`
+      valueGetter: (value) => `${value}%`,
     },
     { field: 'issue_type', headerName: t('allocation.column.issueType'), width: 120 },
+    ...(isPeriod ? [{
+      field: 'months',
+      headerName: t('allocation.column.abnormalMonths'),
+      flex: 1,
+      sortable: false,
+      valueGetter: (value: { month: string; total_pct: number }[] | undefined) =>
+        (value ?? []).map(m => `${m.month}: ${m.total_pct}%`).join('; '),
+    } satisfies GridColDef] : []),
     { field: 'message', headerName: t('allocation.column.description'), flex: 1 },
-  ], [t])
+  ], [t, isPeriod])
 
   const currentEmployeeAssignments = selectedEmployee ? getEmployeeAssignments(selectedEmployee.id) : []
+
+  const projectLabel = (a: ProjectAssignment) => a.project?.name ?? `#${a.project_id}`
+
+  // join dialog: new project is always row 0, followed by the overlapping existing assignments
+  const joinOverlap = overlappingAssignments(currentEmployeeAssignments, formData.join_date)
+  const joinKey = joinOverlap.map(a => a.id).join(',')
+  const joinValues = joinShares && joinShares.key === joinKey ? joinShares.values : evenSplit(joinOverlap.length + 1)
+  const newProjectName = projects.find(p => String(p.id) === formData.project_id)?.name ?? t('allocation.shares.newProject')
+  const joinRows: ShareRow[] = [
+    { key: 0, label: newProjectName, pct: joinValues[0] },
+    ...joinOverlap.map((a, i) => ({ key: a.id, label: projectLabel(a), pct: joinValues[i + 1] })),
+  ]
+  const handleJoinShareChange = (key: number, pct: number) => {
+    setJoinShares({ key: joinKey, values: joinRows.map(r => (r.key === key ? pct : r.pct)) })
+  }
+
+  // rebalance dialog: all current assignments that are not already scheduled to end
+  const today = dayjs().format('YYYY-MM-DD')
+  const rebalanceTargets = currentEmployeeAssignments.filter(a => !a.planned_leave || dateOnly(a.planned_leave) > today)
+  const rebalanceKey = rebalanceTargets.map(a => a.id).join(',')
+  const rebalanceValues = rebalanceShares && rebalanceShares.key === rebalanceKey
+    ? rebalanceShares.values
+    : rebalanceTargets.map(a => a.allocation_pct)
+  const rebalanceRows: ShareRow[] = rebalanceTargets.map((a, i) => ({ key: a.id, label: projectLabel(a), pct: rebalanceValues[i] }))
+  const handleRebalanceShareChange = (key: number, pct: number) => {
+    setRebalanceShares({ key: rebalanceKey, values: rebalanceRows.map(r => (r.key === key ? pct : r.pct)) })
+  }
+  const isSingleProject = currentEmployeeAssignments.length === 1
+  const historyActiveCount = historyAssignments.filter(a => a.status === 'active').length
 
   return (
     <>
       <ListPageShell
         actions={
-          canEditAllocation ? (
-            <Button variant="outlined" startIcon={<RefreshIcon />} onClick={handleRecalculate} disabled={loading}>{t('allocation.action.recalculate')}</Button>
-          ) : undefined
+          <>
+            <Button startIcon={<RefreshIcon />} onClick={invalidateAllocations}>{t('common.action.refresh')}</Button>
+            {canEditAllocation && (
+              <Button variant="outlined" startIcon={<CalculateIcon />} onClick={handleRecalculate} disabled={loading}>{t('allocation.action.recalculate')}</Button>
+            )}
+          </>
         }
         filters={
-          <Box>
-            <Box sx={{ display: 'flex', gap: 2, mb: 1 }}>
-              <TextField type="month" size="small" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} />
-              <FormControl size="small" sx={{ minWidth: 150 }}>
-                <InputLabel>{t('common.label.department')}</InputLabel>
-                <Select value={filterDepartmentId} label={t('common.label.department')} onChange={(e) => setFilterDepartmentId(e.target.value)}>
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  {departments.map((d) => <MenuItem key={d.id} value={String(d.id)}>{d.name}</MenuItem>)}
-                </Select>
-              </FormControl>
-            </Box>
-            <Tabs value={activeTab} onChange={handleTabChange}>
-              <Tab label={t('allocation.tab.overview')} />
-              <Tab label={t('allocation.tab.issues')} />
-            </Tabs>
-          </Box>
+          <>
+            <MonthRangePicker label={t('common.monthRange.label')} minWidth={190} value={range} onChange={setRange} />
+            <DepartmentCascader
+              multiple={false}
+              size="small"
+              minWidth={150}
+              departments={departments}
+              label={t('common.label.department')}
+              value={filterDepartmentId ? Number(filterDepartmentId) : null}
+              onChange={(id) => setFilterDepartmentId(id == null ? '' : String(id))}
+            />
+          </>
         }
       >
-        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        {truncation && (
-          <Alert severity="warning" sx={{ mb: 2, flexShrink: 0 }}>
-            {t('common.message.dataTruncated', { shown: truncation.shown, total: truncation.total })}
-          </Alert>
-        )}
-        {activeTab === 0 && (
-          <>
-            {validationResult && validationResult.invalid_count > 0 && (
-              <Alert
-                severity="warning"
-                icon={<WarningIcon />}
-                sx={{ mb: 2, flexShrink: 0 }}
-              >
-                <Typography variant="subtitle2">{t('allocation.alert.anomalies', { count: validationResult.invalid_count })}</Typography>
-                <Box component="ul" sx={{ m: 0, pl: 2 }}>
-                  {validationResult.issues.slice(0, 5).map((issue, idx) => (
-                    <Box component="li" key={idx}>
-                      {issue.employee_name}: {issue.message}
-                    </Box>
-                  ))}
-                </Box>
-              </Alert>
-            )}
-
-            {validationResult && (
-              <Grid container spacing={2} sx={{ mb: 2, flexShrink: 0 }}>
-                <Grid size={{ xs: 12, sm: 4 }}>
-                  <Card variant="outlined">
-                    <CardContent>
-                      <Typography variant="body2" color="text.secondary">{t('allocation.stat.totalEmployees')}</Typography>
-                      <Typography variant="h5">{validationResult.total_employees}</Typography>
-                    </CardContent>
-                  </Card>
-                </Grid>
-                <Grid size={{ xs: 12, sm: 4 }}>
-                  <Card variant="outlined">
-                    <CardContent>
-                      <Typography variant="body2" color="text.secondary">{t('allocation.stat.normalCount')}</Typography>
-                      <Typography variant="h5" color="success.main">{validationResult.valid_count}</Typography>
-                    </CardContent>
-                  </Card>
-                </Grid>
-                <Grid size={{ xs: 12, sm: 4 }}>
-                  <Card variant="outlined">
-                    <CardContent>
-                      <Typography variant="body2" color="text.secondary">{t('allocation.stat.abnormalCount')}</Typography>
-                      <Typography variant="h5" color={validationResult.invalid_count > 0 ? 'error.main' : 'success.main'}>
-                        {validationResult.invalid_count}
-                      </Typography>
-                    </CardContent>
-                  </Card>
-                </Grid>
-              </Grid>
-            )}
-
-            <Box sx={{ flex: 1, minHeight: 0 }}>
+        <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'auto' }}>
+          <Tabs value={activeTab} onChange={handleTabChange} sx={{ flexShrink: 0, mb: 2 }}>
+            <Tab label={t('allocation.tab.overview')} />
+            <Tab label={t('allocation.tab.issues')} />
+          </Tabs>
+          {truncation && (
+            <Alert severity="warning" sx={{ mb: 2, flexShrink: 0 }}>
+              {t('common.message.dataTruncated', { shown: truncation.shown, total: truncation.total })}
+            </Alert>
+          )}
+          {activeTab === 0 && validationResult && (
+            <>
+              {validationResult.invalid_count > 0 && (
+                <Alert
+                  severity="warning"
+                  icon={<WarningIcon />}
+                  sx={{ mb: 2, flexShrink: 0 }}
+                  action={<Button color="inherit" size="small" onClick={() => setActiveTab(1)}>{t('allocation.tab.issues')}</Button>}
+                >
+                  {t('allocation.alert.anomalies', { count: validationResult.invalid_count })}
+                </Alert>
+              )}
+              <Box sx={{ flexShrink: 0, mb: 2 }}>
+                <PageStats
+                  items={[
+                    { label: t('allocation.stat.totalEmployees'), value: validationResult.total_employees },
+                    { label: t('allocation.stat.normalCount'), value: validationResult.valid_count, color: 'green' },
+                    { label: t('allocation.stat.abnormalCount'), value: validationResult.invalid_count, color: validationResult.invalid_count > 0 ? 'red' : 'green' },
+                  ]}
+                />
+              </Box>
+            </>
+          )}
+          <Box sx={{ flex: 1, minHeight: 280 }}>
+            {activeTab === 0 ? (
               <DataTable
                 rows={allocations}
                 columns={columns}
@@ -433,21 +522,16 @@ export function AllocationListPage() {
                 initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
                 loading={loading}
               />
-            </Box>
-          </>
-        )}
-
-        {activeTab === 1 && (
-          <Box sx={{ flex: 1, minHeight: 0 }}>
-            <DataTable
-              rows={validationResult?.issues || []}
-              columns={issueColumns}
-              getRowId={(row: AllocationValidationResult['issues'][number]) => row.employee_id}
-              initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
-              loading={loading}
-            />
+            ) : (
+              <DataTable
+                rows={validationResult?.issues || []}
+                columns={issueColumns}
+                getRowId={(row: AllocationValidationResult['issues'][number]) => row.employee_id}
+                initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+                loading={loading}
+              />
+            )}
           </Box>
-        )}
         </Box>
       </ListPageShell>
 
@@ -467,6 +551,17 @@ export function AllocationListPage() {
             </Button>
           )}
 
+          {canEditAllocation && rebalanceTargets.length >= 2 && (
+            <Button
+              variant="outlined"
+              onClick={() => { setRebalanceShares(null); setRebalanceVisible(true) }}
+              fullWidth
+              sx={{ mb: 2 }}
+            >
+              {t('allocation.action.rebalance')}
+            </Button>
+          )}
+
           <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('allocation.drawer.currentProjects')}</Typography>
           {currentEmployeeAssignments.length === 0 ? (
             <Alert severity="info">{t('allocation.drawer.noProjects')}</Alert>
@@ -482,7 +577,7 @@ export function AllocationListPage() {
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
                           {a.role && `${t('allocation.field.role', { role: a.role })} | `}
-                          {t('allocation.field.allocation', { pct: a.allocation_pct })}
+                          {isSingleProject ? t('allocation.field.allocationSingle') : t('allocation.field.allocation', { pct: a.allocation_pct })}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
                           {t('allocation.field.joinDate', { date: a.join_date })}
@@ -542,20 +637,33 @@ export function AllocationListPage() {
               fullWidth
               slotProps={{ inputLabel: { shrink: true } }}
             />
-            <TextField
-              label={t('allocation.dialog.allocationPct')}
-              type="number"
-              value={formData.allocation_pct}
-              onChange={(e) => setFormData({ ...formData, allocation_pct: Number(e.target.value) })}
-              fullWidth
-              slotProps={{ htmlInput: { min: 0, max: 100 } }}
-              helperText={t('allocation.dialog.allocationHelp')}
-            />
+            {joinOverlap.length === 0 ? (
+              <Typography variant="body2" color="text.secondary">{t('allocation.dialog.singleProjectHint')}</Typography>
+            ) : (
+              <ShareEditor rows={joinRows} onChange={handleJoinShareChange} />
+            )}
           </Box>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setJoinModalVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleJoinProject} disabled={joinMutation.isPending}>{t('common.action.confirm')}</Button>
+          <Button variant="contained" onClick={handleJoinProject} disabled={joinMutation.isPending || (joinOverlap.length > 0 && !sharesValid(joinRows))}>{t('common.action.confirm')}</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Rebalance Dialog */}
+      <Dialog open={rebalanceVisible} onClose={() => setRebalanceVisible(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('allocation.dialog.rebalance')}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Alert severity="info">{t('allocation.dialog.employee', { name: selectedEmployee?.name })}</Alert>
+            <ShareEditor rows={rebalanceRows} onChange={handleRebalanceShareChange} />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRebalanceVisible(false)}>{t('common.action.cancel')}</Button>
+          <Button variant="contained" onClick={handleSaveRebalance} disabled={rebalanceMutation.isPending || !sharesValid(rebalanceRows)}>
+            {t('common.action.save')}
+          </Button>
         </DialogActions>
       </Dialog>
 
@@ -624,7 +732,9 @@ export function AllocationListPage() {
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
                           {a.role && `${t('allocation.field.role', { role: a.role })} | `}
-                          {t('allocation.field.allocation', { pct: a.allocation_pct })}
+                          {a.status === 'active' && historyActiveCount === 1
+                            ? t('allocation.field.allocationSingle')
+                            : t('allocation.field.allocation', { pct: a.allocation_pct })}
                         </Typography>
                       </Box>
                       <Chip

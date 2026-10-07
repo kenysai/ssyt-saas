@@ -1,6 +1,7 @@
 package allocation
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
@@ -67,6 +68,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		allocations.GET("/project/:projectID", view, h.GetProjectAllocations)
 		allocations.GET("/unallocated", view, h.GetUnallocatedEmployees)
 		allocations.GET("/anomalies", view, h.GetAllocationAnomalies)
+		allocations.POST("/rebalance", edit, h.RebalanceEmployee)
 		allocations.POST("/recalculate", edit, h.RecalculateAllocations)
 		// 聚合查询：获取员工所有认证（客户认证 + 项目认证）
 		allocations.GET("/certifications/employee/:employeeID", view, h.GetEmployeeAllCertifications)
@@ -103,6 +105,26 @@ func (h *Handler) JoinProject(c *gin.Context) {
 	}
 
 	response.Created(c, assignment)
+}
+
+func (h *Handler) RebalanceEmployee(c *gin.Context) {
+	var req RebalanceRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	if req.EmployeeID == 0 {
+		response.BadRequest(c, "employee_id is required")
+		return
+	}
+
+	assignments, err := h.service.RebalanceEmployee(c.Request.Context(), &req)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+
+	response.OK(c, assignments)
 }
 
 func (h *Handler) GetAssignment(c *gin.Context) {
@@ -289,15 +311,15 @@ func (h *Handler) ApproveAdjustment(c *gin.Context) {
 // Allocation handlers
 
 func (h *Handler) GetMonthlyAllocations(c *gin.Context) {
-	month := c.Query("month")
-	if month == "" {
-		response.BadRequest(c, "month is required (YYYY-MM format)")
+	months, err := parseMonthRange(c.Query("month"), c.Query("start_month"), c.Query("end_month"))
+	if err != nil {
+		handleError(c, err)
 		return
 	}
 
-	allocations, err := h.service.GetMonthlyAllocations(c.Request.Context(), month)
+	allocations, err := h.service.GetMonthlyAllocations(c.Request.Context(), months)
 	if err != nil {
-		response.Error(c, err)
+		handleError(c, err)
 		return
 	}
 
@@ -365,15 +387,15 @@ func (h *Handler) GetUnallocatedEmployees(c *gin.Context) {
 }
 
 func (h *Handler) GetAllocationAnomalies(c *gin.Context) {
-	month := c.Query("month")
-	if month == "" {
-		response.BadRequest(c, "month is required (YYYY-MM format)")
+	months, err := parseMonthRange(c.Query("month"), c.Query("start_month"), c.Query("end_month"))
+	if err != nil {
+		handleError(c, err)
 		return
 	}
 
-	result, err := h.service.ValidateMonthlyAllocations(c.Request.Context(), month)
+	result, err := h.service.ValidateMonthlyAllocations(c.Request.Context(), months)
 	if err != nil {
-		response.Error(c, err)
+		handleError(c, err)
 		return
 	}
 
@@ -381,15 +403,15 @@ func (h *Handler) GetAllocationAnomalies(c *gin.Context) {
 }
 
 func (h *Handler) ValidateAllocations(c *gin.Context) {
-	month := c.Query("month")
-	if month == "" {
-		response.BadRequest(c, "month is required (YYYY-MM format)")
+	months, err := parseMonthRange(c.Query("month"), c.Query("start_month"), c.Query("end_month"))
+	if err != nil {
+		handleError(c, err)
 		return
 	}
 
-	result, err := h.service.ValidateMonthlyAllocations(c.Request.Context(), month)
+	result, err := h.service.ValidateMonthlyAllocations(c.Request.Context(), months)
 	if err != nil {
-		response.Error(c, err)
+		handleError(c, err)
 		return
 	}
 
@@ -398,21 +420,24 @@ func (h *Handler) ValidateAllocations(c *gin.Context) {
 
 func (h *Handler) RecalculateAllocations(c *gin.Context) {
 	var req struct {
-		Month string `json:"month"`
+		Month      string `json:"month"`
+		StartMonth string `json:"start_month"`
+		EndMonth   string `json:"end_month"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, err.Error())
 		return
 	}
 
-	if req.Month == "" {
-		response.BadRequest(c, "month is required (YYYY-MM format)")
+	months, err := parseMonthRange(req.Month, req.StartMonth, req.EndMonth)
+	if err != nil {
+		handleError(c, err)
 		return
 	}
 
-	err := h.service.RecalculateMonthlyAllocations(c.Request.Context(), req.Month)
+	err = h.service.RecalculateMonthlyAllocations(c.Request.Context(), months)
 	if err != nil {
-		response.Error(c, err)
+		handleError(c, err)
 		return
 	}
 
@@ -635,6 +660,10 @@ func getUserIDFromContext(c *gin.Context) int {
 func handleError(c *gin.Context, err error) {
 	errStr := err.Error()
 	switch {
+	case errors.Is(err, ErrMonthRequired) || errors.Is(err, ErrMonthFormat) || errors.Is(err, ErrRangeRequired) || errors.Is(err, ErrRangeFormat) || errors.Is(err, ErrRangeOrder) || errors.Is(err, ErrRangeTooLong):
+		response.BadRequest(c, errStr)
+	case errors.Is(err, ErrSharesMismatch) || errors.Is(err, ErrSharesRange) || errors.Is(err, ErrSharesSum) || errors.Is(err, ErrUseRebalance):
+		response.BadRequest(c, errStr)
 	case errStr == "assignment not found" || errStr == "employee not found" || errStr == "project not found" || errStr == "adjustment not found" || errStr == "certification not found":
 		response.NotFound(c, errStr)
 	case errStr == "employee already assigned to this project" || errStr == "cannot update left assignment" || errStr == "employee already left this project":

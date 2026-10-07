@@ -20,7 +20,15 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 
 // Assignment operations
 
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 func (r *Repository) CreateAssignment(ctx context.Context, assignment *ProjectAssignment) error {
+	return r.insertAssignment(ctx, r.pool, assignment)
+}
+
+func (r *Repository) insertAssignment(ctx context.Context, q rowQuerier, assignment *ProjectAssignment) error {
 	query := `
 		INSERT INTO project_assignments (employee_id, project_id, role, status, join_date,
 			planned_leave, allocation_pct, project_level, notes, created_at, updated_at)
@@ -29,7 +37,7 @@ func (r *Repository) CreateAssignment(ctx context.Context, assignment *ProjectAs
 	`
 
 	now := time.Now()
-	err := r.pool.QueryRow(ctx, query,
+	err := q.QueryRow(ctx, query,
 		assignment.EmployeeID, assignment.ProjectID, assignment.Role, assignment.Status,
 		assignment.JoinDate, assignment.PlannedLeave, assignment.AllocationPct,
 		assignment.ProjectLevel, assignment.Notes, now,
@@ -207,6 +215,54 @@ func (r *Repository) ListAssignmentsByEmployee(ctx context.Context, employeeID i
 	return assignments, nil
 }
 
+func updateSharesTx(ctx context.Context, tx pgx.Tx, employeeID int, shares []AssignmentShare) error {
+	now := time.Now()
+	for _, s := range shares {
+		res, err := tx.Exec(ctx, `
+			UPDATE project_assignments SET allocation_pct = $3, updated_at = $4
+			WHERE id = $1 AND employee_id = $2 AND deleted_at IS NULL
+		`, s.AssignmentID, employeeID, s.AllocationPct, now)
+		if err != nil {
+			return fmt.Errorf("failed to update allocation_pct: %w", err)
+		}
+		if res.RowsAffected() == 0 {
+			return fmt.Errorf("assignment not found")
+		}
+	}
+	return nil
+}
+
+// RebalanceAssignments updates allocation_pct of several assignments in one transaction.
+func (r *Repository) RebalanceAssignments(ctx context.Context, employeeID int, shares []AssignmentShare) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if err := updateSharesTx(ctx, tx, employeeID, shares); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// JoinWithRebalance rebalances existing assignments and inserts the new one atomically.
+func (r *Repository) JoinWithRebalance(ctx context.Context, assignment *ProjectAssignment, shares []AssignmentShare) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if err := updateSharesTx(ctx, tx, assignment.EmployeeID, shares); err != nil {
+		return err
+	}
+	if err := r.insertAssignment(ctx, tx, assignment); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 func (r *Repository) UpdateAssignment(ctx context.Context, assignment *ProjectAssignment) error {
 	query := `
 		UPDATE project_assignments SET role = $2, allocation_pct = $3, planned_leave = $4,
@@ -382,7 +438,7 @@ func (r *Repository) GetEmployeeInfo(ctx context.Context, employeeID int) (*Empl
 }
 
 func (r *Repository) GetProjectInfo(ctx context.Context, projectID int) (*ProjectInfo, error) {
-	query := `SELECT id, name, code FROM projects WHERE id = $1 AND deleted_at IS NULL`
+	query := `SELECT id, name, COALESCE(code, '') FROM projects WHERE id = $1 AND deleted_at IS NULL`
 
 	info := &ProjectInfo{}
 	err := r.pool.QueryRow(ctx, query, projectID).Scan(&info.ID, &info.Name, &info.Code)
@@ -410,7 +466,7 @@ func (r *Repository) GetClientInfo(ctx context.Context, clientID int) (*ClientIn
 }
 
 func (r *Repository) ListActiveEmployees(ctx context.Context) ([]*EmployeeInfo, error) {
-	query := `SELECT id, name, employee_no FROM employees WHERE status = 'active' AND deleted_at IS NULL ORDER BY name`
+	query := `SELECT id, name, employee_no, hire_date FROM employees WHERE status = 'active' AND deleted_at IS NULL ORDER BY name`
 
 	rows, err := r.pool.Query(ctx, query)
 	if err != nil {
@@ -421,7 +477,7 @@ func (r *Repository) ListActiveEmployees(ctx context.Context) ([]*EmployeeInfo, 
 	employees := make([]*EmployeeInfo, 0)
 	for rows.Next() {
 		e := &EmployeeInfo{}
-		err := rows.Scan(&e.ID, &e.Name, &e.EmployeeNo)
+		err := rows.Scan(&e.ID, &e.Name, &e.EmployeeNo, &e.HireDate)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan employee: %w", err)
 		}
@@ -496,7 +552,7 @@ func (r *Repository) CreateCertification(ctx context.Context, cert *EmployeeProj
 func (r *Repository) GetCertificationsByEmployee(ctx context.Context, employeeID int) ([]*EmployeeProjectCertification, error) {
 	query := `
 		SELECT c.id, c.employee_id, c.project_id, c.level, c.certified_at, c.notes, c.created_at, c.updated_at,
-			p.id, p.name, p.code
+			COALESCE(p.id, 0), COALESCE(p.name, ''), COALESCE(p.code, '')
 		FROM employee_project_certifications c
 		LEFT JOIN projects p ON p.id = c.project_id
 		WHERE c.employee_id = $1 AND c.deleted_at IS NULL
