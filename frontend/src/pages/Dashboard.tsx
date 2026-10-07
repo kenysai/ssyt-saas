@@ -115,7 +115,7 @@ export function Dashboard() {
     return (
       <Box>
         <Typography variant="h5" sx={{ mb: 3 }}>{t('nav.dashboard')}</Typography>
-        <Alert severity="warning">{t('report.dashboard.serviceAlert', { url: '/api/reports' })}</Alert>
+        <Alert severity="warning">{t('report.dashboard.loadError')}</Alert>
       </Box>
     )
   }

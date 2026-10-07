@@ -5,12 +5,7 @@
       "prevYear": "Previous year",
       "nextYear": "Next year",
       "maxHint": "Up to {{count}} months",
-      "preset": {
-        "m1": "This month",
-        "m3": "Last 3 months",
-        "m6": "Last 6 months",
-        "m12": "Last 12 months"
-      }
+      "preset": { "m1": "This month", "m3": "Last 3 months", "m6": "Last 6 months", "m12": "Last 12 months" }
     },
     "action": {
       "cancel": "Cancel",
@@ -801,12 +796,12 @@
     },
     "column": {
       "totalPctAvg": "Avg. Total %",
+      "abnormalMonths": "Abnormal Months",
       "employee": "Employee",
       "totalPct": "Total %",
       "projectAllocation": "Project Allocation",
       "issueType": "Issue Type",
-      "description": "Description",
-      "abnormalMonths": "Abnormal Months"
+      "description": "Description"
     },
     "status": {
       "normal": "Normal",
@@ -876,9 +871,9 @@
       "leaveSuccess": "Left project successfully",
       "leaveFailed": "Failed to leave",
       "rebalanceSuccess": "Shares updated",
+      "rebalanceFailed": "Failed to update shares",
       "historyFailed": "Failed to load history",
-      "fillLeaveDate": "Please fill in the leave date",
-      "rebalanceFailed": "Failed to update shares"
+      "fillLeaveDate": "Please fill in the leave date"
     }
   },
   "project": {
@@ -912,12 +907,12 @@
       "projectCode": "Project Code",
       "description": "Description",
       "owner": "Internal Owner",
-      "startDate": "Start Date",
-      "endDate": "End Date",
-      "reason": "Reason",
+      "noOwnerOption": "No matching employee",
       "clientOwnerName": "Client Contact Name",
       "clientOwnerPhone": "Client Contact Phone",
-      "noOwnerOption": "No matching employee"
+      "startDate": "Start Date",
+      "endDate": "End Date",
+      "reason": "Reason"
     },
     "detail": {
       "title": "Project Detail - {{name}}",
@@ -1549,8 +1544,7 @@
       "activeProjects": "Active Projects",
       "openPositions": "Open Positions",
       "allocationIssues": "Allocation Issues",
-      "serviceAlert": "Cannot connect to report service ({{url}}), make sure it's running (make reporting)",
-      "serviceInfo": "Report service running at {{url}}, select a report type from the left menu",
+      "loadError": "Failed to load report data, please try again later",
       "totalProjects": "Total Projects",
       "totalDepts": "Departments",
       "openJobs": "Open Positions",
@@ -1564,8 +1558,13 @@
     },
     "dept": {
       "title": "Department Summary Report",
+      "action": {
+        "expandAll": "Expand all",
+        "collapseAll": "Collapse all"
+      },
       "col": {
         "deptName": "Department",
+        "subtreeEmployeeCount": "Employees (incl. sub-depts)",
         "employeeCount": "Employees",
         "activeProjectCount": "Active Projects",
         "totalAllocation": "Total Allocation",
@@ -1581,6 +1580,7 @@
     "empAlloc": {
       "title": "Employee Allocation Report",
       "col": {
+        "abnormalMonths": "Abnormal Months",
         "employeeNo": "Employee No.",
         "employeeName": "Employee Name",
         "department": "Department",
@@ -1598,6 +1598,7 @@
         "abnormal": "Allocation abnormal"
       },
       "filter": {
+        "range": "Month range",
         "month": "Month"
       },
       "fetchFailed": "Failed to fetch data"
@@ -1687,6 +1688,7 @@
       },
       "monthFormat": "{{year}}-{{month}}",
       "filter": {
+        "range": "Month range",
         "metric": "Metric",
         "startMonth": "Start Month",
         "endMonth": "End Month"

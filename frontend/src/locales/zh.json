@@ -5,12 +5,7 @@
       "prevYear": "上一年",
       "nextYear": "下一年",
       "maxHint": "最长 {{count}} 个月",
-      "preset": {
-        "m1": "本月",
-        "m3": "近3个月",
-        "m6": "近6个月",
-        "m12": "近12个月"
-      }
+      "preset": { "m1": "本月", "m3": "近3个月", "m6": "近6个月", "m12": "近12个月" }
     },
     "action": {
       "cancel": "取消",
@@ -801,12 +796,12 @@
     },
     "column": {
       "totalPctAvg": "平均分配率",
+      "abnormalMonths": "异常月份",
       "employee": "员工",
       "totalPct": "总分配率",
       "projectAllocation": "项目分配",
       "issueType": "问题类型",
-      "description": "说明",
-      "abnormalMonths": "异常月份"
+      "description": "说明"
     },
     "status": {
       "normal": "正常",
@@ -876,9 +871,9 @@
       "leaveSuccess": "撤出项目成功",
       "leaveFailed": "撤出失败",
       "rebalanceSuccess": "调整占比成功",
+      "rebalanceFailed": "调整占比失败",
       "historyFailed": "加载历史记录失败",
-      "fillLeaveDate": "请填写离场日期",
-      "rebalanceFailed": "调整占比失败"
+      "fillLeaveDate": "请填写离场日期"
     }
   },
   "project": {
@@ -912,12 +907,12 @@
       "projectCode": "项目编码",
       "description": "项目描述",
       "owner": "内部负责人",
-      "startDate": "开始日期",
-      "endDate": "结束日期",
-      "reason": "原因说明",
+      "noOwnerOption": "无匹配员工",
       "clientOwnerName": "客户方负责人姓名",
       "clientOwnerPhone": "客户方负责人电话",
-      "noOwnerOption": "无匹配员工"
+      "startDate": "开始日期",
+      "endDate": "结束日期",
+      "reason": "原因说明"
     },
     "detail": {
       "title": "项目详情 - {{name}}",
@@ -1549,8 +1544,7 @@
       "activeProjects": "活跃项目",
       "openPositions": "招聘职位",
       "allocationIssues": "分配异常",
-      "serviceAlert": "无法连接报表服务 ({{url}})，请确保已启动 (make reporting)",
-      "serviceInfo": "报表服务运行在 {{url}}，详细报表请从左侧菜单选择具体报表类型",
+      "loadError": "报表数据加载失败，请稍后重试",
       "totalProjects": "项目总数",
       "totalDepts": "部门数量",
       "openJobs": "开放职位",
@@ -1564,8 +1558,13 @@
     },
     "dept": {
       "title": "部门汇总报表",
+      "action": {
+        "expandAll": "全部展开",
+        "collapseAll": "全部折叠"
+      },
       "col": {
         "deptName": "部门名称",
+        "subtreeEmployeeCount": "含下级员工数",
         "employeeCount": "员工数",
         "activeProjectCount": "活跃项目数",
         "totalAllocation": "总分配率",
@@ -1581,6 +1580,7 @@
     "empAlloc": {
       "title": "员工分配报表",
       "col": {
+        "abnormalMonths": "异常月份",
         "employeeNo": "员工编号",
         "employeeName": "员工姓名",
         "department": "部门",
@@ -1598,6 +1598,7 @@
         "abnormal": "分配异常"
       },
       "filter": {
+        "range": "月份范围",
         "month": "月份"
       },
       "fetchFailed": "获取数据失败"
@@ -1687,6 +1688,7 @@
       },
       "monthFormat": "{{year}}年{{month}}月",
       "filter": {
+        "range": "月份范围",
         "metric": "指标",
         "startMonth": "开始月份",
         "endMonth": "结束月份"

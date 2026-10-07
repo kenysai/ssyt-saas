@@ -1,7 +1,8 @@
 import { apiClient, apiBaseURL, refreshAccessToken } from '@/api/client'
+import type { ApiResponse } from '@/api/types'
 
-// The reporting service returns raw JSON (no ApiResponse wrapper); apiClient's
-// response interceptor already unwraps to response.data, so the body is returned as-is.
+// The Go report endpoints reply with the standard {success, data} envelope; apiClient's
+// response interceptor unwraps axios' response.data, so reportApi unwraps the envelope's `data`.
 
 export interface DashboardStats {
   total_employees: number
@@ -33,8 +34,10 @@ export interface ExportReportRequest {
 }
 
 export interface ExportReportResult {
-  file_path: string // e.g. "/reports/download?path=..." (relative to the reporting service root)
+  file_path: string // e.g. "/reports/download?name=..." (relative to the /api prefix)
   file_name?: string
+  file_size?: number
+  created_at?: string
 }
 
 export interface AISummaryEvent {
@@ -46,13 +49,37 @@ export interface AISummaryEvent {
 // Exports and downloads can take longer than apiClient's default 10s timeout.
 const EXPORT_TIMEOUT_MS = 60000
 
+// The report endpoints cap page_size at 100.
+const REPORT_MAX_PAGE_SIZE = 100
+
+interface ReportPage<T> {
+  items: T[]
+  total_pages: number
+}
+
+async function getJson<T>(path: string, params?: Record<string, unknown>): Promise<T> {
+  const res = (await apiClient.get(`/api/reports${path}`, { params })) as ApiResponse<T>
+  return res.data
+}
+
 export const reportApi = {
-  get: async <T>(path: string, params?: Record<string, unknown>): Promise<T> => {
-    return apiClient.get(`/api/reports${path}`, { params }) as Promise<T>
+  get: getJson,
+
+  // Paged report endpoints return one page (default 20 rows); the report tables
+  // and their summary stats need every row, so fetch all pages.
+  getAllPages: async <T>(path: string, params?: Record<string, unknown>): Promise<T[]> => {
+    const first = await getJson<ReportPage<T>>(path, { ...params, page: 1, page_size: REPORT_MAX_PAGE_SIZE })
+    const rest = await Promise.all(
+      Array.from({ length: Math.max(first.total_pages - 1, 0) }, (_, i) =>
+        getJson<ReportPage<T>>(path, { ...params, page: i + 2, page_size: REPORT_MAX_PAGE_SIZE }),
+      ),
+    )
+    return [first, ...rest].flatMap((p) => p.items)
   },
 
   exportReport: async (data: ExportReportRequest): Promise<ExportReportResult> => {
-    return apiClient.post('/api/reports/export', data, { timeout: EXPORT_TIMEOUT_MS }) as Promise<ExportReportResult>
+    const res = (await apiClient.post('/api/reports/export', data, { timeout: EXPORT_TIMEOUT_MS })) as ApiResponse<ExportReportResult>
+    return res.data
   },
 
   download: async (filePath: string): Promise<Blob> => {
@@ -110,10 +137,10 @@ export const reportApi = {
   },
 
   dashboard: async (): Promise<DashboardData> => {
-    return apiClient.get('/api/reports/dashboard') as Promise<DashboardData>
+    return getJson<DashboardData>('/dashboard')
   },
 
   monthlyTrend: async (params: { metric: string; start_month: string; end_month: string }): Promise<MonthlyTrendResponse> => {
-    return apiClient.get('/api/reports/monthly-trend', { params }) as Promise<MonthlyTrendResponse>
+    return getJson<MonthlyTrendResponse>('/monthly-trend', params)
   },
 }

@@ -1,15 +1,10 @@
-import { useState, useEffect, useCallback } from 'react'
-import {
-  TextField,
-  Grid,
-  Typography,
-  Chip,
-  Box,
-  Tooltip,
-} from '@mui/material'
+import { Box, Chip, Tooltip } from '@mui/material'
+import type { GridColDef } from '@mui/x-data-grid'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DataTable, PageStats, MonthRangePicker, type MonthRange } from '@/components'
 import { ReportLayout } from '../components/ReportLayout'
-import { ReportTable } from '../components/ReportTable'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
 
@@ -23,128 +18,112 @@ interface EmployeeAllocation {
   projects: Array<{ project_id: number; project_name: string; allocation: number }>
   is_valid: boolean
   month: string
+  months?: number
+  abnormal_months?: Array<{ month: string; total_allocation: number }>
 }
 
-interface ReportResponse {
-  items: EmployeeAllocation[]
-  total: number
-  page: number
-  page_size: number
-  total_pages: number
-}
+const MAX_PROJECT_CHIPS = 3
 
 export function EmployeeAllocationReport() {
   const { t } = useTranslation()
-  const [month, setMonth] = useState(() => {
+  const queryClient = useQueryClient()
+  const [range, setRange] = useState<MonthRange>(() => {
     const now = new Date()
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    const cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    return { start: cur, end: cur }
   })
-  const [data, setData] = useState<ReportResponse | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const isPeriod = range.start !== range.end
+  const monthParams = isPeriod ? { start_month: range.start, end_month: range.end } : { month: range.start }
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
   const { exportReport, exportLoading } = useExport()
 
-  const fetchData = useCallback(async () => {
-    if (!month) return
-    setLoading(true)
-    setError(null)
-    try {
-      setData(await reportApi.get<ReportResponse>('/employee-allocation', { month }))
-    } catch {
-      setError(t('report.empAlloc.fetchFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }, [month, t])
+  const { data: items = [], isFetching, isError } = useQuery({
+    queryKey: ['reports', 'employee-allocation', range.start, range.end],
+    queryFn: () => reportApi.getAllPages<EmployeeAllocation>('/employee-allocation', monthParams),
+    enabled: !!range.start && !!range.end,
+  })
 
-  useEffect(() => {
-    fetchData()
-  }, [fetchData])
-
-  const handleExport = () => {
-    exportReport('employee_allocation', format, { month }, true)
-  }
-
-  const columns = [
-    { key: 'employee_no', label: t('report.empAlloc.col.employeeNo'), width: 100 },
-    { key: 'employee_name', label: t('report.empAlloc.col.employeeName'), width: 120 },
-    { key: 'department_name', label: t('report.empAlloc.col.department'), width: 120 },
+  const columns: GridColDef<EmployeeAllocation>[] = useMemo(() => [
+    { field: 'employee_no', headerName: t('report.empAlloc.col.employeeNo'), width: 120 },
+    { field: 'employee_name', headerName: t('report.empAlloc.col.employeeName'), width: 140 },
     {
-      key: 'total_allocation',
-      label: t('report.empAlloc.col.allocation'),
-      width: 80,
-      align: 'center' as const,
-      render: (value: number, row: EmployeeAllocation) => (
-        <Tooltip title={row.is_valid ? t('report.empAlloc.tooltip.normal') : t('report.empAlloc.tooltip.abnormal')}>
+      field: 'department_name',
+      headerName: t('report.empAlloc.col.department'),
+      width: 160,
+      valueGetter: (value: string | null) => value || '-',
+    },
+    {
+      field: 'total_allocation',
+      headerName: t('report.empAlloc.col.allocation'),
+      width: 110,
+      align: 'center',
+      headerAlign: 'center',
+      renderCell: (params) => (
+        <Tooltip title={params.row.is_valid ? t('report.empAlloc.tooltip.normal') : t('report.empAlloc.tooltip.abnormal')}>
           <Chip
-            label={`${value}%`}
+            label={`${params.value}%`}
             size="small"
-            color={value === 100 ? 'success' : value > 100 ? 'warning' : 'error'}
+            color={params.value === 100 ? 'success' : params.value > 100 ? 'warning' : 'error'}
           />
         </Tooltip>
       ),
     },
-    { key: 'project_count', label: t('report.empAlloc.col.projectCount'), width: 80, align: 'center' as const },
+    ...(isPeriod ? [{
+      field: 'abnormal_months',
+      headerName: t('report.empAlloc.col.abnormalMonths'),
+      minWidth: 200,
+      sortable: false,
+      valueGetter: (value: EmployeeAllocation['abnormal_months']) =>
+        (value ?? []).map((m) => `${m.month}: ${m.total_allocation}%`).join('; '),
+    } satisfies GridColDef<EmployeeAllocation>] : []),
+    { field: 'project_count', headerName: t('report.empAlloc.col.projectCount'), width: 100, align: 'center', headerAlign: 'center' },
     {
-      key: 'projects',
-      label: t('report.empAlloc.col.projectDetail'),
-      render: (projects: EmployeeAllocation['projects']) => (
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-          {projects?.slice(0, 3).map((p) => (
-            <Chip key={p.project_id} label={`${p.project_name}(${p.allocation}%)`} size="small" variant="outlined" />
-          ))}
-          {projects?.length > 3 && (
-            <Chip label={`+${projects.length - 3}`} size="small" />
-          )}
-        </Box>
-      ),
+      field: 'projects',
+      headerName: t('report.empAlloc.col.projectDetail'),
+      flex: 1,
+      minWidth: 280,
+      sortable: false,
+      renderCell: (params) => {
+        const projects: EmployeeAllocation['projects'] = params.value ?? []
+        const full = projects.map((p) => `${p.project_name}(${p.allocation}%)`).join('、')
+        return (
+          <Tooltip title={full}>
+            <Box sx={{ display: 'flex', gap: 0.5, overflow: 'hidden' }}>
+              {projects.slice(0, MAX_PROJECT_CHIPS).map((p) => (
+                <Chip key={p.project_id} label={`${p.project_name}(${p.allocation}%)`} size="small" variant="outlined" />
+              ))}
+              {projects.length > MAX_PROJECT_CHIPS && <Chip label={`+${projects.length - MAX_PROJECT_CHIPS}`} size="small" />}
+            </Box>
+          </Tooltip>
+        )
+      },
     },
-  ]
+  ], [t, isPeriod])
 
-  const filters = (
-    <Grid container spacing={2} sx={{ alignItems: 'center' }}>
-      <Grid size={{ xs: 12, sm: 4 }}>
-        <TextField
-          label={t('report.empAlloc.filter.month')}
-          type="month"
-          value={month}
-          onChange={(e) => setMonth(e.target.value)}
-          fullWidth
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
-      </Grid>
-    </Grid>
-  )
-
-  const stats = data ? (
-    <Box sx={{ mb: 2, display: 'flex', gap: 3 }}>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.empAlloc.stat.totalCount')}: <strong>{data.total}</strong>
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.empAlloc.stat.normalCount')}: <strong style={{ color: 'green' }}>{data.items.filter((i) => i.is_valid).length}</strong>
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.empAlloc.stat.abnormalCount')}: <strong style={{ color: 'red' }}>{data.items.filter((i) => !i.is_valid).length}</strong>
-      </Typography>
-    </Box>
-  ) : null
+  const validCount = items.filter((i) => i.is_valid).length
 
   return (
     <ReportLayout
-      title={t('report.empAlloc.title')}
-      filters={filters}
-      onRefresh={fetchData}
-      onExport={handleExport}
+      filters={
+        <MonthRangePicker label={t('report.empAlloc.filter.range')} value={range} onChange={setRange} />
+      }
+      onRefresh={() => queryClient.invalidateQueries({ queryKey: ['reports', 'employee-allocation'] })}
+      onExport={() => exportReport('employee_allocation', format, monthParams, true)}
       exportLoading={exportLoading}
       exportFormat={format}
       onFormatChange={setFormat}
-      loading={loading}
-      error={error}
+      error={isError ? t('report.empAlloc.fetchFailed') : null}
+      summary={
+        <PageStats
+          items={[
+            { label: t('report.empAlloc.stat.totalCount'), value: items.length },
+            { label: t('report.empAlloc.stat.normalCount'), value: validCount, color: 'green' },
+            { label: t('report.empAlloc.stat.abnormalCount'), value: items.length - validCount, color: 'red' },
+          ]}
+        />
+      }
     >
-      {stats}
-      <ReportTable columns={columns} data={data?.items || []} />
+      <DataTable rows={items} columns={columns} getRowId={(row) => row.employee_id} loading={isFetching} initialState={{ pagination: { paginationModel: { pageSize: 20 } } }} />
     </ReportLayout>
   )
 }

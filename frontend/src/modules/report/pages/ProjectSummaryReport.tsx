@@ -1,16 +1,10 @@
-import { useState, useEffect, useCallback } from 'react'
-import {
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  Grid,
-  Typography,
-  Box,
-} from '@mui/material'
+import { FormControl, InputLabel, MenuItem, Select } from '@mui/material'
+import type { GridColDef } from '@mui/x-data-grid'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DataTable, PageStats } from '@/components'
 import { ReportLayout } from '../components/ReportLayout'
-import { ReportTable } from '../components/ReportTable'
 import { renderStatus } from '../components/reportRenderers'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
@@ -30,20 +24,12 @@ interface ProjectSummary {
   total_allocation: number
 }
 
-interface ReportResponse {
-  items: ProjectSummary[]
-  total: number
-  page: number
-  page_size: number
-  total_pages: number
-}
+const orDash = (value: string | null) => value || '-'
 
 export function ProjectSummaryReport() {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const [status, setStatus] = useState('')
-  const [data, setData] = useState<ReportResponse | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
   const { exportReport, exportLoading } = useExport()
 
@@ -56,74 +42,52 @@ export function ProjectSummaryReport() {
     { value: 'on_hold', label: t('report.project.statusOption.on_hold') },
   ]
 
-  const fetchData = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      setData(await reportApi.get<ReportResponse>('/project-summary', status ? { status } : undefined))
-    } catch {
-      setError(t('report.project.fetchFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }, [status, t])
+  const { data: items = [], isFetching, isError } = useQuery({
+    queryKey: ['reports', 'project-summary', status],
+    queryFn: () => reportApi.getAllPages<ProjectSummary>('/project-summary', status ? { status } : undefined),
+  })
 
-  useEffect(() => {
-    fetchData()
-  }, [fetchData])
-
-  const handleExport = () => {
-    const filters: Record<string, unknown> = {}
-    if (status) filters.status = status
-    exportReport('project_summary', format, filters, true)
-  }
-
-  const columns = [
-    { key: 'project_code', label: t('report.project.col.projectCode'), width: 100 },
-    { key: 'project_name', label: t('report.project.col.projectName'), width: 150 },
-    { key: 'client_name', label: t('report.project.col.client'), width: 120 },
+  const columns: GridColDef<ProjectSummary>[] = useMemo(() => [
+    { field: 'project_code', headerName: t('report.project.col.projectCode'), width: 120, valueGetter: orDash },
+    { field: 'project_name', headerName: t('report.project.col.projectName'), flex: 1.2, minWidth: 160 },
+    { field: 'client_name', headerName: t('report.project.col.client'), width: 140 },
     {
-      key: 'status',
-      label: t('report.project.col.status'),
-      width: 80,
-      align: 'center' as const,
-      render: (value: string) => renderStatus(value, t),
-    },
-    { key: 'phase', label: t('report.project.col.phase'), width: 80 },
-    { key: 'owner_name', label: t('report.project.col.owner'), width: 100 },
-    {
-      key: 'start_date',
-      label: t('report.project.col.startDate'),
+      field: 'status',
+      headerName: t('report.project.col.status'),
       width: 100,
-      render: (value: string | null) => value || '-',
+      align: 'center',
+      headerAlign: 'center',
+      renderCell: (params) => renderStatus(params.value, t),
     },
+    { field: 'phase', headerName: t('report.project.col.phase'), width: 100, valueGetter: orDash },
+    { field: 'owner_name', headerName: t('report.project.col.owner'), width: 110, valueGetter: orDash },
+    { field: 'start_date', headerName: t('report.project.col.startDate'), width: 110, valueGetter: orDash },
+    { field: 'end_date', headerName: t('report.project.col.endDate'), width: 110, valueGetter: orDash },
     {
-      key: 'end_date',
-      label: t('report.project.col.endDate'),
+      field: 'contract_amount',
+      headerName: t('report.project.col.contractAmount'),
+      width: 130,
+      align: 'right',
+      headerAlign: 'right',
+      valueFormatter: (value: number | null) => (value ? `¥${value.toLocaleString()}` : '-'),
+    },
+    { field: 'employee_count', headerName: t('report.project.col.employeeCount'), width: 100, align: 'center', headerAlign: 'center' },
+    {
+      field: 'total_allocation',
+      headerName: t('report.project.col.totalAllocation'),
       width: 100,
-      render: (value: string | null) => value || '-',
+      align: 'center',
+      headerAlign: 'center',
+      valueFormatter: (value: number) => `${value}%`,
     },
-    {
-      key: 'contract_amount',
-      label: t('report.project.col.contractAmount'),
-      width: 100,
-      align: 'right' as const,
-      render: (value: number | null) => (value ? `¥${value.toLocaleString()}` : '-'),
-    },
-    { key: 'employee_count', label: t('report.project.col.employeeCount'), width: 80, align: 'center' as const },
-    {
-      key: 'total_allocation',
-      label: t('report.project.col.totalAllocation'),
-      width: 80,
-      align: 'center' as const,
-      render: (value: number) => `${value}%`,
-    },
-  ]
+  ], [t])
 
-  const filters = (
-    <Grid container spacing={2} sx={{ alignItems: 'center' }}>
-      <Grid size={{ xs: 12, sm: 4 }}>
-        <FormControl fullWidth>
+  const exportFilters: Record<string, unknown> = status ? { status } : {}
+
+  return (
+    <ReportLayout
+      filters={
+        <FormControl size="small" sx={{ minWidth: 150 }}>
           <InputLabel>{t('report.project.col.status')}</InputLabel>
           <Select value={status} label={t('report.project.col.status')} onChange={(e) => setStatus(e.target.value)}>
             {statusOptions.map((opt) => (
@@ -133,38 +97,27 @@ export function ProjectSummaryReport() {
             ))}
           </Select>
         </FormControl>
-      </Grid>
-    </Grid>
-  )
-
-  const stats = data ? (
-    <Box sx={{ mb: 2, display: 'flex', gap: 3 }}>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.project.stat.totalProjects')}: <strong>{data.total}</strong>
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.project.stat.totalEmployees')}: <strong>{data.items.reduce((sum, p) => sum + p.employee_count, 0)}</strong>
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.project.stat.totalContract')}: <strong>¥{data.items.reduce((sum, p) => sum + (p.contract_amount || 0), 0).toLocaleString()}</strong>
-      </Typography>
-    </Box>
-  ) : null
-
-  return (
-    <ReportLayout
-      title={t('report.project.title')}
-      filters={filters}
-      onRefresh={fetchData}
-      onExport={handleExport}
+      }
+      onRefresh={() => queryClient.invalidateQueries({ queryKey: ['reports', 'project-summary'] })}
+      onExport={() => exportReport('project_summary', format, exportFilters, true)}
       exportLoading={exportLoading}
       exportFormat={format}
       onFormatChange={setFormat}
-      loading={loading}
-      error={error}
+      error={isError ? t('report.project.fetchFailed') : null}
+      summary={
+        <PageStats
+          items={[
+            { label: t('report.project.stat.totalProjects'), value: items.length },
+            { label: t('report.project.stat.totalEmployees'), value: items.reduce((sum, p) => sum + p.employee_count, 0) },
+            {
+              label: t('report.project.stat.totalContract'),
+              value: `¥${items.reduce((sum, p) => sum + (p.contract_amount || 0), 0).toLocaleString()}`,
+            },
+          ]}
+        />
+      }
     >
-      {stats}
-      <ReportTable columns={columns} data={data?.items || []} />
+      <DataTable rows={items} columns={columns} getRowId={(row) => row.project_id} loading={isFetching} initialState={{ pagination: { paginationModel: { pageSize: 20 } } }} />
     </ReportLayout>
   )
 }

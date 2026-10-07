@@ -1,18 +1,10 @@
-import { useState, useEffect, useCallback } from 'react'
-import {
-  TextField,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  Grid,
-  Typography,
-  Box,
-  Chip,
-} from '@mui/material'
+import { Chip, FormControl, InputLabel, MenuItem, Select } from '@mui/material'
+import type { GridColDef } from '@mui/x-data-grid'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DataTable, PageStats, MonthRangePicker, type MonthRange } from '@/components'
 import { ReportLayout } from '../components/ReportLayout'
-import { ReportTable } from '../components/ReportTable'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
 
@@ -30,10 +22,11 @@ interface MonthlyTrendData {
   trend: string
 }
 
+const toMonthString = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+
 export function MonthlyTrendReport() {
   const { t } = useTranslation()
-  const now = new Date()
-  const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1)
+  const queryClient = useQueryClient()
 
   const metricOptions = [
     { value: 'active_employees', label: t('report.trend.metric.active_employees') },
@@ -44,145 +37,100 @@ export function MonthlyTrendReport() {
   ]
 
   const [metric, setMetric] = useState('active_employees')
-  const [startMonth, setStartMonth] = useState(
-    `${sixMonthsAgo.getFullYear()}-${String(sixMonthsAgo.getMonth() + 1).padStart(2, '0')}`
-  )
-  const [endMonth, setEndMonth] = useState(
-    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-  )
-  const [data, setData] = useState<MonthlyTrendData | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [range, setRange] = useState<MonthRange>(() => {
+    const now = new Date()
+    return { start: toMonthString(new Date(now.getFullYear(), now.getMonth() - 5, 1)), end: toMonthString(now) }
+  })
+  const startMonth = range.start
+  const endMonth = range.end
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
   const { exportReport, exportLoading } = useExport()
 
-  const fetchData = useCallback(async () => {
-    if (!metric || !startMonth || !endMonth) return
-    setLoading(true)
-    setError(null)
-    try {
-      setData(await reportApi.get<MonthlyTrendData>('/monthly-trend', {
-        metric,
-        start_month: startMonth,
-        end_month: endMonth,
-      }))
-    } catch {
-      setError(t('report.trend.fetchFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }, [metric, startMonth, endMonth, t])
+  const { data, isFetching, isError } = useQuery({
+    queryKey: ['reports', 'monthly-trend', metric, startMonth, endMonth],
+    queryFn: () => reportApi.get<MonthlyTrendData>('/monthly-trend', { metric, start_month: startMonth, end_month: endMonth }),
+    enabled: !!metric && !!startMonth && !!endMonth,
+  })
+  const rows = data?.data ?? []
 
-  useEffect(() => {
-    fetchData()
-  }, [fetchData])
-
-  const handleExport = () => {
-    exportReport('monthly_trend', format, { metric, start_month: startMonth, end_month: endMonth }, false)
-  }
-
-  const columns = [
+  const columns: GridColDef<MonthlyTrendPoint>[] = useMemo(() => [
     {
-      key: 'month',
-      label: t('report.trend.col.month'),
-      width: 120,
-      render: (value: string) => {
+      field: 'month',
+      headerName: t('report.trend.col.month'),
+      width: 140,
+      valueFormatter: (value: string) => {
         const [year, month] = value.split('-')
         return t('report.trend.monthFormat', { year, month: parseInt(month) })
       },
     },
     {
-      key: 'value',
-      label: t('report.trend.col.value'),
-      width: 100,
-      align: 'center' as const,
-      render: (value: number) => value.toLocaleString(),
+      field: 'value',
+      headerName: t('report.trend.col.value'),
+      width: 120,
+      align: 'center',
+      headerAlign: 'center',
+      valueFormatter: (value: number) => value.toLocaleString(),
     },
     {
-      key: 'label',
-      label: t('report.trend.col.notes'),
-      render: (value?: string) => value || '-',
+      field: 'label',
+      headerName: t('report.trend.col.notes'),
+      flex: 1,
+      minWidth: 160,
+      valueGetter: (value?: string) => value || '-',
     },
-  ]
-
-  const filters = (
-    <Grid container spacing={2} sx={{ alignItems: 'center' }}>
-      <Grid size={{ xs: 12, sm: 3 }}>
-        <FormControl fullWidth>
-          <InputLabel>{t('report.trend.filter.metric')}</InputLabel>
-          <Select value={metric} label={t('report.trend.filter.metric')} onChange={(e) => setMetric(e.target.value)}>
-            {metricOptions.map((opt) => (
-              <MenuItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-      </Grid>
-      <Grid size={{ xs: 12, sm: 3 }}>
-        <TextField
-          label={t('report.trend.filter.startMonth')}
-          type="month"
-          value={startMonth}
-          onChange={(e) => setStartMonth(e.target.value)}
-          fullWidth
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
-      </Grid>
-      <Grid size={{ xs: 12, sm: 3 }}>
-        <TextField
-          label={t('report.trend.filter.endMonth')}
-          type="month"
-          value={endMonth}
-          onChange={(e) => setEndMonth(e.target.value)}
-          fullWidth
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
-      </Grid>
-    </Grid>
-  )
-
-  const stats = data ? (
-    <Box sx={{ mb: 2, display: 'flex', gap: 3, alignItems: 'center' }}>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.trend.stat.total')}: <strong>{data.total.toLocaleString()}</strong>
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.trend.stat.average')}: <strong>{data.average.toFixed(1)}</strong>
-      </Typography>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Typography variant="body2" color="text.secondary">
-          {t('report.trend.stat.trend')}:
-        </Typography>
-        <Chip
-          label={
-            data.trend === 'up'
-              ? t('report.trend.trendValue.up')
-              : data.trend === 'down'
-              ? t('report.trend.trendValue.down')
-              : t('report.trend.trendValue.stable')
-          }
-          size="small"
-          color={data.trend === 'up' ? 'success' : data.trend === 'down' ? 'error' : 'default'}
-        />
-      </Box>
-    </Box>
-  ) : null
+  ], [t])
 
   return (
     <ReportLayout
-      title={t('report.trend.title')}
-      filters={filters}
-      onRefresh={fetchData}
-      onExport={handleExport}
+      filters={
+        <>
+          <FormControl size="small" sx={{ minWidth: 150 }}>
+            <InputLabel>{t('report.trend.filter.metric')}</InputLabel>
+            <Select value={metric} label={t('report.trend.filter.metric')} onChange={(e) => setMetric(e.target.value)}>
+              {metricOptions.map((opt) => (
+                <MenuItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <MonthRangePicker label={t('report.trend.filter.range')} value={range} onChange={setRange} />
+        </>
+      }
+      onRefresh={() => queryClient.invalidateQueries({ queryKey: ['reports', 'monthly-trend'] })}
+      onExport={() => exportReport('monthly_trend', format, { metric, start_month: startMonth, end_month: endMonth }, false)}
       exportLoading={exportLoading}
       exportFormat={format}
       onFormatChange={setFormat}
-      loading={loading}
-      error={error}
+      error={isError ? t('report.trend.fetchFailed') : null}
+      summary={
+        data && (
+          <PageStats
+            items={[
+              { label: t('report.trend.stat.total'), value: data.total.toLocaleString() },
+              { label: t('report.trend.stat.average'), value: data.average.toFixed(1) },
+              {
+                label: t('report.trend.stat.trend'),
+                value: (
+                  <Chip
+                    label={
+                      data.trend === 'up'
+                        ? t('report.trend.trendValue.up')
+                        : data.trend === 'down'
+                        ? t('report.trend.trendValue.down')
+                        : t('report.trend.trendValue.stable')
+                    }
+                    size="small"
+                    color={data.trend === 'up' ? 'success' : data.trend === 'down' ? 'error' : 'default'}
+                  />
+                ),
+              },
+            ]}
+          />
+        )
+      }
     >
-      {stats}
-      <ReportTable columns={columns} data={data?.data || []} />
+      <DataTable rows={rows} columns={columns} getRowId={(row) => row.month} loading={isFetching} initialState={{ pagination: { paginationModel: { pageSize: 20 } } }} />
     </ReportLayout>
   )
 }

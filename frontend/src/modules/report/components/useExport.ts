@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { reportApi } from '../api'
 
-// Asks the reporting service to build the file, then downloads it as a blob
+// Asks the backend to build the file, then downloads it as a blob
 // (both via apiClient, so Authorization + 401 refresh are handled there).
-// Returns false when the service did not return a file path.
+// Returns false when the backend did not return a file path.
 async function exportAndDownload(
   reportType: string,
   format: 'xlsx' | 'csv',

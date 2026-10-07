@@ -7,7 +7,6 @@ import {
   Grid,
   Typography,
   Alert,
-  Divider,
 } from '@mui/material'
 import {
   People as PeopleIcon,
@@ -17,9 +16,6 @@ import {
 } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
 import { reportApi } from '../api'
-
-// Shown in the service-unavailable hint; requests go through reportApi.
-const REPORT_API = '/api'
 
 interface DashboardStats {
   total_employees: number
@@ -108,7 +104,7 @@ export function ReportDashboardPage() {
 
       {!loading && error && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          {t('report.dashboard.serviceAlert', { url: REPORT_API })}
+          {t('report.dashboard.loadError')}
         </Alert>
       )}
 
@@ -148,12 +144,6 @@ export function ReportDashboardPage() {
               />
             </Grid>
           </Grid>
-
-          <Divider sx={{ mb: 3 }} />
-
-          <Alert severity="info" variant="outlined">
-            {t('report.dashboard.serviceInfo', { url: REPORT_API })}
-          </Alert>
         </>
       )}
     </Box>

@@ -1,8 +1,13 @@
-import { useState, useEffect, useCallback } from 'react'
-import { Typography, Box } from '@mui/material'
+import { Box, Button } from '@mui/material'
+import { UnfoldLess as UnfoldLessIcon, UnfoldMore as UnfoldMoreIcon } from '@mui/icons-material'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { MaterialReactTable, useMaterialReactTable, type MRT_ColumnDef } from 'material-react-table'
+import { MRT_Localization_EN } from 'material-react-table/locales/en'
+import { MRT_Localization_ZH_HANS } from 'material-react-table/locales/zh-Hans'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { PageStats } from '@/components'
 import { ReportLayout } from '../components/ReportLayout'
-import { ReportTable } from '../components/ReportTable'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
 
@@ -16,106 +21,145 @@ interface DepartmentSummary {
   avg_allocation: number
 }
 
-interface ReportResponse {
-  items: DepartmentSummary[]
-  total: number
-  page: number
-  page_size: number
-  total_pages: number
+interface DepartmentNode extends DepartmentSummary {
+  subtree_employee_count: number
+  subRows: DepartmentNode[]
 }
 
+const QUERY_KEY = ['reports', 'department-summary']
+
+// Rows arrive in tree order with a depth; nest them and roll employee counts up to the parents.
+// Active project counts are not rolled up: one project can sit in several departments, so a sum would double count.
+function buildTree(items: DepartmentSummary[]): DepartmentNode[] {
+  const roots: DepartmentNode[] = []
+  const stack: DepartmentNode[] = []
+  for (const item of items) {
+    const node: DepartmentNode = { ...item, subtree_employee_count: item.employee_count, subRows: [] }
+    while (stack.length > 0 && stack[stack.length - 1].depth >= node.depth) stack.pop()
+    const parent = stack[stack.length - 1]
+    if (parent) parent.subRows.push(node)
+    else roots.push(node)
+    stack.push(node)
+  }
+  const rollUp = (node: DepartmentNode): number => {
+    node.subtree_employee_count = node.employee_count + node.subRows.reduce((sum, child) => sum + rollUp(child), 0)
+    return node.subtree_employee_count
+  }
+  roots.forEach(rollUp)
+  return roots
+}
+
+const CENTER = { align: 'center' as const }
+
 export function DepartmentSummaryReport() {
-  const { t } = useTranslation()
-  const [data, setData] = useState<ReportResponse | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { t, i18n } = useTranslation()
+  const queryClient = useQueryClient()
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
   const { exportReport, exportLoading } = useExport()
 
-  const fetchData = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      setData(await reportApi.get<ReportResponse>('/department-summary'))
-    } catch {
-      setError(t('report.dept.fetchFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }, [t])
+  const { data: items = [], isFetching, isError } = useQuery({
+    queryKey: QUERY_KEY,
+    queryFn: () => reportApi.getAllPages<DepartmentSummary>('/department-summary'),
+  })
 
-  useEffect(() => {
-    fetchData()
-  }, [fetchData])
+  const tree = useMemo(() => buildTree(items), [items])
 
-  const handleExport = () => {
-    exportReport('department_summary', format, {}, false)
-  }
+  const columns = useMemo<MRT_ColumnDef<DepartmentNode>[]>(() => [
+    { accessorKey: 'department_name', header: t('report.dept.col.deptName'), size: 260 },
+    {
+      accessorKey: 'subtree_employee_count',
+      header: t('report.dept.col.subtreeEmployeeCount'),
+      size: 150,
+      muiTableHeadCellProps: CENTER,
+      muiTableBodyCellProps: CENTER,
+    },
+    {
+      accessorKey: 'employee_count',
+      header: t('report.dept.col.employeeCount'),
+      size: 110,
+      muiTableHeadCellProps: CENTER,
+      muiTableBodyCellProps: CENTER,
+    },
+    {
+      accessorKey: 'active_project_count',
+      header: t('report.dept.col.activeProjectCount'),
+      size: 130,
+      muiTableHeadCellProps: CENTER,
+      muiTableBodyCellProps: CENTER,
+    },
+    {
+      accessorKey: 'total_allocation',
+      header: t('report.dept.col.totalAllocation'),
+      size: 120,
+      Cell: ({ cell }) => `${cell.getValue<number>()}%`,
+      muiTableHeadCellProps: CENTER,
+      muiTableBodyCellProps: CENTER,
+    },
+    {
+      accessorKey: 'avg_allocation',
+      header: t('report.dept.col.avgAllocation'),
+      size: 120,
+      Cell: ({ cell }) => `${cell.getValue<number>().toFixed(1)}%`,
+      muiTableHeadCellProps: CENTER,
+      muiTableBodyCellProps: CENTER,
+    },
+  ], [t])
 
-  const columns = [
-    {
-      key: 'department_name',
-      label: t('report.dept.col.deptName'),
-      width: 150,
-      render: (value: string, row: DepartmentSummary) => (
-        <Box sx={{ pl: row.depth * 2 }}>{value}</Box>
-      ),
-    },
-    {
-      key: 'employee_count',
-      label: t('report.dept.col.employeeCount'),
-      width: 100,
-      align: 'center' as const,
-    },
-    {
-      key: 'active_project_count',
-      label: t('report.dept.col.activeProjectCount'),
-      width: 100,
-      align: 'center' as const,
-    },
-    {
-      key: 'total_allocation',
-      label: t('report.dept.col.totalAllocation'),
-      width: 100,
-      align: 'center' as const,
-      render: (value: number) => `${value}%`,
-    },
-    {
-      key: 'avg_allocation',
-      label: t('report.dept.col.avgAllocation'),
-      width: 100,
-      align: 'center' as const,
-      render: (value: number) => `${value.toFixed(1)}%`,
-    },
-  ]
-
-  const stats = data ? (
-    <Box sx={{ mb: 2, display: 'flex', gap: 3 }}>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.dept.stat.totalDepts')}: <strong>{data.total}</strong>
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.dept.stat.totalEmployees')}: <strong>{data.items.reduce((sum, d) => sum + d.employee_count, 0)}</strong>
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.dept.stat.totalProjects')}: <strong>{data.items.reduce((sum, d) => sum + d.active_project_count, 0)}</strong>
-      </Typography>
-    </Box>
-  ) : null
+  const table = useMaterialReactTable({
+    columns,
+    data: tree,
+    getRowId: (row) => String(row.department_id),
+    getSubRows: (row) => row.subRows,
+    enableExpanding: true,
+    enableExpandAll: false,
+    positionExpandColumn: 'first',
+    initialState: { expanded: true },
+    state: { isLoading: isFetching && items.length === 0, showProgressBars: isFetching },
+    enablePagination: false,
+    enableBottomToolbar: false,
+    enableStickyHeader: true,
+    enableGlobalFilter: false,
+    enableColumnFilters: false,
+    enableColumnActions: false,
+    enableDensityToggle: false,
+    enableFullScreenToggle: false,
+    enableHiding: false,
+    localization: i18n.language.startsWith('zh') ? MRT_Localization_ZH_HANS : MRT_Localization_EN,
+    renderTopToolbarCustomActions: ({ table: tbl }) => (
+      <Box sx={{ display: 'flex', gap: 1 }}>
+        <Button size="small" startIcon={<UnfoldMoreIcon />} onClick={() => tbl.toggleAllRowsExpanded(true)}>
+          {t('report.dept.action.expandAll')}
+        </Button>
+        <Button size="small" startIcon={<UnfoldLessIcon />} onClick={() => tbl.toggleAllRowsExpanded(false)}>
+          {t('report.dept.action.collapseAll')}
+        </Button>
+      </Box>
+    ),
+    muiTablePaperProps: { elevation: 0, variant: 'outlined', sx: { height: '100%', display: 'flex', flexDirection: 'column' } },
+    muiTableContainerProps: { sx: { flex: 1, minHeight: 0 } },
+  })
 
   return (
     <ReportLayout
-      title={t('report.dept.title')}
-      onRefresh={fetchData}
-      onExport={handleExport}
+      onRefresh={() => queryClient.invalidateQueries({ queryKey: QUERY_KEY })}
+      onExport={() => exportReport('department_summary', format, {}, false)}
       exportLoading={exportLoading}
       exportFormat={format}
       onFormatChange={setFormat}
-      loading={loading}
-      error={error}
+      error={isError ? t('report.dept.fetchFailed') : null}
+      summary={
+        <PageStats
+          items={[
+            { label: t('report.dept.stat.totalDepts'), value: items.length },
+            { label: t('report.dept.stat.totalEmployees'), value: items.reduce((sum, d) => sum + d.employee_count, 0) },
+            { label: t('report.dept.stat.totalProjects'), value: items.reduce((sum, d) => sum + d.active_project_count, 0) },
+          ]}
+        />
+      }
     >
-      {stats}
-      <ReportTable columns={columns} data={data?.items || []} />
+      <Box sx={{ height: '100%' }}>
+        <MaterialReactTable table={table} />
+      </Box>
     </ReportLayout>
   )
 }

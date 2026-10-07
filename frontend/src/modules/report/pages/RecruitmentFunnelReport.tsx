@@ -1,22 +1,23 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useMemo, useState } from 'react'
 import {
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  Grid,
-  Typography,
   Box,
-  Chip,
+  Button,
   Card,
   CardContent,
-  Button,
+  Chip,
   CircularProgress,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Select,
+  Typography,
 } from '@mui/material'
 import { AutoAwesome as AutoAwesomeIcon } from '@mui/icons-material'
+import type { GridColDef } from '@mui/x-data-grid'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { DataTable, PageStats } from '@/components'
 import { ReportLayout } from '../components/ReportLayout'
-import { ReportTable } from '../components/ReportTable'
 import { renderStatus } from '../components/reportRenderers'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
@@ -35,14 +36,6 @@ interface RecruitmentFunnel {
   candidates_hired: number
   candidates_rejected: number
   conversion_rate: number
-}
-
-interface ReportResponse {
-  items: RecruitmentFunnel[]
-  total: number
-  page: number
-  page_size: number
-  total_pages: number
 }
 
 type AIInsightState = 'idle' | 'running' | 'done' | 'error'
@@ -131,10 +124,8 @@ function AIInsightCard({ status }: { status: string }) {
 
 export function RecruitmentFunnelReport() {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const [status, setStatus] = useState('')
-  const [data, setData] = useState<ReportResponse | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
   const { exportReport, exportLoading } = useExport()
 
@@ -147,111 +138,66 @@ export function RecruitmentFunnelReport() {
     { value: 'filled', label: t('report.funnel.statusOption.filled') },
   ]
 
-  const fetchData = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      setData(await reportApi.get<ReportResponse>('/recruitment-funnel', status ? { status } : undefined))
-    } catch {
-      setError(t('report.funnel.fetchFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }, [status, t])
+  const { data: items = [], isFetching, isError } = useQuery({
+    queryKey: ['reports', 'recruitment-funnel', status],
+    queryFn: () => reportApi.getAllPages<RecruitmentFunnel>('/recruitment-funnel', status ? { status } : undefined),
+  })
 
-  useEffect(() => {
-    fetchData()
-  }, [fetchData])
+  const countColumn = (field: keyof RecruitmentFunnel, headerName: string): GridColDef<RecruitmentFunnel> => ({
+    field,
+    headerName,
+    width: 90,
+    align: 'center',
+    headerAlign: 'center',
+    valueGetter: (value: number) => value || 0,
+  })
 
-  const handleExport = () => {
-    const filters: Record<string, unknown> = {}
-    if (status) filters.status = status
-    exportReport('recruitment_funnel', format, filters, true)
-  }
-
-  const columns = [
-    { key: 'job_title', label: t('report.funnel.col.jobTitle'), width: 150 },
-    { key: 'department_name', label: t('report.funnel.col.department'), width: 100 },
+  const columns: GridColDef<RecruitmentFunnel>[] = useMemo(() => [
+    { field: 'job_title', headerName: t('report.funnel.col.jobTitle'), flex: 1, minWidth: 160 },
     {
-      key: 'status',
-      label: t('report.funnel.col.status'),
-      width: 80,
-      align: 'center' as const,
-      render: (value: string) => renderStatus(value, t),
+      field: 'department_name',
+      headerName: t('report.funnel.col.department'),
+      width: 140,
+      valueGetter: (value: string | null) => value || '-',
     },
     {
-      key: 'headcount',
-      label: t('report.funnel.col.headcount'),
-      width: 80,
-      align: 'center' as const,
+      field: 'status',
+      headerName: t('report.funnel.col.status'),
+      width: 100,
+      align: 'center',
+      headerAlign: 'center',
+      renderCell: (params) => renderStatus(params.value, t),
     },
+    countColumn('headcount', t('report.funnel.col.headcount')),
+    countColumn('filled_count', t('report.funnel.col.filled')),
+    countColumn('candidates_new', t('report.funnel.col.new')),
+    countColumn('candidates_screening', t('report.funnel.col.screening')),
+    countColumn('candidates_interview', t('report.funnel.col.interview')),
+    countColumn('candidates_offered', t('report.funnel.col.offered')),
+    countColumn('candidates_hired', t('report.funnel.col.hired')),
+    countColumn('candidates_rejected', t('report.funnel.col.rejected')),
     {
-      key: 'filled_count',
-      label: t('report.funnel.col.filled'),
-      width: 70,
-      align: 'center' as const,
-    },
-    {
-      key: 'candidates_new',
-      label: t('report.funnel.col.new'),
-      width: 80,
-      align: 'center' as const,
-      render: (value: number) => value || 0,
-    },
-    {
-      key: 'candidates_screening',
-      label: t('report.funnel.col.screening'),
-      width: 70,
-      align: 'center' as const,
-      render: (value: number) => value || 0,
-    },
-    {
-      key: 'candidates_interview',
-      label: t('report.funnel.col.interview'),
-      width: 70,
-      align: 'center' as const,
-      render: (value: number) => value || 0,
-    },
-    {
-      key: 'candidates_offered',
-      label: t('report.funnel.col.offered'),
-      width: 80,
-      align: 'center' as const,
-      render: (value: number) => value || 0,
-    },
-    {
-      key: 'candidates_hired',
-      label: t('report.funnel.col.hired'),
-      width: 70,
-      align: 'center' as const,
-      render: (value: number) => value || 0,
-    },
-    {
-      key: 'candidates_rejected',
-      label: t('report.funnel.col.rejected'),
-      width: 70,
-      align: 'center' as const,
-      render: (value: number) => value || 0,
-    },
-    {
-      key: 'conversion_rate',
-      label: t('report.funnel.col.conversionRate'),
-      width: 80,
-      align: 'center' as const,
-      render: (value: number) => (
+      field: 'conversion_rate',
+      headerName: t('report.funnel.col.conversionRate'),
+      width: 110,
+      align: 'center',
+      headerAlign: 'center',
+      renderCell: (params) => (
         <Chip
-          label={`${value.toFixed(1)}%`}
+          label={`${params.value.toFixed(1)}%`}
           size="small"
-          color={value > 30 ? 'success' : value > 10 ? 'warning' : 'default'}
+          color={params.value > 30 ? 'success' : params.value > 10 ? 'warning' : 'default'}
         />
       ),
     },
-  ]
+  ], [t])
 
-  const filters = (
-    <Grid container spacing={2} sx={{ alignItems: 'center' }}>
-      <Grid size={{ xs: 12, sm: 4 }}>
-        <FormControl fullWidth>
+  const avgConversion = items.reduce((sum, j) => sum + j.conversion_rate, 0) / Math.max(items.length, 1)
+
+  return (
+    <ReportLayout
+      filters={
+        <FormControl size="small" sx={{ minWidth: 150 }}>
           <InputLabel>{t('report.funnel.col.status')}</InputLabel>
           <Select value={status} label={t('report.funnel.col.status')} onChange={(e) => setStatus(e.target.value)}>
             {statusOptions.map((opt) => (
@@ -261,48 +207,28 @@ export function RecruitmentFunnelReport() {
             ))}
           </Select>
         </FormControl>
-      </Grid>
-    </Grid>
-  )
-
-  const stats = data ? (
-    <Box sx={{ mb: 2, display: 'flex', gap: 3 }}>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.funnel.stat.totalJobs')}: <strong>{data.total}</strong>
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.funnel.stat.totalHeadcount')}: <strong>{data.items.reduce((sum, j) => sum + j.headcount, 0)}</strong>
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.funnel.stat.totalHired')}: <strong>{data.items.reduce((sum, j) => sum + j.filled_count, 0)}</strong>
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {t('report.funnel.stat.avgConversion')}:{' '}
-        <strong>
-          {(
-            data.items.reduce((sum, j) => sum + j.conversion_rate, 0) / Math.max(data.items.length, 1)
-          ).toFixed(1)}
-          %
-        </strong>
-      </Typography>
-    </Box>
-  ) : null
-
-  return (
-    <ReportLayout
-      title={t('report.funnel.title')}
-      filters={filters}
-      onRefresh={fetchData}
-      onExport={handleExport}
+      }
+      onRefresh={() => queryClient.invalidateQueries({ queryKey: ['reports', 'recruitment-funnel'] })}
+      onExport={() => exportReport('recruitment_funnel', format, status ? { status } : {}, true)}
       exportLoading={exportLoading}
       exportFormat={format}
       onFormatChange={setFormat}
-      loading={loading}
-      error={error}
+      error={isError ? t('report.funnel.fetchFailed') : null}
+      summary={
+        <>
+          <AIInsightCard status={status} />
+          <PageStats
+            items={[
+              { label: t('report.funnel.stat.totalJobs'), value: items.length },
+              { label: t('report.funnel.stat.totalHeadcount'), value: items.reduce((sum, j) => sum + j.headcount, 0) },
+              { label: t('report.funnel.stat.totalHired'), value: items.reduce((sum, j) => sum + j.filled_count, 0) },
+              { label: t('report.funnel.stat.avgConversion'), value: `${avgConversion.toFixed(1)}%` },
+            ]}
+          />
+        </>
+      }
     >
-      <AIInsightCard status={status} />
-      {stats}
-      <ReportTable columns={columns} data={data?.items || []} />
+      <DataTable rows={items} columns={columns} getRowId={(row) => row.job_id} loading={isFetching} initialState={{ pagination: { paginationModel: { pageSize: 20 } } }} />
     </ReportLayout>
   )
 }

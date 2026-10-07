@@ -40,11 +40,11 @@ const { data } = useQuery({
 })
 ```
 
-`report` 模块用自定义 `useReport()` + 原生 `fetch()`，是历史遗留的例外，不要作为新模块的参考模式。
+`report` 模块的报表页同样用 `useQuery`；Go 报表接口（`/api/reports/*`）的分页接口每页最多 100 条，需要全量数据（表格 + 汇总统计）时用 `reportApi.getAllPages()`，query key 统一以 `'reports'` 开头。
 
 ## API 客户端
 
-统一走 `src/api/client.ts` 的 axios 实例 `apiClient`，请求拦截器自动注入 `Authorization: Bearer <access_token>`（从 `localStorage`），响应拦截器已解包到 `response.data`，401 时自动尝试 `/api/auth/refresh` 后重试一次。**新增模块 API 调用要用 `apiClient`，不要新建 axios 实例或用裸 `fetch`**（`report` 模块的 `fetch` 用法是例外，不是推荐做法）。
+统一走 `src/api/client.ts` 的 axios 实例 `apiClient`，请求拦截器自动注入 `Authorization: Bearer <access_token>`（从 `localStorage`），响应拦截器已解包到 `response.data`，401 时自动尝试 `/api/auth/refresh` 后重试一次。**新增模块 API 调用要用 `apiClient`，不要新建 axios 实例或用裸 `fetch`**（唯一例外：需要带请求头的 POST 流式 SSE，如 `exam`、招聘漏斗 AI 洞察，它们自己复用 `apiBaseURL` / `refreshAccessToken`）。
 
 返回类型统一走 `src/api/types.ts` 的 `ApiResponse<T>` / `PaginatedResponse<T>`。
 
@@ -138,9 +138,9 @@ sx={{
 
 1. **`ListPageShell` 的 `actions` prop**（大多数列表页）— 与 `filters` 同一行，靠右显示，内部用普通 MUI `Button`
 2. **页面自建的内容区头部行**（没有用 `ListPageShell` 的页面，如 `CandidateKanbanPage`）— 在内容顶部自行加一个 `justifyContent: 'flex-end'` 的 `Box` 放按钮
-3. **`ReportLayout` 内置页头**（报表页）— `ReportLayout` 组件自身渲染刷新/导出按钮
+3. **`ReportLayout`**（报表页）— 基于 `ListPageShell` 封装：`filters` 在左，刷新/导出格式/导出在右，`summary` 放统计行，表格用 `DataTable` 填满剩余高度。页面标题只在 AppBar 面包屑里，页内不再重复渲染标题
 
-**筛选控件（搜索框、下拉筛选）一律放在 `ListPageShell` 的 `filters` prop（或对应内容区头部）**，不要和操作按钮混进同一个 prop。
+**筛选控件（搜索框、下拉筛选）一律放在 `ListPageShell` 的 `filters` prop（或对应内容区头部）**，不要和操作按钮混进同一个 prop；页签（Tabs）、统计行、提示 Alert 不是筛选，放在内容区顶部（固定高度，`flexShrink: 0`），表格容器给 `minHeight`（如 280）并让外层滚动，避免上方内容把表格挤没。表格上方的汇总统计统一用 `PageStats`（一行 "标签: 值"），不要再用大统计卡片。
 
 ### 按钮顺序（从左到右）
 
@@ -163,8 +163,8 @@ sx={{
 | 资产管理 | 刷新(text) → 新建(contained) |
 | 用户管理 | 刷新(text) → 新建(contained) |
 | 候选人管理 | 看板视图(text) → 刷新(text) → 批量上传简历(outlined) → 新建候选人(contained) |
-| 人员分配 | 重新计算(outlined) *(刷新含义，故用 outlined 突出)* |
-| 报表页 | 刷新(text) → 导出(outlined) *(ReportLayout 内置)* |
+| 人员分配 | 刷新(text) → 重新计算(outlined) |
+| 报表页 | 刷新(text) → 导出格式(select) → 导出(outlined) *(ReportLayout 内置)* |
 
 ### 刷新实现
 
