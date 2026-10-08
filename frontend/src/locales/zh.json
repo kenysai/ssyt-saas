@@ -227,7 +227,8 @@
       "nameDialogTitle": "为 Passkey 命名",
       "namePlaceholder": "设备名称（可选）",
       "register": "注册",
-      "notSupported": "当前浏览器不支持 Passkey"
+      "notSupported": "当前浏览器不支持 Passkey",
+      "addSecondDevice": "你现在只有一台设备。建议再添加一台（例如另一部手机或安全密钥），否则这台设备丢失后将无法登录，只能请管理员重新发送激活链接。"
     },
     "wecomBind": {
       "title": "绑定企业微信",

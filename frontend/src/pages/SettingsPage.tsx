@@ -1,4 +1,4 @@
-import { Box, TextField, Button, Switch, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Divider, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText, InputAdornment, Tooltip, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
+import { Alert, Box, TextField, Button, Switch, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Divider, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText, InputAdornment, Tooltip, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon, Visibility, VisibilityOff } from '@mui/icons-material'
@@ -1271,6 +1271,10 @@ function PasskeySettings() {
         <Typography variant="body2" color="warning.main" sx={{ mb: 2 }}>
           {t('settings.passkey.notSupported')}
         </Typography>
+      )}
+      {/* With a single Passkey, losing that device locks the account out. */}
+      {!isLoading && passkeys.length === 1 && (
+        <Alert severity="info" sx={{ mb: 2 }}>{t('settings.passkey.addSecondDevice')}</Alert>
       )}
       {isLoading ? (
         <Typography variant="body2" color="text.secondary">{t('common.status.loading')}</Typography>

@@ -227,7 +227,8 @@
       "nameDialogTitle": "Name your Passkey",
       "namePlaceholder": "e.g. MacBook Touch ID",
       "register": "Register",
-      "notSupported": "Your browser does not support Passkey"
+      "notSupported": "Your browser does not support Passkey",
+      "addSecondDevice": "You only have one device registered. Add a second one (another phone or a security key); if this device is lost you will be locked out until an administrator sends you a new activation link."
     },
     "wecomBind": {
       "title": "Bind WeCom",
