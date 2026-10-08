@@ -1848,12 +1848,18 @@
         },
         "change": {
           "create": "新增",
-          "conflict": "需确认"
+          "conflict": "需确认",
+          "remove": "建议移除"
         },
         "status": {
           "pending": "待处理",
           "approved": "已通过",
-          "rejected": "已拒绝"
+          "rejected": "已拒绝",
+          "superseded": "已被取代"
+        },
+        "removeNote": {
+          "department": "企业微信已不再列出此部门，批准后将移除该部门",
+          "employee": "企业微信已不再列出此员工，批准后仅解除企业微信绑定，员工本身保留"
         }
       },
       "triggerSync": "从企业微信同步",

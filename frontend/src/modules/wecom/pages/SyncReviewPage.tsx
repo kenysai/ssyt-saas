@@ -20,6 +20,7 @@ const STATUS_COLORS: Record<PendingChangeStatus, 'default' | 'success' | 'error'
   pending: 'warning',
   approved: 'success',
   rejected: 'default',
+  superseded: 'default',
 }
 
 // Renders the reviewable fields of a staged change as a readable summary.
@@ -45,7 +46,7 @@ export function SyncReviewPage() {
   const canSync = useAuthStore(s => s.hasPermission('wecom:sync'))
 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
-  const [statusFilter, setStatusFilter] = useState<'' | PendingChangeStatus>('')
+  const [statusFilter, setStatusFilter] = useState<'' | PendingChangeStatus>('pending')
   const [entityFilter, setEntityFilter] = useState<'' | PendingChange['entity_type']>('')
   const [syncMenuAnchor, setSyncMenuAnchor] = useState<null | HTMLElement>(null)
 
@@ -145,7 +146,7 @@ export function SyncReviewPage() {
       field: 'change_type', headerName: t('wecom.sync.review.changeType'), width: 110,
       renderCell: ({ row }: { row: PendingChange }) => (
         <Chip size="small"
-          color={row.change_type === 'create' ? 'success' : 'warning'}
+          color={row.change_type === 'create' ? 'success' : row.change_type === 'remove' ? 'error' : 'warning'}
           label={t(`wecom.sync.review.change.${row.change_type}`)} />
       ),
     },
@@ -154,6 +155,9 @@ export function SyncReviewPage() {
       renderCell: ({ row }: { row: PendingChange }) => {
         if (row.change_type === 'create') {
           return <Typography variant="body2" color="text.secondary">{t('wecom.sync.review.newRecord')}</Typography>
+        }
+        if (row.change_type === 'remove') {
+          return <Typography variant="body2" color="error">{t(`wecom.sync.review.removeNote.${row.entity_type}`)}</Typography>
         }
         const diffs = renderSummary(row)
         if (diffs.length === 0) {
@@ -258,6 +262,7 @@ export function SyncReviewPage() {
               <MenuItem value="pending">{t('wecom.sync.review.status.pending')}</MenuItem>
               <MenuItem value="approved">{t('wecom.sync.review.status.approved')}</MenuItem>
               <MenuItem value="rejected">{t('wecom.sync.review.status.rejected')}</MenuItem>
+              <MenuItem value="superseded">{t('wecom.sync.review.status.superseded')}</MenuItem>
             </Select>
           </FormControl>
         </Box>

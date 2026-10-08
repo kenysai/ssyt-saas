@@ -142,8 +142,8 @@ export interface SyncRecord {
   triggered_by: string
 }
 
-export type PendingChangeType = 'create' | 'conflict'
-export type PendingChangeStatus = 'pending' | 'approved' | 'rejected'
+export type PendingChangeType = 'create' | 'conflict' | 'remove'
+export type PendingChangeStatus = 'pending' | 'approved' | 'rejected' | 'superseded'
 
 export interface PendingChange {
   id: number

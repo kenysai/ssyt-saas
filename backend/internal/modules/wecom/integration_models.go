@@ -121,6 +121,9 @@ type PendingChangeType string
 const (
 	PendingChangeCreate   PendingChangeType = "create"
 	PendingChangeConflict PendingChangeType = "conflict"
+	// PendingChangeRemove proposes removing a record that WeCom no longer lists: a
+	// soft-deleted department, or an employee unlinked from WeCom (never deleted).
+	PendingChangeRemove PendingChangeType = "remove"
 )
 
 // PendingChangeStatus tracks human review of a staged change.
@@ -130,6 +133,9 @@ const (
 	PendingChangeStatusPending  PendingChangeStatus = "pending"
 	PendingChangeStatusApproved PendingChangeStatus = "approved"
 	PendingChangeStatusRejected PendingChangeStatus = "rejected"
+	// PendingChangeStatusSuperseded marks a proposal that a newer sync run replaced
+	// before anyone reviewed it. It is kept for history and hidden from the queue.
+	PendingChangeStatusSuperseded PendingChangeStatus = "superseded"
 )
 
 // PendingChange is a single staged create/update proposal from a WeCom org

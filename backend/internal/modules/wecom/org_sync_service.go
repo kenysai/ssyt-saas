@@ -22,6 +22,10 @@ import (
 // pending (the transaction rolls back) rather than reviving the deleted row.
 var ErrSyncTargetDeleted = errors.New("target record has been deleted")
 
+// ErrSyncTargetChanged is returned when approving a removal whose local record is no
+// longer linked to the WeCom id it was proposed for, i.e. it changed since staging.
+var ErrSyncTargetChanged = errors.New("target record changed since the removal was proposed")
+
 // ErrSyncTargetTaken is returned when approving a proposal to link a local
 // record that has since been linked to a different WeCom record.
 var ErrSyncTargetTaken = errors.New("target record is already linked to another WeCom record")
@@ -47,6 +51,7 @@ func NewOrgSyncService(client *client.Client, pool *pgxpool.Pool) *OrgSyncServic
 // SyncDepartments fetches WeCom departments and stages them for review. It
 // never writes to departments directly.
 func (s *OrgSyncService) SyncDepartments(ctx context.Context, triggeredBy string) (*OrgSyncRecord, error) {
+	ctx = context.WithoutCancel(ctx)
 	record := &OrgSyncRecord{SyncType: "department", Status: "running", StartedAt: time.Now()}
 	if triggeredBy != "" {
 		record.TriggeredBy = &triggeredBy
@@ -55,6 +60,7 @@ func (s *OrgSyncService) SyncDepartments(ctx context.Context, triggeredBy string
 	if err := s.createSyncRecord(ctx, record); err != nil {
 		return nil, fmt.Errorf("failed to create sync record: %w", err)
 	}
+	s.startRun(ctx, record, "department")
 
 	depts, err := s.client.GetDepartmentList(ctx)
 	if err != nil {
@@ -86,14 +92,25 @@ func (s *OrgSyncService) SyncDepartments(ctx context.Context, triggeredBy string
 		staged++
 	}
 
-	// Soft-delete local departments no longer present in WeCom.
+	// A linked local department that WeCom no longer lists is proposed for removal,
+	// never removed here: a partial answer from WeCom (a narrow visible range) must
+	// not be able to delete part of the organization on its own.
 	for _, localID := range s.listLocalDepartmentIDs(ctx) {
 		if !seen[localID.wxDeptID] {
-			if err := s.markDepartmentDeleted(ctx, localID.wxDeptID); err != nil {
+			change, err := s.stageDepartmentRemoval(ctx, record.ID, localID)
+			if err != nil {
+				zap.L().Warn("wecom sync: failed to stage department removal",
+					zap.Int("wecom_dept_id", localID.wxDeptID), zap.Error(err))
 				failed++
+				continue
+			}
+			if change != nil {
+				staged++
 			}
 		}
 	}
+
+	s.supersedePrevious(ctx, record, "department")
 
 	now := time.Now()
 	record.Status = "completed"
@@ -113,6 +130,7 @@ func (s *OrgSyncService) SyncDepartments(ctx context.Context, triggeredBy string
 // SyncEmployees fetches WeCom employees (across all departments) and stages
 // them for review. It never writes to employees directly.
 func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) (*OrgSyncRecord, error) {
+	ctx = context.WithoutCancel(ctx)
 	record := &OrgSyncRecord{SyncType: "employee", Status: "running", StartedAt: time.Now()}
 	if triggeredBy != "" {
 		record.TriggeredBy = &triggeredBy
@@ -121,6 +139,7 @@ func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) 
 	if err := s.createSyncRecord(ctx, record); err != nil {
 		return nil, fmt.Errorf("failed to create sync record: %w", err)
 	}
+	s.startRun(ctx, record, "employee")
 
 	depts, err := s.client.GetDepartmentList(ctx)
 	if err != nil {
@@ -143,6 +162,11 @@ func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) 
 			continue
 		}
 		for _, user := range users.UserList {
+			// A member of several departments is listed once per department; stage
+			// them once. Their full department list is in every copy.
+			if seen[user.UserID] {
+				continue
+			}
 			seen[user.UserID] = true
 			change, err := s.stageEmployee(ctx, record.ID, user)
 			if err != nil {
@@ -167,14 +191,24 @@ func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) 
 			"WeCom returned no members; check the app's visible range and address-book permission")
 	}
 
-	// Unlink employees no longer present in any WeCom department.
+	// A linked employee that WeCom no longer lists is proposed for unlinking, never
+	// unlinked here, for the same reason as departments.
 	for _, wxUserID := range s.listEmployeeWxUserIDs(ctx) {
 		if !seen[wxUserID] {
-			if err := s.markEmployeeWxIDDeleted(ctx, wxUserID); err != nil {
+			change, err := s.stageEmployeeRemoval(ctx, record.ID, wxUserID)
+			if err != nil {
+				zap.L().Warn("wecom sync: failed to stage employee unlink",
+					zap.String("wecom_userid", wxUserID), zap.Error(err))
 				failed++
+				continue
+			}
+			if change != nil {
+				staged++
 			}
 		}
 	}
+
+	s.supersedePrevious(ctx, record, "employee")
 
 	now := time.Now()
 	record.Status = "completed"
@@ -194,6 +228,7 @@ func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) 
 // SyncFull performs both department and employee sync as a single run. Like
 // the individual syncs it only stages; nothing is written until approved.
 func (s *OrgSyncService) SyncFull(ctx context.Context, triggeredBy string) (*OrgSyncRecord, error) {
+	ctx = context.WithoutCancel(ctx)
 	record := &OrgSyncRecord{SyncType: "full", Status: "running", StartedAt: time.Now()}
 	if triggeredBy != "" {
 		record.TriggeredBy = &triggeredBy
@@ -287,7 +322,16 @@ func (s *OrgSyncService) HandleDepartmentCallback(ctx context.Context, deptID in
 		_, err = s.stageDepartment(ctx, record.ID, dept.Department, 0)
 		return err
 	case "delete":
-		return s.markDepartmentDeleted(ctx, deptID)
+		local, err := s.getLinkedDepartment(ctx, deptID)
+		if err != nil || local == nil {
+			return err
+		}
+		record, err := s.createCallbackSyncRecord(ctx, "department")
+		if err != nil {
+			return err
+		}
+		_, err = s.stageDepartmentRemoval(ctx, record.ID, *local)
+		return err
 	}
 	return nil
 }
@@ -307,7 +351,12 @@ func (s *OrgSyncService) HandleEmployeeCallback(ctx context.Context, wxUserID st
 		_, err = s.stageEmployee(ctx, record.ID, *user)
 		return err
 	case "delete":
-		return s.markEmployeeWxIDDeleted(ctx, wxUserID)
+		record, err := s.createCallbackSyncRecord(ctx, "employee")
+		if err != nil {
+			return err
+		}
+		_, err = s.stageEmployeeRemoval(ctx, record.ID, wxUserID)
+		return err
 	}
 	return nil
 }
@@ -594,6 +643,102 @@ func (s *OrgSyncService) stageEmployee(ctx context.Context, syncRecordID int, us
 	})
 }
 
+// staleRunAge is how long a run may stay "running" before the next run treats it
+// as abandoned. A real run finishes in seconds.
+const staleRunAge = 10 * time.Minute
+
+// startRun closes earlier runs of the same type that never finished: they are no
+// longer running, only their status says so, and a stuck "running" row misleads the
+// page forever. A real run finishes in seconds.
+func (s *OrgSyncService) startRun(ctx context.Context, record *OrgSyncRecord, _ string) {
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE wecom_sync_records
+		SET status = 'failed', completed_at = NOW(),
+		    error_message = 'interrupted: the run never recorded its result'
+		WHERE status = 'running' AND id <> $1 AND sync_type = $2
+		  AND started_at < NOW() - make_interval(secs => $3)`,
+		record.ID, record.SyncType, staleRunAge.Seconds()); err != nil {
+		zap.L().Warn("wecom sync: could not close abandoned runs", zap.Error(err))
+	}
+}
+
+// supersedePrevious retires the unreviewed proposals of earlier runs once this run has
+// produced its own, so the queue shows the latest run instead of every run's copy of
+// the same people. It is called only after a run succeeded: a run that failed must
+// leave the last good proposals in place. Approved and rejected proposals are never
+// touched. A failure only means the queue is not tidied.
+func (s *OrgSyncService) supersedePrevious(ctx context.Context, record *OrgSyncRecord, entityType string) {
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE wecom_sync_pending_changes
+		SET status = 'superseded'
+		WHERE status = 'pending' AND entity_type = $1 AND sync_record_id <> $2`,
+		entityType, record.ID); err != nil {
+		zap.L().Warn("wecom sync: could not supersede earlier proposals", zap.Error(err))
+	}
+}
+
+// stageDepartmentRemoval proposes soft-deleting a linked local department that WeCom
+// no longer lists. It returns nil when a removal for it is already pending in this
+// run, so a repeated callback does not pile up duplicates.
+func (s *OrgSyncService) stageDepartmentRemoval(ctx context.Context, syncRecordID int, d localDepartmentID) (*PendingChange, error) {
+	current, err := s.getDepartmentCurrent(ctx, d.id)
+	if err != nil {
+		return nil, err
+	}
+	return s.insertPendingChange(ctx, &PendingChange{
+		SyncRecordID:  syncRecordID,
+		EntityType:    "department",
+		WecomID:       strconv.Itoa(d.wxDeptID),
+		LocalEntityID: &d.id,
+		ChangeType:    PendingChangeRemove,
+		ProposedData:  "{}",
+		CurrentData:   &current,
+		DiffFields:    []string{"deleted"},
+		Status:        PendingChangeStatusPending,
+		CreatedAt:     time.Now(),
+	})
+}
+
+// stageEmployeeRemoval proposes unlinking an employee from a WeCom userid that WeCom
+// no longer lists. The employee stays; only the link is dropped, and only on approval.
+func (s *OrgSyncService) stageEmployeeRemoval(ctx context.Context, syncRecordID int, wxUserID string) (*PendingChange, error) {
+	id, err := s.getEmployeeByWxUserID(ctx, wxUserID)
+	if err != nil || id == 0 {
+		return nil, err
+	}
+	current, err := s.getEmployeeCurrent(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.insertPendingChange(ctx, &PendingChange{
+		SyncRecordID:  syncRecordID,
+		EntityType:    "employee",
+		WecomID:       wxUserID,
+		LocalEntityID: &id,
+		ChangeType:    PendingChangeRemove,
+		ProposedData:  "{}",
+		CurrentData:   &current,
+		DiffFields:    []string{"wecom_userid"},
+		Status:        PendingChangeStatusPending,
+		CreatedAt:     time.Now(),
+	})
+}
+
+// getLinkedDepartment returns the local department linked to a WeCom department id.
+func (s *OrgSyncService) getLinkedDepartment(ctx context.Context, wxDeptID int) (*localDepartmentID, error) {
+	var d localDepartmentID
+	err := s.pool.QueryRow(ctx,
+		`SELECT id, wx_dept_id FROM departments WHERE wx_dept_id = $1 AND deleted_at IS NULL`, wxDeptID,
+	).Scan(&d.id, &d.wxDeptID)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
 func (s *OrgSyncService) insertPendingChange(ctx context.Context, change *PendingChange) (*PendingChange, error) {
 	query := `
 		INSERT INTO wecom_sync_pending_changes (
@@ -655,6 +800,16 @@ func (s *OrgSyncService) applyPendingChange(ctx context.Context, change *Pending
 	}
 	defer tx.Rollback(ctx)
 
+	if change.ChangeType == PendingChangeRemove {
+		if err := s.applyRemoval(ctx, tx, change); err != nil {
+			return "", err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return "", err
+		}
+		return change.EntityType, nil
+	}
+
 	switch change.EntityType {
 	case "department":
 		var dept client.Department
@@ -689,6 +844,43 @@ func (s *OrgSyncService) applyPendingChange(ctx context.Context, change *Pending
 		return "", err
 	}
 	return change.EntityType, nil
+}
+
+// applyRemoval carries out an approved removal. A department is soft-deleted and an
+// employee is only unlinked from WeCom; the employee record itself is never deleted.
+// It acts on the record that was reviewed and re-checks that it is still linked to
+// the same WeCom id, so a stale proposal cannot hit something that changed since.
+func (s *OrgSyncService) applyRemoval(ctx context.Context, tx pgx.Tx, change *PendingChange) error {
+	now := time.Now()
+	switch change.EntityType {
+	case "department":
+		wxID, err := strconv.Atoi(change.WecomID)
+		if err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx,
+			`UPDATE departments SET deleted_at = $3 WHERE id = $1 AND wx_dept_id = $2 AND deleted_at IS NULL`,
+			localTarget(change), wxID, now)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return fmt.Errorf("department %d: %w", localTarget(change), ErrSyncTargetChanged)
+		}
+	case "employee":
+		tag, err := tx.Exec(ctx,
+			`UPDATE employees SET wecom_userid = NULL, updated_at = $3 WHERE id = $1 AND wecom_userid = $2`,
+			localTarget(change), change.WecomID, now)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return fmt.Errorf("employee %d: %w", localTarget(change), ErrSyncTargetChanged)
+		}
+	default:
+		return fmt.Errorf("unknown entity type %q", change.EntityType)
+	}
+	return nil
 }
 
 func (s *OrgSyncService) setPendingChangeReviewed(ctx context.Context, id int, reviewerID string, status PendingChangeStatus) error {

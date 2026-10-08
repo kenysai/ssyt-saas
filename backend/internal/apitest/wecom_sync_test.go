@@ -383,3 +383,193 @@ func TestWeComApprovalRecordsDepartmentLeaders(t *testing.T) {
 		t.Errorf("the member must not lead department 1")
 	}
 }
+
+// ---- removals are proposals, never silent deletes ----
+
+// WeCom stops listing a linked department and a linked employee (for example the
+// app's visible range was narrowed). The sync used to soft-delete the department and
+// unlink the employee on its own; it must only propose it.
+func TestWeComSyncProposesRemovalsInsteadOfApplyingThem(t *testing.T) {
+	env := testutil.New(t)
+	reviewer(t, env)
+	keep := env.Department(t, "保留", 0)
+	gone := env.Department(t, "已移除", 0)
+	env.Exec(t, `UPDATE departments SET wx_dept_id = 1 WHERE id = $1`, keep)
+	env.Exec(t, `UPDATE departments SET wx_dept_id = 2 WHERE id = $1`, gone)
+	stay := env.Employee(t, "留下的人", keep)
+	leaver := env.Employee(t, "不再列出的人", keep)
+	env.Exec(t, `UPDATE employees SET wecom_userid = 'stay' WHERE id = $1`, stay)
+	env.Exec(t, `UPDATE employees SET wecom_userid = 'leaver' WHERE id = $1`, leaver)
+
+	svc := newDirectoryService(t, env,
+		`[{"id":1,"name":"保留","parentid":0}]`,
+		map[string]string{"1": `[{"UserId":"stay","name":"留下的人","department":[1],"main_department":1,"status":1}]`})
+	if _, err := svc.SyncDepartments(t.Context(), "tester"); err != nil {
+		t.Fatalf("SyncDepartments: %v", err)
+	}
+	if _, err := svc.SyncEmployees(t.Context(), "tester"); err != nil {
+		t.Fatalf("SyncEmployees: %v", err)
+	}
+
+	// Nothing changed yet.
+	if n := env.QueryInt(t, `SELECT count(*) FROM departments WHERE id = $1 AND deleted_at IS NULL`, gone); n != 1 {
+		t.Fatalf("the department was removed by the sync itself")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE id = $1 AND wecom_userid = 'leaver'`, leaver); n != 1 {
+		t.Fatalf("the employee was unlinked by the sync itself")
+	}
+	deptRemoval, ct, _, local := pendingFor(t, env, "department", "2")
+	if ct != "remove" || local != gone {
+		t.Fatalf("department proposal = %s local=%d, want a remove for local %d", ct, local, gone)
+	}
+	empRemoval, ct, _, local := pendingFor(t, env, "employee", "leaver")
+	if ct != "remove" || local != leaver {
+		t.Fatalf("employee proposal = %s local=%d, want a remove for local %d", ct, local, leaver)
+	}
+
+	// Approving applies exactly that: the department is soft-deleted, the employee is
+	// unlinked but still exists, and nothing else is touched.
+	for _, id := range []int{deptRemoval, empRemoval} {
+		if resp := env.Do(t, testutil.Admin, "POST", "/api/wecom/sync/pending/"+strconv.Itoa(id)+"/approve", nil); resp.Status != 200 {
+			t.Fatalf("approve %d = %s", id, resp)
+		}
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM departments WHERE id = $1 AND deleted_at IS NOT NULL`, gone); n != 1 {
+		t.Errorf("the approved removal did not remove the department")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM departments WHERE id = $1 AND deleted_at IS NULL`, keep); n != 1 {
+		t.Errorf("an unrelated department was removed")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE id = $1 AND deleted_at IS NULL AND wecom_userid IS NULL`, leaver); n != 1 {
+		t.Errorf("the approved unlink must clear wecom_userid and keep the employee")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE id = $1 AND wecom_userid = 'stay'`, stay); n != 1 {
+		t.Errorf("an unrelated employee was unlinked")
+	}
+}
+
+// A removal proposal that went stale (the employee was re-linked to someone else
+// before anyone approved it) must not unlink whatever it points to now.
+func TestWeComApprovingAStaleRemovalIsRefused(t *testing.T) {
+	env := testutil.New(t)
+	reviewer(t, env)
+	dept := env.Department(t, "研发", 0)
+	env.Exec(t, `UPDATE departments SET wx_dept_id = 1 WHERE id = $1`, dept)
+	emp := env.Employee(t, "某人", dept)
+	env.Exec(t, `UPDATE employees SET wecom_userid = 'gone-user' WHERE id = $1`, emp)
+
+	svc := newDirectoryService(t, env,
+		`[{"id":1,"name":"研发","parentid":0}]`,
+		map[string]string{"1": `[{"UserId":"someone-else","name":"别人","department":[1],"main_department":1,"status":1}]`})
+	if _, err := svc.SyncEmployees(t.Context(), "tester"); err != nil {
+		t.Fatalf("SyncEmployees: %v", err)
+	}
+	id, _, _, _ := pendingFor(t, env, "employee", "gone-user")
+
+	env.Exec(t, `UPDATE employees SET wecom_userid = 'now-linked-elsewhere' WHERE id = $1`, emp)
+	if resp := env.Do(t, testutil.Admin, "POST", "/api/wecom/sync/pending/"+strconv.Itoa(id)+"/approve", nil); resp.Status == 200 {
+		t.Fatalf("approve = %s, want a refusal for a stale removal", resp)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE id = $1 AND wecom_userid = 'now-linked-elsewhere'`, emp); n != 1 {
+		t.Errorf("a stale removal changed the employee's current link")
+	}
+}
+
+// ---- a new run replaces the queue instead of piling onto it ----
+
+func TestWeComNewRunSupersedesOnlyUnreviewedProposals(t *testing.T) {
+	env := testutil.New(t)
+	reviewer(t, env)
+	depts := `[{"id":1,"name":"研发","parentid":0},{"id":2,"name":"市场","parentid":0}]`
+	svc := newDirectoryService(t, env, depts, nil)
+
+	if _, err := svc.SyncDepartments(t.Context(), "tester"); err != nil {
+		t.Fatal(err)
+	}
+	approved, _, _, _ := pendingFor(t, env, "department", "1")
+	if resp := env.Do(t, testutil.Admin, "POST", "/api/wecom/sync/pending/"+strconv.Itoa(approved)+"/approve", nil); resp.Status != 200 {
+		t.Fatalf("approve = %s", resp)
+	}
+
+	// The same WeCom answer a second and third time: the old copies must not pile up.
+	for i := 0; i < 2; i++ {
+		if _, err := svc.SyncDepartments(t.Context(), "tester"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM wecom_sync_pending_changes WHERE entity_type='department' AND status='pending'`); n != 1 {
+		t.Errorf("pending department proposals = %d, want 1 (only 市场 is still undecided)", n)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM wecom_sync_pending_changes WHERE status='superseded'`); n < 2 {
+		t.Errorf("superseded = %d, want the replaced copies kept as history", n)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM wecom_sync_pending_changes WHERE id = $1 AND status='approved'`, approved); n != 1 {
+		t.Errorf("a reviewed proposal was touched by a later run")
+	}
+	// The queue the page reads (pending) shows each department once.
+	resp := env.Do(t, testutil.Admin, "GET", "/api/wecom/sync/pending?status=pending&entity_type=department", nil)
+	if resp.Status != 200 {
+		t.Fatalf("list = %s", resp)
+	}
+	var list struct {
+		Total int `json:"total"`
+	}
+	resp.Decode(t, &list)
+	if list.Total != 1 {
+		t.Errorf("queue total = %d, want 1", list.Total)
+	}
+}
+
+// A run that fails must leave the last good proposals in place instead of emptying the queue.
+func TestWeComFailedRunKeepsThePreviousQueue(t *testing.T) {
+	env := testutil.New(t)
+	svc := newDirectoryService(t, env, `[{"id":1,"name":"研发","parentid":0}]`, nil)
+	if _, err := svc.SyncDepartments(t.Context(), "tester"); err != nil {
+		t.Fatal(err)
+	}
+
+	empty := newDirectoryService(t, env, `[]`, nil)
+	if _, err := empty.SyncDepartments(t.Context(), "tester"); err == nil {
+		t.Fatalf("an empty answer from WeCom must fail the run")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM wecom_sync_pending_changes WHERE status='pending'`); n != 1 {
+		t.Errorf("pending = %d, want the earlier proposal kept after a failed run", n)
+	}
+}
+
+// A run that was cut off leaves its record "running" forever; the next run closes it.
+func TestWeComNextRunClosesAnAbandonedRun(t *testing.T) {
+	env := testutil.New(t)
+	env.Exec(t, `INSERT INTO wecom_sync_records (sync_type, status, started_at) VALUES ('employee', 'running', NOW() - interval '1 hour')`)
+	env.Exec(t, `INSERT INTO wecom_sync_records (sync_type, status, started_at) VALUES ('employee', 'running', NOW())`) // a live one
+
+	svc := newDirectoryService(t, env,
+		`[{"id":1,"name":"研发","parentid":0}]`,
+		map[string]string{"1": `[{"UserId":"a","name":"甲","department":[1],"main_department":1,"status":1}]`})
+	if _, err := svc.SyncEmployees(t.Context(), "tester"); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM wecom_sync_records WHERE status='failed' AND error_message LIKE 'interrupted%'`); n != 1 {
+		t.Errorf("abandoned runs closed = %d, want exactly the 1-hour-old one", n)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM wecom_sync_records WHERE status='running'`); n != 1 {
+		t.Errorf("a run that is still within its time must stay running, running = %d", n)
+	}
+}
+
+// A member listed under several departments is one proposal, not one per department.
+func TestWeComSyncStagesAMultiDepartmentMemberOnce(t *testing.T) {
+	env := testutil.New(t)
+	svc := newDirectoryService(t, env,
+		`[{"id":1,"name":"研发","parentid":0},{"id":2,"name":"后端","parentid":1}]`,
+		map[string]string{
+			"1": `[{"UserId":"both","name":"双部门","department":[1,2],"main_department":1,"status":1}]`,
+			"2": `[{"UserId":"both","name":"双部门","department":[1,2],"main_department":1,"status":1}]`,
+		})
+	if _, err := svc.SyncEmployees(t.Context(), "tester"); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM wecom_sync_pending_changes WHERE entity_type='employee' AND wecom_id='both'`); n != 1 {
+		t.Errorf("proposals for the multi-department member = %d, want 1", n)
+	}
+}

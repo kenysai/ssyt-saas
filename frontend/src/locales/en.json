@@ -1848,12 +1848,18 @@
         },
         "change": {
           "create": "New",
-          "conflict": "Conflict"
+          "conflict": "Conflict",
+          "remove": "Remove"
         },
         "status": {
           "pending": "Pending",
           "approved": "Approved",
-          "rejected": "Rejected"
+          "rejected": "Rejected",
+          "superseded": "Superseded"
+        },
+        "removeNote": {
+          "department": "WeCom no longer lists this department. Approving removes it here.",
+          "employee": "WeCom no longer lists this employee. Approving only unlinks WeCom; the employee record is kept."
         }
       },
       "triggerSync": "Sync from WeCom",
