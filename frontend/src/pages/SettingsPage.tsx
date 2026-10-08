@@ -47,11 +47,17 @@ export function PersonalSettingsPage() {
   const [activeItem, setActiveItem] = useState('general')
   const { t } = useTranslation()
 
+  // Grouped by purpose: how the app looks for me, and how I prove who I am.
   const NAV_GROUPS: NavGroup[] = [
     {
-      header: t('settings.nav.generalGroup'),
+      header: t('settings.nav.preferencesGroup'),
       items: [
         { key: 'general', label: t('settings.general.title') },
+      ],
+    },
+    {
+      header: t('settings.nav.accountSecurityGroup'),
+      items: [
         { key: 'password', label: t('settings.password.title') },
         { key: 'passkey', label: t('settings.passkey.title') },
         { key: 'wecom-bind', label: t('settings.wecomBind.title') },
@@ -106,6 +112,9 @@ export function PersonalSettingsPage() {
           </Box>
           <Box sx={{ flex: 1, minWidth: 0 }}>{renderContent()}</Box>
         </Box>
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 4 }}>
+          {t('settings.version.title')} <Box component="span" sx={{ fontFamily: 'monospace' }}>v0.1.0</Box>
+        </Typography>
       </Box>
     </Box>
   )
@@ -232,21 +241,7 @@ function GeneralSettings() {
             </Select>
           </FormControl>
         </Grid>
-        <Grid size={{ xs: 12, sm: 6 }}>
-          <FormControl fullWidth>
-            <InputLabel>{t('settings.general.dateFormat')}</InputLabel>
-            <Select defaultValue="YYYY-MM-DD" label={t('settings.general.dateFormat')}>
-              <MenuItem value="YYYY-MM-DD">YYYY-MM-DD</MenuItem>
-              <MenuItem value="DD/MM/YYYY">DD/MM/YYYY</MenuItem>
-              <MenuItem value="MM/DD/YYYY">MM/DD/YYYY</MenuItem>
-            </Select>
-          </FormControl>
-        </Grid>
       </Grid>
-      <Box sx={{ mt: 3, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
-        <Typography variant="body2" color="text.secondary">{t('settings.version.title')}</Typography>
-        <Typography variant="body1" sx={{ mt: 0.5, fontFamily: 'monospace' }}>v0.1.0</Typography>
-      </Box>
     </Box>
   )
 }

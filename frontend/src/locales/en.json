@@ -189,17 +189,17 @@
       "wecomGroup": "WeCom & Notifications",
       "userList": "User List",
       "roleList": "Roles",
-      "company": "Companies"
+      "company": "Companies",
+      "preferencesGroup": "Preferences",
+      "accountSecurityGroup": "Account security"
     },
     "general": {
-      "title": "General Settings",
+      "title": "Language",
       "language": "Language",
       "languageZh": "Chinese",
       "languageEn": "English",
       "timezone": "Timezone",
-      "timezoneValue": "Asia/Shanghai (UTC+8)",
-      "dateFormat": "Date Format",
-      "dateFormatValue": "YYYY-MM-DD"
+      "timezoneValue": "Asia/Shanghai (UTC+8)"
     },
     "security": {
       "title": "Security Settings",

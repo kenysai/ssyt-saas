@@ -189,17 +189,17 @@
       "wecomGroup": "企业微信与通知",
       "userList": "用户列表",
       "roleList": "角色管理",
-      "company": "公司"
+      "company": "公司",
+      "preferencesGroup": "偏好",
+      "accountSecurityGroup": "账号安全"
     },
     "general": {
-      "title": "通用设置",
+      "title": "语言",
       "language": "默认语言",
       "languageZh": "中文",
       "languageEn": "English",
       "timezone": "时区",
-      "timezoneValue": "Asia/Shanghai (UTC+8)",
-      "dateFormat": "日期格式",
-      "dateFormatValue": "YYYY-MM-DD"
+      "timezoneValue": "Asia/Shanghai (UTC+8)"
     },
     "security": {
       "title": "安全设置",
