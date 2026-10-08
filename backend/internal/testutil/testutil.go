@@ -116,7 +116,7 @@ func build(dbURL string) (*Env, error) {
 		Database: config.DatabaseConfig{URL: dbURL, MaxConns: 10, MinConns: 1, MaxConnLifetime: 300, MaxConnIdleTime: 60},
 		Redis:    config.RedisConfig{URL: redisURL, PoolSize: 5},
 		// Dummy WeCom credentials so wecom routes are registered; no real calls are made by tests.
-		WeCom:          config.WeComConfig{CorpID: "test-corp", AgentID: 1, Secret: "test-secret", ContactsSecret: "test-contacts-secret"},
+		WeCom:          config.WeComConfig{CorpID: "test-corp", AgentID: 1, Secret: "test-secret"},
 		JWT:            config.JWTConfig{SecretKey: jwtSecret},
 		CORS:           config.CORSConfig{AllowedOrigins: "*"},
 		Storage:        config.StorageConfig{BaseDir: storageDir},
@@ -146,32 +146,14 @@ func build(dbURL string) (*Env, error) {
 // registered with WeComLoginCode; an unknown code answers 40029 like WeCom does.
 func (e *Env) startFakeWeCom() *httptest.Server {
 	mux := http.NewServeMux()
-	// The token names the secret that asked for it, so tests can tell which
-	// credential a request was made with.
 	mux.HandleFunc("/gettoken", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprintf(w, `{"errcode":0,"errmsg":"ok","access_token":"fake-token-%s","expires_in":7200}`, r.URL.Query().Get("corpsecret"))
-	})
-	// Address-book data is only visible to the contacts secret, like a real tenant
-	// where the application's own visible range is empty.
-	mux.HandleFunc("/department/list", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("access_token") != "fake-token-test-contacts-secret" {
-			_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","department":[]}`))
-			return
-		}
-		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","department":[{"id":1,"name":"Root","parentid":0}]}`))
-	})
-	mux.HandleFunc("/user/list", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("access_token") != "fake-token-test-contacts-secret" {
-			_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","userlist":[]}`))
-			return
-		}
-		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","userlist":[{"UserId":"from-contacts","name":"From Contacts","department":[1],"main_department":1,"status":1}]}`))
+		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","access_token":"fake-token","expires_in":7200}`))
 	})
 	lookup := func(w http.ResponseWriter, r *http.Request, field string) {
 		e.wecomMu.Lock()
 		userID, ok := e.wecomCodes[r.URL.Query().Get("code")]
 		e.wecomMu.Unlock()
-		if !ok || r.URL.Query().Get("access_token") != "fake-token-test-secret" {
+		if !ok || r.URL.Query().Get("access_token") != "fake-token" {
 			_, _ = w.Write([]byte(`{"errcode":40029,"errmsg":"invalid code"}`))
 			return
 		}

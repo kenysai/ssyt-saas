@@ -73,7 +73,6 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 
 	// Initialize WeCom client (if configured)
 	var wecomClient *client.Client
-	var wecomContactsClient *client.Client // address-book sync secret; falls back to wecomClient
 	if cfg.WeCom.CorpID != "" && cfg.WeCom.Secret != "" {
 		wecomCfg := client.DefaultConfig()
 		wecomCfg.CorpID = cfg.WeCom.CorpID
@@ -85,13 +84,6 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 
 		tokenMgr := client.NewTokenManager(wecomCfg, rd.Client, log)
 		wecomClient = client.NewClient(wecomCfg, tokenMgr, log)
-		wecomContactsClient = wecomClient
-		if cfg.WeCom.ContactsSecret != "" && cfg.WeCom.ContactsSecret != cfg.WeCom.Secret {
-			contactsCfg := *wecomCfg
-			contactsCfg.Secret = cfg.WeCom.ContactsSecret
-			wecomContactsClient = client.NewClient(&contactsCfg, client.NewTokenManager(&contactsCfg, rd.Client, log), log)
-			log.Info("WeCom address-book sync client initialized")
-		}
 		log.Info("WeCom client initialized")
 	}
 
@@ -223,7 +215,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		approvalService := wecom.NewApprovalService(wecomClient, database.Pool)
 		calendarService := wecom.NewCalendarService(database.Pool)
 		notificationService := wecom.NewNotificationService(wecomClient, database.Pool)
-		orgSyncService := wecom.NewOrgSyncService(wecomContactsClient, database.Pool)
+		orgSyncService := wecom.NewOrgSyncService(wecomClient, database.Pool)
 		wecomHandler = wecom.NewHandler(approvalService, calendarService, notificationService, orgSyncService)
 		log.Info("WeCom module initialized")
 

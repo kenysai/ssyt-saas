@@ -80,6 +80,17 @@ func withAccessToken(path, token string) string {
 	return path + sep + "access_token=" + url.QueryEscape(token)
 }
 
+// APIError is a non-zero errcode answered by WeCom. Callers can branch on Code
+// (errors.As) without parsing the message.
+type APIError struct {
+	Code int
+	Msg  string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("WeCom API error: %d - %s", e.Code, e.Msg)
+}
+
 // DoRequest performs an HTTP request to WeCom API
 func (c *Client) DoRequest(ctx context.Context, method, path string, body any, result any) error {
 	token, err := c.tokenMgr.GetToken(ctx)
@@ -138,7 +149,7 @@ func (c *Client) DoRequest(ctx context.Context, method, path string, body any, r
 				_ = c.tokenMgr.InvalidateToken(ctx)
 				return c.DoRequest(ctx, method, path, body, result)
 			}
-			return fmt.Errorf("%s", baseResp.Error())
+			return &APIError{Code: baseResp.ErrCode, Msg: baseResp.ErrMsg}
 		}
 	}
 

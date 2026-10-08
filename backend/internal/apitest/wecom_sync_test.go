@@ -103,27 +103,60 @@ func TestWeComSyncEmployeesStagesNewMembers(t *testing.T) {
 	}
 }
 
-// The organization sync must use the address-book sync secret
-// (WECOM_CONTACTS_SECRET); login and everything else keep the application secret.
-// In the fake tenant the application's own secret sees no departments, so a
-// sync that used it would fail.
-func TestWeComSyncUsesTheContactsSecret(t *testing.T) {
+// A permission failure from WeCom (48009 here) used to surface as a bare 500
+// "internal server error". It is now a 400 with a message the operator can act
+// on, the failed run is recorded, and the WeCom code does not reach the client.
+func TestWeComSyncReportsAPermissionDenialFromWeCom(t *testing.T) {
 	env := testutil.New(t)
-	admin := testutil.Admin
+	mux := http.NewServeMux()
+	mux.HandleFunc("/gettoken", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","access_token":"tok","expires_in":7200}`))
+	})
+	mux.HandleFunc("/department/list", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"errcode":48009,"errmsg":"api forbidden for contact assistant"}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	cfg := &client.Config{CorpID: "corp", Secret: "secret-" + t.Name(), APIBaseURL: srv.URL}
+	c := client.NewClient(cfg, client.NewTokenManager(cfg, nil, zap.NewNop()), zap.NewNop())
+	svc := wecom.NewOrgSyncService(c, env.Pool)
 
-	resp := env.Do(t, admin, "POST", "/api/wecom/sync/employees", nil)
-	if resp.Status != 200 {
-		t.Fatalf("sync employees = %s, want 200 (the contacts secret sees the directory)", resp)
+	for name, run := range map[string]func() (*wecom.OrgSyncRecord, error){
+		"departments": func() (*wecom.OrgSyncRecord, error) { return svc.SyncDepartments(t.Context(), "tester") },
+		"employees":   func() (*wecom.OrgSyncRecord, error) { return svc.SyncEmployees(t.Context(), "tester") },
+	} {
+		record, err := run()
+		var appErr *apperrors.AppError
+		if !errors.As(err, &appErr) || appErr.Code != apperrors.ErrBadRequest {
+			t.Fatalf("%s: err = %v, want a BAD_REQUEST AppError", name, err)
+		}
+		if strings.Contains(appErr.Message, "48009") || strings.Contains(appErr.Message, "contact assistant") {
+			t.Errorf("%s: client message leaks WeCom internals: %q", name, appErr.Message)
+		}
+		if record == nil || record.Status != "failed" || record.ErrorMessage == nil || !strings.Contains(*record.ErrorMessage, "48009") {
+			t.Errorf("%s: the failed record should keep the WeCom code for the operator, got %+v", name, record)
+		}
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM wecom_sync_pending_changes WHERE entity_type = 'employee' AND wecom_id = 'from-contacts'`); n != 1 {
-		t.Errorf("member from the contacts directory was not staged")
-	}
+}
 
-	// Login still goes through the application secret.
-	env.CreateUser(t, "local-split", 0, "t_full")
-	env.Exec(t, `UPDATE users SET wecom_user_id = 'wx-split' WHERE id = 'local-split'`)
-	env.WeComLoginCode("code-split", "wx-split")
-	if login := wecomLogin(t, env, "qr", "code-split"); login.Status != 200 {
-		t.Errorf("login = %s, want 200 using the application secret", login)
+// Anything that is not a WeCom permission denial stays an internal error.
+func TestWeComSyncKeepsOtherWeComFailuresInternal(t *testing.T) {
+	env := testutil.New(t)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/gettoken", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","access_token":"tok","expires_in":7200}`))
+	})
+	mux.HandleFunc("/department/list", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"errcode":-1,"errmsg":"system busy"}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	cfg := &client.Config{CorpID: "corp", Secret: "secret-" + t.Name(), APIBaseURL: srv.URL}
+	c := client.NewClient(cfg, client.NewTokenManager(cfg, nil, zap.NewNop()), zap.NewNop())
+
+	_, err := wecom.NewOrgSyncService(c, env.Pool).SyncDepartments(t.Context(), "tester")
+	var appErr *apperrors.AppError
+	if err == nil || errors.As(err, &appErr) {
+		t.Errorf("err = %v, want a plain (internal) error for a non-permission WeCom failure", err)
 	}
 }

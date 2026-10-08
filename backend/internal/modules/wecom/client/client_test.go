@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -76,5 +77,20 @@ func TestGetUserByOAuthCodeKeepsCodeAndTokenSeparate(t *testing.T) {
 	}
 	if code != "xyz" || token != "tok-1" || got.UserID != "lisi" {
 		t.Errorf("code=%q token=%q user=%q", code, token, got.UserID)
+	}
+}
+
+func TestAPIErrorCarriesTheWeComCode(t *testing.T) {
+	c := fakeWeCom(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"errcode":48009,"errmsg":"api forbidden for contact assistant"}`))
+	})
+	_, err := c.GetDepartmentList(context.Background())
+
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Code != 48009 {
+		t.Fatalf("err = %v, want an *APIError with code 48009", err)
+	}
+	if want := "WeCom API error: 48009 - api forbidden for contact assistant"; err.Error() != want {
+		t.Errorf("message = %q, want it unchanged (%q)", err.Error(), want)
 	}
 }

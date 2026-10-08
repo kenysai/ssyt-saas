@@ -55,7 +55,7 @@ func (s *OrgSyncService) SyncDepartments(ctx context.Context, triggeredBy string
 	depts, err := s.client.GetDepartmentList(ctx)
 	if err != nil {
 		s.markSyncFailed(ctx, record, err.Error())
-		return record, fmt.Errorf("failed to get departments from WeCom: %w", err)
+		return record, classifyWeComError(fmt.Errorf("failed to get departments from WeCom: %w", err))
 	}
 	if len(depts.Department) == 0 {
 		s.logEmptyDepartments(depts)
@@ -117,7 +117,7 @@ func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) 
 	depts, err := s.client.GetDepartmentList(ctx)
 	if err != nil {
 		s.markSyncFailed(ctx, record, err.Error())
-		return record, fmt.Errorf("failed to get departments: %w", err)
+		return record, classifyWeComError(fmt.Errorf("failed to get departments: %w", err))
 	}
 	if len(depts.Department) == 0 {
 		s.logEmptyDepartments(depts)
@@ -1110,6 +1110,32 @@ func (s *OrgSyncService) logEmptyDepartments(depts *client.DepartmentListRespons
 		zap.Int("agent_id", s.client.AgentID()),
 		zap.Int("errcode", depts.ErrCode),
 		zap.String("errmsg", depts.ErrMsg))
+}
+
+// weComDeniedCodes are WeCom answers meaning the credential may not read the
+// directory (permission, visible range, trusted IP, restricted secret), as
+// opposed to an outage or a bug on our side.
+var weComDeniedCodes = map[int]bool{
+	48002: true, // API forbidden
+	48008: true, // contact-edit authorization can only call some APIs
+	48009: true, // the contact-sync assistant may not read contact details from a new IP
+	60011: true, // no permission on the department/member
+	60020: true, // IP not in the trusted list
+	60111: true, // member not in the application's visible range
+}
+
+// classifyWeComError turns a "WeCom denied access" failure into a 400 with an
+// operator-friendly message, so the page does not show a bare 500. The WeCom
+// code and text stay in the logs and the failed sync record; anything else is
+// returned unchanged and handled as an internal error.
+func classifyWeComError(err error) error {
+	var apiErr *client.APIError
+	if errors.As(err, &apiErr) && weComDeniedCodes[apiErr.Code] {
+		zap.L().Warn("wecom sync: WeCom denied access", zap.Int("errcode", apiErr.Code), zap.String("errmsg", apiErr.Msg))
+		return apperrors.New(apperrors.ErrBadRequest,
+			"企业微信拒绝了通讯录读取，请联系管理员检查企业微信应用的可见范围、权限和可信 IP")
+	}
+	return err
 }
 
 // failEmptySync marks a run that got no data from WeCom as failed and returns

@@ -46,7 +46,6 @@ type WeComConfig struct {
 	CorpID         string
 	AgentID        int
 	Secret         string
-	ContactsSecret string // WECOM_CONTACTS_SECRET: address-book sync secret, org sync only; empty = use Secret
 	Token          string
 	EncodingAESKey string
 	// APIBaseURL overrides the WeCom API endpoint (WECOM_API_BASE_URL). Empty
@@ -133,7 +132,6 @@ func Load() (*Config, error) {
 			CorpID:         getEnv("WECOM_CORP_ID", ""),
 			AgentID:        agentID,
 			Secret:         getEnv("WECOM_SECRET", ""),
-			ContactsSecret: getEnv("WECOM_CONTACTS_SECRET", ""),
 			Token:          getEnv("WECOM_TOKEN", ""),
 			EncodingAESKey: getEnv("WECOM_ENCODING_AES_KEY", ""),
 			APIBaseURL:     getEnv("WECOM_API_BASE_URL", ""),
