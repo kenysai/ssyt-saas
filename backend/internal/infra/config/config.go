@@ -66,6 +66,9 @@ type AuthConfig struct {
 	// EnableMockLogin turns on the development-only mock token (ENABLE_MOCK_LOGIN).
 	// It is ignored outside the development environment.
 	EnableMockLogin bool
+	// InitialAdminUsername names the account created on the first start of an install
+	// that has no administrator (INITIAL_ADMIN_USERNAME, default "admin").
+	InitialAdminUsername string
 }
 
 type CORSConfig struct {
@@ -185,6 +188,7 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	cfg.Auth.SessionIdleTimeout = idle
+	cfg.Auth.InitialAdminUsername = getEnv("INITIAL_ADMIN_USERNAME", "admin")
 	// Mock login is a development convenience: on by default there, and impossible
 	// anywhere else even if the variable is set, so a stray value cannot leave a
 	// passwordless backdoor in production.

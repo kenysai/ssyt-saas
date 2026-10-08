@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,6 +137,11 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		authHandler.SetMockLogin(true)
 		log.Info("Mock login enabled - mock tokens accepted (development only)")
 	}
+
+	// A new install has nobody who could issue an activation link. If there is no
+	// administrator who can sign in, make one and print its link once. An install that
+	// already has administrators is left alone, so a normal deployment creates nothing.
+	provisionFirstAdmin(context.Background(), cfg, log, auth.NewProvisioner(database.Pool, invitationService))
 
 	// Initialize organization module
 	deptRepo := organization.NewRepository(database.Pool)
@@ -297,4 +303,25 @@ func (a *Application) Close() error {
 func firstOrigin(origins string) string {
 	first, _, _ := strings.Cut(origins, ",")
 	return strings.TrimSpace(first)
+}
+
+// provisionFirstAdmin prints the activation link for the first administrator of an
+// install that has none. A failure is logged and does not stop the server: an install
+// that cannot do this can still be recovered with the admin-recover command.
+func provisionFirstAdmin(ctx context.Context, cfg *config.Config, log *zap.Logger, p *auth.Provisioner) {
+	userID, token, created, err := p.EnsureFirstAdmin(ctx, cfg.Auth.InitialAdminUsername)
+	if err != nil {
+		log.Error("could not prepare the first administrator", zap.Error(err))
+		return
+	}
+	if !created {
+		return
+	}
+	link := "/activate/" + token
+	if base := firstOrigin(cfg.WebAuthn.RPOrigins); base != "" {
+		link = strings.TrimRight(base, "/") + link
+	}
+	// Printed once, on purpose: it is the only way to reach an install with no users.
+	log.Warn("NO ADMINISTRATOR EXISTS - open this link to create the first administrator's Passkey (valid 72 hours, single use)",
+		zap.String("user", userID), zap.String("activation_link", link))
 }

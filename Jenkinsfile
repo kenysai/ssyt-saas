@@ -158,15 +158,6 @@ pipeline {
             }
         }
 
-        stage('Init Admin') {
-            steps {
-                sh '''
-                    echo "Creating default admin user..."
-                    docker exec dgt-backend ./create_admin || echo "Admin already exists or creation skipped"
-                '''
-            }
-        }
-
         stage('Smoke Test') {
             steps {
                 sh '''

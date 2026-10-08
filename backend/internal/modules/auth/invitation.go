@@ -6,11 +6,13 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -99,6 +101,11 @@ func (s *InvitationService) Create(ctx context.Context, userID, createdBy string
 		userID, hashToken(token), expires, createdBy, now); err != nil {
 		return "", time.Time{}, err
 	}
+	// Every link that is issued is on record, whoever issued it: an administrator,
+	// the first start of an empty install, or the operator's recovery command.
+	if err := writeAudit(ctx, tx, "invitation.created", createdBy, userID, map[string]any{"expires_at": expires}); err != nil {
+		return "", time.Time{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", time.Time{}, err
 	}
@@ -179,5 +186,22 @@ func (s *InvitationService) RevokeAll(ctx context.Context, userID string) error 
 	_, err := s.pool.Exec(ctx,
 		`UPDATE user_invitations SET revoked_at = $2 WHERE user_id = $1 AND used_at IS NULL AND revoked_at IS NULL`,
 		userID, s.now())
+	return err
+}
+
+// execer is what writeAudit needs; both a pool and a transaction satisfy it.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// writeAudit appends to the authentication audit trail.
+func writeAudit(ctx context.Context, q execer, event, actor, targetUserID string, detail map[string]any) error {
+	raw, err := json.Marshal(detail)
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec(ctx,
+		`INSERT INTO auth_audit_log (event, actor, target_user_id, detail) VALUES ($1, $2, $3, $4)`,
+		event, actor, targetUserID, raw)
 	return err
 }
