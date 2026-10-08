@@ -11,8 +11,10 @@ import (
 
 	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/modules/wecom/client"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.uber.org/zap"
 )
 
 // ErrSyncTargetDeleted is returned when approving a staged change whose local
@@ -54,6 +56,9 @@ func (s *OrgSyncService) SyncDepartments(ctx context.Context, triggeredBy string
 	if err != nil {
 		s.markSyncFailed(ctx, record, err.Error())
 		return record, fmt.Errorf("failed to get departments from WeCom: %w", err)
+	}
+	if len(depts.Department) == 0 {
+		return record, s.failEmptySync(ctx, record, "WeCom returned no departments")
 	}
 
 	var staged, failed, skipped int
@@ -113,12 +118,17 @@ func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) 
 		s.markSyncFailed(ctx, record, err.Error())
 		return record, fmt.Errorf("failed to get departments: %w", err)
 	}
+	if len(depts.Department) == 0 {
+		return record, s.failEmptySync(ctx, record, "WeCom returned no departments")
+	}
 
 	var staged, failed, skipped int
 	seen := make(map[string]bool)
 	for _, dept := range depts.Department {
 		users, err := s.client.GetDepartmentUsers(ctx, dept.ID)
 		if err != nil {
+			zap.L().Warn("wecom sync: failed to list department members",
+				zap.Int("department_id", dept.ID), zap.Error(err))
 			failed++
 			continue
 		}
@@ -126,6 +136,8 @@ func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) 
 			seen[user.UserID] = true
 			change, err := s.stageEmployee(ctx, record.ID, user)
 			if err != nil {
+				zap.L().Warn("wecom sync: failed to stage employee",
+					zap.String("wecom_userid", user.UserID), zap.Error(err))
 				failed++
 				continue
 			}
@@ -135,6 +147,14 @@ func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) 
 			}
 			staged++
 		}
+	}
+
+	// A run that saw no members at all is almost certainly a WeCom-side problem
+	// (app visible range, permissions, trusted IP), not an empty company. Fail it
+	// instead of unlinking every employee below.
+	if len(seen) == 0 {
+		return record, s.failEmptySync(ctx, record,
+			"WeCom returned no members; check the app's visible range and address-book permission")
 	}
 
 	// Unlink employees no longer present in any WeCom department.
@@ -1077,6 +1097,13 @@ func (s *OrgSyncService) markSyncFailed(ctx context.Context, record *OrgSyncReco
 	record.CompletedAt = &now
 	record.ErrorMessage = &errMsg
 	s.updateSyncRecord(ctx, record)
+}
+
+// failEmptySync marks a run that got no data from WeCom as failed and returns
+// a 400 with the reason, so the operator sees it instead of a "successful" 0.
+func (s *OrgSyncService) failEmptySync(ctx context.Context, record *OrgSyncRecord, reason string) error {
+	s.markSyncFailed(ctx, record, reason)
+	return apperrors.New(apperrors.ErrBadRequest, reason)
 }
 
 // ----------------------------------------------------------------------------
