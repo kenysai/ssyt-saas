@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -68,6 +70,16 @@ func (r *APIResponse) Error() string {
 	return fmt.Sprintf("WeCom API error: %d - %s", r.ErrCode, r.ErrMsg)
 }
 
+// withAccessToken appends access_token to path, using "&" when the path already
+// carries a query string (e.g. "/user/getuserinfo?code=...").
+func withAccessToken(path, token string) string {
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	return path + sep + "access_token=" + url.QueryEscape(token)
+}
+
 // DoRequest performs an HTTP request to WeCom API
 func (c *Client) DoRequest(ctx context.Context, method, path string, body any, result any) error {
 	token, err := c.tokenMgr.GetToken(ctx)
@@ -75,7 +87,7 @@ func (c *Client) DoRequest(ctx context.Context, method, path string, body any, r
 		return fmt.Errorf("failed to get token: %w", err)
 	}
 
-	url := fmt.Sprintf("%s%s?access_token=%s", c.cfg.APIBaseURL, path, token)
+	endpoint := c.cfg.APIBaseURL + withAccessToken(path, token)
 
 	var reqBody io.Reader
 	if body != nil {
@@ -86,7 +98,7 @@ func (c *Client) DoRequest(ctx context.Context, method, path string, body any, r
 		reqBody = bytes.NewReader(jsonBody)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, url, reqBody)
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, reqBody)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
