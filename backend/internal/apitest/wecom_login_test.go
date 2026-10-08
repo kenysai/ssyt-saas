@@ -5,6 +5,7 @@ package apitest
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dgt-saas/backend/internal/testutil"
 )
@@ -129,5 +130,173 @@ func TestWeComRefreshTokenUsesTheLocalAccount(t *testing.T) {
 	env.Exec(t, `UPDATE users SET status = 'disabled' WHERE id = 'local-refresh'`)
 	if again := env.Do(t, testutil.Anonymous, "POST", "/api/auth/refresh", map[string]any{"refresh_token": login.RefreshToken}); again.Status != 401 {
 		t.Errorf("refresh for a disabled account = %s, want 401", again)
+	}
+}
+
+// ---- idle session timeout ----
+
+func loginAs(t *testing.T, env *testutil.Env, userID, wecomID string) loginData {
+	t.Helper()
+	env.CreateUser(t, userID, 0, "t_full")
+	env.Exec(t, `UPDATE users SET wecom_user_id = $2 WHERE id = $1`, userID, wecomID)
+	env.WeComLoginCode("code-"+userID, wecomID)
+	resp := wecomLogin(t, env, "qr", "code-"+userID)
+	if resp.Status != 200 {
+		t.Fatalf("login = %s", resp)
+	}
+	var d loginData
+	resp.Decode(t, &d)
+	return d
+}
+
+func sessionKey(t *testing.T, env *testutil.Env, accessToken string) string {
+	t.Helper()
+	claims, err := env.JWT.ValidateAccessToken(accessToken)
+	if err != nil {
+		t.Fatalf("access token: %v", err)
+	}
+	return "auth:session:" + claims.SessionKey()
+}
+
+// The session lives for the configured idle time, not for a fixed day.
+func TestSessionLivesForTheConfiguredIdleTimeout(t *testing.T) {
+	env := testutil.New(t)
+	d := loginAs(t, env, "idle-ttl", "wx-idle-ttl")
+
+	ttl, err := env.Redis.TTL(t.Context(), sessionKey(t, env, d.AccessToken)).Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ttl <= 29*time.Minute || ttl > 30*time.Minute {
+		t.Errorf("session TTL = %v, want about 30m (the idle timeout)", ttl)
+	}
+}
+
+// Any authenticated request is activity and pushes the expiry out again.
+func TestAnAuthenticatedRequestRenewsTheSession(t *testing.T) {
+	env := testutil.New(t)
+	d := loginAs(t, env, "idle-renew", "wx-idle-renew")
+	key := sessionKey(t, env, d.AccessToken)
+
+	// The user has been idle for a while: only 2 minutes are left.
+	if err := env.Redis.Expire(t.Context(), key, 2*time.Minute).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if resp := env.DoWithToken(t, d.AccessToken, "GET", "/api/auth/me/permissions"); resp.Status != 200 {
+		t.Fatalf("request = %s, want 200", resp)
+	}
+	ttl, _ := env.Redis.TTL(t.Context(), key).Result()
+	if ttl <= 29*time.Minute {
+		t.Errorf("TTL after activity = %v, want it renewed to about 30m", ttl)
+	}
+}
+
+// Once the session has idled out the access token stops working, even though the
+// token itself has not expired.
+func TestAnIdledOutSessionRejectsTheAccessToken(t *testing.T) {
+	env := testutil.New(t)
+	d := loginAs(t, env, "idle-gone", "wx-idle-gone")
+
+	if err := env.Redis.Del(t.Context(), sessionKey(t, env, d.AccessToken)).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if resp := env.DoWithToken(t, d.AccessToken, "GET", "/api/auth/me/permissions"); resp.Status != 401 {
+		t.Errorf("request after the session idled out = %s, want 401", resp)
+	}
+}
+
+// Refreshing must not revive an idled-out session: otherwise the refresh token would
+// keep the user signed in for days and the idle timeout would mean nothing.
+func TestRefreshDoesNotReviveAnIdledOutSession(t *testing.T) {
+	env := testutil.New(t)
+	d := loginAs(t, env, "idle-refresh", "wx-idle-refresh")
+
+	// While the session is alive, refreshing works and keeps the same session.
+	resp := env.Do(t, testutil.Anonymous, "POST", "/api/auth/refresh", map[string]any{"refresh_token": d.RefreshToken})
+	if resp.Status != 200 {
+		t.Fatalf("refresh of a live session = %s, want 200", resp)
+	}
+	var refreshed loginData
+	resp.Decode(t, &refreshed)
+	if sessionKey(t, env, refreshed.AccessToken) != sessionKey(t, env, d.AccessToken) {
+		t.Errorf("a refresh must stay in the same session")
+	}
+
+	// After the session idled out, the same refresh token is refused.
+	if err := env.Redis.Del(t.Context(), sessionKey(t, env, d.AccessToken)).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if resp := env.Do(t, testutil.Anonymous, "POST", "/api/auth/refresh", map[string]any{"refresh_token": d.RefreshToken}); resp.Status != 401 {
+		t.Errorf("refresh after the session idled out = %s, want 401", resp)
+	}
+	if n := env.Redis.Exists(t.Context(), sessionKey(t, env, d.AccessToken)).Val(); n != 0 {
+		t.Errorf("a refused refresh must not recreate the session")
+	}
+}
+
+// Logging out ends the session, whichever token carried it.
+func TestLogoutEndsTheSession(t *testing.T) {
+	env := testutil.New(t)
+	d := loginAs(t, env, "idle-logout", "wx-idle-logout")
+
+	if resp := env.DoWithToken(t, d.AccessToken, "POST", "/api/auth/logout"); resp.Status != 204 && resp.Status != 200 {
+		t.Fatalf("logout = %s", resp)
+	}
+	if resp := env.DoWithToken(t, d.AccessToken, "GET", "/api/auth/me/permissions"); resp.Status != 401 {
+		t.Errorf("request after logout = %s, want 401", resp)
+	}
+	if resp := env.Do(t, testutil.Anonymous, "POST", "/api/auth/refresh", map[string]any{"refresh_token": d.RefreshToken}); resp.Status != 401 {
+		t.Errorf("refresh after logout = %s, want 401", resp)
+	}
+}
+
+// ---- profile of the development mock user ----
+
+// The mock admin has no row in users. Its profile used to be a 500 that broke the
+// settings page in development; it now gets an empty profile. Anyone else whose
+// account is missing gets a 404, never a 500.
+func TestProfileOfTheMockUserIsEmptyNotAnError(t *testing.T) {
+	env := testutil.New(t)
+	resp := env.Do(t, testutil.Admin, "GET", "/api/auth/me/profile", nil)
+	if resp.Status != 200 {
+		t.Fatalf("mock profile = %s, want 200", resp)
+	}
+	var p struct {
+		ID        string  `json:"id"`
+		WeComUser *string `json:"wecom_user_id"`
+		AuthType  string  `json:"auth_type"`
+	}
+	resp.Decode(t, &p)
+	if p.ID != "dev_user" || p.WeComUser != nil || p.AuthType != "mock" {
+		t.Errorf("mock profile = %+v, want an empty dev_user profile with nothing bound", p)
+	}
+}
+
+func TestProfileOfAMissingAccountIsNotFound(t *testing.T) {
+	env := testutil.New(t)
+	d := loginAs(t, env, "vanishing", "wx-vanishing") // a real login, so the token exists
+	env.Exec(t, `DELETE FROM users WHERE id = 'vanishing'`)
+
+	resp := env.DoWithToken(t, d.AccessToken, "GET", "/api/auth/me/profile")
+	if resp.Status != 404 {
+		t.Fatalf("profile of a missing account = %s, want 404 (it used to be a 500)", resp)
+	}
+}
+
+// The login page asks the server whether mock login exists instead of guessing from
+// how the frontend was built.
+func TestLoginOptionsAreSignedOutAndSecretFree(t *testing.T) {
+	env := testutil.New(t)
+	resp := env.Do(t, testutil.Anonymous, "GET", "/api/auth/login-options", nil)
+	if resp.Status != 200 {
+		t.Fatalf("login-options = %s, want 200 without signing in", resp)
+	}
+	var o map[string]any
+	resp.Decode(t, &o)
+	if v, ok := o["mock_login"].(bool); !ok || !v {
+		t.Errorf("mock_login = %v, want true in the development test environment", o["mock_login"])
+	}
+	if len(o) != 1 {
+		t.Errorf("login-options exposes %v, want only mock_login", o)
 	}
 }

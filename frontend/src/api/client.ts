@@ -126,6 +126,11 @@ export const authApi = {
     }>>
   },
 
+  // Which sign-in methods the server allows (public; used before anyone is signed in).
+  loginOptions: async (): Promise<ApiResponse<{ mock_login: boolean }>> => {
+    return apiClient.get('/api/auth/login-options') as Promise<ApiResponse<{ mock_login: boolean }>>
+  },
+
   getWeComQRUrl: async (redirectUri: string): Promise<ApiResponse<{ url: string }>> => {
     return apiClient.get(`/api/auth/wecom/qr-url?redirect_uri=${encodeURIComponent(redirectUri)}`) as Promise<ApiResponse<{ url: string }>>
   },

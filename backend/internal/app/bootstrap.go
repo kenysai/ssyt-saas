@@ -89,7 +89,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 
 	// Initialize auth module
 	jwtMgr := auth.NewJWTManager(cfg.JWT.SecretKey)
-	sessionMgr := auth.NewSessionManager(rd.Client)
+	sessionMgr := auth.NewSessionManager(rd.Client, cfg.Auth.SessionIdleTimeout)
 
 	// Initialize user management repository and service
 	authRepo := auth.NewRepository(database.Pool)
@@ -125,10 +125,12 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		log.Warn("Redis unavailable — passkey routes disabled")
 	}
 
-	// Enable dev mode for authentication in development
-	if cfg.IsDevelopment() {
+	// Mock login (the mock-dev-token) is development-only; config already forces it
+	// off in every other environment.
+	if cfg.Auth.EnableMockLogin {
 		authMiddleware.SetDevMode(true)
-		log.Info("Development mode enabled - mock tokens accepted")
+		authHandler.SetMockLogin(true)
+		log.Info("Mock login enabled - mock tokens accepted (development only)")
 	}
 
 	// Initialize organization module

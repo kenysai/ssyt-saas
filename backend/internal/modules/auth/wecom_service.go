@@ -102,12 +102,12 @@ func (s *WeComAuthService) loginAsBoundUser(ctx context.Context, wecomUserID str
 	if user == nil {
 		return nil, ErrWeComNotBound
 	}
-	return s.issueSession(ctx, user, "")
+	return s.issueSession(ctx, user, "", "")
 }
 
 // issueSession loads the account's roles and issues an access token and (when
 // refreshToken is empty) a new refresh token, plus the Redis session.
-func (s *WeComAuthService) issueSession(ctx context.Context, user *User, refreshToken string) (*LoginResponse, error) {
+func (s *WeComAuthService) issueSession(ctx context.Context, user *User, refreshToken, sessionID string) (*LoginResponse, error) {
 	roles, err := s.repo.GetUserRoles(ctx, user.ID)
 	if err != nil {
 		return nil, fmt.Errorf("get user roles: %w", err)
@@ -117,35 +117,18 @@ func (s *WeComAuthService) issueSession(ctx context.Context, user *User, refresh
 		roleCodes[i] = r.Code
 	}
 
-	claims := &JWTClaims{UserID: user.ID, Name: user.Name, Roles: roleCodes, TokenType: "access"}
-	accessToken, err := s.jwtMgr.GenerateAccessTokenFromClaims(claims)
+	issued, err := issueTokens(ctx, s.jwtMgr, s.sessionMgr,
+		&JWTClaims{UserID: user.ID, Name: user.Name, Roles: roleCodes, SessionID: sessionID}, refreshToken)
 	if err != nil {
-		return nil, fmt.Errorf("failed to generate access token: %w", err)
-	}
-	accessTokenID := claims.TokenID // the refresh token generation below overwrites claims.TokenID
-
-	if refreshToken == "" {
-		refreshToken, err = s.jwtMgr.GenerateRefreshTokenFromClaims(claims)
-		if err != nil {
-			return nil, fmt.Errorf("failed to generate refresh token: %w", err)
-		}
-	}
-
-	if err := s.sessionMgr.CreateSession(ctx, &Session{
-		UserID:  user.ID,
-		Name:    user.Name,
-		Roles:   roleCodes,
-		TokenID: accessTokenID,
-	}); err != nil {
-		return nil, fmt.Errorf("failed to create session: %w", err)
+		return nil, err
 	}
 	if err := s.repo.UpdateLastLogin(ctx, user.ID); err != nil {
 		return nil, fmt.Errorf("update last login: %w", err)
 	}
 
 	return &LoginResponse{
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
+		AccessToken:  issued.AccessToken,
+		RefreshToken: issued.RefreshToken,
 		ExpiresIn:    int64(accessTokenTTL.Seconds()),
 		User: UserInfo{
 			UserID:     user.ID,
@@ -170,6 +153,21 @@ func (s *WeComAuthService) RefreshToken(ctx context.Context, refreshToken string
 		return nil, ErrInvalidToken
 	}
 
+	// The login must still be alive: refreshing is how an idle session would otherwise
+	// be revived for as long as the refresh token lasts, which would make the idle
+	// timeout meaningless. Only a refresh token issued with a session id can be
+	// checked; older ones have none and are refused, so those users sign in once more.
+	if claims.SessionID == "" {
+		return nil, ErrInvalidToken
+	}
+	alive, err := s.sessionMgr.Exists(ctx, claims.SessionID)
+	if err != nil {
+		return nil, fmt.Errorf("check session: %w", err)
+	}
+	if !alive {
+		return nil, ErrSessionExpired
+	}
+
 	user, err := s.repo.GetUserByID(ctx, claims.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("get user: %w", err)
@@ -177,7 +175,7 @@ func (s *WeComAuthService) RefreshToken(ctx context.Context, refreshToken string
 	if user == nil || user.Status != "active" {
 		return nil, ErrInvalidToken
 	}
-	return s.issueSession(ctx, user, refreshToken)
+	return s.issueSession(ctx, user, refreshToken, claims.SessionID)
 }
 
 // GetWeComUserIDByCode exchanges an OAuth code for the user's enterprise WeChat userid.

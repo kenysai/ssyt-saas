@@ -24,6 +24,7 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, passkeyHandler *P
 			middleware.RateLimitByIP(redisClient, "login-local", localLoginRateLimit, localLoginRateWindow),
 			handler.LocalLogin)
 		auth.POST("/refresh", handler.RefreshToken)
+		auth.GET("/login-options", handler.LoginOptions)
 		auth.GET("/wecom/qr-url", handler.WeComQRURL)
 		auth.GET("/wecom/oauth-url", handler.WeComOAuthURL)
 

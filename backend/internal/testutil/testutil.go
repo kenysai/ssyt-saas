@@ -112,6 +112,7 @@ func build(dbURL string) (*Env, error) {
 	gin.SetMode(gin.TestMode)
 	cfg := &config.Config{
 		Env:      "development", // enables Bearer mock-dev-token => admin
+		Auth:     config.AuthConfig{SessionIdleTimeout: 30 * time.Minute, EnableMockLogin: true},
 		Port:     0,
 		Database: config.DatabaseConfig{URL: dbURL, MaxConns: 10, MinConns: 1, MaxConnLifetime: 300, MaxConnIdleTime: 60},
 		Redis:    config.RedisConfig{URL: redisURL, PoolSize: 5},
@@ -138,7 +139,7 @@ func build(dbURL string) (*Env, error) {
 	env.Redis = rc
 	env.Engine = application.Router.Engine
 	env.JWT = auth.NewJWTManager(jwtSecret)
-	env.Sess = auth.NewSessionManager(rc)
+	env.Sess = auth.NewSessionManager(rc, 0)
 	return env, nil
 }
 

@@ -21,6 +21,7 @@ type Config struct {
 	CORS     CORSConfig
 	Storage  StorageConfig
 	Report   ReportConfig
+	Auth     AuthConfig
 	AI       AIConfig
 	TypeSafe TypeSafeConfig
 	WebAuthn WebAuthnConfig
@@ -55,6 +56,16 @@ type WeComConfig struct {
 
 type JWTConfig struct {
 	SecretKey string
+}
+
+// AuthConfig holds sign-in policy that operators set through the environment.
+type AuthConfig struct {
+	// SessionIdleTimeout is how long a session may go without any authenticated
+	// request before the user has to sign in again (SESSION_IDLE_TIMEOUT_MINUTES).
+	SessionIdleTimeout time.Duration
+	// EnableMockLogin turns on the development-only mock token (ENABLE_MOCK_LOGIN).
+	// It is ignored outside the development environment.
+	EnableMockLogin bool
 }
 
 type CORSConfig struct {
@@ -169,6 +180,20 @@ func Load() (*Config, error) {
 		TrustedProxies: getEnv("TRUSTED_PROXIES", "127.0.0.1/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"),
 	}
 
+	idle, err := positiveMinutes("SESSION_IDLE_TIMEOUT_MINUTES", 30)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Auth.SessionIdleTimeout = idle
+	// Mock login is a development convenience: on by default there, and impossible
+	// anywhere else even if the variable is set, so a stray value cannot leave a
+	// passwordless backdoor in production.
+	mock, err := boolEnv("ENABLE_MOCK_LOGIN", cfg.IsDevelopment())
+	if err != nil {
+		return nil, err
+	}
+	cfg.Auth.EnableMockLogin = mock && cfg.IsDevelopment()
+
 	// Dev fallbacks (never applied in production)
 	if cfg.IsDevelopment() {
 		if cfg.Database.URL == "" {
@@ -267,4 +292,32 @@ func MustLoad() *Config {
 		panic(fmt.Sprintf("Failed to load config: %v", err))
 	}
 	return cfg
+}
+
+// positiveMinutes reads a whole number of minutes (> 0) from the environment. An
+// unparsable or non-positive value is an error, not a silent default: a typo in a
+// security setting should stop the server, not quietly weaken it.
+func positiveMinutes(key string, def int) (time.Duration, error) {
+	v := os.Getenv(key)
+	if v == "" {
+		return time.Duration(def) * time.Minute, nil
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("%s must be a positive whole number of minutes, got %q", key, v)
+	}
+	return time.Duration(n) * time.Minute, nil
+}
+
+// boolEnv reads a boolean from the environment, with a default when unset.
+func boolEnv(key string, def bool) (bool, error) {
+	v := os.Getenv(key)
+	if v == "" {
+		return def, nil
+	}
+	b, err := strconv.ParseBool(strings.TrimSpace(v))
+	if err != nil {
+		return false, fmt.Errorf("%s must be true or false, got %q", key, v)
+	}
+	return b, nil
 }

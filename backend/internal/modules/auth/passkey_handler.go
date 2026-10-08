@@ -6,6 +6,7 @@ import (
 
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 type PasskeyHandler struct {
@@ -138,35 +139,18 @@ func (h *PasskeyHandler) LoginFinish(c *gin.Context) {
 		roleCodes[i] = r.Code
 	}
 
-	claims := &JWTClaims{
-		UserID:    user.ID,
-		Name:      user.Name,
-		Roles:     roleCodes,
-		TokenType: "access",
-	}
-
-	accessToken, err := h.jwtMgr.GenerateAccessTokenFromClaims(claims)
-	if err != nil {
-		response.InternalError(c, "failed to generate token")
+	if h.sessionMgr == nil {
+		response.InternalError(c, "sessions are not available")
 		return
 	}
-	accessTokenID := claims.TokenID
-
-	refreshToken, err := h.jwtMgr.GenerateRefreshTokenFromClaims(claims)
+	issued, err := issueTokens(c.Request.Context(), h.jwtMgr, h.sessionMgr,
+		&JWTClaims{UserID: user.ID, Name: user.Name, Roles: roleCodes}, "")
 	if err != nil {
-		response.InternalError(c, "failed to generate refresh token")
+		zap.L().Error("passkey login: could not issue tokens", zap.Error(err))
+		response.InternalError(c, "failed to create session")
 		return
 	}
-
-	if h.sessionMgr != nil {
-		sess := &Session{
-			UserID:  user.ID,
-			Name:    user.Name,
-			Roles:   roleCodes,
-			TokenID: accessTokenID,
-		}
-		_ = h.sessionMgr.CreateSession(c.Request.Context(), sess)
-	}
+	accessToken, refreshToken := issued.AccessToken, issued.RefreshToken
 
 	response.OK(c, &LoginResponse{
 		AccessToken:  accessToken,

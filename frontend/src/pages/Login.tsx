@@ -17,6 +17,13 @@ export function Login() {
   const { t } = useTranslation()
   const [loading, setLoading] = useState(false)
   const [wecomLoading, setWecomLoading] = useState(false)
+  // The server decides whether mock login exists; a failed lookup means "no".
+  const [mockLoginEnabled, setMockLoginEnabled] = useState(false)
+  useEffect(() => {
+    authApi.loginOptions()
+      .then((res) => setMockLoginEnabled(Boolean(res?.success && res.data.mock_login)))
+      .catch(() => setMockLoginEnabled(false))
+  }, [])
   const [passkeyLoading, setPasskeyLoading] = useState(false)
 
   const [username, setUsername] = useState('')
@@ -232,7 +239,7 @@ export function Login() {
             {t('login.passkey')}
           </Button>
 
-          {import.meta.env.DEV && (
+          {mockLoginEnabled && (
             <>
               <Divider sx={{ my: 2 }}>
                 <Typography variant="caption" color="text.secondary">

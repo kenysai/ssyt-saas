@@ -23,6 +23,11 @@ type JWTClaims struct {
 	Roles      []string `json:"roles,omitempty"`
 	TokenType  string `json:"token_type"` // "access" or "refresh"
 	TokenID    string `json:"token_id"`
+	// SessionID names the login. Access tokens come and go on refresh, but both token
+	// kinds of one login carry the same SessionID, so a refresh can find the session
+	// it belongs to and be refused once that session has idled out. Tokens issued
+	// before this existed have none and fall back to their TokenID.
+	SessionID string `json:"sid,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -212,3 +217,11 @@ var (
 	ErrTokenExpired      = NewAuthError("TOKEN_EXPIRED", "Token has expired")
 	ErrInvalidTokenType  = NewAuthError("INVALID_TOKEN_TYPE", "Invalid token type")
 )
+// SessionKey is the id the session is stored under: the login's SessionID, or the
+// token id for tokens that predate it.
+func (c *JWTClaims) SessionKey() string {
+	if c.SessionID != "" {
+		return c.SessionID
+	}
+	return c.TokenID
+}

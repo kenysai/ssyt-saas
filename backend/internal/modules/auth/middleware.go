@@ -5,6 +5,7 @@ import (
 
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 // AuthMiddleware validates JWT token and loads session
@@ -67,13 +68,18 @@ func (am *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 			return
 		}
 
-		// Verify session exists in Redis (optional, for session validation)
+		// The session must still be alive, and an authenticated request is activity:
+		// it renews the idle timeout, so only a user who stops for the whole timeout
+		// has to sign in again.
 		if am.sessionMgr != nil {
-			session, err := am.sessionMgr.GetSession(c.Request.Context(), claims.TokenID)
+			session, err := am.sessionMgr.GetSession(c.Request.Context(), claims.SessionKey())
 			if err != nil {
 				response.Unauthorized(c, "Session not found or expired")
 				c.Abort()
 				return
+			}
+			if _, err := am.sessionMgr.Touch(c.Request.Context(), claims.SessionKey()); err != nil {
+				zap.L().Warn("could not renew the session", zap.Error(err))
 			}
 
 			// Store session in context

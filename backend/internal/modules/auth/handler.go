@@ -17,6 +17,7 @@ type Handler struct {
 	sessionMgr       *SessionManager
 	service          *Service
 	allowedOrigins   []string
+	mockLogin        bool
 }
 
 // NewHandler creates a new auth handler
@@ -43,6 +44,21 @@ func (h *Handler) isAllowedRedirectURI(rawURI string) bool {
 		}
 	}
 	return false
+}
+
+// mockUserID is the id of the development-only mock admin (see AuthMiddleware).
+const mockUserID = "dev_user"
+
+// SetMockLogin records whether the development-only mock login is on, so the profile
+// endpoint can answer for the mock user. It is never true outside development.
+func (h *Handler) SetMockLogin(enabled bool) {
+	h.mockLogin = enabled
+}
+
+// LoginOptions tells the login page which sign-in methods this server allows. It is
+// public (the page needs it before anyone is signed in) and carries no secrets.
+func (h *Handler) LoginOptions(c *gin.Context) {
+	response.OK(c, gin.H{"mock_login": h.mockLogin})
 }
 
 // SetService sets the auth service for user operations
@@ -105,49 +121,19 @@ func (h *Handler) LocalLogin(c *gin.Context) {
 		return
 	}
 
-	// Generate JWT token
 	roleCodes := make([]string, len(user.Roles))
 	for i, r := range user.Roles {
 		roleCodes[i] = r.Code
 	}
 
-	claims := &JWTClaims{
-		UserID:     user.ID,
-		EmployeeID: 0,
-		Name:       user.Name,
-		Roles:      roleCodes,
-		TokenType:  "access",
-		TokenID:    user.ID + "_" + "local",
-	}
-
-	accessToken, err := h.jwtMgr.GenerateAccessTokenFromClaims(claims)
+	issued, err := issueTokens(c.Request.Context(), h.jwtMgr, h.sessionMgr,
+		&JWTClaims{UserID: user.ID, Name: user.Name, Roles: roleCodes}, "")
 	if err != nil {
-		response.InternalError(c, "Failed to generate token")
+		zap.L().Error("local login: could not issue tokens", zap.Error(err))
+		response.InternalError(c, "Failed to create session")
 		return
 	}
-
-	// Capture access token ID before generating refresh token (which overwrites claims.TokenID)
-	accessTokenID := claims.TokenID
-
-	refreshToken, err := h.jwtMgr.GenerateRefreshTokenFromClaims(claims)
-	if err != nil {
-		response.InternalError(c, "Failed to generate refresh token")
-		return
-	}
-
-	// Create session in Redis keyed by access token ID
-	if h.sessionMgr != nil {
-		session := &Session{
-			UserID:  user.ID,
-			Name:    user.Name,
-			Roles:   roleCodes,
-			TokenID: accessTokenID,
-		}
-		if err := h.sessionMgr.CreateSession(c.Request.Context(), session); err != nil {
-			response.InternalError(c, "Failed to create session")
-			return
-		}
-	}
+	accessToken, refreshToken := issued.AccessToken, issued.RefreshToken
 
 	response.OK(c, &LoginResponse{
 		AccessToken:  accessToken,
@@ -172,12 +158,12 @@ func (h *Handler) Logout(c *gin.Context) {
 	}
 
 	if h.wecomAuthService != nil {
-		if err := h.wecomAuthService.Logout(c.Request.Context(), claims.TokenID); err != nil {
+		if err := h.wecomAuthService.Logout(c.Request.Context(), claims.SessionKey()); err != nil {
 			response.InternalError(c, "Logout failed")
 			return
 		}
 	} else {
-		if err := h.sessionMgr.DeleteSession(c.Request.Context(), claims.TokenID); err != nil {
+		if err := h.sessionMgr.DeleteSession(c.Request.Context(), claims.SessionKey()); err != nil {
 			response.InternalError(c, "Logout failed")
 			return
 		}
@@ -396,7 +382,20 @@ func (h *Handler) GetMyProfile(c *gin.Context) {
 
 	user, err := h.service.GetMe(c.Request.Context(), userID)
 	if err != nil {
-		response.InternalError(c, "failed to load profile")
+		switch {
+		case errors.Is(err, ErrUserNotFound):
+			// The mock admin has no row in users. With mock login on it gets an empty
+			// profile so the settings page works in development; for anyone else a
+			// missing account is a plain 404, not a server error.
+			if h.mockLogin && userID == mockUserID {
+				response.OK(c, &User{ID: mockUserID, Name: "Developer", Status: "active", AuthType: "mock", Roles: []Role{}})
+				return
+			}
+			response.NotFound(c, "user not found")
+		default:
+			zap.L().Error("load profile failed", zap.String("user_id", userID), zap.Error(err))
+			response.InternalError(c, "failed to load profile")
+		}
 		return
 	}
 
