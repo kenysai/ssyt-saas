@@ -23,7 +23,8 @@
       "disable": "Disable",
       "import": "Batch Import",
       "listView": "List View",
-      "kanbanView": "Kanban View"
+      "kanbanView": "Kanban View",
+      "copy": "Copy"
     },
     "label": {
       "all": "All",
@@ -543,14 +544,19 @@
       "create": "Create User",
       "setRole": "Set Role",
       "disable": "Disable",
-      "enable": "Enable"
+      "enable": "Enable",
+      "activationLink": "Create activation link"
     },
     "dialog": {
       "createTitle": "Create Local User",
       "editTitle": "Edit User",
       "setRoleTitle": "Set Role — {{name}}",
       "deleteConfirm": "Delete user {{name}}? This cannot be undone.",
-      "detailTitle": "User Detail"
+      "detailTitle": "User Detail",
+      "passwordlessHint": "New accounts have no password. After creating one you get a one-time activation link to send to its owner; they create a Passkey on their own device and sign in with it.",
+      "linkTitle": "Activation link for {{name}}",
+      "linkOnce": "This link is shown only once and cannot be viewed again after you close this. If it is lost, create a new one; the old link stops working immediately.",
+      "linkExpires": "Valid until {{when}}, single use."
     },
     "toast": {
       "loadFailed": "Failed to load users",
@@ -571,7 +577,10 @@
       "deleteFailed": "Delete failed",
       "deleteError": "Failed to delete user",
       "detailFailed": "Failed to load user detail",
-      "passwordComplexity": "Password needs an uppercase letter, a lowercase letter, and a digit"
+      "passwordComplexity": "Password needs an uppercase letter, a lowercase letter, and a digit",
+      "invitationError": "Could not create the activation link",
+      "linkCopied": "Link copied",
+      "linkCopyFailed": "Copy failed, select the link and copy it by hand"
     }
   },
   "role": {
@@ -1865,5 +1874,20 @@
       "yes": "Yes",
       "no": "No"
     }
+  },
+  "activate": {
+    "title": "Activate your account",
+    "intro": "Welcome, {{name}}. Create a Passkey on this device and use it to sign in from now on — no password needed.",
+    "account": "Account",
+    "deviceName": "Device name (optional)",
+    "deviceNamePlaceholder": "e.g. My MacBook",
+    "defaultDeviceName": "My device",
+    "submit": "Create Passkey and sign in",
+    "registering": "Confirm in the system prompt…",
+    "cancelled": "You cancelled. The link is still valid; you can try again.",
+    "failed": "Could not create the Passkey. The link is still valid; try again, and contact an administrator if it keeps failing.",
+    "invalid": "This activation link is invalid or has expired. Ask an administrator to send a new one.",
+    "unsupported": "This browser does not support Passkeys. Open the link in your system browser (Safari, Chrome, …).",
+    "hint": "Afterwards, add a second device in your personal settings so losing one does not lock you out."
   }
 }

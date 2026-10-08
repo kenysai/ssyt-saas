@@ -36,6 +36,7 @@ func NewRouter(
 	authHandler *auth.Handler,
 	userHandler *auth.UserHandler,
 	passkeyHandler *auth.PasskeyHandler,
+	activationHandler *auth.ActivationHandler,
 	authMiddleware *auth.AuthMiddleware,
 	rbacMiddleware *auth.RBACMiddleware,
 	adminHandler *admin.Handler,
@@ -90,7 +91,7 @@ func NewRouter(
 
 		// Auth routes (public + protected)
 		if authHandler != nil {
-			auth.RegisterRoutes(api, authHandler, passkeyHandler, authMiddleware, redisClient)
+			auth.RegisterRoutes(api, authHandler, passkeyHandler, activationHandler, authMiddleware, redisClient)
 		}
 
 		// Public routes: token-based access (offer self-service, interviewer

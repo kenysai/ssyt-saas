@@ -118,6 +118,7 @@ func build(dbURL string) (*Env, error) {
 		Redis:    config.RedisConfig{URL: redisURL, PoolSize: 5},
 		// Dummy WeCom credentials so wecom routes are registered; no real calls are made by tests.
 		WeCom:          config.WeComConfig{CorpID: "test-corp", AgentID: 1, Secret: "test-secret"},
+		WebAuthn:       config.WebAuthnConfig{RPID: "localhost", RPOrigins: "http://localhost:35173", DisplayName: "DGT SaaS (test)"},
 		JWT:            config.JWTConfig{SecretKey: jwtSecret},
 		CORS:           config.CORSConfig{AllowedOrigins: "*"},
 		Storage:        config.StorageConfig{BaseDir: storageDir},

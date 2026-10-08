@@ -209,3 +209,16 @@ func (s *PasskeyService) FinishLogin(ctx context.Context, challenge string, r *h
 
 	return user, nil
 }
+
+// BeginActivation starts registering a Passkey for the owner of an activation link.
+// It is BeginRegistration with the account taken from the link instead of a session.
+func (s *PasskeyService) BeginActivation(ctx context.Context, userID string) (*protocol.CredentialCreation, error) {
+	return s.BeginRegistration(ctx, userID)
+}
+
+// FinishActivation completes the registration. It returns the saved credential id's
+// owner on success; the caller redeems the link only after this succeeds, so a failed
+// attempt (wrong device, user cancelled) leaves the link usable.
+func (s *PasskeyService) FinishActivation(ctx context.Context, userID string, r *http.Request, name string) error {
+	return s.FinishRegistration(ctx, userID, r, name)
+}

@@ -3,17 +3,29 @@ package auth
 import (
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 type UserHandler struct {
-	service *Service
+	service     *Service
+	invitations *InvitationService
+	publicURL   string // base URL for activation links, e.g. https://app.example.com
 }
 
 func NewUserHandler(service *Service) *UserHandler {
 	return &UserHandler{service: service}
+}
+
+// WithInvitations enables activation links. publicURL is the address people open in
+// their browser; without it the response carries the path only.
+func (h *UserHandler) WithInvitations(inv *InvitationService, publicURL string) *UserHandler {
+	h.invitations = inv
+	h.publicURL = strings.TrimRight(publicURL, "/")
+	return h
 }
 
 func (h *UserHandler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *RBACMiddleware) {
@@ -22,6 +34,7 @@ func (h *UserHandler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *RBACMid
 	{
 		users.GET("", h.ListUsers)
 		users.POST("", h.CreateUser)
+		users.POST("/:id/invitation", h.CreateInvitation)
 		users.GET("/:id", h.GetUser)
 		users.PUT("/:id", h.UpdateUser)
 		users.DELETE("/:id", h.DeleteUser)
@@ -98,6 +111,35 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 	}
 
 	response.Created(c, user)
+}
+
+// CreateInvitation issues an activation link for the account, replacing any earlier
+// unused one. It is how a new person gets in and how someone who lost their device gets
+// back in; either way the link is shown once and only its hash is kept.
+func (h *UserHandler) CreateInvitation(c *gin.Context) {
+	if h.invitations == nil {
+		response.Error(c, errors.New("activation links are not available"))
+		return
+	}
+	id := c.Param("id")
+	actor := GetUserID(c)
+
+	token, expires, err := h.invitations.Create(c.Request.Context(), id, actor)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrUserNotFound):
+			response.NotFound(c, err.Error())
+		case errors.Is(err, ErrInvalidStatus):
+			response.BadRequest(c, "the account is not active")
+		default:
+			response.Error(c, err)
+		}
+		return
+	}
+	zap.L().Info("activation link issued", zap.String("user_id", id), zap.String("by", actor))
+
+	path := "/activate/" + token
+	response.Created(c, gin.H{"url": h.publicURL + path, "path": path, "expires_at": expires})
 }
 
 func (h *UserHandler) UpdateUser(c *gin.Context) {

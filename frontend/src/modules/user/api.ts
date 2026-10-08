@@ -74,6 +74,12 @@ export const userApi = {
     return apiClient.post('/api/users', data) as Promise<ApiResponse<User>>
   },
 
+  // Issue (or re-issue) the one-time activation link for an account. The earlier unused
+  // link stops working. The link is shown once; only its hash is kept on the server.
+  createInvitation: async (id: string): Promise<ApiResponse<{ url: string; path: string; expires_at: string }>> => {
+    return apiClient.post(`/api/users/${id}/invitation`) as Promise<ApiResponse<{ url: string; path: string; expires_at: string }>>
+  },
+
   updateUser: async (id: string, data: {
     employee_id?: number
     name?: string
@@ -196,4 +202,16 @@ export const passkeyApi = {
 
   loginFinish: (challenge: string, assertion: unknown): Promise<ApiResponse<{ access_token: string; refresh_token: string; user: unknown }>> =>
     apiClient.post('/api/auth/passkey/login/finish', { challenge, assertion }) as Promise<ApiResponse<{ access_token: string; refresh_token: string; user: unknown }>>,
+}
+
+// Public: the person opening an activation link has no session yet.
+export const activationApi = {
+  preview: (token: string): Promise<ApiResponse<{ name: string; username?: string; expires_at: string }>> =>
+    apiClient.get(`/api/auth/activate/${encodeURIComponent(token)}`) as Promise<ApiResponse<{ name: string; username?: string; expires_at: string }>>,
+
+  begin: (token: string): Promise<ApiResponse<unknown>> =>
+    apiClient.post(`/api/auth/activate/${encodeURIComponent(token)}/begin`, {}) as Promise<ApiResponse<unknown>>,
+
+  finish: (token: string, credential: unknown, name: string): Promise<ApiResponse<{ access_token: string; refresh_token: string; user: { user_id: string; name: string; roles?: string[] } }>> =>
+    apiClient.post(`/api/auth/activate/${encodeURIComponent(token)}/finish`, { credential, name }) as Promise<ApiResponse<{ access_token: string; refresh_token: string; user: { user_id: string; name: string; roles?: string[] } }>>,
 }

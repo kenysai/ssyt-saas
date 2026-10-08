@@ -102,12 +102,15 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 
 	authHandler := auth.NewHandler(wecomAuthService, jwtMgr, sessionMgr, cfg.WeComOAuthAllowedOrigins())
 	authHandler.SetService(authService)
-	userHandler := auth.NewUserHandler(authService)
+	userHandler := auth.NewUserHandler(authService).
+		WithInvitations(auth.NewInvitationService(database.Pool), firstOrigin(cfg.WebAuthn.RPOrigins))
 	authMiddleware := auth.NewAuthMiddleware(jwtMgr, sessionMgr)
 	rbacMiddleware := auth.NewRBACMiddleware(authRepo)
 
 	// Initialize passkey handler (optional — degrades gracefully if Redis is unavailable)
 	var passkeyHandler *auth.PasskeyHandler
+	var activationHandler *auth.ActivationHandler
+	invitationService := auth.NewInvitationService(database.Pool)
 	if rd.Client != nil {
 		passkeyRepo := auth.NewPasskeyRepository(database.Pool)
 		origins := strings.Split(cfg.WebAuthn.RPOrigins, ",")
@@ -119,6 +122,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 			log.Warn("Passkey service init failed, passkey routes will be unavailable", zap.Error(err))
 		} else {
 			passkeyHandler = auth.NewPasskeyHandler(pkSvc, jwtMgr, sessionMgr)
+			activationHandler = auth.NewActivationHandler(invitationService, pkSvc, authRepo, jwtMgr, sessionMgr)
 			log.Info("Passkey service initialized", zap.String("rp_id", cfg.WebAuthn.RPID))
 		}
 	} else {
@@ -241,7 +245,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	assetHandler := asset.NewHandler(assetService)
 
 	// Initialize router
-	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, reportHandler)
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, reportHandler)
 
 	return &Application{
 		Router:                 router,
@@ -286,4 +290,11 @@ func (a *Application) Close() error {
 		return errs[0]
 	}
 	return nil
+}
+
+// firstOrigin returns the first entry of a comma-separated origin list: the address
+// people use in their browser, which is where activation links point.
+func firstOrigin(origins string) string {
+	first, _, _ := strings.Cut(origins, ",")
+	return strings.TrimSpace(first)
 }

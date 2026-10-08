@@ -79,11 +79,12 @@ func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest, actorI
 		if req.Username == "" {
 			return nil, errors.New("username is required for local auth")
 		}
-		if req.Password == "" {
-			return nil, errors.New("password is required for local auth")
-		}
-		if err := ValidatePasswordStrength(req.Password); err != nil {
-			return nil, err
+		// A password is optional: without one the account is passwordless and can only
+		// be used after its owner activates it with an invitation link.
+		if req.Password != "" {
+			if err := ValidatePasswordStrength(req.Password); err != nil {
+				return nil, err
+			}
 		}
 		existing, err := s.repo.GetUserByUsername(ctx, req.Username)
 		if err != nil {
@@ -96,7 +97,7 @@ func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest, actorI
 
 	// Hash password for local users — the plaintext never reaches the DB layer
 	var passwordHash string
-	if authType == "local" {
+	if authType == "local" && req.Password != "" {
 		hash, err := HashPassword(req.Password)
 		if err != nil {
 			return nil, fmt.Errorf("hash password: %w", err)

@@ -33,6 +33,8 @@ import {
   MoreVert as MoreVertIcon,
   Block as BlockIcon,
   CheckCircle as EnableIcon,
+  Link as LinkIcon,
+  ContentCopy as CopyIcon,
 } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { userApi, type User, type Role } from '../api'
@@ -40,6 +42,12 @@ import { useToast, PageToolbar, DataTable, ListPageShell } from '@/components'
 import { validatePassword, apiErrorMessage } from '@/utils/password'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+
+// The server answers with a full link when it knows the public address and with the
+// path otherwise; either way the admin gets something that opens in a browser.
+function absoluteLink(link: { url: string; path: string }): string {
+  return /^https?:\/\//.test(link.url) ? link.url : `${window.location.origin}${link.path}`
+}
 
 export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   const [search, setSearch] = useState('')
@@ -52,9 +60,14 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
   const [selectedRoleIds, setSelectedRoleIds] = useState<number[]>([])
 
-  // Create user dialog
+  // Create user dialog. A new account has no password: its owner activates it with a
+  // one-time link and signs in with a Passkey, so the form only asks who they are.
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
-  const [newUserForm, setNewUserForm] = useState({ username: '', password: '', name: '' })
+  const [newUserForm, setNewUserForm] = useState({ username: '', name: '' })
+
+  // The activation link just issued. It is shown once (the server keeps only a hash),
+  // so the dialog stays until the admin has copied it.
+  const [issuedLink, setIssuedLink] = useState<{ name: string; url: string; expires_at: string } | null>(null)
 
   // Edit user dialog
   const [editDialogOpen, setEditDialogOpen] = useState(false)
@@ -133,24 +146,37 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('user.toast.updateStatusError'))),
   })
 
+  const invitationMutation = useMutation({
+    mutationFn: async ({ user }: { user: Pick<User, 'id' | 'name'> }) => {
+      const res = await userApi.createInvitation(user.id)
+      if (!res.success) throw new Error('invitation')
+      return { name: user.name, url: absoluteLink(res.data), expires_at: res.data.expires_at }
+    },
+    onSuccess: (link) => setIssuedLink(link),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('user.toast.invitationError'))),
+  })
+
   const createMutation = useMutation({
-    mutationFn: (data: { username: string; password: string; name: string }) =>
-      userApi.createUser(data),
-    onSuccess: () => {
+    mutationFn: async (data: { username: string; name: string }) => {
+      const res = await userApi.createUser(data)
+      if (!res.success) throw new Error('create')
+      return res.data
+    },
+    onSuccess: (created) => {
       toast.success(t('user.toast.createSuccess'))
       setCreateDialogOpen(false)
-      setNewUserForm({ username: '', password: '', name: '' })
+      setNewUserForm({ username: '', name: '' })
       invalidateUsers()
+      // The account is unusable until activated, so go straight to its link.
+      invitationMutation.mutate({ user: created })
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('user.toast.createError'))),
   })
 
   const handleCreateUser = () => {
-    if (!newUserForm.username || !newUserForm.password || !newUserForm.name) {
+    if (!newUserForm.username || !newUserForm.name) {
       toast.error(t('common.toast.fillRequired')); return
     }
-    const pwError = validatePassword(t, newUserForm.password)
-    if (pwError) { toast.error(pwError); return }
     createMutation.mutate(newUserForm)
   }
 
@@ -300,8 +326,6 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     />
   ) : null
 
-  const passwordHelper = t('user.field.passwordHelper')
-
   return (
     <>
       {embedded ? (
@@ -369,7 +393,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
           <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField label={`${t('user.field.username')} *`} value={newUserForm.username} onChange={(e) => setNewUserForm({ ...newUserForm, username: e.target.value })} fullWidth helperText={t('user.field.usernameHelper')} />
             <TextField label={`${t('common.label.name')} *`} value={newUserForm.name} onChange={(e) => setNewUserForm({ ...newUserForm, name: e.target.value })} fullWidth />
-            <TextField label={`${t('user.field.password')} *`} type="password" value={newUserForm.password} onChange={(e) => setNewUserForm({ ...newUserForm, password: e.target.value })} fullWidth helperText={passwordHelper} />
+            <Alert severity="info">{t('user.dialog.passwordlessHint')}</Alert>
           </Box>
         </DialogContent>
         <DialogActions>
@@ -479,11 +503,44 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
         </DialogActions>
       </Dialog>
 
+      <Dialog open={Boolean(issuedLink)} onClose={() => setIssuedLink(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('user.dialog.linkTitle', { name: issuedLink?.name })}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Alert severity="warning">{t('user.dialog.linkOnce')}</Alert>
+            <TextField
+              value={issuedLink?.url ?? ''} fullWidth multiline minRows={2}
+              slotProps={{ input: { readOnly: true } }}
+              onFocus={(e) => e.target.select()}
+            />
+            <Typography variant="caption" color="text.secondary">
+              {t('user.dialog.linkExpires', { when: issuedLink ? new Date(issuedLink.expires_at).toLocaleString() : '' })}
+            </Typography>
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button startIcon={<CopyIcon />} onClick={() => {
+            if (!issuedLink) return
+            navigator.clipboard.writeText(issuedLink.url).then(
+              () => toast.success(t('user.toast.linkCopied')),
+              () => toast.error(t('user.toast.linkCopyFailed')),
+            )
+          }}>{t('common.action.copy')}</Button>
+          <Button variant="contained" onClick={() => setIssuedLink(null)}>{t('common.action.close')}</Button>
+        </DialogActions>
+      </Dialog>
+
       <Menu anchorEl={rowMenuAnchor} open={Boolean(rowMenuAnchor)} onClose={() => { setRowMenuAnchor(null); setRowMenuUser(null) }}>
         <MenuItem onClick={() => { if (rowMenuUser) handleOpenRoleDialog(rowMenuUser); setRowMenuAnchor(null) }}>
           <ListItemIcon><RoleIcon fontSize="small" /></ListItemIcon>
           <ListItemText>{t('user.action.setRole')}</ListItemText>
         </MenuItem>
+        {rowMenuUser?.status === 'active' && (
+          <MenuItem onClick={() => { if (rowMenuUser) invitationMutation.mutate({ user: rowMenuUser }); setRowMenuAnchor(null) }}>
+            <ListItemIcon><LinkIcon fontSize="small" /></ListItemIcon>
+            <ListItemText>{t('user.action.activationLink')}</ListItemText>
+          </MenuItem>
+        )}
         {rowMenuUser?.status === 'active' ? (
           <MenuItem onClick={() => { if (rowMenuUser) statusMutation.mutate({ userId: rowMenuUser.id, status: 'inactive' }); setRowMenuAnchor(null) }}>
             <ListItemIcon><BlockIcon fontSize="small" color="warning" /></ListItemIcon>

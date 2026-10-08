@@ -78,7 +78,9 @@ type CreateUserRequest struct {
 	Avatar     string `json:"avatar,omitempty"`
 	// Local auth fields
 	Username string `json:"username,omitempty"` // required for local auth
-	Password string `json:"password,omitempty"` // required for local auth
+	// Password is optional. Omit it to create a passwordless account: its owner
+	// activates it with a one-time link and signs in with a Passkey from then on.
+	Password string `json:"password,omitempty"`
 }
 
 type UpdateUserRequest struct {

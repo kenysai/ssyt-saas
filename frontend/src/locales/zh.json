@@ -23,7 +23,8 @@
       "disable": "停用",
       "import": "批量导入",
       "listView": "列表视图",
-      "kanbanView": "看板视图"
+      "kanbanView": "看板视图",
+      "copy": "复制"
     },
     "label": {
       "all": "全部",
@@ -543,14 +544,19 @@
       "create": "创建用户",
       "setRole": "设置角色",
       "disable": "停用",
-      "enable": "启用"
+      "enable": "启用",
+      "activationLink": "生成激活链接"
     },
     "dialog": {
       "createTitle": "创建本地用户",
       "editTitle": "编辑用户",
       "setRoleTitle": "设置用户角色 - {{name}}",
       "deleteConfirm": "确定要删除用户 {{name}} 吗？此操作不可恢复。",
-      "detailTitle": "用户详情"
+      "detailTitle": "用户详情",
+      "passwordlessHint": "新账号没有密码。创建后会生成一次性激活链接，把它发给本人；本人在自己的设备上创建 Passkey 后即可登录。",
+      "linkTitle": "{{name}} 的激活链接",
+      "linkOnce": "这个链接只显示一次，关闭后无法再查看；丢失后可以重新生成，旧链接会立即失效。",
+      "linkExpires": "有效期至 {{when}}，只能使用一次。"
     },
     "toast": {
       "loadFailed": "加载用户列表失败",
@@ -571,7 +577,10 @@
       "deleteFailed": "删除失败",
       "deleteError": "删除用户失败",
       "detailFailed": "获取用户详情失败",
-      "passwordComplexity": "密码需包含大写字母、小写字母和数字"
+      "passwordComplexity": "密码需包含大写字母、小写字母和数字",
+      "invitationError": "生成激活链接失败",
+      "linkCopied": "链接已复制",
+      "linkCopyFailed": "复制失败，请手动选择并复制"
     }
   },
   "role": {
@@ -1865,5 +1874,20 @@
       "yes": "是",
       "no": "否"
     }
+  },
+  "activate": {
+    "title": "激活账号",
+    "intro": "{{name}}，欢迎。请在这台设备上创建 Passkey，之后用它登录，不需要密码。",
+    "account": "账号",
+    "deviceName": "设备名称（可选）",
+    "deviceNamePlaceholder": "例如：我的 MacBook",
+    "defaultDeviceName": "我的设备",
+    "submit": "创建 Passkey 并登录",
+    "registering": "请在系统提示中确认…",
+    "cancelled": "你取消了操作。链接仍然有效，可以再试一次。",
+    "failed": "创建 Passkey 失败。链接仍然有效，请重试；如果多次失败，请联系管理员。",
+    "invalid": "此激活链接无效或已过期，请联系管理员重新发送。",
+    "unsupported": "当前浏览器不支持 Passkey，请用系统浏览器（Safari、Chrome 等）打开这个链接。",
+    "hint": "建议之后在个人设置里再添加一台设备，避免设备丢失后无法登录。"
   }
 }

@@ -17,6 +17,7 @@ const ExamPage = lazy(() => import('@/modules/public/pages/ExamPage').then((m) =
 const PersonalSettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.PersonalSettingsPage })))
 const SystemSettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.SystemSettingsPage })))
 const WeComBindCallbackPage = lazy(() => import('@/pages/WeComBindCallbackPage').then((m) => ({ default: m.WeComBindCallbackPage })))
+const ActivatePage = lazy(() => import('@/modules/user/pages/ActivatePage').then((m) => ({ default: m.ActivatePage })))
 const SyncReviewPage = lazy(() => import('@/modules/wecom/pages/SyncReviewPage').then((m) => ({ default: m.SyncReviewPage })))
 const DepartmentTreePage = lazy(() => import('@/modules/organization/pages/DepartmentTreePage').then((m) => ({ default: m.DepartmentTreePage })))
 const EmployeeListPage = lazy(() => import('@/modules/employee/pages/EmployeeListPage').then((m) => ({ default: m.EmployeeListPage })))
@@ -100,6 +101,14 @@ export function AppRouter() {
             element={
               <AuthLayout>
                 <Login />
+              </AuthLayout>
+            }
+          />
+          <Route
+            path="/activate/:token"
+            element={
+              <AuthLayout>
+                <ActivatePage />
               </AuthLayout>
             }
           />

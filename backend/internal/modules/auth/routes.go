@@ -12,10 +12,15 @@ import (
 const (
 	localLoginRateLimit  = 10
 	localLoginRateWindow = time.Minute
+
+	// Activation links are 256-bit random, so guessing one is not realistic; the limit
+	// is there to keep the public endpoints from being used as a free probe.
+	activationRateLimit  = 30
+	activationRateWindow = time.Minute
 )
 
 // RegisterRoutes registers auth routes
-func RegisterRoutes(router *gin.RouterGroup, handler *Handler, passkeyHandler *PasskeyHandler, authMiddleware *AuthMiddleware, redisClient *redis.Client) {
+func RegisterRoutes(router *gin.RouterGroup, handler *Handler, passkeyHandler *PasskeyHandler, activation *ActivationHandler, authMiddleware *AuthMiddleware, redisClient *redis.Client) {
 	auth := router.Group("/auth")
 	{
 		// Public routes
@@ -27,6 +32,17 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, passkeyHandler *P
 		auth.GET("/login-options", handler.LoginOptions)
 		auth.GET("/wecom/qr-url", handler.WeComQRURL)
 		auth.GET("/wecom/oauth-url", handler.WeComOAuthURL)
+
+		// Activation links: a person with no password and no session proves they hold a
+		// one-time link and registers a Passkey. Rate limited like the other public
+		// sign-in endpoints; every bad link gets the same answer.
+		if activation != nil {
+			act := auth.Group("/activate/:token",
+				middleware.RateLimitByIP(redisClient, "activate", activationRateLimit, activationRateWindow))
+			act.GET("", activation.Preview)
+			act.POST("/begin", activation.Begin)
+			act.POST("/finish", activation.Finish)
+		}
 
 		// Passkey public routes (login ceremony — no JWT required)
 		if passkeyHandler != nil {
