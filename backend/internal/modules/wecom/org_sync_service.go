@@ -22,6 +22,10 @@ import (
 // pending (the transaction rolls back) rather than reviving the deleted row.
 var ErrSyncTargetDeleted = errors.New("target record has been deleted")
 
+// ErrSyncTargetTaken is returned when approving a proposal to link a local
+// record that has since been linked to a different WeCom record.
+var ErrSyncTargetTaken = errors.New("target record is already linked to another WeCom record")
+
 // OrgSyncService handles organization sync with WeCom.
 //
 // Syncs never write departments/employees directly. Each run creates a
@@ -62,12 +66,16 @@ func (s *OrgSyncService) SyncDepartments(ctx context.Context, triggeredBy string
 		return record, s.failEmptySync(ctx, record, "WeCom returned no departments")
 	}
 
+	bindings := s.planBindings(ctx, depts.Department)
+
 	var staged, failed, skipped int
 	seen := make(map[int]bool, len(depts.Department))
 	for _, dept := range depts.Department {
 		seen[dept.ID] = true
-		change, err := s.stageDepartment(ctx, record.ID, dept)
+		change, err := s.stageDepartment(ctx, record.ID, dept, bindings[dept.ID])
 		if err != nil {
+			zap.L().Warn("wecom sync: failed to stage department",
+				zap.Int("wecom_dept_id", dept.ID), zap.Error(err))
 			failed++
 			continue
 		}
@@ -276,7 +284,7 @@ func (s *OrgSyncService) HandleDepartmentCallback(ctx context.Context, deptID in
 		if err != nil {
 			return err
 		}
-		_, err = s.stageDepartment(ctx, record.ID, dept.Department)
+		_, err = s.stageDepartment(ctx, record.ID, dept.Department, 0)
 		return err
 	case "delete":
 		return s.markDepartmentDeleted(ctx, deptID)
@@ -469,10 +477,16 @@ func (s *OrgSyncService) ApproveAllNew(ctx context.Context, syncRecordID int, re
 // stageDepartment computes a PendingChange for one WeCom department and inserts
 // it. Returns nil when the local record already matches (no conflict), and an
 // error when the record could not be staged.
-func (s *OrgSyncService) stageDepartment(ctx context.Context, syncRecordID int, dept client.Department) (*PendingChange, error) {
+func (s *OrgSyncService) stageDepartment(ctx context.Context, syncRecordID int, dept client.Department, bindTo int) (*PendingChange, error) {
 	existingID, err := s.getDepartmentByWxID(ctx, dept.ID)
 	if err != nil {
 		return nil, err
+	}
+	// Not linked yet: bindTo is the unlinked local department that matched this one
+	// by name and parent. It is only a proposal; wx_dept_id is written on approval.
+	bindingLocal := existingID == 0 && bindTo > 0
+	if bindingLocal {
+		existingID = bindTo
 	}
 
 	changeType := PendingChangeCreate
@@ -485,6 +499,10 @@ func (s *OrgSyncService) stageDepartment(ctx context.Context, syncRecordID int, 
 			return nil, err
 		}
 		diffFields = diffDepartment(dept, current)
+		if bindingLocal {
+			// Always reviewed: linking is a decision even when every field agrees.
+			diffFields = append([]string{"wx_dept_id"}, diffFields...)
+		}
 		if len(diffFields) == 0 {
 			// Local already matches WeCom; nothing for a human to review.
 			return nil, nil
@@ -528,6 +546,15 @@ func (s *OrgSyncService) stageEmployee(ctx context.Context, syncRecordID int, us
 			matchedBy = "email"
 		}
 	}
+	if existingID == 0 {
+		// Email is no longer sent to new self-built apps, so fall back to the name.
+		// Only a single unlinked local employee with this exact name is proposed;
+		// anything ambiguous stays a new record for the reviewer to deal with.
+		existingID = s.getUnlinkedEmployeeByUniqueName(ctx, user.Name)
+		if existingID > 0 {
+			matchedBy = "name"
+		}
+	}
 
 	changeType := PendingChangeCreate
 	curData := (*string)(nil)
@@ -539,7 +566,7 @@ func (s *OrgSyncService) stageEmployee(ctx context.Context, syncRecordID int, us
 		if err != nil {
 			return nil, err
 		}
-		diffFields = diffEmployee(user, current, matchedBy == "email")
+		diffFields = diffEmployee(user, current, matchedBy != "wx_userid")
 		if len(diffFields) == 0 {
 			return nil, nil
 		}
@@ -634,7 +661,7 @@ func (s *OrgSyncService) applyPendingChange(ctx context.Context, change *Pending
 		if err := json.Unmarshal([]byte(change.ProposedData), &dept); err != nil {
 			return "", err
 		}
-		if err := s.upsertDepartment(ctx, tx, dept); err != nil {
+		if err := s.upsertDepartment(ctx, tx, dept, localTarget(change)); err != nil {
 			return "", err
 		}
 	case "employee":
@@ -642,7 +669,7 @@ func (s *OrgSyncService) applyPendingChange(ctx context.Context, change *Pending
 		if err := json.Unmarshal([]byte(change.ProposedData), &user); err != nil {
 			return "", err
 		}
-		if err := s.upsertEmployee(ctx, tx, user); err != nil {
+		if err := s.upsertEmployee(ctx, tx, user, localTarget(change)); err != nil {
 			return "", err
 		}
 		employeeID, err := s.getEmployeeByWxUserIDFromTx(ctx, tx, user.UserID)
@@ -650,7 +677,7 @@ func (s *OrgSyncService) applyPendingChange(ctx context.Context, change *Pending
 			return "", err
 		}
 		if employeeID > 0 {
-			if err := s.SyncEmployeeDepartments(ctx, employeeID, user.Department, user.IsLeaderIn, user.MainDepartment); err != nil {
+			if err := s.SyncEmployeeDepartments(ctx, tx, employeeID, user.Department, leaderDepartments(user.Department, user.IsLeaderInDept), user.MainDepartment); err != nil {
 				return "", err
 			}
 		}
@@ -676,10 +703,30 @@ func (s *OrgSyncService) setPendingChangeReviewed(ctx context.Context, id int, r
 }
 
 // upsertDepartment writes a department by its WeCom id.
-func (s *OrgSyncService) upsertDepartment(ctx context.Context, tx pgx.Tx, dept client.Department) error {
+func (s *OrgSyncService) upsertDepartment(ctx context.Context, tx pgx.Tx, dept client.Department, bindTo int) error {
 	existingID, err := s.getDepartmentByWxIDFromTx(ctx, tx, dept.ID)
 	if err != nil {
 		return err
+	}
+	if existingID == 0 && bindTo > 0 {
+		// A reviewed proposal to link an existing local department. Only an unlinked
+		// one may be linked, so two WeCom departments can never claim the same row.
+		var linked *int
+		if err := tx.QueryRow(ctx,
+			`SELECT wx_dept_id FROM departments WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, bindTo,
+		).Scan(&linked); err != nil {
+			if err == pgx.ErrNoRows {
+				return fmt.Errorf("department %d: %w", bindTo, ErrSyncTargetDeleted)
+			}
+			return err
+		}
+		if linked != nil && *linked != dept.ID {
+			return fmt.Errorf("department %d: %w", bindTo, ErrSyncTargetTaken)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE departments SET wx_dept_id = $2 WHERE id = $1`, bindTo, dept.ID); err != nil {
+			return err
+		}
+		existingID = bindTo
 	}
 	departmentLeader := strings.Join(dept.DepartmentLeader, ",")
 	hideDept := dept.HideDept == 1
@@ -720,10 +767,27 @@ func (s *OrgSyncService) upsertDepartment(ctx context.Context, tx pgx.Tx, dept c
 
 // upsertEmployee writes an employee by its WeCom userid, binding phone/email
 // and syncing its member fields from the WeCom payload.
-func (s *OrgSyncService) upsertEmployee(ctx context.Context, tx pgx.Tx, user client.UserResponse) error {
+func (s *OrgSyncService) upsertEmployee(ctx context.Context, tx pgx.Tx, user client.UserResponse, bindTo int) error {
 	existingID, err := s.getEmployeeByWxUserIDFromTx(ctx, tx, user.UserID)
 	if err != nil {
 		return err
+	}
+	if existingID == 0 && bindTo > 0 {
+		// A reviewed proposal to link an existing local employee (matched by email or
+		// name). Re-check at the moment of linking that nobody else holds it.
+		var linked *string
+		if err := tx.QueryRow(ctx,
+			`SELECT wecom_userid FROM employees WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, bindTo,
+		).Scan(&linked); err != nil {
+			if err == pgx.ErrNoRows {
+				return fmt.Errorf("employee %d: %w", bindTo, ErrSyncTargetDeleted)
+			}
+			return err
+		}
+		if linked != nil && *linked != "" && *linked != user.UserID {
+			return fmt.Errorf("employee %d: %w", bindTo, ErrSyncTargetTaken)
+		}
+		existingID = bindTo
 	}
 	if existingID == 0 && user.Email != "" {
 		existingID, _ = s.getEmployeeByEmailFromTx(ctx, tx, user.Email)
@@ -733,11 +797,22 @@ func (s *OrgSyncService) upsertEmployee(ctx context.Context, tx pgx.Tx, user cli
 	hideMobile := user.HideMobile == 1
 
 	if existingID > 0 {
+		// Optional fields use NULLIF/COALESCE so an empty WeCom value keeps the local one:
+		// since 2022 new self-built apps are not sent phone/email/gender/avatar at all.
 		query := `
 			UPDATE employees SET
-				name = $2, english_name = $3, alias = $4, position = $5,
-				external_position = $6, phone = $7, telephone = $8, email = $9,
-				avatar = $10, thumb_avatar = $11, qrcode = $12, gender = $13,
+				name = $2,
+				english_name = COALESCE(NULLIF($3, ''), english_name),
+				alias = COALESCE(NULLIF($4, ''), alias),
+				position = COALESCE(NULLIF($5, ''), position),
+				external_position = COALESCE(NULLIF($6, ''), external_position),
+				phone = COALESCE(NULLIF($7, ''), phone),
+				telephone = COALESCE(NULLIF($8, ''), telephone),
+				email = COALESCE(NULLIF($9, ''), email),
+				avatar = COALESCE(NULLIF($10, ''), avatar),
+				thumb_avatar = COALESCE(NULLIF($11, ''), thumb_avatar),
+				qrcode = COALESCE(NULLIF($12, ''), qrcode),
+				gender = COALESCE(NULLIF($13, ''), gender),
 				main_department_id = $14, hide_mobile = $15, wecom_status = $16,
 				updated_at = $17
 			WHERE id = $1 AND deleted_at IS NULL
@@ -803,8 +878,7 @@ func (s *OrgSyncService) upsertEmployee(ctx context.Context, tx pgx.Tx, user cli
 // diffDepartment returns the field names whose local value differs from the
 // WeCom value. Empty diff means the local record already matches WeCom.
 func diffDepartment(dept client.Department, current string) []string {
-	cur := map[string]string{}
-	_ = json.Unmarshal([]byte(current), &cur)
+	cur := decodeCurrent(current)
 
 	diffFields := make([]string, 0, 5)
 	if normStr(cur["name"]) != dept.Name {
@@ -831,27 +905,22 @@ func diffDepartment(dept client.Department, current string) []string {
 // is true (matched by email, not by wecom_userid), the wecom_userid binding is
 // itself reported as a conflict so the reviewer sees it.
 func diffEmployee(user client.UserResponse, current string, bindByEmail bool) []string {
-	cur := map[string]string{}
-	_ = json.Unmarshal([]byte(current), &cur)
+	cur := decodeCurrent(current)
 
 	diffFields := make([]string, 0, 12)
-	addIfDiff := func(field, proposed, local string) {
-		if normStr(local) != normStr(proposed) {
-			diffFields = append(diffFields, field)
-		}
+	// name always comes from WeCom; everything WeCom may leave empty only counts as a
+	// difference when it carries a value that differs from the local one.
+	if normStr(cur["name"]) != normStr(user.Name) {
+		diffFields = append(diffFields, "name")
 	}
-
 	if bindByEmail && normStr(cur["wecom_userid"]) != user.UserID {
 		diffFields = append(diffFields, "wecom_userid")
 	}
-	addIfDiff("name", user.Name, cur["name"])
-	addIfDiff("email", user.Email, cur["email"])
-	addIfDiff("phone", user.Mobile, cur["phone"])
-	addIfDiff("english_name", user.EnglishName, cur["english_name"])
-	addIfDiff("alias", user.Alias, cur["alias"])
-	addIfDiff("position", user.Position, cur["position"])
-	addIfDiff("external_position", user.ExternalPosition, cur["external_position"])
-	addIfDiff("gender", convertWeComGender(user.Gender), cur["gender"])
+	for _, f := range []string{"email", "phone", "english_name", "alias", "position", "external_position", "gender"} {
+		if differs(optionalEmployeeFields(user)[f], cur[f]) {
+			diffFields = append(diffFields, f)
+		}
+	}
 	if normInt(cur["main_department_id"]) != user.MainDepartment {
 		diffFields = append(diffFields, "main_department_id")
 	}
@@ -875,10 +944,11 @@ func normBool(v string) bool { return strings.TrimSpace(v) == "true" }
 // JSON string for the current_data column.
 func (s *OrgSyncService) getDepartmentCurrent(ctx context.Context, id int) (string, error) {
 	var name, departmentLeader string
-	var parentID, sortOrder, hideDept int
+	var parentID, sortOrder int
+	var hideDept bool
 	err := s.pool.QueryRow(ctx, `
 		SELECT name, COALESCE(wx_parent_id, 0), COALESCE(sort_order, 0),
-		       COALESCE(department_leader, ''), COALESCE(hide_dept, 0)
+		       COALESCE(department_leader, ''), COALESCE(hide_dept, false)
 		FROM departments WHERE id = $1 AND deleted_at IS NULL
 	`, id).Scan(&name, &parentID, &sortOrder, &departmentLeader, &hideDept)
 	if err != nil {
@@ -983,6 +1053,34 @@ func (s *OrgSyncService) getEmployeeByWxUserIDFromTx(ctx context.Context, tx pgx
 		return 0, nil
 	}
 	return id, err
+}
+
+// getUnlinkedEmployeeByUniqueName returns the id of the only active employee with
+// this name that is not yet linked to WeCom, or 0 when there is none or several.
+func (s *OrgSyncService) getUnlinkedEmployeeByUniqueName(ctx context.Context, name string) int {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return 0
+	}
+	rows, err := s.pool.Query(ctx,
+		`SELECT id FROM employees
+		 WHERE btrim(name) = $1 AND (wecom_userid IS NULL OR wecom_userid = '') AND deleted_at IS NULL
+		 LIMIT 2`, name)
+	if err != nil {
+		return 0
+	}
+	defer rows.Close()
+	var ids []int
+	for rows.Next() {
+		var id int
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) != 1 {
+		return 0
+	}
+	return ids[0]
 }
 
 func (s *OrgSyncService) getEmployeeByEmail(ctx context.Context, email string) (int, error) {
@@ -1112,6 +1210,32 @@ func (s *OrgSyncService) logEmptyDepartments(depts *client.DepartmentListRespons
 		zap.String("errmsg", depts.ErrMsg))
 }
 
+// planBindings matches WeCom departments to still-unlinked local ones by name and
+// parent (see planDepartmentBindings). A failure to read local departments only
+// means nothing is proposed for linking; departments are then staged as before.
+func (s *OrgSyncService) planBindings(ctx context.Context, wecom []client.Department) map[int]int {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id, name, COALESCE(parent_id, 0), COALESCE(wx_dept_id, 0) FROM departments WHERE deleted_at IS NULL`)
+	if err != nil {
+		zap.L().Warn("wecom sync: could not read local departments for matching", zap.Error(err))
+		return nil
+	}
+	defer rows.Close()
+	local := make([]localDepartment, 0, 128)
+	for rows.Next() {
+		var d localDepartment
+		if err := rows.Scan(&d.ID, &d.Name, &d.ParentID, &d.WxID); err != nil {
+			zap.L().Warn("wecom sync: could not read local departments for matching", zap.Error(err))
+			return nil
+		}
+		local = append(local, d)
+	}
+	if rows.Err() != nil {
+		return nil
+	}
+	return planDepartmentBindings(wecom, local)
+}
+
 // weComDeniedCodes are WeCom answers meaning the credential may not read the
 // directory (permission, visible range, trusted IP, restricted secret), as
 // opposed to an outage or a bug on our side.
@@ -1228,9 +1352,12 @@ func (s *OrgSyncService) ResolveParentIDs(ctx context.Context) error {
 // WeCom's main_department becomes the primary department; if it is not among the
 // synced departments, the first resolved department is used so an employee with
 // departments always has exactly one primary.
-func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, employeeID int, departments []int, isLeaderIn []int, mainDeptWxID int) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM employee_departments WHERE employee_id = $1`, employeeID)
-	if err != nil {
+//
+// It runs on the caller's transaction: the employee may have been created in that
+// same transaction, and a separate connection could neither see it nor roll back
+// with it. Unknown WeCom departments (not synced locally yet) are skipped.
+func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, tx pgx.Tx, employeeID int, departments []int, leaderOf []int, mainDeptWxID int) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM employee_departments WHERE employee_id = $1`, employeeID); err != nil {
 		return err
 	}
 
@@ -1242,12 +1369,15 @@ func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, employeeID
 	resolved := make([]resolvedDept, 0, len(departments))
 	for _, deptWxID := range departments {
 		var localDeptID int
-		err := s.pool.QueryRow(ctx, `SELECT id FROM departments WHERE wx_dept_id = $1 AND deleted_at IS NULL`, deptWxID).Scan(&localDeptID)
-		if err != nil {
+		err := tx.QueryRow(ctx, `SELECT id FROM departments WHERE wx_dept_id = $1 AND deleted_at IS NULL`, deptWxID).Scan(&localDeptID)
+		if err == pgx.ErrNoRows {
 			continue
 		}
+		if err != nil {
+			return err
+		}
 		isLeader := false
-		for _, leaderDeptID := range isLeaderIn {
+		for _, leaderDeptID := range leaderOf {
 			if leaderDeptID == deptWxID {
 				isLeader = true
 				break
@@ -1263,12 +1393,11 @@ func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, employeeID
 	primaryIdx := primaryDepartmentIndex(wxIDs, mainDeptWxID)
 
 	for i, d := range resolved {
-		_, err = s.pool.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			INSERT INTO employee_departments (employee_id, department_id, is_leader, is_primary, created_at)
 			VALUES ($1, $2, $3, $4, $5)
-		`, employeeID, d.localID, d.isLeader, i == primaryIdx, time.Now())
-		if err != nil {
-			continue
+		`, employeeID, d.localID, d.isLeader, i == primaryIdx, time.Now()); err != nil {
+			return err
 		}
 	}
 	return nil

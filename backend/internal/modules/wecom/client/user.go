@@ -26,7 +26,8 @@ type UserResponse struct {
 	ThumbAvatar    string `json:"thumb_avatar"`    // 头像缩略图url
 	QRCode         string `json:"qr_code"`         // 员工个人二维码
 	Status         int    `json:"status"`          // 激活状态: 1=已激活, 2=已禁用, 4=未激活, 5=退出企业
-	IsLeaderIn     []int  `json:"is_leader_in"`    // 作为部门长的部门ID列表
+	// IsLeaderInDept is aligned with Department: 1 where the member leads that department.
+	IsLeaderInDept []int `json:"is_leader_in_dept"`
 	Gender         string `json:"gender"`          // 性别: 1=男, 2=女
 }
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -158,5 +159,227 @@ func TestWeComSyncKeepsOtherWeComFailuresInternal(t *testing.T) {
 	var appErr *apperrors.AppError
 	if err == nil || errors.As(err, &appErr) {
 		t.Errorf("err = %v, want a plain (internal) error for a non-permission WeCom failure", err)
+	}
+}
+
+// ---- matching local records to WeCom and not blanking local data ----
+
+// fakeDirectory serves a department tree and the members of each department.
+func newDirectoryService(t *testing.T, env *testutil.Env, depts string, users map[string]string) *wecom.OrgSyncService {
+	t.Helper()
+	return newSyncService(t, env, depts, users)
+}
+
+// reviewer makes the mock admin ("dev_user") a real user so approvals can record who reviewed.
+func reviewer(t *testing.T, env *testutil.Env) {
+	t.Helper()
+	env.CreateUser(t, "dev_user", 0)
+}
+
+func pendingFor(t *testing.T, env *testutil.Env, entity, wecomID string) (id int, changeType string, diff string, local int) {
+	t.Helper()
+	var l *int
+	row := env.Pool.QueryRow(t.Context(),
+		`SELECT id, change_type, array_to_string(diff_fields, ','), local_entity_id
+		 FROM wecom_sync_pending_changes WHERE entity_type = $1 AND wecom_id = $2 ORDER BY id DESC LIMIT 1`, entity, wecomID)
+	if err := row.Scan(&id, &changeType, &diff, &l); err != nil {
+		t.Fatalf("no pending %s change for %s: %v", entity, wecomID, err)
+	}
+	if l != nil {
+		local = *l
+	}
+	return
+}
+
+// Local departments were created by hand and have never been linked to WeCom. A
+// sync must propose linking the ones that match by name and parent (not create
+// duplicates), and linking must only happen once a reviewer approves.
+func TestWeComSyncProposesLinkingLocalDepartmentsByNameAndParent(t *testing.T) {
+	env := testutil.New(t)
+	reviewer(t, env)
+	root := env.Department(t, "公司", 0)
+	dev := env.Department(t, "研发", root)
+	env.Department(t, "研发", root) // a second 研发 under the same parent: ambiguous, must not be linked
+	be := env.Department(t, "后端", dev)
+
+	svc := newDirectoryService(t, env,
+		`[{"id":1,"name":"公司","parentid":0},{"id":2,"name":"研发","parentid":1},{"id":3,"name":"后端","parentid":2},{"id":4,"name":"市场","parentid":1}]`, nil)
+	if _, err := svc.SyncDepartments(t.Context(), "tester"); err != nil {
+		t.Fatalf("SyncDepartments: %v", err)
+	}
+
+	// 公司 matches the single local root, 后端 matches under the *matched* parent chain only
+	// when its parent resolved; 研发 is ambiguous so it is a plain create, which also means
+	// 后端 (whose parent has no safe counterpart) is a create too.
+	_, ct, diff, local := pendingFor(t, env, "department", "1")
+	if ct != "conflict" || local != root || !strings.Contains(diff, "wx_dept_id") {
+		t.Errorf("公司: change=%s local=%d diff=%q, want a conflict proposing to link local %d", ct, local, diff, root)
+	}
+	if _, ct, _, _ := pendingFor(t, env, "department", "2"); ct != "create" {
+		t.Errorf("ambiguous 研发 must stay a create, got %s", ct)
+	}
+	if _, ct, _, _ := pendingFor(t, env, "department", "4"); ct != "create" {
+		t.Errorf("市场 has no local counterpart and must be a create, got %s", ct)
+	}
+	_ = be
+
+	// Nothing is linked until it is approved.
+	if n := env.QueryInt(t, `SELECT count(*) FROM departments WHERE wx_dept_id IS NOT NULL`); n != 0 {
+		t.Fatalf("%d departments were linked before any review", n)
+	}
+
+	id, _, _, _ := pendingFor(t, env, "department", "1")
+	if resp := env.Do(t, testutil.Admin, "POST", "/api/wecom/sync/pending/"+strconv.Itoa(id)+"/approve", nil); resp.Status != 200 {
+		t.Fatalf("approve = %s", resp)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM departments WHERE id = $1 AND wx_dept_id = 1`, root); n != 1 {
+		t.Errorf("approving did not link the matched local department")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM departments WHERE deleted_at IS NULL`); n != 4 {
+		t.Errorf("departments = %d, want the 4 local ones (approving a link must not create a duplicate)", n)
+	}
+}
+
+// Approving a link must not steal a local department that another WeCom
+// department linked in the meantime.
+func TestWeComApprovingALinkRefusesAnAlreadyLinkedDepartment(t *testing.T) {
+	env := testutil.New(t)
+	reviewer(t, env)
+	root := env.Department(t, "公司", 0)
+	svc := newDirectoryService(t, env, `[{"id":1,"name":"公司","parentid":0}]`, nil)
+	if _, err := svc.SyncDepartments(t.Context(), "tester"); err != nil {
+		t.Fatalf("SyncDepartments: %v", err)
+	}
+	id, _, _, _ := pendingFor(t, env, "department", "1")
+
+	env.Exec(t, `UPDATE departments SET wx_dept_id = 99 WHERE id = $1`, root) // someone else got there first
+	resp := env.Do(t, testutil.Admin, "POST", "/api/wecom/sync/pending/"+strconv.Itoa(id)+"/approve", nil)
+	if resp.Status == 200 {
+		t.Fatalf("approve = %s, want a refusal", resp)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM departments WHERE id = $1 AND wx_dept_id = 99`, root); n != 1 {
+		t.Errorf("the existing link was overwritten")
+	}
+}
+
+// 327 local employees have never been linked to WeCom and WeCom no longer sends
+// emails to new apps. A member whose name matches exactly one local employee is
+// proposed as that employee; the link is only made on approval.
+func TestWeComSyncLinksEmployeesByUniqueName(t *testing.T) {
+	env := testutil.New(t)
+	reviewer(t, env)
+	dept := env.Department(t, "研发", 0)
+	hou := env.Employee(t, "侯鑫", dept)
+	env.Exec(t, `UPDATE employees SET email = 'hx@corp.com', phone = '13800001111', position = '后端工程师' WHERE id = $1`, hou)
+	env.Employee(t, "李雷", dept)
+	env.Employee(t, "李雷", dept) // two local 李雷: ambiguous
+
+	svc := newDirectoryService(t, env,
+		`[{"id":1,"name":"研发","parentid":0}]`,
+		map[string]string{"1": `[
+			{"UserId":"lumen","name":"侯鑫","department":[1],"main_department":1,"status":1},
+			{"UserId":"lilei","name":"李雷","department":[1],"main_department":1,"status":1},
+			{"UserId":"newbie","name":"新人","department":[1],"main_department":1,"status":1}]`})
+	if _, err := svc.SyncEmployees(t.Context(), "tester"); err != nil {
+		t.Fatalf("SyncEmployees: %v", err)
+	}
+
+	id, ct, diff, local := pendingFor(t, env, "employee", "lumen")
+	if ct != "conflict" || local != hou {
+		t.Fatalf("侯鑫: change=%s local=%d diff=%q, want a conflict against local %d", ct, local, diff, hou)
+	}
+	for _, f := range []string{"email", "phone", "position"} {
+		if strings.Contains(diff, f) {
+			t.Errorf("diff %q lists %s, but WeCom sent nothing for it, so it must not be a difference", diff, f)
+		}
+	}
+	if _, ct, _, _ := pendingFor(t, env, "employee", "lilei"); ct != "create" {
+		t.Errorf("an ambiguous name must stay a create, got %s", ct)
+	}
+	if _, ct, _, _ := pendingFor(t, env, "employee", "newbie"); ct != "create" {
+		t.Errorf("an unknown name must be a create, got %s", ct)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE wecom_userid IS NOT NULL`); n != 0 {
+		t.Fatalf("%d employees were linked before any review", n)
+	}
+
+	if resp := env.Do(t, testutil.Admin, "POST", "/api/wecom/sync/pending/"+strconv.Itoa(id)+"/approve", nil); resp.Status != 200 {
+		t.Fatalf("approve = %s", resp)
+	}
+	var wx, email, phone, position string
+	if err := env.Pool.QueryRow(t.Context(),
+		`SELECT COALESCE(wecom_userid,''), COALESCE(email,''), COALESCE(phone,''), COALESCE(position,'') FROM employees WHERE id = $1`, hou,
+	).Scan(&wx, &email, &phone, &position); err != nil {
+		t.Fatal(err)
+	}
+	if wx != "lumen" {
+		t.Errorf("wecom_userid = %q, want lumen", wx)
+	}
+	if email != "hx@corp.com" || phone != "13800001111" || position != "后端工程师" {
+		t.Errorf("approving blanked local data: email=%q phone=%q position=%q (WeCom sent none of them)", email, phone, position)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE deleted_at IS NULL`); n != 3 {
+		t.Errorf("employees = %d, want the 3 local ones (a link must not create a duplicate)", n)
+	}
+}
+
+// A value WeCom does send that differs from the local one is a difference to
+// review, and approving it overwrites; one it does not send never does.
+func TestWeComSyncOverwritesOnlyWithAReviewedNonEmptyValue(t *testing.T) {
+	env := testutil.New(t)
+	reviewer(t, env)
+	dept := env.Department(t, "研发", 0)
+	emp := env.Employee(t, "王五", dept)
+	env.Exec(t, `UPDATE employees SET wecom_userid = 'wangwu', email = 'old@corp.com', phone = '13900000000', wecom_status = 1, main_department_id = 1 WHERE id = $1`, emp)
+
+	svc := newDirectoryService(t, env,
+		`[{"id":1,"name":"研发","parentid":0}]`,
+		map[string]string{"1": `[{"UserId":"wangwu","name":"王五","email":"new@corp.com","department":[1],"main_department":1,"status":1}]`})
+	if _, err := svc.SyncEmployees(t.Context(), "tester"); err != nil {
+		t.Fatalf("SyncEmployees: %v", err)
+	}
+	id, _, diff, _ := pendingFor(t, env, "employee", "wangwu")
+	if diff != "email" {
+		t.Fatalf("diff = %q, want only email (phone was not sent, so it is not a difference)", diff)
+	}
+	if resp := env.Do(t, testutil.Admin, "POST", "/api/wecom/sync/pending/"+strconv.Itoa(id)+"/approve", nil); resp.Status != 200 {
+		t.Fatalf("approve = %s", resp)
+	}
+	var email, phone string
+	if err := env.Pool.QueryRow(t.Context(), `SELECT email, phone FROM employees WHERE id = $1`, emp).Scan(&email, &phone); err != nil {
+		t.Fatal(err)
+	}
+	if email != "new@corp.com" {
+		t.Errorf("email = %q, want the reviewed WeCom value", email)
+	}
+	if phone != "13900000000" {
+		t.Errorf("phone = %q, want the local value kept because WeCom sent none", phone)
+	}
+}
+
+// WeCom reports who leads which department as is_leader_in_dept, aligned with the
+// member's departments.
+func TestWeComApprovalRecordsDepartmentLeaders(t *testing.T) {
+	env := testutil.New(t)
+	reviewer(t, env)
+	svc := newDirectoryService(t, env,
+		`[{"id":1,"name":"研发","parentid":0},{"id":2,"name":"后端","parentid":1}]`,
+		map[string]string{"1": `[{"UserId":"boss","name":"老板","department":[1,2],"is_leader_in_dept":[0,1],"main_department":1,"status":1}]`})
+	if _, err := svc.SyncDepartments(t.Context(), "tester"); err != nil {
+		t.Fatal(err)
+	}
+	env.Do(t, testutil.Admin, "POST", "/api/wecom/sync/pending/approve-all-new", map[string]any{"sync_record_id": env.QueryInt(t, `SELECT max(id) FROM wecom_sync_records`)})
+	if _, err := svc.SyncEmployees(t.Context(), "tester"); err != nil {
+		t.Fatal(err)
+	}
+	id, _, _, _ := pendingFor(t, env, "employee", "boss")
+	if resp := env.Do(t, testutil.Admin, "POST", "/api/wecom/sync/pending/"+strconv.Itoa(id)+"/approve", nil); resp.Status != 200 {
+		t.Fatalf("approve = %s", resp)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employee_departments ed JOIN departments d ON d.id = ed.department_id WHERE d.wx_dept_id = 2 AND ed.is_leader`); n != 1 {
+		t.Errorf("the member should lead department 2")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employee_departments ed JOIN departments d ON d.id = ed.department_id WHERE d.wx_dept_id = 1 AND ed.is_leader`); n != 0 {
+		t.Errorf("the member must not lead department 1")
 	}
 }
