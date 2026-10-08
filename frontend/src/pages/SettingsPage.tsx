@@ -8,6 +8,7 @@ import { meApi, passkeyApi } from '@/modules/user/api'
 import { isInWeComClient } from '@/utils/wecom'
 import { prepareCreationOptions, serializeCredential } from '@/utils/webauthn'
 import { DepartmentSettings } from '@/modules/organization/pages/DepartmentSettings'
+import { SyncPanel } from '@/modules/wecom/pages/SyncReviewPage'
 import { ClientListPage } from '@/modules/project/pages/ClientListPage'
 import { CompanySettings } from '@/modules/company/components/CompanySettings'
 import { RoleManagement } from '@/modules/user/components/RoleManagement'
@@ -40,7 +41,7 @@ import { apiErrorMessage } from '@/utils/password'
 import { assetApi, AssetCategory, type ImportAssetCategoryRow, type ImportAssetCategoryResult, type ImportAssetCategoryResultRow } from '@/modules/asset/api'
 import { techStackConfigApi, type TechStackConfig, type ImportTechStackRow, type ImportTechStackResult, type ImportTechStackResultRow } from '@/modules/tech_stack_config/api'
 
-type NavItem = { key: string; label: string; adminOnly?: boolean }
+type NavItem = { key: string; label: string; adminOnly?: boolean; permission?: string }
 type NavGroup = { header: string; items: NavItem[] }
 
 export function PersonalSettingsPage() {
@@ -125,6 +126,10 @@ export function SystemSettingsPage() {
   const user = useAuthStore((s) => s.user)
   const { t } = useTranslation()
   const isAdmin = user?.roles?.includes('admin') ?? false
+  // Called inside the selector so the entries re-evaluate once permissions have loaded.
+  const hasPermission = useAuthStore((s) => s.hasPermission)
+  const visible = (item: NavItem) =>
+    (!item.adminOnly || isAdmin) && (!item.permission || hasPermission(item.permission))
 
   // Grouped by what you are managing: who can sign in, the organization's reference
   // data, the WeCom link, and system-wide tools.
@@ -148,6 +153,14 @@ export function SystemSettingsPage() {
       ],
     },
     {
+      // Departments are synced here, not from the employee list: a department sync can
+      // remove departments from the whole organization, so it has its own permission.
+      header: t('settings.nav.wecomGroup'),
+      items: [
+        { key: 'wecom-sync', label: t('settings.nav.wecomSync'), permission: 'wecom:sync-departments' },
+      ],
+    },
+    {
       header: t('settings.nav.systemGroup'),
       items: [
         { key: 'data', label: t('settings.nav.data'), adminOnly: true },
@@ -159,6 +172,7 @@ export function SystemSettingsPage() {
     switch (activeItem) {
       case 'users': return <UserListPage embedded />
       case 'roles': return <RoleManagement />
+      case 'wecom-sync': return <SyncPanel entityType="department" embedded />
       case 'data': return isAdmin ? <DataManagement /> : null
       case 'companies': return <CompanySettings />
       case 'departments': return <DepartmentSettings />
@@ -180,7 +194,7 @@ export function SystemSettingsPage() {
           {/* Left nav */}
           <Box sx={{ width: 200, flexShrink: 0 }}>
             <List dense disablePadding>
-              {NAV_GROUPS.map((group) => (
+              {NAV_GROUPS.filter((group) => group.items.some(visible)).map((group) => (
                 <Box key={group.header}>
                   <Typography
                     variant="overline"
@@ -190,7 +204,7 @@ export function SystemSettingsPage() {
                     {group.header}
                   </Typography>
                   {group.items
-                    .filter((item) => !item.adminOnly || isAdmin)
+                    .filter((item) => visible(item))
                     .map((item) => (
                       <ListItemButton
                         key={item.key}

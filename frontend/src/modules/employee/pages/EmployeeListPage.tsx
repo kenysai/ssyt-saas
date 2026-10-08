@@ -113,7 +113,7 @@ export function EmployeeListPage() {
   const { t } = useTranslation()
   // hasPermission is called inside the selector so these re-evaluate once permissions load
   const canViewSensitive = useAuthStore(s => s.hasPermission('employee:view-sensitive'))
-  const canSyncWecom = useAuthStore(s => s.hasPermission('wecom:sync'))
+  const canSyncWecom = useAuthStore(s => s.hasPermission('wecom:sync-employees'))
   const canCreate = useAuthStore(s => s.hasPermission('employee:create'))
   const canEdit = useAuthStore(s => s.hasPermission('employee:edit'))
   const canDelete = useAuthStore(s => s.hasPermission('employee:delete'))

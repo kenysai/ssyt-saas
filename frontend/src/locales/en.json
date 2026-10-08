@@ -188,7 +188,9 @@
       "preferencesGroup": "Preferences",
       "accountSecurityGroup": "Account security",
       "orgDataGroup": "Organization data",
-      "systemGroup": "System"
+      "systemGroup": "System",
+      "wecomGroup": "WeCom",
+      "wecomSync": "Department sync"
     },
     "general": {
       "title": "Language",
@@ -1786,7 +1788,6 @@
   "wecom": {
     "sync": {
       "review": {
-        "entityType": "Type",
         "wecomId": "WeCom ID",
         "changeType": "Change",
         "differences": "Differences",
@@ -1799,10 +1800,6 @@
         "reviewed": "Reviewed",
         "approveAll": "Approve all new",
         "appliedAll": "Approved {{count}} new records",
-        "type": {
-          "department": "Department",
-          "employee": "Employee"
-        },
         "change": {
           "create": "New",
           "conflict": "Conflict",
@@ -1819,14 +1816,13 @@
           "employee": "WeCom no longer lists this employee. Approving only unlinks WeCom; the employee record is kept."
         }
       },
-      "triggerSync": "Sync from WeCom",
       "triggerDepartments": "Sync departments",
       "triggerEmployees": "Sync employees",
-      "triggerFull": "Full sync",
       "syncStarted": "Sync started: {{count}} changes staged",
       "syncFailed": "Failed to start sync",
       "history": "Sync history",
-      "noHistory": "No sync runs yet"
+      "noHistory": "No sync runs yet",
+      "departmentsFirst": "No department is linked to WeCom yet, so synced employees will arrive without departments. Ask an administrator to sync and approve departments first (System settings → WeCom → Department sync), then sync employees."
     }
   },
   "company": {

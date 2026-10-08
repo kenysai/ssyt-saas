@@ -10,7 +10,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// syncAuthorizer answers whether the current user holds a permission; the RBAC middleware
+// is the production implementation.
+type syncAuthorizer interface {
+	HasDBPermission(c *gin.Context, permCode string) bool
+}
+
 type Handler struct {
+	authz syncAuthorizer
+
 	approvalService     *ApprovalService
 	calendarService     *CalendarService
 	notificationService *NotificationService
@@ -32,6 +40,7 @@ func NewHandler(
 }
 
 func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
+	h.authz = rbacMiddleware
 	// Approval / calendar / notification management, gated by wecom:manage.
 	// NOTE: the approval-result callback is not here (JWT-protected routes are
 	// unreachable for WeCom and forgeable by any logged-in user). It lives in
@@ -68,21 +77,78 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		notifications.GET("/:id", h.GetNotification)
 	}
 
-	// Org sync routes (WeCom sync management, gated by wecom:sync)
-	sync := r.Group("/sync", rbacMiddleware.RequireDBPermission("wecom:sync"))
-	{
-		sync.GET("/records", h.ListSyncRecords)
-		sync.GET("/records/:id", h.GetSyncRecord)
-		sync.POST("/departments", h.SyncDepartments)
-		sync.POST("/employees", h.SyncEmployees)
-		sync.POST("/full", h.SyncFull)
+	// Org sync. Departments and employees are separate permissions: a department sync
+	// can remove departments from the whole organization, an employee sync only touches
+	// people. Triggering is split by route. Reviewing is not: a staged change is either
+	// kind, so the review handlers check the permission of the change's own type.
+	syncDepartments := rbacMiddleware.RequireDBPermission(permSyncDepartments)
+	syncEmployees := rbacMiddleware.RequireDBPermission(permSyncEmployees)
+	syncAny := rbacMiddleware.RequireAnyDBPermission(permSyncDepartments, permSyncEmployees)
 
-		sync.GET("/pending", h.ListPendingChanges)
-		sync.GET("/pending/:id", h.GetPendingChange)
-		sync.POST("/pending/:id/approve", h.ApprovePendingChange)
-		sync.POST("/pending/:id/reject", h.RejectPendingChange)
-		sync.POST("/pending/approve-all-new", h.ApproveAllNew)
+	sync := r.Group("/sync")
+	{
+		sync.GET("/status", syncAny, h.SyncStatus)
+		sync.GET("/records", syncAny, h.ListSyncRecords)
+		sync.GET("/records/:id", syncAny, h.GetSyncRecord)
+		sync.POST("/departments", syncDepartments, h.SyncDepartments)
+		sync.POST("/employees", syncEmployees, h.SyncEmployees)
+
+		sync.GET("/pending", syncAny, h.ListPendingChanges)
+		sync.GET("/pending/:id", syncAny, h.GetPendingChange)
+		sync.POST("/pending/:id/approve", syncAny, h.ApprovePendingChange)
+		sync.POST("/pending/:id/reject", syncAny, h.RejectPendingChange)
+		sync.POST("/pending/approve-all-new", syncAny, h.ApproveAllNew)
 	}
+}
+
+// SyncStatus tells the sync pages how far the link between this system and WeCom has
+// got. The employee page uses it to say "sync departments first" when no department is
+// linked yet, instead of letting members arrive without their departments.
+func (h *Handler) SyncStatus(c *gin.Context) {
+	status, err := h.orgSyncService.Status(c.Request.Context())
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, status)
+}
+
+// allowedEntityTypes lists the staged-change types the current user may see and decide.
+func (h *Handler) allowedEntityTypes(c *gin.Context) []string {
+	var types []string
+	if h.authz.HasDBPermission(c, permSyncDepartments) {
+		types = append(types, "department")
+	}
+	if h.authz.HasDBPermission(c, permSyncEmployees) {
+		types = append(types, "employee")
+	}
+	return types
+}
+
+// canHandleChange reports whether the current user may decide the staged change with this
+// id: they need the permission for its entity type. A missing change and a forbidden one
+// are indistinguishable to the caller.
+func (h *Handler) canHandleChange(c *gin.Context, id int) bool {
+	change, err := h.orgSyncService.GetPendingChange(c.Request.Context(), id)
+	if err != nil || change == nil {
+		return false
+	}
+	return h.authz.HasDBPermission(c, permForEntity(change.EntityType))
+}
+
+// The two organization-sync permissions (see migration 36).
+const (
+	permSyncDepartments = "wecom:sync-departments"
+	permSyncEmployees   = "wecom:sync-employees"
+)
+
+// permForEntity maps a staged change's entity type to the permission needed to see or
+// decide it.
+func permForEntity(entityType string) string {
+	if entityType == "department" {
+		return permSyncDepartments
+	}
+	return permSyncEmployees
 }
 
 // Approval handlers
@@ -458,17 +524,6 @@ func (h *Handler) SyncEmployees(c *gin.Context) {
 	response.OK(c, record)
 }
 
-func (h *Handler) SyncFull(c *gin.Context) {
-	triggeredBy := currentUserID(c)
-	record, err := h.orgSyncService.SyncFull(c.Request.Context(), triggeredBy)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	response.OK(c, record)
-}
-
 func (h *Handler) ListPendingChanges(c *gin.Context) {
 	filter := &PendingChangeFilter{
 		Status:     c.Query("status"),
@@ -482,6 +537,12 @@ func (h *Handler) ListPendingChanges(c *gin.Context) {
 		if id, err := strconv.Atoi(syncRecordID); err == nil {
 			filter.SyncRecordID = &id
 		}
+	}
+
+	filter.AllowedEntityTypes = h.allowedEntityTypes(c)
+	if filter.EntityType != "" && !contains(filter.AllowedEntityTypes, filter.EntityType) {
+		response.Forbidden(c, "Insufficient permissions")
+		return
 	}
 
 	resp, err := h.orgSyncService.ListPendingChanges(c.Request.Context(), filter)
@@ -505,7 +566,8 @@ func (h *Handler) GetPendingChange(c *gin.Context) {
 		response.Error(c, err)
 		return
 	}
-	if change == nil {
+	// A change of a kind the user may not handle looks exactly like one that does not exist.
+	if change == nil || !h.authz.HasDBPermission(c, permForEntity(change.EntityType)) {
 		response.NotFound(c, "pending change not found")
 		return
 	}
@@ -517,6 +579,11 @@ func (h *Handler) ApprovePendingChange(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	if !h.canHandleChange(c, id) {
+		response.NotFound(c, "pending change not found")
 		return
 	}
 
@@ -537,6 +604,11 @@ func (h *Handler) RejectPendingChange(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		response.BadRequest(c, "invalid id")
+		return
+	}
+
+	if !h.canHandleChange(c, id) {
+		response.NotFound(c, "pending change not found")
 		return
 	}
 
@@ -562,7 +634,7 @@ func (h *Handler) ApproveAllNew(c *gin.Context) {
 		return
 	}
 
-	applied, err := h.orgSyncService.ApproveAllNew(c.Request.Context(), req.SyncRecordID, currentUserID(c))
+	applied, err := h.orgSyncService.ApproveAllNew(c.Request.Context(), req.SyncRecordID, currentUserID(c), h.allowedEntityTypes(c))
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -583,7 +655,7 @@ func (h *Handler) GetSyncRecord(c *gin.Context) {
 		response.Error(c, err)
 		return
 	}
-	if record == nil {
+	if record == nil || !recordVisible(record, h.allowedEntityTypes(c)) {
 		response.NotFound(c, "sync record not found")
 		return
 	}
@@ -594,7 +666,7 @@ func (h *Handler) GetSyncRecord(c *gin.Context) {
 func (h *Handler) ListSyncRecords(c *gin.Context) {
 	_, limit := pagination.Normalize(1, parseIntParam(c, "limit", 20))
 
-	records, err := h.orgSyncService.ListSyncRecords(c.Request.Context(), limit)
+	records, err := h.orgSyncService.ListSyncRecords(c.Request.Context(), limit, h.allowedEntityTypes(c))
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -627,4 +699,12 @@ func currentUserIDPtr(c *gin.Context) *int {
 		return nil
 	}
 	return &id
+}
+func contains(list []string, want string) bool {
+	for _, v := range list {
+		if v == want {
+			return true
+		}
+	}
+	return false
 }

@@ -130,7 +130,7 @@ export interface SendNotificationRequest {
 // Org Sync Types
 export interface SyncRecord {
   id: number
-  sync_type: 'departments' | 'employees' | 'full'
+  sync_type: 'department' | 'employee' | 'full' // 'full' only on runs made before the combined sync was removed
   status: 'pending' | 'running' | 'completed' | 'failed'
   total_count: number
   success_count: number
@@ -289,8 +289,9 @@ export const wecomApi = {
       return apiClient.post('/api/wecom/sync/employees') as Promise<ApiResponse<SyncRecord>>
     },
 
-    full: async (): Promise<ApiResponse<SyncRecord>> => {
-      return apiClient.post('/api/wecom/sync/full') as Promise<ApiResponse<SyncRecord>>
+    // How many departments / employees are already linked to WeCom.
+    status: async (): Promise<ApiResponse<{ linked_departments: number; linked_employees: number }>> => {
+      return apiClient.get('/api/wecom/sync/status') as Promise<ApiResponse<{ linked_departments: number; linked_employees: number }>>
     },
 
     listPending: async (params?: PendingChangeFilter): Promise<ApiResponse<PendingChangeListResponse>> => {

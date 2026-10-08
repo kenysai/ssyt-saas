@@ -1,12 +1,10 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import {
-  Box, Select, MenuItem, FormControl, InputLabel, Button, Typography, Chip, Stack, Menu, ListItemIcon,
+  Alert, Box, Select, MenuItem, FormControl, InputLabel, Button, Typography, Chip, Stack,
 } from '@mui/material'
 import {
   Check as ApproveIcon, Close as RejectIcon, DoneAll as ApproveAllIcon, Refresh as RefreshIcon,
-  CloudDownload as SyncIcon, Business as DeptIcon, People as PeopleIcon, AllInclusive as FullIcon,
-  ViewList as ViewListIcon,
+  CloudDownload as SyncIcon,
 } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
@@ -15,6 +13,13 @@ import { useToast, DataTable, ListPageShell } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { wecomApi, PendingChange, PendingChangeStatus, SyncRecord } from '../api'
 import { apiErrorMessage } from '@/utils/password'
+
+export type SyncEntityType = 'department' | 'employee'
+
+const SYNC_PERMISSION: Record<SyncEntityType, string> = {
+  department: 'wecom:sync-departments',
+  employee: 'wecom:sync-employees',
+}
 
 const STATUS_COLORS: Record<PendingChangeStatus, 'default' | 'success' | 'error' | 'warning'> = {
   pending: 'warning',
@@ -38,25 +43,25 @@ function renderSummary(change: PendingChange) {
     })
 }
 
-export function SyncReviewPage() {
+// Reviews and triggers the WeCom sync of ONE kind of record. Departments and employees are
+// separate pages with separate permissions (wecom:sync-departments / wecom:sync-employees):
+// a department sync can remove departments from the whole organization.
+export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEntityType; embedded?: boolean }) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
-  const navigate = useNavigate()
-  const canSync = useAuthStore(s => s.hasPermission('wecom:sync'))
+  const canSync = useAuthStore(s => s.hasPermission(SYNC_PERMISSION[entityType]))
 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const [statusFilter, setStatusFilter] = useState<'' | PendingChangeStatus>('pending')
-  const [entityFilter, setEntityFilter] = useState<'' | PendingChange['entity_type']>('')
-  const [syncMenuAnchor, setSyncMenuAnchor] = useState<null | HTMLElement>(null)
 
   const resetPage = () => setPaginationModel((p) => ({ ...p, page: 0 }))
 
   const { data, isLoading } = useQuery({
-    queryKey: ['wecom', 'sync', 'pending', statusFilter, entityFilter, paginationModel],
+    queryKey: ['wecom', 'sync', 'pending', entityType, statusFilter, paginationModel],
     queryFn: () => wecomApi.sync.listPending({
       status: statusFilter || undefined,
-      entity_type: entityFilter || undefined,
+      entity_type: entityType,
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
     }),
@@ -64,7 +69,7 @@ export function SyncReviewPage() {
     enabled: canSync,
   })
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['wecom', 'sync', 'pending'] })
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['wecom', 'sync'] })
 
   const approveMutation = useMutation({
     mutationFn: (id: number) => wecomApi.sync.approvePending(id),
@@ -100,33 +105,36 @@ export function SyncReviewPage() {
 
   // Recent sync runs (history + refresh trigger context)
   const { data: historyData } = useQuery({
-    queryKey: ['wecom', 'sync', 'records'],
+    queryKey: ['wecom', 'sync', 'records', entityType],
     queryFn: () => wecomApi.sync.listRecords(10),
     enabled: canSync,
   })
-  const history: SyncRecord[] = historyData?.success ? historyData.data : []
+  const history: SyncRecord[] = (historyData?.success ? historyData.data : []).filter((r) => r.sync_type === entityType)
 
-  // 同步触发：部门 / 员工 / 全量。只 stage 变更，不直接写库；结果进待审核队列。
+  // Triggering only stages changes for review; nothing is written until someone approves.
   const triggerMutation = useMutation({
-    mutationFn: (type: 'departments' | 'employees' | 'full') => {
-      if (type === 'departments') return wecomApi.sync.departments()
-      if (type === 'employees') return wecomApi.sync.employees()
-      return wecomApi.sync.full()
-    },
+    mutationFn: () => (entityType === 'department' ? wecomApi.sync.departments() : wecomApi.sync.employees()),
     onSuccess: (res) => {
       const staged = res?.success ? res.data.success_count : 0
       toast.success(t('wecom.sync.syncStarted', { count: staged }))
-      setSyncMenuAnchor(null)
-      queryClient.invalidateQueries({ queryKey: ['wecom', 'sync', 'pending'] })
-      queryClient.invalidateQueries({ queryKey: ['wecom', 'sync', 'records'] })
+      invalidate()
     },
     onError: (err: unknown) => toast.error(apiErrorMessage(err, t('wecom.sync.syncFailed'))),
   })
 
+  // Employees get their departments from the departments already linked to WeCom. With
+  // none linked they would arrive without any, so say so before the first employee sync.
+  const { data: statusData } = useQuery({
+    queryKey: ['wecom', 'sync', 'status'],
+    queryFn: () => wecomApi.sync.status(),
+    enabled: canSync && entityType === 'employee',
+  })
+  const departmentsNotLinked = entityType === 'employee' && statusData?.success && statusData.data.linked_departments === 0
+
   const items = data?.success ? data.data.items : []
   const total = data?.success ? data.data.total : 0
 
-  // 无 wecom:sync 权限时提示无权访问（admin 由 hasPermission 自动放行）
+  // Without the permission for this kind there is nothing to show (admin passes automatically).
   if (!canSync) {
     return (
       <Box sx={{ p: 4, textAlign: 'center' }}>
@@ -137,10 +145,6 @@ export function SyncReviewPage() {
   }
 
   const columns: GridColDef[] = [
-    {
-      field: 'entity_type', headerName: t('wecom.sync.review.entityType'), width: 110,
-      renderCell: ({ row }: { row: PendingChange }) => t(`wecom.sync.review.type.${row.entity_type}`),
-    },
     { field: 'wecom_id', headerName: t('wecom.sync.review.wecomId'), width: 140 },
     {
       field: 'change_type', headerName: t('wecom.sync.review.changeType'), width: 110,
@@ -205,74 +209,50 @@ export function SyncReviewPage() {
     },
   ]
 
-  return (
-    <ListPageShell
-      actions={
-        <>
-          <Button startIcon={<ViewListIcon />} onClick={() => navigate('/employees')}>
-            {t('common.action.listView')}
-          </Button>
-          {canSync && (
-            <>
-              <Button startIcon={<RefreshIcon />} onClick={invalidate}>{t('common.action.refresh')}</Button>
-              <Button variant="outlined" startIcon={<SyncIcon />}
-                disabled={triggerMutation.isPending}
-                onClick={(e) => setSyncMenuAnchor(e.currentTarget)}>
-                {t('wecom.sync.triggerSync')}
-              </Button>
-              <Menu anchorEl={syncMenuAnchor} open={!!syncMenuAnchor} onClose={() => setSyncMenuAnchor(null)}>
-                <MenuItem disabled={triggerMutation.isPending} onClick={() => triggerMutation.mutate('departments')}>
-                  <ListItemIcon><DeptIcon fontSize="small" /></ListItemIcon>
-                  {t('wecom.sync.triggerDepartments')}
-                </MenuItem>
-                <MenuItem disabled={triggerMutation.isPending} onClick={() => triggerMutation.mutate('employees')}>
-                  <ListItemIcon><PeopleIcon fontSize="small" /></ListItemIcon>
-                  {t('wecom.sync.triggerEmployees')}
-                </MenuItem>
-                <MenuItem disabled={triggerMutation.isPending} onClick={() => triggerMutation.mutate('full')}>
-                  <ListItemIcon><FullIcon fontSize="small" /></ListItemIcon>
-                  {t('wecom.sync.triggerFull')}
-                </MenuItem>
-              </Menu>
-              <Button variant="contained" startIcon={<ApproveAllIcon />}
-                disabled={!activeRecordId || approveAllMutation.isPending}
-                onClick={() => activeRecordId && approveAllMutation.mutate(activeRecordId)}>
-                {t('wecom.sync.review.approveAll')}
-              </Button>
-            </>
-          )}
-        </>
-      }
-      filters={
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
-          <FormControl size="small" sx={{ width: 140 }}>
-            <InputLabel>{t('wecom.sync.review.entityType')}</InputLabel>
-            <Select value={entityFilter} label={t('wecom.sync.review.entityType')}
-              onChange={(e) => { setEntityFilter(e.target.value); resetPage() }}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              <MenuItem value="department">{t('wecom.sync.review.type.department')}</MenuItem>
-              <MenuItem value="employee">{t('wecom.sync.review.type.employee')}</MenuItem>
-            </Select>
-          </FormControl>
-          <FormControl size="small" sx={{ width: 130 }}>
-            <InputLabel>{t('common.label.status')}</InputLabel>
-            <Select value={statusFilter} label={t('common.label.status')}
-              onChange={(e) => { setStatusFilter(e.target.value); resetPage() }}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              <MenuItem value="pending">{t('wecom.sync.review.status.pending')}</MenuItem>
-              <MenuItem value="approved">{t('wecom.sync.review.status.approved')}</MenuItem>
-              <MenuItem value="rejected">{t('wecom.sync.review.status.rejected')}</MenuItem>
-              <MenuItem value="superseded">{t('wecom.sync.review.status.superseded')}</MenuItem>
-            </Select>
-          </FormControl>
-        </Box>
-      }
-    >
-      <DataTable
-        rows={items} columns={columns} loading={isLoading}
-        rowCount={total} paginationMode="server"
-        paginationModel={paginationModel} onPaginationModelChange={setPaginationModel}
-      />
+  const actions = (
+    <>
+      <Button startIcon={<RefreshIcon />} onClick={invalidate}>{t('common.action.refresh')}</Button>
+      <Button variant="outlined" startIcon={<SyncIcon />}
+        disabled={triggerMutation.isPending}
+        onClick={() => triggerMutation.mutate()}>
+        {t(entityType === 'department' ? 'wecom.sync.triggerDepartments' : 'wecom.sync.triggerEmployees')}
+      </Button>
+      <Button variant="contained" startIcon={<ApproveAllIcon />}
+        disabled={!activeRecordId || approveAllMutation.isPending}
+        onClick={() => activeRecordId && approveAllMutation.mutate(activeRecordId)}>
+        {t('wecom.sync.review.approveAll')}
+      </Button>
+    </>
+  )
+
+  const filters = (
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
+      <FormControl size="small" sx={{ width: 130 }}>
+        <InputLabel>{t('common.label.status')}</InputLabel>
+        <Select value={statusFilter} label={t('common.label.status')}
+          onChange={(e) => { setStatusFilter(e.target.value); resetPage() }}>
+          <MenuItem value="">{t('common.option.all')}</MenuItem>
+          <MenuItem value="pending">{t('wecom.sync.review.status.pending')}</MenuItem>
+          <MenuItem value="approved">{t('wecom.sync.review.status.approved')}</MenuItem>
+          <MenuItem value="rejected">{t('wecom.sync.review.status.rejected')}</MenuItem>
+          <MenuItem value="superseded">{t('wecom.sync.review.status.superseded')}</MenuItem>
+        </Select>
+      </FormControl>
+    </Box>
+  )
+
+  const body = (
+    <>
+      {departmentsNotLinked && (
+        <Alert severity="warning" sx={{ mb: 2 }}>{t('wecom.sync.departmentsFirst')}</Alert>
+      )}
+      <Box sx={embedded ? { height: 440 } : { height: '100%' }}>
+        <DataTable
+          rows={items} columns={columns} loading={isLoading}
+          rowCount={total} paginationMode="server"
+          paginationModel={paginationModel} onPaginationModelChange={setPaginationModel}
+        />
+      </Box>
 
       {/* 同步历史 */}
       <Box sx={{ mt: 3 }}>
@@ -289,6 +269,29 @@ export function SyncReviewPage() {
           </Stack>
         )}
       </Box>
+    </>
+  )
+
+  // Embedded in Settings the host provides the page frame; on its own it is a full page.
+  if (embedded) {
+    return (
+      <Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap', mb: 2 }}>
+          {filters}
+          <Box sx={{ display: 'flex', gap: 1 }}>{actions}</Box>
+        </Box>
+        {body}
+      </Box>
+    )
+  }
+  return (
+    <ListPageShell actions={actions} filters={filters}>
+      {body}
     </ListPageShell>
   )
+}
+
+/** The employees sync page (a sub-view of employee management). */
+export function SyncReviewPage() {
+  return <SyncPanel entityType="employee" />
 }

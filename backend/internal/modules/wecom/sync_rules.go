@@ -168,3 +168,35 @@ func localTarget(c *PendingChange) int {
 	}
 	return *c.LocalEntityID
 }
+
+// syncTypesFor maps the entity types a user may handle to the sync-run types they may see
+// in the history. The old combined "full" run belongs to neither alone, so only someone who
+// may handle both sees it.
+func syncTypesFor(entityTypes []string) []string {
+	var types []string
+	hasDept, hasEmp := false, false
+	for _, e := range entityTypes {
+		switch e {
+		case "department":
+			hasDept = true
+			types = append(types, "department")
+		case "employee":
+			hasEmp = true
+			types = append(types, "employee")
+		}
+	}
+	if hasDept && hasEmp {
+		types = append(types, "full")
+	}
+	return types
+}
+
+// recordVisible reports whether a user who may handle the given entity types may see a run.
+func recordVisible(r *OrgSyncRecord, entityTypes []string) bool {
+	for _, t := range syncTypesFor(entityTypes) {
+		if t == r.SyncType {
+			return true
+		}
+	}
+	return false
+}

@@ -3,19 +3,25 @@
 INSERT INTO roles (code, name, description, is_system, data_scope) VALUES
   ('t_none',  'Test none',  'no permissions', false, 'all'),
   ('t_full',  'Test full',  'all business permissions, scope all', false, 'all'),
-  ('t_dept',  'Test dept',  'employee:view, scope department', false, 'department')
+  ('t_dept',  'Test dept',  'employee:view, scope department', false, 'department'),
+  ('t_sync_emp',  'Test sync employees',  'wecom:sync-employees only (like hr)', false, 'all'),
+  ('t_sync_dept', 'Test sync departments', 'wecom:sync-departments only', false, 'all')
 ON CONFLICT (code) DO UPDATE SET data_scope = EXCLUDED.data_scope;
 
-DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code IN ('t_none','t_full','t_dept'));
+DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code IN ('t_none','t_full','t_dept','t_sync_emp','t_sync_dept'));
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r, permissions p
 WHERE r.code = 't_full' AND p.code IN (
   'employee:view','employee:create','employee:edit','employee:delete','employee:view-sensitive',
   'project:view','project:create','project:edit','project:delete',
   'allocation:view','allocation:edit','hr:view','hr:edit',
-  'config:edit','department:edit','wecom:sync','wecom:manage');
+  'config:edit','department:edit','wecom:sync-employees','wecom:sync-departments','wecom:manage');
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r, permissions p WHERE r.code = 't_dept' AND p.code = 'employee:view';
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r, permissions p WHERE r.code = 't_sync_emp' AND p.code = 'wecom:sync-employees';
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r, permissions p WHERE r.code = 't_sync_dept' AND p.code = 'wecom:sync-departments';
 
 INSERT INTO users (id, name, status) VALUES
   ('t-none','Test None','active'),('t-full','Test Full','active'),

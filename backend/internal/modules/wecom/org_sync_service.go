@@ -225,43 +225,23 @@ func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) 
 	return record, nil
 }
 
-// SyncFull performs both department and employee sync as a single run. Like
-// the individual syncs it only stages; nothing is written until approved.
-func (s *OrgSyncService) SyncFull(ctx context.Context, triggeredBy string) (*OrgSyncRecord, error) {
-	ctx = context.WithoutCancel(ctx)
-	record := &OrgSyncRecord{SyncType: "full", Status: "running", StartedAt: time.Now()}
-	if triggeredBy != "" {
-		record.TriggeredBy = &triggeredBy
-	}
+// SyncStatus counts the records already linked to WeCom.
+type SyncStatus struct {
+	LinkedDepartments int `json:"linked_departments"`
+	LinkedEmployees   int `json:"linked_employees"`
+}
 
-	if err := s.createSyncRecord(ctx, record); err != nil {
-		return nil, fmt.Errorf("failed to create sync record: %w", err)
+// Status reports how many departments and employees are linked to WeCom.
+func (s *OrgSyncService) Status(ctx context.Context) (*SyncStatus, error) {
+	var st SyncStatus
+	if err := s.pool.QueryRow(ctx, `
+		SELECT
+		  (SELECT count(*) FROM departments WHERE wx_dept_id IS NOT NULL AND deleted_at IS NULL),
+		  (SELECT count(*) FROM employees   WHERE wecom_userid IS NOT NULL AND wecom_userid <> '' AND deleted_at IS NULL)`,
+	).Scan(&st.LinkedDepartments, &st.LinkedEmployees); err != nil {
+		return nil, err
 	}
-
-	_, err := s.SyncDepartments(ctx, "full")
-	if err != nil {
-		s.markSyncFailed(ctx, record, err.Error())
-		return record, err
-	}
-
-	empRecord, err := s.SyncEmployees(ctx, "full")
-	if err != nil {
-		s.markSyncFailed(ctx, record, err.Error())
-		return record, err
-	}
-
-	now := time.Now()
-	record.Status = "completed"
-	record.CompletedAt = &now
-	record.TotalCount = empRecord.TotalCount
-	record.SuccessCount = empRecord.SuccessCount
-	record.FailCount = empRecord.FailCount
-	s.setDetails(record, map[string]any{
-		"employees_staged": empRecord.SuccessCount,
-		"full":             true,
-	})
-	s.updateSyncRecord(ctx, record)
-	return record, nil
+	return &st, nil
 }
 
 // GetSyncRecord retrieves a sync record.
@@ -270,17 +250,17 @@ func (s *OrgSyncService) GetSyncRecord(ctx context.Context, id int) (*OrgSyncRec
 }
 
 // ListSyncRecords lists recent sync records.
-func (s *OrgSyncService) ListSyncRecords(ctx context.Context, limit int) ([]*OrgSyncRecord, error) {
+func (s *OrgSyncService) ListSyncRecords(ctx context.Context, limit int, allowedEntityTypes []string) ([]*OrgSyncRecord, error) {
 	if limit <= 0 {
 		limit = 20
 	}
 
 	query := `
 		SELECT id, sync_type, status, total_count, success_count, fail_count, error_message, details_json, started_at, completed_at, triggered_by
-		FROM wecom_sync_records ORDER BY started_at DESC LIMIT $1
+		FROM wecom_sync_records WHERE sync_type = ANY($2) ORDER BY started_at DESC LIMIT $1
 	`
 
-	rows, err := s.pool.Query(ctx, query, limit)
+	rows, err := s.pool.Query(ctx, query, limit, syncTypesFor(allowedEntityTypes))
 	if err != nil {
 		return nil, err
 	}
@@ -392,6 +372,11 @@ func (s *OrgSyncService) ListPendingChanges(ctx context.Context, filter *Pending
 		args = append(args, filter.EntityType)
 		argIndex++
 	}
+	if filter.AllowedEntityTypes != nil {
+		conditions = append(conditions, fmt.Sprintf("entity_type = ANY($%d)", argIndex))
+		args = append(args, filter.AllowedEntityTypes)
+		argIndex++
+	}
 
 	whereClause := ""
 	if len(conditions) > 0 {
@@ -464,15 +449,16 @@ func (s *OrgSyncService) RejectPendingChange(ctx context.Context, id int, review
 
 // ApproveAllNew approves every still-pending staged "create" for a sync run in
 // one shot (used for the common case of a fresh, uncontested org sync).
-func (s *OrgSyncService) ApproveAllNew(ctx context.Context, syncRecordID int, reviewerID string) (int, error) {
+func (s *OrgSyncService) ApproveAllNew(ctx context.Context, syncRecordID int, reviewerID string, allowedEntityTypes []string) (int, error) {
 	query := `
 		SELECT id, sync_record_id, entity_type, wecom_id, local_entity_id, change_type,
 		       proposed_data, current_data, diff_fields, status, reviewed_by, reviewed_at, created_at
 		FROM wecom_sync_pending_changes
 		WHERE sync_record_id = $1 AND change_type = 'create' AND status = 'pending'
+		  AND entity_type = ANY($2)
 		ORDER BY id
 	`
-	rows, err := s.pool.Query(ctx, query, syncRecordID)
+	rows, err := s.pool.Query(ctx, query, syncRecordID, allowedEntityTypes)
 	if err != nil {
 		return 0, err
 	}

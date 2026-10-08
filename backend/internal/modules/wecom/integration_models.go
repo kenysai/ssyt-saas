@@ -162,6 +162,10 @@ type PendingChangeFilter struct {
 	SyncRecordID *int
 	Status       string // "", pending, approved, rejected
 	EntityType   string // "", department, employee
+	// AllowedEntityTypes limits the result to the types the caller may handle. nil means
+	// no limit is applied by the service (callers always set it from the user's
+	// permissions); an empty non-nil slice matches nothing.
+	AllowedEntityTypes []string
 	Page         int
 	PageSize     int
 }

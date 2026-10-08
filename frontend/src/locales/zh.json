@@ -188,7 +188,9 @@
       "preferencesGroup": "偏好",
       "accountSecurityGroup": "账号安全",
       "orgDataGroup": "组织与数据",
-      "systemGroup": "系统"
+      "systemGroup": "系统",
+      "wecomGroup": "企业微信",
+      "wecomSync": "部门同步"
     },
     "general": {
       "title": "语言",
@@ -1786,7 +1788,6 @@
   "wecom": {
     "sync": {
       "review": {
-        "entityType": "类型",
         "wecomId": "企业微信ID",
         "changeType": "变更类型",
         "differences": "差异字段",
@@ -1799,10 +1800,6 @@
         "reviewed": "已审阅",
         "approveAll": "一键批准新增",
         "appliedAll": "已批准 {{count}} 条新增",
-        "type": {
-          "department": "部门",
-          "employee": "员工"
-        },
         "change": {
           "create": "新增",
           "conflict": "需确认",
@@ -1819,14 +1816,13 @@
           "employee": "企业微信已不再列出此员工，批准后仅解除企业微信绑定，员工本身保留"
         }
       },
-      "triggerSync": "从企业微信同步",
       "triggerDepartments": "同步部门",
       "triggerEmployees": "同步员工",
-      "triggerFull": "全量同步",
       "syncStarted": "同步已发起：待处理 {{count}} 条",
       "syncFailed": "发起同步失败",
       "history": "同步历史",
-      "noHistory": "暂无同步记录"
+      "noHistory": "暂无同步记录",
+      "departmentsFirst": "系统里还没有部门与企业微信关联，员工同步后不会带上部门。请先让管理员在「系统设置 → 企业微信 → 部门同步」里同步并确认部门，再同步员工。"
     }
   },
   "company": {

@@ -147,7 +147,7 @@ export function AppRouter() {
             <Route index element={<MenuGuard><Dashboard /></MenuGuard>} />
             <Route path="departments" element={<MenuGuard><DepartmentTreePage /></MenuGuard>} />
             <Route path="employees" element={<MenuGuard><EmployeeListPage /></MenuGuard>} />
-            {/* 企业微信同步作为员工管理的子视图，入口在员工列表页，wecom:sync 权限门控 */}
+            {/* 员工同步是员工管理的子视图（wecom:sync-employees）；部门同步在 系统设置 → 企业微信（wecom:sync-departments） */}
             <Route path="employees/wecom-sync" element={<MenuGuard><SyncReviewPage /></MenuGuard>} />
             <Route path="projects" element={<MenuGuard><ProjectListPage /></MenuGuard>} />
             <Route path="allocation" element={<MenuGuard><AllocationListPage /></MenuGuard>} />
