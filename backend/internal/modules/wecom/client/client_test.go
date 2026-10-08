@@ -1,6 +1,13 @@
 package client
 
-import "testing"
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"go.uber.org/zap"
+)
 
 func TestWithAccessToken(t *testing.T) {
 	tests := []struct {
@@ -16,5 +23,58 @@ func TestWithAccessToken(t *testing.T) {
 				t.Errorf("withAccessToken(%q, %q) = %q, want %q", tt.path, tt.token, got, tt.want)
 			}
 		})
+	}
+}
+
+// fakeWeCom serves /gettoken and records the last API request.
+func fakeWeCom(t *testing.T, handler http.HandlerFunc) *Client {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/gettoken", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","access_token":"tok-1","expires_in":7200}`))
+	})
+	mux.HandleFunc("/", handler)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	cfg := &Config{CorpID: "corp", Secret: "secret", APIBaseURL: srv.URL}
+	return NewClient(cfg, NewTokenManager(cfg, nil, zap.NewNop()), zap.NewNop())
+}
+
+func TestGetUserByCodeUsesGetWithCodeInQuery(t *testing.T) {
+	var method, path, code, token string
+	c := fakeWeCom(t, func(w http.ResponseWriter, r *http.Request) {
+		method, path = r.Method, r.URL.Path
+		code, token = r.URL.Query().Get("code"), r.URL.Query().Get("access_token")
+		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","userid":"zhangsan"}`))
+	})
+
+	got, err := c.GetUserByCode(context.Background(), "a+b/c")
+	if err != nil {
+		t.Fatalf("GetUserByCode: %v", err)
+	}
+	if method != http.MethodGet || path != "/auth/getuserinfo" {
+		t.Errorf("request = %s %s, want GET /auth/getuserinfo", method, path)
+	}
+	if code != "a+b/c" || token != "tok-1" {
+		t.Errorf("code=%q access_token=%q, want the escaped code and the token as separate params", code, token)
+	}
+	if got.UserID != "zhangsan" {
+		t.Errorf("UserID = %q, want zhangsan (lowercase userid must decode)", got.UserID)
+	}
+}
+
+func TestGetUserByOAuthCodeKeepsCodeAndTokenSeparate(t *testing.T) {
+	var code, token string
+	c := fakeWeCom(t, func(w http.ResponseWriter, r *http.Request) {
+		code, token = r.URL.Query().Get("code"), r.URL.Query().Get("access_token")
+		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","UserId":"lisi"}`))
+	})
+	got, err := c.GetUserByOAuthCode(context.Background(), "xyz")
+	if err != nil {
+		t.Fatalf("GetUserByOAuthCode: %v", err)
+	}
+	if code != "xyz" || token != "tok-1" || got.UserID != "lisi" {
+		t.Errorf("code=%q token=%q user=%q", code, token, got.UserID)
 	}
 }

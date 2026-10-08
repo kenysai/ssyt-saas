@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"net/url"
 )
 
 // UserResponse represents WeCom user info
@@ -52,10 +53,14 @@ type UserInfoByCodeResponse struct {
 	} `json:"user_info"`
 }
 
-// GetUserByCode gets user info from auth code (QR login callback)
+// GetUserByCode gets the login identity from the code returned by the QR-code
+// login redirect. WeCom reads the code from the query string of a GET request:
+// https://developer.work.weixin.qq.com/document/path/98177
+// The response uses lowercase "userid"; encoding/json matches it to UserId
+// case-insensitively.
 func (c *Client) GetUserByCode(ctx context.Context, code string) (*UserInfoByCodeResponse, error) {
 	var result UserInfoByCodeResponse
-	err := c.Post(ctx, "/user/getuserinfo", map[string]string{"code": code}, &result)
+	err := c.Get(ctx, "/auth/getuserinfo?code="+url.QueryEscape(code), &result)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +78,7 @@ type UserInfoByOAuthCodeResponse struct {
 // GetUserByOAuthCode gets user info from OAuth code (Web OAuth)
 func (c *Client) GetUserByOAuthCode(ctx context.Context, code string) (*UserInfoByOAuthCodeResponse, error) {
 	var result UserInfoByOAuthCodeResponse
-	err := c.Get(ctx, "/user/getuserinfo?code="+code, &result)
+	err := c.Get(ctx, "/user/getuserinfo?code="+url.QueryEscape(code), &result)
 	if err != nil {
 		return nil, err
 	}
