@@ -126,25 +126,18 @@ export function SystemSettingsPage() {
   const { t } = useTranslation()
   const isAdmin = user?.roles?.includes('admin') ?? false
 
+  // Grouped by what you are managing: who can sign in, the organization's reference
+  // data, the WeCom link, and system-wide tools.
   const NAV_GROUPS: NavGroup[] = [
     {
       header: t('settings.nav.usersGroup'),
       items: [
         { key: 'users', label: t('settings.nav.userList') },
         { key: 'roles', label: t('settings.nav.roleList') },
-        { key: 'security', label: t('settings.security.title') },
       ],
     },
     {
-      header: t('settings.nav.wecomGroup'),
-      items: [
-        { key: 'wecom', label: t('settings.nav.wecom') },
-        { key: 'notifications', label: t('settings.nav.notifications') },
-        { key: 'data', label: t('settings.nav.data'), adminOnly: true },
-      ],
-    },
-    {
-      header: t('settings.nav.dataDict'),
+      header: t('settings.nav.orgDataGroup'),
       items: [
         { key: 'companies', label: t('settings.nav.company') },
         { key: 'departments', label: t('nav.departments') },
@@ -154,15 +147,18 @@ export function SystemSettingsPage() {
         { key: 'tech-stacks', label: t('settings.nav.techStack') },
       ],
     },
+    {
+      header: t('settings.nav.systemGroup'),
+      items: [
+        { key: 'data', label: t('settings.nav.data'), adminOnly: true },
+      ],
+    },
   ]
 
   const renderContent = () => {
     switch (activeItem) {
       case 'users': return <UserListPage embedded />
       case 'roles': return <RoleManagement />
-      case 'security': return <SecuritySettings />
-      case 'wecom': return <WeComSettings />
-      case 'notifications': return <NotificationSettings />
       case 'data': return isAdmin ? <DataManagement /> : null
       case 'companies': return <CompanySettings />
       case 'departments': return <DepartmentSettings />
@@ -245,85 +241,6 @@ function GeneralSettings() {
     </Box>
   )
 }
-
-function WeComSettings() {
-  const { t } = useTranslation()
-  return (
-    <Box sx={{ maxWidth: 600 }}>
-      <Typography variant="h6" sx={{ mb: 1 }}>
-        {t('settings.wecom.featuresTitle')}
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        {t('settings.wecom.credentialsEnvHint')}
-      </Typography>
-      <Grid container spacing={2}>
-        <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch defaultChecked />} label={t('settings.wecom.enableLogin')} />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch defaultChecked />} label={t('settings.wecom.enableOrgSync')} />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch defaultChecked />} label={t('settings.wecom.enableApproval')} />
-        </Grid>
-      </Grid>
-    </Box>
-  )
-}
-
-function NotificationSettings() {
-  const { t } = useTranslation()
-  return (
-    <Box sx={{ maxWidth: 600 }}>
-      <Typography variant="h6" sx={{ mb: 2 }}>
-        {t('settings.notifications.emailTitle')}
-      </Typography>
-      <Grid container spacing={3}>
-        <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch />} label={t('settings.notifications.enableEmail')} />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 8 }}>
-          <TextField fullWidth label={t('settings.notifications.smtpServer')} placeholder="smtp.example.com" />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 4 }}>
-          <TextField fullWidth label={t('settings.notifications.smtpPort')} type="number" placeholder="587" />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label={t('settings.notifications.smtpUser')} placeholder={t('settings.notifications.smtpUserPlaceholder')} />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <TextField fullWidth label={t('settings.notifications.smtpPassword')} type="password" placeholder={t('settings.notifications.smtpPasswordPlaceholder')} />
-        </Grid>
-      </Grid>
-
-      <Divider sx={{ my: 4 }} />
-
-      <Typography variant="h6" sx={{ mb: 2 }}>
-        {t('settings.notifications.wecomTitle')}
-      </Typography>
-      <Grid container spacing={3}>
-        <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch defaultChecked />} label={t('settings.notifications.enableWecom')} />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <FormControl fullWidth>
-            <InputLabel>{t('settings.notifications.notifTypes')}</InputLabel>
-            <Select multiple defaultValue={['project_update', 'allocation_change']} label={t('settings.notifications.notifTypes')}>
-              <MenuItem value="project_update">{t('settings.notifications.projectUpdate')}</MenuItem>
-              <MenuItem value="allocation_change">{t('settings.notifications.allocationChange')}</MenuItem>
-              <MenuItem value="approval_request">{t('settings.notifications.approvalRequest')}</MenuItem>
-              <MenuItem value="hr_update">{t('settings.notifications.hrUpdate')}</MenuItem>
-            </Select>
-          </FormControl>
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <Button variant="contained">{t('settings.notifications.save')}</Button>
-        </Grid>
-      </Grid>
-    </Box>
-  )
-}
-
 
 function PositionConfigSettings() {
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -698,48 +615,6 @@ function SortablePositionItem({ config, categoryLabels, canEdit, onEdit, onDelet
     </Box>
   )
 }
-function SecuritySettings() {
-  const { t } = useTranslation()
-  return (
-    <Box sx={{ maxWidth: 600 }}>
-      <Typography variant="h6" sx={{ mb: 2 }}>
-        {t('settings.security.authTitle')}
-      </Typography>
-      <Grid container spacing={3}>
-        <Grid size={{ xs: 12, sm: 6 }}>
-          <TextField fullWidth label={t('settings.security.sessionTimeout')} type="number" placeholder="60" />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch />} label={t('settings.security.enable2fa')} />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch defaultChecked />} label={t('settings.security.allowMockLogin')} />
-        </Grid>
-      </Grid>
-
-      <Divider sx={{ my: 4 }} />
-
-      <Typography variant="h6" sx={{ mb: 2 }}>
-        {t('settings.security.policyTitle')}
-      </Typography>
-      <Grid container spacing={3}>
-        <Grid size={{ xs: 12, sm: 6 }}>
-          <TextField fullWidth label={t('settings.security.minLength')} type="number" placeholder="8" />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <FormControlLabel control={<Switch />} label={t('settings.security.requireSpecialChar')} />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6 }}>
-          <TextField fullWidth label={t('settings.security.expiryDays')} type="number" placeholder="90" />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <Button variant="contained">{t('settings.security.saveBtn')}</Button>
-        </Grid>
-      </Grid>
-    </Box>
-  )
-}
-
 function DataManagement() {
   const [importing, setImporting] = useState(false)
   const [exporting, setExporting] = useState(false)

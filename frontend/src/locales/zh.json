@@ -175,23 +175,19 @@
   "settings": {
     "nav": {
       "general": "通用设置",
-      "security": "安全",
-      "wecom": "企业微信",
-      "notifications": "通知",
       "position": "岗位配置",
       "assetCategory": "资产分类",
       "techStack": "技术栈配置",
       "data": "数据管理",
       "usersGroup": "用户与权限",
-      "dataDict": "数据字典",
       "clients": "客户管理",
-      "generalGroup": "通用与安全",
-      "wecomGroup": "企业微信与通知",
       "userList": "用户列表",
       "roleList": "角色管理",
       "company": "公司",
       "preferencesGroup": "偏好",
-      "accountSecurityGroup": "账号安全"
+      "accountSecurityGroup": "账号安全",
+      "orgDataGroup": "组织与数据",
+      "systemGroup": "系统"
     },
     "general": {
       "title": "语言",
@@ -200,24 +196,6 @@
       "languageEn": "English",
       "timezone": "时区",
       "timezoneValue": "Asia/Shanghai (UTC+8)"
-    },
-    "security": {
-      "title": "安全设置",
-      "changePassword": "修改密码",
-      "currentPassword": "当前密码",
-      "newPassword": "新密码",
-      "confirmPassword": "确认新密码",
-      "passwordMismatch": "两次密码输入不一致",
-      "save": "保存密码",
-      "authTitle": "认证设置",
-      "sessionTimeout": "会话超时（分钟）",
-      "enable2fa": "启用双因素认证",
-      "allowMockLogin": "允许模拟登录（仅开发环境）",
-      "policyTitle": "密码策略",
-      "minLength": "最小密码长度",
-      "requireSpecialChar": "要求特殊字符",
-      "expiryDays": "密码过期天数",
-      "saveBtn": "保存安全设置"
     },
     "password": {
       "title": "修改密码",
@@ -263,37 +241,6 @@
       "unbindSuccess": "已解除绑定",
       "unbindFailed": "解除绑定失败",
       "notConfigured": "当前环境未配置企业微信，请联系管理员"
-    },
-    "wecom": {
-      "title": "企业微信集成",
-      "featuresTitle": "企微功能",
-      "credentialsEnvHint": "企微凭证（CorpID、Secret、Token 等）通过服务器 .env 文件配置，无需在此填写。",
-      "enableLogin": "启用企微登录",
-      "enableOrgSync": "启用组织架构同步",
-      "enableApproval": "启用审批集成"
-    },
-    "notifications": {
-      "title": "通知设置",
-      "emailAlert": "邮件告警",
-      "emailAlertDesc": "在员工离职、分配异常时发送邮件通知",
-      "allocationAlert": "分配异常告警",
-      "allocationAlertDesc": "员工总分配率超过100%或低于合理范围时告警",
-      "save": "保存设置",
-      "emailTitle": "邮件通知",
-      "enableEmail": "启用邮件通知",
-      "smtpServer": "SMTP服务器",
-      "smtpPort": "SMTP端口",
-      "smtpUser": "SMTP用户名",
-      "smtpPassword": "SMTP密码",
-      "smtpUserPlaceholder": "请输入SMTP用户名",
-      "smtpPasswordPlaceholder": "请输入SMTP密码",
-      "wecomTitle": "企微通知",
-      "enableWecom": "启用企微通知",
-      "notifTypes": "通知类型",
-      "projectUpdate": "项目更新",
-      "allocationChange": "分配变更",
-      "approvalRequest": "审批请求",
-      "hrUpdate": "人事更新"
     },
     "position": {
       "title": "岗位配置",

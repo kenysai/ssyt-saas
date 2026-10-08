@@ -175,23 +175,19 @@
   "settings": {
     "nav": {
       "general": "General",
-      "security": "Security",
-      "wecom": "WeCom",
-      "notifications": "Notifications",
       "position": "Position Config",
       "assetCategory": "Asset Category",
       "techStack": "Tech Stack",
       "data": "Data Management",
       "usersGroup": "Users & Permissions",
-      "dataDict": "Data Dictionary",
       "clients": "Clients",
-      "generalGroup": "General & Security",
-      "wecomGroup": "WeCom & Notifications",
       "userList": "User List",
       "roleList": "Roles",
       "company": "Companies",
       "preferencesGroup": "Preferences",
-      "accountSecurityGroup": "Account security"
+      "accountSecurityGroup": "Account security",
+      "orgDataGroup": "Organization data",
+      "systemGroup": "System"
     },
     "general": {
       "title": "Language",
@@ -200,24 +196,6 @@
       "languageEn": "English",
       "timezone": "Timezone",
       "timezoneValue": "Asia/Shanghai (UTC+8)"
-    },
-    "security": {
-      "title": "Security Settings",
-      "changePassword": "Change Password",
-      "currentPassword": "Current Password",
-      "newPassword": "New Password",
-      "confirmPassword": "Confirm New Password",
-      "passwordMismatch": "Passwords do not match",
-      "save": "Save Password",
-      "authTitle": "Authentication Settings",
-      "sessionTimeout": "Session Timeout (minutes)",
-      "enable2fa": "Enable Two-Factor Authentication",
-      "allowMockLogin": "Allow Mock Login (dev only)",
-      "policyTitle": "Password Policy",
-      "minLength": "Minimum Password Length",
-      "requireSpecialChar": "Require Special Characters",
-      "expiryDays": "Password Expiry Days",
-      "saveBtn": "Save Security Settings"
     },
     "password": {
       "title": "Change Password",
@@ -263,37 +241,6 @@
       "unbindSuccess": "WeCom account unbound",
       "unbindFailed": "Failed to unbind WeCom account",
       "notConfigured": "WeCom is not configured in this environment — contact your administrator"
-    },
-    "wecom": {
-      "title": "WeCom Integration",
-      "featuresTitle": "WeCom Features",
-      "credentialsEnvHint": "WeCom credentials (CorpID, Secret, Token, etc.) are configured via the server .env file and do not need to be entered here.",
-      "enableLogin": "Enable WeCom Login",
-      "enableOrgSync": "Enable Org Sync",
-      "enableApproval": "Enable Approval Integration"
-    },
-    "notifications": {
-      "title": "Notification Settings",
-      "emailAlert": "Email Alerts",
-      "emailAlertDesc": "Send email notifications on employee resignation or allocation anomalies",
-      "allocationAlert": "Allocation Anomaly Alert",
-      "allocationAlertDesc": "Alert when employee total allocation exceeds 100% or falls below acceptable range",
-      "save": "Save Settings",
-      "emailTitle": "Email Notifications",
-      "enableEmail": "Enable Email Notifications",
-      "smtpServer": "SMTP Server",
-      "smtpPort": "SMTP Port",
-      "smtpUser": "SMTP Username",
-      "smtpPassword": "SMTP Password",
-      "smtpUserPlaceholder": "Enter SMTP username",
-      "smtpPasswordPlaceholder": "Enter SMTP password",
-      "wecomTitle": "WeCom Notifications",
-      "enableWecom": "Enable WeCom Notifications",
-      "notifTypes": "Notification Types",
-      "projectUpdate": "Project Updates",
-      "allocationChange": "Allocation Changes",
-      "approvalRequest": "Approval Requests",
-      "hrUpdate": "HR Updates"
     },
     "position": {
       "title": "Position Config",
