@@ -58,6 +58,7 @@ func (s *OrgSyncService) SyncDepartments(ctx context.Context, triggeredBy string
 		return record, fmt.Errorf("failed to get departments from WeCom: %w", err)
 	}
 	if len(depts.Department) == 0 {
+		s.logEmptyDepartments(depts)
 		return record, s.failEmptySync(ctx, record, "WeCom returned no departments")
 	}
 
@@ -119,6 +120,7 @@ func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) 
 		return record, fmt.Errorf("failed to get departments: %w", err)
 	}
 	if len(depts.Department) == 0 {
+		s.logEmptyDepartments(depts)
 		return record, s.failEmptySync(ctx, record, "WeCom returned no departments")
 	}
 
@@ -1097,6 +1099,17 @@ func (s *OrgSyncService) markSyncFailed(ctx context.Context, record *OrgSyncReco
 	record.CompletedAt = &now
 	record.ErrorMessage = &errMsg
 	s.updateSyncRecord(ctx, record)
+}
+
+// logEmptyDepartments records, server-side only, what WeCom answered when the
+// department list came back empty, so an operator can tell a visible-range or
+// secret problem from an empty company. It never logs secrets or tokens.
+func (s *OrgSyncService) logEmptyDepartments(depts *client.DepartmentListResponse) {
+	zap.L().Warn("wecom sync: WeCom returned no departments; check the application's visible range and that the secret belongs to the intended application",
+		zap.String("corp_id", s.client.CorpID()),
+		zap.Int("agent_id", s.client.AgentID()),
+		zap.Int("errcode", depts.ErrCode),
+		zap.String("errmsg", depts.ErrMsg))
 }
 
 // failEmptySync marks a run that got no data from WeCom as failed and returns

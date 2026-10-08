@@ -102,3 +102,28 @@ func TestWeComSyncEmployeesStagesNewMembers(t *testing.T) {
 		t.Errorf("expected one staged create for the new member")
 	}
 }
+
+// The organization sync must use the address-book sync secret
+// (WECOM_CONTACTS_SECRET); login and everything else keep the application secret.
+// In the fake tenant the application's own secret sees no departments, so a
+// sync that used it would fail.
+func TestWeComSyncUsesTheContactsSecret(t *testing.T) {
+	env := testutil.New(t)
+	admin := testutil.Admin
+
+	resp := env.Do(t, admin, "POST", "/api/wecom/sync/employees", nil)
+	if resp.Status != 200 {
+		t.Fatalf("sync employees = %s, want 200 (the contacts secret sees the directory)", resp)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM wecom_sync_pending_changes WHERE entity_type = 'employee' AND wecom_id = 'from-contacts'`); n != 1 {
+		t.Errorf("member from the contacts directory was not staged")
+	}
+
+	// Login still goes through the application secret.
+	env.CreateUser(t, "local-split", 0, "t_full")
+	env.Exec(t, `UPDATE users SET wecom_user_id = 'wx-split' WHERE id = 'local-split'`)
+	env.WeComLoginCode("code-split", "wx-split")
+	if login := wecomLogin(t, env, "qr", "code-split"); login.Status != 200 {
+		t.Errorf("login = %s, want 200 using the application secret", login)
+	}
+}
