@@ -44,6 +44,9 @@ type Env struct {
 	Engine *gin.Engine
 	JWT    *auth.JWTManager
 	Sess   *auth.SessionManager
+
+	wecomMu    sync.Mutex
+	wecomCodes map[string]string // login code -> WeCom userid; "" value = non-member
 }
 
 var (
@@ -120,18 +123,59 @@ func build(dbURL string) (*Env, error) {
 		Report:         config.ReportConfig{ExportDir: filepath.Join(storageDir, "exports")},
 		TrustedProxies: "127.0.0.1/8",
 	}
-	zap.ReplaceGlobals(zap.NewNop())
-	application, err := app.Bootstrap(cfg, zap.NewNop())
+	env := &Env{wecomCodes: map[string]string{}}
+	cfg.WeCom.APIBaseURL = env.startFakeWeCom().URL
+	logger := zap.NewNop()
+	if os.Getenv("TEST_LOG") != "" { // TEST_LOG=1 shows server logs while debugging a failing test
+		logger, _ = zap.NewDevelopment()
+	}
+	zap.ReplaceGlobals(logger)
+	application, err := app.Bootstrap(cfg, logger)
 	if err != nil {
 		return nil, fmt.Errorf("bootstrap: %w", err)
 	}
-	return &Env{
-		Pool:   pool,
-		Redis:  rc,
-		Engine: application.Router.Engine,
-		JWT:    auth.NewJWTManager(jwtSecret),
-		Sess:   auth.NewSessionManager(rc),
-	}, nil
+	env.Pool = pool
+	env.Redis = rc
+	env.Engine = application.Router.Engine
+	env.JWT = auth.NewJWTManager(jwtSecret)
+	env.Sess = auth.NewSessionManager(rc)
+	return env, nil
+}
+
+// startFakeWeCom serves the few WeCom endpoints the login flow calls. Codes are
+// registered with WeComLoginCode; an unknown code answers 40029 like WeCom does.
+func (e *Env) startFakeWeCom() *httptest.Server {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/gettoken", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","access_token":"fake-token","expires_in":7200}`))
+	})
+	lookup := func(w http.ResponseWriter, r *http.Request, field string) {
+		e.wecomMu.Lock()
+		userID, ok := e.wecomCodes[r.URL.Query().Get("code")]
+		e.wecomMu.Unlock()
+		if !ok || r.URL.Query().Get("access_token") != "fake-token" {
+			_, _ = w.Write([]byte(`{"errcode":40029,"errmsg":"invalid code"}`))
+			return
+		}
+		if userID == "" {
+			_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","openid":"someone-outside"}`))
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"errcode":0,"errmsg":"ok","%s":%q}`, field, userID)
+	}
+	// QR-code login (the documented endpoint) and web OAuth use different endpoints and field names.
+	mux.HandleFunc("/auth/getuserinfo", func(w http.ResponseWriter, r *http.Request) { lookup(w, r, "userid") })
+	mux.HandleFunc("/user/getuserinfo", func(w http.ResponseWriter, r *http.Request) { lookup(w, r, "UserId") })
+	srv := httptest.NewServer(mux)
+	return srv
+}
+
+// WeComLoginCode registers a WeCom login code that resolves to wecomUserID
+// ("" = a valid code for someone who is not a member of the enterprise).
+func (e *Env) WeComLoginCode(code, wecomUserID string) {
+	e.wecomMu.Lock()
+	defer e.wecomMu.Unlock()
+	e.wecomCodes[code] = wecomUserID
 }
 
 // assertMigrated fails fast when the DB lacks the latest migration.
@@ -319,6 +363,15 @@ func (e *Env) DoRaw(t testing.TB, id Identity, method, path, contentType string,
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
 	req.Header.Set("Content-Type", contentType)
 	e.authorize(t, req, id)
+	return e.serve(req)
+}
+
+// DoWithToken sends an authenticated JSON-less request using a raw Bearer token,
+// e.g. the access token returned by a login endpoint.
+func (e *Env) DoWithToken(t testing.TB, token, method, path string) *Resp {
+	t.Helper()
+	req := httptest.NewRequest(method, path, nil)
+	req.Header.Set("Authorization", "Bearer "+token)
 	return e.serve(req)
 }
 

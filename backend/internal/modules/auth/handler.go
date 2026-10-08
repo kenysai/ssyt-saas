@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"net/url"
 	"strings"
 
@@ -73,6 +74,10 @@ func (h *Handler) Login(c *gin.Context) {
 	}
 
 	if err != nil {
+		if errors.Is(err, ErrWeComNotBound) {
+			response.Unauthorized(c, "该企业微信账号尚未绑定系统账号，请先用账号密码登录，并在个人设置里绑定企业微信")
+			return
+		}
 		zap.L().Error("wecom login failed", zap.String("type", req.Type), zap.Error(err))
 		response.InternalError(c, "Login failed")
 		return

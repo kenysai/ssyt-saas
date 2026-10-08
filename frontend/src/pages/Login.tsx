@@ -34,7 +34,8 @@ export function Login() {
         toast.error(response.error?.message || t('login.failed'))
       }
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : t('login.failed')
+      const serverMessage = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message
+      const errorMessage = serverMessage || (err instanceof Error ? err.message : t('login.failed'))
       toast.error(errorMessage)
     } finally {
       setWecomLoading(false)

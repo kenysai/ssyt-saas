@@ -8,19 +8,26 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/wecom/client"
 )
 
+// ErrWeComNotBound is returned when a WeCom identity is valid but no local
+// account is bound to it. The user must sign in another way and bind first.
+var ErrWeComNotBound = errors.New("no local account is bound to this WeChat Work identity")
+
 // WeComAuthService handles WeCom authentication
 type WeComAuthService struct {
 	wecomClient *client.Client
 	jwtMgr      *JWTManager
 	sessionMgr  *SessionManager
+	repo        *Repository
 }
 
-// NewWeComAuthService creates a new WeCom auth service
-func NewWeComAuthService(wecomClient *client.Client, jwtMgr *JWTManager, sessionMgr *SessionManager) *WeComAuthService {
+// NewWeComAuthService creates a new WeCom auth service. repo resolves the local
+// account bound to a WeCom identity.
+func NewWeComAuthService(wecomClient *client.Client, jwtMgr *JWTManager, sessionMgr *SessionManager, repo *Repository) *WeComAuthService {
 	return &WeComAuthService{
 		wecomClient: wecomClient,
 		jwtMgr:      jwtMgr,
 		sessionMgr:  sessionMgr,
+		repo:        repo,
 	}
 }
 
@@ -49,112 +56,91 @@ type UserInfo struct {
 
 // LoginByQRCode handles WeCom QR code login
 func (s *WeComAuthService) LoginByQRCode(ctx context.Context, code string) (*LoginResponse, error) {
-	// Get user info from WeCom using the auth code
 	userInfo, err := s.wecomClient.GetUserByCode(ctx, code)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user info from WeCom: %w", err)
 	}
-
 	if userInfo.ErrCode != 0 {
 		return nil, fmt.Errorf("WeCom API error: %d - %s", userInfo.ErrCode, userInfo.ErrMsg)
 	}
 
-	// Get detailed user info
-	var userID string
-	if userInfo.UserID != "" {
-		userID = userInfo.UserID
-	} else if userInfo.UserInfo.UserID != "" {
-		userID = userInfo.UserInfo.UserID
-	} else {
-		return nil, errors.New("no user ID returned from WeCom")
+	wecomUserID := userInfo.UserID
+	if wecomUserID == "" {
+		wecomUserID = userInfo.UserInfo.UserID
 	}
-
-	// Get full user details from WeCom
-	user, err := s.wecomClient.GetUser(ctx, userID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get user details: %w", err)
+	if wecomUserID == "" {
+		return nil, errors.New("user is not a member of this enterprise")
 	}
-
-	// Determine default role based on position/department
-	roles := s.determineRoles(user)
-
-	// Generate tokens
-	accessToken, tokenID, err := s.jwtMgr.GenerateAccessToken(userID, 0, user.Name, roles)
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate access token: %w", err)
-	}
-
-	refreshToken, _, err := s.jwtMgr.GenerateRefreshToken(userID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate refresh token: %w", err)
-	}
-
-	// Create session
-	session := &Session{
-		UserID: userID,
-		Name:   user.Name,
-		TokenID: tokenID,
-	}
-	if err := s.sessionMgr.CreateSession(ctx, session); err != nil {
-		return nil, fmt.Errorf("failed to create session: %w", err)
-	}
-
-	return &LoginResponse{
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
-		ExpiresIn:    int64(accessTokenTTL.Seconds()),
-		User: UserInfo{
-			UserID: userID,
-			Name:   user.Name,
-			Avatar: user.Avatar,
-		},
-	}, nil
+	return s.loginAsBoundUser(ctx, wecomUserID)
 }
 
 // LoginByOAuth handles WeCom OAuth login (web)
 func (s *WeComAuthService) LoginByOAuth(ctx context.Context, code string) (*LoginResponse, error) {
-	// Get user info from OAuth code
 	userInfo, err := s.wecomClient.GetUserByOAuthCode(ctx, code)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user info from WeCom OAuth: %w", err)
 	}
-
 	if userInfo.ErrCode != 0 {
 		return nil, fmt.Errorf("WeCom API error: %d - %s", userInfo.ErrCode, userInfo.ErrMsg)
 	}
-
-	// UserID may be empty if user is not in the enterprise
+	// UserID may be empty if the user is not in the enterprise
 	if userInfo.UserID == "" {
 		return nil, errors.New("user is not a member of this enterprise")
 	}
+	return s.loginAsBoundUser(ctx, userInfo.UserID)
+}
 
-	// Get full user details
-	user, err := s.wecomClient.GetUser(ctx, userInfo.UserID)
+// loginAsBoundUser signs in the local account bound to wecomUserID. The token
+// carries the local account's id and roles, exactly like password and passkey
+// login, so permissions resolve the same way. It returns ErrWeComNotBound when
+// no active account is bound.
+func (s *WeComAuthService) loginAsBoundUser(ctx context.Context, wecomUserID string) (*LoginResponse, error) {
+	user, err := s.repo.GetUserByWeComUserID(ctx, wecomUserID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get user details: %w", err)
+		return nil, fmt.Errorf("look up bound account: %w", err)
+	}
+	if user == nil {
+		return nil, ErrWeComNotBound
+	}
+	return s.issueSession(ctx, user, "")
+}
+
+// issueSession loads the account's roles and issues an access token and (when
+// refreshToken is empty) a new refresh token, plus the Redis session.
+func (s *WeComAuthService) issueSession(ctx context.Context, user *User, refreshToken string) (*LoginResponse, error) {
+	roles, err := s.repo.GetUserRoles(ctx, user.ID)
+	if err != nil {
+		return nil, fmt.Errorf("get user roles: %w", err)
+	}
+	roleCodes := make([]string, len(roles))
+	for i, r := range roles {
+		roleCodes[i] = r.Code
 	}
 
-	roles := s.determineRoles(user)
-
-	// Generate tokens
-	accessToken, tokenID, err := s.jwtMgr.GenerateAccessToken(userInfo.UserID, 0, user.Name, roles)
+	claims := &JWTClaims{UserID: user.ID, Name: user.Name, Roles: roleCodes, TokenType: "access"}
+	accessToken, err := s.jwtMgr.GenerateAccessTokenFromClaims(claims)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate access token: %w", err)
 	}
+	accessTokenID := claims.TokenID // the refresh token generation below overwrites claims.TokenID
 
-	refreshToken, _, err := s.jwtMgr.GenerateRefreshToken(userInfo.UserID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate refresh token: %w", err)
+	if refreshToken == "" {
+		refreshToken, err = s.jwtMgr.GenerateRefreshTokenFromClaims(claims)
+		if err != nil {
+			return nil, fmt.Errorf("failed to generate refresh token: %w", err)
+		}
 	}
 
-	// Create session
-	session := &Session{
-		UserID: userInfo.UserID,
-		Name:   user.Name,
-		TokenID: tokenID,
-	}
-	if err := s.sessionMgr.CreateSession(ctx, session); err != nil {
+	if err := s.sessionMgr.CreateSession(ctx, &Session{
+		UserID:  user.ID,
+		Name:    user.Name,
+		Roles:   roleCodes,
+		TokenID: accessTokenID,
+	}); err != nil {
 		return nil, fmt.Errorf("failed to create session: %w", err)
+	}
+	if err := s.repo.UpdateLastLogin(ctx, user.ID); err != nil {
+		return nil, fmt.Errorf("update last login: %w", err)
 	}
 
 	return &LoginResponse{
@@ -162,28 +148,13 @@ func (s *WeComAuthService) LoginByOAuth(ctx context.Context, code string) (*Logi
 		RefreshToken: refreshToken,
 		ExpiresIn:    int64(accessTokenTTL.Seconds()),
 		User: UserInfo{
-			UserID: userInfo.UserID,
-			Name:   user.Name,
-			Avatar: user.Avatar,
+			UserID:     user.ID,
+			EmployeeID: user.EmployeeID,
+			Name:       user.Name,
+			Avatar:     user.Avatar,
+			Roles:      roleCodes,
 		},
 	}, nil
-}
-
-// determineRoles determines user roles based on WeCom user info
-func (s *WeComAuthService) determineRoles(user *client.UserResponse) []string {
-	roles := []string{"employee"} // Default role
-
-	// Check if user is leader in any department
-	if len(user.IsLeaderIn) > 0 {
-		roles = append(roles, "manager")
-	}
-
-	// Check position for HR
-	if user.Position == "HR" || user.Position == "人事" {
-		roles = append(roles, "hr")
-	}
-
-	return roles
 }
 
 // Logout handles user logout
@@ -191,47 +162,22 @@ func (s *WeComAuthService) Logout(ctx context.Context, tokenID string) error {
 	return s.sessionMgr.DeleteSession(ctx, tokenID)
 }
 
-// RefreshToken refreshes access token using refresh token
+// RefreshToken issues a new access token from a refresh token, re-reading the
+// local account (status and roles) so changes take effect on refresh.
 func (s *WeComAuthService) RefreshToken(ctx context.Context, refreshToken string) (*LoginResponse, error) {
 	claims, err := s.jwtMgr.ValidateRefreshToken(refreshToken)
 	if err != nil {
 		return nil, ErrInvalidToken
 	}
 
-	// Get user info from WeCom to refresh data
-	user, err := s.wecomClient.GetUser(ctx, claims.UserID)
+	user, err := s.repo.GetUserByID(ctx, claims.UserID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get user details: %w", err)
+		return nil, fmt.Errorf("get user: %w", err)
 	}
-
-	roles := s.determineRoles(user)
-
-	// Generate new access token
-	accessToken, tokenID, err := s.jwtMgr.GenerateAccessToken(claims.UserID, 0, user.Name, roles)
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate access token: %w", err)
+	if user == nil || user.Status != "active" {
+		return nil, ErrInvalidToken
 	}
-
-	// Create new session
-	session := &Session{
-		UserID: claims.UserID,
-		Name:   user.Name,
-		TokenID: tokenID,
-	}
-	if err := s.sessionMgr.CreateSession(ctx, session); err != nil {
-		return nil, fmt.Errorf("failed to create session: %w", err)
-	}
-
-	return &LoginResponse{
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken, // Keep the same refresh token
-		ExpiresIn:    int64(accessTokenTTL.Seconds()),
-		User: UserInfo{
-			UserID: claims.UserID,
-			Name:   user.Name,
-			Avatar: user.Avatar,
-		},
-	}, nil
+	return s.issueSession(ctx, user, refreshToken)
 }
 
 // GetWeComUserIDByCode exchanges an OAuth code for the user's enterprise WeChat userid.

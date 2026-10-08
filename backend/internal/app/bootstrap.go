@@ -78,6 +78,9 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		wecomCfg.CorpID = cfg.WeCom.CorpID
 		wecomCfg.AgentID = cfg.WeCom.AgentID
 		wecomCfg.Secret = cfg.WeCom.Secret
+		if cfg.WeCom.APIBaseURL != "" {
+			wecomCfg.APIBaseURL = cfg.WeCom.APIBaseURL
+		}
 
 		tokenMgr := client.NewTokenManager(wecomCfg, rd.Client, log)
 		wecomClient = client.NewClient(wecomCfg, tokenMgr, log)
@@ -94,7 +97,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 
 	var wecomAuthService *auth.WeComAuthService
 	if wecomClient != nil {
-		wecomAuthService = auth.NewWeComAuthService(wecomClient, jwtMgr, sessionMgr)
+		wecomAuthService = auth.NewWeComAuthService(wecomClient, jwtMgr, sessionMgr, authRepo)
 	}
 
 	authHandler := auth.NewHandler(wecomAuthService, jwtMgr, sessionMgr, cfg.WeComOAuthAllowedOrigins())

@@ -48,6 +48,9 @@ type WeComConfig struct {
 	Secret         string
 	Token          string
 	EncodingAESKey string
+	// APIBaseURL overrides the WeCom API endpoint (WECOM_API_BASE_URL). Empty
+	// means the production endpoint; tests point it at a fake server.
+	APIBaseURL string
 }
 
 type JWTConfig struct {
@@ -131,6 +134,7 @@ func Load() (*Config, error) {
 			Secret:         getEnv("WECOM_SECRET", ""),
 			Token:          getEnv("WECOM_TOKEN", ""),
 			EncodingAESKey: getEnv("WECOM_ENCODING_AES_KEY", ""),
+			APIBaseURL:     getEnv("WECOM_API_BASE_URL", ""),
 		},
 		JWT: JWTConfig{
 			SecretKey: getEnv("JWT_SECRET_KEY", ""),

@@ -31,12 +31,12 @@ func (r *Repository) GetUserByID(ctx context.Context, id string) (*User, error) 
 	user := &User{}
 	var lastLoginAt, deletedAt *time.Time
 	var employeeID *int
-	var username, avatar, wecomUserID sql.NullString
+	var username, avatar, wecomUserID, passwordHash, authType sql.NullString
 
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&user.ID, &employeeID, &user.Name, &avatar, &user.Status,
 		&lastLoginAt, &user.CreatedAt, &user.UpdatedAt, &deletedAt,
-		&user.PasswordHash, &user.AuthType, &username, &wecomUserID,
+		&passwordHash, &authType, &username, &wecomUserID,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -56,6 +56,13 @@ func (r *Repository) GetUserByID(ctx context.Context, id string) (*User, error) 
 	}
 	if wecomUserID.Valid {
 		user.WeComUserID = &wecomUserID.String
+	}
+	// password_hash is NULL for accounts without a local password (e.g. WeCom/passkey only).
+	if passwordHash.Valid {
+		user.PasswordHash = passwordHash.String
+	}
+	if authType.Valid {
+		user.AuthType = authType.String
 	}
 
 	return user, nil
@@ -94,12 +101,12 @@ func (r *Repository) GetUserByWeComUserID(ctx context.Context, wecomUserID strin
 	user := &User{}
 	var lastLoginAt, deletedAt *time.Time
 	var employeeID *int
-	var username, avatar, wecomUID sql.NullString
+	var username, avatar, wecomUID, passwordHash, authType sql.NullString
 
 	err := r.pool.QueryRow(ctx, query, wecomUserID).Scan(
 		&user.ID, &employeeID, &user.Name, &avatar, &user.Status,
 		&lastLoginAt, &user.CreatedAt, &user.UpdatedAt, &deletedAt,
-		&user.PasswordHash, &user.AuthType, &username, &wecomUID,
+		&passwordHash, &authType, &username, &wecomUID,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -119,6 +126,12 @@ func (r *Repository) GetUserByWeComUserID(ctx context.Context, wecomUserID strin
 	}
 	if wecomUID.Valid {
 		user.WeComUserID = &wecomUID.String
+	}
+	if passwordHash.Valid {
+		user.PasswordHash = passwordHash.String
+	}
+	if authType.Valid {
+		user.AuthType = authType.String
 	}
 	return user, nil
 }
