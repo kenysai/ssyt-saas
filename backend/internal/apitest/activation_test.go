@@ -430,3 +430,22 @@ func TestTheUserListShowsHowManyPasskeysEachAccountHas(t *testing.T) {
 		}
 	}
 }
+
+// The activation endpoints are rate limited per IP, and every test comes from one IP. The
+// test environment must clear the counters between tests, or a test fails with 429 only
+// because enough tests ran before it.
+func TestRateLimitCountersDoNotLeakBetweenTests(t *testing.T) {
+	env := testutil.New(t)
+	// use far more calls than the limit allows in one minute
+	for i := 0; i < 40; i++ {
+		env.Do(t, testutil.Anonymous, "GET", "/api/auth/activate/not-a-real-token", nil)
+	}
+	if resp := env.Do(t, testutil.Anonymous, "GET", "/api/auth/activate/not-a-real-token", nil); resp.Status != 429 {
+		t.Fatalf("after 40 calls the limiter should be refusing, got %s", resp)
+	}
+
+	env = testutil.New(t) // the next test starts from a clean slate
+	if resp := env.Do(t, testutil.Anonymous, "GET", "/api/auth/activate/not-a-real-token", nil); resp.Status != 404 {
+		t.Errorf("a new test inherited the previous test's rate-limit counter: %s", resp)
+	}
+}

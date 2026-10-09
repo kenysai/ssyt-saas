@@ -211,6 +211,18 @@ func (e *Env) Reset(t testing.TB) {
 			t.Fatalf("reset test data: %v", err)
 		}
 	}
+	// Rate-limit counters are per client IP and every test comes from the same one, so a
+	// counter left by an earlier test would make a later one fail with 429 depending only
+	// on how many tests ran before it. Clear them like the data.
+	keys, err := e.Redis.Keys(ctx, "ratelimit:*").Result()
+	if err != nil {
+		t.Fatalf("list rate-limit counters: %v", err)
+	}
+	if len(keys) > 0 {
+		if err := e.Redis.Del(ctx, keys...).Err(); err != nil {
+			t.Fatalf("clear rate-limit counters: %v", err)
+		}
+	}
 }
 
 // Exec runs SQL and fails the test on error.
