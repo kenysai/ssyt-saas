@@ -336,10 +336,6 @@ export function AppLayout() {
                 {t(group.labelKey)}
               </Typography>
             )}
-            {/* In the icon rail there is no room for a heading, so groups are told apart by a thin rule. */}
-            {group.labelKey && rail && groupIndex > 0 && (
-              <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)', my: 0.75, mx: 0.5 }} />
-            )}
         {group.items.map((item) => {
           const label = t(item.labelKey)
           const isParentActive =
@@ -356,7 +352,8 @@ export function AppLayout() {
                   // child shares the parent's own path, so highlighting both would mark two items.)
                   selected={!item.children && (isExactSelected || isParentActive)}
                   onClick={() => {
-                    navigate(item.key)
+                    // Projects and assets have no page of their own: open their first entry.
+                    navigate(item.key === '/projects' || item.key === '/assets' ? item.children![0].key : item.key)
                     if (isMobile) setMobileOpen(false)
                   }}
                   sx={{
