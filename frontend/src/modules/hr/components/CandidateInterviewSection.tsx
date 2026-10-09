@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { applicationApi, interviewApi, type Candidate, type Interview } from '../api'
 import { employeeApi, type Employee } from '@/modules/employee/api'
 import { useToast, ConfirmDialog } from '@/components'
+import { localDateTimeToISO } from '@/utils/date'
 
 interface CandidateInterviewSectionProps {
   candidate: Candidate
@@ -106,7 +107,7 @@ export function CandidateInterviewSection({ candidate }: CandidateInterviewSecti
       const res = await applicationApi.createInterview(applicationId, {
         type: scheduleForm.type,
         round: scheduleForm.round,
-        scheduled_at: scheduleForm.scheduled_at || undefined,
+        scheduled_at: localDateTimeToISO(scheduleForm.scheduled_at),
         duration: scheduleForm.duration ? Number(scheduleForm.duration) : undefined,
         location: scheduleForm.location || undefined,
         interviewer_ids: selectedInterviewers.map((e) => e.id),
