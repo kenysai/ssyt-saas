@@ -144,7 +144,9 @@
     "hrOverview": "概览",
     "reportsOverview": "概览",
     "projectsList": "项目",
-    "projectsClients": "客户"
+    "projectsClients": "客户",
+    "groupAdmin": "行政",
+    "groupHr": "人事"
   },
   "login": {
     "title": "DGT SaaS",

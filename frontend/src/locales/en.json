@@ -144,7 +144,9 @@
     "hrOverview": "Overview",
     "reportsOverview": "Overview",
     "projectsList": "Projects",
-    "projectsClients": "Clients"
+    "projectsClients": "Clients",
+    "groupAdmin": "Administration",
+    "groupHr": "HR"
   },
   "login": {
     "title": "DGT SaaS",

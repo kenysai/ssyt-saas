@@ -77,6 +77,26 @@ const menuGroups: MenuGroupDef[] = [
     ],
   },
   {
+    // Human resources. Recruitment ends when someone becomes an employee, so it is its own
+    // function and not part of the organization data; other HR capabilities (onboarding,
+    // probation, offboarding, ...) are expected to be added here.
+    key: 'hr',
+    labelKey: 'nav.groupHr',
+    items: [
+      {
+        key: '/hr',
+        icon: <WorkIcon />,
+        labelKey: 'nav.hr',
+        menuCode: 'menu:hr',
+        children: [
+          { key: '/hr', labelKey: 'nav.hrOverview', exact: true },
+          { key: '/hr/jobs', labelKey: 'nav.hrJobs' },
+          { key: '/hr/candidates', labelKey: 'nav.hrCandidates' },
+        ],
+      },
+    ],
+  },
+  {
     key: 'work',
     labelKey: 'nav.groupWork',
     items: [
@@ -91,17 +111,14 @@ const menuGroups: MenuGroupDef[] = [
         ],
       },
       { key: '/allocation', icon: <AccountTreeIcon />, labelKey: 'nav.allocation', menuCode: 'menu:allocation' },
-      {
-        key: '/hr',
-        icon: <WorkIcon />,
-        labelKey: 'nav.hr',
-        menuCode: 'menu:hr',
-        children: [
-          { key: '/hr', labelKey: 'nav.hrOverview', exact: true },
-          { key: '/hr/jobs', labelKey: 'nav.hrJobs' },
-          { key: '/hr/candidates', labelKey: 'nav.hrCandidates' },
-        ],
-      },
+    ],
+  },
+  {
+    // Administration functions. The asset module was built for the administration role and
+    // has nothing to do with projects; later admin work (supplies, procurement, ...) belongs here.
+    key: 'admin',
+    labelKey: 'nav.groupAdmin',
+    items: [
       {
         key: '/assets',
         icon: <InventoryIcon />,
@@ -194,8 +211,11 @@ export function AppLayout() {
 
   const getBreadcrumbs = (pathname: string) => {
     for (const item of menuDefs) {
+      // An overview child shares its parent's path, which is a prefix of every sibling's, so
+      // it must match exactly or it would claim /hr/jobs for itself.
       for (const child of item.children ?? []) {
-        if (pathname.startsWith(child.key)) {
+        const matches = child.exact ? pathname === child.key : pathname.startsWith(child.key)
+        if (matches) {
           return [
             { label: t('nav.home'), href: '/' },
             { label: t(item.labelKey), href: item.key },
