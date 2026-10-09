@@ -136,7 +136,15 @@
     "systemSettings": "系统设置",
     "home": "首页",
     "logout": "退出登录",
-    "users": "用户管理"
+    "users": "用户管理",
+    "groupOrg": "组织与人员",
+    "groupWork": "项目与业务",
+    "groupInsight": "分析",
+    "groupSystem": "系统",
+    "hrOverview": "概览",
+    "reportsOverview": "概览",
+    "projectsList": "项目",
+    "projectsClients": "客户"
   },
   "login": {
     "title": "DGT SaaS",
@@ -510,7 +518,11 @@
       "buCount": "BU数量",
       "totalEmployees": "员工总数"
     },
-    "wecomStatus": "WeCom 状态"
+    "wecomStatus": "WeCom 状态",
+    "tab": {
+      "browse": "浏览",
+      "edit": "编辑"
+    }
   },
   "user": {
     "filter": {

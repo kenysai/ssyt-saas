@@ -136,7 +136,15 @@
     "systemSettings": "System Settings",
     "home": "Home",
     "logout": "Sign Out",
-    "users": "User Management"
+    "users": "User Management",
+    "groupOrg": "Organization",
+    "groupWork": "Projects & work",
+    "groupInsight": "Insight",
+    "groupSystem": "System",
+    "hrOverview": "Overview",
+    "reportsOverview": "Overview",
+    "projectsList": "Projects",
+    "projectsClients": "Clients"
   },
   "login": {
     "title": "DGT SaaS",
@@ -510,7 +518,11 @@
       "buCount": "BU Count",
       "totalEmployees": "Total Employees"
     },
-    "wecomStatus": "WeCom Status"
+    "wecomStatus": "WeCom Status",
+    "tab": {
+      "browse": "Browse",
+      "edit": "Edit"
+    }
   },
   "user": {
     "filter": {

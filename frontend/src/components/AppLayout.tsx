@@ -46,7 +46,9 @@ const SIDEBAR_COLLAPSED_WIDTH = 56
 // Inner width of an icon-rail item: the rail minus the List's 6px padding on each side.
 const RAIL_ITEM_WIDTH = SIDEBAR_COLLAPSED_WIDTH - 12
 
-type ChildItem = { key: string; labelKey: string }
+// exact: the entry is highlighted only on its own path, because other entries live below it
+// (an overview at /hr must not stay selected on /hr/jobs).
+type ChildItem = { key: string; labelKey: string; exact?: boolean }
 type MenuItemDef = {
   key: string
   icon: React.ReactNode
@@ -55,47 +57,92 @@ type MenuItemDef = {
   children?: ChildItem[]
 }
 
-const menuDefs: MenuItemDef[] = [
-  { key: '/', icon: <DashboardIcon />, labelKey: 'nav.dashboard', menuCode: 'menu:dashboard' },
-  { key: '/departments', icon: <BusinessIcon />, labelKey: 'nav.departments', menuCode: 'menu:departments' },
-  { key: '/employees', icon: <PeopleIcon />, labelKey: 'nav.employees', menuCode: 'menu:employees' },
-  { key: '/projects', icon: <FolderIcon />, labelKey: 'nav.projects', menuCode: 'menu:projects' },
-  { key: '/allocation', icon: <AccountTreeIcon />, labelKey: 'nav.allocation', menuCode: 'menu:allocation' },
+// The menu is grouped by what people do, not by the module that implements it. A group is
+// only a heading: every item keeps its own menu code (what roles are granted) and its own
+// route, so regrouping never changes who can see what or where a bookmark leads. A group is
+// shown only when at least one of its items is visible to the user.
+type MenuGroupDef = { key: string; labelKey?: string; items: MenuItemDef[] }
+
+const menuGroups: MenuGroupDef[] = [
   {
-    key: '/hr',
-    icon: <WorkIcon />,
-    labelKey: 'nav.hr',
-    menuCode: 'menu:hr',
-    children: [
-      { key: '/hr/jobs', labelKey: 'nav.hrJobs' },
-      { key: '/hr/candidates', labelKey: 'nav.hrCandidates' },
+    key: 'overview',
+    items: [{ key: '/', icon: <DashboardIcon />, labelKey: 'nav.dashboard', menuCode: 'menu:dashboard' }],
+  },
+  {
+    key: 'org',
+    labelKey: 'nav.groupOrg',
+    items: [
+      { key: '/employees', icon: <PeopleIcon />, labelKey: 'nav.employees', menuCode: 'menu:employees' },
+      { key: '/departments', icon: <BusinessIcon />, labelKey: 'nav.departments', menuCode: 'menu:departments' },
     ],
   },
   {
-    key: '/assets',
-    icon: <InventoryIcon />,
-    labelKey: 'nav.assets',
-    menuCode: 'menu:assets',
-    children: [
-      { key: '/assets/list', labelKey: 'nav.assetsList' },
-      { key: '/assets/report', labelKey: 'nav.assetsReport' },
+    key: 'work',
+    labelKey: 'nav.groupWork',
+    items: [
+      {
+        key: '/projects',
+        icon: <FolderIcon />,
+        labelKey: 'nav.projects',
+        menuCode: 'menu:projects',
+        children: [
+          { key: '/projects', labelKey: 'nav.projectsList', exact: true },
+          { key: '/projects/clients', labelKey: 'nav.projectsClients' },
+        ],
+      },
+      { key: '/allocation', icon: <AccountTreeIcon />, labelKey: 'nav.allocation', menuCode: 'menu:allocation' },
+      {
+        key: '/hr',
+        icon: <WorkIcon />,
+        labelKey: 'nav.hr',
+        menuCode: 'menu:hr',
+        children: [
+          { key: '/hr', labelKey: 'nav.hrOverview', exact: true },
+          { key: '/hr/jobs', labelKey: 'nav.hrJobs' },
+          { key: '/hr/candidates', labelKey: 'nav.hrCandidates' },
+        ],
+      },
+      {
+        key: '/assets',
+        icon: <InventoryIcon />,
+        labelKey: 'nav.assets',
+        menuCode: 'menu:assets',
+        children: [
+          { key: '/assets/list', labelKey: 'nav.assetsList' },
+          { key: '/assets/report', labelKey: 'nav.assetsReport' },
+        ],
+      },
     ],
   },
   {
-    key: '/reports',
-    icon: <AssessmentIcon />,
-    labelKey: 'nav.reports',
-    menuCode: 'menu:reports',
-    children: [
-      { key: '/reports/employee-allocation', labelKey: 'nav.reportsEmployeeAllocation' },
-      { key: '/reports/project-summary', labelKey: 'nav.reportsProjectSummary' },
-      { key: '/reports/department-summary', labelKey: 'nav.reportsDepartmentSummary' },
-      { key: '/reports/recruitment-funnel', labelKey: 'nav.reportsRecruitmentFunnel' },
-      { key: '/reports/monthly-trend', labelKey: 'nav.reportsMonthlyTrend' },
+    key: 'insight',
+    labelKey: 'nav.groupInsight',
+    items: [
+      {
+        key: '/reports',
+        icon: <AssessmentIcon />,
+        labelKey: 'nav.reports',
+        menuCode: 'menu:reports',
+        children: [
+          { key: '/reports', labelKey: 'nav.reportsOverview', exact: true },
+          { key: '/reports/employee-allocation', labelKey: 'nav.reportsEmployeeAllocation' },
+          { key: '/reports/project-summary', labelKey: 'nav.reportsProjectSummary' },
+          { key: '/reports/department-summary', labelKey: 'nav.reportsDepartmentSummary' },
+          { key: '/reports/recruitment-funnel', labelKey: 'nav.reportsRecruitmentFunnel' },
+          { key: '/reports/monthly-trend', labelKey: 'nav.reportsMonthlyTrend' },
+        ],
+      },
     ],
   },
-  { key: '/system-settings', icon: <SettingsIcon />, labelKey: 'nav.systemSettings', menuCode: 'menu:system-settings' },
+  {
+    key: 'system',
+    labelKey: 'nav.groupSystem',
+    items: [{ key: '/system-settings', icon: <SettingsIcon />, labelKey: 'nav.systemSettings', menuCode: 'menu:system-settings' }],
+  },
 ]
+
+// Flat list, for breadcrumbs and lookups that do not care about grouping.
+const menuDefs: MenuItemDef[] = menuGroups.flatMap((g) => g.items)
 
 export function AppLayout() {
   const navigate = useNavigate()
@@ -113,7 +160,10 @@ export function AppLayout() {
     }
   }, [user, menus.length, loadUserMenus])
 
-  const menuItems = menuDefs.filter((item) => hasMenu(item.menuCode))
+  // Visible items per group; a group with none is dropped, so nobody sees an empty heading.
+  const visibleGroups = menuGroups
+    .map((g) => ({ ...g, items: g.items.filter((item) => hasMenu(item.menuCode)) }))
+    .filter((g) => g.items.length > 0)
 
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
@@ -253,7 +303,24 @@ export function AppLayout() {
 
       {/* Menu */}
       <List sx={{ flex: 1, pt: 1, px: 0.75, overflowY: 'auto', overflowX: 'hidden' }}>
-        {menuItems.map((item) => {
+        {visibleGroups.map((group, groupIndex) => (
+          <Box key={group.key}>
+            {group.labelKey && !rail && (
+              <Typography
+                variant="overline"
+                sx={{
+                  display: 'block', px: 1.5, mt: groupIndex === 0 ? 0 : 1.5, mb: 0.5,
+                  color: 'rgba(255,255,255,0.35)', fontSize: '0.625rem', lineHeight: 1.6, letterSpacing: '0.08em',
+                }}
+              >
+                {t(group.labelKey)}
+              </Typography>
+            )}
+            {/* In the icon rail there is no room for a heading, so groups are told apart by a thin rule. */}
+            {group.labelKey && rail && groupIndex > 0 && (
+              <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)', my: 0.75, mx: 0.5 }} />
+            )}
+        {group.items.map((item) => {
           const label = t(item.labelKey)
           const isParentActive =
             item.key !== '/'
@@ -265,7 +332,9 @@ export function AppLayout() {
             <Box key={item.key}>
               <Tooltip title={rail ? label : ''} placement="right" arrow>
                 <ListItemButton
-                  selected={isExactSelected || (isParentActive && !item.children)}
+                  // A parent with children is only tinted: its selected entry is the child. (An overview
+                  // child shares the parent's own path, so highlighting both would mark two items.)
+                  selected={!item.children && (isExactSelected || isParentActive)}
                   onClick={() => {
                     navigate(item.key)
                     if (isMobile) setMobileOpen(false)
@@ -316,7 +385,7 @@ export function AppLayout() {
                   <List disablePadding sx={{ pl: 1.5 }}>
                     {item.children.map((child) => {
                       const childLabel = t(child.labelKey)
-                      const isChildSelected = location.pathname.startsWith(child.key)
+                      const isChildSelected = child.exact ? location.pathname === child.key : location.pathname.startsWith(child.key)
                       return (
                         <ListItemButton
                           key={child.key}
@@ -362,6 +431,8 @@ export function AppLayout() {
             </Box>
           )
         })}
+          </Box>
+        ))}
       </List>
 
       <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)' }} />

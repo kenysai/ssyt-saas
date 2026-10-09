@@ -7,9 +7,7 @@ import { authApi } from '@/api/client'
 import { meApi, passkeyApi } from '@/modules/user/api'
 import { isInWeComClient } from '@/utils/wecom'
 import { prepareCreationOptions, serializeCredential } from '@/utils/webauthn'
-import { DepartmentSettings } from '@/modules/organization/pages/DepartmentSettings'
 import { SyncPanel } from '@/modules/wecom/pages/SyncReviewPage'
-import { ClientListPage } from '@/modules/project/pages/ClientListPage'
 import { CompanySettings } from '@/modules/company/components/CompanySettings'
 import { RoleManagement } from '@/modules/user/components/RoleManagement'
 import { UserListPage } from '@/modules/user/pages/UserListPage'
@@ -145,9 +143,7 @@ export function SystemSettingsPage() {
       header: t('settings.nav.orgDataGroup'),
       items: [
         { key: 'companies', label: t('settings.nav.company') },
-        { key: 'departments', label: t('nav.departments') },
         { key: 'positions', label: t('settings.nav.position') },
-        { key: 'clients', label: t('settings.nav.clients') },
         { key: 'asset-categories', label: t('settings.nav.assetCategory') },
         { key: 'tech-stacks', label: t('settings.nav.techStack') },
       ],
@@ -175,9 +171,7 @@ export function SystemSettingsPage() {
       case 'wecom-sync': return <SyncPanel entityType="department" embedded />
       case 'data': return isAdmin ? <DataManagement /> : null
       case 'companies': return <CompanySettings />
-      case 'departments': return <DepartmentSettings />
       case 'positions': return <PositionConfigSettings />
-      case 'clients': return <ClientListPage embedded />
       case 'asset-categories': return <AssetCategorySettings />
       case 'tech-stacks': return <TechStackSettings />
       default: return null

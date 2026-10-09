@@ -18,8 +18,9 @@ const PersonalSettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) 
 const SystemSettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.SystemSettingsPage })))
 const WeComBindCallbackPage = lazy(() => import('@/pages/WeComBindCallbackPage').then((m) => ({ default: m.WeComBindCallbackPage })))
 const ActivatePage = lazy(() => import('@/modules/user/pages/ActivatePage').then((m) => ({ default: m.ActivatePage })))
+const ClientListPage = lazy(() => import('@/modules/project/pages/ClientListPage').then((m) => ({ default: m.ClientListPage })))
 const SyncReviewPage = lazy(() => import('@/modules/wecom/pages/SyncReviewPage').then((m) => ({ default: m.SyncReviewPage })))
-const DepartmentTreePage = lazy(() => import('@/modules/organization/pages/DepartmentTreePage').then((m) => ({ default: m.DepartmentTreePage })))
+const DepartmentsPage = lazy(() => import('@/modules/organization/pages/DepartmentsPage').then((m) => ({ default: m.DepartmentsPage })))
 const EmployeeListPage = lazy(() => import('@/modules/employee/pages/EmployeeListPage').then((m) => ({ default: m.EmployeeListPage })))
 const ProjectListPage = lazy(() => import('@/modules/project/pages/ProjectListPage').then((m) => ({ default: m.ProjectListPage })))
 const AllocationListPage = lazy(() => import('@/modules/allocation/pages/AllocationListPage').then((m) => ({ default: m.AllocationListPage })))
@@ -145,11 +146,15 @@ export function AppRouter() {
             }
           >
             <Route index element={<MenuGuard><Dashboard /></MenuGuard>} />
-            <Route path="departments" element={<MenuGuard><DepartmentTreePage /></MenuGuard>} />
+            <Route path="departments" element={<MenuGuard><DepartmentsPage /></MenuGuard>} />
             <Route path="employees" element={<MenuGuard><EmployeeListPage /></MenuGuard>} />
             {/* 员工同步是员工管理的子视图（wecom:sync-employees）；部门同步在 系统设置 → 企业微信（wecom:sync-departments） */}
             <Route path="employees/wecom-sync" element={<MenuGuard><SyncReviewPage /></MenuGuard>} />
-            <Route path="projects" element={<MenuGuard><ProjectListPage /></MenuGuard>} />
+            <Route path="projects" element={<MenuGuard><Outlet /></MenuGuard>}>
+              <Route index element={<ProjectListPage />} />
+              {/* Clients are the upstream of projects, so they live here and share menu:projects. */}
+              <Route path="clients" element={<ClientListPage />} />
+            </Route>
             <Route path="allocation" element={<MenuGuard><AllocationListPage /></MenuGuard>} />
             <Route path="hr" element={<MenuGuard><Outlet /></MenuGuard>}>
               <Route index element={<HRSummaryPage />} />
