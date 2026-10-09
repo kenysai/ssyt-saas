@@ -534,7 +534,8 @@
       "linkedEmployee": "关联员工",
       "lastLogin": "最后登录",
       "selectRole": "选择角色",
-      "createdAt": "创建时间"
+      "createdAt": "创建时间",
+      "passkeys": "Passkey"
     },
     "authType": {
       "local": "本地",
@@ -584,6 +585,11 @@
       "invitationError": "生成激活链接失败",
       "linkCopied": "链接已复制",
       "linkCopyFailed": "复制失败，请手动选择并复制"
+    },
+    "passkeys": {
+      "none": "没有 Passkey：还在用密码，或账号尚未激活",
+      "one": "1 台设备：能登录，但这台设备丢失后会被锁在门外",
+      "many": "2 台及以上：有备用设备"
     }
   },
   "role": {

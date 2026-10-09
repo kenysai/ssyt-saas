@@ -273,7 +273,8 @@ func (r *Repository) ListUsers(ctx context.Context, req *UserListRequest) ([]*Us
 	offset := (page - 1) * pageSize
 
 	query := fmt.Sprintf(`
-		SELECT u.id, u.employee_id, u.name, u.avatar, u.status, u.last_login_at, u.created_at, u.updated_at, u.username, u.auth_type
+		SELECT u.id, u.employee_id, u.name, u.avatar, u.status, u.last_login_at, u.created_at, u.updated_at, u.username, u.auth_type,
+		       (SELECT count(*) FROM user_passkeys p WHERE p.user_id = u.id)
 		FROM users u
 		WHERE %s
 		ORDER BY u.created_at DESC
@@ -294,13 +295,15 @@ func (r *Repository) ListUsers(ctx context.Context, req *UserListRequest) ([]*Us
 		var employeeID *int
 		var avatar *string
 		var username, authType sql.NullString
+		var passkeys int
 		err := rows.Scan(
 			&user.ID, &employeeID, &user.Name, &avatar, &user.Status,
-			&lastLoginAt, &user.CreatedAt, &user.UpdatedAt, &username, &authType,
+			&lastLoginAt, &user.CreatedAt, &user.UpdatedAt, &username, &authType, &passkeys,
 		)
 		if err != nil {
 			return nil, 0, err
 		}
+		user.PasskeyCount = &passkeys
 		user.EmployeeID = employeeID
 		user.LastLoginAt = lastLoginAt
 		if avatar != nil {

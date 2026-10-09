@@ -534,7 +534,8 @@
       "linkedEmployee": "Linked Employee",
       "lastLogin": "Last Login",
       "selectRole": "Select role",
-      "createdAt": "Created At"
+      "createdAt": "Created At",
+      "passkeys": "Passkeys"
     },
     "authType": {
       "local": "Local",
@@ -584,6 +585,11 @@
       "invitationError": "Could not create the activation link",
       "linkCopied": "Link copied",
       "linkCopyFailed": "Copy failed, select the link and copy it by hand"
+    },
+    "passkeys": {
+      "none": "No Passkey: still on a password, or not activated yet",
+      "one": "One device: works, but losing it locks the person out",
+      "many": "Two or more: has a spare device"
     }
   },
   "role": {

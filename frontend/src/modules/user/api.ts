@@ -10,6 +10,7 @@ export interface User {
   status: string
   auth_type: 'local' | 'wework'
   username?: string
+  passkey_count?: number // only in the user list
   last_login_at?: string
   created_at: string
   updated_at: string

@@ -19,6 +19,9 @@ type User struct {
 	AuthType     string     `json:"auth_type"` // "local" or "wework"
 	Username     string     `json:"username,omitempty"`
 	WeComUserID  *string    `json:"wecom_user_id,omitempty"` // bound WeCom identity
+	// PasskeyCount is how many Passkeys the account has registered. It is only filled in
+	// the user list (a pointer, so a real 0 is still sent), to show who has switched over.
+	PasskeyCount *int `json:"passkey_count,omitempty"`
 
 	// Related data
 	Roles     []Role     `json:"roles,omitempty"`

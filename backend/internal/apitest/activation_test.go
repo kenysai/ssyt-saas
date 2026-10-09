@@ -388,3 +388,45 @@ func TestDisablingTheAccountKillsItsLink(t *testing.T) {
 		t.Errorf("begin for a disabled account = %s, want 404", resp)
 	}
 }
+
+// The users page shows how many Passkeys each account has, so the move away from
+// passwords can be followed without reading the database.
+func TestTheUserListShowsHowManyPasskeysEachAccountHas(t *testing.T) {
+	env := testutil.New(t)
+	none := newPasswordlessAccount(t, env, "no-device")
+	one := newPasswordlessAccount(t, env, "one-device")
+	two := newPasswordlessAccount(t, env, "two-devices")
+
+	if resp := activate(t, env, tokenOf(invite(t, env, one).Path), testutil.NewSoftAuthenticator(t, testRPID, testOrigin)); resp.Status != 200 {
+		t.Fatalf("activate one = %s", resp)
+	}
+	for i := 0; i < 2; i++ {
+		if resp := activate(t, env, tokenOf(invite(t, env, two).Path), testutil.NewSoftAuthenticator(t, testRPID, testOrigin)); resp.Status != 200 {
+			t.Fatalf("activate two (device %d) = %s", i+1, resp)
+		}
+	}
+
+	resp := env.Do(t, testutil.Admin, "GET", "/api/users?page_size=100", nil)
+	if resp.Status != 200 {
+		t.Fatalf("list users = %s", resp)
+	}
+	var list struct {
+		Items []struct {
+			ID           string `json:"id"`
+			PasskeyCount *int   `json:"passkey_count"`
+		} `json:"items"`
+	}
+	resp.Decode(t, &list)
+	got := map[string]int{}
+	for _, u := range list.Items {
+		if u.PasskeyCount == nil {
+			t.Fatalf("user %s has no passkey_count in the list (a 0 must still be sent)", u.ID)
+		}
+		got[u.ID] = *u.PasskeyCount
+	}
+	for id, want := range map[string]int{none: 0, one: 1, two: 2} {
+		if got[id] != want {
+			t.Errorf("%s: passkey_count = %d, want %d", id, got[id], want)
+		}
+	}
+}

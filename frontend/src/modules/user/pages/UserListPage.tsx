@@ -246,6 +246,21 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       ),
     },
     {
+      // 0 = still on a password (or not activated yet); 1 = works, but one lost device locks
+      // the person out; 2+ = has a spare.
+      field: 'passkey_count', headerName: t('user.field.passkeys'), width: 110,
+      renderCell: (params) => {
+        const n = (params.value as number | undefined) ?? 0
+        return (
+          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+            <Tooltip title={t(n === 0 ? 'user.passkeys.none' : n === 1 ? 'user.passkeys.one' : 'user.passkeys.many')}>
+              <Chip label={n} size="small" variant={n === 0 ? 'outlined' : 'filled'} color={n === 0 ? 'default' : n === 1 ? 'warning' : 'success'} />
+            </Tooltip>
+          </Box>
+        )
+      },
+    },
+    {
       field: 'roles', headerName: t('user.field.roles'), flex: 1.5, minWidth: 160,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', height: '100%', gap: 0.5, py: 0.5 }}>
