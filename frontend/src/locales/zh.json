@@ -866,6 +866,20 @@
       "cancelled": "已取消",
       "onHold": "暂停"
     },
+    "members": {
+      "title": "项目人员 - {{name}}",
+      "empty": "当前没有人员在这个项目里",
+      "employee": "姓名",
+      "employeeNo": "工号",
+      "role": "项目角色",
+      "level": "项目等级",
+      "pct": "投入占比",
+      "joinDate": "加入日期",
+      "plannedLeave": "计划离开",
+      "openEnded": "长期",
+      "view": "查看项目人员",
+      "total": "共 {{count}} 人，合计 {{fte}} 人"
+    },
     "column": {
       "code": "项目编码",
       "name": "项目名称",
@@ -873,7 +887,8 @@
       "owner": "负责人",
       "clientOwner": "客户方负责人",
       "startDate": "开始日期",
-      "endDate": "结束日期"
+      "endDate": "结束日期",
+      "members": "人数"
     },
     "action": {
       "create": "新建项目",

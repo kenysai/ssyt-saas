@@ -12,6 +12,7 @@ export interface ProjectAssignment {
   leave_date?: string
   planned_leave?: string
   allocation_pct: number
+  project_level?: string
   notes?: string
   created_at: string
   updated_at: string

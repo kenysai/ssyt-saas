@@ -145,3 +145,25 @@ func TestProjectUpdateCannotChangeStatus(t *testing.T) {
 		t.Fatal("PUT /projects/:id must not change status")
 	}
 }
+
+func TestProjectListMemberCount(t *testing.T) {
+	env := testutil.New(t)
+	client := env.Client(t, "C1")
+	proj := env.Project(t, client, "P-members", "PM-1")
+	empty := env.Project(t, client, "P-empty", "PM-2")
+	a, b, gone := env.Employee(t, "a"), env.Employee(t, "b"), env.Employee(t, "gone")
+	env.Assignment(t, a, proj, 50, "2024-01-01", "")
+	env.Assignment(t, b, proj, 50, "2024-01-01", "")
+	left := env.Assignment(t, gone, proj, 100, "2023-01-01", "2023-12-31")
+	env.Exec(t, `UPDATE project_assignments SET status='left' WHERE id=$1`, left)
+
+	p := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/projects", nil))
+	got := map[int]int{}
+	for _, it := range p.Items {
+		got[idOf(it)] = int(it["member_count"].(float64))
+	}
+	// only people still on the project count; someone who left does not
+	if got[proj] != 2 || got[empty] != 0 {
+		t.Fatalf("member_count wrong: %v (want %d=2, %d=0)", got, proj, empty)
+	}
+}

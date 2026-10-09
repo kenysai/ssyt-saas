@@ -866,6 +866,20 @@
       "cancelled": "Cancelled",
       "onHold": "On Hold"
     },
+    "members": {
+      "title": "Project members - {{name}}",
+      "empty": "Nobody is on this project right now",
+      "employee": "Name",
+      "employeeNo": "Employee No.",
+      "role": "Role",
+      "level": "Level",
+      "pct": "Allocation",
+      "joinDate": "Joined",
+      "plannedLeave": "Planned leave",
+      "openEnded": "Open-ended",
+      "view": "View project members",
+      "total": "{{count}} people, {{fte}} FTE in total"
+    },
     "column": {
       "code": "Project Code",
       "name": "Project Name",
@@ -873,7 +887,8 @@
       "owner": "Owner",
       "clientOwner": "Client Contact",
       "startDate": "Start Date",
-      "endDate": "End Date"
+      "endDate": "End Date",
+      "members": "Members"
     },
     "action": {
       "create": "New Project",

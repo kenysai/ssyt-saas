@@ -25,6 +25,12 @@ import {
   ListItemText,
   Autocomplete,
   Tooltip,
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableCell,
+  Link,
 } from '@mui/material'
 import {
   Timeline,
@@ -41,14 +47,20 @@ import {
   Refresh as RefreshIcon,
   Visibility as VisibilityIcon,
   Edit as EditIcon,
-  Check as CheckIcon,
   History as HistoryIcon,
   Upload as UploadIcon,
+  SwapHoriz as SwapIcon,
+  HourglassEmpty as PendingIcon,
+  PlayCircleOutlined as ActiveIcon,
+  CheckCircleOutlined as CompletedIcon,
+  HighlightOff as CancelledIcon,
+  PauseCircleOutlined as OnHoldIcon,
 } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow } from '../api'
 import { employeeApi } from '@/modules/employee/api'
+import { allocationApi } from '@/modules/allocation/api'
 import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -61,6 +73,15 @@ const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 
   completed: 'success',
   cancelled: 'error',
   on_hold: 'warning',
+}
+
+// One icon per status, so the change-status menu shows where each choice leads.
+const projectStatusIcons: Record<string, React.ReactElement> = {
+  pending: <PendingIcon fontSize="small" />,
+  active: <ActiveIcon fontSize="small" />,
+  completed: <CompletedIcon fontSize="small" />,
+  cancelled: <CancelledIcon fontSize="small" />,
+  on_hold: <OnHoldIcon fontSize="small" />,
 }
 
 // Define valid status transitions
@@ -254,6 +275,7 @@ export function ProjectListPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<Project | null>(null)
   const [detailDrawerOpen, setDetailDrawerOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
+  const [membersProject, setMembersProject] = useState<Project | null>(null)
   const [statusMenuAnchor, setStatusMenuAnchor] = useState<null | HTMLElement>(null)
   const [statusChangeProject, setStatusChangeProject] = useState<Project | null>(null)
   const [statusChangeDialog, setStatusChangeDialog] = useState<{ open: boolean; newStatus: string; reason: string }>({
@@ -536,23 +558,31 @@ export function ProjectListPage() {
     updateMutation.mutate({ project: selectedProject, data: formData })
   }
 
+  const { data: membersData, isFetching: membersLoading } = useQuery({
+    queryKey: ['allocations', 'assignments', { project_id: membersProject?.id, status: 'active' }],
+    queryFn: () => allocationApi.listAssignments({ project_id: membersProject!.id, status: 'active', page_size: 100 }),
+    enabled: !!membersProject,
+  })
+  const members = membersData?.success ? membersData.data.items : []
+
   const editStatusOptions = selectedProject ? [selectedProject.status, ...(statusTransitions[selectedProject.status] || [])] : []
 
   const columns: GridColDef[] = useMemo(() => [
-    { field: 'code', headerName: t('project.column.code'), width: 120, valueGetter: (value) => value || '-' },
-    { field: 'name', headerName: t('project.column.name'), flex: 1.5, minWidth: 160 },
+    { field: 'code', headerName: t('project.column.code'), width: 100, valueGetter: (value) => value || '-' },
+    { field: 'name', headerName: t('project.column.name'), flex: 1.5, minWidth: 140 },
     {
       field: 'client',
       headerName: t('project.column.client'),
-      width: 120, valueGetter: (_, row) => row.client?.name || '-',
+      width: 110, valueGetter: (_, row) => row.client?.name || '-',
     },
     {
       field: 'status',
       headerName: t('common.label.status'),
-      width: 100,
+      width: 110,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <Chip
+            icon={projectStatusIcons[params.value]}
             label={projectStatusText[params.value] || params.value}
             color={projectStatusColors[params.value] || 'default'}
             size="small"
@@ -563,13 +593,13 @@ export function ProjectListPage() {
     {
       field: 'owner',
       headerName: t('project.column.owner'),
-      width: 120,
+      width: 100,
       valueGetter: (_, row) => row.owner?.name || '-',
     },
     {
       field: 'client_owner',
       headerName: t('project.column.clientOwner'),
-      width: 140,
+      width: 120,
       valueGetter: (_, row) => row.client_owner_name || '-',
       renderCell: (params) => {
         const row = params.row as Project
@@ -579,12 +609,26 @@ export function ProjectListPage() {
           : <span>{text}</span>
       },
     },
-    { field: 'start_date', headerName: t('project.column.startDate'), width: 120, valueGetter: (value) => value || '-' },
-    { field: 'end_date', headerName: t('project.column.endDate'), width: 120, valueGetter: (value) => value || '-' },
+    {
+      field: 'member_count',
+      headerName: t('project.column.members'),
+      width: 70,
+      align: 'center',
+      headerAlign: 'center',
+      renderCell: (params) => (
+        <Tooltip title={t('project.members.view')}>
+          <Link component="button" underline="hover" onClick={() => setMembersProject(params.row as Project)}>
+            {params.value ?? 0}
+          </Link>
+        </Tooltip>
+      ),
+    },
+    { field: 'start_date', headerName: t('project.column.startDate'), width: 105, valueGetter: (value) => value || '-' },
+    { field: 'end_date', headerName: t('project.column.endDate'), width: 105, valueGetter: (value) => value || '-' },
     {
       field: 'actions',
       headerName: t('common.label.actions'),
-      width: 180,
+      width: 170,
       sortable: false,
       renderCell: (params) => {
         const row = params.row as Project
@@ -601,7 +645,7 @@ export function ProjectListPage() {
             )}
             {canEdit && allowedTransitions.length > 0 && (
               <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, row)} title={t('project.action.changeStatus')}>
-                <CheckIcon fontSize="small" />
+                <SwapIcon fontSize="small" />
               </IconButton>
             )}
             {canDelete && (
@@ -732,6 +776,51 @@ export function ProjectListPage() {
         </DialogActions>
       </Dialog>
 
+      {/* Project members */}
+      <Dialog open={!!membersProject} onClose={() => setMembersProject(null)} maxWidth="md" fullWidth>
+        <DialogTitle>{t('project.members.title', { name: membersProject?.name })}</DialogTitle>
+        <DialogContent>
+          {!membersLoading && members.length === 0 ? (
+            <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>{t('project.members.empty')}</Typography>
+          ) : (
+            <>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                {t('project.members.total', { count: members.length, fte: (members.reduce((n, m) => n + m.allocation_pct, 0) / 100).toFixed(1) })}
+              </Typography>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>{t('project.members.employee')}</TableCell>
+                    <TableCell>{t('project.members.employeeNo')}</TableCell>
+                    <TableCell>{t('project.members.role')}</TableCell>
+                    <TableCell>{t('project.members.level')}</TableCell>
+                    <TableCell align="right">{t('project.members.pct')}</TableCell>
+                    <TableCell>{t('project.members.joinDate')}</TableCell>
+                    <TableCell>{t('project.members.plannedLeave')}</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {members.map((m) => (
+                    <TableRow key={m.id} hover>
+                      <TableCell>{m.employee?.name ?? '-'}</TableCell>
+                      <TableCell>{m.employee?.employee_no ?? '-'}</TableCell>
+                      <TableCell>{m.role || '-'}</TableCell>
+                      <TableCell>{m.project_level || '-'}</TableCell>
+                      <TableCell align="right">{m.allocation_pct}%</TableCell>
+                      <TableCell>{m.join_date?.slice(0, 10)}</TableCell>
+                      <TableCell>{m.planned_leave ? m.planned_leave.slice(0, 10) : t('project.members.openEnded')}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setMembersProject(null)}>{t('common.action.close')}</Button>
+        </DialogActions>
+      </Dialog>
+
       {/* Status Change Menu */}
       <Menu
         anchorEl={statusMenuAnchor}
@@ -743,8 +832,8 @@ export function ProjectListPage() {
             setSelectedProject(statusChangeProject)
             handleStatusChange(newStatus)
           }}>
-            <ListItemIcon>
-              <CheckIcon fontSize="small" />
+            <ListItemIcon sx={{ color: `${projectStatusColors[newStatus] === 'default' ? 'text' : projectStatusColors[newStatus]}.main` }}>
+              {projectStatusIcons[newStatus]}
             </ListItemIcon>
             <ListItemText>{projectStatusText[newStatus]}</ListItemText>
           </MenuItem>
@@ -793,7 +882,7 @@ export function ProjectListPage() {
                   )}
                   {canEdit && statusTransitions[selectedProject.status]?.length > 0 && (
                     <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, selectedProject)} title={t('project.action.changeStatus')}>
-                      <CheckIcon fontSize="small" />
+                      <SwapIcon fontSize="small" />
                     </IconButton>
                   )}
                 </Box>

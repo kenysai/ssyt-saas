@@ -62,4 +62,22 @@ test.describe('projects', () => {
     await expect(page.getByRole('menuitem')).toHaveText([t('project.status.active'), t('project.status.cancelled')])
     await page.keyboard.press('Escape')
   })
+  test('headcount opens the project member table; the parent menu entry opens its first child', async ({ page }) => {
+    const proj = await api.createActiveProject(uniq('ProjMem'), clientId)
+    projectIds.push(proj.id)
+    const emp = await api.createEmployee(uniq('MemEmp'), { hire_date: '2024-02-01' })
+    employeeIds.push(emp.id)
+    await api.post('/api/allocations/assignments', { employee_id: emp.id, project_id: proj.id, join_date: '2024-02-01', role: 'Dev', allocation_pct: 100 })
+
+    await page.goto('/')
+    await page.getByRole('button', { name: t('nav.projects'), exact: true }).click()
+    await expect(page).toHaveURL(/\/projects$/)
+
+    await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
+    const row = gridRow(page, proj.name)
+    await row.getByRole('button', { name: t('project.members.view') }).click()
+    const dialog = page.getByRole('dialog').filter({ hasText: t('project.members.title', { name: proj.name }) })
+    await expect(dialog.getByRole('row').filter({ hasText: emp.name })).toContainText('100%')
+    await expect(dialog.getByRole('row').filter({ hasText: emp.name })).toContainText('Dev')
+  })
 })

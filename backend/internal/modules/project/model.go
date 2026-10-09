@@ -60,6 +60,9 @@ type Project struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 	DeletedAt        *time.Time `json:"deleted_at,omitempty"`
 
+	// MemberCount is the number of people currently on the project; filled by the list query only.
+	MemberCount int `json:"member_count"`
+
 	// Relations
 	Client *Client       `json:"client,omitempty"`
 	Owner  *EmployeeInfo `json:"owner,omitempty"`

@@ -316,7 +316,9 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 			p.start_date, p.end_date, p.estimated_end_date, p.contract_amount, p.billing_type, p.billing_frequency, p.notes,
 			p.level_system_name, p.level_values, p.level_labels, p.cert_levels,
 			p.client_owner_name, p.client_owner_phone,
-			p.created_at, p.updated_at, p.deleted_at
+			p.created_at, p.updated_at, p.deleted_at,
+			(SELECT COUNT(*) FROM project_assignments a
+			 WHERE a.project_id = p.id AND a.status = 'active' AND a.deleted_at IS NULL) AS member_count
 		FROM projects p WHERE %s ORDER BY p.name LIMIT $%d OFFSET $%d
 	`, whereClause, argIndex, argIndex+1)
 
@@ -337,6 +339,7 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 			&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
 			&project.ClientOwnerName, &project.ClientOwnerPhone,
 			&project.CreatedAt, &project.UpdatedAt, &project.DeletedAt,
+			&project.MemberCount,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan project: %w", err)

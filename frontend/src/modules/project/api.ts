@@ -35,6 +35,7 @@ export interface Project {
   notes?: string
   client_owner_name?: string
   client_owner_phone?: string
+  member_count?: number
   created_at: string
   updated_at: string
   client?: Client
