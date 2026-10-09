@@ -773,6 +773,9 @@
       "overview": "分配概览",
       "issues": "异常列表"
     },
+    "filter": {
+      "searchName": "搜索姓名"
+    },
     "column": {
       "totalPctAvg": "平均分配率",
       "abnormalMonths": "异常月份",

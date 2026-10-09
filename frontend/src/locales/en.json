@@ -773,6 +773,9 @@
       "overview": "Allocation Overview",
       "issues": "Issue List"
     },
+    "filter": {
+      "searchName": "Search by name"
+    },
     "column": {
       "totalPctAvg": "Avg. Total %",
       "abnormalMonths": "Abnormal Months",

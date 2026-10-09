@@ -120,4 +120,15 @@ test.describe('allocation', () => {
     await page.keyboard.press('Escape')
     await expect(input).toHaveValue(`${year}-05 ~ ${year}-06`) // cancelled, unchanged
   })
+  test('searching by name narrows the list to matching people', async ({ page }) => {
+    const a = await api.createEmployee(uniq('SrchAlpha'))
+    const b = await api.createEmployee(uniq('SrchBeta'))
+    employeeIds.push(a.id, b.id)
+    await page.goto('/allocation')
+    await expect(gridRow(page, a.name)).toBeVisible()
+    await expect(gridRow(page, b.name)).toBeVisible()
+    await page.getByPlaceholder(t('allocation.filter.searchName')).fill(a.name.toUpperCase())
+    await expect(gridRow(page, a.name)).toBeVisible()
+    await expect(gridRow(page, b.name)).toHaveCount(0)
+  })
 })

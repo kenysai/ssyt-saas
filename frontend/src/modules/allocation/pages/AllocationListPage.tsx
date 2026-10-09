@@ -7,6 +7,7 @@ import {
   Box,
   Button,
   TextField,
+  InputAdornment,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -23,7 +24,7 @@ import {
   Tooltip,
   Drawer,
 } from '@mui/material'
-import { Add as AddIcon, Calculate as CalculateIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, History as HistoryIcon, Close as CloseIcon } from '@mui/icons-material'
+import { Add as AddIcon, Calculate as CalculateIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, History as HistoryIcon, Close as CloseIcon, Search as SearchIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -85,6 +86,7 @@ export function AllocationListPage() {
   })
   const isPeriod = range.start !== range.end
   const [filterDepartmentId, setFilterDepartmentId] = useState<string>('')
+  const [searchName, setSearchName] = useState('')
   const [activeTab, setActiveTab] = useState(0)
 
   // 员工操作相关状态
@@ -176,7 +178,8 @@ export function AllocationListPage() {
   }, [historyError, toast, t])
 
   const allocations = useMemo(() => {
-    const data = monthlyData ?? []
+    const keyword = searchName.trim().toLowerCase()
+    const data = (monthlyData ?? []).filter(a => !keyword || a.employee_name.toLowerCase().includes(keyword))
     if (!filterDepartmentId) return data
     // A parent department matches everyone in its sub-departments too.
     const scopeIds = collectDepartmentIds(departments, Number(filterDepartmentId))
@@ -187,7 +190,7 @@ export function AllocationListPage() {
         .map(e => e.id)
     )
     return data.filter(a => deptEmployeeIds.has(a.employee_id))
-  }, [monthlyData, employeesData, departments, filterDepartmentId])
+  }, [monthlyData, employeesData, departments, filterDepartmentId, searchName])
 
   // Lookups loaded with FULL_PAGE_SIZE: warn if the backend cap cut them short.
   const truncation = [employeesData, assignmentsData, projectsData]
@@ -467,6 +470,13 @@ export function AllocationListPage() {
         }
         filters={
           <>
+            <TextField
+              size="small"
+              placeholder={t('allocation.filter.searchName')}
+              value={searchName}
+              onChange={(e) => setSearchName(e.target.value)}
+              slotProps={{ input: { startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) } }}
+            />
             <MonthRangePicker label={t('common.monthRange.label')} minWidth={190} value={range} onChange={setRange} />
             <DepartmentCascader
               multiple={false}
