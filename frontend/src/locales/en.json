@@ -376,7 +376,15 @@
       "resigned": "Resigned",
       "pending": "Pending"
     },
+    "label": {
+      "sectionBasic": "Basic info",
+      "sectionOrg": "Organization & role",
+      "sectionContact": "Contact",
+      "sectionSkill": "Skills",
+      "sectionProject": "Project assignment"
+    },
     "field": {
+      "project": "Project",
       "employeeNo": "Employee No.",
       "name": "Name",
       "englishName": "English Name",
@@ -487,6 +495,8 @@
       "save": "Save"
     },
     "message": {
+      "projectHint": "Optional. The employee is assigned to this project at 100% from the hire date (today if empty).",
+      "noProject": "No project",
       "employeeNoAuto": "Generated automatically on save"
     }
   },

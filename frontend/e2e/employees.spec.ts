@@ -74,4 +74,29 @@ test.describe('employees', () => {
     await expect(filter).toHaveValue('')
     await expect(gridRow(page, outside.name)).toBeVisible()
   })
+  test('choosing a project while creating assigns the person to it automatically', async ({ page }) => {
+    const client = await api.createClient(uniq('EClient'))
+    const project = await api.createActiveProject(uniq('EProj'), client.id)
+    const name = uniq('ProjEmp')
+
+    await page.goto('/employees')
+    await page.getByRole('button', { name: t('employee.action.add') }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel(t('employee.field.name'), { exact: false }).first().fill(name)
+    await dialog.getByLabel(t('employee.field.project')).click()
+    await page.getByRole('option', { name: new RegExp(project.name) }).click()
+    await dialog.getByRole('button', { name: t('common.action.create') }).click()
+    await expect(page.getByRole('alert').filter({ hasText: t('employee.toast.createSuccess') })).toBeVisible()
+
+    const list = await api.get<{ items: { id: number }[] }>(`/api/employees?name=${encodeURIComponent(name)}`)
+    expect(list.items).toHaveLength(1)
+    employeeIds.push(list.items[0].id)
+    const assignments = await api.get<{ items: { allocation_pct: number; status: string }[] }>(
+      `/api/allocations/assignments?employee_id=${list.items[0].id}&project_id=${project.id}`)
+    expect(assignments.items).toHaveLength(1)
+    expect(assignments.items[0]).toMatchObject({ allocation_pct: 100, status: 'active' })
+
+    await api.del(`/api/projects/${project.id}`)
+    await api.del(`/api/clients/${client.id}`)
+  })
 })

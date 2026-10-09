@@ -14,6 +14,7 @@ import (
 var (
 	ErrEmployeeNotFound       = errors.New("employee not found")
 	ErrCompanyNotFound        = errors.New("company not found")
+	ErrProjectNotFound        = errors.New("project not found")
 	ErrEmployeeNameRequired   = errors.New("employee name is required")
 	ErrDuplicateEmployeeNo    = errors.New("employee number already exists")
 	ErrDuplicateWeComUserID   = errors.New("wecom_userid already exists")
@@ -56,6 +57,14 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 		return nil, err
 	} else if !ok {
 		return nil, ErrCompanyNotFound
+	}
+
+	if req.ProjectID != nil {
+		if ok, err := s.repo.projectExists(ctx, *req.ProjectID); err != nil {
+			return nil, err
+		} else if !ok {
+			return nil, ErrProjectNotFound
+		}
 	}
 
 	// An explicit employee_no must be unique; otherwise it is generated below.
@@ -179,6 +188,18 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	}
 	if err := s.repo.createWith(ctx, tx, emp); err != nil {
 		return nil, err
+	}
+	if req.ProjectID != nil {
+		// A new person has no other assignments, so there is no share to balance: 100%.
+		joinDate := time.Now()
+		if emp.HireDate != nil {
+			joinDate = *emp.HireDate
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO project_assignments (employee_id, project_id, status, join_date, allocation_pct, created_at, updated_at)
+			VALUES ($1, $2, 'active', $3, 100, NOW(), NOW())`, emp.ID, *req.ProjectID, joinDate); err != nil {
+			return nil, fmt.Errorf("assign the new employee to the project: %w", err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err

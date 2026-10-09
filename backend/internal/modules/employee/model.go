@@ -120,6 +120,9 @@ type CreateEmployeeRequest struct {
 	DepartmentIDs    []int   `json:"department_ids"`
 	PrimaryDeptID    int     `json:"primary_dept_id"`
 	CompanyID        *int    `json:"company_id"` // defaults to the WeCom-synced company
+	// ProjectID optionally puts the new employee on a project at 100%, from the hire date
+	// (today when there is none), in the same transaction as the employee row.
+	ProjectID *int `json:"project_id"`
 }
 
 // UpdateEmployeeRequest is the request for updating an employee

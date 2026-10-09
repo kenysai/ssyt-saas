@@ -36,6 +36,7 @@ import { EmployeeProjectInfo } from '../components/EmployeeProjectInfo'
 import { departmentApi, type Department } from '@/modules/organization/api'
 import { companyApi } from '@/modules/company/api'
 import { positionConfigApi } from '@/modules/position_config/api'
+import { projectApi } from '@/modules/project/api'
 import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell, DepartmentCascader } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import type { SampleColumn } from '@/utils/importFile'
@@ -107,6 +108,7 @@ export function EmployeeListPage() {
     hire_date: '',
     department_ids: [] as number[],
     primary_dept_id: '' as string,
+    project_id: '' as string,
   })
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -167,6 +169,14 @@ export function EmployeeListPage() {
     queryKey: ['tech-stack-configs', 'active'],
     queryFn: () => techStackConfigApi.listActive(),
   })
+
+  // Projects the new employee can be put on; finished or cancelled ones are not offered.
+  const { data: projectsData } = useQuery({
+    queryKey: ['projects', 'assignable'],
+    queryFn: () => projectApi.list({ page_size: 100 }),
+    enabled: modalOpen && !editingEmp,
+  })
+  const projectOptions = (projectsData?.success ? projectsData.data.items : []).filter(p => p.status !== 'completed' && p.status !== 'cancelled')
 
   const activePositions = positionConfigData?.success ? positionConfigData.data.map(p => p.name) : []
   const techStackOptions = techStackData?.success ? techStackData.data.map(t => t.name) : []
@@ -258,6 +268,7 @@ export function EmployeeListPage() {
       hire_date: '',
       department_ids: [],
       primary_dept_id: '',
+      project_id: '',
     })
   }
 
@@ -282,6 +293,7 @@ export function EmployeeListPage() {
             hire_date: data.hire_date ? data.hire_date.substring(0, 10) : '',
             department_ids: data.departments?.map((d) => d.department_id) || [],
             primary_dept_id: String(data.departments?.find((d) => d.is_primary)?.department_id || data.departments?.[0]?.department_id || ''),
+            project_id: '',
           })
         }
       } catch {
@@ -335,6 +347,7 @@ export function EmployeeListPage() {
         hire_date: formData.hire_date || undefined,
         department_ids: formData.department_ids,
         primary_dept_id: primaryDeptId,
+        project_id: formData.project_id ? Number(formData.project_id) : undefined,
       })
     }
   }
@@ -672,6 +685,9 @@ export function EmployeeListPage() {
         <DialogContent>
           <Box sx={{ pt: 1 }}>
             <Grid container spacing={2}>
+              <Grid size={{ xs: 12 }}>
+                <Typography variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5 }}>{t('employee.label.sectionBasic')}</Typography>
+              </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
                   label={t('employee.field.name')}
@@ -690,6 +706,20 @@ export function EmployeeListPage() {
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
+                <FormControl fullWidth>
+                  <InputLabel>{t('common.label.gender')}</InputLabel>
+                  <Select
+                    value={formData.gender}
+                    label={t('common.label.gender')}
+                    onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                  >
+                    <MenuItem value="">{t('common.option.none')}</MenuItem>
+                    <MenuItem value="male">{t('common.gender.male')}</MenuItem>
+                    <MenuItem value="female">{t('common.gender.female')}</MenuItem>
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
                   label={t('employee.field.employeeNo')}
                   disabled
@@ -698,6 +728,9 @@ export function EmployeeListPage() {
                   fullWidth
                   slotProps={{ inputLabel: { shrink: true } }}
                 />
+              </Grid>
+              <Grid size={{ xs: 12 }}>
+                <Typography variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: 1 }}>{t('employee.label.sectionOrg')}</Typography>
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth required>
@@ -714,20 +747,29 @@ export function EmployeeListPage() {
                 </FormControl>
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('employee.field.email')}
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                <DepartmentCascader
                   fullWidth
+                  departments={deptData?.success ? deptData.data.departments : []}
+                  label={t('common.label.department')}
+                  value={formData.department_ids}
+                  onChange={handleDeptChange}
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('employee.field.phone')}
-                  value={formData.phone}
-                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  fullWidth
-                />
+                <FormControl fullWidth>
+                  <InputLabel>{t('employee.field.primaryDept')}</InputLabel>
+                  <Select
+                    value={formData.department_ids.includes(Number(formData.primary_dept_id)) ? formData.primary_dept_id : ''}
+                    label={t('employee.field.primaryDept')}
+                    onChange={(e) => setFormData({ ...formData, primary_dept_id: e.target.value })}
+                  >
+                    {formData.department_ids.map((id) => (
+                      <MenuItem key={id} value={String(id)}>
+                        {deptPathMap[id] ?? id}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Autocomplete
@@ -737,29 +779,6 @@ export function EmployeeListPage() {
                   disableClearable
                   renderInput={(params) => <TextField {...params} label={t('employee.field.position')} required />}
                 />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <Autocomplete
-                  multiple
-                  options={techStackOptions}
-                  value={formData.tech_stack}
-                  onChange={(_e, value) => setFormData({ ...formData, tech_stack: value })}
-                  renderInput={(params) => <TextField {...params} label={t('employee.field.techStack')} />}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <FormControl fullWidth>
-                  <InputLabel>{t('common.label.gender')}</InputLabel>
-                  <Select
-                    value={formData.gender}
-                    label={t('common.label.gender')}
-                    onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                  >
-                    <MenuItem value="">{t('common.option.none')}</MenuItem>
-                    <MenuItem value="male">{t('common.gender.male')}</MenuItem>
-                    <MenuItem value="female">{t('common.gender.female')}</MenuItem>
-                  </Select>
-                </FormControl>
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth>
@@ -787,31 +806,55 @@ export function EmployeeListPage() {
                   slotProps={{ inputLabel: { shrink: true } }}
                 />
               </Grid>
+              <Grid size={{ xs: 12 }}>
+                <Typography variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: 1 }}>{t('employee.label.sectionContact')}</Typography>
+              </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <DepartmentCascader
+                <TextField
+                  label={t('employee.field.email')}
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   fullWidth
-                  departments={deptData?.success ? deptData.data.departments : []}
-                  label={t('common.label.department')}
-                  value={formData.department_ids}
-                  onChange={handleDeptChange}
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                <FormControl fullWidth>
-                  <InputLabel>{t('employee.field.primaryDept')}</InputLabel>
-                  <Select
-                    value={formData.department_ids.includes(Number(formData.primary_dept_id)) ? formData.primary_dept_id : ''}
-                    label={t('employee.field.primaryDept')}
-                    onChange={(e) => setFormData({ ...formData, primary_dept_id: e.target.value })}
-                  >
-                    {formData.department_ids.map((id) => (
-                      <MenuItem key={id} value={String(id)}>
-                        {deptPathMap[id] ?? id}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
+                <TextField
+                  label={t('employee.field.phone')}
+                  value={formData.phone}
+                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                  fullWidth
+                />
               </Grid>
+              <Grid size={{ xs: 12 }}>
+                <Typography variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: 1 }}>{t('employee.label.sectionSkill')}</Typography>
+              </Grid>
+              <Grid size={{ xs: 12 }}>
+                <Autocomplete
+                  multiple
+                  options={techStackOptions}
+                  value={formData.tech_stack}
+                  onChange={(_e, value) => setFormData({ ...formData, tech_stack: value })}
+                  renderInput={(params) => <TextField {...params} label={t('employee.field.techStack')} />}
+                />
+              </Grid>
+              {!editingEmp && (
+                <>
+              <Grid size={{ xs: 12 }}>
+                <Typography variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: 1 }}>{t('employee.label.sectionProject')}</Typography>
+              </Grid>
+                <Grid size={{ xs: 12 }}>
+                  <Autocomplete
+                    options={projectOptions}
+                    getOptionLabel={(p) => p.code ? `${p.name} (${p.code})` : p.name}
+                    isOptionEqualToValue={(a, b) => a.id === b.id}
+                    value={projectOptions.find(p => String(p.id) === formData.project_id) ?? null}
+                    onChange={(_e, value) => setFormData({ ...formData, project_id: value ? String(value.id) : '' })}
+                    noOptionsText={t('employee.message.noProject')}
+                    renderInput={(params) => <TextField {...params} label={t('employee.field.project')} helperText={t('employee.message.projectHint')} />}
+                  />
+                </Grid>
+                </>
+              )}
             </Grid>
           </Box>
         </DialogContent>

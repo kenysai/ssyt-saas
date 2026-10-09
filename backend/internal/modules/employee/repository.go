@@ -575,6 +575,15 @@ func (r *Repository) loadCompanies(ctx context.Context, emps ...*Employee) error
 }
 
 // companyExists reports whether a non-deleted company with the id exists.
+func (r *Repository) projectExists(ctx context.Context, id int) (bool, error) {
+	var one int
+	err := r.pool.QueryRow(ctx, `SELECT 1 FROM projects WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&one)
+	if err == pgx.ErrNoRows {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (r *Repository) companyExists(ctx context.Context, id int) (bool, error) {
 	var one int
 	err := r.pool.QueryRow(ctx, `SELECT 1 FROM companies WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&one)

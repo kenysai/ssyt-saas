@@ -59,6 +59,8 @@ func (h *Handler) Create(c *gin.Context) {
 			response.BadRequest(c, err.Error())
 		case ErrCompanyNotFound:
 			response.BadRequest(c, "Company not found")
+		case ErrProjectNotFound:
+			response.BadRequest(c, "Project not found")
 		case ErrDuplicateEmployeeNo:
 			response.BadRequest(c, "Employee number already exists")
 		case ErrDuplicateWeComUserID:

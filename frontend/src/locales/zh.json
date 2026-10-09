@@ -376,7 +376,15 @@
       "resigned": "已离职",
       "pending": "待入职"
     },
+    "label": {
+      "sectionBasic": "基本信息",
+      "sectionOrg": "组织与岗位",
+      "sectionContact": "联系方式",
+      "sectionSkill": "技能",
+      "sectionProject": "项目分配"
+    },
     "field": {
+      "project": "项目",
       "employeeNo": "工号",
       "name": "姓名",
       "englishName": "英文名",
@@ -487,6 +495,8 @@
       "save": "保存"
     },
     "message": {
+      "projectHint": "可不选。选择后会自动把该员工分配到这个项目，占比 100%，从入职日期（未填则为今天）开始。",
+      "noProject": "不分配项目",
       "employeeNoAuto": "保存后按公司规则自动生成"
     }
   },

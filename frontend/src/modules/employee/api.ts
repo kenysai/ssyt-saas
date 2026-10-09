@@ -84,6 +84,7 @@ export interface CreateEmployeeRequest {
   emergency_phone?: string
   department_ids?: number[]
   primary_dept_id?: number
+  project_id?: number
 }
 
 export interface UpdateEmployeeRequest {

@@ -159,3 +159,44 @@ func TestEmployeeDataScopeDepartment(t *testing.T) {
 		t.Fatalf("admin total = %d", p.Total)
 	}
 }
+
+func TestEmployeeCreateWithProject(t *testing.T) {
+	env := testutil.New(t)
+	client := env.Client(t, "C1")
+	proj := env.Project(t, client, "P1", "P-1")
+
+	// with a hire date: assignment starts that day at 100%
+	e := createEmp(t, env, map[string]any{"name": "A", "hire_date": "2024-03-01", "project_id": proj})
+	id := idOf(e)
+	if n := env.QueryInt(t, `SELECT count(*) FROM project_assignments WHERE employee_id=$1 AND project_id=$2
+		AND status='active' AND allocation_pct=100 AND join_date='2024-03-01' AND leave_date IS NULL AND deleted_at IS NULL`, id, proj); n != 1 {
+		t.Fatalf("expected one 100%% assignment from the hire date, got %d", n)
+	}
+
+	// without a hire date: starts today
+	e2 := createEmp(t, env, map[string]any{"name": "B", "project_id": proj})
+	if n := env.QueryInt(t, `SELECT count(*) FROM project_assignments WHERE employee_id=$1 AND join_date=CURRENT_DATE`, idOf(e2)); n != 1 {
+		t.Fatalf("expected an assignment starting today, got %d", n)
+	}
+
+	// no project: no assignment
+	e3 := createEmp(t, env, map[string]any{"name": "C"})
+	if n := env.QueryInt(t, `SELECT count(*) FROM project_assignments WHERE employee_id=$1`, idOf(e3)); n != 0 {
+		t.Fatalf("no project was chosen but %d assignments exist", n)
+	}
+}
+
+func TestEmployeeCreateWithUnknownProject(t *testing.T) {
+	env := testutil.New(t)
+	client := env.Client(t, "C1")
+	gone := env.Project(t, client, "Gone", "P-GONE")
+	env.Exec(t, `UPDATE projects SET deleted_at = NOW() WHERE id=$1`, gone)
+
+	for _, pid := range []int{99999, gone} {
+		want(t, env.Do(t, testutil.Admin, "POST", "/api/employees", map[string]any{"name": "Ghost", "project_id": pid}), 400)
+	}
+	// the employee must not exist either: nothing is half-created
+	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE name='Ghost'`); n != 0 {
+		t.Fatalf("employee was created despite the bad project: %d", n)
+	}
+}
