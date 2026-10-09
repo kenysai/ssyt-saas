@@ -167,3 +167,44 @@ func TestProjectListMemberCount(t *testing.T) {
 		t.Fatalf("member_count wrong: %v (want %d=2, %d=0)", got, proj, empty)
 	}
 }
+
+func TestProjectDatesAndBilling(t *testing.T) {
+	env := testutil.New(t)
+	client := env.Client(t, "C1")
+
+	r := env.Do(t, testutil.Admin, "POST", "/api/projects", map[string]any{
+		"client_id": client, "name": "P", "start_date": "2024-02-01", "end_date": "2024-12-31",
+		"estimated_end_date": "2024-11-30", "billing_type": "fixed_price", "billing_frequency": "milestone", "contract_amount": 1000})
+	want(t, r, 201)
+	id := idOf(r.Map(t))
+
+	stored := func() (start, end, est, bt, bf string) {
+		t.Helper()
+		err := env.Pool.QueryRow(context.Background(), `
+			SELECT start_date::text, end_date::text, estimated_end_date::text, billing_type, billing_frequency
+			FROM projects WHERE id=$1`, id).Scan(&start, &end, &est, &bt, &bf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if s, e, est, bt, bf := stored(); s != "2024-02-01" || e != "2024-12-31" || est != "2024-11-30" || bt != "fixed_price" || bf != "milestone" {
+		t.Fatalf("create did not store everything: %s %s %s %s %s", s, e, est, bt, bf)
+	}
+
+	// update the new fields; the untouched ones stay
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/projects/"+itoa(id), map[string]any{
+		"estimated_end_date": "2025-01-31", "billing_type": "monthly", "billing_frequency": "quarterly"}), 200)
+	if s, e, est, bt, bf := stored(); s != "2024-02-01" || e != "2024-12-31" || est != "2025-01-31" || bt != "monthly" || bf != "quarterly" {
+		t.Fatalf("update result wrong: %s %s %s %s %s", s, e, est, bt, bf)
+	}
+
+	// a wrongly formatted date is the caller's mistake: 400, nothing changes (it used to be a 500)
+	for _, field := range []string{"start_date", "end_date", "estimated_end_date"} {
+		want(t, env.Do(t, testutil.Admin, "PUT", "/api/projects/"+itoa(id), map[string]any{field: "2024-02-01T00:00:00Z"}), 400)
+		want(t, env.Do(t, testutil.Admin, "POST", "/api/projects", map[string]any{"client_id": client, "name": "Q-" + field, field: "next week"}), 400)
+	}
+	if s, e, est, _, _ := stored(); s != "2024-02-01" || e != "2024-12-31" || est != "2025-01-31" {
+		t.Fatalf("a rejected update changed the dates: %s %s %s", s, e, est)
+	}
+}

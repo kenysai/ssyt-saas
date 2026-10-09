@@ -15,6 +15,7 @@ var (
 	ErrClientOwnerNameTooLong  = errors.New("client_owner_name must be at most 100 characters")
 	ErrClientOwnerPhoneTooLong = errors.New("client_owner_phone must be at most 50 characters")
 	ErrInvalidProjectStatus    = errors.New("invalid project status")
+	ErrInvalidDate             = errors.New("invalid date, want YYYY-MM-DD")
 	ErrInvalidStatusTransition = errors.New("invalid project status transition")
 )
 
@@ -332,21 +333,21 @@ func (s *Service) CreateProject(ctx context.Context, req *CreateProjectRequest, 
 	if req.StartDate != "" {
 		t, err := time.Parse("2006-01-02", req.StartDate)
 		if err != nil {
-			return nil, fmt.Errorf("invalid start_date format: %w", err)
+			return nil, fmt.Errorf("%w: start_date", ErrInvalidDate)
 		}
 		project.StartDate = &t
 	}
 	if req.EndDate != "" {
 		t, err := time.Parse("2006-01-02", req.EndDate)
 		if err != nil {
-			return nil, fmt.Errorf("invalid end_date format: %w", err)
+			return nil, fmt.Errorf("%w: end_date", ErrInvalidDate)
 		}
 		project.EndDate = &t
 	}
 	if req.EstimatedEndDate != "" {
 		t, err := time.Parse("2006-01-02", req.EstimatedEndDate)
 		if err != nil {
-			return nil, fmt.Errorf("invalid estimated_end_date format: %w", err)
+			return nil, fmt.Errorf("%w: estimated_end_date", ErrInvalidDate)
 		}
 		project.EstimatedEndDate = &t
 	}
@@ -495,21 +496,21 @@ func (s *Service) UpdateProject(ctx context.Context, id int, req *UpdateProjectR
 	if req.StartDate != "" {
 		t, err := time.Parse("2006-01-02", req.StartDate)
 		if err != nil {
-			return nil, fmt.Errorf("invalid start_date format: %w", err)
+			return nil, fmt.Errorf("%w: start_date", ErrInvalidDate)
 		}
 		project.StartDate = &t
 	}
 	if req.EndDate != "" {
 		t, err := time.Parse("2006-01-02", req.EndDate)
 		if err != nil {
-			return nil, fmt.Errorf("invalid end_date format: %w", err)
+			return nil, fmt.Errorf("%w: end_date", ErrInvalidDate)
 		}
 		project.EndDate = &t
 	}
 	if req.EstimatedEndDate != "" {
 		t, err := time.Parse("2006-01-02", req.EstimatedEndDate)
 		if err != nil {
-			return nil, fmt.Errorf("invalid estimated_end_date format: %w", err)
+			return nil, fmt.Errorf("%w: estimated_end_date", ErrInvalidDate)
 		}
 		project.EstimatedEndDate = &t
 	}

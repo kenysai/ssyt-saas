@@ -66,6 +66,7 @@ import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/password'
 import { parseTableFile, cleanText } from '@/utils/importFile'
+import { dateOnly } from '@/utils/date'
 
 const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
   pending: 'default',
@@ -93,6 +94,10 @@ const statusTransitions: Record<string, string[]> = {
   cancelled: ['pending'],
 }
 
+// What the backend stores in projects.billing_type / billing_frequency (migration 000003).
+const BILLING_TYPES = ['fixed_price', 'time_materials', 'monthly']
+const BILLING_FREQUENCIES = ['monthly', 'quarterly', 'milestone']
+
 interface OwnerOption {
   id: number
   name: string
@@ -110,6 +115,9 @@ interface ProjectFormData {
   status: string
   start_date: string
   end_date: string
+  estimated_end_date: string
+  billing_type: string
+  billing_frequency: string
 }
 
 const emptyForm: ProjectFormData = {
@@ -123,6 +131,9 @@ const emptyForm: ProjectFormData = {
   status: '',
   start_date: '',
   end_date: '',
+  estimated_end_date: '',
+  billing_type: '',
+  billing_frequency: '',
 }
 
 interface ProjectFormFieldsProps {
@@ -249,6 +260,43 @@ function ProjectFormFields({ formData, onChange, clients, owners, editing, statu
             fullWidth
             slotProps={{ inputLabel: { shrink: true } }}
           />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField
+            label={t('project.field.estimatedEndDate')}
+            type="date"
+            value={formData.estimated_end_date}
+            onChange={(e) => set({ estimated_end_date: e.target.value })}
+            fullWidth
+            slotProps={{ inputLabel: { shrink: true } }}
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }} />
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <FormControl fullWidth>
+            <InputLabel>{t('project.field.billingType')}</InputLabel>
+            <Select
+              value={formData.billing_type}
+              label={t('project.field.billingType')}
+              onChange={(e) => set({ billing_type: e.target.value })}
+            >
+              <MenuItem value="">{t('common.option.none')}</MenuItem>
+              {BILLING_TYPES.map((v) => <MenuItem key={v} value={v}>{t(`project.billingType.${v}`)}</MenuItem>)}
+            </Select>
+          </FormControl>
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <FormControl fullWidth>
+            <InputLabel>{t('project.field.billingFrequency')}</InputLabel>
+            <Select
+              value={formData.billing_frequency}
+              label={t('project.field.billingFrequency')}
+              onChange={(e) => set({ billing_frequency: e.target.value })}
+            >
+              <MenuItem value="">{t('common.option.none')}</MenuItem>
+              {BILLING_FREQUENCIES.map((v) => <MenuItem key={v} value={v}>{t(`project.billingFrequency.${v}`)}</MenuItem>)}
+            </Select>
+          </FormControl>
         </Grid>
       </Grid>
     </Box>
@@ -415,6 +463,9 @@ export function ProjectListPage() {
       client_owner_phone: data.client_owner_phone.trim() || undefined,
       start_date: data.start_date || undefined,
       end_date: data.end_date || undefined,
+      estimated_end_date: data.estimated_end_date || undefined,
+      billing_type: data.billing_type || undefined,
+      billing_frequency: data.billing_frequency || undefined,
     }),
     onSuccess: () => {
       toast.success(t('project.toast.createSuccess'))
@@ -506,8 +557,11 @@ export function ProjectListPage() {
       client_owner_name: project.client_owner_name || '',
       client_owner_phone: project.client_owner_phone || '',
       status: project.status,
-      start_date: project.start_date || '',
-      end_date: project.end_date || '',
+      start_date: dateOnly(project.start_date),
+      end_date: dateOnly(project.end_date),
+      estimated_end_date: dateOnly(project.estimated_end_date),
+      billing_type: project.billing_type || '',
+      billing_frequency: project.billing_frequency || '',
     })
     setEditModalVisible(true)
   }, [])
@@ -525,6 +579,9 @@ export function ProjectListPage() {
         client_owner_phone: data.client_owner_phone.trim(),
         start_date: data.start_date || undefined,
         end_date: data.end_date || undefined,
+        estimated_end_date: data.estimated_end_date || undefined,
+        billing_type: data.billing_type || undefined,
+        billing_frequency: data.billing_frequency || undefined,
       })
       if (data.status && data.status !== project.status) {
         try {
@@ -623,8 +680,8 @@ export function ProjectListPage() {
         </Tooltip>
       ),
     },
-    { field: 'start_date', headerName: t('project.column.startDate'), width: 105, valueGetter: (value) => value || '-' },
-    { field: 'end_date', headerName: t('project.column.endDate'), width: 105, valueGetter: (value) => value || '-' },
+    { field: 'start_date', headerName: t('project.column.startDate'), width: 105, valueGetter: (value) => dateOnly(value) || '-' },
+    { field: 'end_date', headerName: t('project.column.endDate'), width: 105, valueGetter: (value) => dateOnly(value) || '-' },
     {
       field: 'actions',
       headerName: t('common.label.actions'),
@@ -907,14 +964,14 @@ export function ProjectListPage() {
                     {selectedProject.client_owner_phone ? ` (${selectedProject.client_owner_phone})` : ''}
                   </Typography>
                   <Typography><strong>{t('project.detail.phase')}</strong>{selectedProject.phase || '-'}</Typography>
-                  <Typography><strong>{t('project.detail.startDate')}</strong>{selectedProject.start_date || '-'}</Typography>
-                  <Typography><strong>{t('project.detail.endDate')}</strong>{selectedProject.end_date || '-'}</Typography>
-                  <Typography><strong>{t('project.detail.estEndDate')}</strong>{selectedProject.estimated_end_date || '-'}</Typography>
-                  {selectedProject.contract_amount && (
+                  <Typography><strong>{t('project.detail.startDate')}</strong>{dateOnly(selectedProject.start_date) || '-'}</Typography>
+                  <Typography><strong>{t('project.detail.endDate')}</strong>{dateOnly(selectedProject.end_date) || '-'}</Typography>
+                  <Typography><strong>{t('project.detail.estEndDate')}</strong>{dateOnly(selectedProject.estimated_end_date) || '-'}</Typography>
+                  {selectedProject.contract_amount != null && (
                     <Typography><strong>{t('project.detail.contractAmount')}</strong>{selectedProject.contract_amount}</Typography>
                   )}
-                  <Typography><strong>{t('project.detail.billingType')}</strong>{selectedProject.billing_type || '-'}</Typography>
-                  <Typography><strong>{t('project.detail.billingFreq')}</strong>{selectedProject.billing_frequency || '-'}</Typography>
+                  <Typography><strong>{t('project.detail.billingType')}</strong>{selectedProject.billing_type ? t(`project.billingType.${selectedProject.billing_type}`, { defaultValue: selectedProject.billing_type }) : '-'}</Typography>
+                  <Typography><strong>{t('project.detail.billingFreq')}</strong>{selectedProject.billing_frequency ? t(`project.billingFrequency.${selectedProject.billing_frequency}`, { defaultValue: selectedProject.billing_frequency }) : '-'}</Typography>
                 </CardContent>
               </Card>
               {selectedProject.description && (

@@ -80,4 +80,56 @@ test.describe('projects', () => {
     await expect(dialog.getByRole('row').filter({ hasText: emp.name })).toContainText('100%')
     await expect(dialog.getByRole('row').filter({ hasText: emp.name })).toContainText('Dev')
   })
+  test('editing a project with dates fills the date fields back and saves; billing fields are editable', async ({ page }) => {
+    const proj = await api.post<{ id: number; name: string }>('/api/projects', {
+      client_id: clientId, name: uniq('ProjDates'), start_date: '2024-02-01', end_date: '2024-12-31', estimated_end_date: '2024-11-30',
+      billing_type: 'monthly', billing_frequency: 'quarterly',
+    })
+    projectIds.push(proj.id)
+
+    await page.goto('/projects')
+    await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
+    await gridRow(page, proj.name).getByRole('button', { name: t('common.action.edit') }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByLabel(t('project.field.startDate'), { exact: true })).toHaveValue('2024-02-01')
+    await expect(dialog.getByLabel(t('project.field.endDate'), { exact: true })).toHaveValue('2024-12-31')
+    await expect(dialog.getByLabel(t('project.field.estimatedEndDate'))).toHaveValue('2024-11-30')
+    await expect(muiSelect(dialog, t('project.field.billingType'))).toHaveText(t('project.billingType.monthly'))
+    await expect(muiSelect(dialog, t('project.field.billingFrequency'))).toHaveText(t('project.billingFrequency.quarterly'))
+
+    await dialog.getByLabel(t('project.field.estimatedEndDate')).fill('2025-01-31')
+    await muiSelect(dialog, t('project.field.billingType')).click()
+    await page.getByRole('option', { name: t('project.billingType.fixed_price') }).click()
+    await dialog.getByRole('button', { name: t('common.action.save') }).click()
+    await expect(page.getByRole('alert').filter({ hasText: t('project.toast.updateSuccess') })).toBeVisible()
+
+    const saved = await api.get<{ start_date: string; estimated_end_date: string; billing_type: string; billing_frequency: string }>(`/api/projects/${proj.id}`)
+    expect(saved.start_date).toContain('2024-02-01')
+    expect(saved.estimated_end_date).toContain('2025-01-31')
+    expect(saved.billing_type).toBe('fixed_price')
+    expect(saved.billing_frequency).toBe('quarterly')
+  })
+
+  test('creating a project can set estimated end date and billing', async ({ page }) => {
+    const name = uniq('ProjBill')
+    await page.goto('/projects')
+    await page.getByRole('button', { name: t('project.action.create') }).click()
+    const dialog = page.getByRole('dialog')
+    await muiSelect(dialog, t('project.field.client')).click()
+    await page.getByRole('option').first().click()
+    await dialog.getByLabel(t('project.field.projectName'), { exact: false }).first().fill(name)
+    await dialog.getByLabel(t('project.field.estimatedEndDate')).fill('2026-06-30')
+    await muiSelect(dialog, t('project.field.billingType')).click()
+    await page.getByRole('option', { name: t('project.billingType.time_materials') }).click()
+    await muiSelect(dialog, t('project.field.billingFrequency')).click()
+    await page.getByRole('option', { name: t('project.billingFrequency.monthly') }).click()
+    await dialog.getByRole('button', { name: t('common.action.create') }).click()
+    await expect(page.getByRole('alert').filter({ hasText: t('project.toast.createSuccess') })).toBeVisible()
+
+    const list = await api.get<{ items: { id: number; billing_type: string; billing_frequency: string; estimated_end_date: string }[] }>(`/api/projects?name=${encodeURIComponent(name)}`)
+    expect(list.items).toHaveLength(1)
+    projectIds.push(list.items[0].id)
+    expect(list.items[0]).toMatchObject({ billing_type: 'time_materials', billing_frequency: 'monthly' })
+    expect(list.items[0].estimated_end_date).toContain('2026-06-30')
+  })
 })

@@ -317,6 +317,10 @@ func mapProjectInputError(c *gin.Context, err error) bool {
 		response.BadRequest(c, err.Error())
 		return true
 	}
+	if errors.Is(err, ErrInvalidDate) {
+		response.BadRequest(c, err.Error())
+		return true
+	}
 	return false
 }
 
