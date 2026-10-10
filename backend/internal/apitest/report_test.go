@@ -73,8 +73,9 @@ func newReportFixture(t *testing.T) *reportFixture {
 			SELECT r.id, p.id FROM roles r, permissions p WHERE r.code=$1 AND p.code=$2
 			AND NOT EXISTS (SELECT 1 FROM role_permissions x WHERE x.role_id=r.id AND x.permission_id=p.id)`, role, perm)
 	}
-	grant("t_reports", "menu:reports")
-	grant("t_dashboard", "menu:dashboard")
+	// The report and dashboard APIs check data permissions (report:view, dashboard:view), not menu codes.
+	grant("t_reports", "report:view")
+	grant("t_dashboard", "dashboard:view")
 	f.reports = env.CreateUser(t, "t-reports", 0, "t_reports")
 	f.dashboardOnly = env.CreateUser(t, "t-dashboard", 0, "t_dashboard")
 	return f
@@ -444,4 +445,32 @@ func TestReportMonthlyTrend(t *testing.T) {
 	// before Alice's assignments start every employee is under-allocated (0)
 	v, _ = trend("allocation_issues", "2024-12", "2024-12")
 	eq(v, 2) // Alice, Bob (Carol not hired yet)
+}
+
+// A role that shows the dashboard or reports menu must be able to read what the page loads: the migration gives
+// the data permission to every role that held the menu, in either of the two places it used to live.
+func TestRolesThatShowTheMenuCanReadItsData(t *testing.T) {
+	env := testutil.New(t)
+	dashboard := "/api/reports/dashboard"
+	report := "/api/reports/project-summary"
+	cases := []struct {
+		role       string
+		dash, rept int
+	}{
+		{"manager", 200, 200},         // both menus
+		{"hr", 200, 200},              // both menus
+		{"project_manager", 200, 200}, // both menus
+		{"employee", 200, 403},        // dashboard only
+		{"administration", 200, 403},  // dashboard only: the menu showed but the data was refused before
+		{"finance", 200, 403},         // dashboard only: same
+	}
+	for _, c := range cases {
+		who := env.CreateUser(t, "u-"+c.role, 0, c.role)
+		if r := env.Do(t, who, "GET", dashboard, nil); r.Status != c.dash {
+			t.Errorf("%s dashboard: want %d, got %s", c.role, c.dash, r)
+		}
+		if r := env.Do(t, who, "GET", report, nil); r.Status != c.rept {
+			t.Errorf("%s reports: want %d, got %s", c.role, c.rept, r)
+		}
+	}
 }

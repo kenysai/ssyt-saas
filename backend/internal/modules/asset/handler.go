@@ -18,27 +18,36 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
+// RegisterRoutes registers the asset routes. Each route needs the permission for what it does, so a role can be
+// given just reading, or reading and handing assets out, without being the administration role by name:
+// asset:view reads, asset:create adds an asset, asset:edit changes assets and their categories and hands them
+// out, repairs or retires them, asset:delete deletes. Admin passes every check.
+func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) {
+	view := rbac.RequireDBPermission("asset:view")
+	create := rbac.RequireDBPermission("asset:create")
+	edit := rbac.RequireDBPermission("asset:edit")
+	del := rbac.RequireDBPermission("asset:delete")
+
 	assets := r.Group("/assets")
 	{
-		assets.GET("", h.List)
-		assets.POST("", h.Create)
-		assets.GET("/stats", h.Stats)
-		assets.GET("/snapshot", h.Snapshot)
-		assets.GET("/categories", h.ListCategories)
-		assets.POST("/categories", h.CreateCategory)
-		assets.POST("/categories/import", h.ImportCategories)
-		assets.PUT("/categories/:cid", h.UpdateCategory)
-		assets.DELETE("/categories/:cid", h.DeleteCategory)
-		assets.GET("/:id", h.GetByID)
-		assets.PUT("/:id", h.Update)
-		assets.DELETE("/:id", h.Delete)
-		assets.POST("/:id/assign", h.Assign)
-		assets.POST("/:id/unassign", h.Unassign)
-		assets.POST("/:id/repair-start", h.RepairStart)
-		assets.POST("/:id/repair-end", h.RepairEnd)
-		assets.POST("/:id/outbound", h.Outbound)
-		assets.GET("/:id/events", h.ListEvents)
+		assets.GET("", view, h.List)
+		assets.POST("", create, h.Create)
+		assets.GET("/stats", view, h.Stats)
+		assets.GET("/snapshot", view, h.Snapshot)
+		assets.GET("/categories", view, h.ListCategories)
+		assets.POST("/categories", edit, h.CreateCategory)
+		assets.POST("/categories/import", edit, h.ImportCategories)
+		assets.PUT("/categories/:cid", edit, h.UpdateCategory)
+		assets.DELETE("/categories/:cid", edit, h.DeleteCategory)
+		assets.GET("/:id", view, h.GetByID)
+		assets.PUT("/:id", edit, h.Update)
+		assets.DELETE("/:id", del, h.Delete)
+		assets.POST("/:id/assign", edit, h.Assign)
+		assets.POST("/:id/unassign", edit, h.Unassign)
+		assets.POST("/:id/repair-start", edit, h.RepairStart)
+		assets.POST("/:id/repair-end", edit, h.RepairEnd)
+		assets.POST("/:id/outbound", edit, h.Outbound)
+		assets.GET("/:id/events", view, h.ListEvents)
 	}
 }
 

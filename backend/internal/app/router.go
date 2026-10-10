@@ -175,11 +175,9 @@ func NewRouter(
 				techStackHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
-			// Asset routes (require admin or administration role)
+			// Asset routes (each route needs its own asset:* permission)
 			if assetHandler != nil {
-				assetGroup := protected.Group("")
-				assetGroup.Use(rbacMiddleware.RequireRole("admin", "administration"))
-				assetHandler.RegisterRoutes(assetGroup)
+				assetHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Toolbox: invoice generator

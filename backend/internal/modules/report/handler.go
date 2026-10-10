@@ -37,11 +37,11 @@ func NewHandler(service *Service, log *zap.Logger) *Handler {
 }
 
 // RegisterRoutes registers the report routes under /reports.
-// Reports need menu:reports; the dashboard and monthly trend also accept menu:dashboard
-// (admin passes every check). Export, download and the AI summary stream need menu:reports.
+// Reports need report:view; the dashboard and monthly trend also accept dashboard:view (admin passes every
+// check). Export, download and the AI summary stream need report:view.
 func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) {
-	reports := rbac.RequireDBPermission("menu:reports")
-	dashboard := rbac.RequireAnyDBPermission("menu:dashboard", "menu:reports")
+	reports := rbac.RequireDBPermission("report:view")
+	dashboard := rbac.RequireAnyDBPermission("dashboard:view", "report:view")
 
 	g := r.Group("/reports")
 	{
