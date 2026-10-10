@@ -318,6 +318,7 @@ func (e *Env) token(t testing.TB, id Identity) string {
 type Resp struct {
 	Status int
 	Body   []byte
+	Header http.Header
 }
 
 // Decode unmarshals the `data` field of the success envelope into v.
@@ -401,7 +402,7 @@ func (e *Env) authorize(t testing.TB, req *http.Request, id Identity) {
 func (e *Env) serve(req *http.Request) *Resp {
 	w := httptest.NewRecorder()
 	e.Engine.ServeHTTP(w, req)
-	return &Resp{Status: w.Code, Body: w.Body.Bytes()}
+	return &Resp{Status: w.Code, Body: w.Body.Bytes(), Header: w.Header()}
 }
 
 // ---------------------------------------------------------------- fixtures
@@ -457,6 +458,15 @@ func (e *Env) Employee(t testing.TB, name string, deptIDs ...int) int {
 func (e *Env) Client(t testing.TB, name string) int {
 	t.Helper()
 	return e.QueryInt(t, `INSERT INTO clients (name, status) VALUES ($1,'active') RETURNING id`, name)
+}
+
+// InvoiceSeller inserts an invoice seller with made-up payment details; isDefault marks it the default.
+func (e *Env) InvoiceSeller(t testing.TB, name string, isDefault bool) int {
+	t.Helper()
+	return e.QueryInt(t, `INSERT INTO invoice_sellers (name, address, phone, fax, vat_number, bank_name, bank_address,
+		bank_account, account_name, swift_code, invoice_suffix, is_default)
+		VALUES ($1, E'1 Test Road\nTest City', '+00-000', '+00-001', 'VAT-TEST', 'Test Bank', '2 Bank Street',
+		'000111222', $1, 'TESTCNXX', 'SH', $2) RETURNING id`, name, isDefault)
 }
 
 // Project inserts an active project; code "" stores NULL.

@@ -7,6 +7,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/asset"
+	"github.com/dgt-saas/backend/internal/modules/invoice"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/modules/employee"
@@ -53,6 +54,7 @@ func NewRouter(
 	assetHandler *asset.Handler,
 	companyHandler *company.Handler,
 	reportHandler *report.Handler,
+	invoiceHandler *invoice.Handler,
 ) *Router {
 	if cfg.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
@@ -178,6 +180,11 @@ func NewRouter(
 				assetGroup := protected.Group("")
 				assetGroup.Use(rbacMiddleware.RequireRole("admin", "administration"))
 				assetHandler.RegisterRoutes(assetGroup)
+			}
+
+			// Toolbox: invoice generator
+			if invoiceHandler != nil {
+				invoiceHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// WeCom routes

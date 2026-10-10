@@ -15,6 +15,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/asset"
+	"github.com/dgt-saas/backend/internal/modules/invoice"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/modules/employee"
@@ -52,6 +53,7 @@ type Application struct {
 	PositionConfigHandler  *position_config.Handler
 	TechStackConfigHandler *tech_stack_config.Handler
 	AssetHandler           *asset.Handler
+	InvoiceHandler         *invoice.Handler
 }
 
 func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
@@ -250,8 +252,13 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	assetService := asset.NewService(assetRepo)
 	assetHandler := asset.NewHandler(assetService)
 
+	// Initialize invoice tool module
+	invoiceRepo := invoice.NewRepository(database.Pool)
+	invoiceService := invoice.NewService(invoiceRepo)
+	invoiceHandler := invoice.NewHandler(invoiceService)
+
 	// Initialize router
-	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, reportHandler)
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, reportHandler, invoiceHandler)
 
 	return &Application{
 		Router:                 router,
@@ -274,6 +281,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		PositionConfigHandler:  positionConfigHandler,
 		TechStackConfigHandler: techStackHandler,
 		AssetHandler:           assetHandler,
+		InvoiceHandler:         invoiceHandler,
 	}, nil
 }
 

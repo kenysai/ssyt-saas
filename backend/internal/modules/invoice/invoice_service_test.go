@@ -1,0 +1,106 @@
+package invoice
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+func testSeller() *Seller {
+	return &Seller{ID: 7, Name: "Seller Co", Address: "1 Road", InvoiceSuffix: "SH"}
+}
+
+func baseRequest() *CreateInvoiceRequest {
+	return &CreateInvoiceRequest{
+		SellerID: 7, InvoiceDate: "2026-08-07",
+		BillTo: Party{Name: "Customer Ltd", Address: "2 Street"},
+		Items:  []LineItemInput{{Quantity: 1, Description: "Fees for Technical Services", UnitPrice: 143980.77}},
+	}
+}
+
+func TestIssueMatchesTheTemplateInvoice(t *testing.T) {
+	inv, content, date, suffix, err := issue(baseRequest(), testSeller())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inv.Subtotal != 143980.77 || inv.TaxAmount != 0 || inv.Shipping != 0 || inv.Total != 143980.77 {
+		t.Fatalf("totals: %+v", inv)
+	}
+	if inv.Currency != "USD" || suffix != "SH" || date.Format("2006-01-02") != "2026-08-07" {
+		t.Fatalf("defaults: %s %s %v", inv.Currency, suffix, date)
+	}
+	if content.Items[0].Amount != 143980.77 {
+		t.Fatalf("the amount is quantity x unit price: %+v", content.Items[0])
+	}
+	// no Ship To given: it is the same as Bill To, as in the template
+	if content.ShipTo != content.BillTo {
+		t.Fatalf("ship to should default to bill to: %+v", content.ShipTo)
+	}
+}
+
+func TestIssueTotals(t *testing.T) {
+	req := baseRequest()
+	req.Items = []LineItemInput{
+		{Quantity: 2.5, Description: "a", UnitPrice: 19.99}, // 49.98
+		{Quantity: 3, Description: "b", UnitPrice: 100},     // 300.00
+	}
+	req.TaxRate = 6.25
+	req.Shipping = 12.5
+	inv, _, _, _, err := issue(req, testSeller())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// subtotal 349.98; tax 6.25% = 21.87375 -> 21.87; total 349.98 + 21.87 + 12.50
+	if inv.Subtotal != 349.98 || inv.TaxAmount != 21.87 || inv.Total != 384.35 {
+		t.Fatalf("totals: %+v", inv)
+	}
+}
+
+func TestIssueOverridesAndTidies(t *testing.T) {
+	req := baseRequest()
+	req.InvoiceSuffix = " es "
+	req.Currency = "eur"
+	req.BillTo = Party{Name: "  Customer  ", Address: "line1\r\nline2 "}
+	req.ShipTo = &Party{Name: "Warehouse", Address: "elsewhere"}
+	_, content, _, suffix, err := issue(req, testSeller())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if suffix != "ES" || content.BillTo.Name != "Customer" || content.BillTo.Address != "line1\nline2" {
+		t.Fatalf("not tidied: %q %+v", suffix, content.BillTo)
+	}
+	if content.ShipTo.Name != "Warehouse" {
+		t.Fatalf("an explicit ship to must be kept: %+v", content.ShipTo)
+	}
+}
+
+func TestIssueRejectsBadInput(t *testing.T) {
+	cases := map[string]func(*CreateInvoiceRequest){
+		"no date":            func(r *CreateInvoiceRequest) { r.InvoiceDate = "" },
+		"bad date":           func(r *CreateInvoiceRequest) { r.InvoiceDate = "07/08/2026" },
+		"bad ship date":      func(r *CreateInvoiceRequest) { r.ShipDate = "soon" },
+		"bad suffix":         func(r *CreateInvoiceRequest) { r.InvoiceSuffix = "S-H" },
+		"unknown currency":   func(r *CreateInvoiceRequest) { r.Currency = "XXX" },
+		"no customer":        func(r *CreateInvoiceRequest) { r.BillTo.Name = "  " },
+		"no items":           func(r *CreateInvoiceRequest) { r.Items = nil },
+		"too many items":     func(r *CreateInvoiceRequest) { r.Items = make([]LineItemInput, 10) },
+		"no description":     func(r *CreateInvoiceRequest) { r.Items[0].Description = " " },
+		"zero quantity":      func(r *CreateInvoiceRequest) { r.Items[0].Quantity = 0 },
+		"negative quantity":  func(r *CreateInvoiceRequest) { r.Items[0].Quantity = -1 },
+		"huge quantity":      func(r *CreateInvoiceRequest) { r.Items[0].Quantity = 2_000_000 },
+		"negative price":     func(r *CreateInvoiceRequest) { r.Items[0].UnitPrice = -1 },
+		"three decimals":     func(r *CreateInvoiceRequest) { r.Items[0].UnitPrice = 1.005 },
+		"negative tax":       func(r *CreateInvoiceRequest) { r.TaxRate = -1 },
+		"tax over 100":       func(r *CreateInvoiceRequest) { r.TaxRate = 100.01 },
+		"negative shipping":  func(r *CreateInvoiceRequest) { r.Shipping = -5 },
+		"long description":   func(r *CreateInvoiceRequest) { r.Items[0].Description = strings.Repeat("x", 2001) },
+		"long customer name": func(r *CreateInvoiceRequest) { r.BillTo.Name = strings.Repeat("x", 256) },
+	}
+	for name, mutate := range cases {
+		req := baseRequest()
+		mutate(req)
+		if _, _, _, _, err := issue(req, testSeller()); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("%s: want ErrInvalidInput, got %v", name, err)
+		}
+	}
+}
