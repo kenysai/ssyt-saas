@@ -2,7 +2,7 @@
 # Start/stop the REAL backend against the test DB for E2E tests.
 #
 # Usage: scripts/test-backend.sh up|down
-#   up    build backend, start it on :38110 (env below), wait for GET /health
+#   up    build backend, (re)start it on :38110 (env below) so it always matches the source, wait for GET /health
 #   down  stop ONLY the pid in .local/test-backend.pid
 #
 # Interface:
@@ -21,7 +21,9 @@ PORT="${TEST_BACKEND_PORT:-38110}"
 [ "$PORT" = "38010" ] && { echo "refusing port 38010 (dev backend)" >&2; exit 1; }
 
 up() {
-  if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then echo "already running (pid $(cat "$PIDFILE"))"; return; fi
+  # Always run the code as it is now: reusing a backend left over from before the last change makes
+  # tests pass or fail against routes and rules that are not the ones in the source.
+  if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then echo "restarting the running test backend (pid $(cat "$PIDFILE"))"; down >/dev/null; fi
   local url="${TEST_DATABASE_URL:-$("$ROOT/scripts/test-db.sh" url | sed -n 's/^TEST_DATABASE_URL=//p')}"
   (cd "$ROOT/backend" && go build -o "$LOCAL/test-backend-bin" ./cmd/server)
   # NB: no `&&` before the backgrounded command, otherwise $! is the wrapper subshell, not the server
