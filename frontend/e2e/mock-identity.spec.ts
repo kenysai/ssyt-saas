@@ -6,7 +6,10 @@ import { t } from './helpers'
 test.describe('mock identity switcher', () => {
   async function switchTo(page: import('@playwright/test').Page, role: string) {
     await page.getByRole('button', { name: t('nav.mockIdentity') }).click()
+    // Choosing a role reloads the page; wait for that, or the next navigation of the test runs into it.
+    const reloaded = page.waitForEvent('load')
     await page.getByRole('menuitem', { name: role }).click()
+    await reloaded
   }
 
   test('finance and project manager each see their own menu and invoice tabs', async ({ page }) => {
