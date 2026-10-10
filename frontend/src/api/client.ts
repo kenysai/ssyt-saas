@@ -131,6 +131,11 @@ export const authApi = {
     return apiClient.get('/api/auth/login-options') as Promise<ApiResponse<{ mock_login: boolean }>>
   },
 
+  // Roles the development mock login can act as (public; the server answers 404 unless mock login is on).
+  mockRoles: async (): Promise<ApiResponse<{ code: string; name: string }[]>> => {
+    return apiClient.get('/api/auth/mock-roles') as Promise<ApiResponse<{ code: string; name: string }[]>>
+  },
+
   getWeComQRUrl: async (redirectUri: string): Promise<ApiResponse<{ url: string }>> => {
     return apiClient.get(`/api/auth/wecom/qr-url?redirect_uri=${encodeURIComponent(redirectUri)}`) as Promise<ApiResponse<{ url: string }>>
   },

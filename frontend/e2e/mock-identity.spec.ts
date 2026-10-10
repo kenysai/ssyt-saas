@@ -1,0 +1,43 @@
+import { expect, test } from '@playwright/test'
+import { t } from './helpers'
+
+// Development-only switcher: the mock login can act as any role and then sees exactly what a
+// person holding that role sees (real permissions and menus, from the database).
+test.describe('mock identity switcher', () => {
+  async function switchTo(page: import('@playwright/test').Page, role: string) {
+    await page.getByRole('button', { name: t('nav.mockIdentity') }).click()
+    await page.getByRole('menuitem', { name: role }).click()
+  }
+
+  test('finance and project manager each see their own menu and invoice tabs', async ({ page }) => {
+    await page.goto('/')
+    const switcher = page.getByRole('button', { name: t('nav.mockIdentity') })
+    await expect(switcher).toContainText('系统管理员')
+    await expect(page.getByRole('button', { name: t('nav.employees') })).toBeVisible()
+
+    // finance: the dashboard and the toolbox only; all three invoice tabs
+    await switchTo(page, '财务')
+    await expect(switcher).toContainText('财务')
+    await expect(page.getByRole('button', { name: t('nav.tools') })).toBeVisible()
+    await expect(page.getByRole('button', { name: t('nav.employees') })).toHaveCount(0)
+    await page.goto('/tools/invoice')
+    for (const tab of ['generate', 'history', 'sellers']) {
+      await expect(page.getByRole('tab', { name: t(`invoice.tab.${tab}`) })).toBeVisible()
+    }
+    await expect(page.getByRole('tab', { name: t('invoice.tab.generate') })).toHaveAttribute('aria-selected', 'true')
+
+    // project manager: can issue and look back, but cannot manage sellers; sees the projects menu
+    await switchTo(page, '项目经理')
+    await expect(switcher).toContainText('项目经理')
+    await expect(page.getByRole('button', { name: t('nav.projects'), exact: true })).toBeVisible()
+    await page.goto('/tools/invoice')
+    await expect(page.getByRole('tab', { name: t('invoice.tab.generate') })).toBeVisible()
+    await expect(page.getByRole('tab', { name: t('invoice.tab.history') })).toBeVisible()
+    await expect(page.getByRole('tab', { name: t('invoice.tab.sellers') })).toHaveCount(0)
+
+    // and back to the administrator
+    await switchTo(page, '系统管理员')
+    await expect(switcher).toContainText('系统管理员')
+    await expect(page.getByRole('button', { name: t('nav.employees') })).toBeVisible()
+  })
+})

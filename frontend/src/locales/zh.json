@@ -115,6 +115,8 @@
     }
   },
   "nav": {
+    "mockIdentity": "切换身份",
+    "mockIdentityHint": "仅开发环境：以所选角色的真实权限和菜单查看系统",
     "tools": "工具箱",
     "dashboard": "仪表盘",
     "departments": "部门管理",

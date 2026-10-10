@@ -40,6 +40,7 @@ import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
 import { useShallow } from 'zustand/react/shallow'
 import { PageFallback } from './PageFallback'
+import { MockIdentitySwitcher } from './MockIdentitySwitcher'
 import { tools } from '@/modules/tools/registry'
 
 const SIDEBAR_BG = '#0F172A'
@@ -469,6 +470,11 @@ export function AppLayout() {
       </List>
 
       <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)' }} />
+
+      {/* Development only: switch the mock login between roles (renders nothing otherwise) */}
+      <Box sx={{ px: 0.75, pt: 1 }}>
+        <MockIdentitySwitcher rail={rail} />
+      </Box>
 
       {/* User area */}
       <Box sx={{ px: 0.75, py: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
