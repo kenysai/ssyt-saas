@@ -73,11 +73,35 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 		assignment.Notes = &req.Notes
 	}
 
-	// Parallel-project rule: percentages only matter when intervals overlap.
-	current, err := s.repo.ListAssignmentsByEmployee(ctx, req.EmployeeID, false)
+	// Assignments that have already ended still count for the days they covered. A new period that
+	// shares days with one of them would put the person on two projects at once for those days, with
+	// nothing to split the percentage; refuse it and say which one it clashes with.
+	all, err := s.repo.ListAssignmentsByEmployee(ctx, req.EmployeeID, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list employee assignments: %w", err)
 	}
+	var ended, current []*ProjectAssignment
+	for _, a := range all {
+		if a.Status == AssignmentStatusLeft {
+			ended = append(ended, a)
+		} else {
+			current = append(current, a)
+		}
+	}
+	if clash := overlappingAssignments(ended, joinDate, assignment.PlannedLeave); len(clash) > 0 {
+		c := clash[0]
+		name := fmt.Sprintf("#%d", c.ProjectID)
+		if p, _ := s.repo.GetProjectInfo(ctx, c.ProjectID); p != nil {
+			name = p.Name
+		}
+		end := ""
+		if e := assignmentEnd(c); e != nil {
+			end = e.Format("2006-01-02")
+		}
+		return nil, &OverlapsEndedError{Project: name, JoinDate: c.JoinDate.Format("2006-01-02"), EndDate: end}
+	}
+
+	// Parallel-project rule: percentages only matter when intervals overlap.
 	overlaps := overlappingAssignments(current, joinDate, assignment.PlannedLeave)
 	if len(overlaps) == 0 {
 		err = s.repo.CreateAssignment(ctx, assignment)

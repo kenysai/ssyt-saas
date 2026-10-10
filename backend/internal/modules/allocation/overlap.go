@@ -17,6 +17,20 @@ var (
 	ErrUseRebalance = errors.New("this assignment runs in parallel with others; use the rebalance endpoint to change allocation_pct")
 )
 
+// OverlapsEndedError: the new period shares days with an assignment the person already has that has
+// ended. Both would then count for those days, so the month shows more than 100%. Whoever is adding
+// the assignment has to settle it first: the earlier assignment was a mistake (withdraw it), or
+// the dates are wrong.
+type OverlapsEndedError struct {
+	Project  string
+	JoinDate string
+	EndDate  string
+}
+
+func (e *OverlapsEndedError) Error() string {
+	return fmt.Sprintf("the new period overlaps an assignment that has already ended: %s (%s ~ %s)", e.Project, e.JoinDate, e.EndDate)
+}
+
 // assignmentEnd returns the first day the employee is NOT on the assignment, or nil if open-ended.
 func assignmentEnd(a *ProjectAssignment) *time.Time {
 	if a.Status == AssignmentStatusLeft && a.LeaveDate != nil {

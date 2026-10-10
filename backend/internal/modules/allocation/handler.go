@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -659,7 +660,19 @@ func getUserIDFromContext(c *gin.Context) int {
 
 func handleError(c *gin.Context, err error) {
 	errStr := err.Error()
+	var overlapsEnded *OverlapsEndedError
 	switch {
+	case errors.As(err, &overlapsEnded):
+		// 409 with the facts, so the screen can say which earlier assignment it clashes with
+		response.AppError(c, &apperrors.AppError{
+			Code: apperrors.ErrConflict, Message: errStr,
+			Details: map[string]string{
+				"reason": "overlaps_ended_assignment", "project": overlapsEnded.Project,
+				"join_date": overlapsEnded.JoinDate, "end_date": overlapsEnded.EndDate,
+			},
+		})
+	case errors.Is(err, ErrMonthRequired) || errors.Is(err, ErrMonthFormat) || errors.Is(err, ErrRangeRequired) || errors.Is(err, ErrRangeFormat) || errors.Is(err, ErrRangeOrder) || errors.Is(err, ErrRangeTooLong):
+		response.BadRequest(c, errStr)
 	case errors.Is(err, ErrMonthRequired) || errors.Is(err, ErrMonthFormat) || errors.Is(err, ErrRangeRequired) || errors.Is(err, ErrRangeFormat) || errors.Is(err, ErrRangeOrder) || errors.Is(err, ErrRangeTooLong):
 		response.BadRequest(c, errStr)
 	case errors.Is(err, ErrSharesMismatch) || errors.Is(err, ErrSharesRange) || errors.Is(err, ErrSharesSum) || errors.Is(err, ErrUseRebalance):
