@@ -7,6 +7,7 @@ import type { Employee, AuditLog, EmployeeProjectCertification, EmployeeClientCe
 import { BASE_LEVEL_LABELS, type BaseLevel, certificationApi, employeeApi } from '@/modules/employee/api'
 import { EmployeeProjectInfo } from '@/modules/employee/components/EmployeeProjectInfo'
 import { StatusChip, WeComStatusChip } from '@/components'
+import { formatDate } from '@/utils/date'
 
 interface DeptDetailPanelProps {
   departmentId?: number
@@ -235,8 +236,8 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
                           color={cert.sourceType === 'client' ? 'primary' : 'secondary'}
                           variant="outlined"
                           title={cert.sourceType === 'client'
-                            ? t('org.deptDetail.cert.clientTooltip', { date: new Date(cert.certifiedAt).toLocaleDateString() })
-                            : t('org.deptDetail.cert.projectTooltip', { date: new Date(cert.certifiedAt).toLocaleDateString() })}
+                            ? t('org.deptDetail.cert.clientTooltip', { date: formatDate(cert.certifiedAt) })
+                            : t('org.deptDetail.cert.projectTooltip', { date: formatDate(cert.certifiedAt) })}
                         />
                       ))}
                     </Box>

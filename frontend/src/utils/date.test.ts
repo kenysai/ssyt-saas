@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dateOnly, localDateTimeToISO } from './date'
+import dayjs from 'dayjs'
+import { dateOnly, formatDate, formatDateTime, formatMonth, localDateTimeToISO } from './date'
 
 describe('dateOnly', () => {
   it('cuts the time off a server timestamp', () => {
@@ -25,5 +26,42 @@ describe('localDateTimeToISO', () => {
   it('gives undefined for an empty or invalid value', () => {
     expect(localDateTimeToISO('')).toBeUndefined()
     expect(localDateTimeToISO('nope')).toBeUndefined()
+  })
+})
+
+describe('formatDate', () => {
+  it('shows a server timestamp or a plain date as YYYY-MM-DD, whatever the time zone', () => {
+    expect(formatDate('2024-02-01T00:00:00Z')).toBe('2024-02-01')
+    expect(formatDate('2024-02-01')).toBe('2024-02-01')
+    expect(formatDate('2024-02-01T23:59:59.123456Z')).toBe('2024-02-01')
+  })
+  it('gives the placeholder, never the raw value, when there is nothing readable', () => {
+    expect(formatDate(undefined)).toBe('-')
+    expect(formatDate(null)).toBe('-')
+    expect(formatDate('')).toBe('-')
+    expect(formatDate('soon')).toBe('-')
+    expect(formatDate(null, '')).toBe('')
+  })
+})
+
+describe('formatDateTime', () => {
+  it('shows an instant as YYYY-MM-DD HH:mm in local time', () => {
+    expect(formatDateTime('2024-02-01T08:30:12')).toBe('2024-02-01 08:30') // no zone: read as local time
+    const utc = '2024-02-01T08:30:12.123456Z'
+    expect(formatDateTime(utc)).toBe(dayjs(utc).format('YYYY-MM-DD HH:mm'))
+  })
+  it('gives the placeholder for nothing or garbage', () => {
+    expect(formatDateTime(undefined)).toBe('-')
+    expect(formatDateTime('')).toBe('-')
+    expect(formatDateTime('not a time')).toBe('-')
+  })
+})
+
+describe('formatMonth', () => {
+  it('cuts a month out of a month or a date', () => {
+    expect(formatMonth('2026-08')).toBe('2026-08')
+    expect(formatMonth('2026-08-07T00:00:00Z')).toBe('2026-08')
+    expect(formatMonth(null)).toBe('-')
+    expect(formatMonth('August')).toBe('-')
   })
 })

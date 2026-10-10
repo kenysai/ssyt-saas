@@ -1,3 +1,5 @@
+import dayjs from 'dayjs'
+
 // The backend sends DATE columns that are Go time.Time as "2024-02-01T00:00:00Z", while
 // <input type="date"> and the date-only request fields want "2024-02-01". Anything that
 // puts a server date into a form or on screen goes through dateOnly.
@@ -12,4 +14,27 @@ export function localDateTimeToISO(value: string): string | undefined {
   if (!value) return undefined
   const d = new Date(value)
   return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
+}
+
+// What users see. A business day (hire date, join date, start date...) is shown as a date and
+// an event (created, changed, last login...) as date and time, always in the same shape.
+// The helpers return `empty` for a missing or unreadable value, never the raw string.
+
+// "2024-02-01T00:00:00Z" or "2024-02-01" -> "2024-02-01". Read as text, not through Date: a DATE column
+// arrives as midnight UTC, which a Date in a time zone west of UTC would turn into the day before.
+export function formatDate(value?: string | null, empty = '-'): string {
+  return dateOnly(value) || empty
+}
+
+// An instant -> "2024-02-01 08:30" in the browser's time zone.
+export function formatDateTime(value?: string | null, empty = '-'): string {
+  if (!value) return empty
+  const d = dayjs(value)
+  return d.isValid() ? d.format('YYYY-MM-DD HH:mm') : empty
+}
+
+// "2026-08" or "2026-08-07..." -> "2026-08".
+export function formatMonth(value?: string | null, empty = '-'): string {
+  const m = /^(\d{4}-\d{2})/.exec(value ?? '')
+  return m ? m[1] : empty
 }

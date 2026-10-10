@@ -28,6 +28,7 @@ import { Add as AddIcon, Calculate as CalculateIcon, Refresh as RefreshIcon, War
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
+import { dateOnly, formatDate } from '@/utils/date'
 import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type CreateAssignmentRequest, type LeaveProjectRequest, type AllocationValidationResult, type RebalanceRequest } from '../api'
 import { ShareEditor } from '../components/ShareEditor'
 import { evenSplit, sharesValid, type ShareRow } from '../components/shares'
@@ -60,8 +61,6 @@ function collectDepartmentIds(tree: Department[], rootId: number): Set<number> {
   if (root) add(root)
   return ids
 }
-
-const dateOnly = (d: string) => d.slice(0, 10)
 
 // existing assignments whose time range overlaps [joinDate, ∞) (half-open; touching ends don't overlap)
 function overlappingAssignments(existing: ProjectAssignment[], joinDate: string): ProjectAssignment[] {
@@ -590,7 +589,7 @@ export function AllocationListPage() {
                           {isSingleProject ? t('allocation.field.allocationSingle') : t('allocation.field.allocation', { pct: a.allocation_pct })}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          {t('allocation.field.joinDate', { date: a.join_date })}
+                          {t('allocation.field.joinDate', { date: formatDate(a.join_date) })}
                         </Typography>
                       </Box>
                       {canEditAllocation && (
@@ -755,11 +754,11 @@ export function AllocationListPage() {
                     </Box>
                     <Box sx={{ mt: 1, display: 'flex', gap: 3 }}>
                       <Typography variant="caption" color="text.secondary">
-                        {t('allocation.field.joinDate', { date: a.join_date })}
+                        {t('allocation.field.joinDate', { date: formatDate(a.join_date) })}
                       </Typography>
                       {a.leave_date && (
                         <Typography variant="caption" color="text.secondary">
-                          {t('allocation.field.leaveDate', { date: a.leave_date })}
+                          {t('allocation.field.leaveDate', { date: formatDate(a.leave_date) })}
                         </Typography>
                       )}
                     </Box>

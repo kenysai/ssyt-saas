@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { formatDate } from '@/utils/date'
 import { Box, Typography, Card, CardContent, Chip, Grid, IconButton, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, FormControl, InputLabel, Select, MenuItem, Skeleton, Tabs, Tab } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -152,7 +153,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
                           <Box key={cert.id} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <Chip size="small" label={cert.level} color="primary" />
                             <Typography variant="caption">
-                              {new Date(cert.certified_at).toLocaleDateString()}
+                              {formatDate(cert.certified_at)}
                             </Typography>
                             {cert.notes && (
                               <Typography variant="caption" color="text.secondary">
@@ -214,7 +215,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
                           <Box key={cert.id} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <Chip size="small" label={cert.level} color="secondary" />
                             <Typography variant="caption">
-                              {new Date(cert.certified_at).toLocaleDateString()}
+                              {formatDate(cert.certified_at)}
                             </Typography>
                             {cert.notes && (
                               <Typography variant="caption" color="text.secondary">

@@ -66,7 +66,7 @@ import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/password'
 import { parseTableFile, cleanText } from '@/utils/importFile'
-import { dateOnly } from '@/utils/date'
+import { dateOnly, formatDate, formatDateTime } from '@/utils/date'
 
 const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
   pending: 'default',
@@ -864,8 +864,8 @@ export function ProjectListPage() {
                       <TableCell>{m.role || '-'}</TableCell>
                       <TableCell>{m.project_level || '-'}</TableCell>
                       <TableCell align="right">{m.allocation_pct}%</TableCell>
-                      <TableCell>{m.join_date?.slice(0, 10)}</TableCell>
-                      <TableCell>{m.planned_leave ? m.planned_leave.slice(0, 10) : t('project.members.openEnded')}</TableCell>
+                      <TableCell>{formatDate(m.join_date)}</TableCell>
+                      <TableCell>{m.planned_leave ? formatDate(m.planned_leave) : t('project.members.openEnded')}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -1029,7 +1029,7 @@ export function ProjectListPage() {
                             )}
                             <Box sx={{ display: 'block' }}>
                               <Typography variant="caption" color="text.secondary">
-                                {log.changed_at} {log.changed_by && `by ${log.changed_by}`}
+                                {formatDateTime(log.changed_at)} {log.changed_by && `by ${log.changed_by}`}
                               </Typography>
                             </Box>
                           </TimelineContent>
