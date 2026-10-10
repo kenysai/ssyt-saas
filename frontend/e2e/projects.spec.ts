@@ -145,7 +145,7 @@ test.describe('projects', () => {
     const members = page.getByRole('dialog').filter({ hasText: t('project.members.title', { name: proj.name }) })
     await members.getByRole('button', { name: `${t('project.members.leave')} ${emp.name}` }).click()
 
-    const leave = page.getByRole('dialog').filter({ hasText: t('allocation.dialog.leaveProject') })
+    const leave = page.getByRole('dialog').filter({ hasText: t('allocation.remove.title') })
     await expect(leave).toContainText(emp.name)
     await leave.getByLabel(t('allocation.dialog.leaveDate'), { exact: false }).fill('2026-10-01')
     await leave.getByLabel(t('allocation.dialog.leaveReason')).fill('assigned by mistake')
@@ -160,5 +160,32 @@ test.describe('projects', () => {
     expect(left.items).toHaveLength(1)
     expect(left.items[0].status).toBe('left')
     expect(left.items[0].leave_date).toContain('2026-10-01')
+  })
+  test('the same entry also withdraws a mistaken assignment, which needs a reason and leaves no trace in the lists', async ({ page }) => {
+    const proj = await api.createActiveProject(uniq('ProjWithdraw'), clientId)
+    projectIds.push(proj.id)
+    const emp = await api.createEmployee(uniq('WithdrawEmp'), { hire_date: '2024-02-01' })
+    employeeIds.push(emp.id)
+    await api.post('/api/allocations/assignments', { employee_id: emp.id, project_id: proj.id, join_date: '2024-02-01', allocation_pct: 100 })
+
+    await page.goto('/projects')
+    await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
+    await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
+    const members = page.getByRole('dialog').filter({ hasText: t('project.members.title', { name: proj.name }) })
+    await members.getByRole('button', { name: `${t('project.members.leave')} ${emp.name}` }).click()
+
+    const remove = page.getByRole('dialog').filter({ hasText: t('allocation.remove.title') })
+    await remove.getByRole('radio', { name: new RegExp(t('allocation.remove.modeWithdraw')) }).check()
+    const confirm = remove.getByRole('button', { name: t('allocation.remove.confirmWithdraw') })
+    await expect(confirm).toBeDisabled() // no reason yet
+    await remove.getByLabel(t('allocation.remove.withdrawReason'), { exact: false }).fill('assigned to the wrong project')
+    await confirm.click()
+
+    await expect(members.getByRole('row').filter({ hasText: emp.name })).toHaveCount(0)
+    // gone from every list, not turned into a stint that ended
+    for (const status of ['', '&status=left']) {
+      const list = await api.get<{ items: unknown[] }>(`/api/allocations/assignments?project_id=${proj.id}&employee_id=${emp.id}${status}`)
+      expect(list.items).toHaveLength(0)
+    }
   })
 })

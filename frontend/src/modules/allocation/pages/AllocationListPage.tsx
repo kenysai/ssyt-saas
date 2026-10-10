@@ -29,7 +29,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { dateOnly, formatDate } from '@/utils/date'
-import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type CreateAssignmentRequest, type LeaveProjectRequest, type AllocationValidationResult, type RebalanceRequest } from '../api'
+import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type CreateAssignmentRequest, type AllocationValidationResult, type RebalanceRequest } from '../api'
 import { ShareEditor } from '../components/ShareEditor'
 import { evenSplit, sharesValid, type ShareRow } from '../components/shares'
 import { employeeApi } from '@/modules/employee/api'
@@ -37,6 +37,7 @@ import { projectApi } from '@/modules/project/api'
 import { departmentApi, type Department } from '@/modules/organization/api'
 import { useToast, DataTable, ListPageShell, PageStats, DepartmentCascader, MonthRangePicker, type MonthRange } from '@/components'
 import { useAuthStore } from '@/store/authStore'
+import { RemoveAssignmentDialog } from '../components/RemoveAssignmentDialog'
 import { apiErrorMessage } from '@/utils/password'
 
 // Backend clamps page_size to this; these lookups need the full dataset.
@@ -92,8 +93,8 @@ export function AllocationListPage() {
   const [selectedEmployee, setSelectedEmployee] = useState<{ id: number; name: string } | null>(null)
   const [operationDrawerOpen, setOperationDrawerOpen] = useState(false)
   const [joinModalVisible, setJoinModalVisible] = useState(false)
-  const [leaveModalVisible, setLeaveModalVisible] = useState(false)
-  const [selectedAssignment, setSelectedAssignment] = useState<ProjectAssignment | null>(null)
+  // The assignment being taken off its project ("it ended" or "assigned by mistake")
+  const [removing, setRemoving] = useState<ProjectAssignment | null>(null)
 
   // 历史查看相关状态
   const [historyEmployee, setHistoryEmployee] = useState<{ id: number; name: string } | null>(null)
@@ -109,13 +110,12 @@ export function AllocationListPage() {
     join_date: '',
     allocation_pct: 100,
   })
-  const [leaveFormData, setLeaveFormData] = useState({
-    leave_date: dayjs().format('YYYY-MM-DD'),
-    reason: '',
-  })
   const toast = useToast()
   const queryClient = useQueryClient()
   const canEditAllocation = useAuthStore(s => s.hasPermission)('allocation:edit')
+  const canWithdrawAllocation = useAuthStore(s => s.hasPermission)('allocation:withdraw')
+  // Either way out of an assignment: "it ended" (allocation:edit) or "assigned by mistake" (allocation:withdraw)
+  const canRemoveAssignment = canEditAllocation || canWithdrawAllocation
 
   const { data: monthlyData, isFetching: monthlyFetching, isError: monthlyError } = useQuery({
     queryKey: ['allocations', 'monthly', range.start, range.end],
@@ -230,7 +230,15 @@ export function AllocationListPage() {
       setFormData({ project_id: '', role: '', join_date: '', allocation_pct: 100 })
       invalidateAllocations()
     },
-    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('allocation.toast.joinFailed'))),
+    onError: (e: unknown) => {
+      // The server says which earlier, ended assignment the new period clashes with; say it in the user's language.
+      const details = (e as { response?: { data?: { error?: { details?: Record<string, string> } } } })?.response?.data?.error?.details
+      if (details?.reason === 'overlaps_ended_assignment') {
+        toast.error(t('allocation.remove.overlapsEnded', { project: details.project, from: formatDate(details.join_date), to: formatDate(details.end_date) }))
+      } else {
+        toast.error(apiErrorMessage(e, t('allocation.toast.joinFailed')))
+      }
+    },
   })
 
   const handleJoinProject = () => {
@@ -271,38 +279,6 @@ export function AllocationListPage() {
     rebalanceMutation.mutate({
       employee_id: selectedEmployee.id,
       shares: rebalanceRows.map(r => ({ assignment_id: r.key, allocation_pct: r.pct })),
-    })
-  }
-
-  const handleOpenLeaveModal = (assignment: ProjectAssignment) => {
-    setSelectedAssignment(assignment)
-    setLeaveFormData({ leave_date: dayjs().format('YYYY-MM-DD'), reason: '' })
-    setLeaveModalVisible(true)
-  }
-
-  const leaveMutation = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: LeaveProjectRequest }) => allocationApi.leaveProject(id, data),
-    onSuccess: () => {
-      toast.success(t('allocation.toast.leaveSuccess'))
-      setLeaveModalVisible(false)
-      setSelectedAssignment(null)
-      setLeaveFormData({ leave_date: dayjs().format('YYYY-MM-DD'), reason: '' })
-      invalidateAllocations()
-    },
-    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('allocation.toast.leaveFailed'))),
-  })
-
-  const handleLeaveProject = () => {
-    if (!selectedAssignment || !leaveFormData.leave_date) {
-      toast.error(t('allocation.toast.fillLeaveDate'))
-      return
-    }
-    leaveMutation.mutate({
-      id: selectedAssignment.id,
-      data: {
-        leave_date: leaveFormData.leave_date,
-        reason: leaveFormData.reason || undefined,
-      },
     })
   }
 
@@ -592,12 +568,12 @@ export function AllocationListPage() {
                           {t('allocation.field.joinDate', { date: formatDate(a.join_date) })}
                         </Typography>
                       </Box>
-                      {canEditAllocation && (
+                      {canRemoveAssignment && (
                         <Button
                           size="small"
                           color="error"
                           startIcon={<LeaveIcon />}
-                          onClick={() => handleOpenLeaveModal(a)}
+                          onClick={() => setRemoving(a)}
                         >
                           {t('allocation.action.leave')}
                         </Button>
@@ -676,44 +652,7 @@ export function AllocationListPage() {
         </DialogActions>
       </Dialog>
 
-      {/* Leave Project Dialog */}
-      <Dialog open={leaveModalVisible} onClose={() => setLeaveModalVisible(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('allocation.dialog.leaveProject')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {selectedAssignment && (
-              <Alert severity="info">
-                {t('allocation.dialog.employee', { name: selectedAssignment.employee?.name })}<br />
-                {t('allocation.dialog.project')}：<strong>{selectedAssignment.project?.name}</strong><br />
-                {t('allocation.dialog.currentAllocation', { pct: selectedAssignment.allocation_pct })}
-              </Alert>
-            )}
-            <TextField
-              label={t('allocation.dialog.leaveDate')}
-              required
-              type="date"
-              value={leaveFormData.leave_date}
-              onChange={(e) => setLeaveFormData({ ...leaveFormData, leave_date: e.target.value })}
-              fullWidth
-              slotProps={{ inputLabel: { shrink: true } }}
-            />
-            <TextField
-              label={t('allocation.dialog.leaveReason')}
-              multiline
-              rows={2}
-              value={leaveFormData.reason}
-              onChange={(e) => setLeaveFormData({ ...leaveFormData, reason: e.target.value })}
-              fullWidth
-            />
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setLeaveModalVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" color="error" onClick={handleLeaveProject} disabled={leaveMutation.isPending}>
-            {t('allocation.dialog.confirmLeave')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <RemoveAssignmentDialog assignment={removing} onClose={() => setRemoving(null)} onDone={() => setRemoving(null)} />
 
       {/* History Drawer */}
       <Drawer open={historyDrawerOpen} onClose={() => setHistoryDrawerOpen(false)} anchor="right">

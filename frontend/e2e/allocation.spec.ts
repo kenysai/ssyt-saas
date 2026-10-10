@@ -150,4 +150,23 @@ test.describe('allocation', () => {
     await expect(drawer).toContainText(t('allocation.field.joinDate', { date: '2024-07-01' }))
     await expect(drawer).not.toContainText('T00:00:00')
   })
+  test('adding an assignment that overlaps one that already ended is refused, and says which one', async ({ page }) => {
+    const emp = await api.createEmployee(uniq('ClashEmp'))
+    employeeIds.push(emp.id)
+    const p1 = await api.createActiveProject(uniq('ClashProj1'), clientId)
+    const p2 = await api.createActiveProject(uniq('ClashProj2'), clientId)
+    projectIds.push(p1.id, p2.id)
+    const first = await api.post<{ id: number }>('/api/allocations/assignments', { employee_id: emp.id, project_id: p1.id, join_date: '2026-01-01', allocation_pct: 100 })
+    await api.post(`/api/allocations/assignments/${first.id}/leave`, { leave_date: '2026-10-10' })
+
+    await openProjectOps(page, emp.name)
+    const dialog = await joinProject(page, p2.name)
+    await dialog.getByLabel(t('allocation.dialog.joinDate'), { exact: false }).fill('2025-08-01')
+    await dialog.getByRole('button', { name: t('common.action.confirm') }).click()
+
+    // (the toast sits outside the open dialog, so look for its text rather than its role)
+    await expect(page.getByText(new RegExp(`${p1.name}.*2026-01-01 ~ 2026-10-10`))).toBeVisible()
+    const mine = await api.get<{ items: unknown[] }>(`/api/allocations/assignments?employee_id=${emp.id}&project_id=${p2.id}`)
+    expect(mine.items).toHaveLength(0)
+  })
 })

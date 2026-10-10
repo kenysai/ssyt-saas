@@ -97,6 +97,12 @@ export interface CreateAssignmentRequest {
   notes?: string
 }
 
+export interface WithdrawResult {
+  employee_id: number
+  // the person's other assignments over the same days no longer total 100%
+  rebalance_needed: boolean
+}
+
 export interface LeaveProjectRequest {
   leave_date: string
   reason?: string
@@ -147,6 +153,12 @@ export const allocationApi = {
 
   leaveProject: async (assignmentId: number, data: LeaveProjectRequest): Promise<ApiResponse<null>> => {
     return apiClient.post(`/api/allocations/assignments/${assignmentId}/leave`, data) as Promise<ApiResponse<null>>
+  },
+
+  // Takes back an assignment that was a mistake (needs allocation:withdraw); a stint that really happened and
+  // ended is left with leaveProject instead.
+  withdrawAssignment: async (assignmentId: number, reason: string): Promise<ApiResponse<WithdrawResult>> => {
+    return apiClient.post(`/api/allocations/assignments/${assignmentId}/withdraw`, { reason }) as Promise<ApiResponse<WithdrawResult>>
   },
 
   // Monthly Allocations

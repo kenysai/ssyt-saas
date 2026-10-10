@@ -788,6 +788,21 @@
     }
   },
   "allocation": {
+    "remove": {
+      "title": "移出项目",
+      "modeLeave": "已结束",
+      "modeLeaveHint": "这个人确实参与过，记录离开日期。历史月份保留。",
+      "modeWithdraw": "误分配",
+      "modeWithdrawHint": "这条分配本不该存在。视为从未加入，历史月份的分配率会重新计算。",
+      "withdrawReason": "撤销原因",
+      "withdrawNote": "撤销后这条分配不再计入任何月份，记录会保留（谁、何时、为什么撤销）。",
+      "sameDayHint": "离开日期和加入日期是同一天，这条是不是误分配？",
+      "confirmWithdraw": "确认撤销",
+      "withdrawSuccess": "已撤销该分配",
+      "withdrawFailed": "撤销失败",
+      "rebalanceNeeded": "该员工其余分配的占比合计不是 100%，请在人员分配页用“调整占比”处理",
+      "overlapsEnded": "新的分配与已结束的分配时间重叠：{{project}}（{{from}} ~ {{to}}）。如果那条是误分配，请先在项目人员或人员分配里“移出项目”并选择“误分配”；否则请调整加入日期。"
+    },
     "tab": {
       "overview": "分配概览",
       "issues": "异常列表"
@@ -820,7 +835,7 @@
     "action": {
       "recalculate": "重新计算",
       "joinProject": "加入新项目",
-      "leave": "撤出",
+      "leave": "移出项目",
       "projectOps": "项目操作",
       "viewHistory": "查看历史",
       "rebalance": "调整占比"
@@ -1030,7 +1045,7 @@
       "plannedLeave": "计划离开",
       "openEnded": "长期",
       "actions": "操作",
-      "leave": "撤出项目",
+      "leave": "移出项目",
       "view": "查看项目人员",
       "total": "共 {{count}} 人，合计 {{fte}} 人"
     },

@@ -788,6 +788,21 @@
     }
   },
   "allocation": {
+    "remove": {
+      "title": "Remove from project",
+      "modeLeave": "It ended",
+      "modeLeaveHint": "The person really worked on it. Record the leave date; past months stay as they were.",
+      "modeWithdraw": "Assigned by mistake",
+      "modeWithdrawHint": "This assignment should never have existed. It is treated as never made and past months are recalculated.",
+      "withdrawReason": "Reason for withdrawing",
+      "withdrawNote": "Once withdrawn, this assignment counts for no month. The record is kept with who withdrew it, when and why.",
+      "sameDayHint": "The leave date is the join date. Was this assigned by mistake?",
+      "confirmWithdraw": "Withdraw",
+      "withdrawSuccess": "Assignment withdrawn",
+      "withdrawFailed": "Failed to withdraw",
+      "rebalanceNeeded": "The person's other assignments no longer total 100%. Use \"Rebalance\" on the allocation page to fix them.",
+      "overlapsEnded": "The new period overlaps an assignment that has already ended: {{project}} ({{from}} ~ {{to}}). If that one was a mistake, first choose \"Remove from project\" and then \"Assigned by mistake\"; otherwise change the join date."
+    },
     "tab": {
       "overview": "Allocation Overview",
       "issues": "Issue List"
@@ -820,7 +835,7 @@
     "action": {
       "recalculate": "Recalculate",
       "joinProject": "Join New Project",
-      "leave": "Leave",
+      "leave": "Remove from project",
       "projectOps": "Project Operations",
       "viewHistory": "View History",
       "rebalance": "Adjust shares"
@@ -1030,7 +1045,7 @@
       "plannedLeave": "Planned leave",
       "openEnded": "Open-ended",
       "actions": "Actions",
-      "leave": "Leave project",
+      "leave": "Remove from project",
       "view": "View project members",
       "total": "{{count}} people, {{fte}} FTE in total"
     },
