@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type Service struct {
@@ -320,9 +322,53 @@ func (s *Service) RebalanceEmployee(ctx context.Context, req *RebalanceRequest) 
 	return result, nil
 }
 
-// DeleteAssignment soft deletes an assignment
-func (s *Service) DeleteAssignment(ctx context.Context, id int) error {
-	return s.repo.DeleteAssignment(ctx, id)
+// WithdrawAssignment takes back an assignment that was a mistake: it counts for no day of any month, as
+// if it had never been made, and stays on record with who withdrew it and why. (An assignment that
+// really happened and ended is left with LeaveProject instead.) The result says whether the person's
+// other assignments over the same days still total 100%.
+func (s *Service) WithdrawAssignment(ctx context.Context, id int, reason, by string) (*WithdrawResult, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return nil, ErrWithdrawReasonRequired
+	}
+	if utf8.RuneCountInString(reason) > 500 {
+		return nil, ErrWithdrawReasonTooLong
+	}
+	assignment, err := s.repo.GetAssignmentByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get assignment: %w", err)
+	}
+	if assignment == nil {
+		return nil, errors.New("assignment not found")
+	}
+	done, err := s.repo.WithdrawAssignment(ctx, id, reason, by)
+	if err != nil {
+		return nil, err
+	}
+	if !done {
+		return nil, errors.New("assignment not found")
+	}
+
+	// What is left over the days the withdrawn one covered.
+	rest, err := s.repo.ListAssignmentsByEmployee(ctx, assignment.EmployeeID, true)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list employee assignments: %w", err)
+	}
+	var running []*ProjectAssignment
+	for _, a := range rest {
+		if a.Status != AssignmentStatusLeft {
+			running = append(running, a)
+		}
+	}
+	res := &WithdrawResult{EmployeeID: assignment.EmployeeID}
+	if overlaps := overlappingAssignments(running, assignment.JoinDate, assignmentEnd(assignment)); len(overlaps) > 0 {
+		total := 0
+		for _, o := range overlaps {
+			total += o.AllocationPct
+		}
+		res.RebalanceNeeded = total != 100
+	}
+	return res, nil
 }
 
 // CreateAdjustment creates an allocation adjustment record

@@ -24,6 +24,7 @@ func NewHandler(service *Service) *Handler {
 func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
 	view := rbacMiddleware.RequireDBPermission("allocation:view")
 	edit := rbacMiddleware.RequireDBPermission("allocation:edit")
+	withdraw := rbacMiddleware.RequireDBPermission("allocation:withdraw")
 
 	assignments := r.Group("/allocations/assignments")
 	{
@@ -31,7 +32,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		assignments.POST("", edit, h.JoinProject)
 		assignments.GET("/:id", view, h.GetAssignment)
 		assignments.PUT("/:id", edit, h.UpdateAssignment)
-		assignments.DELETE("/:id", edit, h.DeleteAssignment)
+		assignments.POST("/:id/withdraw", withdraw, h.WithdrawAssignment)
 		assignments.POST("/:id/leave", edit, h.LeaveProject)
 	}
 
@@ -194,20 +195,23 @@ func (h *Handler) UpdateAssignment(c *gin.Context) {
 	response.OK(c, assignment)
 }
 
-func (h *Handler) DeleteAssignment(c *gin.Context) {
+func (h *Handler) WithdrawAssignment(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		response.BadRequest(c, "invalid id")
 		return
 	}
-
-	err = h.service.DeleteAssignment(c.Request.Context(), id)
+	var req WithdrawAssignmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	result, err := h.service.WithdrawAssignment(c.Request.Context(), id, req.Reason, auth.GetUserID(c))
 	if err != nil {
 		handleError(c, err)
 		return
 	}
-
-	response.NoContent(c)
+	response.OK(c, result)
 }
 
 func (h *Handler) LeaveProject(c *gin.Context) {
@@ -673,7 +677,7 @@ func handleError(c *gin.Context, err error) {
 		})
 	case errors.Is(err, ErrMonthRequired) || errors.Is(err, ErrMonthFormat) || errors.Is(err, ErrRangeRequired) || errors.Is(err, ErrRangeFormat) || errors.Is(err, ErrRangeOrder) || errors.Is(err, ErrRangeTooLong):
 		response.BadRequest(c, errStr)
-	case errors.Is(err, ErrMonthRequired) || errors.Is(err, ErrMonthFormat) || errors.Is(err, ErrRangeRequired) || errors.Is(err, ErrRangeFormat) || errors.Is(err, ErrRangeOrder) || errors.Is(err, ErrRangeTooLong):
+	case errors.Is(err, ErrWithdrawReasonRequired) || errors.Is(err, ErrWithdrawReasonTooLong):
 		response.BadRequest(c, errStr)
 	case errors.Is(err, ErrSharesMismatch) || errors.Is(err, ErrSharesRange) || errors.Is(err, ErrSharesSum) || errors.Is(err, ErrUseRebalance):
 		response.BadRequest(c, errStr)

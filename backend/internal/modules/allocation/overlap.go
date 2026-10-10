@@ -9,6 +9,9 @@ import (
 var (
 	// ErrSharesMismatch: submitted shares do not cover exactly the required assignments.
 	ErrSharesMismatch = errors.New("shares must cover exactly the overlapping assignments")
+	// ErrWithdrawReasonRequired / ErrWithdrawReasonTooLong: withdrawing an assignment needs a reason on record.
+	ErrWithdrawReasonRequired = errors.New("a reason is required to withdraw an assignment")
+	ErrWithdrawReasonTooLong  = errors.New("the reason is too long (max 500 characters)")
 	// ErrSharesRange: a share is outside the allowed percentage range.
 	ErrSharesRange = errors.New("allocation_pct out of range")
 	// ErrSharesSum: shares do not add up to 100.

@@ -299,16 +299,16 @@ func (r *Repository) UpdateAssignmentStatus(ctx context.Context, id int, status 
 	return nil
 }
 
-func (r *Repository) DeleteAssignment(ctx context.Context, id int) error {
-	query := `UPDATE project_assignments SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, time.Now())
+// WithdrawAssignment removes a mistaken assignment from every calculation (soft delete) and keeps who
+// withdrew it and why. It reports false when there is no live assignment with that id.
+func (r *Repository) WithdrawAssignment(ctx context.Context, id int, reason, by string) (bool, error) {
+	result, err := r.pool.Exec(ctx, `
+		UPDATE project_assignments SET deleted_at = $2, withdrawn_by = $3, withdrawn_reason = $4, updated_at = $2
+		WHERE id = $1 AND deleted_at IS NULL`, id, time.Now(), by, reason)
 	if err != nil {
-		return fmt.Errorf("failed to delete assignment: %w", err)
+		return false, fmt.Errorf("failed to withdraw assignment: %w", err)
 	}
-	if result.RowsAffected() == 0 {
-		return fmt.Errorf("assignment not found")
-	}
-	return nil
+	return result.RowsAffected() == 1, nil
 }
 
 // Adjustment operations

@@ -317,3 +317,15 @@ type EmployeeAllCertifications struct {
 	ClientCertificationsByClient map[int][]*EmployeeClientCertification `json:"client_certifications_by_client,omitempty"` // 按客户分组
 	ProjectCertificationsByProject map[int][]*EmployeeProjectCertification `json:"project_certifications_by_project,omitempty"` // 按项目分组
 }
+
+// WithdrawAssignmentRequest is the body for withdrawing an assignment that was a mistake.
+type WithdrawAssignmentRequest struct {
+	Reason string `json:"reason"`
+}
+
+// WithdrawResult tells the caller what is left to do after a withdrawal.
+type WithdrawResult struct {
+	EmployeeID int `json:"employee_id"`
+	// RebalanceNeeded: the employee's other assignments that ran over the same days no longer total 100%.
+	RebalanceNeeded bool `json:"rebalance_needed"`
+}
