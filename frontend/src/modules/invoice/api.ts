@@ -1,0 +1,116 @@
+import { apiClient } from '@/api/client'
+import type { ApiResponse } from '@/api/types'
+
+export interface InvoiceSeller {
+  id: number
+  name: string
+  address: string
+  phone: string
+  fax: string
+  vat_number: string
+  bank_name: string
+  bank_address: string
+  bank_account: string
+  account_name: string
+  swift_code: string
+  invoice_suffix: string
+  is_default: boolean
+}
+
+export type InvoiceSellerInput = Omit<InvoiceSeller, 'id'>
+
+export interface InvoiceParty {
+  name: string
+  address: string
+}
+
+export interface InvoiceLineInput {
+  quantity: number
+  description: string
+  unit_price: number
+}
+
+export interface CreateInvoiceRequest {
+  seller_id: number
+  invoice_date: string
+  invoice_suffix?: string
+  currency: string
+  bill_to: InvoiceParty
+  ship_to?: InvoiceParty
+  comments?: string
+  salesperson?: string
+  po_number?: string
+  ship_date?: string
+  ship_via?: string
+  fob_point?: string
+  terms?: string
+  items: InvoiceLineInput[]
+  tax_rate: number
+  shipping: number
+}
+
+export type InvoiceStatus = 'issued' | 'void'
+
+export interface Invoice {
+  id: number
+  invoice_no: string
+  invoice_date: string
+  currency: string
+  bill_to_name: string
+  subtotal: number
+  tax_amount: number
+  shipping: number
+  total: number
+  status: InvoiceStatus
+  void_reason: string | null
+  created_by: string
+  created_by_name: string
+  created_at: string
+}
+
+export interface InvoiceListResponse {
+  items: Invoice[]
+  total: number
+  page: number
+  page_size: number
+}
+
+// What the backend can print an invoice in; the symbol is what is printed before the amount.
+export const CURRENCIES = [
+  { code: 'USD', symbol: 'US$' },
+  { code: 'EUR', symbol: '€' },
+  { code: 'CNY', symbol: 'CN¥' },
+  { code: 'GBP', symbol: '£' },
+  { code: 'HKD', symbol: 'HK$' },
+]
+
+export const MAX_INVOICE_ITEMS = 9
+
+export const invoiceApi = {
+  listSellers: () => apiClient.get('/api/invoice-sellers') as Promise<ApiResponse<InvoiceSeller[]>>,
+  createSeller: (data: InvoiceSellerInput) =>
+    apiClient.post('/api/invoice-sellers', data) as Promise<ApiResponse<InvoiceSeller>>,
+  updateSeller: (id: number, data: InvoiceSellerInput) =>
+    apiClient.put(`/api/invoice-sellers/${id}`, data) as Promise<ApiResponse<InvoiceSeller>>,
+  deleteSeller: (id: number) => apiClient.delete(`/api/invoice-sellers/${id}`) as Promise<ApiResponse<null>>,
+
+  create: (data: CreateInvoiceRequest) => apiClient.post('/api/invoices', data) as Promise<ApiResponse<Invoice>>,
+  list: (params: { page: number; page_size: number; status?: string; keyword?: string }) =>
+    apiClient.get('/api/invoices', { params }) as Promise<ApiResponse<InvoiceListResponse>>,
+  void: (id: number, reason: string) =>
+    apiClient.post(`/api/invoices/${id}/void`, { reason }) as Promise<ApiResponse<Invoice>>,
+  pdf: (id: number) => apiClient.get(`/api/invoices/${id}/pdf`, { responseType: 'blob' }) as Promise<Blob>,
+}
+
+// Saves a PDF the user asked for under its invoice number.
+export async function downloadInvoicePdf(id: number, invoiceNo: string): Promise<void> {
+  const blob = await invoiceApi.pdf(id)
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${invoiceNo}.pdf`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  window.URL.revokeObjectURL(url)
+}

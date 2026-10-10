@@ -1,0 +1,312 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import dayjs from 'dayjs'
+import {
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel,
+  Grid, IconButton, InputLabel, MenuItem, Select, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+} from '@mui/material'
+import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material'
+import { useToast } from '@/components'
+import { apiErrorMessage } from '@/utils/password'
+import { CURRENCIES, MAX_INVOICE_ITEMS, downloadInvoicePdf, invoiceApi, type CreateInvoiceRequest, type Invoice } from '../api'
+import { useAuthStore } from '@/store/authStore'
+import { computeTotals, formatMoney, parseHundredths } from '../calc'
+
+interface ItemDraft {
+  quantity: string
+  description: string
+  unit_price: string
+}
+
+const newItem = (): ItemDraft => ({ quantity: '1', description: '', unit_price: '' })
+
+const initialForm = () => ({
+  sellerId: '',
+  invoiceDate: dayjs().format('YYYY-MM-DD'),
+  suffix: '',
+  currency: 'USD',
+  billName: '',
+  billAddress: '',
+  shipSame: true,
+  shipName: '',
+  shipAddress: '',
+  comments: '',
+  salesperson: '',
+  poNumber: '',
+  shipDate: '',
+  shipVia: '',
+  fobPoint: '',
+  terms: '',
+  taxRate: '0',
+  shipping: '0',
+})
+
+function SectionTitle({ children, first }: { children: string; first?: boolean }) {
+  return (
+    <Grid size={{ xs: 12 }}>
+      <Typography variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: first ? 0 : 1 }}>
+        {children}
+      </Typography>
+    </Grid>
+  )
+}
+
+export function InvoiceForm() {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const canManageSellers = useAuthStore((s) => s.hasPermission('invoice:manage-sellers'))
+  const [form, setForm] = useState(initialForm)
+  const [items, setItems] = useState<ItemDraft[]>([newItem()])
+  const [issued, setIssued] = useState<Invoice | null>(null)
+
+  const { data: sellersData } = useQuery({ queryKey: ['invoices', 'sellers'], queryFn: invoiceApi.listSellers })
+  const sellers = useMemo(() => (sellersData?.success ? sellersData.data : []), [sellersData])
+
+  // Start from the default seller (the list puts it first) and take its number suffix; the
+  // suffix stays editable for this one invoice.
+  useEffect(() => {
+    if (form.sellerId || sellers.length === 0) return
+    setForm((f) => ({ ...f, sellerId: String(sellers[0].id), suffix: sellers[0].invoice_suffix }))
+  }, [sellers, form.sellerId])
+
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
+  const setItem = (i: number, patch: Partial<ItemDraft>) => setItems((list) => list.map((it, n) => (n === i ? { ...it, ...patch } : it)))
+
+  const totals = useMemo(() => computeTotals(items, form.taxRate, form.shipping), [items, form.taxRate, form.shipping])
+
+  const createMutation = useMutation({
+    mutationFn: (body: CreateInvoiceRequest) => invoiceApi.create(body),
+    onSuccess: async (res) => {
+      if (!res.success) return
+      queryClient.invalidateQueries({ queryKey: ['invoices'] })
+      setIssued(res.data)
+      try {
+        await downloadInvoicePdf(res.data.id, res.data.invoice_no)
+      } catch {
+        toast.error(t('invoice.toast.downloadFailed'))
+      }
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('invoice.toast.issueFailed'))),
+  })
+
+  const handleSubmit = () => {
+    if (!form.sellerId || !form.billName.trim()) {
+      toast.error(t('common.toast.requiredFields'))
+      return
+    }
+    const itemsOk = items.every((it) => {
+      const qty = parseHundredths(it.quantity)
+      return it.description.trim() !== '' && qty !== null && qty > 0 && parseHundredths(it.unit_price) !== null
+    })
+    if (!itemsOk) {
+      toast.error(t('invoice.message.invalidItems'))
+      return
+    }
+    for (const [field, value] of [[t('invoice.field.taxRate'), form.taxRate], [t('invoice.field.shipping'), form.shipping]]) {
+      if (parseHundredths(value) === null) {
+        toast.error(t('invoice.message.invalidNumber', { field }))
+        return
+      }
+    }
+    createMutation.mutate({
+      seller_id: Number(form.sellerId),
+      invoice_date: form.invoiceDate,
+      invoice_suffix: form.suffix.trim() || undefined,
+      currency: form.currency,
+      bill_to: { name: form.billName, address: form.billAddress },
+      ship_to: form.shipSame ? undefined : { name: form.shipName, address: form.shipAddress },
+      comments: form.comments || undefined,
+      salesperson: form.salesperson || undefined,
+      po_number: form.poNumber || undefined,
+      ship_date: form.shipDate || undefined,
+      ship_via: form.shipVia || undefined,
+      fob_point: form.fobPoint || undefined,
+      terms: form.terms || undefined,
+      items: items.map((it) => ({ quantity: Number(it.quantity), description: it.description, unit_price: Number(it.unit_price) })),
+      tax_rate: Number(form.taxRate),
+      shipping: Number(form.shipping),
+    })
+  }
+
+  const closeIssued = () => {
+    setIssued(null)
+    // The next invoice starts clean but keeps the seller, currency and date.
+    setForm((f) => ({ ...initialForm(), sellerId: f.sellerId, suffix: f.suffix, currency: f.currency, invoiceDate: f.invoiceDate }))
+    setItems([newItem()])
+  }
+
+  if (sellersData?.success && sellers.length === 0) {
+    return <Alert severity="info">{t(canManageSellers ? 'invoice.message.noSeller' : 'invoice.message.noSellerAsk')}</Alert>
+  }
+
+  return (
+    <Box sx={{ maxWidth: 960 }}>
+      <Grid container spacing={2}>
+        <SectionTitle first>{t('invoice.label.sectionBasic')}</SectionTitle>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <FormControl fullWidth required>
+            <InputLabel>{t('invoice.field.seller')}</InputLabel>
+            <Select
+              value={form.sellerId}
+              label={t('invoice.field.seller')}
+              onChange={(e) => {
+                const seller = sellers.find((s) => String(s.id) === e.target.value)
+                set({ sellerId: e.target.value, suffix: seller?.invoice_suffix ?? form.suffix })
+              }}
+            >
+              {sellers.map((s) => <MenuItem key={s.id} value={String(s.id)}>{s.name}</MenuItem>)}
+            </Select>
+          </FormControl>
+        </Grid>
+        <Grid size={{ xs: 6, sm: 3 }}>
+          <TextField label={t('invoice.field.invoiceDate')} type="date" required fullWidth value={form.invoiceDate}
+            onChange={(e) => set({ invoiceDate: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+        </Grid>
+        <Grid size={{ xs: 6, sm: 3 }}>
+          <TextField label={t('invoice.field.suffix')} fullWidth value={form.suffix} placeholder={t('invoice.placeholder.suffix')}
+            onChange={(e) => set({ suffix: e.target.value })} slotProps={{ htmlInput: { maxLength: 10 } }} />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <FormControl fullWidth>
+            <InputLabel>{t('invoice.field.currency')}</InputLabel>
+            <Select value={form.currency} label={t('invoice.field.currency')} onChange={(e) => set({ currency: e.target.value })}>
+              {CURRENCIES.map((c) => <MenuItem key={c.code} value={c.code}>{c.code} ({c.symbol})</MenuItem>)}
+            </Select>
+          </FormControl>
+        </Grid>
+
+        <SectionTitle>{t('invoice.label.sectionCustomer')}</SectionTitle>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField label={`${t('invoice.label.billTo')} - ${t('invoice.field.name')}`} required fullWidth value={form.billName}
+            onChange={(e) => set({ billName: e.target.value })} slotProps={{ htmlInput: { maxLength: 255 } }} />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField label={`${t('invoice.label.billTo')} - ${t('invoice.field.address')}`} fullWidth multiline minRows={2} value={form.billAddress}
+            placeholder={t('invoice.placeholder.billAddress')} onChange={(e) => set({ billAddress: e.target.value })} />
+        </Grid>
+        <Grid size={{ xs: 12 }}>
+          <FormControlLabel
+            control={<Checkbox checked={form.shipSame} onChange={(e) => set({ shipSame: e.target.checked })} />}
+            label={t('invoice.field.shipSame')}
+          />
+        </Grid>
+        {!form.shipSame && (
+          <>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField label={`${t('invoice.label.shipTo')} - ${t('invoice.field.name')}`} fullWidth value={form.shipName}
+                onChange={(e) => set({ shipName: e.target.value })} slotProps={{ htmlInput: { maxLength: 255 } }} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField label={`${t('invoice.label.shipTo')} - ${t('invoice.field.address')}`} fullWidth multiline minRows={2} value={form.shipAddress}
+                onChange={(e) => set({ shipAddress: e.target.value })} />
+            </Grid>
+          </>
+        )}
+
+        <SectionTitle>{t('invoice.label.sectionOrder')}</SectionTitle>
+        {([
+          ['salesperson', 'salesperson'], ['poNumber', 'poNumber'], ['shipVia', 'shipVia'], ['fobPoint', 'fobPoint'], ['terms', 'terms'],
+        ] as const).map(([key, label]) => (
+          <Grid key={key} size={{ xs: 12, sm: 6, md: 4 }}>
+            <TextField label={t(`invoice.field.${label}`)} fullWidth value={form[key]} onChange={(e) => set({ [key]: e.target.value })} />
+          </Grid>
+        ))}
+        <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+          <TextField label={t('invoice.field.shipDate')} type="date" fullWidth value={form.shipDate}
+            onChange={(e) => set({ shipDate: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+        </Grid>
+        <Grid size={{ xs: 12 }}>
+          <TextField label={t('invoice.field.comments')} fullWidth multiline minRows={2} value={form.comments} onChange={(e) => set({ comments: e.target.value })} />
+        </Grid>
+
+        <SectionTitle>{t('invoice.label.sectionItems')}</SectionTitle>
+        <Grid size={{ xs: 12 }}>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell sx={{ width: 110 }}>{t('invoice.field.quantity')}</TableCell>
+                <TableCell>{t('invoice.field.description')}</TableCell>
+                <TableCell sx={{ width: 150 }}>{t('invoice.field.unitPrice')}</TableCell>
+                <TableCell sx={{ width: 150 }} align="right">{t('invoice.field.amount')}</TableCell>
+                <TableCell sx={{ width: 48 }} />
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {items.map((it, i) => (
+                <TableRow key={i}>
+                  <TableCell>
+                    <TextField size="small" value={it.quantity} onChange={(e) => setItem(i, { quantity: e.target.value })}
+                      slotProps={{ htmlInput: { 'aria-label': `${t('invoice.field.quantity')} ${i + 1}`, inputMode: 'decimal' } }} />
+                  </TableCell>
+                  <TableCell>
+                    <TextField size="small" fullWidth multiline minRows={1} value={it.description} onChange={(e) => setItem(i, { description: e.target.value })}
+                      slotProps={{ htmlInput: { 'aria-label': `${t('invoice.field.description')} ${i + 1}` } }} />
+                  </TableCell>
+                  <TableCell>
+                    <TextField size="small" value={it.unit_price} onChange={(e) => setItem(i, { unit_price: e.target.value })}
+                      slotProps={{ htmlInput: { 'aria-label': `${t('invoice.field.unitPrice')} ${i + 1}`, inputMode: 'decimal' } }} />
+                  </TableCell>
+                  <TableCell align="right">{totals.amounts[i] === null ? '-' : formatMoney(form.currency, totals.amounts[i]!)}</TableCell>
+                  <TableCell>
+                    {items.length > 1 && (
+                      <IconButton size="small" aria-label={`${t('invoice.action.removeItem')} ${i + 1}`} onClick={() => setItems((list) => list.filter((_, n) => n !== i))}>
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <Button startIcon={<AddIcon />} sx={{ mt: 1 }} disabled={items.length >= MAX_INVOICE_ITEMS} onClick={() => setItems((list) => [...list, newItem()])}>
+            {t('invoice.action.addItem')}
+          </Button>
+          {items.length >= MAX_INVOICE_ITEMS && (
+            <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>{t('invoice.message.maxItems', { max: MAX_INVOICE_ITEMS })}</Typography>
+          )}
+        </Grid>
+
+        <SectionTitle>{t('invoice.label.sectionTotals')}</SectionTitle>
+        <Grid size={{ xs: 6, sm: 3 }}>
+          <TextField label={t('invoice.field.taxRate')} fullWidth value={form.taxRate} onChange={(e) => set({ taxRate: e.target.value })}
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }} />
+        </Grid>
+        <Grid size={{ xs: 6, sm: 3 }}>
+          <TextField label={t('invoice.field.shipping')} fullWidth value={form.shipping} onChange={(e) => set({ shipping: e.target.value })}
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }} />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr auto', columnGap: 3, rowGap: 0.5, justifyContent: 'end' }}>
+            <Typography color="text.secondary">{t('invoice.field.subtotal')}</Typography>
+            <Typography align="right">{formatMoney(form.currency, totals.subtotal)}</Typography>
+            <Typography color="text.secondary">{t('invoice.field.tax')}</Typography>
+            <Typography align="right">{formatMoney(form.currency, totals.tax)}</Typography>
+            <Typography color="text.secondary">{t('invoice.field.shipping')}</Typography>
+            <Typography align="right">{formatMoney(form.currency, totals.shipping)}</Typography>
+            <Typography sx={{ fontWeight: 700 }}>{t('invoice.field.total')}</Typography>
+            <Typography sx={{ fontWeight: 700 }} align="right" data-testid="invoice-total">{formatMoney(form.currency, totals.total)}</Typography>
+          </Box>
+        </Grid>
+      </Grid>
+
+      <Box sx={{ mt: 3, display: 'flex', gap: 1 }}>
+        <Button variant="contained" onClick={handleSubmit} disabled={createMutation.isPending}>{t('invoice.action.generate')}</Button>
+      </Box>
+
+      <Dialog open={!!issued} onClose={closeIssued}>
+        <DialogTitle>{t('invoice.dialog.issuedTitle')}</DialogTitle>
+        <DialogContent>
+          {issued && <Typography>{t('invoice.dialog.issuedBody', { no: issued.invoice_no, total: formatMoney(issued.currency, Math.round(issued.total * 100)) })}</Typography>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => issued && downloadInvoicePdf(issued.id, issued.invoice_no).catch(() => toast.error(t('invoice.toast.downloadFailed')))}>
+            {t('invoice.action.download')}
+          </Button>
+          <Button variant="contained" onClick={closeIssued}>{t('invoice.action.close')}</Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  )
+}

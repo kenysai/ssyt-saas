@@ -115,6 +115,7 @@
     }
   },
   "nav": {
+    "tools": "工具箱",
     "dashboard": "仪表盘",
     "departments": "部门管理",
     "employees": "员工管理",
@@ -866,6 +867,139 @@
       "rebalanceFailed": "调整占比失败",
       "historyFailed": "加载历史记录失败",
       "fillLeaveDate": "请填写离场日期"
+    }
+  },
+  "invoice": {
+    "tab": {
+      "generate": "开具发票",
+      "history": "历史记录",
+      "sellers": "开票主体"
+    },
+    "label": {
+      "sectionBasic": "基本信息",
+      "sectionCustomer": "客户",
+      "sectionOrder": "订单信息（选填）",
+      "sectionItems": "明细",
+      "sectionTotals": "金额",
+      "billTo": "开票对象 Bill To",
+      "shipTo": "收货对象 Ship To",
+      "sectionSellerBank": "收款信息",
+      "sellerHint": "开票主体决定发票抬头和收款账户，可在“开票主体”页维护。"
+    },
+    "field": {
+      "seller": "开票主体",
+      "invoiceDate": "开票日期",
+      "suffix": "编号后缀",
+      "currency": "币种",
+      "name": "名称",
+      "address": "地址",
+      "shipSame": "收货对象与开票对象相同",
+      "comments": "备注 / 特别说明",
+      "salesperson": "销售人员",
+      "poNumber": "采购单号 P.O. Number",
+      "shipDate": "发货日期",
+      "shipVia": "运输方式",
+      "fobPoint": "交货地点 F.O.B.",
+      "terms": "付款条款",
+      "quantity": "数量",
+      "description": "描述",
+      "unitPrice": "单价",
+      "amount": "金额",
+      "taxRate": "税率 (%)",
+      "shipping": "运费及手续费",
+      "subtotal": "小计",
+      "tax": "税额",
+      "total": "合计",
+      "reason": "作废原因",
+      "keyword": "搜索编号或客户",
+      "sellerName": "公司名称",
+      "sellerAddress": "公司地址（每行一条）",
+      "phone": "电话",
+      "fax": "传真",
+      "vatNumber": "VAT / 税号",
+      "bankName": "银行",
+      "bankAddress": "银行地址",
+      "bankAccount": "银行账号",
+      "accountName": "账户名称",
+      "swiftCode": "Swift 代码",
+      "isDefault": "设为默认主体"
+    },
+    "placeholder": {
+      "suffix": "如 SH",
+      "billAddress": "地址，可包含税号，每行一条"
+    },
+    "column": {
+      "invoiceNo": "发票号",
+      "date": "开票日期",
+      "customer": "客户",
+      "currency": "币种",
+      "total": "合计",
+      "status": "状态",
+      "createdBy": "开票人",
+      "createdAt": "生成时间",
+      "actions": "操作",
+      "sellerName": "公司名称",
+      "suffix": "后缀",
+      "bankAccount": "银行账号",
+      "default": "默认"
+    },
+    "status": {
+      "issued": "已开具",
+      "void": "已作废",
+      "all": "全部状态"
+    },
+    "action": {
+      "generate": "生成发票",
+      "addItem": "添加明细",
+      "removeItem": "删除明细",
+      "download": "下载 PDF",
+      "void": "作废",
+      "newSeller": "新建开票主体",
+      "editSeller": "编辑",
+      "deleteSeller": "删除",
+      "close": "关闭",
+      "reset": "重置"
+    },
+    "dialog": {
+      "issuedTitle": "发票已生成",
+      "issuedBody": "发票号 {{no}}，合计 {{total}}。",
+      "voidTitle": "作废发票 {{no}}",
+      "voidWarning": "作废后不能恢复，发票号不会再被使用。",
+      "sellerCreate": "新建开票主体",
+      "sellerEdit": "编辑开票主体",
+      "sellerDeleteTitle": "删除开票主体",
+      "sellerDeleteMessage": "确定要删除“{{name}}”吗？已开出的发票不受影响。"
+    },
+    "toast": {
+      "issueFailed": "生成发票失败",
+      "voidSuccess": "发票已作废",
+      "voidFailed": "作废失败",
+      "downloadFailed": "下载 PDF 失败",
+      "sellerSaved": "开票主体已保存",
+      "sellerSaveFailed": "保存开票主体失败",
+      "sellerDeleted": "开票主体已删除",
+      "sellerDeleteFailed": "删除开票主体失败"
+    },
+    "message": {
+      "noSeller": "还没有开票主体，请先到“开票主体”页新建一个。",
+      "noSellerAsk": "还没有开票主体，请联系财务或管理员先添加。",
+      "maxItems": "一张发票最多 {{max}} 行明细",
+      "invalidItems": "请检查明细：描述必填，数量大于 0，数量和单价最多两位小数",
+      "invalidNumber": "{{field}}格式不正确（最多两位小数）",
+      "defaultSellerHint": "默认主体不能删除，请先把别的主体设为默认",
+      "noInvoices": "还没有开过发票"
+    }
+  },
+  "tools": {
+    "label": {
+      "title": "工具箱"
+    },
+    "invoice": {
+      "title": "发票生成器",
+      "description": "填写客户和明细，自动生成 PDF 发票，并保留开票记录。"
+    },
+    "message": {
+      "empty": "没有可用的工具"
     }
   },
   "project": {

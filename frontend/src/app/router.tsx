@@ -37,6 +37,8 @@ const MonthlyTrendReport = lazy(() => import('@/modules/report/pages/MonthlyTren
 const UserListPage = lazy(() => import('@/modules/user/pages/UserListPage').then((m) => ({ default: m.UserListPage })))
 const AssetListPage = lazy(() => import('@/modules/asset/pages/AssetListPage').then((m) => ({ default: m.AssetListPage })))
 const AssetReportPage = lazy(() => import('@/modules/asset/pages/AssetReportPage').then((m) => ({ default: m.AssetReportPage })))
+const ToolboxPage = lazy(() => import('@/modules/tools/pages/ToolboxPage').then((m) => ({ default: m.ToolboxPage })))
+const InvoiceToolPage = lazy(() => import('@/modules/invoice/pages/InvoiceToolPage').then((m) => ({ default: m.InvoiceToolPage })))
 
 // Route to menu code mapping
 const routeMenuMap: Record<string, string> = {
@@ -50,6 +52,7 @@ const routeMenuMap: Record<string, string> = {
   '/assets/list': 'menu:assets',
   '/assets/report': 'menu:assets',
   '/reports': 'menu:reports',
+  '/tools': 'menu:tools',
   '/users': 'menu:users',
   '/system-settings': 'menu:system-settings',
 }
@@ -166,6 +169,10 @@ export function AppRouter() {
               <Route index element={<AssetListPage />} />
               <Route path="list" element={<AssetListPage />} />
               <Route path="report" element={<AssetReportPage />} />
+            </Route>
+            <Route path="tools" element={<MenuGuard><Outlet /></MenuGuard>}>
+              <Route index element={<ToolboxPage />} />
+              <Route path="invoice" element={<InvoiceToolPage />} />
             </Route>
             <Route path="reports" element={<MenuGuard><Outlet /></MenuGuard>}>
               <Route index element={<ReportDashboardPage />} />

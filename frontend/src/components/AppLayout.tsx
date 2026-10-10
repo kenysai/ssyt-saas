@@ -28,6 +28,7 @@ import {
   AccountTree as AccountTreeIcon,
   Work as WorkIcon,
   Settings as SettingsIcon,
+  Construction as ConstructionIcon,
   Menu as MenuIcon,
   Assessment as AssessmentIcon,
   ChevronLeft as ChevronLeftIcon,
@@ -39,6 +40,7 @@ import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
 import { useShallow } from 'zustand/react/shallow'
 import { PageFallback } from './PageFallback'
+import { tools } from '@/modules/tools/registry'
 
 const SIDEBAR_BG = '#0F172A'
 const SIDEBAR_WIDTH = 220
@@ -152,6 +154,11 @@ const menuGroups: MenuGroupDef[] = [
     ],
   },
   {
+    // The toolbox is one entry (the tools are tiles on its page), so it gets no heading of its own.
+    key: 'tools',
+    items: [{ key: '/tools', icon: <ConstructionIcon />, labelKey: 'nav.tools', menuCode: 'menu:tools' }],
+  },
+  {
     key: 'system',
     labelKey: 'nav.groupSystem',
     items: [{ key: '/system-settings', icon: <SettingsIcon />, labelKey: 'nav.systemSettings', menuCode: 'menu:system-settings' }],
@@ -210,6 +217,15 @@ export function AppLayout() {
   }, [currentDrawerWidth, isMobile, slideEasing, slideDuration])
 
   const getBreadcrumbs = (pathname: string) => {
+    // A tool's page sits under the toolbox, whose menu entry has no sub-menu to name it.
+    const tool = tools.find((td) => pathname === td.path || pathname.startsWith(`${td.path}/`))
+    if (tool) {
+      return [
+        { label: t('nav.home'), href: '/' },
+        { label: t('nav.tools'), href: '/tools' },
+        { label: t(tool.titleKey) },
+      ]
+    }
     for (const item of menuDefs) {
       // An overview child shares its parent's path, which is a prefix of every sibling's, so
       // it must match exactly or it would claim /hr/jobs for itself.

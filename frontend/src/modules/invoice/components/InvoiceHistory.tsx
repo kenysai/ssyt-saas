@@ -1,0 +1,154 @@
+import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import dayjs from 'dayjs'
+import {
+  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, TextField, Typography,
+} from '@mui/material'
+import { Block as VoidIcon, Download as DownloadIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
+import { GridColDef } from '@mui/x-data-grid'
+import { DataTable, ListPageShell, useToast } from '@/components'
+import { useAuthStore } from '@/store/authStore'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { apiErrorMessage } from '@/utils/password'
+import { downloadInvoicePdf, invoiceApi, type Invoice } from '../api'
+import { formatMoney } from '../calc'
+
+export function InvoiceHistory() {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const canVoid = useAuthStore((s) => s.hasPermission('invoice:void'))
+
+  const [keyword, setKeyword] = useState('')
+  const debouncedKeyword = useDebouncedValue(keyword)
+  const [status, setStatus] = useState('')
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [voiding, setVoiding] = useState<Invoice | null>(null)
+  const [reason, setReason] = useState('')
+
+  const { data, isFetching } = useQuery({
+    queryKey: ['invoices', 'list', debouncedKeyword, status, paginationModel],
+    queryFn: () => invoiceApi.list({
+      page: paginationModel.page + 1,
+      page_size: paginationModel.pageSize,
+      status: status || undefined,
+      keyword: debouncedKeyword || undefined,
+    }),
+    placeholderData: keepPreviousData,
+  })
+  const rows = data?.success ? data.data.items : []
+  const total = data?.success ? data.data.total : 0
+
+  const voidMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason: string }) => invoiceApi.void(id, reason),
+    onSuccess: () => {
+      toast.success(t('invoice.toast.voidSuccess'))
+      queryClient.invalidateQueries({ queryKey: ['invoices'] })
+      setVoiding(null)
+      setReason('')
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('invoice.toast.voidFailed'))),
+  })
+
+  const download = (inv: Invoice) =>
+    downloadInvoicePdf(inv.id, inv.invoice_no).catch(() => toast.error(t('invoice.toast.downloadFailed')))
+
+  const columns: GridColDef<Invoice>[] = useMemo(() => [
+    { field: 'invoice_no', headerName: t('invoice.column.invoiceNo'), width: 150 },
+    { field: 'invoice_date', headerName: t('invoice.column.date'), width: 110 },
+    { field: 'bill_to_name', headerName: t('invoice.column.customer'), flex: 1, minWidth: 200 },
+    { field: 'currency', headerName: t('invoice.column.currency'), width: 80 },
+    {
+      field: 'total', headerName: t('invoice.column.total'), width: 150, align: 'right', headerAlign: 'right',
+      valueGetter: (_, row) => formatMoney(row.currency, Math.round(row.total * 100)),
+    },
+    {
+      field: 'status', headerName: t('invoice.column.status'), width: 110,
+      renderCell: (params) => (
+        <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+          <Chip size="small" label={t(`invoice.status.${params.row.status}`)} color={params.row.status === 'void' ? 'error' : 'success'} />
+        </Box>
+      ),
+    },
+    { field: 'created_by_name', headerName: t('invoice.column.createdBy'), width: 130 },
+    {
+      field: 'created_at', headerName: t('invoice.column.createdAt'), width: 150,
+      valueGetter: (_, row) => dayjs(row.created_at).format('YYYY-MM-DD HH:mm'),
+    },
+    {
+      field: 'actions', headerName: t('invoice.column.actions'), width: 100, sortable: false,
+      renderCell: (params) => (
+        <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+          <IconButton size="small" title={t('invoice.action.download')} aria-label={t('invoice.action.download')} onClick={() => download(params.row)}>
+            <DownloadIcon fontSize="small" />
+          </IconButton>
+          {canVoid && params.row.status === 'issued' && (
+            <IconButton size="small" color="error" title={t('invoice.action.void')} aria-label={t('invoice.action.void')} onClick={() => setVoiding(params.row)}>
+              <VoidIcon fontSize="small" />
+            </IconButton>
+          )}
+        </Box>
+      ),
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [t, canVoid])
+
+  return (
+    <>
+      <ListPageShell
+        filters={
+          <>
+            <TextField
+              size="small" placeholder={t('invoice.field.keyword')} value={keyword}
+              onChange={(e) => { setKeyword(e.target.value); setPaginationModel((m) => ({ ...m, page: 0 })) }}
+              slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+            />
+            <TextField
+              select size="small" label={t('invoice.column.status')} value={status} sx={{ minWidth: 150 }}
+              onChange={(e) => { setStatus(e.target.value); setPaginationModel((m) => ({ ...m, page: 0 })) }}
+              slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+            >
+              <MenuItem value="">{t('invoice.status.all')}</MenuItem>
+              <MenuItem value="issued">{t('invoice.status.issued')}</MenuItem>
+              <MenuItem value="void">{t('invoice.status.void')}</MenuItem>
+            </TextField>
+          </>
+        }
+        actions={
+          <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['invoices'] })}>
+            {t('common.action.refresh')}
+          </Button>
+        }
+      >
+        <DataTable
+          rows={rows} columns={columns} loading={isFetching}
+          rowCount={total} paginationMode="server"
+          paginationModel={paginationModel} onPaginationModelChange={setPaginationModel}
+          localeText={{ noRowsLabel: t('invoice.message.noInvoices') }}
+        />
+      </ListPageShell>
+
+      <Dialog open={!!voiding} onClose={() => setVoiding(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('invoice.dialog.voidTitle', { no: voiding?.invoice_no })}</DialogTitle>
+        <DialogContent>
+          <Alert severity="warning" sx={{ mb: 2 }}>{t('invoice.dialog.voidWarning')}</Alert>
+          <Typography variant="body2" sx={{ mb: 1 }}>{voiding?.bill_to_name}</Typography>
+          <TextField
+            autoFocus required fullWidth multiline minRows={2} label={t('invoice.field.reason')} value={reason}
+            onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 500 } }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setVoiding(null)}>{t('common.action.cancel')}</Button>
+          <Button
+            variant="contained" color="error" disabled={!reason.trim() || voidMutation.isPending}
+            onClick={() => voiding && voidMutation.mutate({ id: voiding.id, reason })}
+          >
+            {t('invoice.action.void')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  )
+}

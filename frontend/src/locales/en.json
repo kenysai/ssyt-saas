@@ -115,6 +115,7 @@
     }
   },
   "nav": {
+    "tools": "Toolbox",
     "dashboard": "Dashboard",
     "departments": "Departments",
     "employees": "Employees",
@@ -866,6 +867,139 @@
       "rebalanceFailed": "Failed to update shares",
       "historyFailed": "Failed to load history",
       "fillLeaveDate": "Please fill in the leave date"
+    }
+  },
+  "invoice": {
+    "tab": {
+      "generate": "Issue invoice",
+      "history": "History",
+      "sellers": "Sellers"
+    },
+    "label": {
+      "sectionBasic": "Basics",
+      "sectionCustomer": "Customer",
+      "sectionOrder": "Order information (optional)",
+      "sectionItems": "Line items",
+      "sectionTotals": "Amounts",
+      "billTo": "Bill To",
+      "shipTo": "Ship To",
+      "sectionSellerBank": "Payment details",
+      "sellerHint": "The seller sets the invoice header and the account to pay into. Manage sellers on the Sellers tab."
+    },
+    "field": {
+      "seller": "Seller",
+      "invoiceDate": "Invoice date",
+      "suffix": "Number suffix",
+      "currency": "Currency",
+      "name": "Name",
+      "address": "Address",
+      "shipSame": "Ship To is the same as Bill To",
+      "comments": "Comments or special instructions",
+      "salesperson": "Salesperson",
+      "poNumber": "P.O. number",
+      "shipDate": "Ship date",
+      "shipVia": "Ship via",
+      "fobPoint": "F.O.B. point",
+      "terms": "Terms",
+      "quantity": "Quantity",
+      "description": "Description",
+      "unitPrice": "Unit price",
+      "amount": "Amount",
+      "taxRate": "Tax rate (%)",
+      "shipping": "Shipping & handling",
+      "subtotal": "Subtotal",
+      "tax": "Sales tax",
+      "total": "Total",
+      "reason": "Reason for voiding",
+      "keyword": "Search number or customer",
+      "sellerName": "Company name",
+      "sellerAddress": "Company address (one line per row)",
+      "phone": "Phone",
+      "fax": "Fax",
+      "vatNumber": "VAT / tax number",
+      "bankName": "Bank",
+      "bankAddress": "Bank address",
+      "bankAccount": "Account number",
+      "accountName": "Account name",
+      "swiftCode": "Swift code",
+      "isDefault": "Make this the default seller"
+    },
+    "placeholder": {
+      "suffix": "e.g. SH",
+      "billAddress": "Address, may include the tax code, one line per row"
+    },
+    "column": {
+      "invoiceNo": "Invoice #",
+      "date": "Date",
+      "customer": "Customer",
+      "currency": "Currency",
+      "total": "Total",
+      "status": "Status",
+      "createdBy": "Issued by",
+      "createdAt": "Created",
+      "actions": "Actions",
+      "sellerName": "Company",
+      "suffix": "Suffix",
+      "bankAccount": "Account",
+      "default": "Default"
+    },
+    "status": {
+      "issued": "Issued",
+      "void": "Void",
+      "all": "All statuses"
+    },
+    "action": {
+      "generate": "Generate invoice",
+      "addItem": "Add line",
+      "removeItem": "Remove line",
+      "download": "Download PDF",
+      "void": "Void",
+      "newSeller": "New seller",
+      "editSeller": "Edit",
+      "deleteSeller": "Delete",
+      "close": "Close",
+      "reset": "Reset"
+    },
+    "dialog": {
+      "issuedTitle": "Invoice generated",
+      "issuedBody": "Invoice {{no}}, total {{total}}.",
+      "voidTitle": "Void invoice {{no}}",
+      "voidWarning": "Voiding cannot be undone, and the number is never used again.",
+      "sellerCreate": "New seller",
+      "sellerEdit": "Edit seller",
+      "sellerDeleteTitle": "Delete seller",
+      "sellerDeleteMessage": "Delete \"{{name}}\"? Invoices already issued are not affected."
+    },
+    "toast": {
+      "issueFailed": "Failed to generate the invoice",
+      "voidSuccess": "Invoice voided",
+      "voidFailed": "Failed to void the invoice",
+      "downloadFailed": "Failed to download the PDF",
+      "sellerSaved": "Seller saved",
+      "sellerSaveFailed": "Failed to save the seller",
+      "sellerDeleted": "Seller deleted",
+      "sellerDeleteFailed": "Failed to delete the seller"
+    },
+    "message": {
+      "noSeller": "There is no seller yet. Create one on the Sellers tab first.",
+      "noSellerAsk": "There is no seller yet. Ask finance or an administrator to add one.",
+      "maxItems": "An invoice holds at most {{max}} lines",
+      "invalidItems": "Check the lines: description is required, quantity above 0, quantity and price with at most two decimals",
+      "invalidNumber": "{{field}} is not valid (at most two decimals)",
+      "defaultSellerHint": "The default seller cannot be deleted; make another seller the default first",
+      "noInvoices": "No invoices yet"
+    }
+  },
+  "tools": {
+    "label": {
+      "title": "Toolbox"
+    },
+    "invoice": {
+      "title": "Invoice generator",
+      "description": "Fill in the customer and the lines to get a PDF invoice, and keep a record of every invoice issued."
+    },
+    "message": {
+      "empty": "No tools available"
     }
   },
   "project": {
