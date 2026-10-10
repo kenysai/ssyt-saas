@@ -13,6 +13,7 @@ type AuthMiddleware struct {
 	jwtMgr      *JWTManager
 	sessionMgr  *SessionManager
 	isDevMode   bool
+	mockUsers   MockUsers
 }
 
 // NewAuthMiddleware creates a new auth middleware
@@ -29,6 +30,11 @@ func (am *AuthMiddleware) SetDevMode(enabled bool) {
 	am.isDevMode = enabled
 }
 
+// SetMockUsers lets mock tokens act as a given role (see MockTokenPrefix).
+func (am *AuthMiddleware) SetMockUsers(m MockUsers) {
+	am.mockUsers = m
+}
+
 // RequireAuth requires authentication
 func (am *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -40,19 +46,33 @@ func (am *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 		}
 
 		// Development mode: accept mock-dev-token
-		if am.isDevMode && strings.HasPrefix(tokenString, "mock-dev-token") {
-			// Set mock claims for development
+		if am.isDevMode && strings.HasPrefix(tokenString, MockTokenPrefix) {
+			userID, name, roles := "dev_user", "Developer", []string{"admin"}
+			if role := mockRoleOf(tokenString); role != "" {
+				if am.mockUsers == nil {
+					response.Unauthorized(c, "Mock roles are not available")
+					c.Abort()
+					return
+				}
+				uid, n, err := am.mockUsers.EnsureMockUser(c.Request.Context(), role)
+				if err != nil {
+					response.Unauthorized(c, "Invalid mock role")
+					c.Abort()
+					return
+				}
+				userID, name, roles = uid, n, []string{role}
+			}
 			c.Set("claims", &JWTClaims{
-				UserID:     "dev_user",
+				UserID:     userID,
 				EmployeeID: 0,
-				Name:       "Developer",
-				Roles:      []string{"admin"},
+				Name:       name,
+				Roles:      roles,
 				TokenType:  "access",
 				TokenID:    "dev-token",
 			})
-			c.Set("user_id", "dev_user")
+			c.Set("user_id", userID)
 			c.Set("employee_id", 0)
-			c.Set("roles", []string{"admin"})
+			c.Set("roles", roles)
 			c.Next()
 			return
 		}

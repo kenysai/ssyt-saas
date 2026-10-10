@@ -261,6 +261,9 @@ var (
 // "t-dept-empty" (department scope, no employee).
 func User(id string) Identity { return Identity{kind: "user", userID: id} }
 
+// Token sends the given string as the bearer token as is (for the development mock tokens).
+func Token(token string) Identity { return Identity{kind: "token", userID: token} }
+
 // CreateUser inserts a user with the given role codes and optional employee link (0 = none).
 func (e *Env) CreateUser(t testing.TB, id string, employeeID int, roleCodes ...string) Identity {
 	t.Helper()
@@ -396,6 +399,8 @@ func (e *Env) authorize(t testing.TB, req *http.Request, id Identity) {
 		req.Header.Set("Authorization", "Bearer mock-dev-token")
 	case "user":
 		req.Header.Set("Authorization", "Bearer "+e.token(t, id))
+	case "token":
+		req.Header.Set("Authorization", "Bearer "+id.userID)
 	}
 }
 

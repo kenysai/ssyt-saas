@@ -30,6 +30,7 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, passkeyHandler *P
 			handler.LocalLogin)
 		auth.POST("/refresh", handler.RefreshToken)
 		auth.GET("/login-options", handler.LoginOptions)
+		auth.GET("/mock-roles", handler.MockRoles)
 		auth.GET("/wecom/qr-url", handler.WeComQRURL)
 		auth.GET("/wecom/oauth-url", handler.WeComOAuthURL)
 

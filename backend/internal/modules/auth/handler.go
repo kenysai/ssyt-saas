@@ -61,6 +61,30 @@ func (h *Handler) LoginOptions(c *gin.Context) {
 	response.OK(c, gin.H{"mock_login": h.mockLogin})
 }
 
+// MockRoles lists the roles the development mock login can act as. It is public like
+// LoginOptions (the switcher needs it as any role, including ones that cannot list roles)
+// and does not exist unless mock login is on.
+func (h *Handler) MockRoles(c *gin.Context) {
+	if !h.mockLogin || h.service == nil {
+		response.NotFound(c, "not found")
+		return
+	}
+	list, err := h.service.ListRoles(c.Request.Context())
+	if err != nil {
+		response.InternalError(c, "failed to list roles")
+		return
+	}
+	type mockRole struct {
+		Code string `json:"code"`
+		Name string `json:"name"`
+	}
+	out := make([]mockRole, 0, len(list.Items))
+	for _, r := range list.Items {
+		out = append(out, mockRole{Code: r.Code, Name: r.Name})
+	}
+	response.OK(c, out)
+}
+
 // SetService sets the auth service for user operations
 func (h *Handler) SetService(service *Service) {
 	h.service = service

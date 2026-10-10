@@ -136,6 +136,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	// off in every other environment.
 	if cfg.Auth.EnableMockLogin {
 		authMiddleware.SetDevMode(true)
+		authMiddleware.SetMockUsers(authRepo)
 		authHandler.SetMockLogin(true)
 		log.Info("Mock login enabled - mock tokens accepted (development only)")
 	}

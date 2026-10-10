@@ -689,3 +689,37 @@ func (r *Repository) GetEmployeeInfo(ctx context.Context, employeeID int) (*Empl
 	}
 	return emp, nil
 }
+
+// EnsureMockUser gives the development mock login a real user holding exactly one role, so
+// everything downstream (permissions, menus, profile, data scope) behaves as for a person.
+// The user is created on first use and reused after. Only reachable with mock login on.
+func (r *Repository) EnsureMockUser(ctx context.Context, roleCode string) (string, string, error) {
+	var roleID int
+	var roleName string
+	if err := r.pool.QueryRow(ctx, `SELECT id, name FROM roles WHERE code = $1`, roleCode).Scan(&roleID, &roleName); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", "", ErrUnknownMockRole
+		}
+		return "", "", err
+	}
+	userID := "mock_" + roleCode
+	name := "Mock · " + roleName
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO users (id, name, status, auth_type) VALUES ($1, $2, 'active', 'mock')
+		ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, status = 'active', deleted_at = NULL`, userID, name); err != nil {
+		return "", "", err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, userID, roleID); err != nil {
+		return "", "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", "", err
+	}
+	return userID, name, nil
+}
