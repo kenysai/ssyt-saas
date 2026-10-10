@@ -27,6 +27,17 @@ const fromIndex = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).p
 
 const PRESETS = [1, 3, 6, 12]
 
+// One end of the range in the summary at the top of the popover. The end being chosen is outlined,
+// so it is clear which month the next click sets.
+function RangeEnd({ label, value, active, muted }: { label: string; value: string; active: boolean; muted?: boolean }) {
+  return (
+    <Box sx={{ flex: 1, px: 1, py: 0.5, borderRadius: 1, border: 1, borderColor: active ? 'primary.main' : 'divider' }}>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.2 }}>{label}</Typography>
+      <Typography variant="body2" color={muted ? 'text.disabled' : 'text.primary'}>{value}</Typography>
+    </Box>
+  )
+}
+
 export function MonthRangePicker({ value, onChange, label, size = 'small', minWidth = 190, maxMonths = 12, disabled }: MonthRangePickerProps) {
   const { t, i18n } = useTranslation()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
@@ -69,6 +80,11 @@ export function MonthRangePicker({ value, onChange, label, size = 'small', minWi
   const rangeB = pendingStart !== null ? (hover ?? pendingStart) : toIndex(value.end)
   const lo = Math.min(rangeA, rangeB)
   const hi = Math.max(rangeA, rangeB)
+  // The summary: before the first click it shows the current range; after it, the picked start and
+  // the month under the pointer as the end (none yet until the pointer is over a month).
+  const choosing = pendingStart !== null
+  const startText = fromIndex(lo)
+  const endText = choosing && hover === null ? null : fromIndex(hi)
 
   return (
     <>
@@ -94,6 +110,21 @@ export function MonthRangePicker({ value, onChange, label, size = 'small', minWi
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
       >
         <Box sx={{ p: 2, width: 280 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            <RangeEnd label={t('common.monthRange.start')} value={startText} active={!choosing} />
+            <Typography color="text.secondary" aria-hidden>→</Typography>
+            <RangeEnd label={t('common.monthRange.end')} value={endText ?? t('common.monthRange.pickEnd')} active={choosing} muted={endText === null} />
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, my: 1, minHeight: 28 }}>
+            <Typography variant="caption" color="text.secondary">
+              {choosing ? t('common.monthRange.hintEnd') : t('common.monthRange.hintStart')}
+            </Typography>
+            {choosing && (
+              <Button size="small" sx={{ flexShrink: 0 }} onClick={() => emit(pendingStart, pendingStart)}>
+                {t('common.monthRange.onlyThisMonth')}
+              </Button>
+            )}
+          </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
             <IconButton size="small" aria-label={t('common.monthRange.prevYear')} onClick={() => setYear((y) => y - 1)}>
               <PrevIcon fontSize="small" />

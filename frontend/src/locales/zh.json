@@ -4,6 +4,12 @@
       "label": "月份范围",
       "prevYear": "上一年",
       "nextYear": "下一年",
+      "start": "开始",
+      "end": "结束",
+      "pickEnd": "请选择",
+      "hintStart": "先点开始月份，再点结束月份",
+      "hintEnd": "再点结束月份",
+      "onlyThisMonth": "只选这个月",
       "maxHint": "最长 {{count}} 个月",
       "preset": { "m1": "本月", "m3": "近3个月", "m6": "近6个月", "m12": "近12个月" }
     },

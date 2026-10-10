@@ -4,6 +4,12 @@
       "label": "Month range",
       "prevYear": "Previous year",
       "nextYear": "Next year",
+      "start": "Start",
+      "end": "End",
+      "pickEnd": "Pick one",
+      "hintStart": "Click the start month, then the end month",
+      "hintEnd": "Now click the end month",
+      "onlyThisMonth": "This month only",
       "maxHint": "Up to {{count}} months",
       "preset": { "m1": "This month", "m3": "Last 3 months", "m6": "Last 6 months", "m12": "Last 12 months" }
     },

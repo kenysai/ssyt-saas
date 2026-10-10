@@ -94,4 +94,38 @@ describe('MonthRangePicker', () => {
     expect(onChange).not.toHaveBeenCalled()
     expect(screen.getByLabelText('月份')).toHaveValue('2026-03')
   })
+  describe('making clear that a start and an end are chosen', () => {
+    it('shows the current start and end and tells what to do first', async () => {
+      renderWithProviders(<MonthRangePicker label="月份" value={{ start: '2026-07', end: '2026-10' }} onChange={() => {}} />)
+      await openPicker()
+      expect(screen.getByText('开始')).toBeInTheDocument()
+      expect(screen.getByText('结束')).toBeInTheDocument()
+      expect(screen.getByText('2026-07')).toBeInTheDocument()
+      expect(screen.getByText('2026-10')).toBeInTheDocument()
+      expect(screen.getByText('先点开始月份，再点结束月份')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: '只选这个月' })).not.toBeInTheDocument()
+    })
+
+    it('after the first click shows the picked start, asks for the end and previews it under the pointer', async () => {
+      renderWithProviders(<MonthRangePicker label="月份" value={base} onChange={() => {}} />)
+      await openPicker()
+      fireEvent.click(month(5))
+      expect(screen.getByText('再点结束月份')).toBeInTheDocument()
+      expect(screen.getByText('2026-05')).toBeInTheDocument()
+      expect(screen.getByText('请选择')).toBeInTheDocument() // no end yet
+      fireEvent.mouseEnter(month(8))
+      expect(screen.getByText('2026-08')).toBeInTheDocument()
+      expect(screen.queryByText('请选择')).not.toBeInTheDocument()
+    })
+
+    it('has a button for just one month, so nobody has to know to click the same month twice', async () => {
+      const onChange = vi.fn()
+      renderWithProviders(<MonthRangePicker label="月份" value={base} onChange={onChange} />)
+      await openPicker()
+      fireEvent.click(month(6))
+      fireEvent.click(screen.getByRole('button', { name: '只选这个月' }))
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenCalledWith({ start: '2026-06', end: '2026-06' })
+    })
+  })
 })
