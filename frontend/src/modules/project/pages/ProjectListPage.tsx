@@ -31,6 +31,7 @@ import {
   TableRow,
   TableCell,
   Link,
+  Alert,
 } from '@mui/material'
 import {
   Timeline,
@@ -50,6 +51,7 @@ import {
   History as HistoryIcon,
   Upload as UploadIcon,
   SwapHoriz as SwapIcon,
+  RemoveCircle as LeaveIcon,
   HourglassEmpty as PendingIcon,
   PlayCircleOutlined as ActiveIcon,
   CheckCircleOutlined as CompletedIcon,
@@ -60,7 +62,8 @@ import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow } from '../api'
 import { employeeApi } from '@/modules/employee/api'
-import { allocationApi } from '@/modules/allocation/api'
+import dayjs from 'dayjs'
+import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
 import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -324,6 +327,10 @@ export function ProjectListPage() {
   const [detailDrawerOpen, setDetailDrawerOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const [membersProject, setMembersProject] = useState<Project | null>(null)
+  // Quick "leave the project" from the member table (to put right a wrong assignment)
+  const [leaving, setLeaving] = useState<ProjectAssignment | null>(null)
+  const [leaveDate, setLeaveDate] = useState('')
+  const [leaveReason, setLeaveReason] = useState('')
   const [statusMenuAnchor, setStatusMenuAnchor] = useState<null | HTMLElement>(null)
   const [statusChangeProject, setStatusChangeProject] = useState<Project | null>(null)
   const [statusChangeDialog, setStatusChangeDialog] = useState<{ open: boolean; newStatus: string; reason: string }>({
@@ -338,6 +345,7 @@ export function ProjectListPage() {
   const canCreate = hasPermission('project:create')
   const canEdit = hasPermission('project:edit')
   const canDelete = hasPermission('project:delete')
+  const canEditAllocation = hasPermission('allocation:edit')
 
   const resetPage = () => setPaginationModel(m => ({ ...m, page: 0 }))
 
@@ -622,6 +630,22 @@ export function ProjectListPage() {
   })
   const members = membersData?.success ? membersData.data.items : []
 
+  const leaveMutation = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: { leave_date: string; reason?: string } }) => allocationApi.leaveProject(id, data),
+    onSuccess: () => {
+      toast.success(t('allocation.toast.leaveSuccess'))
+      setLeaving(null)
+      queryClient.invalidateQueries({ queryKey: ['allocations'] })
+      queryClient.invalidateQueries({ queryKey: ['projects'] })
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('allocation.toast.leaveFailed'))),
+  })
+  const openLeave = (m: ProjectAssignment) => {
+    setLeaving(m)
+    setLeaveDate(dayjs().format('YYYY-MM-DD'))
+    setLeaveReason('')
+  }
+
   const editStatusOptions = selectedProject ? [selectedProject.status, ...(statusTransitions[selectedProject.status] || [])] : []
 
   const columns: GridColDef[] = useMemo(() => [
@@ -854,6 +878,7 @@ export function ProjectListPage() {
                     <TableCell align="right">{t('project.members.pct')}</TableCell>
                     <TableCell>{t('project.members.joinDate')}</TableCell>
                     <TableCell>{t('project.members.plannedLeave')}</TableCell>
+                    {canEditAllocation && <TableCell align="right">{t('project.members.actions')}</TableCell>}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -866,6 +891,15 @@ export function ProjectListPage() {
                       <TableCell align="right">{m.allocation_pct}%</TableCell>
                       <TableCell>{formatDate(m.join_date)}</TableCell>
                       <TableCell>{m.planned_leave ? formatDate(m.planned_leave) : t('project.members.openEnded')}</TableCell>
+                      {canEditAllocation && (
+                        <TableCell align="right">
+                          <Tooltip title={t('project.members.leave')}>
+                            <IconButton size="small" color="error" aria-label={`${t('project.members.leave')} ${m.employee?.name ?? ''}`} onClick={() => openLeave(m)}>
+                              <LeaveIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -875,6 +909,50 @@ export function ProjectListPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setMembersProject(null)}>{t('common.action.close')}</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Leave the project (quick action from the member table) */}
+      <Dialog open={!!leaving} onClose={() => setLeaving(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('allocation.dialog.leaveProject')}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {leaving && (
+              <Alert severity="info">
+                {t('allocation.dialog.employee', { name: leaving.employee?.name })}<br />
+                {t('allocation.dialog.project')}：<strong>{membersProject?.name}</strong><br />
+                {t('allocation.dialog.currentAllocation', { pct: leaving.allocation_pct })}
+              </Alert>
+            )}
+            <TextField
+              label={t('allocation.dialog.leaveDate')}
+              required
+              type="date"
+              value={leaveDate}
+              onChange={(e) => setLeaveDate(e.target.value)}
+              fullWidth
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: leaving ? dateOnly(leaving.join_date) : undefined } }}
+            />
+            <TextField
+              label={t('allocation.dialog.leaveReason')}
+              multiline
+              rows={2}
+              value={leaveReason}
+              onChange={(e) => setLeaveReason(e.target.value)}
+              fullWidth
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setLeaving(null)}>{t('common.action.cancel')}</Button>
+          <Button
+            variant="contained"
+            color="error"
+            disabled={!leaveDate || leaveMutation.isPending}
+            onClick={() => leaving && leaveMutation.mutate({ id: leaving.id, data: { leave_date: leaveDate, reason: leaveReason || undefined } })}
+          >
+            {t('allocation.dialog.confirmLeave')}
+          </Button>
         </DialogActions>
       </Dialog>
 

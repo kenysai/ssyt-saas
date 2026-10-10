@@ -1029,6 +1029,8 @@
       "joinDate": "加入日期",
       "plannedLeave": "计划离开",
       "openEnded": "长期",
+      "actions": "操作",
+      "leave": "撤出项目",
       "view": "查看项目人员",
       "total": "共 {{count}} 人，合计 {{fte}} 人"
     },

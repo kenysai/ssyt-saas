@@ -1029,6 +1029,8 @@
       "joinDate": "Joined",
       "plannedLeave": "Planned leave",
       "openEnded": "Open-ended",
+      "actions": "Actions",
+      "leave": "Leave project",
       "view": "View project members",
       "total": "{{count}} people, {{fte}} FTE in total"
     },

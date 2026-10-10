@@ -132,4 +132,33 @@ test.describe('projects', () => {
     expect(list.items[0]).toMatchObject({ billing_type: 'time_materials', billing_frequency: 'monthly' })
     expect(list.items[0].estimated_end_date).toContain('2026-06-30')
   })
+  test('the member table can send someone off the project (to put right a wrong assignment)', async ({ page }) => {
+    const proj = await api.createActiveProject(uniq('ProjLeave'), clientId)
+    projectIds.push(proj.id)
+    const emp = await api.createEmployee(uniq('LeaveEmp'), { hire_date: '2024-02-01' })
+    employeeIds.push(emp.id)
+    await api.post('/api/allocations/assignments', { employee_id: emp.id, project_id: proj.id, join_date: '2024-02-01', allocation_pct: 100 })
+
+    await page.goto('/projects')
+    await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
+    await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
+    const members = page.getByRole('dialog').filter({ hasText: t('project.members.title', { name: proj.name }) })
+    await members.getByRole('button', { name: `${t('project.members.leave')} ${emp.name}` }).click()
+
+    const leave = page.getByRole('dialog').filter({ hasText: t('allocation.dialog.leaveProject') })
+    await expect(leave).toContainText(emp.name)
+    await leave.getByLabel(t('allocation.dialog.leaveDate'), { exact: false }).fill('2026-10-01')
+    await leave.getByLabel(t('allocation.dialog.leaveReason')).fill('assigned by mistake')
+    await leave.getByRole('button', { name: t('allocation.dialog.confirmLeave') }).click()
+
+    // (the toast is outside the open dialog, so it is not reachable by role here: check the result instead)
+    // the member list no longer holds them, and the database says they left on that day
+    await expect(members.getByRole('row').filter({ hasText: emp.name })).toHaveCount(0)
+    await expect(members.getByText(t('project.members.empty'))).toBeVisible()
+    const left = await api.get<{ items: { status: string; leave_date: string }[] }>(
+      `/api/allocations/assignments?project_id=${proj.id}&employee_id=${emp.id}`)
+    expect(left.items).toHaveLength(1)
+    expect(left.items[0].status).toBe('left')
+    expect(left.items[0].leave_date).toContain('2026-10-01')
+  })
 })
