@@ -60,9 +60,21 @@ func (h *UserHandler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *RBACMid
 	{
 		perms.GET("", h.ListPermissions)
 	}
+
+	// The sidebar's menus, which the role editor offers (see menus.go).
+	menus := r.Group("/menus")
+	menus.Use(rbacMiddleware.RequireRole("admin"))
+	{
+		menus.GET("", h.MenuList)
+	}
 }
 
 // User handlers
+
+// MenuList returns the sidebar's menus with the permissions each page needs, for the role editor.
+func (h *UserHandler) MenuList(c *gin.Context) {
+	response.OK(c, Menus)
+}
 
 func (h *UserHandler) ListUsers(c *gin.Context) {
 	var req UserListRequest
@@ -273,6 +285,10 @@ func (h *UserHandler) CreateRole(c *gin.Context) {
 
 	role, err := h.service.CreateRole(c.Request.Context(), &req, GetUserID(c))
 	if err != nil {
+		if errors.Is(err, ErrUnknownMenu) {
+			response.BadRequest(c, err.Error())
+			return
+		}
 		if err == ErrRoleCodeExists {
 			response.Conflict(c, err.Error())
 			return
@@ -299,6 +315,10 @@ func (h *UserHandler) UpdateRole(c *gin.Context) {
 
 	role, err := h.service.UpdateRole(c.Request.Context(), id, &req, GetUserID(c))
 	if err != nil {
+		if errors.Is(err, ErrUnknownMenu) {
+			response.BadRequest(c, err.Error())
+			return
+		}
 		switch err {
 		case ErrRoleNotFound:
 			response.NotFound(c, err.Error())

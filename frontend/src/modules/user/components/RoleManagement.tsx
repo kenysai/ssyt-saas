@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Box,
@@ -21,17 +21,18 @@ import {
   FormGroup,
   Divider,
   Typography,
-  Tab,
-  Tabs,
 } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Security as SecurityIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
-import { userApi, type Role, type Permission } from '../api'
+import { userApi, type Role, type Permission, type MenuDef } from '../api'
+import { missingNeeds } from '../menuNeeds'
 import { useToast, DataTable } from '@/components'
 
 export function RoleManagement() {
   const [roles, setRoles] = useState<Role[]>([])
   const [allPermissions, setAllPermissions] = useState<Permission[]>([])
+  const [menus, setMenus] = useState<MenuDef[]>([])
+  const [editPermCodes, setEditPermCodes] = useState<string[]>([]) // what the role being edited may do, to warn about its menus
   const [createOpen, setCreateOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -39,7 +40,6 @@ export function RoleManagement() {
   const [roleToEdit, setRoleToEdit] = useState<Role | null>(null)
   const [roleToDelete, setRoleToDelete] = useState<Role | null>(null)
   const [roleForPerms, setRoleForPerms] = useState<Role | null>(null)
-  const [permTab, setPermTab] = useState(0)
   const [selectedPermCodes, setSelectedPermCodes] = useState<string[]>([])
   const [newForm, setNewForm] = useState({ code: '', name: '', description: '', menu_codes: [] as string[], data_scope: 'all' })
   const [editForm, setEditForm] = useState({ id: 0, name: '', description: '', menu_codes: [] as string[], data_scope: 'all' })
@@ -62,7 +62,14 @@ export function RoleManagement() {
     } catch { /* silent */ }
   }, [])
 
-  useEffect(() => { loadRoles(); loadPermissions() }, [loadRoles, loadPermissions])
+  const loadMenus = useCallback(async () => {
+    try {
+      const res = await userApi.listMenus()
+      if (res.success && res.data) setMenus(res.data)
+    } catch { /* silent */ }
+  }, [])
+
+  useEffect(() => { loadRoles(); loadPermissions(); loadMenus() }, [loadRoles, loadPermissions, loadMenus])
 
   const handleCreate = async () => {
     if (!newForm.code || !newForm.name) { toast.error(t('role.toast.codeAndNameRequired')); return }
@@ -77,7 +84,9 @@ export function RoleManagement() {
     } catch { toast.error(t('role.toast.createError')) }
   }
 
-  const handleOpenEdit = (role: Role) => {
+  const handleOpenEdit = async (role: Role) => {
+    setEditPermCodes([])
+    userApi.getRolePermissions(role.id).then((res) => { if (res.success && res.data) setEditPermCodes(res.data.permission_codes) }).catch(() => undefined)
     setEditForm({ id: role.id, name: role.name, description: role.description || '', menu_codes: role.menu_codes || [], data_scope: role.data_scope || 'all' })
     setRoleToEdit(role)
     setEditOpen(true)
@@ -97,7 +106,6 @@ export function RoleManagement() {
 
   const handleOpenPerms = async (role: Role) => {
     setRoleForPerms(role)
-    setPermTab(0)
     try {
       const res = await userApi.getRolePermissions(role.id)
       setSelectedPermCodes(res.success && res.data ? res.data.permission_codes : [])
@@ -122,19 +130,13 @@ export function RoleManagement() {
     setter(codes.includes(code) ? codes.filter(c => c !== code) : [...codes, code])
   }
 
-  const nonMenuPerms = allPermissions.filter(p => p.resource !== 'menu')
+  // Permissions say what a role may read and do, grouped by what they are about. Menus are set on the role itself.
   const permGroups: Record<string, Permission[]> = {}
-  for (const p of nonMenuPerms) {
+  for (const p of allPermissions) {
     if (!permGroups[p.resource]) permGroups[p.resource] = []
     permGroups[p.resource].push(p)
   }
-
-  // Menu checkboxes are derived from the permissions service (menu:* perms),
-  // so adding a menu only requires a backend seed — no frontend change.
-  const menuPermissions = useMemo(
-    () => allPermissions.filter(p => p.resource === 'menu').sort((a, b) => a.code.localeCompare(b.code)),
-    [allPermissions]
-  )
+  const permName = (code: string) => allPermissions.find(p => p.code === code)?.name ?? code
 
   const handleOpenDelete = (role: Role) => { setRoleToDelete(role); setDeleteOpen(true) }
 
@@ -151,30 +153,53 @@ export function RoleManagement() {
     } catch { toast.error(t('role.toast.deleteError')) }
   }
 
-  const menuLabel = (code: string) => {
-    const navKey = `nav.${code.split(':')[1]}`
-    const translated = t(navKey, { defaultValue: '' })
-    return translated || t(`role.label.${code.split(':')[1]}`, code)
+  // The sidebar's name for a menu, translated; the server's own name when there is none.
+  const MENU_NAV_KEYS: Record<string, string> = {
+    'menu:dashboard': 'nav.dashboard', 'menu:departments': 'nav.departments', 'menu:employees': 'nav.employees',
+    'menu:projects': 'nav.projects', 'menu:allocation': 'nav.allocation', 'menu:hr': 'nav.hr', 'menu:assets': 'nav.assets',
+    'menu:reports': 'nav.reports', 'menu:tools': 'nav.tools', 'menu:system-settings': 'nav.systemSettings',
+  }
+  const menuLabel = (m: MenuDef) => (MENU_NAV_KEYS[m.code] ? t(MENU_NAV_KEYS[m.code], { defaultValue: m.name }) : m.name)
+
+  // A menu shown without the permission its page reads with opens to a 403: say so while the role is being set up.
+  const NeedsWarning = ({ menuCodes, permCodes }: { menuCodes: string[], permCodes: string[] }) => {
+    const missing = missingNeeds(menus, menuCodes, permCodes)
+    if (missing.length === 0) return null
+    return (
+      <Alert severity="warning" sx={{ mt: 1 }}>
+        {missing.map((m) => (
+          <Box key={`${m.menu.code}-${m.anyOf.join()}`}>
+            {t('role.warning.menuNeeds', { menu: menuLabel(m.menu), permissions: m.anyOf.map(permName).join(' / ') })}
+          </Box>
+        ))}
+      </Alert>
+    )
   }
 
   const MenuSelector = ({ codes, onChange }: { codes: string[], onChange: (c: string[]) => void }) => (
     <FormGroup row>
-      {menuPermissions.map(p => (
-        <FormControlLabel key={p.code} sx={{ width: '48%' }}
-          control={<Checkbox size="small" checked={codes.includes(p.code)} onChange={() => toggleMenuCode(p.code, codes, onChange)} />}
-          label={menuLabel(p.code)}
+      {menus.map(m => (
+        <FormControlLabel key={m.code} sx={{ width: '48%' }}
+          control={<Checkbox size="small" checked={codes.includes(m.code)} onChange={() => toggleMenuCode(m.code, codes, onChange)} />}
+          label={menuLabel(m)}
         />
       ))}
     </FormGroup>
   )
 
+  // "Department" scope is applied only to the employee list and the asset list so far; every other page still shows the
+  // whole company. So it is not offered for a new choice: it is shown only for a role that already has it, with what it
+  // does and does not limit, until the other pages follow.
   const DataScopeSelector = ({ value, onChange }: { value: string, onChange: (v: string) => void }) => (
     <FormControl>
       <FormLabel>{t('role.field.dataScope')}</FormLabel>
       <RadioGroup row value={value} onChange={e => onChange(e.target.value)}>
         <FormControlLabel value="all" control={<Radio size="small" />} label={t('role.dataScope.all')} />
-        <FormControlLabel value="department" control={<Radio size="small" />} label={t('role.dataScope.department')} />
+        {value === 'department' && (
+          <FormControlLabel value="department" control={<Radio size="small" />} label={t('role.dataScope.department')} />
+        )}
       </RadioGroup>
+      {value === 'department' && <Alert severity="warning" sx={{ mt: 1 }}>{t('role.dataScope.departmentLimits')}</Alert>}
     </FormControl>
   )
 
@@ -277,6 +302,7 @@ export function RoleManagement() {
             <Divider />
             <FormLabel>{t('role.field.accessibleMenus')}</FormLabel>
             <MenuSelector codes={editForm.menu_codes} onChange={(c) => setEditForm({ ...editForm, menu_codes: c })} />
+            <NeedsWarning menuCodes={editForm.menu_codes} permCodes={editPermCodes} />
             <Divider />
             <DataScopeSelector value={editForm.data_scope} onChange={(v) => setEditForm({ ...editForm, data_scope: v })} />
           </Box>
@@ -291,23 +317,9 @@ export function RoleManagement() {
       <Dialog open={permOpen} onClose={() => setPermOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>{t('role.dialog.permissionsTitle', { name: roleForPerms?.name })}</DialogTitle>
         <DialogContent sx={{ p: 0 }}>
-          <Tabs value={permTab} onChange={(_, v) => setPermTab(v)} sx={{ borderBottom: 1, borderColor: 'divider', px: 2 }}>
-            <Tab label={t('role.perm.tab.menu')} />
-            <Tab label={t('role.perm.tab.actions')} />
-          </Tabs>
           <Box sx={{ p: 2 }}>
-            {permTab === 0 && (
-              <FormGroup row>
-                {allPermissions.filter(p => p.resource === 'menu').map(p => (
-                  <FormControlLabel key={p.code} sx={{ width: '48%' }}
-                    control={<Checkbox size="small" checked={selectedPermCodes.includes(p.code)} onChange={() => togglePerm(p.code)} />}
-                    label={p.name}
-                  />
-                ))}
-              </FormGroup>
-            )}
-            {permTab === 1 && (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <NeedsWarning menuCodes={roleForPerms?.menu_codes ?? []} permCodes={selectedPermCodes} />
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
                 {Object.entries(permGroups).map(([resource, perms]) => (
                   <Box key={resource}>
                     <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
@@ -326,8 +338,7 @@ export function RoleManagement() {
                 {Object.keys(permGroups).length === 0 && (
                   <Typography variant="body2" color="text.secondary">{t('role.perm.noActionPerms')}</Typography>
                 )}
-              </Box>
-            )}
+            </Box>
           </Box>
         </DialogContent>
         <DialogActions>

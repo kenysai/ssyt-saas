@@ -626,6 +626,9 @@
     }
   },
   "role": {
+    "warning": {
+      "menuNeeds": "已显示“{{menu}}”菜单，但缺少「{{permissions}}」权限，进入后页面读不到数据"
+    },
     "field": {
       "code": "角色代码",
       "codeHelper": "唯一标识，如：manager、hr",
@@ -637,6 +640,7 @@
       "codeLockedHelper": "角色代码创建后不可修改"
     },
     "dataScope": {
+      "departmentLimits": "部门范围目前只对员工列表和资产列表生效；项目、人员分配、报表、招聘、发票等页面仍显示全公司数据。",
       "all": "全部数据",
       "department": "本部门及子部门",
       "allShort": "全部",
@@ -648,9 +652,13 @@
       "allocation": "分配",
       "hr": "招聘",
       "asset": "资产",
-      "menu": "菜单",
       "user": "用户",
-      "wecom": "企业微信"
+      "wecom": "企业微信",
+      "config": "配置",
+      "department": "部门",
+      "invoice": "发票",
+      "dashboard": "仪表盘",
+      "report": "报表"
     },
     "action": {
       "create": "创建角色",
@@ -663,10 +671,6 @@
       "deleteConfirm": "确定要删除角色 {{name}} 吗？此操作不可恢复。"
     },
     "perm": {
-      "tab": {
-        "menu": "菜单权限",
-        "actions": "操作权限"
-      },
       "noActionPerms": "暂无操作权限配置"
     },
     "toast": {

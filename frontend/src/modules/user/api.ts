@@ -32,6 +32,14 @@ export interface Role {
   data_scope: string // 'all' | 'department'
 }
 
+// A sidebar menu as the role editor offers it. `needs` lists what a role must also hold for the page behind it to
+// load: each inner list is satisfied by any one of its permissions.
+export interface MenuDef {
+  code: string
+  name: string
+  needs: string[][] | null
+}
+
 export interface Permission {
   id: number
   code: string
@@ -136,6 +144,11 @@ export const userApi = {
 
   deleteRole: async (id: number): Promise<ApiResponse<null>> => {
     return apiClient.delete(`/api/roles/${id}`) as Promise<ApiResponse<null>>
+  },
+
+  // The sidebar's menus: the one list of menu codes a role can be given.
+  listMenus: async (): Promise<ApiResponse<MenuDef[]>> => {
+    return apiClient.get('/api/menus') as Promise<ApiResponse<MenuDef[]>>
   },
 
   listPermissions: async (): Promise<ApiResponse<{ items: Permission[] }>> => {

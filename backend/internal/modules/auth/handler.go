@@ -244,16 +244,10 @@ func (h *Handler) MyMenus(c *gin.Context) {
 		return
 	}
 
-	// Check if admin role - return all menus
+	// Administrators see every menu
 	for _, role := range claims.Roles {
 		if role == "admin" {
-			response.OK(c, &UserMenusResponse{
-				Menus: []string{
-					"menu:dashboard", "menu:departments", "menu:employees",
-					"menu:projects", "menu:allocation", "menu:hr",
-					"menu:reports", "menu:settings", "menu:users",
-				},
-			})
+			response.OK(c, &UserMenusResponse{Menus: allMenuCodes()})
 			return
 		}
 	}
@@ -280,21 +274,11 @@ func (h *Handler) MyPermissions(c *gin.Context) {
 		return
 	}
 
-	// Check if admin role - return all permissions
+	// Administrators hold every permission; the frontend treats the admin role as passing every check, so
+	// this is only the marker for it.
 	for _, role := range claims.Roles {
 		if role == "admin" {
-			response.OK(c, &UserPermissionsResponse{
-				Permissions: []string{
-					"admin:all",
-					"menu:dashboard", "menu:departments", "menu:employees",
-					"menu:projects", "menu:allocation", "menu:hr",
-					"menu:reports", "menu:settings", "menu:users",
-					"employee:view", "employee:create", "employee:edit", "employee:delete",
-					"project:view", "project:create", "project:edit", "project:delete",
-					"allocation:view", "allocation:edit",
-					"hr:view", "hr:edit",
-				},
-			})
+			response.OK(c, &UserPermissionsResponse{Permissions: []string{"admin:all"}})
 			return
 		}
 	}

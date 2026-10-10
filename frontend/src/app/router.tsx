@@ -53,7 +53,7 @@ const routeMenuMap: Record<string, string> = {
   '/assets/report': 'menu:assets',
   '/reports': 'menu:reports',
   '/tools': 'menu:tools',
-  '/users': 'menu:users',
+  '/users': 'menu:system-settings', // the user list lives in the system settings
   '/system-settings': 'menu:system-settings',
 }
 

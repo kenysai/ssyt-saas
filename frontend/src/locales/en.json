@@ -626,6 +626,9 @@
     }
   },
   "role": {
+    "warning": {
+      "menuNeeds": "The \"{{menu}}\" menu is shown, but the role lacks \"{{permissions}}\", so the page cannot read its data"
+    },
     "field": {
       "code": "Role Code",
       "codeHelper": "Unique identifier, e.g.: manager, hr",
@@ -637,6 +640,7 @@
       "codeLockedHelper": "Role code cannot be changed after creation"
     },
     "dataScope": {
+      "departmentLimits": "Department scope only limits the employee list and the asset list so far; projects, allocation, reports, recruitment, invoices and the other pages still show the whole company.",
       "all": "All Data",
       "department": "Own Dept & Sub-depts",
       "allShort": "All",
@@ -648,9 +652,13 @@
       "allocation": "Allocation",
       "hr": "Recruitment",
       "asset": "Asset",
-      "menu": "Menus",
       "user": "Users",
-      "wecom": "WeCom"
+      "wecom": "WeCom",
+      "config": "Config",
+      "department": "Department",
+      "invoice": "Invoices",
+      "dashboard": "Dashboard",
+      "report": "Reports"
     },
     "action": {
       "create": "Create Role",
@@ -663,10 +671,6 @@
       "deleteConfirm": "Delete role {{name}}? This cannot be undone."
     },
     "perm": {
-      "tab": {
-        "menu": "Menu Permissions",
-        "actions": "Action Permissions"
-      },
       "noActionPerms": "No action permissions configured"
     },
     "toast": {

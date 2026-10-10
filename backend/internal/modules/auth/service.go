@@ -344,6 +344,9 @@ func (s *Service) CreateRole(ctx context.Context, req *CreateRoleRequest, actorI
 	if err := validateDataScope(req.DataScope); err != nil {
 		return nil, err
 	}
+	if err := validateMenuCodes(req.MenuCodes); err != nil {
+		return nil, err
+	}
 
 	existing, err := s.repo.GetRoleByCode(ctx, req.Code)
 	if err != nil {
@@ -398,6 +401,9 @@ func (s *Service) UpdateRole(ctx context.Context, id int, req *UpdateRoleRequest
 		role.Description = req.Description
 	}
 	if req.MenuCodes != nil {
+		if err := validateMenuCodes(req.MenuCodes); err != nil {
+			return nil, err
+		}
 		role.MenuCodes = req.MenuCodes
 	}
 
@@ -469,6 +475,15 @@ func (s *Service) SetRolePermissions(ctx context.Context, roleID int, req *SetRo
 	if role == nil {
 		return ErrRoleNotFound
 	}
+	// Menu codes are not permissions: a menu is set on the role itself (menu_codes). A client that still sends
+	// them (an old role editor) must not write them to the permissions side, where nothing reads them.
+	codes := make([]string, 0, len(req.PermissionCodes))
+	for _, code := range req.PermissionCodes {
+		if !strings.HasPrefix(code, "menu:") {
+			codes = append(codes, code)
+		}
+	}
+	req.PermissionCodes = codes
 	if err := s.repo.SetRolePermissions(ctx, roleID, req.PermissionCodes); err != nil {
 		return err
 	}
@@ -483,6 +498,18 @@ func (s *Service) SetRolePermissions(ctx context.Context, roleID int, req *SetRo
 }
 
 // Menu & Permission operations
+
+var ErrUnknownMenu = errors.New("unknown menu code")
+
+// validateMenuCodes refuses a menu that is not in Menus, so a role cannot be given an entry nothing shows.
+func validateMenuCodes(codes []string) error {
+	for _, c := range codes {
+		if !IsMenuCode(c) {
+			return fmt.Errorf("%w: %s", ErrUnknownMenu, c)
+		}
+	}
+	return nil
+}
 
 func (s *Service) GetUserMenus(ctx context.Context, userID string) (*UserMenusResponse, error) {
 	menus, err := s.repo.GetUserMenus(ctx, userID)
