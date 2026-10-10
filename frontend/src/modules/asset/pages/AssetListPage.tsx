@@ -26,7 +26,7 @@ import {
   EVENT_TYPE_LABELS,
   AssignType, OutboundReason,
 } from '../api'
-import { employeeApi, type Employee } from '@/modules/employee/api'
+import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/password'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -89,7 +89,7 @@ export function AssetListPage() {
   const [actionDialog, setActionDialog] = useState<{ type: string; asset: Asset } | null>(null)
 
   // Assign dialog state
-  const [assignEmployee, setAssignEmployee] = useState<Employee | null>(null)
+  const [assignEmployee, setAssignEmployee] = useState<EmployeeOption | null>(null)
   const [empSearchInput, setEmpSearchInput] = useState('')
   const [empSearchKeyword, setEmpSearchKeyword] = useState('')
   const [assignType, setAssignType] = useState<AssignType>('assign')
@@ -132,7 +132,7 @@ export function AssetListPage() {
 
   const { data: empSearchData } = useQuery({
     queryKey: ['employees', 'search', empSearchKeyword],
-    queryFn: () => employeeApi.list({ name: empSearchKeyword, page: 1, page_size: 10 }),
+    queryFn: () => employeeApi.options({ name: empSearchKeyword, limit: 10 }),
     enabled: empSearchKeyword.length > 0,
   })
 
@@ -414,11 +414,8 @@ export function AssetListPage() {
         {actionDialog?.type === 'assign' && (
           <Box sx={{ mt: 1 }}>
             <Autocomplete
-              options={empSearchData?.success ? empSearchData.data.items : []}
-              getOptionLabel={o => {
-                const dept = o.departments?.find((d: { is_primary: boolean }) => d.is_primary)?.department?.name ?? o.departments?.[0]?.department?.name
-                return `${o.name}${o.position ? ` - ${o.position}` : ''}${dept ? ` - ${dept}` : ''}`
-              }}
+              options={empSearchData?.success ? empSearchData.data : []}
+              getOptionLabel={o => `${o.name}${o.position ? ` - ${o.position}` : ''}${o.department_name ? ` - ${o.department_name}` : ''}`}
               filterOptions={x => x}
               inputValue={empSearchInput}
               value={assignEmployee}
@@ -429,9 +426,8 @@ export function AssetListPage() {
               }}
               onChange={(_, v) => {
                 if (!v) { setAssignEmployee(null); return }
-                const dept = v.departments?.find((d: { is_primary: boolean }) => d.is_primary)?.department?.name ?? v.departments?.[0]?.department?.name
                 setAssignEmployee(v)
-                setEmpSearchInput(`${v.name}${v.position ? ` - ${v.position}` : ''}${dept ? ` - ${dept}` : ''}`)
+                setEmpSearchInput(`${v.name}${v.position ? ` - ${v.position}` : ''}${v.department_name ? ` - ${v.department_name}` : ''}`)
               }}
               isOptionEqualToValue={(o, v) => o.id === v.id}
               renderInput={params => (

@@ -153,6 +153,34 @@ func (h *Handler) List(c *gin.Context) {
 	response.OK(c, result)
 }
 
+// maxEmployeeOptions bounds one picker response; a company has hundreds of people, not tens of thousands.
+const maxEmployeeOptions = 5000
+
+// Options handles GET /employees/options: people to choose from, with the data scope applied. Active people by
+// default; ?status= overrides, ?name= searches, ?limit= bounds the answer.
+func (h *Handler) Options(c *gin.Context) {
+	filter := &EmployeeFilter{Name: c.Query("name"), Status: "active", Page: 1, PageSize: 200}
+	if st, ok := c.GetQuery("status"); ok {
+		filter.Status = st
+	}
+	if limit, err := strconv.Atoi(c.Query("limit")); err == nil && limit > 0 {
+		filter.PageSize = limit
+	}
+	if filter.PageSize > maxEmployeeOptions {
+		filter.PageSize = maxEmployeeOptions
+	}
+	if auth.GetDataScope(c) == "department" {
+		filter.DeptScoped = true
+		filter.DepartmentIDs = auth.GetScopeDeptIDs(c)
+	}
+	items, err := h.service.ListOptions(c.Request.Context(), filter)
+	if err != nil {
+		response.InternalError(c, "Failed to list employees")
+		return
+	}
+	response.OK(c, items)
+}
+
 // Update handles PUT /employees/:id
 func (h *Handler) Update(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))

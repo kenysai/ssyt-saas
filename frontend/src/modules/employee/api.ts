@@ -58,6 +58,17 @@ export interface EmployeeDepartment {
   }
 }
 
+// The little a person picker needs; open to the pages that only let someone choose a person.
+export interface EmployeeOption {
+  id: number
+  name: string
+  employee_no: string
+  status: string
+  position: string
+  department_ids: number[] // primary first
+  department_name: string // the primary department's name
+}
+
 export interface CreateEmployeeRequest {
   name: string
   employee_no?: string
@@ -349,6 +360,11 @@ export interface UpdateEmployeeHRProfileRequest {
 
 // API
 export const employeeApi = {
+  // People to choose from (active by default; ?status= overrides). Needs no right to read employee records.
+  options: async (params?: { name?: string; status?: string; limit?: number }): Promise<ApiResponse<EmployeeOption[]>> => {
+    return apiClient.get('/api/employees/options', { params }) as Promise<ApiResponse<EmployeeOption[]>>
+  },
+
   list: async (params?: {
     name?: string
     employee_no?: string

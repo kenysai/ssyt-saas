@@ -371,14 +371,15 @@ export function ProjectListPage() {
   })
   const clients = clientsData?.success ? clientsData.data.items : []
 
-  // Active employees for the internal-owner picker (same key as AllocationListPage).
+  // Active employees for the internal-owner picker (same key as AllocationListPage). Only a picker's worth of
+  // each person is loaded, so this works without the right to read employee records.
   const { data: employeesData } = useQuery({
-    queryKey: ['employees', 'active-all'],
-    queryFn: () => employeeApi.list({ status: 'active', page_size: 1000 }),
+    queryKey: ['employees', 'options', 'active'],
+    queryFn: () => employeeApi.options({ status: 'active', limit: 1000 }),
   })
   const owners: OwnerOption[] = useMemo(() => {
     const list = employeesData?.success
-      ? employeesData.data.items.map((e) => ({ id: e.id, name: e.name, employee_no: e.employee_no }))
+      ? employeesData.data.map((e) => ({ id: e.id, name: e.name, employee_no: e.employee_no }))
       : []
     // Keep the current owner selectable even if inactive / not in the loaded list.
     const cur = formData.owner

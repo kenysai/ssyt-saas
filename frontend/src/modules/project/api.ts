@@ -229,7 +229,21 @@ export const clientApi = {
 }
 
 // Project API
+// The little a project picker needs; open to the pages that only let someone choose a project.
+export interface ProjectOption {
+  id: number
+  name: string
+  code?: string | null
+  status: string
+  client_id: number
+  client_name: string
+}
+
 export const projectApi = {
+  options: async (params?: { name?: string; status?: string; limit?: number }): Promise<ApiResponse<ProjectOption[]>> => {
+    return apiClient.get('/api/projects/options', { params }) as Promise<ApiResponse<ProjectOption[]>>
+  },
+
   list: async (params?: {
     name?: string
     client_id?: number

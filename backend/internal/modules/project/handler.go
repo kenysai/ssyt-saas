@@ -39,6 +39,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 	projects := r.Group("/projects")
 	{
 		projects.GET("", view, h.ListProjects)
+		projects.GET("/options", rbacMiddleware.RequireAnyDBPermission("project:view", "allocation:view", "employee:view"), h.ProjectOptions)
 		projects.POST("", create, h.CreateProject)
 		projects.POST("/import", create, h.ImportProjects)
 		projects.GET("/:id", view, h.GetProject)
@@ -279,6 +280,35 @@ func (h *Handler) ListProjects(c *gin.Context) {
 	}
 
 	response.OK(c, resp)
+}
+
+// maxProjectOptions bounds one picker response.
+const maxProjectOptions = 5000
+
+// ProjectOptions handles GET /projects/options: projects to choose from (?status= narrows, ?name= searches,
+// ?limit= bounds), open to whoever has a page that needs to choose one.
+func (h *Handler) ProjectOptions(c *gin.Context) {
+	filter := &ProjectFilter{Name: c.Query("name"), Status: c.Query("status"), Page: 1, PageSize: 500}
+	if limit, err := strconv.Atoi(c.Query("limit")); err == nil && limit > 0 {
+		filter.PageSize = limit
+	}
+	if filter.PageSize > maxProjectOptions {
+		filter.PageSize = maxProjectOptions
+	}
+	resp, err := h.service.ListProjects(c.Request.Context(), filter)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	out := make([]*ProjectOption, 0, len(resp.Items))
+	for _, p := range resp.Items {
+		opt := &ProjectOption{ID: p.ID, Name: p.Name, Code: p.Code, Status: p.Status, ClientID: p.ClientID}
+		if p.Client != nil {
+			opt.ClientName = p.Client.Name
+		}
+		out = append(out, opt)
+	}
+	response.OK(c, out)
 }
 
 func (h *Handler) UpdateProject(c *gin.Context) {

@@ -142,16 +142,18 @@ export function AllocationListPage() {
   })
   const assignments = assignmentsData?.success ? assignmentsData.data.items : []
 
+  // People and projects as pickers need them: this page works for roles that may see allocations but not read
+  // employee or project records.
   const { data: employeesData } = useQuery({
-    queryKey: ['employees', 'active-all'],
-    queryFn: () => employeeApi.list({ status: 'active', page_size: FULL_PAGE_SIZE }),
+    queryKey: ['employees', 'options', 'active'],
+    queryFn: () => employeeApi.options({ status: 'active', limit: 5000 }),
   })
 
   const { data: projectsData } = useQuery({
-    queryKey: ['projects', 'active-all'],
-    queryFn: () => projectApi.list({ status: 'active', page_size: FULL_PAGE_SIZE }),
+    queryKey: ['projects', 'options', 'active'],
+    queryFn: () => projectApi.options({ status: 'active', limit: 5000 }),
   })
-  const projects = projectsData?.success ? projectsData.data.items : []
+  const projects = projectsData?.success ? projectsData.data : []
 
   const { data: departmentsData } = useQuery({
     queryKey: ['departments', 'tree'],
@@ -182,19 +184,19 @@ export function AllocationListPage() {
     if (!filterDepartmentId) return data
     // A parent department matches everyone in its sub-departments too.
     const scopeIds = collectDepartmentIds(departments, Number(filterDepartmentId))
-    const employees = employeesData?.success ? employeesData.data.items : []
+    const employees = employeesData?.success ? employeesData.data : []
     const deptEmployeeIds = new Set(
       employees
-        .filter(e => e.departments?.some(d => scopeIds.has(d.department_id)))
+        .filter(e => e.department_ids.some(id => scopeIds.has(id)))
         .map(e => e.id)
     )
     return data.filter(a => deptEmployeeIds.has(a.employee_id))
   }, [monthlyData, employeesData, departments, filterDepartmentId, searchName])
 
-  // Lookups loaded with FULL_PAGE_SIZE: warn if the backend cap cut them short.
-  const truncation = [employeesData, assignmentsData, projectsData]
-    .map(d => (d?.success ? { shown: d.data.items.length, total: d.data.total } : null))
-    .find(c => c && c.total > c.shown)
+  // The assignments are loaded with FULL_PAGE_SIZE: warn if the backend cap cut them short.
+  const truncation = assignmentsData?.success && assignmentsData.data.total > assignmentsData.data.items.length
+    ? { shown: assignmentsData.data.items.length, total: assignmentsData.data.total }
+    : null
 
   const invalidateAllocations = () => queryClient.invalidateQueries({ queryKey: ['allocations'] })
 

@@ -172,11 +172,11 @@ export function EmployeeListPage() {
 
   // Projects the new employee can be put on; finished or cancelled ones are not offered.
   const { data: projectsData } = useQuery({
-    queryKey: ['projects', 'assignable'],
-    queryFn: () => projectApi.list({ page_size: 100 }),
+    queryKey: ['projects', 'options', 'assignable'],
+    queryFn: () => projectApi.options({ limit: 500 }),
     enabled: modalOpen && !editingEmp,
   })
-  const projectOptions = (projectsData?.success ? projectsData.data.items : []).filter(p => p.status !== 'completed' && p.status !== 'cancelled')
+  const projectOptions = (projectsData?.success ? projectsData.data : []).filter(p => p.status !== 'completed' && p.status !== 'cancelled')
 
   const activePositions = positionConfigData?.success ? positionConfigData.data.map(p => p.name) : []
   const techStackOptions = techStackData?.success ? techStackData.data.map(t => t.name) : []

@@ -235,6 +235,38 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	return emp, nil
 }
 
+// ListOptions returns people for a picker: the same filter and data scope as List, with only the fields a
+// picker needs.
+func (s *Service) ListOptions(ctx context.Context, filter *EmployeeFilter) ([]*EmployeeOption, error) {
+	items, _, err := s.repo.List(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int, len(items))
+	for i, e := range items {
+		ids[i] = e.ID
+	}
+	depts, err := s.repo.GetDepartmentsByEmployee(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*EmployeeOption, 0, len(items))
+	for _, e := range items {
+		opt := &EmployeeOption{ID: e.ID, Name: e.Name, EmployeeNo: e.EmployeeNo, Status: string(e.Status), DepartmentIDs: []int{}}
+		if e.Position != nil {
+			opt.Position = *e.Position
+		}
+		for i, d := range depts[e.ID] {
+			opt.DepartmentIDs = append(opt.DepartmentIDs, d.ID)
+			if i == 0 {
+				opt.DepartmentName = d.Name
+			}
+		}
+		out = append(out, opt)
+	}
+	return out, nil
+}
+
 // loadDepartmentsBestEffort attaches the employee's departments, logging (not
 // returning) a load failure. Only for responses after a successful write.
 func (s *Service) loadDepartmentsBestEffort(ctx context.Context, emp *Employee) {

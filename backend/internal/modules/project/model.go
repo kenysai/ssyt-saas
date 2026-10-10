@@ -278,3 +278,13 @@ type ProjectFilter struct {
 	Page     int    `json:"page"`
 	PageSize int    `json:"page_size"`
 }
+
+// ProjectOption is the little a project picker needs.
+type ProjectOption struct {
+	ID         int           `json:"id"`
+	Name       string        `json:"name"`
+	Code       *string       `json:"code"`
+	Status     ProjectStatus `json:"status"`
+	ClientID   int           `json:"client_id"`
+	ClientName string        `json:"client_name"`
+}

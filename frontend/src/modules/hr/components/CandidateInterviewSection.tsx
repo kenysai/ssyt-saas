@@ -21,7 +21,7 @@ import {
 import { Add as AddIcon, Link as LinkIcon } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
 import { applicationApi, interviewApi, type Candidate, type Interview } from '../api'
-import { employeeApi, type Employee } from '@/modules/employee/api'
+import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
 import { useToast, ConfirmDialog } from '@/components'
 import { localDateTimeToISO } from '@/utils/date'
 
@@ -48,8 +48,8 @@ export function CandidateInterviewSection({ candidate }: CandidateInterviewSecti
 
   const [scheduleOpen, setScheduleOpen] = useState(false)
   const [scheduleForm, setScheduleForm] = useState({ type: '', round: 1, scheduled_at: '', duration: '', location: '' })
-  const [interviewerOptions, setInterviewerOptions] = useState<Employee[]>([])
-  const [selectedInterviewers, setSelectedInterviewers] = useState<Employee[]>([])
+  const [interviewerOptions, setInterviewerOptions] = useState<EmployeeOption[]>([])
+  const [selectedInterviewers, setSelectedInterviewers] = useState<EmployeeOption[]>([])
   const [empSearch, setEmpSearch] = useState('')
 
   const [cancelTarget, setCancelTarget] = useState<Interview | null>(null)
@@ -85,8 +85,8 @@ export function CandidateInterviewSection({ candidate }: CandidateInterviewSecti
 
   useEffect(() => {
     const timer = setTimeout(async () => {
-      const res = await employeeApi.list({ name: empSearch || undefined, page_size: 20 })
-      if (res.success && res.data) setInterviewerOptions(res.data.items)
+      const res = await employeeApi.options({ name: empSearch || undefined, limit: 20 })
+      if (res.success && res.data) setInterviewerOptions(res.data)
     }, 300)
     return () => clearTimeout(timer)
   }, [empSearch])

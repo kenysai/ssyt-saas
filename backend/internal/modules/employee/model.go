@@ -256,3 +256,15 @@ type AuditLogListResponse struct {
 	Items []*AuditLog `json:"items"`
 	Total int         `json:"total"`
 }
+// EmployeeOption is the little an employee picker needs: who, and which departments (for filtering).
+// Pages that only let someone choose a person (a project's owner, an interviewer, who an asset is
+// assigned to) use this instead of the full list, so they need no right to read employee records.
+type EmployeeOption struct {
+	ID             int    `json:"id"`
+	Name           string `json:"name"`
+	EmployeeNo     string `json:"employee_no"`
+	Status         string `json:"status"`
+	Position       string `json:"position"`        // the job title, to tell two people of the same name apart
+	DepartmentIDs  []int  `json:"department_ids"`  // primary first
+	DepartmentName string `json:"department_name"` // the primary department's name
+}

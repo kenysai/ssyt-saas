@@ -35,8 +35,8 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
   })
 
   const { data: projectsData } = useQuery({
-    queryKey: ['projects'],
-    queryFn: () => projectApi.list({ page_size: 100 }),
+    queryKey: ['projects', 'options'],
+    queryFn: () => projectApi.options({ limit: 500 }),
   })
 
   const createCertMutation = useMutation({
@@ -89,10 +89,10 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
 
   const clients = (() => {
     const clientMap = new Map<number, { id: number; name: string }>()
-    const projects = projectsData?.success ? projectsData.data.items : []
+    const projects = projectsData?.success ? projectsData.data : []
     projects.forEach(p => {
-      if (p.client) {
-        clientMap.set(p.client.id, p.client)
+      if (p.client_name) {
+        clientMap.set(p.client_id, { id: p.client_id, name: p.client_name })
       }
     })
     return Array.from(clientMap.values())

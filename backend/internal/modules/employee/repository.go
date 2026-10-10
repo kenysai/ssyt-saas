@@ -592,3 +592,29 @@ func (r *Repository) companyExists(ctx context.Context, id int) (bool, error) {
 	}
 	return err == nil, err
 }
+
+// GetDepartmentsByEmployee returns the live departments of many employees in one query, primary first.
+func (r *Repository) GetDepartmentsByEmployee(ctx context.Context, employeeIDs []int) (map[int][]DepartmentInfo, error) {
+	out := make(map[int][]DepartmentInfo, len(employeeIDs))
+	if len(employeeIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT ed.employee_id, d.id, d.name
+		FROM employee_departments ed JOIN departments d ON d.id = ed.department_id
+		WHERE ed.employee_id = ANY($1) AND d.deleted_at IS NULL
+		ORDER BY ed.is_primary DESC, ed.department_id`, employeeIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get employee department ids: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var emp int
+		var d DepartmentInfo
+		if err := rows.Scan(&emp, &d.ID, &d.Name); err != nil {
+			return nil, err
+		}
+		out[emp] = append(out[emp], d)
+	}
+	return out, rows.Err()
+}
