@@ -19,8 +19,10 @@ export function InvoiceToolPage() {
     'history',
     ...(canManageSellers ? (['sellers'] as const) : []),
   ]
-  const [selected, setSelected] = useState<TabKey>(tabs[0])
-  const current = tabs.includes(selected) ? selected : tabs[0]
+  // Until the user picks a tab, the first one the permissions allow is shown, so the page opens on
+  // "issue" for someone who can issue even if their permissions finish loading after the first render.
+  const [selected, setSelected] = useState<TabKey | null>(null)
+  const current = selected && tabs.includes(selected) ? selected : tabs[0]
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
