@@ -34,6 +34,7 @@ func TestMockTokenActsAsARole(t *testing.T) {
 	want(t, env.Do(t, pm, "GET", "/api/invoice-sellers", nil), 200)
 	want(t, env.Do(t, pm, "POST", "/api/invoices", invoiceBody(seller, "2026-08-07")), 201)
 	want(t, env.Do(t, finance, "GET", "/api/employees", nil), 403) // finance has no employee access
+	want(t, env.Do(t, finance, "GET", "/api/reports/dashboard", nil), 200)  // its menu shows the dashboard, so the page must load
 
 	// the menus follow the role: finance sees the dashboard and the toolbox, nothing else
 	fm := menusOf(t, env, finance)

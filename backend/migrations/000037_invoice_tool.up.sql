@@ -26,6 +26,13 @@ WHERE r.code IN ('admin', 'finance')
   AND p.code IN ('menu:tools', 'invoice:view', 'invoice:create', 'invoice:void', 'invoice:manage-sellers')
 ON CONFLICT DO NOTHING;
 
+-- The dashboard's API checks menu:dashboard among the role's permissions, not in menu_codes, so a role
+-- that shows the dashboard menu needs it here too or the page opens to a 403.
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r, permissions p
+WHERE r.code = 'finance' AND p.code = 'menu:dashboard'
+ON CONFLICT DO NOTHING;
+
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r, permissions p
 WHERE r.code = 'project_manager' AND p.code IN ('menu:tools', 'invoice:view', 'invoice:create')
