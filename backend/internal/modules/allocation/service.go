@@ -135,7 +135,7 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 			return nil, err
 		}
 		assignment.AllocationPct = req.AllocationPct
-		err = s.repo.JoinWithRebalance(ctx, assignment, req.Rebalance)
+		err = s.repo.JoinWithRebalance(ctx, assignment, req.Rebalance, sharesToSplit(all, req.Rebalance, joinDate))
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to create assignment: %w", err)

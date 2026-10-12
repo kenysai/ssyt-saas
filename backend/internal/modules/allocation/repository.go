@@ -256,16 +256,55 @@ func (r *Repository) RebalanceAssignments(ctx context.Context, employeeID int, s
 	return tx.Commit(ctx)
 }
 
-// JoinWithRebalance rebalances existing assignments and inserts the new one atomically.
-func (r *Repository) JoinWithRebalance(ctx context.Context, assignment *ProjectAssignment, shares []AssignmentShare) error {
+// splitShareTx gives an assignment a new share from a date on without touching the months before it: the assignment
+// ends on that date and a new period on the same project, with the same role, level and notes, carries the new share.
+func (r *Repository) splitShareTx(ctx context.Context, tx pgx.Tx, employeeID int, s AssignmentShare, from time.Time) error {
+	old := &ProjectAssignment{}
+	err := tx.QueryRow(ctx, `
+		SELECT project_id, role, planned_leave, project_level, notes
+		FROM project_assignments
+		WHERE id = $1 AND employee_id = $2 AND status <> $3 AND deleted_at IS NULL
+		FOR UPDATE
+	`, s.AssignmentID, employeeID, AssignmentStatusLeft).Scan(&old.ProjectID, &old.Role, &old.PlannedLeave, &old.ProjectLevel, &old.Notes)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("assignment not found")
+		}
+		return fmt.Errorf("failed to read assignment: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE project_assignments SET status = $2, leave_date = $3, updated_at = $4 WHERE id = $1`,
+		s.AssignmentID, AssignmentStatusLeft, from, time.Now()); err != nil {
+		return fmt.Errorf("failed to end the earlier period: %w", err)
+	}
+	old.EmployeeID, old.Status, old.JoinDate, old.AllocationPct = employeeID, AssignmentStatusActive, from, s.AllocationPct
+	return r.insertAssignment(ctx, tx, old)
+}
+
+// JoinWithRebalance rebalances existing assignments and inserts the new one atomically. The shares change from the
+// new assignment's join date on: those in split (see sharesToSplit) are cut in two at that date, the others take
+// their new share as they are.
+func (r *Repository) JoinWithRebalance(ctx context.Context, assignment *ProjectAssignment, shares []AssignmentShare, split map[int]bool) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
 
-	if err := updateSharesTx(ctx, tx, assignment.EmployeeID, shares); err != nil {
+	var inPlace []AssignmentShare
+	for _, s := range shares {
+		if !split[s.AssignmentID] {
+			inPlace = append(inPlace, s)
+		}
+	}
+	if err := updateSharesTx(ctx, tx, assignment.EmployeeID, inPlace); err != nil {
 		return err
+	}
+	for _, s := range shares {
+		if split[s.AssignmentID] {
+			if err := r.splitShareTx(ctx, tx, assignment.EmployeeID, s, assignment.JoinDate); err != nil {
+				return err
+			}
+		}
 	}
 	if err := r.insertAssignment(ctx, tx, assignment); err != nil {
 		return err

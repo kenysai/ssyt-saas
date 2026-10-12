@@ -45,6 +45,37 @@ func assignmentEnd(a *ProjectAssignment) *time.Time {
 	return a.LeaveDate
 }
 
+// sharesToSplit says which of the assignments whose share changes from a date on have to be cut in two at that date.
+// Percentages only mean something between assignments that run at the same time, so an assignment that was alone
+// until `from` can simply take its new share: its earlier days count as the whole 100% either way. One that shared
+// those earlier days with another assignment must keep the share it had then, or the split between the two for
+// those months would be rewritten; it ends the day before and a new period carries the new share. One that starts on
+// or after `from` has no earlier days to protect.
+func sharesToSplit(all []*ProjectAssignment, shares []AssignmentShare, from time.Time) map[int]bool {
+	byID := make(map[int]*ProjectAssignment, len(all))
+	for _, a := range all {
+		byID[a.ID] = a
+	}
+	out := map[int]bool{}
+	for _, s := range shares {
+		a := byID[s.AssignmentID]
+		if a == nil || !a.JoinDate.Before(from) || s.AllocationPct == a.AllocationPct {
+			continue
+		}
+		for _, b := range all {
+			if b.ID == a.ID || !b.JoinDate.Before(from) {
+				continue
+			}
+			// b was running at some point before `from`, during a's own earlier days
+			if end := assignmentEnd(b); end == nil || end.After(a.JoinDate) {
+				out[a.ID] = true
+				break
+			}
+		}
+	}
+	return out
+}
+
 // overlappingAssignments returns existing assignments whose half-open interval
 // [JoinDate, end) overlaps [joinDate, plannedLeave or +inf).
 func overlappingAssignments(existing []*ProjectAssignment, joinDate time.Time, plannedLeave *time.Time) []*ProjectAssignment {
