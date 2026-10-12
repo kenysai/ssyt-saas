@@ -1531,50 +1531,57 @@ func (s *OrgSyncService) ResolveParentIDs(ctx context.Context) error {
 // synced departments, the first resolved department is used so an employee with
 // departments always has exactly one primary.
 //
+// A WeCom department becomes a local one through wecom_department_map (or departments.wx_dept_id for
+// departments a sync linked); a WeCom department that is not mapped adds nothing. When none of an
+// employee's WeCom departments is mapped, their departments are left as they are: this is how an
+// unmapped WeCom department used to erase the departments an employee already had.
+//
 // It runs on the caller's transaction: the employee may have been created in that
 // same transaction, and a separate connection could neither see it nor roll back
-// with it. Unknown WeCom departments (not synced locally yet) are skipped.
+// with it.
 func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, tx pgx.Tx, employeeID int, departments []int, leaderOf []int, mainDeptWxID int) error {
+	mapping, err := s.wxToLocal(ctx, tx)
+	if err != nil {
+		return err
+	}
+	var local []int
+	leader := map[int]bool{}
+	seen := map[int]bool{}
+	var wxIDs []int // the WeCom ids that resolved, aligned with local
+	for _, wx := range departments {
+		l, ok := mapping[wx]
+		if !ok {
+			continue // not mapped to a local department (yet)
+		}
+		for _, lw := range leaderOf {
+			if lw == wx {
+				leader[l] = true
+			}
+		}
+		if seen[l] {
+			continue
+		}
+		seen[l] = true
+		local = append(local, l)
+		wxIDs = append(wxIDs, wx)
+	}
+	// When none of WeCom's departments is mapped, say nothing about the employee's departments: replacing
+	// what they have with an empty list would erase it for a reason that is only a missing mapping.
+	if len(local) == 0 {
+		return nil
+	}
+	return writeEmployeeDepartments(ctx, tx, employeeID, local, leader, primaryDepartmentIndex(wxIDs, mainDeptWxID))
+}
+
+// writeEmployeeDepartments replaces an employee's departments with local (the one at primaryIdx primary).
+func writeEmployeeDepartments(ctx context.Context, tx pgx.Tx, employeeID int, local []int, leader map[int]bool, primaryIdx int) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM employee_departments WHERE employee_id = $1`, employeeID); err != nil {
 		return err
 	}
-
-	type resolvedDept struct {
-		localID  int
-		wxID     int
-		isLeader bool
-	}
-	resolved := make([]resolvedDept, 0, len(departments))
-	for _, deptWxID := range departments {
-		var localDeptID int
-		err := tx.QueryRow(ctx, `SELECT id FROM departments WHERE wx_dept_id = $1 AND deleted_at IS NULL`, deptWxID).Scan(&localDeptID)
-		if err == pgx.ErrNoRows {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		isLeader := false
-		for _, leaderDeptID := range leaderOf {
-			if leaderDeptID == deptWxID {
-				isLeader = true
-				break
-			}
-		}
-		resolved = append(resolved, resolvedDept{localID: localDeptID, wxID: deptWxID, isLeader: isLeader})
-	}
-
-	wxIDs := make([]int, len(resolved))
-	for i, d := range resolved {
-		wxIDs[i] = d.wxID
-	}
-	primaryIdx := primaryDepartmentIndex(wxIDs, mainDeptWxID)
-
-	for i, d := range resolved {
+	for i, dept := range local {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO employee_departments (employee_id, department_id, is_leader, is_primary, created_at)
-			VALUES ($1, $2, $3, $4, $5)
-		`, employeeID, d.localID, d.isLeader, i == primaryIdx, time.Now()); err != nil {
+			VALUES ($1, $2, $3, $4, $5)`, employeeID, dept, leader[dept], i == primaryIdx, time.Now()); err != nil {
 			return err
 		}
 	}

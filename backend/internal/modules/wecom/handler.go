@@ -98,6 +98,13 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		sync.POST("/pending/:id/approve", syncAny, h.ApprovePendingChange)
 		sync.POST("/pending/:id/reject", syncAny, h.RejectPendingChange)
 		sync.POST("/pending/approve-all-new", syncAny, h.ApproveAllNew)
+
+		// Which local department each WeCom department stands for, and giving the employees who have no
+		// department theirs from that. It decides who is in which department, so it needs the departments right.
+		sync.GET("/department-map", syncDepartments, h.GetDepartmentMap)
+		sync.PUT("/department-map", syncDepartments, h.SaveDepartmentMap)
+		sync.GET("/department-map/employees", syncDepartments, h.PreviewEmployeeDepartments)
+		sync.POST("/department-map/employees", syncDepartments, h.ApplyEmployeeDepartments)
 	}
 }
 
@@ -707,4 +714,55 @@ func contains(list []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// GetDepartmentMap handles GET /wecom/sync/department-map.
+func (h *Handler) GetDepartmentMap(c *gin.Context) {
+	view, err := h.orgSyncService.ListDepartmentMap(c.Request.Context())
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, view)
+}
+
+// SaveDepartmentMap handles PUT /wecom/sync/department-map: {"changes":[{"wx_dept_id":55,"department_id":12}, ...]};
+// a null department_id removes the mapping.
+func (h *Handler) SaveDepartmentMap(c *gin.Context) {
+	var req struct {
+		Changes []DepartmentMapChange `json:"changes"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	if err := h.orgSyncService.SaveDepartmentMap(c.Request.Context(), auth.GetUserID(c), req.Changes); err != nil {
+		if errors.Is(err, ErrUnknownLocalDepartment) {
+			response.BadRequest(c, err.Error())
+			return
+		}
+		response.Error(c, err)
+		return
+	}
+	h.GetDepartmentMap(c)
+}
+
+// PreviewEmployeeDepartments handles GET /wecom/sync/department-map/employees: what applying would do.
+func (h *Handler) PreviewEmployeeDepartments(c *gin.Context) {
+	sum, err := h.orgSyncService.PreviewEmployeeDepartments(c.Request.Context())
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, sum)
+}
+
+// ApplyEmployeeDepartments handles POST /wecom/sync/department-map/employees.
+func (h *Handler) ApplyEmployeeDepartments(c *gin.Context) {
+	sum, err := h.orgSyncService.ApplyEmployeeDepartments(c.Request.Context())
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, sum)
 }
