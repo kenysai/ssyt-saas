@@ -105,6 +105,11 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		sync.PUT("/department-map", syncDepartments, h.SaveDepartmentMap)
 		sync.GET("/department-map/employees", syncDepartments, h.PreviewEmployeeDepartments)
 		sync.POST("/department-map/employees", syncDepartments, h.ApplyEmployeeDepartments)
+
+		// Where a mapped department differs from WeCom (its name, which department it is under), and taking over the
+		// differences that were chosen.
+		sync.GET("/department-diff", syncDepartments, h.GetDepartmentDiff)
+		sync.POST("/department-diff", syncDepartments, h.ApplyDepartmentDiff)
 	}
 }
 
@@ -745,6 +750,31 @@ func (h *Handler) SaveDepartmentMap(c *gin.Context) {
 		return
 	}
 	h.GetDepartmentMap(c)
+}
+
+// GetDepartmentDiff handles GET /wecom/sync/department-diff.
+func (h *Handler) GetDepartmentDiff(c *gin.Context) {
+	view, err := h.orgSyncService.ListDepartmentDiff(c.Request.Context())
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, view)
+}
+
+// ApplyDepartmentDiff handles POST /wecom/sync/department-diff: {"names":[12,13],"moves":[14]} (local department ids).
+func (h *Handler) ApplyDepartmentDiff(c *gin.Context) {
+	var req DepartmentDiffApply
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	res, err := h.orgSyncService.ApplyDepartmentDiff(c.Request.Context(), auth.GetUserID(c), req)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, res)
 }
 
 // PreviewEmployeeDepartments handles GET /wecom/sync/department-map/employees: what applying would do.

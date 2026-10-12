@@ -127,6 +127,7 @@ type wxDepartment struct {
 	ID       int
 	Name     string
 	ParentID int
+	Known    bool // described by a sync; false for an id only an employee's main department points at
 }
 
 // wecomDepartments returns the WeCom departments as last staged by a sync (the newest proposal per id), plus
@@ -146,6 +147,7 @@ func (s *OrgSyncService) wecomDepartments(ctx context.Context) ([]wxDepartment, 
 		if err := rows.Scan(&d.ID, &d.Name, &d.ParentID); err != nil {
 			return nil, nil, err
 		}
+		d.Known = true
 		out = append(out, d)
 		known[d.ID] = true
 	}
