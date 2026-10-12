@@ -15,7 +15,16 @@ var (
 	ErrDepartmentNameRequired  = errors.New("department name is required")
 	ErrDepartmentHasChildren   = errors.New("department has children, cannot delete")
 	ErrDepartmentCycle         = errors.New("would create a cycle in department hierarchy")
+	ErrBadMergeTarget          = errors.New("a department cannot be merged into itself")
 )
+
+// DepartmentInUseError: people are in the department or a WeCom department stands for it, and no department to hand
+// them over to was given. Deleting it anyway would leave them pointing at a department that no longer exists.
+type DepartmentInUseError struct{ Usage DepartmentUsage }
+
+func (e *DepartmentInUseError) Error() string {
+	return fmt.Sprintf("department is still in use: %d member(s), %d WeCom mapping(s)", e.Usage.Members, e.Usage.Mappings)
+}
 
 // Service handles department business logic
 type Service struct {
@@ -233,8 +242,28 @@ func (s *Service) Move(ctx context.Context, id int, req *MoveDepartmentRequest) 
 	return s.repo.GetByID(ctx, id)
 }
 
-// Delete deletes a department (soft delete)
-func (s *Service) Delete(ctx context.Context, id int) error {
+// Usage says what still points at a department.
+func (s *Service) Usage(ctx context.Context, id int) (*DepartmentUsage, error) {
+	dept, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if dept == nil {
+		return nil, ErrDepartmentNotFound
+	}
+	return s.repo.Usage(ctx, id)
+}
+
+// Delete deletes a department (soft delete). While people are in it or a WeCom department stands for it, a department
+// to hand them over to (moveTo) is required: they move there and the department goes, in one step.
+func (s *Service) Delete(ctx context.Context, id int, moveTo *int) error {
+	dept, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if dept == nil {
+		return ErrDepartmentNotFound
+	}
 	// Check if department has children
 	children, err := s.repo.GetChildren(ctx, id)
 	if err != nil {
@@ -244,6 +273,27 @@ func (s *Service) Delete(ctx context.Context, id int) error {
 		return ErrDepartmentHasChildren
 	}
 
+	if moveTo != nil {
+		if *moveTo == id {
+			return ErrBadMergeTarget
+		}
+		target, err := s.repo.GetByID(ctx, *moveTo)
+		if err != nil {
+			return err
+		}
+		if target == nil {
+			return ErrDepartmentNotFound
+		}
+		return s.repo.DeleteMovingTo(ctx, id, *moveTo)
+	}
+
+	usage, err := s.repo.Usage(ctx, id)
+	if err != nil {
+		return err
+	}
+	if usage.Members > 0 || usage.Mappings > 0 {
+		return &DepartmentInUseError{Usage: *usage}
+	}
 	return s.repo.Delete(ctx, id)
 }
 

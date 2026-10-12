@@ -525,6 +525,57 @@ func (r *Repository) MoveDepartment(ctx context.Context, id int, parentID *int, 
 	return tx.Commit(ctx)
 }
 
+// Usage counts what still points at a department.
+func (r *Repository) Usage(ctx context.Context, id int) (*DepartmentUsage, error) {
+	u := &DepartmentUsage{}
+	err := r.pool.QueryRow(ctx, `
+		SELECT
+		  (SELECT count(*) FROM employee_departments ed JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL
+		    WHERE ed.department_id = $1),
+		  (SELECT count(*) FROM wecom_department_map WHERE department_id = $1),
+		  (SELECT count(*) FROM departments WHERE parent_id = $1 AND deleted_at IS NULL)
+	`, id).Scan(&u.Members, &u.Mappings, &u.Children)
+	if err != nil {
+		return nil, fmt.Errorf("failed to count what uses the department: %w", err)
+	}
+	return u, nil
+}
+
+// DeleteMovingTo hands everything that pointed at a department over to another one and soft-deletes it, in one
+// transaction: its people (someone already in the target is not added twice, and keeps being in it as their main
+// department if it was the old one's), and the WeCom departments that stood for it.
+func (r *Repository) DeleteMovingTo(ctx context.Context, id, targetID int) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	steps := []string{
+		// someone in both: the target's row takes over the main-department and leader marks of the old one
+		`UPDATE employee_departments t SET is_primary = t.is_primary OR d.is_primary, is_leader = COALESCE(t.is_leader, false) OR COALESCE(d.is_leader, false)
+		 FROM employee_departments d
+		 WHERE d.department_id = $1 AND t.department_id = $2 AND t.employee_id = d.employee_id`,
+		`DELETE FROM employee_departments d
+		 WHERE d.department_id = $1 AND EXISTS (SELECT 1 FROM employee_departments t WHERE t.department_id = $2 AND t.employee_id = d.employee_id)`,
+		`UPDATE employee_departments SET department_id = $2 WHERE department_id = $1`,
+		`UPDATE wecom_department_map SET department_id = $2 WHERE department_id = $1`,
+	}
+	for _, q := range steps {
+		if _, err := tx.Exec(ctx, q, id, targetID); err != nil {
+			return fmt.Errorf("failed to hand the department's people over: %w", err)
+		}
+	}
+	res, err := tx.Exec(ctx, `UPDATE departments SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`, id, time.Now())
+	if err != nil {
+		return fmt.Errorf("failed to delete department: %w", err)
+	}
+	if res.RowsAffected() == 0 {
+		return ErrDepartmentNotFound
+	}
+	return tx.Commit(ctx)
+}
+
 // BatchUpdateSortOrder updates sort_order for multiple departments in a single query
 func (r *Repository) BatchUpdateSortOrder(ctx context.Context, items []ReorderItem) error {
 	if len(items) == 0 {

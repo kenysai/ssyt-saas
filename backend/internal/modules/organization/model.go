@@ -55,6 +55,14 @@ type UpdateDepartmentRequest struct {
 	HideDept         *bool   `json:"hide_dept"`         // omitted = unchanged
 }
 
+// DepartmentUsage is what still points at a department: it cannot simply be deleted while people are in it or a
+// WeCom department stands for it.
+type DepartmentUsage struct {
+	Members  int `json:"member_count"`  // employees (not deleted) in it
+	Mappings int `json:"mapping_count"` // WeCom departments that stand for it
+	Children int `json:"child_count"`   // sub-departments
+}
+
 // MoveDepartmentRequest puts a department under another parent (or at the top level) at a position among its new
 // siblings. Its people and its sub-departments move with it.
 type MoveDepartmentRequest struct {

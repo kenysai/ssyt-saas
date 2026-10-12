@@ -1,8 +1,10 @@
 package organization
 
 import (
+	"errors"
 	"strconv"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -177,12 +179,36 @@ func (h *Handler) Delete(c *gin.Context) {
 		return
 	}
 
-	if err := h.service.Delete(c.Request.Context(), id); err != nil {
-		switch err {
-		case ErrDepartmentNotFound:
+	// ?move_to=<id>: where the department's people (and WeCom mappings) go, when it has any
+	var moveTo *int
+	if q := c.Query("move_to"); q != "" {
+		v, err := strconv.Atoi(q)
+		if err != nil {
+			response.BadRequest(c, "Invalid move_to")
+			return
+		}
+		moveTo = &v
+	}
+
+	if err := h.service.Delete(c.Request.Context(), id, moveTo); err != nil {
+		var inUse *DepartmentInUseError
+		switch {
+		case errors.As(err, &inUse):
+			// 409 with the facts, so the screen can ask where to move them
+			response.AppError(c, &apperrors.AppError{
+				Code: apperrors.ErrConflict, Message: err.Error(),
+				Details: map[string]string{
+					"reason":        "department_in_use",
+					"member_count":  strconv.Itoa(inUse.Usage.Members),
+					"mapping_count": strconv.Itoa(inUse.Usage.Mappings),
+				},
+			})
+		case err == ErrDepartmentNotFound:
 			response.NotFound(c, "Department not found")
-		case ErrDepartmentHasChildren:
+		case err == ErrDepartmentHasChildren:
 			response.BadRequest(c, "Cannot delete department with children")
+		case err == ErrBadMergeTarget:
+			response.BadRequest(c, err.Error())
 		default:
 			response.InternalError(c, "Failed to delete department")
 		}
@@ -190,6 +216,25 @@ func (h *Handler) Delete(c *gin.Context) {
 	}
 
 	response.NoContent(c)
+}
+
+// Usage handles GET /departments/:id/usage: what still points at the department.
+func (h *Handler) Usage(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid department ID")
+		return
+	}
+	u, err := h.service.Usage(c.Request.Context(), id)
+	if err != nil {
+		if err == ErrDepartmentNotFound {
+			response.NotFound(c, "Department not found")
+		} else {
+			response.InternalError(c, "Failed to read the department's usage")
+		}
+		return
+	}
+	response.OK(c, u)
 }
 
 // Reorder handles PUT /departments/reorder
