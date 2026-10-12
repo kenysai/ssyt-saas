@@ -8,6 +8,7 @@ import { meApi, passkeyApi } from '@/modules/user/api'
 import { isInWeComClient } from '@/utils/wecom'
 import { prepareCreationOptions, serializeCredential } from '@/utils/webauthn'
 import { SyncPanel } from '@/modules/wecom/pages/SyncReviewPage'
+import { DepartmentMapPage } from '@/modules/wecom/pages/DepartmentMapPage'
 import { CompanySettings } from '@/modules/company/components/CompanySettings'
 import { RoleManagement } from '@/modules/user/components/RoleManagement'
 import { UserListPage } from '@/modules/user/pages/UserListPage'
@@ -154,6 +155,7 @@ export function SystemSettingsPage() {
       header: t('settings.nav.wecomGroup'),
       items: [
         { key: 'wecom-sync', label: t('settings.nav.wecomSync'), permission: 'wecom:sync-departments' },
+        { key: 'wecom-dept-map', label: t('settings.nav.deptMap'), permission: 'wecom:sync-departments' },
       ],
     },
     {
@@ -169,6 +171,7 @@ export function SystemSettingsPage() {
       case 'users': return <UserListPage embedded />
       case 'roles': return <RoleManagement />
       case 'wecom-sync': return <SyncPanel entityType="department" embedded />
+      case 'wecom-dept-map': return <DepartmentMapPage />
       case 'data': return isAdmin ? <DataManagement /> : null
       case 'companies': return <CompanySettings />
       case 'positions': return <PositionConfigSettings />

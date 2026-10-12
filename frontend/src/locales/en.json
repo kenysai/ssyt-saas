@@ -194,6 +194,7 @@
   },
   "settings": {
     "nav": {
+      "deptMap": "Department mapping",
       "general": "General",
       "position": "Position Config",
       "assetCategory": "Asset Category",
@@ -2010,6 +2011,46 @@
     "selectDate": "Select Date"
   },
   "wecom": {
+    "deptMap": {
+      "intro": "WeCom's department structure is not the local one, and a WeCom department id means nothing here until it is mapped to a local department. Syncing employees and filling in their departments both go through this mapping; a department that is not mapped gives employees no department.",
+      "empty": "There is no WeCom department data yet. Sync departments once under \"Department sync\" (you can reject all of it; this page only needs the list of WeCom departments).",
+      "summary": "{{total}} WeCom departments, {{mapped}} mapped; the unmapped ones cover {{employees}} employees (by main department).",
+      "adoptAll": "Use all suggestions ({{count}})",
+      "save": "Save mapping ({{count}})",
+      "notMapped": "Not mapped",
+      "suggest": "Suggested",
+      "unsaved": "Unsaved",
+      "needsChoice": "Choose one",
+      "column": {
+        "wecom": "WeCom department",
+        "employees": "Employees",
+        "local": "Local department",
+        "hint": "Hint"
+      },
+      "reason": {
+        "same_name_and_parent": "same name and parent",
+        "same_name": "same name"
+      },
+      "fill": {
+        "title": "Fill in employees' departments",
+        "hint": "Only employees who have no department yet get one; those who already have departments are left alone. Their WeCom departments are turned into local ones through the mapping above.",
+        "saveFirst": "There are unsaved mappings. Save them before previewing.",
+        "preview": "Preview",
+        "result": "{{filled}} can be filled; {{unmapped}} have WeCom departments that are not mapped yet; {{unknown}} have no WeCom department information; {{have}} already have departments and stay as they are.",
+        "samples": "Will be filled (first few):",
+        "unmappedSamples": "Not mapped yet (first few): {{names}}",
+        "apply": "Fill in {{count}} employees",
+        "confirmTitle": "Fill in employees' departments",
+        "confirmBody": "{{count}} employees who have no department will get theirs. Employees who already have departments are not changed. Continue?"
+      },
+      "toast": {
+        "saved": "Mapping saved",
+        "saveFailed": "Failed to save",
+        "previewFailed": "Failed to preview",
+        "filled": "Filled in the departments of {{count}} employees",
+        "fillFailed": "Failed to fill in"
+      }
+    },
     "sync": {
       "review": {
         "wecomId": "WeCom ID",

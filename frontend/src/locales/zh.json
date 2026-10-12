@@ -194,6 +194,7 @@
   },
   "settings": {
     "nav": {
+      "deptMap": "部门对应",
       "general": "通用设置",
       "position": "岗位配置",
       "assetCategory": "资产分类",
@@ -2010,6 +2011,46 @@
     "selectDate": "选择日期"
   },
   "wecom": {
+    "deptMap": {
+      "intro": "企业微信的部门结构和本地部门不是同一套，企业微信的部门编号在这里没有意义，除非先对应到一个本地部门。员工同步和补全员工部门都靠这个对应关系，没有对应的部门不会给员工任何部门。",
+      "empty": "还没有企业微信部门的数据。先在“部门同步”里同步一次部门（可以全部驳回，这里只需要读到企业微信的部门清单）。",
+      "summary": "企业微信共 {{total}} 个部门，已对应 {{mapped}} 个；未对应的部门涉及 {{employees}} 个员工（按主部门计）。",
+      "adoptAll": "采用全部建议（{{count}}）",
+      "save": "保存对应关系（{{count}}）",
+      "notMapped": "未对应",
+      "suggest": "建议",
+      "unsaved": "未保存",
+      "needsChoice": "请选择",
+      "column": {
+        "wecom": "企业微信部门",
+        "employees": "员工数",
+        "local": "对应的本地部门",
+        "hint": "提示"
+      },
+      "reason": {
+        "same_name_and_parent": "名称和上级一致",
+        "same_name": "名称一致"
+      },
+      "fill": {
+        "title": "补全员工部门",
+        "hint": "只给还没有任何部门的员工补，已经有部门的不改。按员工在企业微信里的部门，经上面的对应关系换成本地部门。",
+        "saveFirst": "有未保存的对应关系，请先保存再预览。",
+        "preview": "预览",
+        "result": "可补全 {{filled}} 人；有企业微信部门但还没对应的 {{unmapped}} 人；没有任何企业微信部门信息的 {{unknown}} 人；已有部门、不改动的 {{have}} 人。",
+        "samples": "将补全（最多显示前几位）：",
+        "unmappedSamples": "还没对应的员工（前几位）：{{names}}",
+        "apply": "补全 {{count}} 位员工",
+        "confirmTitle": "补全员工部门",
+        "confirmBody": "将给 {{count}} 位还没有部门的员工写入部门。已有部门的员工不会被改动。确定吗？"
+      },
+      "toast": {
+        "saved": "对应关系已保存",
+        "saveFailed": "保存失败",
+        "previewFailed": "预览失败",
+        "filled": "已补全 {{count}} 位员工的部门",
+        "fillFailed": "补全失败"
+      }
+    },
     "sync": {
       "review": {
         "wecomId": "企业微信ID",

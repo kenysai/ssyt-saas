@@ -177,6 +177,48 @@ export interface PendingChangeListResponse {
 }
 
 // API
+// Which local department each WeCom department stands for (see the department mapping page).
+export interface LocalDepartmentRef {
+  id: number
+  name: string
+  path: string
+}
+
+export interface DepartmentMapItem {
+  wx_dept_id: number
+  name: string
+  parent_wx_dept_id: number
+  path: string
+  employee_count: number // employees whose main department it is
+  mapped: LocalDepartmentRef | null
+  suggestion: { department: LocalDepartmentRef; reason: 'same_name_and_parent' | 'same_name' } | null
+}
+
+export interface DepartmentMapView {
+  items: DepartmentMapItem[]
+  departments: LocalDepartmentRef[]
+}
+
+export interface DepartmentMapChange {
+  wx_dept_id: number
+  department_id: number | null // null removes the mapping
+}
+
+export interface FillSample {
+  employee_id: number
+  name: string
+  to?: string[]
+}
+
+export interface FillSummary {
+  filled: number
+  unmapped: number
+  unknown: number
+  already_have: number
+  filled_samples: FillSample[] | null
+  unmapped_samples: FillSample[] | null
+}
+
 export const wecomApi = {
   // Approval endpoints
   approvals: {
@@ -318,6 +360,23 @@ export const wecomApi = {
 
     approveAllNew: async (syncRecordId: number): Promise<ApiResponse<{ synced_record_id: number; applied: number }>> => {
       return apiClient.post('/api/wecom/sync/pending/approve-all-new', { sync_record_id: syncRecordId }) as Promise<ApiResponse<{ synced_record_id: number; applied: number }>>
+    },
+
+    getDepartmentMap: async (): Promise<ApiResponse<DepartmentMapView>> => {
+      return apiClient.get('/api/wecom/sync/department-map') as Promise<ApiResponse<DepartmentMapView>>
+    },
+
+    saveDepartmentMap: async (changes: DepartmentMapChange[]): Promise<ApiResponse<DepartmentMapView>> => {
+      return apiClient.put('/api/wecom/sync/department-map', { changes }) as Promise<ApiResponse<DepartmentMapView>>
+    },
+
+    // What giving the employees who have no department theirs would do (writes nothing).
+    previewEmployeeDepartments: async (): Promise<ApiResponse<FillSummary>> => {
+      return apiClient.get('/api/wecom/sync/department-map/employees') as Promise<ApiResponse<FillSummary>>
+    },
+
+    applyEmployeeDepartments: async (): Promise<ApiResponse<FillSummary>> => {
+      return apiClient.post('/api/wecom/sync/department-map/employees') as Promise<ApiResponse<FillSummary>>
     },
   },
 }
