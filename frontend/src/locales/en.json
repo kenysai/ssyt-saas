@@ -1967,18 +1967,25 @@
       "updateFailed": "Failed to update department",
       "deleteSuccess": "Department deleted",
       "deleteFailed": "Failed to delete department",
-      "reorderFailed": "Failed to update order",
-      "sameLevelOnly": "Can only reorder within the same level",
-      "nameRequired": "Please enter department name"
+      "nameRequired": "Please enter department name",
+      "moveSuccess": "Department moved",
+      "moveFailed": "Failed to move the department"
     },
     "action": {
       "addChild": "Add Sub-department",
-      "import": "Batch Import"
+      "import": "Batch Import",
+      "drag": "Drag {{name}}"
     },
     "import": {
       "title": "Batch Import Departments",
       "hint": "Supports CSV / Excel. Columns: name, parent_path (ancestor names joined by '/', e.g. \"Company/Tech\"; empty means root level), order_index, hide_dept",
       "parentPath": "Parent Path"
+    },
+    "dragHint": "Drag by the handle: drop in the middle of a department to make it a sub-department, or on the top or bottom edge to put it before or after (across levels too).",
+    "move": {
+      "title": "Move department",
+      "confirm": "Move \"{{name}}\" under \"{{target}}\"? Its people and sub-departments move with it. For roles limited to their own department, the people they can see change accordingly.",
+      "toTop": "Move \"{{name}}\" to the top level? Its people and sub-departments move with it. For roles limited to their own department, the people they can see change accordingly."
     }
   },
   "employeeCert": {

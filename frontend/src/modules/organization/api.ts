@@ -43,11 +43,6 @@ export interface UpdateDepartmentRequest {
   hide_dept?: boolean
 }
 
-export interface ReorderItem {
-  id: number
-  sort_order: number
-}
-
 export interface ImportDepartmentRow {
   name: string
   parent_path: string
@@ -107,8 +102,10 @@ export const departmentApi = {
     return apiClient.delete(`/api/departments/${id}`) as Promise<ApiResponse<null>>
   },
 
-  reorder: async (items: ReorderItem[]): Promise<ApiResponse<null>> => {
-    return apiClient.put('/api/departments/reorder', { items }) as Promise<ApiResponse<null>>
+  // Puts a department under another parent (null = the top level) at a position among its new siblings; its people
+  // and sub-departments go with it.
+  move: async (id: number, data: { parent_id: number | null; index?: number }): Promise<ApiResponse<Department>> => {
+    return apiClient.put(`/api/departments/${id}/move`, data) as Promise<ApiResponse<Department>>
   },
 
   import: async (rows: ImportDepartmentRow[], overwrite: boolean): Promise<ApiResponse<ImportDepartmentResult>> => {

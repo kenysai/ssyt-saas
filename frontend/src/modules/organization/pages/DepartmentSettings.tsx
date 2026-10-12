@@ -21,28 +21,25 @@ import {
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { departmentApi, type Department, type CreateDepartmentRequest, type ReorderItem, type ImportDepartmentRow, type ImportDepartmentResult, type ImportDepartmentResultRow } from '../api'
+import { departmentApi, type Department, type CreateDepartmentRequest, type ImportDepartmentRow, type ImportDepartmentResult, type ImportDepartmentResultRow } from '../api'
 import { employeeApi } from '@/modules/employee/api'
 import { useToast, ConfirmDialog, ImportDialog } from '@/components'
 import { parseTableFile, cleanText } from '@/utils/importFile'
 import { useAuthStore } from '@/store/authStore'
 import {
   DndContext,
-  closestCenter,
-  KeyboardSensor,
+  DragOverlay,
   PointerSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
   useSensor,
   useSensors,
-  DragEndEvent,
+  type DragEndEvent,
+  type DragMoveEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core'
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-  useSortable,
-} from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
+import { changesParent, descendantIds, findDepartment, resolveMove, zoneFor, type DropZone, type MoveTarget } from '../deptTree'
 
 export function DepartmentSettings() {
   const { t } = useTranslation()
@@ -102,12 +99,24 @@ export function DepartmentSettings() {
     onError: () => toast.error(t('deptSettings.toast.deleteFailed')),
   })
 
-  const reorderMutation = useMutation({
-    mutationFn: (items: ReorderItem[]) => departmentApi.reorder(items),
+  // Dragging: which department is held, where the pointer would drop it, and a move to a new parent waiting for
+  // the user's confirmation (changing the order among siblings needs none).
+  const [activeId, setActiveId] = useState<number | null>(null)
+  const [hint, setHint] = useState<{ overId: number; zone: DropZone } | null>(null)
+  const [pendingMove, setPendingMove] = useState<{ id: number; target: MoveTarget } | null>(null)
+
+  const moveMutation = useMutation({
+    mutationFn: ({ id, target }: { id: number; target: MoveTarget }) =>
+      departmentApi.move(id, { parent_id: target.parentId, index: target.index }),
     onSuccess: () => {
+      toast.success(t('deptSettings.toast.moveSuccess'))
       queryClient.invalidateQueries({ queryKey: ['departments'] })
+      setPendingMove(null)
     },
-    onError: () => toast.error(t('deptSettings.toast.reorderFailed')),
+    onError: () => {
+      toast.error(t('deptSettings.toast.moveFailed'))
+      setPendingMove(null)
+    },
   })
 
   const resetForm = () => {
@@ -155,68 +164,36 @@ export function DepartmentSettings() {
     }
   }
 
-  const sensors = useSensors(
-    useSensor(PointerSensor),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  )
+  // A small distance before a drag starts, so that clicking the buttons on a row is not taken for a drag.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event
+  const pointerY = (e: { activatorEvent: Event; delta: { y: number } }) => (e.activatorEvent as PointerEvent).clientY + e.delta.y
 
-    if (over && active.id !== over.id) {
-      const activeId = Number(active.id)
-      const overId = Number(over.id)
+  const handleDragStart = (e: DragStartEvent) => setActiveId(Number(e.active.id))
 
-      const activeDept = findDepartmentById(treeDepartments, activeId)
-      const overDept = findDepartmentById(treeDepartments, overId)
-
-      if (!activeDept || !overDept) return
-
-      const activeParentId = activeDept.parent_id
-      const overParentId = overDept.parent_id
-
-      if (activeParentId !== overParentId) {
-        toast.warning(t('deptSettings.toast.sameLevelOnly'))
-        return
-      }
-
-      const siblings = findSiblingsByParentId(treeDepartments, activeParentId)
-
-      const activeIndex = siblings.findIndex((d) => d.id === activeId)
-      const overIndex = siblings.findIndex((d) => d.id === overId)
-
-      if (activeIndex === -1 || overIndex === -1) return
-
-      const newOrder = arrayMove(siblings, activeIndex, overIndex)
-
-      const reorderItems: ReorderItem[] = newOrder.map((dept, index) => ({
-        id: dept.id,
-        sort_order: index,
-      }))
-
-      reorderMutation.mutate(reorderItems)
+  const handleDragMove = (e: DragMoveEvent) => {
+    if (!e.over) {
+      setHint(null)
+      return
     }
+    const overId = Number(e.over.id)
+    const zone = zoneFor(pointerY(e), e.over.rect.top, e.over.rect.height)
+    setHint((h) => (h && h.overId === overId && h.zone === zone ? h : { overId, zone }))
   }
 
-  const findDepartmentById = (depts: Department[], id: number): Department | null => {
-    for (const dept of depts) {
-      if (dept.id === id) return dept
-      if (dept.children) {
-        const found = findDepartmentById(dept.children, id)
-        if (found) return found
-      }
-    }
-    return null
+  const stopDragging = () => {
+    setActiveId(null)
+    setHint(null)
   }
 
-  const findSiblingsByParentId = (depts: Department[], parentId: number | undefined): Department[] => {
-    if (parentId === undefined) {
-      return depts
-    }
-    const parent = findDepartmentById(depts, parentId)
-    return parent?.children || []
+  const handleDragEnd = (e: DragEndEvent) => {
+    stopDragging()
+    if (!e.over) return
+    const id = Number(e.active.id)
+    const target = resolveMove(treeDepartments, id, Number(e.over.id), zoneFor(pointerY(e), e.over.rect.top, e.over.rect.height))
+    if (!target) return
+    if (changesParent(treeDepartments, id, target)) setPendingMove({ id, target })
+    else moveMutation.mutate({ id, target })
   }
 
   const employees = employeeData?.success ? employeeData.data.items : []
@@ -288,7 +265,8 @@ export function DepartmentSettings() {
     )
   }
 
-  const rootIds = treeDepartments.map((d) => String(d.id))
+  // What cannot be dropped on while dragging: the department itself and everything below it.
+  const blocked = activeId === null ? null : new Set([activeId, ...descendantIds(treeDepartments, activeId)])
 
   return (
     <Box>
@@ -307,26 +285,56 @@ export function DepartmentSettings() {
       </Box>
 
       <Box sx={{ p: 2 }}>
+        {canEdit && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+            {t('deptSettings.dragHint')}
+          </Typography>
+        )}
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCenter}
+          collisionDetection={pointerWithin}
+          onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
           onDragEnd={handleDragEnd}
+          onDragCancel={stopDragging}
         >
-          <SortableContext items={rootIds} strategy={verticalListSortingStrategy}>
-            {treeDepartments.map((dept) => (
-              <SortableTreeItem
-                key={dept.id}
-                dept={dept}
-                depth={0}
-                canEdit={canEdit}
-                onAdd={handleOpenModal}
-                onEdit={handleOpenModal}
-                onDelete={setDeleteConfirm}
-              />
-            ))}
-          </SortableContext>
+          {treeDepartments.map((dept) => (
+            <DepartmentTreeItem
+              key={dept.id}
+              dept={dept}
+              depth={0}
+              canEdit={canEdit}
+              blocked={blocked}
+              hint={hint}
+              onAdd={handleOpenModal}
+              onEdit={handleOpenModal}
+              onDelete={setDeleteConfirm}
+            />
+          ))}
+          {/* just the name, not a copy of the whole row; no flight back to the old place, as a drop may open a question */}
+          <DragOverlay dropAnimation={null} style={{ width: 'max-content', height: 'auto' }}>
+            {activeId !== null && (
+              <Box sx={{ px: 1.5, py: 0.75, bgcolor: 'background.paper', border: '1px solid', borderColor: 'primary.main', borderRadius: 1, boxShadow: 3 }}>
+                <Typography sx={{ fontSize: '0.85rem' }}>{findDepartment(treeDepartments, activeId)?.name}</Typography>
+              </Box>
+            )}
+          </DragOverlay>
         </DndContext>
       </Box>
+
+      <ConfirmDialog
+        open={!!pendingMove}
+        title={t('deptSettings.move.title')}
+        message={pendingMove
+          ? t(pendingMove.target.parentId === null ? 'deptSettings.move.toTop' : 'deptSettings.move.confirm', {
+              name: findDepartment(treeDepartments, pendingMove.id)?.name,
+              target: pendingMove.target.parentId === null ? '' : findDepartment(treeDepartments, pendingMove.target.parentId)?.name,
+            })
+          : ''}
+        loading={moveMutation.isPending}
+        onConfirm={() => pendingMove && moveMutation.mutate(pendingMove)}
+        onCancel={() => setPendingMove(null)}
+      />
 
       {/* Add/Edit Dialog */}
       <Dialog open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="sm" fullWidth>
@@ -416,38 +424,33 @@ export function DepartmentSettings() {
   )
 }
 
-// SortableTreeItem component
-interface SortableTreeItemProps {
+// One department in the tree. Its row can be picked up by the handle and dropped on any other row: the top quarter
+// of a row puts it in front, the bottom quarter behind, the middle inside (see deptTree.ts).
+interface DepartmentTreeItemProps {
   dept: Department
   depth: number
   canEdit: boolean
+  blocked: Set<number> | null // while dragging: rows that cannot take the dragged department
+  hint: { overId: number; zone: DropZone } | null
   onAdd: (dept?: Department, parentId?: number) => void
   onEdit: (dept: Department) => void
   onDelete: (dept: Department) => void
 }
 
-function SortableTreeItem({ dept, depth, canEdit, onAdd, onEdit, onDelete }: SortableTreeItemProps) {
+function DepartmentTreeItem({ dept, depth, canEdit, blocked, hint, onAdd, onEdit, onDelete }: DepartmentTreeItemProps) {
   const { t } = useTranslation()
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: String(dept.id), disabled: !canEdit })
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  }
-
-  const childIds = dept.children?.map((d) => String(d.id)) || []
+  const { attributes, listeners, setNodeRef: setDragRef, setActivatorNodeRef, isDragging } = useDraggable({ id: String(dept.id), disabled: !canEdit })
+  const { setNodeRef: setDropRef } = useDroppable({ id: String(dept.id), disabled: !!blocked?.has(dept.id) })
+  const zone = hint?.overId === dept.id ? hint.zone : null
 
   return (
-    <Box ref={setNodeRef} style={style}>
+    <Box>
       <Box
+        ref={(el: HTMLElement | null) => {
+          setDragRef(el)
+          setDropRef(el)
+        }}
+        data-testid={`dept-row-${dept.id}`}
         sx={{
           display: 'flex',
           alignItems: 'center',
@@ -456,11 +459,15 @@ function SortableTreeItem({ dept, depth, canEdit, onAdd, onEdit, onDelete }: Sor
           pl: 1,
           pr: 1.5,
           ml: depth * 12,
-          bgcolor: depth === 0 ? 'background.paper' : 'action.hover',
+          bgcolor: zone === 'inside' ? 'action.selected' : depth === 0 ? 'background.paper' : 'action.hover',
           borderRadius: 1,
           border: '1px solid',
-          borderColor: 'divider',
+          borderColor: zone === 'inside' ? 'primary.main' : 'divider',
           mb: 0.5,
+          opacity: isDragging ? 0.4 : 1,
+          // the line shows where it would go; a shadow, so that nothing shifts while dragging
+          boxShadow: (theme) =>
+            zone === 'before' ? `0 -3px 0 0 ${theme.palette.primary.main}` : zone === 'after' ? `0 3px 0 0 ${theme.palette.primary.main}` : 'none',
           '&:hover': {
             bgcolor: depth === 0 ? 'action.hover' : 'action.selected',
           },
@@ -468,10 +475,12 @@ function SortableTreeItem({ dept, depth, canEdit, onAdd, onEdit, onDelete }: Sor
       >
         {canEdit && (
           <IconButton
+            ref={setActivatorNodeRef}
             {...attributes}
             {...listeners}
             size="small"
-            sx={{ cursor: 'grab', mr: 0.5 }}
+            sx={{ cursor: 'grab', mr: 0.5, touchAction: 'none' }}
+            aria-label={t('deptSettings.action.drag', { name: dept.name })}
           >
             <DragIndicatorIcon fontSize="small" color="action" />
           </IconButton>
@@ -508,21 +517,19 @@ function SortableTreeItem({ dept, depth, canEdit, onAdd, onEdit, onDelete }: Sor
         )}
       </Box>
 
-      {dept.children && dept.children.length > 0 && (
-        <SortableContext items={childIds} strategy={verticalListSortingStrategy}>
-          {dept.children.map((child) => (
-            <SortableTreeItem
-              key={child.id}
-              dept={child}
-              depth={depth + 1}
-              canEdit={canEdit}
-              onAdd={onAdd}
-              onEdit={onEdit}
-              onDelete={onDelete}
-            />
-          ))}
-        </SortableContext>
-      )}
+      {dept.children?.map((child) => (
+        <DepartmentTreeItem
+          key={child.id}
+          dept={child}
+          depth={depth + 1}
+          canEdit={canEdit}
+          blocked={blocked}
+          hint={hint}
+          onAdd={onAdd}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
+      ))}
     </Box>
   )
 }

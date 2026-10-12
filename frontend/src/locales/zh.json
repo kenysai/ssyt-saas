@@ -1967,18 +1967,25 @@
       "updateFailed": "部门更新失败",
       "deleteSuccess": "部门删除成功",
       "deleteFailed": "部门删除失败",
-      "reorderFailed": "排序更新失败",
-      "sameLevelOnly": "只能在同一层级内调整顺序",
-      "nameRequired": "请输入部门名称"
+      "nameRequired": "请输入部门名称",
+      "moveSuccess": "部门已移动",
+      "moveFailed": "移动部门失败"
     },
     "action": {
       "addChild": "添加子部门",
-      "import": "批量导入"
+      "import": "批量导入",
+      "drag": "拖动 {{name}}"
     },
     "import": {
       "title": "批量导入部门",
       "hint": "支持 CSV / Excel 文件。表头：name/名称、parent_path/上级部门路径（用 / 分隔，如\"公司/技术部\"，留空表示根部门）、order_index/排序、hide_dept/是否隐藏",
       "parentPath": "上级部门路径"
+    },
+    "dragHint": "拖动左侧手柄调整：放到某个部门中间，成为它的下级；放到上沿或下沿，排在它的前面或后面（可以跨层级）。",
+    "move": {
+      "title": "移动部门",
+      "confirm": "把“{{name}}”移到“{{target}}”下？部门里的员工和它的下级部门会一起移动。按部门范围授权的角色，能看到的人员范围会随之变化。",
+      "toTop": "把“{{name}}”移到最上层？部门里的员工和它的下级部门会一起移动。按部门范围授权的角色，能看到的人员范围会随之变化。"
     }
   },
   "employeeCert": {
