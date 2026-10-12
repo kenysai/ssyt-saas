@@ -6,6 +6,7 @@ import { Api, gridRow, muiSelect, t, uniq } from './helpers'
 test.describe('invoice tool', () => {
   let api: Api
   const sellerIds: number[] = []
+  const customerNames: string[] = [] // saved customers the tests create or cause to be saved
   test.beforeAll(async () => {
     api = await Api.create()
     // The first seller of an empty install becomes the default and the default cannot be deleted, so
@@ -17,6 +18,8 @@ test.describe('invoice tool', () => {
   })
   test.afterAll(async () => {
     for (const id of sellerIds) await api.del(`/api/invoice-sellers/${id}`)
+    const saved = await api.get<{ id: number; name: string }[]>('/api/invoice-parties')
+    for (const p of saved.filter((x) => customerNames.includes(x.name))) await api.del(`/api/invoice-parties/${p.id}`)
     await api.dispose()
   })
 
@@ -146,6 +149,123 @@ test.describe('invoice tool', () => {
     await gridRow(page, name).getByRole('button', { name: t('invoice.action.deleteSeller') }).click()
     await page.getByRole('dialog').getByRole('button', { name: t('common.action.confirm') }).click()
     await expect(page.getByRole('alert').filter({ hasText: t('invoice.toast.sellerDeleted') })).toBeVisible()
+    await expect(gridRow(page, name)).toHaveCount(0)
+  })
+
+  const billName = () => `${t('invoice.label.billTo')} - ${t('invoice.field.name')}`
+  const billAddress = () => `${t('invoice.label.billTo')} - ${t('invoice.field.address')}`
+
+  async function fillOneItem(page: import('@playwright/test').Page, price: string) {
+    await page.getByLabel(`${t('invoice.field.description')} 1`, { exact: true }).fill('Work')
+    await page.getByLabel(`${t('invoice.field.unitPrice')} 1`, { exact: true }).fill(price)
+  }
+  async function generateAndClose(page: import('@playwright/test').Page) {
+    await page.getByRole('button', { name: t('invoice.action.generate') }).click()
+    const issued = page.getByRole('dialog').filter({ hasText: t('invoice.dialog.issuedTitle') })
+    await expect(issued).toBeVisible()
+    await issued.getByRole('button', { name: t('invoice.action.close') }).click()
+  }
+
+  test('a saved customer can be picked (its address follows) and a new customer is saved by default', async ({ page }) => {
+    const name = uniq('SavedCust')
+    const fresh = uniq('FreshCust')
+    customerNames.push(name, fresh)
+    await api.post('/api/invoice-parties', { name, address: 'Line One\nTax code: 9', note: 'VN entity' })
+
+    await page.goto('/tools/invoice')
+    const nameBox = page.getByLabel(billName(), { exact: false })
+    await nameBox.fill(name.slice(0, 9)) // a part of the name is enough to find it
+    await page.getByRole('option', { name: new RegExp(name) }).click()
+    await expect(nameBox).toHaveValue(name)
+    await expect(page.getByLabel(billAddress(), { exact: false })).toHaveValue('Line One\nTax code: 9')
+    // it is already saved, so no "save" tick is offered
+    await expect(page.getByLabel(t('invoice.field.saveParty'))).toHaveCount(0)
+    await fillOneItem(page, '10')
+    await generateAndClose(page)
+
+    // issuing to a saved customer counts a use and does not add another entry
+    const afterPick = (await api.get<{ name: string; use_count: number }[]>('/api/invoice-parties')).filter((p) => p.name === name)
+    expect(afterPick).toHaveLength(1)
+    expect(afterPick[0].use_count).toBe(1)
+
+    // a customer that is not saved yet gets the tick, on by default, and is saved with the invoice
+    await nameBox.fill(fresh)
+    await expect(page.getByLabel(t('invoice.field.saveParty'))).toBeChecked()
+    await fillOneItem(page, '20')
+    await generateAndClose(page)
+    const saved = (await api.get<{ name: string; use_count: number }[]>('/api/invoice-parties')).filter((p) => p.name === fresh)
+    expect(saved).toHaveLength(1)
+    expect(saved[0].use_count).toBe(1)
+  })
+
+  test('unticking "save" keeps a new customer out of the saved ones', async ({ page }) => {
+    const once = uniq('OnceCust')
+    customerNames.push(once)
+    await page.goto('/tools/invoice')
+    await page.getByLabel(billName(), { exact: false }).fill(once)
+    await page.getByLabel(t('invoice.field.saveParty')).uncheck()
+    await fillOneItem(page, '5')
+    await generateAndClose(page)
+    const saved = await api.get<{ name: string }[]>('/api/invoice-parties')
+    expect(saved.some((p) => p.name === once)).toBe(false)
+  })
+
+  test('copying a past invoice fills the form from it, keeping the P.O. and ship date but not the number or date', async ({ page }) => {
+    const seller = await createSeller(uniq('E2ESeller'), 'CP')
+    const customer = uniq('CopyCust')
+    customerNames.push(customer)
+    const inv = await api.post<{ id: number; invoice_no: string }>('/api/invoices', {
+      seller_id: seller.id, invoice_date: '2026-08-07', invoice_suffix: 'CP', bill_to: { name: customer, address: 'Hanoi' },
+      salesperson: 'Stephen', po_number: 'PO-77', ship_date: '2026-08-09', terms: 'Net 30', tax_rate: 10, shipping: 5,
+      items: [{ quantity: 2, description: 'Fees\nJuly 2026', unit_price: 50 }],
+    })
+
+    await page.goto('/tools/invoice')
+    await page.getByRole('tab', { name: t('invoice.tab.history') }).click()
+    await page.getByPlaceholder(t('invoice.field.keyword')).fill(customer)
+    await gridRow(page, customer).getByRole('button', { name: t('invoice.action.copy') }).click()
+
+    await expect(page.getByRole('tab', { name: t('invoice.tab.generate') })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByText(t('invoice.message.copyHint', { no: inv.invoice_no }))).toBeVisible()
+    await expect(page.getByLabel(billName(), { exact: false })).toHaveValue(customer)
+    await expect(page.getByLabel(billAddress(), { exact: false })).toHaveValue('Hanoi')
+    await expect(page.getByLabel(t('invoice.field.poNumber'))).toHaveValue('PO-77')
+    await expect(page.getByLabel(t('invoice.field.shipDate'))).toHaveValue('2026-08-09')
+    await expect(page.getByLabel(t('invoice.field.suffix'), { exact: false })).toHaveValue('CP')
+    await expect(page.getByLabel(`${t('invoice.field.description')} 1`, { exact: true })).toHaveValue('Fees\nJuly 2026')
+    await expect(page.getByLabel(`${t('invoice.field.quantity')} 1`, { exact: true })).toHaveValue('2')
+    await expect(page.getByLabel(t('invoice.field.invoiceDate'), { exact: false })).not.toHaveValue('2026-08-07') // today
+    await expect(page.getByTestId('invoice-total')).toHaveText('US$115.00') // 2 x 50 + 10% + 5
+
+    await generateAndClose(page)
+    const mine = await api.get<{ items: { invoice_no: string }[] }>(`/api/invoices?keyword=${encodeURIComponent(customer)}`)
+    expect(mine.items).toHaveLength(2)
+    expect(new Set(mine.items.map((i) => i.invoice_no)).size).toBe(2) // the copy has a number of its own
+  })
+
+  test('saved customers can be added, edited and deleted in their tab', async ({ page }) => {
+    const name = uniq('TabCust')
+    customerNames.push(name)
+    await page.goto('/tools/invoice')
+    await page.getByRole('tab', { name: t('invoice.tab.parties') }).click()
+
+    await page.getByRole('button', { name: t('invoice.action.newParty') }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel(t('invoice.field.name'), { exact: false }).fill(name)
+    await dialog.getByLabel(t('invoice.field.address'), { exact: false }).fill('Somewhere 1')
+    await dialog.getByLabel(t('invoice.field.partyNote')).fill('first note')
+    await dialog.getByRole('button', { name: t('common.action.save') }).click()
+    await expect(page.getByRole('alert').filter({ hasText: t('invoice.toast.partySaved') })).toBeVisible()
+    await expect(gridRow(page, name)).toContainText('first note')
+
+    await gridRow(page, name).getByRole('button', { name: t('invoice.action.editParty') }).click()
+    await dialog.getByLabel(t('invoice.field.partyNote')).fill('second note')
+    await dialog.getByRole('button', { name: t('common.action.save') }).click()
+    await expect(gridRow(page, name)).toContainText('second note')
+
+    await gridRow(page, name).getByRole('button', { name: t('invoice.action.deleteParty') }).click()
+    await page.getByRole('dialog').getByRole('button', { name: t('common.action.confirm') }).click()
+    await expect(page.getByRole('alert').filter({ hasText: t('invoice.toast.partyDeleted') })).toBeVisible()
     await expect(gridRow(page, name)).toHaveCount(0)
   })
 })

@@ -901,7 +901,8 @@
     "tab": {
       "generate": "Issue invoice",
       "history": "History",
-      "sellers": "Sellers"
+      "sellers": "Sellers",
+      "parties": "Saved customers"
     },
     "label": {
       "sectionBasic": "Basics",
@@ -950,11 +951,15 @@
       "bankAccount": "Account number",
       "accountName": "Account name",
       "swiftCode": "Swift code",
-      "isDefault": "Make this the default seller"
+      "isDefault": "Make this the default seller",
+      "saveParty": "Save as a saved customer",
+      "partyNote": "Note"
     },
     "placeholder": {
       "suffix": "e.g. SH",
-      "billAddress": "Address, may include the tax code, one line per row"
+      "billAddress": "Address, may include the tax code, one line per row",
+      "partyNote": "Tells entities of one customer apart, e.g. Vietnam entity",
+      "billName": "Type a name, or pick a saved customer"
     },
     "column": {
       "invoiceNo": "Invoice #",
@@ -969,7 +974,12 @@
       "sellerName": "Company",
       "suffix": "Suffix",
       "bankAccount": "Account",
-      "default": "Default"
+      "default": "Default",
+      "partyName": "Name",
+      "partyAddress": "Address",
+      "partyNote": "Note",
+      "useCount": "Times used",
+      "lastUsed": "Last used"
     },
     "status": {
       "issued": "Issued",
@@ -986,7 +996,11 @@
       "editSeller": "Edit",
       "deleteSeller": "Delete",
       "close": "Close",
-      "reset": "Reset"
+      "reset": "Reset",
+      "newParty": "New saved customer",
+      "editParty": "Edit",
+      "deleteParty": "Delete",
+      "copy": "Copy as new invoice"
     },
     "dialog": {
       "issuedTitle": "Invoice generated",
@@ -996,7 +1010,11 @@
       "sellerCreate": "New seller",
       "sellerEdit": "Edit seller",
       "sellerDeleteTitle": "Delete seller",
-      "sellerDeleteMessage": "Delete \"{{name}}\"? Invoices already issued are not affected."
+      "sellerDeleteMessage": "Delete \"{{name}}\"? Invoices already issued are not affected.",
+      "partyCreate": "New saved customer",
+      "partyEdit": "Edit saved customer",
+      "partyDeleteTitle": "Delete saved customer",
+      "partyDeleteMessage": "Delete \"{{name}}\"? Invoices already issued are not affected."
     },
     "toast": {
       "issueFailed": "Failed to generate the invoice",
@@ -1006,7 +1024,12 @@
       "sellerSaved": "Seller saved",
       "sellerSaveFailed": "Failed to save the seller",
       "sellerDeleted": "Seller deleted",
-      "sellerDeleteFailed": "Failed to delete the seller"
+      "sellerDeleteFailed": "Failed to delete the seller",
+      "partySaved": "Saved customer saved",
+      "partySaveFailed": "Failed to save the customer",
+      "partyDeleted": "Saved customer deleted",
+      "partyDeleteFailed": "Failed to delete the customer",
+      "copyFailed": "Failed to read this invoice"
     },
     "message": {
       "noSeller": "There is no seller yet. Create one on the Sellers tab first.",
@@ -1015,7 +1038,11 @@
       "invalidItems": "Check the lines: description is required, quantity above 0, quantity and price with at most two decimals",
       "invalidNumber": "{{field}} is not valid (at most two decimals)",
       "defaultSellerHint": "The default seller cannot be deleted; make another seller the default first",
-      "noInvoices": "No invoices yet"
+      "noInvoices": "No invoices yet",
+      "noParties": "No saved customers yet. Tick \"Save as a saved customer\" when invoicing, or add one here.",
+      "copyHint": "Filled in from invoice {{no}}. The number and invoice date are set by the system; check the months and amounts in the descriptions.",
+      "copyVoidHint": "Invoice {{no}} is void; this one reissues it with corrections. Check the content.",
+      "copySellerGone": "The original seller no longer exists; the default seller is used."
     }
   },
   "tools": {

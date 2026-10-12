@@ -1,46 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import dayjs from 'dayjs'
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel,
+  Alert, Autocomplete, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel,
   Grid, IconButton, InputLabel, MenuItem, Select, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material'
 import { useToast } from '@/components'
 import { apiErrorMessage } from '@/utils/password'
-import { CURRENCIES, MAX_INVOICE_ITEMS, downloadInvoicePdf, invoiceApi, type CreateInvoiceRequest, type Invoice } from '../api'
+import { CURRENCIES, MAX_INVOICE_ITEMS, downloadInvoicePdf, invoiceApi, type CreateInvoiceRequest, type Invoice, type InvoiceDetail } from '../api'
 import { useAuthStore } from '@/store/authStore'
+import type { ItemDraft } from '../draft'
 import { computeTotals, formatMoney, parseHundredths } from '../calc'
-
-interface ItemDraft {
-  quantity: string
-  description: string
-  unit_price: string
-}
-
-const newItem = (): ItemDraft => ({ quantity: '1', description: '', unit_price: '' })
-
-const initialForm = () => ({
-  sellerId: '',
-  invoiceDate: dayjs().format('YYYY-MM-DD'),
-  suffix: '',
-  currency: 'USD',
-  billName: '',
-  billAddress: '',
-  shipSame: true,
-  shipName: '',
-  shipAddress: '',
-  comments: '',
-  salesperson: '',
-  poNumber: '',
-  shipDate: '',
-  shipVia: '',
-  fobPoint: '',
-  terms: '',
-  taxRate: '0',
-  shipping: '0',
-})
+import { draftFromInvoice, filterParties, findParty, initialForm, newItem } from '../draft'
 
 function SectionTitle({ children, first }: { children: string; first?: boolean }) {
   return (
@@ -52,23 +24,31 @@ function SectionTitle({ children, first }: { children: string; first?: boolean }
   )
 }
 
-export function InvoiceForm() {
+// copyFrom: an issued invoice this one starts from (see draftFromInvoice); the parent remounts the form for each copy.
+export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
   const canManageSellers = useAuthStore((s) => s.hasPermission('invoice:manage-sellers'))
-  const [form, setForm] = useState(initialForm)
-  const [items, setItems] = useState<ItemDraft[]>([newItem()])
+  const [start] = useState(() => (copyFrom ? draftFromInvoice(copyFrom, copyFrom.seller_id !== null ? [copyFrom.seller_id] : []) : null))
+  const [form, setForm] = useState(() => start?.form ?? initialForm())
+  const [items, setItems] = useState<ItemDraft[]>(() => start?.items ?? [newItem()])
   const [issued, setIssued] = useState<Invoice | null>(null)
+  const [sellerGone, setSellerGone] = useState(false)
+  const [saveParty, setSaveParty] = useState(true)
 
   const { data: sellersData } = useQuery({ queryKey: ['invoices', 'sellers'], queryFn: invoiceApi.listSellers })
   const sellers = useMemo(() => (sellersData?.success ? sellersData.data : []), [sellersData])
+  const { data: partiesData } = useQuery({ queryKey: ['invoices', 'parties'], queryFn: invoiceApi.listParties })
+  const parties = useMemo(() => (partiesData?.success ? partiesData.data : []), [partiesData])
 
   // Start from the default seller (the list puts it first) and take its number suffix; the
-  // suffix stays editable for this one invoice.
+  // suffix stays editable for this one invoice. A copied invoice keeps its seller and suffix, unless
+  // that seller is gone: then the default seller is used and the user is told.
   useEffect(() => {
-    if (form.sellerId || sellers.length === 0) return
-    setForm((f) => ({ ...f, sellerId: String(sellers[0].id), suffix: sellers[0].invoice_suffix }))
+    if (sellers.length === 0 || sellers.some((s) => String(s.id) === form.sellerId)) return
+    if (form.sellerId) setSellerGone(true)
+    setForm((f) => ({ ...f, sellerId: String(sellers[0].id), suffix: f.suffix || sellers[0].invoice_suffix }))
   }, [sellers, form.sellerId])
 
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
@@ -127,6 +107,7 @@ export function InvoiceForm() {
       items: items.map((it) => ({ quantity: Number(it.quantity), description: it.description, unit_price: Number(it.unit_price) })),
       tax_rate: Number(form.taxRate),
       shipping: Number(form.shipping),
+      save_party: saveParty,
     })
   }
 
@@ -143,6 +124,12 @@ export function InvoiceForm() {
 
   return (
     <Box sx={{ maxWidth: 960 }}>
+      {copyFrom && (
+        <Alert severity={copyFrom.status === 'void' ? 'warning' : 'info'} sx={{ mb: 2 }}>
+          {t(copyFrom.status === 'void' ? 'invoice.message.copyVoidHint' : 'invoice.message.copyHint', { no: copyFrom.invoice_no })}
+          {sellerGone && ` ${t('invoice.message.copySellerGone')}`}
+        </Alert>
+      )}
       <Grid container spacing={2}>
         <SectionTitle first>{t('invoice.label.sectionBasic')}</SectionTitle>
         <Grid size={{ xs: 12, sm: 6 }}>
@@ -179,13 +166,45 @@ export function InvoiceForm() {
 
         <SectionTitle>{t('invoice.label.sectionCustomer')}</SectionTitle>
         <Grid size={{ xs: 12, sm: 6 }}>
-          <TextField label={`${t('invoice.label.billTo')} - ${t('invoice.field.name')}`} required fullWidth value={form.billName}
-            onChange={(e) => set({ billName: e.target.value })} slotProps={{ htmlInput: { maxLength: 255 } }} />
+          {/* Typed freely or picked from the saved customers; a pick fills in the address too, and both stay editable. */}
+          <Autocomplete
+            freeSolo
+            options={parties}
+            filterOptions={(options, state) => filterParties(options, state.inputValue)}
+            getOptionLabel={(o) => (typeof o === 'string' ? o : o.name)}
+            getOptionKey={(o) => (typeof o === 'string' ? o : o.id)}
+            inputValue={form.billName}
+            onInputChange={(_, value, reason) => { if (reason === 'input' || reason === 'clear') set({ billName: value }) }}
+            onChange={(_, value) => { if (value && typeof value !== 'string') set({ billName: value.name, billAddress: value.address }) }}
+            renderOption={(props, p) => {
+              const { key, ...rest } = props
+              return (
+                <li key={key} {...rest}>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="body2" noWrap>{p.name}{p.note ? ` · ${p.note}` : ''}</Typography>
+                    <Typography variant="caption" color="text.secondary" noWrap component="div">{p.address.split('\n')[0]}</Typography>
+                  </Box>
+                </li>
+              )
+            }}
+            renderInput={(params) => (
+              <TextField {...params} label={`${t('invoice.label.billTo')} - ${t('invoice.field.name')}`} required placeholder={t('invoice.placeholder.billName')}
+                slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, maxLength: 255 } }} />
+            )}
+          />
         </Grid>
         <Grid size={{ xs: 12, sm: 6 }}>
           <TextField label={`${t('invoice.label.billTo')} - ${t('invoice.field.address')}`} fullWidth multiline minRows={2} value={form.billAddress}
             placeholder={t('invoice.placeholder.billAddress')} onChange={(e) => set({ billAddress: e.target.value })} />
         </Grid>
+        {form.billName.trim() !== '' && !findParty(parties, form.billName, form.billAddress) && (
+          <Grid size={{ xs: 12 }}>
+            <FormControlLabel
+              control={<Checkbox checked={saveParty} onChange={(e) => setSaveParty(e.target.checked)} />}
+              label={t('invoice.field.saveParty')}
+            />
+          </Grid>
+        )}
         <Grid size={{ xs: 12 }}>
           <FormControlLabel
             control={<Checkbox checked={form.shipSame} onChange={(e) => set({ shipSame: e.target.checked })} />}

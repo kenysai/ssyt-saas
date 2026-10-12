@@ -1,0 +1,137 @@
+import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Grid, IconButton, TextField } from '@mui/material'
+import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon } from '@mui/icons-material'
+import { GridColDef } from '@mui/x-data-grid'
+import { ConfirmDialog, DataTable, useToast } from '@/components'
+import { useAuthStore } from '@/store/authStore'
+import { formatDateTime } from '@/utils/date'
+import { apiErrorMessage } from '@/utils/password'
+import { invoiceApi, type SavedParty, type SavedPartyInput } from '../api'
+
+const emptyParty: SavedPartyInput = { name: '', address: '', note: '' }
+
+export function PartyManager() {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  // Whoever can issue invoices can add and change entries; deleting is for finance and administrators.
+  const canDelete = useAuthStore((s) => s.hasPermission('invoice:manage-parties'))
+  const [editing, setEditing] = useState<SavedParty | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [form, setForm] = useState<SavedPartyInput>(emptyParty)
+  const [deleting, setDeleting] = useState<SavedParty | null>(null)
+
+  const { data, isFetching } = useQuery({ queryKey: ['invoices', 'parties'], queryFn: invoiceApi.listParties })
+  const parties = data?.success ? data.data : []
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['invoices', 'parties'] })
+
+  const saveMutation = useMutation({
+    mutationFn: (input: SavedPartyInput) => (editing ? invoiceApi.updateParty(editing.id, input) : invoiceApi.createParty(input)),
+    onSuccess: () => {
+      toast.success(t('invoice.toast.partySaved'))
+      refresh()
+      setDialogOpen(false)
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('invoice.toast.partySaveFailed'))),
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => invoiceApi.deleteParty(id),
+    onSuccess: () => {
+      toast.success(t('invoice.toast.partyDeleted'))
+      refresh()
+      setDeleting(null)
+    },
+    onError: (e: unknown) => {
+      toast.error(apiErrorMessage(e, t('invoice.toast.partyDeleteFailed')))
+      setDeleting(null)
+    },
+  })
+
+  const openCreate = () => {
+    setEditing(null)
+    setForm(emptyParty)
+    setDialogOpen(true)
+  }
+  const openEdit = (p: SavedParty) => {
+    setEditing(p)
+    setForm({ name: p.name, address: p.address, note: p.note })
+    setDialogOpen(true)
+  }
+
+  const columns: GridColDef<SavedParty>[] = useMemo(() => [
+    { field: 'name', headerName: t('invoice.column.partyName'), flex: 1, minWidth: 220 },
+    { field: 'address', headerName: t('invoice.column.partyAddress'), flex: 1.4, minWidth: 260, valueGetter: (_, row) => row.address.replace(/\n/g, ' · ') },
+    { field: 'note', headerName: t('invoice.column.partyNote'), width: 160 },
+    { field: 'use_count', headerName: t('invoice.column.useCount'), width: 110, type: 'number' },
+    {
+      field: 'last_used_at', headerName: t('invoice.column.lastUsed'), width: 160,
+      valueGetter: (_, row) => (row.last_used_at ? formatDateTime(row.last_used_at) : ''),
+    },
+    {
+      field: 'actions', headerName: t('invoice.column.actions'), width: 110, sortable: false,
+      renderCell: (params) => (
+        <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+          <IconButton size="small" title={t('invoice.action.editParty')} aria-label={t('invoice.action.editParty')} onClick={() => openEdit(params.row)}>
+            <EditIcon fontSize="small" />
+          </IconButton>
+          {canDelete && (
+            <IconButton size="small" color="error" title={t('invoice.action.deleteParty')} aria-label={t('invoice.action.deleteParty')} onClick={() => setDeleting(params.row)}>
+              <DeleteIcon fontSize="small" />
+            </IconButton>
+          )}
+        </Box>
+      ),
+    },
+  ], [t, canDelete])
+
+  return (
+    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2, flexShrink: 0 }}>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('invoice.action.newParty')}</Button>
+      </Box>
+      <Box sx={{ flex: 1, minHeight: 320 }}>
+        <DataTable rows={parties} columns={columns} loading={isFetching} hideFooter localeText={{ noRowsLabel: t('invoice.message.noParties') }} />
+      </Box>
+
+      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>{editing ? t('invoice.dialog.partyEdit') : t('invoice.dialog.partyCreate')}</DialogTitle>
+        <DialogContent>
+          <Grid container spacing={2} sx={{ pt: 1 }}>
+            <Grid size={{ xs: 12 }}>
+              <TextField label={t('invoice.field.name')} required fullWidth value={form.name} slotProps={{ htmlInput: { maxLength: 255 } }}
+                onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </Grid>
+            <Grid size={{ xs: 12 }}>
+              <TextField label={t('invoice.field.address')} fullWidth multiline minRows={3} value={form.address} placeholder={t('invoice.placeholder.billAddress')}
+                onChange={(e) => setForm({ ...form, address: e.target.value })} />
+            </Grid>
+            <Grid size={{ xs: 12 }}>
+              <TextField label={t('invoice.field.partyNote')} fullWidth value={form.note} placeholder={t('invoice.placeholder.partyNote')}
+                slotProps={{ htmlInput: { maxLength: 255 } }} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+            </Grid>
+          </Grid>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
+          <Button variant="contained" disabled={!form.name.trim() || saveMutation.isPending} onClick={() => saveMutation.mutate(form)}>
+            {t('common.action.save')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!deleting}
+        title={t('invoice.dialog.partyDeleteTitle')}
+        message={t('invoice.dialog.partyDeleteMessage', { name: deleting?.name })}
+        confirmColor="error"
+        loading={deleteMutation.isPending}
+        onConfirm={() => deleting && deleteMutation.mutate(deleting.id)}
+        onCancel={() => setDeleting(null)}
+      />
+    </Box>
+  )
+}

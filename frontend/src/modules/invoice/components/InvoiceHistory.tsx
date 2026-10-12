@@ -5,7 +5,7 @@ import dayjs from 'dayjs'
 import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, TextField, Typography,
 } from '@mui/material'
-import { Block as VoidIcon, Download as DownloadIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
+import { Block as VoidIcon, ContentCopy as CopyIcon, Download as DownloadIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
@@ -14,7 +14,8 @@ import { apiErrorMessage } from '@/utils/password'
 import { downloadInvoicePdf, invoiceApi, type Invoice } from '../api'
 import { formatMoney } from '../calc'
 
-export function InvoiceHistory() {
+// onCopy: start a new invoice from this one (the page opens the issue tab filled in).
+export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) {
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -77,12 +78,17 @@ export function InvoiceHistory() {
       valueGetter: (_, row) => dayjs(row.created_at).format('YYYY-MM-DD HH:mm'),
     },
     {
-      field: 'actions', headerName: t('invoice.column.actions'), width: 100, sortable: false,
+      field: 'actions', headerName: t('invoice.column.actions'), width: 130, sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <IconButton size="small" title={t('invoice.action.download')} aria-label={t('invoice.action.download')} onClick={() => download(params.row)}>
             <DownloadIcon fontSize="small" />
           </IconButton>
+          {onCopy && (
+            <IconButton size="small" title={t('invoice.action.copy')} aria-label={t('invoice.action.copy')} onClick={() => onCopy(params.row)}>
+              <CopyIcon fontSize="small" />
+            </IconButton>
+          )}
           {canVoid && params.row.status === 'issued' && (
             <IconButton size="small" color="error" title={t('invoice.action.void')} aria-label={t('invoice.action.void')} onClick={() => setVoiding(params.row)}>
               <VoidIcon fontSize="small" />
@@ -92,7 +98,7 @@ export function InvoiceHistory() {
       ),
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [t, canVoid])
+  ], [t, canVoid, onCopy])
 
   return (
     <>

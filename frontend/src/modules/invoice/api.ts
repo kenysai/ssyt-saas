@@ -47,7 +47,20 @@ export interface CreateInvoiceRequest {
   items: InvoiceLineInput[]
   tax_rate: number
   shipping: number
+  save_party?: boolean // keep the Bill To in the saved customers if it is not there yet
 }
+
+// A customer entity kept to be picked on later invoices. Not tied to a client: one client can have several.
+export interface SavedParty {
+  id: number
+  name: string
+  address: string
+  note: string
+  use_count: number
+  last_used_at: string | null
+}
+
+export type SavedPartyInput = Pick<SavedParty, 'name' | 'address' | 'note'>
 
 export type InvoiceStatus = 'issued' | 'void'
 
@@ -66,6 +79,26 @@ export interface Invoice {
   created_by: string
   created_by_name: string
   created_at: string
+}
+
+// What was printed on an invoice, as stored; a copy of an invoice starts from it.
+export interface InvoiceContent {
+  bill_to: InvoiceParty
+  ship_to: InvoiceParty
+  comments: string
+  salesperson: string
+  po_number: string
+  ship_date: string
+  ship_via: string
+  fob_point: string
+  terms: string
+  items: InvoiceLineInput[]
+  tax_rate: number
+}
+
+export interface InvoiceDetail extends Invoice {
+  seller_id: number | null
+  content: InvoiceContent
 }
 
 export interface InvoiceListResponse {
@@ -94,6 +127,13 @@ export const invoiceApi = {
     apiClient.put(`/api/invoice-sellers/${id}`, data) as Promise<ApiResponse<InvoiceSeller>>,
   deleteSeller: (id: number) => apiClient.delete(`/api/invoice-sellers/${id}`) as Promise<ApiResponse<null>>,
 
+  listParties: () => apiClient.get('/api/invoice-parties') as Promise<ApiResponse<SavedParty[]>>,
+  createParty: (data: SavedPartyInput) => apiClient.post('/api/invoice-parties', data) as Promise<ApiResponse<SavedParty>>,
+  updateParty: (id: number, data: SavedPartyInput) =>
+    apiClient.put(`/api/invoice-parties/${id}`, data) as Promise<ApiResponse<SavedParty>>,
+  deleteParty: (id: number) => apiClient.delete(`/api/invoice-parties/${id}`) as Promise<ApiResponse<null>>,
+
+  get: (id: number) => apiClient.get(`/api/invoices/${id}`) as Promise<ApiResponse<InvoiceDetail>>,
   create: (data: CreateInvoiceRequest) => apiClient.post('/api/invoices', data) as Promise<ApiResponse<Invoice>>,
   list: (params: { page: number; page_size: number; status?: string; keyword?: string }) =>
     apiClient.get('/api/invoices', { params }) as Promise<ApiResponse<InvoiceListResponse>>,
