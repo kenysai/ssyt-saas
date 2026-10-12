@@ -38,6 +38,20 @@ export function findDepartment(tree: Department[], id: number): Department | und
   return indexTree(tree).byId.get(id)
 }
 
+// Every department with its path ("A / B / C"), in tree order, for pickers.
+export function flattenWithPath(tree: Department[]): { id: number; name: string; path: string }[] {
+  const out: { id: number; name: string; path: string }[] = []
+  const walk = (list: Department[], prefix: string) => {
+    for (const d of list) {
+      const path = prefix ? `${prefix} / ${d.name}` : d.name
+      out.push({ id: d.id, name: d.name, path })
+      walk(d.children ?? [], path)
+    }
+  }
+  walk(tree, '')
+  return out
+}
+
 // Every department below `id`.
 export function descendantIds(tree: Department[], id: number): Set<number> {
   const out = new Set<number>()

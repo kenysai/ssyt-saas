@@ -43,6 +43,14 @@ export interface UpdateDepartmentRequest {
   hide_dept?: boolean
 }
 
+// What still points at a department: it cannot be deleted while people are in it or a WeCom department stands for
+// it, unless they are handed to another department.
+export interface DepartmentUsage {
+  member_count: number
+  mapping_count: number
+  child_count: number
+}
+
 export interface ImportDepartmentRow {
   name: string
   parent_path: string
@@ -98,8 +106,13 @@ export const departmentApi = {
     return apiClient.put(`/api/departments/${id}`, data) as Promise<ApiResponse<Department>>
   },
 
-  delete: async (id: number): Promise<ApiResponse<null>> => {
-    return apiClient.delete(`/api/departments/${id}`) as Promise<ApiResponse<null>>
+  usage: async (id: number): Promise<ApiResponse<DepartmentUsage>> => {
+    return apiClient.get(`/api/departments/${id}/usage`) as Promise<ApiResponse<DepartmentUsage>>
+  },
+
+  // moveTo: the department that takes over the people (and WeCom mappings) of the one deleted
+  delete: async (id: number, moveTo?: number): Promise<ApiResponse<null>> => {
+    return apiClient.delete(`/api/departments/${id}`, { params: moveTo ? { move_to: moveTo } : undefined }) as Promise<ApiResponse<null>>
   },
 
   // Puts a department under another parent (null = the top level) at a position among its new siblings; its people

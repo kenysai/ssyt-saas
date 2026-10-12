@@ -1958,7 +1958,11 @@
     },
     "delete": {
       "title": "Delete Department",
-      "confirm": "Delete \"{{name}}\"?"
+      "confirm": "Delete \"{{name}}\"?",
+      "inUse": "\"{{name}}\" still has {{members}} employee(s) and {{mappings}} WeCom mapping(s). Choose the department to hand them to: they are moved and the department is deleted in one step.",
+      "moveTo": "Move them to",
+      "confirmMove": "Move and delete",
+      "hasChildren": "\"{{name}}\" still has sub-departments. Move or delete them first."
     },
     "toast": {
       "createSuccess": "Department created",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Department } from './api'
-import { changesParent, descendantIds, findDepartment, resolveMove, zoneFor } from './deptTree'
+import { changesParent, descendantIds, findDepartment, flattenWithPath, resolveMove, zoneFor } from './deptTree'
 
 const d = (id: number, name: string, children: Department[] = []): Department =>
   ({ id, name, order_index: 0, created_at: '', updated_at: '', children }) as Department
@@ -62,6 +62,10 @@ describe('tree helpers', () => {
     expect([...descendantIds(tree, 1)].sort()).toEqual([2, 3])
     expect(descendantIds(tree, 6).size).toBe(0)
     expect(findDepartment(tree, 5)?.name).toBe('B1')
+  })
+
+  it('lists departments with their paths, in tree order', () => {
+    expect(flattenWithPath(tree).map((x) => x.path)).toEqual(['A', 'A / A1', 'A / A2', 'B', 'B / B1', 'C'])
   })
 
   it('tells a change of parent from a change of order', () => {

@@ -17,6 +17,8 @@ import {
   Typography,
   IconButton,
   Chip,
+  Alert,
+  Autocomplete,
 } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -24,6 +26,7 @@ import { useTranslation } from 'react-i18next'
 import { departmentApi, type Department, type CreateDepartmentRequest, type ImportDepartmentRow, type ImportDepartmentResult, type ImportDepartmentResultRow } from '../api'
 import { employeeApi } from '@/modules/employee/api'
 import { useToast, ConfirmDialog, ImportDialog } from '@/components'
+import { apiErrorMessage } from '@/utils/password'
 import { parseTableFile, cleanText } from '@/utils/importFile'
 import { useAuthStore } from '@/store/authStore'
 import {
@@ -39,7 +42,7 @@ import {
   type DragMoveEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
-import { changesParent, descendantIds, findDepartment, resolveMove, zoneFor, type DropZone, type MoveTarget } from '../deptTree'
+import { changesParent, descendantIds, findDepartment, flattenWithPath, resolveMove, zoneFor, type DropZone, type MoveTarget } from '../deptTree'
 
 export function DepartmentSettings() {
   const { t } = useTranslation()
@@ -47,6 +50,7 @@ export function DepartmentSettings() {
   const [editingDept, setEditingDept] = useState<Department | null>(null)
   const [selectedParentId, setSelectedParentId] = useState<number | undefined>()
   const [deleteConfirm, setDeleteConfirm] = useState<Department | null>(null)
+  const [moveTo, setMoveTo] = useState<{ id: number; path: string } | null>(null) // where the people of a deleted department go
   const [formData, setFormData] = useState({
     name: '',
     leader_id: '',
@@ -89,14 +93,29 @@ export function DepartmentSettings() {
     onError: () => toast.error(t('deptSettings.toast.updateFailed')),
   })
 
+  // What is still in the department being deleted decides what the dialog asks.
+  const { data: usageData, isLoading: usageLoading } = useQuery({
+    queryKey: ['departments', 'usage', deleteConfirm?.id],
+    queryFn: () => departmentApi.usage(deleteConfirm!.id),
+    enabled: !!deleteConfirm,
+    gcTime: 0,
+  })
+  const usage = usageData?.success ? usageData.data : null
+
+  const closeDelete = () => {
+    setDeleteConfirm(null)
+    setMoveTo(null)
+  }
+
   const deleteMutation = useMutation({
-    mutationFn: (id: number) => departmentApi.delete(id),
+    mutationFn: ({ id, to }: { id: number; to?: number }) => departmentApi.delete(id, to),
     onSuccess: () => {
       toast.success(t('deptSettings.toast.deleteSuccess'))
       queryClient.invalidateQueries({ queryKey: ['departments'] })
-      setDeleteConfirm(null)
+      queryClient.invalidateQueries({ queryKey: ['employees'] })
+      closeDelete()
     },
-    onError: () => toast.error(t('deptSettings.toast.deleteFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('deptSettings.toast.deleteFailed'))),
   })
 
   // Dragging: which department is held, where the pointer would drop it, and a move to a new parent waiting for
@@ -377,17 +396,47 @@ export function DepartmentSettings() {
         </DialogActions>
       </Dialog>
 
-      {/* Delete Confirm Dialog */}
-      <ConfirmDialog
-        open={!!deleteConfirm}
-        title={t('deptSettings.delete.title')}
-        message={t('deptSettings.delete.confirm', { name: deleteConfirm?.name })}
-        onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
-        onCancel={() => setDeleteConfirm(null)}
-        confirmColor="error"
-        confirmText={t('common.action.delete')}
-        loading={deleteMutation.isPending}
-      />
+      {/* Delete dialog: a department with people (or WeCom mappings) in it needs a department to hand them to */}
+      <Dialog open={!!deleteConfirm} onClose={closeDelete} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('deptSettings.delete.title')}</DialogTitle>
+        <DialogContent>
+          {usageLoading || !usage ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><CircularProgress size={24} /></Box>
+          ) : usage.child_count > 0 ? (
+            <Alert severity="warning">{t('deptSettings.delete.hasChildren', { name: deleteConfirm?.name })}</Alert>
+          ) : usage.member_count > 0 || usage.mapping_count > 0 ? (
+            <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Alert severity="info">
+                {t('deptSettings.delete.inUse', { name: deleteConfirm?.name, members: usage.member_count, mappings: usage.mapping_count })}
+              </Alert>
+              <Autocomplete
+                options={flattenWithPath(treeDepartments).filter((d) => d.id !== deleteConfirm?.id)}
+                value={moveTo ? { id: moveTo.id, name: '', path: moveTo.path } : null}
+                onChange={(_, v) => setMoveTo(v ? { id: v.id, path: v.path } : null)}
+                getOptionLabel={(d) => d.path}
+                isOptionEqualToValue={(a, b) => a.id === b.id}
+                renderInput={(params) => <TextField {...params} required autoFocus label={t('deptSettings.delete.moveTo')} />}
+              />
+            </Box>
+          ) : (
+            <Typography>{t('deptSettings.delete.confirm', { name: deleteConfirm?.name })}</Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={closeDelete}>{t('common.action.cancel')}</Button>
+          <Button
+            variant="contained"
+            color="error"
+            disabled={
+              !usage || usage.child_count > 0 || deleteMutation.isPending ||
+              ((usage.member_count > 0 || usage.mapping_count > 0) && !moveTo)
+            }
+            onClick={() => deleteConfirm && deleteMutation.mutate({ id: deleteConfirm.id, to: moveTo?.id })}
+          >
+            {usage && (usage.member_count > 0 || usage.mapping_count > 0) ? t('deptSettings.delete.confirmMove') : t('common.action.delete')}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <ImportDialog<ImportDepartmentRow, ImportDepartmentResultRow>
         open={importOpen}

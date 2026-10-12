@@ -1958,7 +1958,11 @@
     },
     "delete": {
       "title": "删除部门",
-      "confirm": "确定要删除 \"{{name}}\" 吗？"
+      "confirm": "确定要删除 \"{{name}}\" 吗？",
+      "inUse": "“{{name}}”里还有 {{members}} 位员工、{{mappings}} 个企业微信对应。删除前要先指定把它们转到哪个部门，转移和删除会一起完成。",
+      "moveTo": "转到部门",
+      "confirmMove": "转移并删除",
+      "hasChildren": "“{{name}}”还有下级部门，请先把它们移走或删除。"
     },
     "toast": {
       "createSuccess": "部门创建成功",
