@@ -204,6 +204,35 @@ export interface DepartmentMapChange {
   department_id: number | null // null removes the mapping
 }
 
+// Where a department that has a mapping differs from WeCom: its name, and which department it is under.
+export interface DepartmentDiffItem {
+  department_id: number
+  local_name: string
+  local_path: string
+  wx_dept_id: number
+  wx_name: string
+  name_differs: boolean
+  local_parent_id: number | null
+  local_parent_path: string
+  // same: already where WeCom has it; differs: can move there; unknown: WeCom's parent is not mapped; cycle: would end up
+  // under one of its own sub-departments
+  parent_status: 'same' | 'differs' | 'unknown' | 'cycle'
+  wanted_parent_id: number | null // null with "differs" = the top level
+  wanted_parent_path: string
+}
+
+export interface DepartmentDiffView {
+  items: DepartmentDiffItem[]
+  compared: number // mapped departments looked at
+  ambiguous: number // left out: several WeCom departments stand for the same local one
+}
+
+export interface DepartmentDiffResult {
+  renamed: number
+  moved: number
+  failed: { department_id: number; kind: 'name' | 'move'; reason: string }[]
+}
+
 export interface FillSample {
   employee_id: number
   name: string
@@ -368,6 +397,15 @@ export const wecomApi = {
 
     saveDepartmentMap: async (changes: DepartmentMapChange[]): Promise<ApiResponse<DepartmentMapView>> => {
       return apiClient.put('/api/wecom/sync/department-map', { changes }) as Promise<ApiResponse<DepartmentMapView>>
+    },
+
+    getDepartmentDiff: async (): Promise<ApiResponse<DepartmentDiffView>> => {
+      return apiClient.get('/api/wecom/sync/department-diff') as Promise<ApiResponse<DepartmentDiffView>>
+    },
+
+    // Takes over the chosen differences: `names` take WeCom's name, `moves` go where WeCom has them (local department ids).
+    applyDepartmentDiff: async (names: number[], moves: number[]): Promise<ApiResponse<DepartmentDiffResult>> => {
+      return apiClient.post('/api/wecom/sync/department-diff', { names, moves }) as Promise<ApiResponse<DepartmentDiffResult>>
     },
 
     // What giving the employees who have no department theirs would do (writes nothing).

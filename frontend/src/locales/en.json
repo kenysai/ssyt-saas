@@ -2100,6 +2100,33 @@
         "previewFailed": "Failed to preview",
         "filled": "Filled in the departments of {{count}} employees",
         "fillFailed": "Failed to fill in"
+      },
+      "diff": {
+        "title": "Differences from WeCom",
+        "hint": "Once departments are mapped, this lists those whose name or parent department differs from WeCom. Tick the ones that should follow WeCom and press \"Apply selected\"; the others are not touched.",
+        "noneMapped": "No department is mapped yet; map them above first.",
+        "none": "The name and parent of all {{compared}} mapped departments match WeCom.",
+        "summary": "Of {{compared}} mapped departments, {{names}} differ in name and {{moves}} in parent department.",
+        "ambiguous": "{{count}} more are skipped: several WeCom departments stand for the same one, so which to follow is unclear.",
+        "selectAll": "Select all",
+        "apply": "Apply selected ({{count}})",
+        "takeName": "Take the WeCom name",
+        "takeParent": "Move under the WeCom parent",
+        "topLevel": "Top level",
+        "cycle": "Cannot move: its WeCom parent is one of its own sub-departments",
+        "column": {
+          "department": "Local department",
+          "name": "Name (local → WeCom)",
+          "parent": "Parent department (local → WeCom)"
+        },
+        "confirmTitle": "Apply the selected differences",
+        "confirmBody": "{{names}} department(s) will take the WeCom name and {{moves}} will move under their WeCom parent.",
+        "moveWarning": "A moved department takes its employees and sub-departments with it; for roles limited to their own department, the people they can see change accordingly.",
+        "toast": {
+          "applied": "{{renamed}} renamed, {{moved}} moved",
+          "partial": "{{count}} more were not applied (no longer a difference, or cannot be moved)",
+          "failed": "Failed to apply the differences"
+        }
       }
     },
     "sync": {

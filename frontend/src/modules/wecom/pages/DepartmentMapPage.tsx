@@ -7,6 +7,7 @@ import {
 } from '@mui/material'
 import { useToast } from '@/components'
 import { apiErrorMessage } from '@/utils/password'
+import { DepartmentDiff } from '../components/DepartmentDiff'
 import { wecomApi, type DepartmentMapChange, type DepartmentMapItem, type FillSummary, type LocalDepartmentRef } from '../api'
 
 // Which local department each WeCom department stands for. WeCom's tree and the local one are separate, so a WeCom
@@ -204,6 +205,8 @@ export function DepartmentMapPage() {
               </Box>
             )}
           </Box>
+
+          <DepartmentDiff />
         </>
       )}
 

@@ -2100,6 +2100,33 @@
         "previewFailed": "预览失败",
         "filled": "已补全 {{count}} 位员工的部门",
         "fillFailed": "补全失败"
+      },
+      "diff": {
+        "title": "与企业微信的差异",
+        "hint": "对应好之后，这里列出名称或上级部门和企业微信不一致的部门。勾选要跟随企业微信的项，再点“应用所选”；没勾的不会动。",
+        "noneMapped": "还没有对应好的部门，先在上面完成对应。",
+        "none": "已对应的 {{compared}} 个部门，名称和上级都和企业微信一致。",
+        "summary": "已对应的 {{compared}} 个部门里，{{names}} 个名称不一致，{{moves}} 个上级部门不一致。",
+        "ambiguous": "另有 {{count}} 个部门被多个企业微信部门对应，没法判断以谁为准，已略过。",
+        "selectAll": "全选",
+        "apply": "应用所选（{{count}}）",
+        "takeName": "采用企业微信名称",
+        "takeParent": "移到企业微信的上级下",
+        "topLevel": "最上层",
+        "cycle": "不能移动：企业微信的上级是它自己的下级",
+        "column": {
+          "department": "本地部门",
+          "name": "名称（本地 → 企业微信）",
+          "parent": "上级部门（本地 → 企业微信）"
+        },
+        "confirmTitle": "应用所选差异",
+        "confirmBody": "将把 {{names}} 个部门改成企业微信的名称，{{moves}} 个部门移到企业微信的上级下。",
+        "moveWarning": "移动部门时，里面的员工和下级部门会一起移动；按部门范围授权的角色，能看到的人员范围会随之变化。",
+        "toast": {
+          "applied": "已改名 {{renamed}} 个，已移动 {{moved}} 个",
+          "partial": "另有 {{count}} 项没有应用（已不再是差异，或不能移动）",
+          "failed": "应用差异失败"
+        }
       }
     },
     "sync": {

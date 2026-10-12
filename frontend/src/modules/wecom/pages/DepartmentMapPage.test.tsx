@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
-import { wecomApi, type DepartmentMapView, type FillSummary } from '../api'
+import { wecomApi, type DepartmentDiffItem, type DepartmentDiffView, type DepartmentMapView, type FillSummary } from '../api'
 import { DepartmentMapPage } from './DepartmentMapPage'
 
 const wallet = { id: 12, name: 'Team-Wallet', path: 'BU2 / Team-Wallet' }
@@ -26,8 +26,11 @@ const summary: FillSummary = {
 
 afterEach(() => vi.restoreAllMocks())
 
-const show = (v: DepartmentMapView = view) => {
+const noDiff: DepartmentDiffView = { items: [], compared: 0, ambiguous: 0 }
+
+const show = (v: DepartmentMapView = view, diff: DepartmentDiffView = noDiff) => {
   vi.spyOn(wecomApi.sync, 'getDepartmentMap').mockResolvedValue({ success: true, data: v })
+  vi.spyOn(wecomApi.sync, 'getDepartmentDiff').mockResolvedValue({ success: true, data: diff })
   return renderWithProviders(<DepartmentMapPage />)
 }
 
@@ -88,5 +91,58 @@ describe('DepartmentMapPage', () => {
     await userEvent.click(await screen.findByText(/建议: Team-Wallet/))
     expect(screen.getByRole('button', { name: '预览' })).toBeDisabled()
     expect(screen.getByText('有未保存的对应关系，请先保存再预览。')).toBeInTheDocument()
+  })
+
+  describe('differences from WeCom', () => {
+    const item = (over: Partial<DepartmentDiffItem>): DepartmentDiffItem => ({
+      department_id: 1, local_name: 'Platform', local_path: 'Platform', wx_dept_id: 10, wx_name: 'Platform', name_differs: false,
+      local_parent_id: null, local_parent_path: '', parent_status: 'same', wanted_parent_id: null, wanted_parent_path: '', ...over,
+    })
+    const renamed = item({ department_id: 2, local_name: 'Wallet', local_path: 'Platform / Wallet', wx_name: '钱包组', name_differs: true, local_parent_id: 1, local_parent_path: 'Platform' })
+    const moved = item({ department_id: 3, local_name: 'Ops', local_path: 'Ops', wx_name: 'Ops', parent_status: 'differs', wanted_parent_id: 2, wanted_parent_path: 'Platform / Wallet' })
+    const cycle = item({ department_id: 4, local_name: 'A', local_path: 'A', wx_name: 'A', parent_status: 'cycle', wanted_parent_id: 5, wanted_parent_path: 'A / B' })
+    const diff: DepartmentDiffView = { items: [renamed, moved, cycle], compared: 6, ambiguous: 2 }
+
+    it('says so when no department is mapped yet, and when everything already matches', async () => {
+      const first = show(view, { items: [], compared: 0, ambiguous: 0 })
+      expect(await screen.findByText('还没有对应好的部门，先在上面完成对应。')).toBeInTheDocument()
+      first.unmount()
+      show(view, { items: [], compared: 6, ambiguous: 0 })
+      expect(await screen.findByText('已对应的 6 个部门，名称和上级都和企业微信一致。')).toBeInTheDocument()
+    })
+
+    it('lists each difference with where it goes, marks what cannot be moved, and says what was left out', async () => {
+      show(view, diff)
+      expect(await screen.findByText('已对应的 6 个部门里，1 个名称不一致，1 个上级部门不一致。', { exact: false })).toBeInTheDocument()
+      expect(screen.getByText(/另有 2 个部门被多个企业微信部门对应/)).toBeInTheDocument()
+      expect(screen.getByText('钱包组')).toBeInTheDocument() // Wallet → 钱包组
+      expect(screen.getByText('最上层', { exact: false })).toBeInTheDocument() // Ops: from the top level
+      expect(screen.getByText('不能移动：企业微信的上级是它自己的下级')).toBeInTheDocument()
+      // a department that cannot be moved has nothing to tick
+      expect(screen.queryByRole('checkbox', { name: /移到企业微信的上级下 A$/ })).not.toBeInTheDocument()
+    })
+
+    it('takes over only the ticked differences, after a confirmation that warns about moves', async () => {
+      const apply = vi.spyOn(wecomApi.sync, 'applyDepartmentDiff').mockResolvedValue({ success: true, data: { renamed: 1, moved: 0, failed: [] } })
+      show(view, diff)
+      const applyBtn = await screen.findByRole('button', { name: '应用所选（0）' })
+      expect(applyBtn).toBeDisabled()
+
+      await userEvent.click(screen.getByRole('checkbox', { name: '采用企业微信名称 Platform / Wallet' }))
+      await userEvent.click(screen.getByRole('button', { name: '应用所选（1）' }))
+      expect(screen.queryByText(/一起移动/)).not.toBeInTheDocument() // only a rename: nothing to warn about
+      await userEvent.click(screen.getByRole('button', { name: '确认' }))
+      await waitFor(() => expect(apply).toHaveBeenCalledWith([2], []))
+    })
+
+    it('warns before moving departments, and "select all" ticks every difference that can be taken over', async () => {
+      const apply = vi.spyOn(wecomApi.sync, 'applyDepartmentDiff').mockResolvedValue({ success: true, data: { renamed: 1, moved: 1, failed: [] } })
+      show(view, diff)
+      await userEvent.click(await screen.findByRole('button', { name: '全选' }))
+      await userEvent.click(screen.getByRole('button', { name: '应用所选（2）' })) // the rename and the move, not the cycle
+      expect(screen.getByText(/里面的员工和下级部门会一起移动/)).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: '确认' }))
+      await waitFor(() => expect(apply).toHaveBeenCalledWith([2], [3]))
+    })
   })
 })
