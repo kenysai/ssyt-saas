@@ -59,6 +59,18 @@ test.describe('department tree: drag and drop across levels', () => {
 
   const confirmDialog = (page: Page) => page.getByRole('dialog').filter({ hasText: t('deptSettings.move.title') })
 
+  // Answers the confirmation. For a few milliseconds after a drop the drag library swallows the next click (so that
+  // releasing the mouse does not also click what is under it): a person cannot click that fast, a test can, so click
+  // until the dialog is gone.
+  async function answer(page: Page, button: string) {
+    const dialog = confirmDialog(page)
+    await expect(dialog).toBeVisible()
+    await expect(async () => {
+      await dialog.getByRole('button', { name: button }).click({ timeout: 1000 })
+      await expect(dialog).toHaveCount(0, { timeout: 1000 })
+    }).toPass()
+  }
+
   test('a sub-department can be dropped inside a department of another branch, after a confirmation', async ({ page }) => {
     const a = await make(uniq('MoveA'))
     const b = await make(uniq('MoveB'))
@@ -71,7 +83,7 @@ test.describe('department tree: drag and drop across levels', () => {
     await expect(dialog).toContainText(a1.name)
     await expect(dialog).toContainText(b.name)
     expect((await find(a1.id))!.parent).toBe(a.id) // nothing happens before the answer
-    await dialog.getByRole('button', { name: t('common.action.confirm') }).click()
+    await answer(page, t('common.action.confirm'))
 
     await expect.poll(async () => (await find(a1.id))!.parent).toBe(b.id)
   })
@@ -84,9 +96,7 @@ test.describe('department tree: drag and drop across levels', () => {
     await expect(row(page, a1.id)).toBeVisible()
 
     await drag(page, handle(page, a1.id, a1.name), row(page, b.id), 'middle')
-    const dialog = confirmDialog(page)
-    await dialog.getByRole('button', { name: t('common.action.cancel') }).click()
-    await expect(dialog).toHaveCount(0)
+    await answer(page, t('common.action.cancel'))
     expect((await find(a1.id))!.parent).toBe(a.id)
   })
 
@@ -97,7 +107,7 @@ test.describe('department tree: drag and drop across levels', () => {
     await expect(row(page, a1.id)).toBeVisible()
 
     await drag(page, handle(page, a1.id, a1.name), row(page, a.id), 'bottom') // behind A, at A's level
-    await confirmDialog(page).getByRole('button', { name: t('common.action.confirm') }).click()
+    await answer(page, t('common.action.confirm'))
 
     await expect.poll(async () => (await find(a1.id))!.parent).toBeNull()
     const placed = (await find(a1.id))!.siblings
