@@ -2,10 +2,12 @@ package allocation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/datascope"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -118,6 +120,12 @@ func (r *Repository) ListAssignments(ctx context.Context, filter *AssignmentFilt
 	if filter.Status != "" {
 		conditions = append(conditions, fmt.Sprintf("a.status = $%d", argIndex))
 		args = append(args, filter.Status)
+		argIndex++
+	}
+	// A department-scoped request sees only the assignments of the people in its departments.
+	if ids, scoped := datascope.From(ctx); scoped {
+		conditions = append(conditions, datascope.Condition("a.employee_id", argIndex))
+		args = append(args, ids)
 		argIndex++
 	}
 
@@ -299,6 +307,22 @@ func (r *Repository) UpdateAssignmentStatus(ctx context.Context, id int, status 
 	return nil
 }
 
+// EmployeeInScope reports whether the request may see the employee: always, unless it is limited to the people of
+// some departments (see package datascope).
+func (r *Repository) EmployeeInScope(ctx context.Context, employeeID int) (bool, error) {
+	ids, scoped := datascope.From(ctx)
+	if !scoped {
+		return true, nil
+	}
+	var one int
+	err := r.pool.QueryRow(ctx,
+		"SELECT 1 FROM employee_departments ed WHERE ed.employee_id = $1 AND ed.department_id = ANY($2) LIMIT 1", employeeID, ids).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // WithdrawAssignment removes a mistaken assignment from every calculation (soft delete) and keeps who
 // withdrew it and why. It reports false when there is no live assignment with that id.
 func (r *Repository) WithdrawAssignment(ctx context.Context, id int, reason, by string) (bool, error) {
@@ -369,6 +393,11 @@ func (r *Repository) ListAdjustments(ctx context.Context, employeeID *int, month
 	if month != nil {
 		conditions = append(conditions, fmt.Sprintf("month = $%d", argIndex))
 		args = append(args, *month)
+		argIndex++
+	}
+	if ids, scoped := datascope.From(ctx); scoped {
+		conditions = append(conditions, datascope.Condition("employee_id", argIndex))
+		args = append(args, ids)
 		argIndex++
 	}
 
@@ -466,9 +495,17 @@ func (r *Repository) GetClientInfo(ctx context.Context, clientID int) (*ClientIn
 }
 
 func (r *Repository) ListActiveEmployees(ctx context.Context) ([]*EmployeeInfo, error) {
-	query := `SELECT id, name, employee_no, hire_date FROM employees WHERE status = 'active' AND deleted_at IS NULL ORDER BY name`
+	query := `SELECT id, name, employee_no, hire_date FROM employees WHERE status = 'active' AND deleted_at IS NULL`
+	var args []any
+	// Every figure built from this list (the monthly view, the anomalies, who is unallocated) covers only the
+	// people a department-scoped request may see.
+	if ids, scoped := datascope.From(ctx); scoped {
+		query += " AND " + datascope.Condition("id", 1)
+		args = append(args, ids)
+	}
+	query += " ORDER BY name"
 
-	rows, err := r.pool.Query(ctx, query)
+	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list active employees: %w", err)
 	}
@@ -496,6 +533,11 @@ func (r *Repository) ListAssignmentsByProject(ctx context.Context, projectID int
 		FROM project_assignments
 		WHERE project_id = $1 AND deleted_at IS NULL
 	`
+	args := []any{projectID}
+	if ids, scoped := datascope.From(ctx); scoped {
+		query += " AND " + datascope.Condition("employee_id", 2)
+		args = append(args, ids)
+	}
 
 	if !includeLeft {
 		query += " AND status != 'left'"
@@ -503,7 +545,7 @@ func (r *Repository) ListAssignmentsByProject(ctx context.Context, projectID int
 
 	query += " ORDER BY join_date DESC"
 
-	rows, err := r.pool.Query(ctx, query, projectID)
+	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list project assignments: %w", err)
 	}

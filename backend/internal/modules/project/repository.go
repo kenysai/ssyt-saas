@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/datascope"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -309,6 +310,15 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 		pageSize = 20
 	}
 	offset := (page - 1) * pageSize
+
+	// The headcount counts the people the request may see (a department-scoped request counts only its own
+	// department's people), so it agrees with the member list the same request gets.
+	memberScope := ""
+	if ids, scoped := datascope.From(ctx); scoped {
+		memberScope = " AND " + datascope.Condition("a.employee_id", argIndex)
+		args = append(args, ids)
+		argIndex++
+	}
 	args = append(args, pageSize, offset)
 
 	listQuery := fmt.Sprintf(`
@@ -318,9 +328,9 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 			p.client_owner_name, p.client_owner_phone,
 			p.created_at, p.updated_at, p.deleted_at,
 			(SELECT COUNT(*) FROM project_assignments a
-			 WHERE a.project_id = p.id AND a.status = 'active' AND a.deleted_at IS NULL) AS member_count
+			 WHERE a.project_id = p.id AND a.status = 'active' AND a.deleted_at IS NULL%s) AS member_count
 		FROM projects p WHERE %s ORDER BY p.name LIMIT $%d OFFSET $%d
-	`, whereClause, argIndex, argIndex+1)
+	`, memberScope, whereClause, argIndex, argIndex+1)
 
 	rows, err := r.pool.Query(ctx, listQuery, args...)
 	if err != nil {

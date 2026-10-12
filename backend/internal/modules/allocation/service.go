@@ -18,8 +18,36 @@ func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
 }
 
+// requireEmployeeInScope hides an employee outside the request's department scope as "not found", the way the
+// employee module does, so an id from another department leaks nothing.
+func (s *Service) requireEmployeeInScope(ctx context.Context, employeeID int) error {
+	ok, err := s.repo.EmployeeInScope(ctx, employeeID)
+	if err != nil {
+		return fmt.Errorf("failed to check data scope: %w", err)
+	}
+	if !ok {
+		return errors.New("employee not found")
+	}
+	return nil
+}
+
+// requireAssignmentInScope is the same for an assignment, by whose it is.
+func (s *Service) requireAssignmentInScope(ctx context.Context, a *ProjectAssignment) error {
+	ok, err := s.repo.EmployeeInScope(ctx, a.EmployeeID)
+	if err != nil {
+		return fmt.Errorf("failed to check data scope: %w", err)
+	}
+	if !ok {
+		return errors.New("assignment not found")
+	}
+	return nil
+}
+
 // JoinProject assigns an employee to a project
 func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest, createdBy string) (*ProjectAssignment, error) {
+	if err := s.requireEmployeeInScope(ctx, req.EmployeeID); err != nil {
+		return nil, err
+	}
 	// Validate employee exists
 	employee, err := s.repo.GetEmployeeInfo(ctx, req.EmployeeID)
 	if err != nil {
@@ -138,6 +166,9 @@ func (s *Service) LeaveProject(ctx context.Context, assignmentID int, req *Leave
 	if assignment == nil {
 		return nil, errors.New("assignment not found")
 	}
+	if err := s.requireAssignmentInScope(ctx, assignment); err != nil {
+		return nil, err
+	}
 
 	if assignment.Status == AssignmentStatusLeft {
 		return nil, errors.New("employee already left this project")
@@ -173,6 +204,9 @@ func (s *Service) GetAssignment(ctx context.Context, id int) (*ProjectAssignment
 	}
 	if assignment == nil {
 		return nil, errors.New("assignment not found")
+	}
+	if err := s.requireAssignmentInScope(ctx, assignment); err != nil {
+		return nil, err
 	}
 
 	// Load related data
@@ -224,6 +258,9 @@ func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssig
 	}
 	if assignment == nil {
 		return nil, errors.New("assignment not found")
+	}
+	if err := s.requireAssignmentInScope(ctx, assignment); err != nil {
+		return nil, err
 	}
 
 	if assignment.Status == AssignmentStatusLeft {
@@ -279,6 +316,9 @@ func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssig
 
 // RebalanceEmployee redistributes 100% across the employee's running or scheduled assignments.
 func (s *Service) RebalanceEmployee(ctx context.Context, req *RebalanceRequest) ([]*ProjectAssignment, error) {
+	if err := s.requireEmployeeInScope(ctx, req.EmployeeID); err != nil {
+		return nil, err
+	}
 	employee, err := s.repo.GetEmployeeInfo(ctx, req.EmployeeID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to validate employee: %w", err)
@@ -341,6 +381,9 @@ func (s *Service) WithdrawAssignment(ctx context.Context, id int, reason, by str
 	if assignment == nil {
 		return nil, errors.New("assignment not found")
 	}
+	if err := s.requireAssignmentInScope(ctx, assignment); err != nil {
+		return nil, err
+	}
 	done, err := s.repo.WithdrawAssignment(ctx, id, reason, by)
 	if err != nil {
 		return nil, err
@@ -379,6 +422,9 @@ func (s *Service) CreateAdjustment(ctx context.Context, req *CreateAdjustmentReq
 	}
 	if assignment == nil {
 		return nil, errors.New("assignment not found")
+	}
+	if err := s.requireAssignmentInScope(ctx, assignment); err != nil {
+		return nil, err
 	}
 
 	// Parse month
@@ -447,6 +493,17 @@ func (s *Service) ListAdjustments(ctx context.Context, employeeID *int, monthStr
 
 // ApproveAdjustment approves an adjustment
 func (s *Service) ApproveAdjustment(ctx context.Context, id int, approvedBy int) error {
+	adj, err := s.repo.GetAdjustmentByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if adj != nil {
+		if ok, err := s.repo.EmployeeInScope(ctx, adj.EmployeeID); err != nil {
+			return fmt.Errorf("failed to check data scope: %w", err)
+		} else if !ok {
+			return errors.New("adjustment not found")
+		}
+	}
 	return s.repo.ApproveAdjustment(ctx, id, approvedBy)
 }
 
@@ -455,6 +512,9 @@ func (s *Service) GetEmployeeAllocations(ctx context.Context, employeeID int, mo
 	month, err := time.Parse("2006-01", monthStr)
 	if err != nil {
 		return nil, fmt.Errorf("invalid month format: %w", err)
+	}
+	if err := s.requireEmployeeInScope(ctx, employeeID); err != nil {
+		return nil, err
 	}
 
 	employee, err := s.repo.GetEmployeeInfo(ctx, employeeID)

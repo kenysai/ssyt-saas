@@ -640,7 +640,7 @@
       "codeLockedHelper": "Role code cannot be changed after creation"
     },
     "dataScope": {
-      "departmentLimits": "Department scope only limits the employee list and the asset list so far; projects, allocation, reports, recruitment, invoices and the other pages still show the whole company.",
+      "departmentLimits": "Department scope: only the employees of your department and its sub-departments, and their assignments (employee list, asset list, allocation, project headcount, the employee allocation report). Projects, clients, recruitment, invoices, certifications and the other reports still show the whole company. The account's employee must belong to a department, or nothing is shown.",
       "all": "All Data",
       "department": "Own Dept & Sub-depts",
       "allShort": "All",

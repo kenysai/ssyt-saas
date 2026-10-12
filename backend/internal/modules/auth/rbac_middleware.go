@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 
+	"github.com/dgt-saas/backend/internal/pkg/datascope"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -66,6 +67,17 @@ func (rm *RBACMiddleware) InjectDataScope() gin.HandlerFunc {
 		}
 		c.Set("data_scope", "department")
 		c.Set("scope_dept_ids", deptIDs)
+		c.Next()
+	}
+}
+
+// ScopeContext puts a department-scoped request's departments into the request context (see package
+// datascope), for the routes whose queries honour it. Requests that are not limited pass untouched.
+func ScopeContext() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if GetDataScope(c) == "department" {
+			c.Request = c.Request.WithContext(datascope.With(c.Request.Context(), GetScopeDeptIDs(c)))
+		}
 		c.Next()
 	}
 }

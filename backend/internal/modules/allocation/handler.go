@@ -26,7 +26,11 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 	edit := rbacMiddleware.RequireDBPermission("allocation:edit")
 	withdraw := rbacMiddleware.RequireDBPermission("allocation:withdraw")
 
-	assignments := r.Group("/allocations/assignments")
+	// A department-scoped request sees only the employees of its departments and their assignments, adjustments and
+	// allocation figures. (Certifications are not limited yet.)
+	scoped := auth.ScopeContext()
+
+	assignments := r.Group("/allocations/assignments", scoped)
 	{
 		assignments.GET("", view, h.ListAssignments)
 		assignments.POST("", edit, h.JoinProject)
@@ -36,7 +40,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		assignments.POST("/:id/leave", edit, h.LeaveProject)
 	}
 
-	adjustments := r.Group("/allocations/adjustments")
+	adjustments := r.Group("/allocations/adjustments", scoped)
 	{
 		adjustments.GET("", view, h.ListAdjustments)
 		adjustments.POST("", edit, h.CreateAdjustment)
@@ -62,7 +66,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		clientCertifications.DELETE("/:id", edit, h.DeleteClientCertification)
 	}
 
-	allocations := r.Group("/allocations")
+	allocations := r.Group("/allocations", scoped)
 	{
 		allocations.GET("/monthly", view, h.GetMonthlyAllocations)
 		allocations.GET("/validate", view, h.ValidateAllocations)

@@ -47,12 +47,14 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 	{
 		g.GET("/dashboard", dashboard, h.GetDashboard)
 		g.GET("/monthly-trend", dashboard, h.GetMonthlyTrend)
-		g.GET("/employee-allocation", reports, h.GetEmployeeAllocation)
+		// The employee allocation report (and an export of it) follows the request's data scope: a department-scoped
+		// request gets only its own department's people. The other reports are company-wide for now.
+		g.GET("/employee-allocation", auth.ScopeContext(), reports, h.GetEmployeeAllocation)
 		g.GET("/project-summary", reports, h.GetProjectSummary)
 		g.GET("/department-summary", reports, h.GetDepartmentSummary)
 		g.GET("/recruitment-funnel", reports, h.GetRecruitmentFunnel)
 		g.GET("/recruitment-funnel/ai-summary-stream", reports, h.StreamFunnelAISummary)
-		g.POST("/export", reports, h.Export)
+		g.POST("/export", auth.ScopeContext(), reports, h.Export)
 		g.GET("/download", reports, h.Download)
 	}
 }

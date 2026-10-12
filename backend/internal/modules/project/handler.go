@@ -38,7 +38,8 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 
 	projects := r.Group("/projects")
 	{
-		projects.GET("", view, h.ListProjects)
+		// The headcount in the list follows the request's data scope (see package datascope).
+		projects.GET("", auth.ScopeContext(), view, h.ListProjects)
 		projects.GET("/options", rbacMiddleware.RequireAnyDBPermission("project:view", "allocation:view", "employee:view"), h.ProjectOptions)
 		projects.POST("", create, h.CreateProject)
 		projects.POST("/import", create, h.ImportProjects)
