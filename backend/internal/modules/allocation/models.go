@@ -329,3 +329,22 @@ type WithdrawResult struct {
 	// RebalanceNeeded: the employee's other assignments that ran over the same days no longer total 100%.
 	RebalanceNeeded bool `json:"rebalance_needed"`
 }
+
+// TransferRequest moves an assignment's share, or part of it, to another project from a date. The old project's
+// last day is the day before EffectiveDate and the new one starts on it, so no day counts twice or is lost.
+type TransferRequest struct {
+	TargetProjectID int    `json:"target_project_id"`
+	EffectiveDate   string `json:"effective_date"`           // YYYY-MM-DD
+	AllocationPct   int    `json:"allocation_pct,omitempty"` // share moved; 0 or all of it moves the whole assignment
+	Role            string `json:"role,omitempty"`           // on the new project; default: the old role
+	PlannedLeave    string `json:"planned_leave,omitempty"`  // on the new project
+	Notes           string `json:"notes,omitempty"`          // on the new project
+}
+
+// TransferResult: From is the old assignment, now ended; To is the new one; Remaining is what stays on the old
+// project from the effective date when only part of the share moved.
+type TransferResult struct {
+	From      *ProjectAssignment `json:"from"`
+	To        *ProjectAssignment `json:"to"`
+	Remaining *ProjectAssignment `json:"remaining,omitempty"`
+}

@@ -38,6 +38,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		assignments.PUT("/:id", edit, h.UpdateAssignment)
 		assignments.POST("/:id/withdraw", withdraw, h.WithdrawAssignment)
 		assignments.POST("/:id/leave", edit, h.LeaveProject)
+		assignments.POST("/:id/transfer", edit, h.TransferAssignment)
 	}
 
 	adjustments := r.Group("/allocations/adjustments", scoped)
@@ -243,6 +244,30 @@ func (h *Handler) LeaveProject(c *gin.Context) {
 	}
 
 	response.OK(c, assignment)
+}
+
+// TransferAssignment moves a person to another project from a date (all of the share, or part of it).
+func (h *Handler) TransferAssignment(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid assignment id")
+		return
+	}
+	var req TransferRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	if req.TargetProjectID == 0 || req.EffectiveDate == "" {
+		response.BadRequest(c, "target_project_id and effective_date are required")
+		return
+	}
+	result, err := h.service.TransferAssignment(c.Request.Context(), id, &req)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+	response.OK(c, result)
 }
 
 // Adjustment handlers
@@ -680,6 +705,8 @@ func handleError(c *gin.Context, err error) {
 			},
 		})
 	case errors.Is(err, ErrMonthRequired) || errors.Is(err, ErrMonthFormat) || errors.Is(err, ErrRangeRequired) || errors.Is(err, ErrRangeFormat) || errors.Is(err, ErrRangeOrder) || errors.Is(err, ErrRangeTooLong):
+		response.BadRequest(c, errStr)
+	case errors.Is(err, ErrTransferDateFormat) || errors.Is(err, ErrTransferSameProject) || errors.Is(err, ErrTransferDate) || errors.Is(err, ErrTransferShare) || errors.Is(err, ErrAssignmentAlreadyLeft):
 		response.BadRequest(c, errStr)
 	case errors.Is(err, ErrWithdrawReasonRequired) || errors.Is(err, ErrWithdrawReasonTooLong):
 		response.BadRequest(c, errStr)

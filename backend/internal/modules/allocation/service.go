@@ -119,16 +119,7 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 		}
 	}
 	if clash := overlappingAssignments(ended, joinDate, assignment.PlannedLeave); len(clash) > 0 {
-		c := clash[0]
-		name := fmt.Sprintf("#%d", c.ProjectID)
-		if p, _ := s.repo.GetProjectInfo(ctx, c.ProjectID); p != nil {
-			name = p.Name
-		}
-		end := ""
-		if e := assignmentEnd(c); e != nil {
-			end = e.Format("2006-01-02")
-		}
-		return nil, &OverlapsEndedError{Project: name, JoinDate: c.JoinDate.Format("2006-01-02"), EndDate: end}
+		return nil, s.overlapsEndedError(ctx, clash[0])
 	}
 
 	// Parallel-project rule: percentages only matter when intervals overlap.

@@ -81,6 +81,8 @@ func (r *Repository) GetAssignmentByEmployeeProject(ctx context.Context, employe
 			allocation_pct, project_level, notes, created_at, updated_at, deleted_at
 		FROM project_assignments
 		WHERE employee_id = $1 AND project_id = $2 AND deleted_at IS NULL
+		ORDER BY (status = 'left'), join_date DESC, id DESC
+		LIMIT 1
 	`
 
 	assignment := &ProjectAssignment{}
@@ -266,6 +268,37 @@ func (r *Repository) JoinWithRebalance(ctx context.Context, assignment *ProjectA
 		return err
 	}
 	if err := r.insertAssignment(ctx, tx, assignment); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// TransferAssignment ends the source assignment on leave and starts the new one(s) in one transaction: either all of it
+// happens or none. remaining is the part of the share that stays on the old project (nil when all of it moves).
+func (r *Repository) TransferAssignment(ctx context.Context, sourceID int, leave time.Time, remaining, target *ProjectAssignment) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	// Only a running assignment can be moved; a second request for the same one finds it already ended.
+	res, err := tx.Exec(ctx, `
+		UPDATE project_assignments SET status = $2, leave_date = $3, updated_at = $4
+		WHERE id = $1 AND status <> $2 AND deleted_at IS NULL
+	`, sourceID, AssignmentStatusLeft, leave, time.Now())
+	if err != nil {
+		return fmt.Errorf("failed to end the old assignment: %w", err)
+	}
+	if res.RowsAffected() == 0 {
+		return ErrAssignmentAlreadyLeft
+	}
+	if remaining != nil {
+		if err := r.insertAssignment(ctx, tx, remaining); err != nil {
+			return err
+		}
+	}
+	if err := r.insertAssignment(ctx, tx, target); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
