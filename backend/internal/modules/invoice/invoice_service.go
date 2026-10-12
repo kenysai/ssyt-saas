@@ -182,7 +182,7 @@ func (s *Service) CreateInvoice(ctx context.Context, req *CreateInvoiceRequest, 
 		return nil, err
 	}
 	inv.CreatedBy = userID
-	if err := s.repo.InsertInvoice(ctx, inv, date, suffix, content); err != nil {
+	if err := s.repo.InsertInvoice(ctx, inv, date, suffix, content, req.SaveParty); err != nil {
 		return nil, err
 	}
 	zap.L().Info("invoice issued", zap.String("invoice_no", inv.InvoiceNo), zap.String("by", userID),

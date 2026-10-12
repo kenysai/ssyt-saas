@@ -19,7 +19,7 @@ const invoiceSeqLock int32 = 0x494e56 // "INV"
 // number and inserting happen in one transaction under a per-date lock, so two invoices
 // issued at the same moment never get the same number; UNIQUE (invoice_date, seq) is the
 // backstop. The caller sets everything but ID, InvoiceNo, CreatedAt.
-func (r *Repository) InsertInvoice(ctx context.Context, inv *Invoice, date time.Time, suffix string, content *Content) error {
+func (r *Repository) InsertInvoice(ctx context.Context, inv *Invoice, date time.Time, suffix string, content *Content, saveParty bool) error {
 	raw, err := json.Marshal(content)
 	if err != nil {
 		return err
@@ -53,6 +53,9 @@ func (r *Repository) InsertInvoice(ctx context.Context, inv *Invoice, date time.
 		return fmt.Errorf("insert invoice: %w", err)
 	}
 	inv.Status = StatusIssued
+	if err := recordPartyUse(ctx, tx, content.BillTo.Name, content.BillTo.Address, saveParty, inv.CreatedBy); err != nil {
+		return fmt.Errorf("record the customer's use: %w", err)
+	}
 	return tx.Commit(ctx)
 }
 

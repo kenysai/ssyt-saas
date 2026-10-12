@@ -56,6 +56,9 @@ type CreateInvoiceRequest struct {
 	Items         []LineItemInput `json:"items"`
 	TaxRate       float64         `json:"tax_rate"` // percent, e.g. 6 or 6.25
 	Shipping      float64         `json:"shipping"` // shipping & handling
+	// SaveParty keeps the Bill To (name and address) in the saved customers when it is not there yet. A Bill To that
+	// is already saved has its use counted either way.
+	SaveParty bool `json:"save_party"`
 }
 
 // Content is everything that is printed on an invoice, saved as it was when it was issued.
@@ -118,4 +121,24 @@ type InvoiceListResponse struct {
 // VoidInvoiceRequest is the body for voiding an invoice.
 type VoidInvoiceRequest struct {
 	Reason string `json:"reason"`
+}
+
+// SavedParty is a customer entity (a name and an address) kept to be picked on later invoices. It is not tied to a
+// client: one client can have several entities, each with its own name and address.
+type SavedParty struct {
+	ID         int        `json:"id"`
+	Name       string     `json:"name"`
+	Address    string     `json:"address"`
+	Note       string     `json:"note"` // tells entries apart, e.g. "Vietnam entity"
+	UseCount   int        `json:"use_count"`
+	LastUsedAt *time.Time `json:"last_used_at"`
+	CreatedBy  string     `json:"created_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+
+// SavedPartyRequest is the body for adding or changing a saved customer.
+type SavedPartyRequest struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	Note    string `json:"note"`
 }

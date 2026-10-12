@@ -22,6 +22,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 	create := rbac.RequireDBPermission("invoice:create")
 	void := rbac.RequireDBPermission("invoice:void")
 	manageSellers := rbac.RequireDBPermission("invoice:manage-sellers")
+	manageParties := rbac.RequireDBPermission("invoice:manage-parties")
 
 	sellers := r.Group("/invoice-sellers")
 	{
@@ -29,6 +30,16 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 		sellers.POST("", manageSellers, h.CreateSeller)
 		sellers.PUT("/:id", manageSellers, h.UpdateSeller)
 		sellers.DELETE("/:id", manageSellers, h.DeleteSeller)
+	}
+
+	// The customers invoices are issued to. Whoever can issue an invoice can add and change them; deleting is for
+	// finance and administrators.
+	parties := r.Group("/invoice-parties")
+	{
+		parties.GET("", view, h.ListParties)
+		parties.POST("", create, h.CreateParty)
+		parties.PUT("/:id", create, h.UpdateParty)
+		parties.DELETE("/:id", manageParties, h.DeleteParty)
 	}
 
 	invoices := r.Group("/invoices")
@@ -46,12 +57,12 @@ func writeError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrSellerNotFound):
 		response.NotFound(c, err.Error())
-	case errors.Is(err, ErrInvoiceNotFound):
+	case errors.Is(err, ErrInvoiceNotFound), errors.Is(err, ErrPartyNotFound):
 		response.NotFound(c, err.Error())
 	case errors.Is(err, ErrSellerNameRequired), errors.Is(err, ErrInvalidSuffix), errors.Is(err, ErrFieldTooLong),
 		errors.Is(err, ErrInvalidInput):
 		response.BadRequest(c, err.Error())
-	case errors.Is(err, ErrDeleteDefaultSeller), errors.Is(err, ErrUnsetDefaultSeller), errors.Is(err, ErrInvoiceAlreadyVoid):
+	case errors.Is(err, ErrDeleteDefaultSeller), errors.Is(err, ErrUnsetDefaultSeller), errors.Is(err, ErrInvoiceAlreadyVoid), errors.Is(err, ErrPartyExists):
 		response.Conflict(c, err.Error())
 	default:
 		response.InternalError(c, err.Error())
@@ -186,4 +197,60 @@ func (h *Handler) VoidInvoice(c *gin.Context) {
 		return
 	}
 	response.OK(c, inv)
+}
+
+func (h *Handler) ListParties(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	items, err := h.service.ListParties(c.Request.Context(), c.Query("keyword"), limit)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	response.OK(c, items)
+}
+
+func (h *Handler) CreateParty(c *gin.Context) {
+	var req SavedPartyRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	p, err := h.service.CreateParty(c.Request.Context(), &req, auth.GetUserID(c))
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	response.Created(c, p)
+}
+
+func (h *Handler) UpdateParty(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+	var req SavedPartyRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	p, err := h.service.UpdateParty(c.Request.Context(), id, &req)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	response.OK(c, p)
+}
+
+func (h *Handler) DeleteParty(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "invalid id")
+		return
+	}
+	if err := h.service.DeleteParty(c.Request.Context(), id); err != nil {
+		writeError(c, err)
+		return
+	}
+	response.NoContent(c)
 }
