@@ -50,9 +50,16 @@ type UpdateDepartmentRequest struct {
 	Name             string  `json:"name"`
 	ParentID         *int    `json:"parent_id"`
 	LeaderID         *int    `json:"leader_id"`
-	OrderIndex       int     `json:"order_index"`
-	DepartmentLeader *string `json:"department_leader"`
-	HideDept         bool    `json:"hide_dept"`
+	OrderIndex       *int    `json:"order_index"`       // omitted = unchanged
+	DepartmentLeader *string `json:"department_leader"` // omitted = unchanged
+	HideDept         *bool   `json:"hide_dept"`         // omitted = unchanged
+}
+
+// MoveDepartmentRequest puts a department under another parent (or at the top level) at a position among its new
+// siblings. Its people and its sub-departments move with it.
+type MoveDepartmentRequest struct {
+	ParentID *int `json:"parent_id"` // omitted, null or 0 = the top level
+	Index    *int `json:"index"`     // 0-based position among the new siblings; omitted = last
 }
 
 // DepartmentTreeResponse represents department tree structure

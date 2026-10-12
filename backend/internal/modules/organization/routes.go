@@ -20,6 +20,7 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, rbacMiddleware *a
 		depts.GET("/:id", handler.Get)
 		depts.POST("", edit, handler.Create)
 		depts.PUT("/:id", edit, handler.Update)
+		depts.PUT("/:id/move", edit, handler.Move)
 		depts.DELETE("/:id", edit, handler.Delete)
 	}
 }

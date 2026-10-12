@@ -464,6 +464,67 @@ func (r *Repository) GetDepartmentLeader(ctx context.Context, leaderID int) (*Em
 	return info, nil
 }
 
+// MoveDepartment sets a department's parent and places it among its new siblings (index nil or out of range = last),
+// renumbering their order, all in one transaction.
+func (r *Repository) MoveDepartment(ctx context.Context, id int, parentID *int, index *int) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	rows, err := tx.Query(ctx, `
+		SELECT id FROM departments
+		WHERE deleted_at IS NULL AND id <> $2 AND parent_id IS NOT DISTINCT FROM $1::int
+		ORDER BY sort_order, name, id
+	`, parentID, id)
+	if err != nil {
+		return fmt.Errorf("failed to list the new siblings: %w", err)
+	}
+	siblings := make([]int, 0)
+	for rows.Next() {
+		var sid int
+		if err := rows.Scan(&sid); err != nil {
+			rows.Close()
+			return fmt.Errorf("failed to scan a sibling: %w", err)
+		}
+		siblings = append(siblings, sid)
+	}
+	rows.Close() // before the next statement on this transaction
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("failed to list the new siblings: %w", err)
+	}
+
+	pos := len(siblings)
+	if index != nil && *index >= 0 && *index < pos {
+		pos = *index
+	}
+	ordered := make([]int, 0, len(siblings)+1)
+	ordered = append(ordered, siblings[:pos]...)
+	ordered = append(ordered, id)
+	ordered = append(ordered, siblings[pos:]...)
+
+	res, err := tx.Exec(ctx, `UPDATE departments SET parent_id = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`, id, parentID)
+	if err != nil {
+		return fmt.Errorf("failed to set the parent: %w", err)
+	}
+	if res.RowsAffected() == 0 {
+		return ErrDepartmentNotFound
+	}
+	res, err = tx.Exec(ctx, `
+		UPDATE departments d SET sort_order = t.ord - 1, updated_at = NOW()
+		FROM unnest($1::int[]) WITH ORDINALITY AS t(id, ord)
+		WHERE d.id = t.id AND d.deleted_at IS NULL
+	`, ordered)
+	if err != nil {
+		return fmt.Errorf("failed to set the order: %w", err)
+	}
+	if res.RowsAffected() != int64(len(ordered)) {
+		return fmt.Errorf("a department changed while it was being moved")
+	}
+	return tx.Commit(ctx)
+}
+
 // BatchUpdateSortOrder updates sort_order for multiple departments in a single query
 func (r *Repository) BatchUpdateSortOrder(ctx context.Context, items []ReorderItem) error {
 	if len(items) == 0 {

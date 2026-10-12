@@ -169,9 +169,17 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateDepartmentReque
 		dept.LeaderID = req.LeaderID
 	}
 
-	dept.OrderIndex = req.OrderIndex
-	dept.DepartmentLeader = req.DepartmentLeader
-	dept.HideDept = req.HideDept
+	// What the request does not send stays as it was: the edit form sends a name, a leader and the hidden flag, and
+	// must not reset the order or the free-text leader.
+	if req.OrderIndex != nil {
+		dept.OrderIndex = *req.OrderIndex
+	}
+	if req.DepartmentLeader != nil {
+		dept.DepartmentLeader = req.DepartmentLeader
+	}
+	if req.HideDept != nil {
+		dept.HideDept = *req.HideDept
+	}
 
 	if err := s.repo.Update(ctx, dept); err != nil {
 		return nil, err
@@ -188,6 +196,41 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateDepartmentReque
 	}
 
 	return dept, nil
+}
+
+// Move puts a department under another parent (or at the top level) at a position among its new siblings, in one
+// step: the parent and the order of the new siblings change together. The department's people are tied to the
+// department itself, so they and everything below it go with it.
+func (s *Service) Move(ctx context.Context, id int, req *MoveDepartmentRequest) (*Department, error) {
+	dept, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if dept == nil {
+		return nil, ErrDepartmentNotFound
+	}
+	var parent *int
+	if req.ParentID != nil && *req.ParentID != 0 {
+		p, err := s.repo.GetByID(ctx, *req.ParentID)
+		if err != nil {
+			return nil, err
+		}
+		if p == nil {
+			return nil, ErrDepartmentNotFound
+		}
+		cycle, err := s.repo.HasCycle(ctx, id, *req.ParentID)
+		if err != nil {
+			return nil, err
+		}
+		if cycle {
+			return nil, ErrDepartmentCycle
+		}
+		parent = req.ParentID
+	}
+	if err := s.repo.MoveDepartment(ctx, id, parent, req.Index); err != nil {
+		return nil, err
+	}
+	return s.repo.GetByID(ctx, id)
 }
 
 // Delete deletes a department (soft delete)

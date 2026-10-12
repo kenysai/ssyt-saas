@@ -142,6 +142,33 @@ func (h *Handler) Update(c *gin.Context) {
 	response.OK(c, dept)
 }
 
+// Move handles PUT /departments/:id/move
+func (h *Handler) Move(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "Invalid department ID")
+		return
+	}
+	var req MoveDepartmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	dept, err := h.service.Move(c.Request.Context(), id, &req)
+	if err != nil {
+		switch err {
+		case ErrDepartmentNotFound:
+			response.NotFound(c, "Department not found")
+		case ErrDepartmentCycle:
+			response.BadRequest(c, "Cannot move a department under itself or one of its own sub-departments")
+		default:
+			response.InternalError(c, "Failed to move department")
+		}
+		return
+	}
+	response.OK(c, dept)
+}
+
 // Delete handles DELETE /departments/:id
 func (h *Handler) Delete(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
