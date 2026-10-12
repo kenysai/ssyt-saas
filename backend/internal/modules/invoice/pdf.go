@@ -21,18 +21,25 @@ var fontRegular []byte
 //go:embed fonts/NotoSans-Bold.ttf
 var fontBold []byte
 
+// The word INVOICE is Arial Black in the Excel template; Noto Sans Black is the same weight.
+//
+//go:embed fonts/NotoSans-Black.ttf
+var fontBlack []byte
+
 // Page geometry in mm (A4 portrait). The column widths follow the Excel template's
 // A-F columns, scaled to the printable width.
 const (
-	pageW   = 210.0
-	pageH   = 297.0
-	margin  = 12.0
-	contW   = pageW - 2*margin
-	rowH    = 7.0
-	lineH   = 4.4
-	fontSz  = 9.0
-	family  = "NotoSans"
-	minRows = 9 // the template always shows nine item rows
+	pageW       = 210.0
+	pageH       = 297.0
+	margin      = 12.0
+	contW       = pageW - 2*margin
+	rowH        = 7.0
+	lineH       = 4.4
+	fontSz      = 9.0
+	family      = "NotoSans"
+	titleFamily = "NotoSansBlack"
+	minRows     = 9 // the template always shows nine item rows
+	titleSize   = 28.0
 )
 
 var (
@@ -97,6 +104,7 @@ func renderPDF(inv *Invoice) ([]byte, error) {
 	pdf.SetAutoPageBreak(true, margin)
 	pdf.AddUTF8FontFromBytes(family, "", fontRegular)
 	pdf.AddUTF8FontFromBytes(family, "B", fontBold)
+	pdf.AddUTF8FontFromBytes(titleFamily, "", fontBlack)
 	pdf.SetTitle(inv.InvoiceNo, true)
 	pdf.SetCreator("DGT-SaaS", true)
 	// The dates in the file are when the invoice was issued, not when it is printed.
@@ -109,14 +117,19 @@ func renderPDF(inv *Invoice) ([]byte, error) {
 
 	y := margin
 
-	// --- Header: seller on the left, the word INVOICE on the right
+	// --- Header: seller on the left, the word INVOICE on the right. As in the template, INVOICE is large (28 pt),
+	// black-weight and in the pale blue-grey of the table headings: a quiet mark, not a heading.
+	pdf.SetFont(titleFamily, "", titleSize)
+	titleW := pdf.GetStringWidth("INVOICE")
 	name := s(c.Seller.Name)
-	r.fit("B", 14, contW-58, name)
+	r.fit("B", 14, contW-titleW-8, name)
 	pdf.SetXY(margin, y)
-	pdf.CellFormat(contW-55, 8, name, "", 0, "L", false, 0, "")
-	r.font("", 24)
-	pdf.SetXY(margin+contW-55, y-1)
-	pdf.CellFormat(55, 10, "INVOICE", "", 0, "R", false, 0, "")
+	pdf.CellFormat(contW-titleW-6, 8, name, "", 0, "L", false, 0, "")
+	pdf.SetFont(titleFamily, "", titleSize)
+	pdf.SetTextColor(216, 228, 232)
+	pdf.SetXY(margin+contW-titleW-2, y-3)
+	pdf.CellFormat(titleW+2, 12, "INVOICE", "", 0, "R", false, 0, "")
+	pdf.SetTextColor(0, 0, 0)
 	y += 9
 	r.font("", fontSz)
 	for _, ln := range strings.Split(s(c.Seller.Address), "\n") {
@@ -183,6 +196,13 @@ func renderPDF(inv *Invoice) ([]byte, error) {
 	}
 	y += 6.5 + rowH + 4
 
+	// What comes after the item table: the totals, the payment details and the thank-you line. It is worked out
+	// first so that the empty rows that fill the table out to nine never take room these need: filling rows that
+	// push the payment details onto a second page left the first page's bottom empty.
+	totalsH := 5 * 6.5
+	payH := r.paymentHeight(c.Seller)
+	bottomH := 2 + totalsH + 4 + payH + thanksH
+
 	// --- Items
 	y = r.itemsHeader(y)
 	for i := 0; i < len(c.Items) || i < minRows; i++ {
@@ -199,7 +219,7 @@ func renderPDF(inv *Invoice) ([]byte, error) {
 			r.itemRow(y, h, formatPlain(it.Quantity), desc, r.money(it.UnitPrice), r.money(it.Amount))
 			y += h
 		} else {
-			if y+rowH > pageH-margin {
+			if y+rowH > pageH-margin-bottomH {
 				break
 			}
 			r.itemRow(y, rowH, "", "", "", "")
@@ -209,7 +229,7 @@ func renderPDF(inv *Invoice) ([]byte, error) {
 	y += 2
 
 	// --- Totals
-	if y+5*6.5 > pageH-margin {
+	if y+totalsH > pageH-margin {
 		pdf.AddPage()
 		y = margin
 	}
@@ -236,10 +256,10 @@ func renderPDF(inv *Invoice) ([]byte, error) {
 		r.cell(valueX, y, colF, 6.5, t.value, style, fontSz, "R", t.fill)
 		y += 6.5
 	}
-	y += 6
+	y += 4 // about one empty row, as in the template, before the payment details
 
 	// --- Payment details
-	if y+50 > pageH-margin-14 {
+	if y+payH+thanksH > pageH-margin {
 		pdf.AddPage()
 		y = margin
 	}
@@ -251,14 +271,7 @@ func renderPDF(inv *Invoice) ([]byte, error) {
 	pdf.SetXY(margin, y)
 	pdf.CellFormat(contW, 5, "Please wire transfer total amount to our account below:", "", 0, "L", false, 0, "")
 	y += 7
-	for _, row := range [][2]string{
-		{"VAT Registration Number:", c.Seller.VATNumber}, {"Bank:", c.Seller.BankName},
-		{"Bank address:", c.Seller.BankAddress}, {"Account:", c.Seller.BankAccount},
-		{"Name:", c.Seller.AccountName}, {"Swift code:", c.Seller.SwiftCode},
-	} {
-		if strings.TrimSpace(row[1]) == "" {
-			continue
-		}
+	for _, row := range paymentRows(c.Seller) {
 		r.font("B", fontSz)
 		pdf.SetXY(margin, y)
 		pdf.CellFormat(46, lineH+0.6, row[0], "", 0, "L", false, 0, "")
@@ -289,6 +302,38 @@ func renderPDF(inv *Invoice) ([]byte, error) {
 		return nil, fmt.Errorf("render invoice pdf: %w", err)
 	}
 	return buf.Bytes(), nil
+}
+
+// thanksH is the room the "questions" line's gap and the thank-you line need at the end.
+const thanksH = 11.0
+
+// paymentRows are the payment lines worth printing: the ones the seller has filled in.
+func paymentRows(sel SellerInfo) [][2]string {
+	var out [][2]string
+	for _, row := range [][2]string{
+		{"VAT Registration Number:", sel.VATNumber}, {"Bank:", sel.BankName},
+		{"Bank address:", sel.BankAddress}, {"Account:", sel.BankAccount},
+		{"Name:", sel.AccountName}, {"Swift code:", sel.SwiftCode},
+	} {
+		if strings.TrimSpace(row[1]) != "" {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+// paymentHeight is how tall the payment block is, with long values (a bank address) wrapped.
+func (r *renderer) paymentHeight(sel SellerInfo) float64 {
+	h := 5.0 + 7.0 // the heading and the line that asks to wire the amount
+	r.font("B", fontSz)
+	for _, row := range paymentRows(sel) {
+		n := len(r.lines(s(row[1]), contW-46-2))
+		if n < 1 {
+			n = 1
+		}
+		h += float64(n) * (lineH + 0.6)
+	}
+	return h + 5 + 5 // the gap, then the "questions" line
 }
 
 // party prints "Bill To:" or "Ship To:" with the name in bold and the address under it, and

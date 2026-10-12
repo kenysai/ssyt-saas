@@ -185,3 +185,82 @@ func mustRender(t *testing.T, inv *Invoice) []byte {
 	}
 	return data
 }
+
+// threeLines is what an invoice's description often looks like: what it is for, the project, the amount.
+const threeLines = "Fees for Technical Services\nEpos VN Project - July 2026\nAmount: US$143,980.77"
+
+func pageCount(t *testing.T, data []byte) int {
+	t.Helper()
+	r, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.NumPage()
+}
+
+// The table is filled out with empty rows to nine, as in the template, but never at the cost of the payment
+// details: filling it out used to push them onto a second page and leave the bottom of the first one empty.
+func TestRenderPDFTypicalInvoicesStayOnOnePage(t *testing.T) {
+	for _, n := range []int{1, 2, 3} {
+		inv := sampleInvoice()
+		inv.Content.Items = nil
+		for i := 0; i < n; i++ {
+			inv.Content.Items = append(inv.Content.Items, LineItem{Quantity: 1, UnitPrice: 100, Amount: 100, Description: threeLines})
+		}
+		inv.Content.Comments = "Please pay within 30 days.\nThank you."
+		if got := pageCount(t, mustRender(t, inv)); got != 1 {
+			t.Errorf("%d items of three lines plus comments took %d pages, want 1", n, got)
+		}
+	}
+}
+
+func TestRenderPDFTotalsAndPaymentStayTogetherWhenTheTableIsLong(t *testing.T) {
+	inv := sampleInvoice()
+	inv.Content.Items = nil
+	for i := 0; i < 9; i++ {
+		inv.Content.Items = append(inv.Content.Items, LineItem{Quantity: 1, UnitPrice: 10, Amount: 10, Description: threeLines})
+	}
+	data := mustRender(t, inv)
+	if pageCount(t, data) < 2 {
+		t.Fatal("nine tall rows cannot fit one page")
+	}
+	text := extractText(t, data)
+	for _, want := range []string{"SUBTOTAL", "TOTAL", "Payment Details", "THANK YOU FOR YOUR BUSINESS!"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q after a page break", want)
+		}
+	}
+}
+
+// pageContent is every page's drawing instructions, decompressed.
+func pageContent(t *testing.T, data []byte) string {
+	t.Helper()
+	var out strings.Builder
+	for _, m := range regexp.MustCompile(`(?s)stream\r?\n(.*?)endstream`).FindAllSubmatch(data, -1) {
+		zr, err := zlib.NewReader(bytes.NewReader(m[1]))
+		if err != nil {
+			continue
+		}
+		if raw, err := io.ReadAll(zr); err == nil {
+			out.Write(raw)
+		}
+	}
+	return out.String()
+}
+
+// In the template the word INVOICE is Arial Black, 28 pt, in the pale blue-grey of the table headings.
+func TestRenderPDFTitleLooksLikeTheTemplate(t *testing.T) {
+	data := mustRender(t, sampleInvoice())
+	if !bytes.Contains(data, []byte("utf8notosansblack")) {
+		t.Error("the title must use the black-weight font")
+	}
+	content := pageContent(t, data)
+	// Text is drawn as "q <its colour> rg BT ... ET Q". The table headings are filled with the same pale colour,
+	// but their text is black, so text in #D8E4E8 is the title alone.
+	if !strings.Contains(content, "q 0.847 0.894 0.910 rg") { // #D8E4E8
+		t.Error("the title must be drawn in #D8E4E8")
+	}
+	if !strings.Contains(content, " 28.00 Tf") { // nothing else on the invoice is that big
+		t.Error("the title must be 28 pt")
+	}
+}
