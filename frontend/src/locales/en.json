@@ -806,7 +806,20 @@
       "withdrawSuccess": "Assignment withdrawn",
       "withdrawFailed": "Failed to withdraw",
       "rebalanceNeeded": "The person's other assignments no longer total 100%. Use \"Rebalance\" on the allocation page to fix them.",
-      "overlapsEnded": "The new period overlaps an assignment that has already ended: {{project}} ({{from}} ~ {{to}}). If that one was a mistake, first choose \"Remove from project\" and then \"Assigned by mistake\"; otherwise change the join date."
+      "overlapsEnded": "The new period overlaps an assignment that has already ended: {{project}} ({{from}} ~ {{to}}). If that one was a mistake, first choose \"Remove from project\" and then \"Assigned by mistake\"; otherwise change the join date.",
+      "modeTransfer": "Move to another project",
+      "modeTransferHint": "The person moves to another project from a date: the old one ends the day before, the new one starts on it, and earlier months do not change.",
+      "transferTarget": "New project",
+      "transferDate": "Effective date",
+      "transferLastDay": "The last day on the old project is {{day}}; the new one starts on the effective date",
+      "transferPct": "Share moved (%)",
+      "transferPctHint": "1 to {{max}}. Enter {{max}} to move all of it",
+      "transferKeepHint": "Moving only part: the old project keeps {{keep}}% from the effective date",
+      "transferRole": "Role on the new project (optional)",
+      "noTargets": "No project to move to (completed and cancelled projects cannot be chosen)",
+      "confirmTransfer": "Confirm move",
+      "transferSuccess": "Moved to the new project",
+      "transferFailed": "Failed to move to the new project"
     },
     "tab": {
       "overview": "Allocation Overview",

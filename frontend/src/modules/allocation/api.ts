@@ -108,6 +108,20 @@ export interface LeaveProjectRequest {
   reason?: string
 }
 
+// Moves a person to another project from a date: the old project ends the day before, the new one starts on it.
+export interface TransferRequest {
+  target_project_id: number
+  effective_date: string
+  allocation_pct?: number // share moved; omitted = all of it (less than the assignment's own leaves the rest on the old project)
+  role?: string // on the new project; default: the old role
+}
+
+export interface TransferResult {
+  from: ProjectAssignment
+  to: ProjectAssignment
+  remaining?: ProjectAssignment
+}
+
 export interface CreateAdjustmentRequest {
   assignment_id: number
   month: string
@@ -153,6 +167,10 @@ export const allocationApi = {
 
   leaveProject: async (assignmentId: number, data: LeaveProjectRequest): Promise<ApiResponse<null>> => {
     return apiClient.post(`/api/allocations/assignments/${assignmentId}/leave`, data) as Promise<ApiResponse<null>>
+  },
+
+  transferAssignment: async (assignmentId: number, data: TransferRequest): Promise<ApiResponse<TransferResult>> => {
+    return apiClient.post(`/api/allocations/assignments/${assignmentId}/transfer`, data) as Promise<ApiResponse<TransferResult>>
   },
 
   // Takes back an assignment that was a mistake (needs allocation:withdraw); a stint that really happened and

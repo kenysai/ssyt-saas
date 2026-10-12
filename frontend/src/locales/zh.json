@@ -806,7 +806,20 @@
       "withdrawSuccess": "已撤销该分配",
       "withdrawFailed": "撤销失败",
       "rebalanceNeeded": "该员工其余分配的占比合计不是 100%，请在人员分配页用“调整占比”处理",
-      "overlapsEnded": "新的分配与已结束的分配时间重叠：{{project}}（{{from}} ~ {{to}}）。如果那条是误分配，请先在项目人员或人员分配里“移出项目”并选择“误分配”；否则请调整加入日期。"
+      "overlapsEnded": "新的分配与已结束的分配时间重叠：{{project}}（{{from}} ~ {{to}}）。如果那条是误分配，请先在项目人员或人员分配里“移出项目”并选择“误分配”；否则请调整加入日期。",
+      "modeTransfer": "转到其他项目",
+      "modeTransferHint": "这个人从某天起转去另一个项目：原项目前一天结束，新项目当天开始，历史月份不变。",
+      "transferTarget": "转入项目",
+      "transferDate": "生效日期",
+      "transferLastDay": "原项目的最后一天是 {{day}}，新项目从生效日期开始",
+      "transferPct": "转移占比（%）",
+      "transferPctHint": "1 到 {{max}}。全部转移填 {{max}}",
+      "transferKeepHint": "只转一部分：原项目从生效日期起保留 {{keep}}%",
+      "transferRole": "新项目的角色（选填）",
+      "noTargets": "没有可转入的项目（已完成、已取消的项目不能转入）",
+      "confirmTransfer": "确认转移",
+      "transferSuccess": "已转到新项目",
+      "transferFailed": "转项目失败"
     },
     "tab": {
       "overview": "分配概览",

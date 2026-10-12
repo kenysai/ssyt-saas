@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { Api, gridRow, muiSelect, t, uniq } from './helpers'
 
 test.describe('projects', () => {
@@ -187,5 +187,69 @@ test.describe('projects', () => {
       const list = await api.get<{ items: unknown[] }>(`/api/allocations/assignments?project_id=${proj.id}&employee_id=${emp.id}${status}`)
       expect(list.items).toHaveLength(0)
     }
+  })
+
+  // Opens the member table of `from`, starts "remove" for the person and chooses "move to another project".
+  async function startTransfer(page: Page, from: { name: string }, empName: string, to: { name: string }, date: string) {
+    await page.goto('/projects')
+    await page.getByPlaceholder(t('project.filter.searchName')).fill(from.name)
+    await gridRow(page, from.name).getByRole('button', { name: t('project.members.view') }).click()
+    const members = page.getByRole('dialog').filter({ hasText: t('project.members.title', { name: from.name }) })
+    await members.getByRole('button', { name: `${t('project.members.leave')} ${empName}` }).click()
+    const dialog = page.getByRole('dialog').filter({ hasText: t('allocation.remove.title') })
+    await dialog.getByRole('radio', { name: new RegExp(t('allocation.remove.modeTransfer')) }).check()
+    await dialog.getByLabel(t('allocation.remove.transferTarget'), { exact: false }).click()
+    await page.getByRole('option', { name: to.name }).click()
+    await dialog.getByLabel(t('allocation.remove.transferDate'), { exact: false }).fill(date)
+    return { members, dialog }
+  }
+
+  test('the member table moves someone to another project in one step: the old one ends, the new one starts on the same day', async ({ page }) => {
+    const from = await api.createActiveProject(uniq('ProjFrom'), clientId)
+    const to = await api.createActiveProject(uniq('ProjTo'), clientId)
+    projectIds.push(from.id, to.id)
+    const emp = await api.createEmployee(uniq('MoveEmp'), { hire_date: '2024-02-01' })
+    employeeIds.push(emp.id)
+    await api.post('/api/allocations/assignments', { employee_id: emp.id, project_id: from.id, join_date: '2024-02-01', allocation_pct: 100 })
+
+    const { members, dialog } = await startTransfer(page, from, emp.name, to, '2026-10-01')
+    await expect(dialog.getByText(t('allocation.remove.transferLastDay', { day: '2026-09-30' }))).toBeVisible()
+    await dialog.getByRole('button', { name: t('allocation.remove.confirmTransfer') }).click()
+
+    // (while the second dialog is open the member dialog is hidden from the accessibility tree, so "no rows" is true at
+    // once: wait for the empty message, which only appears after the list has been reloaded)
+    await expect(members.getByText(t('project.members.empty'))).toBeVisible()
+    const oldOne = await api.get<{ items: { status: string; leave_date: string }[] }>(`/api/allocations/assignments?project_id=${from.id}&employee_id=${emp.id}`)
+    expect(oldOne.items).toHaveLength(1)
+    expect(oldOne.items[0].status).toBe('left')
+    expect(oldOne.items[0].leave_date).toContain('2026-10-01')
+    const newOne = await api.get<{ items: { status: string; join_date: string; allocation_pct: number }[] }>(`/api/allocations/assignments?project_id=${to.id}&employee_id=${emp.id}`)
+    expect(newOne.items).toHaveLength(1)
+    expect(newOne.items[0]).toMatchObject({ status: 'active', allocation_pct: 100 })
+    expect(newOne.items[0].join_date).toContain('2026-10-01')
+  })
+
+  test('moving only part of the share leaves the rest on the old project from that day', async ({ page }) => {
+    const from = await api.createActiveProject(uniq('ProjSplitFrom'), clientId)
+    const to = await api.createActiveProject(uniq('ProjSplitTo'), clientId)
+    projectIds.push(from.id, to.id)
+    const emp = await api.createEmployee(uniq('SplitEmp'), { hire_date: '2024-02-01' })
+    employeeIds.push(emp.id)
+    await api.post('/api/allocations/assignments', { employee_id: emp.id, project_id: from.id, join_date: '2024-02-01', allocation_pct: 100 })
+
+    const { members, dialog } = await startTransfer(page, from, emp.name, to, '2026-10-01')
+    await dialog.getByLabel(t('allocation.remove.transferPct'), { exact: false }).fill('40')
+    await expect(dialog.getByText(t('allocation.remove.transferKeepHint', { keep: 60 }))).toBeVisible()
+    await dialog.getByRole('button', { name: t('allocation.remove.confirmTransfer') }).click()
+
+    // still on the old project, now with the part that stayed
+    await expect(members.getByRole('row').filter({ hasText: emp.name })).toContainText('60')
+    const mine = await api.get<{ items: { project_id: number; status: string; allocation_pct: number; join_date: string }[] }>(`/api/allocations/assignments?employee_id=${emp.id}`)
+    const rows = mine.items.map((a) => `${a.project_id}:${a.status}:${a.allocation_pct}:${a.join_date.slice(0, 10)}`).sort()
+    expect(rows).toEqual([
+      `${from.id}:active:60:2026-10-01`,
+      `${from.id}:left:100:2024-02-01`,
+      `${to.id}:active:40:2026-10-01`,
+    ].sort())
   })
 })
