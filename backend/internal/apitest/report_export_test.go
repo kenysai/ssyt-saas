@@ -4,7 +4,6 @@ package apitest
 
 import (
 	"bytes"
-	"encoding/csv"
 	"net/url"
 	"strings"
 	"testing"
@@ -47,16 +46,6 @@ func TestReportExportXLSXAndCSV(t *testing.T) {
 		t.Fatalf("xlsx rows=%v err=%v", rows, err)
 	}
 
-	body = map[string]any{"report_type": "recruitment_funnel", "format": "csv", "filters": map[string]any{}}
-	r = f.export(t, f.reports, body)
-	want(t, r, 200)
-	dl = f.download(t, r.Map(t)["file_path"].(string))
-	want(t, dl, 200)
-	recs, err := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(dl.Body, []byte("\xef\xbb\xbf")))).ReadAll()
-	if err != nil || len(recs) < 3 || recs[0][1] != "职位名称" {
-		t.Fatalf("csv recs=%v err=%v", recs, err)
-	}
-
 	for _, rt := range []string{"employee_allocation", "department_summary", "monthly_trend"} {
 		filters := map[string]any{"month": "2025-06", "metric": "active_employees", "start_month": "2025-05", "end_month": "2025-06"}
 		want(t, f.export(t, testutil.Admin, map[string]any{"report_type": rt, "format": "csv", "filters": filters}), 200)
@@ -70,6 +59,7 @@ func TestReportExportValidationAndPermissions(t *testing.T) {
 	want(t, f.export(t, testutil.User("t-none"), ok), 403)
 	want(t, f.export(t, f.dashboardOnly, ok), 403)
 	want(t, f.export(t, testutil.Admin, map[string]any{"report_type": "nope", "format": "csv"}), 400)
+	want(t, f.export(t, testutil.Admin, map[string]any{"report_type": "recruitment_funnel", "format": "csv"}), 400)
 	want(t, f.export(t, testutil.Admin, map[string]any{"report_type": "project_summary", "format": "pdf"}), 400)
 	want(t, f.export(t, testutil.Admin, map[string]any{"report_type": "monthly_trend", "format": "csv", "filters": map[string]any{"start_month": "bad", "end_month": "2025-06"}}), 400)
 }
@@ -83,23 +73,5 @@ func TestReportDownloadRejectsTraversal(t *testing.T) {
 	want(t, f.get(t, testutil.User("t-none"), "/api/reports/download?name="+name), 403)
 	for _, bad := range []string{"", "..", "../etc/passwd", "../../etc/passwd", "/etc/passwd", "sub/" + name, "missing.csv"} {
 		want(t, f.get(t, testutil.Admin, "/api/reports/download?name="+url.QueryEscape(bad)), 404)
-	}
-}
-
-func TestReportFunnelAISummaryStream(t *testing.T) {
-	f := newReportFixture(t)
-	p := "/api/reports/recruitment-funnel/ai-summary-stream"
-	want(t, f.get(t, testutil.Anonymous, p), 401)
-	want(t, f.get(t, testutil.User("t-none"), p), 403)
-	want(t, f.get(t, testutil.Admin, p+"?department_id=x"), 400)
-
-	r := f.get(t, testutil.Admin, p)
-	want(t, r, 200)
-	body := string(r.Body)
-	if !strings.Contains(body, `data: {"stage":"delta"`) || !strings.Contains(body, `"stage":"done"`) {
-		t.Fatalf("stream missing delta/done: %s", body)
-	}
-	if !strings.HasSuffix(body, "\n\n") {
-		t.Fatalf("stream not terminated by blank line: %q", body)
 	}
 }

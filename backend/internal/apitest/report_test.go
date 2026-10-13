@@ -126,7 +126,6 @@ func TestReportPermissionMatrix(t *testing.T) {
 		"/api/reports/employee-allocation?month=2025-06",
 		"/api/reports/project-summary",
 		"/api/reports/department-summary",
-		"/api/reports/recruitment-funnel",
 	}
 	dashPaths := []string{
 		"/api/reports/dashboard",
@@ -354,44 +353,6 @@ func TestReportDepartmentSummary(t *testing.T) {
 		t.Fatalf("paging: %v", m)
 	}
 	if f.ok(t, "/api/reports/department-summary?page_size=999")["page_size"].(float64) != 100 {
-		t.Fatal("clamp")
-	}
-}
-
-func TestReportRecruitmentFunnel(t *testing.T) {
-	f := newReportFixture(t)
-	its := items(t, f.ok(t, "/api/reports/recruitment-funnel"))
-	if len(its) != 2 {
-		t.Fatalf("want 2 jobs: %v", its)
-	}
-	hasKeys(t, its[0], "job_id", "job_title", "department_name", "status", "headcount", "filled_count",
-		"candidates_new", "candidates_screening", "candidates_interview", "candidates_offered",
-		"candidates_hired", "candidates_rejected", "conversion_rate")
-	j1 := byName(its, "job_title", "Job1")
-	num := func(k string) float64 { return j1[k].(float64) }
-	// deleted candidate excluded; interview = hr_intview + project_intview
-	if num("candidates_new") != 2 || num("candidates_screening") != 1 || num("candidates_interview") != 2 ||
-		num("candidates_offered") != 1 || num("candidates_hired") != 1 || num("candidates_rejected") != 1 ||
-		num("conversion_rate") != 50 || num("headcount") != 3 || num("filled_count") != 1 || j1["department_name"] != "R-Root" {
-		t.Fatalf("Job1 counts: %v", j1)
-	}
-	j2 := byName(its, "job_title", "Job2")
-	if j2["candidates_screening"].(float64) != 1 || j2["conversion_rate"].(float64) != 0 {
-		t.Fatalf("Job2: %v", j2)
-	}
-	its = items(t, f.ok(t, "/api/reports/recruitment-funnel?status=closed"))
-	if len(its) != 1 || its[0]["job_title"] != "Job2" {
-		t.Fatalf("status filter: %v", its)
-	}
-	its = items(t, f.ok(t, fmt.Sprintf("/api/reports/recruitment-funnel?department_id=%d", f.root)))
-	if len(its) != 1 || its[0]["job_title"] != "Job1" {
-		t.Fatalf("department filter: %v", its)
-	}
-	m := f.ok(t, "/api/reports/recruitment-funnel?page_size=1")
-	if len(items(t, m)) != 1 || m["total_pages"].(float64) != 2 {
-		t.Fatalf("paging: %v", m)
-	}
-	if f.ok(t, "/api/reports/recruitment-funnel?page_size=300")["page_size"].(float64) != 100 {
 		t.Fatal("clamp")
 	}
 }

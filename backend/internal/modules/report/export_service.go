@@ -137,19 +137,6 @@ func (s *Service) exportTable(ctx context.Context, req *ExportRequest) (Table, e
 				ActiveProjectCount: r.ActiveProjectCount, TotalAllocation: float64(r.TotalAllocation), AvgAllocation: r.AvgAllocation}
 		}
 		return DepartmentSummaryTable(out), nil
-	case "recruitment_funnel":
-		rows, err := s.AllRecruitmentFunnel(ctx, filterInt(f, "department_id"), filterString(f, "status"))
-		if err != nil {
-			return Table{}, err
-		}
-		out := make([]RecruitmentFunnelExportRow, len(rows))
-		for i, r := range rows {
-			out[i] = RecruitmentFunnelExportRow{JobID: r.JobID, JobTitle: r.JobTitle, DepartmentName: deref(r.DepartmentName), Status: r.Status,
-				Headcount: r.Headcount, FilledCount: r.FilledCount, CandidatesNew: r.CandidatesNew, CandidatesScreening: r.CandidatesScreening,
-				CandidatesInterview: r.CandidatesInterview, CandidatesOffered: r.CandidatesOffered, CandidatesHired: r.CandidatesHired,
-				CandidatesRejected: r.CandidatesRejected, ConversionRate: r.ConversionRate}
-		}
-		return RecruitmentFunnelTable(out), nil
 	case "monthly_trend":
 		metric := filterString(f, "metric")
 		if metric == "" {
@@ -166,28 +153,6 @@ func (s *Service) exportTable(ctx context.Context, req *ExportRequest) (Table, e
 		return MonthlyTrendTable(out), nil
 	}
 	return Table{}, fmt.Errorf("%w: %s", ErrUnknownReportType, req.ReportType)
-}
-
-// AllRecruitmentFunnel returns every funnel row matching the filters.
-func (s *Service) AllRecruitmentFunnel(ctx context.Context, departmentID int, status string) ([]RecruitmentFunnelReport, error) {
-	return fetchAll(func(page int) (*Paged[RecruitmentFunnelReport], error) {
-		return s.GetRecruitmentFunnel(ctx, &RecruitmentFunnelFilter{DepartmentID: departmentID, Status: status, Page: page, PageSize: exportPageSize})
-	})
-}
-
-// FunnelInsightInputs loads the funnel rows the AI summary is based on.
-func (s *Service) FunnelInsightInputs(ctx context.Context, departmentID int, status string) ([]FunnelInsightInput, error) {
-	rows, err := s.AllRecruitmentFunnel(ctx, departmentID, status)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]FunnelInsightInput, len(rows))
-	for i, r := range rows {
-		out[i] = FunnelInsightInput{JobTitle: r.JobTitle, Department: deref(r.DepartmentName), Status: r.Status, Headcount: r.Headcount,
-			Filled: r.FilledCount, New: r.CandidatesNew, Screening: r.CandidatesScreening, Interview: r.CandidatesInterview,
-			Offered: r.CandidatesOffered, Hired: r.CandidatesHired, Rejected: r.CandidatesRejected, ConversionRate: r.ConversionRate}
-	}
-	return out, nil
 }
 
 // Export builds the report in full (all pages) and stores it as xlsx or csv.

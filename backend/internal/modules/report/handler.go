@@ -1,9 +1,7 @@
 package report
 
 import (
-	"encoding/json"
 	"errors"
-	"net/http"
 	"path/filepath"
 	"strconv"
 
@@ -19,13 +17,11 @@ type Handler struct {
 	service *Service
 	log     *zap.Logger
 	store   *ExportStore
-	insight *InsightService
 }
 
-// WithExport enables the download and AI-summary routes' dependencies.
-func (h *Handler) WithExport(store *ExportStore, insight *InsightService) *Handler {
+// WithExport enables the download route's dependency.
+func (h *Handler) WithExport(store *ExportStore) *Handler {
 	h.store = store
-	h.insight = insight
 	return h
 }
 
@@ -52,8 +48,6 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 		g.GET("/employee-allocation", auth.ScopeContext(), reports, h.GetEmployeeAllocation)
 		g.GET("/project-summary", reports, h.GetProjectSummary)
 		g.GET("/department-summary", reports, h.GetDepartmentSummary)
-		g.GET("/recruitment-funnel", reports, h.GetRecruitmentFunnel)
-		g.GET("/recruitment-funnel/ai-summary-stream", reports, h.StreamFunnelAISummary)
 		g.POST("/export", auth.ScopeContext(), reports, h.Export)
 		g.GET("/download", reports, h.Download)
 	}
@@ -175,25 +169,6 @@ func (h *Handler) GetDepartmentSummary(c *gin.Context) {
 	response.OK(c, res)
 }
 
-func (h *Handler) GetRecruitmentFunnel(c *gin.Context) {
-	page, pageSize, ok := pageParams(c)
-	if !ok {
-		return
-	}
-	deptID, ok := intQuery(c, "department_id", 0)
-	if !ok {
-		return
-	}
-	res, err := h.service.GetRecruitmentFunnel(c.Request.Context(), &RecruitmentFunnelFilter{
-		DepartmentID: deptID, Status: c.Query("status"), Page: page, PageSize: pageSize,
-	})
-	if err != nil {
-		h.handleError(c, err)
-		return
-	}
-	response.OK(c, res)
-}
-
 func (h *Handler) GetMonthlyTrend(c *gin.Context) {
 	metric := c.Query("metric")
 	if metric == "" {
@@ -238,47 +213,4 @@ func (h *Handler) Download(c *gin.Context) {
 		return
 	}
 	c.FileAttachment(path, filepath.Base(path))
-}
-
-// StreamFunnelAISummary streams the recruitment funnel AI summary as SSE (data: {json}\n\n).
-func (h *Handler) StreamFunnelAISummary(c *gin.Context) {
-	deptID, ok := intQuery(c, "department_id", 0)
-	if !ok {
-		return
-	}
-	status := c.Query("status")
-	ctx := c.Request.Context()
-	items, err := h.service.FunnelInsightInputs(ctx, deptID, status)
-	if err != nil {
-		h.handleError(c, err)
-		return
-	}
-	insight := h.insight
-	if insight == nil {
-		insight = NewInsightService(nil)
-	}
-
-	hdr := c.Writer.Header()
-	hdr.Set("Content-Type", "text/event-stream")
-	hdr.Set("Cache-Control", "no-cache")
-	hdr.Set("X-Accel-Buffering", "no")
-	hdr.Set("Connection", "keep-alive")
-	c.Status(http.StatusOK)
-	flusher, _ := c.Writer.(http.Flusher)
-	emit := func(ev InsightEvent) {
-		b, err := json.Marshal(ev)
-		if err != nil {
-			return
-		}
-		if _, err := c.Writer.Write([]byte("data: " + string(b) + "\n\n")); err != nil {
-			return
-		}
-		if flusher != nil {
-			flusher.Flush()
-		}
-	}
-	if err := insight.StreamFunnelSummary(ctx, items, status, emit); err != nil && ctx.Err() == nil {
-		h.log.Error("funnel ai summary stream failed", zap.Error(err))
-		emit(InsightEvent{Stage: "error", Text: "生成摘要失败"})
-	}
 }

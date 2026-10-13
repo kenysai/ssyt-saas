@@ -168,19 +168,6 @@ func orderDepartments(rows []deptRow) []DepartmentSummaryReport {
 	return out
 }
 
-func (s *Service) GetRecruitmentFunnel(ctx context.Context, f *RecruitmentFunnelFilter) (*Paged[RecruitmentFunnelReport], error) {
-	rows, err := s.repo.ListRecruitmentFunnel(ctx, f)
-	if err != nil {
-		return nil, err
-	}
-	for i := range rows {
-		if rows[i].CandidatesNew > 0 {
-			rows[i].ConversionRate = round2(float64(rows[i].CandidatesHired) / float64(rows[i].CandidatesNew) * 100)
-		}
-	}
-	return newPaged(rows, f.Page, f.PageSize), nil
-}
-
 // GetMonthlyTrend computes metric per month of [start, end] (max 12 months).
 func (s *Service) GetMonthlyTrend(ctx context.Context, metric, startMonth, endMonth string) (*MonthlyTrendReport, error) {
 	if startMonth == "" || endMonth == "" {

@@ -100,29 +100,6 @@ type DepartmentSummaryReport struct {
 	AvgAllocation      float64 `json:"avg_allocation"`
 }
 
-type RecruitmentFunnelReport struct {
-	JobID               int     `json:"job_id"`
-	JobTitle            string  `json:"job_title"`
-	DepartmentName      *string `json:"department_name"`
-	Status              string  `json:"status"`
-	Headcount           int     `json:"headcount"`
-	FilledCount         int     `json:"filled_count"`
-	CandidatesNew       int     `json:"candidates_new"`
-	CandidatesScreening int     `json:"candidates_screening"`
-	CandidatesInterview int     `json:"candidates_interview"`
-	CandidatesOffered   int     `json:"candidates_offered"`
-	CandidatesHired     int     `json:"candidates_hired"`
-	CandidatesRejected  int     `json:"candidates_rejected"`
-	ConversionRate      float64 `json:"conversion_rate"`
-}
-
-type RecruitmentFunnelFilter struct {
-	DepartmentID int
-	Status       string
-	Page         int
-	PageSize     int
-}
-
 type MonthlyTrendPoint struct {
 	Month string  `json:"month"`
 	Value float64 `json:"value"`

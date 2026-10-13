@@ -56,7 +56,6 @@ func TestBuildXLSX(t *testing.T) {
 		{"employee_allocation", EmployeeAllocationTable([]EmployeeAllocationExportRow{{EmployeeID: 1, EmployeeName: "张三", TotalAllocation: 100, Month: "2026-07"}}), 1},
 		{"project_summary", ProjectSummaryTable([]ProjectSummaryExportRow{{ProjectID: 1, ProjectName: "P", EmployeeCount: 3}}), 1},
 		{"department_summary", DepartmentSummaryTable([]DepartmentSummaryExportRow{{DepartmentID: 1, DepartmentName: "D", EmployeeCount: 2}}), 1},
-		{"recruitment_funnel", RecruitmentFunnelTable([]RecruitmentFunnelExportRow{{JobID: 1, JobTitle: "J", ConversionRate: 12.5}}), 1},
 		{"monthly_trend", MonthlyTrendTable([]MonthlyTrendExportRow{{Month: "2026-07", Value: 3}}), 0},
 		{"empty", EmployeeAllocationTable(nil), 0},
 	}
@@ -234,19 +233,6 @@ func TestDepartmentSummaryTable(t *testing.T) {
 	}
 	if tb.Charts[0].Anchor != "G2" {
 		t.Errorf("anchor")
-	}
-}
-
-func TestRecruitmentFunnelTable(t *testing.T) {
-	tb := RecruitmentFunnelTable([]RecruitmentFunnelExportRow{{JobID: 1, JobTitle: "J", FilledCount: 2, CandidatesHired: 5, ConversionRate: 9.5}})
-	if len(tb.Columns) != 13 || len(tb.Rows[0]) != 13 {
-		t.Fatalf("cols %d", len(tb.Columns))
-	}
-	if tb.Columns[5] != "编制已入职" || tb.Rows[0][5] != 2 || tb.Columns[10] != "已入职" || tb.Rows[0][10] != 5 || tb.Columns[12] != "转化率" {
-		t.Errorf("%v %v", tb.Columns, tb.Rows[0])
-	}
-	if tb.Charts[0].ValueCol != 12 || tb.Charts[0].Anchor != "N2" {
-		t.Errorf("chart %+v", tb.Charts[0])
 	}
 }
 

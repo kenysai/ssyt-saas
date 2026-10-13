@@ -1,8 +1,6 @@
 package app
 
 import (
-	"time"
-
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
@@ -11,11 +9,9 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/modules/employee"
-	"github.com/dgt-saas/backend/internal/modules/exam"
 	"github.com/dgt-saas/backend/internal/modules/organization"
 	"github.com/dgt-saas/backend/internal/modules/position_config"
 	"github.com/dgt-saas/backend/internal/modules/project"
-	"github.com/dgt-saas/backend/internal/modules/recruitment"
 	"github.com/dgt-saas/backend/internal/modules/report"
 	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
@@ -45,8 +41,6 @@ func NewRouter(
 	empHandler *employee.Handler,
 	projectHandler *project.Handler,
 	allocationHandler *allocation.Handler,
-	recruitmentHandler *recruitment.Handler,
-	examHandler *exam.Handler,
 	wecomHandler *wecom.Handler,
 	wecomCallbackHandler *wecom.CallbackHandler,
 	positionConfigHandler *position_config.Handler,
@@ -96,18 +90,6 @@ func NewRouter(
 			auth.RegisterRoutes(api, authHandler, passkeyHandler, activationHandler, authMiddleware, redisClient)
 		}
 
-		// Public routes: token-based access (offer self-service, interviewer
-		// feedback, exam links) instead of JWT auth. No RequireAuth/InjectDataScope.
-		// Rate limited by IP since there's no authenticated user to key on.
-		public := api.Group("/public")
-		public.Use(middleware.RateLimitByIP(redisClient, "public", 30, time.Minute))
-		if recruitmentHandler != nil {
-			recruitmentHandler.RegisterPublicRoutes(public, redisClient)
-		}
-		if examHandler != nil {
-			examHandler.RegisterPublicRoutes(public, redisClient)
-		}
-
 		// WeCom "接收消息与事件" callback: public (WeCom servers can't send a
 		// JWT); authenticity is enforced by msg_signature + AES decryption +
 		// corp id check. Only registered when token/AES key are configured.
@@ -143,16 +125,6 @@ func NewRouter(
 			// Allocation routes
 			if allocationHandler != nil {
 				allocationHandler.RegisterRoutes(protected, rbacMiddleware)
-			}
-
-			// Recruitment (HR) routes
-			if recruitmentHandler != nil {
-				recruitmentHandler.RegisterRoutes(protected, rbacMiddleware)
-			}
-
-			// Exam (AI written exam) routes
-			if examHandler != nil {
-				examHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Report routes (read-only)

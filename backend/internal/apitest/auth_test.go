@@ -20,7 +20,6 @@ func TestPermissionGating(t *testing.T) {
 		{"employees", "GET", "/api/employees", nil, 200},
 		{"projects", "GET", "/api/projects", nil, 200},
 		{"allocation", "GET", "/api/allocations/assignments", nil, 200},
-		{"recruitment", "GET", "/api/jobs", nil, 200},
 		{"config write", "POST", "/api/position-configs", map[string]any{"name": "test-gate-position"}, 201},
 		{"company write", "POST", "/api/companies", map[string]any{"name": "Gate Co", "employee_no_prefix": "G", "employee_no_width": 4, "employee_no_next": 1}, 201},
 		{"wecom sync", "GET", "/api/wecom/sync/records", nil, 200},

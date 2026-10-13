@@ -127,55 +127,6 @@ func (r *Repository) ListDepartmentSummary(ctx context.Context) ([]deptRow, erro
 	return out, rows.Err()
 }
 
-func (r *Repository) ListRecruitmentFunnel(ctx context.Context, f *RecruitmentFunnelFilter) ([]RecruitmentFunnelReport, error) {
-	query := `
-		SELECT j.id, j.title, d.name, COALESCE(j.status, ''), COALESCE(j.headcount, 0), COALESCE(j.filled_count, 0),
-		       COUNT(DISTINCT CASE WHEN c.status = 'resume_uploaded' THEN c.id END),
-		       COUNT(DISTINCT CASE WHEN c.status = 'screening' THEN c.id END),
-		       COUNT(DISTINCT CASE WHEN c.status IN ('hr_intview', 'internal_intview', 'project_intview') THEN c.id END),
-		       COUNT(DISTINCT CASE WHEN c.status = 'offer' THEN c.id END),
-		       COUNT(DISTINCT CASE WHEN c.status = 'hired' THEN c.id END),
-		       COUNT(DISTINCT CASE WHEN c.status = 'rejected' THEN c.id END)
-		FROM jobs j
-		LEFT JOIN departments d ON j.department_id = d.id
-		LEFT JOIN applications a ON a.job_id = j.id AND a.deleted_at IS NULL
-		LEFT JOIN candidates c ON a.candidate_id = c.id AND c.deleted_at IS NULL
-		WHERE j.deleted_at IS NULL`
-	var conds []string
-	var args []any
-	if f.DepartmentID > 0 {
-		args = append(args, f.DepartmentID)
-		conds = append(conds, fmt.Sprintf("j.department_id = $%d", len(args)))
-	}
-	if f.Status != "" {
-		args = append(args, f.Status)
-		conds = append(conds, fmt.Sprintf("j.status = $%d", len(args)))
-	}
-	if len(conds) > 0 {
-		query += " AND " + strings.Join(conds, " AND ")
-	}
-	query += `
-		GROUP BY j.id, j.title, d.name, j.status, j.headcount, j.filled_count
-		ORDER BY MAX(j.created_at) DESC, j.id DESC`
-
-	rows, err := r.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []RecruitmentFunnelReport{}
-	for rows.Next() {
-		var x RecruitmentFunnelReport
-		if err := rows.Scan(&x.JobID, &x.JobTitle, &x.DepartmentName, &x.Status, &x.Headcount, &x.FilledCount,
-			&x.CandidatesNew, &x.CandidatesScreening, &x.CandidatesInterview, &x.CandidatesOffered,
-			&x.CandidatesHired, &x.CandidatesRejected); err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, rows.Err()
-}
-
 // CountMetric returns a non-allocation trend metric for the month starting at monthStart.
 func (r *Repository) CountMetric(ctx context.Context, metric string, monthStart time.Time) (int, error) {
 	var query string

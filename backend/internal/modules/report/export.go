@@ -44,8 +44,7 @@ type Chart struct {
 
 // ChartsFor returns the charts the Python exporter attached per report type.
 // Categories use the name column (the Python code pointed at the ID column
-// although its comments say names). The recruitment funnel value column is
-// the conversion rate (Python's index 13 was out of range).
+// although its comments say names).
 func ChartsFor(reportType string, rowCount int) []Chart {
 	if rowCount <= 0 {
 		return nil
@@ -57,8 +56,6 @@ func ChartsFor(reportType string, rowCount int) []Chart {
 		return []Chart{{Type: "pie", Title: "项目员工分布", CategoryCol: 1, ValueCol: 10, Anchor: "L2", MaxRows: 10}}
 	case "department_summary":
 		return []Chart{{Type: "bar", Title: "部门员工分布", CategoryCol: 1, ValueCol: 2, Anchor: "G2", Color: "#9BBB59"}}
-	case "recruitment_funnel":
-		return []Chart{{Type: "bar", Title: "招聘转化率", CategoryCol: 1, ValueCol: 12, Anchor: "N2", Color: "#C0504D"}}
 	}
 	return nil
 }
@@ -460,40 +457,6 @@ func DepartmentSummaryTable(rows []DepartmentSummaryExportRow) Table {
 			r.TotalAllocation, math.Round(r.AvgAllocation*100) / 100})
 	}
 	t.Charts = ChartsFor("department_summary", len(t.Rows))
-	return t
-}
-
-type RecruitmentFunnelExportRow struct {
-	JobID               any
-	JobTitle            string
-	DepartmentName      string
-	Status              string
-	Headcount           int
-	FilledCount         int
-	CandidatesNew       int
-	CandidatesScreening int
-	CandidatesInterview int
-	CandidatesOffered   int
-	CandidatesHired     int
-	CandidatesRejected  int
-	ConversionRate      float64
-}
-
-// RecruitmentFunnelTable: the Python dict used the key "已入职" twice (the
-// second silently overwrote the first); here the headcount-filled column is
-// labelled "编制已入职" so both values survive.
-func RecruitmentFunnelTable(rows []RecruitmentFunnelExportRow) Table {
-	t := Table{
-		Sheet: DefaultSheetName,
-		Columns: []string{"职位ID", "职位名称", "部门", "状态", "招聘人数", "编制已入职", "新候选人", "筛选中", "面试中",
-			"已发Offer", "已入职", "已拒绝", "转化率"},
-	}
-	for _, r := range rows {
-		t.Rows = append(t.Rows, []any{r.JobID, r.JobTitle, r.DepartmentName, r.Status, r.Headcount, r.FilledCount,
-			r.CandidatesNew, r.CandidatesScreening, r.CandidatesInterview, r.CandidatesOffered, r.CandidatesHired,
-			r.CandidatesRejected, r.ConversionRate})
-	}
-	t.Charts = ChartsFor("recruitment_funnel", len(t.Rows))
 	return t
 }
 

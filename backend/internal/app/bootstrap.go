@@ -6,12 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/dgt-saas/backend/internal/infra/aiclient"
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/infra/db"
 	"github.com/dgt-saas/backend/internal/infra/redis"
-	"github.com/dgt-saas/backend/internal/infra/storage"
-	"github.com/dgt-saas/backend/internal/infra/typesafe"
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/asset"
@@ -19,16 +16,13 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/modules/employee"
-	"github.com/dgt-saas/backend/internal/modules/exam"
 	"github.com/dgt-saas/backend/internal/modules/organization"
 	"github.com/dgt-saas/backend/internal/modules/position_config"
 	"github.com/dgt-saas/backend/internal/modules/project"
-	"github.com/dgt-saas/backend/internal/modules/recruitment"
 	"github.com/dgt-saas/backend/internal/modules/report"
 	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
 	"github.com/dgt-saas/backend/internal/modules/wecom/client"
-	"github.com/dgt-saas/backend/internal/pkg/batchprogress"
 	"go.uber.org/zap"
 )
 
@@ -47,8 +41,6 @@ type Application struct {
 	EmployeeHandler        *employee.Handler
 	ProjectHandler         *project.Handler
 	AllocationHandler      *allocation.Handler
-	RecruitmentHandler     *recruitment.Handler
-	ExamHandler            *exam.Handler
 	WecomHandler           *wecom.Handler
 	PositionConfigHandler  *position_config.Handler
 	TechStackConfigHandler *tech_stack_config.Handler
@@ -170,16 +162,6 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	reportRepo := report.NewRepository(database.Pool)
 	reportService := report.NewService(reportRepo, allocationService, log)
 
-	// Initialize file storage (candidate resumes/attachments) and AI client
-	// (OpenAI-compatible; falls back to local heuristics when no API key is set)
-	fileStorage, err := storage.New(cfg.Storage.BaseDir)
-	if err != nil {
-		return nil, err
-	}
-	aiClient := aiclient.New(cfg.AI.APIKey, cfg.AI.BaseURL, cfg.AI.Model, cfg.AI.Timeout, log)
-	if !aiClient.Configured() {
-		log.Warn("AI_API_KEY not set - AI resume scoring will use local heuristic fallback")
-	}
 	exportDir := cfg.Report.ExportDir
 	if exportDir == "" {
 		exportDir = filepath.Join(os.TempDir(), "dgt-report-exports")
@@ -191,22 +173,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	} else if n > 0 {
 		log.Info("removed expired report exports", zap.Int("count", n))
 	}
-	reportHandler := report.NewHandler(reportService, log).WithExport(exportStore, report.NewInsightService(aiClient))
-	typeSafeClient := typesafe.New(cfg.TypeSafe.APIKey, cfg.TypeSafe.BaseURL, cfg.TypeSafe.Model, cfg.TypeSafe.Timeout, log)
-	if !typeSafeClient.Configured() {
-		log.Warn("TYPESAFE_API_KEY not set - candidate stability risk assessment will be unavailable")
-	}
-
-	// Initialize recruitment module
-	batchProgressStore := batchprogress.New(rd.Client)
-	recruitmentRepo := recruitment.NewRepository(database.Pool)
-	recruitmentService := recruitment.NewService(recruitmentRepo, fileStorage, aiClient, typeSafeClient, batchProgressStore)
-	recruitmentHandler := recruitment.NewHandler(recruitmentService)
-
-	// Initialize exam module (AI written exams, shares the same aiClient)
-	examRepo := exam.NewRepository(database.Pool)
-	examService := exam.NewService(examRepo, aiClient)
-	examHandler := exam.NewHandler(examService)
+	reportHandler := report.NewHandler(reportService, log).WithExport(exportStore)
 
 	// Initialize company module
 	companyRepo := company.NewRepository(database.Pool)
@@ -259,7 +226,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	invoiceHandler := invoice.NewHandler(invoiceService)
 
 	// Initialize router
-	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, recruitmentHandler, examHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, reportHandler, invoiceHandler)
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, reportHandler, invoiceHandler)
 
 	return &Application{
 		Router:                 router,
@@ -276,8 +243,6 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		EmployeeHandler:        empHandler,
 		ProjectHandler:         projectHandler,
 		AllocationHandler:      allocationHandler,
-		RecruitmentHandler:     recruitmentHandler,
-		ExamHandler:            examHandler,
 		WecomHandler:           wecomHandler,
 		PositionConfigHandler:  positionConfigHandler,
 		TechStackConfigHandler: techStackHandler,
