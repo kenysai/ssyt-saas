@@ -324,10 +324,10 @@ func (r *Repository) ListUsers(ctx context.Context, req *UserListRequest) ([]*Us
 // Role operations
 
 func (r *Repository) GetRoleByID(ctx context.Context, id int) (*Role, error) {
-	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope FROM roles WHERE id = $1`
+	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope, recruit_data_scope FROM roles WHERE id = $1`
 	role := &Role{}
 	err := r.pool.QueryRow(ctx, query, id).Scan(
-		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope,
+		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -339,10 +339,10 @@ func (r *Repository) GetRoleByID(ctx context.Context, id int) (*Role, error) {
 }
 
 func (r *Repository) GetRoleByCode(ctx context.Context, code string) (*Role, error) {
-	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope FROM roles WHERE code = $1`
+	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope, recruit_data_scope FROM roles WHERE code = $1`
 	role := &Role{}
 	err := r.pool.QueryRow(ctx, query, code).Scan(
-		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope,
+		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -354,7 +354,7 @@ func (r *Repository) GetRoleByCode(ctx context.Context, code string) (*Role, err
 }
 
 func (r *Repository) ListRoles(ctx context.Context) ([]*Role, error) {
-	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope FROM roles ORDER BY id`
+	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope, recruit_data_scope FROM roles ORDER BY id`
 	rows, err := r.pool.Query(ctx, query)
 	if err != nil {
 		return nil, err
@@ -365,7 +365,7 @@ func (r *Repository) ListRoles(ctx context.Context) ([]*Role, error) {
 	for rows.Next() {
 		role := &Role{}
 		err := rows.Scan(
-			&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope,
+			&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope,
 		)
 		if err != nil {
 			return nil, err
@@ -379,24 +379,27 @@ func (r *Repository) CreateRole(ctx context.Context, role *Role) error {
 	if role.DataScope == "" {
 		role.DataScope = "all"
 	}
+	if role.RecruitDataScope == "" {
+		role.RecruitDataScope = "all"
+	}
 	query := `
-		INSERT INTO roles (code, name, description, menu_codes, is_system, data_scope)
-		VALUES ($1, $2, $3, $4, false, $5)
+		INSERT INTO roles (code, name, description, menu_codes, is_system, data_scope, recruit_data_scope)
+		VALUES ($1, $2, $3, $4, false, $5, $6)
 		RETURNING id
 	`
 	err := r.pool.QueryRow(ctx, query,
-		role.Code, role.Name, role.Description, role.MenuCodes, role.DataScope,
+		role.Code, role.Name, role.Description, role.MenuCodes, role.DataScope, role.RecruitDataScope,
 	).Scan(&role.ID)
 	return err
 }
 
 func (r *Repository) UpdateRole(ctx context.Context, role *Role) error {
 	query := `
-		UPDATE roles SET name = $2, description = $3, menu_codes = $4, data_scope = $5
+		UPDATE roles SET name = $2, description = $3, menu_codes = $4, data_scope = $5, recruit_data_scope = $6
 		WHERE id = $1
 	`
 	result, err := r.pool.Exec(ctx, query,
-		role.ID, role.Name, role.Description, role.MenuCodes, role.DataScope,
+		role.ID, role.Name, role.Description, role.MenuCodes, role.DataScope, role.RecruitDataScope,
 	)
 	if err != nil {
 		return err
@@ -535,6 +538,30 @@ func (r *Repository) GetUserDataScope(ctx context.Context, userID string) (strin
 	return scope, nil
 }
 
+// GetUserRecruitScope returns the widest recruit_data_scope (all > department > own) among the user's roles
+// that hold any recruit:* permission. Roles that grant nothing in recruitment do not count: a role that only
+// has the default 'all' must not widen the reach of the user's actual recruiting role. A user with no such
+// role gets 'own' (fail closed).
+func (r *Repository) GetUserRecruitScope(ctx context.Context, userID string) (string, error) {
+	query := `
+		SELECT COALESCE(
+			CASE WHEN bool_or(ro.recruit_data_scope = 'all') THEN 'all'
+			     WHEN bool_or(ro.recruit_data_scope = 'department') THEN 'department'
+			     ELSE 'own' END,
+			'own')
+		FROM roles ro
+		JOIN user_roles ur ON ur.role_id = ro.id
+		WHERE ur.user_id = $1
+		  AND EXISTS (SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
+		              WHERE rp.role_id = ro.id AND p.resource = 'recruit')
+	`
+	var scope string
+	if err := r.pool.QueryRow(ctx, query, userID).Scan(&scope); err != nil {
+		return "", err
+	}
+	return scope, nil
+}
+
 // GetRoleIDs returns which of the given role IDs exist in the database
 func (r *Repository) GetRoleIDs(ctx context.Context, ids []int) (map[int]bool, error) {
 	rows, err := r.pool.Query(ctx, "SELECT id FROM roles WHERE id = ANY($1)", ids)
@@ -557,7 +584,7 @@ func (r *Repository) GetRoleIDs(ctx context.Context, ids []int) (map[int]bool, e
 // GetUserRoles gets roles assigned to a user
 func (r *Repository) GetUserRoles(ctx context.Context, userID string) ([]Role, error) {
 	query := `
-		SELECT r.id, r.code, r.name, r.description, r.menu_codes, r.is_system, r.data_scope
+		SELECT r.id, r.code, r.name, r.description, r.menu_codes, r.is_system, r.data_scope, r.recruit_data_scope
 		FROM roles r
 		JOIN user_roles ur ON r.id = ur.role_id
 		WHERE ur.user_id = $1
@@ -573,7 +600,7 @@ func (r *Repository) GetUserRoles(ctx context.Context, userID string) ([]Role, e
 	for rows.Next() {
 		role := Role{}
 		err := rows.Scan(
-			&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope,
+			&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope,
 		)
 		if err != nil {
 			return nil, err

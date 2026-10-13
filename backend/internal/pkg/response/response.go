@@ -118,6 +118,19 @@ func InternalError(c *gin.Context, message string) {
 	})
 }
 
+// Fail answers with an explicit status and a module-specific, stable machine code (for example
+// RECRUIT_PHONE_TAKEN) that the frontend maps to its own translated message.
+func Fail(c *gin.Context, status int, code, message string, details any) {
+	c.JSON(status, Response{
+		Success: false,
+		Error: &ErrorInfo{
+			Code:    code,
+			Message: message,
+			Details: details,
+		},
+	})
+}
+
 func AppError(c *gin.Context, err *errors.AppError) {
 	status := mapCodeToStatus(err.Code)
 	c.JSON(status, Response{

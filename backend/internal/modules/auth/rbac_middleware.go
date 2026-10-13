@@ -13,6 +13,7 @@ import (
 type rbacRepo interface {
 	GetUserDataScope(ctx context.Context, userID string) (string, error)
 	GetUserDepartmentIDs(ctx context.Context, userID string) ([]int, error)
+	GetUserRecruitScope(ctx context.Context, userID string) (string, error)
 	GetUserPermissions(ctx context.Context, userID string) ([]string, error)
 }
 
@@ -67,6 +68,48 @@ func (rm *RBACMiddleware) InjectDataScope() gin.HandlerFunc {
 		}
 		c.Set("data_scope", "department")
 		c.Set("scope_dept_ids", deptIDs)
+		c.Next()
+	}
+}
+
+// InjectRecruitScope puts the request's recruitment owner scope (see datascope.Owner) into the request
+// context; mount it on the recruitment routes only. Administrators see everything. For anyone else it is
+// the widest recruit_data_scope among the roles that hold a recruit:* permission, and "own" when there is
+// none. It fails closed: a database error aborts the request with 500 instead of widening the scope.
+func (rm *RBACMiddleware) InjectRecruitScope() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := GetUserID(c)
+		owner := datascope.Owner{Mode: datascope.OwnerSelf, UserID: userID}
+		switch {
+		case IsAdmin(c):
+			owner.Mode = datascope.OwnerAll
+		case userID == "" || rm.repo == nil:
+			// no identity to compare against: sees nothing but its own (nothing)
+		default:
+			ctx := c.Request.Context()
+			scope, err := rm.repo.GetUserRecruitScope(ctx, userID)
+			if err != nil {
+				zap.L().Error("load user recruit scope", zap.String("user_id", userID), zap.Error(err))
+				response.InternalError(c, "failed to load data scope")
+				c.Abort()
+				return
+			}
+			switch scope {
+			case "all":
+				owner.Mode = datascope.OwnerAll
+			case "department":
+				deptIDs, err := rm.repo.GetUserDepartmentIDs(ctx, userID)
+				if err != nil {
+					zap.L().Error("load user department ids", zap.String("user_id", userID), zap.Error(err))
+					response.InternalError(c, "failed to load data scope")
+					c.Abort()
+					return
+				}
+				owner.Mode = datascope.OwnerDepartment
+				owner.DeptIDs = deptIDs
+			}
+		}
+		c.Request = c.Request.WithContext(datascope.WithOwner(c.Request.Context(), owner))
 		c.Next()
 	}
 }

@@ -344,6 +344,9 @@ func (s *Service) CreateRole(ctx context.Context, req *CreateRoleRequest, actorI
 	if err := validateDataScope(req.DataScope); err != nil {
 		return nil, err
 	}
+	if err := validateRecruitDataScope(req.RecruitDataScope); err != nil {
+		return nil, err
+	}
 	if err := validateMenuCodes(req.MenuCodes); err != nil {
 		return nil, err
 	}
@@ -362,6 +365,8 @@ func (s *Service) CreateRole(ctx context.Context, req *CreateRoleRequest, actorI
 		Description: req.Description,
 		MenuCodes:   req.MenuCodes,
 		DataScope:   req.DataScope,
+
+		RecruitDataScope: req.RecruitDataScope,
 	}
 
 	if err := s.repo.CreateRole(ctx, role); err != nil {
@@ -391,6 +396,12 @@ func (s *Service) UpdateRole(ctx context.Context, id int, req *UpdateRoleRequest
 			return nil, err
 		}
 		role.DataScope = req.DataScope
+	}
+	if req.RecruitDataScope != "" {
+		if err := validateRecruitDataScope(req.RecruitDataScope); err != nil {
+			return nil, err
+		}
+		role.RecruitDataScope = req.RecruitDataScope
 	}
 
 	oldName := role.Name
@@ -451,6 +462,13 @@ func validateDataScope(scope string) error {
 		return nil
 	}
 	return ErrInvalidDataScope
+}
+
+func validateRecruitDataScope(scope string) error {
+	if scope == "" || scope == "all" || scope == "department" || scope == "own" {
+		return nil
+	}
+	return ErrInvalidRecruitDataScope
 }
 
 // Permission operations

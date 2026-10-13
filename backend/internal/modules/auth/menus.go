@@ -36,7 +36,7 @@ var Menus = []MenuDef{
 	{MenuEmployees, "员工管理", [][]string{{"employee:view"}}},
 	{MenuProjects, "项目管理", [][]string{{"project:view"}}},
 	{MenuAllocation, "人员分配", [][]string{{"allocation:view"}}},
-	{MenuHR, "招聘管理", [][]string{{"hr:view"}}},
+	{MenuHR, "招聘管理", [][]string{{"recruit:view"}}},
 	{MenuAssets, "资产管理", [][]string{{"asset:view"}}},
 	{MenuReports, "数据报表", [][]string{{"report:view"}}},
 	{MenuTools, "工具箱", [][]string{{"invoice:view"}}},

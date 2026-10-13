@@ -40,3 +40,23 @@ func TestErrorHelpers(t *testing.T) {
 		})
 	}
 }
+
+func TestFailCarriesStatusCodeAndDetails(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	Fail(c, http.StatusConflict, "RECRUIT_PHONE_TAKEN", "手机号已存在", map[string]any{"id": 7})
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status %d", w.Code)
+	}
+	var body Response
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Success || body.Error == nil || body.Error.Code != "RECRUIT_PHONE_TAKEN" || body.Error.Message != "手机号已存在" {
+		t.Fatalf("body: %+v", body)
+	}
+	if d, ok := body.Error.Details.(map[string]any); !ok || d["id"] != float64(7) {
+		t.Fatalf("details: %#v", body.Error.Details)
+	}
+}

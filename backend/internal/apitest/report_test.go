@@ -40,30 +40,36 @@ func newReportFixture(t *testing.T) *reportFixture {
 	env.Assignment(t, f.bob, f.p1, 100, "2025-01-01", "")
 	env.Assignment(t, f.carol, f.p1, 100, "2025-03-15", "")
 
-	f.job1 = env.QueryInt(t, `INSERT INTO jobs (title, department_id, employment_type, status, headcount, filled_count)
-		VALUES ('Job1',$1,'full_time','open',3,1) RETURNING id`, f.root)
-	f.job2 = env.QueryInt(t, `INSERT INTO jobs (title, department_id, employment_type, status, headcount)
-		VALUES ('Job2',$1,'full_time','closed',1) RETURNING id`, f.child)
+	team := env.ProjectTeam(t, "R-Team")
+	f.job1 = env.Job(t, "Job1", team)
+	f.job2 = env.Job(t, "Job2", team)
+	env.Exec(t, `UPDATE job_vacancies SET status='已结束' WHERE id=$1`, f.job2)
 	cand := func(name, status, created string, job int) int {
-		id := env.QueryInt(t, `INSERT INTO candidates (name, phone, source, status, created_at, updated_at)
-			VALUES ($1,'1','other',$2,$3,$3) RETURNING id`, name, status, created)
-		if job > 0 {
-			env.Exec(t, `INSERT INTO applications (candidate_id, job_id, status) VALUES ($1,$2,$3)`, id, job, status)
-		}
+		id := env.Candidate(t, name, job, "")
+		// a rejected candidate must carry its reason (chk_candidates_rejection)
+		env.Exec(t, `UPDATE candidates SET current_status=$2, created_at=$3, updated_at=$3,
+			rejection_reason = CASE WHEN $2 = '淘汰' THEN '其他' END WHERE id=$1`, id, status, created)
 		return id
 	}
-	cand("c-new1", "resume_uploaded", "2025-06-10", f.job1)
-	cand("c-new2", "resume_uploaded", "2025-06-20", f.job1)
-	cand("c-screen", "screening", "2025-05-15", f.job1)
-	cand("c-hr", "hr_intview", "2025-05-15", f.job1)
-	cand("c-proj", "project_intview", "2025-05-15", f.job1)
-	cand("c-offer", "offer", "2025-05-15", f.job1)
-	hired := cand("c-hired", "hired", "2025-05-15", f.job1)
-	env.Exec(t, `UPDATE candidates SET updated_at='2025-06-05' WHERE id=$1`, hired)
-	cand("c-rej", "rejected", "2025-05-15", f.job1)
-	cand("c-job2", "screening", "2025-05-15", f.job2)
-	deleted := cand("c-deleted", "resume_uploaded", "2025-06-12", f.job1)
+	cand("c-new1", "待审", "2025-06-10", f.job1)
+	cand("c-new2", "待审", "2025-06-20", f.job1)
+	cand("c-screen", "待约面", "2025-05-15", f.job1)
+	cand("c-hr", "面试中", "2025-05-15", f.job1)
+	cand("c-proj", "面试中", "2025-05-15", f.job1)
+	cand("c-offer", "待录用", "2025-05-15", f.job1)
+	hired := cand("c-hired", "已入职", "2025-05-15", f.job1)
+	env.Exec(t, `INSERT INTO candidate_timeline_events (candidate_id, event_type, from_value, to_value, created_at)
+		VALUES ($1,'状态变更','待入职','已入职','2025-06-05'), ($1,'状态变更','已入职','待入职','2025-06-06'),
+		       ($1,'状态变更','待入职','已入职','2025-06-07')`, hired)
+	cand("c-rej", "淘汰", "2025-05-15", f.job1)
+	cand("c-job2", "待约面", "2025-05-15", f.job2)
+	deleted := cand("c-deleted", "待审", "2025-06-12", f.job1)
 	env.Exec(t, `UPDATE candidates SET deleted_at=now() WHERE id=$1`, deleted)
+	env.Exec(t, `INSERT INTO candidate_timeline_events (candidate_id, event_type, to_value, created_at)
+		VALUES ($1,'状态变更','已入职','2025-06-08')`, deleted) // a deleted person's hire is not counted
+	// a talent-pool person: counts as a resume added in May (event) but stands in no funnel stage (stock)
+	pooled := cand("c-pool", "待审", "2025-05-20", 0)
+	env.Exec(t, `UPDATE candidates SET candidate_scope='pool', reserved_at=now() WHERE id=$1`, pooled)
 
 	env.Exec(t, `INSERT INTO approval_instances (business_type, business_id, approval_status) VALUES ('offer',1,'pending')`)
 
@@ -181,9 +187,19 @@ func TestReportDashboard(t *testing.T) {
 	if count("project_status_distribution", "active") != 1 || count("project_status_distribution", "completed") != 1 {
 		t.Errorf("project distribution wrong: %v", d["project_status_distribution"])
 	}
-	// the soft-deleted candidate is not counted: 2 resume_uploaded
-	if count("recruitment_pipeline", "resume_uploaded") != 2 || count("recruitment_pipeline", "hired") != 1 {
-		t.Errorf("pipeline wrong: %v", d["recruitment_pipeline"])
+	// a stock figure: the recycle bin and the talent pool are not counted, so 待审 is 2 (not 4), and the
+	// stages come in the pipeline's order, not alphabetically
+	wantCounts := map[string]float64{"待审": 2, "待约面": 2, "面试中": 2, "待录用": 1, "已入职": 1, "淘汰": 1}
+	order := []string{"待审", "待约面", "面试中", "待录用", "已入职", "淘汰"}
+	got := d["recruitment_pipeline"].([]any)
+	if len(got) != len(order) {
+		t.Fatalf("pipeline wrong: %v", got)
+	}
+	for i, st := range order {
+		m := got[i].(map[string]any)
+		if m["status"] != st || m["count"].(float64) != wantCounts[st] {
+			t.Errorf("pipeline[%d] = %v, want %s=%v (all: %v)", i, m, st, wantCounts[st], got)
+		}
 	}
 }
 
@@ -386,12 +402,15 @@ func TestReportMonthlyTrend(t *testing.T) {
 	}
 	v, _ = trend("active_projects", "2025-06", "2025-06")
 	eq(v, 1)
-	// new_candidates: May=6 (incl. hired/offer/...), June=2 (soft-deleted excluded)
+	// new_candidates is an event figure: May=8 (7 in the pipeline + 1 in the talent pool), June=2 (the
+	// soft-deleted one is not counted)
 	v, m = trend("new_candidates", "2025-05", "2025-06")
-	eq(v, 7, 2)
+	eq(v, 8, 2)
 	if m["trend"] != "down" {
 		t.Fatalf("trend: %v", m)
 	}
+	// hired_count: people whose status became 已入职 in the month, once each (three events for one person in
+	// June, and a deleted person's, count 1)
 	v, m = trend("hired_count", "2025-05", "2025-06")
 	eq(v, 0, 1)
 	if m["trend"] != "up" || m["average"].(float64) != 0.5 {

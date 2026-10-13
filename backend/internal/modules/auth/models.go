@@ -44,6 +44,8 @@ type Role struct {
 	MenuCodes   []string `json:"menu_codes,omitempty"`
 	IsSystem    bool     `json:"is_system"`
 	DataScope   string   `json:"data_scope"` // all | department
+	// RecruitDataScope is which recruitment candidates the role sees: all | department | own (entered by the user).
+	RecruitDataScope string `json:"recruit_data_scope"`
 }
 
 // Permission represents a permission
@@ -116,6 +118,7 @@ type CreateRoleRequest struct {
 	Description string   `json:"description,omitempty"`
 	MenuCodes   []string `json:"menu_codes"`
 	DataScope   string   `json:"data_scope"`
+	RecruitDataScope string `json:"recruit_data_scope"`
 }
 
 type UpdateRoleRequest struct {
@@ -123,6 +126,7 @@ type UpdateRoleRequest struct {
 	Description string   `json:"description,omitempty"`
 	MenuCodes   []string `json:"menu_codes,omitempty"`
 	DataScope   string   `json:"data_scope,omitempty"`
+	RecruitDataScope string `json:"recruit_data_scope,omitempty"`
 }
 
 type SetRolePermissionsRequest struct {

@@ -293,6 +293,10 @@ func (h *UserHandler) CreateRole(c *gin.Context) {
 			response.Conflict(c, err.Error())
 			return
 		}
+		if err == ErrInvalidRecruitDataScope {
+			response.BadRequest(c, err.Error())
+			return
+		}
 		response.Error(c, err)
 		return
 	}
@@ -322,7 +326,7 @@ func (h *UserHandler) UpdateRole(c *gin.Context) {
 		switch err {
 		case ErrRoleNotFound:
 			response.NotFound(c, err.Error())
-		case ErrInvalidDataScope:
+		case ErrInvalidDataScope, ErrInvalidRecruitDataScope:
 			response.BadRequest(c, err.Error())
 		default:
 			response.Error(c, err)

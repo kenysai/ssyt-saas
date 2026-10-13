@@ -495,3 +495,33 @@ func (e *Env) Assignment(t testing.TB, employeeID, projectID, pct int, join, lea
 	return e.QueryInt(t, `INSERT INTO project_assignments (employee_id, project_id, status, join_date, leave_date, allocation_pct)
 		VALUES ($1,$2,'active',$3,$4,$5) RETURNING id`, employeeID, projectID, join, l, pct)
 }
+
+// ProjectTeam inserts a recruitment project team (no linked project, empty stability template).
+func (e *Env) ProjectTeam(t testing.TB, name string) int {
+	t.Helper()
+	return e.QueryInt(t, `INSERT INTO recruit_project_teams (name) VALUES ($1) RETURNING id`, name)
+}
+
+// Job inserts an open (招聘中) vacancy of the team.
+func (e *Env) Job(t testing.TB, title string, teamID int) int {
+	t.Helper()
+	return e.QueryInt(t, `INSERT INTO job_vacancies (title, project_team_id) VALUES ($1,$2) RETURNING id`, title, teamID)
+}
+
+var candidateSeq int
+
+// Candidate inserts a pipeline candidate in status 待审 with a unique made-up phone number (139 + 8 digits).
+// jobID 0 = no vacancy; createdBy "" = no recorded owner. Tests move it through other states with SQL.
+func (e *Env) Candidate(t testing.TB, name string, jobID int, createdBy string) int {
+	t.Helper()
+	candidateSeq++
+	var job, by any
+	if jobID > 0 {
+		job = jobID
+	}
+	if createdBy != "" {
+		by = createdBy
+	}
+	return e.QueryInt(t, `INSERT INTO candidates (name, phone, job_id, created_by_user_id, resume_text)
+		VALUES ($1::varchar,$2,$3,$4,'resume of '||$1::varchar) RETURNING id`, name, fmt.Sprintf("139%08d", candidateSeq), job, by)
+}

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/dgt-saas/backend/internal/modules/recruit"
 )
 
 // Repository holds the read-only report queries.
@@ -137,17 +139,33 @@ func (r *Repository) CountMetric(ctx context.Context, metric string, monthStart 
 	case MetricActiveProjects:
 		query = `SELECT COUNT(*) FROM projects WHERE deleted_at IS NULL AND status = 'active'`
 	case MetricNewCandidates:
-		query = `SELECT COUNT(*) FROM candidates WHERE deleted_at IS NULL AND created_at >= $1 AND created_at < $2`
-		args = []any{monthStart, monthStart.AddDate(0, 1, 0)}
+		// event: resumes added in the month, the talent pool included (no recruit.PipelineOnly), so moving a
+		// person to the pool later does not change a month already reported
+		from, to := recruitMonth(monthStart)
+		query = `SELECT COUNT(*) FROM candidates c WHERE ` + recruit.NotDeleted("c") + ` AND c.created_at >= $1 AND c.created_at < $2`
+		args = []any{from, to}
 	case MetricHiredCount:
-		query = `SELECT COUNT(*) FROM candidates WHERE deleted_at IS NULL AND status = 'hired' AND updated_at >= $1 AND updated_at < $2`
-		args = []any{monthStart, monthStart.AddDate(0, 1, 0)}
+		// event: people whose status became 已入职 in the month. There is no "hired at" column; the timeline
+		// records the move, and a person who was moved there twice is counted once
+		from, to := recruitMonth(monthStart)
+		query = `SELECT COUNT(DISTINCT e.candidate_id)
+			FROM candidate_timeline_events e JOIN candidates c ON c.id = e.candidate_id
+			WHERE ` + recruit.NotDeleted("c") + ` AND e.event_type = '状态变更' AND e.to_value = '已入职'
+			  AND e.created_at >= $1 AND e.created_at < $2`
+		args = []any{from, to}
 	default:
 		return 0, ErrInvalidMetric
 	}
 	var n int
 	err := r.pool.QueryRow(ctx, query, args...).Scan(&n)
 	return n, err
+}
+
+// recruitMonth is the month starting at monthStart as the half-open UTC range of the business time zone's
+// month, for timestamptz comparisons.
+func recruitMonth(monthStart time.Time) (time.Time, time.Time) {
+	from := time.Date(monthStart.Year(), monthStart.Month(), 1, 0, 0, 0, 0, recruit.BusinessZone)
+	return from, from.AddDate(0, 1, 0)
 }
 
 func (r *Repository) DashboardStats(ctx context.Context) (DashboardStats, error) {
@@ -159,7 +177,7 @@ func (r *Repository) DashboardStats(ctx context.Context) (DashboardStats, error)
 		  (SELECT COUNT(*) FROM projects WHERE deleted_at IS NULL),
 		  (SELECT COUNT(*) FROM projects WHERE deleted_at IS NULL AND status = 'active'),
 		  (SELECT COUNT(*) FROM clients WHERE deleted_at IS NULL),
-		  (SELECT COUNT(*) FROM jobs WHERE deleted_at IS NULL AND status = 'open'),
+		  (SELECT COUNT(*) FROM job_vacancies WHERE status = '招聘中'),
 		  (SELECT COUNT(*) FROM approval_instances WHERE approval_status = 'pending'),
 		  (SELECT COUNT(*) FROM (
 		      SELECT e.id FROM employees e
@@ -229,6 +247,13 @@ func (r *Repository) ProjectStatusDistribution(ctx context.Context) ([]StatusCou
 	return r.statusCounts(ctx, `SELECT status, COUNT(*) FROM projects WHERE deleted_at IS NULL GROUP BY status ORDER BY status`)
 }
 
+// RecruitmentPipeline is a stock figure: who stands at which stage now, in the hiring pipeline only.
+// This company-wide count is a dashboard number, not a candidate list, so it does not apply the
+// recruitment owner scope (the dashboard is authorised by dashboard:view / report:view).
 func (r *Repository) RecruitmentPipeline(ctx context.Context) ([]StatusCount, error) {
-	return r.statusCounts(ctx, `SELECT status, COUNT(*) FROM candidates WHERE deleted_at IS NULL GROUP BY status ORDER BY status`)
+	return r.statusCounts(ctx, `
+		SELECT c.current_status, COUNT(*) FROM candidates c
+		WHERE `+recruit.NotDeleted("c")+` AND `+recruit.PipelineOnly("c")+`
+		GROUP BY c.current_status
+		ORDER BY array_position(ARRAY['待审','待约面','面试中','待录用','待入职','已入职','淘汰'], c.current_status)`)
 }

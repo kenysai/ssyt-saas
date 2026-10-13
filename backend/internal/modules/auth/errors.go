@@ -17,5 +17,8 @@ var (
 	ErrInvalidLogin      = errors.New("invalid username or password")
 	ErrWeakPassword      = errors.New("password must be at least 8 characters with an uppercase letter, a lowercase letter, and a digit")
 
+	// ErrInvalidRecruitDataScope: roles.recruit_data_scope is all, department or own.
+	ErrInvalidRecruitDataScope = errors.New("invalid recruitment data scope, must be 'all', 'department' or 'own'")
+
 	ErrWeComAlreadyBound = errors.New("this WeChat Work account is already bound to another user")
 )
