@@ -180,11 +180,15 @@ func (e *Env) WeComLoginCode(code, wecomUserID string) {
 	e.wecomCodes[code] = wecomUserID
 }
 
+// migrationsDir is backend/migrations, found from this file's location.
+func migrationsDir() string {
+	_, file, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(file), "..", "..", "migrations")
+}
+
 // assertMigrated fails fast when the DB lacks the latest migration.
 func assertMigrated(ctx context.Context, pool *pgxpool.Pool) error {
-	_, file, _, _ := runtime.Caller(0)
-	dir := filepath.Join(filepath.Dir(file), "..", "..", "..", "migrations")
-	files, _ := filepath.Glob(filepath.Join(dir, "*.up.sql"))
+	files, _ := filepath.Glob(filepath.Join(migrationsDir(), "*.up.sql"))
 	latest := 0
 	for _, f := range files {
 		if n, err := strconv.Atoi(strings.SplitN(filepath.Base(f), "_", 2)[0]); err == nil && n > latest {
@@ -212,8 +216,7 @@ var (
 func baseCitiesSeedSQL(t testing.TB) string {
 	t.Helper()
 	baseCitiesSeedOnce.Do(func() {
-		_, file, _, _ := runtime.Caller(0)
-		matches, _ := filepath.Glob(filepath.Join(filepath.Dir(file), "..", "..", "..", "migrations", "*_base_cities_seed.up.sql"))
+		matches, _ := filepath.Glob(filepath.Join(migrationsDir(), "*_base_cities_seed.up.sql"))
 		if len(matches) == 1 {
 			if b, err := os.ReadFile(matches[0]); err == nil {
 				baseCitiesSeed = string(b)
@@ -466,6 +469,12 @@ func (e *Env) Company(t testing.TB, name, prefix string, width, next int) int {
 	t.Helper()
 	return e.QueryInt(t, `INSERT INTO companies (name, employee_no_prefix, employee_no_width, employee_no_next)
 		VALUES ($1,$2,$3,$4) RETURNING id`, name, prefix, width, next)
+}
+
+// Workplace inserts an active workplace of the company and returns its id.
+func (e *Env) Workplace(t testing.TB, companyID int, name string) int {
+	t.Helper()
+	return e.QueryInt(t, `INSERT INTO workplaces (company_id, name) VALUES ($1,$2) RETURNING id`, companyID, name)
 }
 
 var empSeq int
