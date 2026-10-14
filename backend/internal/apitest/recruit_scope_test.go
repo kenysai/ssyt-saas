@@ -182,3 +182,58 @@ func TestRecruitScopeFailsClosed(t *testing.T) {
 		t.Fatalf("all scope: %v", got)
 	}
 }
+
+// A candidate keeps its department after the person who entered it left and their account was deleted: the
+// manager of that department still sees it (list, detail, bin, restore, purge, empty the bin). A candidate with
+// no recorded creator stays visible to scope all only.
+func TestRecruitDepartmentScopeKeepsCandidatesOfDeletedCreators(t *testing.T) {
+	env := testutil.New(t)
+	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope, recruit_data_scope)
+		VALUES ('t_dept_purge', 'dept+purge', '', false, 'all', 'department') ON CONFLICT (code) DO NOTHING`)
+	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
+		WHERE r.code = 't_dept_purge' AND p.code IN ('recruit:view','recruit:edit','recruit:purge')
+		ON CONFLICT DO NOTHING`)
+	_, child, grand := env.DeptTree(t)
+	other := env.Department(t, "Elsewhere", 0)
+	manager := env.CreateUser(t, "u-manager", env.Employee(t, "Boss", child), "t_dept_purge")
+	leaver := env.CreateUser(t, "u-leaver", env.Employee(t, "Leaver", grand), "t_rec_own")
+	elsewhere := env.CreateUser(t, "u-elsewhere", env.Employee(t, "Away", other), "t_rec_own")
+
+	live := newCandidate(t, env, leaver, "LeaverLive", "13800000131", nil)
+	binned := newCandidate(t, env, leaver, "LeaverBinned", "13800000132", nil)
+	binned2 := newCandidate(t, env, leaver, "LeaverBinned2", "13800000133", nil)
+	away := newCandidate(t, env, elsewhere, "AwayLive", "13800000134", nil)
+	awayBinned := newCandidate(t, env, elsewhere, "AwayBinned", "13800000135", nil)
+	for _, id := range []int{binned, binned2} {
+		want(t, env.Do(t, leaver, "DELETE", cpath(id, ""), nil), 204)
+	}
+	want(t, env.Do(t, elsewhere, "DELETE", cpath(awayBinned, ""), nil), 204)
+	orphan := env.Candidate(t, "NoCreator", 0, "")
+	// both accounts are deleted (the leaver's and the other department's)
+	env.Exec(t, `UPDATE users SET deleted_at = now() WHERE id IN ('u-leaver', 'u-elsewhere')`)
+
+	if got := listNames(t, env, manager, ""); !sameStrings(got, []string{"LeaverLive"}) {
+		t.Fatalf("the manager's list: %v", got)
+	}
+	want(t, env.Do(t, manager, "GET", cpath(live, ""), nil), 200)
+	want(t, env.Do(t, manager, "PUT", cpath(live, ""), map[string]any{"name": "Edited"}), 200)
+	for _, id := range []int{away, orphan} {
+		want(t, env.Do(t, manager, "GET", cpath(id, ""), nil), 404)
+	}
+	if got := names(listPage(t, env.Do(t, manager, "GET", "/api/candidates/trash", nil))); !sameStrings(got, []string{"LeaverBinned2", "LeaverBinned"}) {
+		t.Fatalf("the manager's bin: %v", got)
+	}
+	want(t, env.Do(t, manager, "POST", cpath(binned, "/restore"), nil), 200)
+	want(t, env.Do(t, manager, "DELETE", cpath(binned, ""), nil), 204)
+	want(t, env.Do(t, manager, "DELETE", cpath(binned, "/purge"), nil), 204)
+	r := env.Do(t, manager, "DELETE", "/api/candidates/trash", nil)
+	want(t, r, 200)
+	if n := env.QueryInt(t, `SELECT count(*) FROM candidates WHERE id IN ($1, $2)`, binned, binned2); n != 0 {
+		t.Fatalf("the manager could not purge the leaver's candidates: %d left", n)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM candidates WHERE id = $1`, awayBinned); n != 1 {
+		t.Fatal("the other department's bin entry was purged")
+	}
+	// only scope all sees a candidate without a creator
+	want(t, env.Do(t, full, "GET", cpath(orphan, ""), nil), 200)
+}

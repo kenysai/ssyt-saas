@@ -56,7 +56,7 @@ func TestOwnerConditionDepartmentKeepsOwnRowsEvenWithNoDepartments(t *testing.T)
 	bind, args := newBinder()
 	ctx := WithOwner(context.Background(), Owner{Mode: OwnerDepartment, UserID: "u1"})
 	got := OwnerCondition(ctx, "c.created_by_user_id", bind)
-	want := "(c.created_by_user_id = $1 OR c.created_by_user_id IN (SELECT ou.id FROM users ou WHERE ou.deleted_at IS NULL AND ou.employee_id IN (SELECT ed.employee_id FROM employee_departments ed WHERE ed.department_id = ANY($2))))"
+	want := "(c.created_by_user_id = $1 OR c.created_by_user_id IN (SELECT ou.id FROM users ou WHERE ou.employee_id IN (SELECT ed.employee_id FROM employee_departments ed WHERE ed.department_id = ANY($2))))"
 	if got != want {
 		t.Fatalf("department:\n got %q\nwant %q", got, want)
 	}

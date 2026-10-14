@@ -59,9 +59,11 @@ func OwnerCondition(ctx context.Context, createdByCol string, bind func(any) str
 		if ids == nil {
 			ids = []int{}
 		}
-		// An account with no departments still sees what it entered itself.
+		// An account with no departments still sees what it entered itself. A creator's account that was deleted
+		// later (users.deleted_at) still places its candidates: the department is resolved through the
+		// employee link whatever the account's state, or the manager would lose them when somebody leaves.
 		return fmt.Sprintf(
-			"(%[1]s = %[2]s OR %[1]s IN (SELECT ou.id FROM users ou WHERE ou.deleted_at IS NULL AND %[3]s))",
+			"(%[1]s = %[2]s OR %[1]s IN (SELECT ou.id FROM users ou WHERE %[3]s))",
 			createdByCol, bind(o.UserID), fmt.Sprintf("ou.employee_id IN (SELECT ed.employee_id FROM employee_departments ed WHERE ed.department_id = ANY(%s))", bind(ids)))
 	default:
 		return "FALSE"
