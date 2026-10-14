@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import en from '@/locales/en.json'
 import zh from '@/locales/zh.json'
@@ -19,24 +22,30 @@ const zhRecruit = (zh as unknown as { recruit: Tree }).recruit
 const enRecruit = (en as unknown as { recruit: Tree }).recruit
 const has = (tree: Tree, path: string) => path.split('.').reduce<string | Tree | undefined>((o, k) => (typeof o === 'object' ? o[k] : undefined), tree) !== undefined
 
-// Every error code the recruitment API can answer with (backend/internal/modules/recruit/errors.go).
-const ERROR_CODES = [
-  'RECRUIT_CANDIDATE_NOT_FOUND', 'RECRUIT_EVENT_NOT_FOUND', 'RECRUIT_JOB_NOT_FOUND', 'RECRUIT_TEAM_NOT_FOUND', 'RECRUIT_TARGET_JOB_NOT_FOUND',
-  'RECRUIT_PROJECT_NOT_FOUND', 'RECRUIT_INVALID_STATUS', 'RECRUIT_REJECT_REASON_REQUIRED', 'RECRUIT_REJECT_REASON_TOO_LONG',
-  'RECRUIT_REJECT_NOTE_TOO_LONG', 'RECRUIT_PHONE_REQUIRED', 'RECRUIT_PHONE_INVALID', 'RECRUIT_NAME_REQUIRED', 'RECRUIT_RESUME_TEXT_REQUIRED',
-  'RECRUIT_POOL_CANDIDATE_NO_JOB', 'RECRUIT_IN_TRASH', 'RECRUIT_ALREADY_IN_POOL', 'RECRUIT_RECOMMEND_NOT_ALLOWED', 'RECRUIT_SAME_JOB',
-  'RECRUIT_ALREADY_TRASHED', 'RECRUIT_NOT_IN_TRASH', 'RECRUIT_NEED_TRASH_FIRST', 'RECRUIT_NOTE_REQUIRED', 'RECRUIT_NOTE_TOO_LONG',
-  'RECRUIT_NOT_A_NOTE', 'RECRUIT_NOT_YOUR_NOTE', 'RECRUIT_TEAM_NAME_REQUIRED', 'RECRUIT_TEAM_NAME_TOO_LONG', 'RECRUIT_TEAM_NAME_TAKEN',
-  'RECRUIT_TEAM_HAS_JOBS', 'RECRUIT_JOB_TITLE_REQUIRED', 'RECRUIT_JOB_IN_USE', 'RECRUIT_EMPTY_IDS', 'RECRUIT_INVALID_SCOPE', 'RECRUIT_INVALID_SORT',
-  'RECRUIT_PHONE_TAKEN', 'RECRUIT_FIELD_INVALID', 'RECRUIT_FIELD_TOO_LONG', 'RECRUIT_SALARY_RANGE',
-]
+// The error codes and the field names the recruitment API can answer with are read from its Go source at test time,
+// so a code or a field added there without a wording here fails this test (nothing to keep in step by hand).
+const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../backend/internal')
 
-// The field names the API reports in error.details.field.
-const FIELDS = [
-  'name', 'phone', 'email', 'base_city', 'job_id', 'expected_salary', 'years_of_experience', 'age', 'source', 'resume_text', 'stability_assessment',
-  'stability_qa', 'title', 'department', 'base_location', 'job_description', 'status', 'headcount', 'salary_min', 'salary_max', 'project_team_id',
-  'project_id', 'description', 'stability_template', 'reason', 'direction', 'note', 'tags', 'ids', 'page',
-]
+function goSources(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = path.join(dir, e.name)
+    if (e.isDirectory()) return goSources(full)
+    return e.name.endsWith('.go') && !e.name.endsWith('_test.go') ? [fs.readFileSync(full, 'utf8')] : []
+  })
+}
+const sources = goSources(BACKEND_DIR)
+const matches = (re: RegExp, group = 1) => [...new Set(sources.flatMap((src) => [...src.matchAll(re)].map((m) => m[group])))].sort()
+
+// Every RECRUIT_* code written as a string anywhere in the backend (errors.go and the handler define them).
+export const ERROR_CODES = matches(/"(RECRUIT_[A-Z0-9_]+)"/g)
+
+// The field names error.details.field can carry: the first argument of invalid()/tooLong(), the field argument of
+// the text()/number() cleaners, and a ValidationError's Field.
+export const FIELDS = [
+  ...matches(/\b(?:invalid|tooLong)\(\s*"([a-z_]+)"/g),
+  ...matches(/\b(?:text|number)\([^"\n]*?,\s*"([a-z_]+)"/g),
+  ...matches(/\bField:\s*"([a-z_]+)"/g),
+].filter((f, i, all) => all.indexOf(f) === i).sort()
 
 describe('recruit locale keys', () => {
   it('has the same keys in Chinese and English', () => {
@@ -44,6 +53,14 @@ describe('recruit locale keys', () => {
     const e = new Set(leaves(enRecruit))
     expect([...z].filter((k) => !e.has(k))).toEqual([])
     expect([...e].filter((k) => !z.has(k))).toEqual([])
+  })
+
+  it('finds the codes and the fields in the backend source (the scan itself is working)', () => {
+    expect(ERROR_CODES.length).toBeGreaterThan(30)
+    expect(ERROR_CODES).toContain('RECRUIT_PHONE_TAKEN')
+    expect(ERROR_CODES).toContain('RECRUIT_FIELD_INVALID')
+    expect(FIELDS).toContain('page')
+    expect(FIELDS).toContain('name')
   })
 
   it('words every error code the API can answer with', () => {
