@@ -91,6 +91,11 @@ describe('errorMessage', () => {
     expect(msg).toContain('ID=9')
   })
 
+  it('uses the generic wording, naming nobody, when the holder is outside the requester\'s scope', () => {
+    expect(errorMessage(t, fail({ code: 'RECRUIT_PHONE_TAKEN', message: 'server text' }), 'f')).toBe('该手机号已被占用')
+    expect(errorMessage(t, fail({ code: 'RECRUIT_PHONE_TAKEN', message: 'server text', details: null }), 'f')).toBe('该手机号已被占用')
+  })
+
   it('falls back to the server\'s message for a code it has no wording for, and to the caller\'s text with no code', () => {
     expect(errorMessage(t, fail({ code: 'RECRUIT_SOMETHING_NEW', message: 'server text' }), 'fallback')).toBe('server text')
     expect(errorMessage(t, new Error('network'), 'fallback')).toBe('fallback')

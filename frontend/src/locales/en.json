@@ -1611,6 +1611,7 @@
       "fieldInvalid": "{{field}} is not valid",
       "fieldTooLong": "{{field}} cannot exceed {{max}} characters",
       "phoneTaken": "Phone {{phone}} is already held by candidate \"{{name}}\" (ID={{id}})",
+      "phoneTakenGeneric": "This phone number is already taken",
       "candidateNotFound": "The candidate does not exist",
       "eventNotFound": "The event does not exist",
       "jobNotFound": "The job does not exist",

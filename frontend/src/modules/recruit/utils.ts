@@ -112,7 +112,8 @@ export function errorMessage(t: TFunction, err: unknown, fallback: string): stri
       return t('recruit.message.fieldTooLong', { field: fieldLabel, max: body.details?.max ?? '' })
     case 'RECRUIT_PHONE_TAKEN': {
       const c = body.details?.conflict
-      return c ? t('recruit.message.phoneTaken', { phone: c.phone, name: c.name, id: c.id }) : body.message || fallback
+      // Out of the requester's data scope the server names nobody and sends no details: the generic wording.
+      return c?.name ? t('recruit.message.phoneTaken', { phone: c.phone, name: c.name, id: c.id }) : t('recruit.message.phoneTakenGeneric')
     }
     default:
       return t(`recruit.message.${messageKey(body.code)}`, { defaultValue: body.message || fallback })

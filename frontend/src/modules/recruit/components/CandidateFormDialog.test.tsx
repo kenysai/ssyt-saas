@@ -61,3 +61,37 @@ describe('CandidateFormDialog (edit)', () => {
     }))
   })
 })
+
+describe('CandidateFormDialog phone conflict', () => {
+  const taken = (body: object) => Object.assign(new Error('Request failed'), { response: { status: 409, data: { success: false, error: body } } })
+  const fillAndCreate = async () => {
+    await userEvent.type(screen.getByLabelText(/姓名/), '张三')
+    await userEvent.type(screen.getByLabelText(/手机号/), '13800000000')
+    await userEvent.type(screen.getByLabelText(/简历内容/), 'resume')
+    await userEvent.click(screen.getByRole('button', { name: '创建' }))
+  }
+
+  it('names the holder when the server does', async () => {
+    vi.spyOn(candidateApi, 'create').mockRejectedValue(
+      taken({ code: 'RECRUIT_PHONE_TAKEN', message: 'x', details: { conflict: { id: 9, name: '李四', phone: '13800000000' } } }),
+    )
+    show()
+    await fillAndCreate()
+    expect(await screen.findByText('手机号 13800000000 已被候选人「李四」(ID=9) 占用')).toBeInTheDocument()
+  })
+
+  it('shows the generic wording when the holder is outside the data scope and the server sends no details', async () => {
+    vi.spyOn(candidateApi, 'create').mockRejectedValue(taken({ code: 'RECRUIT_PHONE_TAKEN', message: '该手机号已被占用' }))
+    show()
+    await fillAndCreate()
+    expect(await screen.findByText('该手机号已被占用')).toBeInTheDocument()
+    expect(screen.queryByText(/undefined|ID=/)).not.toBeInTheDocument()
+  })
+
+  it('does the same when an edit is refused', async () => {
+    vi.spyOn(candidateApi, 'update').mockRejectedValue(taken({ code: 'RECRUIT_PHONE_TAKEN', message: 'server wording' }))
+    show({ id: 4, name: '李四', phone: '139', email: null, base_city: '上海', job_id: null, age: null, years_of_experience: null, expected_salary: '', source: '', candidate_scope: 'main', job_title: null } as unknown as CandidateDetail)
+    await userEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('该手机号已被占用')).toBeInTheDocument()
+  })
+})

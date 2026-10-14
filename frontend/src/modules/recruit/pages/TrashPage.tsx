@@ -13,7 +13,7 @@ import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { candidateApi, type BatchFailure, type CandidateListItem } from '../api'
 import { CandidateStatusChip } from '../components/CandidateStatusChip'
-import { apiErrorBody, errorMessage, formatDateTime, relativeTime, scoreTone } from '../utils'
+import { errorMessage, formatDateTime, hasErrorCode, relativeTime, scoreTone } from '../utils'
 
 interface Conflict {
   title: string
@@ -68,9 +68,8 @@ export function TrashPage() {
     },
     onError: (err) => {
       setConfirm(null)
-      const c = apiErrorBody(err)?.details?.conflict
-      if (c) {
-        setConflict({ title: t('recruit.dialog.restoreConflict'), lines: [t('recruit.message.phoneTaken', { phone: c.phone, name: c.name, id: c.id })] })
+      if (hasErrorCode(err, 'RECRUIT_PHONE_TAKEN')) {
+        setConflict({ title: t('recruit.dialog.restoreConflict'), lines: [errorMessage(t, err, t('recruit.toast.restoreFailed'))] })
       } else {
         toast.error(errorMessage(t, err, t('recruit.toast.restoreFailed')))
       }
