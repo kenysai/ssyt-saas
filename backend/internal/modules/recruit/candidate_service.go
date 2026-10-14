@@ -579,7 +579,7 @@ func (s *Service) Recommend(ctx context.Context, actor Actor, id int, req *Recom
 
 // ---------------------------------------------------------------- timeline
 
-// ListTimeline returns a candidate's history, newest first.
+// ListTimeline returns a candidate's history, newest first. A candidate in the recycle bin has one too.
 func (s *Service) ListTimeline(ctx context.Context, id int) ([]TimelineItem, error) {
 	if err := s.repo.requireVisible(ctx, id); err != nil {
 		return nil, err
@@ -587,7 +587,7 @@ func (s *Service) ListTimeline(ctx context.Context, id int) ([]TimelineItem, err
 	return s.repo.ListTimeline(ctx, id)
 }
 
-// AddNote writes a communication note.
+// AddNote writes a communication note (on a candidate in the recycle bin as well, as rims allows).
 func (s *Service) AddNote(ctx context.Context, actor Actor, id int, content string) (*TimelineItem, error) {
 	content = strings.TrimSpace(content)
 	if content == "" {
@@ -598,7 +598,7 @@ func (s *Service) AddNote(ctx context.Context, actor Actor, id int, content stri
 	}
 	var item *TimelineItem
 	err := s.repo.InTx(ctx, func(tx pgx.Tx) error {
-		if _, err := s.repo.LockCandidate(ctx, tx, id, stateLive); err != nil {
+		if _, err := s.repo.LockCandidate(ctx, tx, id, stateAny); err != nil {
 			return err
 		}
 		var err error
@@ -609,10 +609,11 @@ func (s *Service) AddNote(ctx context.Context, actor Actor, id int, content stri
 }
 
 // DeleteNote removes a note: only notes (never the system's events), and only your own unless you are an
-// administrator.
+// administrator; the candidate may be in the recycle bin. A note without an operator (written by the system)
+// can be deleted by an administrator only: rims lets anyone, the port is stricter on purpose.
 func (s *Service) DeleteNote(ctx context.Context, actor Actor, id, eventID int) error {
 	return s.repo.InTx(ctx, func(tx pgx.Tx) error {
-		if _, err := s.repo.LockCandidate(ctx, tx, id, stateLive); err != nil {
+		if _, err := s.repo.LockCandidate(ctx, tx, id, stateAny); err != nil {
 			return err
 		}
 		ev, err := s.repo.GetTimelineItem(ctx, tx, id, eventID)

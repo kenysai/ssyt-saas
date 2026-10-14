@@ -82,3 +82,49 @@ func TestRecruitDeleteNote(t *testing.T) {
 	want(t, del(testutil.Admin, id, sys), 204)
 	want(t, env.Do(t, recA, "DELETE", cpath(id, "/timeline/abc"), nil), 404)
 }
+
+// Like rims, the timeline of a candidate in the recycle bin can still be read and noted, and a note can be
+// deleted; the owner scope still applies. Everything else on a trashed candidate keeps answering 404.
+func TestRecruitTimelineOfTrashedCandidate(t *testing.T) {
+	env := testutil.New(t)
+	id := newCandidate(t, env, recA, "Binned", "13800000151", nil)
+	mine := env.Do(t, recA, "POST", cpath(id, "/timeline"), map[string]any{"content": "before"})
+	want(t, mine, 201)
+	want(t, env.Do(t, recA, "DELETE", cpath(id, ""), nil), 204)
+
+	// read: the history including the move to the bin
+	r := env.Do(t, recView, "GET", cpath(id, "/timeline"), nil)
+	want(t, r, 200)
+	var items []map[string]any
+	r.Decode(t, &items)
+	if len(items) != 3 || items[0]["event_type"] != "移入回收站" {
+		t.Fatalf("timeline of a trashed candidate: %v", items)
+	}
+	// write a note, and delete notes under the usual rules
+	r = env.Do(t, recA, "POST", cpath(id, "/timeline"), map[string]any{"content": "  call later  "})
+	want(t, r, 201)
+	note := idOf(r.Map(t))
+	if r.Map(t)["content"] != "call later" || r.Map(t)["operator_user_id"] != "t-rec-a" {
+		t.Fatalf("note: %v", r.Map(t))
+	}
+	wantErr(t, env.Do(t, recA, "POST", cpath(id, "/timeline"), map[string]any{"content": " "}), 400, "RECRUIT_NOTE_REQUIRED")
+	adminNote := env.Do(t, testutil.Admin, "POST", cpath(id, "/timeline"), map[string]any{"content": "admin"})
+	want(t, adminNote, 201)
+	wantErr(t, env.Do(t, recA, "DELETE", cpath(id, "/timeline/"+itoa(idOf(adminNote.Map(t)))), nil), 403, "RECRUIT_NOT_YOUR_NOTE")
+	want(t, env.Do(t, recA, "DELETE", cpath(id, "/timeline/"+itoa(note)), nil), 204)
+	if cstr(t, env, id, "deleted_at") == "" {
+		t.Fatal("noting a trashed candidate must not restore it")
+	}
+
+	// the scope still applies: somebody else's trashed candidate stays invisible
+	for _, rt := range []struct {
+		method, suffix string
+		body           any
+	}{{"GET", "/timeline", nil}, {"POST", "/timeline", map[string]any{"content": "x"}}, {"DELETE", "/timeline/" + itoa(note), nil}} {
+		wantErr(t, env.Do(t, recB, rt.method, cpath(id, rt.suffix), rt.body), 404, "RECRUIT_CANDIDATE_NOT_FOUND")
+	}
+	// and nothing else changed for a trashed candidate
+	wantErr(t, env.Do(t, recA, "GET", cpath(id, ""), nil), 404, "RECRUIT_CANDIDATE_NOT_FOUND")
+	wantErr(t, env.Do(t, recA, "PUT", cpath(id, ""), map[string]any{"name": "x"}), 404, "RECRUIT_CANDIDATE_NOT_FOUND")
+	wantErr(t, env.Do(t, recA, "POST", cpath(id, "/status"), map[string]any{"status": "待审"}), 404, "RECRUIT_CANDIDATE_NOT_FOUND")
+}

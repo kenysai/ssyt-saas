@@ -137,7 +137,10 @@ type RecommendPatch struct {
 	LeavePool bool
 }
 
-// Recommend builds the patch for a recommendation or an activation.
+// Recommend builds the patch for a recommendation or an activation. The new status is 待审, so a candidate that
+// was rejected loses its rejection fields (reason, note, time, who): the schema's chk_candidates_rejection
+// ties them to the status 淘汰. This is on purpose; the reason stays in the status-change event that recorded
+// the rejection.
 func Recommend(fromPool bool, targetJobID int) RecommendPatch {
 	return RecommendPatch{JobID: targetJobID, Status: StatusChange{To: StatusReview}, LeavePool: fromPool}
 }

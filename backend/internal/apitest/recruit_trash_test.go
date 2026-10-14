@@ -29,10 +29,9 @@ func TestRecruitSoftDelete(t *testing.T) {
 		t.Fatalf("list: %v", got)
 	}
 	wantErr(t, env.Do(t, recA, "GET", cpath(id, ""), nil), 404, "RECRUIT_CANDIDATE_NOT_FOUND")
-	wantErr(t, env.Do(t, recA, "GET", cpath(id, "/timeline"), nil), 404, "RECRUIT_CANDIDATE_NOT_FOUND")
 	wantErr(t, env.Do(t, recA, "PUT", cpath(id, ""), map[string]any{"name": "x"}), 404, "RECRUIT_CANDIDATE_NOT_FOUND")
 	wantErr(t, env.Do(t, recA, "POST", cpath(id, "/status"), map[string]any{"status": "待审"}), 404, "RECRUIT_CANDIDATE_NOT_FOUND")
-	wantErr(t, env.Do(t, recA, "POST", cpath(id, "/timeline"), map[string]any{"content": "x"}), 404, "RECRUIT_CANDIDATE_NOT_FOUND")
+	// (the timeline is the exception: like rims, it can be read and noted while the candidate is in the bin)
 	wantErr(t, env.Do(t, recA, "POST", cpath(id, "/recommend"), map[string]any{"job_id": 1}), 404, "RECRUIT_CANDIDATE_NOT_FOUND")
 	// deleting twice, and deleting what does not exist
 	wantErr(t, env.Do(t, recA, "DELETE", cpath(id, ""), nil), 400, "RECRUIT_ALREADY_TRASHED")

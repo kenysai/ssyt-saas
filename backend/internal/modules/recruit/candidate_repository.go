@@ -356,11 +356,12 @@ func (r *Repository) LockCandidate(ctx context.Context, tx pgx.Tx, id int, st ro
 	return row, nil
 }
 
-// requireVisible checks that a live candidate exists within the request's owner scope. Every sub-resource
-// route calls it first, so what hangs off a candidate is visible exactly when the candidate is.
+// requireVisible checks that a candidate, live or in the recycle bin, exists within the request's owner scope.
+// It is for the timeline, which like rims' stays readable (and can be noted) while the candidate is in the bin;
+// everything else on a trashed candidate answers 404 through GetCandidate / LockCandidate(stateLive).
 func (r *Repository) requireVisible(ctx context.Context, id int) error {
 	var a sqlArgs
-	conds := []string{"c.id = " + a.Add(id), NotDeleted("c"), ownerCond(ctx, "c", &a)}
+	conds := []string{"c.id = " + a.Add(id), ownerCond(ctx, "c", &a)}
 	var one int
 	err := r.pool.QueryRow(ctx, "SELECT 1 FROM candidates c"+where(conds...), a.vals...).Scan(&one)
 	if errors.Is(err, pgx.ErrNoRows) {
