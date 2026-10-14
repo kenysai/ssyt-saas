@@ -150,7 +150,8 @@ func sameInt(a, b *int) bool {
 	return *a == *b
 }
 
-// phoneTaken turns "this number is held by a live candidate" into the 409 that names the holder.
+// phoneTaken turns "this number is held by a live candidate" into the 409. The holder is named only when the
+// request may see it (FindPhoneHolder).
 func (s *Service) phoneTaken(ctx context.Context, phone string, exceptID int, restoring bool) error {
 	holder, err := s.repo.FindPhoneHolder(ctx, phone, exceptID)
 	if err != nil {
@@ -159,7 +160,7 @@ func (s *Service) phoneTaken(ctx context.Context, phone string, exceptID int, re
 	if holder == nil {
 		return nil
 	}
-	return &PhoneTakenError{Conflict: *holder, Restoring: restoring}
+	return &PhoneTakenError{Conflict: holder.Visible(), Restoring: restoring}
 }
 
 // checkPhoneFree fails with a PhoneTakenError when phone belongs to another live candidate. The placeholder

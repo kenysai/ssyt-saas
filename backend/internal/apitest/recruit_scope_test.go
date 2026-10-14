@@ -124,21 +124,6 @@ func TestRecruitOwnScopeHidesOthersCandidates(t *testing.T) {
 	want(t, env.Do(t, full, "POST", cpath(binned, "/restore"), nil), 200)
 }
 
-// A duplicate phone is a fact about the number, not about who may see the holder: the person entering it is
-// told which candidate has it, even when that candidate is out of their scope.
-func TestRecruitPhoneConflictIgnoresScope(t *testing.T) {
-	env := testutil.New(t)
-	theirs := newCandidate(t, env, recB, "Theirs", "13800000065", nil)
-	r := env.Do(t, recA, "POST", "/api/candidates", map[string]any{"name": "Dup", "phone": "13800000065", "resume_text": "r"})
-	wantErr(t, r, 409, "RECRUIT_PHONE_TAKEN")
-	c, _ := errDetails(t, r)["conflict"].(map[string]any)
-	if int(c["id"].(float64)) != theirs {
-		t.Fatalf("conflict: %v", c)
-	}
-	// ...while that candidate stays unreadable for them
-	want(t, env.Do(t, recA, "GET", cpath(theirs, ""), nil), 404)
-}
-
 // The department scope: the candidates I entered, plus those entered by people of my departments (the
 // sub-departments included); not those of other departments or of accounts without an employee.
 func TestRecruitDepartmentScope(t *testing.T) {

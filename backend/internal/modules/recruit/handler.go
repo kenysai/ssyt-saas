@@ -37,7 +37,11 @@ func fail(c *gin.Context, err error) {
 	var ve *ValidationError
 	switch {
 	case errors.As(err, &taken):
-		response.Fail(c, http.StatusConflict, "RECRUIT_PHONE_TAKEN", err.Error(), gin.H{"conflict": taken.Conflict})
+		var details any // no details at all when the holder is out of the requester's scope
+		if taken.Conflict != nil {
+			details = gin.H{"conflict": taken.Conflict}
+		}
+		response.Fail(c, http.StatusConflict, "RECRUIT_PHONE_TAKEN", err.Error(), details)
 		return
 	case errors.As(err, &ve):
 		details := gin.H{"field": ve.Field}

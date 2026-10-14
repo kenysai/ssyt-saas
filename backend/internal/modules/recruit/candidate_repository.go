@@ -71,8 +71,19 @@ const candidateFrom = `
 	LEFT JOIN users ru ON ru.id = c.rejected_by_user_id
 	LEFT JOIN users su ON su.id = c.reserved_by_user_id`
 
-// listColumns are the columns of CandidateListItem, in scan order. %s is the ai_parsed_info expression
-// (the column, or NULL for the light list).
+// activeDuplicate is the SQL condition "a live candidate that the request may see holds this candidate's real
+// phone number". A holder outside the owner scope does not count: it would tell who else's candidates exist.
+func activeDuplicate(ctx context.Context, a *sqlArgs) string {
+	cond := `c.phone <> '` + PlaceholderPhone + `' AND EXISTS (
+		SELECT 1 FROM candidates dup WHERE dup.phone = c.phone AND dup.id <> c.id AND dup.deleted_at IS NULL`
+	if o := ownerCond(ctx, "dup", a); o != "" {
+		cond += " AND " + o
+	}
+	return cond + ")"
+}
+
+// listColumns are the columns of CandidateListItem, in scan order. The first %s is the ai_parsed_info
+// expression (the column, or NULL for the light list), the second the activeDuplicate condition.
 const listColumns = `
 	c.id, c.name, c.phone, c.email, c.current_status, c.base_city, c.job_id, j.title, j.project_team_id, t.name,
 	c.ai_match_score, %s, c.age, c.expected_salary, c.years_of_experience, c.source, c.education,
@@ -83,14 +94,14 @@ const listColumns = `
 	c.created_by_user_id, cu.name,
 	c.candidate_scope, c.reserve_reason, c.reserve_direction, c.reserve_tags, c.reserve_note, c.reserved_at,
 	c.reserved_by_user_id, su.name,
-	(c.deleted_at IS NOT NULL AND c.phone <> '` + PlaceholderPhone + `' AND EXISTS (
-		SELECT 1 FROM candidates a WHERE a.phone = c.phone AND a.id <> c.id AND a.deleted_at IS NULL))`
+	(c.deleted_at IS NOT NULL AND %s)`
 
-func listColumnsSQL(light bool) string {
+func listColumnsSQL(ctx context.Context, a *sqlArgs, light bool) string {
+	parsed := "c.ai_parsed_info"
 	if light {
-		return fmt.Sprintf(listColumns, "NULL::jsonb")
+		parsed = "NULL::jsonb"
 	}
-	return fmt.Sprintf(listColumns, "c.ai_parsed_info")
+	return fmt.Sprintf(listColumns, parsed, activeDuplicate(ctx, a))
 }
 
 func scanTargets(it *CandidateListItem) []any {
@@ -189,7 +200,8 @@ func (r *Repository) ListCandidates(ctx context.Context, f *CandidateFilter) (*P
 		order = sortOrders["created_desc"]
 	}
 	limit, offset := a.Add(f.PageSize), a.Add((f.Page-1)*f.PageSize)
-	items, err := r.queryList(ctx, "SELECT "+listColumnsSQL(f.Light)+candidateFrom+w+" ORDER BY "+order+" LIMIT "+limit+" OFFSET "+offset, a.vals)
+	cols := listColumnsSQL(ctx, &a, f.Light) // binds an argument: build it before a.vals is read
+	items, err := r.queryList(ctx, "SELECT "+cols+candidateFrom+w+" ORDER BY "+order+" LIMIT "+limit+" OFFSET "+offset, a.vals)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +234,7 @@ func (r *Repository) ListTrash(ctx context.Context, f *TrashFilter) (*Page[Candi
 		conds = append(conds, "(c.name ILIKE "+p+" OR c.phone ILIKE "+p+")")
 	}
 	if f.DupOnly {
-		conds = append(conds, "c.phone <> '"+PlaceholderPhone+"' AND EXISTS (SELECT 1 FROM candidates a WHERE a.phone = c.phone AND a.id <> c.id AND a.deleted_at IS NULL)")
+		conds = append(conds, activeDuplicate(ctx, &a))
 	}
 	w := where(conds...)
 	var total int
@@ -230,7 +242,8 @@ func (r *Repository) ListTrash(ctx context.Context, f *TrashFilter) (*Page[Candi
 		return nil, fmt.Errorf("count trash: %w", err)
 	}
 	limit, offset := a.Add(f.PageSize), a.Add((f.Page-1)*f.PageSize)
-	items, err := r.queryList(ctx, "SELECT "+listColumnsSQL(false)+candidateFrom+w+" ORDER BY c.deleted_at DESC, c.id DESC LIMIT "+limit+" OFFSET "+offset, a.vals)
+	cols := listColumnsSQL(ctx, &a, false) // binds an argument: build it before a.vals is read
+	items, err := r.queryList(ctx, "SELECT "+cols+candidateFrom+w+" ORDER BY c.deleted_at DESC, c.id DESC LIMIT "+limit+" OFFSET "+offset, a.vals)
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +288,8 @@ func (r *Repository) GetCandidate(ctx context.Context, q Querier, id int) (*Cand
 	targets := append(scanTargets(&d.CandidateListItem), &d.ResumeText, &d.WorkExperience, &d.ProjectExperience,
 		&d.SkillAssessment, &d.InterviewQuestions, &d.StabilityAssessment, &d.StabilityQA, &template,
 		&d.JobSalaryMin, &d.JobSalaryMax, &d.JobDescription, &d.UpdatedAt)
-	err := q.QueryRow(ctx, "SELECT "+listColumnsSQL(false)+detailColumns+candidateFrom+w, a.vals...).Scan(targets...)
+	cols := listColumnsSQL(ctx, &a, false) // binds an argument: build it before a.vals is read
+	err := q.QueryRow(ctx, "SELECT "+cols+detailColumns+candidateFrom+w, a.vals...).Scan(targets...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrCandidateNotFound
 	}
@@ -355,19 +369,40 @@ func (r *Repository) requireVisible(ctx context.Context, id int) error {
 	return err
 }
 
-// FindPhoneHolder names the live candidate other than exceptID that holds phone, if any. It deliberately
-// ignores the owner scope: a duplicate is a fact about the phone number, and the person entering a candidate
-// has to be told who already has it, whoever entered them.
-func (r *Repository) FindPhoneHolder(ctx context.Context, phone string, exceptID int) (*Conflict, error) {
-	c := &Conflict{}
+// PhoneHolder is the live candidate other than the one being written that holds a phone number, and whether the
+// request may see it under its owner scope.
+type PhoneHolder struct {
+	Conflict
+	InScope bool
+}
+
+// Visible is the holder to name in the 409, or nil when the request may not see it.
+func (h *PhoneHolder) Visible() *Conflict {
+	if !h.InScope {
+		return nil
+	}
+	c := h.Conflict
+	return &c
+}
+
+// FindPhoneHolder finds the live candidate other than exceptID that holds phone, if any. It looks at every
+// owner on purpose, because the unique index does, but it says whether the holder is inside the request's
+// owner scope: only then may the caller learn who it is.
+func (r *Repository) FindPhoneHolder(ctx context.Context, phone string, exceptID int) (*PhoneHolder, error) {
+	var a sqlArgs
+	visible := ownerCond(ctx, "c", &a)
+	if visible == "" {
+		visible = "TRUE"
+	}
+	h := &PhoneHolder{}
 	err := r.pool.QueryRow(ctx, `
-		SELECT id, name, phone FROM candidates
-		WHERE phone = $1 AND id <> $2 AND deleted_at IS NULL ORDER BY id LIMIT 1`, phone, exceptID).
-		Scan(&c.ID, &c.Name, &c.Phone)
+		SELECT c.id, c.name, c.phone, (`+visible+`) FROM candidates c
+		WHERE c.phone = `+a.Add(phone)+` AND c.id <> `+a.Add(exceptID)+` AND c.deleted_at IS NULL ORDER BY c.id LIMIT 1`, a.vals...).
+		Scan(&h.ID, &h.Name, &h.Phone, &h.InScope)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
-	return c, err
+	return h, err
 }
 
 // ---------------------------------------------------------------- writing candidates

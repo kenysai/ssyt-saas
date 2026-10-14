@@ -107,7 +107,7 @@ func TestRecruitRestore(t *testing.T) {
 
 	// somebody took the number meanwhile
 	want(t, env.Do(t, recA, "DELETE", cpath(id, ""), nil), 204)
-	holder := newCandidate(t, env, recB, "New Holder", "13800000035", nil)
+	holder := newCandidate(t, env, recA, "New Holder", "13800000035", nil)
 	r = env.Do(t, recA, "POST", cpath(id, "/restore"), nil)
 	wantErr(t, r, 409, "RECRUIT_PHONE_TAKEN")
 	c, _ := errDetails(t, r)["conflict"].(map[string]any)

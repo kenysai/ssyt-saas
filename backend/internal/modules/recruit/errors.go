@@ -48,9 +48,11 @@ var (
 )
 
 // PhoneTakenError is returned when a phone number belongs to another live candidate. Conflict names that
-// candidate: the 409 body's error.details is {"conflict": {"id", "name", "phone"}}.
+// candidate (the 409 body's error.details is {"conflict": {"id", "name", "phone"}}), but only when the
+// requester may see it under their recruitment data scope; otherwise it is nil, the message is generic and
+// the answer has no details, so that nobody can probe numbers to learn who else's candidates exist.
 type PhoneTakenError struct {
-	Conflict  Conflict
+	Conflict  *Conflict
 	Restoring bool // the number blocked restoring a candidate from the recycle bin
 }
 
@@ -58,6 +60,9 @@ func (e *PhoneTakenError) Error() string {
 	prefix := ""
 	if e.Restoring {
 		prefix = "还原失败："
+	}
+	if e.Conflict == nil {
+		return prefix + "该手机号已被占用"
 	}
 	return prefix + fmt.Sprintf("手机号 %s 已被候选人 %s (ID=%d) 占用", e.Conflict.Phone, e.Conflict.Name, e.Conflict.ID)
 }

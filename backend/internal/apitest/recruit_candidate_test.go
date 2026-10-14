@@ -90,8 +90,8 @@ func TestRecruitCandidateDuplicatePhone(t *testing.T) {
 	env := testutil.New(t)
 	first := newCandidate(t, env, testutil.Admin, "First", "13800000002", nil)
 
-	// the same person written another way is the same number
-	r := env.Do(t, recA, "POST", "/api/candidates", map[string]any{"name": "Second", "phone": "+86 138 0000 0002", "resume_text": "r"})
+	// the same person written another way is the same number (full sees every candidate, so it is told the holder)
+	r := env.Do(t, full, "POST", "/api/candidates", map[string]any{"name": "Second", "phone": "+86 138 0000 0002", "resume_text": "r"})
 	wantErr(t, r, 409, "RECRUIT_PHONE_TAKEN")
 	c, _ := errDetails(t, r)["conflict"].(map[string]any)
 	if int(c["id"].(float64)) != first || c["name"] != "First" || c["phone"] != "13800000002" {
