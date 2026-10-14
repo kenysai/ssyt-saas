@@ -9,12 +9,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// teamSelect lists the teams with their counts. The candidate count is a stock figure: pipeline candidates
+// teamSelect lists the teams with their counts. The project comes from the join on live projects (p.id), so a
+// team whose project was soft-deleted shows no project (project_id and project_name both null): the foreign
+// key's SET NULL only fires on a real delete. The candidate count is a stock figure: pipeline candidates
 // only (PipelineOnly), live, and within the request's owner scope.
 func teamSelect(ctx context.Context, a *sqlArgs) string {
 	cand := where("c.job_id = j.id", NotDeleted("c"), PipelineOnly("c"), ownerCond(ctx, "c", a))
 	return `
-	SELECT t.id, t.name, t.description, t.stability_template, t.project_id, p.name,
+	SELECT t.id, t.name, t.description, t.stability_template, p.id, p.name,
 		(SELECT count(*) FROM job_vacancies j WHERE j.project_team_id = t.id),
 		(SELECT count(*) FROM job_vacancies j WHERE j.project_team_id = t.id AND j.status = ` + a.Add(string(JobOpen)) + `),
 		(SELECT count(*) FROM candidates c JOIN job_vacancies j ON j.id = c.job_id` + cand + ` AND j.project_team_id = t.id),
@@ -66,6 +68,17 @@ func (r *Repository) GetTeam(ctx context.Context, id int) (*ProjectTeam, error) 
 		return nil, fmt.Errorf("get team: %w", err)
 	}
 	return t, nil
+}
+
+// TeamProjectID is the project_id stored on a team, even when that project was soft-deleted since (the team
+// views show null then).
+func (r *Repository) TeamProjectID(ctx context.Context, id int) (*int, error) {
+	var pid *int
+	err := r.pool.QueryRow(ctx, `SELECT project_id FROM recruit_project_teams WHERE id = $1`, id).Scan(&pid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrTeamNotFound
+	}
+	return pid, err
 }
 
 // ProjectExists reports whether a live project of this system exists.

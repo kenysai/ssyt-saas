@@ -106,10 +106,18 @@ func (s *Service) UpdateTeam(ctx context.Context, id int, req *UpdateTeamRequest
 		sets = append(sets, colVal{"stability_template", templateJSON(tpl)})
 	}
 	if req.ProjectID.Set {
-		if err := s.checkTeamProject(ctx, req.ProjectID.Value); err != nil {
+		// The stored link, not the one shown: a soft-deleted project reads as none, but a client that echoes the
+		// project_id it holds must not be refused for a project it did not change.
+		stored, err := s.repo.TeamProjectID(ctx, id)
+		if err != nil {
 			return nil, err
 		}
-		sets = append(sets, colVal{"project_id", req.ProjectID.Value})
+		if !sameInt(stored, req.ProjectID.Value) {
+			if err := s.checkTeamProject(ctx, req.ProjectID.Value); err != nil {
+				return nil, err
+			}
+			sets = append(sets, colVal{"project_id", req.ProjectID.Value})
+		}
 	}
 	if err := s.repo.UpdateTeamColumns(ctx, id, sets); err != nil {
 		return nil, err

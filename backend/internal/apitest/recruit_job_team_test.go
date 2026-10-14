@@ -255,3 +255,41 @@ func TestRecruitJobDeleteGuard(t *testing.T) {
 		env.Exec(t, `INSERT INTO written_exams (candidate_id, job_id, questions, created_by_user_id) VALUES ($1, $2, '{}', 'u')`, c, job)
 	})
 }
+
+// A team linked to a project that was soft-deleted shows no project at all (project_id and project_name both
+// null: the foreign key's SET NULL does not fire on a soft delete), and saving the team with the unchanged
+// project_id is not refused; only changing it to another project is validated.
+func TestRecruitTeamWithSoftDeletedProject(t *testing.T) {
+	env := testutil.New(t)
+	client := env.Client(t, "客户")
+	gone := env.Project(t, client, "将被删除", "PG")
+	live := env.Project(t, client, "还在", "PL")
+	r := env.Do(t, full, "POST", "/api/project-teams", map[string]any{"name": "关联组", "project_id": gone})
+	want(t, r, 201)
+	id := idOf(r.Map(t))
+	env.Exec(t, `UPDATE projects SET deleted_at = now() WHERE id = $1`, gone)
+
+	check := func(what string, m map[string]any) {
+		t.Helper()
+		if m["project_id"] != nil || m["project_name"] != nil {
+			t.Fatalf("%s: a soft-deleted project must show as no project: %v", what, m)
+		}
+	}
+	var list []map[string]any
+	r = env.Do(t, recView, "GET", "/api/project-teams", nil)
+	want(t, r, 200)
+	r.Decode(t, &list)
+	check("list", list[0])
+
+	// PUT echoing the unchanged (stale) project_id is fine, and so is any other edit
+	r = env.Do(t, full, "PUT", "/api/project-teams/"+itoa(id), map[string]any{"name": "改名组", "project_id": gone})
+	want(t, r, 200)
+	check("put", r.Map(t))
+	if cstr2(t, env, "recruit_project_teams", id, "name") != "改名组" {
+		t.Fatal("the edit was not stored")
+	}
+	// changing to a project that does not exist, or is deleted, is still refused; to a live one is fine
+	wantErr(t, env.Do(t, full, "PUT", "/api/project-teams/"+itoa(id), map[string]any{"project_id": 999999}), 400, "RECRUIT_PROJECT_NOT_FOUND")
+	want(t, env.Do(t, full, "PUT", "/api/project-teams/"+itoa(id), map[string]any{"project_id": live}), 200)
+	wantErr(t, env.Do(t, full, "PUT", "/api/project-teams/"+itoa(id), map[string]any{"project_id": gone}), 400, "RECRUIT_PROJECT_NOT_FOUND")
+}
