@@ -39,7 +39,8 @@ cmd_migrate() {
 }
 cmd_seed() {
   local d="$ROOT/backend/internal/testutil/sql"
-  cat "$d/reset.sql" "$d/seed_rbac.sql" "$d/seed_fixtures.sql" | psql_test -q
+  # base_cities is wiped by reset.sql and refilled from the migration that seeds it, so the list never drifts
+  cat "$d/reset.sql" "$ROOT"/backend/migrations/*_base_cities_seed.up.sql "$d/seed_rbac.sql" "$d/seed_fixtures.sql" | psql_test -q
   echo "seeded (departments 公司总部>研发中心>平台组 + 产品中心, employees 张三/李四/王五, 示例客户/示例项目; users t-none/t-full/t-dept/t-dept-empty)"
 }
 cmd_reset() {
