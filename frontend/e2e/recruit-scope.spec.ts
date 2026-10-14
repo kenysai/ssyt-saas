@@ -1,5 +1,5 @@
 import { expect, request, test } from '@playwright/test'
-import { Api, BACKEND_URL, gridRow, t, uniq } from './helpers'
+import { Api, BACKEND_URL, gridRow, t, toast, uniq } from './helpers'
 
 // The system HR role sees only the candidates it entered itself, and may not delete for good.
 const HR_TOKEN = 'mock-dev-token:hr'
@@ -46,11 +46,46 @@ test.describe('recruitment data scope', () => {
     await expect(gridRow(page, mine.name)).toBeVisible()
     await expect(gridRow(page, theirs.name)).toHaveCount(0)
 
-    // the recycle bin: no permanent delete for this role, and the administrator's candidate is not offered at all
+    // HR deletes the candidate it entered: it goes to the recycle bin
+    await page.getByRole('button', { name: `${t('common.action.delete')} ${mine.name}` }).click()
+    await page.getByRole('dialog').getByRole('button', { name: t('common.action.delete') }).click()
+    await expect(toast(page, t('recruit.toast.deleteSuccess'))).toBeVisible()
+    await expect(gridRow(page, mine.name)).toHaveCount(0)
+
+    // the recycle bin: HR sees its own candidate and may restore it, but there is no permanent delete anywhere,
+    // and the administrator's candidate is not offered at all
     await page.goto('/hr/trash')
     // wait for the page first: an absence checked before it has rendered proves nothing
     await expect(page.getByRole('button', { name: t('recruit.action.restoreBatch') })).toBeVisible()
+    await page.getByPlaceholder(t('recruit.filter.searchTrash')).fill(mine.name)
+    await expect(gridRow(page, mine.name)).toBeVisible()
+    await expect(page.getByRole('button', { name: `${t('recruit.action.restore')} ${mine.name}` })).toBeVisible()
+    await expect(page.getByRole('button', { name: `${t('recruit.action.purge')} ${mine.name}` })).toHaveCount(0)
     await expect(page.getByRole('button', { name: t('recruit.action.emptyTrash') })).toHaveCount(0)
     await expect(page.getByRole('button', { name: t('recruit.action.purgeBatch') })).toHaveCount(0)
+  })
+})
+
+// The administrator has every permission: the same recycle bin does offer the permanent delete.
+test.describe('recruitment recycle bin for the administrator', () => {
+  let admin: Api
+  let id = 0
+  test.beforeAll(async () => { admin = await Api.create() })
+  test.afterAll(async () => {
+    if (id) await admin.purgeCandidate(id)
+    await admin.dispose()
+  })
+
+  test('shows the permanent delete on the row, for a selection and for the whole bin', async ({ page }) => {
+    const c = await admin.createCandidate(uniq('Bin'))
+    id = c.id
+    await admin.del(`/api/candidates/${c.id}`)
+
+    await page.goto('/hr/trash')
+    await page.getByPlaceholder(t('recruit.filter.searchTrash')).fill(c.name)
+    await expect(gridRow(page, c.name)).toBeVisible()
+    await expect(page.getByRole('button', { name: `${t('recruit.action.purge')} ${c.name}` })).toBeVisible()
+    await expect(page.getByRole('button', { name: t('recruit.action.purgeBatch') })).toBeVisible()
+    await expect(page.getByRole('button', { name: t('recruit.action.emptyTrash') })).toBeVisible()
   })
 })
