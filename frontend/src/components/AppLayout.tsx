@@ -39,6 +39,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
 import { useShallow } from 'zustand/react/shallow'
+import { ErrorBoundary } from './ErrorBoundary'
 import { PageFallback } from './PageFallback'
 import { MockIdentitySwitcher } from './MockIdentitySwitcher'
 import { tools } from '@/modules/tools/registry'
@@ -679,9 +680,11 @@ export function AppLayout() {
             overflow: 'auto',
           }}
         >
-          <Suspense fallback={<PageFallback />}>
-            <Outlet />
-          </Suspense>
+          <ErrorBoundary resetKey={location.pathname}>
+            <Suspense fallback={<PageFallback />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </Box>
       </Box>
     </Box>
