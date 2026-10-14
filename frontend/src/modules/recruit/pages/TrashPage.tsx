@@ -131,7 +131,7 @@ export function TrashPage() {
     {
       field: 'name',
       headerName: t('recruit.column.candidate'),
-      width: 190,
+      width: 270,
       sortable: false,
       renderCell: ({ row }) => (
         <Box sx={{ lineHeight: 1.4 }}>
