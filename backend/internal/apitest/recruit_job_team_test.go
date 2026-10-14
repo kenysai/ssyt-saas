@@ -217,43 +217,95 @@ func TestRecruitJobCRUD(t *testing.T) {
 	want(t, env.Do(t, recView, "GET", "/api/jobs?project_team_id=x", nil), 400)
 }
 
-// A vacancy that anything refers to cannot be deleted: not by a pipeline candidate, nor by one in the talent
-// pool or the recycle bin, nor by an interview or an exam. It is closed (已结束) instead.
-func TestRecruitJobDeleteGuard(t *testing.T) {
+// rims' rule: a vacancy is refused (409 RECRUIT_JOB_IN_USE) only while live pipeline candidates hang on it.
+// Candidates in the recycle bin do not block it and just lose their vacancy; the interviews and exams that
+// remember the vacancy lose the reference and stay. The check ignores the owner scope.
+func TestRecruitJobDeleteRule(t *testing.T) {
 	env := testutil.New(t)
+	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope, recruit_data_scope)
+		VALUES ('t_own_jobs', 'own+jobs', '', false, 'all', 'own') ON CONFLICT (code) DO NOTHING`)
+	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
+		WHERE r.code = 't_own_jobs' AND p.code IN ('recruit:view','recruit:edit','recruit:manage-jobs')
+		ON CONFLICT DO NOTHING`)
+	jobsOwn := env.CreateUser(t, "t-own-jobs", 0, "t_own_jobs")
 	team := env.ProjectTeam(t, "T")
-	del := func(id int) *testutil.Resp { return env.Do(t, full, "DELETE", "/api/jobs/"+itoa(id), nil) }
+	del := func(who testutil.Identity, id int) *testutil.Resp { return env.Do(t, who, "DELETE", "/api/jobs/"+itoa(id), nil) }
+	jobCount := func(id int) int { return env.QueryInt(t, `SELECT count(*) FROM job_vacancies WHERE id = $1`, id) }
 
 	free := env.Job(t, "Free", team)
-	want(t, del(free), 204)
-	if env.QueryInt(t, `SELECT count(*) FROM job_vacancies WHERE id = $1`, free) != 0 {
+	want(t, del(full, free), 204)
+	if jobCount(free) != 0 {
 		t.Fatal("an unused vacancy was not deleted")
 	}
-	wantErr(t, del(free), 404, "RECRUIT_JOB_NOT_FOUND")
+	wantErr(t, del(full, free), 404, "RECRUIT_JOB_NOT_FOUND")
 
-	check := func(name string, setup func(job int)) {
-		t.Helper()
-		job := env.Job(t, name, team)
-		setup(job)
-		wantErr(t, del(job), 409, "RECRUIT_JOB_IN_USE")
-		if env.QueryInt(t, `SELECT count(*) FROM job_vacancies WHERE id = $1`, job) != 1 {
-			t.Errorf("%s: the vacancy was deleted anyway", name)
+	// a live pipeline candidate blocks, whatever its status, and nothing changes
+	for _, status := range []string{"待审", "已入职", "淘汰"} {
+		job := env.Job(t, "Blocked "+status, team)
+		c := env.Candidate(t, "P "+status, job, "")
+		if status == "淘汰" {
+			env.Exec(t, `UPDATE candidates SET current_status = '淘汰', rejection_reason = 'x', rejected_at = now() WHERE id = $1`, c)
+		} else {
+			env.Exec(t, `UPDATE candidates SET current_status = $2 WHERE id = $1`, c, status)
+		}
+		wantErr(t, del(full, job), 409, "RECRUIT_JOB_IN_USE")
+		if jobCount(job) != 1 || cstr(t, env, c, "job_id") != itoa(job) {
+			t.Fatalf("%s: a refused delete changed something", status)
 		}
 	}
-	check("pipeline candidate", func(job int) { env.Candidate(t, "c1", job, "") })
-	check("trashed candidate", func(job int) {
-		c := env.Candidate(t, "c2", job, "")
-		env.Exec(t, `UPDATE candidates SET deleted_at = now() WHERE id = $1`, c)
-	})
-	check("candidate with an interview", func(job int) {
-		c := env.Candidate(t, "c3", 0, "")
-		env.Exec(t, `INSERT INTO interviews (candidate_id, appointment_time, interviewer_name, job_id, recorded_by_user_id)
-			VALUES ($1, now(), 'X', $2, 'u')`, c, job)
-	})
-	check("exam", func(job int) {
-		c := env.Candidate(t, "c4", 0, "")
-		env.Exec(t, `INSERT INTO written_exams (candidate_id, job_id, questions, created_by_user_id) VALUES ($1, $2, '{}', 'u')`, c, job)
-	})
+
+	// pool and bin candidates, interviews and exams do not block; they lose the vacancy and stay
+	job := env.Job(t, "Mixed", team)
+	pooled := newCandidate(t, env, full, "Pooled", "13800000141", map[string]any{"job_id": job})
+	want(t, env.Do(t, full, "POST", cpath(pooled, "/to-pool"), map[string]any{}), 200)
+	binned := newCandidate(t, env, full, "Binned", "13800000142", map[string]any{"job_id": job})
+	want(t, env.Do(t, full, "DELETE", cpath(binned, ""), nil), 204)
+	other := env.Job(t, "Other", team)
+	kept := env.Candidate(t, "Kept", other, "")
+	env.Exec(t, `INSERT INTO interviews (candidate_id, appointment_time, interviewer_name, job_id, recorded_by_user_id)
+		VALUES ($1, now(), 'X', $2, 'u'), ($3, now(), 'Y', $2, 'u')`, pooled, job, kept)
+	env.Exec(t, `INSERT INTO written_exams (candidate_id, job_id, questions, created_by_user_id) VALUES ($1, $2, '{}', 'u')`, binned, job)
+	want(t, del(full, job), 204)
+	if jobCount(job) != 0 {
+		t.Fatal("the vacancy was not deleted")
+	}
+	for _, id := range []int{pooled, binned} {
+		if cstr(t, env, id, "job_id") != "" || env.QueryInt(t, `SELECT count(*) FROM candidates WHERE id = $1`, id) != 1 {
+			t.Fatalf("candidate %d must stay, without a vacancy", id)
+		}
+	}
+	if cstr(t, env, pooled, "candidate_scope") != "pool" || cstr(t, env, binned, "deleted_at") == "" {
+		t.Fatal("the pool / bin state must not change")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM interviews WHERE job_id IS NULL`); n != 2 {
+		t.Fatalf("interviews must lose the vacancy and stay, %d have no vacancy", n)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM written_exams WHERE job_id IS NULL`); n != 1 {
+		t.Fatalf("the exam must lose the vacancy and stay, %d have no vacancy", n)
+	}
+	if cstr(t, env, kept, "job_id") != itoa(other) {
+		t.Fatal("a candidate of another vacancy was touched")
+	}
+	// a trashed candidate that is restored afterwards is a pipeline candidate without a vacancy
+	want(t, env.Do(t, full, "POST", cpath(binned, "/restore"), nil), 200)
+
+	// own scope: candidates the user cannot see still count (live) or still lose the vacancy (bin)
+	onlyBinned := env.Job(t, "Only invisible bin", team)
+	hidden := newCandidate(t, env, recB, "Hidden", "13800000143", map[string]any{"job_id": onlyBinned})
+	want(t, env.Do(t, recB, "DELETE", cpath(hidden, ""), nil), 204)
+	want(t, del(jobsOwn, onlyBinned), 204)
+	if cstr(t, env, hidden, "job_id") != "" {
+		t.Fatal("the invisible trashed candidate kept its deleted vacancy")
+	}
+	onlyLive := env.Job(t, "Only invisible live", team)
+	live := newCandidate(t, env, recB, "HiddenLive", "13800000144", map[string]any{"job_id": onlyLive})
+	if c := env.Do(t, jobsOwn, "GET", "/api/jobs", nil); strings.Contains(string(c.Body), `"candidate_count":1`) {
+		t.Fatalf("the own-scope user must not count the invisible candidate: %s", c)
+	}
+	wantErr(t, del(jobsOwn, onlyLive), 409, "RECRUIT_JOB_IN_USE")
+	if jobCount(onlyLive) != 1 || cstr(t, env, live, "job_id") != itoa(onlyLive) {
+		t.Fatal("a refused delete changed something")
+	}
 }
 
 // A team linked to a project that was soft-deleted shows no project at all (project_id and project_name both

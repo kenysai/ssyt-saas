@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -168,17 +170,27 @@ func (s *Service) UpdateJob(ctx context.Context, id int, req *UpdateJobRequest) 
 	return s.repo.GetJob(ctx, id)
 }
 
-// DeleteJob deletes a vacancy nothing refers to; one that was used is closed (已结束) instead.
+// DeleteJob deletes a vacancy, following rims: it is refused (ErrJobInUse) only while live pipeline candidates
+// hang on it. Candidates in the recycle bin do not block it; they lose their vacancy (job_id NULL) in the same
+// transaction (talent pool candidates have none to begin with), and the interviews and exams that remember it
+// lose the reference through ON DELETE SET NULL. None of this depends on the owner scope: whether a vacancy
+// is in use is a fact about the vacancy.
 func (s *Service) DeleteJob(ctx context.Context, id int) error {
-	if _, err := s.repo.GetJob(ctx, id); err != nil {
-		return err
-	}
-	used, err := s.repo.JobInUse(ctx, id)
-	if err != nil {
-		return err
-	}
-	if used {
-		return ErrJobInUse
-	}
-	return s.repo.DeleteJob(ctx, id)
+	return s.repo.InTx(ctx, func(tx pgx.Tx) error {
+		// Locking the vacancy row also holds off a candidate being put on it while we decide.
+		if err := s.repo.LockJob(ctx, tx, id); err != nil {
+			return err
+		}
+		busy, err := s.repo.JobHasPipelineCandidates(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if busy {
+			return ErrJobInUse
+		}
+		if err := s.repo.DetachCandidatesFromJob(ctx, tx, id); err != nil {
+			return err
+		}
+		return s.repo.DeleteJob(ctx, tx, id)
+	})
 }

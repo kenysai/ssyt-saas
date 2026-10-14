@@ -41,7 +41,7 @@ var (
 	ErrTeamNameTaken        = errors.New("项目组名称已存在")
 	ErrTeamHasJobs          = errors.New("该项目组下仍有职位，无法删除；请先迁移或删除相关职位")
 	ErrJobTitleRequired     = errors.New("职位名称不能为空")
-	ErrJobInUse             = errors.New("该职位已被候选人、面试或笔试引用，无法删除；请将职位状态改为「已结束」")
+	ErrJobInUse             = errors.New("该职位下仍有流程中的候选人，无法删除；请先处理这些候选人，或将职位状态改为「已结束」")
 	ErrEmptyIDs             = errors.New("请选择至少一位候选人")
 	ErrInvalidScope         = errors.New("无效的候选人范围")
 	ErrInvalidSort          = errors.New("无效的排序方式")

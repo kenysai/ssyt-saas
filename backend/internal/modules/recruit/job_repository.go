@@ -124,21 +124,38 @@ func (r *Repository) UpdateJobColumns(ctx context.Context, id int, sets []colVal
 	return nil
 }
 
-// JobInUse reports whether anything refers to the vacancy: any candidate (pipeline, talent pool or recycle
-// bin), interview or written exam. It is a fact about the vacancy, so it ignores the owner scope.
-func (r *Repository) JobInUse(ctx context.Context, id int) (bool, error) {
+// LockJob takes a vacancy FOR UPDATE; ErrJobNotFound when it does not exist.
+func (r *Repository) LockJob(ctx context.Context, tx pgx.Tx, id int) error {
+	var one int
+	err := tx.QueryRow(ctx, `SELECT 1 FROM job_vacancies WHERE id = $1 FOR UPDATE`, id).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrJobNotFound
+	}
+	return err
+}
+
+// JobHasPipelineCandidates reports whether a live candidate of the hiring pipeline (not the talent pool, not the
+// recycle bin) hangs on the vacancy. It ignores the owner scope.
+func (r *Repository) JobHasPipelineCandidates(ctx context.Context, q Querier, id int) (bool, error) {
 	var used bool
-	err := r.pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM candidates WHERE job_id = $1)
-		    OR EXISTS (SELECT 1 FROM interviews WHERE job_id = $1)
-		    OR EXISTS (SELECT 1 FROM written_exams WHERE job_id = $1)`, id).Scan(&used)
+	err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM candidates c`+where("c.job_id = $1", NotDeleted("c"), PipelineOnly("c"))+`)`, id).Scan(&used)
 	return used, err
 }
 
-// DeleteJob removes a vacancy (vacancies have no deleted_at: they are configuration, closed with the status
-// 已结束 instead once they were used). The foreign keys are the last guard.
-func (r *Repository) DeleteJob(ctx context.Context, id int) error {
-	tag, err := r.pool.Exec(ctx, `DELETE FROM job_vacancies WHERE id = $1`, id)
+// DetachCandidatesFromJob takes the vacancy away from the candidates still on it (those in the recycle bin;
+// the caller has checked no live pipeline candidate is). It ignores the owner scope.
+func (r *Repository) DetachCandidatesFromJob(ctx context.Context, q Querier, id int) error {
+	_, err := q.Exec(ctx, `UPDATE candidates SET job_id = NULL, updated_at = now() WHERE job_id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("detach candidates from job: %w", err)
+	}
+	return nil
+}
+
+// DeleteJob removes a vacancy (vacancies have no deleted_at: they are configuration). The foreign key of
+// candidates is the last guard against a candidate that was put on it in the meantime.
+func (r *Repository) DeleteJob(ctx context.Context, q Querier, id int) error {
+	tag, err := q.Exec(ctx, `DELETE FROM job_vacancies WHERE id = $1`, id)
 	if isForeignKeyViolation(err) {
 		return ErrJobInUse
 	}
