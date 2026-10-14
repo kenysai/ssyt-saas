@@ -650,7 +650,7 @@
     },
     "recruitDataScope": {
       "all": "All candidates",
-      "department": "Entered by my department and its sub-departments",
+      "department": "Entered by colleagues of my department (sub-departments included)",
       "own": "Only those I entered"
     },
     "resource": {

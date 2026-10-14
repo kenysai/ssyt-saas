@@ -650,7 +650,7 @@
     },
     "recruitDataScope": {
       "all": "全部候选人",
-      "department": "本部门及子部门录入的",
+      "department": "本部门同事录入的（含子部门）",
       "own": "仅自己录入的"
     },
     "resource": {
