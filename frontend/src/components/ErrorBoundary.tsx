@@ -1,17 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { Alert, Box, Button } from '@mui/material'
-import { useTranslation } from 'react-i18next'
-
-function ErrorFallback() {
-  const { t } = useTranslation()
-  return (
-    <Box sx={{ p: 3 }}>
-      <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => window.location.reload()}>{t('common.action.reload')}</Button>}>
-        <strong>{t('common.message.pageErrorTitle')}</strong> {t('common.message.pageError')}
-      </Alert>
-    </Box>
-  )
-}
+import { Translation } from 'react-i18next'
 
 interface ErrorBoundaryProps {
   children: ReactNode
@@ -36,6 +25,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { failed: boole
   }
 
   render() {
-    return this.state.failed ? <ErrorFallback /> : this.props.children
+    if (!this.state.failed) return this.props.children
+    return (
+      <Translation>
+        {(t) => (
+          <Box sx={{ p: 3 }}>
+            <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => window.location.reload()}>{t('common.action.reload')}</Button>}>
+              <strong>{t('common.message.pageErrorTitle')}</strong> {t('common.message.pageError')}
+            </Alert>
+          </Box>
+        )}
+      </Translation>
+    )
   }
 }
