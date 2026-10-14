@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dgt-saas/backend/internal/modules/recruit"
+	"github.com/dgt-saas/backend/internal/pkg/bizdate"
 )
 
 // Repository holds the read-only report queries.
@@ -164,7 +165,7 @@ func (r *Repository) CountMetric(ctx context.Context, metric string, monthStart 
 // recruitMonth is the month starting at monthStart as the half-open UTC range of the business time zone's
 // month, for timestamptz comparisons.
 func recruitMonth(monthStart time.Time) (time.Time, time.Time) {
-	from := time.Date(monthStart.Year(), monthStart.Month(), 1, 0, 0, 0, 0, recruit.BusinessZone)
+	from := time.Date(monthStart.Year(), monthStart.Month(), 1, 0, 0, 0, 0, bizdate.Zone)
 	return from, from.AddDate(0, 1, 0)
 }
 
