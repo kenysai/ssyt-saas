@@ -28,12 +28,9 @@
       "enable": "Enable",
       "disable": "Disable",
       "import": "Batch Import",
-      "listView": "List View",
-      "kanbanView": "Kanban View",
       "copy": "Copy"
     },
     "label": {
-      "all": "All",
       "none": "None",
       "status": "Status",
       "department": "Department",

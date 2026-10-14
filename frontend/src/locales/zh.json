@@ -28,12 +28,9 @@
       "enable": "启用",
       "disable": "停用",
       "import": "批量导入",
-      "listView": "列表视图",
-      "kanbanView": "看板视图",
       "copy": "复制"
     },
     "label": {
-      "all": "全部",
       "none": "无",
       "status": "状态",
       "department": "部门",
