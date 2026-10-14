@@ -1,8 +1,14 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { Api, gridRow, t, uniq } from './helpers'
 
 // Menu access (which entries a role sees) and data access (what it may read inside them) are set separately in
 // the role editor, which warns when a shown menu would open to a page the role cannot read.
+// The role table pages by 20 and the seeded roles alone nearly fill a page: show a page big enough for all of them.
+async function showAllRoles(page: Page) {
+  await page.getByRole('combobox', { name: /Rows per page/ }).click()
+  await page.getByRole('option', { name: '50', exact: true }).click()
+}
+
 test.describe('role editor: menus and permissions', () => {
   let api: Api
   const roleIds: number[] = []
@@ -20,6 +26,7 @@ test.describe('role editor: menus and permissions', () => {
 
     await page.goto('/system-settings')
     await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
+    await showAllRoles(page)
     // the table scrolls and draws only the rows in view; the new role is the last one
     await page.getByRole('grid').hover()
     await page.mouse.wheel(0, 5000)
@@ -55,6 +62,7 @@ test.describe('role editor: menus and permissions', () => {
 
     await page.goto('/system-settings')
     await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
+    await showAllRoles(page)
 
     // creating: only "all data"
     await page.getByRole('button', { name: t('role.action.create') }).click()
@@ -70,5 +78,25 @@ test.describe('role editor: menus and permissions', () => {
     const edit = page.getByRole('dialog')
     await expect(edit.getByRole('radio', { name: t('role.dataScope.department') })).toBeChecked()
     await expect(edit.getByText(t('role.dataScope.departmentLimits'))).toBeVisible()
+  })
+
+  test('the recruitment data scope is set apart from the data scope, and is saved', async ({ page }) => {
+    const name = uniq('E2ERecruit')
+    const role = await api.post<{ id: number }>('/api/roles', { code: uniq('e2erecruit').toLowerCase(), name, menu_codes: [], data_scope: 'all' })
+    roleIds.push(role.id)
+
+    await page.goto('/system-settings')
+    await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
+    await showAllRoles(page)
+    await page.getByRole('grid').hover()
+    await page.mouse.wheel(0, 5000)
+    await gridRow(page, name).getByRole('button', { name: t('common.action.edit') }).click()
+    const edit = page.getByRole('dialog')
+    // all candidates until chosen otherwise
+    await expect(edit.getByRole('radio', { name: t('role.recruitDataScope.all') })).toBeChecked()
+    await edit.getByRole('radio', { name: t('role.recruitDataScope.own') }).check()
+    await edit.getByRole('button', { name: t('common.action.save') }).click()
+    await expect.poll(async () => (await api.get<{ items: { id: number; recruit_data_scope: string; data_scope: string }[] }>('/api/roles')).items.find((r) => r.id === role.id))
+      .toMatchObject({ recruit_data_scope: 'own', data_scope: 'all' })
   })
 })

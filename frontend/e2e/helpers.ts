@@ -89,11 +89,46 @@ export class Api {
     }
     return p
   }
+
+  // ---- recruitment ------------------------------------------------------
+  async createTeam(name: string, extra: Record<string, unknown> = {}) {
+    return this.post<{ id: number; name: string }>('/api/project-teams', { name, description: '', ...extra })
+  }
+  async createJob(title: string, teamId: number, extra: Record<string, unknown> = {}) {
+    return this.post<{ id: number; title: string }>('/api/jobs', {
+      title,
+      department: '技术中心',
+      project_team_id: teamId,
+      base_location: '杭州',
+      job_description: 'JD',
+      ...extra,
+    })
+  }
+  /** Enters a candidate (the unique phone number is made from the clock, so specs never collide). */
+  async createCandidate(name: string, extra: Record<string, unknown> = {}) {
+    const phone = `13${String(Date.now()).slice(-8)}${Math.floor(Math.random() * 10)}`
+    return this.post<{ id: number; name: string; phone: string }>('/api/candidates', {
+      name,
+      phone,
+      resume_text: 'resume text',
+      ...extra,
+    })
+  }
+  /** Removes a candidate for good: into the recycle bin, then out of it. Best effort, for cleanup. */
+  async purgeCandidate(id: number) {
+    await this.ctx.delete(`/api/candidates/${id}`).catch(() => undefined)
+    await this.ctx.delete(`/api/candidates/${id}/purge`).catch(() => undefined)
+  }
 }
 
 /** The DataGrid row whose text contains `text`. */
 export function gridRow(page: Page, text: string): Locator {
   return page.getByRole('row').filter({ hasText: text })
+}
+
+/** A toast by its text. Matched by CSS, not by role: while a dialog or drawer is open MUI hides the rest of the page from the accessibility tree, toasts included. */
+export function toast(page: Page, text: string | RegExp): Locator {
+  return page.locator('[role="alert"]').filter({ hasText: text })
 }
 
 export async function toastText(page: Page, text: string | RegExp) {
