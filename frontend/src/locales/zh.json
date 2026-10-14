@@ -205,6 +205,8 @@
       "userList": "用户列表",
       "roleList": "角色管理",
       "company": "公司",
+      "workplace": "职场",
+      "baseCity": "Base地",
       "preferencesGroup": "偏好",
       "accountSecurityGroup": "账号安全",
       "orgDataGroup": "组织与数据",
@@ -378,7 +380,9 @@
     },
     "filter": {
       "searchName": "搜索姓名",
-      "company": "公司"
+      "company": "公司",
+      "workplace": "职场",
+      "baseCity": "Base地"
     },
     "status": {
       "active": "在职",
@@ -416,7 +420,13 @@
       "address": "住址",
       "emergencyContact": "紧急联系人",
       "emergencyPhone": "紧急联系电话",
-      "company": "公司"
+      "company": "公司",
+      "workplace": "职场",
+      "baseCity": "Base地"
+    },
+    "placeholder": {
+      "baseCity": "选择或输入城市",
+      "workplaceNone": "不设置"
     },
     "baseLevel": {
       "intern": "实习",
@@ -447,7 +457,7 @@
     },
     "import": {
       "dialogTitle": "导入员工",
-      "csvHint": "支持 CSV / Excel 文件。表头（支持中英文）：name/姓名、employee_no/工号、wecom_userid/账号、gender/性别、email/邮箱、phone/手机、telephone/座机、alias/别名、position/岗位、base_level/等级、hire_date/入职日期、department_ids/部门",
+      "csvHint": "支持 CSV / Excel 文件。表头（支持中英文）：name/姓名、employee_no/工号、wecom_userid/账号、gender/性别、email/邮箱、phone/手机、telephone/座机、alias/别名、position/岗位、base_level/等级、hire_date/入职日期、department_ids/部门、base_city/Base地、workplace/职场（职场名称或别名，须是该行所属公司的职场）",
       "selectFile": "选择文件",
       "fileSelected": "已选择：{{name}}，解析到 {{count}} 条记录",
       "hasWarnings": "部分行存在问题（橙/红框），请在表格中直接填写后再提交",
@@ -507,7 +517,11 @@
     "message": {
       "projectHint": "可不选。选择后会自动把该员工分配到这个项目，占比 100%，从入职日期（未填则为今天）开始。",
       "noProject": "不分配项目",
-      "employeeNoAuto": "保存后按公司规则自动生成"
+      "employeeNoAuto": "保存后按公司规则自动生成",
+      "workplaceHint": "只能选所属公司的职场；更换公司后需要重新选择",
+      "workplaceNoOptions": "该公司还没有职场，可在“系统设置 → 职场”中添加",
+      "workplaceInactive": "{{name}}（已停用）",
+      "baseCityHint": "可从清单选择，也可直接输入其他城市（最多 50 个字）"
     }
   },
   "org": {
@@ -2068,6 +2082,109 @@
     "status": {
       "yes": "是",
       "no": "否"
+    }
+  },
+  "workplace": {
+    "title": "职场管理",
+    "column": {
+      "name": "职场名称",
+      "alias": "职场别名",
+      "company": "所属公司",
+      "address": "职场地址",
+      "sortOrder": "排序",
+      "status": "状态",
+      "count": "员工数"
+    },
+    "field": {
+      "company": "所属公司",
+      "name": "职场名称",
+      "alias": "职场别名",
+      "aliasHint": "常用叫法。填写后列表和选择器优先显示别名，搜索同时匹配名称和别名",
+      "address": "职场地址",
+      "sortOrder": "排序",
+      "active": "启用",
+      "companyLocked": "所属公司创建后不能更改"
+    },
+    "filter": {
+      "company": "公司",
+      "search": "搜索名称或别名"
+    },
+    "action": {
+      "add": "新建职场",
+      "edit": "编辑",
+      "delete": "删除"
+    },
+    "dialog": {
+      "create": "新建职场",
+      "edit": "编辑职场",
+      "delete": "删除职场",
+      "confirmDelete": "确定删除职场“{{name}}”吗？"
+    },
+    "toast": {
+      "createSuccess": "创建成功",
+      "updateSuccess": "更新成功",
+      "deleteSuccess": "删除成功",
+      "createError": "创建失败",
+      "updateError": "更新失败",
+      "deleteError": "删除失败",
+      "nameRequired": "请填写职场名称",
+      "companyRequired": "请选择所属公司",
+      "duplicate": "该公司下已有同名职场",
+      "inUse": "仍有员工在使用这个职场，不能删除，请改为停用"
+    },
+    "status": {
+      "active": "启用",
+      "inactive": "停用"
+    },
+    "message": {
+      "empty": "暂无职场",
+      "deleteHint": "仍有员工使用的职场不能删除，请改为停用。"
+    }
+  },
+  "baseCity": {
+    "title": "Base地清单",
+    "intro": "这里维护员工 Base地 的候选城市。员工的 Base地 是自由文本，不与这份清单绑定：改名、停用或删除清单里的城市，都不会改变员工已填写的值。",
+    "column": {
+      "name": "城市",
+      "order": "顺序",
+      "status": "状态",
+      "count": "员工数"
+    },
+    "field": {
+      "name": "城市名称",
+      "active": "启用"
+    },
+    "action": {
+      "add": "添加城市",
+      "edit": "编辑",
+      "delete": "删除",
+      "moveUp": "上移",
+      "moveDown": "下移"
+    },
+    "dialog": {
+      "create": "添加城市",
+      "edit": "编辑城市",
+      "delete": "删除城市",
+      "confirmDelete": "确定从清单中删除“{{name}}”吗？已填写该城市的员工不受影响。",
+      "renameNote": "改名不会同步到已填写该城市的员工，他们的 Base地 保持原文。"
+    },
+    "toast": {
+      "createSuccess": "添加成功",
+      "updateSuccess": "更新成功",
+      "deleteSuccess": "删除成功",
+      "createError": "添加失败",
+      "updateError": "更新失败",
+      "deleteError": "删除失败",
+      "reorderError": "调整顺序失败，请刷新后重试",
+      "nameRequired": "请填写城市名称",
+      "duplicate": "清单里已有这个城市"
+    },
+    "status": {
+      "active": "启用",
+      "inactive": "停用"
+    },
+    "message": {
+      "empty": "暂无城市"
     }
   },
   "activate": {

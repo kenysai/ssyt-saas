@@ -10,6 +10,8 @@ import { prepareCreationOptions, serializeCredential } from '@/utils/webauthn'
 import { SyncPanel } from '@/modules/wecom/pages/SyncReviewPage'
 import { DepartmentMapPage } from '@/modules/wecom/pages/DepartmentMapPage'
 import { CompanySettings } from '@/modules/company/components/CompanySettings'
+import { WorkplaceSettings } from '@/modules/workplace/components/WorkplaceSettings'
+import { BaseCitySettings } from '@/modules/basecity/components/BaseCitySettings'
 import { RoleManagement } from '@/modules/user/components/RoleManagement'
 import { UserListPage } from '@/modules/user/pages/UserListPage'
 import { positionConfigApi, type PositionConfig, type ReorderItem, type ImportPositionRow, type ImportPositionResult, type ImportPositionResultRow } from '@/modules/position_config/api'
@@ -144,6 +146,8 @@ export function SystemSettingsPage() {
       header: t('settings.nav.orgDataGroup'),
       items: [
         { key: 'companies', label: t('settings.nav.company') },
+        { key: 'workplaces', label: t('settings.nav.workplace') },
+        { key: 'base-cities', label: t('settings.nav.baseCity') },
         { key: 'positions', label: t('settings.nav.position') },
         { key: 'asset-categories', label: t('settings.nav.assetCategory') },
         { key: 'tech-stacks', label: t('settings.nav.techStack') },
@@ -174,6 +178,8 @@ export function SystemSettingsPage() {
       case 'wecom-dept-map': return <DepartmentMapPage />
       case 'data': return isAdmin ? <DataManagement /> : null
       case 'companies': return <CompanySettings />
+      case 'workplaces': return <WorkplaceSettings />
+      case 'base-cities': return <BaseCitySettings />
       case 'positions': return <PositionConfigSettings />
       case 'asset-categories': return <AssetCategorySettings />
       case 'tech-stacks': return <TechStackSettings />

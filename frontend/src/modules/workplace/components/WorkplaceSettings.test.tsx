@@ -1,0 +1,163 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/test/render'
+import { useAuthStore } from '@/store/authStore'
+import { companyApi, type Company } from '@/modules/company/api'
+import { workplaceApi, type Workplace } from '../api'
+import { WorkplaceSettings } from './WorkplaceSettings'
+
+const companies = [{ id: 1, name: '我司' }, { id: 2, name: '子公司' }] as Company[]
+const hq = {
+  id: 10, company_id: 1, company_name: '我司', name: '上海总部', alias: '陆家嘴', address: '浦东新区世纪大道 1 号',
+  display_name: '陆家嘴', sort_order: 1, is_active: true, employee_count: 3,
+} as Workplace
+const annex = {
+  id: 11, company_id: 2, company_name: '子公司', name: '杭州办公室', alias: '', address: '',
+  display_name: '杭州办公室', sort_order: 2, is_active: false, employee_count: 0,
+} as Workplace
+
+const ok = <T,>(data: T) => ({ success: true as const, data })
+const httpError = (status: number) => Promise.reject({ response: { status, data: { error: { message: 'server words' } } } })
+
+// jsdom has no layout; give the grid a size so it renders its rows.
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200)
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1200)
+  useAuthStore.setState({ permissions: ['config:edit'], user: null })
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  useAuthStore.setState({ permissions: [], user: null })
+})
+
+const show = (list: Workplace[] = [hq, annex]) => {
+  vi.spyOn(companyApi, 'list').mockResolvedValue(ok(companies))
+  const listSpy = vi.spyOn(workplaceApi, 'list').mockResolvedValue(ok(list))
+  renderWithProviders(<WorkplaceSettings />)
+  return listSpy
+}
+const rowOf = async (text: string) => (await screen.findByText(text)).closest('[role="row"]') as HTMLElement
+const pick = async (dialog: HTMLElement, label: string, option: string) => {
+  await userEvent.click(within(dialog).getByRole('combobox', { name: new RegExp(label) }))
+  await userEvent.click(await screen.findByRole('option', { name: option }))
+}
+
+describe('WorkplaceSettings', () => {
+  it('lists the workplaces with company, alias, address and status, "-" for what is empty', async () => {
+    show()
+    const row = await rowOf('上海总部')
+    expect(within(row).getByText('陆家嘴')).toBeInTheDocument()
+    expect(within(row).getByText('我司')).toBeInTheDocument()
+    expect(within(row).getByText('浦东新区世纪大道 1 号')).toBeInTheDocument()
+    expect(within(row).getByText('启用')).toBeInTheDocument()
+    const other = await rowOf('杭州办公室')
+    expect(within(other).getByText('停用')).toBeInTheDocument()
+    expect(within(other).getAllByText('-')).toHaveLength(2)
+  })
+
+  it('narrows the list by company and by the search text on the server', async () => {
+    const list = show()
+    await screen.findByText('上海总部')
+    await userEvent.click(screen.getByRole('combobox', { name: '公司' }))
+    await userEvent.click(await screen.findByRole('option', { name: '子公司' }))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ company_id: 2, q: undefined }))
+    await userEvent.type(screen.getByPlaceholderText('搜索名称或别名'), '杭')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ company_id: 2, q: '杭' }))
+  })
+
+  it('creates a workplace with the company, trimmed name, alias and address', async () => {
+    show([])
+    const create = vi.spyOn(workplaceApi, 'create').mockResolvedValue(ok(hq))
+    await userEvent.click(await screen.findByRole('button', { name: '新建职场' }))
+    const dialog = await screen.findByRole('dialog')
+    await pick(dialog, '所属公司', '子公司')
+    await userEvent.type(within(dialog).getByLabelText(/职场名称/), '  深圳中心  ')
+    await userEvent.type(within(dialog).getByLabelText('职场别名'), '科技园')
+    await userEvent.type(within(dialog).getByLabelText('职场地址'), '南山区科技园')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith({
+      company_id: 2, name: '深圳中心', alias: '科技园', address: '南山区科技园', sort_order: 0, is_active: true,
+    }))
+  })
+
+  it('asks for the company and the name before anything is sent', async () => {
+    show([])
+    const create = vi.spyOn(workplaceApi, 'create')
+    await userEvent.click(await screen.findByRole('button', { name: '新建职场' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('请选择所属公司')).toBeInTheDocument()
+    await pick(dialog, '所属公司', '我司')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('请填写职场名称')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('edits a workplace: the company is shown but cannot be changed', async () => {
+    show()
+    const update = vi.spyOn(workplaceApi, 'update').mockResolvedValue(ok(hq))
+    const row = await rowOf('上海总部')
+    await userEvent.click(within(row).getByRole('button', { name: '编辑' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('combobox', { name: /所属公司/ })).toHaveAttribute('aria-disabled', 'true')
+    expect(within(dialog).getByText('所属公司创建后不能更改')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/职场名称/)).toHaveValue('上海总部')
+    await userEvent.clear(within(dialog).getByLabelText('职场别名'))
+    await userEvent.click(within(dialog).getByRole('switch', { name: '启用' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(10, {
+      company_id: 1, name: '上海总部', alias: '', address: '浦东新区世纪大道 1 号', sort_order: 1, is_active: false,
+    }))
+  })
+
+  it('says so when the name is already taken in the company (409)', async () => {
+    show([])
+    vi.spyOn(workplaceApi, 'create').mockImplementation(() => httpError(409))
+    await userEvent.click(await screen.findByRole('button', { name: '新建职场' }))
+    const dialog = await screen.findByRole('dialog')
+    await pick(dialog, '所属公司', '我司')
+    await userEvent.type(within(dialog).getByLabelText(/职场名称/), '上海总部')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('该公司下已有同名职场')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('deletes after a confirmation that mentions the alias and the deactivate advice', async () => {
+    show()
+    const del = vi.spyOn(workplaceApi, 'delete').mockResolvedValue(ok(null))
+    const row = await rowOf('杭州办公室')
+    await userEvent.click(within(row).getByRole('button', { name: '删除' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/确定删除职场“杭州办公室”吗？/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/请改为停用/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: '删除' }))
+    await waitFor(() => expect(del).toHaveBeenCalledWith(11))
+  })
+
+  it('explains that a workplace still in use cannot be deleted (409)', async () => {
+    show()
+    vi.spyOn(workplaceApi, 'delete').mockImplementation(() => httpError(409))
+    const row = await rowOf('上海总部')
+    await userEvent.click(within(row).getByRole('button', { name: '删除' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '删除' }))
+    expect(await screen.findByText('仍有员工在使用这个职场，不能删除，请改为停用')).toBeInTheDocument()
+    expect(screen.queryByText('server words')).not.toBeInTheDocument()
+  })
+
+  it('shows no add, edit or delete without config:edit', async () => {
+    useAuthStore.setState({ permissions: ['employee:view'], user: null })
+    show()
+    const row = await rowOf('上海总部')
+    expect(within(row).queryByRole('button', { name: '编辑' })).not.toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: '删除' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '新建职场' })).not.toBeInTheDocument()
+  })
+
+  it('shows the empty state', async () => {
+    show([])
+    expect(await screen.findByText('暂无职场')).toBeInTheDocument()
+  })
+})

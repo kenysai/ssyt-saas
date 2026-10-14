@@ -44,6 +44,25 @@ export interface Employee {
   departments?: EmployeeDepartment[]
   company_id?: number
   company?: { id: number; name: string }
+  workplace_id?: number
+  workplace?: EmployeeWorkplace
+  base_city?: string
+}
+
+// The workplace as an employee row carries it; still filled when the workplace was deleted after it was picked.
+export interface EmployeeWorkplace {
+  id: number
+  name: string
+  alias?: string
+  display_name: string // the alias when there is one, otherwise the name
+}
+
+// One option of the Base地 field: the maintained active cities first (listed, in the list's order),
+// then other texts employees already use.
+export interface BaseCitySuggestion {
+  value: string
+  count: number
+  listed: boolean
 }
 
 export interface EmployeeDepartment {
@@ -73,6 +92,8 @@ export interface CreateEmployeeRequest {
   name: string
   employee_no?: string
   company_id?: number
+  workplace_id?: number // must belong to company_id
+  base_city?: string
   wecom_userid?: string
   email?: string
   phone?: string
@@ -101,6 +122,8 @@ export interface CreateEmployeeRequest {
 export interface UpdateEmployeeRequest {
   name?: string
   company_id?: number
+  workplace_id?: number // omitted = unchanged, 0 = clear
+  base_city?: string // omitted = unchanged, '' = clear
   email?: string
   phone?: string
   avatar?: string
@@ -310,6 +333,8 @@ export interface ImportEmployeeRow {
   base_level?: string
   hire_date?: string
   department_ids?: number[]
+  base_city?: string      // Base地
+  workplace?: string      // 职场名称或别名（在该行所属公司内匹配）
 }
 
 export interface ImportResultRow {
@@ -365,11 +390,18 @@ export const employeeApi = {
     return apiClient.get('/api/employees/options', { params }) as Promise<ApiResponse<EmployeeOption[]>>
   },
 
+  // Options of the Base地 field, within the caller's data scope
+  baseCities: async (): Promise<ApiResponse<BaseCitySuggestion[]>> => {
+    return apiClient.get('/api/employees/base-cities') as Promise<ApiResponse<BaseCitySuggestion[]>>
+  },
+
   list: async (params?: {
     name?: string
     employee_no?: string
     department_id?: number
     company_id?: number
+    workplace_id?: number
+    base_city?: string
     status?: string
     gender?: string
     page?: number
@@ -380,6 +412,8 @@ export const employeeApi = {
     if (params?.employee_no) query.set('employee_no', params.employee_no)
     if (params?.department_id) query.set('department_id', String(params.department_id))
     if (params?.company_id) query.set('company_id', String(params.company_id))
+    if (params?.workplace_id) query.set('workplace_id', String(params.workplace_id))
+    if (params?.base_city) query.set('base_city', params.base_city)
     if (params?.status) query.set('status', params.status)
     if (params?.gender) query.set('gender', params.gender)
     if (params?.page) query.set('page', String(params.page))

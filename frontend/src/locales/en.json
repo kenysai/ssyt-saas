@@ -205,6 +205,8 @@
       "userList": "User List",
       "roleList": "Roles",
       "company": "Companies",
+      "workplace": "Workplaces",
+      "baseCity": "Base cities",
       "preferencesGroup": "Preferences",
       "accountSecurityGroup": "Account security",
       "orgDataGroup": "Organization data",
@@ -378,7 +380,9 @@
     },
     "filter": {
       "searchName": "Search by name",
-      "company": "Company"
+      "company": "Company",
+      "workplace": "Workplace",
+      "baseCity": "Base city"
     },
     "status": {
       "active": "Active",
@@ -416,7 +420,13 @@
       "address": "Address",
       "emergencyContact": "Emergency Contact",
       "emergencyPhone": "Emergency Phone",
-      "company": "Company"
+      "company": "Company",
+      "workplace": "Workplace",
+      "baseCity": "Base city"
+    },
+    "placeholder": {
+      "baseCity": "Choose or type a city",
+      "workplaceNone": "None"
     },
     "baseLevel": {
       "intern": "Intern",
@@ -447,7 +457,7 @@
     },
     "import": {
       "dialogTitle": "Import Employees",
-      "csvHint": "Supports CSV / Excel files. Headers (zh/en supported): name/姓名, employee_no/工号, wecom_userid/账号, gender/性别, email/邮箱, phone/手机, telephone/座机, alias/别名, position/岗位, base_level/等级, hire_date/入职日期, department_ids/部门",
+      "csvHint": "Supports CSV / Excel files. Headers (zh/en supported): name/姓名, employee_no/工号, wecom_userid/账号, gender/性别, email/邮箱, phone/手机, telephone/座机, alias/别名, position/岗位, base_level/等级, hire_date/入职日期, department_ids/部门, base_city/Base地, workplace/职场 (workplace name or alias; must be a workplace of the row's company)",
       "selectFile": "Select File",
       "fileSelected": "Selected: {{name}}, {{count}} records parsed",
       "hasWarnings": "Some rows have issues (orange/red border). Fill them in the table before submitting.",
@@ -507,7 +517,11 @@
     "message": {
       "projectHint": "Optional. The employee is assigned to this project at 100% from the hire date (today if empty).",
       "noProject": "No project",
-      "employeeNoAuto": "Generated automatically on save"
+      "employeeNoAuto": "Generated automatically on save",
+      "workplaceHint": "Only workplaces of the employee's company can be chosen; choose again after changing the company",
+      "workplaceNoOptions": "This company has no workplace yet. Add one under System settings > Workplaces",
+      "workplaceInactive": "{{name}} (inactive)",
+      "baseCityHint": "Pick from the list or type another city (up to 50 characters)"
     }
   },
   "org": {
@@ -2082,6 +2096,109 @@
     "status": {
       "yes": "Yes",
       "no": "No"
+    }
+  },
+  "workplace": {
+    "title": "Workplaces",
+    "column": {
+      "name": "Workplace name",
+      "alias": "Alias",
+      "company": "Company",
+      "address": "Address",
+      "sortOrder": "Order",
+      "status": "Status",
+      "count": "Employees"
+    },
+    "field": {
+      "company": "Company",
+      "name": "Workplace name",
+      "alias": "Alias",
+      "aliasHint": "What people usually call it. Lists and pickers show the alias when there is one; search matches both the name and the alias",
+      "address": "Address",
+      "sortOrder": "Order",
+      "active": "Active",
+      "companyLocked": "The company cannot be changed after the workplace is created"
+    },
+    "filter": {
+      "company": "Company",
+      "search": "Search name or alias"
+    },
+    "action": {
+      "add": "Add workplace",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "dialog": {
+      "create": "Add workplace",
+      "edit": "Edit workplace",
+      "delete": "Delete workplace",
+      "confirmDelete": "Delete the workplace \"{{name}}\"?"
+    },
+    "toast": {
+      "createSuccess": "Created",
+      "updateSuccess": "Updated",
+      "deleteSuccess": "Deleted",
+      "createError": "Failed to create",
+      "updateError": "Failed to update",
+      "deleteError": "Failed to delete",
+      "nameRequired": "Enter the workplace name",
+      "companyRequired": "Choose the company",
+      "duplicate": "This company already has a workplace with that name",
+      "inUse": "Employees still use this workplace, so it cannot be deleted. Deactivate it instead"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "message": {
+      "empty": "No workplaces yet",
+      "deleteHint": "A workplace that employees still use cannot be deleted; deactivate it instead."
+    }
+  },
+  "baseCity": {
+    "title": "Base city list",
+    "intro": "The cities offered as suggestions for an employee's Base city. An employee's Base city is free text and is not tied to this list: renaming, deactivating or deleting a city here never changes what employees have filled in.",
+    "column": {
+      "name": "City",
+      "order": "Order",
+      "status": "Status",
+      "count": "Employees"
+    },
+    "field": {
+      "name": "City name",
+      "active": "Active"
+    },
+    "action": {
+      "add": "Add city",
+      "edit": "Edit",
+      "delete": "Delete",
+      "moveUp": "Move up",
+      "moveDown": "Move down"
+    },
+    "dialog": {
+      "create": "Add city",
+      "edit": "Edit city",
+      "delete": "Delete city",
+      "confirmDelete": "Remove \"{{name}}\" from the list? Employees who already have this city are not affected.",
+      "renameNote": "Renaming does not change employees who already have this city; their Base city keeps the old text."
+    },
+    "toast": {
+      "createSuccess": "Added",
+      "updateSuccess": "Updated",
+      "deleteSuccess": "Deleted",
+      "createError": "Failed to add",
+      "updateError": "Failed to update",
+      "deleteError": "Failed to delete",
+      "reorderError": "Could not change the order; reload and try again",
+      "nameRequired": "Enter the city name",
+      "duplicate": "This city is already in the list"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "message": {
+      "empty": "No cities yet"
     }
   },
   "activate": {
