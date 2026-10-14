@@ -10,7 +10,7 @@ import (
 // ListCandidates handles GET /api/candidates.
 func (h *Handler) ListCandidates(c *gin.Context) {
 	f := &CandidateFilter{
-		Status: c.Query("status"), JobTitle: c.Query("job_title"), BaseCity: c.Query("base_city"),
+		Page: 1, Status: c.Query("status"), JobTitle: c.Query("job_title"), BaseCity: c.Query("base_city"),
 		Keyword: c.Query("keyword"), Scope: c.Query("scope"), Direction: c.Query("direction"), Tag: c.Query("tag"),
 		ReserveReason: c.Query("reserve_reason"), Degree: c.Query("degree"), Sort: c.Query("sort"),
 		Light: c.Query("light") == "true", CreatorIDs: csv(c.Query("creator_ids")),
@@ -222,7 +222,7 @@ func (h *Handler) DeleteCandidate(c *gin.Context) {
 
 // ListTrash handles GET /api/candidates/trash.
 func (h *Handler) ListTrash(c *gin.Context) {
-	f := &TrashFilter{Keyword: c.Query("keyword"), DupOnly: c.Query("dup_only") == "true"}
+	f := &TrashFilter{Page: 1, Keyword: c.Query("keyword"), DupOnly: c.Query("dup_only") == "true"}
 	var ok bool
 	var n int
 	var set bool

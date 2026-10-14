@@ -10,7 +10,10 @@ import (
 
 // ListTrash is the recycle bin within the request's owner scope.
 func (s *Service) ListTrash(ctx context.Context, f *TrashFilter) (*Page[CandidateListItem], error) {
-	f.Page, f.PageSize = clampPage(f.Page, f.PageSize, maxTrashListPage)
+	if err := checkPage(f.Page); err != nil {
+		return nil, err
+	}
+	f.PageSize = clampPageSize(f.PageSize, maxTrashListPage)
 	return s.repo.ListTrash(ctx, f)
 }
 

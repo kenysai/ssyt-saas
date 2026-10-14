@@ -140,3 +140,25 @@ func TestRecruitCreatorOptions(t *testing.T) {
 		t.Fatalf("own scope options: %v", opts)
 	}
 }
+
+// A page number outside 1..1000000 is a 400 on the field (it used to overflow (page-1)*page_size into a negative
+// OFFSET and answer 500), for the candidate list and the recycle bin alike.
+func TestRecruitListRejectsPageOutOfRange(t *testing.T) {
+	env := testutil.New(t)
+	env.Candidate(t, "One", 0, "")
+	for _, base := range []string{"/api/candidates", "/api/candidates/trash"} {
+		for _, q := range []string{"?page=9223372036854775807", "?page=461168601842738792&page_size=20", "?page=1000001", "?page=0", "?page=-1"} {
+			r := env.Do(t, testutil.Admin, "GET", base+q, nil)
+			wantErr(t, r, 400, "RECRUIT_FIELD_INVALID")
+			if d := errDetails(t, r); d["field"] != "page" {
+				t.Errorf("%s%s: details %v", base, q, d)
+			}
+		}
+		want(t, env.Do(t, testutil.Admin, "GET", base+"?page=1000000", nil), 200) // the last accepted page is simply empty
+		want(t, env.Do(t, testutil.Admin, "GET", base+"?page=1", nil), 200)
+		want(t, env.Do(t, testutil.Admin, "GET", base, nil), 200) // no page = page 1
+	}
+	if p := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/candidates?page=1000000", nil)); len(p.Items) != 0 || p.Total != 1 {
+		t.Fatalf("a far page is empty: %+v", p)
+	}
+}

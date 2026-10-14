@@ -35,17 +35,27 @@ const (
 	maxTrashBatch        = 1000
 )
 
-func clampPage(page, size, max int) (int, int) {
-	if page < 1 {
-		page = 1
+// maxPage bounds the page number: far beyond any real list, and small enough that (page-1)*page_size cannot
+// overflow into a negative OFFSET.
+const maxPage = 1000000
+
+// checkPage rejects a page number outside 1..maxPage. The handlers default an absent page to 1.
+func checkPage(page int) error {
+	if page < 1 || page > maxPage {
+		return invalid("page", fmt.Sprintf("页码必须在 1 到 %d 之间", maxPage))
 	}
+	return nil
+}
+
+// clampPageSize applies the default page size and the cap.
+func clampPageSize(size, max int) int {
 	if size < 1 {
 		size = 20
 	}
 	if size > max {
 		size = max
 	}
-	return page, size
+	return size
 }
 
 // ---------------------------------------------------------------- reading
@@ -70,7 +80,10 @@ func (s *Service) ListCandidates(ctx context.Context, f *CandidateFilter) (*Page
 	if f.Status != "" && !Status(f.Status).Valid() {
 		return nil, ErrInvalidStatus
 	}
-	f.Page, f.PageSize = clampPage(f.Page, f.PageSize, maxCandidateListPage)
+	if err := checkPage(f.Page); err != nil {
+		return nil, err
+	}
+	f.PageSize = clampPageSize(f.PageSize, maxCandidateListPage)
 	return s.repo.ListCandidates(ctx, f)
 }
 
