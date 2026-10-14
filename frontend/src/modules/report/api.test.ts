@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/api/client', () => ({
   apiClient: { get: vi.fn() },
-  apiBaseURL: '',
-  refreshAccessToken: vi.fn(),
 }))
 
 import { apiClient } from '@/api/client'

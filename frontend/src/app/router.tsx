@@ -2,7 +2,6 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { MainLayout } from '@/layouts/MainLayout'
 import { AuthLayout } from '@/layouts/AuthLayout'
-import { PublicLayout } from '@/layouts/PublicLayout'
 import { useAuthStore } from '@/store/authStore'
 import { useTranslation } from 'react-i18next'
 import { Box, Typography } from '@mui/material'
@@ -11,9 +10,6 @@ import { PageFallback } from '@/components/PageFallback'
 // Page components are named exports, so map them onto `default` for React.lazy.
 const Dashboard = lazy(() => import('@/pages/Dashboard').then((m) => ({ default: m.Dashboard })))
 const Login = lazy(() => import('@/pages/Login').then((m) => ({ default: m.Login })))
-const OfferLinkPage = lazy(() => import('@/modules/public/pages/OfferLinkPage').then((m) => ({ default: m.OfferLinkPage })))
-const InterviewFeedbackPage = lazy(() => import('@/modules/public/pages/InterviewFeedbackPage').then((m) => ({ default: m.InterviewFeedbackPage })))
-const ExamPage = lazy(() => import('@/modules/public/pages/ExamPage').then((m) => ({ default: m.ExamPage })))
 const PersonalSettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.PersonalSettingsPage })))
 const SystemSettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.SystemSettingsPage })))
 const WeComBindCallbackPage = lazy(() => import('@/pages/WeComBindCallbackPage').then((m) => ({ default: m.WeComBindCallbackPage })))
@@ -24,15 +20,10 @@ const DepartmentsPage = lazy(() => import('@/modules/organization/pages/Departme
 const EmployeeListPage = lazy(() => import('@/modules/employee/pages/EmployeeListPage').then((m) => ({ default: m.EmployeeListPage })))
 const ProjectListPage = lazy(() => import('@/modules/project/pages/ProjectListPage').then((m) => ({ default: m.ProjectListPage })))
 const AllocationListPage = lazy(() => import('@/modules/allocation/pages/AllocationListPage').then((m) => ({ default: m.AllocationListPage })))
-const HRSummaryPage = lazy(() => import('@/modules/hr/pages/HRSummaryPage').then((m) => ({ default: m.HRSummaryPage })))
-const JobListPage = lazy(() => import('@/modules/hr/pages/JobListPage').then((m) => ({ default: m.JobListPage })))
-const CandidateListPage = lazy(() => import('@/modules/hr/pages/CandidateListPage').then((m) => ({ default: m.CandidateListPage })))
-const CandidateKanbanPage = lazy(() => import('@/modules/hr/pages/CandidateKanbanPage').then((m) => ({ default: m.CandidateKanbanPage })))
 const ReportDashboardPage = lazy(() => import('@/modules/report/pages/ReportDashboardPage').then((m) => ({ default: m.ReportDashboardPage })))
 const EmployeeAllocationReport = lazy(() => import('@/modules/report/pages/EmployeeAllocationReport').then((m) => ({ default: m.EmployeeAllocationReport })))
 const ProjectSummaryReport = lazy(() => import('@/modules/report/pages/ProjectSummaryReport').then((m) => ({ default: m.ProjectSummaryReport })))
 const DepartmentSummaryReport = lazy(() => import('@/modules/report/pages/DepartmentSummaryReport').then((m) => ({ default: m.DepartmentSummaryReport })))
-const RecruitmentFunnelReport = lazy(() => import('@/modules/report/pages/RecruitmentFunnelReport').then((m) => ({ default: m.RecruitmentFunnelReport })))
 const MonthlyTrendReport = lazy(() => import('@/modules/report/pages/MonthlyTrendReport').then((m) => ({ default: m.MonthlyTrendReport })))
 const UserListPage = lazy(() => import('@/modules/user/pages/UserListPage').then((m) => ({ default: m.UserListPage })))
 const AssetListPage = lazy(() => import('@/modules/asset/pages/AssetListPage').then((m) => ({ default: m.AssetListPage })))
@@ -47,7 +38,6 @@ const routeMenuMap: Record<string, string> = {
   '/employees': 'menu:employees',
   '/projects': 'menu:projects',
   '/allocation': 'menu:allocation',
-  '/hr': 'menu:hr',
   '/assets': 'menu:assets',
   '/assets/list': 'menu:assets',
   '/assets/report': 'menu:assets',
@@ -117,30 +107,6 @@ export function AppRouter() {
             }
           />
           <Route
-            path="/public/offer/:token"
-            element={
-              <PublicLayout>
-                <OfferLinkPage />
-              </PublicLayout>
-            }
-          />
-          <Route
-            path="/public/interview-feedback/:token"
-            element={
-              <PublicLayout>
-                <InterviewFeedbackPage />
-              </PublicLayout>
-            }
-          />
-          <Route
-            path="/public/exam/:token"
-            element={
-              <PublicLayout>
-                <ExamPage />
-              </PublicLayout>
-            }
-          />
-          <Route
             path="/"
             element={
               <ProtectedRoute>
@@ -159,12 +125,6 @@ export function AppRouter() {
               <Route path="clients" element={<ClientListPage />} />
             </Route>
             <Route path="allocation" element={<MenuGuard><AllocationListPage /></MenuGuard>} />
-            <Route path="hr" element={<MenuGuard><Outlet /></MenuGuard>}>
-              <Route index element={<HRSummaryPage />} />
-              <Route path="jobs" element={<JobListPage />} />
-              <Route path="candidates" element={<CandidateListPage />} />
-              <Route path="candidates/kanban" element={<CandidateKanbanPage />} />
-            </Route>
             <Route path="assets" element={<MenuGuard><Outlet /></MenuGuard>}>
               <Route index element={<AssetListPage />} />
               <Route path="list" element={<AssetListPage />} />
@@ -179,7 +139,6 @@ export function AppRouter() {
               <Route path="employee-allocation" element={<EmployeeAllocationReport />} />
               <Route path="project-summary" element={<ProjectSummaryReport />} />
               <Route path="department-summary" element={<DepartmentSummaryReport />} />
-              <Route path="recruitment-funnel" element={<RecruitmentFunnelReport />} />
               <Route path="monthly-trend" element={<MonthlyTrendReport />} />
             </Route>
             <Route path="users" element={<MenuGuard><UserListPage /></MenuGuard>} />

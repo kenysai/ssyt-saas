@@ -26,7 +26,6 @@ import {
   Business as BusinessIcon,
   Folder as FolderIcon,
   AccountTree as AccountTreeIcon,
-  Work as WorkIcon,
   Settings as SettingsIcon,
   Construction as ConstructionIcon,
   Menu as MenuIcon,
@@ -80,26 +79,6 @@ const menuGroups: MenuGroupDef[] = [
     ],
   },
   {
-    // Human resources. Recruitment ends when someone becomes an employee, so it is its own
-    // function and not part of the organization data; other HR capabilities (onboarding,
-    // probation, offboarding, ...) are expected to be added here.
-    key: 'hr',
-    labelKey: 'nav.groupHr',
-    items: [
-      {
-        key: '/hr',
-        icon: <WorkIcon />,
-        labelKey: 'nav.hr',
-        menuCode: 'menu:hr',
-        children: [
-          { key: '/hr', labelKey: 'nav.hrOverview', exact: true },
-          { key: '/hr/jobs', labelKey: 'nav.hrJobs' },
-          { key: '/hr/candidates', labelKey: 'nav.hrCandidates' },
-        ],
-      },
-    ],
-  },
-  {
     key: 'work',
     labelKey: 'nav.groupWork',
     items: [
@@ -148,7 +127,6 @@ const menuGroups: MenuGroupDef[] = [
           { key: '/reports/employee-allocation', labelKey: 'nav.reportsEmployeeAllocation' },
           { key: '/reports/project-summary', labelKey: 'nav.reportsProjectSummary' },
           { key: '/reports/department-summary', labelKey: 'nav.reportsDepartmentSummary' },
-          { key: '/reports/recruitment-funnel', labelKey: 'nav.reportsRecruitmentFunnel' },
           { key: '/reports/monthly-trend', labelKey: 'nav.reportsMonthlyTrend' },
         ],
       },
