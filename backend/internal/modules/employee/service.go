@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dgt-saas/backend/internal/modules/company"
+	"github.com/dgt-saas/backend/internal/pkg/bizdate"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
 )
@@ -191,7 +192,7 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	}
 	if req.ProjectID != nil {
 		// A new person has no other assignments, so there is no share to balance: 100%.
-		joinDate := time.Now()
+		joinDate := bizdate.Today(time.Now())
 		if emp.HireDate != nil {
 			joinDate = *emp.HireDate
 		}

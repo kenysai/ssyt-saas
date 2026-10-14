@@ -4,7 +4,9 @@ package apitest
 
 import (
 	"testing"
+	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/bizdate"
 	"github.com/dgt-saas/backend/internal/testutil"
 )
 
@@ -175,7 +177,8 @@ func TestEmployeeCreateWithProject(t *testing.T) {
 
 	// without a hire date: starts today
 	e2 := createEmp(t, env, map[string]any{"name": "B", "project_id": proj})
-	if n := env.QueryInt(t, `SELECT count(*) FROM project_assignments WHERE employee_id=$1 AND join_date=CURRENT_DATE`, idOf(e2)); n != 1 {
+	// (the business day is Beijing's; Postgres CURRENT_DATE is the server zone's and differs from it overnight)
+	if n := env.QueryInt(t, `SELECT count(*) FROM project_assignments WHERE employee_id=$1 AND join_date=$2::date`, idOf(e2), bizdate.Today(time.Now())); n != 1 {
 		t.Fatalf("expected an assignment starting today, got %d", n)
 	}
 

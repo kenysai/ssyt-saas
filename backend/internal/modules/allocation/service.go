@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/dgt-saas/backend/internal/pkg/bizdate"
 )
 
 type Service struct {
@@ -305,6 +307,19 @@ func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssig
 	return assignment, nil
 }
 
+// currentAssignmentIDs picks the assignments that still count on the business (Beijing) day of the instant
+// now: active ones that are not planned to have left by then.
+func currentAssignmentIDs(assignments []*ProjectAssignment, now time.Time) []int {
+	today := bizdate.Today(now)
+	var ids []int
+	for _, a := range assignments {
+		if a.Status == AssignmentStatusActive && (a.PlannedLeave == nil || a.PlannedLeave.After(today)) {
+			ids = append(ids, a.ID)
+		}
+	}
+	return ids
+}
+
 // RebalanceEmployee redistributes 100% across the employee's running or scheduled assignments.
 func (s *Service) RebalanceEmployee(ctx context.Context, req *RebalanceRequest) ([]*ProjectAssignment, error) {
 	if err := s.requireEmployeeInScope(ctx, req.EmployeeID); err != nil {
@@ -322,14 +337,7 @@ func (s *Service) RebalanceEmployee(ctx context.Context, req *RebalanceRequest) 
 	if err != nil {
 		return nil, fmt.Errorf("failed to list employee assignments: %w", err)
 	}
-	now := time.Now()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	var ids []int
-	for _, a := range current {
-		if a.Status == AssignmentStatusActive && (a.PlannedLeave == nil || a.PlannedLeave.After(today)) {
-			ids = append(ids, a.ID)
-		}
-	}
+	ids := currentAssignmentIDs(current, time.Now())
 	if err := validateShares(ids, req.Shares, nil); err != nil {
 		return nil, err
 	}
