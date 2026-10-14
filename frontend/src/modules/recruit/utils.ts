@@ -78,6 +78,38 @@ export function scoreTone(score: number): ScoreTone {
   return 'error'
 }
 
+// ---------------------------------------------------------------- reading a response that may not be what was asked for
+
+// A server can be an old build without a route, answer with an error envelope, or send another shape than the page
+// was written for. A page never iterates or indexes a body before it has checked it is the shape it expects.
+type Envelope = { success?: boolean; data?: unknown } | null | undefined
+
+const dataOf = (res: Envelope): unknown => (res?.success === true ? res.data : undefined)
+const pageData = (res: Envelope): { items: unknown[]; total?: unknown } | undefined => {
+  const d = dataOf(res) as { items?: unknown; total?: unknown } | null | undefined
+  return d && Array.isArray(d.items) ? (d as { items: unknown[]; total?: unknown }) : undefined
+}
+
+export type ListKind = 'list' | 'page'
+
+// The rows of a list response, [] when the response is not one.
+export function listOf<T>(res: Envelope): T[] {
+  const d = dataOf(res)
+  return Array.isArray(d) ? (d as T[]) : []
+}
+
+// The rows and the total of a paged response, empty when the response is not one.
+export function pageOf<T>(res: Envelope): { items: T[]; total: number } {
+  const d = pageData(res)
+  return d ? { items: d.items as T[], total: typeof d.total === 'number' ? d.total : d.items.length } : { items: [], total: 0 }
+}
+
+// True when there is a response but it is not a usable list / page (an error envelope, another shape).
+export function isBrokenResponse(res: Envelope | undefined, kind: ListKind): boolean {
+  if (res === undefined) return false
+  return kind === 'list' ? !Array.isArray(dataOf(res)) : !pageData(res)
+}
+
 // ---------------------------------------------------------------- server errors
 
 interface ApiErrorBody {

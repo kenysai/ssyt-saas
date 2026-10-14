@@ -7,9 +7,10 @@ import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { teamApi, type ProjectTeam } from '../api'
+import { LoadErrorAlert } from '../components/LoadErrorAlert'
 import { StabilityTemplateDialog } from '../components/StabilityTemplateDialog'
 import { TeamFormDialog } from '../components/TeamFormDialog'
-import { errorMessage, formatDate } from '../utils'
+import { errorMessage, formatDate, isBrokenResponse, listOf } from '../utils'
 
 export function ProjectTeamListPage() {
   const { t } = useTranslation()
@@ -20,8 +21,9 @@ export function ProjectTeamListPage() {
   const [templateOf, setTemplateOf] = useState<ProjectTeam | null>(null)
   const [deleting, setDeleting] = useState<ProjectTeam | null>(null)
 
-  const { data, isLoading } = useQuery({ queryKey: ['project-teams'], queryFn: teamApi.list })
-  const teams = data?.data ?? []
+  const { data, isLoading, isError } = useQuery({ queryKey: ['project-teams'], queryFn: teamApi.list })
+  const teams = listOf<ProjectTeam>(data)
+  const loadFailed = isError || isBrokenResponse(data, 'list')
 
   const remove = useMutation({
     mutationFn: (id: number) => teamApi.remove(id),
@@ -109,7 +111,12 @@ export function ProjectTeamListPage() {
       }
       filters={<Typography variant="body2" color="text.secondary">{t('recruit.label.teamTotal', { count: teams.length })}</Typography>}
     >
-      <DataTable rows={teams} columns={columns} loading={isLoading} localeText={{ noRowsLabel: t('recruit.message.noTeamsYet') }} />
+      <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
+        {loadFailed && <LoadErrorAlert onRetry={() => queryClient.invalidateQueries({ queryKey: ['project-teams'] })} />}
+        <Box sx={{ flex: 1, minHeight: 280 }}>
+          <DataTable rows={teams} columns={columns} loading={isLoading} localeText={{ noRowsLabel: t('recruit.message.noTeamsYet') }} />
+        </Box>
+      </Box>
       {editing && <TeamFormDialog team={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
       {templateOf && <StabilityTemplateDialog team={templateOf} onClose={() => setTemplateOf(null)} />}
       <ConfirmDialog

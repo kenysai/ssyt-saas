@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { projectApi, type ProjectOption } from '@/modules/project/api'
 import { teamApi, type ProjectTeam } from '../api'
-import { errorMessage } from '../utils'
+import { errorMessage, listOf } from '../utils'
 
 interface TeamFormDialogProps {
   team?: ProjectTeam // absent: a new team
@@ -22,7 +22,7 @@ export function TeamFormDialog({ team, onClose }: TeamFormDialogProps) {
   const [projectId, setProjectId] = useState<number | null>(team?.project_id ?? null)
 
   const { data } = useQuery({ queryKey: ['projects', 'options'], queryFn: () => projectApi.options({ limit: 500 }) })
-  const options: ProjectOption[] = data?.data ?? []
+  const options = listOf<ProjectOption>(data)
   // A linked project the options do not list (finished, or beyond the limit) is still shown by its name.
   const selected = options.find((p) => p.id === projectId) ?? (projectId && team?.project_name ? ({ id: projectId, name: team.project_name } as ProjectOption) : null)
 

@@ -10,13 +10,14 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
-import { CANDIDATE_STATUSES, candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateSort } from '../api'
+import { CANDIDATE_STATUSES, candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateSort, type Job, type ProjectTeam } from '../api'
 import { CandidateDetailDrawer } from '../components/CandidateDetailDrawer'
 import { CandidateFormDialog } from '../components/CandidateFormDialog'
 import { CandidateStatusChip } from '../components/CandidateStatusChip'
 import { CreatorFilter } from '../components/CreatorFilter'
+import { LoadErrorAlert } from '../components/LoadErrorAlert'
 import { ToPoolDialog } from '../components/ToPoolDialog'
-import { errorMessage, formatDateTime, relativeTimeWithMonths, scoreTone, statusLabel } from '../utils'
+import { errorMessage, formatDateTime, isBrokenResponse, listOf, pageOf, relativeTimeWithMonths, scoreTone, statusLabel } from '../utils'
 
 const EMPTY_FILTERS = { status: '', creatorIds: [] as string[], teamId: '', jobTitle: '' }
 
@@ -64,21 +65,25 @@ export function CandidateListPage() {
     job_title: filters.jobTitle,
     sort: sortFromModel(sortModel),
   }
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['candidates', params, paginationModel],
     queryFn: () => candidateApi.list({ ...params, page: paginationModel.page + 1, page_size: paginationModel.pageSize }),
     placeholderData: keepPreviousData,
   })
+  const { items: rows, total } = pageOf<CandidateListItem>(data)
+  const loadFailed = isError || isBrokenResponse(data, 'page')
 
   const { data: teamsRes } = useQuery({ queryKey: ['project-teams'], queryFn: teamApi.list })
   const { data: jobsRes } = useQuery({ queryKey: ['jobs', 'all'], queryFn: () => jobApi.list() })
-  const teams = teamsRes?.data ?? []
+  const teams = listOf<ProjectTeam>(teamsRes)
   // The vacancy titles to pick from, each with how many candidates stand under every vacancy of that title.
   const titleOptions = useMemo(() => {
     const counts = new Map<string, number>()
-    for (const j of jobsRes?.data ?? []) counts.set(j.title, (counts.get(j.title) ?? 0) + j.candidate_count)
+    for (const j of listOf<Job>(jobsRes)) counts.set(j.title, (counts.get(j.title) ?? 0) + j.candidate_count)
     return [...counts.entries()].map(([title, count]) => ({ title, count }))
   }, [jobsRes])
+
+  const retry = () => { for (const key of ['candidates', 'jobs', 'project-teams']) queryClient.invalidateQueries({ queryKey: [key] }) }
 
   const activeFilterCount = (filters.creatorIds.length ? 1 : 0) + (filters.teamId ? 1 : 0) + (filters.jobTitle ? 1 : 0)
 
@@ -267,20 +272,25 @@ export function CandidateListPage() {
         </>
       }
     >
-      <DataTable
-        rows={data?.data.items ?? []}
-        columns={columns}
-        loading={isLoading}
-        rowCount={data?.data.total ?? 0}
-        paginationMode="server"
-        paginationModel={paginationModel}
-        onPaginationModelChange={setPaginationModel}
-        sortingMode="server"
-        sortModel={sortModel}
-        onSortModelChange={(m) => { setSortModel(m); resetPage() }}
-        rowHeight={60}
-        localeText={{ noRowsLabel: t('recruit.message.noCandidates') }}
-      />
+      <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
+        {loadFailed && <LoadErrorAlert onRetry={retry} />}
+        <Box sx={{ flex: 1, minHeight: 280 }}>
+          <DataTable
+            rows={rows}
+            columns={columns}
+            loading={isLoading}
+            rowCount={total}
+            paginationMode="server"
+            paginationModel={paginationModel}
+            onPaginationModelChange={setPaginationModel}
+            sortingMode="server"
+            sortModel={sortModel}
+            onSortModelChange={(m) => { setSortModel(m); resetPage() }}
+            rowHeight={60}
+            localeText={{ noRowsLabel: t('recruit.message.noCandidates') }}
+          />
+        </Box>
+      </Box>
 
       <CandidateDetailDrawer candidateId={drawerId} onClose={() => setDrawerId(null)} />
       {creating && <CandidateFormDialog onClose={() => setCreating(false)} onSaved={(c) => setDrawerId(c.id)} />}

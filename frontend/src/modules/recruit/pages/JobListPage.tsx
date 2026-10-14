@@ -6,9 +6,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
-import { JOB_STATUSES, jobApi, teamApi, type Job } from '../api'
+import { JOB_STATUSES, jobApi, teamApi, type Job, type ProjectTeam } from '../api'
 import { JobFormDialog } from '../components/JobFormDialog'
-import { errorMessage, formatSalaryRange, jobStatusLabel } from '../utils'
+import { LoadErrorAlert } from '../components/LoadErrorAlert'
+import { errorMessage, formatSalaryRange, isBrokenResponse, jobStatusLabel, listOf } from '../utils'
 
 export function JobListPage() {
   const { t } = useTranslation()
@@ -19,13 +20,16 @@ export function JobListPage() {
   const [editing, setEditing] = useState<Job | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Job | null>(null)
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['jobs', filter],
     queryFn: () => jobApi.list({ project_team_id: filter.teamId ? Number(filter.teamId) : undefined, status: filter.status }),
   })
-  const { data: teamsRes, isSuccess: teamsLoaded } = useQuery({ queryKey: ['project-teams'], queryFn: teamApi.list })
-  const jobs = data?.data ?? []
-  const teams = teamsRes?.data ?? []
+  const { data: teamsRes } = useQuery({ queryKey: ['project-teams'], queryFn: teamApi.list })
+  const jobs = listOf<Job>(data)
+  const teams = listOf<ProjectTeam>(teamsRes)
+  const loadFailed = isError || isBrokenResponse(data, 'list')
+  // "no team" is only told when the server did answer with an empty list
+  const noTeams = teamsRes !== undefined && !isBrokenResponse(teamsRes, 'list') && teams.length === 0
 
   const remove = useMutation({
     mutationFn: (id: number) => jobApi.remove(id),
@@ -124,7 +128,8 @@ export function JobListPage() {
       }
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
-        {teamsLoaded && teams.length === 0 && <Alert severity="warning" sx={{ flexShrink: 0 }}>{t('recruit.message.noTeams')}</Alert>}
+        {loadFailed && <LoadErrorAlert onRetry={() => queryClient.invalidateQueries({ queryKey: ['jobs'] })} />}
+        {noTeams && <Alert severity="warning" sx={{ flexShrink: 0 }}>{t('recruit.message.noTeams')}</Alert>}
         <Box sx={{ flex: 1, minHeight: 280 }}>
           <DataTable rows={jobs} columns={columns} loading={isLoading} localeText={{ noRowsLabel: t('recruit.message.noJobs') }} />
         </Box>

@@ -21,7 +21,7 @@ import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { NOTE_EVENT, STATUS_EVENT, candidateApi, type EventType, type TimelineItem } from '../api'
-import { errorMessage, formatDateTime, relativeTime, statusLabel } from '../utils'
+import { errorMessage, formatDateTime, listOf, relativeTime, statusLabel } from '../utils'
 
 type Tone = 'success' | 'info' | 'secondary' | 'warning' | 'error' | 'default'
 
@@ -62,7 +62,7 @@ export function CandidateTimeline({ candidateId, canEdit }: CandidateTimelinePro
     queryKey: ['candidate-timeline', candidateId],
     queryFn: () => candidateApi.timeline(candidateId),
   })
-  const events = data?.data ?? []
+  const events = listOf<TimelineItem>(data)
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['candidate-timeline', candidateId] })
 
   const addNote = useMutation({

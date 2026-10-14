@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import i18n from 'i18next'
 import {
   alignStabilityQA, buildStabilityCopyText, errorMessage, formatDateTime, formatSalaryRange, messageKey, parseTags, reasonLabel, relativeTime,
-  relativeTimeWithMonths, scoreTone, sourceLabel, statusLabel,
+  isBrokenResponse, listOf, pageOf, relativeTimeWithMonths, scoreTone, sourceLabel, statusLabel,
 } from './utils'
 
 const t = i18n.t.bind(i18n)
@@ -135,5 +135,18 @@ describe('parseTags', () => {
   it('splits on ASCII and full-width commas and drops blanks', () => {
     expect(parseTags('Java, Spring，  ,Go')).toEqual(['Java', 'Spring', 'Go'])
     expect(parseTags('')).toEqual([])
+  })
+})
+
+describe('listOf, pageOf and isBrokenResponse', () => {
+  it('read what is expected and give an empty value for anything else', () => {
+    expect(listOf({ success: true, data: [1, 2] })).toEqual([1, 2])
+    for (const bad of [undefined, null, { success: false }, { success: true, data: { items: [] } }, { success: true, data: null }]) expect(listOf(bad)).toEqual([])
+    expect(pageOf({ success: true, data: { items: [1], total: 9 } })).toEqual({ items: [1], total: 9 })
+    for (const bad of [undefined, { success: false }, { success: true, data: [] }, { success: true, data: {} }]) expect(pageOf(bad)).toEqual({ items: [], total: 0 })
+    expect(isBrokenResponse(undefined, 'list')).toBe(false)
+    expect(isBrokenResponse({ success: true, data: [] }, 'list')).toBe(false)
+    expect(isBrokenResponse({ success: true, data: { items: [], total: 0 } }, 'list')).toBe(true)
+    expect(isBrokenResponse({ success: false }, 'page')).toBe(true)
   })
 })

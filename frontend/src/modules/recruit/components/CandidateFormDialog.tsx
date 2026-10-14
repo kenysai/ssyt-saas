@@ -3,8 +3,8 @@ import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Grid, M
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
-import { SOURCES, candidateApi, jobApi, type CandidateDetail } from '../api'
-import { errorMessage, sourceLabel } from '../utils'
+import { SOURCES, candidateApi, jobApi, type CandidateDetail, type Job } from '../api'
+import { errorMessage, listOf, sourceLabel } from '../utils'
 
 interface CandidateFormDialogProps {
   // The candidate being edited; absent when a new one is entered by hand.
@@ -36,7 +36,7 @@ export function CandidateFormDialog({ candidate, onClose, onSaved }: CandidateFo
 
   // Only a vacancy that is still hiring can be picked; the one the candidate already has stays in the list.
   const { data: jobsRes } = useQuery({ queryKey: ['jobs', 'open'], queryFn: () => jobApi.list({ status: '招聘中' }) })
-  const jobs = jobsRes?.data ?? []
+  const jobs = listOf<Job>(jobsRes)
   const currentMissing = candidate?.job_id && !jobs.some((j) => j.id === candidate.job_id)
   // A candidate in the talent pool has no vacancy: it gets one by being activated, not by editing.
   const jobLocked = candidate?.candidate_scope === 'pool'

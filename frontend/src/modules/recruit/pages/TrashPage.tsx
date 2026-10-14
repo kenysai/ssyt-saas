@@ -13,7 +13,8 @@ import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { candidateApi, type BatchFailure, type CandidateListItem } from '../api'
 import { CandidateStatusChip } from '../components/CandidateStatusChip'
-import { errorMessage, formatDateTime, hasErrorCode, relativeTime, scoreTone } from '../utils'
+import { LoadErrorAlert } from '../components/LoadErrorAlert'
+import { errorMessage, formatDateTime, hasErrorCode, isBrokenResponse, pageOf, relativeTime, scoreTone } from '../utils'
 
 interface Conflict {
   title: string
@@ -43,13 +44,13 @@ export function TrashPage() {
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [conflict, setConflict] = useState<Conflict | null>(null)
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['candidates', 'trash', keyword, dupOnly, paginationModel],
     queryFn: () => candidateApi.trash({ keyword: keyword.trim(), dup_only: dupOnly, page: paginationModel.page + 1, page_size: paginationModel.pageSize }),
     placeholderData: keepPreviousData,
   })
-  const rows = data?.data.items ?? []
-  const total = data?.data.total ?? 0
+  const { items: rows, total } = pageOf<CandidateListItem>(data)
+  const loadFailed = isError || isBrokenResponse(data, 'page')
   const selectedIds = [...selection.ids].map(Number)
 
   const refresh = () => {
@@ -266,6 +267,7 @@ export function TrashPage() {
       }
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
+        {loadFailed && <LoadErrorAlert onRetry={refresh} />}
         <Alert severity="warning" sx={{ flexShrink: 0 }}>{t(canPurge ? 'recruit.message.trashHintAdmin' : 'recruit.message.trashHint')}</Alert>
         <Box sx={{ flex: 1, minHeight: 280 }}>
           <DataTable

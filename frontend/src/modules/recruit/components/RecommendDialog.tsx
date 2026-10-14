@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trans, useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { candidateApi, jobApi, type CandidateDetail, type Job } from '../api'
-import { errorMessage } from '../utils'
+import { errorMessage, listOf } from '../utils'
 
 interface RecommendDialogProps {
   candidate: CandidateDetail
@@ -26,7 +26,7 @@ export function RecommendDialog({ candidate, onClose, onSaved }: RecommendDialog
   const { data, isLoading } = useQuery({ queryKey: ['jobs', 'open'], queryFn: () => jobApi.list({ status: '招聘中' }) })
   const jobs = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return (data?.data ?? [])
+    return listOf<Job>(data)
       .filter((j) => !candidate.job_id || j.id !== candidate.job_id)
       .filter((j) => !q || [j.title, j.project_team_name, j.base_location].some((s) => (s || '').toLowerCase().includes(q)))
   }, [data, query, candidate.job_id])

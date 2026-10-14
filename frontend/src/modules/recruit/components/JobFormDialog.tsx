@@ -3,8 +3,8 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
-import { JOB_STATUSES, jobApi, teamApi, type Job, type JobStatus } from '../api'
-import { errorMessage, jobStatusLabel } from '../utils'
+import { JOB_STATUSES, jobApi, teamApi, type Job, type JobStatus, type ProjectTeam } from '../api'
+import { errorMessage, jobStatusLabel, listOf } from '../utils'
 
 interface JobFormDialogProps {
   job?: Job // absent: a new vacancy
@@ -32,7 +32,7 @@ export function JobFormDialog({ job, defaultTeamId, onClose }: JobFormDialogProp
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
 
   const { data } = useQuery({ queryKey: ['project-teams'], queryFn: teamApi.list })
-  const teams = data?.data ?? []
+  const teams = listOf<ProjectTeam>(data)
 
   const mutation = useMutation({
     mutationFn: () => {

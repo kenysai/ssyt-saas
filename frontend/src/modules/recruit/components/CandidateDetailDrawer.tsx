@@ -46,7 +46,7 @@ export function CandidateDetailDrawer({ candidateId, onClose }: CandidateDetailD
     queryFn: () => candidateApi.get(candidateId!),
     enabled: candidateId != null,
   })
-  const c = data?.data
+  const c = data?.success === true && data.data && typeof data.data === 'object' ? data.data : undefined
 
   const refreshAll = () => {
     for (const key of ['candidates', 'jobs', 'project-teams', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
