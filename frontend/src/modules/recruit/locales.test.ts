@@ -35,7 +35,7 @@ const ERROR_CODES = [
 const FIELDS = [
   'name', 'phone', 'email', 'base_city', 'job_id', 'expected_salary', 'years_of_experience', 'age', 'source', 'resume_text', 'stability_assessment',
   'stability_qa', 'title', 'department', 'base_location', 'job_description', 'status', 'headcount', 'salary_min', 'salary_max', 'project_team_id',
-  'project_id', 'description', 'stability_template', 'reason', 'direction', 'note', 'tags', 'ids',
+  'project_id', 'description', 'stability_template', 'reason', 'direction', 'note', 'tags', 'ids', 'page',
 ]
 
 describe('recruit locale keys', () => {

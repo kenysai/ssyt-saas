@@ -1316,7 +1316,8 @@
       "recommendNote": "备注（可选，会写入时间轴）",
       "rejectReason": "淘汰原因",
       "rejectNote": "补充说明",
-      "ids": "候选人"
+      "ids": "候选人",
+      "page": "页码"
     },
     "filter": {
       "status": "状态",

@@ -17,7 +17,7 @@ import { CandidateStatusChip } from '../components/CandidateStatusChip'
 import { CreatorFilter } from '../components/CreatorFilter'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
 import { ToPoolDialog } from '../components/ToPoolDialog'
-import { errorMessage, formatDateTime, isBrokenResponse, listOf, pageOf, relativeTimeWithMonths, scoreTone, statusLabel } from '../utils'
+import { errorMessage, formatDateTime, isBrokenResponse, listOf, pageOf, relativeTimeWithMonths, scoreTone, statusLabel, toApiPage } from '../utils'
 
 const EMPTY_FILTERS = { status: '', creatorIds: [] as string[], teamId: '', jobTitle: '' }
 
@@ -67,7 +67,7 @@ export function CandidateListPage() {
   }
   const { data, isLoading, isError } = useQuery({
     queryKey: ['candidates', params, paginationModel],
-    queryFn: () => candidateApi.list({ ...params, page: paginationModel.page + 1, page_size: paginationModel.pageSize }),
+    queryFn: () => candidateApi.list({ ...params, page: toApiPage(paginationModel.page), page_size: paginationModel.pageSize }),
     placeholderData: keepPreviousData,
   })
   const { items: rows, total } = pageOf<CandidateListItem>(data)

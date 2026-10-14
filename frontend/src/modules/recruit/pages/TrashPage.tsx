@@ -14,7 +14,7 @@ import { useAuthStore } from '@/store/authStore'
 import { candidateApi, type BatchFailure, type CandidateListItem } from '../api'
 import { CandidateStatusChip } from '../components/CandidateStatusChip'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
-import { errorMessage, formatDateTime, hasErrorCode, isBrokenResponse, pageOf, relativeTime, scoreTone } from '../utils'
+import { errorMessage, formatDateTime, hasErrorCode, isBrokenResponse, pageOf, relativeTime, scoreTone, toApiPage } from '../utils'
 
 interface Conflict {
   title: string
@@ -46,7 +46,7 @@ export function TrashPage() {
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['candidates', 'trash', keyword, dupOnly, paginationModel],
-    queryFn: () => candidateApi.trash({ keyword: keyword.trim(), dup_only: dupOnly, page: paginationModel.page + 1, page_size: paginationModel.pageSize }),
+    queryFn: () => candidateApi.trash({ keyword: keyword.trim(), dup_only: dupOnly, page: toApiPage(paginationModel.page), page_size: paginationModel.pageSize }),
     placeholderData: keepPreviousData,
   })
   const { items: rows, total } = pageOf<CandidateListItem>(data)

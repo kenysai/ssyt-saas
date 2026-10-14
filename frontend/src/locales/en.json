@@ -1316,7 +1316,8 @@
       "recommendNote": "Note (optional, goes into the timeline)",
       "rejectReason": "Rejection reason",
       "rejectNote": "Details",
-      "ids": "Candidates"
+      "ids": "Candidates",
+      "page": "Page"
     },
     "filter": {
       "status": "Status",

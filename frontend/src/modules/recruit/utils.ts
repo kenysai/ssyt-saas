@@ -110,6 +110,10 @@ export function isBrokenResponse(res: Envelope | undefined, kind: ListKind): boo
   return kind === 'list' ? !Array.isArray(dataOf(res)) : !pageData(res)
 }
 
+// The `page` query value for a 0-based grid page, kept inside what the server accepts (1 to 1000000).
+export const MAX_PAGE = 1_000_000
+export const toApiPage = (pageIndex: number) => (Number.isFinite(pageIndex) ? Math.min(Math.max(Math.trunc(pageIndex) + 1, 1), MAX_PAGE) : 1)
+
 // ---------------------------------------------------------------- server errors
 
 interface ApiErrorBody {

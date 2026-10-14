@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import i18n from 'i18next'
 import {
   alignStabilityQA, buildStabilityCopyText, errorMessage, formatDateTime, formatSalaryRange, messageKey, parseTags, reasonLabel, relativeTime,
-  isBrokenResponse, listOf, pageOf, relativeTimeWithMonths, scoreTone, sourceLabel, statusLabel,
+  isBrokenResponse, listOf, pageOf, relativeTimeWithMonths, scoreTone, sourceLabel, statusLabel, toApiPage,
 } from './utils'
 
 const t = i18n.t.bind(i18n)
@@ -96,6 +96,10 @@ describe('errorMessage', () => {
     expect(errorMessage(t, fail({ code: 'RECRUIT_PHONE_TAKEN', message: 'server text', details: null }), 'f')).toBe('该手机号已被占用')
   })
 
+  it('words a page number outside the accepted range', () => {
+    expect(errorMessage(t, fail({ code: 'RECRUIT_FIELD_INVALID', message: 'x', details: { field: 'page' } }), 'f')).toBe('页码不正确')
+  })
+
   it('falls back to the server\'s message for a code it has no wording for, and to the caller\'s text with no code', () => {
     expect(errorMessage(t, fail({ code: 'RECRUIT_SOMETHING_NEW', message: 'server text' }), 'fallback')).toBe('server text')
     expect(errorMessage(t, new Error('network'), 'fallback')).toBe('fallback')
@@ -135,6 +139,16 @@ describe('parseTags', () => {
   it('splits on ASCII and full-width commas and drops blanks', () => {
     expect(parseTags('Java, Spring，  ,Go')).toEqual(['Java', 'Spring', 'Go'])
     expect(parseTags('')).toEqual([])
+  })
+})
+
+describe('toApiPage', () => {
+  it('turns the grid\'s 0-based page into a page the server accepts (1 to 1000000)', () => {
+    expect(toApiPage(0)).toBe(1)
+    expect(toApiPage(4)).toBe(5)
+    expect(toApiPage(-1)).toBe(1)
+    expect(toApiPage(Number.NaN)).toBe(1)
+    expect(toApiPage(5_000_000)).toBe(1_000_000)
   })
 })
 
