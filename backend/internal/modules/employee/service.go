@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/dgt-saas/backend/internal/modules/company"
@@ -60,6 +61,22 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 		return nil, ErrCompanyNotFound
 	}
 
+	baseCity, err := normalizeBaseCity(req.BaseCity)
+	if err != nil {
+		return nil, err
+	}
+	var workplaceID *int
+	if req.WorkplaceID != nil && *req.WorkplaceID != 0 {
+		ref, err := s.repo.workplaceRef(ctx, *req.WorkplaceID)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkWorkplace(ref, &companyID, true); err != nil {
+			return nil, err
+		}
+		workplaceID = &ref.ID
+	}
+
 	if req.ProjectID != nil {
 		if ok, err := s.repo.projectExists(ctx, *req.ProjectID); err != nil {
 			return nil, err
@@ -94,6 +111,8 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 		Name:       req.Name,
 		EmployeeNo: req.EmployeeNo,
 		CompanyID:  &companyID,
+		WorkplaceID: workplaceID,
+		BaseCity:    baseCity,
 		Status:     StatusActive,
 	}
 
@@ -232,6 +251,9 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	if err := s.repo.loadCompanies(ctx, emp); err != nil {
 		zap.L().Warn("failed to load employee company", zap.Int("employee_id", emp.ID), zap.Error(err))
 	}
+	if err := s.repo.loadWorkplaces(ctx, emp); err != nil {
+		zap.L().Warn("failed to load employee workplace", zap.Int("employee_id", emp.ID), zap.Error(err))
+	}
 
 	return emp, nil
 }
@@ -314,6 +336,9 @@ func (s *Service) GetByID(ctx context.Context, id int) (*Employee, error) {
 	if err := s.repo.loadCompanies(ctx, emp); err != nil {
 		return nil, err
 	}
+	if err := s.repo.loadWorkplaces(ctx, emp); err != nil {
+		return nil, err
+	}
 
 	// Ensure departments is never nil (use empty slice instead)
 	if emp.Departments == nil {
@@ -347,6 +372,9 @@ func (s *Service) List(ctx context.Context, filter *EmployeeFilter) (*EmployeeLi
 	}
 
 	if err := s.repo.loadCompanies(ctx, items...); err != nil {
+		return nil, err
+	}
+	if err := s.repo.loadWorkplaces(ctx, items...); err != nil {
 		return nil, err
 	}
 
@@ -518,7 +546,8 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 	}
 
 	// Update company (only when provided). employee_no is not editable here.
-	if req.CompanyID != nil && (emp.CompanyID == nil || *emp.CompanyID != *req.CompanyID) {
+	companyChanged := req.CompanyID != nil && (emp.CompanyID == nil || *emp.CompanyID != *req.CompanyID)
+	if companyChanged {
 		ok, err := s.repo.companyExists(ctx, *req.CompanyID)
 		if err != nil {
 			return nil, err
@@ -532,6 +561,53 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 		}
 		changes = append(changes, AuditLog{FieldName: "company_id", OldValue: old, NewValue: fmt.Sprint(*req.CompanyID)})
 		emp.CompanyID = req.CompanyID
+	}
+
+	// Workplace: nil = unchanged, 0 = clear. Whenever the company or the workplace changes, the resulting
+	// workplace must belong to the resulting company (so a company change needs a new workplace or a clear).
+	if newWorkplaceID := resolveWorkplace(emp.WorkplaceID, req.WorkplaceID); req.WorkplaceID != nil || companyChanged {
+		workplaceChanged := !sameInt(newWorkplaceID, emp.WorkplaceID)
+		var newName string
+		if newWorkplaceID != nil {
+			ref, err := s.repo.workplaceRef(ctx, *newWorkplaceID)
+			if err != nil {
+				return nil, err
+			}
+			if err := checkWorkplace(ref, emp.CompanyID, workplaceChanged); err != nil {
+				return nil, err
+			}
+			newName = ref.Name
+		}
+		if workplaceChanged {
+			var oldName string
+			if emp.WorkplaceID != nil {
+				if oldName, err = s.repo.workplaceName(ctx, *emp.WorkplaceID); err != nil {
+					return nil, err
+				}
+			}
+			// Names, not ids: the trail stays readable after a workplace is renamed or deleted.
+			changes = append(changes, AuditLog{FieldName: "workplace", OldValue: oldName, NewValue: newName})
+		}
+		emp.WorkplaceID = newWorkplaceID
+	}
+
+	// Base city: nil = unchanged, "" = clear.
+	if req.BaseCity != nil {
+		newCity, err := normalizeBaseCity(*req.BaseCity)
+		if err != nil {
+			return nil, err
+		}
+		oldCity, newText := "", ""
+		if emp.BaseCity != nil {
+			oldCity = *emp.BaseCity
+		}
+		if newCity != nil {
+			newText = *newCity
+		}
+		if oldCity != newText {
+			changes = append(changes, AuditLog{FieldName: "base_city", OldValue: oldCity, NewValue: newText})
+		}
+		emp.BaseCity = newCity
 	}
 
 	if err := s.repo.Update(ctx, emp); err != nil {
@@ -586,6 +662,9 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 	// Reload departments for the response. The write has already succeeded, so
 	// a failure here is logged rather than turned into an error response.
 	s.loadDepartmentsBestEffort(ctx, emp)
+	if err := s.repo.loadWorkplaces(ctx, emp); err != nil {
+		zap.L().Warn("failed to load employee workplace", zap.Int("employee_id", emp.ID), zap.Error(err))
+	}
 
 	return emp, nil
 }
@@ -745,6 +824,18 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 		}
 	}
 
+	// Workplaces are read once for the whole import and matched by name inside the company each row lands in.
+	var workplaces importWorkplaces
+	for _, row := range req.Rows {
+		if strings.TrimSpace(row.Workplace) != "" {
+			if workplaces, err = s.repo.importWorkplaces(ctx); err != nil {
+				return nil, err
+			}
+			break
+		}
+	}
+	var defaultCompanyID int // resolved on first use: where new rows land
+
 	for _, row := range req.Rows {
 		r := ImportResultRow{EmployeeNo: row.EmployeeNo, Name: row.Name}
 		if row.Name == "" {
@@ -756,7 +847,37 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 		}
 
 		// Rows without employee_no are always new employees (number generated by Create).
-		if emp, exists := existing[row.EmployeeNo]; row.EmployeeNo != "" && exists && req.Overwrite {
+		emp, exists := existing[row.EmployeeNo]
+		isUpdate := row.EmployeeNo != "" && exists && req.Overwrite
+		isSkip := row.EmployeeNo != "" && exists && !req.Overwrite
+
+		// A new row lands in the default (WeCom-synced) company, an overwritten one stays in its own;
+		// the workplace is looked up there.
+		var workplaceID *int
+		if text := strings.TrimSpace(row.Workplace); text != "" && !isSkip {
+			var companyID *int
+			if isUpdate {
+				companyID = emp.CompanyID
+			} else {
+				if defaultCompanyID == 0 {
+					if defaultCompanyID, err = company.SyncedCompanyID(ctx, s.dbPool); err != nil {
+						return nil, err
+					}
+				}
+				companyID = &defaultCompanyID
+			}
+			id, err := workplaces.find(companyID, text)
+			if err != nil {
+				r.Action = "error"
+				r.Error = err.Error()
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			workplaceID = &id
+		}
+
+		if isUpdate {
 			// Update
 			updateReq := &UpdateEmployeeRequest{
 				Name:        row.Name,
@@ -768,12 +889,17 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 				Position:    row.Position,
 				BaseLevel:   row.BaseLevel,
 				HireDate:    row.HireDate,
+				WorkplaceID: workplaceID, // nil (empty cell) leaves it unchanged
 				DepartmentIDs: func() *[]int {
 					if len(row.DepartmentIDs) > 0 {
 						return &row.DepartmentIDs
 					}
 					return nil
 				}(),
+			}
+			// An empty cell leaves the base city as it is, like every other column of an overwrite.
+			if city := strings.TrimSpace(row.BaseCity); city != "" {
+				updateReq.BaseCity = &city
 			}
 			if _, err := s.Update(ctx, emp.ID, updateReq, changedBy); err != nil {
 				r.Action = "error"
@@ -783,7 +909,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 				r.Action = "updated"
 				result.Updated++
 			}
-		} else if _, exists := existing[row.EmployeeNo]; row.EmployeeNo != "" && exists {
+		} else if isSkip {
 			r.Action = "skipped"
 			result.Skipped++
 		} else {
@@ -801,6 +927,8 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 				BaseLevel:     row.BaseLevel,
 				HireDate:      row.HireDate,
 				DepartmentIDs: row.DepartmentIDs,
+				WorkplaceID:   workplaceID,
+				BaseCity:      row.BaseCity,
 			}
 			if created, err := s.Create(ctx, createReq, changedBy); err != nil {
 				r.Action = "error"
@@ -894,4 +1022,18 @@ func (s *Service) UpsertByWeComUserID(ctx context.Context, wecomUserID string, n
 	})
 
 	return emp, nil
+}
+
+// BaseCitySuggestions returns the options of the Base地 field for the caller's data scope: the maintained
+// active cities in list order, then other texts employees already use.
+func (s *Service) BaseCitySuggestions(ctx context.Context, scoped bool, deptIDs []int) ([]BaseCitySuggestion, error) {
+	listed, err := s.repo.listedBaseCities(ctx)
+	if err != nil {
+		return nil, err
+	}
+	used, err := s.repo.baseCityUsage(ctx, scoped, deptIDs)
+	if err != nil {
+		return nil, err
+	}
+	return mergeBaseCitySuggestions(listed, used), nil
 }

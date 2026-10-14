@@ -30,7 +30,7 @@ func (h *Handler) fail(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		response.NotFound(c, err.Error())
-	case errors.Is(err, ErrDuplicateName), errors.Is(err, ErrHasEmployees), errors.Is(err, ErrIsSyncedCompany):
+	case errors.Is(err, ErrDuplicateName), errors.Is(err, ErrHasEmployees), errors.Is(err, ErrHasWorkplaces), errors.Is(err, ErrIsSyncedCompany):
 		response.Conflict(c, err.Error())
 	case errors.Is(err, ErrNameRequired), errors.Is(err, ErrInvalidName), errors.Is(err, ErrInvalidPrefix),
 		errors.Is(err, ErrInvalidWidth), errors.Is(err, ErrInvalidNext):

@@ -14,6 +14,7 @@ var (
 	ErrInvalidWidth    = errors.New("employee number width must be between 1 and 12")
 	ErrInvalidNext     = errors.New("next employee number must be >= 0")
 	ErrHasEmployees    = errors.New("company still has employees")
+	ErrHasWorkplaces   = errors.New("company still has workplaces; delete them first")
 	ErrIsSyncedCompany = errors.New("cannot delete the WeCom-synced company")
 )
 

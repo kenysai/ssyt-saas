@@ -1,0 +1,163 @@
+package workplace
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Repository struct{ pool *pgxpool.Pool }
+
+func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
+
+const selectWorkplace = `
+	SELECT w.id, w.company_id, c.name, w.name, w.alias, w.address, w.sort_order, w.is_active,
+		(SELECT COUNT(*) FROM employees e WHERE e.workplace_id = w.id AND e.deleted_at IS NULL),
+		w.created_at, w.updated_at
+	FROM workplaces w
+	JOIN companies c ON c.id = w.company_id`
+
+func scanWorkplace(row pgx.Row) (*Workplace, error) {
+	w := &Workplace{}
+	err := row.Scan(&w.ID, &w.CompanyID, &w.CompanyName, &w.Name, &w.Alias, &w.Address, &w.SortOrder,
+		&w.IsActive, &w.EmployeeCount, &w.CreatedAt, &w.UpdatedAt)
+	w.DisplayName = w.Name
+	if w.Alias != "" {
+		w.DisplayName = w.Alias
+	}
+	return w, err
+}
+
+// likeEscaper makes user text literal inside ILIKE.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func (r *Repository) List(ctx context.Context, f Filter) ([]*Workplace, error) {
+	conds := []string{"w.deleted_at IS NULL"}
+	var args []any
+	if f.CompanyID != nil {
+		args = append(args, *f.CompanyID)
+		conds = append(conds, fmt.Sprintf("w.company_id = $%d", len(args)))
+	}
+	if f.ActiveOnly {
+		conds = append(conds, "w.is_active")
+	}
+	if f.Query != "" {
+		args = append(args, "%"+likeEscaper.Replace(f.Query)+"%")
+		conds = append(conds, fmt.Sprintf("(w.name ILIKE $%d OR w.alias ILIKE $%d)", len(args), len(args)))
+	}
+	rows, err := r.pool.Query(ctx, selectWorkplace+" WHERE "+strings.Join(conds, " AND ")+" ORDER BY w.company_id, w.sort_order, w.id", args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list workplaces: %w", err)
+	}
+	defer rows.Close()
+	items := make([]*Workplace, 0)
+	for rows.Next() {
+		w, err := scanWorkplace(rows)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan workplace: %w", err)
+		}
+		items = append(items, w)
+	}
+	return items, rows.Err()
+}
+
+type queryRower interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func (r *Repository) get(ctx context.Context, q queryRower, id int) (*Workplace, error) {
+	w, err := scanWorkplace(q.QueryRow(ctx, selectWorkplace+` WHERE w.id = $1 AND w.deleted_at IS NULL`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return w, err
+}
+
+func (r *Repository) Get(ctx context.Context, id int) (*Workplace, error) {
+	return r.get(ctx, r.pool, id)
+}
+
+func pgCode(err error) (code, constraint string) {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code, pgErr.ConstraintName
+	}
+	return "", ""
+}
+
+func (r *Repository) Create(ctx context.Context, companyID int, n *normalized, active bool) (*Workplace, error) {
+	// The company must be live: the foreign key alone would accept a soft-deleted one.
+	var one int
+	if err := r.pool.QueryRow(ctx, `SELECT 1 FROM companies WHERE id = $1 AND deleted_at IS NULL`, companyID).Scan(&one); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrCompanyNotFound
+		}
+		return nil, err
+	}
+	var id int
+	err := r.pool.QueryRow(ctx, `
+		INSERT INTO workplaces (company_id, name, alias, address, sort_order, is_active)
+		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		companyID, n.Name, n.Alias, n.Address, n.SortOrder, active).Scan(&id)
+	if err != nil {
+		switch code, _ := pgCode(err); code {
+		case "23505":
+			return nil, ErrDuplicateName
+		case "23503":
+			return nil, ErrCompanyNotFound
+		}
+		return nil, fmt.Errorf("failed to create workplace: %w", err)
+	}
+	return r.get(ctx, r.pool, id)
+}
+
+func (r *Repository) Update(ctx context.Context, id int, n *normalized, active bool) (*Workplace, error) {
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE workplaces SET name = $2, alias = $3, address = $4, sort_order = $5, is_active = $6, updated_at = NOW()
+		WHERE id = $1 AND deleted_at IS NULL`,
+		id, n.Name, n.Alias, n.Address, n.SortOrder, active)
+	if err != nil {
+		if code, _ := pgCode(err); code == "23505" {
+			return nil, ErrDuplicateName
+		}
+		return nil, fmt.Errorf("failed to update workplace: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, ErrNotFound
+	}
+	return r.get(ctx, r.pool, id)
+}
+
+// Delete soft-deletes a workplace nobody works at. The row lock makes the count and the delete one step
+// against a concurrent change of the workplace itself.
+func (r *Repository) Delete(ctx context.Context, id int) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var locked int
+	if err := tx.QueryRow(ctx, `SELECT id FROM workplaces WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&locked); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM employees WHERE workplace_id = $1 AND deleted_at IS NULL`, id).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrHasEmployees
+	}
+	if _, err := tx.Exec(ctx, `UPDATE workplaces SET deleted_at = NOW(), updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}

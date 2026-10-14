@@ -14,6 +14,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/asset"
 	"github.com/dgt-saas/backend/internal/modules/invoice"
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/modules/basecity"
 	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/modules/employee"
 	"github.com/dgt-saas/backend/internal/modules/organization"
@@ -23,6 +24,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/report"
 	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
+	"github.com/dgt-saas/backend/internal/modules/workplace"
 	"github.com/dgt-saas/backend/internal/modules/wecom/client"
 	"go.uber.org/zap"
 )
@@ -186,6 +188,10 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	companyService := company.NewService(companyRepo)
 	companyHandler := company.NewHandler(companyService)
 
+	// Initialize workplace and base city modules
+	workplaceHandler := workplace.NewHandler(workplace.NewService(workplace.NewRepository(database.Pool)))
+	baseCityHandler := basecity.NewHandler(basecity.NewService(basecity.NewRepository(database.Pool)))
+
 	// Initialize position_config module
 	positionConfigRepo := position_config.NewRepository(database.Pool)
 	positionConfigService := position_config.NewService(positionConfigRepo)
@@ -232,7 +238,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	invoiceHandler := invoice.NewHandler(invoiceService)
 
 	// Initialize router
-	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, reportHandler, invoiceHandler, recruitHandler)
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, workplaceHandler, baseCityHandler, reportHandler, invoiceHandler, recruitHandler)
 
 	return &Application{
 		Router:                 router,

@@ -7,6 +7,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/asset"
 	"github.com/dgt-saas/backend/internal/modules/invoice"
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/modules/basecity"
 	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/modules/employee"
 	"github.com/dgt-saas/backend/internal/modules/organization"
@@ -16,6 +17,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/report"
 	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
+	"github.com/dgt-saas/backend/internal/modules/workplace"
 	"github.com/dgt-saas/backend/internal/pkg/middleware"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -48,6 +50,8 @@ func NewRouter(
 	techStackHandler *tech_stack_config.Handler,
 	assetHandler *asset.Handler,
 	companyHandler *company.Handler,
+	workplaceHandler *workplace.Handler,
+	baseCityHandler *basecity.Handler,
 	reportHandler *report.Handler,
 	invoiceHandler *invoice.Handler,
 	recruitHandler *recruit.Handler,
@@ -137,6 +141,14 @@ func NewRouter(
 			// Company routes
 			if companyHandler != nil {
 				companyHandler.RegisterRoutes(protected, rbacMiddleware)
+			}
+
+			// Workplace and base city configuration routes
+			if workplaceHandler != nil {
+				workplaceHandler.RegisterRoutes(protected, rbacMiddleware)
+			}
+			if baseCityHandler != nil {
+				baseCityHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Position config routes

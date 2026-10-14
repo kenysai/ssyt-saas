@@ -18,6 +18,8 @@ var ErrInvalidImport = errors.New("invalid import payload")
 // exportableTables defines the tables to export, in dependency order for import
 var exportableTables = []string{
 	"departments",
+	"workplaces",
+	"base_cities",
 	"employees",
 	"employee_departments",
 	"projects",

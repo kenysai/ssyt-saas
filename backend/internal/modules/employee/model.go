@@ -50,6 +50,9 @@ type Employee struct {
 	Status           EmployeeStatus `json:"status"`
 	CompanyID        *int          `json:"company_id,omitempty"`
 	Company          *CompanyInfo  `json:"company,omitempty"`
+	WorkplaceID      *int          `json:"workplace_id,omitempty"`
+	Workplace        *WorkplaceInfo `json:"workplace,omitempty"`
+	BaseCity         *string       `json:"base_city,omitempty"`       // Base地: free text, suggestions come from base_cities
 	WeComStatus      *int          `json:"wecom_status,omitempty"`    // 企业微信状态: 1=已激活, 2=已禁用, 4=未激活, 5=退出企业
 	HireDate         *time.Time    `json:"hire_date,omitempty"`
 	ResignDate       *time.Time    `json:"resign_date,omitempty"`
@@ -83,6 +86,14 @@ type EmployeeDepartment struct {
 type CompanyInfo struct {
 	ID   int    `json:"id"`
 	Name string `json:"name"`
+}
+
+// WorkplaceInfo is lightweight workplace info; it is filled even for a workplace deleted after it was picked.
+type WorkplaceInfo struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Alias       string `json:"alias,omitempty"`
+	DisplayName string `json:"display_name"` // alias when there is one, otherwise the name
 }
 
 // DepartmentInfo is lightweight department info
@@ -120,6 +131,8 @@ type CreateEmployeeRequest struct {
 	DepartmentIDs    []int   `json:"department_ids"`
 	PrimaryDeptID    int     `json:"primary_dept_id"`
 	CompanyID        *int    `json:"company_id"` // defaults to the WeCom-synced company
+	WorkplaceID      *int    `json:"workplace_id"` // must belong to the employee's company; nil or 0 = none
+	BaseCity         string  `json:"base_city"`    // free text, trimmed, at most 50 characters
 	// ProjectID optionally puts the new employee on a project at 100%, from the hire date
 	// (today when there is none), in the same transaction as the employee row.
 	ProjectID *int `json:"project_id"`
@@ -152,6 +165,10 @@ type UpdateEmployeeRequest struct {
 	DepartmentIDs    *[]int `json:"department_ids"`
 	PrimaryDeptID    int    `json:"primary_dept_id"`
 	CompanyID        *int   `json:"company_id"` // nil = unchanged
+	// WorkplaceID: nil = unchanged, 0 = clear, otherwise the new workplace (of the employee's company).
+	WorkplaceID *int `json:"workplace_id"`
+	// BaseCity: nil = unchanged, "" = clear, otherwise the new text (trimmed, at most 50 characters).
+	BaseCity *string `json:"base_city"`
 }
 
 // EmployeeListResponse represents employee list response
@@ -175,6 +192,8 @@ type EmployeeFilter struct {
 	Gender        string `json:"gender"`
 	WeComUserID   string `json:"wecom_userid"`
 	CompanyID     *int   `json:"company_id"`
+	WorkplaceID   *int   `json:"workplace_id"`
+	BaseCity      string `json:"base_city"` // same city as this text, ignoring case and spaces
 	Page          int    `json:"page"`
 	PageSize      int    `json:"page_size"`
 }
@@ -193,6 +212,8 @@ type ImportEmployeeRow struct {
 	BaseLevel     string `json:"base_level"`
 	HireDate      string `json:"hire_date"`
 	DepartmentIDs []int  `json:"department_ids"`
+	BaseCity      string `json:"base_city"` // Base地; empty = none (new) / unchanged (overwrite)
+	Workplace     string `json:"workplace"` // workplace name or alias within the row's company; empty = none / unchanged
 }
 
 // ImportRequest is the payload for bulk import
@@ -267,4 +288,12 @@ type EmployeeOption struct {
 	Position       string `json:"position"`        // the job title, to tell two people of the same name apart
 	DepartmentIDs  []int  `json:"department_ids"`  // primary first
 	DepartmentName string `json:"department_name"` // the primary department's name
+}
+
+// BaseCitySuggestion is one option of the Base地 field: the maintained active cities first (Listed, in the
+// list's order, Count may be 0), then other texts employees already use (Count desc).
+type BaseCitySuggestion struct {
+	Value  string `json:"value"`
+	Count  int    `json:"count"`
+	Listed bool   `json:"listed"`
 }

@@ -61,6 +61,8 @@ func (h *Handler) Create(c *gin.Context) {
 			response.BadRequest(c, "Company not found")
 		case ErrProjectNotFound:
 			response.BadRequest(c, "Project not found")
+		case ErrWorkplaceNotFound, ErrWorkplaceInactive, ErrWorkplaceCompanyMismatch, ErrBaseCityTooLong:
+			response.BadRequest(c, err.Error())
 		case ErrDuplicateEmployeeNo:
 			response.BadRequest(c, "Employee number already exists")
 		case ErrDuplicateWeComUserID:
@@ -127,6 +129,12 @@ func (h *Handler) List(c *gin.Context) {
 			filter.CompanyID = &id
 		}
 	}
+	if wid := c.Query("workplace_id"); wid != "" {
+		if id, err := strconv.Atoi(wid); err == nil {
+			filter.WorkplaceID = &id
+		}
+	}
+	filter.BaseCity = c.Query("base_city")
 	if deptID := c.Query("department_id"); deptID != "" {
 		if id, err := strconv.Atoi(deptID); err == nil {
 			filter.DepartmentID = &id
@@ -151,6 +159,23 @@ func (h *Handler) List(c *gin.Context) {
 	}
 
 	response.OK(c, result)
+}
+
+// BaseCities handles GET /employees/base-cities: the options of the Base地 field (the maintained active
+// cities, then other texts employees use), counted within the caller's data scope.
+func (h *Handler) BaseCities(c *gin.Context) {
+	scoped := auth.GetDataScope(c) == "department"
+	var deptIDs []int
+	if scoped {
+		deptIDs = auth.GetScopeDeptIDs(c)
+	}
+	items, err := h.service.BaseCitySuggestions(c.Request.Context(), scoped, deptIDs)
+	if err != nil {
+		zap.L().Error("failed to list base city suggestions", zap.Error(err))
+		response.InternalError(c, "Failed to list base cities")
+		return
+	}
+	response.OK(c, items)
 }
 
 // maxEmployeeOptions bounds one picker response; a company has hundreds of people, not tens of thousands.
@@ -211,6 +236,8 @@ func (h *Handler) Update(c *gin.Context) {
 			response.NotFound(c, "Employee not found")
 		case ErrCompanyNotFound:
 			response.BadRequest(c, "Company not found")
+		case ErrWorkplaceNotFound, ErrWorkplaceInactive, ErrWorkplaceCompanyMismatch, ErrBaseCityTooLong:
+			response.BadRequest(c, err.Error())
 		default:
 			response.InternalError(c, "Failed to update employee: "+err.Error())
 		}

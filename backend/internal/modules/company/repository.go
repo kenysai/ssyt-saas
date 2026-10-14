@@ -139,6 +139,13 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 	if c.EmployeeCount > 0 {
 		return ErrHasEmployees
 	}
+	var workplaces int
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM workplaces WHERE company_id = $1 AND deleted_at IS NULL`, id).Scan(&workplaces); err != nil {
+		return err
+	}
+	if workplaces > 0 {
+		return ErrHasWorkplaces
+	}
 	if _, err := tx.Exec(ctx, `UPDATE companies SET deleted_at = NOW(), updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`, id); err != nil {
 		return err
 	}
