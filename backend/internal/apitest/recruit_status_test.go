@@ -217,3 +217,76 @@ func TestRecruitActivateFromPool(t *testing.T) {
 		t.Fatalf("an activated candidate is in the pipeline list: %v", got)
 	}
 }
+
+// reject -> save to the talent pool -> activate on a vacancy: the pool keeps the rejection, the activation
+// clears all four rejection fields (the schema ties them to the status 淘汰), sets 待审, and leaves both the
+// activation event and the status-change event, the latter carrying the reason's history.
+func TestRecruitRejectedPoolCandidateActivation(t *testing.T) {
+	env := testutil.New(t)
+	team := env.ProjectTeam(t, "TeamA")
+	job := env.Job(t, "Alpha", team)
+	id := newCandidate(t, env, recA, "Rejected Then Pooled", "13800000181", nil)
+	want(t, env.Do(t, recA, "POST", cpath(id, "/status"), map[string]any{"status": "淘汰", "reason": "薪资差距", "note": "要价太高"}), 200)
+	want(t, env.Do(t, recA, "POST", cpath(id, "/to-pool"), map[string]any{"reason": "r", "direction": "d"}), 200)
+	if cstr(t, env, id, "current_status") != "淘汰" || cstr(t, env, id, "rejection_reason") != "薪资差距" {
+		t.Fatal("moving to the pool must keep the rejection")
+	}
+
+	want(t, env.Do(t, recA, "POST", cpath(id, "/recommend"), map[string]any{"job_id": job}), 200)
+	if cstr(t, env, id, "current_status") != "待审" || cstr(t, env, id, "candidate_scope") != "pipeline" || cstr(t, env, id, "job_id") != itoa(job) {
+		t.Fatal("not activated on the vacancy as 待审")
+	}
+	for _, col := range []string{"rejection_reason", "rejection_note", "rejected_at", "rejected_by_user_id"} {
+		if v := cstr(t, env, id, col); v != "" {
+			t.Errorf("%s survived the activation: %q", col, v)
+		}
+	}
+	evs := events(t, env, id)
+	tail := evs[len(evs)-2:]
+	if tail[0][0] != "从储备库激活到岗位" || tail[1] != [5]string{"状态变更", "", "淘汰", "待审", "t-rec-a"} {
+		t.Fatalf("events after the activation: %v", tail)
+	}
+	var reject [5]string
+	for _, e := range evs {
+		if e[0] == "状态变更" && e[3] == "淘汰" {
+			reject = e
+		}
+	}
+	if reject[1] != "淘汰原因：薪资差距；备注：要价太高" {
+		t.Fatalf("the rejection reason must stay in its status-change event: %v", reject)
+	}
+}
+
+// Saying 淘汰 again on a rejected candidate refreshes the reason, note, time and the person, and writes no
+// second status-change event.
+func TestRecruitRepeatedRejectionRefreshesWithoutEvent(t *testing.T) {
+	env := testutil.New(t)
+	id := newCandidate(t, env, recA, "Twice", "13800000182", nil)
+	want(t, env.Do(t, recA, "POST", cpath(id, "/status"), map[string]any{"status": "淘汰", "reason": "第一次", "note": "旧备注"}), 200)
+	first := cstr(t, env, id, "rejected_at")
+	changes := func() int {
+		n := 0
+		for _, e := range events(t, env, id) {
+			if e[0] == "状态变更" {
+				n++
+			}
+		}
+		return n
+	}
+	if changes() != 1 {
+		t.Fatalf("one status change after the first rejection, got %d", changes())
+	}
+	total := len(events(t, env, id))
+
+	want(t, env.Do(t, full, "POST", cpath(id, "/status"), map[string]any{"status": "淘汰", "reason": "第二次"}), 200)
+	if cstr(t, env, id, "rejection_reason") != "第二次" || cstr(t, env, id, "rejection_note") != "" ||
+		cstr(t, env, id, "rejected_by_user_id") != "t-full" || cstr(t, env, id, "current_status") != "淘汰" {
+		t.Fatal("the rejection fields were not refreshed")
+	}
+	if cstr(t, env, id, "rejected_at") == first {
+		t.Fatal("rejected_at was not refreshed")
+	}
+	if changes() != 1 || len(events(t, env, id)) != total {
+		t.Fatalf("a repeated rejection wrote an event (%d status changes, %d events, was %d)", changes(), len(events(t, env, id)), total)
+	}
+}

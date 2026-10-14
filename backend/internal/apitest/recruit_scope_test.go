@@ -5,6 +5,7 @@ package apitest
 import (
 	"testing"
 
+	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/testutil"
 )
 
@@ -168,18 +169,94 @@ func TestRecruitDepartmentScope(t *testing.T) {
 	want(t, env.Do(t, lone, "GET", cpath(loneID, ""), nil), 200)
 }
 
-// With no recruitment role at all, nothing is visible (fails closed): a user who only holds a permission
-// through a role whose scope is all still gets all, but an unknown caller never gets an empty filter.
+// roleWithScope creates a role whose recruit_data_scope is scope and that holds exactly the given permissions.
+func roleWithScope(t *testing.T, env *testutil.Env, code, scope string, perms ...string) {
+	t.Helper()
+	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope, recruit_data_scope)
+		VALUES ($1, $1, '', false, 'all', $2) ON CONFLICT (code) DO NOTHING`, code, scope)
+	for _, p := range perms {
+		env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
+			WHERE r.code = $1 AND p.code = $2 ON CONFLICT DO NOTHING`, code, p)
+	}
+}
+
+// A user with no recruitment role at all resolves to scope own (fail closed): the roles it holds may carry
+// recruit_data_scope 'all' (the default of a new role), but that value only counts on a role that grants a
+// recruit:* permission. The scope is resolved the way the middleware resolves it, and the routes stay shut.
 func TestRecruitScopeFailsClosed(t *testing.T) {
 	env := testutil.New(t)
+	roleWithScope(t, env, "t_plain_all", "all", "employee:view")
+	plain := env.CreateUser(t, "u-plain", 0, "t_plain_all")
+	nobody := env.CreateUser(t, "u-no-roles", 0)
 	env.Candidate(t, "Somebody", 0, "t-rec-b")
-	if got := listNames(t, env, recA, "?scope=all"); len(got) != 0 {
-		t.Fatalf("own scope sees: %v", got)
+
+	repo := auth.NewRepository(env.Pool)
+	for _, id := range []string{"u-plain", "u-no-roles", "t-none"} {
+		got, err := repo.GetUserRecruitScope(t.Context(), id)
+		if err != nil || got != "own" {
+			t.Fatalf("%s: the recruit scope of a user without a recruitment role is own, got %q (%v)", id, got, err)
+		}
 	}
-	// a role granted recruit:view whose recruit scope is 'all' gives all; the default of a new role is all, so a
-	// custom role keeps today's visibility
+	// ...and the same user cannot read the candidates at all
+	if r := env.Do(t, plain, "GET", "/api/candidates", nil); r.Status != 403 {
+		t.Fatalf("a user without a recruit permission must get 403, got %s", r)
+	}
+	if r := env.Do(t, nobody, "GET", "/api/candidates", nil); r.Status != 401 { // no roles at all
+		t.Fatalf("a user without roles must get 401, got %s", r)
+	}
+	// a custom role granted recruit:view keeps the default scope 'all' of a new role
 	if got := listNames(t, env, recView, "?scope=all"); len(got) != 1 {
 		t.Fatalf("all scope: %v", got)
+	}
+}
+
+// A role that has no recruit:* permission does not widen the scope of the recruiting role, even though its
+// recruit_data_scope is 'all': the user keeps scope own.
+func TestRecruitScopeIgnoresRolesWithoutRecruitPermission(t *testing.T) {
+	env := testutil.New(t)
+	roleWithScope(t, env, "t_plain_all", "all", "employee:view")
+	user := env.CreateUser(t, "u-two-roles", 0, "t_rec_own", "t_plain_all")
+	mine := newCandidate(t, env, user, "Mine", "13800000161", nil)
+	theirs := newCandidate(t, env, recB, "Theirs", "13800000162", nil)
+
+	got, err := auth.NewRepository(env.Pool).GetUserRecruitScope(t.Context(), "u-two-roles")
+	if err != nil || got != "own" {
+		t.Fatalf("scope of own + a plain all role: %q (%v)", got, err)
+	}
+	if names := listNames(t, env, user, "?scope=all"); !sameStrings(names, []string{"Mine"}) {
+		t.Fatalf("the plain role widened the list: %v", names)
+	}
+	want(t, env.Do(t, user, "GET", cpath(mine, ""), nil), 200)
+	want(t, env.Do(t, user, "GET", cpath(theirs, ""), nil), 404)
+}
+
+// Between two recruitment roles the widest scope wins (all > department > own), whichever order they are
+// granted in.
+func TestRecruitScopeWidestRoleWins(t *testing.T) {
+	env := testutil.New(t)
+	_, child, grand := env.DeptTree(t)
+	peer := env.CreateUser(t, "u-peer", env.Employee(t, "Peer", grand), "t_rec_own")
+	stranger := newCandidate(t, env, recB, "Stranger's", "13800000171", nil)
+	peers := newCandidate(t, env, peer, "Peer's", "13800000172", nil)
+
+	boss := env.Employee(t, "Boss", child)
+	ownAndDept := env.CreateUser(t, "u-own-dept", boss, "t_rec_own", "t_rec_dept")
+	deptAndOwn := env.CreateUser(t, "u-dept-own", boss, "t_rec_dept", "t_rec_own")
+	ownAndAll := env.CreateUser(t, "u-own-all", boss, "t_rec_own", "t_rec_view")
+	allAndDept := env.CreateUser(t, "u-all-dept", boss, "t_rec_view", "t_rec_dept")
+
+	for _, who := range []testutil.Identity{ownAndDept, deptAndOwn} {
+		if got := listNames(t, env, who, "?scope=all"); !sameStrings(got, []string{"Peer's"}) {
+			t.Fatalf("own + department is department: %v", got)
+		}
+		want(t, env.Do(t, who, "GET", cpath(peers, ""), nil), 200)
+		want(t, env.Do(t, who, "GET", cpath(stranger, ""), nil), 404)
+	}
+	for _, who := range []testutil.Identity{ownAndAll, allAndDept} {
+		if got := listNames(t, env, who, "?scope=all"); len(got) != 2 {
+			t.Fatalf("anything + all is all: %v", got)
+		}
+		want(t, env.Do(t, who, "GET", cpath(stranger, ""), nil), 200)
 	}
 }
 
