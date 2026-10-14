@@ -30,6 +30,7 @@ export interface Role {
   menu_codes?: string[]
   is_system: boolean
   data_scope: string // 'all' | 'department'
+  recruit_data_scope: string // 'all' | 'department' | 'own': whose candidates the recruitment pages show
 }
 
 // A sidebar menu as the role editor offers it. `needs` lists what a role must also hold for the page behind it to
@@ -129,6 +130,7 @@ export const userApi = {
     description?: string
     menu_codes: string[]
     data_scope?: string
+    recruit_data_scope?: string
   }): Promise<ApiResponse<Role>> => {
     return apiClient.post('/api/roles', data) as Promise<ApiResponse<Role>>
   },
@@ -138,6 +140,7 @@ export const userApi = {
     description?: string
     menu_codes?: string[]
     data_scope?: string
+    recruit_data_scope?: string
   }): Promise<ApiResponse<Role>> => {
     return apiClient.put(`/api/roles/${id}`, data) as Promise<ApiResponse<Role>>
   },

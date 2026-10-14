@@ -34,6 +34,7 @@ import {
   ChevronRight as ChevronRightIcon,
   NavigateNext as NavigateNextIcon,
   Inventory as InventoryIcon,
+  Work as WorkIcon,
 } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
@@ -76,6 +77,27 @@ const menuGroups: MenuGroupDef[] = [
     items: [
       { key: '/employees', icon: <PeopleIcon />, labelKey: 'nav.employees', menuCode: 'menu:employees' },
       { key: '/departments', icon: <BusinessIcon />, labelKey: 'nav.departments', menuCode: 'menu:departments' },
+    ],
+  },
+  {
+    // Human resources. Recruitment ends when someone becomes an employee, so it is its own
+    // function and not part of the organization data; other HR capabilities (onboarding,
+    // probation, offboarding, ...) are expected to be added here.
+    key: 'hr',
+    labelKey: 'nav.groupHr',
+    items: [
+      {
+        key: '/hr',
+        icon: <WorkIcon />,
+        labelKey: 'nav.hr',
+        menuCode: 'menu:hr',
+        children: [
+          { key: '/hr/candidates', labelKey: 'nav.hrCandidates' },
+          { key: '/hr/trash', labelKey: 'nav.hrTrash' },
+          { key: '/hr/jobs', labelKey: 'nav.hrJobs' },
+          { key: '/hr/teams', labelKey: 'nav.hrTeams' },
+        ],
+      },
     ],
   },
   {

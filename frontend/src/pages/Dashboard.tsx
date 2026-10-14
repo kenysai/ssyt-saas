@@ -11,6 +11,7 @@ import { TrendLineChart } from '@/modules/report/components/charts/TrendLineChar
 import { StatusPieChart } from '@/modules/report/components/charts/StatusPieChart'
 import { CategoryBarChart } from '@/modules/report/components/charts/CategoryBarChart'
 import { reportApi } from '@/modules/report/api'
+import { statusLabel } from '@/modules/recruit/utils'
 
 function StatCard({
   label,
@@ -128,7 +129,7 @@ export function Dashboard() {
   }))
 
   const pipelineData = (dashboard.recruitment_pipeline ?? []).map((d) => ({
-    name: t(`hr.candidate.status.${d.status}`, { defaultValue: d.status }),
+    name: statusLabel(t, d.status),
     value: d.count,
   }))
 

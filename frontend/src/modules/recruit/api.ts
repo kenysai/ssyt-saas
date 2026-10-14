@@ -1,0 +1,363 @@
+import { apiClient } from '@/api/client'
+import type { ApiResponse } from '@/api/types'
+
+// ---------------------------------------------------------------- statuses and fixed vocabularies
+// The backend stores and sends these Chinese words as they are; the *_KEYS maps give the i18n key suffix
+// (under recruit.status.* / recruit.label.*) each one is shown with.
+
+export type CandidateStatus = '待审' | '待约面' | '面试中' | '待录用' | '待入职' | '已入职' | '淘汰'
+
+export const CANDIDATE_STATUSES: CandidateStatus[] = ['待审', '待约面', '面试中', '待录用', '待入职', '已入职', '淘汰']
+
+export const CANDIDATE_STATUS_KEYS: Record<CandidateStatus, string> = {
+  待审: 'review',
+  待约面: 'shortlisted',
+  面试中: 'interview',
+  待录用: 'pendingOffer',
+  待入职: 'pendingOnboard',
+  已入职: 'onboarded',
+  淘汰: 'rejected',
+}
+
+export type JobStatus = '招聘中' | '已结束'
+
+export const JOB_STATUSES: JobStatus[] = ['招聘中', '已结束']
+
+export const JOB_STATUS_KEYS: Record<JobStatus, string> = { 招聘中: 'jobOpen', 已结束: 'jobClosed' }
+
+export const REJECTION_REASONS = ['技能不匹配', '必备条件不满足', '面试未通过', '薪资差距', '稳定性风险', '候选人放弃', '重复简历', '其他'] as const
+export const REJECTION_REASON_OTHER = '其他'
+
+export const REASON_KEYS: Record<string, string> = {
+  技能不匹配: 'reasonSkillMismatch',
+  必备条件不满足: 'reasonMandatoryUnmet',
+  面试未通过: 'reasonInterviewFailed',
+  薪资差距: 'reasonSalaryGap',
+  稳定性风险: 'reasonStabilityRisk',
+  候选人放弃: 'reasonCandidateWithdrew',
+  重复简历: 'reasonDuplicate',
+  其他: 'reasonOther',
+  暂无合适岗位: 'reasonNoFitJob',
+  暂无编制: 'reasonNoHeadcount',
+  薪资未谈拢: 'reasonSalaryUnagreed',
+  候选人观望: 'reasonCandidateWaiting',
+}
+
+export const RESERVE_REASONS = ['暂无合适岗位', '暂无编制', '薪资未谈拢', '候选人观望', '其他'] as const
+export const RESERVE_DIRECTIONS = ['前端', '后端', '测试', '产品', '运营', '数据', '算法', '设计', '其他'] as const
+
+export const DIRECTION_KEYS: Record<string, string> = {
+  前端: 'directionFrontend',
+  后端: 'directionBackend',
+  测试: 'directionTest',
+  产品: 'directionProduct',
+  运营: 'directionOperations',
+  数据: 'directionData',
+  算法: 'directionAlgorithm',
+  设计: 'directionDesign',
+  其他: 'directionOther',
+}
+
+export const SOURCES = ['BOSS直聘', '内推', '其他'] as const
+
+export const SOURCE_KEYS: Record<string, string> = { BOSS直聘: 'sourceBoss', 内推: 'sourceReferral', 其他: 'sourceOther' }
+
+export const SAMPLE_STABILITY_TEMPLATE = [
+  '在职/离职、换工作原因及离职时间',
+  '面试通过后多久可到岗',
+  '是否有其他公司 offer',
+  '目前薪资与期望薪资',
+  '现居城市，距我们公司通勤时长',
+  '目前单身/已婚/有对象',
+  '有无外包项目相关工作经验',
+  '意向求职城市',
+  '英语等级、项目常用的 AI 工具 (Cursor / GitHub Copilot / Claude 等)',
+]
+
+export type EventType =
+  | '候选人入库' | '沟通备注' | '状态变更' | '基础信息修改' | '稳定性评估更新' | '目标职位变更' | '移入回收站' | '从回收站还原'
+  | '加入储备人才库' | '从储备库激活到岗位' | '重新推荐到其他岗位' | '面试已安排' | '面试结果录入'
+  | 'Offer已发出' | 'Offer已接受' | 'Offer已拒绝' | 'Offer已撤回' | '面试官反馈已提交' | '笔试链接已发送' | '笔试已交卷' | '笔试已判卷'
+
+export const NOTE_EVENT: EventType = '沟通备注'
+export const STATUS_EVENT: EventType = '状态变更'
+
+// ---------------------------------------------------------------- types
+
+export type CandidateScope = 'pipeline' | 'pool'
+export type CandidateSort = 'created_desc' | 'created_asc' | 'score_high' | 'score_low'
+export type AnalysisStatus = 'none' | 'analyzing' | 'done' | 'failed'
+
+export interface CandidateListItem {
+  id: number
+  name: string
+  phone: string
+  email: string | null
+  current_status: CandidateStatus
+  base_city: string
+  job_id: number | null
+  job_title: string | null
+  project_team_id: number | null
+  project_team_name: string | null
+  ai_match_score: number
+  age: number | null
+  expected_salary: string
+  years_of_experience: number | null
+  source: string
+  analysis_status: AnalysisStatus
+  interview_count: number
+  created_at: string
+  deleted_at: string | null
+  rejection_reason: string | null
+  rejection_note: string | null
+  rejected_at: string | null
+  rejected_by_user_id: string | null
+  rejected_by_name: string | null
+  created_by_user_id: string | null
+  created_by_name: string | null
+  candidate_scope: CandidateScope
+  reserve_reason: string | null
+  reserve_direction: string | null
+  reserve_tags: string[] | null
+  reserve_note: string | null
+  reserved_at: string | null
+  reserved_by_name: string | null
+  has_active_duplicate: boolean
+}
+
+export interface StabilityQA {
+  question: string
+  answer: string
+}
+
+export interface CandidateDetail extends CandidateListItem {
+  resume_text: string
+  stability_assessment: string
+  stability_qa: StabilityQA[] | null
+  project_team_stability_template: string[]
+  job_salary_min: number | null
+  job_salary_max: number | null
+  job_description: string | null
+  updated_at: string
+}
+
+export interface Page<T> {
+  items: T[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface CandidateListParams {
+  status?: string
+  job_title?: string
+  project_team_id?: number
+  keyword?: string
+  creator_ids?: string
+  scope?: 'pipeline' | 'pool' | 'all'
+  sort?: CandidateSort
+  page?: number
+  page_size?: number
+  light?: boolean
+}
+
+export interface TrashParams {
+  keyword?: string
+  dup_only?: boolean
+  page?: number
+  page_size?: number
+}
+
+export interface CreatorOption {
+  id: string
+  name: string
+}
+
+export interface CreateCandidateRequest {
+  name: string
+  phone: string
+  resume_text: string
+  email?: string
+  base_city?: string
+  job_id?: number | null
+  expected_salary?: string
+  years_of_experience?: number | null
+  age?: number | null
+  source?: string
+}
+
+export interface UpdateCandidateRequest {
+  name?: string
+  phone?: string
+  email?: string | null
+  base_city?: string
+  job_id?: number | null
+  expected_salary?: string
+  years_of_experience?: number | null
+  age?: number | null
+  source?: string
+  stability_assessment?: string
+  stability_qa?: StabilityQA[]
+}
+
+export interface ChangeStatusRequest {
+  status: CandidateStatus
+  reason?: string
+  note?: string
+}
+
+export interface ToPoolRequest {
+  reason: string
+  direction: string
+  tags: string[]
+  note: string
+}
+
+export interface TimelineItem {
+  id: number
+  candidate_id: number
+  event_type: EventType
+  content: string | null
+  from_value: string | null
+  to_value: string | null
+  operator_user_id: string | null
+  operator_name: string | null
+  created_at: string
+}
+
+export interface BatchFailure {
+  id: number
+  name: string | null
+  reason: string
+}
+
+export interface RestoreResult {
+  ok: boolean
+  requested_count: number
+  restored: number
+  failed: number
+  failures: BatchFailure[]
+}
+
+export interface PurgeResult {
+  ok: boolean
+  requested_count: number
+  deleted_count: number
+  failed_count: number
+  failures: BatchFailure[]
+}
+
+export interface Job {
+  id: number
+  title: string
+  department: string
+  project_team_id: number
+  project_team_name: string
+  base_location: string
+  job_description: string
+  status: JobStatus
+  headcount: number
+  salary_min: number | null
+  salary_max: number | null
+  candidate_count: number
+  onboarded_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface JobParams {
+  status?: string
+  project_team_id?: number
+  base_location?: string
+}
+
+export interface JobInput {
+  title: string
+  department: string
+  project_team_id: number
+  base_location: string
+  job_description: string
+  status: JobStatus
+  headcount: number
+  salary_min: number | null
+  salary_max: number | null
+}
+
+export interface ProjectTeam {
+  id: number
+  name: string
+  description: string
+  stability_template: string[]
+  project_id: number | null
+  project_name: string | null
+  job_count: number
+  open_job_count: number
+  candidate_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface ProjectTeamUpdate {
+  name?: string
+  description?: string
+  stability_template?: string[]
+  project_id?: number | null
+}
+
+export type ProjectTeamCreate = Required<Pick<ProjectTeamUpdate, 'name' | 'description'>> &
+  Pick<ProjectTeamUpdate, 'stability_template' | 'project_id'>
+
+// ---------------------------------------------------------------- calls
+
+type Res<T> = Promise<ApiResponse<T>>
+
+// Query parameters that are empty are left out, so a cleared filter is not sent as `key=`.
+function clean<T extends object>(params: T): Partial<T> {
+  return Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== '' && v !== null)) as Partial<T>
+}
+
+export const candidateApi = {
+  list: (params: CandidateListParams): Res<Page<CandidateListItem>> =>
+    apiClient.get('/api/candidates', { params: clean(params) }) as Res<Page<CandidateListItem>>,
+  creatorOptions: (): Res<CreatorOption[]> => apiClient.get('/api/candidates/creator-options') as Res<CreatorOption[]>,
+  get: (id: number): Res<CandidateDetail> => apiClient.get(`/api/candidates/${id}`) as Res<CandidateDetail>,
+  create: (data: CreateCandidateRequest): Res<CandidateDetail> => apiClient.post('/api/candidates', data) as Res<CandidateDetail>,
+  update: (id: number, data: UpdateCandidateRequest): Res<CandidateDetail> =>
+    apiClient.put(`/api/candidates/${id}`, data) as Res<CandidateDetail>,
+  remove: (id: number): Res<null> => apiClient.delete(`/api/candidates/${id}`) as Res<null>,
+  changeStatus: (id: number, data: ChangeStatusRequest): Res<CandidateDetail> =>
+    apiClient.post(`/api/candidates/${id}/status`, data) as Res<CandidateDetail>,
+  toPool: (id: number, data: ToPoolRequest): Res<CandidateDetail> =>
+    apiClient.post(`/api/candidates/${id}/to-pool`, data) as Res<CandidateDetail>,
+  recommend: (id: number, data: { job_id: number; note?: string }): Res<CandidateDetail> =>
+    apiClient.post(`/api/candidates/${id}/recommend`, data) as Res<CandidateDetail>,
+  timeline: (id: number): Res<TimelineItem[]> => apiClient.get(`/api/candidates/${id}/timeline`) as Res<TimelineItem[]>,
+  addNote: (id: number, content: string): Res<TimelineItem> =>
+    apiClient.post(`/api/candidates/${id}/timeline`, { content }) as Res<TimelineItem>,
+  removeNote: (id: number, eventId: number): Res<null> =>
+    apiClient.delete(`/api/candidates/${id}/timeline/${eventId}`) as Res<null>,
+  trash: (params: TrashParams): Res<Page<CandidateListItem>> =>
+    apiClient.get('/api/candidates/trash', { params: clean(params) }) as Res<Page<CandidateListItem>>,
+  restore: (id: number): Res<CandidateDetail> => apiClient.post(`/api/candidates/${id}/restore`) as Res<CandidateDetail>,
+  restoreBatch: (ids: number[]): Res<RestoreResult> =>
+    apiClient.post('/api/candidates/trash/restore', { ids }) as Res<RestoreResult>,
+  purge: (id: number): Res<null> => apiClient.delete(`/api/candidates/${id}/purge`) as Res<null>,
+  purgeBatch: (ids: number[]): Res<PurgeResult> =>
+    apiClient.delete('/api/candidates/trash/purge', { data: { ids } }) as Res<PurgeResult>,
+  emptyTrash: (): Res<PurgeResult> => apiClient.delete('/api/candidates/trash') as Res<PurgeResult>,
+}
+
+export const jobApi = {
+  list: (params?: JobParams): Res<Job[]> => apiClient.get('/api/jobs', { params: clean(params ?? {}) }) as Res<Job[]>,
+  create: (data: JobInput): Res<Job> => apiClient.post('/api/jobs', data) as Res<Job>,
+  update: (id: number, data: Partial<JobInput>): Res<Job> => apiClient.put(`/api/jobs/${id}`, data) as Res<Job>,
+  remove: (id: number): Res<null> => apiClient.delete(`/api/jobs/${id}`) as Res<null>,
+}
+
+export const teamApi = {
+  list: (): Res<ProjectTeam[]> => apiClient.get('/api/project-teams') as Res<ProjectTeam[]>,
+  create: (data: ProjectTeamCreate): Res<ProjectTeam> => apiClient.post('/api/project-teams', data) as Res<ProjectTeam>,
+  update: (id: number, data: ProjectTeamUpdate): Res<ProjectTeam> =>
+    apiClient.put(`/api/project-teams/${id}`, data) as Res<ProjectTeam>,
+  remove: (id: number): Res<null> => apiClient.delete(`/api/project-teams/${id}`) as Res<null>,
+}

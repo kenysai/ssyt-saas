@@ -1,0 +1,168 @@
+import type { TFunction } from 'i18next'
+import { CANDIDATE_STATUS_KEYS, DIRECTION_KEYS, JOB_STATUS_KEYS, REASON_KEYS, SOURCE_KEYS, type JobStatus } from './api'
+
+// ---------------------------------------------------------------- labels of the stored Chinese words
+
+// A stored word is shown translated when it is one of the fixed vocabularies, and as it is otherwise
+// (a status a newer server sends, a source typed by hand).
+function labelOf(t: TFunction, keys: Record<string, string>, category: string, value: string): string {
+  const key = keys[value]
+  return key ? t(`recruit.${category}.${key}`) : value
+}
+
+export const statusLabel = (t: TFunction, status: string) => labelOf(t, CANDIDATE_STATUS_KEYS, 'status', status)
+export const jobStatusLabel = (t: TFunction, status: JobStatus | string) => labelOf(t, JOB_STATUS_KEYS, 'status', status)
+export const reasonLabel = (t: TFunction, reason: string) => labelOf(t, REASON_KEYS, 'label', reason)
+export const directionLabel = (t: TFunction, direction: string) => labelOf(t, DIRECTION_KEYS, 'label', direction)
+export const sourceLabel = (t: TFunction, source: string) => labelOf(t, SOURCE_KEYS, 'label', source)
+
+// ---------------------------------------------------------------- times
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+// A timestamp is stored in UTC and shown in the viewer's own time zone: "2026-10-14 09:05".
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+export function formatDate(iso: string | null | undefined): string {
+  return formatDateTime(iso).slice(0, 10)
+}
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+
+// "just now / N minutes ago / N hours ago / N days ago"; empty from 30 days on, so the caller shows the date.
+export function relativeTime(t: TFunction, iso: string | null | undefined, now: number = Date.now()): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const diff = now - d.getTime()
+  if (diff < MINUTE) return t('recruit.label.justNow')
+  if (diff < HOUR) return t('recruit.label.minutesAgo', { count: Math.floor(diff / MINUTE) })
+  if (diff < DAY) return t('recruit.label.hoursAgo', { count: Math.floor(diff / HOUR) })
+  if (diff < 30 * DAY) return t('recruit.label.daysAgo', { count: Math.floor(diff / DAY) })
+  return ''
+}
+
+// The list's intake column also counts months: "N months ago" from 30 days on.
+export function relativeTimeWithMonths(t: TFunction, iso: string | null | undefined, now: number = Date.now()): string {
+  const short = relativeTime(t, iso, now)
+  if (short || !iso) return short
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return t('recruit.label.monthsAgo', { count: Math.floor((now - d.getTime()) / (30 * DAY)) })
+}
+
+// ---------------------------------------------------------------- salary and score
+
+// The vacancy's salary range in K per month: "15-25K", "≥ 15K", "≤ 25K", or "" when none is set.
+export function formatSalaryRange(min: number | null | undefined, max: number | null | undefined): string {
+  if (min && max) return `${min}-${max}K`
+  if (min) return `≥ ${min}K`
+  if (max) return `≤ ${max}K`
+  return ''
+}
+
+export type ScoreTone = 'success' | 'info' | 'warning' | 'error'
+
+// >= 85 strong, >= 70 good, >= 55 fair, below that weak.
+export function scoreTone(score: number): ScoreTone {
+  if (score >= 85) return 'success'
+  if (score >= 70) return 'info'
+  if (score >= 55) return 'warning'
+  return 'error'
+}
+
+// ---------------------------------------------------------------- server errors
+
+interface ApiErrorBody {
+  code?: string
+  message?: string
+  details?: { field?: string; max?: number; conflict?: { id: number; name: string; phone: string } } | null
+}
+
+export function apiErrorBody(err: unknown): ApiErrorBody | undefined {
+  return (err as { response?: { data?: { error?: ApiErrorBody } } })?.response?.data?.error
+}
+
+// RECRUIT_NAME_REQUIRED -> nameRequired: the key under recruit.message.* that words that code.
+export function messageKey(code: string): string {
+  return code
+    .replace(/^RECRUIT_/, '')
+    .toLowerCase()
+    .replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())
+}
+
+// What to tell the user about a failed call: the wording of the error's code in the user's language,
+// else the server's own message, else the caller's generic fallback.
+export function errorMessage(t: TFunction, err: unknown, fallback: string): string {
+  const body = apiErrorBody(err)
+  if (!body?.code) return fallback
+  const field = body.details?.field
+  const fieldLabel = field ? t(`recruit.field.${field}`, { defaultValue: field }) : ''
+  switch (body.code) {
+    case 'RECRUIT_FIELD_INVALID':
+      return t('recruit.message.fieldInvalid', { field: fieldLabel, defaultValue: body.message || fallback })
+    case 'RECRUIT_FIELD_TOO_LONG':
+      return t('recruit.message.fieldTooLong', { field: fieldLabel, max: body.details?.max ?? '' })
+    case 'RECRUIT_PHONE_TAKEN': {
+      const c = body.details?.conflict
+      return c ? t('recruit.message.phoneTaken', { phone: c.phone, name: c.name, id: c.id }) : body.message || fallback
+    }
+    default:
+      return t(`recruit.message.${messageKey(body.code)}`, { defaultValue: body.message || fallback })
+  }
+}
+
+export const hasErrorCode = (err: unknown, code: string) => apiErrorBody(err)?.code === code
+
+// ---------------------------------------------------------------- stability Q&A
+
+// The candidate's saved answers lined up with the team's question template: one row per template question
+// (an unanswered one gets ''), in the template's order. Without a template the saved rows are kept as they are.
+export function alignStabilityQA(
+  template: string[],
+  saved: { question: string; answer: string }[] | null | undefined,
+): { question: string; answer: string }[] {
+  const rows = saved ?? []
+  if (template.length === 0) return rows
+  const answers = new Map<string, string>()
+  for (const row of rows) if (row?.question) answers.set(row.question, row.answer || '')
+  return template.map((question) => ({ question, answer: answers.get(question) || '' }))
+}
+
+// The plain text the "copy" button puts on the clipboard (to paste into a chat or a mail).
+export function buildStabilityCopyText(
+  t: TFunction,
+  c: { name: string; phone: string; project_team_name: string | null; job_title: string | null; expected_salary: string; base_city: string },
+  qa: { question: string; answer: string }[] | null,
+  freeText: string,
+): string {
+  const lines = [t('recruit.label.copyCandidate', { name: c.name, phone: c.phone })]
+  const job = [c.project_team_name, c.job_title].filter(Boolean).join(' · ')
+  if (job) lines.push(t('recruit.label.copyJob', { job }))
+  if (c.expected_salary) lines.push(t('recruit.label.copySalary', { salary: c.expected_salary }))
+  if (c.base_city) lines.push(t('recruit.label.copyCity', { city: c.base_city }))
+  lines.push('', t('recruit.label.copyHeading'))
+  if (qa) {
+    qa.forEach((row, i) => {
+      lines.push(`${i + 1}. ${row.question}`)
+      lines.push(`   ${t('recruit.label.copyAnswer')}${row.answer.trim() || t('recruit.label.copyUnanswered')}`)
+    })
+  } else if (freeText.trim()) {
+    lines.push(freeText.trim())
+  } else {
+    lines.push(t('recruit.label.copyNone'))
+  }
+  return lines.join('\n')
+}
+
+// Tags are typed comma separated, with an ASCII or a full-width comma.
+export function parseTags(text: string): string[] {
+  return text.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+}

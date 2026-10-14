@@ -1,0 +1,220 @@
+import { useState } from 'react'
+import { Alert, Box, Button, Chip, CircularProgress, Divider, Drawer, IconButton, Paper, Tab, Tabs, Typography } from '@mui/material'
+import { Close as CloseIcon, Edit as EditIcon, Refresh as RefreshIcon, Star as StarIcon, Autorenew as RecycleIcon } from '@mui/icons-material'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { ConfirmDialog, useToast } from '@/components'
+import { useAuthStore } from '@/store/authStore'
+import { CANDIDATE_STATUSES, candidateApi, type CandidateStatus } from '../api'
+import { directionLabel, errorMessage, formatDateTime, formatSalaryRange, reasonLabel, sourceLabel, statusLabel } from '../utils'
+import { CandidateFormDialog } from './CandidateFormDialog'
+import { CandidateStatusChip } from './CandidateStatusChip'
+import { CandidateTimeline } from './CandidateTimeline'
+import { RecommendDialog } from './RecommendDialog'
+import { RejectDialog } from './RejectDialog'
+import { StabilityPanel } from './StabilityPanel'
+import { ToPoolDialog } from './ToPoolDialog'
+
+interface CandidateDetailDrawerProps {
+  candidateId: number | null
+  onClose: () => void
+}
+
+type TabKey = 'stability' | 'resume'
+
+// Moving into or out of these asks first: onboarding starts a process, and leaving "rejected" drops the rejection.
+function confirmKind(from: CandidateStatus, to: CandidateStatus): 'toOnboarded' | 'fromOnboarded' | 'fromRejected' | null {
+  if (to === '已入职') return 'toOnboarded'
+  if (from === '已入职') return 'fromOnboarded'
+  if (from === '淘汰') return 'fromRejected'
+  return null
+}
+
+// A candidate's whole record: who they are, their stage (with quick moves), the stability assessment, the resume
+// and the follow-up timeline.
+export function CandidateDetailDrawer({ candidateId, onClose }: CandidateDetailDrawerProps) {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const canEdit = useAuthStore((s) => s.hasPermission('recruit:edit'))
+  const [tab, setTab] = useState<TabKey>('stability')
+  const [dialog, setDialog] = useState<'edit' | 'toPool' | 'recommend' | 'reject' | null>(null)
+  const [pending, setPending] = useState<CandidateStatus | null>(null)
+
+  const { data, isLoading, isFetching } = useQuery({
+    queryKey: ['candidates', 'detail', candidateId],
+    queryFn: () => candidateApi.get(candidateId!),
+    enabled: candidateId != null,
+  })
+  const c = data?.data
+
+  const refreshAll = () => {
+    for (const key of ['candidates', 'jobs', 'project-teams', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
+  }
+
+  const changeStatus = useMutation({
+    mutationFn: async (input: { status: CandidateStatus; reason?: string; note?: string; alsoToPool?: boolean }) => {
+      await candidateApi.changeStatus(candidateId!, { status: input.status, reason: input.reason, note: input.note })
+      if (input.alsoToPool) {
+        try {
+          await candidateApi.toPool(candidateId!, { reason: '暂无合适岗位', direction: '', tags: [], note: input.note ?? '' })
+        } catch (err) {
+          toast.error(`${t('recruit.toast.rejectedButPoolFailed')}${errorMessage(t, err, '')}`)
+        }
+      }
+    },
+    onSuccess: (_, input) => {
+      setDialog(null)
+      setPending(null)
+      refreshAll()
+      toast.success(t('recruit.toast.statusSuccess', { status: statusLabel(t, input.status) }))
+    },
+    onError: (err) => {
+      setPending(null)
+      toast.error(errorMessage(t, err, t('recruit.toast.statusFailed')))
+    },
+  })
+
+  const requestStatus = (to: CandidateStatus) => {
+    if (!c || to === c.current_status) return
+    if (to === '淘汰') return setDialog('reject')
+    if (confirmKind(c.current_status, to)) return setPending(to)
+    changeStatus.mutate({ status: to })
+  }
+
+  const kind = c && pending ? confirmKind(c.current_status, pending) : null
+  const inPool = c?.candidate_scope === 'pool'
+  const salary = c ? formatSalaryRange(c.job_salary_min, c.job_salary_max) : ''
+
+  return (
+    <Drawer anchor="right" open={candidateId != null} onClose={onClose} slotProps={{ paper: { sx: { width: 'min(1180px, 96vw)' } } }}>
+      {isLoading || !c ? (
+        <Box sx={{ p: 4, display: 'flex', justifyContent: 'center' }}><CircularProgress /></Box>
+      ) : (
+        <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }} role="dialog" aria-label={t('recruit.drawer.title', { name: c.name })}>
+          <Box sx={{ p: 2, display: 'flex', alignItems: 'flex-start', gap: 2, flexShrink: 0 }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Typography variant="h6">{c.name}</Typography>
+                <CandidateStatusChip candidate={c} />
+                {inPool && <Chip size="small" color="warning" variant="outlined" label={t('recruit.label.pool')} />}
+                {c.project_team_name && <Chip size="small" color="secondary" variant="outlined" label={c.project_team_name} />}
+                {c.job_title && <Chip size="small" variant="outlined" label={c.job_title} />}
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                {[
+                  c.phone,
+                  c.base_city,
+                  c.years_of_experience != null && t('recruit.label.yearsOfExperience', { count: c.years_of_experience }),
+                  c.age != null && t('recruit.label.age', { count: c.age }),
+                  c.expected_salary && t('recruit.label.expectedSalary', { salary: c.expected_salary }),
+                  salary && t('recruit.label.jobSalary', { salary }),
+                  c.email,
+                  c.source && sourceLabel(t, c.source),
+                ].filter(Boolean).join(' · ')}
+              </Typography>
+              {c.current_status === '淘汰' && c.rejection_reason && (
+                <Typography variant="body2" color="error" sx={{ mt: 0.5 }}>
+                  {t('recruit.label.rejectionReason', { reason: reasonLabel(t, c.rejection_reason) })}
+                  {c.rejection_note ? ` · ${c.rejection_note}` : ''}
+                  {c.rejected_by_name ? ` (${c.rejected_by_name})` : ''}
+                </Typography>
+              )}
+              {inPool && (
+                <Typography variant="body2" color="warning.main" sx={{ mt: 0.5 }}>
+                  {[
+                    c.reserve_reason && reasonLabel(t, c.reserve_reason),
+                    c.reserve_direction && directionLabel(t, c.reserve_direction),
+                    c.reserved_by_name && t('recruit.label.reservedBy', { name: c.reserved_by_name }),
+                  ].filter(Boolean).join(' · ')}
+                </Typography>
+              )}
+            </Box>
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              {canEdit && !inPool && (
+                <Button size="small" variant="outlined" startIcon={<StarIcon />} onClick={() => setDialog('toPool')}>{t('recruit.action.toPool')}</Button>
+              )}
+              {canEdit && (c.current_status === '淘汰' || inPool) && (
+                <Button size="small" variant="outlined" color="warning" startIcon={<RecycleIcon />} onClick={() => setDialog('recommend')}>
+                  {t(inPool ? 'recruit.action.activate' : 'recruit.action.recommend')}
+                </Button>
+              )}
+              {canEdit && (
+                <Button size="small" startIcon={<EditIcon />} onClick={() => setDialog('edit')}>{t('recruit.action.editInfo')}</Button>
+              )}
+              <Button size="small" startIcon={<RefreshIcon />} disabled={isFetching} onClick={refreshAll}>{t('common.action.refresh')}</Button>
+              <IconButton size="small" onClick={onClose} aria-label={t('common.action.close')}><CloseIcon /></IconButton>
+            </Box>
+          </Box>
+          <Divider />
+
+          <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>
+            <Box sx={{ flex: 1, minWidth: 0, overflow: 'auto', p: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {canEdit && (
+                <Box>
+                  <Typography variant="caption" color="text.secondary">{t('recruit.label.quickMove')}</Typography>
+                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 0.5 }}>
+                    {CANDIDATE_STATUSES.map((s) => (
+                      <Chip
+                        key={s}
+                        label={statusLabel(t, s)}
+                        clickable={s !== c.current_status}
+                        disabled={s === c.current_status || changeStatus.isPending}
+                        color={s === c.current_status ? 'primary' : s === '淘汰' ? 'error' : 'default'}
+                        variant={s === c.current_status ? 'filled' : 'outlined'}
+                        onClick={() => requestStatus(s)}
+                      />
+                    ))}
+                  </Box>
+                </Box>
+              )}
+
+              <Tabs value={tab} onChange={(_, v: TabKey) => setTab(v)}>
+                <Tab value="stability" label={t('recruit.drawer.stability')} />
+                <Tab value="resume" label={t('recruit.drawer.resume')} />
+              </Tabs>
+              {tab === 'stability' && <StabilityPanel candidate={c} canEdit={canEdit} />}
+              {tab === 'resume' && (
+                <Paper variant="outlined" sx={{ p: 2 }}>
+                  {c.resume_text ? (
+                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{c.resume_text}</Typography>
+                  ) : (
+                    <Alert severity="info">{t('recruit.message.noResume')}</Alert>
+                  )}
+                  <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 2 }}>
+                    {t('recruit.label.enteredBy', { name: c.created_by_name || t('recruit.label.system'), time: formatDateTime(c.created_at) })}
+                  </Typography>
+                </Paper>
+              )}
+            </Box>
+            <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', lg: 'block' } }} />
+            <Box sx={{ width: 360, flexShrink: 0, display: { xs: 'none', lg: 'block' }, minHeight: 0 }}>
+              <CandidateTimeline candidateId={c.id} canEdit={canEdit} />
+            </Box>
+          </Box>
+
+          {dialog === 'edit' && <CandidateFormDialog candidate={c} onClose={() => setDialog(null)} />}
+          {dialog === 'toPool' && <ToPoolDialog candidate={c} onClose={() => setDialog(null)} />}
+          {dialog === 'recommend' && <RecommendDialog candidate={c} onClose={() => setDialog(null)} />}
+          {dialog === 'reject' && (
+            <RejectDialog
+              busy={changeStatus.isPending}
+              onClose={() => setDialog(null)}
+              onConfirm={(reason, note, alsoToPool) => changeStatus.mutate({ status: '淘汰', reason, note, alsoToPool })}
+            />
+          )}
+          <ConfirmDialog
+            open={!!pending && !!kind}
+            title={kind ? t(`recruit.dialog.confirmMove.${kind}.title`, { status: pending ? statusLabel(t, pending) : '' }) : ''}
+            message={kind ? t(`recruit.dialog.confirmMove.${kind}.message`, { name: c.name, from: statusLabel(t, c.current_status), status: pending ? statusLabel(t, pending) : '' }) : ''}
+            confirmText={t('recruit.action.confirmChange')}
+            confirmColor="error"
+            loading={changeStatus.isPending}
+            onConfirm={() => pending && changeStatus.mutate({ status: pending })}
+            onCancel={() => setPending(null)}
+          />
+        </Box>
+      )}
+    </Drawer>
+  )
+}

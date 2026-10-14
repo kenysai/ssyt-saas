@@ -1,0 +1,145 @@
+import { useState } from 'react'
+import { Alert, Box, Button, Chip, FormControl, IconButton, InputLabel, MenuItem, Select, Tooltip, Typography } from '@mui/material'
+import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon, Refresh as RefreshIcon } from '@mui/icons-material'
+import type { GridColDef } from '@mui/x-data-grid'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
+import { useAuthStore } from '@/store/authStore'
+import { JOB_STATUSES, jobApi, teamApi, type Job } from '../api'
+import { JobFormDialog } from '../components/JobFormDialog'
+import { errorMessage, formatSalaryRange, jobStatusLabel } from '../utils'
+
+export function JobListPage() {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const canManage = useAuthStore((s) => s.hasPermission('recruit:manage-jobs'))
+  const [filter, setFilter] = useState({ teamId: '', status: '' })
+  const [editing, setEditing] = useState<Job | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<Job | null>(null)
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['jobs', filter],
+    queryFn: () => jobApi.list({ project_team_id: filter.teamId ? Number(filter.teamId) : undefined, status: filter.status }),
+  })
+  const { data: teamsRes, isSuccess: teamsLoaded } = useQuery({ queryKey: ['project-teams'], queryFn: teamApi.list })
+  const jobs = data?.data ?? []
+  const teams = teamsRes?.data ?? []
+
+  const remove = useMutation({
+    mutationFn: (id: number) => jobApi.remove(id),
+    onSuccess: () => {
+      for (const key of ['jobs', 'project-teams']) queryClient.invalidateQueries({ queryKey: [key] })
+      setDeleting(null)
+      toast.success(t('recruit.toast.jobDeleted'))
+    },
+    onError: (err) => {
+      setDeleting(null)
+      toast.error(errorMessage(t, err, t('recruit.toast.deleteFailed')))
+    },
+  })
+
+  const startNew = () => {
+    if (teams.length === 0) return toast.warning(t('recruit.message.noTeamsToast'))
+    setEditing('new')
+  }
+
+  const columns: GridColDef<Job>[] = [
+    {
+      field: 'title',
+      headerName: t('recruit.column.jobTitle'),
+      flex: 1,
+      minWidth: 200,
+      renderCell: ({ row }) => (
+        <Box sx={{ minWidth: 0, lineHeight: 1.4 }}>
+          <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{row.title}</Typography>
+          <Typography variant="caption" color="text.secondary" noWrap component="div">{row.department}</Typography>
+        </Box>
+      ),
+    },
+    { field: 'project_team_name', headerName: t('recruit.column.team'), width: 160 },
+    { field: 'base_location', headerName: t('recruit.column.base'), width: 110 },
+    { field: 'headcount', headerName: t('recruit.column.headcount'), width: 80 },
+    { field: 'candidate_count', headerName: t('recruit.column.candidateCount'), width: 90 },
+    { field: 'onboarded_count', headerName: t('recruit.column.onboardedCount'), width: 90 },
+    {
+      field: 'salary_min',
+      headerName: t('recruit.column.salary'),
+      width: 110,
+      sortable: false,
+      valueGetter: (_, row) => formatSalaryRange(row.salary_min, row.salary_max),
+    },
+    {
+      field: 'status',
+      headerName: t('recruit.column.jobStatus'),
+      width: 100,
+      renderCell: ({ row }) => <Chip size="small" color={row.status === '招聘中' ? 'success' : 'default'} label={jobStatusLabel(t, row.status)} />,
+    },
+    {
+      field: 'actions',
+      headerName: t('common.label.actions'),
+      width: 100,
+      sortable: false,
+      renderCell: ({ row }) =>
+        canManage ? (
+          <Box>
+            <Tooltip title={t('common.action.edit')}>
+              <IconButton size="small" aria-label={`${t('common.action.edit')} ${row.title}`} onClick={() => setEditing(row)}><EditIcon fontSize="small" /></IconButton>
+            </Tooltip>
+            <Tooltip title={t('common.action.delete')}>
+              <IconButton size="small" color="error" aria-label={`${t('common.action.delete')} ${row.title}`} onClick={() => setDeleting(row)}><DeleteIcon fontSize="small" /></IconButton>
+            </Tooltip>
+          </Box>
+        ) : null,
+    },
+  ]
+
+  return (
+    <ListPageShell
+      actions={
+        <>
+          <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['jobs'] })}>{t('common.action.refresh')}</Button>
+          {canManage && <Button variant="contained" startIcon={<AddIcon />} onClick={startNew}>{t('recruit.action.createJob')}</Button>}
+        </>
+      }
+      filters={
+        <>
+          <FormControl size="small" sx={{ minWidth: 180 }}>
+            <InputLabel>{t('recruit.filter.team')}</InputLabel>
+            <Select value={filter.teamId} label={t('recruit.filter.team')} onChange={(e) => setFilter((f) => ({ ...f, teamId: e.target.value }))}>
+              <MenuItem value="">{t('recruit.filter.allTeams')}</MenuItem>
+              {teams.map((tm) => <MenuItem key={tm.id} value={String(tm.id)}>{tm.name}</MenuItem>)}
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 140 }}>
+            <InputLabel>{t('recruit.filter.status')}</InputLabel>
+            <Select value={filter.status} label={t('recruit.filter.status')} onChange={(e) => setFilter((f) => ({ ...f, status: e.target.value }))}>
+              <MenuItem value="">{t('recruit.filter.allStatuses')}</MenuItem>
+              {JOB_STATUSES.map((s) => <MenuItem key={s} value={s}>{jobStatusLabel(t, s)}</MenuItem>)}
+            </Select>
+          </FormControl>
+          <Typography variant="body2" color="text.secondary">{t('recruit.label.jobTotal', { count: jobs.length })}</Typography>
+        </>
+      }
+    >
+      <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
+        {teamsLoaded && teams.length === 0 && <Alert severity="warning" sx={{ flexShrink: 0 }}>{t('recruit.message.noTeams')}</Alert>}
+        <Box sx={{ flex: 1, minHeight: 280 }}>
+          <DataTable rows={jobs} columns={columns} loading={isLoading} localeText={{ noRowsLabel: t('recruit.message.noJobs') }} />
+        </Box>
+      </Box>
+      {editing && <JobFormDialog job={editing === 'new' ? undefined : editing} defaultTeamId={teams[0]?.id} onClose={() => setEditing(null)} />}
+      <ConfirmDialog
+        open={!!deleting}
+        title={t('recruit.dialog.deleteJob')}
+        message={t('recruit.dialog.deleteJobConfirm', { title: deleting?.title ?? '' })}
+        confirmText={t('common.action.delete')}
+        confirmColor="error"
+        loading={remove.isPending}
+        onConfirm={() => deleting && remove.mutate(deleting.id)}
+        onCancel={() => setDeleting(null)}
+      />
+    </ListPageShell>
+  )
+}

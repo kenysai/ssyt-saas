@@ -20,6 +20,10 @@ const DepartmentsPage = lazy(() => import('@/modules/organization/pages/Departme
 const EmployeeListPage = lazy(() => import('@/modules/employee/pages/EmployeeListPage').then((m) => ({ default: m.EmployeeListPage })))
 const ProjectListPage = lazy(() => import('@/modules/project/pages/ProjectListPage').then((m) => ({ default: m.ProjectListPage })))
 const AllocationListPage = lazy(() => import('@/modules/allocation/pages/AllocationListPage').then((m) => ({ default: m.AllocationListPage })))
+const CandidateListPage = lazy(() => import('@/modules/recruit/pages/CandidateListPage').then((m) => ({ default: m.CandidateListPage })))
+const TrashPage = lazy(() => import('@/modules/recruit/pages/TrashPage').then((m) => ({ default: m.TrashPage })))
+const JobListPage = lazy(() => import('@/modules/recruit/pages/JobListPage').then((m) => ({ default: m.JobListPage })))
+const ProjectTeamListPage = lazy(() => import('@/modules/recruit/pages/ProjectTeamListPage').then((m) => ({ default: m.ProjectTeamListPage })))
 const ReportDashboardPage = lazy(() => import('@/modules/report/pages/ReportDashboardPage').then((m) => ({ default: m.ReportDashboardPage })))
 const EmployeeAllocationReport = lazy(() => import('@/modules/report/pages/EmployeeAllocationReport').then((m) => ({ default: m.EmployeeAllocationReport })))
 const ProjectSummaryReport = lazy(() => import('@/modules/report/pages/ProjectSummaryReport').then((m) => ({ default: m.ProjectSummaryReport })))
@@ -38,6 +42,7 @@ const routeMenuMap: Record<string, string> = {
   '/employees': 'menu:employees',
   '/projects': 'menu:projects',
   '/allocation': 'menu:allocation',
+  '/hr': 'menu:hr',
   '/assets': 'menu:assets',
   '/assets/list': 'menu:assets',
   '/assets/report': 'menu:assets',
@@ -125,6 +130,13 @@ export function AppRouter() {
               <Route path="clients" element={<ClientListPage />} />
             </Route>
             <Route path="allocation" element={<MenuGuard><AllocationListPage /></MenuGuard>} />
+            <Route path="hr" element={<MenuGuard><Outlet /></MenuGuard>}>
+              <Route index element={<Navigate to="candidates" replace />} />
+              <Route path="candidates" element={<CandidateListPage />} />
+              <Route path="trash" element={<TrashPage />} />
+              <Route path="jobs" element={<JobListPage />} />
+              <Route path="teams" element={<ProjectTeamListPage />} />
+            </Route>
             <Route path="assets" element={<MenuGuard><Outlet /></MenuGuard>}>
               <Route index element={<AssetListPage />} />
               <Route path="list" element={<AssetListPage />} />
