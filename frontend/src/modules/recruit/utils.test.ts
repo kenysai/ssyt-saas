@@ -76,7 +76,7 @@ describe('errorMessage', () => {
   const fail = (error: object) => ({ response: { data: { success: false, error } } })
 
   it('words a known code in the user\'s language', () => {
-    expect(errorMessage(t, fail({ code: 'RECRUIT_JOB_IN_USE', message: 'server text' }), 'fallback')).toContain('已被候选人')
+    expect(errorMessage(t, fail({ code: 'RECRUIT_JOB_IN_USE', message: 'server text' }), 'fallback')).toContain('仍有流程中的候选人')
   })
 
   it('names the field of a validation error, and the limit', () => {

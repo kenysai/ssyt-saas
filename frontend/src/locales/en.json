@@ -1403,7 +1403,7 @@
       "createJob": "New Job",
       "editJob": "Edit Job",
       "deleteJob": "Delete Job",
-      "deleteJobConfirm": "Delete job \"{{title}}\"? A job that candidates, interviews or exams refer to cannot be deleted; set its status to \"Closed\" instead.",
+      "deleteJobConfirm": "Delete job \"{{title}}\"? A job that still has candidates in the pipeline (rejected ones included) cannot be deleted; deal with them first, or set the job to \"Closed\". Candidates in the recycle bin or the talent pool do not block the delete, but lose their job.",
       "jdGuideTitle": "How to fill in the JD",
       "jdGuide1": "1. Split it into \"Responsibilities / Requirements / Must-haves / Nice-to-haves\" so the AI reads it reliably.",
       "jdGuide2": "2. List the must-haves on their own: only conditions that, unmet, mean no interview.",
@@ -1638,7 +1638,7 @@
       "teamNameTooLong": "The project team name cannot exceed 64 characters",
       "teamNameTaken": "A project team with this name already exists",
       "teamHasJobs": "The project team still has jobs and cannot be deleted; move or delete them first",
-      "jobInUse": "Candidates, interviews or exams refer to this job, so it cannot be deleted; set its status to \"Closed\" instead",
+      "jobInUse": "Candidates are still in the pipeline for this job (rejected ones included), so it cannot be deleted; deal with them first, or set the job to \"Closed\"",
       "emptyIds": "Select at least one candidate",
       "invalidScope": "Invalid candidate scope",
       "invalidSort": "Invalid sort order"
