@@ -12,6 +12,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/organization"
 	"github.com/dgt-saas/backend/internal/modules/position_config"
 	"github.com/dgt-saas/backend/internal/modules/project"
+	"github.com/dgt-saas/backend/internal/modules/recruit"
 	"github.com/dgt-saas/backend/internal/modules/report"
 	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
@@ -49,6 +50,7 @@ func NewRouter(
 	companyHandler *company.Handler,
 	reportHandler *report.Handler,
 	invoiceHandler *invoice.Handler,
+	recruitHandler *recruit.Handler,
 ) *Router {
 	if cfg.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
@@ -155,6 +157,11 @@ func NewRouter(
 			// Toolbox: invoice generator
 			if invoiceHandler != nil {
 				invoiceHandler.RegisterRoutes(protected, rbacMiddleware)
+			}
+
+			// Recruitment: candidates, vacancies, project teams (each route needs its own recruit:* permission)
+			if recruitHandler != nil {
+				recruitHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// WeCom routes

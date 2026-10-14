@@ -19,6 +19,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/organization"
 	"github.com/dgt-saas/backend/internal/modules/position_config"
 	"github.com/dgt-saas/backend/internal/modules/project"
+	"github.com/dgt-saas/backend/internal/modules/recruit"
 	"github.com/dgt-saas/backend/internal/modules/report"
 	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
@@ -153,6 +154,11 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	projectService := project.NewService(projectRepo)
 	projectHandler := project.NewHandler(projectService)
 
+	// Initialize recruit module (candidates, vacancies, project teams)
+	recruitRepo := recruit.NewRepository(database.Pool)
+	recruitService := recruit.NewService(recruitRepo)
+	recruitHandler := recruit.NewHandler(recruitService)
+
 	// Initialize allocation module
 	allocationRepo := allocation.NewRepository(database.Pool)
 	allocationService := allocation.NewService(allocationRepo)
@@ -226,7 +232,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	invoiceHandler := invoice.NewHandler(invoiceService)
 
 	// Initialize router
-	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, reportHandler, invoiceHandler)
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, reportHandler, invoiceHandler, recruitHandler)
 
 	return &Application{
 		Router:                 router,
