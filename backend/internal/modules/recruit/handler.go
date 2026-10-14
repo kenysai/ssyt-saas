@@ -1,0 +1,100 @@
+package recruit
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/response"
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+)
+
+// Handler parses requests, calls the service and maps its errors to HTTP answers. Business rules live in the
+// service.
+type Handler struct{ service *Service }
+
+// NewHandler creates the handler.
+func NewHandler(service *Service) *Handler { return &Handler{service: service} }
+
+// actor is the signed-in user.
+func actor(c *gin.Context) Actor {
+	a := Actor{ID: auth.GetUserID(c), IsAdmin: auth.IsAdmin(c)}
+	if claims := auth.GetClaims(c); claims != nil {
+		a.Name = claims.Name
+	}
+	if a.Name == "" {
+		a.Name = a.ID
+	}
+	return a
+}
+
+// fail answers with the status and RECRUIT_* code of err.
+func fail(c *gin.Context, err error) {
+	var taken *PhoneTakenError
+	var ve *ValidationError
+	switch {
+	case errors.As(err, &taken):
+		response.Fail(c, http.StatusConflict, "RECRUIT_PHONE_TAKEN", err.Error(), gin.H{"conflict": taken.Conflict})
+		return
+	case errors.As(err, &ve):
+		details := gin.H{"field": ve.Field}
+		if ve.Max > 0 {
+			details["max"] = ve.Max
+		}
+		response.Fail(c, http.StatusBadRequest, ve.Code, ve.Message, details)
+		return
+	}
+	for sentinel, spec := range errorSpecs {
+		if errors.Is(err, sentinel) {
+			response.Fail(c, spec.status, spec.code, sentinel.Error(), nil)
+			return
+		}
+	}
+	zap.L().Error("recruit request failed", zap.String("path", c.FullPath()), zap.Error(err))
+	response.InternalError(c, "internal error")
+}
+
+// pathID reads the :id (or another) path parameter; a bad one is a 404 like any unknown id.
+func pathID(c *gin.Context, name string) (int, bool) {
+	id, err := strconv.Atoi(c.Param(name))
+	if err != nil || id < 1 {
+		response.Fail(c, http.StatusNotFound, "NOT_FOUND", "not found", nil)
+		return 0, false
+	}
+	return id, true
+}
+
+func bind(c *gin.Context, v any) bool {
+	if err := c.ShouldBindJSON(v); err != nil {
+		response.BadRequest(c, "invalid request body")
+		return false
+	}
+	return true
+}
+
+// queryInt reads an optional integer query parameter; ok is false (and the 400 sent) when it is not a number.
+func queryInt(c *gin.Context, name string) (n int, set bool, ok bool) {
+	raw := c.Query(name)
+	if raw == "" {
+		return 0, false, true
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		response.BadRequest(c, "invalid "+name)
+		return 0, false, false
+	}
+	return n, true, true
+}
+
+func csv(raw string) []string {
+	var out []string
+	for _, p := range strings.Split(raw, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
