@@ -146,7 +146,13 @@ export function WorkplaceSettings() {
         </Box>
       </Box>
       <Box sx={{ height: 500 }}>
-        <DataTable rows={workplaces} columns={columns} hideFooter localeText={{ noRowsLabel: t('workplace.message.empty') }} />
+        {/* paginated: the grid shows at most 100 rows at a time */}
+        <DataTable
+          rows={workplaces}
+          columns={columns}
+          initialState={{ pagination: { paginationModel: { pageSize: 50 } } }}
+          localeText={{ noRowsLabel: t('workplace.message.empty') }}
+        />
       </Box>
 
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="xs" fullWidth>

@@ -129,7 +129,14 @@ export function BaseCitySettings() {
       </Box>
       <Alert severity="info" sx={{ mb: 2 }}>{t('baseCity.intro')}</Alert>
       <Box sx={{ height: 500 }}>
-        <DataTable rows={cities} columns={columns} hideFooter disableColumnMenu localeText={{ noRowsLabel: t('baseCity.message.empty') }} />
+        {/* paginated: the grid shows at most 100 rows at a time and the list is meant to keep growing */}
+        <DataTable
+          rows={cities}
+          columns={columns}
+          disableColumnMenu
+          initialState={{ pagination: { paginationModel: { pageSize: 50 } } }}
+          localeText={{ noRowsLabel: t('baseCity.message.empty') }}
+        />
       </Box>
 
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="xs" fullWidth>
