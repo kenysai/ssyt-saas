@@ -841,6 +841,10 @@ export function EmployeeListPage() {
                 <Autocomplete
                   freeSolo
                   options={baseCityOptions}
+                  // value as well as inputValue: while the text is the chosen value the whole list is offered,
+                  // not only the options that match it (so an employee that has a city can be given another)
+                  value={formData.base_city || null}
+                  onChange={(_e, value) => setFormData((f) => ({ ...f, base_city: value ?? '' }))}
                   inputValue={formData.base_city}
                   onInputChange={(_e, value) => setFormData((f) => ({ ...f, base_city: value }))}
                   renderInput={(params) => (

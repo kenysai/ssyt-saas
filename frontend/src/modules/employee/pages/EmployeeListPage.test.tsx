@@ -175,6 +175,15 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     expect(input).toHaveValue('成都')
   })
 
+  it('offers the whole Base地 list when the employee already has a city (not only the matches of that text)', async () => {
+    show()
+    const dialog = await openEdit('张三')
+    await userEvent.click(baseCityInput(dialog))
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['北京', '上海', '绍兴'])
+    await userEvent.click(screen.getByRole('option', { name: '绍兴' }))
+    expect(baseCityInput(dialog)).toHaveValue('绍兴')
+  })
+
   it('creates with the workplace and the trimmed Base地', async () => {
     show()
     const create = vi.spyOn(employeeApi, 'create').mockResolvedValue(ok(li))
