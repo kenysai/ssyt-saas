@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Api, cascaderInput, muiSelect, cascaderRow, gridRow, t, uniq } from './helpers'
+import { Api, cascaderInput, muiSelect, cascaderRow, gridRow, t, toast, uniq } from './helpers'
 
 test.describe('employees', () => {
   let api: Api
@@ -98,5 +98,139 @@ test.describe('employees', () => {
 
     await api.del(`/api/projects/${project.id}`)
     await api.del(`/api/clients/${client.id}`)
+  })
+})
+
+// 职场 and Base地 on the employee: the form, the list, the filters and the department member list.
+test.describe('employees: workplace and Base地', () => {
+  // wide enough for every column of the list, so the row's action buttons are not scrolled out of the grid
+  test.use({ viewport: { width: 2200, height: 1000 } })
+  let api: Api
+  const employeeIds: number[] = []
+  const workplaceIds: number[] = []
+  const companyIds: number[] = []
+  const deptIds: number[] = []
+  test.beforeAll(async () => { api = await Api.create() })
+  test.afterAll(async () => {
+    for (const id of employeeIds) await api.del(`/api/employees/${id}`)
+    for (const id of workplaceIds) await api.del(`/api/workplaces/${id}`)
+    for (const id of companyIds) await api.del(`/api/companies/${id}`)
+    for (const id of deptIds) await api.del(`/api/departments/${id}`)
+    await api.dispose()
+  })
+
+  test('create and edit with both fields; they show in the list, the filters and the department member list', async ({ page }) => {
+    const companies = await api.companies()
+    const main = companies.find((c) => c.is_wecom_synced) ?? companies[0]
+    const other = await api.post<{ id: number; name: string }>('/api/companies', {
+      name: uniq('WpCoB'), employee_no_prefix: 'WB', employee_no_width: 3, employee_no_next: 1, is_wecom_synced: false,
+    })
+    companyIds.push(other.id)
+    const wpMain = await api.post<{ id: number; name: string }>('/api/workplaces', { company_id: main.id, name: uniq('WpMain'), alias: uniq('Alias') })
+    const wpSecond = await api.post<{ id: number; name: string }>('/api/workplaces', { company_id: main.id, name: uniq('WpSecond') })
+    const wpOff = await api.post<{ id: number; name: string }>('/api/workplaces', { company_id: main.id, name: uniq('WpOff'), is_active: false })
+    const wpOther = await api.post<{ id: number; name: string }>('/api/workplaces', { company_id: other.id, name: uniq('WpOther') })
+    workplaceIds.push(wpMain.id, wpSecond.id, wpOff.id, wpOther.id)
+    const aliasOfMain = (await api.get<{ id: number; alias: string }[]>(`/api/workplaces?company_id=${main.id}`)).find((w) => w.id === wpMain.id)!.alias
+    const dept = await api.createDepartment(uniq('WpDept'))
+    deptIds.push(dept.id)
+
+    const tag = uniq('WpEmp')
+    const name = `${tag}A`
+    const bystander = await api.createEmployee(`${tag}B`, { base_city: '上海' })
+    employeeIds.push(bystander.id)
+    const customCity = `E2E火星站${Date.now().toString(36)}`
+
+    await page.goto('/employees')
+
+    // ---- create: workplace of the company only (active ones), a Base地 typed freely
+    await page.getByRole('button', { name: t('employee.action.add') }).click()
+    let dialog = page.getByRole('dialog')
+    await dialog.getByLabel(t('employee.field.name'), { exact: false }).first().fill(name)
+    await cascaderInput(dialog, t('common.label.department')).click()
+    await cascaderRow(page, dept.name).getByRole('checkbox').check()
+    await page.keyboard.press('Escape')
+    await muiSelect(dialog, t('employee.field.workplace')).click()
+    await expect(page.getByRole('option', { name: aliasOfMain, exact: true })).toBeVisible() // the alias stands in for the name
+    await expect(page.getByRole('option', { name: wpMain.name, exact: true })).toHaveCount(0)
+    await expect(page.getByRole('option', { name: wpSecond.name, exact: true })).toBeVisible()
+    await expect(page.getByRole('option', { name: wpOff.name })).toHaveCount(0) // inactive: not offered
+    await expect(page.getByRole('option', { name: wpOther.name })).toHaveCount(0) // another company's
+    await page.getByRole('option', { name: aliasOfMain, exact: true }).click()
+    await dialog.getByRole('combobox', { name: t('employee.field.baseCity') }).fill(`  ${customCity}  `)
+    await dialog.getByRole('button', { name: t('common.action.create') }).click()
+    await expect(toast(page, t('employee.toast.createSuccess'))).toBeVisible()
+
+    const created = (await api.get<{ items: { id: number; name: string; base_city?: string; workplace_id?: number }[] }>(`/api/employees?name=${encodeURIComponent(name)}`)).items
+    expect(created).toHaveLength(1)
+    employeeIds.push(created[0].id)
+    expect(created[0]).toMatchObject({ base_city: customCity, workplace_id: wpMain.id }) // trimmed
+
+    // ---- the list shows both (the alias, not the name)
+    await page.getByPlaceholder(t('employee.filter.searchName')).fill(tag)
+    const row = gridRow(page, name)
+    await expect(row.locator('[data-field="workplace"]')).toHaveText(aliasOfMain)
+    await expect(row.locator('[data-field="base_city"]')).toHaveText(customCity)
+
+    // ---- edit: pick the other workplace and a city from the list
+    await row.getByTestId('EditIcon').click()
+    dialog = page.getByRole('dialog')
+    await expect(muiSelect(dialog, t('employee.field.workplace'))).toHaveText(aliasOfMain)
+    await expect(dialog.getByRole('combobox', { name: t('employee.field.baseCity') })).toHaveValue(customCity)
+    await muiSelect(dialog, t('employee.field.workplace')).click()
+    await page.getByRole('option', { name: wpSecond.name, exact: true }).click()
+    await dialog.getByRole('combobox', { name: t('employee.field.baseCity') }).click()
+    await page.getByRole('option', { name: '上海', exact: true }).click()
+    await dialog.getByRole('button', { name: t('common.action.update') }).click()
+    await expect(toast(page, t('employee.toast.updateSuccess'))).toBeVisible()
+    await expect(row.locator('[data-field="workplace"]')).toHaveText(wpSecond.name)
+    await expect(row.locator('[data-field="base_city"]')).toHaveText('上海')
+
+    // ---- a company change empties the workplace choice, and the new company's workplaces are offered
+    await row.getByTestId('EditIcon').click()
+    dialog = page.getByRole('dialog')
+    await muiSelect(dialog, t('employee.field.company')).click()
+    await page.getByRole('option', { name: other.name, exact: true }).click()
+    await expect(muiSelect(dialog, t('employee.field.workplace'))).not.toContainText(wpSecond.name) // emptied
+    await muiSelect(dialog, t('employee.field.workplace')).click()
+    await expect(page.getByRole('option', { name: wpOther.name, exact: true })).toBeVisible()
+    await expect(page.getByRole('option', { name: wpSecond.name })).toHaveCount(0)
+    await page.getByRole('option', { name: wpOther.name, exact: true }).click()
+    await dialog.getByRole('button', { name: t('common.action.update') }).click()
+    await expect(toast(page, t('employee.toast.updateSuccess'))).toBeVisible()
+    await expect(row.locator('[data-field="workplace"]')).toHaveText(wpOther.name)
+    const afterMove = await api.get<{ workplace_id?: number; company_id?: number }>(`/api/employees/${created[0].id}`)
+    expect(afterMove).toMatchObject({ company_id: other.id, workplace_id: wpOther.id })
+
+    // ---- the drawer shows them
+    await row.getByTestId('VisibilityIcon').click()
+    const drawer = page.getByRole('presentation').filter({ hasText: t('employee.drawer.title') })
+    await expect(drawer).toContainText(`${t('employee.field.workplace')}: ${wpOther.name}`)
+    await expect(drawer).toContainText(`${t('employee.field.baseCity')}: 上海`)
+    await page.keyboard.press('Escape')
+
+    // ---- filters (name search keeps the grid to the two employees of this test)
+    await expect(gridRow(page, bystander.name)).toBeVisible()
+    await muiSelect(page, t('employee.filter.workplace')).click()
+    await page.getByRole('option', { name: `${wpOther.name}（${other.name}）`, exact: true }).click()
+    await expect(row).toBeVisible()
+    await expect(gridRow(page, bystander.name)).toHaveCount(0)
+    await muiSelect(page, t('employee.filter.workplace')).click()
+    await page.getByRole('option', { name: t('common.option.all'), exact: true }).click()
+    await muiSelect(page, t('employee.filter.baseCity')).click()
+    await page.getByRole('option', { name: '上海', exact: true }).click()
+    await expect(row).toBeVisible()
+    await expect(gridRow(page, bystander.name)).toBeVisible() // both are in 上海
+    await muiSelect(page, t('employee.filter.baseCity')).click()
+    await page.getByRole('option', { name: '广州', exact: true }).click()
+    await expect(gridRow(page, name)).toHaveCount(0)
+    await expect(gridRow(page, bystander.name)).toHaveCount(0)
+
+    // ---- the department member list shows them
+    await page.goto('/departments')
+    await page.getByText(dept.name, { exact: true }).first().click()
+    const member = gridRow(page, name)
+    await expect(member).toContainText(wpOther.name)
+    await expect(member).toContainText('上海')
   })
 })
