@@ -194,14 +194,22 @@ type execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-// writeAudit appends to the authentication audit trail.
+// writeAudit appends to the authentication audit trail. The same event is also written to the system-wide
+// audit_events in the same transaction, so events that happen outside the web server (admin-recover, the first
+// administrator) appear in the one audit view too.
 func writeAudit(ctx context.Context, q execer, event, actor, targetUserID string, detail map[string]any) error {
 	raw, err := json.Marshal(detail)
 	if err != nil {
 		return err
 	}
-	_, err = q.Exec(ctx,
+	if _, err = q.Exec(ctx,
 		`INSERT INTO auth_audit_log (event, actor, target_user_id, detail) VALUES ($1, $2, $3, $4)`,
+		event, actor, targetUserID, raw); err != nil {
+		return err
+	}
+	_, err = q.Exec(ctx,
+		`INSERT INTO audit_events (category, action, outcome, user_id, resource, resource_id, details)
+		 VALUES ('security', $1, 'success', $2, 'users', $3, $4::jsonb)`,
 		event, actor, targetUserID, raw)
 	return err
 }

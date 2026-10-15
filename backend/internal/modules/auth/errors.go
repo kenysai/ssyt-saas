@@ -22,3 +22,13 @@ var (
 
 	ErrWeComAlreadyBound = errors.New("this WeChat Work account is already bound to another user")
 )
+
+// LoginFailure is what LocalLogin returns for a refused sign-in. To everyone outside it is ErrInvalidLogin (same
+// message, errors.Is matches), so the client cannot tell a wrong password from an unknown user; Reason is for the
+// audit trail only.
+type LoginFailure struct {
+	Reason string // unknown_or_inactive_user | not_local_account | wrong_password
+}
+
+func (e *LoginFailure) Error() string { return ErrInvalidLogin.Error() }
+func (e *LoginFailure) Unwrap() error { return ErrInvalidLogin }

@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
+	"github.com/dgt-saas/backend/internal/pkg/audit"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 )
 
@@ -84,6 +85,8 @@ func (h *ActivationHandler) Finish(c *gin.Context) {
 
 	c.Request.Body = newRawBody(wrapper.Credential)
 	if err := h.passkeys.FinishActivation(c.Request.Context(), inv.UserID, c.Request, wrapper.Name); err != nil {
+		annotateFailedSignIn(c, "activation", "passkey_failed")
+		audit.Detail(c, "target_user_id", inv.UserID)
 		if relErr := h.invitations.Release(c.Request.Context(), inv.ID); relErr != nil {
 			zap.L().Error("activation: could not release the link after a failed attempt", zap.Error(relErr))
 		}
@@ -118,7 +121,7 @@ func (h *ActivationHandler) Finish(c *gin.Context) {
 	}
 	zap.L().Info("account activated with a passkey", zap.String("user_id", user.ID))
 
-	response.OK(c, &LoginResponse{
+	resp := &LoginResponse{
 		AccessToken:  issued.AccessToken,
 		RefreshToken: issued.RefreshToken,
 		ExpiresIn:    int64(accessTokenTTL.Seconds()),
@@ -129,14 +132,18 @@ func (h *ActivationHandler) Finish(c *gin.Context) {
 			Avatar:     user.Avatar,
 			Roles:      roleCodes,
 		},
-	})
+	}
+	annotateSignedIn(c, "activation", resp.User)
+	response.OK(c, resp)
 }
 
 func (h *ActivationHandler) fail(c *gin.Context, err error) {
 	if errors.Is(err, ErrInvitationInvalid) {
+		annotateFailedSignIn(c, "activation", "invalid_link")
 		invalidLink(c)
 		return
 	}
+	annotateFailedSignIn(c, "activation", "error")
 	zap.L().Error("activation failed", zap.Error(err))
 	response.InternalError(c, "activation failed")
 }

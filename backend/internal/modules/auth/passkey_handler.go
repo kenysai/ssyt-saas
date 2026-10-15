@@ -130,6 +130,7 @@ func (h *PasskeyHandler) LoginFinish(c *gin.Context) {
 
 	user, err := h.svc.FinishLogin(c.Request.Context(), req.Challenge, c.Request)
 	if err != nil {
+		annotateFailedSignIn(c, "passkey", "passkey_failed")
 		response.Unauthorized(c, "passkey login failed: "+err.Error())
 		return
 	}
@@ -152,7 +153,7 @@ func (h *PasskeyHandler) LoginFinish(c *gin.Context) {
 	}
 	accessToken, refreshToken := issued.AccessToken, issued.RefreshToken
 
-	response.OK(c, &LoginResponse{
+	resp := &LoginResponse{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
 		ExpiresIn:    7200,
@@ -163,5 +164,7 @@ func (h *PasskeyHandler) LoginFinish(c *gin.Context) {
 			Avatar:     user.Avatar,
 			Roles:      roleCodes,
 		},
-	})
+	}
+	annotateSignedIn(c, "passkey", resp.User)
+	response.OK(c, resp)
 }

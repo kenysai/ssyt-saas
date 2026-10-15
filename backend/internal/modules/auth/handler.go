@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/dgt-saas/backend/internal/pkg/audit"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -115,14 +116,17 @@ func (h *Handler) Login(c *gin.Context) {
 
 	if err != nil {
 		if errors.Is(err, ErrWeComNotBound) {
+			annotateFailedSignIn(c, "wecom", "wecom_not_bound")
 			response.Unauthorized(c, "该企业微信账号尚未绑定系统账号，请先用账号密码登录，并在个人设置里绑定企业微信")
 			return
 		}
 		zap.L().Error("wecom login failed", zap.String("type", req.Type), zap.Error(err))
+		annotateFailedSignIn(c, "wecom", "wecom_error")
 		response.InternalError(c, "Login failed")
 		return
 	}
 
+	annotateSignedIn(c, "wecom", result.User)
 	response.OK(c, result)
 }
 
@@ -141,6 +145,14 @@ func (h *Handler) LocalLogin(c *gin.Context) {
 
 	user, err := h.service.LocalLogin(c.Request.Context(), req.Username, req.Password)
 	if err != nil {
+		// The audit trail learns which of the indistinguishable failures it was; the client never does.
+		reason := "error"
+		var lf *LoginFailure
+		if errors.As(err, &lf) {
+			reason = lf.Reason
+		}
+		audit.Detail(c, "attempted_username", req.Username)
+		annotateFailedSignIn(c, "password", reason)
 		response.Unauthorized(c, err.Error())
 		return
 	}
@@ -159,7 +171,7 @@ func (h *Handler) LocalLogin(c *gin.Context) {
 	}
 	accessToken, refreshToken := issued.AccessToken, issued.RefreshToken
 
-	response.OK(c, &LoginResponse{
+	resp := &LoginResponse{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
 		ExpiresIn:    7200,
@@ -170,7 +182,9 @@ func (h *Handler) LocalLogin(c *gin.Context) {
 			Avatar:     user.Avatar,
 			Roles:      roleCodes,
 		},
-	})
+	}
+	annotateSignedIn(c, "password", resp.User)
+	response.OK(c, resp)
 }
 
 // Logout handles logout
@@ -213,10 +227,12 @@ func (h *Handler) RefreshToken(c *gin.Context) {
 
 	result, err := h.wecomAuthService.RefreshToken(c.Request.Context(), req.RefreshToken)
 	if err != nil {
+		audit.Detail(c, "reason", refreshFailureReason(err))
 		response.Unauthorized(c, "Invalid refresh token")
 		return
 	}
 
+	audit.SetActor(c, signedInActor(result.User))
 	response.OK(c, result)
 }
 
@@ -466,4 +482,36 @@ func (h *Handler) UnbindWeComUser(c *gin.Context) {
 	}
 
 	response.NoContent(c)
+}
+
+// signedInActor is the audit identity of a user who has just signed in (the sign-in endpoints run before
+// authentication, so the audit middleware cannot read it from the request).
+func signedInActor(u UserInfo) audit.Actor {
+	emp := 0
+	if u.EmployeeID != nil {
+		emp = *u.EmployeeID
+	}
+	return audit.Actor{UserID: u.UserID, Name: u.Name, EmployeeID: emp, Roles: u.Roles}
+}
+
+// annotateSignedIn tells the audit trail who signed in and how. Passwords and tokens never go in.
+func annotateSignedIn(c *gin.Context, method string, u UserInfo) {
+	audit.SetActor(c, signedInActor(u))
+	audit.Detail(c, "method", method)
+}
+
+// annotateFailedSignIn records how a sign-in was attempted and why it failed (for the trail only).
+func annotateFailedSignIn(c *gin.Context, method, reason string) {
+	audit.Detail(c, "method", method)
+	audit.Detail(c, "reason", reason)
+}
+
+func refreshFailureReason(err error) string {
+	switch {
+	case errors.Is(err, ErrInvalidToken):
+		return "invalid_token"
+	case errors.Is(err, ErrSessionExpired):
+		return "session_expired"
+	}
+	return "error"
 }

@@ -588,17 +588,17 @@ func (s *Service) LocalLogin(ctx context.Context, username, password string) (*U
 		return nil, fmt.Errorf("get user: %w", err)
 	}
 	if user == nil {
-		return nil, ErrInvalidLogin
+		return nil, &LoginFailure{Reason: "unknown_or_inactive_user"}
 	}
 
 	// Verify it's a local auth user
 	if user.AuthType != "local" {
-		return nil, ErrInvalidLogin
+		return nil, &LoginFailure{Reason: "not_local_account"}
 	}
 
 	// Verify password
 	if !CheckPassword(password, user.PasswordHash) {
-		return nil, ErrInvalidLogin
+		return nil, &LoginFailure{Reason: "wrong_password"}
 	}
 
 	// Load roles
