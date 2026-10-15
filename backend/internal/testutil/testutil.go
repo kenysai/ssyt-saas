@@ -414,6 +414,12 @@ func (r *Resp) String() string { return fmt.Sprintf("%d %s", r.Status, r.Body) }
 // Do sends a JSON request through the real engine. body may be nil, a string/[]byte (raw) or any JSON-marshalable value.
 func (e *Env) Do(t testing.TB, id Identity, method, path string, body any) *Resp {
 	t.Helper()
+	return e.DoHeader(t, id, method, path, body, nil)
+}
+
+// DoHeader is Do with extra request headers (User-Agent, Content-Type of a raw body, ...).
+func (e *Env) DoHeader(t testing.TB, id Identity, method, path string, body any, header map[string]string) *Resp {
+	t.Helper()
 	var rdr *bytes.Reader
 	var ctype string
 	switch b := body.(type) {
@@ -433,6 +439,9 @@ func (e *Env) Do(t testing.TB, id Identity, method, path string, body any) *Resp
 	req := httptest.NewRequest(method, path, rdr)
 	if ctype != "" {
 		req.Header.Set("Content-Type", ctype)
+	}
+	for k, v := range header {
+		req.Header.Set(k, v)
 	}
 	e.authorize(t, req, id)
 	return e.serve(req)
