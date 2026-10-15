@@ -491,7 +491,7 @@ func (s *Service) ListAdjustments(ctx context.Context, employeeID *int, monthStr
 }
 
 // ApproveAdjustment approves an adjustment
-func (s *Service) ApproveAdjustment(ctx context.Context, id int, approvedBy int) error {
+func (s *Service) ApproveAdjustment(ctx context.Context, id int, approvedBy *int) error {
 	adj, err := s.repo.GetAdjustmentByID(ctx, id)
 	if err != nil {
 		return err

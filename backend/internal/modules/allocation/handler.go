@@ -104,7 +104,7 @@ func (h *Handler) JoinProject(c *gin.Context) {
 		return
 	}
 
-	createdBy := getUserFromContext(c)
+	createdBy := auth.GetUserID(c)
 	assignment, err := h.service.JoinProject(c.Request.Context(), &req, createdBy)
 	if err != nil {
 		handleError(c, err)
@@ -292,7 +292,7 @@ func (h *Handler) CreateAdjustment(c *gin.Context) {
 		return
 	}
 
-	createdBy := getUserFromContext(c)
+	createdBy := auth.GetUserID(c)
 	adjustment, err := h.service.CreateAdjustment(c.Request.Context(), &req, createdBy)
 	if err != nil {
 		handleError(c, err)
@@ -327,12 +327,17 @@ func (h *Handler) ApproveAdjustment(c *gin.Context) {
 		return
 	}
 
-	approvedBy := getUserIDFromContext(c)
-	if approvedBy == 0 {
+	if auth.GetUserID(c) == "" {
 		response.Unauthorized(c, "unauthorized")
 		return
 	}
 
+	// approved_by points at an employee, not at a user: an account without an employee (the dev admin) approves
+	// with it empty.
+	var approvedBy *int
+	if eid := auth.GetEmployeeID(c); eid > 0 {
+		approvedBy = &eid
+	}
 	err = h.service.ApproveAdjustment(c.Request.Context(), id, approvedBy)
 	if err != nil {
 		handleError(c, err)
@@ -673,24 +678,6 @@ func parseIntParam(c *gin.Context, key string, defaultVal int) int {
 	return i
 }
 
-func getUserFromContext(c *gin.Context) string {
-	if user, exists := c.Get("user"); exists {
-		if u, ok := user.(string); ok {
-			return u
-		}
-	}
-	return "system"
-}
-
-func getUserIDFromContext(c *gin.Context) int {
-	if userID, exists := c.Get("user_id"); exists {
-		if id, ok := userID.(int); ok {
-			return id
-		}
-	}
-	return 0
-}
-
 func handleError(c *gin.Context, err error) {
 	errStr := err.Error()
 	var overlapsEnded *OverlapsEndedError
@@ -708,6 +695,8 @@ func handleError(c *gin.Context, err error) {
 		response.BadRequest(c, errStr)
 	case errors.Is(err, ErrTransferDateFormat) || errors.Is(err, ErrTransferSameProject) || errors.Is(err, ErrTransferDate) || errors.Is(err, ErrTransferShare) || errors.Is(err, ErrAssignmentAlreadyLeft):
 		response.BadRequest(c, errStr)
+	case errors.Is(err, ErrAdjustmentApproved):
+		response.Conflict(c, errStr)
 	case errors.Is(err, ErrWithdrawReasonRequired) || errors.Is(err, ErrWithdrawReasonTooLong):
 		response.BadRequest(c, errStr)
 	case errors.Is(err, ErrSharesMismatch) || errors.Is(err, ErrSharesRange) || errors.Is(err, ErrSharesSum) || errors.Is(err, ErrUseRebalance):

@@ -510,14 +510,23 @@ func (r *Repository) ListAdjustments(ctx context.Context, employeeID *int, month
 	return adjustments, nil
 }
 
-func (r *Repository) ApproveAdjustment(ctx context.Context, id int, approvedBy int) error {
-	query := `UPDATE allocation_adjustments SET approved_by = $2, approved_at = $3 WHERE id = $1`
+// ApproveAdjustment records the approval once: a second approval is refused so the first approver and time stay.
+func (r *Repository) ApproveAdjustment(ctx context.Context, id int, approvedBy *int) error {
+	query := `UPDATE allocation_adjustments SET approved_by = $2, approved_at = $3 WHERE id = $1 AND approved_at IS NULL`
 	result, err := r.pool.Exec(ctx, query, id, approvedBy, time.Now())
 	if err != nil {
 		return fmt.Errorf("failed to approve adjustment: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("adjustment not found")
+		var one int
+		err := r.pool.QueryRow(ctx, `SELECT 1 FROM allocation_adjustments WHERE id = $1`, id).Scan(&one)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("adjustment not found")
+		}
+		if err != nil {
+			return fmt.Errorf("failed to approve adjustment: %w", err)
+		}
+		return ErrAdjustmentApproved
 	}
 	return nil
 }

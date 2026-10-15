@@ -18,6 +18,8 @@ var (
 	ErrTransferShare = errors.New("allocation_pct must be between 1 and the assignment's own percentage")
 	// ErrAssignmentAlreadyLeft: the assignment ended (or was moved) before this request got to it.
 	ErrAssignmentAlreadyLeft = errors.New("employee already left this project")
+	// ErrAdjustmentApproved: an adjustment is approved once; the first approver and time stay.
+	ErrAdjustmentApproved = errors.New("adjustment already approved")
 )
 
 // planTransfer works out how the source assignment's share is split: what moves to the new project and what stays.
