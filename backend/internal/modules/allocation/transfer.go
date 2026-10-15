@@ -18,6 +18,8 @@ var (
 	ErrTransferShare = errors.New("allocation_pct must be between 1 and the assignment's own percentage")
 	// ErrAssignmentAlreadyLeft: the assignment ended (or was moved) before this request got to it.
 	ErrAssignmentAlreadyLeft = errors.New("employee already left this project")
+	// ErrLeaveReasonTooLong: the reason is kept in the change log, whose remarks hold at most 500 characters.
+	ErrLeaveReasonTooLong = errors.New("the reason is too long (max 500 characters)")
 	// ErrAdjustmentApproved: an adjustment is approved once; the first approver and time stay.
 	ErrAdjustmentApproved = errors.New("adjustment already approved")
 )
@@ -58,7 +60,7 @@ func (s *Service) overlapsEndedError(ctx context.Context, c *ProjectAssignment) 
 // over the share that moves, so the person's total over those days stays what it was: no rebalancing is needed and
 // nothing counts twice. Moving only part of the share leaves the rest on the old project from that date, as a new
 // period (the old one ends the day before, so earlier months keep the shares they had).
-func (s *Service) TransferAssignment(ctx context.Context, id int, req *TransferRequest) (*TransferResult, error) {
+func (s *Service) TransferAssignment(ctx context.Context, id int, req *TransferRequest, operator string) (*TransferResult, error) {
 	src, err := s.repo.GetAssignmentByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get assignment: %w", err)
@@ -132,7 +134,7 @@ func (s *Service) TransferAssignment(ctx context.Context, id int, req *TransferR
 			Role: src.Role, ProjectLevel: src.ProjectLevel, Notes: src.Notes,
 		}
 	}
-	if err := s.repo.TransferAssignment(ctx, src.ID, effective, remaining, to); err != nil {
+	if err := s.repo.TransferAssignment(ctx, src.ID, effective, remaining, to, operator); err != nil {
 		return nil, err
 	}
 

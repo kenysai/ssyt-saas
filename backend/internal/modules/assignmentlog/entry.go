@@ -35,6 +35,9 @@ var Actions = []Action{ActionJoin, ActionLeave, ActionTransfer, ActionWithdraw, 
 // cannot be recorded, so it must not be made either.
 var ErrEmployeeMissing = errors.New("assignment change log: employee does not exist")
 
+// MaxRemarkLength is the longest remark in characters (the same limit the table enforces).
+const MaxRemarkLength = 500
+
 // Execer is what Insert needs from a pgx transaction (or pool).
 type Execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
@@ -84,6 +87,11 @@ func Insert(ctx context.Context, q Execer, e Entry) error {
 	related := e.RelatedAssignmentIDs
 	if related == nil {
 		related = []int{}
+	}
+	// A remark is at most 500 characters. Only free text that also lives in full elsewhere (the notes of a join, the
+	// reason of an adjustment) can be longer here; it is cut rather than letting the log refuse the change.
+	if r := []rune(e.Remark); len(r) > MaxRemarkLength {
+		e.Remark = string(r[:MaxRemarkLength])
 	}
 	var effective any
 	if e.EffectiveDate != nil {

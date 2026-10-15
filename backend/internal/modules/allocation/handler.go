@@ -125,7 +125,7 @@ func (h *Handler) RebalanceEmployee(c *gin.Context) {
 		return
 	}
 
-	assignments, err := h.service.RebalanceEmployee(c.Request.Context(), &req)
+	assignments, err := h.service.RebalanceEmployee(c.Request.Context(), &req, auth.GetUserID(c))
 	if err != nil {
 		handleError(c, err)
 		return
@@ -191,7 +191,7 @@ func (h *Handler) UpdateAssignment(c *gin.Context) {
 		return
 	}
 
-	assignment, err := h.service.UpdateAssignment(c.Request.Context(), id, &req)
+	assignment, err := h.service.UpdateAssignment(c.Request.Context(), id, &req, auth.GetUserID(c))
 	if err != nil {
 		handleError(c, err)
 		return
@@ -237,7 +237,7 @@ func (h *Handler) LeaveProject(c *gin.Context) {
 		return
 	}
 
-	assignment, err := h.service.LeaveProject(c.Request.Context(), id, &req)
+	assignment, err := h.service.LeaveProject(c.Request.Context(), id, &req, auth.GetUserID(c))
 	if err != nil {
 		handleError(c, err)
 		return
@@ -262,7 +262,7 @@ func (h *Handler) TransferAssignment(c *gin.Context) {
 		response.BadRequest(c, "target_project_id and effective_date are required")
 		return
 	}
-	result, err := h.service.TransferAssignment(c.Request.Context(), id, &req)
+	result, err := h.service.TransferAssignment(c.Request.Context(), id, &req, auth.GetUserID(c))
 	if err != nil {
 		handleError(c, err)
 		return
@@ -338,7 +338,7 @@ func (h *Handler) ApproveAdjustment(c *gin.Context) {
 	if eid := auth.GetEmployeeID(c); eid > 0 {
 		approvedBy = &eid
 	}
-	err = h.service.ApproveAdjustment(c.Request.Context(), id, approvedBy)
+	err = h.service.ApproveAdjustment(c.Request.Context(), id, approvedBy, auth.GetUserID(c))
 	if err != nil {
 		handleError(c, err)
 		return
@@ -697,7 +697,7 @@ func handleError(c *gin.Context, err error) {
 		response.BadRequest(c, errStr)
 	case errors.Is(err, ErrAdjustmentApproved):
 		response.Conflict(c, errStr)
-	case errors.Is(err, ErrWithdrawReasonRequired) || errors.Is(err, ErrWithdrawReasonTooLong):
+	case errors.Is(err, ErrWithdrawReasonRequired) || errors.Is(err, ErrWithdrawReasonTooLong) || errors.Is(err, ErrLeaveReasonTooLong):
 		response.BadRequest(c, errStr)
 	case errors.Is(err, ErrSharesMismatch) || errors.Is(err, ErrSharesRange) || errors.Is(err, ErrSharesSum) || errors.Is(err, ErrUseRebalance):
 		response.BadRequest(c, errStr)

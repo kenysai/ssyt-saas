@@ -127,7 +127,7 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 	// Parallel-project rule: percentages only matter when intervals overlap.
 	overlaps := overlappingAssignments(current, joinDate, assignment.PlannedLeave)
 	if len(overlaps) == 0 {
-		err = s.repo.CreateAssignment(ctx, assignment)
+		err = s.repo.CreateAssignment(ctx, assignment, createdBy)
 	} else {
 		ids := make([]int, len(overlaps))
 		for i, o := range overlaps {
@@ -137,7 +137,7 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 			return nil, err
 		}
 		assignment.AllocationPct = req.AllocationPct
-		err = s.repo.JoinWithRebalance(ctx, assignment, req.Rebalance, sharesToSplit(all, req.Rebalance, joinDate))
+		err = s.repo.JoinWithRebalance(ctx, assignment, req.Rebalance, sharesToSplit(all, req.Rebalance, joinDate), createdBy)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to create assignment: %w", err)
@@ -151,7 +151,7 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 }
 
 // LeaveProject marks an assignment as left
-func (s *Service) LeaveProject(ctx context.Context, assignmentID int, req *LeaveProjectRequest) (*ProjectAssignment, error) {
+func (s *Service) LeaveProject(ctx context.Context, assignmentID int, req *LeaveProjectRequest, operator string) (*ProjectAssignment, error) {
 	assignment, err := s.repo.GetAssignmentByID(ctx, assignmentID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get assignment: %w", err)
@@ -167,6 +167,11 @@ func (s *Service) LeaveProject(ctx context.Context, assignmentID int, req *Leave
 		return nil, errors.New("employee already left this project")
 	}
 
+	reason := strings.TrimSpace(req.Reason)
+	if utf8.RuneCountInString(reason) > 500 {
+		return nil, ErrLeaveReasonTooLong
+	}
+
 	// Parse leave date
 	leaveDate, err := time.Parse("2006-01-02", req.LeaveDate)
 	if err != nil {
@@ -178,7 +183,7 @@ func (s *Service) LeaveProject(ctx context.Context, assignmentID int, req *Leave
 		return nil, errors.New("leave_date must be after join_date")
 	}
 
-	err = s.repo.UpdateAssignmentStatus(ctx, assignmentID, AssignmentStatusLeft, &leaveDate)
+	err = s.repo.LeaveAssignment(ctx, assignmentID, leaveDate, reason, operator)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update assignment: %w", err)
 	}
@@ -244,7 +249,7 @@ func (s *Service) ListAssignments(ctx context.Context, filter *AssignmentFilter)
 }
 
 // UpdateAssignment updates assignment details
-func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssignmentRequest) (*ProjectAssignment, error) {
+func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssignmentRequest, operator string) (*ProjectAssignment, error) {
 	assignment, err := s.repo.GetAssignmentByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get assignment: %w", err)
@@ -299,7 +304,7 @@ func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssig
 		assignment.Notes = &req.Notes
 	}
 
-	err = s.repo.UpdateAssignment(ctx, assignment)
+	err = s.repo.UpdateAssignment(ctx, assignment, operator)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update assignment: %w", err)
 	}
@@ -321,7 +326,7 @@ func currentAssignmentIDs(assignments []*ProjectAssignment, now time.Time) []int
 }
 
 // RebalanceEmployee redistributes 100% across the employee's running or scheduled assignments.
-func (s *Service) RebalanceEmployee(ctx context.Context, req *RebalanceRequest) ([]*ProjectAssignment, error) {
+func (s *Service) RebalanceEmployee(ctx context.Context, req *RebalanceRequest, operator string) ([]*ProjectAssignment, error) {
 	if err := s.requireEmployeeInScope(ctx, req.EmployeeID); err != nil {
 		return nil, err
 	}
@@ -341,7 +346,7 @@ func (s *Service) RebalanceEmployee(ctx context.Context, req *RebalanceRequest) 
 	if err := validateShares(ids, req.Shares, nil); err != nil {
 		return nil, err
 	}
-	if err := s.repo.RebalanceAssignments(ctx, req.EmployeeID, req.Shares); err != nil {
+	if err := s.repo.RebalanceAssignments(ctx, req.EmployeeID, req.Shares, operator); err != nil {
 		return nil, fmt.Errorf("failed to rebalance: %w", err)
 	}
 
@@ -491,7 +496,7 @@ func (s *Service) ListAdjustments(ctx context.Context, employeeID *int, monthStr
 }
 
 // ApproveAdjustment approves an adjustment
-func (s *Service) ApproveAdjustment(ctx context.Context, id int, approvedBy *int) error {
+func (s *Service) ApproveAdjustment(ctx context.Context, id int, approvedBy *int, operator string) error {
 	adj, err := s.repo.GetAdjustmentByID(ctx, id)
 	if err != nil {
 		return err
@@ -503,7 +508,7 @@ func (s *Service) ApproveAdjustment(ctx context.Context, id int, approvedBy *int
 			return errors.New("adjustment not found")
 		}
 	}
-	return s.repo.ApproveAdjustment(ctx, id, approvedBy)
+	return s.repo.ApproveAdjustment(ctx, id, approvedBy, operator)
 }
 
 // GetEmployeeAllocations gets all allocations for an employee in a specific month

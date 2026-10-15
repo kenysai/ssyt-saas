@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/pkg/bizdate"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -215,10 +216,19 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 		if emp.HireDate != nil {
 			joinDate = *emp.HireDate
 		}
-		if _, err := tx.Exec(ctx, `
+		var assignmentID int
+		if err := tx.QueryRow(ctx, `
 			INSERT INTO project_assignments (employee_id, project_id, status, join_date, allocation_pct, created_at, updated_at)
-			VALUES ($1, $2, 'active', $3, 100, NOW(), NOW())`, emp.ID, *req.ProjectID, joinDate); err != nil {
+			VALUES ($1, $2, 'active', $3, 100, NOW(), NOW()) RETURNING id`, emp.ID, *req.ProjectID, joinDate).Scan(&assignmentID); err != nil {
 			return nil, fmt.Errorf("assign the new employee to the project: %w", err)
+		}
+		// The history of the assignment is written with it: no record, no assignment.
+		if err := assignmentlog.Insert(ctx, tx, assignmentlog.Entry{
+			Action: assignmentlog.ActionJoin, EmployeeID: emp.ID, ProjectID: *req.ProjectID, AssignmentID: assignmentID,
+			EffectiveDate: &joinDate, After: map[string]any{"allocation_pct": 100, "via": "employee_create"},
+			OperatorID: changedBy,
+		}); err != nil {
+			return nil, fmt.Errorf("log the new employee's assignment: %w", err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {

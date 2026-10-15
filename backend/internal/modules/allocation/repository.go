@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/pkg/datascope"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -26,8 +27,20 @@ type rowQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func (r *Repository) CreateAssignment(ctx context.Context, assignment *ProjectAssignment) error {
-	return r.insertAssignment(ctx, r.pool, assignment)
+// CreateAssignment inserts a new assignment together with its join log row.
+func (r *Repository) CreateAssignment(ctx context.Context, assignment *ProjectAssignment, operator string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := r.insertAssignment(ctx, tx, assignment); err != nil {
+		return err
+	}
+	if err := logJoin(ctx, tx, assignment, logContext{operator: operator}, ""); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (r *Repository) insertAssignment(ctx context.Context, q rowQuerier, assignment *ProjectAssignment) error {
@@ -225,32 +238,89 @@ func (r *Repository) ListAssignmentsByEmployee(ctx context.Context, employeeID i
 	return assignments, nil
 }
 
-func updateSharesTx(ctx context.Context, tx pgx.Tx, employeeID int, shares []AssignmentShare) error {
+// lockShares reads the current share of the given assignments of an employee and locks the rows, so the "before" in
+// the log is the value the update really replaces. It fails when one of them is gone.
+func lockShares(ctx context.Context, tx pgx.Tx, employeeID int, ids []int) (map[int]sharePoint, error) {
+	out := make(map[int]sharePoint, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT id, project_id, allocation_pct FROM project_assignments
+		WHERE id = ANY($1) AND employee_id = $2 AND deleted_at IS NULL
+		ORDER BY id FOR UPDATE`, ids, employeeID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read allocation_pct: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		var p sharePoint
+		if err := rows.Scan(&id, &p.projectID, &p.pct); err != nil {
+			return nil, fmt.Errorf("failed to read allocation_pct: %w", err)
+		}
+		out[id] = p
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if _, ok := out[id]; !ok {
+			return nil, fmt.Errorf("assignment not found")
+		}
+	}
+	return out, nil
+}
+
+// sharePoint is the project and share an assignment had before a change.
+type sharePoint struct{ projectID, pct int }
+
+// updateSharesTx sets the new shares and logs a rebalance row for each assignment whose share really changed.
+func updateSharesTx(ctx context.Context, tx pgx.Tx, employeeID int, shares []AssignmentShare, lc logContext) error {
+	ids := make([]int, len(shares))
+	for i, s := range shares {
+		ids[i] = s.AssignmentID
+	}
+	before, err := lockShares(ctx, tx, employeeID, ids)
+	if err != nil {
+		return err
+	}
 	now := time.Now()
 	for _, s := range shares {
-		res, err := tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			UPDATE project_assignments SET allocation_pct = $3, updated_at = $4
 			WHERE id = $1 AND employee_id = $2 AND deleted_at IS NULL
-		`, s.AssignmentID, employeeID, s.AllocationPct, now)
-		if err != nil {
+		`, s.AssignmentID, employeeID, s.AllocationPct, now); err != nil {
 			return fmt.Errorf("failed to update allocation_pct: %w", err)
 		}
-		if res.RowsAffected() == 0 {
-			return fmt.Errorf("assignment not found")
+		old := before[s.AssignmentID]
+		if old.pct == s.AllocationPct {
+			continue
+		}
+		if err := assignmentlog.Insert(ctx, tx, assignmentlog.Entry{
+			Action: assignmentlog.ActionRebalance, EmployeeID: employeeID, ProjectID: old.projectID, AssignmentID: s.AssignmentID,
+			BatchID: lc.batch, EffectiveDate: lc.effective, OperatorID: lc.operator,
+			Before: map[string]any{"allocation_pct": old.pct}, After: map[string]any{"allocation_pct": s.AllocationPct},
+		}); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
 // RebalanceAssignments updates allocation_pct of several assignments in one transaction.
-func (r *Repository) RebalanceAssignments(ctx context.Context, employeeID int, shares []AssignmentShare) error {
+func (r *Repository) RebalanceAssignments(ctx context.Context, employeeID int, shares []AssignmentShare, operator string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
 
-	if err := updateSharesTx(ctx, tx, employeeID, shares); err != nil {
+	batch, err := newBatchID(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if err := updateSharesTx(ctx, tx, employeeID, shares, logContext{operator: operator, batch: batch}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -258,50 +328,64 @@ func (r *Repository) RebalanceAssignments(ctx context.Context, employeeID int, s
 
 // splitShareTx gives an assignment a new share from a date on without touching the months before it: the assignment
 // ends on that date and a new period on the same project, with the same role, level and notes, carries the new share.
-func (r *Repository) splitShareTx(ctx context.Context, tx pgx.Tx, employeeID int, s AssignmentShare, from time.Time) error {
+func (r *Repository) splitShareTx(ctx context.Context, tx pgx.Tx, employeeID int, s AssignmentShare, from time.Time, lc logContext) error {
 	old := &ProjectAssignment{}
 	err := tx.QueryRow(ctx, `
-		SELECT project_id, role, planned_leave, project_level, notes
+		SELECT project_id, role, planned_leave, project_level, notes, allocation_pct
 		FROM project_assignments
 		WHERE id = $1 AND employee_id = $2 AND status <> $3 AND deleted_at IS NULL
 		FOR UPDATE
-	`, s.AssignmentID, employeeID, AssignmentStatusLeft).Scan(&old.ProjectID, &old.Role, &old.PlannedLeave, &old.ProjectLevel, &old.Notes)
+	`, s.AssignmentID, employeeID, AssignmentStatusLeft).Scan(&old.ProjectID, &old.Role, &old.PlannedLeave, &old.ProjectLevel, &old.Notes, &old.AllocationPct)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("assignment not found")
 		}
 		return fmt.Errorf("failed to read assignment: %w", err)
 	}
+	oldPct := old.AllocationPct
 	if _, err := tx.Exec(ctx, `UPDATE project_assignments SET status = $2, leave_date = $3, updated_at = $4 WHERE id = $1`,
 		s.AssignmentID, AssignmentStatusLeft, from, time.Now()); err != nil {
 		return fmt.Errorf("failed to end the earlier period: %w", err)
 	}
 	old.EmployeeID, old.Status, old.JoinDate, old.AllocationPct = employeeID, AssignmentStatusActive, from, s.AllocationPct
-	return r.insertAssignment(ctx, tx, old)
+	if err := r.insertAssignment(ctx, tx, old); err != nil {
+		return err
+	}
+	return assignmentlog.Insert(ctx, tx, assignmentlog.Entry{
+		Action: assignmentlog.ActionRebalance, EmployeeID: employeeID, ProjectID: old.ProjectID, AssignmentID: s.AssignmentID,
+		RelatedAssignmentIDs: []int{old.ID}, BatchID: lc.batch, EffectiveDate: lc.effective, OperatorID: lc.operator,
+		Before: map[string]any{"allocation_pct": oldPct},
+		After:  map[string]any{"allocation_pct": s.AllocationPct, "split": true, "new_assignment_id": old.ID},
+	})
 }
 
 // JoinWithRebalance rebalances existing assignments and inserts the new one atomically. The shares change from the
 // new assignment's join date on: those in split (see sharesToSplit) are cut in two at that date, the others take
-// their new share as they are.
-func (r *Repository) JoinWithRebalance(ctx context.Context, assignment *ProjectAssignment, shares []AssignmentShare, split map[int]bool) error {
+// their new share as they are. The join and every changed share are logged in the same transaction under one batch.
+func (r *Repository) JoinWithRebalance(ctx context.Context, assignment *ProjectAssignment, shares []AssignmentShare, split map[int]bool, operator string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
 
+	batch, err := newBatchID(ctx, tx)
+	if err != nil {
+		return err
+	}
+	lc := logContext{operator: operator, batch: batch, effective: &assignment.JoinDate}
 	var inPlace []AssignmentShare
 	for _, s := range shares {
 		if !split[s.AssignmentID] {
 			inPlace = append(inPlace, s)
 		}
 	}
-	if err := updateSharesTx(ctx, tx, assignment.EmployeeID, inPlace); err != nil {
+	if err := updateSharesTx(ctx, tx, assignment.EmployeeID, inPlace, lc); err != nil {
 		return err
 	}
 	for _, s := range shares {
 		if split[s.AssignmentID] {
-			if err := r.splitShareTx(ctx, tx, assignment.EmployeeID, s, assignment.JoinDate); err != nil {
+			if err := r.splitShareTx(ctx, tx, assignment.EmployeeID, s, assignment.JoinDate, lc); err != nil {
 				return err
 			}
 		}
@@ -309,12 +393,16 @@ func (r *Repository) JoinWithRebalance(ctx context.Context, assignment *ProjectA
 	if err := r.insertAssignment(ctx, tx, assignment); err != nil {
 		return err
 	}
+	if err := logJoin(ctx, tx, assignment, lc, ""); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
 // TransferAssignment ends the source assignment on leave and starts the new one(s) in one transaction: either all of it
-// happens or none. remaining is the part of the share that stays on the old project (nil when all of it moves).
-func (r *Repository) TransferAssignment(ctx context.Context, sourceID int, leave time.Time, remaining, target *ProjectAssignment) error {
+// happens or none. remaining is the part of the share that stays on the old project (nil when all of it moves). The
+// whole move is one log row.
+func (r *Repository) TransferAssignment(ctx context.Context, sourceID int, leave time.Time, remaining, target *ProjectAssignment, operator string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -322,61 +410,127 @@ func (r *Repository) TransferAssignment(ctx context.Context, sourceID int, leave
 	defer tx.Rollback(ctx)
 
 	// Only a running assignment can be moved; a second request for the same one finds it already ended.
-	res, err := tx.Exec(ctx, `
+	var fromProject, fromPct int
+	err = tx.QueryRow(ctx, `
 		UPDATE project_assignments SET status = $2, leave_date = $3, updated_at = $4
 		WHERE id = $1 AND status <> $2 AND deleted_at IS NULL
-	`, sourceID, AssignmentStatusLeft, leave, time.Now())
+		RETURNING project_id, allocation_pct
+	`, sourceID, AssignmentStatusLeft, leave, time.Now()).Scan(&fromProject, &fromPct)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrAssignmentAlreadyLeft
+	}
 	if err != nil {
 		return fmt.Errorf("failed to end the old assignment: %w", err)
 	}
-	if res.RowsAffected() == 0 {
-		return ErrAssignmentAlreadyLeft
-	}
+	related := []int{}
+	after := map[string]any{"move_pct": target.AllocationPct, "keep_pct": fromPct - target.AllocationPct}
 	if remaining != nil {
 		if err := r.insertAssignment(ctx, tx, remaining); err != nil {
 			return err
 		}
+		related = append(related, remaining.ID)
+		after["remaining_assignment_id"] = remaining.ID
 	}
 	if err := r.insertAssignment(ctx, tx, target); err != nil {
+		return err
+	}
+	related = append(related, target.ID)
+	after["to_assignment_id"] = target.ID
+	if target.Role != nil && *target.Role != "" {
+		after["role"] = *target.Role
+	}
+	if err := assignmentlog.Insert(ctx, tx, assignmentlog.Entry{
+		Action: assignmentlog.ActionTransfer, EmployeeID: target.EmployeeID, ProjectID: fromProject, ToProjectID: target.ProjectID,
+		AssignmentID: sourceID, RelatedAssignmentIDs: related, EffectiveDate: &leave,
+		Before: map[string]any{"allocation_pct": fromPct}, After: after,
+		Remark: derefOr(target.Notes), OperatorID: operator,
+	}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
 }
 
-func (r *Repository) UpdateAssignment(ctx context.Context, assignment *ProjectAssignment) error {
-	query := `
+// UpdateAssignment saves the editable fields. The values it replaces are read under a row lock, and a row is logged
+// only when something really changed.
+func (r *Repository) UpdateAssignment(ctx context.Context, assignment *ProjectAssignment, operator string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	old := &ProjectAssignment{}
+	err = tx.QueryRow(ctx, `
+		SELECT role, allocation_pct, planned_leave, project_level, notes
+		FROM project_assignments WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+	`, assignment.ID).Scan(&old.Role, &old.AllocationPct, &old.PlannedLeave, &old.ProjectLevel, &old.Notes)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("assignment not found")
+	}
+	if err != nil {
+		return fmt.Errorf("failed to read assignment: %w", err)
+	}
+
+	now := time.Now()
+	if _, err := tx.Exec(ctx, `
 		UPDATE project_assignments SET role = $2, allocation_pct = $3, planned_leave = $4,
 			project_level = $5, notes = $6, updated_at = $7
 		WHERE id = $1 AND deleted_at IS NULL
-	`
-
-	now := time.Now()
-	result, err := r.pool.Exec(ctx, query,
-		assignment.ID, assignment.Role, assignment.AllocationPct,
-		assignment.PlannedLeave, assignment.ProjectLevel, assignment.Notes, now,
-	)
-
-	if err != nil {
+	`, assignment.ID, assignment.Role, assignment.AllocationPct,
+		assignment.PlannedLeave, assignment.ProjectLevel, assignment.Notes, now); err != nil {
 		return fmt.Errorf("failed to update assignment: %w", err)
 	}
-	if result.RowsAffected() == 0 {
-		return fmt.Errorf("assignment not found")
-	}
 
+	if before, after := diffAssignment(old, assignment); len(after) > 0 {
+		if err := assignmentlog.Insert(ctx, tx, assignmentlog.Entry{
+			Action: assignmentlog.ActionUpdate, EmployeeID: assignment.EmployeeID, ProjectID: assignment.ProjectID,
+			AssignmentID: assignment.ID, Before: before, After: after, OperatorID: operator,
+		}); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
 	assignment.UpdatedAt = now
 	return nil
 }
 
-func (r *Repository) UpdateAssignmentStatus(ctx context.Context, id int, status AssignmentStatus, leaveDate *time.Time) error {
-	query := `UPDATE project_assignments SET status = $2, leave_date = $3, updated_at = $4 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, status, leaveDate, time.Now())
+// LeaveAssignment ends a running assignment on leaveDate and logs it with the reason. An assignment that already
+// left is refused (ErrAssignmentAlreadyLeft) by the statement itself, so two requests that raced past the check in
+// the service cannot both leave it, or both be logged.
+func (r *Repository) LeaveAssignment(ctx context.Context, id int, leaveDate time.Time, reason, operator string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var employeeID, projectID int
+	err = tx.QueryRow(ctx, `
+		UPDATE project_assignments SET status = $2, leave_date = $3, updated_at = $4
+		WHERE id = $1 AND status <> $2 AND deleted_at IS NULL
+		RETURNING employee_id, project_id
+	`, id, AssignmentStatusLeft, leaveDate, time.Now()).Scan(&employeeID, &projectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		var one int
+		if e := tx.QueryRow(ctx, `SELECT 1 FROM project_assignments WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&one); errors.Is(e, pgx.ErrNoRows) {
+			return fmt.Errorf("assignment not found")
+		}
+		return ErrAssignmentAlreadyLeft
+	}
 	if err != nil {
 		return fmt.Errorf("failed to update assignment status: %w", err)
 	}
-	if result.RowsAffected() == 0 {
-		return fmt.Errorf("assignment not found")
+	if err := assignmentlog.Insert(ctx, tx, assignmentlog.Entry{
+		Action: assignmentlog.ActionLeave, EmployeeID: employeeID, ProjectID: projectID, AssignmentID: id,
+		EffectiveDate: &leaveDate, Remark: reason, OperatorID: operator,
+		Before: map[string]any{"status": "active", "leave_date": nil},
+		After:  map[string]any{"status": "left", "leave_date": dateOnly(leaveDate)},
+	}); err != nil {
+		return err
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 // EmployeeInScope reports whether the request may see the employee: always, unless it is limited to the people of
@@ -398,13 +552,38 @@ func (r *Repository) EmployeeInScope(ctx context.Context, employeeID int) (bool,
 // WithdrawAssignment removes a mistaken assignment from every calculation (soft delete) and keeps who
 // withdrew it and why. It reports false when there is no live assignment with that id.
 func (r *Repository) WithdrawAssignment(ctx context.Context, id int, reason, by string) (bool, error) {
-	result, err := r.pool.Exec(ctx, `
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+
+	var employeeID, projectID, pct int
+	var status string
+	var join time.Time
+	var leave *time.Time
+	err = tx.QueryRow(ctx, `
 		UPDATE project_assignments SET deleted_at = $2, withdrawn_by = $3, withdrawn_reason = $4, updated_at = $2
-		WHERE id = $1 AND deleted_at IS NULL`, id, time.Now(), by, reason)
+		WHERE id = $1 AND deleted_at IS NULL
+		RETURNING employee_id, project_id, allocation_pct, status, join_date, leave_date`, id, time.Now(), by, reason,
+	).Scan(&employeeID, &projectID, &pct, &status, &join, &leave)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("failed to withdraw assignment: %w", err)
 	}
-	return result.RowsAffected() == 1, nil
+	before := map[string]any{"allocation_pct": pct, "join_date": dateOnly(join), "status": status}
+	if leave != nil {
+		before["leave_date"] = dateOnly(*leave)
+	}
+	if err := assignmentlog.Insert(ctx, tx, assignmentlog.Entry{
+		Action: assignmentlog.ActionWithdraw, EmployeeID: employeeID, ProjectID: projectID, AssignmentID: id,
+		Before: before, Remark: reason, OperatorID: by,
+	}); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
 }
 
 // Adjustment operations
@@ -416,17 +595,30 @@ func (r *Repository) CreateAdjustment(ctx context.Context, adjustment *Allocatio
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		RETURNING id, created_at
 	`
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
 
-	err := r.pool.QueryRow(ctx, query,
+	err = tx.QueryRow(ctx, query,
 		adjustment.AssignmentID, adjustment.EmployeeID, adjustment.ProjectID, adjustment.Month,
 		adjustment.OriginalPct, adjustment.AdjustedPct, adjustment.Reason,
 		adjustment.ApprovedBy, adjustment.ApprovedAt, adjustment.CreatedBy, adjustment.CreatedAt,
 	).Scan(&adjustment.ID, &adjustment.CreatedAt)
-
 	if err != nil {
 		return fmt.Errorf("failed to create adjustment: %w", err)
 	}
-	return nil
+	if err := assignmentlog.Insert(ctx, tx, assignmentlog.Entry{
+		Action: assignmentlog.ActionAdjustmentCreate, EmployeeID: adjustment.EmployeeID, ProjectID: adjustment.ProjectID,
+		AssignmentID: adjustment.AssignmentID, EffectiveDate: &adjustment.Month,
+		Before: map[string]any{"pct": adjustment.OriginalPct},
+		After:  map[string]any{"pct": adjustment.AdjustedPct, "adjustment_id": adjustment.ID, "month": adjustment.Month.Format("2006-01")},
+		Remark: adjustment.Reason, OperatorID: adjustment.CreatedBy,
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (r *Repository) GetAdjustmentByID(ctx context.Context, id int) (*AllocationAdjustment, error) {
@@ -511,24 +703,39 @@ func (r *Repository) ListAdjustments(ctx context.Context, employeeID *int, month
 }
 
 // ApproveAdjustment records the approval once: a second approval is refused so the first approver and time stay.
-func (r *Repository) ApproveAdjustment(ctx context.Context, id int, approvedBy *int) error {
-	query := `UPDATE allocation_adjustments SET approved_by = $2, approved_at = $3 WHERE id = $1 AND approved_at IS NULL`
-	result, err := r.pool.Exec(ctx, query, id, approvedBy, time.Now())
+func (r *Repository) ApproveAdjustment(ctx context.Context, id int, approvedBy *int, operator string) error {
+	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to approve adjustment: %w", err)
+		return err
 	}
-	if result.RowsAffected() == 0 {
+	defer tx.Rollback(ctx)
+
+	var assignmentID, employeeID, projectID int
+	var month time.Time
+	err = tx.QueryRow(ctx, `
+		UPDATE allocation_adjustments SET approved_by = $2, approved_at = $3
+		WHERE id = $1 AND approved_at IS NULL
+		RETURNING assignment_id, employee_id, project_id, month`, id, approvedBy, time.Now(),
+	).Scan(&assignmentID, &employeeID, &projectID, &month)
+	if errors.Is(err, pgx.ErrNoRows) {
 		var one int
-		err := r.pool.QueryRow(ctx, `SELECT 1 FROM allocation_adjustments WHERE id = $1`, id).Scan(&one)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if e := tx.QueryRow(ctx, `SELECT 1 FROM allocation_adjustments WHERE id = $1`, id).Scan(&one); errors.Is(e, pgx.ErrNoRows) {
 			return fmt.Errorf("adjustment not found")
-		}
-		if err != nil {
-			return fmt.Errorf("failed to approve adjustment: %w", err)
 		}
 		return ErrAdjustmentApproved
 	}
-	return nil
+	if err != nil {
+		return fmt.Errorf("failed to approve adjustment: %w", err)
+	}
+	if err := assignmentlog.Insert(ctx, tx, assignmentlog.Entry{
+		Action: assignmentlog.ActionAdjustmentApprove, EmployeeID: employeeID, ProjectID: projectID, AssignmentID: assignmentID,
+		EffectiveDate: &month, Before: map[string]any{"approved": false},
+		After:      map[string]any{"approved": true, "adjustment_id": id, "month": month.Format("2006-01")},
+		OperatorID: operator,
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // Related data helpers
