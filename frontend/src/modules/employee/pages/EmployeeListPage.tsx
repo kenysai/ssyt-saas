@@ -8,6 +8,7 @@ import {
   DialogActions,
   TextField,
   FormControl,
+  FormHelperText,
   InputLabel,
   Select,
   MenuItem,
@@ -35,6 +36,7 @@ import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { EmployeeProjectInfo } from '../components/EmployeeProjectInfo'
 import { departmentApi, type Department } from '@/modules/organization/api'
 import { companyApi } from '@/modules/company/api'
+import { workplaceApi } from '@/modules/workplace/api'
 import { positionConfigApi } from '@/modules/position_config/api'
 import { projectApi } from '@/modules/project/api'
 import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell, DepartmentCascader } from '@/components'
@@ -56,6 +58,8 @@ const EMPLOYEE_SAMPLE_COLUMNS: SampleColumn[] = [
   { key: 'base_level', zh: '等级', en: 'Base Level' },
   { key: 'hire_date', zh: '入职日期', en: 'Hire Date' },
   { key: 'department_ids', zh: '部门id', en: 'Department IDs' },
+  { key: 'base_city', zh: 'Base地', en: 'Base City' },
+  { key: 'workplace', zh: '职场', en: 'Workplace' },
 ]
 
 function computeRowWarnings(
@@ -75,7 +79,7 @@ function computeRowWarnings(
 }
 
 export function EmployeeListPage() {
-  const [search, setSearch] = useState({ name: '', status: '', gender: '', department_id: '', company_id: '' })
+  const [search, setSearch] = useState({ name: '', status: '', gender: '', department_id: '', company_id: '', workplace_id: '', base_city: '' })
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const updateSearch = (patch: Partial<typeof search>) => {
     setSearch(s => ({ ...s, ...patch }))
@@ -99,6 +103,8 @@ export function EmployeeListPage() {
     english_name: '',
     employee_no: '',
     company_id: '' as string,
+    workplace_id: '' as string,
+    base_city: '',
     email: '',
     phone: '',
     position: '',
@@ -127,6 +133,7 @@ export function EmployeeListPage() {
       ...search,
       department_id: search.department_id ? Number(search.department_id) : undefined,
       company_id: search.company_id ? Number(search.company_id) : undefined,
+      workplace_id: search.workplace_id ? Number(search.workplace_id) : undefined,
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
     }),
@@ -144,6 +151,34 @@ export function EmployeeListPage() {
   })
   const companies = companyData?.success ? companyData.data : []
   const defaultCompanyId = String((companies.find(c => c.is_wecom_synced) ?? companies[0])?.id ?? '')
+
+  // Every workplace; the form and the filter narrow it to a company themselves.
+  const { data: workplaceData } = useQuery({
+    queryKey: ['workplaces', 'all'],
+    queryFn: () => workplaceApi.list(),
+  })
+  const allWorkplaces = workplaceData?.success ? workplaceData.data : []
+
+  // Base地 options: the maintained active cities first, then other texts employees use. Under ['employees'] so
+  // that a change to an employee (which may add a new text) refreshes it.
+  const { data: baseCityData } = useQuery({
+    queryKey: ['employees', 'base-cities'],
+    queryFn: employeeApi.baseCities,
+  })
+  const baseCityOptions = baseCityData?.success ? baseCityData.data.map(c => c.value) : []
+
+  // The workplaces a company's employee may be given: its active ones, plus the one the employee already has
+  // (even when inactive or deleted since).
+  const workplaceChoices = (companyId: string) => {
+    const choices = allWorkplaces
+      .filter(w => String(w.company_id) === companyId && w.is_active)
+      .map(w => ({ id: String(w.id), label: w.display_name }))
+    const current = editingEmp?.workplace
+    if (current && String(editingEmp?.company_id) === companyId && formData.workplace_id === String(current.id) && !choices.some(c => c.id === String(current.id))) {
+      choices.push({ id: String(current.id), label: t('employee.message.workplaceInactive', { name: current.display_name }) })
+    }
+    return choices
+  }
 
   const { data: auditData } = useQuery({
     queryKey: ['employees', selectedEmp?.id, 'audit-logs'],
@@ -259,6 +294,8 @@ export function EmployeeListPage() {
       english_name: '',
       employee_no: '',
       company_id: defaultCompanyId,
+      workplace_id: '',
+      base_city: '',
       email: '',
       phone: '',
       position: '',
@@ -284,6 +321,8 @@ export function EmployeeListPage() {
             english_name: data.english_name || '',
             employee_no: data.employee_no || '',
             company_id: String(data.company_id ?? defaultCompanyId),
+            workplace_id: data.workplace_id ? String(data.workplace_id) : '',
+            base_city: data.base_city || '',
             email: data.email || '',
             phone: data.phone || '',
             position: data.position || '',
@@ -321,6 +360,9 @@ export function EmployeeListPage() {
         data: {
           name: formData.name,
           company_id: Number(formData.company_id),
+          // always sent on an edit: 0 clears the workplace, '' clears the Base地 (leaving them out means "unchanged")
+          workplace_id: Number(formData.workplace_id) || 0,
+          base_city: formData.base_city.trim(),
           english_name: formData.english_name || undefined,
           email: formData.email || undefined,
           phone: formData.phone || undefined,
@@ -337,6 +379,8 @@ export function EmployeeListPage() {
       createMutation.mutate({
         name: formData.name,
         company_id: Number(formData.company_id),
+        workplace_id: formData.workplace_id ? Number(formData.workplace_id) : undefined,
+        base_city: formData.base_city.trim() || undefined,
         english_name: formData.english_name || undefined,
         email: formData.email || undefined,
         phone: formData.phone || undefined,
@@ -445,6 +489,8 @@ export function EmployeeListPage() {
           base_level,
           hire_date,
           department_ids: deptIds,
+          base_city: get('base_city') || get('base地') || get('base_地') || get('base') || undefined,
+          workplace: get('workplace') || get('职场') || undefined,
         }
         if (!row.name) continue
 
@@ -546,6 +592,8 @@ export function EmployeeListPage() {
       },
     },
     { field: 'company', headerName: t('employee.field.company'), width: 130, valueGetter: (_, row) => (row as Employee).company?.name || '-' },
+    { field: 'base_city', headerName: t('employee.field.baseCity'), width: 100, valueGetter: (_, row) => (row as Employee).base_city || '-' },
+    { field: 'workplace', headerName: t('employee.field.workplace'), width: 130, valueGetter: (_, row) => (row as Employee).workplace?.display_name || '-' },
     { field: 'email', headerName: t('employee.field.email'), flex: 1.5, minWidth: 160 },
     { field: 'phone', headerName: t('employee.field.phone'), width: 130 },
     {
@@ -651,10 +699,30 @@ export function EmployeeListPage() {
           </FormControl>
           <FormControl size="small" sx={{ minWidth: 140 }}>
             <InputLabel>{t('employee.filter.company')}</InputLabel>
-            <Select value={search.company_id} label={t('employee.filter.company')} onChange={(e) => updateSearch({ company_id: e.target.value })}>
+            <Select value={search.company_id} label={t('employee.filter.company')} onChange={(e) => updateSearch({ company_id: e.target.value, workplace_id: '' })}>
               <MenuItem value="">{t('common.option.all')}</MenuItem>
               {companies.map((c) => (
                 <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 140 }}>
+            <InputLabel>{t('employee.filter.workplace')}</InputLabel>
+            <Select value={search.workplace_id} label={t('employee.filter.workplace')} onChange={(e) => updateSearch({ workplace_id: e.target.value })}>
+              <MenuItem value="">{t('common.option.all')}</MenuItem>
+              {allWorkplaces
+                .filter((w) => !search.company_id || String(w.company_id) === search.company_id)
+                .map((w) => (
+                  <MenuItem key={w.id} value={String(w.id)}>{search.company_id ? w.display_name : `${w.display_name}（${w.company_name}）`}</MenuItem>
+                ))}
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 120 }}>
+            <InputLabel>{t('employee.filter.baseCity')}</InputLabel>
+            <Select value={search.base_city} label={t('employee.filter.baseCity')} onChange={(e) => updateSearch({ base_city: e.target.value })}>
+              <MenuItem value="">{t('common.option.all')}</MenuItem>
+              {baseCityOptions.map((city) => (
+                <MenuItem key={city} value={city}>{city}</MenuItem>
               ))}
             </Select>
           </FormControl>
@@ -738,13 +806,53 @@ export function EmployeeListPage() {
                   <Select
                     value={formData.company_id}
                     label={t('employee.field.company')}
-                    onChange={(e) => setFormData({ ...formData, company_id: e.target.value })}
+                    onChange={(e) => setFormData({
+                      ...formData,
+                      company_id: e.target.value,
+                      // a workplace belongs to one company, so it does not carry over to another
+                      workplace_id: e.target.value === formData.company_id ? formData.workplace_id : '',
+                    })}
                   >
                     {companies.map((c) => (
                       <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>
                     ))}
                   </Select>
                 </FormControl>
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <FormControl fullWidth>
+                  <InputLabel>{t('employee.field.workplace')}</InputLabel>
+                  <Select
+                    value={formData.workplace_id}
+                    label={t('employee.field.workplace')}
+                    onChange={(e) => setFormData({ ...formData, workplace_id: e.target.value })}
+                  >
+                    <MenuItem value="">{t('employee.placeholder.workplaceNone')}</MenuItem>
+                    {workplaceChoices(formData.company_id).map((w) => (
+                      <MenuItem key={w.id} value={w.id}>{w.label}</MenuItem>
+                    ))}
+                  </Select>
+                  <FormHelperText>
+                    {workplaceChoices(formData.company_id).length === 0 ? t('employee.message.workplaceNoOptions') : t('employee.message.workplaceHint')}
+                  </FormHelperText>
+                </FormControl>
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <Autocomplete
+                  freeSolo
+                  options={baseCityOptions}
+                  inputValue={formData.base_city}
+                  onInputChange={(_e, value) => setFormData((f) => ({ ...f, base_city: value }))}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      label={t('employee.field.baseCity')}
+                      placeholder={t('employee.placeholder.baseCity')}
+                      helperText={t('employee.message.baseCityHint')}
+                      slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, maxLength: 50 } }}
+                    />
+                  )}
+                />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <DepartmentCascader
@@ -885,6 +993,8 @@ export function EmployeeListPage() {
                   {selectedEmp.english_name && <Typography><strong>{t('employee.field.englishName')}:</strong> {selectedEmp.english_name}</Typography>}
                   <Typography><strong>{t('employee.field.employeeNo')}:</strong> {selectedEmp.employee_no}</Typography>
                   <Typography><strong>{t('employee.field.company')}:</strong> {selectedEmp.company?.name || '-'}</Typography>
+                  <Typography><strong>{t('employee.field.workplace')}:</strong> {selectedEmp.workplace?.display_name || '-'}</Typography>
+                  <Typography><strong>{t('employee.field.baseCity')}:</strong> {selectedEmp.base_city || '-'}</Typography>
                   <Typography><strong>{t('common.label.status')}:</strong> <StatusChip status={selectedEmp.status} /></Typography>
                   <Typography><strong>{t('employee.field.displayTitle')}:</strong> {(() => {
                     const levelLabel = t(`employee.baseLevel.${selectedEmp.base_level}`, { defaultValue: selectedEmp.base_level })
@@ -1079,6 +1189,8 @@ export function EmployeeListPage() {
           },
           { header: t('employee.field.wecomUserid'), width: 90, render: (row) => row.wecom_userid || '-' },
           { header: t('employee.field.position'), width: 90, render: (row) => row.position || '-' },
+          { header: t('employee.field.baseCity'), width: 80, render: (row) => row.base_city || '-' },
+          { header: t('employee.field.workplace'), width: 100, render: (row) => row.workplace || '-' },
           {
             header: t('employee.field.baseLevel'),
             width: 105,
@@ -1163,7 +1275,7 @@ export function EmployeeListPage() {
         onSubmit={handleImport}
         sampleFileName="employee_import_template.xlsx"
         sampleColumns={EMPLOYEE_SAMPLE_COLUMNS}
-        sampleExampleRow={['张三', 'E0001', 'zhangsan', 'male', 'zhangsan@example.com', '13800000000', '', '', '前端工程师', 'senior', '2024-01-15', '1|2']}
+        sampleExampleRow={['张三', 'E0001', 'zhangsan', 'male', 'zhangsan@example.com', '13800000000', '', '', '前端工程师', 'senior', '2024-01-15', '1|2', '上海', '']}
       />
     </ListPageShell>
   )
