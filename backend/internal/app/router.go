@@ -4,6 +4,7 @@ import (
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
+	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/asset"
 	"github.com/dgt-saas/backend/internal/modules/invoice"
 	"github.com/dgt-saas/backend/internal/modules/auth"
@@ -44,6 +45,7 @@ func NewRouter(
 	empHandler *employee.Handler,
 	projectHandler *project.Handler,
 	allocationHandler *allocation.Handler,
+	changeLogHandler *assignmentlog.Handler,
 	wecomHandler *wecom.Handler,
 	wecomCallbackHandler *wecom.CallbackHandler,
 	positionConfigHandler *position_config.Handler,
@@ -131,6 +133,9 @@ func NewRouter(
 			// Allocation routes
 			if allocationHandler != nil {
 				allocationHandler.RegisterRoutes(protected, rbacMiddleware)
+			}
+			if changeLogHandler != nil {
+				changeLogHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Report routes (read-only)

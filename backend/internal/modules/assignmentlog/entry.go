@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5"
 )
 
 // Action is what happened.
@@ -40,7 +40,7 @@ const MaxRemarkLength = 500
 
 // Execer is what Insert needs from a pgx transaction (or pool).
 type Execer interface {
-	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 // Entry is one log row. Names (employee, projects, operator) are not passed in: Insert copies them from the tables
@@ -72,17 +72,24 @@ SELECT $1, emp.id, emp.name, emp.employee_no, $3::int, p.name,
 FROM employees emp
 LEFT JOIN projects p ON p.id = $3::int
 LEFT JOIN projects tp ON tp.id = $4::int
-WHERE emp.id = $2`
+WHERE emp.id = $2
+RETURNING id`
 
 // Insert writes one row. Call it with the transaction of the change; an error means the change must not commit.
 func Insert(ctx context.Context, q Execer, e Entry) error {
+	_, err := InsertID(ctx, q, e)
+	return err
+}
+
+// InsertID is Insert that also returns the id of the new row.
+func InsertID(ctx context.Context, q Execer, e Entry) (int64, error) {
 	before, err := jsonOrNull(e.Before)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	after, err := jsonOrNull(e.After)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	related := e.RelatedAssignmentIDs
 	if related == nil {
@@ -97,16 +104,17 @@ func Insert(ctx context.Context, q Execer, e Entry) error {
 	if e.EffectiveDate != nil {
 		effective = e.EffectiveDate.Format("2006-01-02")
 	}
-	tag, err := q.Exec(ctx, insertSQL,
+	var id int64
+	err = q.QueryRow(ctx, insertSQL,
 		string(e.Action), e.EmployeeID, nullInt(e.ProjectID), nullInt(e.ToProjectID), nullInt(e.AssignmentID),
-		related, nullStr(e.BatchID), effective, before, after, nullStr(e.Remark), e.OperatorID)
+		related, nullStr(e.BatchID), effective, before, after, nullStr(e.Remark), e.OperatorID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrEmployeeMissing
+	}
 	if err != nil {
-		return fmt.Errorf("write assignment change log: %w", err)
+		return 0, fmt.Errorf("write assignment change log: %w", err)
 	}
-	if tag.RowsAffected() != 1 {
-		return ErrEmployeeMissing
-	}
-	return nil
+	return id, nil
 }
 
 // Date formats a date the way before/after values carry them.

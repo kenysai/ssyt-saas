@@ -11,6 +11,7 @@ import (
 	"github.com/dgt-saas/backend/internal/infra/redis"
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
+	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/asset"
 	"github.com/dgt-saas/backend/internal/modules/invoice"
 	"github.com/dgt-saas/backend/internal/modules/auth"
@@ -165,6 +166,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	allocationRepo := allocation.NewRepository(database.Pool)
 	allocationService := allocation.NewService(allocationRepo)
 	allocationHandler := allocation.NewHandler(allocationService)
+	changeLogHandler := assignmentlog.NewHandler(assignmentlog.NewService(assignmentlog.NewRepository(database.Pool)))
 
 	// Initialize report module (read-only reports; allocation numbers come from the allocation service)
 	reportRepo := report.NewRepository(database.Pool)
@@ -238,7 +240,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	invoiceHandler := invoice.NewHandler(invoiceService)
 
 	// Initialize router
-	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, workplaceHandler, baseCityHandler, reportHandler, invoiceHandler, recruitHandler)
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, changeLogHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, workplaceHandler, baseCityHandler, reportHandler, invoiceHandler, recruitHandler)
 
 	return &Application{
 		Router:                 router,
