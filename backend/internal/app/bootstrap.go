@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/infra/db"
@@ -14,6 +15,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/asset"
 	"github.com/dgt-saas/backend/internal/modules/invoice"
+	"github.com/dgt-saas/backend/internal/modules/auditlog"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/basecity"
 	"github.com/dgt-saas/backend/internal/modules/company"
@@ -27,6 +29,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/wecom"
 	"github.com/dgt-saas/backend/internal/modules/workplace"
 	"github.com/dgt-saas/backend/internal/modules/wecom/client"
+	"github.com/dgt-saas/backend/internal/pkg/audit"
 	"go.uber.org/zap"
 )
 
@@ -50,6 +53,11 @@ type Application struct {
 	TechStackConfigHandler *tech_stack_config.Handler
 	AssetHandler           *asset.Handler
 	InvoiceHandler         *invoice.Handler
+	// Audit is nil when AUDIT_ENABLED=false.
+	Audit *audit.Recorder
+
+	auditStop context.CancelFunc // stops the partition maintainer
+	auditDone chan struct{}      // closed when the maintainer has stopped
 }
 
 func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
@@ -239,8 +247,37 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	invoiceService := invoice.NewService(invoiceRepo)
 	invoiceHandler := invoice.NewHandler(invoiceService)
 
+	// Audit trail: recorder (batch writer), partition maintainer and the viewer API. The viewer is always
+	// mounted so what was recorded stays readable even when recording is switched off.
+	retention, clamped := audit.NormalizeRetention(cfg.Audit.RetentionDays)
+	if clamped {
+		log.Warn("AUDIT_RETENTION_DAYS is below the minimum and was raised", zap.Int("minimum_days", audit.MinRetentionDays))
+	}
+	var auditRec *audit.Recorder
+	var auditStop context.CancelFunc
+	var auditDone chan struct{}
+	var auditStats auditlog.StatsProvider
+	if !cfg.Audit.Disabled {
+		auditRec = audit.NewRecorder(&audit.PoolSink{Pool: database.Pool}, audit.Config{QueueSize: cfg.Audit.QueueSize}, log)
+		auditStats = auditRec
+		maint := &audit.Maintainer{Pool: database.Pool, Recorder: auditRec, Log: log, RetentionDays: retention, ArchiveDir: cfg.Audit.ArchiveDir}
+		var ctx context.Context
+		ctx, auditStop = context.WithCancel(context.Background())
+		auditDone = make(chan struct{})
+		go func() {
+			defer close(auditDone)
+			maint.Run(ctx)
+		}()
+		log.Info("Audit trail enabled", zap.Bool("log_reads", !cfg.Audit.SkipReads), zap.Int("retention_days", retention))
+	} else {
+		log.Warn("Audit trail is switched off (AUDIT_ENABLED=false): nothing is being recorded")
+	}
+	auditHandler := auditlog.NewHandler(auditlog.NewService(auditlog.NewRepository(database.Pool), auditStats,
+		auditlog.Settings{Enabled: !cfg.Audit.Disabled, LogReads: !cfg.Audit.SkipReads, RetentionDays: retention}))
+
 	// Initialize router
-	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, changeLogHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, workplaceHandler, baseCityHandler, reportHandler, invoiceHandler, recruitHandler)
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, changeLogHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, workplaceHandler, baseCityHandler, reportHandler, invoiceHandler, recruitHandler,
+		auditRec, audit.Options{SkipReads: cfg.Audit.SkipReads}, auditHandler)
 
 	return &Application{
 		Router:                 router,
@@ -262,11 +299,30 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		TechStackConfigHandler: techStackHandler,
 		AssetHandler:           assetHandler,
 		InvoiceHandler:         invoiceHandler,
+		Audit:                  auditRec,
+		auditStop:              auditStop,
+		auditDone:              auditDone,
 	}, nil
 }
 
 func (a *Application) Close() error {
 	var errs []error
+
+	// Stop the partition maintainer, then write out every queued audit event. The HTTP server has already been
+	// shut down by the caller, so every request that was in flight has queued its event. This must happen
+	// before the database pool closes.
+	if a.auditStop != nil {
+		a.auditStop()
+		<-a.auditDone
+	}
+	if a.Audit != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := a.Audit.Close(ctx); err != nil {
+			a.log.Error("audit trail could not be flushed completely", zap.Error(err))
+			errs = append(errs, err)
+		}
+		cancel()
+	}
 
 	if a.db != nil {
 		if err := a.db.Close(); err != nil {

@@ -7,6 +7,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/asset"
 	"github.com/dgt-saas/backend/internal/modules/invoice"
+	"github.com/dgt-saas/backend/internal/modules/auditlog"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/basecity"
 	"github.com/dgt-saas/backend/internal/modules/company"
@@ -19,6 +20,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
 	"github.com/dgt-saas/backend/internal/modules/workplace"
+	"github.com/dgt-saas/backend/internal/pkg/audit"
 	"github.com/dgt-saas/backend/internal/pkg/middleware"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -57,6 +59,9 @@ func NewRouter(
 	reportHandler *report.Handler,
 	invoiceHandler *invoice.Handler,
 	recruitHandler *recruit.Handler,
+	auditRecorder *audit.Recorder,
+	auditOptions audit.Options,
+	auditHandler *auditlog.Handler,
 ) *Router {
 	if cfg.IsProduction() {
 		gin.SetMode(gin.ReleaseMode)
@@ -73,6 +78,11 @@ func NewRouter(
 	// Global middleware
 	engine.Use(middleware.Recovery(log))
 	engine.Use(middleware.Logging(log))
+	// Audit sits after Logging and before CORS and authentication: it sees every request (the 401s and 403s that
+	// authentication produces included) and reads the identity only after the chain has run. nil = auditing off.
+	if auditRecorder != nil {
+		engine.Use(audit.Middleware(auditRecorder, auditActor, auditOptions))
+	}
 	corsOrigins := cfg.AllowedOrigins()
 	engine.Use(middleware.CORS(corsOrigins))
 
@@ -138,6 +148,11 @@ func NewRouter(
 				changeLogHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
+			// Audit trail viewer (audit:view; read-only, there is no API that changes an event)
+			if auditHandler != nil {
+				auditHandler.RegisterRoutes(protected, rbacMiddleware)
+			}
+
 			// Report routes (read-only)
 			if reportHandler != nil {
 				reportHandler.RegisterRoutes(protected, rbacMiddleware)
@@ -195,4 +210,19 @@ func NewRouter(
 	}
 
 	return &Router{Engine: engine}
+}
+
+
+// auditActor reads who made the request from what authentication left in the gin context.
+func auditActor(c *gin.Context) audit.Actor {
+	a := audit.Actor{
+		UserID:     auth.GetUserID(c),
+		EmployeeID: auth.GetEmployeeID(c),
+		Roles:      auth.GetRoles(c),
+		DataScope:  c.GetString("data_scope"), // unset when the request was refused before the scope was loaded
+	}
+	if claims := auth.GetClaims(c); claims != nil {
+		a.Name = claims.Name
+	}
+	return a
 }

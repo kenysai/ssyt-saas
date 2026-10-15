@@ -3,7 +3,7 @@ SET client_min_messages = warning;
 -- restores the default company. Roles/permissions/role_permissions (from migrations) are kept.
 TRUNCATE TABLE employees, workplaces, base_cities, assignment_change_logs, departments, clients, projects, recruit_project_teams, job_vacancies, candidates, users,
   wecom_sync_records, wecom_sync_pending_changes, monthly_allocation_snapshots,
-  allocation_validation_runs, auth_audit_log, invoices, invoice_parties, invoice_sellers,
+  allocation_validation_runs, auth_audit_log, audit_events, invoices, invoice_parties, invoice_sellers,
   resume_import_tasks, resume_archive, recruit_report_insights, recruit_report_insight_locks, recruit_settings
   RESTART IDENTITY CASCADE;
 DELETE FROM companies WHERE name <> '我司';

@@ -23,6 +23,7 @@ import (
 	"github.com/dgt-saas/backend/internal/app"
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/audit"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -44,6 +45,8 @@ type Env struct {
 	Engine *gin.Engine
 	JWT    *auth.JWTManager
 	Sess   *auth.SessionManager
+	// Audit is the app's audit recorder: tests flush it (AuditFlush) before reading audit_events, and may swap its sink.
+	Audit *audit.Recorder
 
 	wecomMu    sync.Mutex
 	wecomCodes map[string]string // login code -> WeCom userid; "" value = non-member
@@ -141,6 +144,7 @@ func build(dbURL string) (*Env, error) {
 	env.Engine = application.Router.Engine
 	env.JWT = auth.NewJWTManager(jwtSecret)
 	env.Sess = auth.NewSessionManager(rc, 0)
+	env.Audit = application.Audit
 	return env, nil
 }
 
@@ -248,6 +252,9 @@ func baseCitiesSeedSQL(t testing.TB) string {
 func (e *Env) Reset(t testing.TB) {
 	t.Helper()
 	ctx := context.Background()
+	// Events of the previous test may still be queued (reads are written in batches): write them out first, or they
+	// would land in the table after it was emptied.
+	e.AuditFlush(t)
 	for _, q := range []string{resetSQL, baseCitiesSeedSQL(t), seedRBACSQL} {
 		if _, err := e.Pool.Exec(ctx, q); err != nil {
 			t.Fatalf("reset test data: %v", err)
@@ -264,6 +271,20 @@ func (e *Env) Reset(t testing.TB) {
 		if err := e.Redis.Del(ctx, keys...).Err(); err != nil {
 			t.Fatalf("clear rate-limit counters: %v", err)
 		}
+	}
+}
+
+// AuditFlush writes every queued audit event (and every open de-duplication window) to the database. Call it before
+// reading audit_events; events of security-relevant requests (sign-in, exports, user/role changes) need no flush.
+func (e *Env) AuditFlush(t testing.TB) {
+	t.Helper()
+	if e.Audit == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := e.Audit.Flush(ctx); err != nil {
+		t.Fatalf("flush audit events: %v", err)
 	}
 }
 
