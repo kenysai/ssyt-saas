@@ -115,7 +115,16 @@ const menuGroups: MenuGroupDef[] = [
           { key: '/projects/clients', labelKey: 'nav.projectsClients' },
         ],
       },
-      { key: '/allocation', icon: <AccountTreeIcon />, labelKey: 'nav.allocation', menuCode: 'menu:allocation' },
+      {
+        key: '/allocation',
+        icon: <AccountTreeIcon />,
+        labelKey: 'nav.allocation',
+        menuCode: 'menu:allocation',
+        children: [
+          { key: '/allocation', labelKey: 'nav.allocationOverview', exact: true },
+          { key: '/allocation/changes', labelKey: 'nav.allocationChanges' },
+        ],
+      },
     ],
   },
   {

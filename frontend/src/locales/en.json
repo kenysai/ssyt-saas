@@ -988,7 +988,6 @@
       "loadChangesFailed": "Failed to load the change records. Please try again later.",
       "change": {
         "separator": ", ",
-        "listSeparator": "; ",
         "join": "{{employee}} joined {{project}}",
         "joinPct": "{{pct}}% share",
         "joinFrom": "from {{date}}",

@@ -20,6 +20,7 @@ const DepartmentsPage = lazy(() => import('@/modules/organization/pages/Departme
 const EmployeeListPage = lazy(() => import('@/modules/employee/pages/EmployeeListPage').then((m) => ({ default: m.EmployeeListPage })))
 const ProjectListPage = lazy(() => import('@/modules/project/pages/ProjectListPage').then((m) => ({ default: m.ProjectListPage })))
 const AllocationListPage = lazy(() => import('@/modules/allocation/pages/AllocationListPage').then((m) => ({ default: m.AllocationListPage })))
+const AllocationChangeLogPage = lazy(() => import('@/modules/allocation/pages/AllocationChangeLogPage').then((m) => ({ default: m.AllocationChangeLogPage })))
 const CandidateListPage = lazy(() => import('@/modules/recruit/pages/CandidateListPage').then((m) => ({ default: m.CandidateListPage })))
 const TrashPage = lazy(() => import('@/modules/recruit/pages/TrashPage').then((m) => ({ default: m.TrashPage })))
 const JobListPage = lazy(() => import('@/modules/recruit/pages/JobListPage').then((m) => ({ default: m.JobListPage })))
@@ -129,7 +130,10 @@ export function AppRouter() {
               {/* Clients are the upstream of projects, so they live here and share menu:projects. */}
               <Route path="clients" element={<ClientListPage />} />
             </Route>
-            <Route path="allocation" element={<MenuGuard><AllocationListPage /></MenuGuard>} />
+            <Route path="allocation" element={<MenuGuard><Outlet /></MenuGuard>}>
+              <Route index element={<AllocationListPage />} />
+              <Route path="changes" element={<AllocationChangeLogPage />} />
+            </Route>
             <Route path="hr" element={<MenuGuard><Outlet /></MenuGuard>}>
               <Route index element={<Navigate to="candidates" replace />} />
               <Route path="candidates" element={<CandidateListPage />} />

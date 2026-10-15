@@ -988,7 +988,6 @@
       "loadChangesFailed": "加载变更记录失败，请稍后重试",
       "change": {
         "separator": "，",
-        "listSeparator": "；",
         "join": "{{employee}} 加入 {{project}}",
         "joinPct": "占比 {{pct}}%",
         "joinFrom": "自 {{date}}",
