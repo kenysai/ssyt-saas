@@ -208,6 +208,8 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
               <TableCell sx={{ width: 90 }}>{t('common.label.name')}</TableCell>
               <TableCell sx={{ width: 80 }}>{t('employee.field.employeeNo')}</TableCell>
               <TableCell sx={{ width: 130 }}>{t('employee.field.displayTitle')}</TableCell>
+              <TableCell sx={{ width: 90 }}>{t('employee.field.baseCity')}</TableCell>
+              <TableCell sx={{ width: 120 }}>{t('employee.field.workplace')}</TableCell>
               <TableCell>{t('org.deptDetail.col.certification')}</TableCell>
               <TableCell sx={{ width: 80 }}>{t('common.label.status')}</TableCell>
               <TableCell sx={{ width: 56 }}>{t('common.label.actions')}</TableCell>
@@ -225,6 +227,8 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
                     if (position.startsWith(levelLabel)) return position
                     return `${levelLabel}${position}`
                   })()}</TableCell>
+                <TableCell>{emp.base_city || '-'}</TableCell>
+                <TableCell>{emp.workplace?.display_name || '-'}</TableCell>
                 <TableCell>
                   {certsByEmployee[emp.id] && certsByEmployee[emp.id].length > 0 ? (
                     <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
@@ -280,6 +284,8 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
                   <Typography><strong>{t('common.label.status')}:</strong> <StatusChip status={selectedEmp.status} /></Typography>
                   <Typography><strong>{t('employee.field.position')}:</strong> {selectedEmp.position || '-'}</Typography>
                   <Typography><strong>{t('employee.field.baseLevel')}:</strong> {BASE_LEVEL_LABELS[selectedEmp.base_level as BaseLevel] || selectedEmp.base_level}</Typography>
+                  <Typography><strong>{t('employee.field.baseCity')}:</strong> {selectedEmp.base_city || '-'}</Typography>
+                  <Typography><strong>{t('employee.field.workplace')}:</strong> {selectedEmp.workplace?.display_name || '-'}</Typography>
                   <Typography><strong>{t('employee.field.email')}:</strong> {selectedEmp.email || '-'}</Typography>
                   <Typography><strong>{t('employee.field.phone')}:</strong> {selectedEmp.phone || '-'}</Typography>
                   <Typography><strong>{t('employee.field.primaryDept')}:</strong> {selectedEmp.departments?.map((d) => d.department?.name).join(', ') || '-'}</Typography>
