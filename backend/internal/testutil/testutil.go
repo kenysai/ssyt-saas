@@ -206,6 +206,21 @@ func assertMigrated(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
+// ReadMigration returns the text of the one migration file matching a glob in backend/migrations (for tests that
+// run a part of a migration on its own).
+func ReadMigration(t testing.TB, glob string) string {
+	t.Helper()
+	matches, _ := filepath.Glob(filepath.Join(migrationsDir(), glob))
+	if len(matches) != 1 {
+		t.Fatalf("want exactly one migration matching %q, found %d", glob, len(matches))
+	}
+	b, err := os.ReadFile(matches[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
 var (
 	baseCitiesSeedOnce sync.Once
 	baseCitiesSeed     string
