@@ -117,3 +117,44 @@ func TestMockLoginIsDevelopmentOnly(t *testing.T) {
 		t.Error("ENABLE_MOCK_LOGIN=maybe was accepted")
 	}
 }
+
+func TestAuditConfigDefaultsMeanOn(t *testing.T) {
+	prodEnv(t)
+	for _, k := range []string{"AUDIT_ENABLED", "AUDIT_LOG_READS", "AUDIT_RETENTION_DAYS", "AUDIT_QUEUE_SIZE", "AUDIT_ARCHIVE_DIR"} {
+		t.Setenv(k, "")
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Audit.Disabled || cfg.Audit.SkipReads || cfg.Audit.RetentionDays != 0 || cfg.Audit.QueueSize != 0 || cfg.Audit.ArchiveDir != "" {
+		t.Fatalf("unset must mean audit on with component defaults: %+v", cfg.Audit)
+	}
+}
+
+func TestAuditConfigFromEnvironment(t *testing.T) {
+	prodEnv(t)
+	t.Setenv("AUDIT_ENABLED", "false")
+	t.Setenv("AUDIT_LOG_READS", "false")
+	t.Setenv("AUDIT_RETENTION_DAYS", "730")
+	t.Setenv("AUDIT_QUEUE_SIZE", "500")
+	t.Setenv("AUDIT_ARCHIVE_DIR", "/var/audit")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := cfg.Audit
+	if !a.Disabled || !a.SkipReads || a.RetentionDays != 730 || a.QueueSize != 500 || a.ArchiveDir != "/var/audit" {
+		t.Fatalf("%+v", a)
+	}
+}
+
+func TestAuditConfigRejectsTypos(t *testing.T) {
+	for k, v := range map[string]string{"AUDIT_ENABLED": "maybe", "AUDIT_LOG_READS": "x", "AUDIT_RETENTION_DAYS": "forever", "AUDIT_QUEUE_SIZE": "0"} {
+		prodEnv(t)
+		t.Setenv(k, v)
+		if _, err := Load(); err == nil {
+			t.Errorf("%s=%q must be rejected, a typo in a compliance setting should stop the server", k, v)
+		}
+	}
+}

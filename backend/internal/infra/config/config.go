@@ -25,6 +25,7 @@ type Config struct {
 	AI       AIConfig
 	TypeSafe TypeSafeConfig
 	WebAuthn WebAuthnConfig
+	Audit    AuditConfig
 	// TrustedProxies is the comma-separated list of proxy IPs/CIDRs whose
 	// X-Forwarded-For / X-Real-IP headers gin trusts when resolving ClientIP.
 	TrustedProxies string
@@ -105,6 +106,21 @@ type WebAuthnConfig struct {
 	RPID        string
 	RPOrigins   string
 	DisplayName string
+}
+
+// AuditConfig configures the audit trail. Every field's zero value means "on, with the default", so a Config
+// literal that never mentions auditing (a test, an older deployment) audits.
+type AuditConfig struct {
+	// Disabled turns the recorder off (AUDIT_ENABLED=false). The viewer API keeps working on what is stored.
+	Disabled bool
+	// SkipReads stops recording reads (AUDIT_LOG_READS=false); writes, sign-ins, exports and refusals stay.
+	SkipReads bool
+	// RetentionDays is how long events are kept (AUDIT_RETENTION_DAYS, default 365, floor 180).
+	RetentionDays int
+	// QueueSize is the in-memory queue before the batch writer (AUDIT_QUEUE_SIZE, default 10000).
+	QueueSize int
+	// ArchiveDir, when set (AUDIT_ARCHIVE_DIR), receives expired partitions as gzip NDJSON before they are dropped.
+	ArchiveDir string
 }
 
 type TypeSafeConfig struct {
@@ -189,6 +205,29 @@ func Load() (*Config, error) {
 	}
 	cfg.Auth.SessionIdleTimeout = idle
 	cfg.Auth.InitialAdminUsername = getEnv("INITIAL_ADMIN_USERNAME", "admin")
+	enabled, err := boolEnv("AUDIT_ENABLED", true)
+	if err != nil {
+		return nil, err
+	}
+	logReads, err := boolEnv("AUDIT_LOG_READS", true)
+	if err != nil {
+		return nil, err
+	}
+	retention, err := positiveInt("AUDIT_RETENTION_DAYS", 0)
+	if err != nil {
+		return nil, err
+	}
+	queue, err := positiveInt("AUDIT_QUEUE_SIZE", 0)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Audit = AuditConfig{
+		Disabled:      !enabled,
+		SkipReads:     !logReads,
+		RetentionDays: retention,
+		QueueSize:     queue,
+		ArchiveDir:    getEnv("AUDIT_ARCHIVE_DIR", ""),
+	}
 	// Mock login is a development convenience: on by default there, and impossible
 	// anywhere else even if the variable is set, so a stray value cannot leave a
 	// passwordless backdoor in production.
@@ -311,6 +350,19 @@ func positiveMinutes(key string, def int) (time.Duration, error) {
 		return 0, fmt.Errorf("%s must be a positive whole number of minutes, got %q", key, v)
 	}
 	return time.Duration(n) * time.Minute, nil
+}
+
+// positiveInt reads a whole number > 0 from the environment, def when unset (0 = "use the component's default").
+func positiveInt(key string, def int) (int, error) {
+	v := os.Getenv(key)
+	if v == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("%s must be a positive whole number, got %q", key, v)
+	}
+	return n, nil
 }
 
 // boolEnv reads a boolean from the environment, with a default when unset.
