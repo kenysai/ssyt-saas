@@ -129,6 +129,77 @@ export interface CreateAdjustmentRequest {
   reason: string
 }
 
+// One row of the assignment change history. before/after hold only the values that changed (dates as YYYY-MM-DD);
+// the client renders them in the user's language (see ChangeSummary), so no sentence comes from the server.
+export type ChangeAction =
+  | 'join'
+  | 'leave'
+  | 'transfer'
+  | 'withdraw'
+  | 'rebalance'
+  | 'update'
+  | 'adjustment_create'
+  | 'adjustment_approve'
+  | 'remark'
+
+export const CHANGE_ACTIONS: ChangeAction[] = [
+  'join', 'leave', 'transfer', 'withdraw', 'rebalance', 'update', 'adjustment_create', 'adjustment_approve', 'remark',
+]
+
+export interface AssignmentChangeLog {
+  id: number
+  occurred_at: string
+  action: ChangeAction
+  employee_id: number
+  employee_name: string
+  employee_no: string | null
+  project_id: number | null
+  project_name: string | null
+  to_project_id: number | null
+  to_project_name: string | null
+  assignment_id: number | null
+  related_assignment_ids: number[]
+  batch_id: string | null
+  effective_date: string | null
+  before: Record<string, unknown> | null
+  after: Record<string, unknown> | null
+  remark: string | null
+  operator_id: string | null
+  operator_name: string | null // null: unknown (rows rebuilt from older data)
+  source: 'live' | 'backfill'
+}
+
+export interface AssignmentChangeLogPage {
+  items: AssignmentChangeLog[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface ChangeLogFilter {
+  project?: string
+  employee?: string
+  operator?: string
+  action?: ChangeAction[]
+  start_date?: string // Beijing day, YYYY-MM-DD
+  end_date?: string
+  has_remark?: boolean
+  sort?: 'occurred_at' | 'effective_date'
+  order?: 'asc' | 'desc'
+  page?: number
+  page_size?: number
+}
+
+export interface AddChangeRemarkRequest {
+  employee_id: number
+  project_id?: number
+  assignment_id?: number
+  remark: string // 1 to 500 characters
+}
+
+// A remark is at most this many characters (the server counts characters, not bytes).
+export const CHANGE_REMARK_MAX = 500
+
 // A single month ('YYYY-MM') or a period ({start, end}); start === end is sent as a single month.
 export type MonthQuery = string | { start: string; end: string }
 
@@ -221,5 +292,21 @@ export const allocationApi = {
     if (params?.page) query.set('page', String(params.page))
     if (params?.page_size) query.set('page_size', String(params.page_size))
     return apiClient.get(`/api/allocations/adjustments?${query}`) as Promise<ApiResponse<PaginatedResponse<AllocationAdjustment>>>
+  },
+
+  // Change history
+  listChanges: async (filter: ChangeLogFilter): Promise<ApiResponse<AssignmentChangeLogPage>> => {
+    const { action, ...rest } = filter
+    const params: Record<string, string | number | boolean> = {}
+    for (const [key, value] of Object.entries(rest)) {
+      if (value !== undefined && value !== '' && value !== false) params[key] = value as string | number | boolean
+    }
+    if (action?.length) params.action = action.join(',')
+    return apiClient.get('/api/allocations/changes', { params }) as Promise<ApiResponse<AssignmentChangeLogPage>>
+  },
+
+  // Appends a remark to a person's history (needs allocation:edit); remarks cannot be edited or deleted.
+  addChangeRemark: async (data: AddChangeRemarkRequest): Promise<ApiResponse<AssignmentChangeLog>> => {
+    return apiClient.post('/api/allocations/changes/remarks', data) as Promise<ApiResponse<AssignmentChangeLog>>
   },
 }

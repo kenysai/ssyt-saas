@@ -129,6 +129,8 @@
     "employees": "Employees",
     "projects": "Projects",
     "allocation": "Allocation",
+    "allocationOverview": "Overview",
+    "allocationChanges": "Change history",
     "hr": "Recruitment",
     "hrCandidates": "Candidates",
     "hrTrash": "Recycle Bin",
@@ -846,7 +848,15 @@
       "issues": "Issue List"
     },
     "filter": {
-      "searchName": "Search by name"
+      "searchName": "Search by name",
+      "project": "Project name",
+      "employee": "Name or employee no.",
+      "action": "Change type",
+      "startDate": "From",
+      "endDate": "To",
+      "operator": "Operator",
+      "onlyRemark": "Only with remarks",
+      "rangeInvalid": "The end date cannot be before the start date"
     },
     "column": {
       "totalPctAvg": "Avg. Total %",
@@ -855,12 +865,18 @@
       "totalPct": "Total %",
       "projectAllocation": "Project Allocation",
       "issueType": "Issue Type",
-      "description": "Description"
+      "description": "Description",
+      "time": "Time",
+      "project": "Project",
+      "change": "Change",
+      "remark": "Remark / reason",
+      "operator": "Operator"
     },
     "status": {
       "normal": "Normal",
       "abnormal": "Abnormal",
-      "left": "Left"
+      "left": "Left",
+      "noChanges": "No change records match the filters"
     },
     "alert": {
       "anomalies": "Found {{count}} allocation anomalies"
@@ -876,7 +892,9 @@
       "leave": "Remove from project",
       "projectOps": "Project Operations",
       "viewHistory": "View History",
-      "rebalance": "Adjust shares"
+      "rebalance": "Adjust shares",
+      "addRemark": "Add remark",
+      "retry": "Retry"
     },
     "drawer": {
       "projectAssignment": "Project Assignment - {{name}}",
@@ -898,7 +916,13 @@
       "confirmLeave": "Confirm Leave",
       "rebalance": "Adjust project shares",
       "singleProjectHint": "This employee has no parallel projects; the share defaults to 100%",
-      "currentAllocation": "Current Allocation: {{pct}}%"
+      "currentAllocation": "Current Allocation: {{pct}}%",
+      "addRemark": "Add remark",
+      "remarkEmployee": "Employee",
+      "remarkProject": "Project (optional)",
+      "remarkText": "Remark",
+      "remarkHint": "A remark cannot be edited or deleted once added. Do not enter sensitive personal information.",
+      "remarkCount": "{{count}} / {{max}}"
     },
     "field": {
       "role": "Role: {{role}}",
@@ -927,7 +951,71 @@
       "rebalanceSuccess": "Shares updated",
       "rebalanceFailed": "Failed to update shares",
       "historyFailed": "Failed to load history",
-      "fillLeaveDate": "Please fill in the leave date"
+      "fillLeaveDate": "Please fill in the leave date",
+      "remarkAdded": "Remark added",
+      "remarkFailed": "Failed to add the remark",
+      "remarkEmployeeNotFound": "The employee does not exist or is outside your permission scope"
+    },
+    "placeholder": {
+      "searchEmployee": "Type a name or employee no. to search"
+    },
+    "label": {
+      "changeAction": {
+        "join": "Joined",
+        "leave": "Left",
+        "transfer": "Transferred",
+        "withdraw": "Withdrawn",
+        "rebalance": "Share changed",
+        "update": "Edited",
+        "adjustment_create": "Monthly adjustment",
+        "adjustment_approve": "Adjustment approved",
+        "remark": "Remark"
+      },
+      "historical": "Backfilled",
+      "historicalHint": "Rebuilt from older data; the time and content may be inexact",
+      "unknownOperator": "Unknown (historical data)",
+      "empty": "(empty)",
+      "noProject": "(no project)",
+      "assignmentField": {
+        "role": "role",
+        "allocation_pct": "share",
+        "planned_leave": "planned leave",
+        "project_level": "project level",
+        "notes": "notes"
+      }
+    },
+    "message": {
+      "loadChangesFailed": "Failed to load the change records. Please try again later.",
+      "change": {
+        "separator": ", ",
+        "listSeparator": "; ",
+        "join": "{{employee}} joined {{project}}",
+        "joinPct": "{{pct}}% share",
+        "joinFrom": "from {{date}}",
+        "joinRole": "role {{role}}",
+        "joinPlannedLeave": "planned leave {{date}}",
+        "joinViaEmployee": "assigned when the employee was created",
+        "leave": "{{employee}} left {{project}}",
+        "leaveDate": "leave date {{date}}",
+        "transfer": "{{employee}} moved from {{project}} to {{toProject}}",
+        "transferPct": "{{pct}}% share",
+        "transferFrom": "from {{date}}",
+        "transferKeep": " ({{project}} keeps {{pct}}%)",
+        "withdraw": "{{employee}}'s assignment to {{project}} was withdrawn",
+        "withdrawPct": "was {{pct}}%",
+        "rebalance": "{{employee}}'s share on {{project}} changed from {{from}}% to {{to}}%",
+        "rebalanceTo": "{{employee}}'s share on {{project}} changed to {{to}}%",
+        "rebalanceFrom": "from {{date}} on",
+        "rebalanceSplit": "the assignment was split in two on that day",
+        "update": "{{employee}} on {{project}}: {{changes}}",
+        "updateField": "{{field}} changed from {{from}} to {{to}}",
+        "adjustmentCreate": "{{employee}}'s share on {{project}} for {{month}} adjusted to {{to}}% (was {{from}}%)",
+        "adjustmentCreateNoOriginal": "{{employee}}'s share on {{project}} for {{month}} adjusted to {{to}}%",
+        "adjustmentApprove": "{{employee}}'s share adjustment on {{project}} for {{month}} was approved",
+        "remark": "{{employee}} / {{project}}: remark added",
+        "remarkPerson": "{{employee}}: remark added",
+        "unknown": "{{employee}}: {{action}}"
+      }
     }
   },
   "invoice": {

@@ -129,6 +129,8 @@
     "employees": "员工管理",
     "projects": "项目管理",
     "allocation": "人员分配",
+    "allocationOverview": "分配概览",
+    "allocationChanges": "变更记录",
     "hr": "招聘管理",
     "hrCandidates": "候选人管理",
     "hrTrash": "回收站",
@@ -846,7 +848,15 @@
       "issues": "异常列表"
     },
     "filter": {
-      "searchName": "搜索姓名"
+      "searchName": "搜索姓名",
+      "project": "项目名称",
+      "employee": "姓名或工号",
+      "action": "变更类型",
+      "startDate": "开始日期",
+      "endDate": "结束日期",
+      "operator": "操作人",
+      "onlyRemark": "仅有备注",
+      "rangeInvalid": "结束日期不能早于开始日期"
     },
     "column": {
       "totalPctAvg": "平均分配率",
@@ -855,12 +865,18 @@
       "totalPct": "总分配率",
       "projectAllocation": "项目分配",
       "issueType": "问题类型",
-      "description": "说明"
+      "description": "说明",
+      "time": "时间",
+      "project": "项目",
+      "change": "变更",
+      "remark": "备注 / 原因",
+      "operator": "操作人"
     },
     "status": {
       "normal": "正常",
       "abnormal": "异常",
-      "left": "已离开"
+      "left": "已离开",
+      "noChanges": "没有符合条件的变更记录"
     },
     "alert": {
       "anomalies": "发现 {{count}} 个分配异常"
@@ -876,7 +892,9 @@
       "leave": "移出项目",
       "projectOps": "项目操作",
       "viewHistory": "查看历史",
-      "rebalance": "调整占比"
+      "rebalance": "调整占比",
+      "addRemark": "添加备注",
+      "retry": "重试"
     },
     "drawer": {
       "projectAssignment": "项目分配 - {{name}}",
@@ -898,7 +916,13 @@
       "confirmLeave": "确认撤出",
       "rebalance": "调整项目占比",
       "singleProjectHint": "该员工当前没有并行项目，占比默认 100%",
-      "currentAllocation": "当前分配：{{pct}}%"
+      "currentAllocation": "当前分配：{{pct}}%",
+      "addRemark": "添加备注",
+      "remarkEmployee": "员工",
+      "remarkProject": "项目（选填）",
+      "remarkText": "备注",
+      "remarkHint": "备注添加后不能修改或删除，请不要填写敏感个人信息。",
+      "remarkCount": "{{count}} / {{max}}"
     },
     "field": {
       "role": "角色：{{role}}",
@@ -927,7 +951,71 @@
       "rebalanceSuccess": "调整占比成功",
       "rebalanceFailed": "调整占比失败",
       "historyFailed": "加载历史记录失败",
-      "fillLeaveDate": "请填写离场日期"
+      "fillLeaveDate": "请填写离场日期",
+      "remarkAdded": "备注已添加",
+      "remarkFailed": "添加备注失败",
+      "remarkEmployeeNotFound": "员工不存在或不在你的权限范围内"
+    },
+    "placeholder": {
+      "searchEmployee": "输入姓名或工号搜索"
+    },
+    "label": {
+      "changeAction": {
+        "join": "加入",
+        "leave": "离开",
+        "transfer": "转项目",
+        "withdraw": "撤销",
+        "rebalance": "调整占比",
+        "update": "修改",
+        "adjustment_create": "月度调整",
+        "adjustment_approve": "调整审批",
+        "remark": "备注"
+      },
+      "historical": "历史补录",
+      "historicalHint": "由旧数据补录，时间和内容可能不精确",
+      "unknownOperator": "未知（历史数据）",
+      "empty": "（空）",
+      "noProject": "（无项目）",
+      "assignmentField": {
+        "role": "角色",
+        "allocation_pct": "占比",
+        "planned_leave": "计划离开",
+        "project_level": "项目级别",
+        "notes": "备注"
+      }
+    },
+    "message": {
+      "loadChangesFailed": "加载变更记录失败，请稍后重试",
+      "change": {
+        "separator": "，",
+        "listSeparator": "；",
+        "join": "{{employee}} 加入 {{project}}",
+        "joinPct": "占比 {{pct}}%",
+        "joinFrom": "自 {{date}}",
+        "joinRole": "角色 {{role}}",
+        "joinPlannedLeave": "计划离开 {{date}}",
+        "joinViaEmployee": "新建员工时一并分配",
+        "leave": "{{employee}} 离开 {{project}}",
+        "leaveDate": "离开日期 {{date}}",
+        "transfer": "{{employee}} 从 {{project}} 转到 {{toProject}}",
+        "transferPct": "占比 {{pct}}%",
+        "transferFrom": "自 {{date}}",
+        "transferKeep": "（{{project}} 保留 {{pct}}%）",
+        "withdraw": "{{employee}} 在 {{project}} 的分配被撤销",
+        "withdrawPct": "原占比 {{pct}}%",
+        "rebalance": "{{employee}} 在 {{project}} 的占比由 {{from}}% 调整为 {{to}}%",
+        "rebalanceTo": "{{employee}} 在 {{project}} 的占比调整为 {{to}}%",
+        "rebalanceFrom": "自 {{date}} 起",
+        "rebalanceSplit": "原分配在该日拆分为两段",
+        "update": "{{employee}} 在 {{project}} 的 {{changes}}",
+        "updateField": "{{field}} 由 {{from}} 改为 {{to}}",
+        "adjustmentCreate": "{{employee}} 在 {{project}} 的 {{month}} 占比调整为 {{to}}%（原 {{from}}%）",
+        "adjustmentCreateNoOriginal": "{{employee}} 在 {{project}} 的 {{month}} 占比调整为 {{to}}%",
+        "adjustmentApprove": "{{employee}} 在 {{project}} 的 {{month}} 占比调整已审批",
+        "remark": "{{employee}} / {{project}}：添加了备注",
+        "remarkPerson": "{{employee}}：添加了备注",
+        "unknown": "{{employee}}：{{action}}"
+      }
     }
   },
   "invoice": {
