@@ -22,7 +22,14 @@ scripts/test-backend.sh up|down     # real backend binary for E2E on http://loca
 
 ## Harness (`testutil.New(t)`)
 - Resets business data before every test (`sql/reset.sql`: TRUNCATE ... CASCADE, default company 我司 restored, counter back to 1, `base_cities` emptied and refilled from the `*_base_cities_seed` migration) and re-seeds test roles/users (`sql/seed_rbac.sql`). Tests must run with `-p 1` (one shared DB).
-- Identities: `testutil.Anonymous`, `testutil.Admin` (mock token), `testutil.User(id)` = real JWT (app JWTManager) + Redis session; seeded users `t-none` (no permission), `t-full` (all business permissions), `t-dept` (employee:view, department data scope), `t-dept-empty`; recruitment: `t-rec-a` / `t-rec-b` (recruit view+edit+offer, recruit data scope `own`), `t-rec-view` (recruit:view only), `t-rec-dept` (view+edit, recruit scope `department`). `env.CreateUser(t, id, employeeID, roleCodes...)` for ad-hoc users.
-- HTTP: `env.Do(t, identity, method, path, body)`, `env.DoRaw(...)` for multipart; `Resp.Decode/Map`.
+- Identities: `testutil.Anonymous`, `testutil.Admin` (mock token), `testutil.User(id)` = real JWT (app JWTManager) + Redis session; seeded users `t-none` (no permission), `t-full` (all business permissions), `t-dept` (employee:view, department data scope), `t-dept-empty`; recruitment: `t-rec-a` / `t-rec-b` (recruit view+edit+offer, recruit data scope `own`), `t-rec-view` (recruit:view only), `t-rec-dept` (view+edit, recruit scope `department`); audit: `t-audit` (`audit:view` only). `env.CreateUser(t, id, employeeID, roleCodes...)` for ad-hoc users.
+- HTTP: `env.Do(t, identity, method, path, body)`, `env.DoHeader(...)` (extra request headers such as User-Agent), `env.DoRaw(...)` for multipart; `Resp.Decode/Map`.
 - Builders (direct SQL): `Department`, `DeptTree`, `Company`, `DefaultCompanyID`, `Workplace`, `Employee`, `Client`, `Project` (code "" = NULL), `Assignment`; `Exec`, `QueryInt`.
 - `scripts/test-db.sh seed` additionally loads `sql/seed_fixtures.sql` (E2E fixtures: departments 公司总部>研发中心>平台组 + 产品中心, employees 张三/李四/王五, 示例客户/示例项目). Go tests do NOT load these (they build their own data).
+
+## Audit trail in tests
+Every request through `env.Do` is audited like in production (middleware active), so `audit_events` fills as tests run; `Reset` flushes the recorder and then truncates the table.
+- Count assertions must only look at business tables (never `audit_events`) unless the test is about auditing.
+- Sign-ins, security writes (users/roles/admin) and exports are written synchronously: they can be read right away. Everything else (reads, ordinary writes, token refresh) is batched: call `env.AuditFlush(t)` before reading `audit_events`.
+- `env.Audit` is the app's `*audit.Recorder`: `SwapSink` injects a failing or stalled database, `Stats()` exposes the counters. Restore the sink (defer) when you swap it.
+- `apitest/audit_helpers_test.go` has `auditRows`/`auditRowsNow`/`auditOne` and `passwordUser`; `audit_viewer_test.go` has `seedAudit` for inserting known rows.
