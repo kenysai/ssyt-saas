@@ -37,7 +37,7 @@ func auditRowsNow(t *testing.T, env *testutil.Env, where string, args ...any) []
 	if where != "" {
 		q += " WHERE " + where
 	}
-	rows, err := env.Pool.Query(context.Background(), q+" ORDER BY id", args...)
+	rows, err := env.Pool.Query(context.Background(), q+" ORDER BY occurred_at, id", args...)
 	if err != nil {
 		t.Fatalf("read audit_events: %v", err)
 	}
