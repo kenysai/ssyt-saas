@@ -96,8 +96,13 @@ test.describe('audit log viewer', () => {
     const row = gridRow(page, `${t('audit.resource.roles')} #${role.id}`)
     await untilVisible(page, row)
     await expect(row).toContainText(t('audit.action.update'))
-    await expect(row).toContainText(t('audit.category.security'))
     await expect(row).toContainText(t('audit.outcome.success'))
+    await expect(row).toContainText('Developer')
+    // the category is not a column (the filter has it); the detail does
+    await row.click()
+    await expect(page.getByRole('dialog').getByText(t('audit.category.security'), { exact: true })).toBeVisible()
+    await page.getByRole('dialog').getByRole('button', { name: t('common.action.close') }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
 
     // a filter that excludes it: the list says so instead of staying blank
     await pickOption(page, t('audit.filter.outcome'), t('audit.outcome.denied'))
