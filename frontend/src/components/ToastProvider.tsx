@@ -24,7 +24,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const handleClose = () => {
+  // A click elsewhere must not dismiss the message: the click that raises a new toast would dismiss it at once.
+  const handleClose = (_event?: unknown, reason?: string) => {
+    if (reason === 'clickaway') return
     setOpen(false)
   }
 
