@@ -23,7 +23,8 @@ const (
 	// partitionsAhead: the current month and this many following months always exist.
 	partitionsAhead = 2
 
-	maintainLockKey = 7305120251016 // pg advisory lock: one instance maintains at a time
+	// MaintainLockKey is the pg advisory lock that makes one instance maintain at a time.
+	MaintainLockKey = 7305120251016
 )
 
 // NormalizeRetention applies the default and the floor. clamped is true when a too-small value was raised.
@@ -89,14 +90,14 @@ func (m *Maintainer) RunOnce(ctx context.Context, now time.Time) error {
 	}
 	defer conn.Release()
 	var got bool
-	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, int64(maintainLockKey)).Scan(&got); err != nil {
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, int64(MaintainLockKey)).Scan(&got); err != nil {
 		return err
 	}
 	if !got {
 		return nil // another instance is doing it
 	}
 	defer func() {
-		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, int64(maintainLockKey))
+		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, int64(MaintainLockKey))
 	}()
 
 	errs := []error{m.ensurePartitions(ctx, now)}
