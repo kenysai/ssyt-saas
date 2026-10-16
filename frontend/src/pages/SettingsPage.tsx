@@ -12,6 +12,7 @@ import { DepartmentMapPage } from '@/modules/wecom/pages/DepartmentMapPage'
 import { CompanySettings } from '@/modules/company/components/CompanySettings'
 import { WorkplaceSettings } from '@/modules/workplace/components/WorkplaceSettings'
 import { BaseCitySettings } from '@/modules/basecity/components/BaseCitySettings'
+import { AuditLogPanel } from '@/modules/audit/components/AuditLogPanel'
 import { RoleManagement } from '@/modules/user/components/RoleManagement'
 import { UserListPage } from '@/modules/user/pages/UserListPage'
 import { positionConfigApi, type PositionConfig, type ReorderItem, type ImportPositionRow, type ImportPositionResult, type ImportPositionResultRow } from '@/modules/position_config/api'
@@ -166,6 +167,7 @@ export function SystemSettingsPage() {
       header: t('settings.nav.systemGroup'),
       items: [
         { key: 'data', label: t('settings.nav.data'), adminOnly: true },
+        { key: 'audit', label: t('settings.nav.audit'), permission: 'audit:view' },
       ],
     },
   ]
@@ -177,6 +179,7 @@ export function SystemSettingsPage() {
       case 'wecom-sync': return <SyncPanel entityType="department" embedded />
       case 'wecom-dept-map': return <DepartmentMapPage />
       case 'data': return isAdmin ? <DataManagement /> : null
+      case 'audit': return hasPermission('audit:view') ? <AuditLogPanel /> : null
       case 'companies': return <CompanySettings />
       case 'workplaces': return <WorkplaceSettings />
       case 'base-cities': return <BaseCitySettings />
