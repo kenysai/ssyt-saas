@@ -3,8 +3,9 @@ package basecity
 import (
 	"context"
 	"errors"
-	"strings"
 	"unicode/utf8"
+
+	"github.com/dgt-saas/backend/internal/pkg/textkey"
 )
 
 var (
@@ -17,7 +18,7 @@ var (
 )
 
 func normalizeName(name string) (string, error) {
-	name = strings.TrimSpace(name)
+	name = textkey.Clean(name)
 	switch {
 	case name == "":
 		return "", ErrNameRequired

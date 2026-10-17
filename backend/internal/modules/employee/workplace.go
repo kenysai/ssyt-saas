@@ -3,10 +3,9 @@ package employee
 import (
 	"errors"
 	"sort"
-	"strings"
 	"unicode/utf8"
 
-	"github.com/dgt-saas/backend/internal/modules/basecity"
+	"github.com/dgt-saas/backend/internal/pkg/textkey"
 )
 
 var (
@@ -18,10 +17,11 @@ var (
 
 const maxBaseCityLen = 50
 
-// normalizeBaseCity trims the text; nil means "no base city" (blank input). More than 50 characters is
+// normalizeBaseCity cleans the text (textkey.Clean: trimmed, whitespace runs one space); nil means "no base
+// city" (blank input). More than 50 characters is
 // an error (the column is VARCHAR(50), counted in characters, not bytes).
 func normalizeBaseCity(s string) (*string, error) {
-	s = strings.TrimSpace(s)
+	s = textkey.Clean(s)
 	if s == "" {
 		return nil, nil
 	}
@@ -80,7 +80,7 @@ func mergeBaseCitySuggestions(listed []string, used []BaseCitySuggestion) []Base
 	}
 	groups := map[string]*group{}
 	for _, u := range used {
-		k := basecity.Key(u.Value)
+		k := textkey.Key(u.Value)
 		g := groups[k]
 		if g == nil {
 			g = &group{}
@@ -94,7 +94,7 @@ func mergeBaseCitySuggestions(listed []string, used []BaseCitySuggestion) []Base
 
 	out := make([]BaseCitySuggestion, 0, len(listed)+len(groups))
 	for _, name := range listed {
-		k := basecity.Key(name)
+		k := textkey.Key(name)
 		if g, ok := groups[k]; ok {
 			out = append(out, BaseCitySuggestion{Value: name, Count: g.total, Listed: true})
 			delete(groups, k)

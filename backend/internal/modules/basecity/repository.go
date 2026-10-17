@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/dgt-saas/backend/internal/pkg/textkey"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,15 +15,13 @@ type Repository struct{ pool *pgxpool.Pool }
 
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
-// normSQL is Key() in SQL; keep it in step with the unique index of migration 000048.
-const normSQL = `lower(regexp_replace(%s, '[[:space:]　]', '', 'g'))`
-
-var selectCity = fmt.Sprintf(`
+// The unique index of base_cities is on the same key (migration 000052).
+var selectCity = `
 	SELECT b.id, b.name, b.sort_order, b.is_active,
 		COALESCE((SELECT COUNT(*) FROM employees e WHERE e.deleted_at IS NULL AND e.base_city IS NOT NULL
-			AND `+normSQL+` = `+normSQL+`), 0),
+			AND ` + textkey.SQL("e.base_city") + ` = ` + textkey.SQL("b.name") + `), 0),
 		b.created_at, b.updated_at
-	FROM base_cities b`, "e.base_city", "b.name")
+	FROM base_cities b`
 
 func scanCity(row pgx.Row) (*BaseCity, error) {
 	b := &BaseCity{}

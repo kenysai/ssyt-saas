@@ -3,11 +3,7 @@
 // an entry never changes any employee.
 package basecity
 
-import (
-	"strings"
-	"time"
-	"unicode"
-)
+import "time"
 
 // BaseCity is one maintained suggestion.
 type BaseCity struct {
@@ -15,7 +11,7 @@ type BaseCity struct {
 	Name          string    `json:"name"`
 	SortOrder     int       `json:"sort_order"`
 	IsActive      bool      `json:"is_active"`
-	EmployeeCount int       `json:"employee_count"` // non-deleted employees whose base_city is this city (case/space-insensitive)
+	EmployeeCount int       `json:"employee_count"` // non-deleted employees whose base_city is this city (textkey: case/space-insensitive)
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
 }
@@ -40,9 +36,3 @@ type ReorderRequest struct {
 }
 
 const maxNameLen = 50
-
-// Key is how two city texts are compared for "same city": whitespace removed, case folded. The SQL in
-// the migration's unique index and in the repositories must stay in step with it.
-func Key(s string) string {
-	return strings.ToLower(strings.Join(strings.FieldsFunc(s, unicode.IsSpace), ""))
-}

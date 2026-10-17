@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/textkey"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -249,9 +250,9 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 		argIndex++
 	}
 
-	if key := strings.TrimSpace(filter.BaseCity); key != "" {
-		conditions = append(conditions, fmt.Sprintf("%s = %s", baseCityKeySQL("e.base_city"), baseCityKeySQL(fmt.Sprintf("$%d::text", argIndex))))
-		args = append(args, key)
+	if city := textkey.Clean(filter.BaseCity); city != "" {
+		conditions = append(conditions, fmt.Sprintf("%s = %s", textkey.SQL("e.base_city"), textkey.SQL(fmt.Sprintf("$%d::text", argIndex))))
+		args = append(args, city)
 		argIndex++
 	}
 
@@ -644,12 +645,6 @@ func (r *Repository) GetDepartmentsByEmployee(ctx context.Context, employeeIDs [
 		out[emp] = append(out[emp], d)
 	}
 	return out, rows.Err()
-}
-
-// baseCityKeySQL is basecity.Key in SQL: case-folded with all whitespace removed, so "北 京" and "北京"
-// are the same city. It must stay in step with the unique index on base_cities (migration 000048).
-func baseCityKeySQL(expr string) string {
-	return "lower(regexp_replace(" + expr + ", '[[:space:]　]', '', 'g'))"
 }
 
 // isWorkplaceCompanyViolation reports a breach of fk_employees_workplace_company: the workplace does not
