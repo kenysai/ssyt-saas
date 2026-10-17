@@ -414,6 +414,21 @@ func TestEmployeeImportWorkplaceAndBaseCity(t *testing.T) {
 			t.Errorf("row %s: action=%s error=%q", row.EmployeeNo, row.Action, row.Error)
 		}
 	}
+	// the row errors are shown to the user as they are, so they are Chinese and name what was wrong
+	errs := map[string]string{}
+	for _, row := range res.Rows {
+		errs[row.EmployeeNo] = row.Error
+	}
+	for no, exp := range map[string]string{
+		"E-1": "公司「我司」没有名为「Beta HQ」的职场",
+		"E-2": "公司「我司」没有名为「不存在」的职场",
+		"E-3": "职场「停用职场」已停用，不能再分配给员工",
+		"E-4": "Base地不能超过 50 个字",
+	} {
+		if errs[no] != exp {
+			t.Errorf("row %s: error %q, want %q", no, errs[no], exp)
+		}
+	}
 
 	byNo := func(no string) (int, string) {
 		t.Helper()
@@ -466,5 +481,28 @@ func TestWeComSyncLeavesWorkplaceAndBaseCityAlone(t *testing.T) {
 	}
 	if w, c := empWorkplace(t, env, emp); w != wp || c != "上海" {
 		t.Fatalf("the sync changed workplace=%d city=%q", w, c)
+	}
+}
+
+// An overwritten employee without a company cannot be given a workplace; the row says so in Chinese.
+func TestEmployeeImportWorkplaceForAnEmployeeWithoutCompany(t *testing.T) {
+	env := testutil.New(t)
+	env.Workplace(t, env.DefaultCompanyID(t), "上海总部")
+	id := env.Employee(t, "无公司")
+	env.Exec(t, `UPDATE employees SET employee_no = 'X-1', company_id = NULL WHERE id = $1`, id)
+	r := env.Do(t, testutil.Admin, "POST", "/api/employees/import", map[string]any{
+		"overwrite": true, "rows": []map[string]any{{"name": "无公司", "employee_no": "X-1", "workplace": "上海总部"}},
+	})
+	want(t, r, 200)
+	var res struct {
+		Errors int
+		Rows   []struct{ Error string }
+	}
+	r.Decode(t, &res)
+	if res.Errors != 1 || res.Rows[0].Error != "职场「上海总部」无法设置：该员工没有所属公司" {
+		t.Fatalf("result %+v", res)
+	}
+	if w, _ := empWorkplace(t, env, id); w != 0 {
+		t.Fatal("the workplace was set")
 	}
 }

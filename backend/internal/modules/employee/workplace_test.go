@@ -160,3 +160,53 @@ func TestMergeBaseCitySuggestions(t *testing.T) {
 		t.Fatalf("order dependent: %v vs %v", a, b)
 	}
 }
+
+func TestImportWorkplacesFind(t *testing.T) {
+	m := importWorkplaces{
+		1: {name: "我司", workplaces: []importWorkplace{{id: 10, name: "上海总部"}, {id: 11, name: "Tech Park"}}},
+		2: {name: "Beta", workplaces: []importWorkplace{{id: 20, name: "上海总部"}}},
+	}
+	cases := []struct {
+		name      string
+		companyID *int
+		text      string
+		wantID    int
+		wantErr   string
+	}{
+		{"by name", intp(1), "上海总部", 10, ""},
+		{"padding, inner spaces and case are ignored", intp(1), "  techpark ", 11, ""},
+		{"a full-width space is a space", intp(1), "上海" + string(rune(0x3000)) + "总部", 10, ""},
+		{"the same name in another company", intp(2), "上海总部", 20, ""},
+		{"not in the company", intp(2), "Tech Park", 0, "公司「Beta」没有名为「Tech Park」的职场"},
+		{"a company without workplaces", intp(3), " 上海总部 ", 0, "该员工所属公司还没有职场，找不到「上海总部」"},
+		{"no company", nil, "上海总部", 0, "职场「上海总部」无法设置：该员工没有所属公司"},
+	}
+	for _, c := range cases {
+		id, err := m.find(c.companyID, c.text)
+		got := ""
+		if err != nil {
+			got = err.Error()
+		}
+		if id != c.wantID || got != c.wantErr {
+			t.Errorf("%s: find = %d, %q; want %d, %q", c.name, id, got, c.wantID, c.wantErr)
+		}
+	}
+}
+
+func TestImportRowMessage(t *testing.T) {
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{ErrWorkplaceInactive, "职场「老楼」已停用，不能再分配给员工"},
+		{ErrWorkplaceNotFound, "职场「老楼」不存在或已删除"},
+		{ErrWorkplaceCompanyMismatch, "职场「老楼」不属于该员工所属的公司"},
+		{ErrBaseCityTooLong, "Base地不能超过 50 个字"},
+		{errors.New("something else"), "something else"},
+	}
+	for _, c := range cases {
+		if got := importRowMessage(c.err, "老楼"); got != c.want {
+			t.Errorf("importRowMessage(%v) = %q, want %q", c.err, got, c.want)
+		}
+	}
+}

@@ -879,7 +879,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 			id, err := workplaces.find(companyID, text)
 			if err != nil {
 				r.Action = "error"
-				r.Error = err.Error()
+				r.Error = err.Error() // importWorkplaceError: already the user's text
 				result.Errors++
 				result.Rows = append(result.Rows, r)
 				continue
@@ -913,7 +913,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 			}
 			if _, err := s.Update(ctx, emp.ID, updateReq, changedBy); err != nil {
 				r.Action = "error"
-				r.Error = err.Error()
+				r.Error = importRowMessage(err, strings.TrimSpace(row.Workplace))
 				result.Errors++
 			} else {
 				r.Action = "updated"
@@ -942,7 +942,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 			}
 			if created, err := s.Create(ctx, createReq, changedBy); err != nil {
 				r.Action = "error"
-				r.Error = err.Error()
+				r.Error = importRowMessage(err, strings.TrimSpace(row.Workplace))
 				result.Errors++
 			} else {
 				r.EmployeeNo = created.EmployeeNo

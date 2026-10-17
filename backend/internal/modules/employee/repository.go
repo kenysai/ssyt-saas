@@ -786,12 +786,13 @@ type importWorkplace struct {
 // like the unique index does (so there is at most one). Inactive workplaces are found too; whether they may be
 // chosen is the employee rules' call.
 func (m importWorkplaces) find(companyID *int, text string) (int, error) {
+	text = strings.TrimSpace(text)
 	if companyID == nil {
-		return 0, fmt.Errorf("workplace %q cannot be set: the employee has no company", text)
+		return 0, &importWorkplaceError{text: text, noCompany: true}
 	}
 	c := m[*companyID]
 	if c == nil {
-		return 0, fmt.Errorf("workplace not found in company %d", *companyID)
+		return 0, &importWorkplaceError{text: text}
 	}
 	key := textkey.Key(text)
 	for _, w := range c.workplaces {
@@ -799,7 +800,7 @@ func (m importWorkplaces) find(companyID *int, text string) (int, error) {
 			return w.id, nil
 		}
 	}
-	return 0, fmt.Errorf("workplace not found in company %s", c.name)
+	return 0, &importWorkplaceError{text: text, company: c.name}
 }
 
 // importWorkplaces reads every company's live workplaces in one query.
