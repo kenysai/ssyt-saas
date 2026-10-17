@@ -2177,6 +2177,7 @@
     "title": "职场管理",
     "column": {
       "name": "职场名称",
+      "type": "类型",
       "company": "所属公司",
       "address": "职场地址",
       "status": "状态",
@@ -2185,12 +2186,14 @@
     "field": {
       "company": "所属公司",
       "name": "职场名称",
+      "type": "职场类型",
       "address": "职场地址",
       "active": "启用",
       "companyLocked": "所属公司创建后不能更改"
     },
     "filter": {
       "company": "公司",
+      "type": "类型",
       "search": "搜索名称"
     },
     "action": {
@@ -2215,6 +2218,10 @@
       "companyRequired": "请选择所属公司",
       "duplicate": "该公司下已有同名职场",
       "inUse": "仍有员工在使用这个职场，不能删除，请改为停用"
+    },
+    "label": {
+      "own": "我司",
+      "isv": "ISV"
     },
     "status": {
       "active": "启用",

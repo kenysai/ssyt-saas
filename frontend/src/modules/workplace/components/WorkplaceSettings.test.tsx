@@ -46,13 +46,14 @@ const pick = async (dialog: HTMLElement, label: string, option: string) => {
 }
 
 describe('WorkplaceSettings', () => {
-  it('lists the workplaces with company, address and status, "-" for what is empty', async () => {
+  it('lists the workplaces with type, company, address and status, "-" for what is empty', async () => {
     show()
     const row = await rowOf('上海总部')
-    expect(within(row).getByText('我司')).toBeInTheDocument()
+    expect(within(row).getAllByText('我司')).toHaveLength(2) // the type 我司 and the company named 我司
     expect(within(row).getByText('浦东新区世纪大道 1 号')).toBeInTheDocument()
     expect(within(row).getByText('启用')).toBeInTheDocument()
     const other = await rowOf('杭州办公室')
+    expect(within(other).getByText('ISV')).toBeInTheDocument()
     expect(within(other).getByText('停用')).toBeInTheDocument()
     expect(within(other).getAllByText('-')).toHaveLength(1)
   })
@@ -67,7 +68,26 @@ describe('WorkplaceSettings', () => {
     await waitFor(() => expect(list).toHaveBeenLastCalledWith({ company_id: 2, q: '杭' }))
   })
 
-  it('creates a workplace with the company, trimmed name and address; there is no alias or order to fill in', async () => {
+  it('keeps the order of the server (我司 first, then pinyin) and narrows the list by type', async () => {
+    const own2 = { ...hq, id: 12, name: '北京办公室' }
+    const list = show([hq, own2, annex])
+    await screen.findByText('上海总部')
+    const names = () => screen.getAllByRole('row').slice(1).map((r) => within(r).queryByText(/上海总部|北京办公室|杭州办公室/)?.textContent)
+    expect(names()).toEqual(['上海总部', '北京办公室', '杭州办公室'])
+    await userEvent.click(screen.getByRole('combobox', { name: '类型' }))
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['全部', '我司', 'ISV'])
+    await userEvent.click(screen.getByRole('option', { name: 'ISV' }))
+    await waitFor(() => expect(screen.queryByText('上海总部')).not.toBeInTheDocument())
+    expect(screen.getByText('杭州办公室')).toBeInTheDocument()
+    expect(screen.queryByText('北京办公室')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('combobox', { name: '类型' }))
+    await userEvent.click(await screen.findByRole('option', { name: '我司' }))
+    await waitFor(() => expect(screen.queryByText('杭州办公室')).not.toBeInTheDocument())
+    expect(names()).toEqual(['上海总部', '北京办公室'])
+    expect(list).toHaveBeenCalledTimes(1) // the whole list is already here, the type filter needs no request
+  })
+
+  it('creates a workplace with the company, trimmed name and address, of type 我司 unless chosen otherwise; there is no alias or order to fill in', async () => {
     show([])
     const create = vi.spyOn(workplaceApi, 'create').mockResolvedValue(ok(hq))
     await userEvent.click(await screen.findByRole('button', { name: '新建职场' }))
@@ -76,11 +96,24 @@ describe('WorkplaceSettings', () => {
     await userEvent.type(within(dialog).getByLabelText(/职场名称/), '  深圳中心  ')
     expect(within(dialog).queryByLabelText(/别名/)).not.toBeInTheDocument()
     expect(within(dialog).queryByLabelText(/排序/)).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('combobox', { name: /职场类型/ })).toHaveTextContent('我司')
     await userEvent.type(within(dialog).getByLabelText('职场地址'), '南山区科技园')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith({
-      company_id: 2, name: '深圳中心', address: '南山区科技园', is_active: true,
+      company_id: 2, name: '深圳中心', type: 'own', address: '南山区科技园', is_active: true,
     }))
+  })
+
+  it('creates an ISV workplace', async () => {
+    show([])
+    const create = vi.spyOn(workplaceApi, 'create').mockResolvedValue(ok(annex))
+    await userEvent.click(await screen.findByRole('button', { name: '新建职场' }))
+    const dialog = await screen.findByRole('dialog')
+    await pick(dialog, '所属公司', '我司')
+    await userEvent.type(within(dialog).getByLabelText(/职场名称/), '客户现场')
+    await pick(dialog, '职场类型', 'ISV')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: '客户现场', type: 'isv' })))
   })
 
   it('asks for the company and the name before anything is sent', async () => {
@@ -105,12 +138,25 @@ describe('WorkplaceSettings', () => {
     expect(within(dialog).getByRole('combobox', { name: /所属公司/ })).toHaveAttribute('aria-disabled', 'true')
     expect(within(dialog).getByText('所属公司创建后不能更改')).toBeInTheDocument()
     expect(within(dialog).getByLabelText(/职场名称/)).toHaveValue('上海总部')
+    expect(within(dialog).getByRole('combobox', { name: /职场类型/ })).toHaveTextContent('我司')
     await userEvent.clear(within(dialog).getByLabelText('职场地址'))
     await userEvent.click(within(dialog).getByRole('switch', { name: '启用' }))
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith(10, {
-      company_id: 1, name: '上海总部', address: '', is_active: false,
+      company_id: 1, name: '上海总部', type: 'own', address: '', is_active: false,
     }))
+  })
+
+  it('edits the type of an ISV workplace to 我司', async () => {
+    show()
+    const update = vi.spyOn(workplaceApi, 'update').mockResolvedValue(ok(annex))
+    const row = await rowOf('杭州办公室')
+    await userEvent.click(within(row).getByRole('button', { name: '编辑' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('combobox', { name: /职场类型/ })).toHaveTextContent('ISV')
+    await pick(dialog, '职场类型', '我司')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(11, expect.objectContaining({ type: 'own' })))
   })
 
   it('says so when the name is already taken in the company (409)', async () => {

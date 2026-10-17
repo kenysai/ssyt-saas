@@ -104,6 +104,53 @@ test.describe('workplaces (system settings)', () => {
     expect(await api.get<WorkplaceRow[]>(`/api/workplaces?company_id=${company.id}`)).toHaveLength(0)
   })
 
+  test('the type: an ISV workplace is created and edited, the list puts 我司 first then pinyin, and the type filter narrows it', async ({ page }) => {
+    const company = await makeCompany('WpTypeCo')
+    const zhang = await api.post<WorkplaceRow>('/api/workplaces', { company_id: company.id, name: `张${uniq('')}` })
+    const an = await api.post<WorkplaceRow>('/api/workplaces', { company_id: company.id, name: `安${uniq('')}` })
+    workplaceIds.push(zhang.id, an.id)
+    const bei = `北${uniq('')}`
+    const order = async () => (await page.getByRole('row').filter({ hasText: company.name }).allInnerTexts()).map((r) => r.split('\n')[0].trim())
+
+    await openWorkplaces(page, company.name)
+    await page.getByRole('button', { name: t('workplace.action.add') }).click()
+    let dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('combobox', { name: t('workplace.field.type') })).toHaveText(t('workplace.label.own')) // the default
+    await dialog.getByLabel(t('workplace.field.name')).fill(bei)
+    await dialog.getByRole('combobox', { name: t('workplace.field.type') }).click()
+    await page.getByRole('option', { name: t('workplace.label.isv'), exact: true }).click()
+    await dialog.getByRole('button', { name: t('common.action.save') }).click()
+    await expect(toast(page, t('workplace.toast.createSuccess'))).toBeVisible()
+    const created = (await api.get<WorkplaceRow[]>(`/api/workplaces?company_id=${company.id}`)).find((w) => w.name === bei)!
+    workplaceIds.push(created.id)
+    expect(created.type).toBe('isv')
+    await expect(gridRow(page, bei)).toContainText(t('workplace.label.isv'))
+
+    // 我司 first (安 an, 张 zhang), then the ISV one
+    await expect.poll(order).toEqual([an.name, zhang.name, bei])
+
+    // the type filter
+    await page.getByRole('combobox', { name: t('workplace.filter.type') }).click()
+    await page.getByRole('option', { name: t('workplace.label.isv'), exact: true }).click()
+    await expect.poll(order).toEqual([bei])
+    await page.getByRole('combobox', { name: t('workplace.filter.type') }).click()
+    await page.getByRole('option', { name: t('workplace.label.own'), exact: true }).click()
+    await expect.poll(order).toEqual([an.name, zhang.name])
+    await page.getByRole('combobox', { name: t('workplace.filter.type') }).click()
+    await page.getByRole('option', { name: t('common.option.all'), exact: true }).click()
+
+    // turned into a 我司 workplace, it moves in between by pinyin (北 bei)
+    await gridRow(page, bei).getByRole('button', { name: t('workplace.action.edit') }).click()
+    dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('combobox', { name: t('workplace.field.type') })).toHaveText(t('workplace.label.isv'))
+    await dialog.getByRole('combobox', { name: t('workplace.field.type') }).click()
+    await page.getByRole('option', { name: t('workplace.label.own'), exact: true }).click()
+    await dialog.getByRole('button', { name: t('common.action.save') }).click()
+    await expect(toast(page, t('workplace.toast.updateSuccess'))).toBeVisible()
+    await expect.poll(order).toEqual([an.name, bei, zhang.name])
+    expect((await api.get<WorkplaceRow[]>(`/api/workplaces?company_id=${company.id}`)).find((w) => w.id === created.id)?.type).toBe('own')
+  })
+
   test('the search matches the name, ignoring case', async ({ page }) => {
     const company = await makeCompany('WpSearchCo')
     const a = await api.post<WorkplaceRow>('/api/workplaces', { company_id: company.id, name: uniq('WpZebra') })

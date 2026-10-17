@@ -9,9 +9,10 @@ import { companyApi } from '@/modules/company/api'
 import { useAuthStore } from '@/store/authStore'
 import { httpStatus } from '@/utils/httpStatus'
 import { apiErrorMessage } from '@/utils/password'
-import { workplaceApi, type SaveWorkplaceRequest, type Workplace } from '../api'
+import { workplaceApi, type SaveWorkplaceRequest, type Workplace, type WorkplaceType } from '../api'
 
-const EMPTY_FORM = { company_id: '', name: '', address: '', is_active: true }
+const WORKPLACE_TYPES: WorkplaceType[] = ['own', 'isv']
+const EMPTY_FORM = { company_id: '', name: '', type: 'own' as WorkplaceType, address: '', is_active: true }
 
 export function WorkplaceSettings() {
   const toast = useToast()
@@ -20,6 +21,7 @@ export function WorkplaceSettings() {
   const canEdit = useAuthStore((s) => s.hasPermission('config:edit'))
   const [companyFilter, setCompanyFilter] = useState('')
   const [search, setSearch] = useState('')
+  const [typeFilter, setTypeFilter] = useState<WorkplaceType | ''>('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Workplace | null>(null)
   const [form, setForm] = useState(EMPTY_FORM)
@@ -32,7 +34,8 @@ export function WorkplaceSettings() {
     queryKey: ['workplaces', companyFilter, search],
     queryFn: () => workplaceApi.list({ company_id: companyFilter ? Number(companyFilter) : undefined, q: search.trim() || undefined }),
   })
-  const workplaces = data?.success ? data.data : []
+  // in the server's order (我司 first, then by name in pinyin); the type is narrowed here, the list is complete
+  const workplaces = (data?.success ? data.data : []).filter((w) => !typeFilter || w.type === typeFilter)
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['workplaces'] })
@@ -68,7 +71,7 @@ export function WorkplaceSettings() {
   const openDialog = (w: Workplace | null) => {
     setEditing(w)
     setForm(w
-      ? { company_id: String(w.company_id), name: w.name, address: w.address, is_active: w.is_active }
+      ? { company_id: String(w.company_id), name: w.name, type: w.type, address: w.address, is_active: w.is_active }
       : { ...EMPTY_FORM, company_id: companyFilter })
     setDialogOpen(true)
   }
@@ -79,6 +82,7 @@ export function WorkplaceSettings() {
     saveMutation.mutate({
       company_id: Number(form.company_id),
       name: form.name.trim(),
+      type: form.type,
       address: form.address.trim(),
       is_active: form.is_active,
     })
@@ -86,6 +90,14 @@ export function WorkplaceSettings() {
 
   const columns: GridColDef<Workplace>[] = [
     { field: 'name', headerName: t('workplace.column.name'), flex: 1, minWidth: 140 },
+    {
+      field: 'type',
+      headerName: t('workplace.column.type'),
+      width: 90,
+      renderCell: (p) => (
+        <Chip size="small" variant="outlined" color={p.row.type === 'own' ? 'primary' : 'default'} label={t(`workplace.label.${p.row.type}`)} />
+      ),
+    },
     { field: 'company_name', headerName: t('workplace.column.company'), width: 150 },
     { field: 'address', headerName: t('workplace.column.address'), flex: 1.2, minWidth: 160, valueGetter: (_, row) => row.address || '-' },
     {
@@ -130,6 +142,17 @@ export function WorkplaceSettings() {
             {companies.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
           </TextField>
           <TextField
+            select
+            size="small"
+            label={t('workplace.filter.type')}
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as WorkplaceType | '')}
+            sx={{ minWidth: 110 }}
+          >
+            <MenuItem value="">{t('common.option.all')}</MenuItem>
+            {WORKPLACE_TYPES.map((type) => <MenuItem key={type} value={type}>{t(`workplace.label.${type}`)}</MenuItem>)}
+          </TextField>
+          <TextField
             size="small"
             placeholder={t('workplace.filter.search')}
             value={search}
@@ -168,6 +191,16 @@ export function WorkplaceSettings() {
               {companies.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
             </TextField>
             <TextField required fullWidth label={t('workplace.field.name')} value={form.name} slotProps={{ htmlInput: { maxLength: 100 } }} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <TextField
+              select
+              required
+              fullWidth
+              label={t('workplace.field.type')}
+              value={form.type}
+              onChange={(e) => setForm({ ...form, type: e.target.value as WorkplaceType })}
+            >
+              {WORKPLACE_TYPES.map((type) => <MenuItem key={type} value={type}>{t(`workplace.label.${type}`)}</MenuItem>)}
+            </TextField>
             <TextField fullWidth label={t('workplace.field.address')} value={form.address} slotProps={{ htmlInput: { maxLength: 255 } }} onChange={(e) => setForm({ ...form, address: e.target.value })} />
             <FormControlLabel
               control={<Switch checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />}

@@ -2191,6 +2191,7 @@
     "title": "Workplaces",
     "column": {
       "name": "Workplace name",
+      "type": "Type",
       "company": "Company",
       "address": "Address",
       "status": "Status",
@@ -2199,12 +2200,14 @@
     "field": {
       "company": "Company",
       "name": "Workplace name",
+      "type": "Workplace type",
       "address": "Address",
       "active": "Active",
       "companyLocked": "The company cannot be changed after the workplace is created"
     },
     "filter": {
       "company": "Company",
+      "type": "Type",
       "search": "Search name"
     },
     "action": {
@@ -2229,6 +2232,10 @@
       "companyRequired": "Choose the company",
       "duplicate": "This company already has a workplace with that name",
       "inUse": "Employees still use this workplace, so it cannot be deleted. Deactivate it instead"
+    },
+    "label": {
+      "own": "Own",
+      "isv": "ISV"
     },
     "status": {
       "active": "Active",
