@@ -332,7 +332,7 @@ export interface ImportEmployeeRow {
   hire_date?: string
   department_ids?: number[]
   base_city?: string      // Base地
-  workplace?: string      // 职场名称或别名（在该行所属公司内匹配）
+  workplace?: string      // 职场名称（在该行所属公司内匹配）
 }
 
 export interface ImportResultRow {

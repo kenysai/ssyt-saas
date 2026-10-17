@@ -145,13 +145,25 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     const dialog = await openAdd()
     expect(selectOf(dialog, '公司')).toHaveTextContent('我司')
     const workplace = selectOf(dialog, '职场')
-    expect(await optionNames(workplace)).toEqual(['不设置', '陆家嘴', '广州办公室'])
-    await choose(workplace, '广州办公室')
+    expect(await optionNames(workplace)).toEqual(['不设置', '陆家嘴我司', '广州办公室我司']) // the name and the 我司 tag
+    await choose(workplace, '广州办公室 我司')
     expect(workplace).toHaveTextContent('广州办公室')
 
     await choose(selectOf(dialog, '公司'), '子公司')
     expect(selectOf(dialog, '职场')).not.toHaveTextContent('广州办公室')
-    expect(await optionNames(selectOf(dialog, '职场'))).toEqual(['不设置', '杭州办公室'])
+    expect(await optionNames(selectOf(dialog, '职场'))).toEqual(['不设置', '杭州办公室我司'])
+  })
+
+  it('shows each workplace by its name with a 我司/ISV tag, in the order of the server, and only the name once picked', async () => {
+    show([wp(10, 1, '陆家嘴'), wp(13, 1, '广州办公室'), wp(14, 1, '阿里驻场', { type: 'isv' })])
+    const dialog = await openAdd()
+    const workplace = selectOf(dialog, '职场')
+    await userEvent.click(workplace)
+    const options = await screen.findAllByRole('option')
+    expect(options.map((o) => o.textContent)).toEqual(['不设置', '陆家嘴我司', '广州办公室我司', '阿里驻场ISV'])
+    expect(within(options[3]).getByText('ISV')).toHaveClass('MuiChip-label')
+    await userEvent.click(options[3])
+    expect(workplace).toHaveTextContent(/^阿里驻场$/)
   })
 
   it('says so when the company has no workplace', async () => {
@@ -188,7 +200,7 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     const create = vi.spyOn(employeeApi, 'create').mockResolvedValue(ok(li))
     const dialog = await openAdd()
     await userEvent.type(within(dialog).getByLabelText(/^姓名/), '赵六')
-    await choose(selectOf(dialog, '职场'), '广州办公室')
+    await choose(selectOf(dialog, '职场'), '广州办公室 我司')
     await userEvent.type(baseCityInput(dialog), '  成都 ')
     await save(dialog)
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: '赵六', company_id: 1, workplace_id: 13, base_city: '成都' })))

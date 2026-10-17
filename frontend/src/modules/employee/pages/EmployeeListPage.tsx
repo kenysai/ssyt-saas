@@ -36,7 +36,7 @@ import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { EmployeeProjectInfo } from '../components/EmployeeProjectInfo'
 import { departmentApi, type Department } from '@/modules/organization/api'
 import { companyApi } from '@/modules/company/api'
-import { workplaceApi } from '@/modules/workplace/api'
+import { workplaceApi, type WorkplaceType } from '@/modules/workplace/api'
 import { positionConfigApi } from '@/modules/position_config/api'
 import { projectApi } from '@/modules/project/api'
 import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell, DepartmentCascader } from '@/components'
@@ -167,15 +167,15 @@ export function EmployeeListPage() {
   })
   const baseCityOptions = baseCityData?.success ? baseCityData.data.map(c => c.value) : []
 
-  // The workplaces a company's employee may be given: its active ones, plus the one the employee already has
-  // (even when inactive or deleted since).
+  // The workplaces a company's employee may be given, in the server's order (我司 first, then pinyin): its active
+  // ones, plus the one the employee already has (even when inactive, or deleted since: then its type is unknown).
   const workplaceChoices = (companyId: string) => {
-    const choices = allWorkplaces
+    const choices: { id: string; label: string; type?: WorkplaceType }[] = allWorkplaces
       .filter(w => String(w.company_id) === companyId && w.is_active)
-      .map(w => ({ id: String(w.id), label: w.name }))
+      .map(w => ({ id: String(w.id), label: w.name, type: w.type }))
     const current = editingEmp?.workplace
     if (current && String(editingEmp?.company_id) === companyId && formData.workplace_id === String(current.id) && !choices.some(c => c.id === String(current.id))) {
-      choices.push({ id: String(current.id), label: t('employee.message.workplaceInactive', { name: current.name }) })
+      choices.push({ id: String(current.id), label: t('employee.message.workplaceInactive', { name: current.name }), type: allWorkplaces.find(w => w.id === current.id)?.type })
     }
     return choices
   }
@@ -826,10 +826,14 @@ export function EmployeeListPage() {
                     value={formData.workplace_id}
                     label={t('employee.field.workplace')}
                     onChange={(e) => setFormData({ ...formData, workplace_id: e.target.value })}
+                    renderValue={(id) => workplaceChoices(formData.company_id).find((w) => w.id === id)?.label ?? ''}
                   >
                     <MenuItem value="">{t('employee.placeholder.workplaceNone')}</MenuItem>
                     {workplaceChoices(formData.company_id).map((w) => (
-                      <MenuItem key={w.id} value={w.id}>{w.label}</MenuItem>
+                      <MenuItem key={w.id} value={w.id} sx={{ gap: 1 }}>
+                        {w.label}
+                        {w.type && <Chip size="small" variant="outlined" color={w.type === 'own' ? 'primary' : 'default'} label={t(`workplace.label.${w.type}`)} sx={{ ml: 'auto' }} />}
+                      </MenuItem>
                     ))}
                   </Select>
                   <FormHelperText>
