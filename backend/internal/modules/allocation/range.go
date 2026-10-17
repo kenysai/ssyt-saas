@@ -12,7 +12,7 @@ const MaxRangeMonths = 12
 
 var (
 	ErrMonthRequired = errors.New("month is required (YYYY-MM format)")
-	ErrMonthFormat   = errors.New("month must be YYYY-MM")
+	ErrMonthFormat   = errors.New("月份格式不正确，应为 YYYY-MM")
 	ErrRangeRequired = errors.New("start_month and end_month are both required")
 	ErrRangeFormat   = errors.New("start_month and end_month must be YYYY-MM")
 	ErrRangeOrder    = errors.New("end_month must not be before start_month")

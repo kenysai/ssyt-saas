@@ -12,6 +12,18 @@ import (
 	"github.com/dgt-saas/backend/internal/pkg/bizdate"
 )
 
+// Mistakes in a request (answered with 400). The messages are shown to the user as they are, so they are in Chinese.
+var (
+	ErrJoinDateFormat        = errors.New("加入日期格式不正确，应为 YYYY-MM-DD")
+	ErrLeaveDateFormat       = errors.New("离开日期格式不正确，应为 YYYY-MM-DD")
+	ErrPlannedLeaveFormat    = errors.New("计划离开日期格式不正确，应为 YYYY-MM-DD")
+	ErrLeaveBeforeJoin       = errors.New("离开日期不能早于加入日期")
+	ErrAllocationPctRange    = errors.New("占比必须在 0 到 100 之间")
+	ErrAdjustedPctRange      = errors.New("调整后占比必须在 0 到 100 之间")
+	ErrAdjustmentMonthFormat = errors.New("调整月份格式不正确，应为 YYYY-MM-DD")
+	ErrCertifiedAtFormat     = errors.New("认证日期格式不正确，应为 YYYY-MM-DD")
+)
+
 type Service struct {
 	repo *Repository
 }
@@ -80,7 +92,7 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 	// Parse join date
 	joinDate, err := time.Parse("2006-01-02", req.JoinDate)
 	if err != nil {
-		return nil, fmt.Errorf("invalid join_date format: %w", err)
+		return nil, ErrJoinDateFormat
 	}
 
 	assignment := &ProjectAssignment{
@@ -97,7 +109,7 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 	if req.PlannedLeave != "" {
 		t, err := time.Parse("2006-01-02", req.PlannedLeave)
 		if err != nil {
-			return nil, fmt.Errorf("invalid planned_leave format: %w", err)
+			return nil, ErrPlannedLeaveFormat
 		}
 		assignment.PlannedLeave = &t
 	}
@@ -175,12 +187,12 @@ func (s *Service) LeaveProject(ctx context.Context, assignmentID int, req *Leave
 	// Parse leave date
 	leaveDate, err := time.Parse("2006-01-02", req.LeaveDate)
 	if err != nil {
-		return nil, fmt.Errorf("invalid leave_date format: %w", err)
+		return nil, ErrLeaveDateFormat
 	}
 
 	// Validate leave date is after join date
 	if leaveDate.Before(assignment.JoinDate) {
-		return nil, errors.New("leave_date must be after join_date")
+		return nil, ErrLeaveBeforeJoin
 	}
 
 	err = s.repo.LeaveAssignment(ctx, assignmentID, leaveDate, reason, operator)
@@ -268,10 +280,10 @@ func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssig
 	if req.Role != "" {
 		assignment.Role = &req.Role
 	}
+	if req.AllocationPct < 0 || req.AllocationPct > 100 {
+		return nil, ErrAllocationPctRange
+	}
 	if req.AllocationPct > 0 {
-		if req.AllocationPct > 100 {
-			return nil, errors.New("allocation_pct must be between 0 and 100")
-		}
 		others, err := s.repo.ListAssignmentsByEmployee(ctx, assignment.EmployeeID, false)
 		if err != nil {
 			return nil, fmt.Errorf("failed to list employee assignments: %w", err)
@@ -293,7 +305,7 @@ func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssig
 	if req.PlannedLeave != "" {
 		t, err := time.Parse("2006-01-02", req.PlannedLeave)
 		if err != nil {
-			return nil, fmt.Errorf("invalid planned_leave format: %w", err)
+			return nil, ErrPlannedLeaveFormat
 		}
 		assignment.PlannedLeave = &t
 	}
@@ -434,14 +446,14 @@ func (s *Service) CreateAdjustment(ctx context.Context, req *CreateAdjustmentReq
 	// Parse month
 	month, err := time.Parse("2006-01-02", req.Month)
 	if err != nil {
-		return nil, fmt.Errorf("invalid month format: %w", err)
+		return nil, ErrAdjustmentMonthFormat
 	}
 	// Normalize to first day of month
 	month = time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, time.UTC)
 
 	// Validate adjusted percentage
 	if req.AdjustedPct < 0 || req.AdjustedPct > 100 {
-		return nil, errors.New("adjusted_pct must be between 0 and 100")
+		return nil, ErrAdjustedPctRange
 	}
 
 	// Calculate original percentage for this month
@@ -473,7 +485,7 @@ func (s *Service) ListAdjustments(ctx context.Context, employeeID *int, monthStr
 	if monthStr != "" {
 		t, err := time.Parse("2006-01", monthStr)
 		if err != nil {
-			return nil, fmt.Errorf("invalid month format: %w", err)
+			return nil, ErrMonthFormat
 		}
 		normalized := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC)
 		month = &normalized
@@ -515,7 +527,7 @@ func (s *Service) ApproveAdjustment(ctx context.Context, id int, approvedBy *int
 func (s *Service) GetEmployeeAllocations(ctx context.Context, employeeID int, monthStr string) (*MonthlyAllocation, error) {
 	month, err := time.Parse("2006-01", monthStr)
 	if err != nil {
-		return nil, fmt.Errorf("invalid month format: %w", err)
+		return nil, ErrMonthFormat
 	}
 	if err := s.requireEmployeeInScope(ctx, employeeID); err != nil {
 		return nil, err
@@ -690,7 +702,7 @@ func (s *Service) ValidateMonthlyAllocations(ctx context.Context, months []time.
 func (s *Service) GetProjectAllocations(ctx context.Context, projectID int, monthStr string) ([]*MonthlyAllocation, error) {
 	month, err := time.Parse("2006-01", monthStr)
 	if err != nil {
-		return nil, fmt.Errorf("invalid month format: %w", err)
+		return nil, ErrMonthFormat
 	}
 
 	assignments, err := s.repo.ListAssignmentsByProject(ctx, projectID, true)
@@ -735,7 +747,7 @@ func (s *Service) GetProjectAllocations(ctx context.Context, projectID int, mont
 func (s *Service) GetUnallocatedEmployees(ctx context.Context, monthStr string) ([]*EmployeeInfo, error) {
 	month, err := time.Parse("2006-01", monthStr)
 	if err != nil {
-		return nil, fmt.Errorf("invalid month format: %w", err)
+		return nil, ErrMonthFormat
 	}
 
 	employees, err := s.repo.ListActiveEmployees(ctx)
@@ -796,7 +808,7 @@ func (s *Service) CreateCertification(ctx context.Context, req *CreateCertificat
 	// Parse certified_at
 	certifiedAt, err := time.Parse("2006-01-02", req.CertifiedAt)
 	if err != nil {
-		return nil, fmt.Errorf("invalid certified_at format: %w", err)
+		return nil, ErrCertifiedAtFormat
 	}
 
 	cert := &EmployeeProjectCertification{
@@ -858,7 +870,7 @@ func (s *Service) CreateClientCertification(ctx context.Context, req *CreateClie
 	// Parse certified_at
 	certifiedAt, err := time.Parse("2006-01-02", req.CertifiedAt)
 	if err != nil {
-		return nil, fmt.Errorf("invalid certified_at format: %w", err)
+		return nil, ErrCertifiedAtFormat
 	}
 
 	cert := &EmployeeClientCertification{
@@ -909,7 +921,7 @@ func (s *Service) UpdateClientCertification(ctx context.Context, id int, req *Up
 	if req.CertifiedAt != "" {
 		certifiedAt, err := time.Parse("2006-01-02", req.CertifiedAt)
 		if err != nil {
-			return nil, fmt.Errorf("invalid certified_at format: %w", err)
+			return nil, ErrCertifiedAtFormat
 		}
 		cert.CertifiedAt = certifiedAt
 	}

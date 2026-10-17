@@ -379,11 +379,8 @@ func TestChangeLogUpdate(t *testing.T) {
 		t.Fatalf("no change must not be logged, got %d rows", f.logCount(t))
 	}
 	// refused edits log nothing
-	if r := put(map[string]any{"planned_leave": "not a date"}); r.Status < 400 {
-		t.Fatalf("a bad date must be refused: %s", r)
-	} else if r.Status == 500 {
-		t.Log("known bug: a malformed planned_leave is answered with 500 instead of 400")
-	}
+	want(t, put(map[string]any{"planned_leave": "not a date"}), 400)
+	want(t, put(map[string]any{"allocation_pct": 101}), 400)
 	want(t, f.env.Do(t, testutil.Admin, "PUT", "/api/allocations/assignments/99999", map[string]any{"role": "x"}), 404)
 	if f.logCount(t) != 1 {
 		t.Fatal("refused edits must not be logged")

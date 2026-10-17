@@ -313,7 +313,7 @@ func (h *Handler) ListAdjustments(c *gin.Context) {
 
 	adjustments, err := h.service.ListAdjustments(c.Request.Context(), employeeID, month)
 	if err != nil {
-		response.Error(c, err)
+		handleError(c, err)
 		return
 	}
 
@@ -402,7 +402,7 @@ func (h *Handler) GetProjectAllocations(c *gin.Context) {
 
 	allocations, err := h.service.GetProjectAllocations(c.Request.Context(), projectID, month)
 	if err != nil {
-		response.Error(c, err)
+		handleError(c, err)
 		return
 	}
 
@@ -418,7 +418,7 @@ func (h *Handler) GetUnallocatedEmployees(c *gin.Context) {
 
 	employees, err := h.service.GetUnallocatedEmployees(c.Request.Context(), month)
 	if err != nil {
-		response.Error(c, err)
+		handleError(c, err)
 		return
 	}
 
@@ -700,6 +700,10 @@ func handleError(c *gin.Context, err error) {
 	case errors.Is(err, ErrWithdrawReasonRequired) || errors.Is(err, ErrWithdrawReasonTooLong) || errors.Is(err, ErrLeaveReasonTooLong):
 		response.BadRequest(c, errStr)
 	case errors.Is(err, ErrSharesMismatch) || errors.Is(err, ErrSharesRange) || errors.Is(err, ErrSharesSum) || errors.Is(err, ErrUseRebalance):
+		response.BadRequest(c, errStr)
+	case errors.Is(err, ErrJoinDateFormat) || errors.Is(err, ErrLeaveDateFormat) || errors.Is(err, ErrPlannedLeaveFormat) ||
+		errors.Is(err, ErrLeaveBeforeJoin) || errors.Is(err, ErrAllocationPctRange) || errors.Is(err, ErrAdjustedPctRange) ||
+		errors.Is(err, ErrAdjustmentMonthFormat) || errors.Is(err, ErrCertifiedAtFormat):
 		response.BadRequest(c, errStr)
 	case errStr == "assignment not found" || errStr == "employee not found" || errStr == "project not found" || errStr == "adjustment not found" || errStr == "certification not found":
 		response.NotFound(c, errStr)
