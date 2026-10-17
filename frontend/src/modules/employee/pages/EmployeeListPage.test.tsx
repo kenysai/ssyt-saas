@@ -291,6 +291,22 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
   })
 })
 
+describe('EmployeeListPage: the narrow name column', () => {
+  it('shows the whole name with the English name in a tooltip', async () => {
+    const long = emp(5, '欧阳娜娜', { english_name: 'Nana Ouyang' })
+    show()
+    vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [long, li], total: 2, page: 1, pageSize: 20 }))
+    await userEvent.click(screen.getByRole('button', { name: '刷新' }))
+    const row = await rowOf('欧阳娜娜')
+    expect(within(row).getByText('(Nana Ouyang)', { exact: false })).toBeInTheDocument()
+    await userEvent.hover(within(row).getByText('欧阳娜娜', { exact: false }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('欧阳娜娜 (Nana Ouyang)')
+    await userEvent.unhover(within(row).getByText('欧阳娜娜', { exact: false }))
+    await userEvent.hover(within(await rowOf('李四')).getByText('李四'))
+    await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent(/^李四$/))
+  })
+})
+
 describe('EmployeeListPage: details drawer', () => {
   it('shows the workplace and the Base地', async () => {
     show()

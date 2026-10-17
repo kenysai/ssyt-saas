@@ -540,18 +540,22 @@ export function EmployeeListPage() {
   const columns: GridColDef[] = [
     { field: 'employee_no', headerName: t('employee.field.employeeNo'), width: 100 },
     {
+      // narrow, so that the row actions fit a 1440px window: a longer name is cut off, the tooltip has all of it
       field: 'name',
       headerName: t('employee.field.name'),
-      flex: 1,
-      minWidth: 140,
+      width: 110,
       renderCell: (params) => {
         const row = params.row as Employee
         return (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            {row.avatar && <img src={row.avatar} alt="" style={{ width: 24, height: 24, borderRadius: '50%' }} />}
-            <span>{row.name}</span>
-            {row.english_name && <span style={{ color: '#999' }}>({row.english_name})</span>}
-          </Box>
+          <Tooltip title={row.english_name ? `${row.name} (${row.english_name})` : row.name}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, whiteSpace: 'nowrap' }}>
+              {row.avatar && <img src={row.avatar} alt="" style={{ width: 24, height: 24, borderRadius: '50%', flexShrink: 0 }} />}
+              <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {row.name}
+                {row.english_name && <span style={{ color: '#999' }}> ({row.english_name})</span>}
+              </Box>
+            </Box>
+          </Tooltip>
         )
       },
     },
@@ -741,6 +745,19 @@ export function EmployeeListPage() {
       <DataTable
         rows={employees}
         columns={columns}
+        // The actions column stays at the right edge while the other columns scroll sideways (the free grid has no
+        // column pinning), so every column has to be rendered: a buffer wider than the whole row (about 1500px).
+        columnBufferPx={2000}
+        sx={{
+          '& .MuiDataGrid-cell[data-field="actions"], & .MuiDataGrid-columnHeader[data-field="actions"]': {
+            position: 'sticky',
+            right: 0,
+            zIndex: 1,
+            bgcolor: 'background.paper',
+            boxShadow: '-1px 0 0 #EBEBF0',
+          },
+          '& .MuiDataGrid-row:hover .MuiDataGrid-cell[data-field="actions"]': { bgcolor: '#F8F8FC' }, // the row hover colour of the theme
+        }}
         rowCount={data?.success ? data.data.total : 0}
         paginationMode="server"
         paginationModel={paginationModel}

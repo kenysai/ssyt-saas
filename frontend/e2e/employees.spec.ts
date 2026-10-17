@@ -74,6 +74,37 @@ test.describe('employees', () => {
     await expect(filter).toHaveValue('')
     await expect(gridRow(page, outside.name)).toBeVisible()
   })
+  test('at the normal 1440 x 900 window the row actions are in view without scrolling; the narrow name column shows the whole name on hover', async ({ page }) => {
+    expect(page.viewportSize()).toEqual({ width: 1440, height: 900 })
+    const name = uniq('WideName')
+    const english = 'Alexander Montgomery-Smith'
+    const employee = await api.createEmployee(name, { english_name: english, email: `${name.toLowerCase()}@example.com`, phone: '13800000000' })
+    employeeIds.push(employee.id)
+
+    await page.goto('/employees')
+    await page.getByPlaceholder(t('employee.filter.searchName')).fill(name)
+    const row = gridRow(page, name)
+    await expect(row).toBeVisible()
+    await expect(page.getByRole('columnheader', { name: t('common.label.actions') })).toBeInViewport({ ratio: 1 })
+    for (const icon of ['VisibilityIcon', 'EditIcon', 'DeleteIcon']) await expect(row.getByTestId(icon)).toBeInViewport({ ratio: 1 })
+    await expect(row.locator('[data-field="employee_no"]')).toBeInViewport({ ratio: 1 })
+    await expect(row.locator('[data-field="employee_no"]')).toHaveText(employee.employee_no)
+
+    // the name column is narrow; the whole name (with the English name) is in the tooltip
+    const nameCell = row.locator('[data-field="name"]')
+    expect((await nameCell.boundingBox())!.width).toBeLessThanOrEqual(120)
+    await nameCell.getByText(name).hover()
+    await expect(page.getByRole('tooltip')).toHaveText(`${name} (${english})`)
+
+    // the actions work where they are
+    const scroller = page.locator('.MuiDataGrid-virtualScroller')
+    expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(0)
+    await row.getByTestId('VisibilityIcon').click({ trial: true, noWaitAfter: true })
+    expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(0) // nothing had to be scrolled into view
+    await row.getByTestId('VisibilityIcon').click()
+    await expect(page.getByRole('presentation').filter({ hasText: t('employee.drawer.title') })).toContainText(name)
+  })
+
   test('choosing a project while creating assigns the person to it automatically', async ({ page }) => {
     const client = await api.createClient(uniq('EClient'))
     const project = await api.createActiveProject(uniq('EProj'), client.id)
@@ -103,8 +134,6 @@ test.describe('employees', () => {
 
 // 职场 and Base地 on the employee: the form, the list, the filters and the department member list.
 test.describe('employees: workplace and Base地', () => {
-  // wide enough for every column of the list, so the row's action buttons are not scrolled out of the grid
-  test.use({ viewport: { width: 2200, height: 1000 } })
   let api: Api
   const employeeIds: number[] = []
   const workplaceIds: number[] = []
