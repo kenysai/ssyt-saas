@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/dgt-saas/backend/internal/pkg/textkey"
 )
 
 var (
@@ -14,38 +16,38 @@ var (
 	ErrCompanyImmutable = errors.New("the company of a workplace cannot be changed")
 	ErrNameRequired     = errors.New("workplace name is required")
 	ErrNameTooLong      = errors.New("workplace name is too long (max 100)")
-	ErrAliasTooLong     = errors.New("workplace alias is too long (max 100)")
+	ErrInvalidType      = errors.New("type must be own (我司) or isv (ISV)")
 	ErrAddressTooLong   = errors.New("workplace address is too long (max 255)")
 	ErrActiveRequired   = errors.New("is_active is required")
 	ErrDuplicateName    = errors.New("a workplace with this name already exists in the company")
 	ErrHasEmployees     = errors.New("workplace still has employees; deactivate it instead")
 )
 
-// normalized is a validated request: texts trimmed, is_active resolved.
+// normalized is a validated request: the name cleaned (textkey.Clean), the address trimmed, the type checked
+// (nil = not sent).
 type normalized struct {
-	Name, Alias, Address string
-	SortOrder            int
-	IsActive             *bool
+	Name, Address string
+	Type          *string
+	IsActive      *bool
 }
 
-// normalize trims and length-checks the texts shared by create and update.
+// normalize cleans and checks the fields shared by create and update.
 func normalize(req *SaveWorkplaceRequest) (*normalized, error) {
 	n := &normalized{
-		Name:      strings.TrimSpace(req.Name),
-		Alias:     strings.TrimSpace(req.Alias),
-		Address:   strings.TrimSpace(req.Address),
-		SortOrder: req.SortOrder,
-		IsActive:  req.IsActive,
+		Name:     textkey.Clean(req.Name),
+		Address:  strings.TrimSpace(req.Address),
+		Type:     req.Type,
+		IsActive: req.IsActive,
 	}
 	switch {
 	case n.Name == "":
 		return nil, ErrNameRequired
 	case utf8.RuneCountInString(n.Name) > maxNameLen:
 		return nil, ErrNameTooLong
-	case utf8.RuneCountInString(n.Alias) > maxAliasLen:
-		return nil, ErrAliasTooLong
 	case utf8.RuneCountInString(n.Address) > maxAddressLen:
 		return nil, ErrAddressTooLong
+	case n.Type != nil && *n.Type != TypeOwn && *n.Type != TypeISV:
+		return nil, ErrInvalidType
 	}
 	return n, nil
 }
@@ -70,6 +72,10 @@ func (s *Service) Create(ctx context.Context, req *SaveWorkplaceRequest) (*Workp
 	active := true
 	if n.IsActive != nil {
 		active = *n.IsActive
+	}
+	if n.Type == nil {
+		own := TypeOwn
+		n.Type = &own
 	}
 	return s.repo.Create(ctx, *req.CompanyID, n, active)
 }

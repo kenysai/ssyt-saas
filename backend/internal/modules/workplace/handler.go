@@ -33,7 +33,7 @@ func (h *Handler) fail(c *gin.Context, err error) {
 	case errors.Is(err, ErrDuplicateName), errors.Is(err, ErrHasEmployees):
 		response.Conflict(c, err.Error())
 	case errors.Is(err, ErrCompanyRequired), errors.Is(err, ErrCompanyNotFound), errors.Is(err, ErrCompanyImmutable),
-		errors.Is(err, ErrNameRequired), errors.Is(err, ErrNameTooLong), errors.Is(err, ErrAliasTooLong),
+		errors.Is(err, ErrNameRequired), errors.Is(err, ErrNameTooLong), errors.Is(err, ErrInvalidType),
 		errors.Is(err, ErrAddressTooLong), errors.Is(err, ErrActiveRequired):
 		response.BadRequest(c, err.Error())
 	default:

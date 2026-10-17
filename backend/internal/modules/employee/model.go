@@ -90,10 +90,8 @@ type CompanyInfo struct {
 
 // WorkplaceInfo is lightweight workplace info; it is filled even for a workplace deleted after it was picked.
 type WorkplaceInfo struct {
-	ID          int    `json:"id"`
-	Name        string `json:"name"`
-	Alias       string `json:"alias,omitempty"`
-	DisplayName string `json:"display_name"` // alias when there is one, otherwise the name
+	ID   int    `json:"id"`
+	Name string `json:"name"`
 }
 
 // DepartmentInfo is lightweight department info
@@ -213,7 +211,7 @@ type ImportEmployeeRow struct {
 	HireDate      string `json:"hire_date"`
 	DepartmentIDs []int  `json:"department_ids"`
 	BaseCity      string `json:"base_city"` // Base地; empty = none (new) / unchanged (overwrite)
-	Workplace     string `json:"workplace"` // workplace name or alias within the row's company; empty = none / unchanged
+	Workplace     string `json:"workplace"` // workplace name within the row's company (case/space-insensitive); empty = none / unchanged
 }
 
 // ImportRequest is the payload for bulk import

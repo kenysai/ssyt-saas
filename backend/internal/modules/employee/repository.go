@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/workplace"
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -698,7 +699,7 @@ func (r *Repository) loadWorkplaces(ctx context.Context, emps ...*Employee) erro
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := r.pool.Query(ctx, `SELECT id, name, alias FROM workplaces WHERE id = ANY($1)`, ids)
+	rows, err := r.pool.Query(ctx, `SELECT id, name FROM workplaces WHERE id = ANY($1)`, ids)
 	if err != nil {
 		return fmt.Errorf("failed to load workplaces: %w", err)
 	}
@@ -706,12 +707,8 @@ func (r *Repository) loadWorkplaces(ctx context.Context, emps ...*Employee) erro
 	byID := map[int]*WorkplaceInfo{}
 	for rows.Next() {
 		wi := &WorkplaceInfo{}
-		if err := rows.Scan(&wi.ID, &wi.Name, &wi.Alias); err != nil {
+		if err := rows.Scan(&wi.ID, &wi.Name); err != nil {
 			return err
-		}
-		wi.DisplayName = wi.Name
-		if wi.Alias != "" {
-			wi.DisplayName = wi.Alias
 		}
 		byID[wi.ID] = wi
 	}
@@ -772,7 +769,7 @@ func (r *Repository) listedBaseCities(ctx context.Context) ([]string, error) {
 	return out, rows.Err()
 }
 
-// importWorkplaces maps a company to the names and aliases of its non-deleted workplaces.
+// importWorkplaces maps a company to the names of its non-deleted workplaces.
 type importWorkplaces map[int]*importCompany
 
 type importCompany struct {
@@ -781,13 +778,13 @@ type importCompany struct {
 }
 
 type importWorkplace struct {
-	id          int
-	name, alias string
+	id   int
+	name string
 }
 
-// find resolves the text of an import cell to a workplace of the company: the name (case-insensitive)
-// first, then an alias that identifies exactly one workplace. Inactive workplaces are found too; whether
-// they may be chosen is the employee rules' call.
+// find resolves the text of an import cell to a workplace of the company by name, ignoring case and whitespace
+// like the unique index does (so there is at most one). Inactive workplaces are found too; whether they may be
+// chosen is the employee rules' call.
 func (m importWorkplaces) find(companyID *int, text string) (int, error) {
 	if companyID == nil {
 		return 0, fmt.Errorf("workplace %q cannot be set: the employee has no company", text)
@@ -796,23 +793,11 @@ func (m importWorkplaces) find(companyID *int, text string) (int, error) {
 	if c == nil {
 		return 0, fmt.Errorf("workplace not found in company %d", *companyID)
 	}
-	key := strings.ToLower(strings.TrimSpace(text))
+	key := textkey.Key(text)
 	for _, w := range c.workplaces {
-		if strings.ToLower(w.name) == key {
+		if textkey.Key(w.name) == key {
 			return w.id, nil
 		}
-	}
-	found, id := 0, 0
-	for _, w := range c.workplaces {
-		if w.alias != "" && strings.ToLower(w.alias) == key {
-			found, id = found+1, w.id
-		}
-	}
-	if found == 1 {
-		return id, nil
-	}
-	if found > 1 {
-		return 0, fmt.Errorf("workplace alias %q is ambiguous in company %s", text, c.name)
 	}
 	return 0, fmt.Errorf("workplace not found in company %s", c.name)
 }
@@ -820,10 +805,10 @@ func (m importWorkplaces) find(companyID *int, text string) (int, error) {
 // importWorkplaces reads every company's live workplaces in one query.
 func (r *Repository) importWorkplaces(ctx context.Context) (importWorkplaces, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT w.company_id, c.name, w.id, w.name, w.alias
+		SELECT w.company_id, c.name, w.id, w.name
 		FROM workplaces w JOIN companies c ON c.id = w.company_id
 		WHERE w.deleted_at IS NULL AND c.deleted_at IS NULL
-		ORDER BY w.company_id, w.sort_order, w.id`)
+		ORDER BY w.company_id, `+workplace.OrderBy("w"))
 	if err != nil {
 		return nil, fmt.Errorf("failed to load workplaces: %w", err)
 	}
@@ -833,7 +818,7 @@ func (r *Repository) importWorkplaces(ctx context.Context) (importWorkplaces, er
 		var companyID int
 		var companyName string
 		var w importWorkplace
-		if err := rows.Scan(&companyID, &companyName, &w.id, &w.name, &w.alias); err != nil {
+		if err := rows.Scan(&companyID, &companyName, &w.id, &w.name); err != nil {
 			return nil, err
 		}
 		c := out[companyID]

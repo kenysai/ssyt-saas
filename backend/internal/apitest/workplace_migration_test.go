@@ -1,0 +1,104 @@
+//go:build integration
+
+package apitest
+
+import (
+	"context"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/dgt-saas/backend/internal/testutil"
+)
+
+// Migration 000053 run for real: the down migration brings back the old shape (name + alias + sort_order), old rows
+// are written, the up migration merges the alias into the name. Everything happens in one transaction that is rolled
+// back, so the test database keeps its schema.
+func TestWorkplaceMigrationMergesTheAliasIntoTheName(t *testing.T) {
+	env := testutil.New(t)
+	cid := env.DefaultCompanyID(t)
+	other := env.Company(t, "Beta", "B", 3, 1)
+	up := testutil.ReadMigration(t, "*_workplace_type.up.sql")
+	down := testutil.ReadMigration(t, "*_workplace_type.down.sql")
+
+	ctx := context.Background()
+	tx, err := env.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, q, args...); err != nil {
+			t.Fatalf("%.80s: %v", q, err)
+		}
+	}
+	exec(down)
+	old := func(company int, name, alias string, deleted bool) int {
+		t.Helper()
+		var id int
+		if err := tx.QueryRow(ctx, `INSERT INTO workplaces (company_id, name, alias, sort_order, deleted_at)
+			VALUES ($1, $2, $3, 5, CASE WHEN $4 THEN NOW() END) RETURNING id`, company, name, alias, deleted).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	hq := old(cid, "上海总部", "陆家嘴", false)    // the alias becomes the name
+	plain := old(cid, "北京办公室", "", false)   // no alias: unchanged
+	clash := old(cid, "深圳", "北京办公室", false) // the alias is another workplace's name: name kept
+	first := old(cid, "杭州一", "西湖", false)   // two workplaces with one alias: the older one gets it
+	second := old(cid, "杭州二", " 西湖 ", false)
+	same := old(cid, "成都", "成 都", false)         // the alias is the name written differently: unchanged
+	beta := old(other, "Beta 办公室", "陆家嘴", false) // another company may use the same name
+	gone := old(cid, "旧址", "陆家嘴", true)          // deleted: loses to the live one, keeps its name
+	park := old(cid, "Tech Park", "", false)     // the same name ignoring spaces: the newer one is renamed
+	park2 := old(cid, "TechPark", "", false)
+	dirty := old(cid, "南"+nbsp+"京"+ideoSp, "", false) // stored clean
+
+	exec(up)
+
+	exp := map[int]string{
+		hq: "陆家嘴", plain: "北京办公室", clash: "深圳", first: "西湖", second: "杭州二", same: "成都",
+		beta: "陆家嘴", gone: "旧址", park: "Tech Park", park2: "TechPark (" + itoa(park2) + ")", dirty: "南 京",
+	}
+	type row struct {
+		ID         int
+		Name, Type string
+	}
+	rows, err := tx.Query(ctx, `SELECT id, name, type FROM workplaces`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(exp) {
+		t.Fatalf("%d rows after the migration, want %d", len(got), len(exp))
+	}
+	for _, g := range got {
+		if g.Name != exp[g.ID] || g.Type != "own" {
+			t.Errorf("workplace %d: name=%q type=%q, want name=%q type=own", g.ID, g.Name, g.Type, exp[g.ID])
+		}
+	}
+	var cols int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns
+		WHERE table_name = 'workplaces' AND column_name IN ('alias', 'sort_order')`).Scan(&cols); err != nil {
+		t.Fatal(err)
+	}
+	if cols != 0 {
+		t.Fatal("alias / sort_order survived the migration")
+	}
+	// the name is unique per company among live rows, ignoring case and spaces; the type only takes own / isv
+	exec(`SAVEPOINT s`)
+	if _, err := tx.Exec(ctx, `INSERT INTO workplaces (company_id, name) VALUES ($1, 'TECH  PARK')`, cid); err == nil {
+		t.Fatal("a duplicate name was accepted after the migration")
+	}
+	exec(`ROLLBACK TO SAVEPOINT s`)
+	exec(`SAVEPOINT s2`)
+	if _, err := tx.Exec(ctx, `INSERT INTO workplaces (company_id, name, type) VALUES ($1, 'X', '我司')`, cid); err == nil {
+		t.Fatal("a type other than own / isv was accepted")
+	}
+	exec(`ROLLBACK TO SAVEPOINT s2`)
+	exec(`INSERT INTO workplaces (company_id, name, type) VALUES ($1, 'TECH  PARK', 'isv')`, other)
+}

@@ -10,7 +10,7 @@ import (
 )
 
 func wpBody(companyID int, name string) map[string]any {
-	return map[string]any{"company_id": companyID, "name": name, "sort_order": 0, "is_active": true}
+	return map[string]any{"company_id": companyID, "name": name, "is_active": true}
 }
 
 func createWorkplace(t *testing.T, env *testutil.Env, companyID int, name string) map[string]any {
@@ -34,35 +34,44 @@ func TestWorkplaceCRUD(t *testing.T) {
 	cid := env.DefaultCompanyID(t)
 
 	r := env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{
-		"company_id": cid, "name": "  上海办公室 ", "alias": " 陆家嘴 ", "address": "浦东新区世纪大道 100 号", "sort_order": 5,
+		"company_id": cid, "name": "  陆家嘴 ", "address": " 浦东新区世纪大道 100 号 ",
 	})
 	want(t, r, 201)
 	w := r.Map(t)
 	id := idOf(w)
-	if w["name"] != "上海办公室" || w["alias"] != "陆家嘴" || w["display_name"] != "陆家嘴" ||
-		w["address"] != "浦东新区世纪大道 100 号" || w["is_active"] != true || w["company_name"] != "我司" || w["employee_count"] != float64(0) {
+	if w["name"] != "陆家嘴" || w["type"] != "own" || w["address"] != "浦东新区世纪大道 100 号" || w["is_active"] != true ||
+		w["company_name"] != "我司" || w["employee_count"] != float64(0) {
 		t.Fatalf("unexpected workplace %v", w)
 	}
-	// stored trimmed, is_active defaults to true
-	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE id=$1 AND name='上海办公室' AND alias='陆家嘴' AND is_active AND sort_order=5`, id); n != 1 {
+	for _, gone := range []string{"alias", "display_name", "sort_order"} {
+		if _, ok := w[gone]; ok {
+			t.Fatalf("the removed field %s is still in the answer: %v", gone, w)
+		}
+	}
+	// stored trimmed; type defaults to 我司 (own), is_active to true
+	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE id=$1 AND name='陆家嘴' AND type='own' AND is_active`, id); n != 1 {
 		t.Fatal("workplace not stored as expected")
 	}
-
-	// the display name falls back to the name without an alias
-	plain := createWorkplace(t, env, cid, "北京办公室")
-	if plain["display_name"] != "北京办公室" || plain["alias"] != "" || plain["address"] != "" {
-		t.Fatalf("plain workplace %v", plain)
+	isv := env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{"company_id": cid, "name": "客户现场", "type": "isv"})
+	want(t, isv, 201)
+	if isv.Map(t)["type"] != "isv" {
+		t.Fatalf("type not taken: %v", isv.Map(t))
 	}
 
 	r = env.Do(t, testutil.Admin, "PUT", "/api/workplaces/"+itoa(id), map[string]any{
-		"name": "上海总部", "alias": "", "address": "新地址", "sort_order": 9, "is_active": false,
+		"name": "上海总部", "type": "isv", "address": "新地址", "is_active": false,
 	})
 	want(t, r, 200)
-	if got := r.Map(t); got["name"] != "上海总部" || got["is_active"] != false || got["display_name"] != "上海总部" || got["address"] != "新地址" {
+	if got := r.Map(t); got["name"] != "上海总部" || got["type"] != "isv" || got["is_active"] != false || got["address"] != "新地址" {
 		t.Fatalf("not updated: %v", got)
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE id=$1 AND name='上海总部' AND alias='' AND NOT is_active AND sort_order=9`, id); n != 1 {
+	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE id=$1 AND name='上海总部' AND type='isv' AND NOT is_active`, id); n != 1 {
 		t.Fatal("update not stored")
+	}
+	// an omitted type keeps the current one
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/workplaces/"+itoa(id), map[string]any{"name": "上海总部", "address": "新地址", "is_active": false}), 200)
+	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE id=$1 AND type='isv'`, id); n != 1 {
+		t.Fatal("an omitted type changed the type")
 	}
 
 	want(t, env.Do(t, testutil.Admin, "DELETE", "/api/workplaces/"+itoa(id), nil), 204)
@@ -80,7 +89,9 @@ func TestWorkplaceValidation400(t *testing.T) {
 	mut := map[string]func(m map[string]any){
 		"empty name":        func(m map[string]any) { m["name"] = "   " },
 		"name too long":     func(m map[string]any) { m["name"] = strings.Repeat("名", 101) },
-		"alias too long":    func(m map[string]any) { m["alias"] = strings.Repeat("a", 101) },
+		"unknown type":      func(m map[string]any) { m["type"] = "partner" },
+		"empty type":        func(m map[string]any) { m["type"] = "" },
+		"type in Chinese":   func(m map[string]any) { m["type"] = "我司" },
 		"address too long":  func(m map[string]any) { m["address"] = strings.Repeat("址", 256) },
 		"company missing":   func(m map[string]any) { delete(m, "company_id") },
 		"company not found": func(m map[string]any) { m["company_id"] = 999999 },
@@ -94,7 +105,7 @@ func TestWorkplaceValidation400(t *testing.T) {
 	}
 	// the limits themselves are fine
 	b := wpBody(cid, strings.Repeat("名", 100))
-	b["alias"], b["address"] = strings.Repeat("a", 100), strings.Repeat("址", 255)
+	b["address"] = strings.Repeat("址", 255)
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", b), 201)
 
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", "{not json"), 400)
@@ -121,6 +132,9 @@ func TestWorkplaceValidation400(t *testing.T) {
 	b = wpBody(cid, "Upd")
 	delete(b, "is_active")
 	want(t, env.Do(t, testutil.Admin, "PUT", path, b), 400)
+	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE id=$1 AND name='Upd' AND type='own' AND is_active`, idOf(w)); n != 1 {
+		t.Fatal("a rejected update changed the workplace")
+	}
 	// the company cannot be moved
 	other := env.Company(t, "Other", "O", 3, 1)
 	want(t, env.Do(t, testutil.Admin, "PUT", path, wpBody(other, "Upd")), 400)
@@ -168,6 +182,12 @@ func TestWorkplaceNameConflicts409(t *testing.T) {
 	a := createWorkplace(t, env, cid, "上海 Office")
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", wpBody(cid, "上海 Office")), 409)
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", wpBody(cid, "上海 OFFICE ")), 409) // case + padding
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", wpBody(cid, "上海office")), 409)   // spacing
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", wpBody(cid, "上海"+nbsp+"Office")), 409)
+	// an inactive workplace still holds its name, a type does not make a name different
+	isv := wpBody(cid, "上海 Office")
+	isv["type"] = "isv"
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", isv), 409)
 	// the same name in another company is fine
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", wpBody(other, "上海 Office")), 201)
 
@@ -223,11 +243,10 @@ func TestWorkplaceListFilters(t *testing.T) {
 	env := testutil.New(t)
 	cid := env.DefaultCompanyID(t)
 	other := env.Company(t, "Beta", "B", 3, 1)
-	a := createWorkplace(t, env, cid, "Alpha Office")
-	env.Exec(t, `UPDATE workplaces SET alias = '陆家嘴楼', sort_order = 2 WHERE id = $1`, idOf(a))
+	createWorkplace(t, env, cid, "Alpha Office")
 	b := createWorkplace(t, env, cid, "Beta Office")
-	env.Exec(t, `UPDATE workplaces SET is_active = FALSE, sort_order = 1 WHERE id = $1`, idOf(b))
-	c := createWorkplace(t, env, other, "Other Co Office")
+	env.Exec(t, `UPDATE workplaces SET is_active = FALSE WHERE id = $1`, idOf(b))
+	createWorkplace(t, env, other, "Other Co Office")
 
 	namesOf := func(q string) []string {
 		var out []string
@@ -242,14 +261,53 @@ func TestWorkplaceListFilters(t *testing.T) {
 			t.Fatalf("got %v, want %v", got, exp)
 		}
 	}
-	eq(namesOf(""), "Beta Office", "Alpha Office", "Other Co Office") // company, then sort_order
+	eq(namesOf(""), "Alpha Office", "Beta Office", "Other Co Office")
 	eq(namesOf("?company_id="+itoa(other)), "Other Co Office")
 	eq(namesOf("?active=true"), "Alpha Office", "Other Co Office")
 	eq(namesOf("?q=alpha"), "Alpha Office") // name, case-insensitive
-	eq(namesOf("?q="+"陆家"), "Alpha Office") // alias
-	eq(namesOf("?q=office&company_id="+itoa(cid)), "Beta Office", "Alpha Office")
+	eq(namesOf("?q=office&company_id="+itoa(cid)), "Alpha Office", "Beta Office")
 	eq(namesOf("?q=%25")) // a percent sign is literal, not a wildcard
-	_ = c
+}
+
+// Every list shows the 我司 workplaces first, then the names in pinyin order (not in code point order, where 上海
+// would come before 北京), across companies; the id breaks ties.
+func TestWorkplaceListOrderOwnFirstThenPinyin(t *testing.T) {
+	env := testutil.New(t)
+	cid := env.DefaultCompanyID(t)
+	other := env.Company(t, "Beta", "B", 3, 1)
+	mk := func(company int, name, typ string) {
+		b := wpBody(company, name)
+		b["type"] = typ
+		want(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", b), 201)
+	}
+	mk(cid, "上海", "own")
+	mk(cid, "阿里园区", "isv")
+	mk(other, "北京", "own")
+	mk(cid, "杭州", "own")
+	mk(other, "成都", "isv")
+	mk(cid, "Zeta", "own")
+	mk(other, "上海", "own")
+
+	var got []string
+	for _, w := range listWorkplaces(t, env, testutil.Admin, "") {
+		got = append(got, w["name"].(string)+"/"+w["type"].(string))
+	}
+	exp := "北京/own|杭州/own|上海/own|上海/own|Zeta/own|阿里园区/isv|成都/isv"
+	if strings.Join(got, "|") != exp {
+		t.Fatalf("order = %s\nwant    %s", strings.Join(got, "|"), exp)
+	}
+	// the two 上海 of different companies keep their creation order
+	ws := listWorkplaces(t, env, testutil.Admin, "")
+	if ws[2]["company_id"] != float64(cid) || ws[3]["company_id"] != float64(other) {
+		t.Fatalf("tie not broken by id: %v / %v", ws[2], ws[3])
+	}
+	var own []string
+	for _, w := range listWorkplaces(t, env, testutil.Admin, "?company_id="+itoa(cid)) {
+		own = append(own, w["name"].(string))
+	}
+	if strings.Join(own, "|") != "杭州|上海|Zeta|阿里园区" {
+		t.Fatalf("company list order = %v", own)
+	}
 }
 
 func TestCompanyDeleteBlockedByWorkplaces(t *testing.T) {

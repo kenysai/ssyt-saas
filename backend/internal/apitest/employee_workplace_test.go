@@ -42,8 +42,8 @@ func TestEmployeeCreateWithWorkplaceAndBaseCity(t *testing.T) {
 	if e["workplace_id"] != float64(wp) || e["base_city"] != "杭州" {
 		t.Fatalf("created %v", e)
 	}
-	if w, _ := e["workplace"].(map[string]any); w == nil || w["name"] != "上海总部" {
-		t.Fatalf("workplace info = %v", e["workplace"])
+	if w, _ := e["workplace"].(map[string]any); w == nil || w["name"] != "上海总部" || len(w) != 2 {
+		t.Fatalf("workplace info = %v, want just id and name", e["workplace"])
 	}
 	if gotWp, city := empWorkplace(t, env, idOf(e)); gotWp != wp || city != "杭州" {
 		t.Fatalf("stored workplace=%d city=%q", gotWp, city)
@@ -386,6 +386,7 @@ func TestEmployeeImportWorkplaceAndBaseCity(t *testing.T) {
 		{"name": "新人甲", "employee_no": "N-1", "workplace": " 上海总部 ", "base_city": " 南京 "},
 		{"name": "新人乙", "employee_no": "N-2", "workplace": "上海总部"},
 		{"name": "新人丙", "employee_no": "N-3", "workplace": "共用名"},    // the default company's one
+		{"name": "新人丁", "employee_no": "N-4", "workplace": "上海 总部"},  // case and spaces are ignored, like the unique name
 		{"name": "错一", "employee_no": "E-1", "workplace": "Beta HQ"}, // another company's
 		{"name": "错二", "employee_no": "E-2", "workplace": "不存在"},
 		{"name": "错三", "employee_no": "E-3", "workplace": "停用职场"}, // inactive
@@ -404,7 +405,7 @@ func TestEmployeeImportWorkplaceAndBaseCity(t *testing.T) {
 		}
 	}
 	r.Decode(t, &res)
-	if res.Created != 3 || res.Updated != 2 || res.Errors != 4 {
+	if res.Created != 4 || res.Updated != 2 || res.Errors != 4 {
 		t.Fatalf("import result %+v", res)
 	}
 	for _, row := range res.Rows {
@@ -423,6 +424,9 @@ func TestEmployeeImportWorkplaceAndBaseCity(t *testing.T) {
 	}
 	if w, c := byNo("N-2"); w != hq || c != "" {
 		t.Errorf("N-2: workplace=%d city=%q", w, c)
+	}
+	if w, _ := byNo("N-4"); w != hq {
+		t.Errorf("N-4 resolved to %d, want %d", w, hq)
 	}
 	if w, _ := byNo("N-3"); w != ownShared {
 		t.Errorf("N-3 resolved to %d, want the default company's %d", w, ownShared)

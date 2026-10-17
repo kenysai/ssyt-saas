@@ -16,7 +16,7 @@ type Repository struct{ pool *pgxpool.Pool }
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
 const selectWorkplace = `
-	SELECT w.id, w.company_id, c.name, w.name, w.alias, w.address, w.sort_order, w.is_active,
+	SELECT w.id, w.company_id, c.name, w.name, w.type, w.address, w.is_active,
 		(SELECT COUNT(*) FROM employees e WHERE e.workplace_id = w.id AND e.deleted_at IS NULL),
 		w.created_at, w.updated_at
 	FROM workplaces w
@@ -24,12 +24,8 @@ const selectWorkplace = `
 
 func scanWorkplace(row pgx.Row) (*Workplace, error) {
 	w := &Workplace{}
-	err := row.Scan(&w.ID, &w.CompanyID, &w.CompanyName, &w.Name, &w.Alias, &w.Address, &w.SortOrder,
+	err := row.Scan(&w.ID, &w.CompanyID, &w.CompanyName, &w.Name, &w.Type, &w.Address,
 		&w.IsActive, &w.EmployeeCount, &w.CreatedAt, &w.UpdatedAt)
-	w.DisplayName = w.Name
-	if w.Alias != "" {
-		w.DisplayName = w.Alias
-	}
 	return w, err
 }
 
@@ -48,9 +44,9 @@ func (r *Repository) List(ctx context.Context, f Filter) ([]*Workplace, error) {
 	}
 	if f.Query != "" {
 		args = append(args, "%"+likeEscaper.Replace(f.Query)+"%")
-		conds = append(conds, fmt.Sprintf("(w.name ILIKE $%d OR w.alias ILIKE $%d)", len(args), len(args)))
+		conds = append(conds, fmt.Sprintf("w.name ILIKE $%d", len(args)))
 	}
-	rows, err := r.pool.Query(ctx, selectWorkplace+" WHERE "+strings.Join(conds, " AND ")+" ORDER BY w.company_id, w.sort_order, w.id", args...)
+	rows, err := r.pool.Query(ctx, selectWorkplace+" WHERE "+strings.Join(conds, " AND ")+" ORDER BY "+OrderBy("w"), args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list workplaces: %w", err)
 	}
@@ -64,6 +60,12 @@ func (r *Repository) List(ctx context.Context, f Filter) ([]*Workplace, error) {
 		items = append(items, w)
 	}
 	return items, rows.Err()
+}
+
+// OrderBy is the order of every workplace list or choice: 我司 first, then the name in pinyin order (ICU
+// collation zh-Hans, available in the postgres:15-alpine image), the id last so ties are stable.
+func OrderBy(alias string) string {
+	return fmt.Sprintf(`%[1]s.type <> 'own', %[1]s.name COLLATE "zh-Hans-x-icu", %[1]s.id`, alias)
 }
 
 type queryRower interface {
@@ -101,9 +103,9 @@ func (r *Repository) Create(ctx context.Context, companyID int, n *normalized, a
 	}
 	var id int
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO workplaces (company_id, name, alias, address, sort_order, is_active)
-		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-		companyID, n.Name, n.Alias, n.Address, n.SortOrder, active).Scan(&id)
+		INSERT INTO workplaces (company_id, name, type, address, is_active)
+		VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		companyID, n.Name, *n.Type, n.Address, active).Scan(&id)
 	if err != nil {
 		switch code, _ := pgCode(err); code {
 		case "23505":
@@ -118,9 +120,9 @@ func (r *Repository) Create(ctx context.Context, companyID int, n *normalized, a
 
 func (r *Repository) Update(ctx context.Context, id int, n *normalized, active bool) (*Workplace, error) {
 	tag, err := r.pool.Exec(ctx, `
-		UPDATE workplaces SET name = $2, alias = $3, address = $4, sort_order = $5, is_active = $6, updated_at = NOW()
+		UPDATE workplaces SET name = $2, type = COALESCE($3, type), address = $4, is_active = $5, updated_at = NOW()
 		WHERE id = $1 AND deleted_at IS NULL`,
-		id, n.Name, n.Alias, n.Address, n.SortOrder, active)
+		id, n.Name, n.Type, n.Address, active)
 	if err != nil {
 		if code, _ := pgCode(err); code == "23505" {
 			return nil, ErrDuplicateName
