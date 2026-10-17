@@ -105,7 +105,7 @@ func (r *Repository) Create(ctx context.Context, companyID int, n *normalized, a
 	err := r.pool.QueryRow(ctx, `
 		INSERT INTO workplaces (company_id, name, type, address, is_active)
 		VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		companyID, n.Name, *n.Type, n.Address, active).Scan(&id)
+		companyID, n.Name, *n.Type, *n.Address, active).Scan(&id)
 	if err != nil {
 		switch code, _ := pgCode(err); code {
 		case "23505":
@@ -120,7 +120,7 @@ func (r *Repository) Create(ctx context.Context, companyID int, n *normalized, a
 
 func (r *Repository) Update(ctx context.Context, id int, n *normalized, active bool) (*Workplace, error) {
 	tag, err := r.pool.Exec(ctx, `
-		UPDATE workplaces SET name = $2, type = COALESCE($3, type), address = $4, is_active = $5, updated_at = NOW()
+		UPDATE workplaces SET name = $2, type = COALESCE($3, type), address = COALESCE($4, address), is_active = $5, updated_at = NOW()
 		WHERE id = $1 AND deleted_at IS NULL`,
 		id, n.Name, n.Type, n.Address, active)
 	if err != nil {

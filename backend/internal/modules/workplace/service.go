@@ -23,28 +23,32 @@ var (
 	ErrHasEmployees     = errors.New("workplace still has employees; deactivate it instead")
 )
 
-// normalized is a validated request: the name cleaned (textkey.Clean), the address trimmed, the type checked
-// (nil = not sent).
+// normalized is a validated request: the name cleaned (textkey.Clean), the address trimmed, the type checked;
+// nil = not sent.
 type normalized struct {
-	Name, Address string
-	Type          *string
-	IsActive      *bool
+	Name     string
+	Address  *string
+	Type     *string
+	IsActive *bool
 }
 
 // normalize cleans and checks the fields shared by create and update.
 func normalize(req *SaveWorkplaceRequest) (*normalized, error) {
 	n := &normalized{
 		Name:     textkey.Clean(req.Name),
-		Address:  strings.TrimSpace(req.Address),
 		Type:     req.Type,
 		IsActive: req.IsActive,
+	}
+	if req.Address != nil {
+		address := strings.TrimSpace(*req.Address)
+		n.Address = &address
 	}
 	switch {
 	case n.Name == "":
 		return nil, ErrNameRequired
 	case utf8.RuneCountInString(n.Name) > maxNameLen:
 		return nil, ErrNameTooLong
-	case utf8.RuneCountInString(n.Address) > maxAddressLen:
+	case n.Address != nil && utf8.RuneCountInString(*n.Address) > maxAddressLen:
 		return nil, ErrAddressTooLong
 	case n.Type != nil && *n.Type != TypeOwn && *n.Type != TypeISV:
 		return nil, ErrInvalidType
@@ -76,6 +80,10 @@ func (s *Service) Create(ctx context.Context, req *SaveWorkplaceRequest) (*Workp
 	if n.Type == nil {
 		own := TypeOwn
 		n.Type = &own
+	}
+	if n.Address == nil {
+		none := ""
+		n.Address = &none
 	}
 	return s.repo.Create(ctx, *req.CompanyID, n, active)
 }

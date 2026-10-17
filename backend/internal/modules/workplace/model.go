@@ -24,14 +24,14 @@ const (
 	TypeISV = "isv"
 )
 
-// SaveWorkplaceRequest is the body for POST and PUT. On POST company_id is required, type defaults to
-// TypeOwn and is_active to true; on PUT is_active is required, an omitted type keeps the current one and
-// company_id, when sent, must equal the current one.
+// SaveWorkplaceRequest is the body for POST and PUT. name is always required. On POST company_id is required,
+// type defaults to TypeOwn, address to "" and is_active to true. On PUT is_active is required, an omitted (or
+// null) type or address keeps the current value, and company_id, when sent, must equal the current one.
 type SaveWorkplaceRequest struct {
 	CompanyID *int    `json:"company_id"`
 	Name      string  `json:"name"`
 	Type      *string `json:"type"`
-	Address   string  `json:"address"`
+	Address   *string `json:"address"`
 	IsActive  *bool   `json:"is_active"`
 }
 

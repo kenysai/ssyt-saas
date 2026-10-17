@@ -83,6 +83,46 @@ func TestWorkplaceCRUD(t *testing.T) {
 	want(t, env.Do(t, testutil.Admin, "PUT", "/api/workplaces/999999", wpBody(cid, "x")), 404)
 }
 
+// Regression: a PUT that left out an optional field (the address) cleared it. Omitted optional fields now stay as
+// they are; sending them, even empty, still changes them.
+func TestWorkplaceUpdateKeepsOmittedFields(t *testing.T) {
+	env := testutil.New(t)
+	cid := env.DefaultCompanyID(t)
+	r := env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{
+		"company_id": cid, "name": "陆家嘴", "type": "isv", "address": "世纪大道 100 号",
+	})
+	want(t, r, 201)
+	path := "/api/workplaces/" + itoa(idOf(r.Map(t)))
+	stored := func() string {
+		t.Helper()
+		var s string
+		if err := env.Pool.QueryRow(t.Context(), `SELECT name || '|' || type || '|' || address || '|' || is_active FROM workplaces WHERE id = $1`,
+			idOf(r.Map(t))).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	want(t, env.Do(t, testutil.Admin, "PUT", path, map[string]any{"name": "陆家嘴园区", "is_active": true}), 200)
+	if got := stored(); got != "陆家嘴园区|isv|世纪大道 100 号|true" {
+		t.Fatalf("omitted fields changed: %s", got)
+	}
+	want(t, env.Do(t, testutil.Admin, "PUT", path, map[string]any{"name": "陆家嘴园区", "type": nil, "address": nil, "is_active": false}), 200)
+	if got := stored(); got != "陆家嘴园区|isv|世纪大道 100 号|false" {
+		t.Fatalf("null fields changed: %s", got)
+	}
+	want(t, env.Do(t, testutil.Admin, "PUT", path, map[string]any{"name": "陆家嘴园区", "type": "own", "address": "", "is_active": true}), 200)
+	if got := stored(); got != "陆家嘴园区|own|"+"|true" {
+		t.Fatalf("sent fields not applied: %s", got)
+	}
+	// a POST without an address stores none
+	r2 := env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{"company_id": cid, "name": "无地址"})
+	want(t, r2, 201)
+	if r2.Map(t)["address"] != "" {
+		t.Fatalf("address = %v", r2.Map(t)["address"])
+	}
+}
+
 func TestWorkplaceValidation400(t *testing.T) {
 	env := testutil.New(t)
 	cid := env.DefaultCompanyID(t)
