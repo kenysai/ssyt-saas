@@ -460,7 +460,7 @@
     },
     "import": {
       "dialogTitle": "Import Employees",
-      "csvHint": "Supports CSV / Excel files. Headers (zh/en supported): name/姓名, employee_no/工号, wecom_userid/账号, gender/性别, email/邮箱, phone/手机, telephone/座机, alias/别名, position/岗位, base_level/等级, hire_date/入职日期, department_ids/部门, base_city/Base地, workplace/职场 (workplace name or alias; must be a workplace of the row's company)",
+      "csvHint": "Supports CSV / Excel files. Headers (zh/en supported): name/姓名, employee_no/工号, wecom_userid/账号, gender/性别, email/邮箱, phone/手机, telephone/座机, alias/别名, position/岗位, base_level/等级, hire_date/入职日期, department_ids/部门, base_city/Base地, workplace/职场 (workplace name; must be a workplace of the row's company)",
       "selectFile": "Select File",
       "fileSelected": "Selected: {{name}}, {{count}} records parsed",
       "hasWarnings": "Some rows have issues (orange/red border). Fill them in the table before submitting.",
@@ -2191,26 +2191,21 @@
     "title": "Workplaces",
     "column": {
       "name": "Workplace name",
-      "alias": "Alias",
       "company": "Company",
       "address": "Address",
-      "sortOrder": "Order",
       "status": "Status",
       "count": "Employees"
     },
     "field": {
       "company": "Company",
       "name": "Workplace name",
-      "alias": "Alias",
-      "aliasHint": "What people usually call it. Lists and pickers show the alias when there is one; search matches both the name and the alias",
       "address": "Address",
-      "sortOrder": "Order",
       "active": "Active",
       "companyLocked": "The company cannot be changed after the workplace is created"
     },
     "filter": {
       "company": "Company",
-      "search": "Search name or alias"
+      "search": "Search name"
     },
     "action": {
       "add": "Add workplace",

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { Api, gridRow, t, toast, uniq } from './helpers'
 
-interface WorkplaceRow { id: number; name: string; alias: string; address: string; is_active: boolean; employee_count: number }
+interface WorkplaceRow { id: number; name: string; type: string; address: string; is_active: boolean; employee_count: number }
 interface CityRow { id: number; name: string; is_active: boolean }
 
 // 系统设置 → 组织与数据 → 职场 / Base地
@@ -35,7 +35,7 @@ test.describe('workplaces (system settings)', () => {
     await page.getByRole('option', { name: companyName, exact: true }).click()
   }
 
-  test('create with alias and address, edit (the company is locked), refuse a duplicate name, and a workplace in use cannot be deleted', async ({ page }) => {
+  test('create with an address, edit (the company is locked), refuse a duplicate name, and a workplace in use cannot be deleted', async ({ page }) => {
     const company = await makeCompany('WpCo')
     const name = uniq('Wp')
     await openWorkplaces(page, company.name)
@@ -46,31 +46,29 @@ test.describe('workplaces (system settings)', () => {
     let dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('combobox', { name: t('workplace.field.company') })).toHaveText(company.name) // the toolbar filter is the starting choice
     await dialog.getByLabel(t('workplace.field.name')).fill(name)
-    await dialog.getByLabel(t('workplace.field.alias')).fill('陆家嘴')
     await dialog.getByLabel(t('workplace.field.address')).fill('浦东新区世纪大道 1 号')
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
     await expect(toast(page, t('workplace.toast.createSuccess'))).toBeVisible()
     const row = gridRow(page, name)
-    await expect(row).toContainText('陆家嘴')
     await expect(row).toContainText('浦东新区世纪大道 1 号')
     await expect(row).toContainText(company.name)
     await expect(row).toContainText(t('workplace.status.active'))
     const [created] = await api.get<WorkplaceRow[]>(`/api/workplaces?company_id=${company.id}`)
     workplaceIds.push(created.id)
-    expect(created).toMatchObject({ name, alias: '陆家嘴', address: '浦东新区世纪大道 1 号', is_active: true })
+    expect(created).toMatchObject({ name, type: 'own', address: '浦东新区世纪大道 1 号', is_active: true })
 
     // edit: the company cannot be changed
     await row.getByRole('button', { name: t('workplace.action.edit') }).click()
     dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('combobox', { name: t('workplace.field.company') })).toHaveAttribute('aria-disabled', 'true')
     await expect(dialog.getByText(t('workplace.field.companyLocked'))).toBeVisible()
-    await dialog.getByLabel(t('workplace.field.alias')).fill('小陆家')
+    await dialog.getByLabel(t('workplace.field.address')).fill('浦东新区世纪大道 2 号')
     await dialog.getByRole('switch', { name: t('workplace.field.active') }).click()
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
     await expect(toast(page, t('workplace.toast.updateSuccess'))).toBeVisible()
-    await expect(row).toContainText('小陆家')
+    await expect(row).toContainText('浦东新区世纪大道 2 号')
     await expect(row).toContainText(t('workplace.status.inactive'))
-    expect(await api.get<WorkplaceRow[]>(`/api/workplaces?company_id=${company.id}`)).toMatchObject([{ alias: '小陆家', is_active: false }])
+    expect(await api.get<WorkplaceRow[]>(`/api/workplaces?company_id=${company.id}`)).toMatchObject([{ address: '浦东新区世纪大道 2 号', is_active: false }])
 
     // the same name in the same company is refused, and the dialog stays open
     await page.getByRole('button', { name: t('workplace.action.add') }).click()
@@ -85,7 +83,7 @@ test.describe('workplaces (system settings)', () => {
 
     // an employee uses it (a deactivated workplace cannot be given to anyone, so switch it back on first):
     // the delete is refused with the explanation, and nothing is lost
-    await api.put(`/api/workplaces/${created.id}`, { company_id: company.id, name, alias: '小陆家', address: '浦东新区世纪大道 1 号', sort_order: 0, is_active: true })
+    await api.put(`/api/workplaces/${created.id}`, { company_id: company.id, name, is_active: true })
     const employee = await api.createEmployee(uniq('WpUser'), { company_id: company.id, workplace_id: created.id })
     employeeIds.push(employee.id)
     await openWorkplaces(page, company.name)
@@ -106,10 +104,10 @@ test.describe('workplaces (system settings)', () => {
     expect(await api.get<WorkplaceRow[]>(`/api/workplaces?company_id=${company.id}`)).toHaveLength(0)
   })
 
-  test('the search matches the alias as well as the name', async ({ page }) => {
+  test('the search matches the name, ignoring case', async ({ page }) => {
     const company = await makeCompany('WpSearchCo')
-    const a = await api.post<WorkplaceRow>('/api/workplaces', { company_id: company.id, name: uniq('WpA'), alias: 'Zebra', sort_order: 1 })
-    const b = await api.post<WorkplaceRow>('/api/workplaces', { company_id: company.id, name: uniq('WpB'), sort_order: 2 })
+    const a = await api.post<WorkplaceRow>('/api/workplaces', { company_id: company.id, name: uniq('WpZebra') })
+    const b = await api.post<WorkplaceRow>('/api/workplaces', { company_id: company.id, name: uniq('WpB') })
     workplaceIds.push(a.id, b.id)
     await openWorkplaces(page, company.name)
     await expect(gridRow(page, a.name)).toBeVisible()

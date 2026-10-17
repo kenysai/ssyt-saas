@@ -20,9 +20,9 @@ const companies = [
 ] as Company[]
 
 const wp = (id: number, company_id: number, name: string, extra: Partial<Workplace> = {}) =>
-  ({ id, company_id, company_name: company_id === 1 ? '我司' : '子公司', name, alias: '', display_name: name, is_active: true, ...extra }) as Workplace
+  ({ id, company_id, company_name: company_id === 1 ? '我司' : '子公司', name, type: 'own', is_active: true, ...extra }) as Workplace
 const workplaces = [
-  wp(10, 1, '上海总部', { alias: '陆家嘴', display_name: '陆家嘴' }),
+  wp(10, 1, '陆家嘴'),
   wp(11, 1, '北京办公室', { is_active: false }),
   wp(12, 2, '杭州办公室'),
   wp(13, 1, '广州办公室'),
@@ -31,11 +31,11 @@ const workplaces = [
 const emp = (id: number, name: string, extra: Partial<Employee> = {}) =>
   ({ id, name, employee_no: `E${id}`, base_level: 'senior', status: 'active', company_id: 1, company: { id: 1, name: '我司' }, departments: [], ...extra }) as Employee
 const zhang = emp(1, '张三', {
-  base_city: '上海', workplace_id: 10, workplace: { id: 10, name: '上海总部', alias: '陆家嘴', display_name: '陆家嘴' },
+  base_city: '上海', workplace_id: 10, workplace: { id: 10, name: '陆家嘴' },
 })
 const li = emp(2, '李四')
 const wang = emp(3, '王五', {
-  base_city: '北京', workplace_id: 11, workplace: { id: 11, name: '北京办公室', display_name: '北京办公室' },
+  base_city: '北京', workplace_id: 11, workplace: { id: 11, name: '北京办公室' },
 })
 
 const suggestions = [
@@ -104,12 +104,11 @@ const baseCityInput = (dialog: HTMLElement) => within(dialog).getByRole('combobo
 const save = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole('button', { name: /^(创建|更新)$/ }))
 
 describe('EmployeeListPage: workplace and Base地 in the list', () => {
-  it('shows the Base地 and the workplace (by alias when it has one), "-" when empty', async () => {
+  it('shows the Base地 and the workplace, "-" when empty', async () => {
     show()
     const row = await rowOf('张三')
     expect(within(row).getByText('上海')).toBeInTheDocument()
     expect(within(row).getByText('陆家嘴')).toBeInTheDocument()
-    expect(within(row).queryByText('上海总部')).not.toBeInTheDocument()
     const none = await rowOf('李四')
     expect(within(none).getAllByText('-').length).toBeGreaterThanOrEqual(2)
   })
@@ -228,7 +227,7 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
 
   it('keeps a workplace the employee has that has been deleted since (it is no longer in the list)', async () => {
     show()
-    const gone = emp(4, '孙七', { workplace_id: 99, workplace: { id: 99, name: '已撤销职场', display_name: '已撤销职场' } })
+    const gone = emp(4, '孙七', { workplace_id: 99, workplace: { id: 99, name: '已撤销职场' } })
     vi.spyOn(employeeApi, 'get').mockResolvedValue(ok(gone))
     const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(gone))
     vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [gone], total: 1, page: 1, pageSize: 20 }))

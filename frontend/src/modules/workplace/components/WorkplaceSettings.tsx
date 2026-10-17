@@ -11,7 +11,7 @@ import { httpStatus } from '@/utils/httpStatus'
 import { apiErrorMessage } from '@/utils/password'
 import { workplaceApi, type SaveWorkplaceRequest, type Workplace } from '../api'
 
-const EMPTY_FORM = { company_id: '', name: '', alias: '', address: '', sort_order: '0', is_active: true }
+const EMPTY_FORM = { company_id: '', name: '', address: '', is_active: true }
 
 export function WorkplaceSettings() {
   const toast = useToast()
@@ -68,7 +68,7 @@ export function WorkplaceSettings() {
   const openDialog = (w: Workplace | null) => {
     setEditing(w)
     setForm(w
-      ? { company_id: String(w.company_id), name: w.name, alias: w.alias, address: w.address, sort_order: String(w.sort_order), is_active: w.is_active }
+      ? { company_id: String(w.company_id), name: w.name, address: w.address, is_active: w.is_active }
       : { ...EMPTY_FORM, company_id: companyFilter })
     setDialogOpen(true)
   }
@@ -79,19 +79,15 @@ export function WorkplaceSettings() {
     saveMutation.mutate({
       company_id: Number(form.company_id),
       name: form.name.trim(),
-      alias: form.alias.trim(),
       address: form.address.trim(),
-      sort_order: Math.floor(Number(form.sort_order)) || 0,
       is_active: form.is_active,
     })
   }
 
   const columns: GridColDef<Workplace>[] = [
     { field: 'name', headerName: t('workplace.column.name'), flex: 1, minWidth: 140 },
-    { field: 'alias', headerName: t('workplace.column.alias'), width: 140, valueGetter: (_, row) => row.alias || '-' },
     { field: 'company_name', headerName: t('workplace.column.company'), width: 150 },
     { field: 'address', headerName: t('workplace.column.address'), flex: 1.2, minWidth: 160, valueGetter: (_, row) => row.address || '-' },
-    { field: 'sort_order', headerName: t('workplace.column.sortOrder'), width: 80 },
     {
       field: 'is_active',
       headerName: t('workplace.column.status'),
@@ -172,9 +168,7 @@ export function WorkplaceSettings() {
               {companies.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
             </TextField>
             <TextField required fullWidth label={t('workplace.field.name')} value={form.name} slotProps={{ htmlInput: { maxLength: 100 } }} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <TextField fullWidth label={t('workplace.field.alias')} value={form.alias} helperText={t('workplace.field.aliasHint')} slotProps={{ htmlInput: { maxLength: 100 } }} onChange={(e) => setForm({ ...form, alias: e.target.value })} />
             <TextField fullWidth label={t('workplace.field.address')} value={form.address} slotProps={{ htmlInput: { maxLength: 255 } }} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-            <TextField fullWidth type="number" label={t('workplace.field.sortOrder')} value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: e.target.value })} />
             <FormControlLabel
               control={<Switch checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />}
               label={t('workplace.field.active')}
@@ -190,7 +184,7 @@ export function WorkplaceSettings() {
       <ConfirmDialog
         open={!!deleteConfirm}
         title={t('workplace.dialog.delete')}
-        message={`${t('workplace.dialog.confirmDelete', { name: deleteConfirm?.display_name })} ${t('workplace.message.deleteHint')}`}
+        message={`${t('workplace.dialog.confirmDelete', { name: deleteConfirm?.name })} ${t('workplace.message.deleteHint')}`}
         onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
         onCancel={() => setDeleteConfirm(null)}
         confirmColor="error"

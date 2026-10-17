@@ -10,7 +10,7 @@ const emp = (id: number, name: string, extra: Partial<Employee> = {}) =>
 
 const withBoth = emp(1, '张三', {
   base_city: '上海',
-  workplace: { id: 7, name: '上海总部', alias: '陆家嘴', display_name: '陆家嘴' },
+  workplace: { id: 7, name: '陆家嘴' },
 })
 const withNeither = emp(2, '李四')
 
@@ -30,12 +30,11 @@ describe('DeptDetailPanel member list', () => {
     expect(headers).toEqual(['姓名', '工号', '岗位等级', 'Base地', '职场', '认证', '状态', '操作'])
   })
 
-  it('shows each member\'s Base地 and the workplace by its alias when it has one', () => {
+  it('shows each member\'s Base地 and workplace', () => {
     show([withBoth])
     const row = rowOf('张三')
     expect(within(row).getByText('上海')).toBeInTheDocument()
     expect(within(row).getByText('陆家嘴')).toBeInTheDocument()
-    expect(within(row).queryByText('上海总部')).not.toBeInTheDocument()
   })
 
   it('shows "-" for a member without either', () => {

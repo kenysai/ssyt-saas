@@ -460,7 +460,7 @@
     },
     "import": {
       "dialogTitle": "导入员工",
-      "csvHint": "支持 CSV / Excel 文件。表头（支持中英文）：name/姓名、employee_no/工号、wecom_userid/账号、gender/性别、email/邮箱、phone/手机、telephone/座机、alias/别名、position/岗位、base_level/等级、hire_date/入职日期、department_ids/部门、base_city/Base地、workplace/职场（职场名称或别名，须是该行所属公司的职场）",
+      "csvHint": "支持 CSV / Excel 文件。表头（支持中英文）：name/姓名、employee_no/工号、wecom_userid/账号、gender/性别、email/邮箱、phone/手机、telephone/座机、alias/别名、position/岗位、base_level/等级、hire_date/入职日期、department_ids/部门、base_city/Base地、workplace/职场（职场名称，须是该行所属公司的职场）",
       "selectFile": "选择文件",
       "fileSelected": "已选择：{{name}}，解析到 {{count}} 条记录",
       "hasWarnings": "部分行存在问题（橙/红框），请在表格中直接填写后再提交",
@@ -2177,26 +2177,21 @@
     "title": "职场管理",
     "column": {
       "name": "职场名称",
-      "alias": "职场别名",
       "company": "所属公司",
       "address": "职场地址",
-      "sortOrder": "排序",
       "status": "状态",
       "count": "员工数"
     },
     "field": {
       "company": "所属公司",
       "name": "职场名称",
-      "alias": "职场别名",
-      "aliasHint": "常用叫法。填写后列表和选择器优先显示别名，搜索同时匹配名称和别名",
       "address": "职场地址",
-      "sortOrder": "排序",
       "active": "启用",
       "companyLocked": "所属公司创建后不能更改"
     },
     "filter": {
       "company": "公司",
-      "search": "搜索名称或别名"
+      "search": "搜索名称"
     },
     "action": {
       "add": "新建职场",

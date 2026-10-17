@@ -9,12 +9,12 @@ import { WorkplaceSettings } from './WorkplaceSettings'
 
 const companies = [{ id: 1, name: '我司' }, { id: 2, name: '子公司' }] as Company[]
 const hq = {
-  id: 10, company_id: 1, company_name: '我司', name: '上海总部', alias: '陆家嘴', address: '浦东新区世纪大道 1 号',
-  display_name: '陆家嘴', sort_order: 1, is_active: true, employee_count: 3,
+  id: 10, company_id: 1, company_name: '我司', name: '上海总部', type: 'own', address: '浦东新区世纪大道 1 号',
+  is_active: true, employee_count: 3,
 } as Workplace
 const annex = {
-  id: 11, company_id: 2, company_name: '子公司', name: '杭州办公室', alias: '', address: '',
-  display_name: '杭州办公室', sort_order: 2, is_active: false, employee_count: 0,
+  id: 11, company_id: 2, company_name: '子公司', name: '杭州办公室', type: 'isv', address: '',
+  is_active: false, employee_count: 0,
 } as Workplace
 
 const ok = <T,>(data: T) => ({ success: true as const, data })
@@ -46,16 +46,15 @@ const pick = async (dialog: HTMLElement, label: string, option: string) => {
 }
 
 describe('WorkplaceSettings', () => {
-  it('lists the workplaces with company, alias, address and status, "-" for what is empty', async () => {
+  it('lists the workplaces with company, address and status, "-" for what is empty', async () => {
     show()
     const row = await rowOf('上海总部')
-    expect(within(row).getByText('陆家嘴')).toBeInTheDocument()
     expect(within(row).getByText('我司')).toBeInTheDocument()
     expect(within(row).getByText('浦东新区世纪大道 1 号')).toBeInTheDocument()
     expect(within(row).getByText('启用')).toBeInTheDocument()
     const other = await rowOf('杭州办公室')
     expect(within(other).getByText('停用')).toBeInTheDocument()
-    expect(within(other).getAllByText('-')).toHaveLength(2)
+    expect(within(other).getAllByText('-')).toHaveLength(1)
   })
 
   it('narrows the list by company and by the search text on the server', async () => {
@@ -64,22 +63,23 @@ describe('WorkplaceSettings', () => {
     await userEvent.click(screen.getByRole('combobox', { name: '公司' }))
     await userEvent.click(await screen.findByRole('option', { name: '子公司' }))
     await waitFor(() => expect(list).toHaveBeenLastCalledWith({ company_id: 2, q: undefined }))
-    await userEvent.type(screen.getByPlaceholderText('搜索名称或别名'), '杭')
+    await userEvent.type(screen.getByPlaceholderText('搜索名称'), '杭')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith({ company_id: 2, q: '杭' }))
   })
 
-  it('creates a workplace with the company, trimmed name, alias and address', async () => {
+  it('creates a workplace with the company, trimmed name and address; there is no alias or order to fill in', async () => {
     show([])
     const create = vi.spyOn(workplaceApi, 'create').mockResolvedValue(ok(hq))
     await userEvent.click(await screen.findByRole('button', { name: '新建职场' }))
     const dialog = await screen.findByRole('dialog')
     await pick(dialog, '所属公司', '子公司')
     await userEvent.type(within(dialog).getByLabelText(/职场名称/), '  深圳中心  ')
-    await userEvent.type(within(dialog).getByLabelText('职场别名'), '科技园')
+    expect(within(dialog).queryByLabelText(/别名/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByLabelText(/排序/)).not.toBeInTheDocument()
     await userEvent.type(within(dialog).getByLabelText('职场地址'), '南山区科技园')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith({
-      company_id: 2, name: '深圳中心', alias: '科技园', address: '南山区科技园', sort_order: 0, is_active: true,
+      company_id: 2, name: '深圳中心', address: '南山区科技园', is_active: true,
     }))
   })
 
@@ -105,11 +105,11 @@ describe('WorkplaceSettings', () => {
     expect(within(dialog).getByRole('combobox', { name: /所属公司/ })).toHaveAttribute('aria-disabled', 'true')
     expect(within(dialog).getByText('所属公司创建后不能更改')).toBeInTheDocument()
     expect(within(dialog).getByLabelText(/职场名称/)).toHaveValue('上海总部')
-    await userEvent.clear(within(dialog).getByLabelText('职场别名'))
+    await userEvent.clear(within(dialog).getByLabelText('职场地址'))
     await userEvent.click(within(dialog).getByRole('switch', { name: '启用' }))
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith(10, {
-      company_id: 1, name: '上海总部', alias: '', address: '浦东新区世纪大道 1 号', sort_order: 1, is_active: false,
+      company_id: 1, name: '上海总部', address: '', is_active: false,
     }))
   })
 
@@ -125,7 +125,7 @@ describe('WorkplaceSettings', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
-  it('deletes after a confirmation that mentions the alias and the deactivate advice', async () => {
+  it('deletes after a confirmation that names the workplace and gives the deactivate advice', async () => {
     show()
     const del = vi.spyOn(workplaceApi, 'delete').mockResolvedValue(ok(null))
     const row = await rowOf('杭州办公室')

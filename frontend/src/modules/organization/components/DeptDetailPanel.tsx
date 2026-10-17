@@ -228,7 +228,7 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
                     return `${levelLabel}${position}`
                   })()}</TableCell>
                 <TableCell>{emp.base_city || '-'}</TableCell>
-                <TableCell>{emp.workplace?.display_name || '-'}</TableCell>
+                <TableCell>{emp.workplace?.name || '-'}</TableCell>
                 <TableCell>
                   {certsByEmployee[emp.id] && certsByEmployee[emp.id].length > 0 ? (
                     <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
@@ -285,7 +285,7 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
                   <Typography><strong>{t('employee.field.position')}:</strong> {selectedEmp.position || '-'}</Typography>
                   <Typography><strong>{t('employee.field.baseLevel')}:</strong> {BASE_LEVEL_LABELS[selectedEmp.base_level as BaseLevel] || selectedEmp.base_level}</Typography>
                   <Typography><strong>{t('employee.field.baseCity')}:</strong> {selectedEmp.base_city || '-'}</Typography>
-                  <Typography><strong>{t('employee.field.workplace')}:</strong> {selectedEmp.workplace?.display_name || '-'}</Typography>
+                  <Typography><strong>{t('employee.field.workplace')}:</strong> {selectedEmp.workplace?.name || '-'}</Typography>
                   <Typography><strong>{t('employee.field.email')}:</strong> {selectedEmp.email || '-'}</Typography>
                   <Typography><strong>{t('employee.field.phone')}:</strong> {selectedEmp.phone || '-'}</Typography>
                   <Typography><strong>{t('employee.field.primaryDept')}:</strong> {selectedEmp.departments?.map((d) => d.department?.name).join(', ') || '-'}</Typography>

@@ -1,15 +1,16 @@
 import { apiClient } from '@/api/client'
 import type { ApiResponse } from '@/api/types'
 
+// 'own' = 我司, 'isv' = ISV; lists come 我司 first, then by name in pinyin order
+export type WorkplaceType = 'own' | 'isv'
+
 export interface Workplace {
   id: number
   company_id: number
   company_name: string
-  name: string
-  alias: string // '' when none
+  name: string // unique in the company, ignoring case and spaces
+  type: WorkplaceType
   address: string // '' when none
-  display_name: string // the alias when there is one, otherwise the name
-  sort_order: number
   is_active: boolean
   employee_count: number
   created_at: string
@@ -19,9 +20,8 @@ export interface Workplace {
 export interface SaveWorkplaceRequest {
   company_id?: number // required on create; on update it must equal the current company
   name: string
-  alias?: string
-  address?: string
-  sort_order: number
+  type?: WorkplaceType // create: defaults to 'own'; update: omitted = unchanged
+  address?: string // update: omitted = unchanged
   is_active: boolean
 }
 

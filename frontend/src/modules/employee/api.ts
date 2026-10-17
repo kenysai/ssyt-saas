@@ -53,8 +53,6 @@ export interface Employee {
 export interface EmployeeWorkplace {
   id: number
   name: string
-  alias?: string
-  display_name: string // the alias when there is one, otherwise the name
 }
 
 // One option of the Base地 field: the maintained active cities first (listed, in the list's order),

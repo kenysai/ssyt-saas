@@ -172,10 +172,10 @@ export function EmployeeListPage() {
   const workplaceChoices = (companyId: string) => {
     const choices = allWorkplaces
       .filter(w => String(w.company_id) === companyId && w.is_active)
-      .map(w => ({ id: String(w.id), label: w.display_name }))
+      .map(w => ({ id: String(w.id), label: w.name }))
     const current = editingEmp?.workplace
     if (current && String(editingEmp?.company_id) === companyId && formData.workplace_id === String(current.id) && !choices.some(c => c.id === String(current.id))) {
-      choices.push({ id: String(current.id), label: t('employee.message.workplaceInactive', { name: current.display_name }) })
+      choices.push({ id: String(current.id), label: t('employee.message.workplaceInactive', { name: current.name }) })
     }
     return choices
   }
@@ -593,7 +593,7 @@ export function EmployeeListPage() {
     },
     { field: 'company', headerName: t('employee.field.company'), width: 130, valueGetter: (_, row) => (row as Employee).company?.name || '-' },
     { field: 'base_city', headerName: t('employee.field.baseCity'), width: 100, valueGetter: (_, row) => (row as Employee).base_city || '-' },
-    { field: 'workplace', headerName: t('employee.field.workplace'), width: 130, valueGetter: (_, row) => (row as Employee).workplace?.display_name || '-' },
+    { field: 'workplace', headerName: t('employee.field.workplace'), width: 130, valueGetter: (_, row) => (row as Employee).workplace?.name || '-' },
     { field: 'email', headerName: t('employee.field.email'), flex: 1.5, minWidth: 160 },
     { field: 'phone', headerName: t('employee.field.phone'), width: 130 },
     {
@@ -713,7 +713,7 @@ export function EmployeeListPage() {
               {allWorkplaces
                 .filter((w) => !search.company_id || String(w.company_id) === search.company_id)
                 .map((w) => (
-                  <MenuItem key={w.id} value={String(w.id)}>{search.company_id ? w.display_name : `${w.display_name}（${w.company_name}）`}</MenuItem>
+                  <MenuItem key={w.id} value={String(w.id)}>{search.company_id ? w.name : `${w.name}（${w.company_name}）`}</MenuItem>
                 ))}
             </Select>
           </FormControl>
@@ -997,7 +997,7 @@ export function EmployeeListPage() {
                   {selectedEmp.english_name && <Typography><strong>{t('employee.field.englishName')}:</strong> {selectedEmp.english_name}</Typography>}
                   <Typography><strong>{t('employee.field.employeeNo')}:</strong> {selectedEmp.employee_no}</Typography>
                   <Typography><strong>{t('employee.field.company')}:</strong> {selectedEmp.company?.name || '-'}</Typography>
-                  <Typography><strong>{t('employee.field.workplace')}:</strong> {selectedEmp.workplace?.display_name || '-'}</Typography>
+                  <Typography><strong>{t('employee.field.workplace')}:</strong> {selectedEmp.workplace?.name || '-'}</Typography>
                   <Typography><strong>{t('employee.field.baseCity')}:</strong> {selectedEmp.base_city || '-'}</Typography>
                   <Typography><strong>{t('common.label.status')}:</strong> <StatusChip status={selectedEmp.status} /></Typography>
                   <Typography><strong>{t('employee.field.displayTitle')}:</strong> {(() => {
