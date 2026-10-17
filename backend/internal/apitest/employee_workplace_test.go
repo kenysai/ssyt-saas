@@ -278,6 +278,20 @@ func TestEmployeeListFilterByWorkplaceAndBaseCity(t *testing.T) {
 	}
 }
 
+// Regression: a workplace_id that is not an id used to be ignored, so the caller got everybody back as if
+// the filter had matched.
+func TestEmployeeListRejectsAnInvalidWorkplaceFilter(t *testing.T) {
+	env := testutil.New(t)
+	env.Employee(t, "someone")
+	for _, v := range []string{"abc", "1.5", "0", "-3", "%20"} {
+		r := env.Do(t, testutil.Admin, "GET", "/api/employees?workplace_id="+v, nil)
+		want(t, r, 400)
+		if !strings.Contains(string(r.Body), "workplace_id") {
+			t.Errorf("?workplace_id=%s: the error does not name the field: %s", v, r)
+		}
+	}
+}
+
 func TestEmployeeBaseCitySuggestions(t *testing.T) {
 	env := testutil.New(t)
 	emptyBaseCities(t, env)

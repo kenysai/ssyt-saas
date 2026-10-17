@@ -130,9 +130,12 @@ func (h *Handler) List(c *gin.Context) {
 		}
 	}
 	if wid := c.Query("workplace_id"); wid != "" {
-		if id, err := strconv.Atoi(wid); err == nil {
-			filter.WorkplaceID = &id
+		id, err := strconv.Atoi(wid)
+		if err != nil || id <= 0 {
+			response.BadRequest(c, "invalid workplace_id: must be a positive integer")
+			return
 		}
+		filter.WorkplaceID = &id
 	}
 	filter.BaseCity = c.Query("base_city")
 	if deptID := c.Query("department_id"); deptID != "" {
