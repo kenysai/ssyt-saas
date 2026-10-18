@@ -4,6 +4,7 @@ package apitest
 
 import (
 	"context"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -12,7 +13,12 @@ import (
 
 const backfillMarker = "-- ==== backfill ===="
 
-// runBackfill runs the backfill part of the migration (everything after the marker line) on its own.
+// backfillFixes are the later migrations that complete the rows the backfill of 000050 writes. On a new database they
+// run right after it, in the same migrate run.
+var backfillFixes = []string{"*_assignment_change_logs_backfill_remark.up.sql"}
+
+// runBackfill runs the backfill part of the migration (everything after the marker line) on its own, then the
+// migrations that fix what it writes.
 func runBackfill(t *testing.T, env *testutil.Env) {
 	t.Helper()
 	sql := testutil.ReadMigration(t, "*_assignment_change_logs.up.sql")
@@ -22,6 +28,11 @@ func runBackfill(t *testing.T, env *testutil.Env) {
 	}
 	if _, err := env.Pool.Exec(context.Background(), sql[i+len(backfillMarker):]); err != nil {
 		t.Fatalf("backfill: %v", err)
+	}
+	for _, glob := range backfillFixes {
+		if _, err := env.Pool.Exec(context.Background(), testutil.ReadMigration(t, glob)); err != nil {
+			t.Fatalf("%s: %v", glob, err)
+		}
 	}
 }
 
@@ -77,7 +88,7 @@ func TestChangeLogBackfill(t *testing.T) {
 
 	j := by("a:" + itoa(a1) + ":join")
 	if str(j.Effective) != "2024-01-01" || j.OperatorID != nil || j.OperatorName != nil || str(j.ProjectName) != "P1" || j.EmployeeName != "E" ||
-		j.After["allocation_pct"] != float64(60) || j.After["role"] != "dev" || j.After["notes"] != "n" || j.Before != nil {
+		j.After["allocation_pct"] != float64(60) || j.After["role"] != "dev" || j.After["notes"] != "n" || str(j.Remark) != "n" || j.Before != nil {
 		t.Fatalf("join: %+v", j)
 	}
 	if n := env.QueryInt(t, `SELECT count(*) FROM assignment_change_logs WHERE backfill_key=$1 AND occurred_at = '2024-01-02 03:04:05'::timestamp::timestamptz`, "a:"+itoa(a1)+":join"); n != 1 {
@@ -125,5 +136,82 @@ func TestChangeLogBackfill(t *testing.T) {
 	}
 	if n := len(f.logs(t, "source = 'live'")); n != 1 {
 		t.Fatalf("live rows: %d", n)
+	}
+}
+
+// A live join row carries the notes of the new assignment as its remark (cut to 500 characters, none when empty), so
+// "only with remarks" and the remark search find it. Backfilled join rows must do the same, both those the backfill
+// writes from now on and those it already wrote before it did (a developer database that ran it earlier).
+func TestChangeLogBackfillPutsNotesIntoRemark(t *testing.T) {
+	f := newAlloc(t)
+	env := f.env
+	ins := func(notes any) int {
+		return env.QueryInt(t, `INSERT INTO project_assignments (employee_id, project_id, status, join_date, allocation_pct, notes)
+			VALUES ($1,$2,'active','2024-01-01',100,$3) RETURNING id`, f.emp, f.p1, notes)
+	}
+	long := strings.Repeat("备", 600)
+	withNotes, empty, none, longNotes := ins("合同约定驻场"), ins(""), ins(nil), ins(long)
+	remarkOf := func(a int) *string {
+		t.Helper()
+		rows := f.logs(t, "backfill_key = $1", "a:"+itoa(a)+":join")
+		if len(rows) != 1 {
+			t.Fatalf("assignment %d: %d join rows", a, len(rows))
+		}
+		return rows[0].Remark
+	}
+	check := func(label string) {
+		t.Helper()
+		if r := remarkOf(withNotes); str(r) != "合同约定驻场" {
+			t.Fatalf("%s: notes must be the remark, got %s", label, str(r))
+		}
+		if r := remarkOf(empty); r != nil {
+			t.Fatalf("%s: empty notes are no remark, got %q", label, *r)
+		}
+		if r := remarkOf(none); r != nil {
+			t.Fatalf("%s: no notes is no remark, got %q", label, *r)
+		}
+		if r := remarkOf(longNotes); len([]rune(str(r))) != 500 || !strings.HasPrefix(long, str(r)) {
+			t.Fatalf("%s: long notes are cut to 500 characters, got %d", label, len([]rune(str(r))))
+		}
+		rows := f.logs(t, "backfill_key = $1", "a:"+itoa(longNotes)+":join")
+		if rows[0].After["notes"] != long {
+			t.Fatalf("%s: the notes in the values stay whole", label)
+		}
+	}
+
+	// rows written by a backfill that did not copy the notes yet (what a database that ran it earlier holds)
+	sql := testutil.ReadMigration(t, "*_assignment_change_logs.up.sql")
+	if _, err := env.Pool.Exec(context.Background(), sql[strings.Index(sql, backfillMarker)+len(backfillMarker):]); err != nil {
+		t.Fatal(err)
+	}
+	env.Exec(t, `UPDATE assignment_change_logs SET remark = NULL WHERE source = 'backfill' AND action = 'join'`)
+	// a live join row without notes, and a live remark: the fix must not touch live rows
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/allocations/changes/remarks", map[string]any{"employee_id": f.emp, "remark": "live"}), 201)
+	env.Exec(t, `INSERT INTO assignment_change_logs (action, employee_id, employee_name, project_id, project_name, after, source)
+		VALUES ('join', $1, 'E', $2, 'P1', '{"notes":"live notes"}', 'live')`, f.emp, f.p2)
+	runBackfill(t, env)
+	check("after the fix of earlier rows")
+	if n := env.QueryInt(t, `SELECT count(*) FROM assignment_change_logs WHERE source='live' AND action='join' AND remark IS NULL`); n != 1 {
+		t.Fatal("live rows must be left as they are")
+	}
+
+	// a fresh run writes them the same way, and running everything again changes nothing
+	env.Exec(t, `TRUNCATE assignment_change_logs`)
+	runBackfill(t, env)
+	check("fresh backfill")
+	total := f.logCount(t)
+	runBackfill(t, env)
+	check("second run")
+	if f.logCount(t) != total {
+		t.Fatal("the backfill must be idempotent")
+	}
+
+	// and the page finds them: "only with remarks" and the remark search
+	p := f.changes(t, testutil.Admin, "has_remark=true&source=backfill")
+	if p.Total != 2 {
+		t.Fatalf("only with remarks: %d rows, want the 2 with notes", p.Total)
+	}
+	if p = f.changes(t, testutil.Admin, "remark="+url.QueryEscape("驻场")); p.Total != 1 || p.Items[0]["action"] != "join" {
+		t.Fatalf("remark search: %+v", p.Items)
 	}
 }
