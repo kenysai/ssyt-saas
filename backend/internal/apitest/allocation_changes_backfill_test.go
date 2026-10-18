@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dgt-saas/backend/internal/testutil"
 )
@@ -15,7 +16,7 @@ const backfillMarker = "-- ==== backfill ===="
 
 // backfillFixes are the later migrations that complete the rows the backfill of 000050 writes. On a new database they
 // run right after it, in the same migrate run.
-var backfillFixes = []string{"*_assignment_change_logs_backfill_remark.up.sql"}
+var backfillFixes = []string{"*_assignment_change_logs_backfill_remark.up.sql", "*_assignment_change_logs_backfill_utc.up.sql"}
 
 // runBackfill runs the backfill part of the migration (everything after the marker line) on its own, then the
 // migrations that fix what it writes.
@@ -91,7 +92,7 @@ func TestChangeLogBackfill(t *testing.T) {
 		j.After["allocation_pct"] != float64(60) || j.After["role"] != "dev" || j.After["notes"] != "n" || str(j.Remark) != "n" || j.Before != nil {
 		t.Fatalf("join: %+v", j)
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM assignment_change_logs WHERE backfill_key=$1 AND occurred_at = '2024-01-02 03:04:05'::timestamp::timestamptz`, "a:"+itoa(a1)+":join"); n != 1 {
+	if n := env.QueryInt(t, `SELECT count(*) FROM assignment_change_logs WHERE backfill_key=$1 AND occurred_at = '2024-01-02 03:04:05+00'`, "a:"+itoa(a1)+":join"); n != 1 {
 		t.Fatal("a join happened when the row was created")
 	}
 	l := by("a:" + itoa(a2) + ":leave")
@@ -213,5 +214,104 @@ func TestChangeLogBackfillPutsNotesIntoRemark(t *testing.T) {
 	}
 	if p = f.changes(t, testutil.Admin, "remark="+url.QueryEscape("驻场")); p.Total != 1 || p.Items[0]["action"] != "join" {
 		t.Fatalf("remark search: %+v", p.Items)
+	}
+}
+
+// runBackfillInZone is runBackfill in a database session whose time zone is zone, as if migrate had run with it.
+func runBackfillInZone(t *testing.T, env *testutil.Env, zone string) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := env.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT set_config('TimeZone', $1, true)`, zone); err != nil {
+		t.Fatal(err)
+	}
+	sql := testutil.ReadMigration(t, "*_assignment_change_logs.up.sql")
+	parts := []string{sql[strings.Index(sql, backfillMarker)+len(backfillMarker):]}
+	for _, glob := range backfillFixes {
+		parts = append(parts, testutil.ReadMigration(t, glob))
+	}
+	for _, part := range parts {
+		if _, err := tx.Exec(ctx, part); err != nil {
+			t.Fatalf("backfill in %s: %v", zone, err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The allocation tables keep their times in TIMESTAMP columns (no zone), written by the backend from Go's time.Now():
+// pgx stores the wall clock of the server's own zone, which is UTC in production (the alpine image sets no TZ). The
+// backfill must read them as UTC whatever the time zone of the session that runs the migration, or the rebuilt rows
+// land hours away from the live ones. Here the backend writes in UTC (as in production), the backfill runs in a
+// Beijing-time session, and each rebuilt row must carry the same instant as the live row of the same change.
+func TestChangeLogBackfillReadsStoredTimesAsUTC(t *testing.T) {
+	saved := time.Local
+	time.Local = time.UTC
+	defer func() { time.Local = saved }()
+
+	f := newAlloc(t)
+	env := f.env
+	pm := env.CreateUser(t, "u-pm", 0, "project_manager")
+	left := idOf(f.join(t, f.p1, "2024-01-01", 100, nil).Map(t))
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/allocations/assignments/"+itoa(left)+"/leave", map[string]any{"leave_date": "2024-06-30"}), 200)
+	running := idOf(f.join(t, f.p2, "2024-07-01", 100, nil).Map(t))
+	adj := idOf(f.adjust(t, testutil.Admin, running, 50).Map(t))
+	want(t, f.approve(t, testutil.Admin, adj), 204)
+	other := f.env.Employee(t, "Other")
+	mistake := idOf(env.Do(t, testutil.Admin, "POST", "/api/allocations/assignments",
+		map[string]any{"employee_id": other, "project_id": f.p1, "join_date": "2024-01-01"}).Map(t))
+	want(t, f.withdraw(t, pm, mistake, "entered twice"), 200)
+
+	runBackfillInZone(t, env, "Asia/Shanghai")
+	pairs := []struct{ backfillKey, liveWhere string }{
+		{"a:" + itoa(left) + ":join", "action='join' AND assignment_id=" + itoa(left)},
+		{"a:" + itoa(left) + ":leave", "action='leave' AND assignment_id=" + itoa(left)},
+		{"a:" + itoa(mistake) + ":withdraw", "action='withdraw' AND assignment_id=" + itoa(mistake)},
+		{"adj:" + itoa(adj) + ":create", "action='adjustment_create' AND assignment_id=" + itoa(running)},
+		{"adj:" + itoa(adj) + ":approve", "action='adjustment_approve' AND assignment_id=" + itoa(running)},
+	}
+	for _, p := range pairs {
+		var gap float64
+		if err := env.Pool.QueryRow(context.Background(), `SELECT abs(extract(epoch FROM
+				(SELECT occurred_at FROM assignment_change_logs WHERE backfill_key = $1) -
+				(SELECT occurred_at FROM assignment_change_logs WHERE source = 'live' AND `+p.liveWhere+`)))`, p.backfillKey).Scan(&gap); err != nil {
+			t.Fatalf("%s: %v", p.backfillKey, err)
+		}
+		if gap > 5 {
+			t.Errorf("%s: rebuilt %.0f seconds away from the live row of the same change", p.backfillKey, gap)
+		}
+	}
+
+	// withdrawing the left assignment afterwards overwrites updated_at, which its leave row was rebuilt from: a later
+	// run must not move the leave to the time of the withdrawal
+	leaveAt := func() string {
+		var s string
+		if err := env.Pool.QueryRow(context.Background(), `SELECT occurred_at::text FROM assignment_change_logs WHERE backfill_key = $1`,
+			"a:"+itoa(left)+":leave").Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before := leaveAt()
+	env.Exec(t, `UPDATE project_assignments SET deleted_at = updated_at + interval '3 hours', updated_at = updated_at + interval '3 hours' WHERE id = $1`, left)
+	runBackfill(t, env)
+	if after := leaveAt(); after != before {
+		t.Fatalf("the leave row moved from %s to %s", before, after)
+	}
+
+	// a fixed stored time reads as that time in UTC, in any session zone, and again changes nothing
+	stored := env.QueryInt(t, `INSERT INTO project_assignments (employee_id, project_id, status, join_date, allocation_pct, created_at, updated_at)
+		VALUES ($1,$2,'active','2023-01-01',100,'2023-01-02 03:04:05','2023-01-02 03:04:05') RETURNING id`, other, f.p2)
+	for _, zone := range []string{"Asia/Shanghai", "America/Los_Angeles", "UTC"} {
+		runBackfillInZone(t, env, zone)
+		if n := env.QueryInt(t, `SELECT count(*) FROM assignment_change_logs WHERE backfill_key = $1 AND occurred_at = '2023-01-02 03:04:05+00'`,
+			"a:"+itoa(stored)+":join"); n != 1 {
+			t.Fatalf("session zone %s: the stored time must read as UTC", zone)
+		}
 	}
 }
