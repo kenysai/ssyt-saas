@@ -111,6 +111,29 @@ test.describe('allocation change history', () => {
     await expect(gridRow(page, remark)).toBeVisible()
   })
 
+  test('a row of a project deleted later still takes a remark', async ({ page }) => {
+    const emp = await newEmployee('CDelEmp')
+    const proj = await newProject('CDelProj')
+    await api.post('/api/allocations/assignments', { employee_id: emp.id, project_id: proj.id, join_date: '2026-01-01', allocation_pct: 100 })
+    expect((await api.raw().delete(`/api/projects/${proj.id}`)).ok()).toBe(true)
+    const remark = uniq('DelRemark')
+
+    await openHistory(page)
+    await page.getByLabel(t('allocation.filter.employee')).fill(emp.name)
+    await expect(gridRow(page, emp.name)).toHaveCount(1)
+    await gridRow(page, emp.name).getByRole('button', { name: t('allocation.action.addRemark') }).click()
+    const dialog = page.getByRole('dialog').filter({ hasText: t('allocation.dialog.addRemark') })
+    await expect(dialog.getByLabel(t('allocation.dialog.remarkProject'))).toHaveValue(proj.name)
+    await dialog.getByLabel(t('allocation.dialog.remarkText'), { exact: false }).fill(remark)
+    await dialog.getByRole('button', { name: t('common.action.save') }).click()
+    await expect(page.getByText(t('allocation.toast.remarkAdded'))).toBeVisible()
+    await expect(dialog).toHaveCount(0)
+    await expect(gridRow(page, remark)).toContainText(`${emp.name} / ${proj.name}：添加了备注`)
+
+    const stored = await api.get<{ items: { remark: string; project_id: number }[] }>(`/api/allocations/changes?action=remark&employee_id=${emp.id}`)
+    expect(stored.items).toEqual([expect.objectContaining({ remark, project_id: proj.id })])
+  })
+
   test('the history is still found by the old project name after the project is renamed', async ({ page }) => {
     const emp = await newEmployee('CRenEmp')
     const proj = await newProject('COldName')

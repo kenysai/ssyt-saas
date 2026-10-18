@@ -21,6 +21,13 @@ interface Props {
   onClose: () => void
 }
 
+// What the server did not find, by the code of its 404.
+const NOT_FOUND_KEYS: Record<string, string> = {
+  ALLOCATION_CHANGE_EMPLOYEE_NOT_FOUND: 'allocation.toast.remarkEmployeeNotFound',
+  ALLOCATION_CHANGE_PROJECT_NOT_FOUND: 'allocation.toast.remarkProjectNotFound',
+  ALLOCATION_CHANGE_ASSIGNMENT_NOT_FOUND: 'allocation.toast.remarkAssignmentNotFound',
+}
+
 // The server counts characters, not UTF-16 units (an emoji is one).
 const charCount = (s: string) => Array.from(s).length
 
@@ -77,8 +84,9 @@ function RemarkForm({ preset, onClose }: Omit<Props, 'open'>) {
       onClose()
     },
     onError: (e: unknown) => {
-      const status = (e as { response?: { status?: number } })?.response?.status
-      toast.error(status === 404 ? t('allocation.toast.remarkEmployeeNotFound') : apiErrorMessage(e, t('allocation.toast.remarkFailed')))
+      const code = (e as { response?: { data?: { error?: { code?: string } } } })?.response?.data?.error?.code
+      const notFound = code ? NOT_FOUND_KEYS[code] : undefined
+      toast.error(notFound ? t(notFound) : apiErrorMessage(e, t('allocation.toast.remarkFailed')))
     },
   })
 

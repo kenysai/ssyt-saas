@@ -104,15 +104,30 @@ describe('ChangeRemarkDialog', () => {
     await waitFor(() => expect(spy).toHaveBeenCalledWith({ employee_id: 7, project_id: 3, assignment_id: undefined, remark: '谈过话' }))
   })
 
-  it('says the employee is missing or out of scope on a 404, and stays open', async () => {
-    vi.spyOn(allocationApi, 'addChangeRemark').mockRejectedValue({ response: { status: 404, data: { error: { message: 'employee not found' } } } })
+  const notFound = (code: string, message: string) => ({ response: { status: 404, data: { error: { code, message } } } })
+
+  it.each([
+    ['ALLOCATION_CHANGE_EMPLOYEE_NOT_FOUND', 'employee not found', '员工不存在、已删除或不在你的权限范围内'],
+    ['ALLOCATION_CHANGE_PROJECT_NOT_FOUND', 'project not found', '项目不存在'],
+    ['ALLOCATION_CHANGE_ASSIGNMENT_NOT_FOUND', 'assignment not found', '这条分配记录不存在'],
+  ])('on a 404 %s says what was not found, and stays open', async (code, message, shown) => {
+    vi.spyOn(allocationApi, 'addChangeRemark').mockRejectedValue(notFound(code, message))
     const onClose = vi.fn()
     show(preset, onClose)
     await userEvent.type(text(), 'x')
     await userEvent.click(screen.getByRole('button', { name: '保存' }))
-    expect(await screen.findByText('员工不存在或不在你的权限范围内')).toBeInTheDocument()
+    expect(await screen.findByText(shown)).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: '保存' })).toBeEnabled()
+  })
+
+  it('does not blame the employee for a 404 without a known code', async () => {
+    vi.spyOn(allocationApi, 'addChangeRemark').mockRejectedValue({ response: { status: 404, data: {} } })
+    show(preset)
+    await userEvent.type(text(), 'x')
+    await userEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('添加备注失败')).toBeInTheDocument()
+    expect(screen.queryByText(/员工不存在/)).not.toBeInTheDocument()
   })
 
   it('shows the server\'s message for another failure, and keeps the text', async () => {

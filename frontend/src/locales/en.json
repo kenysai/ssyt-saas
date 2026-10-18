@@ -956,7 +956,9 @@
       "fillLeaveDate": "Please fill in the leave date",
       "remarkAdded": "Remark added",
       "remarkFailed": "Failed to add the remark",
-      "remarkEmployeeNotFound": "The employee does not exist or is outside your permission scope"
+      "remarkEmployeeNotFound": "The employee does not exist, was deleted, or is outside your permission scope",
+      "remarkProjectNotFound": "The project does not exist",
+      "remarkAssignmentNotFound": "The assignment does not exist"
     },
     "placeholder": {
       "searchEmployee": "Type a name or employee no. to search"
