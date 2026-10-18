@@ -449,24 +449,31 @@ func TestChangeLogEmployeeCreatedWithProject(t *testing.T) {
 }
 
 // If the log row cannot be written the change must not happen either: "a change without a record" is exactly what
-// the log exists to rule out. The table is made to refuse every insert and each kind of change is tried.
+// the log exists to rule out. Each kind of change is made twice, each time on fresh data: first as it is, to prove the
+// request succeeds and writes its row (so the 500 below can only come from the log), then with the table made to
+// refuse every insert, when it must answer 500 and leave everything as it was.
 func TestChangeLogFailureRollsTheChangeBack(t *testing.T) {
-	f := newAlloc(t)
-	c := f.env.Client(t, "C3")
-	p3 := f.env.Project(t, c, "P3", "P3")
-	solo := f.env.Employee(t, "Solo")
-	a1 := f.env.Assignment(t, f.emp, f.p1, 50, "2024-01-01", "")
-	a2 := f.env.Assignment(t, f.emp, f.p2, 50, "2024-01-01", "")
-	adj := idOf(f.adjust(t, testutil.Admin, a1, 30).Map(t))
-	f.env.Exec(t, `UPDATE project_assignments SET role='dev' WHERE id=$1`, a1)
-
-	f.env.Exec(t, `ALTER TABLE assignment_change_logs ADD CONSTRAINT zz_refuse_all CHECK (false) NOT VALID`)
-	t.Cleanup(func() {
-		f.env.Exec(t, `ALTER TABLE assignment_change_logs DROP CONSTRAINT IF EXISTS zz_refuse_all`)
-	})
-	fingerprint := func() string {
+	type data struct {
+		f           *allocFixture
+		p3, solo    int
+		a1, a2, adj int
+		pm          testutil.Identity
+	}
+	setup := func(t *testing.T) *data {
+		f := newAlloc(t)
+		d := &data{f: f}
+		d.p3 = f.env.Project(t, f.env.Client(t, "C3"), "P3", "P3")
+		d.solo = f.env.Employee(t, "Solo")
+		d.a1 = f.env.Assignment(t, f.emp, f.p1, 50, "2024-01-01", "")
+		d.a2 = f.env.Assignment(t, f.emp, f.p2, 50, "2024-01-01", "")
+		d.adj = idOf(f.adjust(t, testutil.Admin, d.a1, 30).Map(t))
+		f.env.Exec(t, `UPDATE project_assignments SET role='dev' WHERE id=$1`, d.a1)
+		d.pm = f.env.CreateUser(t, "u-pm", 0, "project_manager")
+		return d
+	}
+	fingerprint := func(t *testing.T, env *testutil.Env) string {
 		var s string
-		if err := f.env.Pool.QueryRow(context.Background(), `SELECT
+		if err := env.Pool.QueryRow(context.Background(), `SELECT
 			(SELECT COALESCE(md5(string_agg(a::text, ',' ORDER BY a.id)), '') FROM project_assignments a) || '/' ||
 			(SELECT COALESCE(md5(string_agg(j::text, ',' ORDER BY j.id)), '') FROM allocation_adjustments j) || '/' ||
 			(SELECT count(*) FROM employees)`).Scan(&s); err != nil {
@@ -474,32 +481,76 @@ func TestChangeLogFailureRollsTheChangeBack(t *testing.T) {
 		}
 		return s
 	}
-	asm := func(method, path string, body map[string]any) func() *testutil.Resp {
-		return func() *testutil.Resp { return f.env.Do(t, testutil.Admin, method, path, body) }
+	do := func(t *testing.T, d *data, method, path string, body map[string]any) *testutil.Resp {
+		return d.f.env.Do(t, testutil.Admin, method, path, body)
 	}
-	pm := f.env.CreateUser(t, "u-pm", 0, "project_manager")
-	cases := map[string]func() *testutil.Resp{
-		"join": asm("POST", "/api/allocations/assignments", map[string]any{"employee_id": solo, "project_id": f.p1, "join_date": "2024-01-01"}),
-		"rebalance-join": asm("POST", "/api/allocations/assignments", map[string]any{"employee_id": f.emp, "project_id": p3, "join_date": "2024-06-01", "allocation_pct": 20,
-			"rebalance": []map[string]any{{"assignment_id": a1, "allocation_pct": 40}, {"assignment_id": a2, "allocation_pct": 40}}}),
-		"rebalance": asm("POST", "/api/allocations/rebalance", map[string]any{"employee_id": f.emp,
-			"shares": []map[string]any{{"assignment_id": a1, "allocation_pct": 70}, {"assignment_id": a2, "allocation_pct": 30}}}),
-		"leave":    asm("POST", "/api/allocations/assignments/"+itoa(a1)+"/leave", map[string]any{"leave_date": "2024-05-31", "reason": "r"}),
-		"transfer": asm("POST", "/api/allocations/assignments/"+itoa(a1)+"/transfer", map[string]any{"target_project_id": p3, "effective_date": "2024-03-01", "allocation_pct": 20}),
-		"withdraw": func() *testutil.Resp { return f.withdraw(t, pm, a1, "mistake") },
-		"update":   asm("PUT", "/api/allocations/assignments/"+itoa(a1), map[string]any{"role": "qa"}),
-		"adjust":   asm("POST", "/api/allocations/adjustments", map[string]any{"assignment_id": a1, "month": "2024-04-01", "adjusted_pct": 10, "reason": "r"}),
-		"approve":  asm("POST", "/api/allocations/adjustments/"+itoa(adj)+"/approve", nil),
-		"employee": asm("POST", "/api/employees", map[string]any{"name": "Nobody", "project_id": f.p1}),
+	cases := []struct {
+		name   string
+		status int
+		action string // the row the change writes
+		send   func(t *testing.T, d *data) *testutil.Resp
+	}{
+		{"join", 201, "join", func(t *testing.T, d *data) *testutil.Resp {
+			return do(t, d, "POST", "/api/allocations/assignments", map[string]any{"employee_id": d.solo, "project_id": d.f.p1, "join_date": "2024-01-01"})
+		}},
+		{"rebalance-join", 201, "join", func(t *testing.T, d *data) *testutil.Resp {
+			return do(t, d, "POST", "/api/allocations/assignments", map[string]any{"employee_id": d.f.emp, "project_id": d.p3, "join_date": "2024-06-01", "allocation_pct": 20,
+				"rebalance": []map[string]any{{"assignment_id": d.a1, "allocation_pct": 40}, {"assignment_id": d.a2, "allocation_pct": 40}}})
+		}},
+		{"rebalance", 200, "rebalance", func(t *testing.T, d *data) *testutil.Resp {
+			return do(t, d, "POST", "/api/allocations/rebalance", map[string]any{"employee_id": d.f.emp,
+				"shares": []map[string]any{{"assignment_id": d.a1, "allocation_pct": 70}, {"assignment_id": d.a2, "allocation_pct": 30}}})
+		}},
+		{"leave", 200, "leave", func(t *testing.T, d *data) *testutil.Resp {
+			return do(t, d, "POST", "/api/allocations/assignments/"+itoa(d.a1)+"/leave", map[string]any{"leave_date": "2024-05-31", "reason": "r"})
+		}},
+		{"transfer", 200, "transfer", func(t *testing.T, d *data) *testutil.Resp {
+			return do(t, d, "POST", "/api/allocations/assignments/"+itoa(d.a1)+"/transfer", map[string]any{"target_project_id": d.p3, "effective_date": "2024-03-01", "allocation_pct": 20})
+		}},
+		{"withdraw", 200, "withdraw", func(t *testing.T, d *data) *testutil.Resp { return d.f.withdraw(t, d.pm, d.a1, "mistake") }},
+		{"update", 200, "update", func(t *testing.T, d *data) *testutil.Resp {
+			return do(t, d, "PUT", "/api/allocations/assignments/"+itoa(d.a1), map[string]any{"role": "qa"})
+		}},
+		{"adjust", 201, "adjustment_create", func(t *testing.T, d *data) *testutil.Resp {
+			return do(t, d, "POST", "/api/allocations/adjustments", map[string]any{"assignment_id": d.a1, "month": "2024-04-01", "adjusted_pct": 10, "reason": "r"})
+		}},
+		{"approve", 204, "adjustment_approve", func(t *testing.T, d *data) *testutil.Resp {
+			return do(t, d, "POST", "/api/allocations/adjustments/"+itoa(d.adj)+"/approve", nil)
+		}},
+		{"employee", 201, "join", func(t *testing.T, d *data) *testutil.Resp {
+			return do(t, d, "POST", "/api/employees", map[string]any{"name": "Nobody", "project_id": d.f.p1})
+		}},
 	}
-	for name, do := range cases {
-		before := fingerprint()
-		if r := do(); r.Status != 500 {
-			t.Errorf("%s: want 500 when the log cannot be written, got %s", name, r)
-		}
-		if after := fingerprint(); after != before {
-			t.Errorf("%s: the change must be rolled back with its log", name)
-		}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			// as it is: the request succeeds, changes something and writes its row
+			d := setup(t)
+			before := fingerprint(t, d.f.env)
+			lastLog := d.f.env.QueryInt(t, `SELECT COALESCE(max(id), 0) FROM assignment_change_logs`)
+			if r := c.send(t, d); r.Status != c.status {
+				t.Fatalf("without the injected failure: want %d, got %s", c.status, r)
+			}
+			if fingerprint(t, d.f.env) == before {
+				t.Fatal("without the injected failure the request must change something")
+			}
+			if len(d.f.logs(t, "id > $1 AND action = $2", lastLog, c.action)) == 0 {
+				t.Fatalf("without the injected failure the change must write a %q row", c.action)
+			}
+
+			// the same request on the same data, with the log refusing every insert
+			d = setup(t)
+			d.f.env.Exec(t, `ALTER TABLE assignment_change_logs ADD CONSTRAINT zz_refuse_all CHECK (false) NOT VALID`)
+			t.Cleanup(func() {
+				d.f.env.Exec(t, `ALTER TABLE assignment_change_logs DROP CONSTRAINT IF EXISTS zz_refuse_all`)
+			})
+			before, logs := fingerprint(t, d.f.env), d.f.logCount(t)
+			if r := c.send(t, d); r.Status != 500 {
+				t.Errorf("want 500 when the log cannot be written, got %s", r)
+			}
+			if fingerprint(t, d.f.env) != before || d.f.logCount(t) != logs {
+				t.Error("the change must be rolled back with its log")
+			}
+		})
 	}
 }
 
