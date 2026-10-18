@@ -145,9 +145,11 @@ func (r *Repository) EmployeeVisible(ctx context.Context, employeeID int) (bool,
 	return err == nil, err
 }
 
+// ProjectExists reports whether the project exists. A deleted project still counts: the history of its people stays
+// on record, and a remark can still be added to it (the same as for a withdrawn assignment).
 func (r *Repository) ProjectExists(ctx context.Context, projectID int) (bool, error) {
 	var one int
-	err := r.pool.QueryRow(ctx, `SELECT 1 FROM projects WHERE id = $1 AND deleted_at IS NULL`, projectID).Scan(&one)
+	err := r.pool.QueryRow(ctx, `SELECT 1 FROM projects WHERE id = $1`, projectID).Scan(&one)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

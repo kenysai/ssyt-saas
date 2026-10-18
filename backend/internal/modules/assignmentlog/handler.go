@@ -2,6 +2,7 @@ package assignmentlog
 
 import (
 	"errors"
+	"net/http"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
@@ -66,8 +67,13 @@ func handleError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrInvalidParam), errors.Is(err, ErrRemarkRequired), errors.Is(err, ErrRemarkTooLong), errors.Is(err, ErrAssignmentMismatch):
 		response.BadRequest(c, err.Error())
-	case errors.Is(err, ErrEmployeeNotFound), errors.Is(err, ErrProjectNotFound), errors.Is(err, ErrAssignmentNotFound):
-		response.NotFound(c, err.Error())
+	// Each "not found" has its own code, so the screen can say which of the three it was.
+	case errors.Is(err, ErrEmployeeNotFound):
+		response.Fail(c, http.StatusNotFound, "ALLOCATION_CHANGE_EMPLOYEE_NOT_FOUND", err.Error(), nil)
+	case errors.Is(err, ErrProjectNotFound):
+		response.Fail(c, http.StatusNotFound, "ALLOCATION_CHANGE_PROJECT_NOT_FOUND", err.Error(), nil)
+	case errors.Is(err, ErrAssignmentNotFound):
+		response.Fail(c, http.StatusNotFound, "ALLOCATION_CHANGE_ASSIGNMENT_NOT_FOUND", err.Error(), nil)
 	default:
 		response.Error(c, err)
 	}

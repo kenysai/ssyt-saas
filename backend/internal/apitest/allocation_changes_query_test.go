@@ -284,6 +284,59 @@ func TestChangeAddRemark(t *testing.T) {
 	}
 }
 
+// A history row stays on record when its project is deleted later, and a remark can still be added to it (as to a
+// row of a withdrawn assignment). Each "not found" says which of the three was not found, so the screen can say so.
+func TestChangeAddRemarkOnADeletedProject(t *testing.T) {
+	f := newAlloc(t)
+	a := f.env.Assignment(t, f.emp, f.p1, 100, "2024-01-01", "")
+	f.env.Exec(t, `UPDATE projects SET deleted_at=NOW() WHERE id=$1`, f.p1)
+	post := func(body map[string]any) *testutil.Resp {
+		return f.env.Do(t, testutil.User("t-full"), "POST", "/api/allocations/changes/remarks", body)
+	}
+
+	r := post(map[string]any{"employee_id": f.emp, "project_id": f.p1, "assignment_id": a, "remark": "after the project closed"})
+	want(t, r, 201)
+	if m := r.Map(t); m["project_id"] != float64(f.p1) || m["project_name"] != "P1" || m["assignment_id"] != float64(a) {
+		t.Fatalf("created item: %v", m)
+	}
+	want(t, post(map[string]any{"employee_id": f.emp, "project_id": f.p1, "remark": "project only"}), 201)
+	if rows := f.logs(t, "action = 'remark' AND project_id = $1", f.p1); len(rows) != 2 || str(rows[0].ProjectName) != "P1" {
+		t.Fatalf("stored rows: %+v", rows)
+	}
+
+	// what was not found is told apart by the code
+	gone := f.env.Employee(t, "Gone")
+	f.env.Exec(t, `UPDATE employees SET deleted_at=NOW() WHERE id=$1`, gone)
+	base := f.logCount(t)
+	for _, c := range []struct {
+		name string
+		body map[string]any
+		code string
+	}{
+		{"unknown employee", map[string]any{"employee_id": 99999, "remark": "x"}, "ALLOCATION_CHANGE_EMPLOYEE_NOT_FOUND"},
+		{"deleted employee", map[string]any{"employee_id": gone, "remark": "x"}, "ALLOCATION_CHANGE_EMPLOYEE_NOT_FOUND"},
+		{"unknown project", map[string]any{"employee_id": f.emp, "project_id": 99999, "remark": "x"}, "ALLOCATION_CHANGE_PROJECT_NOT_FOUND"},
+		{"unknown assignment", map[string]any{"employee_id": f.emp, "assignment_id": 99999, "remark": "x"}, "ALLOCATION_CHANGE_ASSIGNMENT_NOT_FOUND"},
+	} {
+		r := post(c.body)
+		if r.Status != 404 || errCode(t, r) != c.code {
+			t.Errorf("%s: want 404 %s, got %s", c.name, c.code, r)
+		}
+	}
+	if f.logCount(t) != base {
+		t.Fatalf("refused remarks must store nothing: %d -> %d", base, f.logCount(t))
+	}
+	// out of scope is "employee not found" too: nothing is told about people the account may not see
+	s := newScopeFixture(t)
+	r = s.env.Do(t, s.scoped, "POST", "/api/allocations/changes/remarks", map[string]any{"employee_id": s.outsideRoot, "remark": "x"})
+	if r.Status != 404 || errCode(t, r) != "ALLOCATION_CHANGE_EMPLOYEE_NOT_FOUND" {
+		t.Fatalf("out of scope: %s", r)
+	}
+	if n := s.env.QueryInt(t, `SELECT count(*) FROM assignment_change_logs`); n != 0 {
+		t.Fatalf("a refused remark must store nothing (%d rows)", n)
+	}
+}
+
 func TestChangeDepartmentScope(t *testing.T) {
 	s := newScopeFixture(t)
 	f := &allocFixture{env: s.env}
