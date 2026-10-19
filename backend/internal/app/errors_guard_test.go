@@ -17,7 +17,6 @@ import (
 // module from this list when it is migrated, and never add one.
 var notMigrated = map[string]bool{
 	"recruit": true,
-	"wecom":   true,
 }
 
 // forbidden are the ways of answering an error that bypass the codes: the free-text helpers, and sending the text of

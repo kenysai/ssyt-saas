@@ -1,10 +1,10 @@
 package wecom
 
 import (
-	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -168,24 +168,24 @@ func permForEntity(entityType string) string {
 func (h *Handler) InitiateApproval(c *gin.Context) {
 	var req InitiateApprovalRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if req.InitiatorID == 0 {
-		response.BadRequest(c, "initiator_id is required")
+		response.Error(c, apperrors.Required("initiator_id"))
 		return
 	}
 	if req.Title == "" {
-		response.BadRequest(c, "title is required")
+		response.Error(c, apperrors.Required("title"))
 		return
 	}
 	if req.BusinessID == 0 {
-		response.BadRequest(c, "business_id is required")
+		response.Error(c, apperrors.Required("business_id"))
 		return
 	}
 	if req.BusinessType == "" {
-		response.BadRequest(c, "business_type is required")
+		response.Error(c, apperrors.Required("business_type"))
 		return
 	}
 
@@ -201,7 +201,7 @@ func (h *Handler) InitiateApproval(c *gin.Context) {
 func (h *Handler) GetApproval(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -211,7 +211,7 @@ func (h *Handler) GetApproval(c *gin.Context) {
 		return
 	}
 	if record == nil {
-		response.NotFound(c, "approval not found")
+		response.Error(c, ErrApprovalNotFound)
 		return
 	}
 
@@ -245,7 +245,7 @@ func (h *Handler) ListApprovals(c *gin.Context) {
 func (h *Handler) CancelApproval(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -263,16 +263,16 @@ func (h *Handler) CancelApproval(c *gin.Context) {
 func (h *Handler) CreateEvent(c *gin.Context) {
 	var req CreateCalendarEventRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if req.Title == "" {
-		response.BadRequest(c, "title is required")
+		response.Error(c, apperrors.Required("title"))
 		return
 	}
 	if req.OrganizerID == 0 {
-		response.BadRequest(c, "organizer_id is required")
+		response.Error(c, apperrors.Required("organizer_id"))
 		return
 	}
 
@@ -288,16 +288,12 @@ func (h *Handler) CreateEvent(c *gin.Context) {
 func (h *Handler) GetEvent(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	event, err := h.calendarService.GetEvent(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "event not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -333,13 +329,13 @@ func (h *Handler) ListEvents(c *gin.Context) {
 func (h *Handler) UpdateEvent(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req CreateCalendarEventRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -355,7 +351,7 @@ func (h *Handler) UpdateEvent(c *gin.Context) {
 func (h *Handler) CancelEvent(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -371,7 +367,7 @@ func (h *Handler) CancelEvent(c *gin.Context) {
 func (h *Handler) CompleteEvent(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -387,7 +383,7 @@ func (h *Handler) CompleteEvent(c *gin.Context) {
 func (h *Handler) AddAttendee(c *gin.Context) {
 	eventID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid event id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -395,7 +391,7 @@ func (h *Handler) AddAttendee(c *gin.Context) {
 		EmployeeID int `json:"employee_id"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -411,13 +407,13 @@ func (h *Handler) AddAttendee(c *gin.Context) {
 func (h *Handler) RemoveAttendee(c *gin.Context) {
 	eventID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid event id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	employeeID, err := strconv.Atoi(c.Param("employeeID"))
 	if err != nil {
-		response.BadRequest(c, "invalid employee id")
+		response.Error(c, apperrors.Param("employeeID"))
 		return
 	}
 
@@ -433,13 +429,13 @@ func (h *Handler) RemoveAttendee(c *gin.Context) {
 func (h *Handler) GetUpcomingEvents(c *gin.Context) {
 	employeeIDStr := c.Query("employee_id")
 	if employeeIDStr == "" {
-		response.BadRequest(c, "employee_id is required")
+		response.Error(c, apperrors.Param("employee_id"))
 		return
 	}
 
 	employeeID, err := strconv.Atoi(employeeIDStr)
 	if err != nil {
-		response.BadRequest(c, "invalid employee_id")
+		response.Error(c, apperrors.Param("employee_id"))
 		return
 	}
 
@@ -457,12 +453,12 @@ func (h *Handler) GetUpcomingEvents(c *gin.Context) {
 func (h *Handler) SendNotification(c *gin.Context) {
 	var req SendNotificationRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if req.Content == "" {
-		response.BadRequest(c, "content is required")
+		response.Error(c, apperrors.Required("content"))
 		return
 	}
 
@@ -478,7 +474,7 @@ func (h *Handler) SendNotification(c *gin.Context) {
 func (h *Handler) GetNotification(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -488,7 +484,7 @@ func (h *Handler) GetNotification(c *gin.Context) {
 		return
 	}
 	if notification == nil {
-		response.NotFound(c, "notification not found")
+		response.Error(c, ErrNotificationNotFound)
 		return
 	}
 
@@ -553,7 +549,7 @@ func (h *Handler) ListPendingChanges(c *gin.Context) {
 
 	filter.AllowedEntityTypes = h.allowedEntityTypes(c)
 	if filter.EntityType != "" && !contains(filter.AllowedEntityTypes, filter.EntityType) {
-		response.Forbidden(c, "Insufficient permissions")
+		response.Error(c, apperrors.Forbidden)
 		return
 	}
 
@@ -569,7 +565,7 @@ func (h *Handler) ListPendingChanges(c *gin.Context) {
 func (h *Handler) GetPendingChange(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -580,7 +576,7 @@ func (h *Handler) GetPendingChange(c *gin.Context) {
 	}
 	// A change of a kind the user may not handle looks exactly like one that does not exist.
 	if change == nil || !h.authz.HasDBPermission(c, permForEntity(change.EntityType)) {
-		response.NotFound(c, "pending change not found")
+		response.Error(c, ErrChangeNotFound)
 		return
 	}
 
@@ -590,20 +586,16 @@ func (h *Handler) GetPendingChange(c *gin.Context) {
 func (h *Handler) ApprovePendingChange(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	if !h.canHandleChange(c, id) {
-		response.NotFound(c, "pending change not found")
+		response.Error(c, ErrChangeNotFound)
 		return
 	}
 
 	err = h.orgSyncService.ApprovePendingChange(c.Request.Context(), id, currentUserID(c))
-	if errors.Is(err, ErrSyncTargetDeleted) {
-		response.Conflict(c, err.Error())
-		return
-	}
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -615,12 +607,12 @@ func (h *Handler) ApprovePendingChange(c *gin.Context) {
 func (h *Handler) RejectPendingChange(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	if !h.canHandleChange(c, id) {
-		response.NotFound(c, "pending change not found")
+		response.Error(c, ErrChangeNotFound)
 		return
 	}
 
@@ -638,11 +630,11 @@ func (h *Handler) ApproveAllNew(c *gin.Context) {
 		SyncRecordID int `json:"sync_record_id"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if req.SyncRecordID == 0 {
-		response.BadRequest(c, "sync_record_id is required")
+		response.Error(c, apperrors.Required("sync_record_id"))
 		return
 	}
 
@@ -658,7 +650,7 @@ func (h *Handler) ApproveAllNew(c *gin.Context) {
 func (h *Handler) GetSyncRecord(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -668,7 +660,7 @@ func (h *Handler) GetSyncRecord(c *gin.Context) {
 		return
 	}
 	if record == nil || !recordVisible(record, h.allowedEntityTypes(c)) {
-		response.NotFound(c, "sync record not found")
+		response.Error(c, ErrSyncRecordNotFound)
 		return
 	}
 
@@ -738,14 +730,10 @@ func (h *Handler) SaveDepartmentMap(c *gin.Context) {
 		Changes []DepartmentMapChange `json:"changes"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if err := h.orgSyncService.SaveDepartmentMap(c.Request.Context(), auth.GetUserID(c), req.Changes); err != nil {
-		if errors.Is(err, ErrUnknownLocalDepartment) {
-			response.BadRequest(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -766,7 +754,7 @@ func (h *Handler) GetDepartmentDiff(c *gin.Context) {
 func (h *Handler) ApplyDepartmentDiff(c *gin.Context) {
 	var req DepartmentDiffApply
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	res, err := h.orgSyncService.ApplyDepartmentDiff(c.Request.Context(), auth.GetUserID(c), req)

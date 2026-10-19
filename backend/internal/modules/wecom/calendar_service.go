@@ -27,11 +27,11 @@ func NewCalendarService(pool *pgxpool.Pool) *CalendarService {
 func (s *CalendarService) CreateEvent(ctx context.Context, req *CreateCalendarEventRequest) (*CalendarEvent, error) {
 	startTime, err := time.Parse(time.RFC3339, req.StartTime)
 	if err != nil {
-		return nil, fmt.Errorf("invalid start_time format: %w", err)
+		return nil, ErrEventTimeInvalid.With("field", "start_time")
 	}
 	endTime, err := time.Parse(time.RFC3339, req.EndTime)
 	if err != nil {
-		return nil, fmt.Errorf("invalid end_time format: %w", err)
+		return nil, ErrEventTimeInvalid.With("field", "end_time")
 	}
 
 	event := &CalendarEvent{
@@ -77,7 +77,7 @@ func (s *CalendarService) GetEvent(ctx context.Context, id int) (*CalendarEvent,
 		return nil, err
 	}
 	if event == nil {
-		return nil, errors.New("event not found")
+		return nil, ErrEventNotFound
 	}
 
 	attendees, err := s.getEventAttendees(ctx, id)
@@ -128,11 +128,11 @@ func (s *CalendarService) UpdateEvent(ctx context.Context, id int, req *CreateCa
 		return nil, err
 	}
 	if event == nil {
-		return nil, errors.New("event not found")
+		return nil, ErrEventNotFound
 	}
 
 	if event.Status == "completed" {
-		return nil, errors.New("cannot update completed event")
+		return nil, ErrEventCompleted
 	}
 
 	if req.Title != "" {
@@ -147,14 +147,14 @@ func (s *CalendarService) UpdateEvent(ctx context.Context, id int, req *CreateCa
 	if req.StartTime != "" {
 		t, err := time.Parse(time.RFC3339, req.StartTime)
 		if err != nil {
-			return nil, fmt.Errorf("invalid start_time: %w", err)
+			return nil, ErrEventTimeInvalid.With("field", "start_time")
 		}
 		event.StartTime = t
 	}
 	if req.EndTime != "" {
 		t, err := time.Parse(time.RFC3339, req.EndTime)
 		if err != nil {
-			return nil, fmt.Errorf("invalid end_time: %w", err)
+			return nil, ErrEventTimeInvalid.With("field", "end_time")
 		}
 		event.EndTime = t
 	}
@@ -173,11 +173,11 @@ func (s *CalendarService) CancelEvent(ctx context.Context, id int) error {
 		return err
 	}
 	if event == nil {
-		return errors.New("event not found")
+		return ErrEventNotFound
 	}
 
 	if event.Status == "completed" {
-		return errors.New("cannot cancel completed event")
+		return ErrEventCompleted
 	}
 
 	event.Status = "cancelled"
@@ -191,7 +191,7 @@ func (s *CalendarService) CompleteEvent(ctx context.Context, id int) error {
 		return err
 	}
 	if event == nil {
-		return errors.New("event not found")
+		return ErrEventNotFound
 	}
 
 	event.Status = "completed"
@@ -291,7 +291,11 @@ func (s *CalendarService) getEventByID(ctx context.Context, id int) (*CalendarEv
 			organizer_id, status, wecom_calendar_id, created_at, updated_at
 		FROM calendar_events WHERE id = $1 AND deleted_at IS NULL
 	`
-	return scanCalendarEvent(s.pool.QueryRow(ctx, query, id))
+	event, err := scanCalendarEvent(s.pool.QueryRow(ctx, query, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil // the callers answer ErrEventNotFound
+	}
+	return event, err
 }
 
 func (s *CalendarService) updateEventRecord(ctx context.Context, event *CalendarEvent) error {

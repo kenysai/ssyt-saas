@@ -82,14 +82,11 @@ func (s *ApprovalService) InitiateApproval(ctx context.Context, req *InitiateApp
 	return nil, errors.New("failed to serialize approval form data")
 }
 
-// Sentinel errors returned by HandleCallback. The callback endpoint treats
-// both as "nothing to do" (acknowledge, don't make WeCom retry):
+// ErrApprovalNotFound (errors.go) and ErrUnknownApprovalStatus are returned by HandleCallback. The callback
+// endpoint treats both as "nothing to do" (acknowledge, don't make WeCom retry):
 // sys_approval_change fires for every approval in the corp, not just ones
 // initiated by this system.
-var (
-	ErrApprovalNotFound      = errors.New("approval record not found")
-	ErrUnknownApprovalStatus = errors.New("unknown approval status")
-)
+var ErrUnknownApprovalStatus = errors.New("unknown approval status")
 
 // HandleCallback processes a WeCom approval status-change callback. It is
 // idempotent: WeCom retries deliveries, so a callback whose status equals the
@@ -204,11 +201,11 @@ func (s *ApprovalService) CancelApproval(ctx context.Context, id int) error {
 		return err
 	}
 	if record == nil {
-		return errors.New("approval not found")
+		return ErrApprovalNotFound
 	}
 
 	if record.ApprovalStatus != ApprovalStatusPending {
-		return errors.New("can only cancel pending approvals")
+		return ErrApprovalNotPending
 	}
 
 	now := time.Now()
@@ -228,12 +225,12 @@ func (s *ApprovalService) getEmployeeWecomUserID(ctx context.Context, employeeID
 	err := s.pool.QueryRow(ctx, query, employeeID).Scan(&userID)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			return "", errors.New("employee not found")
+			return "", ErrInitiatorNotFound
 		}
 		return "", err
 	}
 	if userID == nil || *userID == "" {
-		return "", errors.New("employee has no WeCom user ID")
+		return "", ErrInitiatorNotBound
 	}
 	return *userID, nil
 }

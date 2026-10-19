@@ -54,12 +54,8 @@ func TestWeComSyncEmployeesFailsWhenWeComReturnsNoMembers(t *testing.T) {
 	svc := newSyncService(t, env, `[{"id":1,"name":"Root","parentid":0}]`, nil)
 	record, err := svc.SyncEmployees(t.Context(), "tester")
 
-	var appErr *apperrors.AppError
-	if !errors.As(err, &appErr) || appErr.Code != apperrors.ErrBadRequest {
-		t.Fatalf("err = %v, want a BAD_REQUEST AppError", err)
-	}
-	if !strings.Contains(appErr.Message, "no members") {
-		t.Errorf("message = %q, want it to explain that WeCom returned no members", appErr.Message)
+	if !errors.Is(err, wecom.ErrSyncNoMembers) {
+		t.Fatalf("err = %v, want WECOM_SYNC_NO_MEMBERS (400)", err)
 	}
 	if record == nil || record.Status != "failed" {
 		t.Fatalf("record = %+v, want status failed", record)
@@ -77,9 +73,8 @@ func TestWeComSyncEmployeesFailsWhenWeComReturnsNoDepartments(t *testing.T) {
 	svc := newSyncService(t, env, `[]`, nil)
 	record, err := svc.SyncEmployees(t.Context(), "tester")
 
-	var appErr *apperrors.AppError
-	if !errors.As(err, &appErr) || appErr.Code != apperrors.ErrBadRequest {
-		t.Fatalf("err = %v, want a BAD_REQUEST AppError", err)
+	if !errors.Is(err, wecom.ErrSyncNoDepartments) {
+		t.Fatalf("err = %v, want WECOM_SYNC_NO_DEPARTMENTS (400)", err)
 	}
 	if record == nil || record.Status != "failed" {
 		t.Fatalf("record = %+v, want status failed", record)
@@ -128,8 +123,8 @@ func TestWeComSyncReportsAPermissionDenialFromWeCom(t *testing.T) {
 	} {
 		record, err := run()
 		var appErr *apperrors.AppError
-		if !errors.As(err, &appErr) || appErr.Code != apperrors.ErrBadRequest {
-			t.Fatalf("%s: err = %v, want a BAD_REQUEST AppError", name, err)
+		if !errors.As(err, &appErr) || appErr.Code != "WECOM_ACCESS_DENIED" || appErr.HTTPStatus() != 400 {
+			t.Fatalf("%s: err = %v, want 400 WECOM_ACCESS_DENIED", name, err)
 		}
 		if strings.Contains(appErr.Message, "48009") || strings.Contains(appErr.Message, "contact assistant") {
 			t.Errorf("%s: client message leaks WeCom internals: %q", name, appErr.Message)

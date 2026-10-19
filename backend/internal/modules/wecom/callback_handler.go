@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/dgt-saas/backend/internal/pkg/audit"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -91,14 +92,14 @@ func (h *CallbackHandler) ReceiveEvent(c *gin.Context) {
 	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
 		h.log.Warn("wecom callback: read body failed", zap.Error(err))
-		response.BadRequest(c, "invalid body")
+		response.Error(c, ErrCallbackInvalid)
 		return
 	}
 
 	var env callbackEnvelope
 	if err := xml.Unmarshal(body, &env); err != nil || env.Encrypt == "" {
 		h.log.Warn("wecom callback: invalid envelope", zap.Error(err))
-		response.BadRequest(c, "invalid body")
+		response.Error(c, ErrCallbackInvalid)
 		return
 	}
 
@@ -125,7 +126,7 @@ func (h *CallbackHandler) ReceiveEvent(c *gin.Context) {
 	if err != nil {
 		h.log.Error("wecom callback: handling failed",
 			zap.String("event", msg.Event), zap.String("change_type", msg.ChangeType), zap.Error(err))
-		response.InternalError(c, "callback handling failed")
+		response.Error(c, apperrors.Internal)
 		return
 	}
 	c.String(http.StatusOK, "success")
@@ -241,8 +242,8 @@ func (h *CallbackHandler) handleContact(ctx context.Context, msg *callbackMessag
 func (h *CallbackHandler) reject(c *gin.Context, stage string, err error) {
 	h.log.Warn("wecom callback: rejected", zap.String("stage", stage), zap.String("client_ip", c.ClientIP()), zap.Error(err))
 	if errors.Is(err, ErrCallbackInvalidSignature) || errors.Is(err, ErrCallbackReceiverMismatch) {
-		response.Forbidden(c, "invalid callback")
+		response.Error(c, ErrCallbackRejected)
 		return
 	}
-	response.BadRequest(c, "invalid callback")
+	response.Error(c, ErrCallbackInvalid)
 }

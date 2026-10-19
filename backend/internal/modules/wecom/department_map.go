@@ -121,8 +121,6 @@ type DepartmentMapChange struct {
 	DepartmentID *int `json:"department_id"`
 }
 
-var ErrUnknownLocalDepartment = errors.New("the department to map to does not exist")
-
 type wxDepartment struct {
 	ID       int
 	Name     string
@@ -313,7 +311,7 @@ func (s *OrgSyncService) SaveDepartmentMap(ctx context.Context, by string, chang
 	defer tx.Rollback(ctx)
 	for _, c := range changes {
 		if c.WxDeptID <= 0 {
-			return fmt.Errorf("invalid wecom department id %d", c.WxDeptID)
+			return ErrDepartmentInvalid.With("id", c.WxDeptID)
 		}
 		if c.DepartmentID == nil {
 			if _, err := tx.Exec(ctx, `DELETE FROM wecom_department_map WHERE wx_dept_id = $1`, c.WxDeptID); err != nil {

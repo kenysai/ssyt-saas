@@ -17,19 +17,6 @@ import (
 	"go.uber.org/zap"
 )
 
-// ErrSyncTargetDeleted is returned when approving a staged change whose local
-// department/employee was soft-deleted after staging. The change is left
-// pending (the transaction rolls back) rather than reviving the deleted row.
-var ErrSyncTargetDeleted = errors.New("target record has been deleted")
-
-// ErrSyncTargetChanged is returned when approving a removal whose local record is no
-// longer linked to the WeCom id it was proposed for, i.e. it changed since staging.
-var ErrSyncTargetChanged = errors.New("target record changed since the removal was proposed")
-
-// ErrSyncTargetTaken is returned when approving a proposal to link a local
-// record that has since been linked to a different WeCom record.
-var ErrSyncTargetTaken = errors.New("target record is already linked to another WeCom record")
-
 // OrgSyncService handles organization sync with WeCom.
 //
 // Syncs never write departments/employees directly. Each run creates a
@@ -69,7 +56,7 @@ func (s *OrgSyncService) SyncDepartments(ctx context.Context, triggeredBy string
 	}
 	if len(depts.Department) == 0 {
 		s.logEmptyDepartments(depts)
-		return record, s.failEmptySync(ctx, record, "WeCom returned no departments")
+		return record, s.failEmptySync(ctx, record, "WeCom returned no departments", ErrSyncNoDepartments)
 	}
 
 	bindings := s.planBindings(ctx, depts.Department)
@@ -148,7 +135,7 @@ func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) 
 	}
 	if len(depts.Department) == 0 {
 		s.logEmptyDepartments(depts)
-		return record, s.failEmptySync(ctx, record, "WeCom returned no departments")
+		return record, s.failEmptySync(ctx, record, "WeCom returned no departments", ErrSyncNoDepartments)
 	}
 
 	var staged, failed, skipped int
@@ -188,7 +175,7 @@ func (s *OrgSyncService) SyncEmployees(ctx context.Context, triggeredBy string) 
 	// instead of unlinking every employee below.
 	if len(seen) == 0 {
 		return record, s.failEmptySync(ctx, record,
-			"WeCom returned no members; check the app's visible range and address-book permission")
+			"WeCom returned no members; check the app's visible range and address-book permission", ErrSyncNoMembers)
 	}
 
 	// A linked employee that WeCom no longer lists is proposed for unlinking, never
@@ -754,10 +741,10 @@ func (s *OrgSyncService) reviewPendingChange(ctx context.Context, id int, review
 		return err
 	}
 	if change == nil {
-		return pgx.ErrNoRows
+		return ErrChangeNotFound
 	}
 	if change.Status != PendingChangeStatusPending {
-		return fmt.Errorf("change %d has already been reviewed", id)
+		return ErrChangeReviewed
 	}
 
 	if approve {
@@ -1024,7 +1011,7 @@ func (s *OrgSyncService) upsertEmployee(ctx context.Context, tx pgx.Tx, user cli
 		return err
 	}
 	if companyID == 0 {
-		return fmt.Errorf("no WeCom-synced company configured")
+		return ErrNoSyncedCompany
 	}
 	employeeNo, err := company.GenerateEmployeeNo(ctx, tx, companyID)
 	if err != nil {
@@ -1434,17 +1421,16 @@ func classifyWeComError(err error) error {
 	var apiErr *client.APIError
 	if errors.As(err, &apiErr) && weComDeniedCodes[apiErr.Code] {
 		zap.L().Warn("wecom sync: WeCom denied access", zap.Int("errcode", apiErr.Code), zap.String("errmsg", apiErr.Msg))
-		return apperrors.New(apperrors.ErrBadRequest,
-			"企业微信拒绝了通讯录读取，请联系管理员检查企业微信应用的可见范围、权限和可信 IP")
+		return ErrAccessDenied
 	}
 	return err
 }
 
 // failEmptySync marks a run that got no data from WeCom as failed and returns
 // a 400 with the reason, so the operator sees it instead of a "successful" 0.
-func (s *OrgSyncService) failEmptySync(ctx context.Context, record *OrgSyncRecord, reason string) error {
+func (s *OrgSyncService) failEmptySync(ctx context.Context, record *OrgSyncRecord, reason string, refusal *apperrors.AppError) error {
 	s.markSyncFailed(ctx, record, reason)
-	return apperrors.New(apperrors.ErrBadRequest, reason)
+	return refusal
 }
 
 // ----------------------------------------------------------------------------
