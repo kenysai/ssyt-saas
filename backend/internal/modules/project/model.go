@@ -2,6 +2,8 @@ package project
 
 import (
 	"time"
+
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
 // Client represents a client entity
@@ -208,8 +210,16 @@ type ImportClientRequest struct {
 
 type ImportClientResultRow struct {
 	Name   string `json:"name"`
-	Action string `json:"action"` // "created" | "updated" | "skipped" | "error"
-	Error  string `json:"error,omitempty"`
+	Action       string         `json:"action"` // "created" | "updated" | "skipped" | "error"
+	Error        string         `json:"error,omitempty"`
+	ErrorCode    string         `json:"error_code,omitempty"`
+	ErrorDetails map[string]any `json:"error_details,omitempty"`
+}
+
+// fail marks the row as failed with err (see apperrors.RowError).
+func (r *ImportClientResultRow) fail(err error) {
+	r.Action = "error"
+	r.ErrorCode, r.Error, r.ErrorDetails = apperrors.RowError(err)
 }
 
 type ImportClientResult struct {
@@ -249,8 +259,16 @@ type ImportProjectRequest struct {
 type ImportProjectResultRow struct {
 	Name   string `json:"name"`
 	Code   string `json:"code"`
-	Action string `json:"action"` // "created" | "updated" | "skipped" | "error"
-	Error  string `json:"error,omitempty"`
+	Action       string         `json:"action"` // "created" | "updated" | "skipped" | "error"
+	Error        string         `json:"error,omitempty"`
+	ErrorCode    string         `json:"error_code,omitempty"`
+	ErrorDetails map[string]any `json:"error_details,omitempty"`
+}
+
+// fail marks the row as failed with err (see apperrors.RowError).
+func (r *ImportProjectResultRow) fail(err error) {
+	r.Action = "error"
+	r.ErrorCode, r.Error, r.ErrorDetails = apperrors.RowError(err)
 }
 
 type ImportProjectResult struct {

@@ -19,7 +19,6 @@ var notMigrated = map[string]bool{
 	"asset":    true,
 	"auditlog": true,
 	"invoice":  true,
-	"project":  true,
 	"recruit":  true,
 	"report":   true,
 	"wecom":    true,

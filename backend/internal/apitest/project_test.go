@@ -97,12 +97,8 @@ func TestProjectStatusChangeLogged(t *testing.T) {
 		t.Fatalf("rejected transition changed state: status=%s logs=%d", s, logs())
 	}
 
-	// unknown status -> 400 with a distinct message
-	r = env.Do(t, testutil.Admin, "PUT", path, map[string]any{"status": "bogus"})
-	want(t, r, 400)
-	if !strings.Contains(r.String(), "invalid project status") || strings.Contains(r.String(), "transition") {
-		t.Fatalf("unexpected unknown-status message: %s", r)
-	}
+	// unknown status -> 400 with a code of its own (not the one of a disallowed transition)
+	wantErr(t, env.Do(t, testutil.Admin, "PUT", path, map[string]any{"status": "bogus"}), 400, "PROJECT_STATUS_INVALID")
 	if logs() != 3 {
 		t.Fatal("invalid change must not be logged")
 	}

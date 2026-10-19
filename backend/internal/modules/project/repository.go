@@ -179,7 +179,7 @@ func (r *Repository) UpdateClient(ctx context.Context, client *Client) error {
 		return fmt.Errorf("failed to update client: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("client not found")
+		return ErrClientNotFound
 	}
 
 	client.UpdatedAt = now
@@ -193,7 +193,7 @@ func (r *Repository) DeleteClient(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to delete client: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("client not found")
+		return ErrClientNotFound
 	}
 	return nil
 }
@@ -387,7 +387,7 @@ func (r *Repository) UpdateProject(ctx context.Context, project *Project) error 
 		return fmt.Errorf("failed to update project: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("project not found")
+		return ErrProjectNotFound
 	}
 
 	project.UpdatedAt = now
@@ -401,7 +401,7 @@ func (r *Repository) UpdateProjectStatus(ctx context.Context, id int, status Pro
 		return fmt.Errorf("failed to update project status: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("project not found")
+		return ErrProjectNotFound
 	}
 	return nil
 }
@@ -413,7 +413,7 @@ func (r *Repository) DeleteProject(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to delete project: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("project not found")
+		return ErrProjectNotFound
 	}
 	return nil
 }
@@ -522,7 +522,7 @@ func (r *Repository) DeleteAttachment(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to delete attachment: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("attachment not found")
+		return ErrAttachmentNotFound
 	}
 	return nil
 }

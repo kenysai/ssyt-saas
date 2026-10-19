@@ -1,10 +1,10 @@
 package project
 
 import (
-	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -60,12 +60,12 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 func (h *Handler) CreateClient(c *gin.Context) {
 	var req CreateClientRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if req.Name == "" {
-		response.BadRequest(c, "name is required")
+		response.Error(c, apperrors.Required("name"))
 		return
 	}
 
@@ -81,16 +81,12 @@ func (h *Handler) CreateClient(c *gin.Context) {
 func (h *Handler) GetClient(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	client, err := h.service.GetClient(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "client not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -119,22 +115,18 @@ func (h *Handler) ListClients(c *gin.Context) {
 func (h *Handler) UpdateClient(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req UpdateClientRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	client, err := h.service.UpdateClient(c.Request.Context(), id, &req)
 	if err != nil {
-		if err.Error() == "client not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -145,16 +137,16 @@ func (h *Handler) UpdateClient(c *gin.Context) {
 func (h *Handler) ImportClients(c *gin.Context) {
 	var req ImportClientRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if len(req.Rows) == 0 {
-		response.BadRequest(c, "No rows provided")
+		response.Error(c, apperrors.ImportNoRows)
 		return
 	}
 	result, err := h.service.ImportClients(c.Request.Context(), &req)
 	if err != nil {
-		response.InternalError(c, "Import failed")
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, result)
@@ -163,20 +155,12 @@ func (h *Handler) ImportClients(c *gin.Context) {
 func (h *Handler) DeleteClient(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	err = h.service.DeleteClient(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "client not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		if err.Error() == "cannot delete client with active projects" {
-			response.BadRequest(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -189,25 +173,22 @@ func (h *Handler) DeleteClient(c *gin.Context) {
 func (h *Handler) CreateProject(c *gin.Context) {
 	var req CreateProjectRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if req.Name == "" {
-		response.BadRequest(c, "name is required")
+		response.Error(c, apperrors.Required("name"))
 		return
 	}
 	if req.ClientID == 0 {
-		response.BadRequest(c, "client_id is required")
+		response.Error(c, apperrors.Required("client_id"))
 		return
 	}
 
 	changedBy := getUserFromContext(c)
 	project, err := h.service.CreateProject(c.Request.Context(), &req, changedBy)
 	if err != nil {
-		if mapProjectInputError(c, err) {
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -218,16 +199,16 @@ func (h *Handler) CreateProject(c *gin.Context) {
 func (h *Handler) ImportProjects(c *gin.Context) {
 	var req ImportProjectRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if len(req.Rows) == 0 {
-		response.BadRequest(c, "No rows provided")
+		response.Error(c, apperrors.ImportNoRows)
 		return
 	}
 	result, err := h.service.ImportProjects(c.Request.Context(), &req)
 	if err != nil {
-		response.InternalError(c, "Import failed")
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, result)
@@ -236,16 +217,12 @@ func (h *Handler) ImportProjects(c *gin.Context) {
 func (h *Handler) GetProject(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	project, err := h.service.GetProject(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "project not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -315,25 +292,18 @@ func (h *Handler) ProjectOptions(c *gin.Context) {
 func (h *Handler) UpdateProject(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req UpdateProjectRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	project, err := h.service.UpdateProject(c.Request.Context(), id, &req)
 	if err != nil {
-		if err.Error() == "project not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		if mapProjectInputError(c, err) {
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -341,49 +311,27 @@ func (h *Handler) UpdateProject(c *gin.Context) {
 	response.OK(c, project)
 }
 
-// mapProjectInputError answers 400 for owner / client-owner validation errors.
-func mapProjectInputError(c *gin.Context, err error) bool {
-	switch err {
-	case ErrOwnerNotFound, ErrClientOwnerNameTooLong, ErrClientOwnerPhoneTooLong:
-		response.BadRequest(c, err.Error())
-		return true
-	}
-	if errors.Is(err, ErrInvalidDate) {
-		response.BadRequest(c, err.Error())
-		return true
-	}
-	return false
-}
-
 func (h *Handler) ChangeProjectStatus(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req ChangeProjectStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if req.Status == "" {
-		response.BadRequest(c, "status is required")
+		response.Error(c, apperrors.Required("status"))
 		return
 	}
 
 	changedBy := getUserFromContext(c)
 	err = h.service.ChangeProjectStatus(c.Request.Context(), id, &req, changedBy)
 	if err != nil {
-		if err.Error() == "project not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
-		if errors.Is(err, ErrInvalidProjectStatus) || errors.Is(err, ErrInvalidStatusTransition) {
-			response.BadRequest(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -394,16 +342,12 @@ func (h *Handler) ChangeProjectStatus(c *gin.Context) {
 func (h *Handler) DeleteProject(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	err = h.service.DeleteProject(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "project not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -414,7 +358,7 @@ func (h *Handler) DeleteProject(c *gin.Context) {
 func (h *Handler) GetProjectStatusLogs(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -432,28 +376,24 @@ func (h *Handler) GetProjectStatusLogs(c *gin.Context) {
 func (h *Handler) CreateAttachment(c *gin.Context) {
 	projectID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid project_id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req CreateAttachmentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if req.Name == "" {
-		response.BadRequest(c, "name is required")
+		response.Error(c, apperrors.Required("name"))
 		return
 	}
 
 	uploadedBy := getUserFromContext(c)
 	att, err := h.service.CreateAttachment(c.Request.Context(), projectID, &req, uploadedBy)
 	if err != nil {
-		if err.Error() == "project not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -464,7 +404,7 @@ func (h *Handler) CreateAttachment(c *gin.Context) {
 func (h *Handler) GetAttachments(c *gin.Context) {
 	projectID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid project_id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -480,16 +420,12 @@ func (h *Handler) GetAttachments(c *gin.Context) {
 func (h *Handler) DeleteAttachment(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("attId"))
 	if err != nil {
-		response.BadRequest(c, "invalid attachment id")
+		response.Error(c, apperrors.Param("attId"))
 		return
 	}
 
 	err = h.service.DeleteAttachment(c.Request.Context(), id)
 	if err != nil {
-		if err.Error() == "attachment not found" {
-			response.NotFound(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}

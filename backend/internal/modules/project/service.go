@@ -2,21 +2,10 @@ package project
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
-)
-
-// Sentinel errors mapped to 400 by the handler.
-var (
-	ErrOwnerNotFound           = errors.New("owner not found")
-	ErrClientOwnerNameTooLong  = errors.New("client_owner_name must be at most 100 characters")
-	ErrClientOwnerPhoneTooLong = errors.New("client_owner_phone must be at most 50 characters")
-	ErrInvalidProjectStatus    = errors.New("invalid project status")
-	ErrInvalidDate             = errors.New("invalid date, want YYYY-MM-DD")
-	ErrInvalidStatusTransition = errors.New("invalid project status transition")
 )
 
 // allowedProjectTransitions is the single source of truth for project status
@@ -34,14 +23,14 @@ var allowedProjectTransitions = map[ProjectStatus][]ProjectStatus{
 // status and ErrInvalidStatusTransition (wrapped with from/to) when not allowed.
 func checkProjectTransition(from, to ProjectStatus) error {
 	if _, ok := allowedProjectTransitions[to]; !ok {
-		return fmt.Errorf("%w: %q", ErrInvalidProjectStatus, to)
+		return ErrInvalidProjectStatus.With("status", string(to))
 	}
 	for _, a := range allowedProjectTransitions[from] {
 		if a == to {
 			return nil
 		}
 	}
-	return fmt.Errorf("%w: %s -> %s", ErrInvalidStatusTransition, from, to)
+	return ErrInvalidStatusTransition.With("from", string(from), "to", string(to))
 }
 
 const (
@@ -118,7 +107,7 @@ func (s *Service) GetClient(ctx context.Context, id int) (*Client, error) {
 		return nil, fmt.Errorf("failed to get client: %w", err)
 	}
 	if client == nil {
-		return nil, errors.New("client not found")
+		return nil, ErrClientNotFound
 	}
 	return client, nil
 }
@@ -152,7 +141,7 @@ func (s *Service) UpdateClient(ctx context.Context, id int, req *UpdateClientReq
 		return nil, fmt.Errorf("failed to get client: %w", err)
 	}
 	if client == nil {
-		return nil, errors.New("client not found")
+		return nil, ErrClientNotFound
 	}
 
 	if req.Name != "" {
@@ -198,8 +187,7 @@ func (s *Service) ImportClients(ctx context.Context, req *ImportClientRequest) (
 	for _, row := range req.Rows {
 		r := ImportClientResultRow{Name: row.Name}
 		if row.Name == "" {
-			r.Action = "error"
-			r.Error = "name is required"
+			r.fail(ErrClientNameRequired)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -207,8 +195,7 @@ func (s *Service) ImportClients(ctx context.Context, req *ImportClientRequest) (
 
 		existing, err := s.repo.GetClientByName(ctx, row.Name)
 		if err != nil {
-			r.Action = "error"
-			r.Error = err.Error()
+			r.fail(err)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -248,8 +235,7 @@ func (s *Service) ImportClients(ctx context.Context, req *ImportClientRequest) (
 			client.ID = existing.ID
 			client.Status = existing.Status
 			if err := s.repo.UpdateClient(ctx, client); err != nil {
-				r.Action = "error"
-				r.Error = err.Error()
+				r.fail(err)
 				result.Errors++
 			} else {
 				r.Action = "updated"
@@ -257,8 +243,7 @@ func (s *Service) ImportClients(ctx context.Context, req *ImportClientRequest) (
 			}
 		} else {
 			if err := s.repo.CreateClient(ctx, client); err != nil {
-				r.Action = "error"
-				r.Error = err.Error()
+				r.fail(err)
 				result.Errors++
 			} else {
 				r.Action = "created"
@@ -279,7 +264,7 @@ func (s *Service) DeleteClient(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to check client projects: %w", err)
 	}
 	if len(projects) > 0 {
-		return errors.New("cannot delete client with active projects")
+		return ErrClientHasActiveProjects
 	}
 
 	return s.repo.DeleteClient(ctx, id)
@@ -294,7 +279,7 @@ func (s *Service) CreateProject(ctx context.Context, req *CreateProjectRequest, 
 		return nil, fmt.Errorf("failed to validate client: %w", err)
 	}
 	if client == nil {
-		return nil, errors.New("client not found")
+		return nil, ErrProjectClientNotFound
 	}
 
 	project := &Project{
@@ -333,21 +318,21 @@ func (s *Service) CreateProject(ctx context.Context, req *CreateProjectRequest, 
 	if req.StartDate != "" {
 		t, err := time.Parse("2006-01-02", req.StartDate)
 		if err != nil {
-			return nil, fmt.Errorf("%w: start_date", ErrInvalidDate)
+			return nil, invalidDate("start_date")
 		}
 		project.StartDate = &t
 	}
 	if req.EndDate != "" {
 		t, err := time.Parse("2006-01-02", req.EndDate)
 		if err != nil {
-			return nil, fmt.Errorf("%w: end_date", ErrInvalidDate)
+			return nil, invalidDate("end_date")
 		}
 		project.EndDate = &t
 	}
 	if req.EstimatedEndDate != "" {
 		t, err := time.Parse("2006-01-02", req.EstimatedEndDate)
 		if err != nil {
-			return nil, fmt.Errorf("%w: estimated_end_date", ErrInvalidDate)
+			return nil, invalidDate("estimated_end_date")
 		}
 		project.EstimatedEndDate = &t
 	}
@@ -387,7 +372,7 @@ func (s *Service) GetProject(ctx context.Context, id int) (*Project, error) {
 		return nil, fmt.Errorf("failed to get project: %w", err)
 	}
 	if project == nil {
-		return nil, errors.New("project not found")
+		return nil, ErrProjectNotFound
 	}
 
 	// Load client info
@@ -450,7 +435,7 @@ func (s *Service) UpdateProject(ctx context.Context, id int, req *UpdateProjectR
 		return nil, fmt.Errorf("failed to get project: %w", err)
 	}
 	if project == nil {
-		return nil, errors.New("project not found")
+		return nil, ErrProjectNotFound
 	}
 
 	if req.Name != "" {
@@ -496,21 +481,21 @@ func (s *Service) UpdateProject(ctx context.Context, id int, req *UpdateProjectR
 	if req.StartDate != "" {
 		t, err := time.Parse("2006-01-02", req.StartDate)
 		if err != nil {
-			return nil, fmt.Errorf("%w: start_date", ErrInvalidDate)
+			return nil, invalidDate("start_date")
 		}
 		project.StartDate = &t
 	}
 	if req.EndDate != "" {
 		t, err := time.Parse("2006-01-02", req.EndDate)
 		if err != nil {
-			return nil, fmt.Errorf("%w: end_date", ErrInvalidDate)
+			return nil, invalidDate("end_date")
 		}
 		project.EndDate = &t
 	}
 	if req.EstimatedEndDate != "" {
 		t, err := time.Parse("2006-01-02", req.EstimatedEndDate)
 		if err != nil {
-			return nil, fmt.Errorf("%w: estimated_end_date", ErrInvalidDate)
+			return nil, invalidDate("estimated_end_date")
 		}
 		project.EstimatedEndDate = &t
 	}
@@ -541,7 +526,7 @@ func (s *Service) ChangeProjectStatus(ctx context.Context, id int, req *ChangePr
 		return fmt.Errorf("failed to get project: %w", err)
 	}
 	if project == nil {
-		return errors.New("project not found")
+		return ErrProjectNotFound
 	}
 
 	oldStatus := string(project.Status)
@@ -584,15 +569,13 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 		r := ImportProjectResultRow{Name: row.Name, Code: row.Code}
 
 		if row.Name == "" {
-			r.Action = "error"
-			r.Error = "name is required"
+			r.fail(ErrProjectNameRequired)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
 		}
 		if row.ClientName == "" {
-			r.Action = "error"
-			r.Error = "client_name is required"
+			r.fail(ErrImportClientRequired)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -600,15 +583,13 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 
 		client, err := s.repo.GetClientByName(ctx, row.ClientName)
 		if err != nil {
-			r.Action = "error"
-			r.Error = err.Error()
+			r.fail(err)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
 		}
 		if client == nil {
-			r.Action = "error"
-			r.Error = fmt.Sprintf("client not found: %s", row.ClientName)
+			r.fail(ErrImportClientNotFound.With("client", row.ClientName))
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -618,15 +599,13 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 		if row.OwnerEmployeeNo != "" {
 			owner, err := s.repo.GetEmployeeByEmployeeNo(ctx, row.OwnerEmployeeNo)
 			if err != nil {
-				r.Action = "error"
-				r.Error = err.Error()
+				r.fail(err)
 				result.Errors++
 				result.Rows = append(result.Rows, r)
 				continue
 			}
 			if owner == nil {
-				r.Action = "error"
-				r.Error = fmt.Sprintf("owner employee not found: %s", row.OwnerEmployeeNo)
+				r.fail(ErrImportOwnerNotFound.With("employee_no", row.OwnerEmployeeNo))
 				result.Errors++
 				result.Rows = append(result.Rows, r)
 				continue
@@ -641,8 +620,7 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 			existing, err = s.repo.GetProjectByClientAndName(ctx, client.ID, row.Name)
 		}
 		if err != nil {
-			r.Action = "error"
-			r.Error = err.Error()
+			r.fail(err)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -672,8 +650,7 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 		if row.StartDate != "" {
 			t, err := time.Parse("2006-01-02", row.StartDate)
 			if err != nil {
-				r.Action = "error"
-				r.Error = "invalid start_date format"
+				r.fail(invalidDate("start_date"))
 				result.Errors++
 				result.Rows = append(result.Rows, r)
 				continue
@@ -683,8 +660,7 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 		if row.EndDate != "" {
 			t, err := time.Parse("2006-01-02", row.EndDate)
 			if err != nil {
-				r.Action = "error"
-				r.Error = "invalid end_date format"
+				r.fail(invalidDate("end_date"))
 				result.Errors++
 				result.Rows = append(result.Rows, r)
 				continue
@@ -694,8 +670,7 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 		if row.EstimatedEndDate != "" {
 			t, err := time.Parse("2006-01-02", row.EstimatedEndDate)
 			if err != nil {
-				r.Action = "error"
-				r.Error = "invalid estimated_end_date format"
+				r.fail(invalidDate("estimated_end_date"))
 				result.Errors++
 				result.Rows = append(result.Rows, r)
 				continue
@@ -721,8 +696,7 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 			project.ClientOwnerName = existing.ClientOwnerName
 			project.ClientOwnerPhone = existing.ClientOwnerPhone
 			if err := s.repo.UpdateProject(ctx, project); err != nil {
-				r.Action = "error"
-				r.Error = err.Error()
+				r.fail(err)
 				result.Errors++
 			} else {
 				r.Action = "updated"
@@ -731,8 +705,7 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 		} else {
 			project.Status = ProjectStatusPending
 			if err := s.repo.CreateProject(ctx, project); err != nil {
-				r.Action = "error"
-				r.Error = err.Error()
+				r.fail(err)
 				result.Errors++
 			} else {
 				r.Action = "created"
@@ -758,7 +731,7 @@ func (s *Service) CreateAttachment(ctx context.Context, projectID int, req *Crea
 		return nil, fmt.Errorf("failed to validate project: %w", err)
 	}
 	if project == nil {
-		return nil, errors.New("project not found")
+		return nil, ErrProjectNotFound
 	}
 
 	att := &ProjectAttachment{

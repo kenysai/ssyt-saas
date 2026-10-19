@@ -1,0 +1,30 @@
+package project
+
+import (
+	"net/http"
+
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
+)
+
+// Errors of the client and project module.
+var (
+	ErrClientNotFound          = apperrors.ClientNotFound
+	ErrProjectNotFound         = apperrors.ProjectNotFound
+	ErrClientNameRequired      = apperrors.Def(http.StatusBadRequest, "CLIENT_NAME_REQUIRED", "客户名称不能为空")
+	ErrClientHasActiveProjects = apperrors.Def(http.StatusConflict, "CLIENT_HAS_ACTIVE_PROJECTS", "客户下还有进行中的项目，不能删除")
+	ErrProjectNameRequired     = apperrors.Def(http.StatusBadRequest, "PROJECT_NAME_REQUIRED", "项目名称不能为空")
+	ErrProjectClientNotFound   = apperrors.Def(http.StatusBadRequest, "PROJECT_CLIENT_NOT_FOUND", "所选客户不存在")
+	ErrOwnerNotFound           = apperrors.Def(http.StatusBadRequest, "PROJECT_OWNER_NOT_FOUND", "所选负责人不存在")
+	ErrClientOwnerNameTooLong  = apperrors.Def(http.StatusBadRequest, "PROJECT_CLIENT_OWNER_NAME_TOO_LONG", "客户负责人姓名不能超过 100 个字符").With("max", maxClientOwnerName)
+	ErrClientOwnerPhoneTooLong = apperrors.Def(http.StatusBadRequest, "PROJECT_CLIENT_OWNER_PHONE_TOO_LONG", "客户负责人电话不能超过 50 个字符").With("max", maxClientOwnerPhone)
+	ErrInvalidDate             = apperrors.Def(http.StatusBadRequest, "PROJECT_DATE_INVALID", "{{field}}格式应为 YYYY-MM-DD") // {field}: the JSON name
+	ErrInvalidProjectStatus    = apperrors.Def(http.StatusBadRequest, "PROJECT_STATUS_INVALID", "无效的项目状态")
+	ErrInvalidStatusTransition = apperrors.Def(http.StatusBadRequest, "PROJECT_STATUS_TRANSITION_INVALID", "当前状态下不能执行这个状态变更") // {from, to}
+	ErrAttachmentNotFound      = apperrors.Def(http.StatusNotFound, "PROJECT_ATTACHMENT_NOT_FOUND", "附件不存在")
+	ErrImportClientRequired    = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_CLIENT_REQUIRED", "客户名称不能为空")
+	ErrImportClientNotFound    = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_CLIENT_NOT_FOUND", "找不到客户“{{client}}”")
+	ErrImportOwnerNotFound     = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_OWNER_NOT_FOUND", "找不到工号为“{{employee_no}}”的负责人")
+)
+
+// invalidDate is PROJECT_DATE_INVALID for the JSON name of the date field.
+func invalidDate(field string) error { return ErrInvalidDate.With("field", field) }
