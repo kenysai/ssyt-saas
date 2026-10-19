@@ -209,7 +209,7 @@ type ImportClientRequest struct {
 }
 
 type ImportClientResultRow struct {
-	Name   string `json:"name"`
+	Name         string         `json:"name"`
 	Action       string         `json:"action"` // "created" | "updated" | "skipped" | "error"
 	Error        string         `json:"error,omitempty"`
 	ErrorCode    string         `json:"error_code,omitempty"`
@@ -257,8 +257,8 @@ type ImportProjectRequest struct {
 }
 
 type ImportProjectResultRow struct {
-	Name   string `json:"name"`
-	Code   string `json:"code"`
+	Name         string         `json:"name"`
+	Code         string         `json:"code"`
 	Action       string         `json:"action"` // "created" | "updated" | "skipped" | "error"
 	Error        string         `json:"error,omitempty"`
 	ErrorCode    string         `json:"error_code,omitempty"`
