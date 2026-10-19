@@ -3,7 +3,9 @@
 package apitest
 
 import (
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/dgt-saas/backend/internal/testutil"
 )
@@ -91,7 +93,8 @@ func TestAssetErrorCodes(t *testing.T) {
 
 func TestAssetCategoryImportRowErrorCodes(t *testing.T) {
 	env := testutil.New(t)
-	r := env.Do(t, testutil.Admin, "POST", "/api/assets/categories/import", map[string]any{"rows": []map[string]any{{"name": ""}, {"name": "测试新分类"}}})
+	fresh := "测试新分类-" + strconv.FormatInt(time.Now().UnixNano(), 36) // categories are not emptied between tests
+	r := env.Do(t, testutil.Admin, "POST", "/api/assets/categories/import", map[string]any{"rows": []map[string]any{{"name": ""}, {"name": fresh}}})
 	want(t, r, 200)
 	rows := r.Map(t)["rows"].([]any)
 	wantRow(t, rows[0], "ASSET_CATEGORY_NAME_REQUIRED", "分类名称不能为空", nil)
