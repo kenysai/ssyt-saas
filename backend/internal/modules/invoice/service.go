@@ -4,7 +4,6 @@ import (
 	"context"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 )
 
 const defaultSuffix = "SH"
@@ -48,17 +47,14 @@ func normalizeSeller(req *SellerRequest) (*Seller, error) {
 	if !suffixPattern.MatchString(seller.InvoiceSuffix) {
 		return nil, ErrInvalidSuffix
 	}
-	for field, lim := range map[string]struct {
-		v   string
-		max int
-	}{
-		"name": {seller.Name, 255}, "address": {seller.Address, 1000}, "phone": {seller.Phone, 100},
-		"fax": {seller.Fax, 100}, "vat_number": {seller.VATNumber, 100}, "bank_name": {seller.BankName, 255},
-		"bank_address": {seller.BankAddress, 1000}, "bank_account": {seller.BankAccount, 100},
-		"account_name": {seller.AccountName, 255}, "swift_code": {seller.SwiftCode, 50},
+	for _, l := range []lengthLimit{
+		{"name", seller.Name, 255}, {"address", seller.Address, 1000}, {"phone", seller.Phone, 100},
+		{"fax", seller.Fax, 100}, {"vat_number", seller.VATNumber, 100}, {"bank_name", seller.BankName, 255},
+		{"bank_address", seller.BankAddress, 1000}, {"bank_account", seller.BankAccount, 100},
+		{"account_name", seller.AccountName, 255}, {"swift_code", seller.SwiftCode, 50},
 	} {
-		if utf8.RuneCountInString(lim.v) > lim.max {
-			return nil, fieldTooLong(field, lim.max)
+		if err := checkLen(l.field, l.v, l.max); err != nil {
+			return nil, err
 		}
 	}
 	return seller, nil

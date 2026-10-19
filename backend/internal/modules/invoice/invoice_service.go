@@ -27,6 +27,12 @@ func parseDate(field, v string) (time.Time, error) {
 	return d, nil
 }
 
+// lengthLimit is the longest a field may be, in characters.
+type lengthLimit struct {
+	field, v string
+	max      int
+}
+
 func checkLen(field, v string, max int) error {
 	if utf8.RuneCountInString(v) > max {
 		return fieldTooLong(field, max)
@@ -89,17 +95,14 @@ func issue(req *CreateInvoiceRequest, seller *Seller) (*Invoice, *Content, time.
 		}
 		content.ShipDate = sd
 	}
-	for field, v := range map[string]struct {
-		v   string
-		max int
-	}{
-		"bill_to_name": {billTo.Name, 255}, "bill_to_address": {billTo.Address, maxLongText},
-		"ship_to_name": {shipTo.Name, 255}, "ship_to_address": {shipTo.Address, maxLongText},
-		"comments": {content.Comments, maxLongText}, "salesperson": {content.Salesperson, 100},
-		"po_number": {content.PONumber, 100}, "ship_via": {content.ShipVia, 100},
-		"fob_point": {content.FOBPoint, 100}, "terms": {content.Terms, 255},
+	for _, l := range []lengthLimit{ // in the form's order, so the first too long field is the one reported
+		{"bill_to_name", billTo.Name, 255}, {"bill_to_address", billTo.Address, maxLongText},
+		{"ship_to_name", shipTo.Name, 255}, {"ship_to_address", shipTo.Address, maxLongText},
+		{"comments", content.Comments, maxLongText}, {"salesperson", content.Salesperson, 100},
+		{"po_number", content.PONumber, 100}, {"ship_via", content.ShipVia, 100},
+		{"fob_point", content.FOBPoint, 100}, {"terms", content.Terms, 255},
 	} {
-		if err := checkLen(field, v.v, v.max); err != nil {
+		if err := checkLen(l.field, l.v, l.max); err != nil {
 			return nil, nil, zero, "", err
 		}
 	}

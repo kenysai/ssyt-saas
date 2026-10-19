@@ -20,11 +20,8 @@ func normalizeParty(req *SavedPartyRequest) (*SavedParty, error) {
 	if p.Name == "" {
 		return nil, ErrPartyNameRequired
 	}
-	for field, v := range map[string]struct {
-		v   string
-		max int
-	}{"name": {p.Name, 255}, "address": {p.Address, maxLongText}, "note": {p.Note, 255}} {
-		if err := checkLen(field, v.v, v.max); err != nil {
+	for _, l := range []lengthLimit{{"name", p.Name, 255}, {"address", p.Address, maxLongText}, {"note", p.Note, 255}} {
+		if err := checkLen(l.field, l.v, l.max); err != nil {
 			return nil, err
 		}
 	}

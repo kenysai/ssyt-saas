@@ -2,6 +2,7 @@ package invoice
 
 import (
 	"errors"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"strings"
 	"testing"
 )
@@ -104,6 +105,28 @@ func TestIssueRejectsBadInput(t *testing.T) {
 		c.mutate(req)
 		if _, _, _, _, err := issue(req, testSeller()); !errors.Is(err, c.want) {
 			t.Errorf("%s: want %v, got %v", name, c.want, err)
+		}
+	}
+}
+
+// When several fields are too long, the one reported is always the first in the form's order, not whichever a map
+// happened to give first: a too long customer name is also the (copied) ship-to name.
+func TestTooLongFieldIsReportedInFormOrder(t *testing.T) {
+	for i := 0; i < 50; i++ {
+		req := baseRequest()
+		req.BillTo.Name = strings.Repeat("x", 256)
+		_, _, _, _, err := issue(req, testSeller())
+		var appErr *apperrors.AppError
+		if !errors.As(err, &appErr) || appErr.Details.(map[string]any)["field"] != "bill_to_name" {
+			t.Fatalf("run %d: err = %v, want bill_to_name", i, err)
+		}
+		_, err = normalizeSeller(&SellerRequest{Name: strings.Repeat("n", 256), SwiftCode: strings.Repeat("s", 51)})
+		if !errors.As(err, &appErr) || appErr.Details.(map[string]any)["field"] != "name" {
+			t.Fatalf("run %d: seller err = %v, want name", i, err)
+		}
+		_, err = normalizeParty(&SavedPartyRequest{Name: strings.Repeat("n", 256), Note: strings.Repeat("o", 256)})
+		if !errors.As(err, &appErr) || appErr.Details.(map[string]any)["field"] != "name" {
+			t.Fatalf("run %d: party err = %v, want name", i, err)
 		}
 	}
 }
