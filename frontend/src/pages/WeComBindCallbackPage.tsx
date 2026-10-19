@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { meApi } from '@/modules/user/api'
 import { useToast } from '@/components/useToast'
+import { apiErrorMessage, envelopeErrorMessage } from '@/utils/apiError'
 
 export function WeComBindCallbackPage() {
   const { t } = useTranslation()
@@ -21,13 +22,12 @@ export function WeComBindCallbackPage() {
         queryClient.invalidateQueries({ queryKey: ['me', 'profile'] })
         toast.success(t('settings.wecomBind.bindSuccess'))
       } else {
-        toast.error(resp.error?.message || t('settings.wecomBind.bindFailed'))
+        toast.error(envelopeErrorMessage(resp, t('settings.wecomBind.bindFailed')))
       }
       navigate('/settings', { replace: true })
     },
     onError: (err: unknown) => {
-      const message = err instanceof Error ? err.message : t('settings.wecomBind.bindFailed')
-      toast.error(message)
+      toast.error(apiErrorMessage(err, t('settings.wecomBind.bindFailed')))
       navigate('/settings', { replace: true })
     },
   })
