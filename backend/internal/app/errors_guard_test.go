@@ -12,12 +12,10 @@ import (
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
-// notMigrated are the modules whose handlers still answer errors in the old way (free-text messages under a generic
-// code). Every other module must answer through response.Error / response.BindError with a defined code; remove a
-// module from this list when it is migrated, and never add one.
-var notMigrated = map[string]bool{
-	"recruit": true,
-}
+// notMigrated would list modules whose handlers still answer errors in the old way (free-text messages under a
+// generic code). Every module now answers through response.Error / response.BindError with a defined code (recruit
+// through response.Fail with its RECRUIT_* codes); never add one.
+var notMigrated = map[string]bool{}
 
 // forbidden are the ways of answering an error that bypass the codes: the free-text helpers, and sending the text of
 // an internal error to the client (or comparing errors by their text).

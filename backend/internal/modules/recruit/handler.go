@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -41,7 +42,7 @@ func fail(c *gin.Context, err error) {
 		if taken.Conflict != nil {
 			details = gin.H{"conflict": taken.Conflict}
 		}
-		response.Fail(c, http.StatusConflict, "RECRUIT_PHONE_TAKEN", err.Error(), details)
+		response.Fail(c, http.StatusConflict, "RECRUIT_PHONE_TAKEN", taken.Error(), details)
 		return
 	case errors.As(err, &ve):
 		details := gin.H{"field": ve.Field}
@@ -58,7 +59,7 @@ func fail(c *gin.Context, err error) {
 		}
 	}
 	zap.L().Error("recruit request failed", zap.String("path", c.FullPath()), zap.Error(err))
-	response.InternalError(c, "internal error")
+	response.Error(c, apperrors.Internal)
 }
 
 // pathID reads the :id (or another) path parameter; a bad one is a 404 like any unknown id.
@@ -73,7 +74,7 @@ func pathID(c *gin.Context, name string) (int, bool) {
 
 func bind(c *gin.Context, v any) bool {
 	if err := c.ShouldBindJSON(v); err != nil {
-		response.BadRequest(c, "invalid request body")
+		response.BindError(c, err)
 		return false
 	}
 	return true
@@ -87,7 +88,7 @@ func queryInt(c *gin.Context, name string) (n int, set bool, ok bool) {
 	}
 	n, err := strconv.Atoi(raw)
 	if err != nil {
-		response.BadRequest(c, "invalid "+name)
+		response.Error(c, apperrors.Param(name))
 		return 0, false, false
 	}
 	return n, true, true
