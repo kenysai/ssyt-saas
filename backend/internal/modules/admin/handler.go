@@ -1,12 +1,9 @@
 package admin
 
 import (
-	"errors"
-
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"go.uber.org/zap"
 )
 
 type Handler struct {
@@ -25,8 +22,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 func (h *Handler) Export(c *gin.Context) {
 	result, err := h.service.Export(c.Request.Context())
 	if err != nil {
-		zap.L().Error("admin export failed", zap.Error(err))
-		response.InternalError(c, "Failed to export data")
+		response.Error(c, err)
 		return
 	}
 
@@ -42,18 +38,13 @@ func (h *Handler) Import(c *gin.Context) {
 		Overwrite bool                        `json:"overwrite"`
 	}
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		response.BadRequest(c, "Invalid payload: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	stats, err := h.service.Import(c.Request.Context(), payload.Data, payload.Overwrite)
 	if err != nil {
-		if errors.Is(err, ErrInvalidImport) {
-			response.BadRequest(c, err.Error())
-			return
-		}
-		zap.L().Error("admin import failed", zap.Error(err))
-		response.InternalError(c, "Import failed: "+err.Error())
+		response.Error(c, err)
 		return
 	}
 

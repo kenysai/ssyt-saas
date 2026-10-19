@@ -1,3 +1,7 @@
+ADMIN_IMPORT_EMPTY_ROW	400	表 {{table}} 中有空行
+ADMIN_IMPORT_FK_BREAK	400	覆盖会破坏外键（{{tables}}），请一并导入相关表或取消覆盖
+ADMIN_IMPORT_UNKNOWN_COLUMN	400	表 {{table}} 中有未知列 {{column}}
+ADMIN_IMPORT_UNKNOWN_TABLES	400	导入数据包含未知的表：{{tables}}
 ASSIGNMENT_NOT_FOUND	404	分配记录不存在
 BASE_CITY_NAME_REQUIRED	400	城市名称不能为空
 BASE_CITY_NAME_TAKEN	409	该城市已在列表中

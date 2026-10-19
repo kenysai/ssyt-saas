@@ -71,7 +71,7 @@ func TestCheckTruncateDependencies(t *testing.T) {
 	if !errors.Is(err, ErrInvalidImport) {
 		t.Fatalf("expected ErrInvalidImport, got %v", err)
 	}
-	if !strings.Contains(err.Error(), "departments is referenced by users") {
+	if !errors.Is(err, ErrImportFKBreak) || !strings.Contains(err.Error(), "departments 被 users 引用") {
 		t.Fatalf("error should name the missing dependent table, got %v", err)
 	}
 }

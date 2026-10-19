@@ -16,7 +16,6 @@ import (
 // code). Every other module must answer through response.Error / response.BindError with a defined code; remove a
 // module from this list when it is migrated, and never add one.
 var notMigrated = map[string]bool{
-	"admin":             true,
 	"allocation":        true,
 	"assignmentlog":     true,
 	"asset":             true,

@@ -4,16 +4,30 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/jackc/pgx/v5"
 	"go.uber.org/zap"
 )
 
-// ErrInvalidImport is returned (wrapped with details) when the import payload
-// is rejected before touching the database.
+// ErrInvalidImport is what every rejection of the payload before it touches the database unwraps to.
 var ErrInvalidImport = errors.New("invalid import payload")
+
+// The rejections of an import payload; each is also ErrInvalidImport (errors.Is).
+var (
+	ErrImportUnknownTables = invalidImport(apperrors.Def(http.StatusBadRequest, "ADMIN_IMPORT_UNKNOWN_TABLES", "导入数据包含未知的表：{{tables}}"))
+	ErrImportEmptyRow      = invalidImport(apperrors.Def(http.StatusBadRequest, "ADMIN_IMPORT_EMPTY_ROW", "表 {{table}} 中有空行"))
+	ErrImportUnknownColumn = invalidImport(apperrors.Def(http.StatusBadRequest, "ADMIN_IMPORT_UNKNOWN_COLUMN", "表 {{table}} 中有未知列 {{column}}"))
+	ErrImportFKBreak       = invalidImport(apperrors.Def(http.StatusBadRequest, "ADMIN_IMPORT_FK_BREAK", "覆盖会破坏外键（{{tables}}），请一并导入相关表或取消覆盖"))
+)
+
+func invalidImport(e *apperrors.AppError) *apperrors.AppError {
+	e.Err = ErrInvalidImport
+	return e
+}
 
 // exportableTables defines the tables to export, in dependency order for import
 var exportableTables = []string{
@@ -135,7 +149,7 @@ func tablesToImport(data map[string][]map[string]any) ([]string, error) {
 	}
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
-		return nil, fmt.Errorf("%w: unknown tables: %s", ErrInvalidImport, strings.Join(unknown, ", "))
+		return nil, ErrImportUnknownTables.With("tables", strings.Join(unknown, ", "))
 	}
 
 	var tables []string
@@ -151,13 +165,13 @@ func tablesToImport(data map[string][]map[string]any) ([]string, error) {
 // present in allowedColumns. Identifiers are quoted; values are bound as args.
 func buildInsert(table string, row map[string]any, allowedColumns map[string]struct{}) (insertStatement, error) {
 	if len(row) == 0 {
-		return insertStatement{}, fmt.Errorf("%w: empty row in table %s", ErrInvalidImport, table)
+		return insertStatement{}, ErrImportEmptyRow.With("table", table)
 	}
 
 	cols := make([]string, 0, len(row))
 	for k := range row {
 		if _, ok := allowedColumns[k]; !ok {
-			return insertStatement{}, fmt.Errorf("%w: unknown column %q in table %s", ErrInvalidImport, k, table)
+			return insertStatement{}, ErrImportUnknownColumn.With("table", table, "column", k)
 		}
 		cols = append(cols, k)
 	}
@@ -198,12 +212,11 @@ func checkTruncateDependencies(tables []string, referencedBy map[string][]string
 		}
 		if len(missing) > 0 {
 			sort.Strings(missing)
-			problems = append(problems, fmt.Sprintf("%s is referenced by %s", t, strings.Join(missing, ", ")))
+			problems = append(problems, fmt.Sprintf("%s 被 %s 引用", t, strings.Join(missing, ", ")))
 		}
 	}
 	if len(problems) > 0 {
-		return fmt.Errorf("%w: overwrite would break foreign keys (%s); include the dependent tables in the payload or import without overwrite",
-			ErrInvalidImport, strings.Join(problems, "; "))
+		return ErrImportFKBreak.With("tables", strings.Join(problems, "；"))
 	}
 	return nil
 }
