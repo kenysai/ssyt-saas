@@ -2394,7 +2394,10 @@
       "audit_purge": "Expired audit records purged",
       "invitation_created": "Activation link created",
       "first_admin_created": "First administrator created",
-      "passkeys_revoked": "Passkeys revoked"
+      "passkeys_revoked": "Passkeys revoked",
+      "reorder": "Reorder",
+      "verify": "Verify callback URL",
+      "callback": "Receive callback"
     },
     "resource": {
       "employees": "Employees",
@@ -2429,7 +2432,8 @@
       "allocations_changes": "Allocation changes",
       "auth_me_password": "My password",
       "auth_passkey_register": "Passkey registration",
-      "auth_passkey": "Passkey"
+      "auth_passkey": "Passkey",
+      "wecom_callback": "WeCom callback"
     },
     "drawer": {
       "title": "Event details",

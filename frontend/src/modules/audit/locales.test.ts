@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import en from '@/locales/en.json'
 import zh from '@/locales/zh.json'
 import { AUDIT_CATEGORIES, AUDIT_OUTCOMES } from './api'
+import routeActions from './route-actions.json'
 import { AUDIT_ACTIONS, AUDIT_RESOURCES, keyPart } from './utils'
 
 type Tree = { [key: string]: string | Tree }
@@ -68,5 +69,13 @@ describe('audit wording against the backend source', () => {
     expect(named.size).toBeGreaterThan(10)
     const offered = new Set<string>(AUDIT_ACTIONS)
     expect([...named].filter((a) => !offered.has(a))).toEqual([])
+  })
+
+  // route-actions.json is generated from the real routes by the backend test TestAuditRouteActionsListIsCurrent:
+  // every action the server derives from a route (POST /x/reorder is "reorder") is offered and worded.
+  it('covers every action the server derives from its routes', () => {
+    expect(routeActions.length).toBeGreaterThan(20)
+    const offered = new Set<string>(AUDIT_ACTIONS)
+    expect(routeActions.filter((a) => !offered.has(a))).toEqual([])
   })
 })

@@ -2380,7 +2380,10 @@
       "audit_purge": "清理过期审计记录",
       "invitation_created": "创建激活链接",
       "first_admin_created": "创建首位管理员",
-      "passkeys_revoked": "吊销 Passkey"
+      "passkeys_revoked": "吊销 Passkey",
+      "reorder": "调整顺序",
+      "verify": "验证回调地址",
+      "callback": "接收回调"
     },
     "resource": {
       "employees": "员工",
@@ -2415,7 +2418,8 @@
       "allocations_changes": "分配变更记录",
       "auth_me_password": "我的密码",
       "auth_passkey_register": "Passkey 注册",
-      "auth_passkey": "Passkey"
+      "auth_passkey": "Passkey",
+      "wecom_callback": "企业微信回调"
     },
     "drawer": {
       "title": "事件详情",

@@ -67,13 +67,15 @@ export function buildFilter(s: AuditFilterState, now: Date): { filter: AuditEven
 }
 
 // Every action the server can record (see the route classification in backend/internal/pkg/audit and the
-// writeAudit events); each has a wording in audit.action.*. An action not in the list shows as the raw value.
+// writeAudit events; route-actions.json is generated from the real routes and checked against this list); each has
+// a wording in audit.action.*. An action not in the list shows as the raw value.
 export const AUDIT_ACTIONS = [
   'login', 'login_failed', 'logout', 'token_refresh', 'activate', 'activate_failed',
   'view', 'list', 'create', 'update', 'delete', 'import', 'export', 'download',
   'approve', 'approve_all_new', 'reject', 'restore', 'status', 'add_note', 'invite', 'sync', 'diff', 'map_employees',
   'assign', 'unassign', 'transfer', 'leave', 'withdraw', 'resign', 'to_pool', 'recommend', 'void',
-  'outbound', 'repair_start', 'repair_end', 'rebalance', 'recalculate', 'bind', 'begin', 'finish',
+  'outbound', 'repair_start', 'repair_end', 'rebalance', 'recalculate', 'reorder', 'bind', 'begin', 'finish',
+  'verify', 'callback',
   'audit.purge', 'invitation.created', 'first_admin.created', 'passkeys.revoked',
 ] as const
 
