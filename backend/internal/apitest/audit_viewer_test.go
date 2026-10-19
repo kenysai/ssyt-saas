@@ -135,6 +135,20 @@ func TestAuditViewerAdminHoldsThePermissionByMigration(t *testing.T) {
 	}
 }
 
+// audit:view is a group of its own, like the other view permissions added since menus stopped being permissions
+// (dashboard:view, report:view, recruit:view): its parent is NULL, not the menu code "menu:system-settings" that
+// has no row in permissions.
+func TestAuditViewPermissionHasNoDanglingParent(t *testing.T) {
+	env := testutil.New(t)
+	if n := env.QueryInt(t, `SELECT count(*) FROM permissions WHERE code = 'audit:view' AND parent_code IS NULL`); n != 1 {
+		t.Errorf("audit:view must be a top-level permission (parent_code NULL)")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM permissions p WHERE p.resource = 'audit' AND p.parent_code IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM permissions q WHERE q.code = p.parent_code)`); n != 0 {
+		t.Errorf("%d audit permissions point at a parent that does not exist", n)
+	}
+}
+
 func TestAuditViewerHasNoWriteRoutes(t *testing.T) {
 	env := testutil.New(t)
 	id := seedAudit(t, env, seedEvent{UserID: "keep", Summary: "original"})
