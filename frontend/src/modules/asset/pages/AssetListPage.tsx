@@ -148,8 +148,8 @@ export function AssetListPage() {
       category_id: d.category_id ? Number(d.category_id) : null,
       purchase_price: d.purchase_price ? Number(d.purchase_price) : null,
     }),
-    onSuccess: () => { toast.success(t('common.action.create') + ' OK'); invalidate(); setEditOpen(false) },
-    onError: () => toast.error(t('common.action.create') + ' failed'),
+    onSuccess: () => { toast.success(t('asset.toast.createSuccess')); invalidate(); setEditOpen(false) },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('asset.toast.createFailed'))),
   })
 
   const updateMutation = useMutation({
@@ -160,14 +160,14 @@ export function AssetListPage() {
       category_id: d.category_id ? Number(d.category_id) : null,
       purchase_price: d.purchase_price ? Number(d.purchase_price) : null,
     }),
-    onSuccess: () => { toast.success(t('common.action.update') + ' OK'); invalidate(); setEditOpen(false) },
-    onError: () => toast.error(t('common.action.update') + ' failed'),
+    onSuccess: () => { toast.success(t('asset.toast.updateSuccess')); invalidate(); setEditOpen(false) },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('asset.toast.updateFailed'))),
   })
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => assetApi.delete(id),
-    onSuccess: () => { toast.success(t('common.action.delete') + ' OK'); invalidate(); setDeleteConfirm(null) },
-    onError: () => toast.error(t('common.action.delete') + ' failed'),
+    onSuccess: () => { toast.success(t('asset.toast.deleteSuccess')); invalidate(); setDeleteConfirm(null) },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('asset.toast.deleteFailed'))),
   })
 
   const resetActionState = () => {

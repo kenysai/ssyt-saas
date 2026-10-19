@@ -799,7 +799,13 @@
     "toast": {
       "nameRequired": "请填写设备名称",
       "selectEmployee": "请选择员工",
-      "confirmDelete": "确定要删除设备 \"{{name}}\" 吗？"
+      "confirmDelete": "确定要删除设备 \"{{name}}\" 吗？",
+      "createSuccess": "设备已创建",
+      "createFailed": "设备创建失败",
+      "updateSuccess": "设备已更新",
+      "updateFailed": "设备更新失败",
+      "deleteSuccess": "设备已删除",
+      "deleteFailed": "设备删除失败"
     },
     "assign": {
       "searchEmployee": "搜索员工",

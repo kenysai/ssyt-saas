@@ -799,7 +799,13 @@
     "toast": {
       "nameRequired": "Please enter the device name",
       "selectEmployee": "Please select an employee",
-      "confirmDelete": "Are you sure you want to delete device \"{{name}}\"?"
+      "confirmDelete": "Are you sure you want to delete device \"{{name}}\"?",
+      "createSuccess": "Device created",
+      "createFailed": "Could not create the device",
+      "updateSuccess": "Device updated",
+      "updateFailed": "Could not update the device",
+      "deleteSuccess": "Device deleted",
+      "deleteFailed": "Could not delete the device"
     },
     "assign": {
       "searchEmployee": "Search employee",
