@@ -212,7 +212,7 @@ func (r *Repository) Create(ctx context.Context, req *CreateAssetRequest) (*Asse
 		unit, 1, req.DepartmentID, req.ManagerID, purchaseChannel, location,
 	).Scan(&id)
 	if err != nil {
-		return nil, err
+		return nil, takenError(err)
 	}
 	return r.GetByID(ctx, id)
 }
@@ -245,7 +245,7 @@ func (r *Repository) Update(ctx context.Context, id int, req *UpdateAssetRequest
 		purchaseChannel, location, id,
 	)
 	if err != nil {
-		return err
+		return takenError(err)
 	}
 	if result.RowsAffected() == 0 {
 		return ErrAssetNotFound

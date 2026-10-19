@@ -1,6 +1,10 @@
 package asset
 
-import "time"
+import (
+	"time"
+
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
+)
 
 type AssetType string
 
@@ -206,9 +210,17 @@ type ImportCategoryRequest struct {
 
 // ImportCategoryResultRow is the result for a single row
 type ImportCategoryResultRow struct {
-	Name   string `json:"name"`
-	Action string `json:"action"` // "created" | "skipped" | "error"
-	Error  string `json:"error,omitempty"`
+	Name         string         `json:"name"`
+	Action       string         `json:"action"` // "created" | "skipped" | "error"
+	Error        string         `json:"error,omitempty"`
+	ErrorCode    string         `json:"error_code,omitempty"`
+	ErrorDetails map[string]any `json:"error_details,omitempty"`
+}
+
+// fail marks the row as failed with err (see apperrors.RowError).
+func (r *ImportCategoryResultRow) fail(err error) {
+	r.Action = "error"
+	r.ErrorCode, r.Error, r.ErrorDetails = apperrors.RowError(err)
 }
 
 // ImportCategoryResult is the full import response

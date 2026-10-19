@@ -2,14 +2,10 @@ package asset
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
-)
 
-var (
-	ErrAssetNotFound     = errors.New("asset not found")
-	ErrInvalidTransition = errors.New("invalid status transition")
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
 var validTransitions = map[AssetStatus][]EventType{
@@ -49,7 +45,7 @@ func (s *Service) UpdateCategory(ctx context.Context, id int, name string) (*Ass
 		return nil, err
 	}
 	if c == nil {
-		return nil, ErrAssetNotFound
+		return nil, ErrCategoryNotFound
 	}
 	return c, nil
 }
@@ -62,8 +58,7 @@ func (s *Service) ImportCategories(ctx context.Context, req *ImportCategoryReque
 	for _, row := range req.Rows {
 		r := ImportCategoryResultRow{Name: row.Name}
 		if row.Name == "" {
-			r.Action = "error"
-			r.Error = "name is required"
+			r.fail(ErrCategoryNameRequired)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -71,8 +66,7 @@ func (s *Service) ImportCategories(ctx context.Context, req *ImportCategoryReque
 
 		existing, err := s.repo.GetCategoryByName(ctx, row.Name)
 		if err != nil {
-			r.Action = "error"
-			r.Error = err.Error()
+			r.fail(err)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -82,8 +76,7 @@ func (s *Service) ImportCategories(ctx context.Context, req *ImportCategoryReque
 			r.Action = "skipped"
 			result.Skipped++
 		} else if _, err := s.repo.CreateCategory(ctx, row.Name); err != nil {
-			r.Action = "error"
-			r.Error = err.Error()
+			r.fail(err)
 			result.Errors++
 		} else {
 			r.Action = "created"
@@ -226,7 +219,7 @@ func (s *Service) transition(
 		}
 	}
 	if !ok {
-		return nil, fmt.Errorf("%w: cannot %s asset in status %s", ErrInvalidTransition, evtType, a.Status)
+		return nil, ErrInvalidTransition.With("action", string(evtType), "status", string(a.Status))
 	}
 
 	newStatus := nextStatus[evtType]
@@ -270,7 +263,7 @@ func (s *Service) Stats(ctx context.Context) (*AssetStats, error) {
 func (s *Service) Snapshot(ctx context.Context, dateStr string) ([]*SnapshotAsset, error) {
 	date, err := time.Parse("2006-01-02", dateStr)
 	if err != nil {
-		return nil, fmt.Errorf("invalid date format, expected YYYY-MM-DD: %w", err)
+		return nil, apperrors.Param("date")
 	}
 	date = date.Add(24*time.Hour - time.Second)
 	return s.repo.Snapshot(ctx, date)
