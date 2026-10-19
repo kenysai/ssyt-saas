@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import { apiErrorMessage } from '@/utils/apiError'
 import { CANDIDATE_STATUS_KEYS, DIRECTION_KEYS, JOB_STATUS_KEYS, REASON_KEYS, SOURCE_KEYS, type JobStatus } from './api'
 
 // ---------------------------------------------------------------- labels of the stored Chinese words
@@ -139,6 +140,8 @@ export function messageKey(code: string): string {
 export function errorMessage(t: TFunction, err: unknown, fallback: string): string {
   const body = apiErrorBody(err)
   if (!body?.code) return fallback
+  // The shared codes (NOT_FOUND, REQUEST_*) are worded under errors.* like every other module's.
+  if (!body.code.startsWith('RECRUIT_')) return apiErrorMessage(err, fallback)
   const field = body.details?.field
   const fieldLabel = field ? t(`recruit.field.${field}`, { defaultValue: field }) : ''
   switch (body.code) {
