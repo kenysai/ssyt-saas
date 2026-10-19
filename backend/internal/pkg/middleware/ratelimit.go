@@ -40,7 +40,7 @@ func RateLimitByIP(client *redis.Client, keyPrefix string, maxRequests int, wind
 		}
 
 		if count > int64(maxRequests) {
-			response.Error(c, apperrors.New(apperrors.ErrTooManyReq, "too many requests, please try again later"))
+			response.Error(c, apperrors.TooManyRequests)
 			c.Abort()
 			return
 		}

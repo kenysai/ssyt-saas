@@ -1,6 +1,7 @@
 package response
 
 import (
+	stderrors "errors"
 	"net/http"
 
 	"github.com/dgt-saas/backend/internal/pkg/errors"
@@ -131,9 +132,9 @@ func Fail(c *gin.Context, status int, code, message string, details any) {
 	})
 }
 
+// AppError answers with the error's status, code, message and details.
 func AppError(c *gin.Context, err *errors.AppError) {
-	status := mapCodeToStatus(err.Code)
-	c.JSON(status, Response{
+	c.JSON(err.HTTPStatus(), Response{
 		Success: false,
 		Error: &ErrorInfo{
 			Code:    err.Code,
@@ -154,29 +155,12 @@ func ValidationError(c *gin.Context, details any) {
 	})
 }
 
-func mapCodeToStatus(code string) int {
-	switch code {
-	case errors.ErrBadRequest, errors.ErrValidation, errors.ErrInvalidInput:
-		return http.StatusBadRequest
-	case errors.ErrUnauthorized, errors.ErrInvalidToken, errors.ErrTokenExpired, errors.ErrInvalidCreds:
-		return http.StatusUnauthorized
-	case errors.ErrForbidden:
-		return http.StatusForbidden
-	case errors.ErrNotFound:
-		return http.StatusNotFound
-	case errors.ErrConflict, errors.ErrDuplicate:
-		return http.StatusConflict
-	case errors.ErrTooManyReq:
-		return http.StatusTooManyRequests
-	default:
-		return http.StatusInternalServerError
-	}
-}
-
-// Error handles generic errors. Non-AppError errors are logged server-side and
-// answered with a generic message so SQL/constraint details never reach clients.
+// Error answers with the AppError in err's chain (errors.As, so a wrapped one counts). Anything else is an
+// internal error: it is logged with the request, and the client only learns that the server failed, never the
+// error's text (it can hold SQL, constraint names or another service's answer).
 func Error(c *gin.Context, err error) {
-	if appErr, ok := err.(*errors.AppError); ok {
+	var appErr *errors.AppError
+	if stderrors.As(err, &appErr) {
 		AppError(c, appErr)
 		return
 	}
@@ -185,5 +169,5 @@ func Error(c *gin.Context, err error) {
 		fields = append(fields, zap.String("method", c.Request.Method))
 	}
 	zap.L().Error("unhandled error", fields...)
-	InternalError(c, "internal server error")
+	AppError(c, errors.Internal)
 }

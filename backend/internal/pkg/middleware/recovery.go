@@ -1,9 +1,9 @@
 package middleware
 
 import (
-	"net/http"
 	"runtime/debug"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -20,13 +20,8 @@ func Recovery(log *zap.Logger) gin.HandlerFunc {
 					zap.String("method", c.Request.Method),
 				)
 
-				c.AbortWithStatusJSON(http.StatusInternalServerError, response.Response{
-					Success: false,
-					Error: &response.ErrorInfo{
-						Code:    "INTERNAL_ERROR",
-						Message: "Internal server error",
-					},
-				})
+				response.AppError(c, apperrors.Internal)
+				c.Abort()
 			}
 		}()
 		c.Next()

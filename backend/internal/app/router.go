@@ -21,6 +21,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/wecom"
 	"github.com/dgt-saas/backend/internal/modules/workplace"
 	"github.com/dgt-saas/backend/internal/pkg/audit"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/middleware"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -68,6 +69,8 @@ func NewRouter(
 	}
 
 	engine := gin.New()
+	// Binding errors name a field by its JSON name (response.BindError).
+	response.UseJSONFieldNames()
 
 	// Only trust X-Forwarded-For from known proxies; otherwise ClientIP() would
 	// honour client-supplied headers and per-IP rate limiting could be bypassed.
@@ -85,6 +88,9 @@ func NewRouter(
 	}
 	corsOrigins := cfg.AllowedOrigins()
 	engine.Use(middleware.CORS(corsOrigins))
+
+	// An unknown path is answered like every other error, not with gin's plain-text "404 page not found".
+	engine.NoRoute(func(c *gin.Context) { response.Error(c, apperrors.RouteNotFound) })
 
 	// Health check
 	engine.GET("/health", func(c *gin.Context) {
