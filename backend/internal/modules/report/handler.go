@@ -1,15 +1,14 @@
 package report
 
 import (
-	"errors"
 	"path/filepath"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 )
 
@@ -61,7 +60,7 @@ func intQuery(c *gin.Context, key string, def int) (int, bool) {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil {
-		response.BadRequest(c, key+" must be an integer")
+		response.Error(c, apperrors.Param(key))
 		return 0, false
 	}
 	return n, true
@@ -87,23 +86,10 @@ func pageParams(c *gin.Context) (page, pageSize int, ok bool) {
 	return page, pageSize, true
 }
 
-func (h *Handler) handleError(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, allocation.ErrMonthRequired), errors.Is(err, allocation.ErrMonthFormat),
-		errors.Is(err, allocation.ErrRangeRequired), errors.Is(err, allocation.ErrRangeFormat),
-		errors.Is(err, allocation.ErrRangeOrder), errors.Is(err, allocation.ErrRangeTooLong),
-		errors.Is(err, ErrInvalidMetric), errors.Is(err, ErrUnknownReportType), errors.Is(err, ErrUnsupportedFormat):
-		response.BadRequest(c, err.Error())
-	default:
-		h.log.Error("report request failed", zap.String("path", c.FullPath()), zap.Error(err))
-		response.InternalError(c, "failed to generate report")
-	}
-}
-
 func (h *Handler) GetDashboard(c *gin.Context) {
 	res, err := h.service.GetDashboard(c.Request.Context())
 	if err != nil {
-		h.handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, res)
@@ -127,7 +113,7 @@ func (h *Handler) GetEmployeeAllocation(c *gin.Context) {
 		DepartmentID: deptID, EmployeeID: empID, Page: page, PageSize: pageSize,
 	})
 	if err != nil {
-		h.handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, res)
@@ -150,7 +136,7 @@ func (h *Handler) GetProjectSummary(c *gin.Context) {
 		Status: c.Query("status"), ClientID: clientID, OwnerID: ownerID, Page: page, PageSize: pageSize,
 	})
 	if err != nil {
-		h.handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, res)
@@ -163,7 +149,7 @@ func (h *Handler) GetDepartmentSummary(c *gin.Context) {
 	}
 	res, err := h.service.GetDepartmentSummary(c.Request.Context(), page, pageSize)
 	if err != nil {
-		h.handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, res)
@@ -172,12 +158,12 @@ func (h *Handler) GetDepartmentSummary(c *gin.Context) {
 func (h *Handler) GetMonthlyTrend(c *gin.Context) {
 	metric := c.Query("metric")
 	if metric == "" {
-		response.BadRequest(c, "metric is required")
+		response.Error(c, apperrors.Param("metric"))
 		return
 	}
 	res, err := h.service.GetMonthlyTrend(c.Request.Context(), metric, c.Query("start_month"), c.Query("end_month"))
 	if err != nil {
-		h.handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, res)
@@ -186,16 +172,16 @@ func (h *Handler) GetMonthlyTrend(c *gin.Context) {
 func (h *Handler) Export(c *gin.Context) {
 	var req ExportRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "invalid request body")
+		response.BindError(c, err)
 		return
 	}
 	if req.ReportType == "" {
-		response.BadRequest(c, "report_type is required")
+		response.Error(c, apperrors.Required("report_type"))
 		return
 	}
 	res, err := h.service.Export(c.Request.Context(), &req)
 	if err != nil {
-		h.handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, res)
@@ -204,12 +190,12 @@ func (h *Handler) Export(c *gin.Context) {
 // Download serves a previously exported file; the name is resolved by ExportStore.Open only.
 func (h *Handler) Download(c *gin.Context) {
 	if h.store == nil {
-		response.NotFound(c, "file not found")
+		response.Error(c, ErrExportNotFound)
 		return
 	}
 	path, err := h.store.Open(c.Query("name"))
 	if err != nil {
-		response.NotFound(c, "file not found")
+		response.Error(c, err)
 		return
 	}
 	c.FileAttachment(path, filepath.Base(path))

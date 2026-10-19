@@ -240,10 +240,6 @@ func BuildCSV(t Table) ([]byte, error) {
 
 // ---------------------------------------------------------------- ExportStore
 
-// ErrExportNotFound is returned by ExportStore.Open for any invalid or
-// missing file name.
-var ErrExportNotFound = errors.New("export file not found")
-
 // ExportStore keeps generated export files in a single private directory.
 type ExportStore struct {
 	dir string

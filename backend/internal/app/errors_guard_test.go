@@ -18,7 +18,6 @@ import (
 var notMigrated = map[string]bool{
 	"auditlog": true,
 	"recruit":  true,
-	"report":   true,
 	"wecom":    true,
 }
 

@@ -3,7 +3,6 @@ package report
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/url"
 	"strconv"
 	"time"
@@ -17,11 +16,8 @@ const ExportMaxAge = 24 * time.Hour
 // exportPageSize is the internal page size used to pull full data sets.
 const exportPageSize = 1000
 
-var (
-	ErrUnknownReportType   = errors.New("unknown report type")
-	ErrUnsupportedFormat   = errors.New("unsupported export format")
-	ErrExportNotConfigured = errors.New("export store not configured")
-)
+// ErrExportNotConfigured: the server was started without an export directory (an internal error).
+var ErrExportNotConfigured = errors.New("export store not configured")
 
 // ExportRequest mirrors the Python ExportRequest.
 type ExportRequest struct {
@@ -152,7 +148,7 @@ func (s *Service) exportTable(ctx context.Context, req *ExportRequest) (Table, e
 		}
 		return MonthlyTrendTable(out), nil
 	}
-	return Table{}, fmt.Errorf("%w: %s", ErrUnknownReportType, req.ReportType)
+	return Table{}, ErrUnknownReportType.With("report_type", req.ReportType)
 }
 
 // Export builds the report in full (all pages) and stores it as xlsx or csv.
@@ -164,7 +160,7 @@ func (s *Service) Export(ctx context.Context, req *ExportRequest) (*ExportResult
 		req.Format = "xlsx"
 	}
 	if req.Format != "xlsx" && req.Format != "csv" {
-		return nil, fmt.Errorf("%w: %s", ErrUnsupportedFormat, req.Format)
+		return nil, ErrUnsupportedFormat.With("format", req.Format)
 	}
 	t, err := s.exportTable(ctx, req)
 	if err != nil {

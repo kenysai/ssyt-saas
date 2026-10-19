@@ -1,12 +1,5 @@
 package report
 
-import "errors"
-
-// Sentinel errors.
-var (
-	ErrInvalidMetric = errors.New("unknown metric")
-)
-
 // Metric names accepted by monthly-trend.
 const (
 	MetricActiveEmployees  = "active_employees"
