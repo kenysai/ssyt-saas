@@ -20,10 +20,13 @@ import {
 import { Upload as UploadIcon, Download as DownloadIcon } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
 import { downloadSampleFile, type SampleColumn } from '@/utils/importFile'
+import { importRowErrorMessage } from '@/utils/apiError'
 
 export interface ImportResultRowBase {
   action: 'created' | 'updated' | 'skipped' | 'error'
   error?: string
+  error_code?: string
+  error_details?: Record<string, unknown> | null
 }
 
 export interface ImportResultBase<RR extends ImportResultRowBase> {
@@ -231,7 +234,7 @@ export function ImportDialog<T, RR extends ImportResultRowBase>({
                       {r.action === 'created' ? t('importDialog.rowAction.created')
                         : r.action === 'updated' ? t('importDialog.rowAction.updated')
                         : r.action === 'skipped' ? t('importDialog.rowAction.skipped')
-                        : r.error || t('importDialog.rowAction.error')}
+                        : importRowErrorMessage(r, t('importDialog.rowAction.error'))}
                     </TableCell>
                   </TableRow>
                 ))}
