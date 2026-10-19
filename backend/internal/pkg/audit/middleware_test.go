@@ -278,6 +278,33 @@ func TestMiddlewareFailedLogin(t *testing.T) {
 	}
 }
 
+// A sign-in that ends in a server error did not sign anyone in: it is a failed attempt (whose outcome still says
+// the server failed), never a "login" or "activate" row that reads like a success.
+func TestMiddlewareSignInThatErrorsIsAFailedSignIn(t *testing.T) {
+	h := newHarness(t, Options{}, func(e *gin.Engine) {
+		e.POST("/api/auth/login", func(c *gin.Context) { c.JSON(500, gin.H{}) })
+		e.POST("/api/auth/activate/:token/finish", func(c *gin.Context) { c.JSON(500, gin.H{}) })
+		e.POST("/api/auth/passkey/login/finish", func(c *gin.Context) { panic("boom") })
+	})
+	h.do("POST", "/api/auth/login", nil)
+	h.do("POST", "/api/auth/activate/LINKSECRET/finish", nil)
+	h.do("POST", "/api/auth/passkey/login/finish", nil)
+	want := map[string]string{
+		"/api/auth/login":                  "login_failed",
+		"/api/auth/activate/:token/finish": "activate_failed",
+		"/api/auth/passkey/login/finish":   "login_failed",
+	}
+	evs := h.events(t)
+	if len(evs) != len(want) {
+		t.Fatalf("got %d events: %+v", len(evs), evs)
+	}
+	for _, e := range evs {
+		if e.Action != want[e.Route] || e.Outcome != OutcomeError || e.Status != 500 || e.Category != CategoryAuth {
+			t.Errorf("%s: action %q outcome %q status %d, want %q / error / 500", e.Route, e.Action, e.Outcome, e.Status, want[e.Route])
+		}
+	}
+}
+
 func TestMiddlewareDoesNotBreakStreaming(t *testing.T) {
 	h := newHarness(t, Options{}, func(e *gin.Engine) {
 		e.GET("/api/stream", func(c *gin.Context) {

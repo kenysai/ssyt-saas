@@ -127,6 +127,50 @@ func TestAuditWeComLogin(t *testing.T) {
 	}
 }
 
+// A sign-in the server could not complete (WeCom answered with an error, the link could not be claimed) signed
+// nobody in: it is in the trail as a failed attempt with outcome "error", never as a "login" or "activate".
+func TestAuditSignInThatFailsWithAServerErrorIsAFailedAttempt(t *testing.T) {
+	env := testutil.New(t)
+
+	// WeCom: a code WeCom does not know (it answers 40029) is a server-side error of the exchange.
+	want(t, wecomLogin(t, env, "qr", "code-wecom-rejects"), 500)
+
+	// Activation: the link is valid but claiming it fails in the database.
+	id := newPasswordlessAccount(t, env, "broken-activation")
+	token := tokenOf(invite(t, env, id).Path)
+	env.Exec(t, `CREATE FUNCTION test_fail_invitation_claim() RETURNS trigger LANGUAGE plpgsql AS
+		$$ BEGIN RAISE EXCEPTION 'claim refused by test'; END $$`)
+	env.Exec(t, `CREATE TRIGGER test_fail_invitation_claim BEFORE UPDATE ON user_invitations
+		FOR EACH ROW EXECUTE FUNCTION test_fail_invitation_claim()`)
+	t.Cleanup(func() {
+		env.Exec(t, `DROP TRIGGER IF EXISTS test_fail_invitation_claim ON user_invitations`)
+		env.Exec(t, `DROP FUNCTION IF EXISTS test_fail_invitation_claim()`)
+	})
+	want(t, env.Do(t, testutil.Anonymous, "POST", "/api/auth/activate/"+token+"/finish",
+		map[string]any{"name": "x", "credential": map[string]any{}}), 500)
+
+	rows := auditRowsNow(t, env, "category = 'auth'") // synchronous: no flush
+	if len(rows) != 2 {
+		t.Fatalf("want 2 sign-in rows, got %d: %+v", len(rows), rows)
+	}
+	if r := rows[0]; r.Action != "login_failed" || r.Outcome != "error" || r.Status != 500 || r.UserID != nil ||
+		r.Details["method"] != "wecom" || r.Details["reason"] != "wecom_error" {
+		t.Errorf("WeCom sign-in error: %+v", r)
+	}
+	if r := rows[1]; r.Action != "activate_failed" || r.Outcome != "error" || r.Status != 500 || r.UserID != nil ||
+		r.Details["method"] != "activation" || r.Details["reason"] != "error" {
+		t.Errorf("activation error: %+v", r)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM audit_events WHERE action IN ('login', 'activate')`); n != 0 {
+		t.Errorf("%d rows read like a successful sign-in", n)
+	}
+	for _, r := range rows {
+		if strings.Contains(r.Text, token) || strings.Contains(r.Text, "code-wecom-rejects") {
+			t.Errorf("a secret is stored: %s", r.Text)
+		}
+	}
+}
+
 func TestAuditLogout(t *testing.T) {
 	env := testutil.New(t)
 	passwordUser(t, env, "erin", goodPassword)

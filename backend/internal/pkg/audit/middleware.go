@@ -95,8 +95,11 @@ func emit(c *gin.Context, rec *Recorder, resolve ActorResolver, opt Options, st 
 	}
 
 	action := rule.Action
-	if rule.Category == CategoryAuth && (outcome == OutcomeDenied || outcome == OutcomeFailure) {
-		outcome = OutcomeFailure // a refused sign-in is a failed attempt, not an authorization refusal
+	if rule.Category == CategoryAuth && outcome != OutcomeSuccess {
+		if outcome == OutcomeDenied {
+			outcome = OutcomeFailure // a refused sign-in is a failed attempt, not an authorization refusal
+		}
+		// A sign-in that ended in a server error signed nobody in either (its outcome keeps saying "error").
 		if rule.FailAction != "" {
 			action = rule.FailAction
 		}
