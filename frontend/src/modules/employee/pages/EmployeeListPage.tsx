@@ -42,6 +42,7 @@ import { projectApi } from '@/modules/project/api'
 import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell, DepartmentCascader } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import type { SampleColumn } from '@/utils/importFile'
+import { apiErrorMessage } from '@/utils/apiError'
 
 const IMPORT_PAGE_SIZE = 50
 
@@ -224,7 +225,7 @@ export function EmployeeListPage() {
       setModalOpen(false)
       resetForm()
     },
-    onError: () => toast.error(t('employee.toast.createError')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employee.toast.createError'))),
   })
 
   const updateMutation = useMutation({
@@ -236,7 +237,7 @@ export function EmployeeListPage() {
       setEditingEmp(null)
       resetForm()
     },
-    onError: () => toast.error(t('employee.toast.updateError')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employee.toast.updateError'))),
   })
 
   const deleteMutation = useMutation({
@@ -246,7 +247,7 @@ export function EmployeeListPage() {
       queryClient.invalidateQueries({ queryKey: ['employees'] })
       setDeleteConfirm(null)
     },
-    onError: () => toast.error(t('employee.toast.deleteError')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employee.toast.deleteError'))),
   })
 
   // HR profile editing state (employee:view-sensitive only)
@@ -272,7 +273,7 @@ export function EmployeeListPage() {
       queryClient.invalidateQueries({ queryKey: ['employees', vars.id, 'hr-profile'] })
       setHrEditOpen(false)
     },
-    onError: () => toast.error(t('employee.toast.hrSaveError')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employee.toast.hrSaveError'))),
   })
 
   const handleHrSubmit = () => {
@@ -421,8 +422,8 @@ export function EmployeeListPage() {
       } else {
         toast.error(t('employee.import.toast.failed'))
       }
-    } catch {
-      toast.error(t('employee.import.toast.requestFailed'))
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('employee.import.toast.requestFailed')))
     } finally {
       setImportLoading(false)
     }

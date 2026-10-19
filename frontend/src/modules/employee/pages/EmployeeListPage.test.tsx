@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import i18n from 'i18next'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
 import { companyApi, type Company } from '@/modules/company/api'
@@ -350,5 +351,38 @@ describe('EmployeeListPage: import', () => {
     await userEvent.click(await screen.findByRole('button', { name: '导入 1 条' }))
     await waitFor(() => expect(imp).toHaveBeenCalled())
     expect(imp.mock.calls[0][0][0]).toMatchObject({ name: '王小明', employee_no: 'E100', base_city: '成都', workplace: '天府软件园' })
+  })
+})
+
+// What axios rejects with for a non-2xx answer: its own English text, and the server's envelope in response.data.
+const httpError = (status: number, error: object) =>
+  Object.assign(new Error(`Request failed with status code ${status}`), { response: { status, data: { success: false, error } } })
+
+describe('EmployeeListPage: why a save failed', () => {
+  it('says the employee number is taken when the server answers 409', async () => {
+    show()
+    vi.spyOn(employeeApi, 'create').mockRejectedValue(httpError(409, { code: 'EMPLOYEE_NO_TAKEN', message: '工号已存在' }))
+    const dialog = await openAdd()
+    await userEvent.type(within(dialog).getByLabelText(/^姓名/), '赵六')
+    await save(dialog)
+    expect(await screen.findByText('工号已存在')).toBeInTheDocument()
+    expect(screen.queryByText(i18n.t('employee.toast.createError'))).not.toBeInTheDocument()
+  })
+
+  it('names the field a 400 points at', async () => {
+    show()
+    vi.spyOn(employeeApi, 'update').mockRejectedValue(httpError(400, { code: 'EMPLOYEE_BASE_CITY_TOO_LONG', message: 'Base地不能超过 50 个字符', details: { field: 'base_city', max: 50 } }))
+    const dialog = await openEdit('张三')
+    await save(dialog)
+    expect(await screen.findByText('Base地不能超过 50 个字符')).toBeInTheDocument()
+  })
+
+  it('keeps its own words when the server cannot be reached', async () => {
+    show()
+    vi.spyOn(employeeApi, 'create').mockRejectedValue(new Error('Network Error'))
+    const dialog = await openAdd()
+    await userEvent.type(within(dialog).getByLabelText(/^姓名/), '赵六')
+    await save(dialog)
+    expect(await screen.findByText(i18n.t('employee.toast.createError'))).toBeInTheDocument()
   })
 })
