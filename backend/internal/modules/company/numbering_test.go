@@ -37,6 +37,10 @@ func TestNextFreeEmployeeNo(t *testing.T) {
 	if _, _, err := NextFreeEmployeeNo("SS", 5, 1, func(string) (bool, error) { return false, boom }); err != boom {
 		t.Fatal("error not propagated")
 	}
+	// every number taken: a 409 with its own code, not an internal error
+	if _, _, err := NextFreeEmployeeNo("SS", 1, 0, func(string) (bool, error) { return true, nil }); !errors.Is(err, ErrEmployeeNoExhausted) {
+		t.Fatalf("all taken: got %v", err)
+	}
 }
 
 func TestValidateRequest(t *testing.T) {

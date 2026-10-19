@@ -30,7 +30,7 @@ func NextFreeEmployeeNo(prefix string, width, next int, exists func(string) (boo
 		}
 		next++
 	}
-	return "", 0, errors.New("could not find a free employee number")
+	return "", 0, ErrEmployeeNoExhausted
 }
 
 // Querier is satisfied by pgx.Tx and *pgxpool.Pool.
@@ -86,10 +86,10 @@ func ValidateRequest(req *SaveCompanyRequest) error {
 	if req.Name == "" {
 		return ErrNameRequired
 	}
-	if len([]rune(req.Name)) > 100 {
+	if len([]rune(req.Name)) > maxNameLen {
 		return ErrInvalidName
 	}
-	if len(req.EmployeeNoPrefix) > 20 {
+	if len(req.EmployeeNoPrefix) > maxPrefixLen {
 		return ErrInvalidPrefix
 	}
 	for _, r := range req.EmployeeNoPrefix {
@@ -97,7 +97,7 @@ func ValidateRequest(req *SaveCompanyRequest) error {
 			return ErrInvalidPrefix
 		}
 	}
-	if req.EmployeeNoWidth < 1 || req.EmployeeNoWidth > 12 {
+	if req.EmployeeNoWidth < 1 || req.EmployeeNoWidth > maxWidth {
 		return ErrInvalidWidth
 	}
 	if req.EmployeeNoNext < 0 {

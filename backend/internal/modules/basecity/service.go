@@ -2,19 +2,20 @@ package basecity
 
 import (
 	"context"
-	"errors"
+	"net/http"
 	"unicode/utf8"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
 )
 
 var (
-	ErrNotFound       = errors.New("base city not found")
-	ErrNameRequired   = errors.New("city name is required")
-	ErrNameTooLong    = errors.New("city name is too long (max 50)")
-	ErrDuplicateName  = errors.New("this city is already in the list")
-	ErrActiveRequired = errors.New("is_active is required")
-	ErrOrderMismatch  = errors.New("the ids must list every city exactly once; reload the list and try again")
+	ErrNotFound       = apperrors.Def(http.StatusNotFound, "BASE_CITY_NOT_FOUND", "Base地不存在")
+	ErrNameRequired   = apperrors.Def(http.StatusBadRequest, "BASE_CITY_NAME_REQUIRED", "城市名称不能为空")
+	ErrNameTooLong    = apperrors.Def(http.StatusBadRequest, "BASE_CITY_NAME_TOO_LONG", "城市名称不能超过 50 个字符").With("max", maxNameLen)
+	ErrDuplicateName  = apperrors.Def(http.StatusConflict, "BASE_CITY_NAME_TAKEN", "该城市已在列表中")
+	ErrActiveRequired = apperrors.Required("is_active")
+	ErrOrderMismatch  = apperrors.Def(http.StatusBadRequest, "BASE_CITY_ORDER_MISMATCH", "排序列表与当前城市不一致，请刷新后重试")
 )
 
 func normalizeName(name string) (string, error) {

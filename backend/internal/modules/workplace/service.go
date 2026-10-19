@@ -2,25 +2,26 @@ package workplace
 
 import (
 	"context"
-	"errors"
+	"net/http"
 	"strings"
 	"unicode/utf8"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
 )
 
 var (
-	ErrNotFound         = errors.New("workplace not found")
-	ErrCompanyRequired  = errors.New("company_id is required")
-	ErrCompanyNotFound  = errors.New("company not found")
-	ErrCompanyImmutable = errors.New("the company of a workplace cannot be changed")
-	ErrNameRequired     = errors.New("workplace name is required")
-	ErrNameTooLong      = errors.New("workplace name is too long (max 100)")
-	ErrInvalidType      = errors.New("type must be own (我司) or isv (ISV)")
-	ErrAddressTooLong   = errors.New("workplace address is too long (max 255)")
-	ErrActiveRequired   = errors.New("is_active is required")
-	ErrDuplicateName    = errors.New("a workplace with this name already exists in the company")
-	ErrHasEmployees     = errors.New("workplace still has employees; deactivate it instead")
+	ErrNotFound         = apperrors.WorkplaceNotFound
+	ErrCompanyRequired  = apperrors.Def(http.StatusBadRequest, "WORKPLACE_COMPANY_REQUIRED", "请选择所属公司")
+	ErrCompanyNotFound  = apperrors.Def(http.StatusBadRequest, "WORKPLACE_COMPANY_NOT_FOUND", "所选公司不存在")
+	ErrCompanyImmutable = apperrors.Def(http.StatusBadRequest, "WORKPLACE_COMPANY_IMMUTABLE", "职场的所属公司不能修改")
+	ErrNameRequired     = apperrors.Def(http.StatusBadRequest, "WORKPLACE_NAME_REQUIRED", "职场名称不能为空")
+	ErrNameTooLong      = apperrors.Def(http.StatusBadRequest, "WORKPLACE_NAME_TOO_LONG", "职场名称不能超过 100 个字符").With("max", maxNameLen)
+	ErrInvalidType      = apperrors.Def(http.StatusBadRequest, "WORKPLACE_TYPE_INVALID", "职场类型只能是“我司”或“ISV”")
+	ErrAddressTooLong   = apperrors.Def(http.StatusBadRequest, "WORKPLACE_ADDRESS_TOO_LONG", "职场地址不能超过 255 个字符").With("max", maxAddressLen)
+	ErrActiveRequired   = apperrors.Required("is_active")
+	ErrDuplicateName    = apperrors.Def(http.StatusConflict, "WORKPLACE_NAME_TAKEN", "该公司下已有同名职场")
+	ErrHasEmployees     = apperrors.Def(http.StatusConflict, "WORKPLACE_HAS_EMPLOYEES", "职场下还有员工，不能删除，可以改为停用")
 )
 
 // normalized is a validated request: the name cleaned (textkey.Clean), the address trimmed, the type checked;

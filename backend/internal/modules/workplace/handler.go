@@ -1,13 +1,12 @@
 package workplace
 
 import (
-	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 )
 
 type Handler struct{ service *Service }
@@ -26,36 +25,20 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 	}
 }
 
-func (h *Handler) fail(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, ErrNotFound):
-		response.NotFound(c, err.Error())
-	case errors.Is(err, ErrDuplicateName), errors.Is(err, ErrHasEmployees):
-		response.Conflict(c, err.Error())
-	case errors.Is(err, ErrCompanyRequired), errors.Is(err, ErrCompanyNotFound), errors.Is(err, ErrCompanyImmutable),
-		errors.Is(err, ErrNameRequired), errors.Is(err, ErrNameTooLong), errors.Is(err, ErrInvalidType),
-		errors.Is(err, ErrAddressTooLong), errors.Is(err, ErrActiveRequired):
-		response.BadRequest(c, err.Error())
-	default:
-		zap.L().Error("workplace request failed", zap.Error(err))
-		response.InternalError(c, "Internal error")
-	}
-}
-
 // List handles GET /workplaces?company_id=&active=true&q=
 func (h *Handler) List(c *gin.Context) {
 	f := Filter{ActiveOnly: c.Query("active") == "true", Query: c.Query("q")}
 	if v := c.Query("company_id"); v != "" {
 		id, err := strconv.Atoi(v)
 		if err != nil {
-			response.BadRequest(c, "invalid company_id")
+			response.Error(c, apperrors.Param("company_id"))
 			return
 		}
 		f.CompanyID = &id
 	}
 	items, err := h.service.List(c.Request.Context(), f)
 	if err != nil {
-		h.fail(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, items)
@@ -64,12 +47,12 @@ func (h *Handler) List(c *gin.Context) {
 func (h *Handler) Create(c *gin.Context) {
 	var req SaveWorkplaceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	item, err := h.service.Create(c.Request.Context(), &req)
 	if err != nil {
-		h.fail(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.Created(c, item)
@@ -78,17 +61,17 @@ func (h *Handler) Create(c *gin.Context) {
 func (h *Handler) Update(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	var req SaveWorkplaceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	item, err := h.service.Update(c.Request.Context(), id, &req)
 	if err != nil {
-		h.fail(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, item)
@@ -97,11 +80,11 @@ func (h *Handler) Update(c *gin.Context) {
 func (h *Handler) Delete(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	if err := h.service.Delete(c.Request.Context(), id); err != nil {
-		h.fail(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.NoContent(c)

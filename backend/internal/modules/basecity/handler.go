@@ -1,13 +1,12 @@
 package basecity
 
 import (
-	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 )
 
 type Handler struct{ service *Service }
@@ -27,26 +26,11 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 	}
 }
 
-func (h *Handler) fail(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, ErrNotFound):
-		response.NotFound(c, err.Error())
-	case errors.Is(err, ErrDuplicateName):
-		response.Conflict(c, err.Error())
-	case errors.Is(err, ErrNameRequired), errors.Is(err, ErrNameTooLong), errors.Is(err, ErrActiveRequired),
-		errors.Is(err, ErrOrderMismatch):
-		response.BadRequest(c, err.Error())
-	default:
-		zap.L().Error("base city request failed", zap.Error(err))
-		response.InternalError(c, "Internal error")
-	}
-}
-
 // List handles GET /base-cities?active=true
 func (h *Handler) List(c *gin.Context) {
 	items, err := h.service.List(c.Request.Context(), c.Query("active") == "true")
 	if err != nil {
-		h.fail(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, items)
@@ -55,12 +39,12 @@ func (h *Handler) List(c *gin.Context) {
 func (h *Handler) Create(c *gin.Context) {
 	var req CreateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	item, err := h.service.Create(c.Request.Context(), &req)
 	if err != nil {
-		h.fail(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.Created(c, item)
@@ -69,17 +53,17 @@ func (h *Handler) Create(c *gin.Context) {
 func (h *Handler) Update(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	var req UpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	item, err := h.service.Update(c.Request.Context(), id, &req)
 	if err != nil {
-		h.fail(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, item)
@@ -88,11 +72,11 @@ func (h *Handler) Update(c *gin.Context) {
 func (h *Handler) Delete(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	if err := h.service.Delete(c.Request.Context(), id); err != nil {
-		h.fail(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.NoContent(c)
@@ -102,16 +86,16 @@ func (h *Handler) Delete(c *gin.Context) {
 func (h *Handler) Reorder(c *gin.Context) {
 	var req ReorderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if err := h.service.Reorder(c.Request.Context(), req.IDs); err != nil {
-		h.fail(c, err)
+		response.Error(c, err)
 		return
 	}
 	items, err := h.service.List(c.Request.Context(), false)
 	if err != nil {
-		h.fail(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, items)

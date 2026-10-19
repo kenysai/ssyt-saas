@@ -22,8 +22,6 @@ var notMigrated = map[string]bool{
 	"asset":             true,
 	"auditlog":          true,
 	"auth":              true,
-	"basecity":          true,
-	"company":           true,
 	"employee":          true,
 	"invoice":           true,
 	"organization":      true,
@@ -33,7 +31,6 @@ var notMigrated = map[string]bool{
 	"report":            true,
 	"tech_stack_config": true,
 	"wecom":             true,
-	"workplace":         true,
 }
 
 // forbidden are the ways of answering an error that bypass the codes: the free-text helpers, and sending the text of
