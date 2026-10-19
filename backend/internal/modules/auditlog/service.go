@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/csv"
-	"fmt"
 	"io"
 	"net/netip"
 	"strconv"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dgt-saas/backend/internal/pkg/audit"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
 // StatsProvider is the recorder's counters (nil when auditing is off).
@@ -49,16 +49,16 @@ func encodeCursor(c cursor) string {
 func decodeCursor(s string) (*cursor, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil {
-		return nil, fmt.Errorf("%w: cursor", ErrInvalidParam)
+		return nil, bad("cursor")
 	}
 	us, id, ok := strings.Cut(string(raw), "|")
 	if !ok {
-		return nil, fmt.Errorf("%w: cursor", ErrInvalidParam)
+		return nil, bad("cursor")
 	}
 	u, err1 := strconv.ParseInt(us, 10, 64)
 	i, err2 := strconv.ParseInt(id, 10, 64)
 	if err1 != nil || err2 != nil {
-		return nil, fmt.Errorf("%w: cursor", ErrInvalidParam)
+		return nil, bad("cursor")
 	}
 	return &cursor{at: time.UnixMicro(u).UTC(), id: i}, nil
 }
@@ -68,9 +68,8 @@ var (
 	outcomes   = map[string]bool{"success": true, "failure": true, "denied": true, "error": true}
 )
 
-func bad(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalidParam, fmt.Sprintf(format, args...))
-}
+// bad is REQUEST_PARAM_INVALID for the query or path parameter name.
+func bad(name string) error { return apperrors.Param(name) }
 
 // ParseFilter validates the query parameters. A query always has a time range (default: the last 7 days,
 // at most 92 days) so that it only touches a few monthly partitions.
@@ -81,39 +80,39 @@ func (s *Service) ParseFilter(raw RawFilter) (*Filter, error) {
 	f.To = now
 	if raw.To != "" {
 		if f.To, err = time.Parse(time.RFC3339, raw.To); err != nil {
-			return nil, bad("to must be RFC3339")
+			return nil, bad("to")
 		}
 	}
 	f.From = f.To.Add(-DefaultRange)
 	if raw.From != "" {
 		if f.From, err = time.Parse(time.RFC3339, raw.From); err != nil {
-			return nil, bad("from must be RFC3339")
+			return nil, bad("from")
 		}
 	}
 	f.From, f.To = f.From.UTC(), f.To.UTC()
 	if f.From.After(f.To) {
-		return nil, bad("from must not be after to")
+		return nil, ErrRangeOrder
 	}
 	if f.To.Sub(f.From) > MaxRange {
-		return nil, bad("the time range must not exceed 92 days")
+		return nil, ErrRangeTooLong
 	}
 	if raw.PageSize != "" {
 		n, err := strconv.Atoi(raw.PageSize)
 		if err != nil || n < 1 || n > MaxPageSize {
-			return nil, bad("page_size must be between 1 and %d", MaxPageSize)
+			return nil, bad("page_size")
 		}
 		f.PageSize = n
 	}
 	if raw.Category != "" && !categories[raw.Category] {
-		return nil, bad("unknown category")
+		return nil, bad("category")
 	}
 	if raw.Outcome != "" && !outcomes[raw.Outcome] {
-		return nil, bad("unknown outcome")
+		return nil, bad("outcome")
 	}
 	if raw.IP != "" {
 		a, err := netip.ParseAddr(strings.TrimSpace(raw.IP))
 		if err != nil {
-			return nil, bad("ip is not an IP address")
+			return nil, bad("ip")
 		}
 		f.IP = a.String()
 	}
@@ -124,7 +123,7 @@ func (s *Service) ParseFilter(raw RawFilter) (*Filter, error) {
 	}{{"user", raw.User, &f.User}, {"action", raw.Action, &f.Action}, {"resource", raw.Resource, &f.Resource}, {"q", raw.Q, &f.Q}} {
 		v := strings.TrimSpace(p.v)
 		if len([]rune(v)) > 100 {
-			return nil, bad("%s is too long", p.name)
+			return nil, bad(p.name)
 		}
 		*p.dst = v
 	}
@@ -164,13 +163,13 @@ func (s *Service) List(ctx context.Context, raw RawFilter) (*ListResult, error) 
 func (s *Service) Get(ctx context.Context, idStr, occurredAt string) (*Event, error) {
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil || id < 1 {
-		return nil, bad("invalid id")
+		return nil, bad("id")
 	}
 	var at *time.Time
 	if occurredAt != "" {
 		t, err := time.Parse(time.RFC3339Nano, occurredAt)
 		if err != nil {
-			return nil, bad("occurred_at must be RFC3339")
+			return nil, bad("occurred_at")
 		}
 		at = &t
 	}

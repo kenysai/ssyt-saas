@@ -25,16 +25,19 @@ func TestParseFilterDefaults(t *testing.T) {
 
 func TestParseFilterRangeRules(t *testing.T) {
 	s := svc()
-	bad := []RawFilter{
-		{From: "2026-10-10T00:00:00Z", To: "2026-10-09T00:00:00Z"},
-		{From: "2026-01-01T00:00:00Z", To: "2026-10-01T00:00:00Z"},
-		{From: "2026-01-01T00:00:00Z"}, // to defaults to now: more than 92 days
-		{From: "nope"},
-		{To: "nope"},
+	bad := []struct {
+		raw  RawFilter
+		want error
+	}{
+		{RawFilter{From: "2026-10-10T00:00:00Z", To: "2026-10-09T00:00:00Z"}, ErrRangeOrder},
+		{RawFilter{From: "2026-01-01T00:00:00Z", To: "2026-10-01T00:00:00Z"}, ErrRangeTooLong},
+		{RawFilter{From: "2026-01-01T00:00:00Z"}, ErrRangeTooLong}, // to defaults to now: more than 92 days
+		{RawFilter{From: "nope"}, ErrInvalidParam},
+		{RawFilter{To: "nope"}, ErrInvalidParam},
 	}
-	for _, raw := range bad {
-		if _, err := s.ParseFilter(raw); !errors.Is(err, ErrInvalidParam) {
-			t.Errorf("%+v: want ErrInvalidParam, got %v", raw, err)
+	for _, c := range bad {
+		if _, err := s.ParseFilter(c.raw); !errors.Is(err, c.want) {
+			t.Errorf("%+v: want %v, got %v", c.raw, c.want, err)
 		}
 	}
 	if _, err := s.ParseFilter(RawFilter{From: "2026-07-16T12:00:00Z", To: "2026-10-16T12:00:00Z"}); err != nil {

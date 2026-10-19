@@ -4,15 +4,19 @@ package auditlog
 
 import (
 	"encoding/json"
-	"errors"
+	"net/http"
 	"time"
 
 	"github.com/dgt-saas/backend/internal/pkg/audit"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
 var (
-	ErrInvalidParam = errors.New("invalid parameter")
-	ErrNotFound     = errors.New("audit event not found")
+	// ErrInvalidParam: a query parameter that is not what it should be (REQUEST_PARAM_INVALID {param}).
+	ErrInvalidParam = apperrors.ParamInvalid
+	ErrRangeOrder   = apperrors.Def(http.StatusBadRequest, "AUDIT_RANGE_ORDER", "开始时间不能晚于结束时间")
+	ErrRangeTooLong = apperrors.Def(http.StatusBadRequest, "AUDIT_RANGE_TOO_LONG", "时间范围不能超过 92 天").With("max", 92)
+	ErrNotFound     = apperrors.Def(http.StatusNotFound, "AUDIT_EVENT_NOT_FOUND", "审计记录不存在")
 )
 
 const (
