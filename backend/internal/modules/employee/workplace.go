@@ -1,21 +1,11 @@
 package employee
 
 import (
-	"errors"
 	"sort"
 	"unicode/utf8"
 
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
 )
-
-var (
-	ErrWorkplaceNotFound        = errors.New("workplace not found")
-	ErrWorkplaceInactive        = errors.New("workplace is inactive")
-	ErrWorkplaceCompanyMismatch = errors.New("workplace does not belong to the employee's company")
-	ErrBaseCityTooLong          = errors.New("base city is too long (max 50 characters)")
-)
-
-const maxBaseCityLen = 50
 
 // normalizeBaseCity cleans the text (textkey.Clean: trimmed, whitespace runs one space); nil means "no base
 // city" (blank input). More than 50 characters is

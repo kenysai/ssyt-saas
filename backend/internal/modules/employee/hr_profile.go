@@ -63,9 +63,6 @@ func (r *Repository) UpsertHRProfile(ctx context.Context, p *HRProfile) error {
 
 // Service layer
 
-// ErrInvalidEffectiveDate is returned when effective_date is not YYYY-MM-DD
-var ErrInvalidEffectiveDate = errors.New("invalid effective date format (use YYYY-MM-DD)")
-
 // GetHRProfile returns the HR profile for an employee (nil profile if absent).
 func (s *Service) GetHRProfile(ctx context.Context, employeeID int) (*HRProfile, error) {
 	emp, err := s.repo.GetByID(ctx, employeeID)

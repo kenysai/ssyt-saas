@@ -423,7 +423,7 @@ func TestEmployeeImportWorkplaceAndBaseCity(t *testing.T) {
 		"E-1": "公司「我司」没有名为「Beta HQ」的职场",
 		"E-2": "公司「我司」没有名为「不存在」的职场",
 		"E-3": "职场「停用职场」已停用，不能再分配给员工",
-		"E-4": "Base地不能超过 50 个字",
+		"E-4": "Base地不能超过 50 个字符", // the message of EMPLOYEE_BASE_CITY_TOO_LONG
 	} {
 		if errs[no] != exp {
 			t.Errorf("row %s: error %q, want %q", no, errs[no], exp)

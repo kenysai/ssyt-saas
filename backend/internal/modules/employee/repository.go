@@ -79,8 +79,8 @@ func (r *Repository) createWith(ctx context.Context, q rowQuerier, emp *Employee
 	).Scan(&emp.ID, &emp.CreatedAt, &emp.UpdatedAt)
 
 	if err != nil {
-		if isWorkplaceCompanyViolation(err) {
-			return ErrWorkplaceCompanyMismatch
+		if e := constraintError(err); e != nil {
+			return e
 		}
 		return fmt.Errorf("failed to create employee: %w", err)
 	}
@@ -351,14 +351,14 @@ func (r *Repository) Update(ctx context.Context, emp *Employee) error {
 	)
 
 	if err != nil {
-		if isWorkplaceCompanyViolation(err) {
-			return ErrWorkplaceCompanyMismatch
+		if e := constraintError(err); e != nil {
+			return e
 		}
 		return fmt.Errorf("failed to update employee: %w", err)
 	}
 
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("employee not found or deleted")
+		return ErrEmployeeNotFound
 	}
 
 	emp.UpdatedAt = now
@@ -377,7 +377,7 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 	}
 
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("employee not found or already deleted")
+		return ErrEmployeeNotFound
 	}
 
 	return nil
@@ -648,11 +648,55 @@ func (r *Repository) GetDepartmentsByEmployee(ctx context.Context, employeeIDs [
 	return out, rows.Err()
 }
 
-// isWorkplaceCompanyViolation reports a breach of fk_employees_workplace_company: the workplace does not
-// (or no longer) belong to the employee's company, e.g. under a concurrent change.
-func isWorkplaceCompanyViolation(err error) bool {
+// constraintError is the client error for a write the database refused on one of the employees constraints, nil for
+// anything else: the workplace does not (or no longer) belong to the employee's company (e.g. under a concurrent
+// change), the company is gone, or the employee number or WeCom account is taken (the unique indexes also cover
+// soft-deleted employees, which the checks before the write do not see).
+func constraintError(err error) error {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "fk_employees_workplace_company"
+	if !errors.As(err, &pgErr) {
+		return nil
+	}
+	switch {
+	case pgErr.Code == "23503" && pgErr.ConstraintName == "fk_employees_workplace_company":
+		return ErrWorkplaceCompanyMismatch
+	case pgErr.Code == "23503" && pgErr.ConstraintName == "employees_company_id_fkey":
+		return ErrCompanyNotFound
+	case pgErr.Code == "23505" && pgErr.ConstraintName == "employees_employee_no_key":
+		return ErrDuplicateEmployeeNo
+	case pgErr.Code == "23505" && pgErr.ConstraintName == "employees_wecom_userid_key":
+		return ErrDuplicateWeComUserID
+	}
+	return nil
+}
+
+// missingDepartment returns the first of ids that is not a live department (0 = all exist).
+func (r *Repository) missingDepartment(ctx context.Context, ids []int) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	rows, err := r.pool.Query(ctx, `SELECT id FROM departments WHERE id = ANY($1) AND deleted_at IS NULL`, ids)
+	if err != nil {
+		return 0, fmt.Errorf("failed to check departments: %w", err)
+	}
+	defer rows.Close()
+	live := map[int]bool{}
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return 0, err
+		}
+		live[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		if !live[id] {
+			return id, nil
+		}
+	}
+	return 0, nil
 }
 
 // workplaceRef is what validating an employee's workplace needs.
@@ -788,11 +832,11 @@ type importWorkplace struct {
 func (m importWorkplaces) find(companyID *int, text string) (int, error) {
 	text = strings.TrimSpace(text)
 	if companyID == nil {
-		return 0, &importWorkplaceError{text: text, noCompany: true}
+		return 0, importWorkplaceError(text, "", true)
 	}
 	c := m[*companyID]
 	if c == nil {
-		return 0, &importWorkplaceError{text: text}
+		return 0, importWorkplaceError(text, "", false)
 	}
 	key := textkey.Key(text)
 	for _, w := range c.workplaces {
@@ -800,7 +844,7 @@ func (m importWorkplaces) find(companyID *int, text string) (int, error) {
 			return w.id, nil
 		}
 	}
-	return 0, &importWorkplaceError{text: text, company: c.name}
+	return 0, importWorkplaceError(text, c.name, false)
 }
 
 // importWorkplaces reads every company's live workplaces in one query.

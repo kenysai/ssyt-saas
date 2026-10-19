@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -46,7 +47,7 @@ func (h *Handler) desensitize(c *gin.Context, emp *Employee) {
 func (h *Handler) Create(c *gin.Context) {
 	var req CreateEmployeeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -54,22 +55,7 @@ func (h *Handler) Create(c *gin.Context) {
 
 	emp, err := h.service.Create(c.Request.Context(), &req, userID)
 	if err != nil {
-		switch err {
-		case ErrEmployeeNameRequired:
-			response.BadRequest(c, err.Error())
-		case ErrCompanyNotFound:
-			response.BadRequest(c, "Company not found")
-		case ErrProjectNotFound:
-			response.BadRequest(c, "Project not found")
-		case ErrWorkplaceNotFound, ErrWorkplaceInactive, ErrWorkplaceCompanyMismatch, ErrBaseCityTooLong:
-			response.BadRequest(c, err.Error())
-		case ErrDuplicateEmployeeNo:
-			response.BadRequest(c, "Employee number already exists")
-		case ErrDuplicateWeComUserID:
-			response.BadRequest(c, "WeCom user ID already exists")
-		default:
-			response.InternalError(c, "Failed to create employee")
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -80,23 +66,18 @@ func (h *Handler) Create(c *gin.Context) {
 func (h *Handler) Get(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid employee ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	emp, err := h.service.GetByID(c.Request.Context(), id)
 	if err != nil {
-		switch err {
-		case ErrEmployeeNotFound:
-			response.NotFound(c, "Employee not found")
-		default:
-			response.InternalError(c, "Failed to get employee")
-		}
+		response.Error(c, err)
 		return
 	}
 
 	if !h.checkScopeAccess(c, id) {
-		response.NotFound(c, "Employee not found")
+		response.Error(c, ErrEmployeeNotFound)
 		return
 	}
 
@@ -124,25 +105,21 @@ func (h *Handler) List(c *gin.Context) {
 		filter.PageSize = pageSize
 	}
 	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
-	if cid := c.Query("company_id"); cid != "" {
-		if id, err := strconv.Atoi(cid); err == nil {
-			filter.CompanyID = &id
+	// An id filter that is not an id is refused: ignoring it would answer with everybody as if it had matched.
+	for _, f := range []struct {
+		param string
+		dst   **int
+	}{{"company_id", &filter.CompanyID}, {"workplace_id", &filter.WorkplaceID}, {"department_id", &filter.DepartmentID}} {
+		if v := c.Query(f.param); v != "" {
+			id, err := strconv.Atoi(v)
+			if err != nil || id <= 0 {
+				response.Error(c, apperrors.Param(f.param))
+				return
+			}
+			*f.dst = &id
 		}
-	}
-	if wid := c.Query("workplace_id"); wid != "" {
-		id, err := strconv.Atoi(wid)
-		if err != nil || id <= 0 {
-			response.BadRequest(c, "invalid workplace_id: must be a positive integer")
-			return
-		}
-		filter.WorkplaceID = &id
 	}
 	filter.BaseCity = c.Query("base_city")
-	if deptID := c.Query("department_id"); deptID != "" {
-		if id, err := strconv.Atoi(deptID); err == nil {
-			filter.DepartmentID = &id
-		}
-	}
 
 	// Apply data_scope: restrict to user's departments if scope is 'department'
 	if auth.GetDataScope(c) == "department" {
@@ -152,7 +129,7 @@ func (h *Handler) List(c *gin.Context) {
 
 	result, err := h.service.List(c.Request.Context(), filter)
 	if err != nil {
-		response.InternalError(c, "Failed to list employees")
+		response.Error(c, err)
 		return
 	}
 
@@ -174,8 +151,7 @@ func (h *Handler) BaseCities(c *gin.Context) {
 	}
 	items, err := h.service.BaseCitySuggestions(c.Request.Context(), scoped, deptIDs)
 	if err != nil {
-		zap.L().Error("failed to list base city suggestions", zap.Error(err))
-		response.InternalError(c, "Failed to list base cities")
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, items)
@@ -203,7 +179,7 @@ func (h *Handler) Options(c *gin.Context) {
 	}
 	items, err := h.service.ListOptions(c.Request.Context(), filter)
 	if err != nil {
-		response.InternalError(c, "Failed to list employees")
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, items)
@@ -213,20 +189,20 @@ func (h *Handler) Options(c *gin.Context) {
 func (h *Handler) Update(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid employee ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req UpdateEmployeeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	zap.L().Debug("update employee request", zap.Int("employee_id", id), zap.Any("department_ids", req.DepartmentIDs), zap.Int("primary_dept_id", req.PrimaryDeptID))
 
 	if !h.checkScopeAccess(c, id) {
-		response.NotFound(c, "Employee not found")
+		response.Error(c, ErrEmployeeNotFound)
 		return
 	}
 
@@ -234,16 +210,7 @@ func (h *Handler) Update(c *gin.Context) {
 
 	emp, err := h.service.Update(c.Request.Context(), id, &req, userID)
 	if err != nil {
-		switch err {
-		case ErrEmployeeNotFound:
-			response.NotFound(c, "Employee not found")
-		case ErrCompanyNotFound:
-			response.BadRequest(c, "Company not found")
-		case ErrWorkplaceNotFound, ErrWorkplaceInactive, ErrWorkplaceCompanyMismatch, ErrBaseCityTooLong:
-			response.BadRequest(c, err.Error())
-		default:
-			response.InternalError(c, "Failed to update employee: "+err.Error())
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -255,24 +222,19 @@ func (h *Handler) Update(c *gin.Context) {
 func (h *Handler) Delete(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid employee ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	if !h.checkScopeAccess(c, id) {
-		response.NotFound(c, "Employee not found")
+		response.Error(c, ErrEmployeeNotFound)
 		return
 	}
 
 	userID := auth.GetUserID(c)
 
 	if err := h.service.Delete(c.Request.Context(), id, userID); err != nil {
-		switch err {
-		case ErrEmployeeNotFound:
-			response.NotFound(c, "Employee not found")
-		default:
-			response.InternalError(c, "Failed to delete employee")
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -283,30 +245,25 @@ func (h *Handler) Delete(c *gin.Context) {
 func (h *Handler) AssignDepartment(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid employee ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req AssignDepartmentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if !h.checkScopeAccess(c, id) {
-		response.NotFound(c, "Employee not found")
+		response.Error(c, ErrEmployeeNotFound)
 		return
 	}
 
 	userID := auth.GetUserID(c)
 
 	if err := h.service.AssignDepartment(c.Request.Context(), id, &req, userID); err != nil {
-		switch err {
-		case ErrEmployeeNotFound:
-			response.NotFound(c, "Employee not found")
-		default:
-			response.InternalError(c, "Failed to assign department")
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -317,25 +274,25 @@ func (h *Handler) AssignDepartment(c *gin.Context) {
 func (h *Handler) RemoveDepartment(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid employee ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	deptID, err := strconv.Atoi(c.Param("dept_id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid department ID")
+		response.Error(c, apperrors.Param("dept_id"))
 		return
 	}
 
 	if !h.checkScopeAccess(c, id) {
-		response.NotFound(c, "Employee not found")
+		response.Error(c, ErrEmployeeNotFound)
 		return
 	}
 
 	userID := auth.GetUserID(c)
 
 	if err := h.service.RemoveDepartment(c.Request.Context(), id, deptID, userID); err != nil {
-		response.InternalError(c, "Failed to remove department")
+		response.Error(c, err)
 		return
 	}
 
@@ -346,18 +303,18 @@ func (h *Handler) RemoveDepartment(c *gin.Context) {
 func (h *Handler) Resign(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid employee ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req ResignRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if !h.checkScopeAccess(c, id) {
-		response.NotFound(c, "Employee not found")
+		response.Error(c, ErrEmployeeNotFound)
 		return
 	}
 
@@ -365,16 +322,7 @@ func (h *Handler) Resign(c *gin.Context) {
 
 	emp, err := h.service.Resign(c.Request.Context(), id, &req, userID)
 	if err != nil {
-		switch err {
-		case ErrEmployeeNotFound:
-			response.NotFound(c, "Employee not found")
-		case ErrEmployeeAlreadyResigned:
-			response.BadRequest(c, "Employee already resigned")
-		case ErrInvalidResignDate:
-			response.BadRequest(c, "Invalid resign date format (use YYYY-MM-DD)")
-		default:
-			response.InternalError(c, "Failed to process resignation")
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -385,7 +333,7 @@ func (h *Handler) Resign(c *gin.Context) {
 func (h *Handler) GetAuditLogs(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid employee ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -399,7 +347,7 @@ func (h *Handler) GetAuditLogs(c *gin.Context) {
 
 	result, err := h.service.GetAuditLogs(c.Request.Context(), id, limit)
 	if err != nil {
-		response.InternalError(c, "Failed to get audit logs")
+		response.Error(c, err)
 		return
 	}
 
@@ -410,18 +358,13 @@ func (h *Handler) GetAuditLogs(c *gin.Context) {
 func (h *Handler) GetHRProfile(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid employee ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	profile, err := h.service.GetHRProfile(c.Request.Context(), id)
 	if err != nil {
-		switch err {
-		case ErrEmployeeNotFound:
-			response.NotFound(c, "Employee not found")
-		default:
-			response.InternalError(c, "Failed to get HR profile")
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -432,13 +375,13 @@ func (h *Handler) GetHRProfile(c *gin.Context) {
 func (h *Handler) UpdateHRProfile(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid employee ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req UpdateHRProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -446,14 +389,7 @@ func (h *Handler) UpdateHRProfile(c *gin.Context) {
 
 	profile, err := h.service.UpdateHRProfile(c.Request.Context(), id, &req, userID)
 	if err != nil {
-		switch err {
-		case ErrEmployeeNotFound:
-			response.NotFound(c, "Employee not found")
-		case ErrInvalidEffectiveDate:
-			response.BadRequest(c, err.Error())
-		default:
-			response.InternalError(c, "Failed to update HR profile")
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -464,18 +400,18 @@ func (h *Handler) UpdateHRProfile(c *gin.Context) {
 func (h *Handler) Import(c *gin.Context) {
 	var req ImportRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if len(req.Rows) == 0 {
-		response.BadRequest(c, "No rows provided")
+		response.Error(c, apperrors.ImportNoRows)
 		return
 	}
 
 	userID := auth.GetUserID(c)
 	result, err := h.service.Import(c.Request.Context(), &req, userID)
 	if err != nil {
-		response.InternalError(c, "Import failed")
+		response.Error(c, err)
 		return
 	}
 

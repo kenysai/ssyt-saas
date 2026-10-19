@@ -10,19 +10,9 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/pkg/bizdate"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
-)
-
-var (
-	ErrEmployeeNotFound       = errors.New("employee not found")
-	ErrCompanyNotFound        = errors.New("company not found")
-	ErrProjectNotFound        = errors.New("project not found")
-	ErrEmployeeNameRequired   = errors.New("employee name is required")
-	ErrDuplicateEmployeeNo    = errors.New("employee number already exists")
-	ErrDuplicateWeComUserID   = errors.New("wecom_userid already exists")
-	ErrEmployeeAlreadyResigned = errors.New("employee already resigned")
-	ErrInvalidResignDate      = errors.New("invalid resign date")
 )
 
 // Service handles employee business logic
@@ -54,7 +44,7 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 		companyID = id
 	}
 	if companyID == 0 {
-		return nil, ErrCompanyNotFound
+		return nil, ErrCompanyRequired
 	}
 	if ok, err := s.repo.companyExists(ctx, companyID); err != nil {
 		return nil, err
@@ -202,6 +192,9 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	defer tx.Rollback(ctx)
 	if emp.EmployeeNo == "" {
 		no, err := company.GenerateEmployeeNo(ctx, tx, companyID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrCompanyNotFound // deleted since it was checked
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -404,6 +397,14 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 	}
 	if emp == nil {
 		return nil, ErrEmployeeNotFound
+	}
+
+	// Every department must exist before anything is written: the departments are replaced after the employee row
+	// is saved, so an unknown one found then would leave the employee saved without their departments.
+	if req.DepartmentIDs != nil {
+		if err := s.checkDepartments(ctx, *req.DepartmentIDs); err != nil {
+			return nil, err
+		}
 	}
 
 	// Track changes for audit
@@ -715,6 +716,10 @@ func (s *Service) AssignDepartment(ctx context.Context, employeeID int, req *Ass
 		return ErrEmployeeNotFound
 	}
 
+	if err := s.checkDepartments(ctx, []int{req.DepartmentID}); err != nil {
+		return err
+	}
+
 	if err := s.repo.AssignDepartment(ctx, employeeID, req.DepartmentID, req.IsLeader, req.IsPrimary); err != nil {
 		return err
 	}
@@ -728,6 +733,18 @@ func (s *Service) AssignDepartment(ctx context.Context, employeeID int, req *Ass
 		Remark:     fmt.Sprintf("Assigned to department %d", req.DepartmentID),
 	})
 
+	return nil
+}
+
+// checkDepartments returns ErrDepartmentNotFound (with the id) for the first id that is not a live department.
+func (s *Service) checkDepartments(ctx context.Context, ids []int) error {
+	missing, err := s.repo.missingDepartment(ctx, ids)
+	if err != nil {
+		return err
+	}
+	if missing != 0 {
+		return ErrDepartmentNotFound.With("id", missing)
+	}
 	return nil
 }
 
@@ -849,8 +866,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 	for _, row := range req.Rows {
 		r := ImportResultRow{EmployeeNo: row.EmployeeNo, Name: row.Name}
 		if row.Name == "" {
-			r.Action = "error"
-			r.Error = "name is required"
+			r.fail(ErrEmployeeNameRequired)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -878,8 +894,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 			}
 			id, err := workplaces.find(companyID, text)
 			if err != nil {
-				r.Action = "error"
-				r.Error = err.Error() // importWorkplaceError: already the user's text
+				r.fail(err)
 				result.Errors++
 				result.Rows = append(result.Rows, r)
 				continue
@@ -912,8 +927,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 				updateReq.BaseCity = &city
 			}
 			if _, err := s.Update(ctx, emp.ID, updateReq, changedBy); err != nil {
-				r.Action = "error"
-				r.Error = importRowMessage(err, strings.TrimSpace(row.Workplace))
+				r.fail(importRowError(err, strings.TrimSpace(row.Workplace)))
 				result.Errors++
 			} else {
 				r.Action = "updated"
@@ -941,8 +955,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 				BaseCity:      row.BaseCity,
 			}
 			if created, err := s.Create(ctx, createReq, changedBy); err != nil {
-				r.Action = "error"
-				r.Error = importRowMessage(err, strings.TrimSpace(row.Workplace))
+				r.fail(importRowError(err, strings.TrimSpace(row.Workplace)))
 				result.Errors++
 			} else {
 				r.EmployeeNo = created.EmployeeNo
@@ -990,7 +1003,7 @@ func (s *Service) UpsertByWeComUserID(ctx context.Context, wecomUserID string, n
 		return nil, err
 	}
 	if companyID == 0 {
-		return nil, ErrCompanyNotFound
+		return nil, ErrCompanyRequired
 	}
 	emp := &Employee{
 		Name:        name,

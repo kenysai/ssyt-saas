@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
 func intp(n int) *int { return &n }
@@ -171,42 +173,50 @@ func TestImportWorkplacesFind(t *testing.T) {
 		companyID *int
 		text      string
 		wantID    int
-		wantErr   string
+		wantCode  string
+		wantMsg   string
 	}{
-		{"by name", intp(1), "上海总部", 10, ""},
-		{"padding, inner spaces and case are ignored", intp(1), "  techpark ", 11, ""},
-		{"a full-width space is a space", intp(1), "上海" + string(rune(0x3000)) + "总部", 10, ""},
-		{"the same name in another company", intp(2), "上海总部", 20, ""},
-		{"not in the company", intp(2), "Tech Park", 0, "公司「Beta」没有名为「Tech Park」的职场"},
-		{"a company without workplaces", intp(3), " 上海总部 ", 0, "该员工所属公司还没有职场，找不到「上海总部」"},
-		{"no company", nil, "上海总部", 0, "职场「上海总部」无法设置：该员工没有所属公司"},
+		{"by name", intp(1), "上海总部", 10, "", ""},
+		{"padding, inner spaces and case are ignored", intp(1), "  techpark ", 11, "", ""},
+		{"a full-width space is a space", intp(1), "上海" + string(rune(0x3000)) + "总部", 10, "", ""},
+		{"the same name in another company", intp(2), "上海总部", 20, "", ""},
+		{"not in the company", intp(2), "Tech Park", 0, "EMPLOYEE_IMPORT_WORKPLACE_NOT_FOUND", "公司「Beta」没有名为「Tech Park」的职场"},
+		{"a company without workplaces", intp(3), " 上海总部 ", 0, "EMPLOYEE_IMPORT_COMPANY_NO_WORKPLACES", "该员工所属公司还没有职场，找不到「上海总部」"},
+		{"no company", nil, "上海总部", 0, "EMPLOYEE_IMPORT_WORKPLACE_NO_COMPANY", "职场「上海总部」无法设置：该员工没有所属公司"},
 	}
 	for _, c := range cases {
 		id, err := m.find(c.companyID, c.text)
-		got := ""
+		code, msg := "", ""
 		if err != nil {
-			got = err.Error()
+			code, msg, _ = apperrors.RowError(err)
 		}
-		if id != c.wantID || got != c.wantErr {
-			t.Errorf("%s: find = %d, %q; want %d, %q", c.name, id, got, c.wantID, c.wantErr)
+		if id != c.wantID || code != c.wantCode || msg != c.wantMsg {
+			t.Errorf("%s: find = %d, %s %q; want %d, %s %q", c.name, id, code, msg, c.wantID, c.wantCode, c.wantMsg)
 		}
 	}
 }
 
-func TestImportRowMessage(t *testing.T) {
+func TestImportRowError(t *testing.T) {
+	internal := errors.New("something else")
 	cases := []struct {
 		err  error
+		code string
 		want string
 	}{
-		{ErrWorkplaceInactive, "职场「老楼」已停用，不能再分配给员工"},
-		{ErrWorkplaceNotFound, "职场「老楼」不存在或已删除"},
-		{ErrWorkplaceCompanyMismatch, "职场「老楼」不属于该员工所属的公司"},
-		{ErrBaseCityTooLong, "Base地不能超过 50 个字"},
-		{errors.New("something else"), "something else"},
+		{ErrWorkplaceInactive, "EMPLOYEE_IMPORT_WORKPLACE_INACTIVE", "职场「老楼」已停用，不能再分配给员工"},
+		{ErrWorkplaceNotFound, "EMPLOYEE_IMPORT_WORKPLACE_DELETED", "职场「老楼」不存在或已删除"},
+		{ErrWorkplaceCompanyMismatch, "EMPLOYEE_IMPORT_WORKPLACE_COMPANY_MISMATCH", "职场「老楼」不属于该员工所属的公司"},
+		{ErrBaseCityTooLong, "EMPLOYEE_BASE_CITY_TOO_LONG", "Base地不能超过 50 个字符"},
+		// an internal error is never shown to the user as it is
+		{internal, "IMPORT_ROW_FAILED", "该行导入失败"},
 	}
 	for _, c := range cases {
-		if got := importRowMessage(c.err, "老楼"); got != c.want {
-			t.Errorf("importRowMessage(%v) = %q, want %q", c.err, got, c.want)
+		code, msg, details := apperrors.RowError(importRowError(c.err, "老楼"))
+		if code != c.code || msg != c.want {
+			t.Errorf("importRowError(%v) = %s %q, want %s %q", c.err, code, msg, c.code, c.want)
+		}
+		if c.code != "IMPORT_ROW_FAILED" && c.code != "EMPLOYEE_BASE_CITY_TOO_LONG" && details["workplace"] != "老楼" {
+			t.Errorf("%s: details %v", c.code, details)
 		}
 	}
 }

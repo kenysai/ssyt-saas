@@ -57,10 +57,11 @@ func TestEmployeeNoIndependentPerCompany(t *testing.T) {
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/employees", map[string]any{"name": "x", "company_id": 99999}), 400)
 }
 
-func TestEmployeeExplicitNoDuplicate400(t *testing.T) {
+// A taken employee number is a conflict (409 EMPLOYEE_NO_TAKEN; it was a 400 before the error codes).
+func TestEmployeeExplicitNoDuplicate409(t *testing.T) {
 	env := testutil.New(t)
 	createEmp(t, env, map[string]any{"name": "A", "employee_no": "MANUAL1"})
-	want(t, env.Do(t, testutil.Admin, "POST", "/api/employees", map[string]any{"name": "B", "employee_no": "MANUAL1"}), 400)
+	wantErr(t, env.Do(t, testutil.Admin, "POST", "/api/employees", map[string]any{"name": "B", "employee_no": "MANUAL1"}), 409, "EMPLOYEE_NO_TAKEN")
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/employees", map[string]any{"employee_no": "X"}), 400) // name required
 }
 
