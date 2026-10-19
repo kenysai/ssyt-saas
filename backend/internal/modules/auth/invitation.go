@@ -25,11 +25,6 @@ const (
 	InviterAdminRecover = "admin-recover" // the operator command
 )
 
-// ErrInvitationInvalid covers every way a link can be unusable (unknown, expired,
-// used, revoked, or its account gone). The caller must not tell them apart: a
-// distinct answer for "expired" versus "never existed" lets someone probe tokens.
-var ErrInvitationInvalid = errors.New("this activation link is invalid or has expired")
-
 // Invitation is a one-time link that lets the owner of an account register a Passkey.
 type Invitation struct {
 	ID        int
@@ -88,7 +83,7 @@ func (s *InvitationService) Create(ctx context.Context, userID, createdBy string
 		return "", time.Time{}, err
 	}
 	if !active {
-		return "", time.Time{}, ErrInvalidStatus
+		return "", time.Time{}, ErrUserNotActive
 	}
 
 	if _, err := tx.Exec(ctx,

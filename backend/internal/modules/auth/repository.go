@@ -211,7 +211,7 @@ func (r *Repository) UpdateUser(ctx context.Context, user *User) error {
 		return err
 	}
 	if result.RowsAffected() == 0 {
-		return errors.New("user not found")
+		return ErrUserNotFound
 	}
 	user.UpdatedAt = now
 	return nil
@@ -382,6 +382,9 @@ func (r *Repository) CreateRole(ctx context.Context, role *Role) error {
 	if role.RecruitDataScope == "" {
 		role.RecruitDataScope = "all"
 	}
+	if role.MenuCodes == nil {
+		role.MenuCodes = []string{} // the column is NOT NULL: a role created without menus has none
+	}
 	query := `
 		INSERT INTO roles (code, name, description, menu_codes, is_system, data_scope, recruit_data_scope)
 		VALUES ($1, $2, $3, $4, false, $5, $6)
@@ -405,7 +408,7 @@ func (r *Repository) UpdateRole(ctx context.Context, role *Role) error {
 		return err
 	}
 	if result.RowsAffected() == 0 {
-		return errors.New("role not found")
+		return ErrRoleNotFound
 	}
 	return nil
 }
@@ -417,7 +420,7 @@ func (r *Repository) DeleteRole(ctx context.Context, id int) error {
 		return err
 	}
 	if result.RowsAffected() == 0 {
-		return errors.New("role not found or is system role")
+		return ErrRoleNotFound // or it became a system role: both were checked just before
 	}
 	return nil
 }

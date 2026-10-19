@@ -16,16 +16,15 @@ import (
 // code). Every other module must answer through response.Error / response.BindError with a defined code; remove a
 // module from this list when it is migrated, and never add one.
 var notMigrated = map[string]bool{
-	"allocation":        true,
-	"assignmentlog":     true,
-	"asset":             true,
-	"auditlog":          true,
-	"auth":              true,
-	"invoice":           true,
-	"project":           true,
-	"recruit":           true,
-	"report":            true,
-	"wecom":             true,
+	"allocation":    true,
+	"assignmentlog": true,
+	"asset":         true,
+	"auditlog":      true,
+	"invoice":       true,
+	"project":       true,
+	"recruit":       true,
+	"report":        true,
+	"wecom":         true,
 }
 
 // forbidden are the ways of answering an error that bypass the codes: the free-text helpers, and sending the text of

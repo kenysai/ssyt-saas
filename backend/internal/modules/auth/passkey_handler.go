@@ -2,8 +2,10 @@ package auth
 
 import (
 	"encoding/json"
+	"errors"
 	"strconv"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -23,13 +25,14 @@ func NewPasskeyHandler(svc *PasskeyService, jwtMgr *JWTManager, sessionMgr *Sess
 func (h *PasskeyHandler) RegisterBegin(c *gin.Context) {
 	userID := GetUserID(c)
 	if userID == "" {
-		response.Unauthorized(c, "not authenticated")
+		response.Error(c, apperrors.Unauthorized)
 		return
 	}
 
 	creation, err := h.svc.BeginRegistration(c.Request.Context(), userID)
 	if err != nil {
-		response.BadRequest(c, err.Error())
+		zap.L().Warn("passkey: could not begin the registration", zap.String("user_id", userID), zap.Error(err))
+		response.Error(c, ErrPasskeyBeginFailed)
 		return
 	}
 
@@ -40,7 +43,7 @@ func (h *PasskeyHandler) RegisterBegin(c *gin.Context) {
 func (h *PasskeyHandler) RegisterFinish(c *gin.Context) {
 	userID := GetUserID(c)
 	if userID == "" {
-		response.Unauthorized(c, "not authenticated")
+		response.Error(c, apperrors.Unauthorized)
 		return
 	}
 
@@ -51,7 +54,7 @@ func (h *PasskeyHandler) RegisterFinish(c *gin.Context) {
 		Credential json.RawMessage `json:"credential"`
 	}
 	if err := c.ShouldBindJSON(&wrapper); err != nil {
-		response.BadRequest(c, "invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -59,7 +62,8 @@ func (h *PasskeyHandler) RegisterFinish(c *gin.Context) {
 	c.Request.Body = newRawBody(wrapper.Credential)
 
 	if err := h.svc.FinishRegistration(c.Request.Context(), userID, c.Request, wrapper.Name); err != nil {
-		response.BadRequest(c, err.Error())
+		zap.L().Warn("passkey: the registration failed", zap.String("user_id", userID), zap.Error(err))
+		response.Error(c, ErrPasskeyRegisterFailed)
 		return
 	}
 
@@ -70,13 +74,13 @@ func (h *PasskeyHandler) RegisterFinish(c *gin.Context) {
 func (h *PasskeyHandler) List(c *gin.Context) {
 	userID := GetUserID(c)
 	if userID == "" {
-		response.Unauthorized(c, "not authenticated")
+		response.Error(c, apperrors.Unauthorized)
 		return
 	}
 
 	passkeys, err := h.svc.repo.GetByUserID(c.Request.Context(), userID)
 	if err != nil {
-		response.InternalError(c, "failed to list passkeys")
+		response.Error(c, err)
 		return
 	}
 
@@ -87,18 +91,18 @@ func (h *PasskeyHandler) List(c *gin.Context) {
 func (h *PasskeyHandler) Delete(c *gin.Context) {
 	userID := GetUserID(c)
 	if userID == "" {
-		response.Unauthorized(c, "not authenticated")
+		response.Error(c, apperrors.Unauthorized)
 		return
 	}
 
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	if err := h.svc.repo.Delete(c.Request.Context(), id, userID); err != nil {
-		response.InternalError(c, "failed to delete passkey")
+		response.Error(c, err)
 		return
 	}
 
@@ -109,7 +113,7 @@ func (h *PasskeyHandler) Delete(c *gin.Context) {
 func (h *PasskeyHandler) LoginBegin(c *gin.Context) {
 	assertion, challenge, err := h.svc.BeginLogin(c.Request.Context())
 	if err != nil {
-		response.InternalError(c, "failed to begin passkey login")
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, gin.H{"options": assertion, "challenge": challenge})
@@ -122,7 +126,7 @@ func (h *PasskeyHandler) LoginFinish(c *gin.Context) {
 		Assertion  json.RawMessage `json:"assertion"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -131,7 +135,8 @@ func (h *PasskeyHandler) LoginFinish(c *gin.Context) {
 	user, err := h.svc.FinishLogin(c.Request.Context(), req.Challenge, c.Request)
 	if err != nil {
 		annotateFailedSignIn(c, "passkey", "passkey_failed")
-		response.Unauthorized(c, "passkey login failed: "+err.Error())
+		zap.L().Info("passkey sign-in refused", zap.Error(err))
+		response.Error(c, ErrPasskeyLoginFailed)
 		return
 	}
 
@@ -141,14 +146,14 @@ func (h *PasskeyHandler) LoginFinish(c *gin.Context) {
 	}
 
 	if h.sessionMgr == nil {
-		response.InternalError(c, "sessions are not available")
+		response.Error(c, errors.New("passkey sign-in: sessions are not available"))
 		return
 	}
 	issued, err := issueTokens(c.Request.Context(), h.jwtMgr, h.sessionMgr,
 		&JWTClaims{UserID: user.ID, Name: user.Name, Roles: roleCodes}, "")
 	if err != nil {
 		zap.L().Error("passkey login: could not issue tokens", zap.Error(err))
-		response.InternalError(c, "failed to create session")
+		response.Error(c, apperrors.Internal)
 		return
 	}
 	accessToken, refreshToken := issued.AccessToken, issued.RefreshToken

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/dgt-saas/backend/internal/pkg/datascope"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -47,7 +48,7 @@ func (rm *RBACMiddleware) InjectDataScope() gin.HandlerFunc {
 		scope, err := rm.repo.GetUserDataScope(ctx, userID)
 		if err != nil {
 			zap.L().Error("load user data scope", zap.String("user_id", userID), zap.Error(err))
-			response.InternalError(c, "failed to load data scope")
+			response.Error(c, apperrors.Internal) // logged just above
 			c.Abort()
 			return
 		}
@@ -59,7 +60,7 @@ func (rm *RBACMiddleware) InjectDataScope() gin.HandlerFunc {
 		deptIDs, err := rm.repo.GetUserDepartmentIDs(ctx, userID)
 		if err != nil {
 			zap.L().Error("load user department ids", zap.String("user_id", userID), zap.Error(err))
-			response.InternalError(c, "failed to load data scope")
+			response.Error(c, apperrors.Internal) // logged just above
 			c.Abort()
 			return
 		}
@@ -90,7 +91,7 @@ func (rm *RBACMiddleware) InjectRecruitScope() gin.HandlerFunc {
 			scope, err := rm.repo.GetUserRecruitScope(ctx, userID)
 			if err != nil {
 				zap.L().Error("load user recruit scope", zap.String("user_id", userID), zap.Error(err))
-				response.InternalError(c, "failed to load data scope")
+				response.Error(c, apperrors.Internal) // logged just above
 				c.Abort()
 				return
 			}
@@ -101,7 +102,7 @@ func (rm *RBACMiddleware) InjectRecruitScope() gin.HandlerFunc {
 				deptIDs, err := rm.repo.GetUserDepartmentIDs(ctx, userID)
 				if err != nil {
 					zap.L().Error("load user department ids", zap.String("user_id", userID), zap.Error(err))
-					response.InternalError(c, "failed to load data scope")
+					response.Error(c, apperrors.Internal) // logged just above
 					c.Abort()
 					return
 				}
@@ -150,7 +151,7 @@ func (rm *RBACMiddleware) RequireRole(requiredRoles ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		roles := GetRoles(c)
 		if roles == nil {
-			response.Unauthorized(c, "No roles found")
+			response.Error(c, ErrNoRoles)
 			c.Abort()
 			return
 		}
@@ -164,7 +165,7 @@ func (rm *RBACMiddleware) RequireRole(requiredRoles ...string) gin.HandlerFunc {
 			}
 		}
 
-		response.Forbidden(c, "Insufficient role permissions")
+		response.Error(c, apperrors.Forbidden)
 		c.Abort()
 	}
 }
@@ -176,13 +177,13 @@ func (rm *RBACMiddleware) RequireDBPermission(permCode string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		roles := GetRoles(c)
 		if roles == nil {
-			response.Unauthorized(c, "No roles found")
+			response.Error(c, ErrNoRoles)
 			c.Abort()
 			return
 		}
 
 		if !rm.checkDBPermission(c, permCode) {
-			response.Forbidden(c, "Insufficient permissions")
+			response.Error(c, apperrors.Forbidden)
 			c.Abort()
 			return
 		}
@@ -196,7 +197,7 @@ func (rm *RBACMiddleware) RequireAnyDBPermission(permCodes ...string) gin.Handle
 	return func(c *gin.Context) {
 		roles := GetRoles(c)
 		if roles == nil {
-			response.Unauthorized(c, "No roles found")
+			response.Error(c, ErrNoRoles)
 			c.Abort()
 			return
 		}
@@ -207,7 +208,7 @@ func (rm *RBACMiddleware) RequireAnyDBPermission(permCodes ...string) gin.Handle
 				return
 			}
 		}
-		response.Forbidden(c, "Insufficient permissions")
+		response.Error(c, apperrors.Forbidden)
 		c.Abort()
 	}
 }

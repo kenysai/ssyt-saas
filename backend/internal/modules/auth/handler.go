@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/dgt-saas/backend/internal/pkg/audit"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -67,12 +68,12 @@ func (h *Handler) LoginOptions(c *gin.Context) {
 // and does not exist unless mock login is on.
 func (h *Handler) MockRoles(c *gin.Context) {
 	if !h.mockLogin || h.service == nil {
-		response.NotFound(c, "not found")
+		response.Error(c, apperrors.RouteNotFound) // as if the route did not exist
 		return
 	}
 	list, err := h.service.ListRoles(c.Request.Context())
 	if err != nil {
-		response.InternalError(c, "failed to list roles")
+		response.Error(c, err)
 		return
 	}
 	type mockRole struct {
@@ -94,13 +95,13 @@ func (h *Handler) SetService(service *Service) {
 // Login handles WeCom login
 func (h *Handler) Login(c *gin.Context) {
 	if h.wecomAuthService == nil {
-		response.BadRequest(c, "WeCom not configured")
+		response.Error(c, ErrWeComNotConfigured)
 		return
 	}
 
 	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -117,12 +118,12 @@ func (h *Handler) Login(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, ErrWeComNotBound) {
 			annotateFailedSignIn(c, "wecom", "wecom_not_bound")
-			response.Unauthorized(c, "该企业微信账号尚未绑定系统账号，请先用账号密码登录，并在个人设置里绑定企业微信")
+			response.Error(c, ErrWeComNotBound)
 			return
 		}
 		zap.L().Error("wecom login failed", zap.String("type", req.Type), zap.Error(err))
 		annotateFailedSignIn(c, "wecom", "wecom_error")
-		response.InternalError(c, "Login failed")
+		response.Error(c, apperrors.Internal)
 		return
 	}
 
@@ -134,12 +135,12 @@ func (h *Handler) Login(c *gin.Context) {
 func (h *Handler) LocalLogin(c *gin.Context) {
 	var req LocalLoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if h.service == nil {
-		response.InternalError(c, "Service not initialized")
+		response.Error(c, errors.New("auth service not initialized"))
 		return
 	}
 
@@ -153,7 +154,8 @@ func (h *Handler) LocalLogin(c *gin.Context) {
 		}
 		audit.Detail(c, "attempted_username", req.Username)
 		annotateFailedSignIn(c, "password", reason)
-		response.Unauthorized(c, err.Error())
+		// A refused sign-in is INVALID_CREDENTIALS (LoginFailure unwraps to it); anything else failed on our side.
+		response.Error(c, err)
 		return
 	}
 
@@ -166,7 +168,7 @@ func (h *Handler) LocalLogin(c *gin.Context) {
 		&JWTClaims{UserID: user.ID, Name: user.Name, Roles: roleCodes}, "")
 	if err != nil {
 		zap.L().Error("local login: could not issue tokens", zap.Error(err))
-		response.InternalError(c, "Failed to create session")
+		response.Error(c, apperrors.Internal)
 		return
 	}
 	accessToken, refreshToken := issued.AccessToken, issued.RefreshToken
@@ -191,18 +193,18 @@ func (h *Handler) LocalLogin(c *gin.Context) {
 func (h *Handler) Logout(c *gin.Context) {
 	claims := GetClaims(c)
 	if claims == nil {
-		response.Unauthorized(c, "No authentication found")
+		response.Error(c, apperrors.Unauthorized)
 		return
 	}
 
 	if h.wecomAuthService != nil {
 		if err := h.wecomAuthService.Logout(c.Request.Context(), claims.SessionKey()); err != nil {
-			response.InternalError(c, "Logout failed")
+			response.Error(c, err)
 			return
 		}
 	} else {
 		if err := h.sessionMgr.DeleteSession(c.Request.Context(), claims.SessionKey()); err != nil {
-			response.InternalError(c, "Logout failed")
+			response.Error(c, err)
 			return
 		}
 	}
@@ -213,7 +215,7 @@ func (h *Handler) Logout(c *gin.Context) {
 // RefreshToken handles token refresh
 func (h *Handler) RefreshToken(c *gin.Context) {
 	if h.wecomAuthService == nil {
-		response.Unauthorized(c, "WeCom not configured")
+		response.Error(c, ErrRefreshUnavailable)
 		return
 	}
 
@@ -221,14 +223,15 @@ func (h *Handler) RefreshToken(c *gin.Context) {
 		RefreshToken string `json:"refresh_token" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request")
+		response.BindError(c, err)
 		return
 	}
 
 	result, err := h.wecomAuthService.RefreshToken(c.Request.Context(), req.RefreshToken)
 	if err != nil {
 		audit.Detail(c, "reason", refreshFailureReason(err))
-		response.Unauthorized(c, "Invalid refresh token")
+		// INVALID_TOKEN or SESSION_EXPIRED; anything else (the session store failed) is a 500
+		response.Error(c, err)
 		return
 	}
 
@@ -240,7 +243,7 @@ func (h *Handler) RefreshToken(c *gin.Context) {
 func (h *Handler) Me(c *gin.Context) {
 	claims := GetClaims(c)
 	if claims == nil {
-		response.Unauthorized(c, "No authentication found")
+		response.Error(c, apperrors.Unauthorized)
 		return
 	}
 
@@ -256,7 +259,7 @@ func (h *Handler) Me(c *gin.Context) {
 func (h *Handler) MyMenus(c *gin.Context) {
 	claims := GetClaims(c)
 	if claims == nil {
-		response.Unauthorized(c, "No authentication found")
+		response.Error(c, apperrors.Unauthorized)
 		return
 	}
 
@@ -269,7 +272,7 @@ func (h *Handler) MyMenus(c *gin.Context) {
 	}
 
 	if h.service == nil {
-		response.InternalError(c, "Service not initialized")
+		response.Error(c, errors.New("auth service not initialized"))
 		return
 	}
 
@@ -286,7 +289,7 @@ func (h *Handler) MyMenus(c *gin.Context) {
 func (h *Handler) MyPermissions(c *gin.Context) {
 	claims := GetClaims(c)
 	if claims == nil {
-		response.Unauthorized(c, "No authentication found")
+		response.Error(c, apperrors.Unauthorized)
 		return
 	}
 
@@ -300,7 +303,7 @@ func (h *Handler) MyPermissions(c *gin.Context) {
 	}
 
 	if h.service == nil {
-		response.InternalError(c, "Service not initialized")
+		response.Error(c, errors.New("auth service not initialized"))
 		return
 	}
 
@@ -316,12 +319,12 @@ func (h *Handler) MyPermissions(c *gin.Context) {
 // WeComQRURL returns the WeCom QR login URL
 func (h *Handler) WeComQRURL(c *gin.Context) {
 	if h.wecomAuthService == nil {
-		response.BadRequest(c, "WeCom not configured")
+		response.Error(c, ErrWeComNotConfigured)
 		return
 	}
 	redirectURI := c.Query("redirect_uri")
 	if redirectURI == "" || !h.isAllowedRedirectURI(redirectURI) {
-		response.BadRequest(c, "redirect_uri is required and must be an allowed origin")
+		response.Error(c, ErrRedirectURIInvalid)
 		return
 	}
 	qrURL := h.wecomAuthService.GetQRURL(redirectURI)
@@ -331,12 +334,12 @@ func (h *Handler) WeComQRURL(c *gin.Context) {
 // WeComOAuthURL returns the WeCom Web OAuth URL (used for binding flow).
 func (h *Handler) WeComOAuthURL(c *gin.Context) {
 	if h.wecomAuthService == nil {
-		response.BadRequest(c, "WeCom not configured")
+		response.Error(c, ErrWeComNotConfigured)
 		return
 	}
 	redirectURI := c.Query("redirect_uri")
 	if redirectURI == "" || !h.isAllowedRedirectURI(redirectURI) {
-		response.BadRequest(c, "redirect_uri is required and must be an allowed origin")
+		response.Error(c, ErrRedirectURIInvalid)
 		return
 	}
 	state := c.DefaultQuery("state", "bind")
@@ -348,7 +351,7 @@ func (h *Handler) WeComOAuthURL(c *gin.Context) {
 func (h *Handler) ChangeMyPassword(c *gin.Context) {
 	userID := GetUserID(c)
 	if userID == "" {
-		response.Unauthorized(c, "not authenticated")
+		response.Error(c, apperrors.Unauthorized)
 		return
 	}
 
@@ -357,39 +360,43 @@ func (h *Handler) ChangeMyPassword(c *gin.Context) {
 		NewPassword     string `json:"new_password"     binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if err := ValidatePasswordStrength(req.NewPassword); err != nil {
-		response.BadRequest(c, err.Error())
+		response.Error(c, err)
 		return
 	}
 
 	user, err := h.service.GetUserByID(c.Request.Context(), userID)
-	if err != nil || user == nil {
-		response.NotFound(c, "user not found")
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	if user == nil {
+		response.Error(c, ErrUserNotFound)
 		return
 	}
 
 	if user.AuthType != "local" {
-		response.BadRequest(c, "password change is only available for local accounts")
+		response.Error(c, ErrNotLocalAccount)
 		return
 	}
 
 	if !CheckPassword(req.CurrentPassword, user.PasswordHash) {
-		response.BadRequest(c, "current password is incorrect")
+		response.Error(c, ErrCurrentPasswordWrong)
 		return
 	}
 
 	newHash, err := HashPassword(req.NewPassword)
 	if err != nil {
-		response.InternalError(c, "failed to hash password")
+		response.Error(c, err)
 		return
 	}
 
 	if err := h.service.UpdatePasswordHash(c.Request.Context(), userID, newHash); err != nil {
-		response.InternalError(c, "failed to update password")
+		response.Error(c, err)
 		return
 	}
 
@@ -400,26 +407,20 @@ func (h *Handler) ChangeMyPassword(c *gin.Context) {
 func (h *Handler) GetMyProfile(c *gin.Context) {
 	userID := GetUserID(c)
 	if userID == "" {
-		response.Unauthorized(c, "not authenticated")
+		response.Error(c, apperrors.Unauthorized)
 		return
 	}
 
 	user, err := h.service.GetMe(c.Request.Context(), userID)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrUserNotFound):
-			// The mock admin has no row in users. With mock login on it gets an empty
-			// profile so the settings page works in development; for anyone else a
-			// missing account is a plain 404, not a server error.
-			if h.mockLogin && userID == mockUserID {
-				response.OK(c, &User{ID: mockUserID, Name: "Developer", Status: "active", AuthType: "mock", Roles: []Role{}})
-				return
-			}
-			response.NotFound(c, "user not found")
-		default:
-			zap.L().Error("load profile failed", zap.String("user_id", userID), zap.Error(err))
-			response.InternalError(c, "failed to load profile")
+		// The mock admin has no row in users. With mock login on it gets an empty
+		// profile so the settings page works in development; for anyone else a
+		// missing account is a plain 404, not a server error.
+		if errors.Is(err, ErrUserNotFound) && h.mockLogin && userID == mockUserID {
+			response.OK(c, &User{ID: mockUserID, Name: "Developer", Status: "active", AuthType: "mock", Roles: []Role{}})
+			return
 		}
+		response.Error(c, err)
 		return
 	}
 
@@ -430,11 +431,11 @@ func (h *Handler) GetMyProfile(c *gin.Context) {
 func (h *Handler) BindWeComUser(c *gin.Context) {
 	userID := GetUserID(c)
 	if userID == "" {
-		response.Unauthorized(c, "not authenticated")
+		response.Error(c, apperrors.Unauthorized)
 		return
 	}
 	if h.wecomAuthService == nil {
-		response.BadRequest(c, "WeCom not configured")
+		response.Error(c, ErrWeComNotConfigured)
 		return
 	}
 
@@ -442,26 +443,24 @@ func (h *Handler) BindWeComUser(c *gin.Context) {
 		Code string `json:"code" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	wecomUserID, err := h.wecomAuthService.GetWeComUserIDByCode(c.Request.Context(), req.Code)
 	if err != nil {
-		response.BadRequest(c, "failed to verify WeCom identity: "+err.Error())
+		// what WeCom answered is for the log, not for the user
+		zap.L().Warn("bind WeCom: could not verify the code", zap.String("user_id", userID), zap.Error(err))
+		response.Error(c, ErrWeComVerifyFailed)
 		return
 	}
 	if wecomUserID == "" {
-		response.BadRequest(c, "WeCom user not found in this organization")
+		response.Error(c, ErrWeComUserNotInOrg)
 		return
 	}
 
 	if err := h.service.BindWeComUser(c.Request.Context(), userID, wecomUserID); err != nil {
-		if err == ErrWeComAlreadyBound {
-			response.BadRequest(c, "this WeCom account is already bound to another user")
-			return
-		}
-		response.InternalError(c, "failed to bind WeCom account")
+		response.Error(c, err) // ErrWeComAlreadyBound is a 409
 		return
 	}
 
@@ -472,12 +471,12 @@ func (h *Handler) BindWeComUser(c *gin.Context) {
 func (h *Handler) UnbindWeComUser(c *gin.Context) {
 	userID := GetUserID(c)
 	if userID == "" {
-		response.Unauthorized(c, "not authenticated")
+		response.Error(c, apperrors.Unauthorized)
 		return
 	}
 
 	if err := h.service.UnbindWeComUser(c.Request.Context(), userID); err != nil {
-		response.InternalError(c, "failed to unbind WeCom account")
+		response.Error(c, err)
 		return
 	}
 

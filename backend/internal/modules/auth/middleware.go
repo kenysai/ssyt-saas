@@ -1,8 +1,10 @@
 package auth
 
 import (
+	"errors"
 	"strings"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -40,7 +42,7 @@ func (am *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tokenString := extractToken(c)
 		if tokenString == "" {
-			response.Unauthorized(c, "Authorization token required")
+			response.Error(c, apperrors.Unauthorized)
 			c.Abort()
 			return
 		}
@@ -50,13 +52,13 @@ func (am *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 			userID, name, roles := "dev_user", "Developer", []string{"admin"}
 			if role := mockRoleOf(tokenString); role != "" {
 				if am.mockUsers == nil {
-					response.Unauthorized(c, "Mock roles are not available")
+					response.Error(c, ErrMockRoleInvalid)
 					c.Abort()
 					return
 				}
 				uid, n, err := am.mockUsers.EnsureMockUser(c.Request.Context(), role)
 				if err != nil {
-					response.Unauthorized(c, "Invalid mock role")
+					response.Error(c, ErrMockRoleInvalid)
 					c.Abort()
 					return
 				}
@@ -79,10 +81,10 @@ func (am *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 
 		claims, err := am.jwtMgr.ValidateAccessToken(tokenString)
 		if err != nil {
-			if err == ErrTokenExpired {
-				response.Unauthorized(c, "Token expired")
+			if errors.Is(err, ErrTokenExpired) {
+				response.Error(c, ErrTokenExpired)
 			} else {
-				response.Unauthorized(c, "Invalid token")
+				response.Error(c, ErrInvalidToken)
 			}
 			c.Abort()
 			return
@@ -94,7 +96,11 @@ func (am *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 		if am.sessionMgr != nil {
 			session, err := am.sessionMgr.GetSession(c.Request.Context(), claims.SessionKey())
 			if err != nil {
-				response.Unauthorized(c, "Session not found or expired")
+				if errors.Is(err, ErrSessionNotFound) {
+					response.Error(c, ErrSessionExpired)
+				} else {
+					response.Error(c, err) // the session store failed: not the user's sign-in
+				}
 				c.Abort()
 				return
 			}

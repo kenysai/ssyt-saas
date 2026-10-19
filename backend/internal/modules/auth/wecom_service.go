@@ -10,7 +10,6 @@ import (
 
 // ErrWeComNotBound is returned when a WeCom identity is valid but no local
 // account is bound to it. The user must sign in another way and bind first.
-var ErrWeComNotBound = errors.New("no local account is bound to this WeChat Work identity")
 
 // WeComAuthService handles WeCom authentication
 type WeComAuthService struct {

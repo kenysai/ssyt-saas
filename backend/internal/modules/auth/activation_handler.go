@@ -8,6 +8,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/dgt-saas/backend/internal/pkg/audit"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 )
 
@@ -29,7 +30,7 @@ func NewActivationHandler(inv *InvitationService, pk *PasskeyService, repo *Repo
 // invalidLink is the one answer for every unusable link, so the response never says
 // whether a token exists, expired or was used.
 func invalidLink(c *gin.Context) {
-	response.NotFound(c, ErrInvitationInvalid.Error())
+	response.Error(c, ErrInvitationInvalid)
 }
 
 // Preview tells the page whom the link is for, without using it up.
@@ -57,7 +58,7 @@ func (h *ActivationHandler) Begin(c *gin.Context) {
 	creation, err := h.passkeys.BeginActivation(c.Request.Context(), inv.UserID)
 	if err != nil {
 		zap.L().Warn("activation: could not begin the passkey registration", zap.String("user_id", inv.UserID), zap.Error(err))
-		response.BadRequest(c, "could not start passkey registration")
+		response.Error(c, ErrPasskeyBeginFailed)
 		return
 	}
 	response.OK(c, creation)
@@ -73,7 +74,7 @@ func (h *ActivationHandler) Finish(c *gin.Context) {
 		Credential json.RawMessage `json:"credential"`
 	}
 	if err := c.ShouldBindJSON(&wrapper); err != nil {
-		response.BadRequest(c, "invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -90,7 +91,8 @@ func (h *ActivationHandler) Finish(c *gin.Context) {
 		if relErr := h.invitations.Release(c.Request.Context(), inv.ID); relErr != nil {
 			zap.L().Error("activation: could not release the link after a failed attempt", zap.Error(relErr))
 		}
-		response.BadRequest(c, err.Error())
+		zap.L().Warn("activation: the passkey registration failed", zap.String("user_id", inv.UserID), zap.Error(err))
+		response.Error(c, ErrPasskeyRegisterFailed)
 		return
 	}
 
@@ -102,7 +104,7 @@ func (h *ActivationHandler) Finish(c *gin.Context) {
 	roles, err := h.authRepo.GetUserRoles(c.Request.Context(), user.ID)
 	if err != nil {
 		zap.L().Error("activation: could not load roles", zap.String("user_id", user.ID), zap.Error(err))
-		response.InternalError(c, "activation failed")
+		response.Error(c, apperrors.Internal)
 		return
 	}
 	roleCodes := make([]string, len(roles))
@@ -113,7 +115,7 @@ func (h *ActivationHandler) Finish(c *gin.Context) {
 		&JWTClaims{UserID: user.ID, Name: user.Name, Roles: roleCodes}, "")
 	if err != nil {
 		zap.L().Error("activation: could not issue tokens", zap.String("user_id", user.ID), zap.Error(err))
-		response.InternalError(c, "activation failed")
+		response.Error(c, apperrors.Internal)
 		return
 	}
 	if err := h.authRepo.UpdateLastLogin(c.Request.Context(), user.ID); err != nil {
@@ -145,5 +147,5 @@ func (h *ActivationHandler) fail(c *gin.Context, err error) {
 	}
 	annotateFailedSignIn(c, "activation", "error")
 	zap.L().Error("activation failed", zap.Error(err))
-	response.InternalError(c, "activation failed")
+	response.Error(c, apperrors.Internal)
 }

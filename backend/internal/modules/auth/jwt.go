@@ -3,8 +3,12 @@ package auth
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"net/http"
 	"time"
+
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -164,8 +168,11 @@ func (jm *JWTManager) ParseToken(tokenString string) (*JWTClaims, error) {
 		return jm.secretKey, nil
 	})
 
+	if errors.Is(err, jwt.ErrTokenExpired) {
+		return nil, ErrTokenExpired
+	}
 	if err != nil {
-		return nil, err
+		return nil, ErrInvalidToken
 	}
 
 	if claims, ok := token.Claims.(*JWTClaims); ok && token.Valid {
@@ -213,9 +220,9 @@ func generateTokenID() (string, error) {
 
 // JWT errors
 var (
-	ErrInvalidToken      = NewAuthError("INVALID_TOKEN", "Invalid token")
-	ErrTokenExpired      = NewAuthError("TOKEN_EXPIRED", "Token has expired")
-	ErrInvalidTokenType  = NewAuthError("INVALID_TOKEN_TYPE", "Invalid token type")
+	ErrInvalidToken     = apperrors.Def(http.StatusUnauthorized, "INVALID_TOKEN", "登录凭证无效，请重新登录")
+	ErrTokenExpired     = apperrors.Def(http.StatusUnauthorized, "TOKEN_EXPIRED", "登录已过期，请重新登录")
+	ErrInvalidTokenType = NewAuthError("INVALID_TOKEN_TYPE", "Invalid token type")
 )
 // SessionKey is the id the session is stored under: the login's SessionID, or the
 // token id for tokens that predate it.

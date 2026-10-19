@@ -1,10 +1,10 @@
 package auth
 
 import (
-	"errors"
 	"strconv"
 	"strings"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -79,7 +79,7 @@ func (h *UserHandler) MenuList(c *gin.Context) {
 func (h *UserHandler) ListUsers(c *gin.Context) {
 	var req UserListRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.Error(c, apperrors.Param(badIntParam(c, "page", "page_size")))
 		return
 	}
 
@@ -107,18 +107,13 @@ func (h *UserHandler) GetUser(c *gin.Context) {
 func (h *UserHandler) CreateUser(c *gin.Context) {
 	var req CreateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	user, err := h.service.CreateUser(c.Request.Context(), &req, GetUserID(c))
 	if err != nil {
-		switch err {
-		case ErrUsernameExists, ErrUserAlreadyExists:
-			response.Conflict(c, err.Error())
-		default:
-			response.Error(c, err)
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -130,7 +125,7 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 // back in; either way the link is shown once and only its hash is kept.
 func (h *UserHandler) CreateInvitation(c *gin.Context) {
 	if h.invitations == nil {
-		response.Error(c, errors.New("activation links are not available"))
+		response.Error(c, ErrInvitationsUnavailable)
 		return
 	}
 	id := c.Param("id")
@@ -138,14 +133,7 @@ func (h *UserHandler) CreateInvitation(c *gin.Context) {
 
 	token, expires, err := h.invitations.Create(c.Request.Context(), id, actor)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrUserNotFound):
-			response.NotFound(c, err.Error())
-		case errors.Is(err, ErrInvalidStatus):
-			response.BadRequest(c, "the account is not active")
-		default:
-			response.Error(c, err)
-		}
+		response.Error(c, err)
 		return
 	}
 	zap.L().Info("activation link issued", zap.String("user_id", id), zap.String("by", actor))
@@ -159,20 +147,13 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 
 	var req UpdateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	user, err := h.service.UpdateUser(c.Request.Context(), id, &req, GetUserID(c))
 	if err != nil {
-		switch err {
-		case ErrUserNotFound:
-			response.NotFound(c, err.Error())
-		case ErrInvalidStatus:
-			response.BadRequest(c, err.Error())
-		default:
-			response.Error(c, err)
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -184,14 +165,7 @@ func (h *UserHandler) DeleteUser(c *gin.Context) {
 
 	err := h.service.DeleteUser(c.Request.Context(), id, GetUserID(c))
 	if err != nil {
-		switch err {
-		case ErrUserNotFound:
-			response.NotFound(c, err.Error())
-		case ErrCannotDeleteSelf:
-			response.Forbidden(c, err.Error())
-		default:
-			response.Error(c, err)
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -203,7 +177,7 @@ func (h *UserHandler) SetUserRoles(c *gin.Context) {
 
 	var req SetUserRolesRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -213,10 +187,6 @@ func (h *UserHandler) SetUserRoles(c *gin.Context) {
 
 	err := h.service.SetUserRoles(c.Request.Context(), userID, req.RoleIDs, assignedBy)
 	if err != nil {
-		if errors.Is(err, ErrUserNotFound) {
-			response.NotFound(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -263,7 +233,7 @@ func (h *UserHandler) ListRoles(c *gin.Context) {
 func (h *UserHandler) GetRole(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid role id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -279,24 +249,12 @@ func (h *UserHandler) GetRole(c *gin.Context) {
 func (h *UserHandler) CreateRole(c *gin.Context) {
 	var req CreateRoleRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	role, err := h.service.CreateRole(c.Request.Context(), &req, GetUserID(c))
 	if err != nil {
-		if errors.Is(err, ErrUnknownMenu) {
-			response.BadRequest(c, err.Error())
-			return
-		}
-		if err == ErrRoleCodeExists {
-			response.Conflict(c, err.Error())
-			return
-		}
-		if err == ErrInvalidRecruitDataScope {
-			response.BadRequest(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -307,30 +265,19 @@ func (h *UserHandler) CreateRole(c *gin.Context) {
 func (h *UserHandler) UpdateRole(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid role id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req UpdateRoleRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	role, err := h.service.UpdateRole(c.Request.Context(), id, &req, GetUserID(c))
 	if err != nil {
-		if errors.Is(err, ErrUnknownMenu) {
-			response.BadRequest(c, err.Error())
-			return
-		}
-		switch err {
-		case ErrRoleNotFound:
-			response.NotFound(c, err.Error())
-		case ErrInvalidDataScope, ErrInvalidRecruitDataScope:
-			response.BadRequest(c, err.Error())
-		default:
-			response.Error(c, err)
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -340,20 +287,13 @@ func (h *UserHandler) UpdateRole(c *gin.Context) {
 func (h *UserHandler) DeleteRole(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid role id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	err = h.service.DeleteRole(c.Request.Context(), id, GetUserID(c))
 	if err != nil {
-		switch err {
-		case ErrRoleNotFound:
-			response.NotFound(c, err.Error())
-		case ErrRoleIsSystem:
-			response.Forbidden(c, err.Error())
-		default:
-			response.Error(c, err)
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -372,7 +312,7 @@ func (h *UserHandler) ListPermissions(c *gin.Context) {
 func (h *UserHandler) GetRolePermissions(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid role id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	codes, err := h.service.GetRolePermissions(c.Request.Context(), id)
@@ -386,21 +326,29 @@ func (h *UserHandler) GetRolePermissions(c *gin.Context) {
 func (h *UserHandler) SetRolePermissions(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid role id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	var req SetRolePermissionsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if err := h.service.SetRolePermissions(c.Request.Context(), id, &req, GetUserID(c)); err != nil {
-		if err == ErrRoleNotFound {
-			response.NotFound(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
 	response.NoContent(c)
+}
+
+// badIntParam names the first of the query parameters that is present but not an integer ("" when none is).
+func badIntParam(c *gin.Context, names ...string) string {
+	for _, n := range names {
+		if v := c.Query(n); v != "" {
+			if _, err := strconv.Atoi(v); err != nil {
+				return n
+			}
+		}
+	}
+	return names[0]
 }

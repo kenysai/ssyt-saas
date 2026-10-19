@@ -3,7 +3,10 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"time"
+
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -115,7 +118,7 @@ func (sm *SessionManager) Exists(ctx context.Context, key string) (bool, error) 
 var (
 	ErrInvalidTokenID   = NewAuthError("INVALID_TOKEN_ID", "Token ID is required")
 	ErrSessionNotFound  = NewAuthError("SESSION_NOT_FOUND", "Session not found")
-	ErrSessionExpired   = NewAuthError("SESSION_EXPIRED", "Session has expired")
+	ErrSessionExpired   = apperrors.Def(http.StatusUnauthorized, "SESSION_EXPIRED", "会话已失效，请重新登录")
 )
 
 // AuthError represents an auth error

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.uber.org/zap"
 )
@@ -63,7 +64,7 @@ func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest, actorI
 	// For wework users, check if user already exists by ID
 	if authType == "wework" {
 		if req.ID == "" {
-			return nil, errors.New("wework user ID is required")
+			return nil, apperrors.Required("username") // what the user form asks for; only the WeCom sync sends an id
 		}
 		existing, err := s.repo.GetUserByID(ctx, req.ID)
 		if err != nil {
@@ -77,7 +78,7 @@ func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest, actorI
 	// For local users, validate username, password strength, and uniqueness
 	if authType == "local" {
 		if req.Username == "" {
-			return nil, errors.New("username is required for local auth")
+			return nil, apperrors.Required("username")
 		}
 		// A password is optional: without one the account is passwordless and can only
 		// be used after its owner activates it with an invitation link.
@@ -274,7 +275,7 @@ func (s *Service) SetUserRoles(ctx context.Context, userID string, roleIDs []int
 			return err
 		}
 		if len(existing) != len(roleIDs) {
-			return fmt.Errorf("role %d not found", firstMissing(roleIDs, existing))
+			return ErrAssignedRoleNotFound.With("id", firstMissing(roleIDs, existing))
 		}
 	}
 
@@ -320,7 +321,14 @@ func (s *Service) UpdateLastLogin(ctx context.Context, userID string) error {
 // Role operations
 
 func (s *Service) GetRole(ctx context.Context, id int) (*Role, error) {
-	return s.repo.GetRoleByID(ctx, id)
+	role, err := s.repo.GetRoleByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if role == nil {
+		return nil, ErrRoleNotFound
+	}
+	return role, nil
 }
 
 func (s *Service) ListRoles(ctx context.Context) (*RoleListResponse, error) {
@@ -336,10 +344,10 @@ func (s *Service) ListRoles(ctx context.Context) (*RoleListResponse, error) {
 
 func (s *Service) CreateRole(ctx context.Context, req *CreateRoleRequest, actorID string) (*Role, error) {
 	if req.Code == "" {
-		return nil, errors.New("role code is required")
+		return nil, apperrors.Required("code")
 	}
 	if req.Name == "" {
-		return nil, errors.New("role name is required")
+		return nil, apperrors.Required("name")
 	}
 	if err := validateDataScope(req.DataScope); err != nil {
 		return nil, err
@@ -482,6 +490,9 @@ func (s *Service) ListPermissions(ctx context.Context) (*PermissionListResponse,
 }
 
 func (s *Service) GetRolePermissions(ctx context.Context, roleID int) ([]string, error) {
+	if _, err := s.GetRole(ctx, roleID); err != nil {
+		return nil, err
+	}
 	return s.repo.GetRolePermissionCodes(ctx, roleID)
 }
 
@@ -517,13 +528,11 @@ func (s *Service) SetRolePermissions(ctx context.Context, roleID int, req *SetRo
 
 // Menu & Permission operations
 
-var ErrUnknownMenu = errors.New("unknown menu code")
-
 // validateMenuCodes refuses a menu that is not in Menus, so a role cannot be given an entry nothing shows.
 func validateMenuCodes(codes []string) error {
 	for _, c := range codes {
 		if !IsMenuCode(c) {
-			return fmt.Errorf("%w: %s", ErrUnknownMenu, c)
+			return ErrUnknownMenu.With("menu", c)
 		}
 	}
 	return nil
