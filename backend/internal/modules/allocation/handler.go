@@ -1,7 +1,6 @@
 package allocation
 
 import (
-	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
@@ -87,27 +86,27 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 func (h *Handler) JoinProject(c *gin.Context) {
 	var req CreateAssignmentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if req.EmployeeID == 0 {
-		response.BadRequest(c, "employee_id is required")
+		response.Error(c, apperrors.Required("employee_id"))
 		return
 	}
 	if req.ProjectID == 0 {
-		response.BadRequest(c, "project_id is required")
+		response.Error(c, apperrors.Required("project_id"))
 		return
 	}
 	if req.JoinDate == "" {
-		response.BadRequest(c, "join_date is required")
+		response.Error(c, apperrors.Required("join_date"))
 		return
 	}
 
 	createdBy := auth.GetUserID(c)
 	assignment, err := h.service.JoinProject(c.Request.Context(), &req, createdBy)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -117,17 +116,17 @@ func (h *Handler) JoinProject(c *gin.Context) {
 func (h *Handler) RebalanceEmployee(c *gin.Context) {
 	var req RebalanceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if req.EmployeeID == 0 {
-		response.BadRequest(c, "employee_id is required")
+		response.Error(c, apperrors.Required("employee_id"))
 		return
 	}
 
 	assignments, err := h.service.RebalanceEmployee(c.Request.Context(), &req, auth.GetUserID(c))
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -137,13 +136,13 @@ func (h *Handler) RebalanceEmployee(c *gin.Context) {
 func (h *Handler) GetAssignment(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	assignment, err := h.service.GetAssignment(c.Request.Context(), id)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -181,19 +180,19 @@ func (h *Handler) ListAssignments(c *gin.Context) {
 func (h *Handler) UpdateAssignment(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req UpdateAssignmentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	assignment, err := h.service.UpdateAssignment(c.Request.Context(), id, &req, auth.GetUserID(c))
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -203,17 +202,17 @@ func (h *Handler) UpdateAssignment(c *gin.Context) {
 func (h *Handler) WithdrawAssignment(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	var req WithdrawAssignmentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	result, err := h.service.WithdrawAssignment(c.Request.Context(), id, req.Reason, auth.GetUserID(c))
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, result)
@@ -222,24 +221,24 @@ func (h *Handler) WithdrawAssignment(c *gin.Context) {
 func (h *Handler) LeaveProject(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req LeaveProjectRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if req.LeaveDate == "" {
-		response.BadRequest(c, "leave_date is required")
+		response.Error(c, apperrors.Required("leave_date"))
 		return
 	}
 
 	assignment, err := h.service.LeaveProject(c.Request.Context(), id, &req, auth.GetUserID(c))
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -250,21 +249,25 @@ func (h *Handler) LeaveProject(c *gin.Context) {
 func (h *Handler) TransferAssignment(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid assignment id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	var req TransferRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
-	if req.TargetProjectID == 0 || req.EffectiveDate == "" {
-		response.BadRequest(c, "target_project_id and effective_date are required")
+	if req.TargetProjectID == 0 {
+		response.Error(c, apperrors.Required("target_project_id"))
+		return
+	}
+	if req.EffectiveDate == "" {
+		response.Error(c, apperrors.Required("effective_date"))
 		return
 	}
 	result, err := h.service.TransferAssignment(c.Request.Context(), id, &req, auth.GetUserID(c))
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, result)
@@ -275,27 +278,27 @@ func (h *Handler) TransferAssignment(c *gin.Context) {
 func (h *Handler) CreateAdjustment(c *gin.Context) {
 	var req CreateAdjustmentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if req.AssignmentID == 0 {
-		response.BadRequest(c, "assignment_id is required")
+		response.Error(c, apperrors.Required("assignment_id"))
 		return
 	}
 	if req.Month == "" {
-		response.BadRequest(c, "month is required")
+		response.Error(c, apperrors.Required("month"))
 		return
 	}
 	if req.Reason == "" {
-		response.BadRequest(c, "reason is required")
+		response.Error(c, apperrors.Required("reason"))
 		return
 	}
 
 	createdBy := auth.GetUserID(c)
 	adjustment, err := h.service.CreateAdjustment(c.Request.Context(), &req, createdBy)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -313,7 +316,7 @@ func (h *Handler) ListAdjustments(c *gin.Context) {
 
 	adjustments, err := h.service.ListAdjustments(c.Request.Context(), employeeID, month)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -323,12 +326,12 @@ func (h *Handler) ListAdjustments(c *gin.Context) {
 func (h *Handler) ApproveAdjustment(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	if auth.GetUserID(c) == "" {
-		response.Unauthorized(c, "unauthorized")
+		response.Error(c, apperrors.Unauthorized)
 		return
 	}
 
@@ -340,7 +343,7 @@ func (h *Handler) ApproveAdjustment(c *gin.Context) {
 	}
 	err = h.service.ApproveAdjustment(c.Request.Context(), id, approvedBy, auth.GetUserID(c))
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -352,13 +355,13 @@ func (h *Handler) ApproveAdjustment(c *gin.Context) {
 func (h *Handler) GetMonthlyAllocations(c *gin.Context) {
 	months, err := parseMonthRange(c.Query("month"), c.Query("start_month"), c.Query("end_month"))
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
 	allocations, err := h.service.GetMonthlyAllocations(c.Request.Context(), months)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -368,19 +371,19 @@ func (h *Handler) GetMonthlyAllocations(c *gin.Context) {
 func (h *Handler) GetEmployeeAllocations(c *gin.Context) {
 	employeeID, err := strconv.Atoi(c.Param("employeeID"))
 	if err != nil {
-		response.BadRequest(c, "invalid employee_id")
+		response.Error(c, apperrors.Param("employee_id"))
 		return
 	}
 
 	month := c.Query("month")
 	if month == "" {
-		response.BadRequest(c, "month is required (YYYY-MM format)")
+		response.Error(c, ErrMonthRequired)
 		return
 	}
 
 	allocation, err := h.service.GetEmployeeAllocations(c.Request.Context(), employeeID, month)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -390,19 +393,19 @@ func (h *Handler) GetEmployeeAllocations(c *gin.Context) {
 func (h *Handler) GetProjectAllocations(c *gin.Context) {
 	projectID, err := strconv.Atoi(c.Param("projectID"))
 	if err != nil {
-		response.BadRequest(c, "invalid project_id")
+		response.Error(c, apperrors.Param("project_id"))
 		return
 	}
 
 	month := c.Query("month")
 	if month == "" {
-		response.BadRequest(c, "month is required (YYYY-MM format)")
+		response.Error(c, ErrMonthRequired)
 		return
 	}
 
 	allocations, err := h.service.GetProjectAllocations(c.Request.Context(), projectID, month)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -412,13 +415,13 @@ func (h *Handler) GetProjectAllocations(c *gin.Context) {
 func (h *Handler) GetUnallocatedEmployees(c *gin.Context) {
 	month := c.Query("month")
 	if month == "" {
-		response.BadRequest(c, "month is required (YYYY-MM format)")
+		response.Error(c, ErrMonthRequired)
 		return
 	}
 
 	employees, err := h.service.GetUnallocatedEmployees(c.Request.Context(), month)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -428,13 +431,13 @@ func (h *Handler) GetUnallocatedEmployees(c *gin.Context) {
 func (h *Handler) GetAllocationAnomalies(c *gin.Context) {
 	months, err := parseMonthRange(c.Query("month"), c.Query("start_month"), c.Query("end_month"))
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
 	result, err := h.service.ValidateMonthlyAllocations(c.Request.Context(), months)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -444,13 +447,13 @@ func (h *Handler) GetAllocationAnomalies(c *gin.Context) {
 func (h *Handler) ValidateAllocations(c *gin.Context) {
 	months, err := parseMonthRange(c.Query("month"), c.Query("start_month"), c.Query("end_month"))
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
 	result, err := h.service.ValidateMonthlyAllocations(c.Request.Context(), months)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -464,19 +467,19 @@ func (h *Handler) RecalculateAllocations(c *gin.Context) {
 		EndMonth   string `json:"end_month"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	months, err := parseMonthRange(req.Month, req.StartMonth, req.EndMonth)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
 	err = h.service.RecalculateMonthlyAllocations(c.Request.Context(), months)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -488,13 +491,13 @@ func (h *Handler) RecalculateAllocations(c *gin.Context) {
 func (h *Handler) CreateCertification(c *gin.Context) {
 	var req CreateCertificationRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "invalid request")
+		response.BindError(c, err)
 		return
 	}
 
 	cert, err := h.service.CreateCertification(c.Request.Context(), &req)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -513,7 +516,7 @@ func (h *Handler) ListCertifications(c *gin.Context) {
 	} else if projectID > 0 {
 		certs, err = h.service.GetCertificationsByProject(c.Request.Context(), projectID)
 	} else {
-		response.BadRequest(c, "employee_id or project_id required")
+		response.Error(c, ErrCertFilterRequired)
 		return
 	}
 
@@ -527,20 +530,20 @@ func (h *Handler) ListCertifications(c *gin.Context) {
 
 func (h *Handler) GetCertification(c *gin.Context) {
 	// This endpoint is not implemented - use ListCertifications with filters
-	response.BadRequest(c, "use employee_id or project_id filter")
+	response.Error(c, ErrCertFilterRequired)
 }
 
 func (h *Handler) DeleteCertification(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	err = h.service.DeleteCertification(c.Request.Context(), id)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -552,13 +555,13 @@ func (h *Handler) DeleteCertification(c *gin.Context) {
 func (h *Handler) CreateClientCertification(c *gin.Context) {
 	var req CreateClientCertificationRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "invalid request")
+		response.BindError(c, err)
 		return
 	}
 
 	cert, err := h.service.CreateClientCertification(c.Request.Context(), &req)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -577,7 +580,7 @@ func (h *Handler) ListClientCertifications(c *gin.Context) {
 	} else if clientID > 0 {
 		certs, err = h.service.GetClientCertificationsByClient(c.Request.Context(), clientID)
 	} else {
-		response.BadRequest(c, "employee_id or client_id required")
+		response.Error(c, ErrClientCertFilterRequired)
 		return
 	}
 
@@ -593,13 +596,13 @@ func (h *Handler) GetClientCertification(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	cert, err := h.service.GetClientCertificationByID(c.Request.Context(), id)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -610,19 +613,19 @@ func (h *Handler) UpdateClientCertification(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req UpdateCertificationRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "invalid request")
+		response.BindError(c, err)
 		return
 	}
 
 	cert, err := h.service.UpdateClientCertification(c.Request.Context(), id, &req)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -633,13 +636,13 @@ func (h *Handler) DeleteClientCertification(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	err = h.service.DeleteClientCertification(c.Request.Context(), id)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -651,13 +654,13 @@ func (h *Handler) GetEmployeeAllCertifications(c *gin.Context) {
 	employeeIDStr := c.Param("employeeID")
 	employeeID, err := strconv.Atoi(employeeIDStr)
 	if err != nil {
-		response.BadRequest(c, "invalid employee_id")
+		response.Error(c, apperrors.Param("employee_id"))
 		return
 	}
 
 	allCerts, err := h.service.GetEmployeeAllCertifications(c.Request.Context(), employeeID)
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 
@@ -676,40 +679,4 @@ func parseIntParam(c *gin.Context, key string, defaultVal int) int {
 		return defaultVal
 	}
 	return i
-}
-
-func handleError(c *gin.Context, err error) {
-	errStr := err.Error()
-	var overlapsEnded *OverlapsEndedError
-	switch {
-	case errors.As(err, &overlapsEnded):
-		// 409 with the facts, so the screen can say which earlier assignment it clashes with
-		response.AppError(c, &apperrors.AppError{
-			Code: apperrors.ErrConflict, Message: errStr,
-			Details: map[string]string{
-				"reason": "overlaps_ended_assignment", "project": overlapsEnded.Project,
-				"join_date": overlapsEnded.JoinDate, "end_date": overlapsEnded.EndDate,
-			},
-		})
-	case errors.Is(err, ErrMonthRequired) || errors.Is(err, ErrMonthFormat) || errors.Is(err, ErrRangeRequired) || errors.Is(err, ErrRangeFormat) || errors.Is(err, ErrRangeOrder) || errors.Is(err, ErrRangeTooLong):
-		response.BadRequest(c, errStr)
-	case errors.Is(err, ErrTransferDateFormat) || errors.Is(err, ErrTransferSameProject) || errors.Is(err, ErrTransferDate) || errors.Is(err, ErrTransferShare) || errors.Is(err, ErrAssignmentAlreadyLeft):
-		response.BadRequest(c, errStr)
-	case errors.Is(err, ErrAdjustmentApproved):
-		response.Conflict(c, errStr)
-	case errors.Is(err, ErrWithdrawReasonRequired) || errors.Is(err, ErrWithdrawReasonTooLong) || errors.Is(err, ErrLeaveReasonTooLong):
-		response.BadRequest(c, errStr)
-	case errors.Is(err, ErrSharesMismatch) || errors.Is(err, ErrSharesRange) || errors.Is(err, ErrSharesSum) || errors.Is(err, ErrUseRebalance):
-		response.BadRequest(c, errStr)
-	case errors.Is(err, ErrJoinDateFormat) || errors.Is(err, ErrLeaveDateFormat) || errors.Is(err, ErrPlannedLeaveFormat) ||
-		errors.Is(err, ErrLeaveBeforeJoin) || errors.Is(err, ErrAllocationPctRange) || errors.Is(err, ErrAdjustedPctRange) ||
-		errors.Is(err, ErrAdjustmentMonthFormat) || errors.Is(err, ErrCertifiedAtFormat):
-		response.BadRequest(c, errStr)
-	case errStr == "assignment not found" || errStr == "employee not found" || errStr == "project not found" || errStr == "adjustment not found" || errStr == "certification not found":
-		response.NotFound(c, errStr)
-	case errStr == "employee already assigned to this project" || errStr == "cannot update left assignment" || errStr == "employee already left this project":
-		response.BadRequest(c, errStr)
-	default:
-		response.Error(c, err)
-	}
 }

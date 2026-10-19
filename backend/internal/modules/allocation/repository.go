@@ -9,7 +9,9 @@ import (
 
 	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/pkg/datascope"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -266,7 +268,7 @@ func lockShares(ctx context.Context, tx pgx.Tx, employeeID int, ids []int) (map[
 	}
 	for _, id := range ids {
 		if _, ok := out[id]; !ok {
-			return nil, fmt.Errorf("assignment not found")
+			return nil, apperrors.AssignmentNotFound
 		}
 	}
 	return out, nil
@@ -338,7 +340,7 @@ func (r *Repository) splitShareTx(ctx context.Context, tx pgx.Tx, employeeID int
 	`, s.AssignmentID, employeeID, AssignmentStatusLeft).Scan(&old.ProjectID, &old.Role, &old.PlannedLeave, &old.ProjectLevel, &old.Notes, &old.AllocationPct)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("assignment not found")
+			return apperrors.AssignmentNotFound
 		}
 		return fmt.Errorf("failed to read assignment: %w", err)
 	}
@@ -465,7 +467,7 @@ func (r *Repository) UpdateAssignment(ctx context.Context, assignment *ProjectAs
 		FROM project_assignments WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 	`, assignment.ID).Scan(&old.Role, &old.AllocationPct, &old.PlannedLeave, &old.ProjectLevel, &old.Notes)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("assignment not found")
+		return apperrors.AssignmentNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("failed to read assignment: %w", err)
@@ -515,7 +517,7 @@ func (r *Repository) LeaveAssignment(ctx context.Context, id int, leaveDate time
 	if errors.Is(err, pgx.ErrNoRows) {
 		var one int
 		if e := tx.QueryRow(ctx, `SELECT 1 FROM project_assignments WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&one); errors.Is(e, pgx.ErrNoRows) {
-			return fmt.Errorf("assignment not found")
+			return apperrors.AssignmentNotFound
 		}
 		return ErrAssignmentAlreadyLeft
 	}
@@ -720,7 +722,7 @@ func (r *Repository) ApproveAdjustment(ctx context.Context, id int, approvedBy *
 	if errors.Is(err, pgx.ErrNoRows) {
 		var one int
 		if e := tx.QueryRow(ctx, `SELECT 1 FROM allocation_adjustments WHERE id = $1`, id).Scan(&one); errors.Is(e, pgx.ErrNoRows) {
-			return fmt.Errorf("adjustment not found")
+			return ErrAdjustmentNotFound
 		}
 		return ErrAdjustmentApproved
 	}
@@ -873,6 +875,9 @@ func (r *Repository) CreateCertification(ctx context.Context, cert *EmployeeProj
 		cert.EmployeeID, cert.ProjectID, cert.Level, cert.CertifiedAt, cert.Notes, now,
 	).Scan(&cert.ID, &cert.CreatedAt)
 
+	if isUniqueViolation(err) {
+		return ErrCertTaken
+	}
 	if err != nil {
 		return fmt.Errorf("failed to create certification: %w", err)
 	}
@@ -956,7 +961,7 @@ func (r *Repository) DeleteCertification(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to delete certification: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("certification not found")
+		return ErrCertNotFound
 	}
 	return nil
 }
@@ -975,6 +980,9 @@ func (r *Repository) CreateClientCertification(ctx context.Context, cert *Employ
 		cert.EmployeeID, cert.ClientID, cert.Level, cert.CertifiedAt, cert.Notes, now, now,
 	).Scan(&cert.ID, &cert.CreatedAt, &cert.UpdatedAt)
 
+	if isUniqueViolation(err) {
+		return ErrClientCertTaken
+	}
 	if err != nil {
 		return fmt.Errorf("failed to create client certification: %w", err)
 	}
@@ -1065,6 +1073,9 @@ func (r *Repository) GetClientCertificationByID(ctx context.Context, id int) (*E
 		&c.ID, &c.EmployeeID, &c.ClientID, &c.Level, &c.CertifiedAt, &c.Notes, &c.CreatedAt, &c.UpdatedAt,
 		&c.Client.ID, &c.Client.Name,
 	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrClientCertNotFound
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to get client certification: %w", err)
 	}
@@ -1083,7 +1094,7 @@ func (r *Repository) UpdateClientCertification(ctx context.Context, id int, leve
 		return fmt.Errorf("failed to update client certification: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("client certification not found")
+		return ErrClientCertNotFound
 	}
 	return nil
 }
@@ -1095,7 +1106,13 @@ func (r *Repository) DeleteClientCertification(ctx context.Context, id int) erro
 		return fmt.Errorf("failed to delete client certification: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("client certification not found")
+		return ErrClientCertNotFound
 	}
 	return nil
+}
+
+// isUniqueViolation: the row breaks a unique constraint (an employee's certification of a level exists already).
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }

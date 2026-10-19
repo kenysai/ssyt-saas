@@ -2,26 +2,10 @@ package allocation
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
-)
 
-var (
-	// ErrTransferDateFormat: a date that is not YYYY-MM-DD is the caller's mistake, not the server's.
-	ErrTransferDateFormat = errors.New("effective_date and planned_leave must be dates in YYYY-MM-DD format")
-	// ErrTransferSameProject: the target is the project the person is already moving from.
-	ErrTransferSameProject = errors.New("the target project must be a different project")
-	// ErrTransferDate: a transfer needs a day on which the old assignment has already begun and has not yet ended.
-	ErrTransferDate = errors.New("effective_date must be after the join date and before the planned leave date")
-	// ErrTransferShare: more than the assignment's own share cannot move.
-	ErrTransferShare = errors.New("allocation_pct must be between 1 and the assignment's own percentage")
-	// ErrAssignmentAlreadyLeft: the assignment ended (or was moved) before this request got to it.
-	ErrAssignmentAlreadyLeft = errors.New("employee already left this project")
-	// ErrLeaveReasonTooLong: the reason is kept in the change log, whose remarks hold at most 500 characters.
-	ErrLeaveReasonTooLong = errors.New("the reason is too long (max 500 characters)")
-	// ErrAdjustmentApproved: an adjustment is approved once; the first approver and time stay.
-	ErrAdjustmentApproved = errors.New("adjustment already approved")
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
 // planTransfer works out how the source assignment's share is split: what moves to the new project and what stays.
@@ -38,7 +22,7 @@ func planTransfer(src *ProjectAssignment, effective time.Time, movePct int) (mov
 		movePct = src.AllocationPct
 	}
 	if movePct < 1 || movePct > src.AllocationPct {
-		return 0, 0, ErrTransferShare
+		return 0, 0, ErrTransferShare.With("max", src.AllocationPct)
 	}
 	return movePct, src.AllocationPct - movePct, nil
 }
@@ -53,7 +37,8 @@ func (s *Service) overlapsEndedError(ctx context.Context, c *ProjectAssignment) 
 	if e := assignmentEnd(c); e != nil {
 		end = e.Format("2006-01-02")
 	}
-	return &OverlapsEndedError{Project: name, JoinDate: c.JoinDate.Format("2006-01-02"), EndDate: end}
+	return ErrOverlapsEnded.With("reason", "overlaps_ended_assignment", "project", name,
+		"join_date", c.JoinDate.Format("2006-01-02"), "end_date", end)
 }
 
 // TransferAssignment moves a person from one project to another from a date, in one step. The new assignment takes
@@ -66,7 +51,7 @@ func (s *Service) TransferAssignment(ctx context.Context, id int, req *TransferR
 		return nil, fmt.Errorf("failed to get assignment: %w", err)
 	}
 	if src == nil {
-		return nil, errors.New("assignment not found")
+		return nil, apperrors.AssignmentNotFound
 	}
 	if err := s.requireAssignmentInScope(ctx, src); err != nil {
 		return nil, err
@@ -88,7 +73,7 @@ func (s *Service) TransferAssignment(ctx context.Context, id int, req *TransferR
 		return nil, fmt.Errorf("failed to validate project: %w", err)
 	}
 	if target == nil {
-		return nil, errors.New("project not found")
+		return nil, apperrors.ProjectNotFound
 	}
 
 	to := &ProjectAssignment{
@@ -119,7 +104,7 @@ func (s *Service) TransferAssignment(ctx context.Context, id int, req *TransferR
 		if a.Status == AssignmentStatusLeft {
 			ended = append(ended, a)
 		} else if a.ProjectID == req.TargetProjectID {
-			return nil, errors.New("employee already assigned to this project")
+			return nil, ErrAlreadyAssigned
 		}
 	}
 	if clash := overlappingAssignments(ended, effective, to.PlannedLeave); len(clash) > 0 {

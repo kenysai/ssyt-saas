@@ -4,7 +4,6 @@ package apitest
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 
 	"github.com/dgt-saas/backend/internal/testutil"
@@ -348,26 +347,16 @@ func TestAllocationRangeOverAllocatedMonth(t *testing.T) {
 func TestAllocationRangeValidation400(t *testing.T) {
 	f := newAlloc(t)
 	f.env.Assignment(t, f.emp, f.p1, 100, "2024-01-01", "")
-	cases := []struct{ query, msg string }{
-		{"start_month=2024-01", "start_month and end_month are both required"},
-		{"end_month=2024-01", "start_month and end_month are both required"},
-		{"start_month=2024-1&end_month=2024-02", "start_month and end_month must be YYYY-MM"},
-		{"start_month=2024-05&end_month=2024-04", "end_month must not be before start_month"},
-		{"start_month=2024-01&end_month=2025-01", "range cannot exceed 12 months"},
+	cases := []struct{ query, code string }{
+		{"start_month=2024-01", "ALLOCATION_RANGE_REQUIRED"},
+		{"end_month=2024-01", "ALLOCATION_RANGE_REQUIRED"},
+		{"start_month=2024-1&end_month=2024-02", "ALLOCATION_RANGE_INVALID"},
+		{"start_month=2024-05&end_month=2024-04", "ALLOCATION_RANGE_ORDER"},
+		{"start_month=2024-01&end_month=2025-01", "ALLOCATION_RANGE_TOO_LONG"},
 	}
 	for _, path := range []string{"/api/allocations/monthly?", "/api/allocations/anomalies?"} {
 		for _, c := range cases {
-			r := f.env.Do(t, testutil.Admin, "GET", path+c.query, nil)
-			want(t, r, 400)
-			var body struct {
-				Error struct {
-					Message string `json:"message"`
-				} `json:"error"`
-			}
-			_ = json.Unmarshal(r.Body, &body)
-			if body.Error.Message != c.msg {
-				t.Fatalf("%s%s: message %q want %q", path, c.query, body.Error.Message, c.msg)
-			}
+			wantErr(t, f.env.Do(t, testutil.Admin, "GET", path+c.query, nil), 400, c.code)
 		}
 	}
 	want(t, f.env.Do(t, testutil.Admin, "GET", "/api/allocations/monthly?start_month=2024-01&end_month=2024-12", nil), 200)

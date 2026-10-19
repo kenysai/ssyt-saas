@@ -1,7 +1,6 @@
 package allocation
 
 import (
-	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -9,15 +8,6 @@ import (
 
 // MaxRangeMonths is the longest month range (inclusive) a period query may span.
 const MaxRangeMonths = 12
-
-var (
-	ErrMonthRequired = errors.New("month is required (YYYY-MM format)")
-	ErrMonthFormat   = errors.New("月份格式不正确，应为 YYYY-MM")
-	ErrRangeRequired = errors.New("start_month and end_month are both required")
-	ErrRangeFormat   = errors.New("start_month and end_month must be YYYY-MM")
-	ErrRangeOrder    = errors.New("end_month must not be before start_month")
-	ErrRangeTooLong  = errors.New("range cannot exceed 12 months")
-)
 
 // parseMonthRange resolves the month filter into the ascending list of month starts.
 // start/end win over month; a single month yields a one-element list.

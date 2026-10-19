@@ -1,38 +1,8 @@
 package allocation
 
 import (
-	"errors"
-	"fmt"
 	"time"
 )
-
-var (
-	// ErrSharesMismatch: submitted shares do not cover exactly the required assignments.
-	ErrSharesMismatch = errors.New("shares must cover exactly the overlapping assignments")
-	// ErrWithdrawReasonRequired / ErrWithdrawReasonTooLong: withdrawing an assignment needs a reason on record.
-	ErrWithdrawReasonRequired = errors.New("a reason is required to withdraw an assignment")
-	ErrWithdrawReasonTooLong  = errors.New("the reason is too long (max 500 characters)")
-	// ErrSharesRange: a share is outside the allowed percentage range.
-	ErrSharesRange = errors.New("allocation_pct out of range")
-	// ErrSharesSum: shares do not add up to 100.
-	ErrSharesSum = errors.New("allocation percentages must add up to 100")
-	// ErrUseRebalance: a lone percentage edit on a parallel assignment would break the 100 total.
-	ErrUseRebalance = errors.New("this assignment runs in parallel with others; use the rebalance endpoint to change allocation_pct")
-)
-
-// OverlapsEndedError: the new period shares days with an assignment the person already has that has
-// ended. Both would then count for those days, so the month shows more than 100%. Whoever is adding
-// the assignment has to settle it first: the earlier assignment was a mistake (withdraw it), or
-// the dates are wrong.
-type OverlapsEndedError struct {
-	Project  string
-	JoinDate string
-	EndDate  string
-}
-
-func (e *OverlapsEndedError) Error() string {
-	return fmt.Sprintf("the new period overlaps an assignment that has already ended: %s (%s ~ %s)", e.Project, e.JoinDate, e.EndDate)
-}
 
 // assignmentEnd returns the first day the employee is NOT on the assignment, or nil if open-ended.
 func assignmentEnd(a *ProjectAssignment) *time.Time {
@@ -111,7 +81,7 @@ func validateShares(requiredIDs []int, shares []AssignmentShare, newPct *int) er
 		}
 		seen[s.AssignmentID] = true
 		if s.AllocationPct < 1 || s.AllocationPct > 100 {
-			return fmt.Errorf("%w: %d%%", ErrSharesRange, s.AllocationPct)
+			return ErrSharesRange.With("max", 100)
 		}
 		total += s.AllocationPct
 	}
@@ -121,12 +91,12 @@ func validateShares(requiredIDs []int, shares []AssignmentShare, newPct *int) er
 			max = 99
 		}
 		if *newPct < 1 || *newPct > max {
-			return fmt.Errorf("%w: %d%%", ErrSharesRange, *newPct)
+			return ErrSharesRange.With("max", max)
 		}
 		total += *newPct
 	}
 	if total != 100 {
-		return fmt.Errorf("%w: %d%%", ErrSharesSum, total)
+		return ErrSharesSum.With("total", total)
 	}
 	return nil
 }

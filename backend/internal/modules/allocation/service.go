@@ -2,7 +2,6 @@ package allocation
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -10,18 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dgt-saas/backend/internal/pkg/bizdate"
-)
-
-// Mistakes in a request (answered with 400). The messages are shown to the user as they are, so they are in Chinese.
-var (
-	ErrJoinDateFormat        = errors.New("加入日期格式不正确，应为 YYYY-MM-DD")
-	ErrLeaveDateFormat       = errors.New("离开日期格式不正确，应为 YYYY-MM-DD")
-	ErrPlannedLeaveFormat    = errors.New("计划离开日期格式不正确，应为 YYYY-MM-DD")
-	ErrLeaveBeforeJoin       = errors.New("离开日期不能早于加入日期")
-	ErrAllocationPctRange    = errors.New("占比必须在 0 到 100 之间")
-	ErrAdjustedPctRange      = errors.New("调整后占比必须在 0 到 100 之间")
-	ErrAdjustmentMonthFormat = errors.New("调整月份格式不正确，应为 YYYY-MM-DD")
-	ErrCertifiedAtFormat     = errors.New("认证日期格式不正确，应为 YYYY-MM-DD")
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
 type Service struct {
@@ -40,7 +28,7 @@ func (s *Service) requireEmployeeInScope(ctx context.Context, employeeID int) er
 		return fmt.Errorf("failed to check data scope: %w", err)
 	}
 	if !ok {
-		return errors.New("employee not found")
+		return apperrors.EmployeeNotFound
 	}
 	return nil
 }
@@ -52,7 +40,7 @@ func (s *Service) requireAssignmentInScope(ctx context.Context, a *ProjectAssign
 		return fmt.Errorf("failed to check data scope: %w", err)
 	}
 	if !ok {
-		return errors.New("assignment not found")
+		return apperrors.AssignmentNotFound
 	}
 	return nil
 }
@@ -68,7 +56,7 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 		return nil, fmt.Errorf("failed to validate employee: %w", err)
 	}
 	if employee == nil {
-		return nil, errors.New("employee not found")
+		return nil, apperrors.EmployeeNotFound
 	}
 
 	// Validate project exists
@@ -77,7 +65,7 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 		return nil, fmt.Errorf("failed to validate project: %w", err)
 	}
 	if project == nil {
-		return nil, errors.New("project not found")
+		return nil, apperrors.ProjectNotFound
 	}
 
 	// Check for existing active assignment
@@ -86,7 +74,7 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 		return nil, fmt.Errorf("failed to check existing assignment: %w", err)
 	}
 	if existing != nil && existing.Status != AssignmentStatusLeft {
-		return nil, errors.New("employee already assigned to this project")
+		return nil, ErrAlreadyAssigned
 	}
 
 	// Parse join date
@@ -169,14 +157,14 @@ func (s *Service) LeaveProject(ctx context.Context, assignmentID int, req *Leave
 		return nil, fmt.Errorf("failed to get assignment: %w", err)
 	}
 	if assignment == nil {
-		return nil, errors.New("assignment not found")
+		return nil, apperrors.AssignmentNotFound
 	}
 	if err := s.requireAssignmentInScope(ctx, assignment); err != nil {
 		return nil, err
 	}
 
 	if assignment.Status == AssignmentStatusLeft {
-		return nil, errors.New("employee already left this project")
+		return nil, ErrAssignmentAlreadyLeft
 	}
 
 	reason := strings.TrimSpace(req.Reason)
@@ -213,7 +201,7 @@ func (s *Service) GetAssignment(ctx context.Context, id int) (*ProjectAssignment
 		return nil, fmt.Errorf("failed to get assignment: %w", err)
 	}
 	if assignment == nil {
-		return nil, errors.New("assignment not found")
+		return nil, apperrors.AssignmentNotFound
 	}
 	if err := s.requireAssignmentInScope(ctx, assignment); err != nil {
 		return nil, err
@@ -267,14 +255,14 @@ func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssig
 		return nil, fmt.Errorf("failed to get assignment: %w", err)
 	}
 	if assignment == nil {
-		return nil, errors.New("assignment not found")
+		return nil, apperrors.AssignmentNotFound
 	}
 	if err := s.requireAssignmentInScope(ctx, assignment); err != nil {
 		return nil, err
 	}
 
 	if assignment.Status == AssignmentStatusLeft {
-		return nil, errors.New("cannot update left assignment")
+		return nil, ErrLeftImmutable
 	}
 
 	if req.Role != "" {
@@ -347,7 +335,7 @@ func (s *Service) RebalanceEmployee(ctx context.Context, req *RebalanceRequest, 
 		return nil, fmt.Errorf("failed to validate employee: %w", err)
 	}
 	if employee == nil {
-		return nil, errors.New("employee not found")
+		return nil, apperrors.EmployeeNotFound
 	}
 
 	current, err := s.repo.ListAssignmentsByEmployee(ctx, req.EmployeeID, false)
@@ -395,7 +383,7 @@ func (s *Service) WithdrawAssignment(ctx context.Context, id int, reason, by str
 		return nil, fmt.Errorf("failed to get assignment: %w", err)
 	}
 	if assignment == nil {
-		return nil, errors.New("assignment not found")
+		return nil, apperrors.AssignmentNotFound
 	}
 	if err := s.requireAssignmentInScope(ctx, assignment); err != nil {
 		return nil, err
@@ -405,7 +393,7 @@ func (s *Service) WithdrawAssignment(ctx context.Context, id int, reason, by str
 		return nil, err
 	}
 	if !done {
-		return nil, errors.New("assignment not found")
+		return nil, apperrors.AssignmentNotFound
 	}
 
 	// What is left over the days the withdrawn one covered.
@@ -437,7 +425,7 @@ func (s *Service) CreateAdjustment(ctx context.Context, req *CreateAdjustmentReq
 		return nil, fmt.Errorf("failed to get assignment: %w", err)
 	}
 	if assignment == nil {
-		return nil, errors.New("assignment not found")
+		return nil, apperrors.AssignmentNotFound
 	}
 	if err := s.requireAssignmentInScope(ctx, assignment); err != nil {
 		return nil, err
@@ -517,7 +505,7 @@ func (s *Service) ApproveAdjustment(ctx context.Context, id int, approvedBy *int
 		if ok, err := s.repo.EmployeeInScope(ctx, adj.EmployeeID); err != nil {
 			return fmt.Errorf("failed to check data scope: %w", err)
 		} else if !ok {
-			return errors.New("adjustment not found")
+			return ErrAdjustmentNotFound
 		}
 	}
 	return s.repo.ApproveAdjustment(ctx, id, approvedBy, operator)
@@ -538,7 +526,7 @@ func (s *Service) GetEmployeeAllocations(ctx context.Context, employeeID int, mo
 		return nil, fmt.Errorf("failed to get employee: %w", err)
 	}
 	if employee == nil {
-		return nil, errors.New("employee not found")
+		return nil, apperrors.EmployeeNotFound
 	}
 
 	// Get all assignments for employee
@@ -793,7 +781,7 @@ func (s *Service) CreateCertification(ctx context.Context, req *CreateCertificat
 		return nil, fmt.Errorf("failed to validate employee: %w", err)
 	}
 	if employee == nil {
-		return nil, errors.New("employee not found")
+		return nil, apperrors.EmployeeNotFound
 	}
 
 	// Validate project exists
@@ -802,7 +790,7 @@ func (s *Service) CreateCertification(ctx context.Context, req *CreateCertificat
 		return nil, fmt.Errorf("failed to validate project: %w", err)
 	}
 	if project == nil {
-		return nil, errors.New("project not found")
+		return nil, apperrors.ProjectNotFound
 	}
 
 	// Parse certified_at
@@ -855,7 +843,7 @@ func (s *Service) CreateClientCertification(ctx context.Context, req *CreateClie
 		return nil, fmt.Errorf("failed to validate employee: %w", err)
 	}
 	if employee == nil {
-		return nil, errors.New("employee not found")
+		return nil, apperrors.EmployeeNotFound
 	}
 
 	// Validate client exists
@@ -864,7 +852,7 @@ func (s *Service) CreateClientCertification(ctx context.Context, req *CreateClie
 		return nil, fmt.Errorf("failed to validate client: %w", err)
 	}
 	if client == nil {
-		return nil, errors.New("client not found")
+		return nil, apperrors.ClientNotFound
 	}
 
 	// Parse certified_at
