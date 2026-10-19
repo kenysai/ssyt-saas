@@ -23,7 +23,6 @@ var notMigrated = map[string]bool{
 	"auth":              true,
 	"employee":          true,
 	"invoice":           true,
-	"organization":      true,
 	"project":           true,
 	"recruit":           true,
 	"report":            true,

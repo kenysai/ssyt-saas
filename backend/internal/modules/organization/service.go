@@ -2,28 +2,38 @@ package organization
 
 import (
 	"context"
-	"errors"
-	"fmt"
+	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"go.uber.org/zap"
 )
 
 var (
-	ErrDepartmentNotFound      = errors.New("department not found")
-	ErrDepartmentNameRequired  = errors.New("department name is required")
-	ErrDepartmentHasChildren   = errors.New("department has children, cannot delete")
-	ErrDepartmentCycle         = errors.New("would create a cycle in department hierarchy")
-	ErrBadMergeTarget          = errors.New("a department cannot be merged into itself")
+	ErrDepartmentNotFound     = apperrors.DepartmentNotFound
+	ErrDepartmentNameRequired = apperrors.Def(http.StatusBadRequest, "DEPARTMENT_NAME_REQUIRED", "部门名称不能为空")
+	ErrDepartmentHasChildren  = apperrors.Def(http.StatusBadRequest, "DEPARTMENT_HAS_CHILDREN", "部门下还有子部门，不能删除")
+	ErrDepartmentCycle        = apperrors.Def(http.StatusBadRequest, "DEPARTMENT_CYCLE", "不能把部门移到它自己或它的下级部门下")
+	ErrBadMergeTarget         = apperrors.Def(http.StatusBadRequest, "DEPARTMENT_MERGE_INTO_SELF", "部门不能合并到自己")
+	ErrParentNotFound         = apperrors.Def(http.StatusNotFound, "DEPARTMENT_PARENT_NOT_FOUND", "上级部门不存在")
+	ErrMoveTargetNotFound     = apperrors.Def(http.StatusNotFound, "DEPARTMENT_MOVE_TARGET_NOT_FOUND", "要转移到的部门不存在")
+	ErrDepartmentChanged      = apperrors.Def(http.StatusConflict, "DEPARTMENT_CHANGED", "部门在移动过程中被修改，请刷新后重试")
+	ErrImportParentNotFound   = apperrors.Def(http.StatusBadRequest, "DEPARTMENT_IMPORT_PARENT_NOT_FOUND", "找不到上级部门“{{path}}”")
+	// ErrDepartmentInUse: people are in the department or a WeCom department stands for it, and no department to hand
+	// them over to was given. Deleting it anyway would leave them pointing at a department that no longer exists.
+	// Its details say what is in the way (see departmentInUse).
+	ErrDepartmentInUse = apperrors.Def(http.StatusConflict, "DEPARTMENT_IN_USE", "部门下还有人员或企业微信映射，请选择转移到的部门")
 )
 
-// DepartmentInUseError: people are in the department or a WeCom department stands for it, and no department to hand
-// them over to was given. Deleting it anyway would leave them pointing at a department that no longer exists.
-type DepartmentInUseError struct{ Usage DepartmentUsage }
-
-func (e *DepartmentInUseError) Error() string {
-	return fmt.Sprintf("department is still in use: %d member(s), %d WeCom mapping(s)", e.Usage.Members, e.Usage.Mappings)
+// departmentInUse is ErrDepartmentInUse with the counts the screen shows (as strings, as the frontend reads them).
+func departmentInUse(u DepartmentUsage) error {
+	return ErrDepartmentInUse.With(
+		"reason", "department_in_use",
+		"member_count", strconv.Itoa(u.Members),
+		"mapping_count", strconv.Itoa(u.Mappings),
+	)
 }
 
 // Service handles department business logic
@@ -49,7 +59,7 @@ func (s *Service) Create(ctx context.Context, req *CreateDepartmentRequest) (*De
 			return nil, err
 		}
 		if parent == nil {
-			return nil, ErrDepartmentNotFound
+			return nil, ErrParentNotFound
 		}
 	}
 
@@ -166,7 +176,7 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateDepartmentReque
 				return nil, err
 			}
 			if parent == nil {
-				return nil, ErrDepartmentNotFound
+				return nil, ErrParentNotFound
 			}
 			dept.ParentID = req.ParentID
 		} else {
@@ -225,7 +235,7 @@ func (s *Service) Move(ctx context.Context, id int, req *MoveDepartmentRequest) 
 			return nil, err
 		}
 		if p == nil {
-			return nil, ErrDepartmentNotFound
+			return nil, ErrParentNotFound
 		}
 		cycle, err := s.repo.HasCycle(ctx, id, *req.ParentID)
 		if err != nil {
@@ -282,7 +292,7 @@ func (s *Service) Delete(ctx context.Context, id int, moveTo *int) error {
 			return err
 		}
 		if target == nil {
-			return ErrDepartmentNotFound
+			return ErrMoveTargetNotFound
 		}
 		return s.repo.DeleteMovingTo(ctx, id, *moveTo)
 	}
@@ -292,7 +302,7 @@ func (s *Service) Delete(ctx context.Context, id int, moveTo *int) error {
 		return err
 	}
 	if usage.Members > 0 || usage.Mappings > 0 {
-		return &DepartmentInUseError{Usage: *usage}
+		return departmentInUse(*usage)
 	}
 	return s.repo.Delete(ctx, id)
 }
@@ -407,8 +417,7 @@ func (s *Service) Import(ctx context.Context, req *ImportDepartmentRequest, over
 		r := ImportDepartmentResultRow{Name: row.Name, Path: fullPath}
 
 		if row.Name == "" {
-			r.Action = "error"
-			r.Error = "name is required"
+			r.fail(ErrDepartmentNameRequired)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -416,8 +425,7 @@ func (s *Service) Import(ctx context.Context, req *ImportDepartmentRequest, over
 
 		parentID, err := s.resolveParentPath(ctx, row.ParentPath, resolved)
 		if err != nil {
-			r.Action = "error"
-			r.Error = err.Error()
+			r.fail(err)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -425,8 +433,7 @@ func (s *Service) Import(ctx context.Context, req *ImportDepartmentRequest, over
 
 		existing, err := s.repo.GetByNameAndParentID(ctx, row.Name, parentID)
 		if err != nil {
-			r.Action = "error"
-			r.Error = err.Error()
+			r.fail(err)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -436,8 +443,7 @@ func (s *Service) Import(ctx context.Context, req *ImportDepartmentRequest, over
 			existing.OrderIndex = row.OrderIndex
 			existing.HideDept = row.HideDept
 			if err := s.repo.Update(ctx, existing); err != nil {
-				r.Action = "error"
-				r.Error = err.Error()
+				r.fail(err)
 				result.Errors++
 			} else {
 				r.Action = "updated"
@@ -456,8 +462,7 @@ func (s *Service) Import(ctx context.Context, req *ImportDepartmentRequest, over
 				HideDept:   row.HideDept,
 			}
 			if err := s.repo.Create(ctx, dept); err != nil {
-				r.Action = "error"
-				r.Error = err.Error()
+				r.fail(err)
 				result.Errors++
 			} else {
 				r.Action = "created"
@@ -499,7 +504,7 @@ func (s *Service) resolveParentPath(ctx context.Context, path string, resolved m
 			return nil, err
 		}
 		if dept == nil {
-			return nil, fmt.Errorf("parent department not found: %s", walked)
+			return nil, ErrImportParentNotFound.With("path", walked)
 		}
 		resolved[walked] = dept.ID
 		parentID = &dept.ID

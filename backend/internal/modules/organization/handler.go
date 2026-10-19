@@ -1,14 +1,12 @@
 package organization
 
 import (
-	"errors"
 	"strconv"
 
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 )
 
 // Handler handles department HTTP requests
@@ -25,20 +23,13 @@ func NewHandler(service *Service) *Handler {
 func (h *Handler) Create(c *gin.Context) {
 	var req CreateDepartmentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	dept, err := h.service.Create(c.Request.Context(), &req)
 	if err != nil {
-		switch err {
-		case ErrDepartmentNameRequired:
-			response.BadRequest(c, err.Error())
-		case ErrDepartmentNotFound:
-			response.NotFound(c, "Parent department not found")
-		default:
-			response.InternalError(c, "Failed to create department")
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -49,18 +40,13 @@ func (h *Handler) Create(c *gin.Context) {
 func (h *Handler) Get(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid department ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	dept, err := h.service.GetByID(c.Request.Context(), id)
 	if err != nil {
-		switch err {
-		case ErrDepartmentNotFound:
-			response.NotFound(c, "Department not found")
-		default:
-			response.InternalError(c, "Failed to get department")
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -95,7 +81,7 @@ func (h *Handler) List(c *gin.Context) {
 
 	result, err := h.service.List(c.Request.Context(), filter)
 	if err != nil {
-		response.InternalError(c, "Failed to list departments")
+		response.Error(c, err)
 		return
 	}
 
@@ -106,8 +92,7 @@ func (h *Handler) List(c *gin.Context) {
 func (h *Handler) Tree(c *gin.Context) {
 	departments, err := h.service.GetTree(c.Request.Context())
 	if err != nil {
-		zap.L().Error("failed to get department tree", zap.Error(err))
-		response.InternalError(c, "Failed to get department tree")
+		response.Error(c, err)
 		return
 	}
 
@@ -118,26 +103,19 @@ func (h *Handler) Tree(c *gin.Context) {
 func (h *Handler) Update(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid department ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req UpdateDepartmentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	dept, err := h.service.Update(c.Request.Context(), id, &req)
 	if err != nil {
-		switch err {
-		case ErrDepartmentNotFound:
-			response.NotFound(c, "Department not found")
-		case ErrDepartmentCycle:
-			response.BadRequest(c, "Cannot create cycle in department hierarchy")
-		default:
-			response.InternalError(c, "Failed to update department")
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -148,24 +126,17 @@ func (h *Handler) Update(c *gin.Context) {
 func (h *Handler) Move(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid department ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	var req MoveDepartmentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	dept, err := h.service.Move(c.Request.Context(), id, &req)
 	if err != nil {
-		switch err {
-		case ErrDepartmentNotFound:
-			response.NotFound(c, "Department not found")
-		case ErrDepartmentCycle:
-			response.BadRequest(c, "Cannot move a department under itself or one of its own sub-departments")
-		default:
-			response.InternalError(c, "Failed to move department")
-		}
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, dept)
@@ -175,7 +146,7 @@ func (h *Handler) Move(c *gin.Context) {
 func (h *Handler) Delete(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid department ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -184,34 +155,15 @@ func (h *Handler) Delete(c *gin.Context) {
 	if q := c.Query("move_to"); q != "" {
 		v, err := strconv.Atoi(q)
 		if err != nil {
-			response.BadRequest(c, "Invalid move_to")
+			response.Error(c, apperrors.Param("move_to"))
 			return
 		}
 		moveTo = &v
 	}
 
 	if err := h.service.Delete(c.Request.Context(), id, moveTo); err != nil {
-		var inUse *DepartmentInUseError
-		switch {
-		case errors.As(err, &inUse):
-			// 409 with the facts, so the screen can ask where to move them
-			response.AppError(c, &apperrors.AppError{
-				Code: apperrors.ErrConflict, Message: err.Error(),
-				Details: map[string]string{
-					"reason":        "department_in_use",
-					"member_count":  strconv.Itoa(inUse.Usage.Members),
-					"mapping_count": strconv.Itoa(inUse.Usage.Mappings),
-				},
-			})
-		case err == ErrDepartmentNotFound:
-			response.NotFound(c, "Department not found")
-		case err == ErrDepartmentHasChildren:
-			response.BadRequest(c, "Cannot delete department with children")
-		case err == ErrBadMergeTarget:
-			response.BadRequest(c, err.Error())
-		default:
-			response.InternalError(c, "Failed to delete department")
-		}
+		// DEPARTMENT_IN_USE is a 409 with the facts, so the screen can ask where to move them
+		response.Error(c, err)
 		return
 	}
 
@@ -222,16 +174,12 @@ func (h *Handler) Delete(c *gin.Context) {
 func (h *Handler) Usage(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "Invalid department ID")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	u, err := h.service.Usage(c.Request.Context(), id)
 	if err != nil {
-		if err == ErrDepartmentNotFound {
-			response.NotFound(c, "Department not found")
-		} else {
-			response.InternalError(c, "Failed to read the department's usage")
-		}
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, u)
@@ -241,22 +189,17 @@ func (h *Handler) Usage(c *gin.Context) {
 func (h *Handler) Reorder(c *gin.Context) {
 	var req ReorderDepartmentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if len(req.Items) == 0 {
-		response.BadRequest(c, "No items to reorder")
+		response.Error(c, apperrors.ReorderNoItems)
 		return
 	}
 
 	if err := h.service.Reorder(c.Request.Context(), req.Items); err != nil {
-		switch err {
-		case ErrDepartmentNotFound:
-			response.NotFound(c, "One or more departments not found")
-		default:
-			response.InternalError(c, "Failed to reorder departments")
-		}
+		response.Error(c, err)
 		return
 	}
 
@@ -267,17 +210,17 @@ func (h *Handler) Reorder(c *gin.Context) {
 func (h *Handler) Import(c *gin.Context) {
 	var req ImportDepartmentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if len(req.Rows) == 0 {
-		response.BadRequest(c, "No rows provided")
+		response.Error(c, apperrors.ImportNoRows)
 		return
 	}
 
 	result, err := h.service.Import(c.Request.Context(), &req, req.Overwrite)
 	if err != nil {
-		response.InternalError(c, "Import failed")
+		response.Error(c, err)
 		return
 	}
 

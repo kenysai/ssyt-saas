@@ -2,6 +2,8 @@ package organization
 
 import (
 	"time"
+
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
 // Department represents a department entity
@@ -121,10 +123,18 @@ type ImportDepartmentRequest struct {
 
 // ImportDepartmentResultRow is the result for a single row
 type ImportDepartmentResultRow struct {
-	Name   string `json:"name"`
-	Path   string `json:"path"`
-	Action string `json:"action"` // "created" | "updated" | "skipped" | "error"
-	Error  string `json:"error,omitempty"`
+	Name         string         `json:"name"`
+	Path         string         `json:"path"`
+	Action       string         `json:"action"` // "created" | "updated" | "skipped" | "error"
+	Error        string         `json:"error,omitempty"`
+	ErrorCode    string         `json:"error_code,omitempty"`
+	ErrorDetails map[string]any `json:"error_details,omitempty"`
+}
+
+// fail marks the row as failed with err (see apperrors.RowError).
+func (r *ImportDepartmentResultRow) fail(err error) {
+	r.Action = "error"
+	r.ErrorCode, r.Error, r.ErrorDetails = apperrors.RowError(err)
 }
 
 // ImportDepartmentResult is the full import response

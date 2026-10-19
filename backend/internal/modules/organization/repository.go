@@ -341,7 +341,7 @@ func (r *Repository) Update(ctx context.Context, dept *Department) error {
 	}
 
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("department not found or deleted")
+		return ErrDepartmentNotFound
 	}
 
 	dept.UpdatedAt = now
@@ -364,7 +364,7 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 	}
 
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("department not found or already deleted")
+		return ErrDepartmentNotFound
 	}
 
 	return nil
@@ -520,7 +520,7 @@ func (r *Repository) MoveDepartment(ctx context.Context, id int, parentID *int, 
 		return fmt.Errorf("failed to set the order: %w", err)
 	}
 	if res.RowsAffected() != int64(len(ordered)) {
-		return fmt.Errorf("a department changed while it was being moved")
+		return ErrDepartmentChanged
 	}
 	return tx.Commit(ctx)
 }
@@ -605,7 +605,7 @@ func (r *Repository) BatchUpdateSortOrder(ctx context.Context, items []ReorderIt
 	}
 
 	if result.RowsAffected() != int64(len(items)) {
-		return fmt.Errorf("some departments not found or deleted")
+		return ErrDepartmentNotFound
 	}
 
 	return nil
