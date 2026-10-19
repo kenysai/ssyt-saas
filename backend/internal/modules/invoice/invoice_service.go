@@ -29,7 +29,7 @@ func parseDate(field, v string) (time.Time, error) {
 
 func checkLen(field, v string, max int) error {
 	if utf8.RuneCountInString(v) > max {
-		return tooLong(field, max)
+		return fieldTooLong(field, max)
 	}
 	return nil
 }
@@ -118,7 +118,7 @@ func issue(req *CreateInvoiceRequest, seller *Seller) (*Invoice, *Content, time.
 			return nil, nil, zero, "", ErrItemDescription.With("item", n)
 		}
 		if utf8.RuneCountInString(desc) > maxDescription {
-			return nil, nil, zero, "", tooLong("description", maxDescription).With("item", n)
+			return nil, nil, zero, "", fieldTooLong("description", maxDescription).With("item", n)
 		}
 		qty, err := hundredths(in.Quantity)
 		if err != nil || qty <= 0 || in.Quantity > maxQuantity {

@@ -58,7 +58,7 @@ func normalizeSeller(req *SellerRequest) (*Seller, error) {
 		"account_name": {seller.AccountName, 255}, "swift_code": {seller.SwiftCode, 50},
 	} {
 		if utf8.RuneCountInString(lim.v) > lim.max {
-			return nil, tooLong(field, lim.max)
+			return nil, fieldTooLong(field, lim.max)
 		}
 	}
 	return seller, nil

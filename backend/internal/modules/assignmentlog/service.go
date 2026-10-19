@@ -34,8 +34,8 @@ type Service struct {
 
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }
 
-// invalid is REQUEST_PARAM_INVALID for the query parameter name.
-func invalid(name string) error { return apperrors.Param(name) }
+// badParam is REQUEST_PARAM_INVALID for the query parameter name.
+func badParam(name string) error { return apperrors.Param(name) }
 
 // dayRange turns two Beijing calendar days (either may be empty) into the half-open instant range they cover:
 // from 00:00 of the first day up to, not including, 00:00 of the day after the last. The business runs in Beijing
@@ -44,7 +44,7 @@ func dayRange(start, end string) (from, to *time.Time, err error) {
 	parse := func(name, v string) (time.Time, error) {
 		d, err := time.Parse("2006-01-02", v)
 		if err != nil {
-			return time.Time{}, invalid(name)
+			return time.Time{}, badParam(name)
 		}
 		return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, bizdate.Zone), nil
 	}
@@ -80,7 +80,7 @@ func optionalID(name, v string) (*int, error) {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 {
-		return nil, invalid(name)
+		return nil, badParam(name)
 	}
 	return &n, nil
 }
@@ -106,7 +106,7 @@ func normalizeFilter(p ListParams) (*Filter, error) {
 		for _, a := range strings.Split(p.Action, ",") {
 			a = strings.TrimSpace(a)
 			if !valid[a] {
-				return nil, invalid("action")
+				return nil, badParam("action")
 			}
 			f.Actions = append(f.Actions, Action(a))
 		}
@@ -116,28 +116,28 @@ func normalizeFilter(p ListParams) (*Filter, error) {
 	}
 	if p.HasRemark != "" {
 		if f.HasRemark, err = strconv.ParseBool(p.HasRemark); err != nil {
-			return nil, invalid("has_remark")
+			return nil, badParam("has_remark")
 		}
 	}
 	switch p.Source {
 	case "", "live", "backfill":
 		f.Source = p.Source
 	default:
-		return nil, invalid("source")
+		return nil, badParam("source")
 	}
 	switch p.Sort {
 	case "":
 	case "occurred_at", "effective_date":
 		f.Sort = p.Sort
 	default:
-		return nil, invalid("sort")
+		return nil, badParam("sort")
 	}
 	switch p.Order {
 	case "", "desc":
 	case "asc":
 		f.Desc = false
 	default:
-		return nil, invalid("order")
+		return nil, badParam("order")
 	}
 	f.Page, f.PageSize = pagination.Normalize(p.Page, p.PageSize)
 	return f, nil

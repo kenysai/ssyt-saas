@@ -34,7 +34,7 @@ var (
 	ErrPartyExists         = apperrors.Def(http.StatusConflict, "INVOICE_PARTY_TAKEN", "已存在同名同地址的客户")
 )
 
-// tooLong is INVOICE_FIELD_TOO_LONG for the field and its limit.
-func tooLong(field string, max int) *apperrors.AppError {
+// fieldTooLong is INVOICE_FIELD_TOO_LONG for the field and its limit.
+func fieldTooLong(field string, max int) *apperrors.AppError {
 	return ErrFieldTooLong.With("field", field, "max", max)
 }
