@@ -2,20 +2,9 @@ package invoice
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 	"unicode/utf8"
-)
-
-var (
-	ErrSellerNotFound      = errors.New("invoice seller not found")
-	ErrSellerNameRequired  = errors.New("seller name is required")
-	ErrInvalidSuffix       = errors.New("invoice suffix must be 1-10 letters or digits")
-	ErrFieldTooLong        = errors.New("field is too long")
-	ErrDeleteDefaultSeller = errors.New("the default seller cannot be deleted; make another seller the default first")
-	ErrUnsetDefaultSeller  = errors.New("the default seller cannot be unset; make another seller the default instead")
 )
 
 const defaultSuffix = "SH"
@@ -69,7 +58,7 @@ func normalizeSeller(req *SellerRequest) (*Seller, error) {
 		"account_name": {seller.AccountName, 255}, "swift_code": {seller.SwiftCode, 50},
 	} {
 		if utf8.RuneCountInString(lim.v) > lim.max {
-			return nil, fmt.Errorf("%w: %s (max %d)", ErrFieldTooLong, field, lim.max)
+			return nil, tooLong(field, lim.max)
 		}
 	}
 	return seller, nil

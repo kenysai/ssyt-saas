@@ -1,10 +1,10 @@
 package invoice
 
 import (
-	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -52,27 +52,10 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 	}
 }
 
-// writeError maps the module's sentinel errors to HTTP responses; anything else is a 500.
-func writeError(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, ErrSellerNotFound):
-		response.NotFound(c, err.Error())
-	case errors.Is(err, ErrInvoiceNotFound), errors.Is(err, ErrPartyNotFound):
-		response.NotFound(c, err.Error())
-	case errors.Is(err, ErrSellerNameRequired), errors.Is(err, ErrInvalidSuffix), errors.Is(err, ErrFieldTooLong),
-		errors.Is(err, ErrInvalidInput):
-		response.BadRequest(c, err.Error())
-	case errors.Is(err, ErrDeleteDefaultSeller), errors.Is(err, ErrUnsetDefaultSeller), errors.Is(err, ErrInvoiceAlreadyVoid), errors.Is(err, ErrPartyExists):
-		response.Conflict(c, err.Error())
-	default:
-		response.InternalError(c, err.Error())
-	}
-}
-
 func (h *Handler) ListSellers(c *gin.Context) {
 	items, err := h.service.ListSellers(c.Request.Context())
 	if err != nil {
-		writeError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, items)
@@ -81,12 +64,12 @@ func (h *Handler) ListSellers(c *gin.Context) {
 func (h *Handler) CreateSeller(c *gin.Context) {
 	var req SellerRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	seller, err := h.service.CreateSeller(c.Request.Context(), &req)
 	if err != nil {
-		writeError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.Created(c, seller)
@@ -95,17 +78,17 @@ func (h *Handler) CreateSeller(c *gin.Context) {
 func (h *Handler) UpdateSeller(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	var req SellerRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	seller, err := h.service.UpdateSeller(c.Request.Context(), id, &req)
 	if err != nil {
-		writeError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, seller)
@@ -114,11 +97,11 @@ func (h *Handler) UpdateSeller(c *gin.Context) {
 func (h *Handler) DeleteSeller(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	if err := h.service.DeleteSeller(c.Request.Context(), id); err != nil {
-		writeError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.NoContent(c)
@@ -127,12 +110,12 @@ func (h *Handler) DeleteSeller(c *gin.Context) {
 func (h *Handler) CreateInvoice(c *gin.Context) {
 	var req CreateInvoiceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	inv, err := h.service.CreateInvoice(c.Request.Context(), &req, auth.GetUserID(c))
 	if err != nil {
-		writeError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.Created(c, inv)
@@ -145,7 +128,7 @@ func (h *Handler) ListInvoices(c *gin.Context) {
 		Status: c.Query("status"), Keyword: c.Query("keyword"), Page: page, PageSize: pageSize,
 	})
 	if err != nil {
-		writeError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, out)
@@ -154,12 +137,12 @@ func (h *Handler) ListInvoices(c *gin.Context) {
 func (h *Handler) GetInvoice(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	inv, err := h.service.GetInvoice(c.Request.Context(), id)
 	if err != nil {
-		writeError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, inv)
@@ -168,12 +151,12 @@ func (h *Handler) GetInvoice(c *gin.Context) {
 func (h *Handler) DownloadPDF(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	data, filename, err := h.service.RenderPDF(c.Request.Context(), id)
 	if err != nil {
-		writeError(c, err)
+		response.Error(c, err)
 		return
 	}
 	c.Header("Content-Disposition", `attachment; filename="`+filename+`"`)
@@ -183,17 +166,17 @@ func (h *Handler) DownloadPDF(c *gin.Context) {
 func (h *Handler) VoidInvoice(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	var req VoidInvoiceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	inv, err := h.service.VoidInvoice(c.Request.Context(), id, req.Reason, auth.GetUserID(c))
 	if err != nil {
-		writeError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, inv)
@@ -203,7 +186,7 @@ func (h *Handler) ListParties(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.Query("limit"))
 	items, err := h.service.ListParties(c.Request.Context(), c.Query("keyword"), limit)
 	if err != nil {
-		writeError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, items)
@@ -212,12 +195,12 @@ func (h *Handler) ListParties(c *gin.Context) {
 func (h *Handler) CreateParty(c *gin.Context) {
 	var req SavedPartyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	p, err := h.service.CreateParty(c.Request.Context(), &req, auth.GetUserID(c))
 	if err != nil {
-		writeError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.Created(c, p)
@@ -226,17 +209,17 @@ func (h *Handler) CreateParty(c *gin.Context) {
 func (h *Handler) UpdateParty(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	var req SavedPartyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	p, err := h.service.UpdateParty(c.Request.Context(), id, &req)
 	if err != nil {
-		writeError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, p)
@@ -245,11 +228,11 @@ func (h *Handler) UpdateParty(c *gin.Context) {
 func (h *Handler) DeleteParty(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	if err := h.service.DeleteParty(c.Request.Context(), id); err != nil {
-		writeError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.NoContent(c)

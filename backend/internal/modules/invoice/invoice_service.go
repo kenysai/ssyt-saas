@@ -2,21 +2,12 @@ package invoice
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"go.uber.org/zap"
-)
-
-var (
-	// ErrInvalidInput wraps every problem with what the caller submitted (a 400).
-	ErrInvalidInput       = errors.New("invalid invoice")
-	ErrInvoiceNotFound    = errors.New("invoice not found")
-	ErrInvoiceAlreadyVoid = errors.New("invoice is already void")
 )
 
 const (
@@ -28,21 +19,17 @@ const (
 	maxLongText    = 2000
 )
 
-func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalidInput, fmt.Sprintf(format, args...))
-}
-
 func parseDate(field, v string) (time.Time, error) {
 	d, err := time.Parse("2006-01-02", v)
 	if err != nil || d.Year() < 2000 || d.Year() > 2100 {
-		return time.Time{}, invalid("%s must be a date like 2026-08-07", field)
+		return time.Time{}, ErrDateInvalid.With("field", field)
 	}
 	return d, nil
 }
 
 func checkLen(field, v string, max int) error {
 	if utf8.RuneCountInString(v) > max {
-		return invalid("%s is too long (max %d characters)", field, max)
+		return tooLong(field, max)
 	}
 	return nil
 }
@@ -66,7 +53,7 @@ func issue(req *CreateInvoiceRequest, seller *Seller) (*Invoice, *Content, time.
 		suffix = seller.InvoiceSuffix
 	}
 	if !suffixPattern.MatchString(suffix) {
-		return nil, nil, zero, "", invalid("%s", ErrInvalidSuffix.Error())
+		return nil, nil, zero, "", ErrInvalidSuffix
 	}
 
 	currency := strings.ToUpper(strings.TrimSpace(req.Currency))
@@ -74,12 +61,12 @@ func issue(req *CreateInvoiceRequest, seller *Seller) (*Invoice, *Content, time.
 		currency = defaultCurrency
 	}
 	if _, ok := currencySymbols[currency]; !ok {
-		return nil, nil, zero, "", invalid("currency %q is not supported", currency)
+		return nil, nil, zero, "", ErrCurrency.With("currency", currency)
 	}
 
 	billTo := Party{Name: tidy(req.BillTo.Name), Address: tidy(req.BillTo.Address)}
 	if billTo.Name == "" {
-		return nil, nil, zero, "", invalid("bill_to.name is required")
+		return nil, nil, zero, "", ErrBillToNameRequired
 	}
 	shipTo := billTo
 	if req.ShipTo != nil && (tidy(req.ShipTo.Name) != "" || tidy(req.ShipTo.Address) != "") {
@@ -106,8 +93,8 @@ func issue(req *CreateInvoiceRequest, seller *Seller) (*Invoice, *Content, time.
 		v   string
 		max int
 	}{
-		"bill_to.name": {billTo.Name, 255}, "bill_to.address": {billTo.Address, maxLongText},
-		"ship_to.name": {shipTo.Name, 255}, "ship_to.address": {shipTo.Address, maxLongText},
+		"bill_to_name": {billTo.Name, 255}, "bill_to_address": {billTo.Address, maxLongText},
+		"ship_to_name": {shipTo.Name, 255}, "ship_to_address": {shipTo.Address, maxLongText},
 		"comments": {content.Comments, maxLongText}, "salesperson": {content.Salesperson, 100},
 		"po_number": {content.PONumber, 100}, "ship_via": {content.ShipVia, 100},
 		"fob_point": {content.FOBPoint, 100}, "terms": {content.Terms, 255},
@@ -118,28 +105,28 @@ func issue(req *CreateInvoiceRequest, seller *Seller) (*Invoice, *Content, time.
 	}
 
 	if len(req.Items) == 0 {
-		return nil, nil, zero, "", invalid("at least one line item is required")
+		return nil, nil, zero, "", ErrItemsRequired
 	}
 	if len(req.Items) > maxItems {
-		return nil, nil, zero, "", invalid("at most %d line items fit on an invoice", maxItems)
+		return nil, nil, zero, "", ErrItemsTooMany.With("max", maxItems)
 	}
 	var subtotal int64
 	for i, in := range req.Items {
 		n := i + 1
 		desc := tidy(in.Description)
 		if desc == "" {
-			return nil, nil, zero, "", invalid("item %d: description is required", n)
+			return nil, nil, zero, "", ErrItemDescription.With("item", n)
 		}
-		if err := checkLen(fmt.Sprintf("item %d description", n), desc, maxDescription); err != nil {
-			return nil, nil, zero, "", err
+		if utf8.RuneCountInString(desc) > maxDescription {
+			return nil, nil, zero, "", tooLong("description", maxDescription).With("item", n)
 		}
 		qty, err := hundredths(in.Quantity)
 		if err != nil || qty <= 0 || in.Quantity > maxQuantity {
-			return nil, nil, zero, "", invalid("item %d: quantity must be a positive number with at most 2 decimals, up to %d", n, maxQuantity)
+			return nil, nil, zero, "", ErrItemQuantity.With("item", n, "max", maxQuantity)
 		}
 		unit, err := hundredths(in.UnitPrice)
 		if err != nil || unit < 0 || in.UnitPrice > maxUnitPrice {
-			return nil, nil, zero, "", invalid("item %d: unit price must be 0 or more with at most 2 decimals", n)
+			return nil, nil, zero, "", ErrItemPrice.With("item", n)
 		}
 		amount := lineAmount(qty, unit)
 		subtotal += amount
@@ -150,12 +137,12 @@ func issue(req *CreateInvoiceRequest, seller *Seller) (*Invoice, *Content, time.
 
 	rate, err := hundredths(req.TaxRate)
 	if err != nil || rate < 0 || rate > 10000 {
-		return nil, nil, zero, "", invalid("tax_rate must be between 0 and 100 with at most 2 decimals")
+		return nil, nil, zero, "", ErrTaxRate
 	}
 	content.TaxRate = fromCents(rate)
 	ship, err := hundredths(req.Shipping)
 	if err != nil || ship < 0 || req.Shipping > maxShipping {
-		return nil, nil, zero, "", invalid("shipping must be 0 or more with at most 2 decimals")
+		return nil, nil, zero, "", ErrShipping
 	}
 	tax := taxAmount(subtotal, rate)
 
@@ -175,7 +162,7 @@ func (s *Service) CreateInvoice(ctx context.Context, req *CreateInvoiceRequest, 
 		return nil, err
 	}
 	if seller == nil {
-		return nil, invalid("seller_id does not match a seller")
+		return nil, ErrSellerInvalid
 	}
 	inv, content, date, suffix, err := issue(req, seller)
 	if err != nil {
@@ -216,7 +203,7 @@ func (s *Service) ListInvoices(ctx context.Context, f *InvoiceFilter) (*InvoiceL
 func (s *Service) VoidInvoice(ctx context.Context, id int, reason, userID string) (*Invoice, error) {
 	reason = tidy(reason)
 	if reason == "" {
-		return nil, invalid("a reason is required to void an invoice")
+		return nil, ErrVoidReasonRequired
 	}
 	if err := checkLen("reason", reason, 500); err != nil {
 		return nil, err

@@ -75,32 +75,35 @@ func TestIssueOverridesAndTidies(t *testing.T) {
 }
 
 func TestIssueRejectsBadInput(t *testing.T) {
-	cases := map[string]func(*CreateInvoiceRequest){
-		"no date":            func(r *CreateInvoiceRequest) { r.InvoiceDate = "" },
-		"bad date":           func(r *CreateInvoiceRequest) { r.InvoiceDate = "07/08/2026" },
-		"bad ship date":      func(r *CreateInvoiceRequest) { r.ShipDate = "soon" },
-		"bad suffix":         func(r *CreateInvoiceRequest) { r.InvoiceSuffix = "S-H" },
-		"unknown currency":   func(r *CreateInvoiceRequest) { r.Currency = "XXX" },
-		"no customer":        func(r *CreateInvoiceRequest) { r.BillTo.Name = "  " },
-		"no items":           func(r *CreateInvoiceRequest) { r.Items = nil },
-		"too many items":     func(r *CreateInvoiceRequest) { r.Items = make([]LineItemInput, 10) },
-		"no description":     func(r *CreateInvoiceRequest) { r.Items[0].Description = " " },
-		"zero quantity":      func(r *CreateInvoiceRequest) { r.Items[0].Quantity = 0 },
-		"negative quantity":  func(r *CreateInvoiceRequest) { r.Items[0].Quantity = -1 },
-		"huge quantity":      func(r *CreateInvoiceRequest) { r.Items[0].Quantity = 2_000_000 },
-		"negative price":     func(r *CreateInvoiceRequest) { r.Items[0].UnitPrice = -1 },
-		"three decimals":     func(r *CreateInvoiceRequest) { r.Items[0].UnitPrice = 1.005 },
-		"negative tax":       func(r *CreateInvoiceRequest) { r.TaxRate = -1 },
-		"tax over 100":       func(r *CreateInvoiceRequest) { r.TaxRate = 100.01 },
-		"negative shipping":  func(r *CreateInvoiceRequest) { r.Shipping = -5 },
-		"long description":   func(r *CreateInvoiceRequest) { r.Items[0].Description = strings.Repeat("x", 2001) },
-		"long customer name": func(r *CreateInvoiceRequest) { r.BillTo.Name = strings.Repeat("x", 256) },
+	cases := map[string]struct {
+		mutate func(*CreateInvoiceRequest)
+		want   error
+	}{
+		"no date":            {func(r *CreateInvoiceRequest) { r.InvoiceDate = "" }, ErrDateInvalid},
+		"bad date":           {func(r *CreateInvoiceRequest) { r.InvoiceDate = "07/08/2026" }, ErrDateInvalid},
+		"bad ship date":      {func(r *CreateInvoiceRequest) { r.ShipDate = "soon" }, ErrDateInvalid},
+		"bad suffix":         {func(r *CreateInvoiceRequest) { r.InvoiceSuffix = "S-H" }, ErrInvalidSuffix},
+		"unknown currency":   {func(r *CreateInvoiceRequest) { r.Currency = "XXX" }, ErrCurrency},
+		"no customer":        {func(r *CreateInvoiceRequest) { r.BillTo.Name = "  " }, ErrBillToNameRequired},
+		"no items":           {func(r *CreateInvoiceRequest) { r.Items = nil }, ErrItemsRequired},
+		"too many items":     {func(r *CreateInvoiceRequest) { r.Items = make([]LineItemInput, 10) }, ErrItemsTooMany},
+		"no description":     {func(r *CreateInvoiceRequest) { r.Items[0].Description = " " }, ErrItemDescription},
+		"zero quantity":      {func(r *CreateInvoiceRequest) { r.Items[0].Quantity = 0 }, ErrItemQuantity},
+		"negative quantity":  {func(r *CreateInvoiceRequest) { r.Items[0].Quantity = -1 }, ErrItemQuantity},
+		"huge quantity":      {func(r *CreateInvoiceRequest) { r.Items[0].Quantity = 2_000_000 }, ErrItemQuantity},
+		"negative price":     {func(r *CreateInvoiceRequest) { r.Items[0].UnitPrice = -1 }, ErrItemPrice},
+		"three decimals":     {func(r *CreateInvoiceRequest) { r.Items[0].UnitPrice = 1.005 }, ErrItemPrice},
+		"negative tax":       {func(r *CreateInvoiceRequest) { r.TaxRate = -1 }, ErrTaxRate},
+		"tax over 100":       {func(r *CreateInvoiceRequest) { r.TaxRate = 100.01 }, ErrTaxRate},
+		"negative shipping":  {func(r *CreateInvoiceRequest) { r.Shipping = -5 }, ErrShipping},
+		"long description":   {func(r *CreateInvoiceRequest) { r.Items[0].Description = strings.Repeat("x", 2001) }, ErrFieldTooLong},
+		"long customer name": {func(r *CreateInvoiceRequest) { r.BillTo.Name = strings.Repeat("x", 256) }, ErrFieldTooLong},
 	}
-	for name, mutate := range cases {
+	for name, c := range cases {
 		req := baseRequest()
-		mutate(req)
-		if _, _, _, _, err := issue(req, testSeller()); !errors.Is(err, ErrInvalidInput) {
-			t.Errorf("%s: want ErrInvalidInput, got %v", name, err)
+		c.mutate(req)
+		if _, _, _, _, err := issue(req, testSeller()); !errors.Is(err, c.want) {
+			t.Errorf("%s: want %v, got %v", name, c.want, err)
 		}
 	}
 }

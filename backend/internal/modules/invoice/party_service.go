@@ -18,7 +18,7 @@ func (s *Service) ListParties(ctx context.Context, keyword string, limit int) ([
 func normalizeParty(req *SavedPartyRequest) (*SavedParty, error) {
 	p := &SavedParty{Name: tidy(req.Name), Address: tidy(req.Address), Note: tidy(req.Note)}
 	if p.Name == "" {
-		return nil, invalid("name is required")
+		return nil, ErrPartyNameRequired
 	}
 	for field, v := range map[string]struct {
 		v   string

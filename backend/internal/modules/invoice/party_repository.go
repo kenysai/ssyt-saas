@@ -9,11 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-var (
-	ErrPartyNotFound = errors.New("saved customer not found")
-	ErrPartyExists   = errors.New("a saved customer with this name and address already exists")
-)
-
 const partyColumns = `id, name, address, note, use_count, last_used_at, created_by, created_at`
 
 func scanParty(row pgx.Row) (*SavedParty, error) {

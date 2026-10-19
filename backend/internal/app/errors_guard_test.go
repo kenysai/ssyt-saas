@@ -17,7 +17,6 @@ import (
 // module from this list when it is migrated, and never add one.
 var notMigrated = map[string]bool{
 	"auditlog": true,
-	"invoice":  true,
 	"recruit":  true,
 	"report":   true,
 	"wecom":    true,
