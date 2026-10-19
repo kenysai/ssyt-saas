@@ -27,6 +27,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { userApi, type Role, type Permission, type MenuDef } from '../api'
 import { missingNeeds } from '../menuNeeds'
 import { useToast, DataTable } from '@/components'
+import { apiErrorMessage, envelopeErrorMessage } from '@/utils/apiError'
 
 export function RoleManagement() {
   const [roles, setRoles] = useState<Role[]>([])
@@ -80,8 +81,8 @@ export function RoleManagement() {
         setCreateOpen(false)
         setNewForm({ code: '', name: '', description: '', menu_codes: [], data_scope: 'all', recruit_data_scope: 'all' })
         loadRoles()
-      } else { toast.error(res.error?.message || t('role.toast.createFailed')) }
-    } catch { toast.error(t('role.toast.createError')) }
+      } else { toast.error(envelopeErrorMessage(res, t('role.toast.createFailed'))) }
+    } catch (e) { toast.error(apiErrorMessage(e, t('role.toast.createError'))) }
   }
 
   const handleOpenEdit = async (role: Role) => {
@@ -100,8 +101,8 @@ export function RoleManagement() {
         toast.success(t('role.toast.updateSuccess'))
         setEditOpen(false)
         loadRoles()
-      } else { toast.error(res.error?.message || t('role.toast.updateFailed')) }
-    } catch { toast.error(t('role.toast.updateError')) }
+      } else { toast.error(envelopeErrorMessage(res, t('role.toast.updateFailed'))) }
+    } catch (e) { toast.error(apiErrorMessage(e, t('role.toast.updateError'))) }
   }
 
   const handleOpenPerms = async (role: Role) => {
@@ -118,8 +119,8 @@ export function RoleManagement() {
     try {
       const res = await userApi.setRolePermissions(roleForPerms.id, selectedPermCodes)
       if (res.success) { toast.success(t('role.toast.permSaveSuccess')); setPermOpen(false) }
-      else { toast.error(res.error?.message || t('role.toast.saveFailed')) }
-    } catch { toast.error(t('role.toast.permSaveError')) }
+      else { toast.error(envelopeErrorMessage(res, t('role.toast.saveFailed'))) }
+    } catch (e) { toast.error(apiErrorMessage(e, t('role.toast.permSaveError'))) }
   }
 
   const togglePerm = (code: string) => {
@@ -149,8 +150,8 @@ export function RoleManagement() {
         setDeleteOpen(false)
         setRoleToDelete(null)
         loadRoles()
-      } else { toast.error(res.error?.message || t('role.toast.deleteFailed')) }
-    } catch { toast.error(t('role.toast.deleteError')) }
+      } else { toast.error(envelopeErrorMessage(res, t('role.toast.deleteFailed'))) }
+    } catch (e) { toast.error(apiErrorMessage(e, t('role.toast.deleteError'))) }
   }
 
   // The sidebar's name for a menu, translated; the server's own name when there is none.
