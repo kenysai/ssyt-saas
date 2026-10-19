@@ -8,6 +8,7 @@ import { useToast } from '@/components/useToast'
 import { passkeyApi } from '@/modules/user/api'
 import { prepareRequestOptions, serializeAssertion } from '@/utils/webauthn'
 import { isInWeComClient } from '@/utils/wecom'
+import { apiErrorMessage, envelopeErrorMessage, type ApiErrorBody } from '@/utils/apiError'
 
 export function Login() {
   const login = useAuthStore((s) => s.login)
@@ -38,12 +39,10 @@ export function Login() {
         toast.success(t('login.success'))
         navigate('/')
       } else {
-        toast.error(response.error?.message || t('login.failed'))
+        toast.error(envelopeErrorMessage(response, t('login.failed')))
       }
     } catch (err: unknown) {
-      const serverMessage = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message
-      const errorMessage = serverMessage || (err instanceof Error ? err.message : t('login.failed'))
-      toast.error(errorMessage)
+      toast.error(apiErrorMessage(err, t('login.failed')))
     } finally {
       setWecomLoading(false)
     }
@@ -75,18 +74,17 @@ export function Login() {
           refresh_token: string
           user: { user_id: string; name: string; roles?: string[] }
         }
-        error?: { message?: string }
+        error?: ApiErrorBody
       }
       if (response.success && response.data) {
         login(response.data.access_token, response.data.refresh_token, response.data.user)
         toast.success(t('login.success'))
         navigate('/')
       } else {
-        toast.error(response.error?.message || t('login.failed'))
+        toast.error(envelopeErrorMessage(response, t('login.failed')))
       }
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : t('login.failed')
-      toast.error(errorMessage)
+      toast.error(apiErrorMessage(err, t('login.failed')))
     } finally {
       setLoading(false)
     }
@@ -159,8 +157,7 @@ export function Login() {
         toast.error(t('login.failed'))
       }
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : t('login.failed')
-      toast.error(errorMessage)
+      toast.error(apiErrorMessage(err, t('login.failed')))
     } finally {
       setPasskeyLoading(false)
     }
