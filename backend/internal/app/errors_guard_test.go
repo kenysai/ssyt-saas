@@ -25,11 +25,9 @@ var notMigrated = map[string]bool{
 	"employee":          true,
 	"invoice":           true,
 	"organization":      true,
-	"position_config":   true,
 	"project":           true,
 	"recruit":           true,
 	"report":            true,
-	"tech_stack_config": true,
 	"wecom":             true,
 }
 

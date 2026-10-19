@@ -2,11 +2,17 @@ package position_config
 
 import (
 	"context"
-	"errors"
+	"net/http"
+
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
-// ErrPositionNameExists is returned when a position name is already taken (mapped to 409).
-var ErrPositionNameExists = errors.New("position name already exists")
+var (
+	ErrPositionNameExists = apperrors.Def(http.StatusConflict, "POSITION_NAME_TAKEN", "职位名称已存在")
+	ErrNotFound           = apperrors.Def(http.StatusNotFound, "POSITION_NOT_FOUND", "职位不存在")
+	ErrInUse              = apperrors.Def(http.StatusConflict, "POSITION_IN_USE", "还有员工在使用该职位，不能删除")
+	ErrNameRequired       = apperrors.Def(http.StatusBadRequest, "POSITION_NAME_REQUIRED", "职位名称不能为空")
+)
 
 type Service struct {
 	repo *Repository
@@ -52,7 +58,14 @@ func (s *Service) Create(ctx context.Context, req *CreatePositionConfigRequest) 
 
 // GetByID gets a position config by ID
 func (s *Service) GetByID(ctx context.Context, id int) (*PositionConfig, error) {
-	return s.repo.GetByID(ctx, id)
+	config, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if config == nil {
+		return nil, ErrNotFound
+	}
+	return config, nil
 }
 
 // List lists position configs with filter
@@ -76,7 +89,7 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdatePositionConfigR
 		return nil, err
 	}
 	if config == nil {
-		return nil, errors.New("position config not found")
+		return nil, ErrNotFound
 	}
 
 	// Check if new name already exists (if name is being changed)
@@ -114,7 +127,7 @@ func (s *Service) Delete(ctx context.Context, id int) error {
 		return err
 	}
 	if config == nil {
-		return errors.New("position config not found")
+		return ErrNotFound
 	}
 
 	// Check if any employees are using this position
@@ -123,7 +136,7 @@ func (s *Service) Delete(ctx context.Context, id int) error {
 		return err
 	}
 	if count > 0 {
-		return errors.New("cannot delete position: employees are using this position")
+		return ErrInUse
 	}
 
 	return s.repo.Delete(ctx, id)
@@ -147,7 +160,7 @@ func (s *Service) Reorder(ctx context.Context, items []ReorderPositionItem) erro
 			return err
 		}
 		if config == nil {
-			return errors.New("position config not found")
+			return ErrNotFound
 		}
 	}
 
@@ -162,8 +175,7 @@ func (s *Service) Import(ctx context.Context, req *ImportPositionRequest) (*Impo
 	for _, row := range req.Rows {
 		r := ImportPositionResultRow{Name: row.Name}
 		if row.Name == "" {
-			r.Action = "error"
-			r.Error = "name is required"
+			r.fail(ErrNameRequired)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -171,8 +183,7 @@ func (s *Service) Import(ctx context.Context, req *ImportPositionRequest) (*Impo
 
 		existing, err := s.repo.GetByName(ctx, row.Name)
 		if err != nil {
-			r.Action = "error"
-			r.Error = err.Error()
+			r.fail(err)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -187,8 +198,7 @@ func (s *Service) Import(ctx context.Context, req *ImportPositionRequest) (*Impo
 			existing.Category = category
 			existing.SortOrder = row.SortOrder
 			if err := s.repo.Update(ctx, existing); err != nil {
-				r.Action = "error"
-				r.Error = err.Error()
+				r.fail(err)
 				result.Errors++
 			} else {
 				r.Action = "updated"
@@ -205,8 +215,7 @@ func (s *Service) Import(ctx context.Context, req *ImportPositionRequest) (*Impo
 				IsActive:  true,
 			}
 			if err := s.repo.Create(ctx, config); err != nil {
-				r.Action = "error"
-				r.Error = err.Error()
+				r.fail(err)
 				result.Errors++
 			} else {
 				r.Action = "created"

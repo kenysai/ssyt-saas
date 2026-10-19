@@ -2,6 +2,8 @@ package position_config
 
 import (
 	"time"
+
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
 // PositionConfig represents a job position configuration
@@ -87,9 +89,17 @@ type ImportPositionRequest struct {
 
 // ImportPositionResultRow is the result for a single row
 type ImportPositionResultRow struct {
-	Name   string `json:"name"`
-	Action string `json:"action"` // "created" | "updated" | "skipped" | "error"
-	Error  string `json:"error,omitempty"`
+	Name         string         `json:"name"`
+	Action       string         `json:"action"` // "created" | "updated" | "skipped" | "error"
+	Error        string         `json:"error,omitempty"`
+	ErrorCode    string         `json:"error_code,omitempty"`
+	ErrorDetails map[string]any `json:"error_details,omitempty"`
+}
+
+// fail marks the row as failed with err (see apperrors.RowError).
+func (r *ImportPositionResultRow) fail(err error) {
+	r.Action = "error"
+	r.ErrorCode, r.Error, r.ErrorDetails = apperrors.RowError(err)
 }
 
 // ImportPositionResult is the full import response

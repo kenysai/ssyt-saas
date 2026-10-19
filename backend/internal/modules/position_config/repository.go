@@ -208,7 +208,7 @@ func (r *Repository) Update(ctx context.Context, config *PositionConfig) error {
 		return fmt.Errorf("failed to update position config: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("position config not found")
+		return ErrNotFound
 	}
 	return nil
 }
@@ -221,7 +221,7 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 		return fmt.Errorf("failed to delete position config: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("position config not found")
+		return ErrNotFound
 	}
 	return nil
 }
@@ -270,7 +270,7 @@ func (r *Repository) BatchUpdateSortOrder(ctx context.Context, items []ReorderPo
 	}
 
 	if result.RowsAffected() != int64(len(items)) {
-		return fmt.Errorf("some positions not found or deleted")
+		return ErrNotFound
 	}
 
 	return nil

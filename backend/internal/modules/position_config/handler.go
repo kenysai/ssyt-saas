@@ -1,10 +1,10 @@
 package position_config
 
 import (
-	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
@@ -40,16 +40,12 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 func (h *Handler) Create(c *gin.Context) {
 	var req CreatePositionConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	config, err := h.service.Create(c.Request.Context(), &req)
 	if err != nil {
-		if errors.Is(err, ErrPositionNameExists) {
-			response.Conflict(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -62,18 +58,13 @@ func (h *Handler) Get(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	config, err := h.service.GetByID(c.Request.Context(), id)
 	if err != nil {
 		response.Error(c, err)
-		return
-	}
-
-	if config == nil {
-		response.NotFound(c, "position config not found")
 		return
 	}
 
@@ -121,22 +112,18 @@ func (h *Handler) Update(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
 	var req UpdatePositionConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	config, err := h.service.Update(c.Request.Context(), id, &req)
 	if err != nil {
-		if errors.Is(err, ErrPositionNameExists) {
-			response.Conflict(c, err.Error())
-			return
-		}
 		response.Error(c, err)
 		return
 	}
@@ -149,7 +136,7 @@ func (h *Handler) Delete(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 
@@ -166,17 +153,17 @@ func (h *Handler) Delete(c *gin.Context) {
 func (h *Handler) Reorder(c *gin.Context) {
 	var req ReorderPositionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	if len(req.Items) == 0 {
-		response.BadRequest(c, "No items to reorder")
+		response.Error(c, apperrors.ReorderNoItems)
 		return
 	}
 
 	if err := h.service.Reorder(c.Request.Context(), req.Items); err != nil {
-		response.InternalError(c, "Failed to reorder positions")
+		response.Error(c, err)
 		return
 	}
 
@@ -187,17 +174,17 @@ func (h *Handler) Reorder(c *gin.Context) {
 func (h *Handler) Import(c *gin.Context) {
 	var req ImportPositionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if len(req.Rows) == 0 {
-		response.BadRequest(c, "No rows provided")
+		response.Error(c, apperrors.ImportNoRows)
 		return
 	}
 
 	result, err := h.service.Import(c.Request.Context(), &req)
 	if err != nil {
-		response.InternalError(c, "Import failed")
+		response.Error(c, err)
 		return
 	}
 

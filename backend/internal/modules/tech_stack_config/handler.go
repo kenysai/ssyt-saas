@@ -1,10 +1,10 @@
 package tech_stack_config
 
 import (
-	"errors"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -37,7 +37,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 func (h *Handler) List(c *gin.Context) {
 	result, err := h.service.List(c.Request.Context(), false)
 	if err != nil {
-		response.InternalError(c, "Failed to list tech stack configs")
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, result)
@@ -46,7 +46,7 @@ func (h *Handler) List(c *gin.Context) {
 func (h *Handler) ListActive(c *gin.Context) {
 	result, err := h.service.List(c.Request.Context(), true)
 	if err != nil {
-		response.InternalError(c, "Failed to list active tech stack configs")
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, result.Items)
@@ -55,16 +55,12 @@ func (h *Handler) ListActive(c *gin.Context) {
 func (h *Handler) Create(c *gin.Context) {
 	var req CreateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	cfg, err := h.service.Create(c.Request.Context(), &req)
 	if err != nil {
-		if errors.Is(err, ErrNameExists) {
-			response.Conflict(c, err.Error())
-			return
-		}
-		response.InternalError(c, "Failed to create tech stack config")
+		response.Error(c, err)
 		return
 	}
 	response.Created(c, cfg)
@@ -73,21 +69,17 @@ func (h *Handler) Create(c *gin.Context) {
 func (h *Handler) Update(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	var req UpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	cfg, err := h.service.Update(c.Request.Context(), id, &req)
 	if err != nil {
-		if errors.Is(err, ErrNameExists) {
-			response.Conflict(c, err.Error())
-			return
-		}
-		response.InternalError(c, "Failed to update tech stack config")
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, cfg)
@@ -96,11 +88,11 @@ func (h *Handler) Update(c *gin.Context) {
 func (h *Handler) Delete(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		response.BadRequest(c, "invalid id")
+		response.Error(c, apperrors.Param("id"))
 		return
 	}
 	if err := h.service.Delete(c.Request.Context(), id); err != nil {
-		response.InternalError(c, "Failed to delete tech stack config")
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, nil)
@@ -109,11 +101,11 @@ func (h *Handler) Delete(c *gin.Context) {
 func (h *Handler) Reorder(c *gin.Context) {
 	var req ReorderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if err := h.service.Reorder(c.Request.Context(), req.Items); err != nil {
-		response.InternalError(c, "Failed to reorder tech stack configs")
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, nil)
@@ -122,16 +114,16 @@ func (h *Handler) Reorder(c *gin.Context) {
 func (h *Handler) Import(c *gin.Context) {
 	var req ImportRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if len(req.Rows) == 0 {
-		response.BadRequest(c, "No rows provided")
+		response.Error(c, apperrors.ImportNoRows)
 		return
 	}
 	result, err := h.service.Import(c.Request.Context(), &req)
 	if err != nil {
-		response.InternalError(c, "Import failed")
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, result)

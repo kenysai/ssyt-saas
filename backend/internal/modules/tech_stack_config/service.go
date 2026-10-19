@@ -2,11 +2,16 @@ package tech_stack_config
 
 import (
 	"context"
-	"errors"
+	"net/http"
+
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
-var ErrNameExists = errors.New("tech stack name already exists")
-var ErrNotFound = errors.New("tech stack config not found")
+var (
+	ErrNameExists   = apperrors.Def(http.StatusConflict, "TECH_STACK_NAME_TAKEN", "技术栈名称已存在")
+	ErrNotFound     = apperrors.Def(http.StatusNotFound, "TECH_STACK_NOT_FOUND", "技术栈不存在")
+	ErrNameRequired = apperrors.Def(http.StatusBadRequest, "TECH_STACK_NAME_REQUIRED", "技术栈名称不能为空")
+)
 
 type Service struct {
 	repo *Repository
@@ -71,8 +76,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest) (*ImportResult
 	for _, row := range req.Rows {
 		r := ImportResultRow{Name: row.Name}
 		if row.Name == "" {
-			r.Action = "error"
-			r.Error = "name is required"
+			r.fail(ErrNameRequired)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -80,8 +84,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest) (*ImportResult
 
 		existing, err := s.repo.GetByName(ctx, row.Name)
 		if err != nil {
-			r.Action = "error"
-			r.Error = err.Error()
+			r.fail(err)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue
@@ -90,8 +93,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest) (*ImportResult
 		if existing != nil && req.Overwrite {
 			existing.SortOrder = row.SortOrder
 			if err := s.repo.Update(ctx, existing); err != nil {
-				r.Action = "error"
-				r.Error = err.Error()
+				r.fail(err)
 				result.Errors++
 			} else {
 				r.Action = "updated"
@@ -107,8 +109,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest) (*ImportResult
 				IsActive:  true,
 			}
 			if err := s.repo.Create(ctx, cfg); err != nil {
-				r.Action = "error"
-				r.Error = err.Error()
+				r.fail(err)
 				result.Errors++
 			} else {
 				r.Action = "created"

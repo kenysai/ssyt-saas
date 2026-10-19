@@ -101,7 +101,7 @@ func (r *Repository) Update(ctx context.Context, cfg *TechStackConfig) error {
 		return err
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("tech stack config not found")
+		return ErrNotFound
 	}
 	return nil
 }
@@ -112,7 +112,7 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 		return err
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("tech stack config not found")
+		return ErrNotFound
 	}
 	return nil
 }

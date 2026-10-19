@@ -1,6 +1,10 @@
 package tech_stack_config
 
-import "time"
+import (
+	"time"
+
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
+)
 
 type TechStackConfig struct {
 	ID        int        `json:"id"`
@@ -51,9 +55,17 @@ type ImportRequest struct {
 
 // ImportResultRow is the result for a single row
 type ImportResultRow struct {
-	Name   string `json:"name"`
-	Action string `json:"action"` // "created" | "updated" | "skipped" | "error"
-	Error  string `json:"error,omitempty"`
+	Name         string         `json:"name"`
+	Action       string         `json:"action"` // "created" | "updated" | "skipped" | "error"
+	Error        string         `json:"error,omitempty"`
+	ErrorCode    string         `json:"error_code,omitempty"`
+	ErrorDetails map[string]any `json:"error_details,omitempty"`
+}
+
+// fail marks the row as failed with err (see apperrors.RowError).
+func (r *ImportResultRow) fail(err error) {
+	r.Action = "error"
+	r.ErrorCode, r.Error, r.ErrorDetails = apperrors.RowError(err)
 }
 
 // ImportResult is the full import response
