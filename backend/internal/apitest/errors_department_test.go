@@ -75,7 +75,7 @@ func TestDepartmentErrorCodes(t *testing.T) {
 			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "items"}},
 		{name: "reorder empty", method: "PUT", path: "/api/departments/reorder", body: map[string]any{"items": []any{}}, status: 400, code: "REORDER_NO_ITEMS"},
 		{name: "reorder unknown", method: "PUT", path: "/api/departments/reorder",
-			body: map[string]any{"items": []any{map[string]any{"id": leaf, "sort_order": 3}, map[string]any{"id": 999999, "sort_order": 4}}},
+			body:   map[string]any{"items": []any{map[string]any{"id": leaf, "sort_order": 3}, map[string]any{"id": 999999, "sort_order": 4}}},
 			status: 404, code: "DEPARTMENT_NOT_FOUND"},
 		{name: "import empty", method: "POST", path: "/api/departments/import", body: map[string]any{"rows": []any{}}, status: 400, code: "IMPORT_NO_ROWS"},
 	})

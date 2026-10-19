@@ -60,7 +60,7 @@ func TestPositionConfigErrorCodes(t *testing.T) {
 			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "items"}},
 		{name: "reorder empty", method: "PUT", path: "/api/position-configs/reorder", body: map[string]any{"items": []any{}}, status: 400, code: "REORDER_NO_ITEMS"},
 		{name: "reorder unknown", method: "PUT", path: "/api/position-configs/reorder",
-			body: map[string]any{"items": []any{map[string]any{"id": takenID, "sort_order": 1}, map[string]any{"id": 999999, "sort_order": 2}}},
+			body:   map[string]any{"items": []any{map[string]any{"id": takenID, "sort_order": 1}, map[string]any{"id": 999999, "sort_order": 2}}},
 			status: 404, code: "POSITION_NOT_FOUND"},
 		{name: "import empty", method: "POST", path: "/api/position-configs/import", body: map[string]any{"rows": []any{}}, status: 400, code: "IMPORT_NO_ROWS"},
 	})
