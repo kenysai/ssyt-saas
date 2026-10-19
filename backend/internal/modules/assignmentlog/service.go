@@ -2,28 +2,30 @@ package assignmentlog
 
 import (
 	"context"
-	"errors"
-	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/dgt-saas/backend/internal/pkg/bizdate"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 )
 
 var (
-	// ErrInvalidParam wraps every complaint about a query parameter (answered with 400).
-	ErrInvalidParam = errors.New("invalid parameter")
+	// ErrInvalidParam: a query parameter that is not what it should be (REQUEST_PARAM_INVALID {param}).
+	ErrInvalidParam = apperrors.ParamInvalid
+	ErrDateOrder    = apperrors.Def(http.StatusBadRequest, "ALLOCATION_CHANGE_DATE_ORDER", "开始日期不能晚于结束日期")
 
-	ErrRemarkRequired     = errors.New("remark is required")
-	ErrRemarkTooLong      = errors.New("the remark is too long (max 500 characters)")
-	ErrAssignmentMismatch = errors.New("the assignment does not belong to this employee and project")
+	ErrRemarkRequired     = apperrors.Def(http.StatusBadRequest, "ALLOCATION_CHANGE_REMARK_REQUIRED", "备注不能为空")
+	ErrRemarkTooLong      = apperrors.Def(http.StatusBadRequest, "ALLOCATION_CHANGE_REMARK_TOO_LONG", "备注不能超过 500 个字符").With("max", MaxRemarkLength)
+	ErrAssignmentMismatch = apperrors.Def(http.StatusBadRequest, "ALLOCATION_CHANGE_ASSIGNMENT_MISMATCH", "该分配不属于此员工和项目")
 
-	ErrEmployeeNotFound   = errors.New("employee not found")
-	ErrProjectNotFound    = errors.New("project not found")
-	ErrAssignmentNotFound = errors.New("assignment not found")
+	// Each "not found" has its own code, so the screen can say which of the three it was.
+	ErrEmployeeNotFound   = apperrors.Def(http.StatusNotFound, "ALLOCATION_CHANGE_EMPLOYEE_NOT_FOUND", "员工不存在、已删除或不在你的权限范围内")
+	ErrProjectNotFound    = apperrors.Def(http.StatusNotFound, "ALLOCATION_CHANGE_PROJECT_NOT_FOUND", "项目不存在")
+	ErrAssignmentNotFound = apperrors.Def(http.StatusNotFound, "ALLOCATION_CHANGE_ASSIGNMENT_NOT_FOUND", "这条分配记录不存在")
 )
 
 type Service struct {
@@ -32,9 +34,8 @@ type Service struct {
 
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }
 
-func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalidParam, fmt.Sprintf(format, args...))
-}
+// invalid is REQUEST_PARAM_INVALID for the query parameter name.
+func invalid(name string) error { return apperrors.Param(name) }
 
 // dayRange turns two Beijing calendar days (either may be empty) into the half-open instant range they cover:
 // from 00:00 of the first day up to, not including, 00:00 of the day after the last. The business runs in Beijing
@@ -43,7 +44,7 @@ func dayRange(start, end string) (from, to *time.Time, err error) {
 	parse := func(name, v string) (time.Time, error) {
 		d, err := time.Parse("2006-01-02", v)
 		if err != nil {
-			return time.Time{}, invalid("%s must be a date in YYYY-MM-DD format", name)
+			return time.Time{}, invalid(name)
 		}
 		return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, bizdate.Zone), nil
 	}
@@ -63,7 +64,7 @@ func dayRange(start, end string) (from, to *time.Time, err error) {
 		to = &next
 	}
 	if from != nil && to != nil && !from.Before(*to) {
-		return nil, nil, invalid("start_date must not be after end_date")
+		return nil, nil, ErrDateOrder
 	}
 	return from, to, nil
 }
@@ -79,7 +80,7 @@ func optionalID(name, v string) (*int, error) {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 {
-		return nil, invalid("%s must be a positive integer", name)
+		return nil, invalid(name)
 	}
 	return &n, nil
 }
@@ -105,7 +106,7 @@ func normalizeFilter(p ListParams) (*Filter, error) {
 		for _, a := range strings.Split(p.Action, ",") {
 			a = strings.TrimSpace(a)
 			if !valid[a] {
-				return nil, invalid("action %q is not one of the known actions", a)
+				return nil, invalid("action")
 			}
 			f.Actions = append(f.Actions, Action(a))
 		}
@@ -115,28 +116,28 @@ func normalizeFilter(p ListParams) (*Filter, error) {
 	}
 	if p.HasRemark != "" {
 		if f.HasRemark, err = strconv.ParseBool(p.HasRemark); err != nil {
-			return nil, invalid("has_remark must be true or false")
+			return nil, invalid("has_remark")
 		}
 	}
 	switch p.Source {
 	case "", "live", "backfill":
 		f.Source = p.Source
 	default:
-		return nil, invalid("source must be live or backfill")
+		return nil, invalid("source")
 	}
 	switch p.Sort {
 	case "":
 	case "occurred_at", "effective_date":
 		f.Sort = p.Sort
 	default:
-		return nil, invalid("sort must be occurred_at or effective_date")
+		return nil, invalid("sort")
 	}
 	switch p.Order {
 	case "", "desc":
 	case "asc":
 		f.Desc = false
 	default:
-		return nil, invalid("order must be asc or desc")
+		return nil, invalid("order")
 	}
 	f.Page, f.PageSize = pagination.Normalize(p.Page, p.PageSize)
 	return f, nil

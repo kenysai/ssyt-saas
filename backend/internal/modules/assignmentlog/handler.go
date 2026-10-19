@@ -1,11 +1,10 @@
 package assignmentlog
 
 import (
-	"errors"
-	"net/http"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -39,7 +38,7 @@ func (h *Handler) List(c *gin.Context) {
 		Sort: q("sort"), Order: q("order"), Page: page, PageSize: pageSize,
 	})
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.OK(c, res)
@@ -48,33 +47,17 @@ func (h *Handler) List(c *gin.Context) {
 func (h *Handler) AddRemark(c *gin.Context) {
 	var req AddRemarkRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if req.EmployeeID < 1 {
-		response.BadRequest(c, "employee_id is required")
+		response.Error(c, apperrors.Required("employee_id"))
 		return
 	}
 	item, err := h.service.AddRemark(c.Request.Context(), &req, auth.GetUserID(c))
 	if err != nil {
-		handleError(c, err)
+		response.Error(c, err)
 		return
 	}
 	response.Created(c, item)
-}
-
-func handleError(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, ErrInvalidParam), errors.Is(err, ErrRemarkRequired), errors.Is(err, ErrRemarkTooLong), errors.Is(err, ErrAssignmentMismatch):
-		response.BadRequest(c, err.Error())
-	// Each "not found" has its own code, so the screen can say which of the three it was.
-	case errors.Is(err, ErrEmployeeNotFound):
-		response.Fail(c, http.StatusNotFound, "ALLOCATION_CHANGE_EMPLOYEE_NOT_FOUND", err.Error(), nil)
-	case errors.Is(err, ErrProjectNotFound):
-		response.Fail(c, http.StatusNotFound, "ALLOCATION_CHANGE_PROJECT_NOT_FOUND", err.Error(), nil)
-	case errors.Is(err, ErrAssignmentNotFound):
-		response.Fail(c, http.StatusNotFound, "ALLOCATION_CHANGE_ASSIGNMENT_NOT_FOUND", err.Error(), nil)
-	default:
-		response.Error(c, err)
-	}
 }

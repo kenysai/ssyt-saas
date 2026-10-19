@@ -46,10 +46,13 @@ func TestDayRangeOpenEndsAndErrors(t *testing.T) {
 	if from, to, err = dayRange("", "2024-03-01"); err != nil || from != nil || to == nil {
 		t.Fatalf("only an end: %v %v %v", from, to, err)
 	}
-	for _, c := range [][2]string{{"2024/03/01", ""}, {"", "yesterday"}, {"2024-03-02", "2024-03-01"}, {"2024-13-01", ""}} {
+	for _, c := range [][2]string{{"2024/03/01", ""}, {"", "yesterday"}, {"2024-13-01", ""}} {
 		if _, _, err := dayRange(c[0], c[1]); !errors.Is(err, ErrInvalidParam) {
 			t.Errorf("%v: want ErrInvalidParam, got %v", c, err)
 		}
+	}
+	if _, _, err := dayRange("2024-03-02", "2024-03-01"); !errors.Is(err, ErrDateOrder) {
+		t.Errorf("an end before the start: want ErrDateOrder, got %v", err)
 	}
 }
 
@@ -87,10 +90,13 @@ func TestNormalizeFilter(t *testing.T) {
 	}
 	for _, bad := range []ListParams{
 		{Action: "join,fly"}, {ProjectID: "abc"}, {EmployeeID: "0"}, {HasRemark: "maybe"}, {Source: "other"},
-		{Sort: "id"}, {Order: "up"}, {StartDate: "x"}, {StartDate: "2024-02-02", EndDate: "2024-02-01"},
+		{Sort: "id"}, {Order: "up"}, {StartDate: "x"},
 	} {
 		if _, err := normalizeFilter(bad); !errors.Is(err, ErrInvalidParam) {
 			t.Errorf("%+v: want ErrInvalidParam, got %v", bad, err)
 		}
+	}
+	if _, err := normalizeFilter(ListParams{StartDate: "2024-02-02", EndDate: "2024-02-01"}); !errors.Is(err, ErrDateOrder) {
+		t.Errorf("an end before the start: want ErrDateOrder, got %v", err)
 	}
 }
