@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
+import { apiErrorMessage } from '@/utils/apiError'
 import { reportApi } from '../api'
 
 // Asks the backend to build the file, then downloads it as a blob
@@ -49,10 +50,10 @@ export function useExport() {
         toast.success(t('report.toast.exportSuccess'))
         return true
       }
-      throw new Error(t('report.error.downloadFailed'))
+      toast.error(t('report.error.downloadFailed'))
+      return false
     } catch (err) {
-      const message = err instanceof Error ? err.message : t('report.error.exportFailed')
-      toast.error(message)
+      toast.error(apiErrorMessage(err, t('report.error.exportFailed')))
       return false
     } finally {
       setExportLoading(false)
