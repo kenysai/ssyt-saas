@@ -1086,10 +1086,7 @@ function ChangePasswordSettings() {
       toast.success(t('settings.password.success'))
       setCurrent(''); setNext(''); setConfirm('')
     },
-    onError: (err: unknown) => {
-      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message
-      toast.error(msg ?? t('settings.password.error'))
-    },
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, t('settings.password.error'))),
   })
 
   const handleSubmit = () => {
@@ -1261,10 +1258,7 @@ function PasskeySettings() {
       return passkeyApi.registerFinish(serialized, name)
     },
     onSuccess: () => { toast.success(t('settings.passkey.addSuccess')); invalidate(); setNameDialogOpen(false) },
-    onError: (err: unknown) => {
-      const msg = (err as Error)?.message
-      toast.error(msg ?? t('settings.passkey.addFailed'))
-    },
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, t('settings.passkey.addFailed'))),
   })
 
   const deleteMutation = useMutation({
