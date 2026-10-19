@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { certificationApi, clientCertificationApi, type EmployeeClientCertification, type EmployeeProjectCertification } from '@/modules/employee/api'
 import { projectApi } from '@/modules/project/api'
 import { useToast } from '@/components'
+import { apiErrorMessage } from '@/utils/apiError'
 
 interface EmployeeProjectInfoProps {
   employeeId: number
@@ -48,7 +49,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
       setCertDialogOpen(false)
       setCertForm({ level: '', certified_at: '', notes: '' })
     },
-    onError: () => toast.error(t('employeeCert.toast.projectCreateFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employeeCert.toast.projectCreateFailed'))),
   })
 
   const createClientCertMutation = useMutation({
@@ -60,7 +61,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
       setClientCertDialogOpen(false)
       setCertForm({ level: '', certified_at: '', notes: '' })
     },
-    onError: () => toast.error(t('employeeCert.toast.clientCreateFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employeeCert.toast.clientCreateFailed'))),
   })
 
   const deleteCertMutation = useMutation({
@@ -69,7 +70,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
       toast.success(t('employeeCert.toast.projectDeleteSuccess'))
       queryClient.invalidateQueries({ queryKey: ['certifications', 'all', employeeId] })
     },
-    onError: () => toast.error(t('employeeCert.toast.projectDeleteFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employeeCert.toast.projectDeleteFailed'))),
   })
 
   const deleteClientCertMutation = useMutation({
@@ -78,7 +79,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
       toast.success(t('employeeCert.toast.clientDeleteSuccess'))
       queryClient.invalidateQueries({ queryKey: ['certifications', 'all', employeeId] })
     },
-    onError: () => toast.error(t('employeeCert.toast.clientDeleteFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employeeCert.toast.clientDeleteFailed'))),
   })
 
   const clientCerts = allCertsData?.success ? allCertsData.data.client_certifications : []

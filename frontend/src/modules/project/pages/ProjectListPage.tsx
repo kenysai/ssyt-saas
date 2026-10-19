@@ -452,8 +452,8 @@ export function ProjectListPage() {
       } else {
         toast.error(t('importDialog.toast.failed'))
       }
-    } catch {
-      toast.error(t('importDialog.toast.requestFailed'))
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('importDialog.toast.requestFailed')))
     } finally {
       setImportLoading(false)
     }

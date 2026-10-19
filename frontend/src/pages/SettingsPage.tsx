@@ -290,7 +290,7 @@ function PositionConfigSettings() {
       setDialogOpen(false)
       resetForm()
     },
-    onError: () => toast.error(t('settings.position.createFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.position.createFailed'))),
   })
 
   const updateMutation = useMutation({
@@ -303,7 +303,7 @@ function PositionConfigSettings() {
       setEditingConfig(null)
       resetForm()
     },
-    onError: () => toast.error(t('settings.position.updateFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.position.updateFailed'))),
   })
 
   const deleteMutation = useMutation({
@@ -313,7 +313,7 @@ function PositionConfigSettings() {
       queryClient.invalidateQueries({ queryKey: ['position-configs'] })
       setDeleteConfirm(null)
     },
-    onError: () => toast.error(t('settings.position.deleteFailed2')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.position.deleteFailed2'))),
   })
 
   const reorderMutation = useMutation({
@@ -321,7 +321,7 @@ function PositionConfigSettings() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['position-configs'] })
     },
-    onError: () => toast.error(t('settings.position.reorderFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.position.reorderFailed'))),
   })
 
   const configs = configData?.success ? (configData.data.items || configData.data) : []
@@ -447,8 +447,8 @@ function PositionConfigSettings() {
       } else {
         toast.error(t('importDialog.toast.failed'))
       }
-    } catch {
-      toast.error(t('importDialog.toast.requestFailed'))
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('importDialog.toast.requestFailed')))
     } finally {
       setImportLoading(false)
     }
@@ -752,19 +752,19 @@ function AssetCategorySettings() {
   const createMutation = useMutation({
     mutationFn: (n: string) => assetApi.createCategory(n),
     onSuccess: () => { toast.success(t('settings.assetCategory.createSuccess')); invalidate(); setDialogOpen(false) },
-    onError: () => toast.error(t('settings.assetCategory.createFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.assetCategory.createFailed'))),
   })
 
   const updateMutation = useMutation({
     mutationFn: ({ id, n }: { id: number; n: string }) => assetApi.updateCategory(id, n),
     onSuccess: () => { toast.success(t('settings.assetCategory.updateSuccess')); invalidate(); setDialogOpen(false) },
-    onError: () => toast.error(t('settings.assetCategory.updateFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.assetCategory.updateFailed'))),
   })
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => assetApi.deleteCategory(id),
     onSuccess: () => { toast.success(t('settings.assetCategory.deleteSuccess')); invalidate(); setDeleteConfirm(null) },
-    onError: () => toast.error(t('settings.assetCategory.deleteFailed2')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.assetCategory.deleteFailed2'))),
   })
 
   const openCreate = () => { setEditing(null); setName(''); setDialogOpen(true) }
@@ -815,8 +815,8 @@ function AssetCategorySettings() {
       } else {
         toast.error(t('importDialog.toast.failed'))
       }
-    } catch {
-      toast.error(t('importDialog.toast.requestFailed'))
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('importDialog.toast.requestFailed')))
     } finally {
       setImportLoading(false)
     }
@@ -914,22 +914,22 @@ function TechStackSettings() {
   const createMutation = useMutation({
     mutationFn: (n: string) => techStackConfigApi.create(n, items.length),
     onSuccess: () => { toast.success(t('settings.techStack.createSuccess')); invalidate(); setDialogOpen(false) },
-    onError: () => toast.error(t('settings.techStack.createFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.techStack.createFailed'))),
   })
   const updateMutation = useMutation({
     mutationFn: ({ id, n }: { id: number; n: string }) => techStackConfigApi.update(id, { name: n }),
     onSuccess: () => { toast.success(t('settings.techStack.updateSuccess')); invalidate(); setDialogOpen(false) },
-    onError: () => toast.error(t('settings.techStack.updateFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.techStack.updateFailed'))),
   })
   const deleteMutation = useMutation({
     mutationFn: (id: number) => techStackConfigApi.delete(id),
     onSuccess: () => { toast.success(t('settings.techStack.deleteSuccess')); invalidate(); setDeleteConfirm(null) },
-    onError: () => toast.error(t('settings.techStack.deleteFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.techStack.deleteFailed'))),
   })
   const toggleMutation = useMutation({
     mutationFn: ({ id, is_active }: { id: number; is_active: boolean }) => techStackConfigApi.update(id, { is_active }),
     onSuccess: () => invalidate(),
-    onError: () => toast.error(t('settings.techStack.updateFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.techStack.updateFailed'))),
   })
 
   const openCreate = () => { setEditing(null); setName(''); setDialogOpen(true) }
@@ -985,8 +985,8 @@ function TechStackSettings() {
       } else {
         toast.error(t('importDialog.toast.failed'))
       }
-    } catch {
-      toast.error(t('importDialog.toast.requestFailed'))
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('importDialog.toast.requestFailed')))
     } finally {
       setImportLoading(false)
     }
@@ -1165,7 +1165,7 @@ function WeComBindSettings() {
       queryClient.invalidateQueries({ queryKey: ['me', 'profile'] })
       toast.success(t('settings.wecomBind.unbindSuccess'))
     },
-    onError: () => toast.error(t('settings.wecomBind.unbindFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.wecomBind.unbindFailed'))),
   })
 
   const handleBind = async () => {
@@ -1264,7 +1264,7 @@ function PasskeySettings() {
   const deleteMutation = useMutation({
     mutationFn: (id: number) => passkeyApi.delete(id),
     onSuccess: () => { toast.success(t('settings.passkey.deleteSuccess')); invalidate(); setDeleteConfirm(null) },
-    onError: () => toast.error(t('settings.passkey.deleteFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.passkey.deleteFailed'))),
   })
 
   const handleAdd = () => { setPasskeyName(''); setNameDialogOpen(true) }

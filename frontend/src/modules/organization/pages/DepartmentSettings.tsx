@@ -78,7 +78,7 @@ export function DepartmentSettings() {
       setModalOpen(false)
       resetForm()
     },
-    onError: () => toast.error(t('deptSettings.toast.createFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('deptSettings.toast.createFailed'))),
   })
 
   const updateMutation = useMutation({
@@ -90,7 +90,7 @@ export function DepartmentSettings() {
       setEditingDept(null)
       resetForm()
     },
-    onError: () => toast.error(t('deptSettings.toast.updateFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('deptSettings.toast.updateFailed'))),
   })
 
   // What is still in the department being deleted decides what the dialog asks.
@@ -269,8 +269,8 @@ export function DepartmentSettings() {
       } else {
         toast.error(t('importDialog.toast.failed'))
       }
-    } catch {
-      toast.error(t('importDialog.toast.requestFailed'))
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('importDialog.toast.requestFailed')))
     } finally {
       setImportLoading(false)
     }

@@ -21,6 +21,7 @@ import { useToast, ConfirmDialog, ImportDialog, PageToolbar, DataTable, ListPage
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { parseTableFile, cleanText } from '@/utils/importFile'
+import { apiErrorMessage } from '@/utils/apiError'
 
 const EMPTY_CLIENT_FORM = {
   name: '',
@@ -73,7 +74,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
       setModalOpen(false)
       resetForm()
     },
-    onError: () => toast.error(t('project.client.toast.createFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.client.toast.createFailed'))),
   })
 
   const updateMutation = useMutation({
@@ -85,7 +86,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
       setEditingClient(null)
       resetForm()
     },
-    onError: () => toast.error(t('project.client.toast.updateFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.client.toast.updateFailed'))),
   })
 
   const deleteMutation = useMutation({
@@ -95,7 +96,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
       invalidateClients()
       setDeleteConfirm(null)
     },
-    onError: () => toast.error(t('project.client.toast.deleteFailed')),
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.client.toast.deleteFailed'))),
   })
 
   const resetForm = () => setFormData(EMPTY_CLIENT_FORM)
@@ -183,8 +184,8 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
       } else {
         toast.error(t('importDialog.toast.failed'))
       }
-    } catch {
-      toast.error(t('importDialog.toast.requestFailed'))
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('importDialog.toast.requestFailed')))
     } finally {
       setImportLoading(false)
     }
