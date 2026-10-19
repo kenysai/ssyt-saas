@@ -6,7 +6,7 @@ import { useToast } from '@/components'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
 import { projectApi, type ProjectOption } from '@/modules/project/api'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { allocationApi, CHANGE_REMARK_MAX } from '../api'
 
 export interface RemarkPreset {

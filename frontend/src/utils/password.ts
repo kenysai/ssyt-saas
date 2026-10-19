@@ -9,10 +9,3 @@ export function validatePassword(t: TFunction, password: string): string | null 
   }
   return null
 }
-
-// Extracts the backend error message from an axios error for toast display.
-export function apiErrorMessage(e: unknown, fallback: string): string {
-  const data = (e as { response?: { data?: { error?: { message?: string } } } })?.response?.data
-  if (data?.error?.message) return data.error.message
-  return fallback
-}

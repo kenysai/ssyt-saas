@@ -66,7 +66,7 @@ import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAs
 import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { parseTableFile, cleanText } from '@/utils/importFile'
 import { dateOnly, formatDate, formatDateTime } from '@/utils/date'
 

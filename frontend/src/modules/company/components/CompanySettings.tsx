@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { companyApi, type Company, type CreateCompanyRequest } from '../api'
 
 const EMPTY_FORM = { name: '', prefix: '', width: '5', next: '1', wecom: false }

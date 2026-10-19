@@ -7,7 +7,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { ConfirmDialog, DataTable, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { formatDateTime } from '@/utils/date'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { invoiceApi, type SavedParty, type SavedPartyInput } from '../api'
 
 const emptyParty: SavedPartyInput = { name: '', address: '', note: '' }

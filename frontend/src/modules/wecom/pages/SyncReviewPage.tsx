@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { useToast, DataTable, ListPageShell } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { wecomApi, PendingChange, PendingChangeStatus, SyncRecord } from '../api'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 
 export type SyncEntityType = 'department' | 'employee'
 

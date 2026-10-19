@@ -8,7 +8,7 @@ import { ConfirmDialog, DataTable, useToast } from '@/components'
 import { companyApi } from '@/modules/company/api'
 import { useAuthStore } from '@/store/authStore'
 import { httpStatus } from '@/utils/httpStatus'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { workplaceApi, type SaveWorkplaceRequest, type Workplace, type WorkplaceType } from '../api'
 
 const WORKPLACE_TYPES: WorkplaceType[] = ['own', 'isv']

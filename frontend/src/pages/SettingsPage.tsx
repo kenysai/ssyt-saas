@@ -39,7 +39,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { useAuthStore } from '@/store/authStore'
 import { apiClient } from '@/api/client'
 import type { ApiResponse } from '@/api/types'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { assetApi, AssetCategory, type ImportAssetCategoryRow, type ImportAssetCategoryResult, type ImportAssetCategoryResultRow } from '@/modules/asset/api'
 import { techStackConfigApi, type TechStackConfig, type ImportTechStackRow, type ImportTechStackResult, type ImportTechStackResultRow } from '@/modules/tech_stack_config/api'
 

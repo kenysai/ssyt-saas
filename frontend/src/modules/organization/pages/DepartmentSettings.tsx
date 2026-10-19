@@ -26,7 +26,7 @@ import { useTranslation } from 'react-i18next'
 import { departmentApi, type Department, type CreateDepartmentRequest, type ImportDepartmentRow, type ImportDepartmentResult, type ImportDepartmentResultRow } from '../api'
 import { employeeApi } from '@/modules/employee/api'
 import { useToast, ConfirmDialog, ImportDialog } from '@/components'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { parseTableFile, cleanText } from '@/utils/importFile'
 import { useAuthStore } from '@/store/authStore'
 import {

@@ -7,7 +7,7 @@ import {
 } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material'
 import { useToast } from '@/components'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { CURRENCIES, MAX_INVOICE_ITEMS, downloadInvoicePdf, invoiceApi, type CreateInvoiceRequest, type Invoice, type InvoiceDetail } from '../api'
 import { useAuthStore } from '@/store/authStore'
 import type { ItemDraft } from '../draft'

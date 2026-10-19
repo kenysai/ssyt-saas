@@ -6,7 +6,7 @@ import {
   TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useToast } from '@/components'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { DepartmentDiff } from '../components/DepartmentDiff'
 import { wecomApi, type DepartmentMapChange, type DepartmentMapItem, type FillSummary, type LocalDepartmentRef } from '../api'
 

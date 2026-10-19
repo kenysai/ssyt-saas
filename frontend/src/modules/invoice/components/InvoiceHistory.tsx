@@ -10,7 +10,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { downloadInvoicePdf, invoiceApi, type Invoice } from '../api'
 import { formatMoney } from '../calc'
 

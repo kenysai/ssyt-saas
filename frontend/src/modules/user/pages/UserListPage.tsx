@@ -39,7 +39,8 @@ import {
 import { GridColDef } from '@mui/x-data-grid'
 import { userApi, type User, type Role } from '../api'
 import { useToast, PageToolbar, DataTable, ListPageShell } from '@/components'
-import { validatePassword, apiErrorMessage } from '@/utils/password'
+import { validatePassword } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 

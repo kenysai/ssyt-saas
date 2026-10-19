@@ -7,7 +7,7 @@ import {
 import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { ConfirmDialog, DataTable, useToast } from '@/components'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { invoiceApi, type InvoiceSeller, type InvoiceSellerInput } from '../api'
 
 const emptySeller: InvoiceSellerInput = {

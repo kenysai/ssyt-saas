@@ -38,7 +38,7 @@ import { departmentApi, type Department } from '@/modules/organization/api'
 import { useToast, DataTable, ListPageShell, PageStats, DepartmentCascader, MonthRangePicker, type MonthRange } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { RemoveAssignmentDialog } from '../components/RemoveAssignmentDialog'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 
 // Backend clamps page_size to this; these lookups need the full dataset.
 const FULL_PAGE_SIZE = 1000

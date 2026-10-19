@@ -6,7 +6,7 @@ import {
   TableRow, Typography,
 } from '@mui/material'
 import { useToast } from '@/components'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { wecomApi, type DepartmentDiffItem } from '../api'
 
 // Where the mapped departments differ from WeCom, one line each. Looking changes nothing: the differences that

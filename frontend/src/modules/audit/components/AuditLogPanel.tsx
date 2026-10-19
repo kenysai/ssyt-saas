@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { DataTable, PageStats, PageToolbar, useToast } from '@/components'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { httpStatus } from '@/utils/httpStatus'
-import { apiErrorMessage } from '@/utils/password'
+import { apiErrorMessage } from '@/utils/apiError'
 import { AUDIT_CATEGORIES, AUDIT_OUTCOMES, auditApi, type AuditEvent } from '../api'
 import { useAuditLabels } from '../labels'
 import {
