@@ -955,10 +955,7 @@
       "historyFailed": "加载历史记录失败",
       "fillLeaveDate": "请填写离场日期",
       "remarkAdded": "备注已添加",
-      "remarkFailed": "添加备注失败",
-      "remarkEmployeeNotFound": "员工不存在、已删除或不在你的权限范围内",
-      "remarkProjectNotFound": "项目不存在",
-      "remarkAssignmentNotFound": "这条分配记录不存在"
+      "remarkFailed": "添加备注失败"
     },
     "placeholder": {
       "searchEmployee": "输入姓名或工号搜索"

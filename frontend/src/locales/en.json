@@ -955,10 +955,7 @@
       "historyFailed": "Failed to load history",
       "fillLeaveDate": "Please fill in the leave date",
       "remarkAdded": "Remark added",
-      "remarkFailed": "Failed to add the remark",
-      "remarkEmployeeNotFound": "The employee does not exist, was deleted, or is outside your permission scope",
-      "remarkProjectNotFound": "The project does not exist",
-      "remarkAssignmentNotFound": "The assignment does not exist"
+      "remarkFailed": "Failed to add the remark"
     },
     "placeholder": {
       "searchEmployee": "Type a name or employee no. to search"
