@@ -1,0 +1,74 @@
+//go:build integration
+
+package apitest
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/dgt-saas/backend/internal/testutil"
+)
+
+func approvalEvent(spNo, status string) string {
+	return `<xml><ToUserName><![CDATA[test-corp]]></ToUserName><CreateTime>1700000000</CreateTime><MsgType><![CDATA[event]]></MsgType>` +
+		`<Event><![CDATA[sys_approval_change]]></Event><ApprovalInfo><SpNo>` + spNo + `</SpNo><SpStatus>` + status + `</SpStatus></ApprovalInfo></xml>`
+}
+
+func postCallback(t *testing.T, env *testutil.Env, inner string, forged bool) *testutil.Resp {
+	t.Helper()
+	path, body := env.WeComCallback(t, inner, forged)
+	return env.DoRaw(t, testutil.Anonymous, "POST", path, "text/xml", body)
+}
+
+// The WeCom callback changes data with nobody signed in: what it changed and every delivery that failed is in the
+// audit trail, deliveries that changed nothing are not, and the encrypted payload and the signature never are.
+func TestAuditWeComCallback(t *testing.T) {
+	env := testutil.New(t)
+	env.Exec(t, `INSERT INTO approval_instances (business_type, business_id, wecom_instance_id, approval_status, title)
+		VALUES ('offer', 1, 'SPAUDIT1', 'pending', 'offer')`)
+
+	// applied: the approval is rejected in WeCom
+	want(t, postCallback(t, env, approvalEvent("SPAUDIT1", "3"), false), 200)
+	if n := env.QueryInt(t, `SELECT count(*) FROM approval_instances WHERE wecom_instance_id = 'SPAUDIT1' AND approval_status = 'rejected'`); n != 1 {
+		t.Fatal("the callback did not apply the status")
+	}
+	// no-ops: an approval this system did not start, an event it ignores
+	want(t, postCallback(t, env, approvalEvent("SPOTHER", "2"), false), 200)
+	want(t, postCallback(t, env, `<xml><MsgType><![CDATA[event]]></MsgType><Event><![CDATA[enter_agent]]></Event></xml>`, false), 200)
+	// failures: a forged delivery, and a contact change WeCom cannot be asked about (the fake has no user/get)
+	want(t, postCallback(t, env, approvalEvent("SPAUDIT1", "2"), true), 403)
+	want(t, postCallback(t, env, `<xml><MsgType><![CDATA[event]]></MsgType><Event><![CDATA[change_contact]]></Event>`+
+		`<ChangeType><![CDATA[update_user]]></ChangeType><UserID><![CDATA[wx-zhang]]></UserID></xml>`, false), 500)
+	// a URL verification that fails
+	want(t, env.Do(t, testutil.Anonymous, "GET", "/api/wecom/callback?msg_signature=x&timestamp=1&nonce=n&echostr=bad", nil), 403)
+
+	rows := auditRows(t, env, "route = '/api/wecom/callback'")
+	got := map[string]auditRow{}
+	for _, r := range rows {
+		got[r.Method+" "+r.Outcome] = r
+	}
+	if len(rows) != 4 {
+		t.Fatalf("want the change, the forged delivery, the failure and the failed verification, got %d: %+v", len(rows), rows)
+	}
+	if r := got["POST success"]; r.Category != "write" || r.Action != "callback" || r.Resource != "wecom/callback" || r.UserID != nil ||
+		r.Details["event"] != "sys_approval_change" || r.Details["sp_status"] != float64(3) || s(r.Summary) != "wecom sys_approval_change" {
+		t.Errorf("applied change: %+v", r)
+	}
+	if r := got["POST denied"]; r.Status != 403 || r.Action != "callback" {
+		t.Errorf("forged delivery: %+v", r)
+	}
+	if r := got["POST error"]; r.Status != 500 || r.Details["change_type"] != "update_user" || r.Details["wecom_user_id"] != "wx-zhang" {
+		t.Errorf("failed delivery: %+v", r)
+	}
+	if r := got["GET denied"]; r.Action != "verify" || r.Resource != "wecom/callback" {
+		t.Errorf("failed verification: %+v", r)
+	}
+	path, body := env.WeComCallback(t, approvalEvent("SPAUDIT1", "3"), false)
+	sig := strings.TrimPrefix(strings.SplitN(path, "&", 2)[0], "/api/wecom/callback?msg_signature=")
+	enc := string(body)[strings.Index(string(body), "<Encrypt><![CDATA[")+len("<Encrypt><![CDATA[") : strings.Index(string(body), "]]></Encrypt>")]
+	for _, r := range rows {
+		if strings.Contains(r.Text, sig) || strings.Contains(r.Text, enc[:24]) || strings.Contains(r.Text, "test-nonce") || strings.Contains(r.Text, "echostr=bad") {
+			t.Errorf("the signature, nonce or encrypted payload is stored: %s", r.Text)
+		}
+	}
+}

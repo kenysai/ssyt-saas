@@ -19,6 +19,9 @@ type Rule struct {
 	Skip bool
 	// Never is for routes that are not audited at all (health checks).
 	Never bool
+	// QuietSuccess: a success is recorded only when the handler annotated it (SetSummary or Detail: it changed
+	// something); failures and refusals always are. For deliveries that are mostly no-ops (the WeCom callback).
+	QuietSuccess bool
 	// Sync forces a synchronous write; Async forces an asynchronous one. Neither: decided by Category.
 	Sync  bool
 	Async bool

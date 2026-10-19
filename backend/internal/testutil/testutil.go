@@ -119,8 +119,9 @@ func build(dbURL string) (*Env, error) {
 		Port:     0,
 		Database: config.DatabaseConfig{URL: dbURL, MaxConns: 10, MinConns: 1, MaxConnLifetime: 300, MaxConnIdleTime: 60},
 		Redis:    config.RedisConfig{URL: redisURL, PoolSize: 5},
-		// Dummy WeCom credentials so wecom routes are registered; no real calls are made by tests.
-		WeCom:          config.WeComConfig{CorpID: "test-corp", AgentID: 1, Secret: "test-secret"},
+		// Dummy WeCom credentials so wecom routes are registered (the callback too); no real calls are made by tests.
+		WeCom: config.WeComConfig{CorpID: weComCorpID, AgentID: 1, Secret: "test-secret",
+			Token: weComCallbackToken, EncodingAESKey: weComCallbackAESKey},
 		WebAuthn:       config.WebAuthnConfig{RPID: "localhost", RPOrigins: "http://localhost:35173", DisplayName: "DGT SaaS (test)"},
 		JWT:            config.JWTConfig{SecretKey: jwtSecret},
 		CORS:           config.CORSConfig{AllowedOrigins: "*"},

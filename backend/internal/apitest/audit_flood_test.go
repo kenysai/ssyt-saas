@@ -90,7 +90,7 @@ func TestAuditOneAddressCannotFillTheTable(t *testing.T) {
 	before := droppedAnonymous(t, env)
 	sent := 0
 	for _, r := range env.Engine.Routes() {
-		if r.Method != "GET" {
+		if r.Method != "GET" || r.Path == "/api/wecom/callback" { // public: a failed verification is a 403 (see audit_wecom_callback_test)
 			continue
 		}
 		path := routeParam.ReplaceAllString(r.Path, "1")

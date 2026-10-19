@@ -85,6 +85,9 @@ func emit(c *gin.Context, rec *Recorder, resolve ActorResolver, opt Options, st 
 	if rule.Skip && outcome != OutcomeDenied {
 		return
 	}
+	if rule.QuietSuccess && outcome == OutcomeSuccess && st.summary == "" && len(st.details) == 0 {
+		return // delivered, but nothing changed
+	}
 
 	var actor Actor
 	if resolve != nil {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/dgt-saas/backend/internal/pkg/audit"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -117,7 +118,11 @@ func (h *CallbackHandler) ReceiveEvent(c *gin.Context) {
 		return
 	}
 
-	if err := h.dispatch(c.Request.Context(), &msg); err != nil {
+	changed, err := h.dispatch(c.Request.Context(), &msg)
+	if changed || err != nil {
+		annotateCallback(c, &msg) // the audit trail records a delivery that changed something or failed
+	}
+	if err != nil {
 		h.log.Error("wecom callback: handling failed",
 			zap.String("event", msg.Event), zap.String("change_type", msg.ChangeType), zap.Error(err))
 		response.InternalError(c, "callback handling failed")
@@ -126,10 +131,34 @@ func (h *CallbackHandler) ReceiveEvent(c *gin.Context) {
 	c.String(http.StatusOK, "success")
 }
 
-func (h *CallbackHandler) dispatch(ctx context.Context, msg *callbackMessage) error {
+// annotateCallback says in the audit event what the delivery was about. The WeCom user id is an account name in
+// the enterprise directory, not personal data of the kind the trail must not hold.
+func annotateCallback(c *gin.Context, msg *callbackMessage) {
+	summary := "wecom " + msg.Event
+	audit.Detail(c, "event", msg.Event)
+	if msg.ChangeType != "" {
+		summary += " " + msg.ChangeType
+		audit.Detail(c, "change_type", msg.ChangeType)
+	}
+	if msg.ApprovalInfo.SpNo != "" {
+		audit.Detail(c, "sp_no", msg.ApprovalInfo.SpNo)
+		audit.Detail(c, "sp_status", msg.ApprovalInfo.SpStatus)
+	}
+	if msg.PartyID != 0 {
+		audit.Detail(c, "party_id", msg.PartyID)
+	}
+	if uid := contactUserID(msg); uid != "" {
+		audit.Detail(c, "wecom_user_id", uid)
+	}
+	audit.SetSummary(c, summary)
+}
+
+// dispatch handles an event. changed reports whether it was handed to a service that changes data (an approval
+// status, a staged contact change), as opposed to being ignored.
+func (h *CallbackHandler) dispatch(ctx context.Context, msg *callbackMessage) (changed bool, err error) {
 	if msg.MsgType != "event" {
 		h.log.Info("wecom callback: ignoring non-event message", zap.String("msg_type", msg.MsgType))
-		return nil
+		return false, nil
 	}
 
 	switch msg.Event {
@@ -139,15 +168,15 @@ func (h *CallbackHandler) dispatch(ctx context.Context, msg *callbackMessage) er
 		return h.handleContact(ctx, msg)
 	default:
 		h.log.Info("wecom callback: ignoring unhandled event", zap.String("event", msg.Event))
-		return nil
+		return false, nil
 	}
 }
 
-func (h *CallbackHandler) handleApproval(ctx context.Context, msg *callbackMessage) error {
+func (h *CallbackHandler) handleApproval(ctx context.Context, msg *callbackMessage) (bool, error) {
 	info := msg.ApprovalInfo
 	if info.SpNo == "" {
 		h.log.Warn("wecom callback: sys_approval_change without SpNo")
-		return nil
+		return false, nil
 	}
 	err := h.approvals.HandleCallback(ctx, &ApprovalCallbackRequest{
 		SpNo:      info.SpNo,
@@ -158,47 +187,54 @@ func (h *CallbackHandler) handleApproval(ctx context.Context, msg *callbackMessa
 	case errors.Is(err, ErrApprovalNotFound):
 		// Approvals not initiated by this system also fire this event.
 		h.log.Info("wecom callback: approval not tracked locally", zap.String("sp_no", info.SpNo))
-		return nil
+		return false, nil
 	case errors.Is(err, ErrUnknownApprovalStatus):
 		h.log.Warn("wecom callback: unmapped approval status",
 			zap.String("sp_no", info.SpNo), zap.Int("sp_status", info.SpStatus))
-		return nil
+		return false, nil
 	}
-	return err
+	return err == nil, err
+}
+
+// contactUserID is the user a change_contact event is about (the new id when it was renamed).
+func contactUserID(msg *callbackMessage) string {
+	if msg.NewUserID != "" {
+		return msg.NewUserID
+	}
+	return msg.UserID
 }
 
 // handleContact stages create/update changes into the pending-change review
 // queue. Deletions are only logged: the existing delete paths write live data
 // directly (bypassing review), so they are left to manual sync.
-func (h *CallbackHandler) handleContact(ctx context.Context, msg *callbackMessage) error {
+func (h *CallbackHandler) handleContact(ctx context.Context, msg *callbackMessage) (bool, error) {
 	switch msg.ChangeType {
 	case "create_party", "update_party":
 		if msg.PartyID == 0 {
-			return nil
+			return false, nil
 		}
 		changeType := "create"
 		if msg.ChangeType == "update_party" {
 			changeType = "update"
 		}
-		return h.contacts.HandleDepartmentCallback(ctx, msg.PartyID, changeType)
+		err := h.contacts.HandleDepartmentCallback(ctx, msg.PartyID, changeType)
+		return err == nil, err
 	case "create_user", "update_user":
-		userID := msg.UserID
-		if msg.NewUserID != "" {
-			userID = msg.NewUserID
-		}
+		userID := contactUserID(msg)
 		if userID == "" {
-			return nil
+			return false, nil
 		}
 		changeType := "create"
 		if msg.ChangeType == "update_user" {
 			changeType = "update"
 		}
-		return h.contacts.HandleEmployeeCallback(ctx, userID, changeType)
+		err := h.contacts.HandleEmployeeCallback(ctx, userID, changeType)
+		return err == nil, err
 	default:
 		h.log.Info("wecom callback: contact change not auto-staged",
 			zap.String("change_type", msg.ChangeType),
 			zap.String("user_id", msg.UserID), zap.Int("party_id", msg.PartyID))
-		return nil
+		return false, nil
 	}
 }
 

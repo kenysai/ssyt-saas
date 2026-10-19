@@ -8,6 +8,7 @@ type override struct {
 	Resource   string
 	Skip       bool
 	Never      bool
+	Quiet      bool // QuietSuccess
 	Sync       bool
 	Async      bool
 }
@@ -27,6 +28,7 @@ func (o override) apply(r Rule) Rule {
 	}
 	r.Skip = r.Skip || o.Skip
 	r.Never = r.Never || o.Never
+	r.QuietSuccess = r.QuietSuccess || o.Quiet
 	r.Sync = r.Sync || o.Sync
 	r.Async = r.Async || o.Async
 	return r
@@ -74,9 +76,11 @@ var overrides = map[string]override{
 	"GET /api/base-cities":                {Skip: true},
 	"GET /api/workplaces":                 {Skip: true},
 
-	// WeCom calls these with no token of its own; only a refused call (bad signature) is recorded.
-	"GET /api/wecom/callback":  {Skip: true},
-	"POST /api/wecom/callback": {Skip: true},
+	// WeCom calls these with no token of its own. A delivery is recorded when it changed something (the handler
+	// annotates it) or failed; a URL verification or an ignored event is not. The middleware never reads the
+	// encrypted body, and the signature, nonce and echostr in the query are redacted.
+	"GET /api/wecom/callback":  {Action: "verify", Resource: "wecom/callback"},
+	"POST /api/wecom/callback": {Action: "callback", Resource: "wecom/callback", Quiet: true},
 
 	// Taking data out of the system.
 	"GET /api/admin/export":     {Category: CategoryExport, Action: "export", Sync: true},

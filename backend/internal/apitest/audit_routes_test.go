@@ -10,12 +10,6 @@ import (
 	"github.com/dgt-saas/backend/internal/testutil"
 )
 
-// routesOnlyWhenConfigured exist in production but not in the test environment (WeCom callback token unset).
-var routesOnlyWhenConfigured = map[string]bool{
-	"GET /api/wecom/callback":  true,
-	"POST /api/wecom/callback": true,
-}
-
 // Every real route gets a rule with a resource, an action and a category, so a new route is audited
 // without anyone registering it.
 func TestAuditEveryRouteIsClassified(t *testing.T) {
@@ -60,7 +54,7 @@ func TestAuditOverridesPointAtRealRoutes(t *testing.T) {
 		real[r.Method+" "+r.Path] = true
 	}
 	for _, key := range audit.OverrideKeys() {
-		if !real[key] && !routesOnlyWhenConfigured[key] {
+		if !real[key] {
 			t.Errorf("audit override %q matches no route", key)
 		}
 	}

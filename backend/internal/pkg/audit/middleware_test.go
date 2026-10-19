@@ -3,6 +3,7 @@ package audit
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -301,6 +302,72 @@ func TestMiddlewareSignInThatErrorsIsAFailedSignIn(t *testing.T) {
 	for _, e := range evs {
 		if e.Action != want[e.Route] || e.Outcome != OutcomeError || e.Status != 500 || e.Category != CategoryAuth {
 			t.Errorf("%s: action %q outcome %q status %d, want %q / error / 500", e.Route, e.Action, e.Outcome, e.Status, want[e.Route])
+		}
+	}
+}
+
+// The WeCom callback (no user, no token of its own): what it changed and everything that went wrong is recorded;
+// a delivery that changed nothing (an event the system ignores, a URL verification) is not. The encrypted payload
+// and the signature never reach the trail.
+func TestMiddlewareWeComCallback(t *testing.T) {
+	h := newHarness(t, Options{}, func(e *gin.Engine) {
+		e.GET("/api/wecom/callback", func(c *gin.Context) {
+			if c.Query("echostr") == "bad" {
+				c.JSON(400, gin.H{})
+				return
+			}
+			c.String(200, "plain")
+		})
+		e.POST("/api/wecom/callback", func(c *gin.Context) {
+			switch c.Query("case") {
+			case "applied":
+				SetSummary(c, "wecom sys_approval_change")
+				Detail(c, "event", "sys_approval_change")
+				c.String(200, "success")
+			case "ignored":
+				c.String(200, "success")
+			case "forged":
+				c.JSON(403, gin.H{})
+			case "broken":
+				c.JSON(500, gin.H{})
+			}
+		})
+	})
+	const secrets = "msg_signature=SIGSECRET&timestamp=1700000000&nonce=NONCESECRET"
+	h.do("GET", "/api/wecom/callback?"+secrets+"&echostr=ECHOSECRET", nil)
+	h.do("POST", "/api/wecom/callback?case=ignored&"+secrets, strings.NewReader("<xml><Encrypt>PAYLOADSECRET</Encrypt></xml>"))
+	if evs := h.events(t); len(evs) != 0 {
+		t.Fatalf("a verification and an ignored delivery are not recorded: %+v", evs)
+	}
+	h.do("POST", "/api/wecom/callback?case=applied&"+secrets, strings.NewReader("<xml><Encrypt>PAYLOADSECRET</Encrypt></xml>"))
+	h.do("POST", "/api/wecom/callback?case=forged&"+secrets, nil)
+	h.do("POST", "/api/wecom/callback?case=broken&"+secrets, nil)
+	h.do("GET", "/api/wecom/callback?"+secrets+"&echostr=bad", nil)
+	evs := h.events(t)
+	got := map[string]Event{}
+	for _, e := range evs {
+		got[e.Method+" "+e.Outcome] = e
+	}
+	if len(evs) != 4 {
+		t.Fatalf("want the change, the refusal, the error and the failed verification, got %d: %+v", len(evs), evs)
+	}
+	if e := got["POST success"]; e.Category != CategoryWrite || e.Action != "callback" || e.Resource != "wecom/callback" || e.Details["event"] != "sys_approval_change" {
+		t.Errorf("applied change: %+v", e)
+	}
+	if e := got["POST denied"]; e.Status != 403 || e.Action != "callback" {
+		t.Errorf("forged delivery: %+v", e)
+	}
+	if e := got["POST error"]; e.Status != 500 || e.Action != "callback" {
+		t.Errorf("failed delivery: %+v", e)
+	}
+	if e := got["GET failure"]; e.Status != 400 || e.Action != "verify" || e.Resource != "wecom/callback" {
+		t.Errorf("failed verification: %+v", e)
+	}
+	for _, e := range evs {
+		for _, s := range []string{"SIGSECRET", "NONCESECRET", "ECHOSECRET", "PAYLOADSECRET"} {
+			if strings.Contains(e.Path+e.Query+e.Summary, s) || strings.Contains(fmt.Sprint(e.Details), s) {
+				t.Errorf("%s stored: %+v", s, e)
+			}
 		}
 	}
 }

@@ -62,9 +62,12 @@ func TestClassifyFlags(t *testing.T) {
 			t.Errorf("GET %s should be skipped as noise", route)
 		}
 	}
-	// the WeCom callback is called by WeCom itself: only a refused call is recorded
-	if !Classify("POST", "/api/wecom/callback").Skip || !Classify("GET", "/api/wecom/callback").Skip {
-		t.Error("wecom callback must be skipped")
+	// the WeCom callback is called by WeCom itself: its changes and failures are recorded, its no-ops are not
+	if r := Classify("POST", "/api/wecom/callback"); r.Skip || !r.QuietSuccess || r.Category != CategoryWrite || r.Action != "callback" {
+		t.Errorf("POST wecom callback: %+v", r)
+	}
+	if r := Classify("GET", "/api/wecom/callback"); r.Skip || r.Category != CategoryRead || r.Action != "verify" {
+		t.Errorf("GET wecom callback: %+v", r)
 	}
 	// sensitive reads are never skipped
 	for _, route := range []string{"/api/employees/:id", "/api/employees/:id/hr-profile", "/api/reports/employee-allocation", "/api/audit/events"} {
