@@ -31,5 +31,6 @@ scripts/test-backend.sh up|down     # real backend binary for E2E on http://loca
 Every request through `env.Do` is audited like in production (middleware active), so `audit_events` fills as tests run; `Reset` flushes the recorder and then truncates the table.
 - Count assertions must only look at business tables (never `audit_events`) unless the test is about auditing.
 - Sign-ins, security writes (users/roles/admin) and exports are written synchronously: they can be read right away. Everything else (reads, ordinary writes, token refresh) is batched: call `env.AuditFlush(t)` before reading `audit_events`.
+- Requests by nobody signed in that fail (forged tokens, failed sign-ins) are merged per address/method/route and bounded: only the first 20 per address and window are written synchronously, the rest are merged and need a flush. Every test comes from the same address; `AuditFlush` (and so `Reset`) closes the window.
 - `env.Audit` is the app's `*audit.Recorder`: `SwapSink` injects a failing or stalled database, `Stats()` exposes the counters. Restore the sink (defer) when you swap it.
 - `apitest/audit_helpers_test.go` has `auditRows`/`auditRowsNow`/`auditOne` and `passwordUser`; `audit_viewer_test.go` has `seedAudit` for inserting known rows.
