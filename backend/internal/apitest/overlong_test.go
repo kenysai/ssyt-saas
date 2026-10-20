@@ -61,21 +61,18 @@ var noStringInput = map[string]string{
 
 // notFuzzed are the write routes this test cannot drive, and where they are covered instead.
 var notFuzzed = map[string]string{
-	"POST /api/wecom/callback":                  "encrypted XML from WeCom: audit_wecom_callback_test.go, wecom tests",
-	"POST /api/auth/activate/:token/begin":      "WebAuthn ceremony (no free text stored): activation_test.go",
-	"POST /api/auth/activate/:token/finish":     "WebAuthn ceremony; its name: TestAPasskeyNameLongerThanItsColumnIsRefusedAndTheLinkStillWorks",
-	"POST /api/auth/passkey/login/begin":        "WebAuthn ceremony",
-	"POST /api/auth/passkey/login/finish":       "WebAuthn ceremony",
-	"POST /api/auth/passkey/register/begin":     "WebAuthn ceremony",
-	"POST /api/auth/passkey/register/finish":    "WebAuthn ceremony; its name: TestAPasskeyNameLongerThanItsColumnIsRefusedAndTheLinkStillWorks",
-	"POST /api/projects/:id/attachments/upload": "multipart upload",
-	"POST /api/candidates/:id/resume":           "multipart upload",
-	"POST /api/candidates/resume-import":        "multipart upload",
-	"POST /api/auth/me/wecom/bind":              "a WeCom code, checked by WeCom: wecom_login_test.go",
-	"POST /api/auth/refresh":                    "a refresh token, only looked up",
-	"POST /api/auth/login":                      "a WeCom code, checked by WeCom: wecom_login_test.go",
-	"POST /api/wecom/approvals":                 "sends the approval to WeCom (not faked): errors_wecom_test.go",
-	"POST /api/wecom/notifications":             "sends the message to WeCom (not faked): errors_wecom_test.go",
+	"POST /api/wecom/callback":               "encrypted XML from WeCom: audit_wecom_callback_test.go, wecom tests",
+	"POST /api/auth/activate/:token/begin":   "WebAuthn ceremony (no free text stored): activation_test.go",
+	"POST /api/auth/activate/:token/finish":  "WebAuthn ceremony; its name: TestAPasskeyNameLongerThanItsColumnIsRefusedAndTheLinkStillWorks",
+	"POST /api/auth/passkey/login/begin":     "WebAuthn ceremony",
+	"POST /api/auth/passkey/login/finish":    "WebAuthn ceremony",
+	"POST /api/auth/passkey/register/begin":  "WebAuthn ceremony",
+	"POST /api/auth/passkey/register/finish": "WebAuthn ceremony; its name: TestAPasskeyNameLongerThanItsColumnIsRefusedAndTheLinkStillWorks",
+	"POST /api/auth/me/wecom/bind":           "a WeCom code, checked by WeCom: wecom_login_test.go",
+	"POST /api/auth/refresh":                 "a refresh token, only looked up",
+	"POST /api/auth/login":                   "a WeCom code, checked by WeCom: wecom_login_test.go",
+	"POST /api/wecom/approvals":              "sends the approval to WeCom (not faked): errors_wecom_test.go",
+	"POST /api/wecom/notifications":          "sends the message to WeCom (not faked): errors_wecom_test.go",
 }
 
 // Every write route answers an over-long string in any of its string fields with a client error, never with a 500
@@ -97,6 +94,17 @@ func TestWriteRoutesNeverAnswerOverlongStringsWith500(t *testing.T) {
 		key := r.Method + " " + r.Path
 		if byRoute[key] == nil && noStringInput[key] == "" && notFuzzed[key] == "" {
 			missing = append(missing, key)
+		}
+	}
+	routes := map[string]bool{}
+	for _, r := range env.Engine.Routes() {
+		routes[r.Method+" "+r.Path] = true
+	}
+	for _, list := range []map[string]string{noStringInput, notFuzzed} {
+		for key := range list {
+			if !routes[key] {
+				missing = append(missing, key+" (listed, but there is no such route)")
+			}
 		}
 	}
 	sort.Strings(missing)
