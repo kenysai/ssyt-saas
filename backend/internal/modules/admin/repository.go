@@ -44,11 +44,11 @@ func (r *Repository) ExportTable(ctx context.Context, table string) ([]map[strin
 	return result, nil
 }
 
-// TableColumns returns the set of column names for each of the given tables
+// TableColumns returns the columns of each of the given tables with their length limit in characters (0 = none)
 // in the public schema.
-func (r *Repository) TableColumns(ctx context.Context, tables []string) (map[string]map[string]struct{}, error) {
+func (r *Repository) TableColumns(ctx context.Context, tables []string) (map[string]map[string]int, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT table_name, column_name
+		SELECT table_name, column_name, COALESCE(character_maximum_length, 0)
 		FROM information_schema.columns
 		WHERE table_schema = 'public' AND table_name = ANY($1)`, tables)
 	if err != nil {
@@ -56,16 +56,17 @@ func (r *Repository) TableColumns(ctx context.Context, tables []string) (map[str
 	}
 	defer rows.Close()
 
-	result := make(map[string]map[string]struct{}, len(tables))
+	result := make(map[string]map[string]int, len(tables))
 	for rows.Next() {
 		var table, column string
-		if err := rows.Scan(&table, &column); err != nil {
+		var maxLen int
+		if err := rows.Scan(&table, &column, &maxLen); err != nil {
 			return nil, err
 		}
 		if result[table] == nil {
-			result[table] = make(map[string]struct{})
+			result[table] = make(map[string]int)
 		}
-		result[table][column] = struct{}{}
+		result[table][column] = maxLen
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

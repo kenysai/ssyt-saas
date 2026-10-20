@@ -183,9 +183,9 @@ type PendingChangeListResponse struct {
 type InitiateApprovalRequest struct {
 	BusinessType    ApprovalType           `json:"business_type"`
 	BusinessID      int                    `json:"business_id"`
-	Title           string                 `json:"title"`
+	Title           string                 `json:"title" binding:"max=255"`
 	InitiatorID     int                    `json:"initiator_id"`
-	TemplateID      string                 `json:"template_id,omitempty"`
+	TemplateID      string                 `json:"template_id,omitempty" binding:"max=100"`
 	FormData        map[string]interface{} `json:"form_data,omitempty"`
 	ApproverUserids []string               `json:"approver_userids,omitempty"`
 }
@@ -200,11 +200,11 @@ type ApprovalCallbackRequest struct {
 }
 
 type CreateCalendarEventRequest struct {
-	Title       string    `json:"title"`
+	Title       string    `json:"title" binding:"max=255"`
 	Description string    `json:"description,omitempty"`
 	StartTime   string    `json:"start_time"` // RFC3339
 	EndTime     string    `json:"end_time"`   // RFC3339
-	Location    string    `json:"location,omitempty"`
+	Location    string    `json:"location,omitempty" binding:"max=255"`
 	OrganizerID int       `json:"organizer_id"`
 	AttendeeIDs []int     `json:"attendee_ids,omitempty"`
 }
@@ -214,7 +214,7 @@ type SendNotificationRequest struct {
 	ToUserids        []string `json:"to_userids,omitempty"` // WeCom user IDs or employee IDs
 	ToPartyids       []string `json:"to_partyids,omitempty"`
 	ToTagids         []string `json:"to_tagids,omitempty"`
-	Title            string   `json:"title,omitempty"`
+	Title            string   `json:"title,omitempty" binding:"max=255"`
 	Content          string   `json:"content"`
 }
 

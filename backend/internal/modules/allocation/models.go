@@ -131,7 +131,7 @@ type ProjectInfo struct {
 type CreateAssignmentRequest struct {
 	EmployeeID    int     `json:"employee_id"`
 	ProjectID     int     `json:"project_id"`
-	Role          string  `json:"role,omitempty"`
+	Role          string  `json:"role,omitempty" binding:"max=100"`
 	JoinDate      string  `json:"join_date"` // YYYY-MM-DD
 	PlannedLeave  string  `json:"planned_leave,omitempty"`
 	AllocationPct int     `json:"allocation_pct"` // 0-100
@@ -153,10 +153,10 @@ type RebalanceRequest struct {
 }
 
 type UpdateAssignmentRequest struct {
-	Role          string `json:"role,omitempty"`
+	Role          string `json:"role,omitempty" binding:"max=100"`
 	AllocationPct int    `json:"allocation_pct,omitempty"`
 	PlannedLeave  string `json:"planned_leave,omitempty"`
-	ProjectLevel  string `json:"project_level,omitempty"` // 项目等级
+	ProjectLevel  string `json:"project_level,omitempty" binding:"max=20"` // 项目等级
 	Notes         string `json:"notes,omitempty"`
 }
 
@@ -273,7 +273,7 @@ type ClientInfo struct {
 type CreateCertificationRequest struct {
 	EmployeeID  int    `json:"employee_id" binding:"required"`
 	ProjectID   int    `json:"project_id" binding:"required"`
-	Level       string `json:"level" binding:"required"`
+	Level       string `json:"level" binding:"required,max=20"`
 	CertifiedAt string `json:"certified_at" binding:"required"` // YYYY-MM-DD
 	Notes       string `json:"notes"`
 }
@@ -282,14 +282,14 @@ type CreateCertificationRequest struct {
 type CreateClientCertificationRequest struct {
 	EmployeeID  int    `json:"employee_id" binding:"required"`
 	ClientID    int    `json:"client_id" binding:"required"`
-	Level       string `json:"level" binding:"required"`
+	Level       string `json:"level" binding:"required,max=20"`
 	CertifiedAt string `json:"certified_at" binding:"required"` // YYYY-MM-DD
 	Notes       string `json:"notes"`
 }
 
 // UpdateCertificationRequest is the request for updating a certification record
 type UpdateCertificationRequest struct {
-	Level       string `json:"level,omitempty"`
+	Level       string `json:"level,omitempty" binding:"max=20"`
 	CertifiedAt string `json:"certified_at,omitempty"` // YYYY-MM-DD
 	Notes       string `json:"notes"`
 }
@@ -336,7 +336,7 @@ type TransferRequest struct {
 	TargetProjectID int    `json:"target_project_id"`
 	EffectiveDate   string `json:"effective_date"`           // YYYY-MM-DD
 	AllocationPct   int    `json:"allocation_pct,omitempty"` // share moved; 0 or all of it moves the whole assignment
-	Role            string `json:"role,omitempty"`           // on the new project; default: the old role
+	Role            string `json:"role,omitempty" binding:"max=100"`           // on the new project; default: the old role
 	PlannedLeave    string `json:"planned_leave,omitempty"`  // on the new project
 	Notes           string `json:"notes,omitempty"`          // on the new project
 }

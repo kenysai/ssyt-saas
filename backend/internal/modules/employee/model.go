@@ -104,30 +104,30 @@ type DepartmentInfo struct {
 
 // CreateEmployeeRequest is the request for creating an employee
 type CreateEmployeeRequest struct {
-	Name             string    `json:"name" binding:"required"`
-	EmployeeNo       string    `json:"employee_no"` // optional: generated from the company rule when empty
-	WeComUserID      string    `json:"wecom_userid"`
-	Email            string    `json:"email"`
-	Phone            string    `json:"phone"`
-	Telephone        string    `json:"telephone"`           // 座机
-	Avatar           string    `json:"avatar"`
-	ThumbAvatar      string    `json:"thumb_avatar"`        // 头像缩略图
-	QRCode           string    `json:"qrcode"`              // 员工个人二维码
+	Name             string    `json:"name" binding:"required,max=255"`
+	EmployeeNo       string    `json:"employee_no" binding:"max=50"` // optional: generated from the company rule when empty
+	WeComUserID      string    `json:"wecom_userid" binding:"max=100"`
+	Email            string    `json:"email" binding:"max=255"`
+	Phone            string    `json:"phone" binding:"max=50"`
+	Telephone        string    `json:"telephone" binding:"max=50"`           // 座机
+	Avatar           string    `json:"avatar" binding:"max=500"`
+	ThumbAvatar      string    `json:"thumb_avatar" binding:"max=500"`        // 头像缩略图
+	QRCode           string    `json:"qrcode" binding:"max=500"`              // 员工个人二维码
 	Gender           string    `json:"gender"`
-	EnglishName      string    `json:"english_name"`        // 英文名
-	Alias            string    `json:"alias"`               // 别名
-	Position         string    `json:"position"`
-	ExternalPosition string    `json:"external_position"`   // 对外职务
+	EnglishName      string    `json:"english_name" binding:"max=100"`        // 英文名
+	Alias            string    `json:"alias" binding:"max=100"`               // 别名
+	Position         string    `json:"position" binding:"max=255"`
+	ExternalPosition string    `json:"external_position" binding:"max=255"`   // 对外职务
 	MainDepartmentID int       `json:"main_department_id"`  // 主部门ID
 	HideMobile       bool      `json:"hide_mobile"`         // 是否隐藏手机号
 	BaseLevel        string    `json:"base_level"`          // 员工公司等级
 	TechStack        []string  `json:"tech_stack"`          // 技术栈
 	HireDate         string    `json:"hire_date"` // YYYY-MM-DD
 	BirthDate        string  `json:"birth_date"`
-	IdentityNumber   string  `json:"identity_number"`
+	IdentityNumber   string  `json:"identity_number" binding:"max=50"`
 	Address          string  `json:"address"`
-	EmergencyContact string  `json:"emergency_contact"`
-	EmergencyPhone   string  `json:"emergency_phone"`
+	EmergencyContact string  `json:"emergency_contact" binding:"max=255"`
+	EmergencyPhone   string  `json:"emergency_phone" binding:"max=50"`
 	DepartmentIDs    []int   `json:"department_ids"`
 	PrimaryDeptID    int     `json:"primary_dept_id"`
 	CompanyID        *int    `json:"company_id"` // defaults to the WeCom-synced company
@@ -140,28 +140,28 @@ type CreateEmployeeRequest struct {
 
 // UpdateEmployeeRequest is the request for updating an employee
 type UpdateEmployeeRequest struct {
-	Name             string `json:"name"`
-	Email            string `json:"email"`
-	Phone            string `json:"phone"`
-	Telephone        string `json:"telephone"`
-	Avatar           string `json:"avatar"`
-	ThumbAvatar      string `json:"thumb_avatar"`
-	QRCode           string `json:"qrcode"`
+	Name             string `json:"name" binding:"max=255"`
+	Email            string `json:"email" binding:"max=255"`
+	Phone            string `json:"phone" binding:"max=50"`
+	Telephone        string `json:"telephone" binding:"max=50"`
+	Avatar           string `json:"avatar" binding:"max=500"`
+	ThumbAvatar      string `json:"thumb_avatar" binding:"max=500"`
+	QRCode           string `json:"qrcode" binding:"max=500"`
 	Gender           string `json:"gender"`
-	EnglishName      string `json:"english_name"`
-	Alias            string `json:"alias"`
-	Position         string `json:"position"`
-	ExternalPosition string `json:"external_position"`
+	EnglishName      string `json:"english_name" binding:"max=100"`
+	Alias            string `json:"alias" binding:"max=100"`
+	Position         string `json:"position" binding:"max=255"`
+	ExternalPosition string `json:"external_position" binding:"max=255"`
 	MainDepartmentID int    `json:"main_department_id"`
 	HideMobile       bool   `json:"hide_mobile"`
 	BaseLevel        string `json:"base_level"`          // 员工公司等级
 	TechStack        []string `json:"tech_stack"`        // 技术栈
 	HireDate         string `json:"hire_date"`
 	BirthDate        string `json:"birth_date"`
-	IdentityNumber   string `json:"identity_number"`
+	IdentityNumber   string `json:"identity_number" binding:"max=50"`
 	Address          string `json:"address"`
-	EmergencyContact string `json:"emergency_contact"`
-	EmergencyPhone   string `json:"emergency_phone"`
+	EmergencyContact string `json:"emergency_contact" binding:"max=255"`
+	EmergencyPhone   string `json:"emergency_phone" binding:"max=50"`
 	DepartmentIDs    *[]int `json:"department_ids"`
 	PrimaryDeptID    int    `json:"primary_dept_id"`
 	CompanyID        *int   `json:"company_id"` // nil = unchanged

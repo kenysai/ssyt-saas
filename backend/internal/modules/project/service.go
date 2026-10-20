@@ -192,6 +192,12 @@ func (s *Service) ImportClients(ctx context.Context, req *ImportClientRequest) (
 			result.Rows = append(result.Rows, r)
 			continue
 		}
+		if err := row.checkLengths(); err != nil {
+			r.fail(err)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
 
 		existing, err := s.repo.GetClientByName(ctx, row.Name)
 		if err != nil {

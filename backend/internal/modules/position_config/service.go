@@ -180,6 +180,13 @@ func (s *Service) Import(ctx context.Context, req *ImportPositionRequest) (*Impo
 			result.Rows = append(result.Rows, r)
 			continue
 		}
+		// the limits of the columns (CreatePositionConfigRequest checks the same through its binding tags)
+		if err := apperrors.FirstErr(apperrors.CheckLen("name", row.Name, 100), apperrors.CheckLen("category", row.Category, 50)); err != nil {
+			r.fail(err)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
 
 		existing, err := s.repo.GetByName(ctx, row.Name)
 		if err != nil {

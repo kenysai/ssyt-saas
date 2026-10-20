@@ -20,15 +20,15 @@ type PositionConfig struct {
 
 // CreatePositionConfigRequest is the request for creating a position config
 type CreatePositionConfigRequest struct {
-	Name      string `json:"name" binding:"required"`
-	Category  string `json:"category"`
+	Name      string `json:"name" binding:"required,max=100"`
+	Category  string `json:"category" binding:"max=50"`
 	SortOrder int    `json:"sort_order"`
 }
 
 // UpdatePositionConfigRequest is the request for updating a position config
 type UpdatePositionConfigRequest struct {
-	Name      string `json:"name"`
-	Category  string `json:"category"`
+	Name      string `json:"name" binding:"max=100"`
+	Category  string `json:"category" binding:"max=50"`
 	SortOrder int    `json:"sort_order"`
 	IsActive  bool   `json:"is_active"`
 }

@@ -81,6 +81,12 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest) (*ImportResult
 			result.Rows = append(result.Rows, r)
 			continue
 		}
+		if err := apperrors.CheckLen("name", row.Name, 100); err != nil { // the column's limit, like CreateRequest's tag
+			r.fail(err)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
 
 		existing, err := s.repo.GetByName(ctx, row.Name)
 		if err != nil {

@@ -17,12 +17,12 @@ type TechStackConfig struct {
 }
 
 type CreateRequest struct {
-	Name      string `json:"name" binding:"required"`
+	Name      string `json:"name" binding:"required,max=100"`
 	SortOrder int    `json:"sort_order"`
 }
 
 type UpdateRequest struct {
-	Name      string `json:"name"`
+	Name      string `json:"name" binding:"max=100"`
 	SortOrder int    `json:"sort_order"`
 	IsActive  bool   `json:"is_active"`
 }

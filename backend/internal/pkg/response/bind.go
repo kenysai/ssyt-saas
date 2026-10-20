@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	stderrors "errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -14,7 +15,8 @@ import (
 )
 
 // BindError answers a request body that ShouldBindJSON refused:
-//   - a field that `binding` rules refuse: REQUEST_FIELD_REQUIRED (tag required) or REQUEST_FIELD_INVALID, with
+//   - a field that `binding` rules refuse: REQUEST_FIELD_REQUIRED (tag required), REQUEST_FIELD_TOO_LONG {field, max}
+//     (a string over its max, counted in characters like a VARCHAR) or REQUEST_FIELD_INVALID, with
 //     {field: <JSON name>} (see UseJSONFieldNames);
 //   - a value of the wrong JSON type: REQUEST_FIELD_INVALID {field};
 //   - anything else (no body, not JSON): REQUEST_BODY_INVALID.
@@ -26,10 +28,16 @@ func bindError(err error) *errors.AppError {
 	var verrs validator.ValidationErrors
 	if stderrors.As(err, &verrs) && len(verrs) > 0 {
 		fe := verrs[0]
-		if fe.Tag() == "required" {
-			return errors.Required(fe.Field())
+		field, _, _ := strings.Cut(fe.Field(), "[") // an element of a list (tags[1]) is named by the list
+		switch {
+		case fe.Tag() == "required":
+			return errors.Required(field)
+		case fe.Tag() == "max" && fe.Kind() == reflect.String:
+			if max, err := strconv.Atoi(fe.Param()); err == nil {
+				return errors.TooLong(field, max)
+			}
 		}
-		return errors.FieldInvalid.With("field", fe.Field())
+		return errors.FieldInvalid.With("field", field)
 	}
 	var typeErr *json.UnmarshalTypeError
 	if stderrors.As(err, &typeErr) && typeErr.Field != "" {

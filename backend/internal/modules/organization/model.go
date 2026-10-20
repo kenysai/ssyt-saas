@@ -37,7 +37,7 @@ type EmployeeInfo struct {
 
 // CreateDepartmentRequest is the request for creating a department
 type CreateDepartmentRequest struct {
-	Name             string  `json:"name" binding:"required"`
+	Name             string  `json:"name" binding:"required,max=255"`
 	ParentID         *int    `json:"parent_id"`
 	LeaderID         *int    `json:"leader_id"`
 	WeComID          int     `json:"wecom_id"`
@@ -49,7 +49,7 @@ type CreateDepartmentRequest struct {
 
 // UpdateDepartmentRequest is the request for updating a department
 type UpdateDepartmentRequest struct {
-	Name             string  `json:"name"`
+	Name             string  `json:"name" binding:"max=255"`
 	ParentID         *int    `json:"parent_id"`
 	LeaderID         *int    `json:"leader_id"`
 	OrderIndex       *int    `json:"order_index"`       // omitted = unchanged

@@ -36,7 +36,7 @@ const FIELDS = unique([
   ...all(/`([^`]*\bbinding:"[^"]*"[^`]*)`/g).flatMap((tag) => tag.match(/json:"([a-z0-9_]+)/)?.[1] ?? []),
   ...all(/\bRequired\("([a-z0-9_]+)"\)/g),
   ...all(/\.With\("field",\s*"([a-z0-9_]+)"/g),
-  ...all(/\b(?:invalidDate|parseDate|checkLen|fieldTooLong)\("([a-z0-9_]+)"/g),
+  ...all(/\b(?:invalidDate|parseDate|checkLen|CheckLen|fieldTooLong|TooLong)\("([a-z0-9_]+)"/g),
   ...all(/\{"([a-z0-9_]+)",\s*[\w.]+,\s*\w+\}/g),
 ])
 // Any JSON name a request can carry: a value of the wrong type is answered with REQUEST_FIELD_INVALID {field: <it>}.

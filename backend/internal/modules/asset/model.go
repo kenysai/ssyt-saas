@@ -124,46 +124,46 @@ type EmployeeAssets struct {
 // Request DTOs
 
 type CategoryRequest struct {
-	Name string `json:"name" binding:"required"`
+	Name string `json:"name" binding:"required,max=100"`
 }
 
 type CreateAssetRequest struct {
-	AssetNo         string    `json:"asset_no"`
-	Name            string    `json:"name" binding:"required"`
-	SerialNumber    string    `json:"serial_number"`
+	AssetNo         string    `json:"asset_no" binding:"max=50"`
+	Name            string    `json:"name" binding:"required,max=100"`
+	SerialNumber    string    `json:"serial_number" binding:"max=100"`
 	AssetType       AssetType `json:"asset_type" binding:"required"`
 	CategoryID      *int      `json:"category_id"`
-	Brand           string    `json:"brand"`
-	Model           string    `json:"model"`
+	Brand           string    `json:"brand" binding:"max=100"`
+	Model           string    `json:"model" binding:"max=100"`
 	PurchaseDate    string    `json:"purchase_date"`
 	PurchasePrice   *float64  `json:"purchase_price"`
 	WarrantyExpiry  string    `json:"warranty_expiry"`
 	Notes           string    `json:"notes"`
-	Unit            string    `json:"unit"`
+	Unit            string    `json:"unit" binding:"max=20"`
 	DepartmentID    *int      `json:"department_id"`
 	ManagerID       *int      `json:"manager_id"`
-	PurchaseChannel string    `json:"purchase_channel"`
-	Location        string    `json:"location"`
+	PurchaseChannel string    `json:"purchase_channel" binding:"max=100"`
+	Location        string    `json:"location" binding:"max=200"`
 	InboundNote     string    `json:"inbound_note"`
 }
 
 type UpdateAssetRequest struct {
-	AssetNo         string    `json:"asset_no"`
-	Name            string    `json:"name"`
-	SerialNumber    string    `json:"serial_number"`
+	AssetNo         string    `json:"asset_no" binding:"max=50"`
+	Name            string    `json:"name" binding:"max=100"`
+	SerialNumber    string    `json:"serial_number" binding:"max=100"`
 	AssetType       AssetType `json:"asset_type"`
 	CategoryID      *int      `json:"category_id"`
-	Brand           string    `json:"brand"`
-	Model           string    `json:"model"`
+	Brand           string    `json:"brand" binding:"max=100"`
+	Model           string    `json:"model" binding:"max=100"`
 	PurchaseDate    string    `json:"purchase_date"`
 	PurchasePrice   *float64  `json:"purchase_price"`
 	WarrantyExpiry  string    `json:"warranty_expiry"`
 	Notes           string    `json:"notes"`
-	Unit            string    `json:"unit"`
+	Unit            string    `json:"unit" binding:"max=20"`
 	DepartmentID    *int      `json:"department_id"`
 	ManagerID       *int      `json:"manager_id"`
-	PurchaseChannel string    `json:"purchase_channel"`
-	Location        string    `json:"location"`
+	PurchaseChannel string    `json:"purchase_channel" binding:"max=100"`
+	Location        string    `json:"location" binding:"max=200"`
 }
 
 type AssignRequest struct {

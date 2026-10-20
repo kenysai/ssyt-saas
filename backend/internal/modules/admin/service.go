@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/jackc/pgx/v5"
@@ -22,6 +23,7 @@ var (
 	ErrImportEmptyRow      = invalidImport(apperrors.Def(http.StatusBadRequest, "ADMIN_IMPORT_EMPTY_ROW", "表 {{table}} 中有空行"))
 	ErrImportUnknownColumn = invalidImport(apperrors.Def(http.StatusBadRequest, "ADMIN_IMPORT_UNKNOWN_COLUMN", "表 {{table}} 中有未知列 {{column}}"))
 	ErrImportFKBreak       = invalidImport(apperrors.Def(http.StatusBadRequest, "ADMIN_IMPORT_FK_BREAK", "覆盖会破坏外键（{{tables}}），请一并导入相关表或取消覆盖"))
+	ErrImportValueTooLong  = invalidImport(apperrors.Def(http.StatusBadRequest, "ADMIN_IMPORT_VALUE_TOO_LONG", "表 {{table}} 的列 {{column}} 不能超过 {{max}} 个字符"))
 )
 
 func invalidImport(e *apperrors.AppError) *apperrors.AppError {
@@ -162,16 +164,21 @@ func tablesToImport(data map[string][]map[string]any) ([]string, error) {
 }
 
 // buildInsert builds a parameterized INSERT for row, rejecting any column not
-// present in allowedColumns. Identifiers are quoted; values are bound as args.
-func buildInsert(table string, row map[string]any, allowedColumns map[string]struct{}) (insertStatement, error) {
+// present in allowedColumns and any text longer than its column (allowedColumns: the length limit, 0 = none).
+// Identifiers are quoted; values are bound as args.
+func buildInsert(table string, row map[string]any, allowedColumns map[string]int) (insertStatement, error) {
 	if len(row) == 0 {
 		return insertStatement{}, ErrImportEmptyRow.With("table", table)
 	}
 
 	cols := make([]string, 0, len(row))
 	for k := range row {
-		if _, ok := allowedColumns[k]; !ok {
+		maxLen, ok := allowedColumns[k]
+		if !ok {
 			return insertStatement{}, ErrImportUnknownColumn.With("table", table, "column", k)
+		}
+		if s, isText := row[k].(string); isText && maxLen > 0 && utf8.RuneCountInString(s) > maxLen {
+			return insertStatement{}, ErrImportValueTooLong.With("table", table, "column", k, "max", maxLen)
 		}
 		cols = append(cols, k)
 	}

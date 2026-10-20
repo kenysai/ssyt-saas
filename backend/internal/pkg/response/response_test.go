@@ -136,6 +136,57 @@ type bindTarget struct {
 	Items      []struct {
 		Qty int `json:"qty"`
 	} `json:"items"`
+	Alias *string  `json:"alias" binding:"omitempty,max=5"`
+	Code  string   `json:"code" binding:"max=3"`
+	Count int      `json:"count" binding:"max=3"`
+	Tags  []string `json:"tags" binding:"dive,max=2"`
+}
+
+// A string longer than its binding max (counted in characters, as the database's VARCHAR does) is
+// REQUEST_FIELD_TOO_LONG with the field and the limit; a number over its max stays REQUEST_FIELD_INVALID.
+func TestBindErrorSaysWhichFieldIsTooLong(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	UseJSONFieldNames()
+	cases := []struct {
+		body  string
+		code  string
+		field string
+		max   float64
+	}{
+		{`{"name": "a", "employee_id": 1, "code": "长长长长"}`, "REQUEST_FIELD_TOO_LONG", "code", 3},
+		{`{"name": "a", "employee_id": 1, "alias": "123456"}`, "REQUEST_FIELD_TOO_LONG", "alias", 5},
+		{`{"name": "a", "employee_id": 1, "tags": ["ok", "长长长"]}`, "REQUEST_FIELD_TOO_LONG", "tags", 2},
+		{`{"name": "a", "employee_id": 1, "count": 4}`, "REQUEST_FIELD_INVALID", "count", 0},
+	}
+	for _, tc := range cases {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(tc.body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		var v bindTarget
+		err := c.ShouldBindJSON(&v)
+		if err == nil {
+			t.Fatalf("%s was accepted", tc.body)
+		}
+		BindError(c, err)
+		e := decodeError(t, w)
+		d, _ := e.Details.(map[string]any)
+		if w.Code != http.StatusBadRequest || e.Code != tc.code || d["field"] != tc.field {
+			t.Errorf("%s: %d %s %#v", tc.body, w.Code, e.Code, e.Details)
+		}
+		if tc.max > 0 && (d["max"] != tc.max || e.Message != fmt.Sprintf("%s不能超过 %d 个字符", tc.field, int(tc.max))) {
+			t.Errorf("%s: max %#v, message %q", tc.body, d["max"], e.Message)
+		}
+	}
+	// exactly at the limit (in characters, not bytes) is fine
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(`{"name": "a", "employee_id": 1, "code": "长长长", "alias": "长长长长长"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	var v bindTarget
+	if err := c.ShouldBindJSON(&v); err != nil {
+		t.Fatalf("a value at the limit was refused: %v", err)
+	}
 }
 
 func TestBindErrorMapsEveryKindOfBadBody(t *testing.T) {

@@ -63,6 +63,12 @@ func (s *Service) ImportCategories(ctx context.Context, req *ImportCategoryReque
 			result.Rows = append(result.Rows, r)
 			continue
 		}
+		if err := apperrors.CheckLen("name", row.Name, 100); err != nil { // the column's limit, like CategoryRequest's tag
+			r.fail(err)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
 
 		existing, err := s.repo.GetCategoryByName(ctx, row.Name)
 		if err != nil {

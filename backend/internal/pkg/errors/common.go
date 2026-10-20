@@ -1,6 +1,9 @@
 package errors
 
-import "net/http"
+import (
+	"net/http"
+	"unicode/utf8"
+)
 
 // Errors every module can answer with. The messages are the zh.json texts of errors.<CODE>.
 var (
@@ -16,6 +19,7 @@ var (
 	BodyInvalid   = Def(http.StatusBadRequest, "REQUEST_BODY_INVALID", "请求内容格式不正确")
 	FieldRequired = Def(http.StatusBadRequest, "REQUEST_FIELD_REQUIRED", "请填写{{field}}")
 	FieldInvalid  = Def(http.StatusBadRequest, "REQUEST_FIELD_INVALID", "{{field}}的值不正确")
+	FieldTooLong  = Def(http.StatusBadRequest, "REQUEST_FIELD_TOO_LONG", "{{field}}不能超过 {{max}} 个字符")
 	ParamInvalid  = Def(http.StatusBadRequest, "REQUEST_PARAM_INVALID", "参数“{{param}}”缺失或不正确")
 
 	ReorderNoItems  = Def(http.StatusBadRequest, "REORDER_NO_ITEMS", "没有需要排序的项目")
@@ -25,6 +29,27 @@ var (
 
 // Required is REQUEST_FIELD_REQUIRED for the JSON field name.
 func Required(field string) *AppError { return FieldRequired.With("field", field) }
+
+// TooLong is REQUEST_FIELD_TOO_LONG for the JSON field name and its limit in characters.
+func TooLong(field string, max int) *AppError { return FieldTooLong.With("field", field, "max", max) }
+
+// CheckLen is TooLong when value has more than max characters (what a VARCHAR(max) column holds), else nil.
+func CheckLen(field, value string, max int) error {
+	if utf8.RuneCountInString(value) > max {
+		return TooLong(field, max)
+	}
+	return nil
+}
+
+// FirstErr is the first error that is not nil (several checks of one input, reported one at a time).
+func FirstErr(errs ...error) error {
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // Param is REQUEST_PARAM_INVALID for the path or query parameter name.
 func Param(name string) *AppError { return ParamInvalid.With("param", name) }

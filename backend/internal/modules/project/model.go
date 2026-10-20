@@ -105,23 +105,23 @@ type ProjectAttachment struct {
 // Request/Response types
 
 type CreateClientRequest struct {
-	Name          string `json:"name" binding:"required"`
-	ShortName     string `json:"short_name"`
-	Industry      string `json:"industry"`
-	ContactPerson string `json:"contact_person"`
-	ContactEmail  string `json:"contact_email"`
-	ContactPhone  string `json:"contact_phone"`
+	Name          string `json:"name" binding:"required,max=255"`
+	ShortName     string `json:"short_name" binding:"max=100"`
+	Industry      string `json:"industry" binding:"max=100"`
+	ContactPerson string `json:"contact_person" binding:"max=255"`
+	ContactEmail  string `json:"contact_email" binding:"max=255"`
+	ContactPhone  string `json:"contact_phone" binding:"max=50"`
 	Address       string `json:"address"`
 	Notes         string `json:"notes"`
 }
 
 type UpdateClientRequest struct {
-	Name          string `json:"name"`
-	ShortName     string `json:"short_name"`
-	Industry      string `json:"industry"`
-	ContactPerson string `json:"contact_person"`
-	ContactEmail  string `json:"contact_email"`
-	ContactPhone  string `json:"contact_phone"`
+	Name          string `json:"name" binding:"max=255"`
+	ShortName     string `json:"short_name" binding:"max=100"`
+	Industry      string `json:"industry" binding:"max=100"`
+	ContactPerson string `json:"contact_person" binding:"max=255"`
+	ContactEmail  string `json:"contact_email" binding:"max=255"`
+	ContactPhone  string `json:"contact_phone" binding:"max=50"`
 	Address       string `json:"address"`
 	Notes         string `json:"notes"`
 	Status        string `json:"status"`
@@ -129,10 +129,10 @@ type UpdateClientRequest struct {
 
 type CreateProjectRequest struct {
 	ClientID         int     `json:"client_id" binding:"required"`
-	Name             string  `json:"name" binding:"required"`
-	Code             string  `json:"code"`
+	Name             string  `json:"name" binding:"required,max=255"`
+	Code             string  `json:"code" binding:"max=50"`
 	Description      string  `json:"description"`
-	Phase            string  `json:"phase"`
+	Phase            string  `json:"phase" binding:"max=50"`
 	OwnerID          int     `json:"owner_id"`
 	StartDate        string  `json:"start_date"`
 	EndDate          string  `json:"end_date"`
@@ -146,10 +146,10 @@ type CreateProjectRequest struct {
 }
 
 type UpdateProjectRequest struct {
-	Name        string `json:"name"`
-	Code        string `json:"code"`
+	Name        string `json:"name" binding:"max=255"`
+	Code        string `json:"code" binding:"max=50"`
 	Description string `json:"description"`
-	Phase       string `json:"phase"`
+	Phase       string `json:"phase" binding:"max=50"`
 	// OwnerID: omitted = unchanged, 0 = clear, >0 = set (must be an existing employee).
 	OwnerID          *int    `json:"owner_id"`
 	StartDate        string  `json:"start_date"`
@@ -170,9 +170,9 @@ type ChangeProjectStatusRequest struct {
 }
 
 type CreateAttachmentRequest struct {
-	Name        string `json:"name" binding:"required"`
-	FileType    string `json:"file_type"`
-	FilePath    string `json:"file_path"`
+	Name        string `json:"name" binding:"required,max=255"`
+	FileType    string `json:"file_type" binding:"max=50"`
+	FilePath    string `json:"file_path" binding:"max=500"`
 	FileSize    int    `json:"file_size"`
 	Description string `json:"description"`
 }
@@ -201,6 +201,18 @@ type ImportClientRow struct {
 	ContactPhone  string `json:"contact_phone"`
 	Address       string `json:"address"`
 	Notes         string `json:"notes"`
+}
+
+// checkLengths refuses a value longer than its column (CreateClientRequest checks the same through its binding tags).
+func (row *ImportClientRow) checkLengths() error {
+	return apperrors.FirstErr(
+		apperrors.CheckLen("name", row.Name, 255),
+		apperrors.CheckLen("short_name", row.ShortName, 100),
+		apperrors.CheckLen("industry", row.Industry, 100),
+		apperrors.CheckLen("contact_person", row.ContactPerson, 255),
+		apperrors.CheckLen("contact_email", row.ContactEmail, 255),
+		apperrors.CheckLen("contact_phone", row.ContactPhone, 50),
+	)
 }
 
 type ImportClientRequest struct {

@@ -77,12 +77,12 @@ type UserListResponse struct {
 }
 
 type CreateUserRequest struct {
-	ID         string `json:"id"`          // wework user_id (optional for local users)
+	ID         string `json:"id" binding:"max=64"`          // wework user_id (optional for local users)
 	EmployeeID *int   `json:"employee_id"` // link to employee
-	Name       string `json:"name"`
-	Avatar     string `json:"avatar,omitempty"`
+	Name       string `json:"name" binding:"max=100"`
+	Avatar     string `json:"avatar,omitempty" binding:"max=500"`
 	// Local auth fields
-	Username string `json:"username,omitempty"` // required for local auth
+	Username string `json:"username,omitempty" binding:"max=58"` // required for local auth; max: the id is "local_" + username (users.id is VARCHAR(64))
 	// Password is optional. Omit it to create a passwordless account: its owner
 	// activates it with a one-time link and signs in with a Passkey from then on.
 	Password string `json:"password,omitempty"`
@@ -90,8 +90,8 @@ type CreateUserRequest struct {
 
 type UpdateUserRequest struct {
 	EmployeeID *int   `json:"employee_id"`
-	Name       string `json:"name,omitempty"`
-	Avatar     string `json:"avatar,omitempty"`
+	Name       string `json:"name,omitempty" binding:"max=100"`
+	Avatar     string `json:"avatar,omitempty" binding:"max=500"`
 	Status     string `json:"status,omitempty"`
 	// For password change
 	Password string `json:"password,omitempty"`
@@ -113,8 +113,8 @@ type RoleListResponse struct {
 }
 
 type CreateRoleRequest struct {
-	Code        string   `json:"code"`
-	Name        string   `json:"name"`
+	Code        string   `json:"code" binding:"max=50"`
+	Name        string   `json:"name" binding:"max=100"`
 	Description string   `json:"description,omitempty"`
 	MenuCodes   []string `json:"menu_codes"`
 	DataScope   string   `json:"data_scope"`
@@ -122,7 +122,7 @@ type CreateRoleRequest struct {
 }
 
 type UpdateRoleRequest struct {
-	Name        string   `json:"name,omitempty"`
+	Name        string   `json:"name,omitempty" binding:"max=100"`
 	Description string   `json:"description,omitempty"`
 	MenuCodes   []string `json:"menu_codes,omitempty"`
 	DataScope   string   `json:"data_scope,omitempty"`

@@ -4,10 +4,12 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
 func TestBuildInsertRejectsUnknownColumn(t *testing.T) {
-	allowed := map[string]struct{}{"id": {}, "name": {}}
+	allowed := map[string]int{"id": 0, "name": 255}
 	row := map[string]any{"id": 1, "name) VALUES (1); DROP TABLE users; --": "x"}
 
 	_, err := buildInsert("departments", row, allowed)
@@ -17,7 +19,7 @@ func TestBuildInsertRejectsUnknownColumn(t *testing.T) {
 }
 
 func TestBuildInsertQuotesIdentifiersAndBindsValues(t *testing.T) {
-	allowed := map[string]struct{}{"id": {}, "name": {}}
+	allowed := map[string]int{"id": 0, "name": 255}
 	row := map[string]any{"name": "R&D", "id": 7}
 
 	stmt, err := buildInsert("departments", row, allowed)
@@ -30,6 +32,23 @@ func TestBuildInsertQuotesIdentifiersAndBindsValues(t *testing.T) {
 	}
 	if len(stmt.Args) != 2 || stmt.Args[0] != 7 || stmt.Args[1] != "R&D" {
 		t.Fatalf("args = %v", stmt.Args)
+	}
+}
+
+// A text longer than its column is refused before the database sees it, naming the table, the column and the limit;
+// the limit counts characters (VARCHAR), not bytes.
+func TestBuildInsertRejectsATextLongerThanItsColumn(t *testing.T) {
+	allowed := map[string]int{"id": 0, "name": 3, "notes": 0}
+	if _, err := buildInsert("departments", map[string]any{"id": 1, "name": "长长长", "notes": strings.Repeat("x", 5000)}, allowed); err != nil {
+		t.Fatalf("a text at the limit (or in an unlimited column) was refused: %v", err)
+	}
+	_, err := buildInsert("departments", map[string]any{"id": 1, "name": "长长长长"}, allowed)
+	if !errors.Is(err, ErrImportValueTooLong) || !errors.Is(err, ErrInvalidImport) {
+		t.Fatalf("expected ErrImportValueTooLong, got %v", err)
+	}
+	var appErr *apperrors.AppError
+	if !errors.As(err, &appErr) || appErr.Message != "表 departments 的列 name 不能超过 3 个字符" {
+		t.Fatalf("error = %#v", err)
 	}
 }
 
