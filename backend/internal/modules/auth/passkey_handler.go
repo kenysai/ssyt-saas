@@ -50,7 +50,7 @@ func (h *PasskeyHandler) RegisterFinish(c *gin.Context) {
 	// The body contains { "name": "...", "credential": <WebAuthn response> }.
 	// We need to pull the name out while passing the raw credential to the library.
 	var wrapper struct {
-		Name       string          `json:"name"`
+		Name       string          `json:"name" binding:"max=100"` // user_passkeys.name is a VARCHAR(100)
 		Credential json.RawMessage `json:"credential"`
 	}
 	if err := c.ShouldBindJSON(&wrapper); err != nil {

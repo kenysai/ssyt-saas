@@ -70,7 +70,7 @@ func (h *ActivationHandler) Begin(c *gin.Context) {
 // refused device) releases the link so it can be retried.
 func (h *ActivationHandler) Finish(c *gin.Context) {
 	var wrapper struct {
-		Name       string          `json:"name"`
+		Name       string          `json:"name" binding:"max=100"` // user_passkeys.name is a VARCHAR(100)
 		Credential json.RawMessage `json:"credential"`
 	}
 	if err := c.ShouldBindJSON(&wrapper); err != nil {

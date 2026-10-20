@@ -449,3 +449,36 @@ func TestRateLimitCountersDoNotLeakBetweenTests(t *testing.T) {
 		t.Errorf("a new test inherited the previous test's rate-limit counter: %s", resp)
 	}
 }
+
+// The name of the Passkey is held in a VARCHAR(100): a longer one is refused with REQUEST_FIELD_TOO_LONG before the
+// link is redeemed (it used to fail the save and be reported as a failed registration), so the same link and the
+// same ceremony still work with a shorter name. The same for a Passkey added in the personal settings.
+func TestAPasskeyNameLongerThanItsColumnIsRefusedAndTheLinkStillWorks(t *testing.T) {
+	env := testutil.New(t)
+	id := newPasswordlessAccount(t, env, "longname")
+	token := tokenOf(invite(t, env, id).Path)
+	device := testutil.NewSoftAuthenticator(t, testRPID, testOrigin)
+
+	begin := env.Do(t, testutil.Anonymous, "POST", "/api/auth/activate/"+token+"/begin", nil)
+	want(t, begin, 200)
+	var options json.RawMessage
+	begin.Decode(t, &options)
+	cred := json.RawMessage(device.Register(t, options))
+	finish := func(name string) *testutil.Resp {
+		return env.Do(t, testutil.Anonymous, "POST", "/api/auth/activate/"+token+"/finish", map[string]any{"name": name, "credential": cred})
+	}
+	r := finish(strings.Repeat("长", 101))
+	wantErr(t, r, 400, "REQUEST_FIELD_TOO_LONG")
+	if d := errDetails(t, r); d["field"] != "name" || d["max"] != float64(100) {
+		t.Fatalf("details %v", d)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM user_passkeys WHERE user_id = $1`, id); n != 0 {
+		t.Fatal("a passkey was stored")
+	}
+	want(t, finish(strings.Repeat("长", 100)), 200)
+
+	// a signed-in user adding a Passkey
+	user := env.CreateUser(t, "pk-long", 0, "t_full")
+	wantErr(t, env.Do(t, user, "POST", "/api/auth/passkey/register/finish",
+		map[string]any{"name": strings.Repeat("长", 101), "credential": map[string]any{}}), 400, "REQUEST_FIELD_TOO_LONG")
+}

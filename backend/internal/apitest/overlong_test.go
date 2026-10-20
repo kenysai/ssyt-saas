@@ -67,7 +67,7 @@ var notFuzzed = map[string]string{
 	"POST /api/auth/passkey/login/begin":        "WebAuthn ceremony",
 	"POST /api/auth/passkey/login/finish":       "WebAuthn ceremony",
 	"POST /api/auth/passkey/register/begin":     "WebAuthn ceremony",
-	"POST /api/auth/passkey/register/finish":    "WebAuthn ceremony (the passkey name is cut to its column by the service)",
+	"POST /api/auth/passkey/register/finish":    "WebAuthn ceremony; its name: TestAPasskeyNameLongerThanItsColumnIsRefusedAndTheLinkStillWorks",
 	"POST /api/projects/:id/attachments/upload": "multipart upload",
 	"POST /api/candidates/:id/resume":           "multipart upload",
 	"POST /api/candidates/resume-import":        "multipart upload",
