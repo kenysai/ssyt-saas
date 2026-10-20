@@ -54,6 +54,43 @@ func TestRecorderMergesOtherAnonymousFailuresToo(t *testing.T) {
 	}
 }
 
+// The failures of a request whose sender proved who it is (a signed WeCom callback) are kept one row each, with
+// their own details, beyond the limit of an address; the same events unsigned are merged.
+func TestRecorderKeepsEveryFailureOfAnAuthenticSender(t *testing.T) {
+	sink := &memSink{}
+	cfg := fastConfig()
+	r := NewRecorder(sink, cfg, nil)
+	defer r.Close(context.Background())
+	n := cfg.withDefaults().AnonymousLimit + 3
+	for i := 0; i < n; i++ {
+		ev := anonEv("1.2.3.4", "POST", "/api/wecom/callback", "/api/wecom/callback", "")
+		ev.Outcome, ev.Status, ev.Authentic = OutcomeError, 500, true
+		ev.Details = map[string]any{"wecom_user_id": "wx-" + strconv.Itoa(i)}
+		r.Record(ev)
+	}
+	r.Record(anonEv("1.2.3.4", "POST", "/api/wecom/callback", "/api/wecom/callback", ""))
+	r.Record(anonEv("1.2.3.4", "POST", "/api/wecom/callback", "/api/wecom/callback", ""))
+	flush(t, r)
+
+	authentic, merged := 0, 0
+	for _, e := range sink.all() {
+		if e.Authentic {
+			authentic++
+			if e.RepeatCount != 1 {
+				t.Errorf("an authentic failure was merged: %+v", e)
+			}
+		} else {
+			merged += e.RepeatCount
+		}
+	}
+	if authentic != n || merged != 2 {
+		t.Fatalf("%d authentic rows (want %d), unsigned repeat count %d (want 2)", authentic, n, merged)
+	}
+	if r.Stats().DroppedAnonymous != 0 {
+		t.Fatalf("dropped %d", r.Stats().DroppedAnonymous)
+	}
+}
+
 // One address cannot open more than AnonymousLimit rows per window however many routes it tries; what is
 // turned away is counted.
 func TestRecorderCapsTheRowsOfOneAddress(t *testing.T) {

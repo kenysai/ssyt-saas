@@ -6,9 +6,10 @@ const stateKey = "audit.state"
 
 // state is what handlers add to the event of the request they are serving.
 type state struct {
-	actor   *Actor
-	summary string
-	details map[string]any
+	actor     *Actor
+	summary   string
+	details   map[string]any
+	authentic bool
 }
 
 func stateOf(c *gin.Context) *state {
@@ -25,6 +26,15 @@ func stateOf(c *gin.Context) *state {
 func SetActor(c *gin.Context, a Actor) {
 	if st := stateOf(c); st != nil {
 		st.actor = &a
+	}
+}
+
+// Authentic says the request comes from a party that proved who it is without a user session (a WeCom callback
+// whose signature is valid). Its failures are then recorded one row each, with their details, instead of being
+// merged and bounded per address like the failures of anonymous requests, which anyone can produce.
+func Authentic(c *gin.Context) {
+	if st := stateOf(c); st != nil {
+		st.authentic = true
 	}
 }
 

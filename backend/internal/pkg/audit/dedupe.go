@@ -11,9 +11,10 @@ const maxDedupeEntries = 20000
 
 // anonymousFailure reports whether an event is a request by nobody signed in that did not succeed (a scanner, a
 // forged or expired token, a failed sign-in, a forged callback): anyone on the network can produce as many of
-// them as they like, so they are merged per address and bounded (see Recorder).
+// them as they like, so they are merged per address and bounded (see Recorder). A request of a party that proved
+// who it is (Authentic: a WeCom callback with a valid signature) is not one: each of its failures is kept.
 func anonymousFailure(ev Event) bool {
-	return ev.UserID == "" && ev.Outcome != OutcomeSuccess
+	return ev.UserID == "" && !ev.Authentic && ev.Outcome != OutcomeSuccess
 }
 
 // deduper merges identical reads (and the anonymous failures of one address) inside a window into one row whose

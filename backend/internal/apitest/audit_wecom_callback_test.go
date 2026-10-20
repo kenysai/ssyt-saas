@@ -72,3 +72,40 @@ func TestAuditWeComCallback(t *testing.T) {
 		}
 	}
 }
+
+// Two different deliveries that fail within the merge window are two rows, each with what it was about: a delivery
+// with a valid signature comes from WeCom, so it is not merged like the failures of anonymous requests (it was: the
+// second one only raised the first row's repeat count and its details were lost). Forged deliveries are still merged.
+func TestAuditWeComCallbackKeepsEveryFailedDelivery(t *testing.T) {
+	env := testutil.New(t)
+	contact := func(uid string) string {
+		return `<xml><MsgType><![CDATA[event]]></MsgType><Event><![CDATA[change_contact]]></Event>` +
+			`<ChangeType><![CDATA[update_user]]></ChangeType><UserID><![CDATA[` + uid + `]]></UserID></xml>`
+	}
+	want(t, postCallback(t, env, contact("wx-first"), false), 500)
+	want(t, postCallback(t, env, contact("wx-second"), false), 500)
+	want(t, postCallback(t, env, contact("wx-second"), false), 500) // WeCom retries a delivery: each try is a row
+	for i := 0; i < 3; i++ {
+		want(t, postCallback(t, env, approvalEvent("SPFORGED", "2"), true), 403)
+	}
+
+	failed := auditRows(t, env, "route = '/api/wecom/callback' AND outcome = 'error'")
+	var users []string
+	for _, r := range failed {
+		if r.RepeatCount != 1 {
+			t.Errorf("a failed delivery was merged: %+v", r)
+		}
+		users = append(users, r.Details["wecom_user_id"].(string))
+	}
+	if strings.Join(users, ",") != "wx-first,wx-second,wx-second" {
+		t.Fatalf("failed deliveries recorded: %v", users)
+	}
+	forged := auditRows(t, env, "route = '/api/wecom/callback' AND outcome = 'denied'")
+	total := 0
+	for _, r := range forged {
+		total += r.RepeatCount
+	}
+	if total != 3 || len(forged) > 3 {
+		t.Fatalf("forged deliveries: %d rows counting %d", len(forged), total)
+	}
+}

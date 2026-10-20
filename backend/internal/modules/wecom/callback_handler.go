@@ -110,6 +110,7 @@ func (h *CallbackHandler) ReceiveEvent(c *gin.Context) {
 		h.reject(c, "event", err)
 		return
 	}
+	audit.Authentic(c) // signed by WeCom: a failure from here on is recorded as it is, not merged
 
 	var msg callbackMessage
 	if err := xml.Unmarshal(plain, &msg); err != nil {

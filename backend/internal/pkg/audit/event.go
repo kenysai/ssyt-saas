@@ -59,4 +59,6 @@ type Event struct {
 	RepeatCount int
 	Summary     string
 	Details     map[string]any
+	// Authentic: sent by a party that proved who it is without a user session (see audit.Authentic); not stored.
+	Authentic bool `json:"-"`
 }

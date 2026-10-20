@@ -153,6 +153,7 @@ func emit(c *gin.Context, rec *Recorder, resolve ActorResolver, opt Options, st 
 		RepeatCount: 1,
 		Summary:     clean(summary, 300),
 		Details:     details,
+		Authentic:   st.authentic,
 	}
 
 	sync := !panicked && !rule.Async && (rule.Sync || rule.Category == CategoryAuth ||
