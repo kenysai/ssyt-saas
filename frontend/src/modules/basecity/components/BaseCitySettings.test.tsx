@@ -60,11 +60,20 @@ describe('BaseCitySettings', () => {
     await waitFor(() => expect(reorder).toHaveBeenCalledWith([1, 3, 2]))
   })
 
-  it('tells the user when the order could not be saved', async () => {
+  it('tells the user when the order could not be saved and the answer gives no reason', async () => {
     show()
-    vi.spyOn(baseCityApi, 'reorder').mockImplementation(() => httpError(400))
+    vi.spyOn(baseCityApi, 'reorder').mockRejectedValue(new Error('Network Error'))
     await userEvent.click(within(await rowOf('北京')).getByRole('button', { name: '下移' }))
     expect(await screen.findByText('调整顺序失败，请刷新后重试')).toBeInTheDocument()
+  })
+
+  it('says the list changed meanwhile when the server refuses the order (BASE_CITY_ORDER_MISMATCH)', async () => {
+    show()
+    vi.spyOn(baseCityApi, 'reorder').mockRejectedValue({
+      response: { status: 400, data: { success: false, error: { code: 'BASE_CITY_ORDER_MISMATCH', message: 'server words' } } },
+    })
+    await userEvent.click(within(await rowOf('北京')).getByRole('button', { name: '下移' }))
+    expect(await screen.findByText('排序列表与当前城市不一致，请刷新后重试')).toBeInTheDocument()
   })
 
   it('adds a city with a trimmed name; it starts active and is appended (no sort_order sent)', async () => {

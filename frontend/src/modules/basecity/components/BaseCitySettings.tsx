@@ -60,8 +60,8 @@ export function BaseCitySettings() {
   const reorderMutation = useMutation({
     mutationFn: (ids: number[]) => baseCityApi.reorder(ids),
     onSuccess: invalidate,
-    onError: () => {
-      toast.error(t('baseCity.toast.reorderError'))
+    onError: (e) => {
+      toast.error(apiErrorMessage(e, t('baseCity.toast.reorderError')))
       invalidate()
     },
   })
