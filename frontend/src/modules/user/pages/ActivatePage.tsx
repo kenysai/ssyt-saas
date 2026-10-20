@@ -5,8 +5,12 @@ import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
 import { activationApi } from '@/modules/user/api'
 import { prepareCreationOptions, serializeCredential } from '@/utils/webauthn'
+import { apiErrorBody, errorBodyMessage, type ApiErrorBody } from '@/utils/apiError'
 
 type Phase = 'checking' | 'invalid' | 'ready' | 'registering' | 'unsupported'
+
+// Answers after which trying again cannot help: the link is unusable, or links are switched off.
+const FINAL_CODES = new Set(['AUTH_INVITATION_INVALID', 'AUTH_INVITATIONS_UNAVAILABLE'])
 
 // The page behind a one-time activation link. Its owner has no password and no session,
 // so the page does a single thing: register a Passkey on this device, then sign in.
@@ -20,6 +24,19 @@ export function ActivatePage() {
   const [who, setWho] = useState<{ name: string; username?: string } | null>(null)
   const [deviceName, setDeviceName] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [invalidReason, setInvalidReason] = useState<ApiErrorBody | null>(null) // null: the link is invalid or expired
+
+  // A final answer ends the page on its reason (an invalid link keeps the page's own wording, which says what to do);
+  // any other leaves the form up with the reason, so the user can try again.
+  const showFailure = (body: ApiErrorBody | undefined, fallback: string) => {
+    if (body?.code && FINAL_CODES.has(body.code)) {
+      setInvalidReason(body.code === 'AUTH_INVITATION_INVALID' ? null : body)
+      setPhase('invalid')
+      return
+    }
+    setError(errorBodyMessage(body, fallback))
+    setPhase('ready')
+  }
 
   useEffect(() => {
     if (!window.PublicKeyCredential) {
@@ -37,8 +54,14 @@ export function ActivatePage() {
           setPhase('invalid')
         }
       })
-      // The server gives one answer for every unusable link; so does the page.
-      .catch(() => { if (!cancelled) setPhase('invalid') })
+      // The server gives one answer (AUTH_INVITATION_INVALID) for every unusable link; any other failure (too many
+      // requests, a server error) says nothing about the link, so it is shown by its own reason.
+      .catch((err) => {
+        if (cancelled) return
+        const body = apiErrorBody(err)
+        setInvalidReason(body?.code && !FINAL_CODES.has(body.code) ? body : null)
+        setPhase('invalid')
+      })
     return () => { cancelled = true }
   }, [token])
 
@@ -47,21 +70,29 @@ export function ActivatePage() {
     setPhase('registering')
     try {
       const begin = await activationApi.begin(token)
-      if (!begin.success) throw new Error('begin')
+      if (!begin.success) {
+        showFailure(begin.error, t('activate.failed'))
+        return
+      }
       const options = prepareCreationOptions(begin.data as Record<string, unknown>)
       const cred = await navigator.credentials.create(options) as PublicKeyCredential | null
       if (!cred) throw new Error('cancelled')
       const done = await activationApi.finish(token, serializeCredential(cred), deviceName.trim() || t('activate.defaultDeviceName'))
-      if (!done.success) throw new Error('finish')
+      if (!done.success) {
+        showFailure(done.error, t('activate.failed'))
+        return
+      }
       login(done.data.access_token, done.data.refresh_token, done.data.user)
       navigate('/settings', { replace: true })
     } catch (err) {
-      // A cancelled prompt or a refused device leaves the link usable, so offer a retry.
+      // A cancelled prompt leaves the link usable, so offer a retry; a refusal by the server says why.
       const name = (err as { name?: string })?.name
-      setError(name === 'NotAllowedError' || (err as Error)?.message === 'cancelled'
-        ? t('activate.cancelled')
-        : t('activate.failed'))
-      setPhase('ready')
+      if (name === 'NotAllowedError' || (err as Error)?.message === 'cancelled') {
+        setError(t('activate.cancelled'))
+        setPhase('ready')
+        return
+      }
+      showFailure(apiErrorBody(err), t('activate.failed'))
     }
   }
 
@@ -71,7 +102,7 @@ export function ActivatePage() {
 
       {phase === 'checking' && <CircularProgress size={24} />}
 
-      {phase === 'invalid' && <Alert severity="error">{t('activate.invalid')}</Alert>}
+      {phase === 'invalid' && <Alert severity="error">{invalidReason ? errorBodyMessage(invalidReason, t('activate.invalid')) : t('activate.invalid')}</Alert>}
 
       {phase === 'unsupported' && <Alert severity="warning">{t('activate.unsupported')}</Alert>}
 
