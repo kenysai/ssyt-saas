@@ -25,16 +25,26 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 	}
 }
 
-// List handles GET /workplaces?company_id=&active=true&q=
+// List handles GET /workplaces?company_id=&active=true|false&q= (company_id a positive id, active only true or
+// false; a bad one is refused rather than ignored, like the employee list).
 func (h *Handler) List(c *gin.Context) {
-	f := Filter{ActiveOnly: c.Query("active") == "true", Query: c.Query("q")}
+	f := Filter{Query: c.Query("q")}
 	if v := c.Query("company_id"); v != "" {
 		id, err := strconv.Atoi(v)
-		if err != nil {
+		if err != nil || id <= 0 {
 			response.Error(c, apperrors.Param("company_id"))
 			return
 		}
 		f.CompanyID = &id
+	}
+	switch v := c.Query("active"); v {
+	case "":
+	case "true", "false":
+		active := v == "true"
+		f.Active = &active
+	default:
+		response.Error(c, apperrors.Param("active"))
+		return
 	}
 	items, err := h.service.List(c.Request.Context(), f)
 	if err != nil {

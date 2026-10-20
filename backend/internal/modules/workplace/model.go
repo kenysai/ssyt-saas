@@ -37,9 +37,9 @@ type SaveWorkplaceRequest struct {
 
 // Filter narrows the list.
 type Filter struct {
-	CompanyID  *int
-	ActiveOnly bool
-	Query      string // matches the name, case-insensitively
+	CompanyID *int
+	Active    *bool  // nil = active and inactive
+	Query     string // part of the name, ignoring case and whitespace like the uniqueness of names (text_key)
 }
 
 const (

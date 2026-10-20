@@ -452,3 +452,52 @@ func TestAdminExportIncludesWorkplacesAndBaseCities(t *testing.T) {
 		t.Fatal("the employee's workplace_id/base_city are missing from the export")
 	}
 }
+
+// The list's filters are checked like the employee list's: a company_id that is not a positive id and an active that
+// is not true or false are refused (they used to be ignored or matched nothing), and q ignores case and whitespace
+// the same way the stored names and their uniqueness do (text_key).
+func TestWorkplaceListFiltersAreCheckedAndQIgnoresSpacing(t *testing.T) {
+	env := testutil.New(t)
+	cid := env.DefaultCompanyID(t)
+	createWorkplace(t, env, cid, "Tech Park")
+	createWorkplace(t, env, cid, "陆家嘴 软件园")
+	closed := createWorkplace(t, env, cid, "旧办公室")
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/workplaces/"+itoa(idOf(closed)), map[string]any{"name": "旧办公室", "is_active": false}), 200)
+
+	for _, q := range []string{"?company_id=0", "?company_id=-1", "?company_id=abc", "?active=yes", "?active=1", "?active="} {
+		r := env.Do(t, testutil.Admin, "GET", "/api/workplaces"+q, nil)
+		if q == "?active=" { // empty is "not given"
+			want(t, r, 200)
+			continue
+		}
+		wantErr(t, r, 400, "REQUEST_PARAM_INVALID")
+		param := strings.TrimPrefix(strings.SplitN(q, "=", 2)[0], "?")
+		if d := errDetails(t, r); d["param"] != param {
+			t.Errorf("%s: details %v", q, d)
+		}
+	}
+	names := func(query string) string {
+		var out []string
+		for _, w := range listWorkplaces(t, env, testutil.Admin, query) {
+			out = append(out, w["name"].(string))
+		}
+		return strings.Join(out, "|")
+	}
+	if got := names("?active=true"); got != "陆家嘴 软件园|Tech Park" {
+		t.Errorf("active=true: %s", got)
+	}
+	if got := names("?active=false"); got != "旧办公室" {
+		t.Errorf("active=false lists the inactive ones: %s", got)
+	}
+	for _, q := range []string{"tech%20%20park", "TECHPARK", "%20tech%C2%A0park%E3%80%80", "ch%20P"} {
+		if got := names("?q=" + q); got != "Tech Park" {
+			t.Errorf("q=%s: %q, want Tech Park", q, got)
+		}
+	}
+	if got := names("?q=" + "陆家嘴软件园"); got != "陆家嘴 软件园" {
+		t.Errorf("q without the space: %q", got)
+	}
+	if got := names("?q=%25"); got != "" {
+		t.Errorf("a percent sign is a wildcard: %q", got)
+	}
+}

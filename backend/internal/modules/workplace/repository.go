@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/dgt-saas/backend/internal/pkg/pinyinsort"
+	"github.com/dgt-saas/backend/internal/pkg/textkey"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -40,12 +41,15 @@ func (r *Repository) List(ctx context.Context, f Filter) ([]*Workplace, error) {
 		args = append(args, *f.CompanyID)
 		conds = append(conds, fmt.Sprintf("w.company_id = $%d", len(args)))
 	}
-	if f.ActiveOnly {
-		conds = append(conds, "w.is_active")
+	if f.Active != nil {
+		args = append(args, *f.Active)
+		conds = append(conds, fmt.Sprintf("w.is_active = $%d", len(args)))
 	}
 	if f.Query != "" {
-		args = append(args, "%"+likeEscaper.Replace(f.Query)+"%")
-		conds = append(conds, fmt.Sprintf("w.name ILIKE $%d", len(args)))
+		// text_key on both sides: the same folding of case and whitespace as the stored names and their unique
+		// index. Escaping commutes with it (it touches neither case nor whitespace).
+		args = append(args, likeEscaper.Replace(f.Query))
+		conds = append(conds, fmt.Sprintf("%s LIKE '%%' || %s || '%%'", textkey.SQL("w.name"), textkey.SQL(fmt.Sprintf("$%d", len(args)))))
 	}
 	rows, err := r.pool.Query(ctx, selectWorkplace+" WHERE "+strings.Join(conds, " AND ")+" ORDER BY "+OrderBy("w"), args...)
 	if err != nil {
