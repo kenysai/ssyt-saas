@@ -51,7 +51,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		projects.GET("/:id/status-logs", view, h.GetProjectStatusLogs)
 		projects.GET("/:id/attachments", view, h.GetAttachments)
 		projects.POST("/:id/attachments", edit, h.CreateAttachment)
-		projects.DELETE("/:id/attachments/:attId", edit, h.DeleteAttachment)
+		projects.DELETE("/:id/attachments/:attachment_id", edit, h.DeleteAttachment)
 	}
 }
 
@@ -418,9 +418,9 @@ func (h *Handler) GetAttachments(c *gin.Context) {
 }
 
 func (h *Handler) DeleteAttachment(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("attId"))
+	id, err := strconv.Atoi(c.Param("attachment_id"))
 	if err != nil {
-		response.Error(c, apperrors.Param("attId"))
+		response.Error(c, apperrors.Param("attachment_id"))
 		return
 	}
 

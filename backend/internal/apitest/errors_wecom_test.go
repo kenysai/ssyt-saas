@@ -85,7 +85,7 @@ func TestWeComErrorCodes(t *testing.T) {
 		{name: "complete unknown event", method: "PUT", path: "/api/wecom/calendar/events/999999/complete", status: 404, code: "WECOM_EVENT_NOT_FOUND"},
 		{name: "cancel a completed event", method: "PUT", path: "/api/wecom/calendar/events/" + itoa(completed) + "/cancel", status: 409, code: "WECOM_EVENT_COMPLETED"},
 		{name: "attendee employee id", method: "DELETE", path: "/api/wecom/calendar/events/" + itoa(completed) + "/attendees/abc", status: 400,
-			code: "REQUEST_PARAM_INVALID", details: map[string]any{"param": "employeeID"}},
+			code: "REQUEST_PARAM_INVALID", details: map[string]any{"param": "employee_id"}},
 		{name: "upcoming without employee", method: "GET", path: "/api/wecom/calendar/upcoming", status: 400, code: "REQUEST_PARAM_INVALID",
 			details: map[string]any{"param": "employee_id"}},
 		{name: "upcoming employee id", method: "GET", path: "/api/wecom/calendar/upcoming?employee_id=x", status: 400, code: "REQUEST_PARAM_INVALID",

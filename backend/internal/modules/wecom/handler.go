@@ -65,7 +65,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		calendar.PUT("/events/:id/cancel", h.CancelEvent)
 		calendar.PUT("/events/:id/complete", h.CompleteEvent)
 		calendar.POST("/events/:id/attendees", h.AddAttendee)
-		calendar.DELETE("/events/:id/attendees/:employeeID", h.RemoveAttendee)
+		calendar.DELETE("/events/:id/attendees/:employee_id", h.RemoveAttendee)
 		calendar.GET("/upcoming", h.GetUpcomingEvents)
 	}
 
@@ -421,9 +421,9 @@ func (h *Handler) RemoveAttendee(c *gin.Context) {
 		return
 	}
 
-	employeeID, err := strconv.Atoi(c.Param("employeeID"))
+	employeeID, err := strconv.Atoi(c.Param("employee_id"))
 	if err != nil {
-		response.Error(c, apperrors.Param("employeeID"))
+		response.Error(c, apperrors.Param("employee_id"))
 		return
 	}
 

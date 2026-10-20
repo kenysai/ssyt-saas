@@ -81,7 +81,7 @@ func TestClientAndProjectErrorCodes(t *testing.T) {
 			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "name"}},
 		{name: "attachment of unknown project", method: "POST", path: "/api/projects/999999/attachments", body: map[string]any{"name": "合同"},
 			status: 404, code: "PROJECT_NOT_FOUND"},
-		{name: "attachment id", method: "DELETE", path: path + "/attachments/abc", status: 400, code: "REQUEST_PARAM_INVALID", details: map[string]any{"param": "attId"}},
+		{name: "attachment id", method: "DELETE", path: path + "/attachments/abc", status: 400, code: "REQUEST_PARAM_INVALID", details: map[string]any{"param": "attachment_id"}},
 		{name: "delete unknown attachment", method: "DELETE", path: path + "/attachments/999999", status: 404, code: "PROJECT_ATTACHMENT_NOT_FOUND"},
 	})
 

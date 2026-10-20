@@ -70,14 +70,14 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 	{
 		allocations.GET("/monthly", view, h.GetMonthlyAllocations)
 		allocations.GET("/validate", view, h.ValidateAllocations)
-		allocations.GET("/employee/:employeeID", view, h.GetEmployeeAllocations)
-		allocations.GET("/project/:projectID", view, h.GetProjectAllocations)
+		allocations.GET("/employee/:employee_id", view, h.GetEmployeeAllocations)
+		allocations.GET("/project/:project_id", view, h.GetProjectAllocations)
 		allocations.GET("/unallocated", view, h.GetUnallocatedEmployees)
 		allocations.GET("/anomalies", view, h.GetAllocationAnomalies)
 		allocations.POST("/rebalance", edit, h.RebalanceEmployee)
 		allocations.POST("/recalculate", edit, h.RecalculateAllocations)
 		// 聚合查询：获取员工所有认证（客户认证 + 项目认证）
-		allocations.GET("/certifications/employee/:employeeID", view, h.GetEmployeeAllCertifications)
+		allocations.GET("/certifications/employee/:employee_id", view, h.GetEmployeeAllCertifications)
 	}
 }
 
@@ -369,7 +369,7 @@ func (h *Handler) GetMonthlyAllocations(c *gin.Context) {
 }
 
 func (h *Handler) GetEmployeeAllocations(c *gin.Context) {
-	employeeID, err := strconv.Atoi(c.Param("employeeID"))
+	employeeID, err := strconv.Atoi(c.Param("employee_id"))
 	if err != nil {
 		response.Error(c, apperrors.Param("employee_id"))
 		return
@@ -391,7 +391,7 @@ func (h *Handler) GetEmployeeAllocations(c *gin.Context) {
 }
 
 func (h *Handler) GetProjectAllocations(c *gin.Context) {
-	projectID, err := strconv.Atoi(c.Param("projectID"))
+	projectID, err := strconv.Atoi(c.Param("project_id"))
 	if err != nil {
 		response.Error(c, apperrors.Param("project_id"))
 		return
@@ -651,7 +651,7 @@ func (h *Handler) DeleteClientCertification(c *gin.Context) {
 
 // GetEmployeeAllCertifications 获取员工所有认证（客户认证 + 项目认证）
 func (h *Handler) GetEmployeeAllCertifications(c *gin.Context) {
-	employeeIDStr := c.Param("employeeID")
+	employeeIDStr := c.Param("employee_id")
 	employeeID, err := strconv.Atoi(employeeIDStr)
 	if err != nil {
 		response.Error(c, apperrors.Param("employee_id"))
