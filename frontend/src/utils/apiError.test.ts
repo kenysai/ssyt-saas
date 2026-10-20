@@ -33,6 +33,11 @@ describe('apiErrorMessage', () => {
       .toBe('参数“no_label_at_all”缺失或不正确')
   })
 
+  it('labels a field that only a value of the wrong JSON type points at, and a query parameter', () => {
+    expect(apiErrorMessage(fail({ code: 'REQUEST_FIELD_INVALID', message: 'x', details: { field: 'allocation_pct' } }), 'f')).toBe('投入比例的值不正确')
+    expect(apiErrorMessage(fail({ code: 'REQUEST_PARAM_INVALID', message: 'x', details: { param: 'page_size' } }), 'f')).toBe('参数“每页条数”缺失或不正确')
+  })
+
   it('shows a field without a label by its own name', () => {
     expect(apiErrorMessage(fail({ code: 'REQUEST_FIELD_INVALID', message: 'x', details: { field: 'brand_new' } }), 'f')).toBe('brand_new的值不正确')
   })
