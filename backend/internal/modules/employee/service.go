@@ -190,8 +190,9 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 		emp.TechStack = []string{}
 	}
 
-	// Number generation and insert share one transaction: the company row lock
-	// taken by the generator serializes concurrent creations.
+	// Number generation and insert share one transaction. The company row is locked first in every case (by the
+	// generator, or by LockCompany for an employee with its own number): concurrent creations of the company
+	// serialize instead of deadlocking (see company.LockCompany).
 	tx, err := s.dbPool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -206,6 +207,10 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 			return nil, err
 		}
 		emp.EmployeeNo = no
+	} else if err := company.LockCompany(ctx, tx, companyID); errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrCompanyNotFound // deleted since it was checked
+	} else if err != nil {
+		return nil, err
 	}
 	if err := s.repo.createWith(ctx, tx, emp); err != nil {
 		return nil, err

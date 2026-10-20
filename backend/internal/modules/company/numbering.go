@@ -48,11 +48,21 @@ func SyncedCompanyID(ctx context.Context, q Querier) (int, error) {
 	return id, err
 }
 
+// LockCompany takes the company row FOR UPDATE inside tx, as GenerateEmployeeNo does. Every transaction that
+// inserts an employee takes it first (one of the two), so creations of one company run one after the other. A
+// creation with its own number that did not would hold its number in the unique index while its foreign key check
+// waits for the company row, and a generating creation holding the row could pick that very number and wait for
+// it: a deadlock. Returns pgx.ErrNoRows if the company does not exist.
+func LockCompany(ctx context.Context, tx pgx.Tx, companyID int) error {
+	var one int
+	return tx.QueryRow(ctx, `SELECT 1 FROM companies WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, companyID).Scan(&one)
+}
+
 // GenerateEmployeeNo reserves the next employee number for the company. It
-// must run inside a transaction: the UPDATE row-locks the company so
-// concurrent creations serialize. Numbers already used by any employee row
-// (soft-deleted included, as the unique index covers them) are skipped.
-// Returns pgx.ErrNoRows if the company does not exist.
+// must run inside a transaction, before the employee is inserted: it row-locks
+// the company (see LockCompany) so concurrent creations serialize. Numbers
+// already used by any employee row (soft-deleted included, as the unique index
+// covers them) are skipped. Returns pgx.ErrNoRows if the company does not exist.
 func GenerateEmployeeNo(ctx context.Context, tx pgx.Tx, companyID int) (string, error) {
 	var prefix string
 	var width, next int
