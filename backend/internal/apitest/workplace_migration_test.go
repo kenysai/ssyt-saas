@@ -4,9 +4,12 @@ package apitest
 
 import (
 	"context"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/dgt-saas/backend/internal/testutil"
 )
@@ -101,4 +104,79 @@ func TestWorkplaceMigrationMergesTheAliasIntoTheName(t *testing.T) {
 	}
 	exec(`ROLLBACK TO SAVEPOINT s2`)
 	exec(`INSERT INTO workplaces (company_id, name, type) VALUES ($1, 'TECH  PARK', 'isv')`, other)
+}
+
+// Migration 000053 again, on the two cases it got wrong: it reported a deleted workplace whose alias collides (only
+// live workplaces matter: a deleted one simply keeps its name), and it renamed a duplicate name to "name (id)"
+// without checking that the new name is free, so a workplace already called that made the unique index fail. The
+// notices are read from a connection of its own; the transaction is rolled back.
+func TestWorkplaceMigrationReportsLiveRowsOnlyAndPicksAFreeSuffix(t *testing.T) {
+	env := testutil.New(t)
+	cid := env.DefaultCompanyID(t)
+	up := testutil.ReadMigration(t, "*_workplace_type.up.sql")
+	down := testutil.ReadMigration(t, "*_workplace_type.down.sql")
+
+	ctx := context.Background()
+	cfg, err := pgx.ParseConfig(os.Getenv("TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var notices []string
+	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) { notices = append(notices, n.Message) }
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, q, args...); err != nil {
+			t.Fatalf("%.80s: %v", q, err)
+		}
+	}
+	exec(down)
+	old := func(name, alias string, deleted bool) int {
+		t.Helper()
+		var id int
+		if err := tx.QueryRow(ctx, `INSERT INTO workplaces (company_id, name, alias, deleted_at)
+			VALUES ($1, $2, $3, CASE WHEN $4 THEN NOW() END) RETURNING id`, cid, name, alias, deleted).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	old("上海", "", false)
+	gone := old("旧址", "上海", true) // deleted, its alias is a live workplace's name: nothing to report
+	old("Park", "", false)
+	dup := old("Pa rk", "", false)                     // the same name as Park, but for a space: renamed
+	taken := old("Pa rk ("+itoa(dup)+")", "", false)   // ... and the name it would get is taken
+	taken2 := old("PaRk ("+itoa(dup)+"-2)", "", false) // ... and so is the next one (ignoring case and spaces)
+	notices = nil
+
+	exec(up)
+
+	var name string
+	if err := tx.QueryRow(ctx, `SELECT name FROM workplaces WHERE id = $1`, dup).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Pa rk (" + itoa(dup) + "-3)"; name != want {
+		t.Fatalf("the duplicate was renamed to %q, want %q", name, want)
+	}
+	for _, id := range []int{taken, taken2} {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM workplaces WHERE id = $1 AND name LIKE '%(' || $2 || '%'`, id, itoa(dup)).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("workplace %d lost its name (%v)", id, err)
+		}
+	}
+	joined := strings.Join(notices, "\n")
+	if strings.Contains(joined, "workplace "+itoa(gone)+":") {
+		t.Errorf("a deleted workplace was reported:\n%s", joined)
+	}
+	if !strings.Contains(joined, `renamed to "Pa rk (`+itoa(dup)+`-3)"`) {
+		t.Errorf("the rename is not reported as it was done:\n%s", joined)
+	}
 }

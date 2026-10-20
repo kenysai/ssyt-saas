@@ -21,30 +21,42 @@ WITH cand AS (
 )
 UPDATE workplaces w SET name = p.new_name, updated_at = NOW() FROM promote p WHERE w.id = p.id;
 
+-- Only live workplaces are reported: a deleted one simply keeps its name.
 DO $$
 DECLARE r record;
 BEGIN
     FOR r IN SELECT id, name, alias FROM workplaces
-             WHERE text_clean(alias) <> '' AND text_key(alias) <> text_key(name) ORDER BY id LOOP
+             WHERE deleted_at IS NULL AND text_clean(alias) <> '' AND text_key(alias) <> text_key(name) ORDER BY id LOOP
         RAISE NOTICE 'workplace %: the alias "%" collides with another workplace of the company, the name "%" is kept and the alias dropped',
             r.id, r.alias, r.name;
     END LOOP;
 END $$;
 
 -- Names are stored clean and are unique per company ignoring case and whitespace from now on. Live names that only
--- differed by spacing get their id appended (reported) so the new unique index can be built.
+-- differed by spacing get their id appended (reported) so the new unique index can be built: "name (id)", or
+-- "name (id-2)", "name (id-3)", ... when a live workplace of the company already has that name.
 UPDATE workplaces SET name = text_clean(name), updated_at = NOW() WHERE name <> text_clean(name);
 DO $$
-DECLARE r record;
+DECLARE
+    r record;
+    k int;
+    renamed text;
 BEGIN
-    FOR r IN SELECT w.id, w.name FROM workplaces w
+    FOR r IN SELECT w.id, w.company_id, w.name FROM workplaces w
              WHERE w.deleted_at IS NULL
                AND EXISTS (SELECT 1 FROM workplaces o WHERE o.deleted_at IS NULL AND o.company_id = w.company_id
                              AND o.id < w.id AND text_key(o.name) = text_key(w.name))
              ORDER BY w.id LOOP
-        UPDATE workplaces SET name = left(r.name, 90) || ' (' || r.id || ')', updated_at = NOW() WHERE id = r.id;
-        RAISE NOTICE 'workplace %: "%" is the same name as an older workplace of the company, renamed to "% (%)"',
-            r.id, r.name, left(r.name, 90), r.id;
+        k := 1;
+        renamed := left(r.name, 90) || ' (' || r.id || ')';
+        WHILE EXISTS (SELECT 1 FROM workplaces o WHERE o.deleted_at IS NULL AND o.company_id = r.company_id
+                        AND o.id <> r.id AND text_key(o.name) = text_key(renamed)) LOOP
+            k := k + 1;
+            renamed := left(r.name, 90 - length('-' || k)) || ' (' || r.id || '-' || k || ')';
+        END LOOP;
+        UPDATE workplaces SET name = renamed, updated_at = NOW() WHERE id = r.id;
+        RAISE NOTICE 'workplace %: "%" is the same name as an older workplace of the company, renamed to "%"',
+            r.id, r.name, renamed;
     END LOOP;
 END $$;
 -- ==== end merge ====
