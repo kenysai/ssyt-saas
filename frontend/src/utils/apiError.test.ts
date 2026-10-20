@@ -21,8 +21,16 @@ describe('apiErrorMessage', () => {
       .toBe('开票对象名称不能超过 255 个字符')
     expect(apiErrorMessage(fail({ code: 'INVOICE_ITEM_QUANTITY_INVALID', message: 'x', details: { item: 2, max: 1000000 } }), 'f'))
       .toBe('第 2 行数量必须是正数，最多两位小数，不超过 1000000')
+  })
+
+  it('shows a parameter by its label (errors.param, else the field of the same name, else its own name)', () => {
+    i18n.addResourceBundle('zh', 'translation', { errors: { param: { brand_new_param: '新参数' } } }, true, true)
+    expect(apiErrorMessage(fail({ code: 'REQUEST_PARAM_INVALID', message: 'x', details: { param: 'brand_new_param' } }), 'f'))
+      .toBe('参数“新参数”缺失或不正确')
     expect(apiErrorMessage(fail({ code: 'REQUEST_PARAM_INVALID', message: 'x', details: { param: 'company_id' } }), 'f'))
-      .toBe('参数“company_id”缺失或不正确')
+      .toBe('参数“所属公司”缺失或不正确')
+    expect(apiErrorMessage(fail({ code: 'REQUEST_PARAM_INVALID', message: 'x', details: { param: 'no_label_at_all' } }), 'f'))
+      .toBe('参数“no_label_at_all”缺失或不正确')
   })
 
   it('shows a field without a label by its own name', () => {

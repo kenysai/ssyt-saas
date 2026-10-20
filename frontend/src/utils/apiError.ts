@@ -13,14 +13,18 @@ export function apiErrorBody(err: unknown): ApiErrorBody | undefined {
 }
 
 // What to tell the user about an error body: the wording of its code (errors.<CODE>) in the user's language, filled in
-// from its details (a field name is shown by its label errors.field.<name>); else the server's own message; else the
-// caller's fallback. A JavaScript Error's own text (axios' "Request failed with status code 400") is never shown.
+// from its details (a field name is shown by its label errors.field.<name>, a path or query parameter by
+// errors.param.<name>, else by the field label of the same name); else the server's own message; else the caller's
+// fallback. A JavaScript Error's own text (axios' "Request failed with status code 400") is never shown.
 export function errorBodyMessage(body: ApiErrorBody | null | undefined, fallback: string): string {
   if (body?.code && i18n.exists(`errors.${body.code}`)) {
     const details = body.details && typeof body.details === 'object' ? (body.details as Record<string, unknown>) : {}
     const values: Record<string, unknown> = { ...details }
     if (typeof details.field === 'string') {
       values.field = i18n.t(`errors.field.${details.field}`, { defaultValue: details.field })
+    }
+    if (typeof details.param === 'string') {
+      values.param = i18n.t([`errors.param.${details.param}`, `errors.field.${details.param}`], { defaultValue: details.param })
     }
     return i18n.t(`errors.${body.code}`, values)
   }

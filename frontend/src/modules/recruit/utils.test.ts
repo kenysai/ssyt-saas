@@ -103,7 +103,7 @@ describe('errorMessage', () => {
   it('words the shared codes the recruitment API also answers with (not found, a malformed request)', () => {
     expect(errorMessage(t, fail({ code: 'NOT_FOUND', message: 'not found' }), 'f')).toBe('记录不存在或已被删除')
     expect(errorMessage(t, fail({ code: 'REQUEST_BODY_INVALID', message: 'x' }), 'f')).toBe('请求内容格式不正确')
-    expect(errorMessage(t, fail({ code: 'REQUEST_PARAM_INVALID', message: 'x', details: { param: 'id' } }), 'f')).toBe('参数“id”缺失或不正确')
+    expect(errorMessage(t, fail({ code: 'REQUEST_PARAM_INVALID', message: 'x', details: { param: 'id' } }), 'f')).toBe('参数“编号”缺失或不正确')
   })
 
   it('falls back to the server\'s message for a code it has no wording for, and to the caller\'s text with no code', () => {
