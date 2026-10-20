@@ -93,6 +93,7 @@ func TestImportRowsSayWhichCellIsTooLong(t *testing.T) {
 	env := testutil.New(t)
 	env.Exec(t, `DELETE FROM tech_stack_configs WHERE name LIKE 'test-%'`)
 	env.Exec(t, `DELETE FROM asset_categories WHERE name LIKE 'test-%'`)
+	env.Client(t, "客户")
 	long := func(n int) string { return strings.Repeat("长", n) }
 	cases := []struct {
 		path  string
@@ -109,6 +110,10 @@ func TestImportRowsSayWhichCellIsTooLong(t *testing.T) {
 			`SELECT count(*) FROM tech_stack_configs WHERE name LIKE 'test-%'`},
 		{"/api/assets/categories/import", []map[string]any{{"name": "test-" + long(96)}, {"name": "test-类别乙"}}, "name", 100,
 			`SELECT count(*) FROM asset_categories WHERE name LIKE 'test-%'`},
+		{"/api/departments/import", []map[string]any{{"name": long(256)}, {"name": "部门乙"}}, "name", 255,
+			`SELECT count(*) FROM departments`},
+		{"/api/projects/import", []map[string]any{{"client_name": "客户", "name": "项目甲", "phase": long(51)}, {"client_name": "客户", "name": "项目乙"}},
+			"phase", 50, `SELECT count(*) FROM projects`},
 	}
 	for _, c := range cases {
 		r := env.Do(t, testutil.Admin, "POST", c.path, map[string]any{"rows": c.rows})

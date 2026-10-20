@@ -586,6 +586,12 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 			result.Rows = append(result.Rows, r)
 			continue
 		}
+		if err := row.checkLengths(); err != nil {
+			r.fail(err)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
 
 		client, err := s.repo.GetClientByName(ctx, row.ClientName)
 		if err != nil {

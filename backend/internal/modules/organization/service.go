@@ -422,6 +422,12 @@ func (s *Service) Import(ctx context.Context, req *ImportDepartmentRequest, over
 			result.Rows = append(result.Rows, r)
 			continue
 		}
+		if err := apperrors.CheckLen("name", row.Name, 255); err != nil { // the column's limit, like CreateDepartmentRequest's tag
+			r.fail(err)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
 
 		parentID, err := s.resolveParentPath(ctx, row.ParentPath, resolved)
 		if err != nil {

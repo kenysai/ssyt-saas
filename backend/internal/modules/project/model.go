@@ -263,6 +263,15 @@ type ImportProjectRow struct {
 	Notes            string  `json:"notes"`
 }
 
+// checkLengths refuses a value longer than its column (CreateProjectRequest checks the same through its binding tags).
+func (row *ImportProjectRow) checkLengths() error {
+	return apperrors.FirstErr(
+		apperrors.CheckLen("name", row.Name, 255),
+		apperrors.CheckLen("code", row.Code, 50),
+		apperrors.CheckLen("phase", row.Phase, 50),
+	)
+}
+
 type ImportProjectRequest struct {
 	Rows      []ImportProjectRow `json:"rows" binding:"required"`
 	Overwrite bool               `json:"overwrite"`
