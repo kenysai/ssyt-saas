@@ -116,14 +116,26 @@ func (h *Handler) Login(c *gin.Context) {
 	}
 
 	if err != nil {
-		if errors.Is(err, ErrWeComNotBound) {
+		switch {
+		case errors.Is(err, ErrWeComNotBound):
 			annotateFailedSignIn(c, "wecom", "wecom_not_bound")
 			response.Error(c, ErrWeComNotBound)
-			return
+		case errors.Is(err, ErrWeComCodeInvalid): // expired, used or unknown code: scan again
+			zap.L().Info("wecom login: code rejected", zap.String("type", req.Type), zap.Error(err))
+			annotateFailedSignIn(c, "wecom", "wecom_code_invalid")
+			response.Error(c, ErrWeComCodeInvalid)
+		case errors.Is(err, ErrWeComUserNotInOrg):
+			annotateFailedSignIn(c, "wecom", "wecom_not_member")
+			response.Error(c, ErrWeComUserNotInOrg)
+		case errors.Is(err, ErrWeComUnavailable):
+			zap.L().Error("wecom login: WeCom failed", zap.String("type", req.Type), zap.Error(err))
+			annotateFailedSignIn(c, "wecom", "wecom_error")
+			response.Error(c, ErrWeComUnavailable)
+		default:
+			zap.L().Error("wecom login failed", zap.String("type", req.Type), zap.Error(err))
+			annotateFailedSignIn(c, "wecom", "wecom_error")
+			response.Error(c, apperrors.Internal)
 		}
-		zap.L().Error("wecom login failed", zap.String("type", req.Type), zap.Error(err))
-		annotateFailedSignIn(c, "wecom", "wecom_error")
-		response.Error(c, apperrors.Internal)
 		return
 	}
 

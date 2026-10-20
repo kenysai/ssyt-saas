@@ -151,13 +151,18 @@ func build(dbURL string) (*Env, error) {
 }
 
 // startFakeWeCom serves the few WeCom endpoints the login flow calls. Codes are
-// registered with WeComLoginCode; an unknown code answers 40029 like WeCom does.
+// registered with WeComLoginCode; an unknown code answers 40029 like WeCom does, and the code
+// WeComBusyCode answers -1 (WeCom's "system busy"), an outage on WeCom's side.
 func (e *Env) startFakeWeCom() *httptest.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/gettoken", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"errcode":0,"errmsg":"ok","access_token":"fake-token","expires_in":7200}`))
 	})
 	lookup := func(w http.ResponseWriter, r *http.Request, field string) {
+		if r.URL.Query().Get("code") == WeComBusyCode {
+			_, _ = w.Write([]byte(`{"errcode":-1,"errmsg":"system busy"}`))
+			return
+		}
 		e.wecomMu.Lock()
 		userID, ok := e.wecomCodes[r.URL.Query().Get("code")]
 		e.wecomMu.Unlock()
@@ -177,6 +182,9 @@ func (e *Env) startFakeWeCom() *httptest.Server {
 	srv := httptest.NewServer(mux)
 	return srv
 }
+
+// WeComBusyCode is the login code the fake WeCom answers with errcode -1 (system busy).
+const WeComBusyCode = "code-wecom-busy"
 
 // WeComLoginCode registers a WeCom login code that resolves to wecomUserID
 // ("" = a valid code for someone who is not a member of the enterprise).

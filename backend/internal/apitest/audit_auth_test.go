@@ -132,8 +132,9 @@ func TestAuditWeComLogin(t *testing.T) {
 func TestAuditSignInThatFailsWithAServerErrorIsAFailedAttempt(t *testing.T) {
 	env := testutil.New(t)
 
-	// WeCom: a code WeCom does not know (it answers 40029) is a server-side error of the exchange.
-	want(t, wecomLogin(t, env, "qr", "code-wecom-rejects"), 500)
+	// WeCom: WeCom itself failing (it answers -1, system busy) is a server-side error of the exchange. (A code WeCom
+	// rejects, expired or used, is the client's: see TestAuditWeComLoginWithARejectedCodeIsAFailedAttempt.)
+	wantErr(t, wecomLogin(t, env, "qr", testutil.WeComBusyCode), 502, "AUTH_WECOM_UNAVAILABLE")
 
 	// Activation: the link is valid but claiming it fails in the database.
 	id := newPasswordlessAccount(t, env, "broken-activation")
@@ -153,7 +154,7 @@ func TestAuditSignInThatFailsWithAServerErrorIsAFailedAttempt(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("want 2 sign-in rows, got %d: %+v", len(rows), rows)
 	}
-	if r := rows[0]; r.Action != "login_failed" || r.Outcome != "error" || r.Status != 500 || r.UserID != nil ||
+	if r := rows[0]; r.Action != "login_failed" || r.Outcome != "error" || r.Status != 502 || r.UserID != nil ||
 		r.Details["method"] != "wecom" || r.Details["reason"] != "wecom_error" {
 		t.Errorf("WeCom sign-in error: %+v", r)
 	}
@@ -165,7 +166,7 @@ func TestAuditSignInThatFailsWithAServerErrorIsAFailedAttempt(t *testing.T) {
 		t.Errorf("%d rows read like a successful sign-in", n)
 	}
 	for _, r := range rows {
-		if strings.Contains(r.Text, token) || strings.Contains(r.Text, "code-wecom-rejects") {
+		if strings.Contains(r.Text, token) || strings.Contains(r.Text, testutil.WeComBusyCode) {
 			t.Errorf("a secret is stored: %s", r.Text)
 		}
 	}
@@ -301,5 +302,36 @@ func TestAuditRateLimitedLoginIsRecorded(t *testing.T) {
 	}
 	if r := rows[0]; r.Action != "login_failed" || r.Summary == nil || *r.Summary != "rate limited" {
 		t.Errorf("rate limited row: %+v", r)
+	}
+}
+
+// A WeCom code that WeCom rejects (expired, already used, unknown: errcode 40029/40163/42003) is the client's
+// problem, not the server's: 401 AUTH_WECOM_CODE_INVALID (it used to be a 500 "服务器出错了"), a failed sign-in in
+// the trail; the code is not stored. A WeCom account outside the enterprise is AUTH_WECOM_USER_NOT_IN_ORG.
+func TestAuditWeComLoginWithARejectedCodeIsAFailedAttempt(t *testing.T) {
+	env := testutil.New(t)
+	env.WeComLoginCode("code-outsider", "")
+	for _, typ := range []string{"qr", "oauth"} {
+		r := wecomLogin(t, env, typ, "code-wecom-rejects")
+		wantErr(t, r, 401, "AUTH_WECOM_CODE_INVALID")
+		noLeak(t, r, "40029", "invalid code")
+		wantErr(t, wecomLogin(t, env, typ, "code-outsider"), 400, "AUTH_WECOM_USER_NOT_IN_ORG")
+	}
+	rows := auditRowsNow(t, env, "category = 'auth'")
+	if len(rows) != 4 {
+		t.Fatalf("want 4 sign-in rows, got %d: %+v", len(rows), rows)
+	}
+	for i, r := range rows {
+		reason := "wecom_code_invalid"
+		if i%2 == 1 {
+			reason = "wecom_not_member"
+		}
+		if r.Action != "login_failed" || r.Outcome != "failure" || r.UserID != nil || r.Details["method"] != "wecom" ||
+			r.Details["reason"] != reason {
+			t.Errorf("row %d: %+v", i, r)
+		}
+		if strings.Contains(r.Text, "code-wecom-rejects") || strings.Contains(r.Text, "code-outsider") {
+			t.Errorf("the login code is stored: %s", r.Text)
+		}
 	}
 }

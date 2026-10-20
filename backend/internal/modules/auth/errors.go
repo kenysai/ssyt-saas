@@ -18,6 +18,8 @@ var (
 	ErrWeComNotConfigured    = apperrors.Def(http.StatusBadRequest, "AUTH_WECOM_NOT_CONFIGURED", "企业微信登录未配置")
 	ErrRefreshUnavailable    = apperrors.Def(http.StatusUnauthorized, "AUTH_REFRESH_UNAVAILABLE", "登录续期不可用，请重新登录")
 	ErrWeComNotBound         = apperrors.Def(http.StatusUnauthorized, "AUTH_WECOM_NOT_BOUND", "该企业微信账号尚未绑定系统账号，请先用账号密码登录，并在个人设置里绑定企业微信")
+	ErrWeComCodeInvalid      = apperrors.Def(http.StatusUnauthorized, "AUTH_WECOM_CODE_INVALID", "企业微信登录已失效，请重新扫码登录")
+	ErrWeComUnavailable      = apperrors.Def(http.StatusBadGateway, "AUTH_WECOM_UNAVAILABLE", "暂时无法连接企业微信，请稍后重试")
 	ErrRedirectURIInvalid    = apperrors.Def(http.StatusBadRequest, "AUTH_REDIRECT_URI_INVALID", "回调地址缺失或不在允许列表中")
 	ErrPasskeyBeginFailed    = apperrors.Def(http.StatusBadRequest, "AUTH_PASSKEY_BEGIN_FAILED", "无法开始通行密钥注册")
 	ErrPasskeyRegisterFailed = apperrors.Def(http.StatusBadRequest, "AUTH_PASSKEY_REGISTER_FAILED", "通行密钥注册失败，请重试")

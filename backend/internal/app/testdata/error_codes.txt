@@ -89,8 +89,10 @@ AUTH_USER_NOT_ACTIVE	400	该账户未启用
 AUTH_USER_NOT_FOUND	404	用户不存在
 AUTH_WEAK_PASSWORD	400	密码至少 8 位，且需包含大写字母、小写字母和数字
 AUTH_WECOM_ALREADY_BOUND	409	该企业微信账号已绑定其他用户
+AUTH_WECOM_CODE_INVALID	401	企业微信登录已失效，请重新扫码登录
 AUTH_WECOM_NOT_BOUND	401	该企业微信账号尚未绑定系统账号，请先用账号密码登录，并在个人设置里绑定企业微信
 AUTH_WECOM_NOT_CONFIGURED	400	企业微信登录未配置
+AUTH_WECOM_UNAVAILABLE	502	暂时无法连接企业微信，请稍后重试
 AUTH_WECOM_USER_NOT_IN_ORG	400	该企业微信账号不在本企业通讯录中
 AUTH_WECOM_VERIFY_FAILED	400	无法验证企业微信身份，请重试
 BASE_CITY_NAME_REQUIRED	400	城市名称不能为空

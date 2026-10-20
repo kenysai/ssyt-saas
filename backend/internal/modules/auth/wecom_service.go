@@ -53,14 +53,37 @@ type UserInfo struct {
 	Roles      []string `json:"roles,omitempty"`
 }
 
+// The WeCom error codes of a login code that cannot be exchanged: invalid, already used, expired. They are the
+// client's problem (scan again); any other failure of the exchange is WeCom's or the configuration's.
+var rejectedCodeErrors = map[int]bool{40029: true, 40163: true, 42003: true}
+
+// codeExchangeError classifies a failed exchange of a login code: a code WeCom rejects is ErrWeComCodeInvalid, any
+// other failure (WeCom unreachable or busy, a token or configuration error) is ErrWeComUnavailable. Both wrap the
+// cause for the server log; the client never sees it.
+func codeExchangeError(err error, errCode int, errMsg string) error {
+	var apiErr *client.APIError
+	if errors.As(err, &apiErr) {
+		errCode, errMsg = apiErr.Code, apiErr.Msg
+	}
+	if rejectedCodeErrors[errCode] {
+		return fmt.Errorf("%w: WeCom error %d: %s", ErrWeComCodeInvalid, errCode, errMsg)
+	}
+	if err == nil {
+		err = fmt.Errorf("WeCom error %d: %s", errCode, errMsg)
+	}
+	return fmt.Errorf("%w: %w", ErrWeComUnavailable, err)
+}
+
 // LoginByQRCode handles WeCom QR code login
 func (s *WeComAuthService) LoginByQRCode(ctx context.Context, code string) (*LoginResponse, error) {
 	userInfo, err := s.wecomClient.GetUserByCode(ctx, code)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get user info from WeCom: %w", err)
-	}
-	if userInfo.ErrCode != 0 {
-		return nil, fmt.Errorf("WeCom API error: %d - %s", userInfo.ErrCode, userInfo.ErrMsg)
+	if err != nil || userInfo.ErrCode != 0 {
+		var errCode int
+		var errMsg string
+		if userInfo != nil {
+			errCode, errMsg = userInfo.ErrCode, userInfo.ErrMsg
+		}
+		return nil, codeExchangeError(err, errCode, errMsg)
 	}
 
 	wecomUserID := userInfo.UserID
@@ -68,7 +91,7 @@ func (s *WeComAuthService) LoginByQRCode(ctx context.Context, code string) (*Log
 		wecomUserID = userInfo.UserInfo.UserID
 	}
 	if wecomUserID == "" {
-		return nil, errors.New("user is not a member of this enterprise")
+		return nil, ErrWeComUserNotInOrg
 	}
 	return s.loginAsBoundUser(ctx, wecomUserID)
 }
@@ -76,15 +99,17 @@ func (s *WeComAuthService) LoginByQRCode(ctx context.Context, code string) (*Log
 // LoginByOAuth handles WeCom OAuth login (web)
 func (s *WeComAuthService) LoginByOAuth(ctx context.Context, code string) (*LoginResponse, error) {
 	userInfo, err := s.wecomClient.GetUserByOAuthCode(ctx, code)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get user info from WeCom OAuth: %w", err)
-	}
-	if userInfo.ErrCode != 0 {
-		return nil, fmt.Errorf("WeCom API error: %d - %s", userInfo.ErrCode, userInfo.ErrMsg)
+	if err != nil || userInfo.ErrCode != 0 {
+		var errCode int
+		var errMsg string
+		if userInfo != nil {
+			errCode, errMsg = userInfo.ErrCode, userInfo.ErrMsg
+		}
+		return nil, codeExchangeError(err, errCode, errMsg)
 	}
 	// UserID may be empty if the user is not in the enterprise
 	if userInfo.UserID == "" {
-		return nil, errors.New("user is not a member of this enterprise")
+		return nil, ErrWeComUserNotInOrg
 	}
 	return s.loginAsBoundUser(ctx, userInfo.UserID)
 }
