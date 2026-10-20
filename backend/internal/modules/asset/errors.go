@@ -3,6 +3,7 @@ package asset
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -16,7 +17,58 @@ var (
 	ErrInvalidTransition    = apperrors.Def(http.StatusBadRequest, "ASSET_INVALID_TRANSITION", "资产当前状态不能执行此操作") // {action, status}
 	ErrAssetNoTaken         = apperrors.Def(http.StatusConflict, "ASSET_NO_TAKEN", "资产编号已存在")
 	ErrSerialNumberTaken    = apperrors.Def(http.StatusConflict, "ASSET_SERIAL_TAKEN", "序列号已存在")
+
+	ErrInvalidAssetType      = apperrors.Def(http.StatusBadRequest, "ASSET_TYPE_INVALID", "资产类型不正确")
+	ErrInvalidDate           = apperrors.Def(http.StatusBadRequest, "ASSET_DATE_INVALID", "{{field}}格式应为 YYYY-MM-DD") // {field}: the JSON name
+	ErrInvalidAssignType     = apperrors.Def(http.StatusBadRequest, "ASSET_ASSIGN_TYPE_INVALID", "领用方式只能是领用或借用")
+	ErrInvalidOutboundReason = apperrors.Def(http.StatusBadRequest, "ASSET_OUTBOUND_REASON_INVALID", "出库原因不正确")
+	ErrEmployeeNotFound      = apperrors.Def(http.StatusBadRequest, "ASSET_EMPLOYEE_NOT_FOUND", "所选员工不存在")
+	ErrReferenceNotFound     = apperrors.Def(http.StatusBadRequest, "ASSET_REFERENCE_NOT_FOUND", "所选的{{field}}不存在") // {field}: the JSON name
 )
+
+// invalidDate is ASSET_DATE_INVALID for the JSON name of the date field.
+func invalidDate(field string) error { return ErrInvalidDate.With("field", field) }
+
+// checkDate accepts "" (no date) and a YYYY-MM-DD date.
+func checkDate(field, v string) error {
+	if v == "" {
+		return nil
+	}
+	if _, err := time.Parse("2006-01-02", v); err != nil {
+		return invalidDate(field)
+	}
+	return nil
+}
+
+// checkAssetType accepts the asset types of the form ("" only where the caller allows it: an update keeps the type).
+func checkAssetType(t AssetType) error {
+	switch t {
+	case AssetTypeLaptop, AssetTypeDesktop, AssetTypeMonitor, AssetTypePhone, AssetTypeTablet, AssetTypePeripheral,
+		AssetTypeServer, AssetTypeOther:
+		return nil
+	}
+	return ErrInvalidAssetType
+}
+
+// The foreign keys of assets, by the JSON name of the field that sets them.
+var referenceFields = map[string]string{
+	"assets_category_id_fkey":   "category_id",
+	"assets_department_id_fkey": "department_id",
+	"assets_manager_id_fkey":    "manager_id",
+	"assets_assigned_to_fkey":   "employee_id",
+}
+
+// referenceError turns a foreign key violation of assets into ASSET_REFERENCE_NOT_FOUND {field}; any other error is
+// returned as it is.
+func referenceError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		if field, ok := referenceFields[pgErr.ConstraintName]; ok {
+			return ErrReferenceNotFound.With("field", field)
+		}
+	}
+	return err
+}
 
 // The unique constraints of assets (migrations 000015 and 000016); both also count deleted assets.
 const (

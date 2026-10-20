@@ -20,6 +20,8 @@ var (
 	ErrEventOrganizerNotFound   = apperrors.Def(http.StatusBadRequest, "WECOM_EVENT_ORGANIZER_NOT_FOUND", "日程的组织者不存在")
 	ErrEventAttendeeNotFound    = apperrors.Def(http.StatusBadRequest, "WECOM_EVENT_ATTENDEE_NOT_FOUND", "参会人不存在") // details: {id}
 	ErrNotificationNoRecipients = apperrors.Def(http.StatusBadRequest, "WECOM_NOTIFICATION_NO_RECIPIENTS", "请至少选择一个接收人、部门或标签")
+	ErrNotificationTypeInvalid  = apperrors.Def(http.StatusBadRequest, "WECOM_NOTIFICATION_TYPE_INVALID", "消息类型只能是文本、Markdown 或卡片")
+	ErrApprovalTypeInvalid      = apperrors.Def(http.StatusBadRequest, "WECOM_APPROVAL_TYPE_INVALID", "审批类型不正确")
 	ErrNotificationNotFound     = apperrors.Def(http.StatusNotFound, "WECOM_NOTIFICATION_NOT_FOUND", "通知不存在")
 	ErrSyncRecordNotFound       = apperrors.Def(http.StatusNotFound, "WECOM_SYNC_RECORD_NOT_FOUND", "同步记录不存在")
 	ErrChangeNotFound           = apperrors.Def(http.StatusNotFound, "WECOM_CHANGE_NOT_FOUND", "待审核变更不存在")

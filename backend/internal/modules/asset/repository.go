@@ -267,6 +267,13 @@ func (r *Repository) UpdateStatus(ctx context.Context, id int, status AssetStatu
 	return nil
 }
 
+// employeeExists reports whether the employee exists and is not deleted.
+func (r *Repository) employeeExists(ctx context.Context, id int) (bool, error) {
+	var ok bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM employees WHERE id = $1 AND deleted_at IS NULL)`, id).Scan(&ok)
+	return ok, err
+}
+
 func (r *Repository) SoftDelete(ctx context.Context, id int) error {
 	result, err := r.pool.Exec(ctx,
 		`UPDATE assets SET deleted_at=NOW() WHERE id=$1 AND deleted_at IS NULL`, id,

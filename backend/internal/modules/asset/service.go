@@ -125,9 +125,13 @@ func (s *Service) GetByID(ctx context.Context, id int) (*Asset, error) {
 }
 
 func (s *Service) Create(ctx context.Context, req *CreateAssetRequest, createdBy string) (*Asset, error) {
+	if err := apperrors.FirstErr(checkAssetType(req.AssetType),
+		checkDate("purchase_date", req.PurchaseDate), checkDate("warranty_expiry", req.WarrantyExpiry)); err != nil {
+		return nil, err
+	}
 	a, err := s.repo.Create(ctx, req)
 	if err != nil {
-		return nil, err
+		return nil, referenceError(err)
 	}
 
 	note := req.InboundNote
@@ -148,6 +152,14 @@ func (s *Service) Create(ctx context.Context, req *CreateAssetRequest, createdBy
 }
 
 func (s *Service) Update(ctx context.Context, id int, req *UpdateAssetRequest) (*Asset, error) {
+	if req.AssetType != "" {
+		if err := checkAssetType(req.AssetType); err != nil {
+			return nil, err
+		}
+	}
+	if err := apperrors.FirstErr(checkDate("purchase_date", req.PurchaseDate), checkDate("warranty_expiry", req.WarrantyExpiry)); err != nil {
+		return nil, err
+	}
 	if req.Name == "" {
 		existing, err := s.repo.GetByID(ctx, id)
 		if err != nil {
@@ -162,7 +174,7 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateAssetRequest) (
 		}
 	}
 	if err := s.repo.Update(ctx, id, req); err != nil {
-		return nil, err
+		return nil, referenceError(err)
 	}
 	return s.repo.GetByID(ctx, id)
 }
@@ -175,6 +187,17 @@ func (s *Service) Assign(ctx context.Context, id int, req *AssignRequest, create
 	assignType := req.AssignType
 	if assignType == "" {
 		assignType = "assign"
+	}
+	if assignType != "assign" && assignType != "borrow" {
+		return nil, ErrInvalidAssignType
+	}
+	if err := checkDate("borrow_due_date", req.BorrowDueDate); err != nil {
+		return nil, err
+	}
+	if ok, err := s.repo.employeeExists(ctx, req.EmployeeID); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, ErrEmployeeNotFound
 	}
 	var borrowDueDate *string
 	if req.BorrowDueDate != "" {
@@ -198,6 +221,11 @@ func (s *Service) RepairEnd(ctx context.Context, id int, note, createdBy string)
 func (s *Service) Outbound(ctx context.Context, id int, req *ActionRequest, createdBy string) (*Asset, error) {
 	var reason *string
 	if req.OutboundReason != "" {
+		switch req.OutboundReason {
+		case "retired", "sold", "donated", "lost", "transferred", "other": // OutboundReason of the frontend
+		default:
+			return nil, ErrInvalidOutboundReason
+		}
 		reason = &req.OutboundReason
 	}
 	return s.transition(ctx, id, EventTypeOutbound, nil, req.Note, createdBy, nil, nil, reason)

@@ -84,6 +84,9 @@ func (s *Service) UpdateHRProfile(ctx context.Context, employeeID int, req *Upda
 	if emp == nil {
 		return nil, ErrEmployeeNotFound
 	}
+	if err := checkSalaryFrequency(req.SalaryFrequency); err != nil {
+		return nil, err
+	}
 
 	p := &HRProfile{EmployeeID: employeeID, Salary: req.Salary, SalaryFrequency: req.SalaryFrequency, Notes: req.Notes}
 	if req.EffectiveDate != nil && *req.EffectiveDate != "" {

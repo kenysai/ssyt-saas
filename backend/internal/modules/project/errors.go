@@ -24,7 +24,26 @@ var (
 	ErrImportClientRequired    = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_CLIENT_REQUIRED", "客户名称不能为空")
 	ErrImportClientNotFound    = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_CLIENT_NOT_FOUND", "找不到客户“{{client}}”")
 	ErrImportOwnerNotFound     = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_OWNER_NOT_FOUND", "找不到工号为“{{employee_no}}”的负责人")
+	ErrInvalidBillingType      = apperrors.Def(http.StatusBadRequest, "PROJECT_BILLING_TYPE_INVALID", "计费方式不正确")
+	ErrInvalidBillingFrequency = apperrors.Def(http.StatusBadRequest, "PROJECT_BILLING_FREQUENCY_INVALID", "结算周期不正确")
+	ErrInvalidClientStatus     = apperrors.Def(http.StatusBadRequest, "PROJECT_CLIENT_STATUS_INVALID", "客户状态不正确")
 )
+
+// checkBilling accepts "" (not given) and the billing types and frequencies of the project form (BILLING_TYPES and
+// BILLING_FREQUENCIES of ProjectListPage).
+func checkBilling(billingType, frequency string) error {
+	switch billingType {
+	case "", "fixed_price", "time_materials", "monthly":
+	default:
+		return ErrInvalidBillingType
+	}
+	switch frequency {
+	case "", "monthly", "quarterly", "milestone":
+	default:
+		return ErrInvalidBillingFrequency
+	}
+	return nil
+}
 
 // invalidDate is PROJECT_DATE_INVALID for the JSON name of the date field.
 func invalidDate(field string) error { return ErrInvalidDate.With("field", field) }

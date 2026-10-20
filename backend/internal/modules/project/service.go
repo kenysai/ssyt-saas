@@ -169,6 +169,9 @@ func (s *Service) UpdateClient(ctx context.Context, id int, req *UpdateClientReq
 		client.Notes = &req.Notes
 	}
 	if req.Status != "" {
+		if req.Status != "active" && req.Status != "inactive" {
+			return nil, ErrInvalidClientStatus
+		}
 		client.Status = req.Status
 	}
 
@@ -345,6 +348,9 @@ func (s *Service) CreateProject(ctx context.Context, req *CreateProjectRequest, 
 	if req.ContractAmount > 0 {
 		project.ContractAmount = &req.ContractAmount
 	}
+	if err := checkBilling(req.BillingType, req.BillingFrequency); err != nil {
+		return nil, err
+	}
 	if req.BillingType != "" {
 		project.BillingType = &req.BillingType
 	}
@@ -507,6 +513,9 @@ func (s *Service) UpdateProject(ctx context.Context, id int, req *UpdateProjectR
 	}
 	if req.ContractAmount > 0 {
 		project.ContractAmount = &req.ContractAmount
+	}
+	if err := checkBilling(req.BillingType, req.BillingFrequency); err != nil {
+		return nil, err
 	}
 	if req.BillingType != "" {
 		project.BillingType = &req.BillingType
@@ -691,6 +700,12 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 		}
 		if row.ContractAmount > 0 {
 			project.ContractAmount = &row.ContractAmount
+		}
+		if err := checkBilling(row.BillingType, row.BillingFrequency); err != nil {
+			r.fail(err)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
 		}
 		if row.BillingType != "" {
 			project.BillingType = &row.BillingType

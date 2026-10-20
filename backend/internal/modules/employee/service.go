@@ -31,6 +31,21 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	if req.Name == "" {
 		return nil, ErrEmployeeNameRequired
 	}
+	gender, err := normalizeGender(req.Gender)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkBaseLevel(req.BaseLevel); err != nil {
+		return nil, err
+	}
+	hireDate, err := parseDate("hire_date", req.HireDate)
+	if err != nil {
+		return nil, err
+	}
+	birthDate, err := parseDate("birth_date", req.BirthDate)
+	if err != nil {
+		return nil, err
+	}
 
 	// Resolve the company: explicit, else the WeCom-synced one.
 	var companyID int
@@ -136,8 +151,8 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	if req.QRCode != "" {
 		emp.QRCode = &req.QRCode
 	}
-	if req.Gender != "" {
-		emp.Gender = &req.Gender
+	if gender != "" {
+		emp.Gender = &gender
 	}
 	if req.EnglishName != "" {
 		emp.EnglishName = &req.EnglishName
@@ -155,16 +170,8 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 		emp.MainDepartmentID = &req.MainDepartmentID
 	}
 	emp.HideMobile = req.HideMobile
-	if req.HireDate != "" {
-		if t, err := time.Parse("2006-01-02", req.HireDate); err == nil {
-			emp.HireDate = &t
-		}
-	}
-	if req.BirthDate != "" {
-		if t, err := time.Parse("2006-01-02", req.BirthDate); err == nil {
-			emp.BirthDate = &t
-		}
-	}
+	emp.HireDate = hireDate
+	emp.BirthDate = birthDate
 	if req.IdentityNumber != "" {
 		emp.IdentityNumber = &req.IdentityNumber
 	}
@@ -398,6 +405,21 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 	if emp == nil {
 		return nil, ErrEmployeeNotFound
 	}
+	gender, err := normalizeGender(req.Gender)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkBaseLevel(req.BaseLevel); err != nil {
+		return nil, err
+	}
+	hireDate, err := parseDate("hire_date", req.HireDate)
+	if err != nil {
+		return nil, err
+	}
+	birthDate, err := parseDate("birth_date", req.BirthDate)
+	if err != nil {
+		return nil, err
+	}
 
 	// Every department must exist before anything is written: the departments are replaced after the employee row
 	// is saved, so an unknown one found then would leave the employee saved without their departments.
@@ -502,8 +524,8 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 	}
 
 	// Update gender
-	if req.Gender != "" {
-		emp.Gender = &req.Gender
+	if gender != "" {
+		emp.Gender = &gender
 	}
 
 	// Update main_department_id
@@ -515,17 +537,13 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 	emp.HideMobile = req.HideMobile
 
 	// Update hire_date
-	if req.HireDate != "" {
-		if t, err := time.Parse("2006-01-02", req.HireDate); err == nil {
-			emp.HireDate = &t
-		}
+	if hireDate != nil {
+		emp.HireDate = hireDate
 	}
 
 	// Update birth_date
-	if req.BirthDate != "" {
-		if t, err := time.Parse("2006-01-02", req.BirthDate); err == nil {
-			emp.BirthDate = &t
-		}
+	if birthDate != nil {
+		emp.BirthDate = birthDate
 	}
 
 	// Update address
@@ -867,6 +885,12 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 		r := ImportResultRow{EmployeeNo: row.EmployeeNo, Name: row.Name}
 		if row.Name == "" {
 			r.fail(ErrEmployeeNameRequired)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+		if err := checkImportLengths(&row); err != nil {
+			r.fail(err)
 			result.Errors++
 			result.Rows = append(result.Rows, r)
 			continue

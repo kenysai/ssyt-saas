@@ -12,7 +12,25 @@ var (
 	ErrNotFound           = apperrors.Def(http.StatusNotFound, "POSITION_NOT_FOUND", "职位不存在")
 	ErrInUse              = apperrors.Def(http.StatusConflict, "POSITION_IN_USE", "还有员工在使用该职位，不能删除")
 	ErrNameRequired       = apperrors.Def(http.StatusBadRequest, "POSITION_NAME_REQUIRED", "职位名称不能为空")
+	ErrInvalidCategory    = apperrors.Def(http.StatusBadRequest, "POSITION_CATEGORY_INVALID", "职位分类只能是技术、管理、运营或通用")
 )
+
+// normalizeCategory is the stored category: "" is CategoryGeneral, a Chinese label (CategoryLabels, what a CSV may
+// hold) is its category, an unknown value is POSITION_CATEGORY_INVALID.
+func normalizeCategory(c string) (string, error) {
+	if c == "" {
+		return CategoryGeneral, nil
+	}
+	if _, ok := CategoryLabels[c]; ok {
+		return c, nil
+	}
+	for category, label := range CategoryLabels {
+		if c == label {
+			return category, nil
+		}
+	}
+	return "", ErrInvalidCategory
+}
 
 type Service struct {
 	repo *Repository
@@ -24,6 +42,10 @@ func NewService(repo *Repository) *Service {
 
 // Create creates a new position config
 func (s *Service) Create(ctx context.Context, req *CreatePositionConfigRequest) (*PositionConfig, error) {
+	category, err := normalizeCategory(req.Category)
+	if err != nil {
+		return nil, err
+	}
 	// Check if name already exists
 	existing, err := s.repo.GetByName(ctx, req.Name)
 	if err != nil {
@@ -31,12 +53,6 @@ func (s *Service) Create(ctx context.Context, req *CreatePositionConfigRequest) 
 	}
 	if existing != nil {
 		return nil, ErrPositionNameExists
-	}
-
-	// Set default values
-	category := req.Category
-	if category == "" {
-		category = CategoryGeneral
 	}
 
 	isActive := true
@@ -106,7 +122,11 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdatePositionConfigR
 
 	// Update fields
 	if req.Category != "" {
-		config.Category = req.Category
+		category, err := normalizeCategory(req.Category)
+		if err != nil {
+			return nil, err
+		}
+		config.Category = category
 	}
 	config.SortOrder = req.SortOrder
 	config.IsActive = req.IsActive
@@ -196,9 +216,12 @@ func (s *Service) Import(ctx context.Context, req *ImportPositionRequest) (*Impo
 			continue
 		}
 
-		category := row.Category
-		if category == "" {
-			category = CategoryGeneral
+		category, err := normalizeCategory(row.Category)
+		if err != nil {
+			r.fail(err)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
 		}
 
 		if existing != nil && req.Overwrite {

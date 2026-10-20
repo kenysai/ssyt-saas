@@ -32,6 +32,11 @@ func (s *NotificationService) SendNotification(ctx context.Context, req *SendNot
 	if req.ToUserids == nil {
 		req.ToUserids = []string{} // to_userids is NOT NULL: a message to departments or tags only has none
 	}
+	switch req.NotificationType {
+	case "", "text", "markdown", "template_card", "textcard": // the types sent below ("" is text)
+	default:
+		return nil, ErrNotificationTypeInvalid
+	}
 	nType := req.NotificationType
 	if nType == "" {
 		nType = "text"

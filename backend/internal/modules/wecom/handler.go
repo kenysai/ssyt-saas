@@ -188,6 +188,12 @@ func (h *Handler) InitiateApproval(c *gin.Context) {
 		response.Error(c, apperrors.Required("business_type"))
 		return
 	}
+	switch req.BusinessType {
+	case ApprovalTypeOffer, ApprovalTypeResignation, ApprovalTypeTransfer, ApprovalTypeLeave, ApprovalTypeExpense:
+	default:
+		response.Error(c, ErrApprovalTypeInvalid)
+		return
+	}
 
 	record, err := h.approvalService.InitiateApproval(c.Request.Context(), &req)
 	if err != nil {
