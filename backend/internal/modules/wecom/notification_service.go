@@ -26,6 +26,12 @@ func NewNotificationService(client *client.Client, pool *pgxpool.Pool) *Notifica
 
 // SendNotification sends a notification via WeCom and records the outcome.
 func (s *NotificationService) SendNotification(ctx context.Context, req *SendNotificationRequest, createdBy *int) (*Notification, error) {
+	if len(req.ToUserids) == 0 && len(req.ToPartyids) == 0 && len(req.ToTagids) == 0 {
+		return nil, ErrNotificationNoRecipients
+	}
+	if req.ToUserids == nil {
+		req.ToUserids = []string{} // to_userids is NOT NULL: a message to departments or tags only has none
+	}
 	nType := req.NotificationType
 	if nType == "" {
 		nType = "text"

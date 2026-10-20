@@ -10,17 +10,20 @@ import (
 var (
 	// ErrApprovalNotFound: also what HandleCallback returns for an approval this system did not start (the
 	// callback acknowledges it; only the API answers it as a 404).
-	ErrApprovalNotFound     = apperrors.Def(http.StatusNotFound, "WECOM_APPROVAL_NOT_FOUND", "审批不存在")
-	ErrApprovalNotPending   = apperrors.Def(http.StatusConflict, "WECOM_APPROVAL_NOT_PENDING", "只能撤销待审批的申请")
-	ErrInitiatorNotFound    = apperrors.Def(http.StatusBadRequest, "WECOM_INITIATOR_NOT_FOUND", "发起人不存在")
-	ErrInitiatorNotBound    = apperrors.Def(http.StatusBadRequest, "WECOM_INITIATOR_NOT_BOUND", "发起人没有绑定企业微信账号")
-	ErrEventNotFound        = apperrors.Def(http.StatusNotFound, "WECOM_EVENT_NOT_FOUND", "日程不存在")
-	ErrEventCompleted       = apperrors.Def(http.StatusConflict, "WECOM_EVENT_COMPLETED", "已完成的日程不能修改或取消")
-	ErrEventTimeInvalid     = apperrors.Def(http.StatusBadRequest, "WECOM_EVENT_TIME_INVALID", "{{field}}格式应为 RFC3339 时间，例如 2026-01-01T09:00:00Z")
-	ErrNotificationNotFound = apperrors.Def(http.StatusNotFound, "WECOM_NOTIFICATION_NOT_FOUND", "通知不存在")
-	ErrSyncRecordNotFound   = apperrors.Def(http.StatusNotFound, "WECOM_SYNC_RECORD_NOT_FOUND", "同步记录不存在")
-	ErrChangeNotFound       = apperrors.Def(http.StatusNotFound, "WECOM_CHANGE_NOT_FOUND", "待审核变更不存在")
-	ErrChangeReviewed       = apperrors.Def(http.StatusConflict, "WECOM_CHANGE_ALREADY_REVIEWED", "该变更已处理")
+	ErrApprovalNotFound         = apperrors.Def(http.StatusNotFound, "WECOM_APPROVAL_NOT_FOUND", "审批不存在")
+	ErrApprovalNotPending       = apperrors.Def(http.StatusConflict, "WECOM_APPROVAL_NOT_PENDING", "只能撤销待审批的申请")
+	ErrInitiatorNotFound        = apperrors.Def(http.StatusBadRequest, "WECOM_INITIATOR_NOT_FOUND", "发起人不存在")
+	ErrInitiatorNotBound        = apperrors.Def(http.StatusBadRequest, "WECOM_INITIATOR_NOT_BOUND", "发起人没有绑定企业微信账号")
+	ErrEventNotFound            = apperrors.Def(http.StatusNotFound, "WECOM_EVENT_NOT_FOUND", "日程不存在")
+	ErrEventCompleted           = apperrors.Def(http.StatusConflict, "WECOM_EVENT_COMPLETED", "已完成的日程不能修改或取消")
+	ErrEventTimeInvalid         = apperrors.Def(http.StatusBadRequest, "WECOM_EVENT_TIME_INVALID", "{{field}}格式应为 RFC3339 时间，例如 2026-01-01T09:00:00Z")
+	ErrEventOrganizerNotFound   = apperrors.Def(http.StatusBadRequest, "WECOM_EVENT_ORGANIZER_NOT_FOUND", "日程的组织者不存在")
+	ErrEventAttendeeNotFound    = apperrors.Def(http.StatusBadRequest, "WECOM_EVENT_ATTENDEE_NOT_FOUND", "参会人不存在") // details: {id}
+	ErrNotificationNoRecipients = apperrors.Def(http.StatusBadRequest, "WECOM_NOTIFICATION_NO_RECIPIENTS", "请至少选择一个接收人、部门或标签")
+	ErrNotificationNotFound     = apperrors.Def(http.StatusNotFound, "WECOM_NOTIFICATION_NOT_FOUND", "通知不存在")
+	ErrSyncRecordNotFound       = apperrors.Def(http.StatusNotFound, "WECOM_SYNC_RECORD_NOT_FOUND", "同步记录不存在")
+	ErrChangeNotFound           = apperrors.Def(http.StatusNotFound, "WECOM_CHANGE_NOT_FOUND", "待审核变更不存在")
+	ErrChangeReviewed           = apperrors.Def(http.StatusConflict, "WECOM_CHANGE_ALREADY_REVIEWED", "该变更已处理")
 
 	// ErrSyncTargetDeleted: approving a staged change whose local department/employee was soft-deleted after
 	// staging. The change is left pending (the transaction rolls back) rather than reviving the deleted row.

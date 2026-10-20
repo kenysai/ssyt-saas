@@ -96,6 +96,10 @@ func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest, actorI
 		}
 	}
 
+	if err := s.checkEmployee(ctx, req.EmployeeID); err != nil {
+		return nil, err
+	}
+
 	// Hash password for local users — the plaintext never reaches the DB layer
 	var passwordHash string
 	if authType == "local" && req.Password != "" {
@@ -142,6 +146,21 @@ func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest, actorI
 	return user, nil
 }
 
+// checkEmployee refuses a link to an employee that does not exist or was deleted (nil = no link asked for).
+func (s *Service) checkEmployee(ctx context.Context, employeeID *int) error {
+	if employeeID == nil {
+		return nil
+	}
+	emp, err := s.repo.GetEmployeeInfo(ctx, *employeeID)
+	if err != nil {
+		return err
+	}
+	if emp == nil {
+		return ErrUserEmployeeNotFound
+	}
+	return nil
+}
+
 // UpdateUser updates user fields. actorID is the current admin's user id (for audit).
 func (s *Service) UpdateUser(ctx context.Context, id string, req *UpdateUserRequest, actorID string) (*User, error) {
 	user, err := s.repo.GetUserByID(ctx, id)
@@ -158,6 +177,9 @@ func (s *Service) UpdateUser(ctx context.Context, id string, req *UpdateUserRequ
 
 	oldName, oldStatus := user.Name, user.Status
 
+	if err := s.checkEmployee(ctx, req.EmployeeID); err != nil {
+		return nil, err
+	}
 	if req.EmployeeID != nil {
 		user.EmployeeID = req.EmployeeID
 	}

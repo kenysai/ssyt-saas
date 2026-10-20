@@ -394,6 +394,10 @@ func (h *Handler) AddAttendee(c *gin.Context) {
 		response.BindError(c, err)
 		return
 	}
+	if req.EmployeeID <= 0 {
+		response.Error(c, apperrors.Required("employee_id"))
+		return
+	}
 
 	err = h.calendarService.AddAttendee(c.Request.Context(), eventID, req.EmployeeID)
 	if err != nil {

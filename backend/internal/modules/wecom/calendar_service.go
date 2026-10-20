@@ -51,23 +51,44 @@ func (s *CalendarService) CreateEvent(ctx context.Context, req *CreateCalendarEv
 		event.Location = &req.Location
 	}
 
-	if err = s.createEventRecord(ctx, event); err != nil {
+	// The organizer and every attendee must be live employees; the event and its attendees are stored together.
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	if ok, err := employeeExists(ctx, tx, req.OrganizerID); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, ErrEventOrganizerNotFound
+	}
+	if err = s.createEventRecord(ctx, tx, event); err != nil {
 		return nil, fmt.Errorf("failed to create event: %w", err)
 	}
-
+	seen := map[int]bool{}
 	for _, attendeeID := range req.AttendeeIDs {
-		attendee := CalendarAttendee{
-			EventID:        event.ID,
-			EmployeeID:     attendeeID,
-			ResponseStatus: "pending",
+		if seen[attendeeID] {
+			continue
 		}
-		if err := s.addEventAttendee(ctx, &attendee); err != nil {
-			return nil, fmt.Errorf("failed to add attendee %d: %w", attendeeID, err)
+		seen[attendeeID] = true
+		attendee := CalendarAttendee{EventID: event.ID, EmployeeID: attendeeID, ResponseStatus: "pending"}
+		if err := addEventAttendee(ctx, tx, &attendee); err != nil {
+			return nil, err
 		}
 		event.Attendees = append(event.Attendees, attendee)
 	}
-
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	return event, nil
+}
+
+// employeeExists reports whether the employee exists and is not deleted.
+func employeeExists(ctx context.Context, q pgx.Tx, id int) (bool, error) {
+	var ok bool
+	err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM employees WHERE id = $1 AND deleted_at IS NULL)`, id).Scan(&ok)
+	return ok, err
 }
 
 // GetEvent retrieves a calendar event
@@ -198,14 +219,26 @@ func (s *CalendarService) CompleteEvent(ctx context.Context, id int) error {
 	return s.updateEventRecord(ctx, event)
 }
 
-// AddAttendee adds an attendee to an event
+// AddAttendee adds an attendee to an event; adding someone who already attends changes nothing.
 func (s *CalendarService) AddAttendee(ctx context.Context, eventID int, employeeID int) error {
-	attendee := CalendarAttendee{
-		EventID:        eventID,
-		EmployeeID:     employeeID,
-		ResponseStatus: "pending",
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
 	}
-	return s.addEventAttendee(ctx, &attendee)
+	defer tx.Rollback(ctx)
+
+	var live bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM calendar_events WHERE id = $1 AND deleted_at IS NULL)`, eventID).Scan(&live); err != nil {
+		return err
+	}
+	if !live {
+		return ErrEventNotFound
+	}
+	attendee := CalendarAttendee{EventID: eventID, EmployeeID: employeeID, ResponseStatus: "pending"}
+	if err := addEventAttendee(ctx, tx, &attendee); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // RemoveAttendee removes an attendee from an event
@@ -270,7 +303,7 @@ func scanCalendarEvent(row pgx.Row) (*CalendarEvent, error) {
 	return event, nil
 }
 
-func (s *CalendarService) createEventRecord(ctx context.Context, event *CalendarEvent) error {
+func (s *CalendarService) createEventRecord(ctx context.Context, tx pgx.Tx, event *CalendarEvent) error {
 	query := `
 		INSERT INTO calendar_events (title, description, start_time, end_time, location,
 			organizer_id, status, created_at, updated_at)
@@ -279,7 +312,7 @@ func (s *CalendarService) createEventRecord(ctx context.Context, event *Calendar
 	`
 
 	now := time.Now()
-	return s.pool.QueryRow(ctx, query,
+	return tx.QueryRow(ctx, query,
 		event.Title, event.Description, event.StartTime, event.EndTime, event.Location,
 		event.OrganizerID, event.Status, now,
 	).Scan(&event.ID, &event.CreatedAt, &event.UpdatedAt)
@@ -385,15 +418,25 @@ func (s *CalendarService) listEvents(ctx context.Context, filter *CalendarEventF
 	return events, total, nil
 }
 
-func (s *CalendarService) addEventAttendee(ctx context.Context, attendee *CalendarAttendee) error {
-	query := `
+// addEventAttendee stores an attendee who must be a live employee (ErrEventAttendeeNotFound {id} otherwise); an
+// attendee already on the event is kept as is.
+func addEventAttendee(ctx context.Context, tx pgx.Tx, attendee *CalendarAttendee) error {
+	if ok, err := employeeExists(ctx, tx, attendee.EmployeeID); err != nil {
+		return err
+	} else if !ok {
+		return ErrEventAttendeeNotFound.With("id", attendee.EmployeeID)
+	}
+	err := tx.QueryRow(ctx, `
 		INSERT INTO calendar_event_attendees (event_id, employee_id, response_status)
 		VALUES ($1, $2, $3)
-		RETURNING id
-	`
-	return s.pool.QueryRow(ctx, query,
+		ON CONFLICT (event_id, employee_id) DO UPDATE SET event_id = EXCLUDED.event_id
+		RETURNING id, response_status`,
 		attendee.EventID, attendee.EmployeeID, attendee.ResponseStatus,
-	).Scan(&attendee.ID)
+	).Scan(&attendee.ID, &attendee.ResponseStatus)
+	if err != nil {
+		return fmt.Errorf("failed to add attendee %d: %w", attendee.EmployeeID, err)
+	}
+	return nil
 }
 
 func (s *CalendarService) getEventAttendees(ctx context.Context, eventID int) ([]CalendarAttendee, error) {

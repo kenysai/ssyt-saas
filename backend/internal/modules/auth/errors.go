@@ -44,6 +44,7 @@ var (
 	ErrCannotDeleteSelf       = apperrors.Def(http.StatusForbidden, "AUTH_CANNOT_DELETE_SELF", "不能删除自己的账户")
 	ErrInvitationsUnavailable = apperrors.Def(http.StatusBadRequest, "AUTH_INVITATIONS_UNAVAILABLE", "激活链接功能未启用")
 	ErrAssignedRoleNotFound   = apperrors.Def(http.StatusBadRequest, "AUTH_ASSIGNED_ROLE_NOT_FOUND", "所选角色不存在") // details: {id}
+	ErrUserEmployeeNotFound   = apperrors.Def(http.StatusBadRequest, "AUTH_USER_EMPLOYEE_NOT_FOUND", "所选员工不存在")
 
 	// Roles
 	ErrRoleNotFound            = apperrors.Def(http.StatusNotFound, "AUTH_ROLE_NOT_FOUND", "角色不存在")
