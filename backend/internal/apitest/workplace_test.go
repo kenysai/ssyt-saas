@@ -3,9 +3,11 @@
 package apitest
 
 import (
+	"context"
 	"strings"
 	"testing"
 
+	"github.com/dgt-saas/backend/internal/modules/workplace"
 	"github.com/dgt-saas/backend/internal/testutil"
 )
 
@@ -309,8 +311,68 @@ func TestWorkplaceListFilters(t *testing.T) {
 	eq(namesOf("?q=%25")) // a percent sign is literal, not a wildcard
 }
 
+// The pinyin order reads polyphonic place names as places (厦门 xia men after 西安, 长春/长沙 chang before 上海,
+// 重庆 chong), puts a Latin name among the Chinese ones by its first letter (Alpha first, Beta after 北京) and a name
+// starting with a digit before the letters. The PostgreSQL ICU collation got all of these wrong.
+func TestWorkplaceListOrderReadsPlaceNamesAndMixesLatin(t *testing.T) {
+	env := testutil.New(t)
+	cid := env.DefaultCompanyID(t)
+	for _, name := range []string{"郑州", "Beta", "长沙", "西安", "厦门", "上海", "深圳", "武汉", "长春", "Alpha", "重庆", "8号园区", "北京"} {
+		createWorkplace(t, env, cid, name)
+	}
+	var got []string
+	for _, w := range listWorkplaces(t, env, testutil.Admin, "?company_id="+itoa(cid)) {
+		got = append(got, w["name"].(string))
+	}
+	exp := "8号园区|Alpha|北京|Beta|长春|长沙|重庆|上海|深圳|武汉|西安|厦门|郑州"
+	if strings.Join(got, "|") != exp {
+		t.Fatalf("order = %s\nwant    %s", strings.Join(got, "|"), exp)
+	}
+	// the key is stored with the row and follows a rename
+	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE name='厦门' AND sort_key='xia men'`); n != 1 {
+		t.Fatal("the sort key of 厦门 is not stored")
+	}
+	id := env.QueryInt(t, `SELECT id FROM workplaces WHERE name='Beta'`)
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/workplaces/"+itoa(id), map[string]any{"name": "长治", "is_active": true}), 200)
+	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE id=$1 AND sort_key='chang zhi'`, id); n != 1 {
+		t.Fatal("a rename does not update the sort key")
+	}
+}
+
+// The rows that predate the stored key (migration 000057 leaves it empty) or whose key is out of date get the key
+// computed now when the backend starts; deleted rows are left alone, and a second run has nothing to do.
+func TestWorkplaceRefreshSortKeys(t *testing.T) {
+	env := testutil.New(t)
+	cid := env.DefaultCompanyID(t)
+	empty := env.QueryInt(t, `INSERT INTO workplaces (company_id, name) VALUES ($1, '厦门') RETURNING id`, cid)
+	stale := env.QueryInt(t, `INSERT INTO workplaces (company_id, name, sort_key) VALUES ($1, '长沙', 'zhang sha') RETURNING id`, cid)
+	fine := env.Workplace(t, cid, "上海")
+	gone := env.QueryInt(t, `INSERT INTO workplaces (company_id, name, deleted_at) VALUES ($1, '重庆', NOW()) RETURNING id`, cid)
+
+	n, err := workplace.RefreshSortKeys(context.Background(), env.Pool)
+	if err != nil || n != 2 {
+		t.Fatalf("refreshed %d rows (%v), want 2", n, err)
+	}
+	for id, key := range map[int]string{empty: "xia men", stale: "chang sha", fine: "shang hai", gone: ""} {
+		if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE id=$1 AND sort_key=$2`, id, key); n != 1 {
+			t.Errorf("workplace %d: sort key is not %q", id, key)
+		}
+	}
+	if n, err := workplace.RefreshSortKeys(context.Background(), env.Pool); err != nil || n != 0 {
+		t.Fatalf("a second run refreshed %d rows (%v)", n, err)
+	}
+	var got []string
+	for _, w := range listWorkplaces(t, env, testutil.Admin, "?company_id="+itoa(cid)) {
+		got = append(got, w["name"].(string))
+	}
+	if strings.Join(got, "|") != "长沙|上海|厦门" {
+		t.Fatalf("order after the refresh = %v", got)
+	}
+}
+
 // Every list shows the 我司 workplaces first, then the names in pinyin order (not in code point order, where 上海
-// would come before 北京), across companies; the id breaks ties.
+// would come before 北京), across companies; the id breaks ties. A Latin name sorts by its letters among the Chinese
+// names (Zeta after 上海 here; see TestWorkplaceListOrderReadsPlaceNamesAndMixesLatin for one before them).
 func TestWorkplaceListOrderOwnFirstThenPinyin(t *testing.T) {
 	env := testutil.New(t)
 	cid := env.DefaultCompanyID(t)

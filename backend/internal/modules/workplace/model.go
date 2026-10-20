@@ -4,7 +4,7 @@ import "time"
 
 // Workplace is a physical place of work (an office) of one company. Employees pick one of their own
 // company's workplaces. The name is unique within the company (ignoring case and whitespace); lists show the
-// 我司 workplaces first, then everything by name in pinyin order.
+// 我司 workplaces first, then everything by name in pinyin order (sort_key).
 type Workplace struct {
 	ID            int       `json:"id"`
 	CompanyID     int       `json:"company_id"`

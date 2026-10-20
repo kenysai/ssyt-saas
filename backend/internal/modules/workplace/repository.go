@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/dgt-saas/backend/internal/pkg/pinyinsort"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -62,10 +63,50 @@ func (r *Repository) List(ctx context.Context, f Filter) ([]*Workplace, error) {
 	return items, rows.Err()
 }
 
-// OrderBy is the order of every workplace list or choice: 我司 first, then the name in pinyin order (ICU
-// collation zh-Hans, available in the postgres:15-alpine image), the id last so ties are stable.
+// OrderBy is the order of every workplace list or choice: 我司 first, then the name in pinyin order (sort_key, see
+// pinyinsort.Key), then the name and the id so ties are stable.
 func OrderBy(alias string) string {
-	return fmt.Sprintf(`%[1]s.type <> 'own', %[1]s.name COLLATE "zh-Hans-x-icu", %[1]s.id`, alias)
+	return fmt.Sprintf(`%[1]s.type <> 'own', %[1]s.sort_key, %[1]s.name, %[1]s.id`, alias)
+}
+
+// RefreshSortKeys stores the sort key of every live workplace whose key is not the one pinyinsort.Key computes now:
+// the rows that existed before migration 000057 (an empty key) and every row after a change of the corrections. It is run
+// when the backend starts; it only writes the rows that differ, so running it again (or on two instances) is harmless.
+// A row renamed meanwhile is left alone (its rename stored its own key).
+func RefreshSortKeys(ctx context.Context, pool *pgxpool.Pool) (int, error) {
+	rows, err := pool.Query(ctx, `SELECT id, name, sort_key FROM workplaces WHERE deleted_at IS NULL`)
+	if err != nil {
+		return 0, fmt.Errorf("failed to read workplace sort keys: %w", err)
+	}
+	type stale struct {
+		id        int
+		name, key string
+	}
+	var todo []stale
+	for rows.Next() {
+		var s stale
+		var stored string
+		if err := rows.Scan(&s.id, &s.name, &stored); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		if s.key = pinyinsort.Key(s.name); s.key != stored {
+			todo = append(todo, s)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, s := range todo {
+		tag, err := pool.Exec(ctx, `UPDATE workplaces SET sort_key = $3 WHERE id = $1 AND name = $2`, s.id, s.name, s.key)
+		if err != nil {
+			return n, fmt.Errorf("failed to store the sort key of workplace %d: %w", s.id, err)
+		}
+		n += int(tag.RowsAffected())
+	}
+	return n, nil
 }
 
 type queryRower interface {
@@ -103,9 +144,9 @@ func (r *Repository) Create(ctx context.Context, companyID int, n *normalized, a
 	}
 	var id int
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO workplaces (company_id, name, type, address, is_active)
-		VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		companyID, n.Name, *n.Type, *n.Address, active).Scan(&id)
+		INSERT INTO workplaces (company_id, name, sort_key, type, address, is_active)
+		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		companyID, n.Name, pinyinsort.Key(n.Name), *n.Type, *n.Address, active).Scan(&id)
 	if err != nil {
 		switch code, _ := pgCode(err); code {
 		case "23505":
@@ -120,9 +161,9 @@ func (r *Repository) Create(ctx context.Context, companyID int, n *normalized, a
 
 func (r *Repository) Update(ctx context.Context, id int, n *normalized, active bool) (*Workplace, error) {
 	tag, err := r.pool.Exec(ctx, `
-		UPDATE workplaces SET name = $2, type = COALESCE($3, type), address = COALESCE($4, address), is_active = $5, updated_at = NOW()
+		UPDATE workplaces SET name = $2, sort_key = $6, type = COALESCE($3, type), address = COALESCE($4, address), is_active = $5, updated_at = NOW()
 		WHERE id = $1 AND deleted_at IS NULL`,
-		id, n.Name, n.Type, n.Address, active)
+		id, n.Name, n.Type, n.Address, active, pinyinsort.Key(n.Name))
 	if err != nil {
 		if code, _ := pgCode(err); code == "23505" {
 			return nil, ErrDuplicateName

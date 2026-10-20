@@ -24,6 +24,7 @@ import (
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/pkg/audit"
+	"github.com/dgt-saas/backend/internal/pkg/pinyinsort"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -517,10 +518,12 @@ func (e *Env) Company(t testing.TB, name, prefix string, width, next int) int {
 		VALUES ($1,$2,$3,$4) RETURNING id`, name, prefix, width, next)
 }
 
-// Workplace inserts an active workplace of the company and returns its id.
+// Workplace inserts an active workplace of the company (with its pinyin sort key, like the API stores it) and returns
+// its id.
 func (e *Env) Workplace(t testing.TB, companyID int, name string) int {
 	t.Helper()
-	return e.QueryInt(t, `INSERT INTO workplaces (company_id, name) VALUES ($1,$2) RETURNING id`, companyID, name)
+	return e.QueryInt(t, `INSERT INTO workplaces (company_id, name, sort_key) VALUES ($1,$2,$3) RETURNING id`,
+		companyID, name, pinyinsort.Key(name))
 }
 
 var empSeq int

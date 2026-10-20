@@ -200,6 +200,15 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 
 	// Initialize workplace and base city modules
 	workplaceHandler := workplace.NewHandler(workplace.NewService(workplace.NewRepository(database.Pool)))
+	// The pinyin sort keys are computed in Go: fill in the ones of rows that predate them (migration 000057) or whose
+	// key changed with the corrections. A failure only leaves those rows out of order, so the backend still starts.
+	sortKeyCtx, cancelSortKeys := context.WithTimeout(context.Background(), 30*time.Second)
+	if n, err := workplace.RefreshSortKeys(sortKeyCtx, database.Pool); err != nil {
+		log.Error("failed to refresh the workplace sort keys", zap.Error(err))
+	} else if n > 0 {
+		log.Info("workplace sort keys refreshed", zap.Int("rows", n))
+	}
+	cancelSortKeys()
 	baseCityHandler := basecity.NewHandler(basecity.NewService(basecity.NewRepository(database.Pool)))
 
 	// Initialize position_config module
