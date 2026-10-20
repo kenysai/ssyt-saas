@@ -132,8 +132,8 @@ export function DepartmentSettings() {
       queryClient.invalidateQueries({ queryKey: ['departments'] })
       setPendingMove(null)
     },
-    onError: () => {
-      toast.error(t('deptSettings.toast.moveFailed'))
+    onError: (e: unknown) => {
+      toast.error(apiErrorMessage(e, t('deptSettings.toast.moveFailed')))
       setPendingMove(null)
     },
   })
