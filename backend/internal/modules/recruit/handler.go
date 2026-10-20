@@ -62,11 +62,12 @@ func fail(c *gin.Context, err error) {
 	response.Error(c, apperrors.Internal)
 }
 
-// pathID reads the :id (or another) path parameter; a bad one is a 404 like any unknown id.
+// pathID reads the :id (or another) path parameter; one that is not a positive number is REQUEST_PARAM_INVALID
+// {param}, like in every other module.
 func pathID(c *gin.Context, name string) (int, bool) {
 	id, err := strconv.Atoi(c.Param(name))
 	if err != nil || id < 1 {
-		response.Fail(c, http.StatusNotFound, "NOT_FOUND", "not found", nil)
+		response.Error(c, apperrors.Param(name))
 		return 0, false
 	}
 	return id, true

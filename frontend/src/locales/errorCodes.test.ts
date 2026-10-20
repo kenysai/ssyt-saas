@@ -59,7 +59,7 @@ describe('error code locale keys', () => {
   it('finds the codes and the fields in the backend source (the scan itself is working)', () => {
     expect(DEFS.size).toBeGreaterThan(150)
     expect(CODES).toContain('EMPLOYEE_NOT_FOUND')
-    expect(CODES).toContain('NOT_FOUND') // recruitment's own response.Fail
+    expect(CODES).toContain('NOT_FOUND') // the shared 404
     // every code the backend's registry lists is found by the scan
     expect(REGISTERED.filter((c) => !DEFS.has(c))).toEqual([])
     expect(FIELDS).toEqual(expect.arrayContaining(['name', 'username', 'bill_to_name', 'start_time', 'estimated_end_date']))

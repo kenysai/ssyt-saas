@@ -129,7 +129,7 @@ func TestRecruitCandidateGet(t *testing.T) {
 	}
 
 	wantErr(t, env.Do(t, testutil.Admin, "GET", cpath(999999, ""), nil), 404, "RECRUIT_CANDIDATE_NOT_FOUND")
-	want(t, env.Do(t, testutil.Admin, "GET", "/api/candidates/abc", nil), 404)
+	wantErr(t, env.Do(t, testutil.Admin, "GET", "/api/candidates/abc", nil), 400, "REQUEST_PARAM_INVALID")
 	// a trashed candidate is not found (the list of the bin is where it is)
 	env.Exec(t, `UPDATE candidates SET deleted_at = now() WHERE id = $1`, id)
 	wantErr(t, env.Do(t, testutil.Admin, "GET", cpath(id, ""), nil), 404, "RECRUIT_CANDIDATE_NOT_FOUND")

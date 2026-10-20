@@ -80,7 +80,7 @@ func TestRecruitDeleteNote(t *testing.T) {
 	sys := env.QueryInt(t, `SELECT max(id) FROM candidate_timeline_events WHERE candidate_id = $1`, id)
 	wantErr(t, del(recA, id, sys), 403, "RECRUIT_NOT_YOUR_NOTE")
 	want(t, del(testutil.Admin, id, sys), 204)
-	want(t, env.Do(t, recA, "DELETE", cpath(id, "/timeline/abc"), nil), 404)
+	wantErr(t, env.Do(t, recA, "DELETE", cpath(id, "/timeline/abc"), nil), 400, "REQUEST_PARAM_INVALID")
 }
 
 // Like rims, the timeline of a candidate in the recycle bin can still be read and noted, and a note can be

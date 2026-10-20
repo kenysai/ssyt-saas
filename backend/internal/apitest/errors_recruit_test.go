@@ -23,6 +23,20 @@ func TestRecruitRequestErrorCodes(t *testing.T) {
 			details: map[string]any{"param": "project_team_id"}},
 		{name: "a recruitment rule keeps its code", method: "POST", path: "/api/candidates", body: map[string]any{"name": " ", "phone": "13900000000"},
 			status: 400, code: "RECRUIT_NAME_REQUIRED"},
+		// a path id that is not a positive number is a bad request naming the parameter, like in every other module
+		// (it was a 404 NOT_FOUND with the English message "not found")
+		{name: "candidate id", method: "GET", path: "/api/candidates/abc", status: 400, code: "REQUEST_PARAM_INVALID",
+			details: map[string]any{"param": "id"}},
+		{name: "candidate id zero", method: "PUT", path: "/api/candidates/0", body: map[string]any{}, status: 400, code: "REQUEST_PARAM_INVALID",
+			details: map[string]any{"param": "id"}},
+		{name: "candidate status id", method: "POST", path: "/api/candidates/x/status", body: map[string]any{}, status: 400,
+			code: "REQUEST_PARAM_INVALID", details: map[string]any{"param": "id"}},
+		{name: "timeline event id", method: "DELETE", path: "/api/candidates/1/timeline/abc", status: 400, code: "REQUEST_PARAM_INVALID",
+			details: map[string]any{"param": "eid"}},
+		{name: "job id", method: "PUT", path: "/api/jobs/-1", body: map[string]any{}, status: 400, code: "REQUEST_PARAM_INVALID",
+			details: map[string]any{"param": "id"}},
+		{name: "team id", method: "DELETE", path: "/api/project-teams/abc", status: 400, code: "REQUEST_PARAM_INVALID",
+			details: map[string]any{"param": "id"}},
 	})
 	if n := env.QueryInt(t, `SELECT count(*) FROM candidates`); n != before {
 		t.Errorf("refused requests stored %d candidates", n-before)
