@@ -5,19 +5,21 @@
 #   up    build backend, (re)start it on :38110 (env below) so it always matches the source, wait for GET /health
 #   down  stop ONLY the pid in .local/test-backend.pid
 #
-# Interface:
-#   Base URL:        http://localhost:${TEST_BACKEND_PORT:-38110}
+# Interface (slot 0; TEST_ENV_SLOT=N shifts every value, see scripts/test-slot.sh):
+#   Base URL:        http://localhost:38110  (TEST_BACKEND_PORT; slot N: 38110+N)
 #   Auth:            "Authorization: Bearer mock-dev-token" => admin (APP_ENV=development)
 #   Database:        TEST_DATABASE_URL (default: from scripts/test-db.sh url, i.e. dgt_saas_test on :5433)
-#   Redis:           redis://localhost:6379/14  (override: TEST_REDIS_URL)
+#   Redis:           redis://localhost:6379/14  (TEST_REDIS_URL; slot N: DB 14-N)
 #   WeCom/AI keys are overridden with dummies so the test backend can never call external services.
-#   Files: .local/test-backend.pid, .local/test-backend.log, .local/test-backend-bin
+#   Files: .local/test-backend.pid, .local/test-backend.log, .local/test-backend-bin, .local/test-uploads
+#          (slot N: under .local/test-slot-N/)
 # Prereq: `scripts/test-db.sh reset` (or `make test-db`). Never touches port 38010.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LOCAL="$ROOT/.local"; mkdir -p "$LOCAL"
+. "$ROOT/scripts/test-slot.sh"
+LOCAL="$TEST_LOCAL_DIR"; mkdir -p "$LOCAL"
 PIDFILE="$LOCAL/test-backend.pid"; LOG="$LOCAL/test-backend.log"
-PORT="${TEST_BACKEND_PORT:-38110}"
+PORT="$TEST_BACKEND_PORT"
 [ "$PORT" = "38010" ] && { echo "refusing port 38010 (dev backend)" >&2; exit 1; }
 
 up() {
@@ -29,7 +31,7 @@ up() {
   # NB: no `&&` before the backgrounded command, otherwise $! is the wrapper subshell, not the server
   cd "$ROOT/backend"
   env DATABASE_URL="$url" APP_ENV=development APP_PORT="$PORT" \
-    REDIS_URL="${TEST_REDIS_URL:-redis://localhost:6379/14}" \
+    REDIS_URL="$TEST_REDIS_URL" \
     JWT_SECRET_KEY="test-jwt-secret" CORS_ALLOWED_ORIGINS="*" \
     WECOM_CORP_ID=test-corp WECOM_SECRET=test-secret WECOM_AGENT_ID=1 WECOM_TOKEN= WECOM_ENCODING_AES_KEY= \
     AI_API_KEY= TYPESAFE_API_KEY= STORAGE_BASE_DIR="$LOCAL/test-uploads" \
@@ -48,4 +50,4 @@ down() {
     rm -f "$PIDFILE"; echo "test backend stopped"
   else echo "not running"; fi
 }
-case "${1:-}" in up) up ;; down) down ;; *) sed -n 2,15p "$0"; exit 1 ;; esac
+case "${1:-}" in up) up ;; down) down ;; *) sed -n 2,16p "$0"; exit 1 ;; esac

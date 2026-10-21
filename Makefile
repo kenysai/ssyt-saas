@@ -195,17 +195,28 @@ test-coverage:
 	cd backend && go test -v -race -coverprofile=coverage.out ./...
 	cd backend && go tool cover -html=coverage.out -o coverage.html
 
+# --- Test slots ---
+# TEST_ENV_SLOT=0..5 (default 0) gives every test target below its own database, ports, Redis DB and output folders,
+# so several checkouts (git worktrees) can run them at the same time, e.g.  TEST_ENV_SLOT=1 make test-all
+# test-slot: print (and validate) the current slot's values; see scripts/test-slot.sh
+.PHONY: test-slot
+test-slot:
+	@./scripts/test-slot.sh
+# --- end Test slots ---
+
 # --- API tests ---
 # test-db: create + migrate + seed the separate dgt_saas_test database (never touches dgt_saas)
 # test-api: Go integration tests (build tag `integration`) against it; needs Postgres :5433 + Redis :6379 (DB 14)
+#           (slot N: dgt_saas_test_N, Redis DB 14-N)
 .PHONY: test-db test-api test-backend-up test-backend-down
 test-db:
 	./scripts/test-db.sh create
 	./scripts/test-db.sh migrate
 	./scripts/test-db.sh seed
 
-test-api:
+test-api: test-slot
 	cd backend && TEST_DATABASE_URL=$${TEST_DATABASE_URL:-$$(../scripts/test-db.sh url | sed -n 's/^TEST_DATABASE_URL=//p')} \
+		TEST_REDIS_URL=$$(../scripts/test-slot.sh | sed -n 's/^TEST_REDIS_URL=//p') \
 		go test -tags integration -p 1 -count=1 ./internal/apitest/...
 
 test-backend-up:
@@ -217,7 +228,7 @@ test-backend-down:
 
 # --- Frontend tests ---
 # test-web: Vitest unit/component tests (no backend needed)
-# test-e2e: Playwright against the test backend :38110 (+ Vite on :35273); run `make test-env-up` first
+# test-e2e: Playwright against the test backend :38110 (+ Vite on :35273; slot N: :38110+N / :35273+N); run `make test-env-up` first
 .PHONY: test-web test-e2e test-env-up test-env-down
 test-web:
 	cd frontend && npm run test
@@ -235,7 +246,7 @@ test-e2e:
 #   backend unit -> frontend unit -> API integration -> E2E on a freshly reset test DB.
 # The test backend is always stopped afterwards, and the E2E exit code is preserved.
 .PHONY: test-all
-test-all: test test-web test-db test-api
+test-all: test-slot test test-web test-db test-api
 	./scripts/test-db.sh reset
 	$(MAKE) test-backend-up
 	cd frontend && npm run test:e2e; status=$$?; cd .. && $(MAKE) test-backend-down; exit $$status

@@ -1,0 +1,118 @@
+package testutil
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// slotScript runs a copy of scripts/test-slot.sh in a temporary checkout whose root .env is dotEnv (none if empty),
+// with only the given variables (plus PATH/HOME), so neither the developer's .env nor a TEST_* variable exported by
+// make can leak into the case. It returns the checkout root, the printed KEY=VALUE pairs or the refusal text.
+func slotScript(t *testing.T, dotEnv string, vars ...string) (string, map[string]string, string, bool) {
+	t.Helper()
+	src, err := os.ReadFile("../../../scripts/test-slot.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "scripts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(root, "scripts", "test-slot.sh")
+	if err := os.WriteFile(script, src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if dotEnv != "" {
+		if err := os.WriteFile(filepath.Join(root, ".env"), []byte(dotEnv), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("bash", script)
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}, vars...)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return root, nil, stderr.String(), false
+	}
+	got := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		k, v, _ := strings.Cut(line, "=")
+		got[k] = v
+	}
+	return root, got, "", true
+}
+
+const devDotEnv = "POSTGRES_DB=dgt_saas\nREDIS_URL=redis://localhost:6379/0\n"
+
+// Each slot gets its own database, ports, Redis DB and output folders; slot 0 is the historical default.
+func TestSlotScriptDerivesADistinctEnvironmentPerSlot(t *testing.T) {
+	want := map[string][6]string{ // slot -> db, backend, web, redis, local dir under the root, output suffix
+		"0": {"dgt_saas_test", "38110", "35273", "redis://localhost:6379/14", "/.local", ""},
+		"1": {"dgt_saas_test_1", "38111", "35274", "redis://localhost:6379/13", "/.local/test-slot-1", "-slot-1"},
+		"5": {"dgt_saas_test_5", "38115", "35278", "redis://localhost:6379/9", "/.local/test-slot-5", "-slot-5"},
+	}
+	for slot, w := range want {
+		root, got, errText, ok := slotScript(t, devDotEnv, "TEST_ENV_SLOT="+slot)
+		if !ok {
+			t.Fatalf("slot %s refused: %s", slot, errText)
+		}
+		w[4] = root + w[4]
+		keys := []string{"TEST_DB_NAME", "TEST_BACKEND_PORT", "TEST_WEB_PORT", "TEST_REDIS_URL", "TEST_LOCAL_DIR", "TEST_OUTPUT_SUFFIX"}
+		for i, k := range keys {
+			if got[k] != w[i] {
+				t.Errorf("slot %s: %s = %q, want %q", slot, k, got[k], w[i])
+			}
+		}
+	}
+	if _, got, errText, ok := slotScript(t, ""); !ok || got["TEST_ENV_SLOT"] != "0" || got["TEST_DB_NAME"] != "dgt_saas_test" {
+		t.Errorf("no TEST_ENV_SLOT and no .env: %v %s, want slot 0", got, errText)
+	}
+}
+
+// Anything outside the slots, or an override that lands on the dev stack, is refused rather than silently shared.
+// The checks hold without a root .env too (a fresh worktree has none).
+func TestSlotScriptRefusesTheDevStack(t *testing.T) {
+	for _, dotEnv := range []string{"", devDotEnv} {
+		for _, vars := range [][]string{
+			{"TEST_ENV_SLOT=6"}, {"TEST_ENV_SLOT=-1"}, {"TEST_ENV_SLOT=one"},
+			{"TEST_BACKEND_PORT=38010"}, {"TEST_WEB_PORT=35173"}, {"TEST_ENV_SLOT=2", "TEST_WEB_PORT=38112"},
+			{"TEST_DB_NAME=dgt_saas"}, {"POSTGRES_DB=dev_db", "TEST_DB_NAME=dev_db"},
+			{"TEST_REDIS_URL=redis://localhost:6379/0"}, {"TEST_REDIS_URL=redis://localhost:6379"},
+		} {
+			if _, got, _, ok := slotScript(t, dotEnv, vars...); ok {
+				t.Errorf("%v (.env %q) was accepted: %v", vars, dotEnv, got)
+			}
+		}
+	}
+	// the dev stack as the root .env describes it
+	for _, vars := range [][]string{{"TEST_DB_NAME=my_dev"}, {"TEST_ENV_SLOT=1"}} {
+		if _, got, _, ok := slotScript(t, "POSTGRES_DB=my_dev\nREDIS_URL=redis://localhost:6379/13\n", vars...); ok {
+			t.Errorf("%v next to a dev stack on my_dev / Redis DB 13 was accepted: %v", vars, got)
+		}
+	}
+	if _, got, errText, ok := slotScript(t, devDotEnv, "TEST_ENV_SLOT=3", "TEST_DB_NAME=my_test", "TEST_BACKEND_PORT=39000"); !ok ||
+		got["TEST_DB_NAME"] != "my_test" || got["TEST_BACKEND_PORT"] != "39000" || got["TEST_WEB_PORT"] != "35276" {
+		t.Errorf("explicit values outside the dev stack: %v %s, want them kept", got, errText)
+	}
+}
+
+// The integration harness flushes its Redis DB: a slot other than 0 must say which one, or it would flush slot 0's.
+func TestTestRedisURLFollowsTheSlot(t *testing.T) {
+	t.Setenv("TEST_REDIS_URL", "")
+	t.Setenv("TEST_ENV_SLOT", "")
+	if u, err := testRedisURL(); err != nil || u != "redis://localhost:6379/14" {
+		t.Errorf("slot 0: %q %v, want DB 14", u, err)
+	}
+	t.Setenv("TEST_ENV_SLOT", "2")
+	if u, err := testRedisURL(); err == nil {
+		t.Errorf("slot 2 without TEST_REDIS_URL: %q, want an error", u)
+	}
+	t.Setenv("TEST_REDIS_URL", "redis://localhost:6379/12")
+	if u, err := testRedisURL(); err != nil || u != "redis://localhost:6379/12" {
+		t.Errorf("slot 2 with TEST_REDIS_URL: %q %v", u, err)
+	}
+}

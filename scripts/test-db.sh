@@ -11,14 +11,16 @@
 # Interface:
 #   TEST_DATABASE_URL  postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@localhost:5433/dgt_saas_test?sslmode=disable
 #   Credentials come from the environment or the root .env (POSTGRES_USER/POSTGRES_PASSWORD).
-#   TEST_DB_NAME (default dgt_saas_test), TEST_DB_PORT (default 5433), PG_CONTAINER (default dgt-postgres)
+#   TEST_DB_NAME (default from TEST_ENV_SLOT: dgt_saas_test, dgt_saas_test_N; see scripts/test-slot.sh),
+#   TEST_DB_PORT (default 5433), PG_CONTAINER (default dgt-postgres)
 # It never touches the dev database (dgt_saas); refuses if TEST_DB_NAME equals POSTGRES_DB.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [ -f "$ROOT/.env" ]; then set -a; . "$ROOT/.env"; set +a; fi
 : "${POSTGRES_USER:?POSTGRES_USER not set (root .env)}"
 : "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD not set (root .env)}"
-DB="${TEST_DB_NAME:-dgt_saas_test}"
+. "$ROOT/scripts/test-slot.sh"
+DB="$TEST_DB_NAME"
 PORT="${TEST_DB_PORT:-5433}"
 CONTAINER="${PG_CONTAINER:-dgt-postgres}"
 if [ "$DB" = "${POSTGRES_DB:-dgt_saas}" ]; then echo "refusing to operate on the dev database $DB" >&2; exit 1; fi
@@ -50,6 +52,6 @@ cmd_reset() {
 case "${1:-}" in
   create) cmd_create ;; migrate) cmd_migrate ;; seed) cmd_seed ;; reset) cmd_reset ;;
   url) ;;
-  *) sed -n 2,17p "$0"; exit 1 ;;
+  *) sed -n 2,16p "$0"; exit 1 ;;
 esac
 echo "TEST_DATABASE_URL=$URL"

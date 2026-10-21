@@ -68,12 +68,27 @@ func New(t testing.TB) *Env {
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL not set; run `make test-db && make test-api`")
 	}
+	if _, err := testRedisURL(); err != nil {
+		t.Fatal(err)
+	}
 	once.Do(func() { shared, initErr = build(url) })
 	if initErr != nil {
 		t.Skipf("integration environment unavailable: %v", initErr)
 	}
 	shared.Reset(t)
 	return shared
+}
+
+// testRedisURL is TEST_REDIS_URL, else DB 14 (slot 0). The harness flushes that DB, so another test slot
+// (TEST_ENV_SLOT, scripts/test-slot.sh) must name its own: falling back to 14 would wipe slot 0's sessions mid-run.
+func testRedisURL() (string, error) {
+	if u := os.Getenv("TEST_REDIS_URL"); u != "" {
+		return u, nil
+	}
+	if slot := os.Getenv("TEST_ENV_SLOT"); slot != "" && slot != "0" {
+		return "", fmt.Errorf("TEST_ENV_SLOT=%s needs TEST_REDIS_URL: run `make test-api`, or take it from scripts/test-slot.sh", slot)
+	}
+	return "redis://localhost:6379/14", nil
 }
 
 func build(dbURL string) (*Env, error) {
@@ -91,9 +106,9 @@ func build(dbURL string) (*Env, error) {
 		return nil, err
 	}
 
-	redisURL := os.Getenv("TEST_REDIS_URL")
-	if redisURL == "" {
-		redisURL = "redis://localhost:6379/14"
+	redisURL, err := testRedisURL()
+	if err != nil {
+		return nil, err
 	}
 	ropts, err := redis.ParseURL(redisURL)
 	if err != nil {
