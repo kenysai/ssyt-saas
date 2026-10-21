@@ -1,10 +1,10 @@
 import { expect, request, test, type Page } from '@playwright/test'
+import { WEB_ORIGIN } from './env'
 import { Api, BACKEND_URL, gridRow, t, uniq } from './helpers'
 
 // 系统设置 → 审计日志. Events are written in batches (and a sign-in before its response), so a row that was just
 // caused may take a moment: the specs refresh until it shows, and never sleep.
 const PASSWORD = 'Str0ngPassw0rd'
-const ORIGIN = 'http://localhost:35273'
 
 async function openAuditLog(page: Page) {
   await page.goto('/system-settings')
@@ -203,12 +203,12 @@ test.describe('who may open the audit log', () => {
 
   async function asRole(browser: import('@playwright/test').Browser, code: string) {
     return browser.newContext({
-      baseURL: ORIGIN,
+      baseURL: WEB_ORIGIN,
       locale: 'zh-CN',
       storageState: {
         cookies: [],
         origins: [{
-          origin: ORIGIN,
+          origin: WEB_ORIGIN,
           localStorage: [
             { name: 'access_token', value: `mock-dev-token:${code}` },
             { name: 'refresh_token', value: 'mock-refresh-token' },

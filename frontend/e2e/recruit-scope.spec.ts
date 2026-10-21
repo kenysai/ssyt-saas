@@ -1,4 +1,5 @@
 import { expect, request, test } from '@playwright/test'
+import { WEB_ORIGIN } from './env'
 import { Api, BACKEND_URL, gridRow, t, toast, uniq } from './helpers'
 
 // The system HR role sees only the candidates it entered itself, and may not delete for good.
@@ -10,7 +11,7 @@ test.describe('recruitment data scope', () => {
       cookies: [],
       origins: [
         {
-          origin: 'http://localhost:35273',
+          origin: WEB_ORIGIN,
           localStorage: [
             { name: 'access_token', value: HR_TOKEN },
             { name: 'refresh_token', value: 'mock-refresh-token' },

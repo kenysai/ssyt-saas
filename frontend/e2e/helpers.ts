@@ -1,11 +1,12 @@
 import { request, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
+import { BACKEND_URL } from './env'
 
 // read (not import) so it works regardless of Playwright's ESM/CJS transform; cwd is frontend/
 const zh: unknown = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'src/locales/zh.json'), 'utf8'))
 
-export const BACKEND_URL = process.env.E2E_BACKEND_URL || 'http://localhost:38110'
+export { BACKEND_URL }
 
 /** Real zh.json text, e.g. t('company.title') or t('company.dialog.confirmDelete', { name }). */
 export function t(key: string, vars: Record<string, string | number> = {}): string {

@@ -4,7 +4,7 @@ import path from 'path'
 import type { Plugin } from 'vite'
 
 // Defaults are the local dev stack; the E2E suite overrides them via env
-// (VITE_DEV_PORT / VITE_PROXY_TARGET).
+// (VITE_DEV_PORT / VITE_PROXY_TARGET, and VITE_CACHE_DIR for a test slot other than 0).
 const devPort = Number(process.env.VITE_DEV_PORT) || 35173
 const apiTarget = process.env.VITE_PROXY_TARGET || 'http://localhost:38010'
 
@@ -33,6 +33,7 @@ const iconPathImports: Plugin = {
 }
 
 export default defineConfig({
+  cacheDir: process.env.VITE_CACHE_DIR || 'node_modules/.vite',
   plugins: [react(), ...(process.env.VITEST ? [iconPathImports] : [])],
   resolve: {
     alias: {

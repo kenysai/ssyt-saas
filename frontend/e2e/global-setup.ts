@@ -1,12 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { FullConfig } from '@playwright/test'
+import { AUTH_FILE, BACKEND_URL, WEB_ORIGIN } from './env'
 
 // 1) The test backend must already be running (we do not start it from here).
 // 2) Write a logged-in storageState: the same localStorage keys the dev "Mock Login" button sets
 //    (access_token = mock-dev-token is accepted as admin by a backend running with APP_ENV=development).
 export default async function globalSetup(config: FullConfig) {
-  const backend = process.env.E2E_BACKEND_URL || 'http://localhost:38110'
+  const backend = BACKEND_URL
   try {
     const res = await fetch(`${backend}/health`)
     if (!res.ok) throw new Error(`status ${res.status}`)
@@ -17,7 +18,7 @@ export default async function globalSetup(config: FullConfig) {
     )
   }
 
-  const origin = config.projects[0].use.baseURL ?? 'http://localhost:35273'
+  const origin = config.projects[0].use.baseURL ?? WEB_ORIGIN
   const state = {
     cookies: [],
     origins: [
@@ -32,7 +33,7 @@ export default async function globalSetup(config: FullConfig) {
       },
     ],
   }
-  const file = path.resolve(process.cwd(), 'e2e/.auth/admin.json')
+  const file = path.resolve(process.cwd(), AUTH_FILE)
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, JSON.stringify(state, null, 2))
 }
