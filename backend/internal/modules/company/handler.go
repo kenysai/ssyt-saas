@@ -22,11 +22,24 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		g.POST("", edit, h.Create)
 		g.PUT("/:id", edit, h.Update)
 		g.DELETE("/:id", edit, h.Delete)
+		g.POST("/:id/default", edit, h.SetDefault)
+		g.POST("/:id/disable", edit, h.Disable)
+		g.POST("/:id/enable", edit, h.Enable)
 	}
 }
 
+// List handles GET /companies?active_only=true (only the companies that may still issue offers).
 func (h *Handler) List(c *gin.Context) {
-	items, err := h.service.List(c.Request.Context())
+	activeOnly := false
+	switch v := c.Query("active_only"); v {
+	case "":
+	case "true", "false":
+		activeOnly = v == "true"
+	default:
+		response.Error(c, apperrors.Param("active_only"))
+		return
+	}
+	items, err := h.service.List(c.Request.Context(), activeOnly)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -78,4 +91,31 @@ func (h *Handler) Delete(c *gin.Context) {
 		return
 	}
 	response.NoContent(c)
+}
+
+func (h *Handler) SetDefault(c *gin.Context) {
+	h.change(c, func(id int) (*Company, error) { return h.service.SetDefault(c.Request.Context(), id) })
+}
+
+func (h *Handler) Disable(c *gin.Context) {
+	h.change(c, func(id int) (*Company, error) { return h.service.SetActive(c.Request.Context(), id, false) })
+}
+
+func (h *Handler) Enable(c *gin.Context) {
+	h.change(c, func(id int) (*Company, error) { return h.service.SetActive(c.Request.Context(), id, true) })
+}
+
+// change runs one of the state changes of a company named by :id and answers with the company.
+func (h *Handler) change(c *gin.Context, do func(id int) (*Company, error)) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.Error(c, apperrors.Param("id"))
+		return
+	}
+	item, err := do(id)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, item)
 }

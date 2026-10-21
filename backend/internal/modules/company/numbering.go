@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/dgt-saas/backend/internal/pkg/textkey"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -112,6 +114,43 @@ func ValidateRequest(req *SaveCompanyRequest) error {
 	}
 	if req.EmployeeNoNext < 0 {
 		return ErrInvalidNext
+	}
+	return validateOfferFields(req)
+}
+
+// validateOfferFields cleans and checks the optional offer-issuer fields; one that was not sent stays nil.
+func validateOfferFields(req *SaveCompanyRequest) error {
+	if req.DisplayName != nil {
+		v := textkey.Clean(*req.DisplayName)
+		if v == "" { // an empty display name means "the same as the legal name"
+			v = req.Name
+		}
+		if utf8.RuneCountInString(v) > maxDisplayNameLen {
+			return ErrDisplayNameTooLong
+		}
+		req.DisplayName = &v
+	}
+	for _, f := range []struct {
+		p   **string
+		max int
+		err error
+	}{
+		{&req.HRPhone, maxHRPhoneLen, ErrHRPhoneTooLong},
+		{&req.OfferPayrollBank, maxPayrollBankLen, ErrPayrollBankTooLong},
+		{&req.OfferInternshipClause, maxInternshipLen, ErrInternshipTooLong},
+		{&req.OfferDocuments, maxDocumentsLen, ErrDocumentsTooLong},
+	} {
+		if *f.p == nil {
+			continue
+		}
+		v := strings.TrimSpace(**f.p)
+		if utf8.RuneCountInString(v) > f.max {
+			return f.err
+		}
+		*f.p = &v
+	}
+	if v := req.OfferValidDays.Value; v != nil && (*v < 1 || *v > maxValidDays) {
+		return ErrValidDaysInvalid
 	}
 	return nil
 }

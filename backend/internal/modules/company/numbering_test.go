@@ -1,7 +1,9 @@
 package company
 
 import (
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -63,5 +65,75 @@ func TestValidateRequest(t *testing.T) {
 		if err := ValidateRequest(&b.req); err != b.err {
 			t.Errorf("case %d: got %v want %v", i, err, b.err)
 		}
+	}
+}
+
+func TestValidateOfferFields(t *testing.T) {
+	str := func(s string) *string { return &s }
+	days := func(n int) OptInt { return OptInt{Set: true, Value: &n} }
+	long := func(n int) string { return strings.Repeat("字", n) }
+	base := func() SaveCompanyRequest { return SaveCompanyRequest{Name: "Legal", EmployeeNoWidth: 5} }
+
+	// cleaned: the display name's whitespace is collapsed, an empty one becomes the legal name, the rest is trimmed
+	req := base()
+	req.DisplayName, req.HRPhone, req.OfferPayrollBank = str("  A   B "), str(" 021 "), str(" Bank ")
+	if err := ValidateRequest(&req); err != nil || *req.DisplayName != "A B" || *req.HRPhone != "021" || *req.OfferPayrollBank != "Bank" {
+		t.Fatalf("cleaning: %v %v", err, req)
+	}
+	req = base()
+	req.DisplayName = str("   ")
+	if err := ValidateRequest(&req); err != nil || *req.DisplayName != "Legal" {
+		t.Fatalf("empty display name: %v", err)
+	}
+	// not sent stays not sent
+	req = base()
+	if err := ValidateRequest(&req); err != nil || req.DisplayName != nil || req.OfferValidDays.Set {
+		t.Fatalf("absent fields: %v", err)
+	}
+
+	bad := []struct {
+		name string
+		mut  func(r *SaveCompanyRequest)
+		err  error
+	}{
+		{"display name", func(r *SaveCompanyRequest) { r.DisplayName = str(long(129)) }, ErrDisplayNameTooLong},
+		{"hr phone", func(r *SaveCompanyRequest) { r.HRPhone = str(long(33)) }, ErrHRPhoneTooLong},
+		{"payroll bank", func(r *SaveCompanyRequest) { r.OfferPayrollBank = str(long(65)) }, ErrPayrollBankTooLong},
+		{"internship", func(r *SaveCompanyRequest) { r.OfferInternshipClause = str(long(501)) }, ErrInternshipTooLong},
+		{"documents", func(r *SaveCompanyRequest) { r.OfferDocuments = str(long(2001)) }, ErrDocumentsTooLong},
+		{"days 0", func(r *SaveCompanyRequest) { r.OfferValidDays = days(0) }, ErrValidDaysInvalid},
+		{"days 91", func(r *SaveCompanyRequest) { r.OfferValidDays = days(91) }, ErrValidDaysInvalid},
+	}
+	for _, b := range bad {
+		r := base()
+		b.mut(&r)
+		if err := ValidateRequest(&r); err != b.err {
+			t.Errorf("%s: got %v want %v", b.name, err, b.err)
+		}
+	}
+	for _, n := range []int{1, 90} {
+		r := base()
+		r.OfferValidDays = days(n)
+		if err := ValidateRequest(&r); err != nil {
+			t.Errorf("days %d: %v", n, err)
+		}
+	}
+}
+
+func TestOptIntDistinguishesAbsentFromNull(t *testing.T) {
+	var r SaveCompanyRequest
+	if err := json.Unmarshal([]byte(`{"name":"x"}`), &r); err != nil || r.OfferValidDays.Set {
+		t.Fatalf("absent: %v %+v", err, r.OfferValidDays)
+	}
+	r = SaveCompanyRequest{}
+	if err := json.Unmarshal([]byte(`{"offer_valid_days":null}`), &r); err != nil || !r.OfferValidDays.Set || r.OfferValidDays.Value != nil {
+		t.Fatalf("null: %v %+v", err, r.OfferValidDays)
+	}
+	r = SaveCompanyRequest{}
+	if err := json.Unmarshal([]byte(`{"offer_valid_days":7}`), &r); err != nil || !r.OfferValidDays.Set || *r.OfferValidDays.Value != 7 {
+		t.Fatalf("number: %v %+v", err, r.OfferValidDays)
+	}
+	if err := json.Unmarshal([]byte(`{"offer_valid_days":"7"}`), &r); err == nil {
+		t.Fatal("a string must be refused")
 	}
 }

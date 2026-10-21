@@ -17,18 +17,27 @@ func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: po
 const selectCompany = `
 	SELECT c.id, c.name, c.employee_no_prefix, c.employee_no_width, c.employee_no_next, c.is_wecom_synced,
 		(SELECT COUNT(*) FROM employees e WHERE e.company_id = c.id AND e.deleted_at IS NULL),
-		c.created_at, c.updated_at
+		c.created_at, c.updated_at,
+		COALESCE(NULLIF(c.display_name, ''), c.name), c.hr_phone, c.is_active, c.is_default, c.version,
+		(SELECT COUNT(*) FROM offers o WHERE o.company_id = c.id),
+		c.offer_payroll_bank, c.offer_internship_clause, c.offer_valid_days, c.offer_documents
 	FROM companies c`
 
 func scanCompany(row pgx.Row) (*Company, error) {
 	c := &Company{}
 	err := row.Scan(&c.ID, &c.Name, &c.EmployeeNoPrefix, &c.EmployeeNoWidth, &c.EmployeeNoNext,
-		&c.IsWeComSynced, &c.EmployeeCount, &c.CreatedAt, &c.UpdatedAt)
+		&c.IsWeComSynced, &c.EmployeeCount, &c.CreatedAt, &c.UpdatedAt,
+		&c.DisplayName, &c.HRPhone, &c.IsActive, &c.IsDefault, &c.Version, &c.OfferCount,
+		&c.OfferPayrollBank, &c.OfferInternshipClause, &c.OfferValidDays, &c.OfferDocuments)
 	return c, err
 }
 
-func (r *Repository) List(ctx context.Context) ([]*Company, error) {
-	rows, err := r.pool.Query(ctx, selectCompany+` WHERE c.deleted_at IS NULL ORDER BY c.id`)
+func (r *Repository) List(ctx context.Context, activeOnly bool) ([]*Company, error) {
+	query := selectCompany + ` WHERE c.deleted_at IS NULL`
+	if activeOnly {
+		query += ` AND c.is_active`
+	}
+	rows, err := r.pool.Query(ctx, query+` ORDER BY c.id`)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list companies: %w", err)
 	}
@@ -71,11 +80,23 @@ func (r *Repository) Create(ctx context.Context, req *SaveCompanyRequest) (*Comp
 			return nil, err
 		}
 	}
+	// Like setting the default: all live companies are locked, so two creations (or a creation and a change of the
+	// default) cannot both find "no default company" and both make theirs the default.
+	if err := lockCompanies(ctx, tx); err != nil {
+		return nil, err
+	}
+	displayName := req.Name
+	if req.DisplayName != nil {
+		displayName = *req.DisplayName
+	}
 	var id int
 	err = tx.QueryRow(ctx, `
-		INSERT INTO companies (name, employee_no_prefix, employee_no_width, employee_no_next, is_wecom_synced)
-		VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		req.Name, req.EmployeeNoPrefix, req.EmployeeNoWidth, req.EmployeeNoNext, req.IsWeComSynced).Scan(&id)
+		INSERT INTO companies (name, employee_no_prefix, employee_no_width, employee_no_next, is_wecom_synced,
+			display_name, hr_phone, offer_payroll_bank, offer_internship_clause, offer_valid_days, offer_documents, is_default)
+		VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, ''), COALESCE($8, ''), COALESCE($9, ''), $10, COALESCE($11, ''),
+			NOT EXISTS (SELECT 1 FROM companies WHERE is_default AND deleted_at IS NULL)) RETURNING id`,
+		req.Name, req.EmployeeNoPrefix, req.EmployeeNoWidth, req.EmployeeNoNext, req.IsWeComSynced,
+		displayName, req.HRPhone, req.OfferPayrollBank, req.OfferInternshipClause, req.OfferValidDays.Value, req.OfferDocuments).Scan(&id)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return nil, ErrDuplicateName
@@ -101,11 +122,19 @@ func (r *Repository) Update(ctx context.Context, id int, req *SaveCompanyRequest
 			return nil, err
 		}
 	}
+	// A field that was not sent keeps its value; a sent version must still be the stored one.
 	tag, err := tx.Exec(ctx, `
 		UPDATE companies SET name = $2, employee_no_prefix = $3, employee_no_width = $4,
-			employee_no_next = $5, is_wecom_synced = $6, updated_at = NOW()
-		WHERE id = $1 AND deleted_at IS NULL`,
-		id, req.Name, req.EmployeeNoPrefix, req.EmployeeNoWidth, req.EmployeeNoNext, req.IsWeComSynced)
+			employee_no_next = $5, is_wecom_synced = $6, updated_at = NOW(), version = version + 1,
+			display_name = COALESCE($7, display_name), hr_phone = COALESCE($8, hr_phone),
+			offer_payroll_bank = COALESCE($9, offer_payroll_bank),
+			offer_internship_clause = COALESCE($10, offer_internship_clause),
+			offer_valid_days = CASE WHEN $11 THEN $12 ELSE offer_valid_days END,
+			offer_documents = COALESCE($13, offer_documents)
+		WHERE id = $1 AND deleted_at IS NULL AND ($14::int IS NULL OR version = $14)`,
+		id, req.Name, req.EmployeeNoPrefix, req.EmployeeNoWidth, req.EmployeeNoNext, req.IsWeComSynced,
+		req.DisplayName, req.HRPhone, req.OfferPayrollBank, req.OfferInternshipClause,
+		req.OfferValidDays.Set, req.OfferValidDays.Value, req.OfferDocuments, req.Version)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return nil, ErrDuplicateName
@@ -113,7 +142,11 @@ func (r *Repository) Update(ctx context.Context, id int, req *SaveCompanyRequest
 		return nil, fmt.Errorf("failed to update company: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return nil, ErrNotFound
+		// gone, or changed since the client read it
+		if _, err := r.get(ctx, tx, id); err != nil {
+			return nil, err
+		}
+		return nil, ErrVersionConflict
 	}
 	c, err := r.get(ctx, tx, id)
 	if err != nil {
@@ -129,12 +162,24 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 	}
 	defer tx.Rollback(ctx)
 
+	// The row lock keeps an offer from being created in the company between the count below and the delete
+	// (creating, editing and sending an offer take the same row FOR SHARE).
+	var locked int
+	if err := tx.QueryRow(ctx, `SELECT id FROM companies WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&locked); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
 	c, err := r.get(ctx, tx, id)
 	if err != nil {
 		return err
 	}
 	if c.IsWeComSynced {
 		return ErrIsSyncedCompany
+	}
+	if c.IsDefault {
+		return ErrIsDefault
 	}
 	if c.EmployeeCount > 0 {
 		return ErrHasEmployees
@@ -146,8 +191,83 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 	if workplaces > 0 {
 		return ErrHasWorkplaces
 	}
+	if c.OfferCount > 0 {
+		return ErrHasOffers
+	}
 	if _, err := tx.Exec(ctx, `UPDATE companies SET deleted_at = NOW(), updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`, id); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// lockCompanies takes every live company FOR UPDATE, in id order, so the changes of "which company is the default"
+// and "which companies may issue offers" run one after the other.
+func lockCompanies(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT id FROM companies WHERE deleted_at IS NULL ORDER BY id FOR UPDATE`)
+	return err
+}
+
+// SetDefault makes the company the default issuer and clears the flag of the previous one in the same transaction
+// (uq_companies_one_default is the last line of defence).
+func (r *Repository) SetDefault(ctx context.Context, id int) (*Company, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if err := lockCompanies(ctx, tx); err != nil {
+		return nil, err
+	}
+	c, err := r.get(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if c.IsDefault {
+		return c, nil
+	}
+	if !c.IsActive {
+		return nil, ErrInactiveNotDefault
+	}
+	if _, err := tx.Exec(ctx, `UPDATE companies SET is_default = FALSE, version = version + 1, updated_at = NOW()
+		WHERE is_default AND deleted_at IS NULL`); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE companies SET is_default = TRUE, version = version + 1, updated_at = NOW() WHERE id = $1`, id); err != nil {
+		return nil, err
+	}
+	c, err = r.get(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	return c, tx.Commit(ctx)
+}
+
+// SetActive enables or disables the company as an issuer of offers.
+func (r *Repository) SetActive(ctx context.Context, id int, active bool) (*Company, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if err := lockCompanies(ctx, tx); err != nil {
+		return nil, err
+	}
+	c, err := r.get(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if c.IsActive == active {
+		return c, nil
+	}
+	if !active && c.IsDefault {
+		return nil, ErrDefaultNotDisable
+	}
+	if _, err := tx.Exec(ctx, `UPDATE companies SET is_active = $2, version = version + 1, updated_at = NOW() WHERE id = $1`, id, active); err != nil {
+		return nil, err
+	}
+	c, err = r.get(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	return c, tx.Commit(ctx)
 }
