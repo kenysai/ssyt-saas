@@ -56,3 +56,35 @@ test.describe('error messages from the server', () => {
     expect((await api.companies()).filter((c) => c.name === name)).toHaveLength(1)
   })
 })
+
+// An activation link that stopped working while its page was open (an administrator issued a new one) is final:
+// the page says so and offers no retry, instead of "the link is still valid, try again".
+test.describe('activation link', () => {
+  let api: Api
+  const users: string[] = []
+  test.beforeAll(async () => { api = await Api.create() })
+  test.afterAll(async () => {
+    for (const id of users) await api.del(`/api/users/${id}`)
+    await api.dispose()
+  })
+
+  test('a link replaced while its page is open is refused for good, without a retry', async ({ page }) => {
+    const username = uniq('act').toLowerCase()
+    const user = await api.post<{ id: string; name: string }>('/api/users', { username, name: `新人${username}` })
+    users.push(user.id)
+    const first = await api.post<{ path: string }>(`/api/users/${user.id}/invitation`, {})
+
+    await page.goto(first.path)
+    const submit = page.getByRole('button', { name: t('activate.submit') })
+    await expect(submit).toBeVisible()
+    await api.post(`/api/users/${user.id}/invitation`, {}) // replaces the link this page holds
+
+    const answered = page.waitForResponse((r) => r.url().endsWith('/begin') && r.request().method() === 'POST')
+    await submit.click()
+    const res = await answered
+    expect((await res.json()).error.code).toBe('AUTH_INVITATION_INVALID')
+    await expect(page.getByText(t('activate.invalid'))).toBeVisible()
+    await expect(submit).toHaveCount(0)
+    await expect(page.getByText(t('activate.failed'))).toHaveCount(0)
+  })
+})

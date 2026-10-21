@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { Api, t, uniq } from './helpers'
+import { Api, t, toast, uniq } from './helpers'
 
 interface Node {
   id: number
@@ -123,6 +123,29 @@ test.describe('department tree: drag and drop across levels', () => {
     await drag(page, handle(page, k[2].id, k[2].name), row(page, k[0].id), 'top') // the last one to the front
     await expect(confirmDialog(page)).toHaveCount(0)
     await expect.poll(async () => (await find(k[0].id))!.siblings).toEqual([k[2].id, k[0].id, k[1].id])
+  })
+
+  test('a move the server refuses is told by its reason, and the tree stays as it was', async ({ page }) => {
+    const a = await make(uniq('CycleA'))
+    const b = await make(uniq('CycleB'))
+    const a1 = await make(uniq('CycleA1'), a.id)
+    await openEditor(page)
+    await expect(row(page, a1.id)).toBeVisible()
+
+    await drag(page, handle(page, a1.id, a1.name), row(page, b.id), 'middle')
+    await expect(confirmDialog(page)).toBeVisible()
+    // meanwhile someone else puts B under A1: moving A1 under B would now make a loop
+    await api.put(`/api/departments/${b.id}/move`, { parent_id: a1.id })
+    const answered = page.waitForResponse((r) => r.url().endsWith(`/api/departments/${a1.id}/move`) && r.request().method() === 'PUT')
+    await answer(page, t('common.action.confirm'))
+
+    const res = await answered
+    expect(res.status()).toBe(400)
+    expect((await res.json()).error.code).toBe('DEPARTMENT_CYCLE')
+    await expect(toast(page, t('errors.DEPARTMENT_CYCLE'))).toBeVisible()
+    await expect(toast(page, t('deptSettings.toast.moveFailed'))).toHaveCount(0)
+    expect((await find(a1.id))!.parent).toBe(a.id)
+    await api.put(`/api/departments/${b.id}/move`, { parent_id: null }) // so that the clean-up can delete them
   })
 
   test('a department cannot be dropped into its own sub-department', async ({ page }) => {

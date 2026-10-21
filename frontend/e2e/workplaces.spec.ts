@@ -231,6 +231,23 @@ test.describe('base cities (system settings)', () => {
     await expect(gridRow(page, first.name).first().getByRole('button', { name: t('baseCity.action.moveUp') })).toBeEnabled()
   })
 
+  test('an order made on a list that changed meanwhile is refused with its reason, and nothing moves', async ({ page }) => {
+    const before = await api.get<CityRow[]>('/api/base-cities')
+    await openCities(page)
+    await expect(gridRow(page, before[0].name).first()).toBeVisible()
+    // someone else adds a city: the page's list no longer matches the server's
+    const added = await api.post<CityRow>('/api/base-cities', { name: uniq('CityMeanwhile') })
+    created.push(added.id)
+    const answered = page.waitForResponse((r) => r.url().endsWith('/api/base-cities/reorder') && r.request().method() === 'POST')
+    await gridRow(page, before[0].name).first().getByRole('button', { name: t('baseCity.action.moveDown') }).click()
+
+    const res = await answered
+    expect(res.status()).toBe(400)
+    expect((await res.json()).error.code).toBe('BASE_CITY_ORDER_MISMATCH')
+    await expect(toast(page, t('errors.BASE_CITY_ORDER_MISMATCH'))).toBeVisible()
+    expect((await api.get<CityRow[]>('/api/base-cities')).slice(0, 2).map((c) => c.id)).toEqual(before.slice(0, 2).map((c) => c.id))
+  })
+
   test('edit warns that a rename does not reach the employees; a deactivated city is no longer suggested; delete removes it', async ({ page }) => {
     const name = uniq('CityOff')
     const city = await api.post<CityRow>('/api/base-cities', { name })
