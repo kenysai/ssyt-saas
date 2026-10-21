@@ -98,7 +98,8 @@ type AIConfig struct {
 	APIKey  string
 	BaseURL string
 	Model   string
-	// Timeout is the hard deadline for a single AI request (default 90s).
+	// Timeout is the default deadline for a single AI call, a stream included (AI_TIMEOUT in whole seconds,
+	// default 180). Callers may pass a shorter or longer one per call.
 	Timeout time.Duration
 }
 
@@ -183,7 +184,7 @@ func Load() (*Config, error) {
 			APIKey:  getEnv("AI_API_KEY", ""),
 			BaseURL: getEnv("AI_BASE_URL", "https://api.openai.com/v1"),
 			Model:   getEnv("AI_MODEL", "gpt-4o"),
-			Timeout: 90 * time.Second,
+			Timeout: 180 * time.Second,
 		},
 		TypeSafe: TypeSafeConfig{
 			APIKey:  getEnv("TYPESAFE_API_KEY", ""),
@@ -204,6 +205,11 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	cfg.Auth.SessionIdleTimeout = idle
+	aiSeconds, err := positiveInt("AI_TIMEOUT", 180)
+	if err != nil {
+		return nil, err
+	}
+	cfg.AI.Timeout = time.Duration(aiSeconds) * time.Second
 	cfg.Auth.InitialAdminUsername = getEnv("INITIAL_ADMIN_USERNAME", "admin")
 	enabled, err := boolEnv("AUDIT_ENABLED", true)
 	if err != nil {

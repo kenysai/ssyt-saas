@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func clearRequired(t *testing.T) {
 	t.Helper()
@@ -80,6 +83,25 @@ func TestSessionIdleTimeoutIsConfigurableAndStrict(t *testing.T) {
 		t.Setenv("SESSION_IDLE_TIMEOUT_MINUTES", bad)
 		if _, err := Load(); err == nil {
 			t.Errorf("SESSION_IDLE_TIMEOUT_MINUTES=%q was accepted", bad)
+		}
+	}
+}
+
+func TestAITimeoutDefaultsTo180SecondsAndIsStrict(t *testing.T) {
+	prodEnv(t)
+	t.Setenv("AI_TIMEOUT", "")
+	cfg, err := Load()
+	if err != nil || cfg.AI.Timeout != 180*time.Second {
+		t.Fatalf("default: got %v, %v; want 180s", cfg.AI.Timeout, err)
+	}
+	t.Setenv("AI_TIMEOUT", "240")
+	if cfg, err = Load(); err != nil || cfg.AI.Timeout != 240*time.Second {
+		t.Fatalf("AI_TIMEOUT=240: got %v, %v", cfg.AI.Timeout, err)
+	}
+	for _, bad := range []string{"abc", "0", "-1", "1.5", "3m"} {
+		t.Setenv("AI_TIMEOUT", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("AI_TIMEOUT=%q was accepted", bad)
 		}
 	}
 }

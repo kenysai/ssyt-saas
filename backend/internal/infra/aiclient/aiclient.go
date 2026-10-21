@@ -68,8 +68,9 @@ type streamOptions struct {
 }
 
 type chatChoice struct {
-	Message chatMessage `json:"message"`
-	Delta   chatMessage `json:"delta"`
+	Message      chatMessage `json:"message"`
+	Delta        chatMessage `json:"delta"`
+	FinishReason string      `json:"finish_reason"`
 }
 
 // chatUsage mirrors the OpenAI-compatible usage object. Two different cache
@@ -188,13 +189,17 @@ func (c *Client) ChatStream(ctx context.Context, tag, systemPrompt, userPrompt s
 // when reported) so cache effectiveness and per-feature token spend are
 // observable instead of a total blind spot.
 func (c *Client) logUsage(tag string, u chatUsage) {
+	c.logUsageFor(tag, c.model, u)
+}
+
+func (c *Client) logUsageFor(tag, model string, u chatUsage) {
 	cacheHitTokens := u.PromptCacheHitTokens
 	if u.PromptTokensDetails.CachedTokens > cacheHitTokens {
 		cacheHitTokens = u.PromptTokensDetails.CachedTokens
 	}
 	c.log.Info("ai chat usage",
 		zap.String("tag", tag),
-		zap.String("model", c.model),
+		zap.String("model", model),
 		zap.Int("prompt_tokens", u.PromptTokens),
 		zap.Int("completion_tokens", u.CompletionTokens),
 		zap.Int("total_tokens", u.TotalTokens),
