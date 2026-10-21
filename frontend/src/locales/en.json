@@ -2766,6 +2766,8 @@
     "WORKPLACE_NAME_TAKEN": "The company already has a workplace with this name.",
     "WORKPLACE_NAME_TOO_LONG": "The workplace name cannot exceed 100 characters.",
     "WORKPLACE_NOT_FOUND": "The workplace does not exist.",
+    "WORKPLACE_OFFER_SALARY_STRUCTURE_TOO_LONG": "The default salary structure for offers cannot exceed 500 characters.",
+    "WORKPLACE_OFFER_SOCIAL_INSURANCE_TOO_LONG": "The default social insurance note for offers cannot exceed 1000 characters.",
     "WORKPLACE_TYPE_INVALID": "The workplace type must be \"Ours\" or \"ISV\".",
     "field": {
       "account_name": "Account name",
@@ -2895,6 +2897,8 @@
       "offer_documents": "Documents to bring",
       "offer_internship_clause": "Internship clause",
       "offer_payroll_bank": "Payroll card bank",
+      "offer_salary_structure": "Default salary structure for offers",
+      "offer_social_insurance_note": "Default social insurance note for offers",
       "offer_valid_days": "Offer validity (days)",
       "order_index": "Order",
       "organizer_id": "Organizer",

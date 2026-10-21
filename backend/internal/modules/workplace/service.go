@@ -24,13 +24,21 @@ var (
 	ErrHasEmployees     = apperrors.Def(http.StatusConflict, "WORKPLACE_HAS_EMPLOYEES", "职场下还有员工，不能删除，可以改为停用")
 )
 
+// What an offer takes over from a workplace.
+var (
+	ErrOfferSalaryStructureTooLong = apperrors.Def(http.StatusBadRequest, "WORKPLACE_OFFER_SALARY_STRUCTURE_TOO_LONG", "Offer 默认薪资结构不能超过 500 个字符").With("max", maxOfferSalaryStructureLen)
+	ErrOfferSocialInsuranceTooLong = apperrors.Def(http.StatusBadRequest, "WORKPLACE_OFFER_SOCIAL_INSURANCE_TOO_LONG", "Offer 默认社保公积金说明不能超过 1000 个字符").With("max", maxOfferSocialInsuranceNoteLen)
+)
+
 // normalized is a validated request: the name cleaned (textkey.Clean), the address trimmed, the type checked;
 // nil = not sent.
 type normalized struct {
-	Name     string
-	Address  *string
-	Type     *string
-	IsActive *bool
+	Name                     string
+	Address                  *string
+	Type                     *string
+	IsActive                 *bool
+	OfferSalaryStructure     *string
+	OfferSocialInsuranceNote *string
 }
 
 // normalize cleans and checks the fields shared by create and update.
@@ -44,6 +52,14 @@ func normalize(req *SaveWorkplaceRequest) (*normalized, error) {
 		address := strings.TrimSpace(*req.Address)
 		n.Address = &address
 	}
+	if req.OfferSalaryStructure != nil {
+		v := strings.TrimSpace(*req.OfferSalaryStructure)
+		n.OfferSalaryStructure = &v
+	}
+	if req.OfferSocialInsuranceNote != nil {
+		v := strings.TrimSpace(*req.OfferSocialInsuranceNote)
+		n.OfferSocialInsuranceNote = &v
+	}
 	switch {
 	case n.Name == "":
 		return nil, ErrNameRequired
@@ -53,6 +69,10 @@ func normalize(req *SaveWorkplaceRequest) (*normalized, error) {
 		return nil, ErrAddressTooLong
 	case n.Type != nil && *n.Type != TypeOwn && *n.Type != TypeISV:
 		return nil, ErrInvalidType
+	case n.OfferSalaryStructure != nil && utf8.RuneCountInString(*n.OfferSalaryStructure) > maxOfferSalaryStructureLen:
+		return nil, ErrOfferSalaryStructureTooLong
+	case n.OfferSocialInsuranceNote != nil && utf8.RuneCountInString(*n.OfferSocialInsuranceNote) > maxOfferSocialInsuranceNoteLen:
+		return nil, ErrOfferSocialInsuranceTooLong
 	}
 	return n, nil
 }
@@ -85,6 +105,14 @@ func (s *Service) Create(ctx context.Context, req *SaveWorkplaceRequest) (*Workp
 	if n.Address == nil {
 		none := ""
 		n.Address = &none
+	}
+	if n.OfferSalaryStructure == nil {
+		none := ""
+		n.OfferSalaryStructure = &none
+	}
+	if n.OfferSocialInsuranceNote == nil {
+		none := ""
+		n.OfferSocialInsuranceNote = &none
 	}
 	return s.repo.Create(ctx, *req.CompanyID, n, active)
 }

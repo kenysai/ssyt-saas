@@ -2752,6 +2752,8 @@
     "WORKPLACE_NAME_TAKEN": "该公司下已有同名职场",
     "WORKPLACE_NAME_TOO_LONG": "职场名称不能超过 100 个字符",
     "WORKPLACE_NOT_FOUND": "职场不存在",
+    "WORKPLACE_OFFER_SALARY_STRUCTURE_TOO_LONG": "Offer 默认薪资结构不能超过 500 个字符",
+    "WORKPLACE_OFFER_SOCIAL_INSURANCE_TOO_LONG": "Offer 默认社保公积金说明不能超过 1000 个字符",
     "WORKPLACE_TYPE_INVALID": "职场类型只能是“我司”或“ISV”",
     "field": {
       "account_name": "账户名称",
@@ -2881,6 +2883,8 @@
       "offer_documents": "报到须带材料",
       "offer_internship_clause": "见习期条款",
       "offer_payroll_bank": "工资卡开户银行",
+      "offer_salary_structure": "Offer 默认薪资结构",
+      "offer_social_insurance_note": "Offer 默认社保公积金说明",
       "offer_valid_days": "Offer 有效天数",
       "order_index": "排序",
       "organizer_id": "组织者",

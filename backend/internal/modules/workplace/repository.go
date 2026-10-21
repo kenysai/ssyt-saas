@@ -19,6 +19,7 @@ func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: po
 
 const selectWorkplace = `
 	SELECT w.id, w.company_id, c.name, w.name, w.type, w.address, w.is_active,
+		w.offer_salary_structure, w.offer_social_insurance_note,
 		(SELECT COUNT(*) FROM employees e WHERE e.workplace_id = w.id AND e.deleted_at IS NULL),
 		w.created_at, w.updated_at
 	FROM workplaces w
@@ -27,7 +28,7 @@ const selectWorkplace = `
 func scanWorkplace(row pgx.Row) (*Workplace, error) {
 	w := &Workplace{}
 	err := row.Scan(&w.ID, &w.CompanyID, &w.CompanyName, &w.Name, &w.Type, &w.Address,
-		&w.IsActive, &w.EmployeeCount, &w.CreatedAt, &w.UpdatedAt)
+		&w.IsActive, &w.OfferSalaryStructure, &w.OfferSocialInsuranceNote, &w.EmployeeCount, &w.CreatedAt, &w.UpdatedAt)
 	return w, err
 }
 
@@ -148,9 +149,9 @@ func (r *Repository) Create(ctx context.Context, companyID int, n *normalized, a
 	}
 	var id int
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO workplaces (company_id, name, sort_key, type, address, is_active)
-		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-		companyID, n.Name, pinyinsort.Key(n.Name), *n.Type, *n.Address, active).Scan(&id)
+		INSERT INTO workplaces (company_id, name, sort_key, type, address, is_active, offer_salary_structure, offer_social_insurance_note)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+		companyID, n.Name, pinyinsort.Key(n.Name), *n.Type, *n.Address, active, *n.OfferSalaryStructure, *n.OfferSocialInsuranceNote).Scan(&id)
 	if err != nil {
 		switch code, _ := pgCode(err); code {
 		case "23505":
@@ -165,9 +166,11 @@ func (r *Repository) Create(ctx context.Context, companyID int, n *normalized, a
 
 func (r *Repository) Update(ctx context.Context, id int, n *normalized, active bool) (*Workplace, error) {
 	tag, err := r.pool.Exec(ctx, `
-		UPDATE workplaces SET name = $2, sort_key = $6, type = COALESCE($3, type), address = COALESCE($4, address), is_active = $5, updated_at = NOW()
+		UPDATE workplaces SET name = $2, sort_key = $6, type = COALESCE($3, type), address = COALESCE($4, address), is_active = $5,
+			offer_salary_structure = COALESCE($7, offer_salary_structure),
+			offer_social_insurance_note = COALESCE($8, offer_social_insurance_note), updated_at = NOW()
 		WHERE id = $1 AND deleted_at IS NULL`,
-		id, n.Name, n.Type, n.Address, active, pinyinsort.Key(n.Name))
+		id, n.Name, n.Type, n.Address, active, pinyinsort.Key(n.Name), n.OfferSalaryStructure, n.OfferSocialInsuranceNote)
 	if err != nil {
 		if code, _ := pgCode(err); code == "23505" {
 			return nil, ErrDuplicateName
