@@ -41,6 +41,41 @@
 - 常用组合：`make test-env-up`（建库+迁移+夹具+起测试后端）→ `make test-e2e` → `make test-env-down`。
 - 接口集成测试串行运行（`-p 1`），每个测试前清空业务表并恢复默认公司"我司"和测试角色，所以**测试之间不能互相依赖**，也不能依赖开发库里的数据。
 
+### 多套测试环境并行（测试槽 `TEST_ENV_SLOT`）
+
+同一台机器上多个 git worktree（或多个终端）要同时跑测试时，每套用一个**测试槽**：`TEST_ENV_SLOT=0..5`，默认 0（即上面的默认值，行为不变）。槽号决定这一套环境用到的所有资源，彼此不共享：
+
+| 资源 | 槽 0（默认） | 槽 N（1..5） |
+|---|---|---|
+| 测试库 | `dgt_saas_test` | `dgt_saas_test_N` |
+| 测试后端端口 | `38110` | `38110+N` |
+| E2E 的 Vite 端口 | `35273` | `35273+N` |
+| Redis DB | `14` | `14-N`（开发后端用 DB 0） |
+| 后端 pid/log/二进制/上传/报表导出 | `.local/` | `.local/test-slot-N/` |
+| Playwright 输出 | `frontend/test-results`、`playwright-report`、`e2e/.auth/admin.json` | 同名加后缀 `-slot-N`；Vite 缓存 `node_modules/.vite-slot-N` |
+
+- 唯一的计算处是 `scripts/test-slot.sh`（`make test-slot` 打印当前槽的取值）；`test-db.sh`、`test-backend.sh`、`make test-api`、`frontend/e2e/env.ts`（Playwright）都从它取值，所以所有 `make test-*` 目标只要带上同一个 `TEST_ENV_SLOT` 即可。
+- 仍可单独用 `TEST_DB_NAME` / `TEST_BACKEND_PORT` / `TEST_WEB_PORT` / `TEST_REDIS_URL` 覆盖，但凡是会撞上开发环境的（库 `dgt_saas`、端口 `38010`/`35173`、Redis DB 0 或 `.env` 里 `REDIS_URL` 的 DB）、槽号超出 0..5、后端与 Vite 端口相同，一律直接拒绝。
+- 不经 make 直接跑 `go test -tags integration` 时，槽号非 0 必须同时给出 `TEST_DATABASE_URL` 和 `TEST_REDIS_URL`（否则测试直接失败，防止清空槽 0 的 Redis DB）。
+- 新 worktree 里没有根 `.env`（被 gitignore），要把 `POSTGRES_USER`/`POSTGRES_PASSWORD` 放进环境变量，或自行放一份 `.env`；`frontend/` 需要先 `npm ci`。
+- Postgres 的 `max_connections` 是 100，开发后端也要占连接，同时跑的槽建议不超过 2～3 个。
+- 槽 N 的测试库用完后保留即可，下次 `make test-all` 会先 reset 重建。
+
+示例：主仓库用槽 0、临时 worktree 用槽 1，两套 `make test-all` 同时跑：
+
+```bash
+# 终端 1：主仓库，槽 0（默认）
+make test-all
+
+# 终端 2：在主仓库目录下建临时 worktree，用槽 1
+MAIN=$(pwd)
+git worktree add --detach /tmp/dgt-slot1 HEAD
+cd /tmp/dgt-slot1 && (cd frontend && npm ci)
+export $(grep -E '^POSTGRES_(USER|PASSWORD)=' "$MAIN/.env")   # worktree 里没有 .env（被 gitignore）
+TEST_ENV_SLOT=1 make test-all
+cd "$MAIN" && git worktree remove /tmp/dgt-slot1
+```
+
 ## 四、怎么写测试
 
 ### 后端接口测试（`backend/internal/apitest/`）

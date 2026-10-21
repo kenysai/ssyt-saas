@@ -16,8 +16,9 @@ scripts/test-backend.sh up|down     # real backend binary for E2E on http://loca
 | item | value |
 |---|---|
 | `TEST_DATABASE_URL` | `postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@localhost:5433/dgt_saas_test?sslmode=disable` (`scripts/test-db.sh url`) |
-| `TEST_REDIS_URL` | default `redis://localhost:6379/14` (DB 0 refused; DB 14 is FLUSHed by the harness) |
+| `TEST_REDIS_URL` | default `redis://localhost:6379/14` (DB 0 refused; DB 14 is FLUSHed by the harness); required when `TEST_ENV_SLOT` is not 0 (`make test-api` passes it) |
 | E2E backend | port `38110` (`TEST_BACKEND_PORT`), `APP_ENV=development` => `Authorization: Bearer mock-dev-token` is admin; pid/log in `.local/test-backend.{pid,log}` |
+| test slots | `TEST_ENV_SLOT=0..5` (default 0 = the values above): slot N uses `dgt_saas_test_N`, backend `38110+N`, Vite `35273+N`, Redis DB `14-N`, files under `.local/test-slot-N/`; `scripts/test-slot.sh` prints them. See `.claude/rules/testing.md` |
 | gating | build tag `integration` (+ `t.Skip` when `TEST_DATABASE_URL` is unset or DB/Redis unreachable; fails if migrations are not at the latest version) |
 
 ## Harness (`testutil.New(t)`)
