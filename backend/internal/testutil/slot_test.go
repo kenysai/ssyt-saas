@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -114,5 +115,31 @@ func TestTestRedisURLFollowsTheSlot(t *testing.T) {
 	t.Setenv("TEST_REDIS_URL", "redis://localhost:6379/12")
 	if u, err := testRedisURL(); err != nil || u != "redis://localhost:6379/12" {
 		t.Errorf("slot 2 with TEST_REDIS_URL: %q %v", u, err)
+	}
+}
+
+// The test backend writes files: each must go under its slot's folder ($LOCAL), never to a default shared with the
+// dev backend and the other slots (REPORT_EXPORT_DIR defaulted to <tmp>/dgt-report-exports, where exports named
+// by the second could overwrite each other). Any setting whose default lives in the temp dir must be set too.
+func TestTestBackendKeepsItsFilesInItsSlot(t *testing.T) {
+	script, err := os.ReadFile("../../../scripts/test-backend.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := os.ReadFile("../infra/config/config.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs := []string{"STORAGE_BASE_DIR"}
+	for _, m := range regexp.MustCompile(`getEnv\("([A-Z_]+)",[^\n]*os\.TempDir\(\)`).FindAllSubmatch(cfg, -1) {
+		dirs = append(dirs, string(m[1]))
+	}
+	if len(dirs) < 2 {
+		t.Fatal("found no setting that defaults to the temp dir in config.go; the scan is stale")
+	}
+	for _, name := range dirs {
+		if !regexp.MustCompile(`\b` + name + `="\$LOCAL/`).Match(script) {
+			t.Errorf("scripts/test-backend.sh does not set %s under $LOCAL", name)
+		}
 	}
 }

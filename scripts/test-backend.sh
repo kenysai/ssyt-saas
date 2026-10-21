@@ -11,7 +11,8 @@
 #   Database:        TEST_DATABASE_URL (default: from scripts/test-db.sh url, i.e. dgt_saas_test on :5433)
 #   Redis:           redis://localhost:6379/14  (TEST_REDIS_URL; slot N: DB 14-N)
 #   WeCom/AI keys are overridden with dummies so the test backend can never call external services.
-#   Files: .local/test-backend.pid, .local/test-backend.log, .local/test-backend-bin, .local/test-uploads
+#   Files: .local/test-backend.pid, .local/test-backend.log, .local/test-backend-bin, .local/test-uploads,
+#          .local/test-exports (report exports; the default <tmp>/dgt-report-exports is the dev backend's)
 #          (slot N: under .local/test-slot-N/)
 # Prereq: `scripts/test-db.sh reset` (or `make test-db`). Never touches port 38010.
 set -euo pipefail
@@ -34,7 +35,7 @@ up() {
     REDIS_URL="$TEST_REDIS_URL" \
     JWT_SECRET_KEY="test-jwt-secret" CORS_ALLOWED_ORIGINS="*" \
     WECOM_CORP_ID=test-corp WECOM_SECRET=test-secret WECOM_AGENT_ID=1 WECOM_TOKEN= WECOM_ENCODING_AES_KEY= \
-    AI_API_KEY= TYPESAFE_API_KEY= STORAGE_BASE_DIR="$LOCAL/test-uploads" \
+    AI_API_KEY= TYPESAFE_API_KEY= STORAGE_BASE_DIR="$LOCAL/test-uploads" REPORT_EXPORT_DIR="$LOCAL/test-exports" \
     nohup "$LOCAL/test-backend-bin" >"$LOG" 2>&1 &
   echo $! >"$PIDFILE"
   for _ in $(seq 1 60); do
@@ -50,4 +51,4 @@ down() {
     rm -f "$PIDFILE"; echo "test backend stopped"
   else echo "not running"; fi
 }
-case "${1:-}" in up) up ;; down) down ;; *) sed -n 2,16p "$0"; exit 1 ;; esac
+case "${1:-}" in up) up ;; down) down ;; *) sed -n 2,17p "$0"; exit 1 ;; esac
