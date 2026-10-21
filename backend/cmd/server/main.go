@@ -35,7 +35,9 @@ func main() {
 		log.Fatal("Failed to bootstrap application", zap.Error(err))
 	}
 
-	// Create HTTP server
+	// Create HTTP server. These timeouts suit ordinary JSON requests. Routes that take a long upload or stream a
+	// long answer (resume intake, SSE) replace them per request: middleware.UploadLimits for the read and
+	// write deadline, sse.Open for the write deadline of each frame.
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.Port),
 		Handler:      application.Router.Engine,
