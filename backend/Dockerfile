@@ -13,7 +13,10 @@ RUN ARCH=$(uname -m) && \
     chmod +x /usr/local/bin/migrate
 
 FROM alpine:3.19
-RUN apk --no-cache add ca-certificates tzdata curl
+# antiword reads .doc resumes; poppler-utils is pdftotext (the main PDF text engine) and pdftoppm (renders scanned
+# PDFs for the optional vision model); poppler-data is what pdftotext needs for the Chinese PDFs whose fonts are
+# not embedded. Keep the same list in Dockerfile.test-tools, which the converter tests run in.
+RUN apk --no-cache add ca-certificates tzdata curl antiword poppler-utils poppler-data
 WORKDIR /app
 COPY --from=builder /app/server .
 COPY --from=builder /app/admin-recover .

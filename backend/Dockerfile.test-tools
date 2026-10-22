@@ -1,0 +1,7 @@
+# The environment of the tests that run the real resume converters (pdftotext, pdftoppm, antiword): the backend
+# image's Alpine and the same packages as backend/Dockerfile, plus the Go toolchain. Built and run by
+# scripts/test-tools.sh (make test-tools); not a deployment image.
+FROM alpine:3.19
+RUN apk --no-cache add ca-certificates tzdata curl antiword poppler-utils poppler-data
+COPY --from=golang:1.24-alpine /usr/local/go /usr/local/go
+ENV PATH=/usr/local/go/bin:$PATH CGO_ENABLED=0 GOFLAGS=-mod=vendor GOCACHE=/gocache GOPATH=/gopath

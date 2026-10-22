@@ -226,6 +226,14 @@ test-backend-down:
 	./scripts/test-backend.sh down
 # --- end API tests ---
 
+# --- Converter tests ---
+# test-tools: the Go tests that need the real resume converters (pdftotext, pdftoppm, antiword) run in an Alpine
+# image built like the backend image (needs Docker; no database, no port). Without the tools they skip on a dev machine.
+.PHONY: test-tools
+test-tools:
+	./scripts/test-tools.sh
+# --- end Converter tests ---
+
 # --- Frontend tests ---
 # test-web: Vitest unit/component tests (no backend needed)
 # test-e2e: Playwright against the test backend :38110 (+ Vite on :35273; slot N: :38110+N / :35273+N); run `make test-env-up` first
@@ -246,7 +254,7 @@ test-e2e:
 #   backend unit -> frontend unit -> API integration -> E2E on a freshly reset test DB.
 # The test backend is always stopped afterwards, and the E2E exit code is preserved.
 .PHONY: test-all
-test-all: test-slot test test-web test-db test-api
+test-all: test-slot test test-web test-tools test-db test-api
 	./scripts/test-db.sh reset
 	$(MAKE) test-backend-up
 	cd frontend && npm run test:e2e; status=$$?; cd .. && $(MAKE) test-backend-down; exit $$status
