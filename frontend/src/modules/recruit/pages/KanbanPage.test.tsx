@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { DragEndEvent } from '@dnd-kit/core'
 import { renderWithProviders } from '@/test/render'
@@ -238,10 +238,12 @@ describe('KanbanPage: moving a card', () => {
     const move = vi.spyOn(candidateApi, 'changeStatus')
     renderWithProviders(<KanbanPage />)
     await screen.findAllByTestId('kanban-card')
-    drop(1, '待审')
-    drop(1, null)
-    drop(1, '淘汰') // a stage that is not on the board
-    drop(999, '面试中') // a card that is not on the board
+    await act(async () => {
+      drop(1, '待审')
+      drop(1, null)
+      drop(1, '淘汰') // a stage that is not on the board
+      drop(999, '面试中') // a card that is not on the board
+    })
     expect(move).not.toHaveBeenCalled()
     expect(namesIn('待审')).toEqual(['候选人1'])
   })
