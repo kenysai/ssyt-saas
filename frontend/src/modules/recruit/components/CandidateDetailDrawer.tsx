@@ -1,17 +1,25 @@
 import { useState } from 'react'
-import { Alert, Box, Button, Chip, CircularProgress, Divider, Drawer, IconButton, Paper, Tab, Tabs, Typography } from '@mui/material'
-import { Close as CloseIcon, Edit as EditIcon, Refresh as RefreshIcon, Star as StarIcon, Autorenew as RecycleIcon } from '@mui/icons-material'
+import { Alert, Box, Button, Chip, CircularProgress, Divider, Drawer, IconButton, Tab, Tabs, Typography } from '@mui/material'
+import {
+  Close as CloseIcon, Download as DownloadIcon, Edit as EditIcon, Refresh as RefreshIcon, Star as StarIcon, Autorenew as RecycleIcon, UploadFile as UploadIcon, AutoFixHigh as ReanalyzeIcon,
+} from '@mui/icons-material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { CANDIDATE_STATUSES, candidateApi, type CandidateStatus } from '../api'
-import { directionLabel, errorMessage, formatDateTime, formatSalaryRange, reasonLabel, sourceLabel, statusLabel } from '../utils'
+import { readMandatory, stageLabel, streamErrorText } from '../analysis'
+import { useIntakeStream } from '../useIntakeStream'
+import { RESUME_ACCEPT, directionLabel, errorMessage, formatSalaryRange, isResumeFile, reasonLabel, sourceLabel, statusLabel } from '../utils'
+import { AIEvaluationPanel } from './AIEvaluationPanel'
+import { AnalysisStateChip } from './AnalysisStateChip'
 import { CandidateFormDialog } from './CandidateFormDialog'
 import { CandidateStatusChip } from './CandidateStatusChip'
 import { CandidateTimeline } from './CandidateTimeline'
 import { RecommendDialog } from './RecommendDialog'
+import { MandatoryBadge } from './MandatoryBadge'
 import { RejectDialog } from './RejectDialog'
+import { ResumeDetailPanel } from './ResumeDetailPanel'
 import { StabilityPanel } from './StabilityPanel'
 import { ToPoolDialog } from './ToPoolDialog'
 
@@ -20,7 +28,10 @@ interface CandidateDetailDrawerProps {
   onClose: () => void
 }
 
-type TabKey = 'stability' | 'resume'
+type TabKey = 'stability' | 'ai' | 'resume'
+
+// A candidate whose analysis is running is read again this often until it ends.
+export const ANALYSIS_POLL_MS = 4000
 
 // Moving into or out of these asks first: onboarding starts a process, and leaving "rejected" drops the rejection.
 function confirmKind(from: CandidateStatus, to: CandidateStatus): 'toOnboarded' | 'fromOnboarded' | 'fromRejected' | null {
@@ -45,8 +56,10 @@ export function CandidateDetailDrawer({ candidateId, onClose }: CandidateDetailD
     queryKey: ['candidates', 'detail', candidateId],
     queryFn: () => candidateApi.get(candidateId!),
     enabled: candidateId != null,
+    refetchInterval: (q) => (q.state.data?.data?.analysis_status === 'analyzing' ? ANALYSIS_POLL_MS : false),
   })
   const c = data?.success === true && data.data && typeof data.data === 'object' ? data.data : undefined
+  const { state: reupload, run: runReupload, reset: resetReupload } = useIntakeStream()
 
   const refreshAll = () => {
     for (const key of ['candidates', 'jobs', 'project-teams', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
@@ -75,6 +88,24 @@ export function CandidateDetailDrawer({ candidateId, onClose }: CandidateDetailD
     },
   })
 
+  const reanalyze = useMutation({
+    mutationFn: () => candidateApi.reanalyze(candidateId!),
+    onSuccess: () => refreshAll(),
+    onError: (err) => toast.error(errorMessage(t, err, t('recruit.intake.eval.reanalyzeFailed'))),
+  })
+
+  const download = useMutation({
+    mutationFn: () => candidateApi.downloadResume(candidateId!, c?.resume_file_name ?? null),
+    onError: (err) => toast.error(errorMessage(t, err, t('recruit.intake.resume.downloadFailed'))),
+  })
+
+  const pickReupload = async (file: File | null) => {
+    if (!file) return
+    if (!isResumeFile(file.name)) return toast.error(t('recruit.intake.message.fileTypeHint'))
+    const end = await runReupload((onEvent, signal) => candidateApi.reuploadStream(candidateId!, file, onEvent, signal))
+    if (!end.failed) refreshAll()
+  }
+
   const requestStatus = (to: CandidateStatus) => {
     if (!c || to === c.current_status) return
     if (to === '淘汰') return setDialog('reject')
@@ -100,6 +131,15 @@ export function CandidateDetailDrawer({ candidateId, onClose }: CandidateDetailD
                 {inPool && <Chip size="small" color="warning" variant="outlined" label={t('recruit.label.pool')} />}
                 {c.project_team_name && <Chip size="small" color="secondary" variant="outlined" label={c.project_team_name} />}
                 {c.job_title && <Chip size="small" variant="outlined" label={c.job_title} />}
+                <AnalysisStateChip
+                  status={c.analysis_status}
+                  score={c.ai_match_score}
+                  startedAt={c.analysis_started_at}
+                  error={c.analysis_error}
+                  onRetry={canEdit ? () => reanalyze.mutate() : undefined}
+                  retrying={reanalyze.isPending}
+                />
+                <MandatoryBadge mandatory={readMandatory(c.ai_mandatory_check)} />
               </Box>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                 {[
@@ -142,11 +182,33 @@ export function CandidateDetailDrawer({ candidateId, onClose }: CandidateDetailD
               {canEdit && (
                 <Button size="small" startIcon={<EditIcon />} onClick={() => setDialog('edit')}>{t('recruit.action.editInfo')}</Button>
               )}
+              {canEdit && c.analysis_status === 'done' && (
+                <Button size="small" startIcon={<ReanalyzeIcon />} disabled={reanalyze.isPending} onClick={() => reanalyze.mutate()}>{t('recruit.intake.eval.reanalyze')}</Button>
+              )}
+              {canEdit && (
+                <Button component="label" size="small" startIcon={<UploadIcon />} disabled={reupload.busy}>
+                  {t('recruit.intake.resume.reupload')}
+                  <input type="file" hidden accept={RESUME_ACCEPT} aria-label={t('recruit.intake.resume.reuploadInput')} onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; void pickReupload(f) }} />
+                </Button>
+              )}
+              {c.has_resume_file && (
+                <Button size="small" startIcon={<DownloadIcon />} disabled={download.isPending} onClick={() => download.mutate()}>{t('recruit.intake.resume.download')}</Button>
+              )}
               <Button size="small" startIcon={<RefreshIcon />} disabled={isFetching} onClick={refreshAll}>{t('common.action.refresh')}</Button>
               <IconButton size="small" onClick={onClose} aria-label={t('common.action.close')}><CloseIcon /></IconButton>
             </Box>
           </Box>
           <Divider />
+          {reupload.stage && (
+            <Alert
+              sx={{ mx: 2, mt: 1.5, flexShrink: 0 }}
+              severity={reupload.failed ? 'error' : reupload.finished ? 'success' : 'info'}
+              icon={reupload.busy ? <CircularProgress size={16} /> : undefined}
+              action={!reupload.busy && <Button color="inherit" size="small" onClick={resetReupload}>{t('common.action.close')}</Button>}
+            >
+              {reupload.failed ? streamErrorText(t, reupload) : stageLabel(t, 'reupload', reupload)}
+            </Alert>
+          )}
 
           <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>
             <Box sx={{ flex: 1, minWidth: 0, overflow: 'auto', p: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -171,21 +233,12 @@ export function CandidateDetailDrawer({ candidateId, onClose }: CandidateDetailD
 
               <Tabs value={tab} onChange={(_, v: TabKey) => setTab(v)}>
                 <Tab value="stability" label={t('recruit.drawer.stability')} />
+                <Tab value="ai" label={t('recruit.drawer.ai')} />
                 <Tab value="resume" label={t('recruit.drawer.resume')} />
               </Tabs>
               {tab === 'stability' && <StabilityPanel candidate={c} canEdit={canEdit} />}
-              {tab === 'resume' && (
-                <Paper variant="outlined" sx={{ p: 2 }}>
-                  {c.resume_text ? (
-                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{c.resume_text}</Typography>
-                  ) : (
-                    <Alert severity="info">{t('recruit.message.noResume')}</Alert>
-                  )}
-                  <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 2 }}>
-                    {t('recruit.label.enteredBy', { name: c.created_by_name || t('recruit.label.system'), time: formatDateTime(c.created_at) })}
-                  </Typography>
-                </Paper>
-              )}
+              {tab === 'ai' && <AIEvaluationPanel candidate={c} canEdit={canEdit} onChanged={refreshAll} />}
+              {tab === 'resume' && <ResumeDetailPanel candidate={c} canEdit={canEdit} onChanged={refreshAll} />}
             </Box>
             <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', lg: 'block' } }} />
             <Box sx={{ width: 360, flexShrink: 0, display: { xs: 'none', lg: 'block' }, minHeight: 0 }}>
