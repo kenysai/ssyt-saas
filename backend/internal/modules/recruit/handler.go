@@ -15,7 +15,10 @@ import (
 
 // Handler parses requests, calls the service and maps its errors to HTTP answers. Business rules live in the
 // service.
-type Handler struct{ service *Service }
+type Handler struct {
+	service *Service
+	intake  *Intake // set by WithIntake; nil leaves the intake routes out
+}
 
 // NewHandler creates the handler.
 func NewHandler(service *Service) *Handler { return &Handler{service: service} }

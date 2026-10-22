@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"github.com/dgt-saas/backend/internal/app"
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/modules/recruit"
 	"github.com/dgt-saas/backend/internal/pkg/audit"
 	"github.com/dgt-saas/backend/internal/pkg/pinyinsort"
 	"github.com/dgt-saas/backend/internal/testutil/fakeai"
@@ -52,6 +54,11 @@ type Env struct {
 	// FakeAI is the stand-in for the AI provider (see package fakeai): the app's AI settings point at it, so no
 	// test ever reaches a real one. Reset empties its call log, script and modes before every test.
 	FakeAI *fakeai.Server
+	// RecruitWorker is the worker of resume intake. The background loop is off in the tests (nothing may happen
+	// behind a test's back): DrainRecruit runs everything that is queued, synchronously.
+	RecruitWorker *recruit.Worker
+	// StorageDir is where the app keeps uploaded files (resume files); tests look in it to see what is stored.
+	StorageDir string
 
 	wecomMu    sync.Mutex
 	wecomCodes map[string]string // login code -> WeCom userid; "" value = non-member
@@ -146,6 +153,7 @@ func build(dbURL string) (*Env, error) {
 		JWT:            config.JWTConfig{SecretKey: jwtSecret},
 		CORS:           config.CORSConfig{AllowedOrigins: "*"},
 		Storage:        config.StorageConfig{BaseDir: storageDir},
+		Recruit:        config.RecruitConfig{AIWorkers: 2, WorkerDisabled: true},
 		Report:         config.ReportConfig{ExportDir: filepath.Join(storageDir, "exports")},
 		TrustedProxies: "127.0.0.1/8",
 	}
@@ -167,6 +175,8 @@ func build(dbURL string) (*Env, error) {
 	env.JWT = auth.NewJWTManager(jwtSecret)
 	env.Sess = auth.NewSessionManager(rc, 0)
 	env.Audit = application.Audit
+	env.RecruitWorker = application.RecruitWorker
+	env.StorageDir = storageDir
 	return env, nil
 }
 
@@ -286,6 +296,9 @@ func (e *Env) Reset(t testing.TB) {
 	// would land in the table after it was emptied.
 	e.AuditFlush(t)
 	e.FakeAI.Reset()
+	if e.StorageDir != "" { // the files of the previous test: each test sees only what it stored itself
+		_ = os.RemoveAll(filepath.Join(e.StorageDir, "resumes"))
+	}
 	for _, q := range []string{resetSQL, baseCitiesSeedSQL(t), seedRBACSQL} {
 		if _, err := e.Pool.Exec(ctx, q); err != nil {
 			t.Fatalf("reset test data: %v", err)
@@ -302,6 +315,17 @@ func (e *Env) Reset(t testing.TB) {
 		if err := e.Redis.Del(ctx, keys...).Err(); err != nil {
 			t.Fatalf("clear rate-limit counters: %v", err)
 		}
+	}
+}
+
+// DrainRecruit does everything that is queued for the recruitment worker (analyses, batch import files) and
+// returns when nothing is left; it fails the test on an error.
+func (e *Env) DrainRecruit(t testing.TB) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := e.RecruitWorker.Drain(ctx); err != nil {
+		t.Fatalf("drain the recruitment queue: %v", err)
 	}
 }
 
@@ -485,6 +509,38 @@ func (e *Env) DoRaw(t testing.TB, id Identity, method, path, contentType string,
 	req.Header.Set("Content-Type", contentType)
 	e.authorize(t, req, id)
 	return e.serve(req)
+}
+
+// FormFile is a file part of a multipart request.
+type FormFile struct {
+	Field string // the form field, e.g. "file" or "files"
+	Name  string // the file name as the browser sends it
+	Data  []byte
+}
+
+// DoMultipart sends a multipart/form-data request (an upload) with the text fields and the files.
+func (e *Env) DoMultipart(t testing.TB, id Identity, method, path string, fields map[string]string, files ...FormFile) *Resp {
+	t.Helper()
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	for k, v := range fields {
+		if err := w.WriteField(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range files {
+		part, err := w.CreateFormFile(f.Field, f.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write(f.Data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return e.DoRaw(t, id, method, path, w.FormDataContentType(), buf.Bytes())
 }
 
 // DoWithToken sends an authenticated JSON-less request using a raw Bearer token,

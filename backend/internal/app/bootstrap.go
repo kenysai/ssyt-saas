@@ -2,14 +2,17 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/infra/aiclient"
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/infra/db"
 	"github.com/dgt-saas/backend/internal/infra/redis"
+	"github.com/dgt-saas/backend/internal/infra/storage"
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
@@ -30,6 +33,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/workplace"
 	"github.com/dgt-saas/backend/internal/modules/wecom/client"
 	"github.com/dgt-saas/backend/internal/pkg/audit"
+	"github.com/dgt-saas/backend/internal/pkg/resumetext"
 	"go.uber.org/zap"
 )
 
@@ -55,6 +59,9 @@ type Application struct {
 	InvoiceHandler         *invoice.Handler
 	// Audit is nil when AUDIT_ENABLED=false.
 	Audit *audit.Recorder
+	// RecruitWorker does the queued work of resume intake (analyses, batch files). It is running unless
+	// RECRUIT_WORKER_DISABLED; tests call its Drain.
+	RecruitWorker *recruit.Worker
 
 	auditStop context.CancelFunc // stops the partition maintainer
 	auditDone chan struct{}      // closed when the maintainer has stopped
@@ -168,7 +175,26 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	// Initialize recruit module (candidates, vacancies, project teams)
 	recruitRepo := recruit.NewRepository(database.Pool)
 	recruitService := recruit.NewService(recruitRepo)
-	recruitHandler := recruit.NewHandler(recruitService)
+	// Resume intake: uploaded files are kept in the file store, the AI steps use the OpenAI-compatible provider of
+	// the environment (AI_*), whose models and prompts the administrator tunes in the recruitment AI settings.
+	fileStore, err := storage.New(cfg.Storage.BaseDir)
+	if err != nil {
+		return nil, fmt.Errorf("resume file store: %w", err)
+	}
+	aiClient := aiclient.New(cfg.AI.APIKey, cfg.AI.BaseURL, cfg.AI.Model, cfg.AI.Timeout, log)
+	if !aiClient.Configured() {
+		log.Warn("AI_API_KEY is not set: uploaded resumes are stored as they are and their analysis fails")
+	}
+	extractor := resumetext.Default()
+	if pdftotext, antiword, pdftoppm := extractor.ToolsAvailable(); !pdftotext || !antiword || !pdftoppm {
+		log.Warn("resume converters missing: PDFs fall back to the weaker built-in reader, .doc files are refused, scanned PDFs cannot be read",
+			zap.Bool("pdftotext", pdftotext), zap.Bool("antiword", antiword), zap.Bool("pdftoppm", pdftoppm))
+	}
+	recruitAI := recruit.NewAI(aiClient, recruit.NewSettingsStore(database.Pool, cfg.AI.Model, aiClient.Configured()), cfg.AI.Model, nil, log)
+	recruitIntake := recruit.NewIntake(recruitService, recruitAI, fileStore, extractor, log)
+	recruitWorker := recruit.NewWorker(recruitIntake, cfg.Recruit.AIWorkers)
+	recruitService.SetWake(recruitWorker.Wake)
+	recruitHandler := recruit.NewHandler(recruitService).WithIntake(recruitIntake)
 
 	// Initialize allocation module
 	allocationRepo := allocation.NewRepository(database.Pool)
@@ -288,6 +314,12 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, changeLogHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, workplaceHandler, baseCityHandler, reportHandler, invoiceHandler, recruitHandler,
 		auditRec, audit.Options{SkipReads: cfg.Audit.SkipReads}, auditHandler)
 
+	if cfg.Recruit.WorkerDisabled {
+		log.Warn("RECRUIT_WORKER_DISABLED: queued resume analyses and batch files are not being worked on")
+	} else {
+		recruitWorker.Start()
+	}
+
 	return &Application{
 		Router:                 router,
 		db:                     database,
@@ -309,6 +341,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		AssetHandler:           assetHandler,
 		InvoiceHandler:         invoiceHandler,
 		Audit:                  auditRec,
+		RecruitWorker:          recruitWorker,
 		auditStop:              auditStop,
 		auditDone:              auditDone,
 	}, nil
@@ -316,6 +349,12 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 
 func (a *Application) Close() error {
 	var errs []error
+
+	// The recruitment worker first: the call it is making is cancelled and its claim given back (so another
+	// instance takes it at once), which needs the database.
+	if a.RecruitWorker != nil {
+		a.RecruitWorker.Stop()
+	}
 
 	// Stop the partition maintainer, then write out every queued audit event. The HTTP server has already been
 	// shut down by the caller, so every request that was in flight has queued its event. This must happen
