@@ -31,6 +31,17 @@ describe('WeComBindCallbackPage error messages', () => {
     expect(await screen.findByText('settings page')).toBeInTheDocument()
   })
 
+  it.each([
+    ['AUTH_WECOM_VERIFY_FAILED', '无法验证企业微信身份，请重试'],
+    ['AUTH_WECOM_USER_NOT_IN_ORG', '该企业微信账号不在本企业通讯录中'],
+    ['AUTH_WECOM_NOT_CONFIGURED', '企业微信登录未配置'],
+  ])('shows the translated message of %s, the code the bind endpoint answers', async (code, message) => {
+    vi.spyOn(meApi, 'bindWecom').mockRejectedValue(httpError(400, { code, message: 'server text' }))
+    show()
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.queryByText('server text')).not.toBeInTheDocument()
+  })
+
   it('keeps its own words when the server cannot be reached', async () => {
     vi.spyOn(meApi, 'bindWecom').mockRejectedValue(new Error('Network Error'))
     show()

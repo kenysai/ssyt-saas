@@ -9,8 +9,9 @@ import { apiErrorBody, errorBodyMessage, type ApiErrorBody } from '@/utils/apiEr
 
 type Phase = 'checking' | 'invalid' | 'ready' | 'registering' | 'unsupported'
 
-// Answers after which trying again cannot help: the link is unusable, or links are switched off.
-const FINAL_CODES = new Set(['AUTH_INVITATION_INVALID', 'AUTH_INVITATIONS_UNAVAILABLE'])
+// The answer after which trying again cannot help. Only the admin endpoint that issues a link can say that links are
+// switched off (AUTH_INVITATIONS_UNAVAILABLE); the public activation routes do not exist then, so it never reaches this page.
+const INVALID_LINK = 'AUTH_INVITATION_INVALID'
 
 // The page behind a one-time activation link. Its owner has no password and no session,
 // so the page does a single thing: register a Passkey on this device, then sign in.
@@ -26,11 +27,11 @@ export function ActivatePage() {
   const [error, setError] = useState<string | null>(null)
   const [invalidReason, setInvalidReason] = useState<ApiErrorBody | null>(null) // null: the link is invalid or expired
 
-  // A final answer ends the page on its reason (an invalid link keeps the page's own wording, which says what to do);
-  // any other leaves the form up with the reason, so the user can try again.
+  // An invalid link ends the page on its own wording, which says what to do; any other answer leaves the form up
+  // with its reason (the translated message of the code the server sent), so the user can try again.
   const showFailure = (body: ApiErrorBody | undefined, fallback: string) => {
-    if (body?.code && FINAL_CODES.has(body.code)) {
-      setInvalidReason(body.code === 'AUTH_INVITATION_INVALID' ? null : body)
+    if (body?.code === INVALID_LINK) {
+      setInvalidReason(null)
       setPhase('invalid')
       return
     }
@@ -59,7 +60,7 @@ export function ActivatePage() {
       .catch((err) => {
         if (cancelled) return
         const body = apiErrorBody(err)
-        setInvalidReason(body?.code && !FINAL_CODES.has(body.code) ? body : null)
+        setInvalidReason(body?.code && body.code !== INVALID_LINK ? body : null)
         setPhase('invalid')
       })
     return () => { cancelled = true }

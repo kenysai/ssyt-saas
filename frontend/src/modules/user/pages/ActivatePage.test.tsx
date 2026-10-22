@@ -53,11 +53,19 @@ describe('ActivatePage', () => {
     expect(finish).not.toHaveBeenCalled()
   })
 
-  it('says activation links are switched off, without a retry', async () => {
-    vi.spyOn(activationApi, 'begin').mockImplementation(() => apiError(400, 'AUTH_INVITATIONS_UNAVAILABLE'))
+  it('shows why the Passkey registration could not start and lets the user try again', async () => {
+    vi.spyOn(activationApi, 'begin').mockImplementation(() => apiError(400, 'AUTH_PASSKEY_BEGIN_FAILED'))
     await submit()
-    expect(await screen.findByText('激活链接功能未启用')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: SUBMIT })).not.toBeInTheDocument()
+    expect(await screen.findByText('无法开始通行密钥注册')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: SUBMIT })).toBeEnabled())
+  })
+
+  it('says it is too many requests when finishing is rate limited, and lets the user try again', async () => {
+    vi.spyOn(activationApi, 'finish').mockImplementation(() => apiError(429, 'TOO_MANY_REQUESTS'))
+    await submit()
+    expect(await screen.findByText('操作太频繁，请稍后再试')).toBeInTheDocument()
+    expect(screen.queryByText(INVALID)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: SUBMIT })).toBeEnabled())
   })
 
   it('shows why the Passkey was refused and lets the user try again', async () => {
