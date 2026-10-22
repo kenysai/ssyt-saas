@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { DragEndEvent } from '@dnd-kit/core'
 import { renderWithProviders } from '@/test/render'
+import { useAuthStore } from '@/store/authStore'
 import { candidateApi, interviewApi, jobApi, teamApi, type CandidateListItem, type Job, type ProjectTeam } from '../api'
 import { KanbanPage } from './KanbanPage'
 
@@ -35,6 +36,7 @@ const list = (items: CandidateListItem[], total = items.length) => vi.spyOn(cand
 
 beforeEach(() => {
   seq = 0
+  useAuthStore.setState({ user: { user_id: 'me', name: 'Me', roles: ['admin'] }, permissions: [] })
   dnd.props = null
   vi.spyOn(teamApi, 'list').mockResolvedValue({ success: true, data: [team(1, '蚂蚁CMS'), team(2, '巴西支付')] })
   vi.spyOn(jobApi, 'list').mockResolvedValue({ success: true, data: [job(7, 'Java', 1), job(8, 'Go', 2)] })
@@ -44,7 +46,10 @@ beforeEach(() => {
   vi.spyOn(interviewApi, 'list').mockResolvedValue({ success: true, data: [] })
   vi.spyOn(interviewApi, 'interviewerOptions').mockResolvedValue({ success: true, data: [] })
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  useAuthStore.setState({ user: null, permissions: [] })
+  vi.restoreAllMocks()
+})
 
 const column = (status: string) => screen.getByRole('region', { name: status })
 const namesIn = (status: string) => within(column(status)).queryAllByTestId('kanban-card').map((c) => c.textContent?.match(/候选人\d/)?.[0])
@@ -252,6 +257,20 @@ describe('KanbanPage: moving a card', () => {
     list([cand({ name: '候选人1' })])
     renderWithProviders(<KanbanPage />)
     await userEvent.click(await screen.findByTestId('kanban-card'))
+    expect(await screen.findByRole('dialog', { name: '候选人详情 - 候选人1' })).toBeInTheDocument()
+  })
+
+  it('cannot be moved by someone who may only view, but the card still opens the record', async () => {
+    useAuthStore.setState({ user: { user_id: 'v', name: 'V', roles: ['viewer'] }, permissions: ['recruit:view'] })
+    list([cand({ current_status: '待审', name: '候选人1' })])
+    const move = vi.spyOn(candidateApi, 'changeStatus')
+    renderWithProviders(<KanbanPage />)
+    const card = await screen.findByTestId('kanban-card')
+    expect(card).toHaveAttribute('aria-disabled', 'true')
+    await act(async () => { drop(1, '面试中') })
+    expect(move).not.toHaveBeenCalled()
+    expect(namesIn('待审')).toEqual(['候选人1'])
+    await userEvent.click(card)
     expect(await screen.findByRole('dialog', { name: '候选人详情 - 候选人1' })).toBeInTheDocument()
   })
 })

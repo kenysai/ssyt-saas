@@ -4,6 +4,7 @@ import { ChevronLeft as PrevIcon, ChevronRight as NextIcon, Refresh as RefreshIc
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ListPageShell } from '@/components'
+import { useAuthStore } from '@/store/authStore'
 import { interviewApi, type CalendarItem } from '../api'
 import { CandidateDetailDrawer } from '../components/CandidateDetailDrawer'
 import { CreatorFilter } from '../components/CreatorFilter'
@@ -21,6 +22,7 @@ const VIEW_KEYS: Record<CalendarView, string> = { month: 'viewMonth', week: 'vie
 export function InterviewCalendarPage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const canEdit = useAuthStore((s) => s.hasPermission('recruit:edit'))
   const [view, setView] = useState<CalendarView>('week')
   const [cursor, setCursor] = useState(() => new Date())
   const [creatorIds, setCreatorIds] = useState<string[]>([])
@@ -38,6 +40,8 @@ export function InterviewCalendarPage() {
   const events = listOf<CalendarItem>(data)
   const loadFailed = isError || isBrokenResponse(data, 'list')
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['interviews'] })
+  // Someone who may only view gets the record (which they cannot change) instead of the quick entry.
+  const pick = (e: CalendarItem) => (canEdit ? setQuick(e) : setFullId(e.candidate_id))
 
   return (
     <ListPageShell
@@ -68,7 +72,7 @@ export function InterviewCalendarPage() {
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
         {loadFailed && !isLoading && <LoadErrorAlert onRetry={refresh} />}
         <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
-          {!loadFailed && <InterviewCalendarBody view={view} cursor={cursor} events={events} onPick={setQuick} />}
+          {!loadFailed && <InterviewCalendarBody view={view} cursor={cursor} events={events} onPick={pick} />}
         </Box>
       </Box>
 

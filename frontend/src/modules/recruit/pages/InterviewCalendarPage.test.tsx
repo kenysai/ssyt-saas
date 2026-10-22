@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
+import { useAuthStore } from '@/store/authStore'
 import { candidateApi, interviewApi, type CalendarItem } from '../api'
 import { InterviewCalendarPage } from './InterviewCalendarPage'
 
@@ -18,10 +19,12 @@ const mockRange = (items: CalendarItem[] = []) => vi.spyOn(interviewApi, 'range'
 const lastCall = (spy: ReturnType<typeof mockRange>) => spy.mock.calls[spy.mock.calls.length - 1]
 
 beforeEach(() => {
+  useAuthStore.setState({ user: { user_id: 'me', name: 'Me', roles: ['admin'] }, permissions: [] })
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   vi.spyOn(candidateApi, 'creatorOptions').mockResolvedValue({ success: true, data: [{ id: 'u1', name: '李HR' }, { id: 'u2', name: '赵HR' }] })
 })
 afterEach(() => {
+  useAuthStore.setState({ user: null, permissions: [] })
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -176,5 +179,18 @@ describe('InterviewCalendarPage: the quick entry', () => {
     expect(await screen.findByRole('dialog', { name: '候选人详情 - 张三' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: '面试记录' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByRole('dialog', { name: '面试快捷录入 - 张三' })).not.toBeInTheDocument()
+  })
+
+  it('gives someone who may only view the record, which they cannot change, instead of the quick entry', async () => {
+    useAuthStore.setState({ user: { user_id: 'v', name: 'V', roles: ['viewer'] }, permissions: ['recruit:view'] })
+    vi.spyOn(candidateApi, 'get').mockResolvedValue({ success: true, data: { id: 101, name: '张三', stability_assessment: '', project_team_stability_template: [], candidate_scope: 'pipeline' } as never })
+    vi.spyOn(candidateApi, 'timeline').mockResolvedValue({ success: true, data: [] })
+    vi.spyOn(interviewApi, 'list').mockResolvedValue({ success: true, data: [] })
+    mockRange([event(1, at(14, 10, 0), { candidate_name: '张三' })])
+    renderWithProviders(<InterviewCalendarPage />)
+    await userEvent.click(await screen.findByTestId('calendar-event'))
+    expect(await screen.findByRole('dialog', { name: '候选人详情 - 张三' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: '面试快捷录入 - 张三' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '排面试' })).not.toBeInTheDocument()
   })
 })

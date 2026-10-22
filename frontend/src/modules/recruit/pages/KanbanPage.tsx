@@ -7,6 +7,7 @@ import {
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ListPageShell, useToast } from '@/components'
+import { useAuthStore } from '@/store/authStore'
 import { candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateStatus, type Job, type ProjectTeam } from '../api'
 import { CandidateDetailDrawer } from '../components/CandidateDetailDrawer'
 import { CreatorFilter } from '../components/CreatorFilter'
@@ -31,6 +32,7 @@ export function KanbanPage() {
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
+  const canEdit = useAuthStore((s) => s.hasPermission('recruit:edit'))
   const [filter, setFilter] = useState<BoardFilter>(EMPTY_BOARD_FILTER)
   const [creatorIds, setCreatorIds] = useState<string[]>([])
   const [openId, setOpenId] = useState<number | null>(null)
@@ -78,6 +80,7 @@ export function KanbanPage() {
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     setDragId(null)
+    if (!canEdit) return // moving a candidate is editing
     const c = items.find((x) => x.id === active.id)
     const status = over?.id as CandidateStatus | undefined
     if (!c || !status || !KANBAN_STATUSES.includes(status) || c.current_status === status) return
@@ -146,7 +149,7 @@ export function KanbanPage() {
               onDragCancel={() => setDragId(null)}
             >
               <Box sx={{ flex: 1, minHeight: 0, display: 'flex', gap: 2, overflowX: 'auto', pb: 0.5 }}>
-                {KANBAN_STATUSES.map((s) => <KanbanColumn key={s} status={s} candidates={buckets[s] ?? []} onOpen={setOpenId} />)}
+                {KANBAN_STATUSES.map((s) => <KanbanColumn key={s} status={s} candidates={buckets[s] ?? []} canDrag={canEdit} onOpen={setOpenId} />)}
               </Box>
               <DragOverlay>{dragged ? <KanbanCardOverlay candidate={dragged} /> : null}</DragOverlay>
             </DndContext>

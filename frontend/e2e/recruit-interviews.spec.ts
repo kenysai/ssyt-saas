@@ -1,7 +1,7 @@
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
+import { expect, request, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { expireFeedbackLink } from './db'
 import { WEB_ORIGIN } from './env'
-import { Api, t, toast, uniq } from './helpers'
+import { Api, BACKEND_URL, t, toast, uniq } from './helpers'
 
 interface ApiInterview {
   id: number
@@ -378,5 +378,119 @@ test.describe('the interviewer\'s feedback link', () => {
     } finally {
       await anon.context.close()
     }
+  })
+})
+
+// A server that is an older build, or fails: the interview screens say so inside the layout, with a way to try again,
+// and never show a white screen or an empty calendar for what is a failure.
+test.describe('interview screens against a server that does not answer as they expect', () => {
+  const notFound = (route: { fulfill: (o: object) => Promise<void> }) => route.fulfill({ status: 404, contentType: 'text/plain', body: '404 page not found' })
+
+  test('the calendar says it could not load, and the menu still works', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.route('**/api/interviews/range**', notFound)
+    await page.goto('/hr/calendar')
+    await expect(page.getByText(t('recruit.message.loadFailed'))).toBeVisible()
+    await expect(page.getByRole('button', { name: t('recruit.action.retry') })).toBeVisible()
+    await expect(page.getByTestId('calendar-event')).toHaveCount(0)
+    await page.getByRole('button', { name: t('nav.hrKanban') }).click()
+    await expect(page).toHaveURL(/\/hr\/kanban$/)
+    expect(errors).toEqual([])
+  })
+
+  test('the board says it could not load when the list is not a page', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.route(/\/api\/candidates\?/, (route) => route.fulfill({ json: { success: true, data: [] } }))
+    await page.goto('/hr/kanban')
+    await expect(page.getByText(t('recruit.message.loadFailed'))).toBeVisible()
+    await expect(page.getByRole('region', { name: t('recruit.status.review') })).toHaveCount(0)
+    expect(errors).toEqual([])
+  })
+
+  test('the interviews tab of a record says it could not load while the other tabs work', async ({ page }) => {
+    const api = await Api.create()
+    const cand = await api.createCandidate(uniq('Cand'))
+    try {
+      await page.route(/\/api\/candidates\/\d+\/interviews$/, notFound)
+      await page.goto('/hr/candidates')
+      await page.getByPlaceholder(t('recruit.filter.searchKeyword')).fill(cand.name)
+      await page.getByPlaceholder(t('recruit.filter.searchKeyword')).press('Enter')
+      await page.getByRole('button', { name: cand.name, exact: true }).click()
+      const drawer = page.getByRole('dialog', { name: t('recruit.drawer.title', { name: cand.name }) })
+      await expect(drawer.getByText(t('recruit.message.loadFailed'))).toBeVisible()
+      await expect(drawer.getByText(t('recruit.message.noInterviews'))).toHaveCount(0)
+      await drawer.getByRole('tab', { name: t('recruit.drawer.resume') }).click()
+      await expect(drawer.getByText('resume text')).toBeVisible()
+    } finally {
+      await api.purgeCandidate(cand.id)
+      await api.dispose()
+    }
+  })
+
+  test('the interviewer\'s page says it could not load, and not that the link is invalid, when the server fails', async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: WEB_ORIGIN, locale: 'zh-CN', storageState: { cookies: [], origins: [] } })
+    try {
+      const page = await context.newPage()
+      await page.route('**/api/interview-feedback/**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'INTERNAL_ERROR', message: 'boom' } }) }))
+      await page.goto(`/public/interview-feedback/${'y'.repeat(43)}`)
+      await expect(page.getByRole('button', { name: t('recruit.action.retry') })).toBeVisible()
+      await expect(page.getByText(t('recruit.label.feedbackInvalidTitle'))).toHaveCount(0)
+    } finally {
+      await context.close()
+    }
+  })
+})
+
+// The system HR role sees only what it entered itself, on the calendar and on the board as in the list.
+const HR_TOKEN = 'mock-dev-token:hr'
+test.describe('interviews and the data scope of HR', () => {
+  test.use({
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: WEB_ORIGIN,
+          localStorage: [
+            { name: 'access_token', value: HR_TOKEN },
+            { name: 'refresh_token', value: 'mock-refresh-token' },
+            { name: 'user', value: JSON.stringify({ user_id: 'mock_hr', name: 'Mock HR', roles: ['hr'] }) },
+            { name: 'language', value: 'zh' },
+          ],
+        },
+      ],
+    },
+  })
+
+  let admin: Api
+  let hr: Api
+  const ids: number[] = []
+  test.beforeAll(async () => {
+    admin = await Api.create()
+    hr = new Api(await request.newContext({ baseURL: BACKEND_URL, extraHTTPHeaders: { Authorization: `Bearer ${HR_TOKEN}` } }))
+  })
+  test.afterAll(async () => {
+    for (const id of ids) await admin.purgeCandidate(id)
+    await admin.dispose()
+    await hr.dispose()
+  })
+
+  test('HR sees its own interviews on the calendar and its own cards on the board, and not the administrator\'s', async ({ page }) => {
+    const mine = await hr.createCandidate(uniq('Mine'))
+    const theirs = await admin.createCandidate(uniq('Theirs'))
+    ids.push(mine.id, theirs.id)
+    for (const [who, cand] of [[hr, mine], [admin, theirs]] as const) {
+      await who.post(`/api/candidates/${cand.id}/interviews`, { appointment_time: inDays(0, 10).toISOString(), interviewer_name: 'Iv' })
+    }
+
+    await page.goto('/hr/calendar')
+    await expect(page.getByTestId('calendar-event').filter({ hasText: mine.name })).toBeVisible()
+    await expect(page.getByTestId('calendar-event').filter({ hasText: theirs.name })).toHaveCount(0)
+
+    await page.goto('/hr/kanban')
+    await page.getByRole('textbox', { name: t('recruit.filter.searchKeyword') }).fill('E2E')
+    await expect(page.getByTestId('kanban-card').filter({ hasText: mine.name })).toBeVisible()
+    await expect(page.getByTestId('kanban-card').filter({ hasText: theirs.name })).toHaveCount(0)
   })
 })

@@ -10,11 +10,12 @@ interface CardBodyProps extends HTMLAttributes<HTMLDivElement> {
   candidate: CandidateListItem
   dragging?: boolean
   overlay?: boolean
+  draggable?: boolean // false for someone who may only view: the card opens the record and cannot be moved
 }
 
 // What a card shows of a candidate: the name and the AI score, the vacancy, base and team, the phone, the expected
 // salary and how many interview rounds are recorded.
-const CardBody = forwardRef<HTMLDivElement, CardBodyProps>(function CardBody({ candidate: c, dragging, overlay, ...rest }, ref) {
+const CardBody = forwardRef<HTMLDivElement, CardBodyProps>(function CardBody({ candidate: c, dragging, overlay, draggable = true, ...rest }, ref) {
   const { t } = useTranslation()
   return (
     <Paper
@@ -22,7 +23,7 @@ const CardBody = forwardRef<HTMLDivElement, CardBodyProps>(function CardBody({ c
       variant="outlined"
       data-testid="kanban-card"
       {...rest}
-      sx={{ p: 1.5, cursor: overlay ? 'grabbing' : 'grab', opacity: dragging ? 0.35 : 1, boxShadow: overlay ? 6 : 0, touchAction: 'none', '&:hover': { borderColor: 'primary.main' } }}
+      sx={{ p: 1.5, cursor: overlay ? 'grabbing' : draggable ? 'grab' : 'pointer', opacity: dragging ? 0.35 : 1, boxShadow: overlay ? 6 : 0, touchAction: 'none', '&:hover': { borderColor: 'primary.main' } }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 1 }}>
         <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{c.name}</Typography>
@@ -54,13 +55,14 @@ const CardBody = forwardRef<HTMLDivElement, CardBodyProps>(function CardBody({ c
 
 interface KanbanCardProps {
   candidate: CandidateListItem
+  canDrag: boolean
   onOpen: () => void
 }
 
 // A candidate's card on the board: draggable to another stage, a click opens the record.
-export function KanbanCard({ candidate, onOpen }: KanbanCardProps) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: candidate.id })
-  return <CardBody ref={setNodeRef} candidate={candidate} dragging={isDragging} onClick={onOpen} {...attributes} {...listeners} />
+export function KanbanCard({ candidate, canDrag, onOpen }: KanbanCardProps) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: candidate.id, disabled: !canDrag })
+  return <CardBody ref={setNodeRef} candidate={candidate} dragging={isDragging} draggable={canDrag} onClick={onOpen} {...attributes} {...listeners} />
 }
 
 // The copy of a card that follows the pointer while it is dragged.

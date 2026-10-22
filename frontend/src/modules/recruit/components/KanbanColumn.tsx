@@ -10,12 +10,13 @@ const HEADER_COLORS: Record<string, string> = { 待审: 'grey.600', 待约面: '
 interface KanbanColumnProps {
   status: CandidateStatus
   candidates: CandidateListItem[]
+  canDrag: boolean
   onOpen: (id: number) => void
 }
 
 // One stage of the board: the cards in it, scrolling on their own under a header that stays, and the place to drop
 // a card to move the candidate here.
-export function KanbanColumn({ status, candidates, onOpen }: KanbanColumnProps) {
+export function KanbanColumn({ status, candidates, canDrag, onOpen }: KanbanColumnProps) {
   const { t } = useTranslation()
   const { setNodeRef, isOver } = useDroppable({ id: status })
   return (
@@ -34,7 +35,7 @@ export function KanbanColumn({ status, candidates, onOpen }: KanbanColumnProps) 
         {candidates.length === 0 && (
           <Typography variant="caption" color="text.secondary" align="center" sx={{ py: 3 }}>{t('recruit.message.kanbanDropHere')}</Typography>
         )}
-        {candidates.map((c) => <KanbanCard key={c.id} candidate={c} onOpen={() => onOpen(c.id)} />)}
+        {candidates.map((c) => <KanbanCard key={c.id} candidate={c} canDrag={canDrag} onOpen={() => onOpen(c.id)} />)}
       </Box>
     </Paper>
   )
