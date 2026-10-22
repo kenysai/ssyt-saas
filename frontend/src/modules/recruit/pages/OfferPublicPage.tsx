@@ -185,7 +185,7 @@ export function OfferPublicPage() {
     setBusy(true)
     try {
       data(await offerLinkApi.decline(token, phone4, reason, note.trim()))
-      setLetter((l) => (l ? { ...l, status: '已拒绝' } : l))
+      setLetter((l) => (l ? { ...l, status: '已拒绝', candidate_decided_at: new Date().toISOString() } : l))
       setReadonly(true)
       setScreen('doneDecline')
     } catch (err) {

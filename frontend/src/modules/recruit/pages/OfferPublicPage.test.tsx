@@ -259,6 +259,17 @@ describe('OfferPublicPage: declining', () => {
     expect(await screen.findByText('已收到您的反馈')).toBeInTheDocument()
   })
 
+  it('then shows the letter as the candidate\'s own archive copy, with nothing left to answer', async () => {
+    vi.spyOn(offerLinkApi, 'decline').mockResolvedValue(ok({ ok: true }))
+    await open()
+    await userEvent.click(screen.getByRole('button', { name: '婉拒此次邀请' }))
+    await userEvent.click(await screen.findByRole('button', { name: '其他原因' }))
+    await userEvent.click(screen.getByRole('button', { name: '确认婉拒' }))
+    await userEvent.click(await screen.findByRole('button', { name: '查看 / 打印录用通知书' }))
+    expect(await screen.findByText('您已婉拒此 Offer，以下为存档版本')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '签名并接受 Offer' })).not.toBeInTheDocument()
+  })
+
   it('offers the six reasons', async () => {
     await open()
     await userEvent.click(screen.getByRole('button', { name: '婉拒此次邀请' }))
