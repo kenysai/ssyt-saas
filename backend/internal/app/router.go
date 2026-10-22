@@ -121,6 +121,11 @@ func NewRouter(
 			wecomCallbackHandler.RegisterPublicRoutes(api)
 		}
 
+		// Recruitment: the interviewer's feedback link is public; the token in its path is the authorisation.
+		if recruitHandler != nil {
+			recruitHandler.RegisterPublicRoutes(api, redisClient)
+		}
+
 		// Protected routes
 		protected := api.Group("")
 		protected.Use(authMiddleware.RequireAuth())

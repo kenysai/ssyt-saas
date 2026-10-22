@@ -77,6 +77,7 @@ export const AUDIT_ACTIONS = [
   'outbound', 'repair_start', 'repair_end', 'rebalance', 'recalculate', 'reorder', 'bind', 'begin', 'finish',
   'verify', 'callback',
   'upload_resume', 'reupload_resume', 'batch_upload', 'rescore', 'parse_structure', 'reanalyze',
+  'feedback_token', 'parse_link', 'submit_feedback',
   'audit.purge', 'invitation.created', 'first_admin.created', 'passkeys.revoked',
 ] as const
 
@@ -87,6 +88,7 @@ export const AUDIT_RESOURCES = [
   'invoices', 'invoice-sellers', 'invoice-parties', 'reports', 'users', 'roles', 'permissions', 'menus',
   'position-configs', 'tech-stack-configs', 'wecom', 'admin', 'auth', 'audit',
   'resume', 'recruit',
+  'interviews', 'interview-feedback',
 ] as const
 
 // i18n keys cannot contain the key separator: "audit.purge" is audit_purge, "candidates/trash" is candidates_trash.

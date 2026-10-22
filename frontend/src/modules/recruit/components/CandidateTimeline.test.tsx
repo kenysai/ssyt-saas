@@ -93,4 +93,16 @@ describe('CandidateTimeline', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }))
     await waitFor(() => expect(del).toHaveBeenCalledWith(1, 1))
   })
+
+  it('words the interviewer\'s answer by its own name, not as a note, and shows what it says', async () => {
+    as(['hr'])
+    vi.spyOn(candidateApi, 'timeline').mockResolvedValue({
+      success: true,
+      data: [ev(7, { event_type: '面试官反馈已提交', content: '第 1 轮 · 王成龙 · 已通过反馈链接提交评价（建议：通过）', operator_user_id: null })],
+    })
+    renderWithProviders(<CandidateTimeline candidateId={1} canEdit />)
+    const event = await row('第 1 轮 · 王成龙 · 已通过反馈链接提交评价（建议：通过）')
+    expect(within(event).getByText('面试官反馈已提交')).toBeInTheDocument()
+    expect(within(event).queryByRole('button', { name: '删除' })).not.toBeInTheDocument() // a system event, never deleted by hand
+  })
 })

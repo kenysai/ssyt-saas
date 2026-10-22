@@ -3,8 +3,10 @@
 package apitest
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,6 +95,9 @@ func TestAuditOneAddressCannotFillTheTable(t *testing.T) {
 		if r.Method != "GET" || r.Path == "/api/wecom/callback" { // public: a failed verification is a 403 (see audit_wecom_callback_test)
 			continue
 		}
+		if r.Path == "/api/interview-feedback/:token" { // public (no login, so never a 401): the interviewer's link, see recruit_interview_public_test
+			continue
+		}
 		path := routeParam.ReplaceAllString(r.Path, "1")
 		if env.Do(t, testutil.Token("forged-"+strconv.Itoa(sent)), "GET", path+"?n="+strconv.Itoa(sent), nil).Status == 401 {
 			sent++
@@ -172,4 +177,41 @@ func TestAuditQueueFullAndNonReadEvents(t *testing.T) {
 		t.Error("the write itself happened")
 	}
 	release()
+}
+
+// The interviewer's public feedback routes take no login, so a forged token is a 404 (or a 429 once the rate limit
+// is hit), never a 401. A flood of them from one address must stay inside the same anonymous budget: the rows are
+// merged per method and route, and whatever is beyond the budget is counted as dropped.
+func TestAuditFloodOfForgedFeedbackTokensIsBounded(t *testing.T) {
+	env := testutil.New(t)
+	clearFeedbackLimits(t, env)
+	before := droppedAnonymous(t, env)
+	const gets, posts = 80, 40
+	statuses := map[int]int{}
+	for i := 0; i < gets; i++ {
+		n := strconv.Itoa(i)
+		token := strings.Repeat("f", 40) + fmt.Sprintf("%03d", i) // a different, well-formed token each time
+		statuses[limitedGet(t, env, token+"?v="+n).Status]++
+	}
+	for i := 0; i < posts; i++ {
+		token := strings.Repeat("e", 40) + fmt.Sprintf("%03d", i)
+		statuses[limitedPost(t, env, token, map[string]any{"technical_feedback": goodComment}).Status]++
+	}
+	if statuses[404] == 0 || statuses[429] == 0 || statuses[404]+statuses[429] != gets+posts {
+		t.Fatalf("forged tokens are 404, and 429 beyond the rate limit: %v", statuses)
+	}
+	rows := auditRows(t, env, "route = '/api/interview-feedback/:token' AND user_id IS NULL")
+	dropped := droppedAnonymous(t, env) - before
+	// merged per address, method, route and status: GET and POST, each 404 and 429, whatever the token or query
+	if len(rows) != 4 {
+		t.Errorf("%d forged requests gave %d rows, want 4: %+v", gets+posts, len(rows), rows)
+	}
+	if int(dropped)+sumRepeats(rows) != gets+posts {
+		t.Errorf("every refused request is in a row's repeat_count or counted as dropped: %d + %d != %d", sumRepeats(rows), int(dropped), gets+posts)
+	}
+	for _, r := range rows {
+		if strings.Contains(r.Text, "fffffffff") || strings.Contains(r.Text, "eeeeeeeee") {
+			t.Errorf("a forged token is in the audit log: %s", r.Route)
+		}
+	}
 }

@@ -3,7 +3,7 @@ import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
-import { candidateApi, type CandidateDetail } from '../api'
+import { candidateApi, interviewApi, type CandidateDetail } from '../api'
 import { ANALYSIS_POLL_MS, CandidateDetailDrawer } from './CandidateDetailDrawer'
 
 const ok = <T,>(data: T) => ({ success: true, data }) as never
@@ -20,6 +20,9 @@ const detail = (over: Partial<CandidateDetail> = {}): CandidateDetail => ({
 beforeEach(() => {
   useAuthStore.setState({ permissions: ['recruit:view', 'recruit:edit'], user: { user_id: 'u', name: 'u', roles: [] } })
   vi.spyOn(candidateApi, 'timeline').mockResolvedValue(ok([]))
+  // the record opens on the interviews tab (M3)
+  vi.spyOn(interviewApi, 'list').mockResolvedValue(ok([]))
+  vi.spyOn(interviewApi, 'interviewerOptions').mockResolvedValue(ok([]))
 })
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); useAuthStore.setState({ user: null, permissions: [] }) })
 

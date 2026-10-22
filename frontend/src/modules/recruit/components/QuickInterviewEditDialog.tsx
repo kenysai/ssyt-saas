@@ -1,0 +1,193 @@
+import { useState } from 'react'
+import {
+  Avatar, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, Link, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography,
+} from '@mui/material'
+import { AutoAwesome as SparkleIcon, Link as LinkIcon, OpenInNew as OpenIcon } from '@mui/icons-material'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { useToast } from '@/components'
+import { ADVANCE_OPTIONS, candidateApi, interviewApi, type AdvanceTo, type CalendarItem, type InterviewResult } from '../api'
+import { asNumber, asRecord, buildQuickEditRequest, isHttpUrl, quickEditDefaults, resultLabel, textList, type QuickEditState } from '../interviewUtils'
+import { errorMessage, formatDateTime } from '../utils'
+import { CandidateStatusChip } from './CandidateStatusChip'
+
+const QUICK_RESULTS: InterviewResult[] = ['通过', '未通过', '爽约']
+const RESULT_COLORS = { 通过: 'success', 未通过: 'error', 爽约: 'warning' } as const
+const ADVANCE_KEYS: Record<AdvanceTo, string> = { next_round: 'quickAdvanceNextRound', pending_offer: 'quickAdvancePendingOffer', keep: 'quickAdvanceKeep' }
+
+interface QuickInterviewEditDialogProps {
+  event: CalendarItem
+  onClose: () => void
+  onSaved: () => void
+  onOpenFullDetail: () => void
+}
+
+// The quick entry from the calendar: the comment and the result of one interview (and the candidate's stability
+// notes) without leaving the calendar. A waiting interview starts at "pass, next round", the usual outcome.
+export function QuickInterviewEditDialog({ event, onClose, onSaved, onOpenFullDetail }: QuickInterviewEditDialogProps) {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const waiting = event.result === '待面试'
+  const [state, setState] = useState<QuickEditState>(() => quickEditDefaults(event.result))
+  const [feedback, setFeedback] = useState(event.technical_feedback || '')
+  const [stability, setStability] = useState<string | null>(null) // null: not touched, the candidate's own text stands
+
+  const { data } = useQuery({ queryKey: ['candidates', 'detail', event.candidate_id], queryFn: () => candidateApi.get(event.candidate_id) })
+  const candidate = data?.success === true && data.data && typeof data.data === 'object' ? data.data : undefined
+  const savedStability = candidate?.stability_assessment || ''
+
+  // The AI evaluation as the resume parsing stored it (it may be missing or of another shape).
+  const ai = asRecord((candidate as { ai_parsed_info?: unknown } | undefined)?.ai_parsed_info)
+  const dims = asRecord(ai.dimensions)
+  const suggestions = textList(ai.interview_suggestions)
+  const scores: [string, number | null][] = [
+    [t('recruit.label.aiOverall'), event.candidate_ai_score],
+    [t('recruit.label.aiTech'), asNumber(dims.tech_match)],
+    [t('recruit.label.aiBackground'), asNumber(dims.background_match)],
+    [t('recruit.label.aiStable'), asNumber(dims.stability_match)],
+  ]
+
+  const save = useMutation({
+    mutationFn: async () => {
+      await interviewApi.update(event.candidate_id, event.id, buildQuickEditRequest(state, feedback))
+      if (stability !== null && stability !== savedStability) await candidateApi.update(event.candidate_id, { stability_assessment: stability })
+    },
+    onSuccess: () => {
+      toast.success(t('recruit.toast.interviewSaved'))
+      onSaved()
+    },
+    onError: (err) => toast.error(errorMessage(t, err, t('recruit.toast.saveFailed'))),
+    // the interview may be saved even when the stability notes were not: show what the server has now
+    onSettled: () => {
+      for (const key of ['interviews', 'candidates', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
+    },
+  })
+
+  const job = [event.project_team_name, event.job_title].filter(Boolean).join('-')
+
+  return (
+    <Dialog open onClose={save.isPending ? undefined : onClose} maxWidth="md" fullWidth slotProps={{ paper: { 'aria-label': t('recruit.dialog.quickEdit', { name: event.candidate_name }) } }}>
+      <Box sx={{ px: 3, py: 2, display: 'flex', alignItems: 'flex-start', gap: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+        <Avatar sx={{ bgcolor: 'primary.main', width: 40, height: 40 }}>{event.candidate_name.slice(0, 1)}</Avatar>
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{event.candidate_name}</Typography>
+            <CandidateStatusChip candidate={{ current_status: event.candidate_current_status, rejection_reason: null, rejection_note: null, rejected_by_name: null, rejected_at: null }} />
+            <Chip size="small" variant="outlined" color="warning" icon={<SparkleIcon />} label={event.candidate_ai_score} />
+            <Typography variant="caption" color="text.secondary">{t('recruit.label.roundN', { n: event.round_number })}</Typography>
+            {isHttpUrl(event.meeting_link) && (
+              <Link href={event.meeting_link!} target="_blank" rel="noopener noreferrer" variant="caption" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                <LinkIcon sx={{ fontSize: 14 }} /> {event.meeting_platform || t('recruit.label.meetingLink')} <OpenIcon sx={{ fontSize: 12 }} />
+              </Link>
+            )}
+          </Box>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, mt: 0.5 }}>
+            <span>{event.candidate_phone}</span>
+            <span>{job || '-'}</span>
+            {candidate?.expected_salary && <span>{t('recruit.label.expectedSalary', { salary: candidate.expected_salary })}</span>}
+            <span>{t('recruit.label.interviewerIs', { name: event.interviewer_name })}</span>
+            <span>{formatDateTime(event.appointment_time)}</span>
+          </Typography>
+        </Box>
+      </Box>
+
+      <DialogContent sx={{ p: 0, display: 'flex', flexDirection: { xs: 'column', md: 'row' } }}>
+        <Box sx={{ flex: 1, minWidth: 0, p: 3, display: 'flex', flexDirection: 'column', gap: 2, borderRight: { md: 1 }, borderRightColor: { md: 'divider' } }}>
+          <TextField
+            label={t('recruit.label.technicalFeedback')}
+            multiline
+            minRows={6}
+            fullWidth
+            value={feedback}
+            placeholder={t('recruit.placeholder.technicalFeedback')}
+            onChange={(e) => setFeedback(e.target.value)}
+          />
+          <TextField
+            label={t('recruit.label.stabilityFollows')}
+            multiline
+            minRows={5}
+            fullWidth
+            disabled={!candidate}
+            value={stability ?? savedStability}
+            placeholder={t('recruit.placeholder.stabilityQuick')}
+            onChange={(e) => setStability(e.target.value)}
+          />
+        </Box>
+
+        <Box sx={{ width: { md: 340 }, flexShrink: 0, p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Paper variant="outlined" sx={{ p: 1.5 }} role="region" aria-label={t('recruit.label.aiAssessment')}>
+            <Typography variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 1 }}>
+              <SparkleIcon fontSize="small" color="primary" /> {t('recruit.label.aiAssessment')}
+            </Typography>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1 }}>
+              {scores.map(([label, value]) => (
+                <Box key={label} sx={{ bgcolor: 'action.hover', borderRadius: 1, py: 0.5, textAlign: 'center' }}>
+                  <Typography variant="caption" color="text.secondary" component="div">{label}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{value ?? '-'}</Typography>
+                </Box>
+              ))}
+            </Box>
+            {suggestions.length > 0 && (
+              <Box component="details" sx={{ mt: 1 }}>
+                <Box component="summary" sx={{ cursor: 'pointer', typography: 'caption', color: 'primary.main', fontWeight: 600 }}>{t('recruit.label.aiInterviewSuggestions')}</Box>
+                {suggestions.map((s, i) => <Typography key={i} variant="caption" component="div" sx={{ whiteSpace: 'pre-wrap', mt: 0.5 }}>{s}</Typography>)}
+              </Box>
+            )}
+          </Paper>
+
+          <Typography variant="caption" color={waiting ? 'text.secondary' : 'warning.dark'} sx={{ bgcolor: waiting ? 'action.hover' : 'warning.light', borderRadius: 1, px: 1.25, py: 0.75 }}>
+            {waiting ? t('recruit.label.quickPendingNote') : t('recruit.label.quickRecordedNote', { result: resultLabel(t, event.result) })}
+          </Typography>
+
+          <Box>
+            <Typography variant="body2" sx={{ mb: 1 }}>{t('recruit.field.result')}</Typography>
+            <ToggleButtonGroup
+              exclusive
+              fullWidth
+              size="small"
+              value={state.result}
+              aria-label={t('recruit.field.result')}
+              onChange={(_, v: InterviewResult | null) => v && setState((s) => ({ result: v, advance: v === '通过' ? s.advance : '' }))}
+            >
+              {QUICK_RESULTS.map((r) => <ToggleButton key={r} value={r} color={RESULT_COLORS[r as keyof typeof RESULT_COLORS]}>{resultLabel(t, r)}</ToggleButton>)}
+            </ToggleButtonGroup>
+          </Box>
+
+          {/* the server moves the candidate only when the result changes, so a recorded pass has nothing to choose */}
+          {state.result === '通过' && state.result !== event.result && (
+            <Box>
+              <Typography variant="body2" sx={{ mb: 1 }}>{t('recruit.field.advance_to')}</Typography>
+              <ToggleButtonGroup
+                exclusive
+                orientation="vertical"
+                fullWidth
+                size="small"
+                value={state.advance}
+                aria-label={t('recruit.field.advance_to')}
+                onChange={(_, v: AdvanceTo | null) => setState((s) => ({ ...s, advance: v ?? '' }))}
+                sx={{ '& .MuiToggleButton-root': { alignItems: 'flex-start', flexDirection: 'column', textTransform: 'none', textAlign: 'left' } }}
+              >
+                {ADVANCE_OPTIONS.map((a) => (
+                  <ToggleButton key={a} value={a} color="primary">
+                    <b>{t(`recruit.label.${ADVANCE_KEYS[a]}`)}</b>
+                    <Typography variant="caption" sx={{ opacity: 0.7 }}>{t(`recruit.label.${ADVANCE_KEYS[a]}Hint`)}</Typography>
+                  </ToggleButton>
+                ))}
+              </ToggleButtonGroup>
+            </Box>
+          )}
+        </Box>
+      </DialogContent>
+
+      <DialogActions sx={{ px: 3, justifyContent: 'flex-start', bgcolor: 'action.hover' }}>
+        <Button size="small" onClick={onOpenFullDetail}>{t('recruit.action.fullDetail')}</Button>
+        <Box sx={{ flex: 1 }} />
+        <Button onClick={onClose} disabled={save.isPending}>{t('common.action.cancel')}</Button>
+        <Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()} startIcon={save.isPending ? <CircularProgress size={14} color="inherit" /> : undefined}>
+          {t(waiting ? 'recruit.action.recordResult' : 'common.action.save')}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
