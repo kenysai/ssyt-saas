@@ -352,6 +352,10 @@ var archiveDateKeys = []string{"面试日期", "日期"}
 
 // FindArchiveHits lists the historical records of a phone number, newest first. The number is normalised like
 // the archive's phone_norm; anything that is not a mainland mobile number has no history.
+//
+// Deliberately NOT limited by the owner scope (no ownerCond): like rims, every uploader sees the history of a
+// number whoever imported it, and the row's data may hold sensitive notes from the old system. Narrowing this
+// needs a created_by_user_id column on resume_archive first.
 func (r *Repository) FindArchiveHits(ctx context.Context, q Querier, phone string) ([]ArchiveRecord, error) {
 	norm := NormalizePhone(phone)
 	if !isMobile(norm) {
