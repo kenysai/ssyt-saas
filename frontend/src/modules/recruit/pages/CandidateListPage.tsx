@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import {
-  Autocomplete, Badge, Box, Button, Chip, FormControl, IconButton, InputAdornment, InputLabel, Link, MenuItem, Popover, Select, TextField, Tooltip, Typography,
+  Autocomplete, Badge, Box, Button, FormControl, IconButton, InputAdornment, InputLabel, Link, MenuItem, Popover, Select, TextField, Tooltip, Typography,
 } from '@mui/material'
 import {
-  Add as AddIcon, Delete as DeleteIcon, FilterList as FilterIcon, Refresh as RefreshIcon, Search as SearchIcon, Star as StarIcon, Visibility as VisibilityIcon,
+  Add as AddIcon, Delete as DeleteIcon, FilterList as FilterIcon, Refresh as RefreshIcon, Search as SearchIcon, Star as StarIcon, UploadFile as UploadIcon, Visibility as VisibilityIcon,
 } from '@mui/icons-material'
 import type { GridColDef, GridSortModel } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -11,13 +11,19 @@ import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { CANDIDATE_STATUSES, candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateSort, type Job, type ProjectTeam } from '../api'
+import { AIScoreHoverCard } from '../components/AIScoreHoverCard'
+import { BatchImportDialog } from '../components/BatchImportDialog'
 import { CandidateDetailDrawer } from '../components/CandidateDetailDrawer'
 import { CandidateFormDialog } from '../components/CandidateFormDialog'
 import { CandidateStatusChip } from '../components/CandidateStatusChip'
 import { CreatorFilter } from '../components/CreatorFilter'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
+import { ResumeUploadDialog } from '../components/ResumeUploadDialog'
 import { ToPoolDialog } from '../components/ToPoolDialog'
-import { errorMessage, formatDateTime, isBrokenResponse, listOf, pageOf, relativeTimeWithMonths, scoreTone, statusLabel, toApiPage } from '../utils'
+import { errorMessage, formatDateTime, isBrokenResponse, listOf, pageOf, relativeTimeWithMonths, statusLabel, toApiPage } from '../utils'
+
+// While a row of the page is being analysed the list is read again this often, so the score appears by itself.
+export const LIST_POLL_MS = 4000
 
 const EMPTY_FILTERS = { status: '', creatorIds: [] as string[], teamId: '', jobTitle: '' }
 
@@ -42,7 +48,7 @@ export function CandidateListPage() {
   const [sortModel, setSortModel] = useState<GridSortModel>([])
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const [drawerId, setDrawerId] = useState<number | null>(null)
-  const [creating, setCreating] = useState(false)
+  const [dialog, setDialog] = useState<'upload' | 'manual' | 'batch' | null>(null)
   const [poolTarget, setPoolTarget] = useState<CandidateListItem | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<CandidateListItem | null>(null)
 
@@ -69,6 +75,7 @@ export function CandidateListPage() {
     queryKey: ['candidates', params, paginationModel],
     queryFn: () => candidateApi.list({ ...params, page: toApiPage(paginationModel.page), page_size: paginationModel.pageSize }),
     placeholderData: keepPreviousData,
+    refetchInterval: (q) => (pageOf<CandidateListItem>(q.state.data).items.some((r) => r.analysis_status === 'analyzing') ? LIST_POLL_MS : false),
   })
   const { items: rows, total } = pageOf<CandidateListItem>(data)
   const loadFailed = isError || isBrokenResponse(data, 'page')
@@ -98,6 +105,12 @@ export function CandidateListPage() {
       setDeleteTarget(null)
       toast.error(errorMessage(t, err, t('recruit.toast.deleteFailed')))
     },
+  })
+
+  const reanalyze = useMutation({
+    mutationFn: (id: number) => candidateApi.reanalyze(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['candidates'] }),
+    onError: (err) => toast.error(errorMessage(t, err, t('recruit.intake.eval.reanalyzeFailed'))),
   })
 
   const columns: GridColDef<CandidateListItem>[] = [
@@ -151,12 +164,9 @@ export function CandidateListPage() {
       field: 'ai_match_score',
       headerName: t('recruit.column.aiScore'),
       width: 110,
-      renderCell: ({ row }) => {
-        if (row.analysis_status === 'analyzing') return <Chip size="small" label={t('recruit.status.analysisAnalyzing')} />
-        if (row.analysis_status === 'failed') return <Chip size="small" color="error" label={t('recruit.status.analysisFailed')} />
-        if (row.analysis_status === 'none') return <Typography variant="body2" color="text.secondary">-</Typography>
-        return <Chip size="small" variant="outlined" color={scoreTone(row.ai_match_score)} label={row.ai_match_score} />
-      },
+      renderCell: ({ row }) => (
+        <AIScoreHoverCard candidate={row} onRetry={canEdit ? () => reanalyze.mutate(row.id) : undefined} retrying={reanalyze.isPending && reanalyze.variables === row.id} />
+      ),
     },
     {
       field: 'created_at',
@@ -208,7 +218,12 @@ export function CandidateListPage() {
             {t('common.action.refresh')}
           </Button>
           {canEdit && (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>
+            <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => setDialog('batch')}>
+              {t('recruit.action.batchImport')}
+            </Button>
+          )}
+          {canEdit && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDialog('upload')}>
               {t('recruit.action.createCandidate')}
             </Button>
           )}
@@ -293,7 +308,15 @@ export function CandidateListPage() {
       </Box>
 
       <CandidateDetailDrawer candidateId={drawerId} onClose={() => setDrawerId(null)} />
-      {creating && <CandidateFormDialog onClose={() => setCreating(false)} onSaved={(c) => setDrawerId(c.id)} />}
+      {dialog === 'upload' && (
+        <ResumeUploadDialog
+          onClose={() => setDialog(null)}
+          onManual={() => setDialog('manual')}
+          onOpenCandidate={(id) => { setDialog(null); setDrawerId(id) }}
+        />
+      )}
+      {dialog === 'manual' && <CandidateFormDialog onClose={() => setDialog(null)} onSaved={(c) => setDrawerId(c.id)} />}
+      {dialog === 'batch' && <BatchImportDialog onClose={() => setDialog(null)} onOpenCandidate={(id) => { setDialog(null); setDrawerId(id) }} />}
       {poolTarget && <ToPoolDialog candidate={poolTarget} onClose={() => setPoolTarget(null)} />}
       <ConfirmDialog
         open={!!deleteTarget}
