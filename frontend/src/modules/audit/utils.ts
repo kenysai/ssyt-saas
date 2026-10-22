@@ -76,6 +76,7 @@ export const AUDIT_ACTIONS = [
   'assign', 'unassign', 'transfer', 'leave', 'withdraw', 'resign', 'to_pool', 'recommend', 'void',
   'outbound', 'repair_start', 'repair_end', 'rebalance', 'recalculate', 'reorder', 'bind', 'begin', 'finish',
   'verify', 'callback',
+  'send', 'accept', 'decline', 'generate_link', 'default', 'disable', 'enable',
   'audit.purge', 'invitation.created', 'first_admin.created', 'passkeys.revoked',
 ] as const
 
