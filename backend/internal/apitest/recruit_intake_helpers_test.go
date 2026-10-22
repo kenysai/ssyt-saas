@@ -4,14 +4,19 @@ package apitest
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/dgt-saas/backend/internal/testutil"
+	"github.com/dgt-saas/backend/internal/testutil/fakeai"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // sseEvent is one frame of an event stream.
@@ -168,3 +173,133 @@ func readStored(t *testing.T, env *testutil.Env, key string) []byte {
 func phoneOf(t *testing.T, env *testutil.Env, id int) string { return cstr(t, env, id, "phone") }
 
 func sameBytes(a, b []byte) bool { return bytes.Equal(a, b) }
+
+// candidateWithPhone inserts a live candidate with a chosen phone number and owner.
+func candidateWithPhone(t *testing.T, env *testutil.Env, name, phone, createdBy string) int {
+	t.Helper()
+	id := env.Candidate(t, name, 0, createdBy)
+	env.Exec(t, `UPDATE candidates SET phone = $2 WHERE id = $1`, id, phone)
+	return id
+}
+
+// archiveRecord puts a row in the historical resume library for a phone number.
+func archiveRecord(t *testing.T, env *testutil.Env, phone, name, date string) int {
+	t.Helper()
+	return env.QueryInt(t, `INSERT INTO resume_archive (phone_norm, phone_raw, name, source_sheet, data, import_batch)
+		VALUES ($1, $1, $2, '2023面试', jsonb_build_object('日期', $3::text, '岗位', 'Java', '面试评价', '一般'), 'batch-1') RETURNING id`, phone, name, date)
+}
+
+// cleanReplyWith is the cleaning master's reply for a text, with the phone it reports replaced (so a test can make the
+// model find a number that the text does not show).
+func cleanReplyWith(raw, phone string) string {
+	var m map[string]any
+	if err := json.Unmarshal([]byte(fakeai.CleanContent(raw)), &m); err != nil {
+		panic(err)
+	}
+	m["basics"].(map[string]any)["phone"] = phone
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+func countCandidates(t *testing.T, env *testutil.Env) int {
+	t.Helper()
+	return env.QueryInt(t, `SELECT count(*) FROM candidates`)
+}
+
+// raceGate holds up the insert of one phone number in the database, so that a test can commit a competing row
+// between a pipeline's duplicate check and its insert. A trigger makes every insert of the number (but the winner's,
+// named 抢先者) wait for an advisory lock that the test holds.
+type raceGate struct {
+	t    *testing.T
+	env  *testutil.Env
+	conn *pgxpool.Conn
+	once sync.Once
+}
+
+const raceLockKey = 7770001
+
+func newRaceGate(t *testing.T, env *testutil.Env, phone string) *raceGate {
+	t.Helper()
+	env.Exec(t, `CREATE FUNCTION test_race_gate() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN PERFORM pg_advisory_lock(`+itoa(raceLockKey)+`); PERFORM pg_advisory_unlock(`+itoa(raceLockKey)+`); RETURN NEW; END $$`)
+	env.Exec(t, `CREATE TRIGGER test_race_gate BEFORE INSERT ON candidates FOR EACH ROW
+		WHEN (NEW.phone = '`+phone+`' AND NEW.name <> '抢先者') EXECUTE FUNCTION test_race_gate()`)
+	conn, err := env.Pool.Acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(context.Background(), `SELECT pg_advisory_lock($1)`, raceLockKey); err != nil {
+		t.Fatal(err)
+	}
+	g := &raceGate{t: t, env: env, conn: conn}
+	t.Cleanup(func() {
+		g.release()
+		env.Exec(t, `DROP TRIGGER IF EXISTS test_race_gate ON candidates`)
+		env.Exec(t, `DROP FUNCTION IF EXISTS test_race_gate()`)
+	})
+	return g
+}
+
+// waitBlocked returns when an insert is waiting on the lock.
+func (g *raceGate) waitBlocked() {
+	g.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if g.env.QueryInt(g.t, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objid = $1`, raceLockKey) > 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	g.t.Fatal("no insert reached the gate")
+}
+
+// release lets the waiting inserts go (once).
+func (g *raceGate) release() {
+	g.once.Do(func() {
+		_, _ = g.conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, raceLockKey)
+		g.conn.Release()
+	})
+}
+
+// queueCandidate inserts a pipeline candidate that waits for its analysis (a long enough resume, a work history, so
+// that nothing but the analysis master is asked), with a vacancy.
+func queueCandidate(t *testing.T, env *testutil.Env, name string, job int, createdBy string) int {
+	t.Helper()
+	id := env.Candidate(t, name, job, createdBy)
+	env.Exec(t, `UPDATE candidates SET resume_text = $2, work_experience = '[{"company":"示例科技有限公司","period":"2018 - 至今","title":"工程师","duties":"开发"}]',
+		analysis_status = 'analyzing', analysis_started_at = now(), analysis_generation = 1 WHERE id = $1`, id,
+		"姓名："+name+"\n工作经历：2018.03 - 至今 示例科技有限公司 后端工程师，负责订单系统的设计与开发，主导微服务拆分。\n教育经历：本科 示例大学\n")
+	return id
+}
+
+// analyzeReplyWith is the analysis master's reply with a chosen total score.
+func analyzeReplyWith(score int) string {
+	var m map[string]any
+	if err := json.Unmarshal([]byte(fakeai.AnalyzeContent(true)), &m); err != nil {
+		panic(err)
+	}
+	m["score"].(map[string]any)["total_score"] = score
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+// analysisState is the queue columns of a candidate, for assertions.
+func analysisState(t *testing.T, env *testutil.Env, id int) string {
+	t.Helper()
+	return fmt.Sprintf("status=%s score=%s error=%q lease=%q attempts=%s generation=%s",
+		cstr(t, env, id, "analysis_status"), cstr(t, env, id, "ai_match_score"), cstr(t, env, id, "analysis_error"),
+		cstr(t, env, id, "analysis_lease_until"), cstr(t, env, id, "analysis_attempts"), cstr(t, env, id, "analysis_generation"))
+}
+
+// eventually polls until cond holds (no fixed sleeps: the limit only bounds a failure).
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}

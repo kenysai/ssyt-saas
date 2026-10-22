@@ -164,8 +164,8 @@ func (w *Worker) safely(what string, fn func()) {
 
 // keepLease renews a lease until ctx ends, so that a long run (a slow model, two attempts) is not taken over by
 // another worker; it stops by itself when the job is no longer the worker's.
-func keepLease(ctx context.Context, renew func(context.Context) (bool, error), log *zap.Logger) {
-	t := time.NewTicker(leaseRenewEvery)
+func keepLease(ctx context.Context, every time.Duration, renew func(context.Context) (bool, error), log *zap.Logger) {
+	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
 		select {
@@ -189,7 +189,7 @@ func keepLease(ctx context.Context, renew func(context.Context) (bool, error), l
 func (in *Intake) RunAnalysis(ctx context.Context, job *analysisJob) {
 	hb, stopHB := context.WithCancel(ctx)
 	defer stopHB()
-	go keepLease(hb, func(c context.Context) (bool, error) { return in.repo.RenewAnalysisLease(c, job.ID, job.Generation) }, in.log)
+	go keepLease(hb, leaseRenewEvery, func(c context.Context) (bool, error) { return in.repo.RenewAnalysisLease(c, job.ID, job.Generation) }, in.log)
 
 	release := func() {
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -239,6 +239,7 @@ func (in *Intake) RunAnalysis(ctx context.Context, job *analysisJob) {
 			in.log.Error("could not record a failed analysis", zap.Int("candidate", job.ID), zap.Error(ferr))
 		} else if !applied {
 			in.log.Info("a failed analysis was dropped: the candidate changed", zap.Int("candidate", job.ID))
+			release()
 		}
 		return
 	}
@@ -247,7 +248,10 @@ func (in *Intake) RunAnalysis(ctx context.Context, job *analysisJob) {
 	case err != nil:
 		in.log.Error("could not save an analysis", zap.Int("candidate", job.ID), zap.Error(err))
 	case !applied:
+		// Overtaken (a newer generation owns the row, and this gives nothing back) or deleted (the claim is given
+		// back, so that a candidate restored from the recycle bin is analysed at once, not when the lease runs out).
 		in.log.Info("an analysis was dropped: the candidate changed", zap.Int("candidate", job.ID), zap.Int("generation", job.Generation))
+		release()
 	default:
 		in.log.Info("analysis done", zap.Int("candidate", job.ID), zap.Int("score", analysis.Score.TotalScore), zap.Duration("took", time.Since(started)))
 	}

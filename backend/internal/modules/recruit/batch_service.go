@@ -199,7 +199,7 @@ func (in *Intake) failExhaustedBatchFiles(ctx context.Context) error {
 func (in *Intake) RunBatchFile(ctx context.Context, f *batchFile) {
 	hb, stopHB := context.WithCancel(ctx)
 	defer stopHB()
-	go keepLease(hb, func(c context.Context) (bool, error) { return in.repo.RenewBatchFileLease(c, f) }, in.log)
+	go keepLease(hb, leaseRenewEvery, func(c context.Context) (bool, error) { return in.repo.RenewBatchFileLease(c, f) }, in.log)
 
 	release := func() {
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
