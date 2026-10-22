@@ -555,10 +555,12 @@ export const candidateApi = {
 }
 
 // Batch import: the files are uploaded at once (a long request, hence no 10 second timeout) and processed in the
-// background; the progress is polled.
+// background; the progress is polled. The content type is named because apiClient defaults to JSON, and axios then
+// turns a FormData body into a JSON object (without the files); naming multipart/form-data keeps it a form, and the
+// browser adds the boundary.
 export const batchApi = {
   upload: (form: FormData): Res<BatchStarted> =>
-    apiClient.post('/api/resume/batch-upload', form, { timeout: 600_000 }) as Res<BatchStarted>,
+    apiClient.post('/api/resume/batch-upload', form, { timeout: 600_000, headers: { 'Content-Type': 'multipart/form-data' } }) as Res<BatchStarted>,
   progress: (taskId: string): Res<BatchProgress> => apiClient.get(`/api/resume/batch-progress/${taskId}`) as Res<BatchProgress>,
 }
 

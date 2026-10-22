@@ -51,6 +51,8 @@ describe('the calls of the intake', () => {
     await batchApi.upload(form)
     expect(post).toHaveBeenCalledWith('/api/resume/batch-upload', form, expect.objectContaining({ timeout: expect.any(Number) }))
     expect((post.mock.calls[0][2] as { timeout: number }).timeout).toBeGreaterThan(60_000)
+    // the default JSON content type of apiClient would make axios send the form as a JSON object without the files
+    expect((post.mock.calls[0][2] as { headers: Record<string, string> }).headers['Content-Type']).toBe('multipart/form-data')
     await batchApi.progress('abc123')
     expect(get).toHaveBeenCalledWith('/api/resume/batch-progress/abc123')
   })
@@ -71,5 +73,28 @@ describe('the calls of the intake', () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ success: true, data: {} } as never)
     await candidateApi.reanalyze(4)
     expect(post).toHaveBeenCalledWith('/api/candidates/4/reanalyze')
+  })
+})
+
+// What axios really does with a FormData body, through its own request transform and not a mock: the unit tests above
+// only see the arguments, which is how a body that went out as JSON went unnoticed.
+describe('the batch upload through axios', () => {
+  it('keeps the files in the request body instead of turning the form into JSON', async () => {
+    let sent: unknown
+    const adapter = (config: { data: unknown; headers: { get: (n: string) => unknown } }) => {
+      sent = config.data
+      return Promise.resolve({ data: { success: true, data: {} }, status: 201, statusText: 'Created', headers: {}, config })
+    }
+    const form = new FormData()
+    form.append('job_id', '7')
+    form.append('files', new File(['x'], 'a.pdf'))
+    // a client with the defaults of apiClient and a recording adapter
+    const { default: axios } = await import('axios')
+    const client = axios.create({ headers: { 'Content-Type': 'application/json' }, adapter: adapter as never })
+    await client.post('/x', form, { headers: { 'Content-Type': 'multipart/form-data' } })
+    expect(sent).toBeInstanceOf(FormData)
+    // and the default without the named type is what went wrong
+    await client.post('/x', form)
+    expect(typeof sent).toBe('string')
   })
 })
