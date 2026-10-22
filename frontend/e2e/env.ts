@@ -20,6 +20,8 @@ export const WEB_PORT = Number(slot.TEST_WEB_PORT)
 export const WEB_ORIGIN = `http://localhost:${WEB_PORT}`
 /** The test backend: 38110 (slot N: 38110+N), unless E2E_BACKEND_URL says otherwise. */
 export const BACKEND_URL = process.env.E2E_BACKEND_URL || `http://localhost:${slot.TEST_BACKEND_PORT}`
+/** The fake AI provider the test backend talks to (scripts/test-backend.sh, backend/cmd/fakeai): 38190 (slot N: 38190+N). */
+export const FAKE_AI_URL = `http://127.0.0.1:${slot.TEST_FAKE_AI_PORT}`
 /** "" for slot 0, "-slot-N" otherwise: appended to every output folder so two slots in one checkout never share one. */
 export const OUTPUT_SUFFIX = slot.TEST_OUTPUT_SUFFIX
 /** The logged-in admin state written by global-setup. */

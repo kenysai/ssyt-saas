@@ -143,3 +143,23 @@ func TestTestBackendKeepsItsFilesInItsSlot(t *testing.T) {
 		}
 	}
 }
+
+// The fake AI provider the test backend talks to has a port of its own per slot, and may not be the dev backend's,
+// the dev frontend's or the slot's own backend or Vite port.
+func TestSlotScriptGivesEachSlotItsOwnFakeAIPort(t *testing.T) {
+	for slot, want := range map[string]string{"0": "38190", "1": "38191", "5": "38195"} {
+		if _, got, errText, ok := slotScript(t, devDotEnv, "TEST_ENV_SLOT="+slot); !ok || got["TEST_FAKE_AI_PORT"] != want {
+			t.Errorf("slot %s: TEST_FAKE_AI_PORT = %q (%s), want %s", slot, got["TEST_FAKE_AI_PORT"], errText, want)
+		}
+	}
+	if _, got, _, ok := slotScript(t, devDotEnv, "TEST_FAKE_AI_PORT=39000"); !ok || got["TEST_FAKE_AI_PORT"] != "39000" {
+		t.Errorf("an explicit port must win: %v", got)
+	}
+	for _, port := range []string{"38010", "35173", "38110", "35273"} {
+		if _, _, errText, ok := slotScript(t, devDotEnv, "TEST_FAKE_AI_PORT="+port); ok {
+			t.Errorf("TEST_FAKE_AI_PORT=%s was accepted", port)
+		} else if !strings.Contains(errText, "port") {
+			t.Errorf("TEST_FAKE_AI_PORT=%s: refusal does not say why: %q", port, errText)
+		}
+	}
+}

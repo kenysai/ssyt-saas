@@ -9,6 +9,7 @@
 #   TEST_DB_NAME        dgt_saas_test (slot 0), dgt_saas_test_N
 #   TEST_BACKEND_PORT   38110 + N                 test backend (scripts/test-backend.sh)
 #   TEST_WEB_PORT       35273 + N                 Vite started by Playwright
+#   TEST_FAKE_AI_PORT   38190 + N                 fake AI provider (backend/cmd/fakeai) the test backend's AI settings point at
 #   TEST_REDIS_URL      redis://localhost:6379/(14 - N), i.e. DBs 14..9 (the dev backend uses DB 0)
 #   TEST_LOCAL_DIR      .local (slot 0), .local/test-slot-N: test backend pid/log/binary/uploads/report exports
 #   TEST_OUTPUT_SUFFIX  "" (slot 0), -slot-N: frontend/test-results*, playwright-report*, e2e/.auth/admin*.json, Vite cache
@@ -33,23 +34,26 @@ else
 fi
 TEST_BACKEND_PORT="${TEST_BACKEND_PORT:-$((38110 + _n))}"
 TEST_WEB_PORT="${TEST_WEB_PORT:-$((35273 + _n))}"
+TEST_FAKE_AI_PORT="${TEST_FAKE_AI_PORT:-$((38190 + _n))}"
 TEST_REDIS_URL="${TEST_REDIS_URL:-redis://localhost:6379/$((14 - _n))}"
 
 if [ "$TEST_DB_NAME" = dgt_saas ] || [ "$TEST_DB_NAME" = "$_slot_dev_db" ]; then
   _slot_refuse "refusing the dev database $TEST_DB_NAME"
 fi
-for _p in "$TEST_BACKEND_PORT" "$TEST_WEB_PORT"; do
+for _p in "$TEST_BACKEND_PORT" "$TEST_WEB_PORT" "$TEST_FAKE_AI_PORT"; do
   case "$_p" in 38010 | 35173) _slot_refuse "refusing port $_p (dev backend 38010 / dev frontend 35173)" ;; esac
 done
 [ "$TEST_BACKEND_PORT" != "$TEST_WEB_PORT" ] || _slot_refuse "the backend and Vite ports are both $TEST_WEB_PORT"
+[ "$TEST_FAKE_AI_PORT" != "$TEST_BACKEND_PORT" ] && [ "$TEST_FAKE_AI_PORT" != "$TEST_WEB_PORT" ] ||
+  _slot_refuse "the fake AI port $TEST_FAKE_AI_PORT is also the backend or Vite port"
 _r="$(_slot_redis_db "$TEST_REDIS_URL")"
 [ "$_r" != 0 ] || _slot_refuse "refusing Redis DB 0 ($TEST_REDIS_URL): the dev backend uses it"
 [ -z "$_slot_dev_redis" ] || [ "$_r" != "$(_slot_redis_db "$_slot_dev_redis")" ] ||
   _slot_refuse "refusing Redis DB $_r ($TEST_REDIS_URL): the dev backend uses it (.env REDIS_URL)"
 
-export TEST_ENV_SLOT TEST_DB_NAME TEST_BACKEND_PORT TEST_WEB_PORT TEST_REDIS_URL TEST_LOCAL_DIR TEST_OUTPUT_SUFFIX
+export TEST_ENV_SLOT TEST_DB_NAME TEST_BACKEND_PORT TEST_WEB_PORT TEST_FAKE_AI_PORT TEST_REDIS_URL TEST_LOCAL_DIR TEST_OUTPUT_SUFFIX
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  for _k in TEST_ENV_SLOT TEST_DB_NAME TEST_BACKEND_PORT TEST_WEB_PORT TEST_REDIS_URL TEST_LOCAL_DIR TEST_OUTPUT_SUFFIX; do
+  for _k in TEST_ENV_SLOT TEST_DB_NAME TEST_BACKEND_PORT TEST_WEB_PORT TEST_FAKE_AI_PORT TEST_REDIS_URL TEST_LOCAL_DIR TEST_OUTPUT_SUFFIX; do
     echo "$_k=${!_k}"
   done
 fi
