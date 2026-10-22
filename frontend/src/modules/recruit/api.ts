@@ -150,6 +150,7 @@ export interface Page<T> {
 
 export interface CandidateListParams {
   status?: string
+  status_in?: string
   job_title?: string
   project_team_id?: number
   keyword?: string
@@ -360,4 +361,169 @@ export const teamApi = {
   update: (id: number, data: ProjectTeamUpdate): Res<ProjectTeam> =>
     apiClient.put(`/api/project-teams/${id}`, data) as Res<ProjectTeam>,
   remove: (id: number): Res<null> => apiClient.delete(`/api/project-teams/${id}`) as Res<null>,
+}
+
+// ---------------------------------------------------------------- interviews (M3)
+
+export type InterviewResult = '待面试' | '通过' | '未通过' | '爽约' | '待定'
+
+export const INTERVIEW_RESULTS: InterviewResult[] = ['待面试', '通过', '未通过', '爽约', '待定']
+
+// The key suffix (under recruit.status.*) each result is shown with.
+export const INTERVIEW_RESULT_KEYS: Record<InterviewResult, string> = {
+  待面试: 'resultPending',
+  通过: 'resultPass',
+  未通过: 'resultFail',
+  爽约: 'resultNoShow',
+  待定: 'resultHold',
+}
+
+// Where a passed interview sends the candidate.
+export type AdvanceTo = 'next_round' | 'pending_offer' | 'keep'
+
+export const ADVANCE_OPTIONS: AdvanceTo[] = ['next_round', 'pending_offer', 'keep']
+
+export interface Interview {
+  id: number
+  candidate_id: number
+  round_number: number
+  appointment_time: string
+  interviewer_name: string
+  interviewer_user_id: string | null
+  interviewer_user_name: string | null
+  result: InterviewResult
+  technical_feedback: string
+  meeting_link: string | null
+  meeting_platform: string | null
+  // the vacancy the candidate was on when the interview was scheduled
+  job_id: number | null
+  job_title: string | null
+  project_team_name: string | null
+  recorded_by_user_id: string
+  recorded_by_name: string | null
+  created_at: string
+  updated_at: string
+  has_feedback_token: boolean
+  feedback_token_expiry: string | null
+  feedback_submitted_at: string | null
+}
+
+export interface CalendarItem {
+  id: number
+  candidate_id: number
+  candidate_name: string
+  candidate_phone: string
+  candidate_current_status: CandidateStatus
+  candidate_ai_score: number
+  job_title: string | null
+  project_team_name: string | null
+  round_number: number
+  appointment_time: string
+  interviewer_name: string
+  result: InterviewResult
+  technical_feedback: string
+  meeting_link: string | null
+  meeting_platform: string | null
+}
+
+export interface CreateInterviewRequest {
+  round_number?: number
+  appointment_time: string // RFC 3339 with a zone
+  interviewer_name: string
+  interviewer_user_id?: string | null
+  result?: InterviewResult
+  technical_feedback?: string
+  meeting_link?: string | null
+  meeting_platform?: string | null
+  advance_to?: AdvanceTo // only for a result other than 待面试; the server's default is next_round
+}
+
+// A partial update: what is not sent stays. `advance_to` has no default here: without it nobody is moved.
+export type UpdateInterviewRequest = Partial<CreateInterviewRequest>
+
+export interface FeedbackToken {
+  token: string
+  link: string // relative to the site: /public/interview-feedback/{token}
+  expiry: string
+}
+
+export interface InterviewerOption {
+  id: string
+  name: string
+}
+
+export interface ParseLinkResult {
+  meeting_link: string
+  meeting_platform: string
+  appointment_time: string | null // RFC 3339 in Beijing time
+  raw_time_hint: string
+  scrape_error: string
+}
+
+// What the public feedback page gets of a candidate: no phone, e-mail, salary, age or resume. The sections are
+// whatever the resume parsing stored, so the page reads them defensively.
+export interface FeedbackAIEvaluation {
+  total_score?: unknown
+  dimensions?: unknown
+  core_advantages?: unknown
+  interview_suggestions?: unknown
+}
+
+export interface FeedbackView {
+  candidate_name: string
+  job_title: string | null
+  project_team_name: string | null
+  round_number: number
+  appointment_time: string
+  base_city: string
+  years_of_experience: number | null
+  education: unknown
+  work_experience: unknown
+  project_experience: unknown
+  ai_evaluation: FeedbackAIEvaluation | null
+  interview_questions: { question: string; source: string }[] | null
+  already_submitted: boolean
+  submitted_at: string | null
+  expired: boolean
+}
+
+// A link that was answered already shows only that, and when.
+export interface FeedbackSubmittedView {
+  already_submitted: true
+  submitted_at: string
+}
+
+export type FeedbackRecommendation = '通过' | '未通过' | '待定'
+
+export interface SubmitFeedbackRequest {
+  technical_rating?: number | null
+  communication_rating?: number | null
+  learning_rating?: number | null
+  overall_recommendation?: FeedbackRecommendation | ''
+  technical_feedback: string
+}
+
+export const interviewApi = {
+  list: (candidateId: number): Res<Interview[]> => apiClient.get(`/api/candidates/${candidateId}/interviews`) as Res<Interview[]>,
+  create: (candidateId: number, data: CreateInterviewRequest): Res<Interview> =>
+    apiClient.post(`/api/candidates/${candidateId}/interviews`, data) as Res<Interview>,
+  update: (candidateId: number, id: number, data: UpdateInterviewRequest): Res<Interview> =>
+    apiClient.put(`/api/candidates/${candidateId}/interviews/${id}`, data) as Res<Interview>,
+  remove: (candidateId: number, id: number): Res<null> => apiClient.delete(`/api/candidates/${candidateId}/interviews/${id}`) as Res<null>,
+  // The link of the interview: the one it has while that is still valid, a new one (the old stops working) when `rotate`.
+  feedbackToken: (candidateId: number, id: number, rotate = false): Res<FeedbackToken> =>
+    apiClient.post(`/api/candidates/${candidateId}/interviews/${id}/feedback-token`, rotate ? { rotate: true } : {}) as Res<FeedbackToken>,
+  // start and end are RFC 3339 with a zone, both inclusive, at most 45 days apart.
+  range: (start: string, end: string, creatorIds?: string): Res<CalendarItem[]> =>
+    apiClient.get('/api/interviews/range', { params: clean({ start, end, creator_ids: creatorIds }) }) as Res<CalendarItem[]>,
+  parseLink: (text: string): Res<ParseLinkResult> => apiClient.post('/api/interviews/parse-link', { text }) as Res<ParseLinkResult>,
+  interviewerOptions: (): Res<InterviewerOption[]> => apiClient.get('/api/interviews/interviewer-options') as Res<InterviewerOption[]>,
+}
+
+// The interviewer's page: no login, the token in the path is the authorisation.
+export const feedbackPublicApi = {
+  get: (token: string): Res<FeedbackView | FeedbackSubmittedView> =>
+    apiClient.get(`/api/interview-feedback/${encodeURIComponent(token)}`) as Res<FeedbackView | FeedbackSubmittedView>,
+  submit: (token: string, data: SubmitFeedbackRequest): Res<{ ok: boolean; message: string }> =>
+    apiClient.post(`/api/interview-feedback/${encodeURIComponent(token)}`, data) as Res<{ ok: boolean; message: string }>,
 }
