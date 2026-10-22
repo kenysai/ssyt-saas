@@ -48,6 +48,23 @@ describe('InterviewFeedbackPage', () => {
     expect(screen.getByRole('button', { name: '提交反馈' })).toBeInTheDocument()
   })
 
+  it('shows that it is loading, with no form yet', () => {
+    vi.spyOn(feedbackPublicApi, 'get').mockReturnValue(new Promise(() => {}))
+    renderPage()
+    expect(screen.getByText('加载中...')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '提交反馈' })).not.toBeInTheDocument()
+  })
+
+  it('shows nothing of a candidate beyond the background, whatever else an answer carries', async () => {
+    vi.spyOn(feedbackPublicApi, 'get').mockResolvedValue({
+      success: true,
+      data: { ...view(), phone: '13800001111', email: 'zhang@example.com', expected_salary: '30K', id: 99, resume_text: 'RESUMETEXT' } as FeedbackView,
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: '张三' })
+    for (const secret of ['13800001111', 'zhang@example.com', '30K', 'RESUMETEXT']) expect(document.body.textContent).not.toContain(secret)
+  })
+
   it('leaves the AI summary out when the candidate has none, and copes with sections of another shape', async () => {
     vi.spyOn(feedbackPublicApi, 'get').mockResolvedValue({
       success: true,
