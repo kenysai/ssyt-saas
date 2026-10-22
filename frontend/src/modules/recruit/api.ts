@@ -1,4 +1,5 @@
 import { apiClient } from '@/api/client'
+import { postSSE, type StreamEvent } from '@/api/sse'
 import type { ApiResponse } from '@/api/types'
 
 // ---------------------------------------------------------------- statuses and fixed vocabularies
@@ -123,6 +124,15 @@ export interface CandidateListItem {
   reserved_at: string | null
   reserved_by_name: string | null
   has_active_duplicate: boolean
+  // The analysis queue (M2): when the analysis started, the code of the last failure, and the stored resume file.
+  analysis_started_at: string | null
+  analysis_error: string | null
+  resume_file_name: string | null
+  has_resume_file: boolean
+  // What the analysis wrote. JSON of a shape the server does not promise (and the list leaves ai_parsed_info out when
+  // asked for the light list): read it with readScore / readMandatory, never index it.
+  ai_parsed_info?: unknown
+  ai_mandatory_check?: unknown
 }
 
 export interface StabilityQA {
@@ -139,6 +149,11 @@ export interface CandidateDetail extends CandidateListItem {
   job_salary_max: number | null
   job_description: string | null
   updated_at: string
+  // Raw JSON of the structured resume (see readWork / readProjects / readEducation / readSkills in utils.ts).
+  work_experience?: unknown
+  project_experience?: unknown
+  education?: unknown
+  skill_assessment?: unknown
 }
 
 export interface Page<T> {
@@ -307,6 +322,155 @@ export interface ProjectTeamUpdate {
 export type ProjectTeamCreate = Required<Pick<ProjectTeamUpdate, 'name' | 'description'>> &
   Pick<ProjectTeamUpdate, 'stability_template' | 'project_id'>
 
+// ---------------------------------------------------------------- resume intake and the AI steps (M2)
+
+// What the analysis master wrote, as read by utils.readScore / readMandatory / readSkills.
+export interface AIScore {
+  total_score: number
+  dimensions: { tech_match: number | null; background_match: number | null; stability_match: number | null }
+  core_advantages: string[]
+  risk_warnings: string[]
+  interview_suggestions: string
+}
+
+export interface MandatoryItem {
+  requirement: string
+  met: boolean
+  evidence: string
+}
+
+export interface Mandatory {
+  passed: boolean
+  items: MandatoryItem[]
+  summary: string
+}
+
+export interface Skill {
+  skill: string
+  level: string
+}
+
+export interface WorkItem {
+  company: string
+  period: string
+  title: string
+  duties: string
+}
+
+export interface ProjectItem {
+  name: string
+  period: string
+  description: string
+  responsibilities: string
+  tech_stack: string[]
+}
+
+export interface EducationEntry {
+  school: string
+  major: string
+  degree: string
+  period: string
+  type: string
+}
+
+// A frame of one of the streams (upload-stream, upload-resume-stream, rescore-stream, parse-structure-stream). Every
+// frame has a stage; which other fields it has depends on the stage (see the backend's intake_streams.go).
+export interface TrashDuplicate {
+  id: number
+  name: string
+  phone: string
+  deleted_at: string | null
+  current_status: CandidateStatus | string
+}
+
+export interface ArchiveRecord {
+  id: number
+  source_sheet: string | null
+  name: string | null
+  data: Record<string, unknown> | null
+  created_at: string
+}
+
+export interface IntakeEvent extends StreamEvent {
+  msg?: string
+  code?: string
+  model?: string
+  text?: string
+  total_len?: number
+  length?: number
+  filename?: string
+  candidate_id?: number
+  name?: string
+  phone?: string
+  total_score?: number
+  work_count?: number
+  project_count?: number
+  analysis_status?: AnalysisStatus
+  scope?: CandidateScope
+  trash_duplicate?: TrashDuplicate | null
+  records?: ArchiveRecord[]
+  archive_records?: ArchiveRecord[] | null
+  existing_candidate_id?: number | null
+  existing_name?: string | null
+  existing_scope?: CandidateScope | null
+  existing_reserve_reason?: string | null
+  existing_reserved_at?: string | null
+}
+
+export type BatchLogLevel = 'info' | 'success' | 'skip' | 'warn' | 'error'
+
+export interface BatchLog {
+  at: string
+  level: BatchLogLevel
+  key: string
+  params?: Record<string, unknown>
+}
+
+export interface BatchResult {
+  candidate_id: number
+  name: string
+  phone: string
+  score: number
+  advantages: string[]
+  job_title: string | null
+  archive_hit_count: number
+}
+
+export interface BatchProgress {
+  task_id: string
+  status: 'pending' | 'running' | 'done'
+  total: number
+  done: number
+  success_count: number
+  dup_count: number
+  fail_count: number
+  current_file: string
+  logs: BatchLog[]
+  top_candidates: BatchResult[]
+  operator: string
+}
+
+export interface BatchStarted {
+  task_id: string
+  total: number
+  job_id: number | null
+  job_title: string | null
+  to_pool: boolean
+}
+
+export type SettingKey =
+  | 'ai_clean_model' | 'ai_clean_temperature' | 'ai_clean_max_tokens'
+  | 'ai_analyze_model' | 'ai_analyze_master_temperature' | 'ai_analyze_master_max_tokens'
+  | 'prompt_clean_master' | 'prompt_analyze_master' | 'ai_vision_model'
+
+export interface RecruitSettings {
+  values: Record<SettingKey, string>
+  defaults: Record<SettingKey, string>
+  overridden: SettingKey[]
+  env_model: string
+  ai_configured: boolean
+}
+
 // ---------------------------------------------------------------- calls
 
 type Res<T> = Promise<ApiResponse<T>>
@@ -345,6 +509,63 @@ export const candidateApi = {
   purgeBatch: (ids: number[]): Res<PurgeResult> =>
     apiClient.delete('/api/candidates/trash/purge', { data: { ids } }) as Res<PurgeResult>,
   emptyTrash: (): Res<PurgeResult> => apiClient.delete('/api/candidates/trash') as Res<PurgeResult>,
+
+  // The streams answer with server-sent events (src/api/sse.ts); the promise settles when the stream ends, and
+  // rejects when the request was refused before it (a 400 / 403 / 404 / 409 / 413 carrying the error envelope).
+  uploadStream: (form: FormData, onEvent: (e: IntakeEvent) => void, signal?: AbortSignal): Promise<void> =>
+    postSSE<IntakeEvent>('/api/candidates/upload-stream', form, onEvent, signal),
+  reuploadStream: (id: number, file: File, onEvent: (e: IntakeEvent) => void, signal?: AbortSignal): Promise<void> => {
+    const form = new FormData()
+    form.append('file', file)
+    return postSSE<IntakeEvent>(`/api/candidates/${id}/upload-resume-stream`, form, onEvent, signal)
+  },
+  rescoreStream: (id: number, onEvent: (e: IntakeEvent) => void, signal?: AbortSignal): Promise<void> =>
+    postSSE<IntakeEvent>(`/api/candidates/${id}/rescore-stream`, undefined, onEvent, signal),
+  parseStructureStream: (id: number, onEvent: (e: IntakeEvent) => void, signal?: AbortSignal): Promise<void> =>
+    postSSE<IntakeEvent>(`/api/candidates/${id}/parse-structure-stream`, undefined, onEvent, signal),
+  // Puts the candidate back in the analysis queue; one that is being analysed is left as it is.
+  reanalyze: (id: number): Res<CandidateDetail> => apiClient.post(`/api/candidates/${id}/reanalyze`) as Res<CandidateDetail>,
+  // The stored resume as a file. The download needs the bearer token, so it cannot be a plain link: the bytes are
+  // fetched and handed to the browser as a download named like the uploaded file.
+  downloadResume: async (id: number, fileName: string | null): Promise<void> => {
+    let blob: Blob
+    try {
+      blob = (await apiClient.get(`/api/candidates/${id}/resume-file`, { responseType: 'blob', timeout: 120_000 })) as unknown as Blob
+    } catch (err) {
+      // An error answer is JSON, but a blob request hands it over as a Blob: read it so the caller can word its code.
+      const res = (err as { response?: { data?: unknown } }).response
+      if (res?.data instanceof Blob) {
+        try {
+          res.data = JSON.parse(await res.data.text())
+        } catch {
+          res.data = null
+        }
+      }
+      throw err
+    }
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = fileName || `resume-${id}`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  },
+}
+
+// Batch import: the files are uploaded at once (a long request, hence no 10 second timeout) and processed in the
+// background; the progress is polled.
+export const batchApi = {
+  upload: (form: FormData): Res<BatchStarted> =>
+    apiClient.post('/api/resume/batch-upload', form, { timeout: 600_000 }) as Res<BatchStarted>,
+  progress: (taskId: string): Res<BatchProgress> => apiClient.get(`/api/resume/batch-progress/${taskId}`) as Res<BatchProgress>,
+}
+
+export const recruitSettingsApi = {
+  get: (): Res<RecruitSettings> => apiClient.get('/api/recruit/settings') as Res<RecruitSettings>,
+  set: (key: SettingKey, value: string): Res<RecruitSettings> => apiClient.put(`/api/recruit/settings/${key}`, { value }) as Res<RecruitSettings>,
+  reset: (key: SettingKey): Res<RecruitSettings> => apiClient.delete(`/api/recruit/settings/${key}`) as Res<RecruitSettings>,
 }
 
 export const jobApi = {

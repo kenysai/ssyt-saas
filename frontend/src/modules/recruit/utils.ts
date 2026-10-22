@@ -120,7 +120,16 @@ export const toApiPage = (pageIndex: number) => (Number.isFinite(pageIndex) ? Ma
 interface ApiErrorBody {
   code?: string
   message?: string
-  details?: { field?: string; max?: number; conflict?: { id: number; name: string; phone: string } } | null
+  details?: {
+    field?: string
+    max?: number
+    conflict?: { id: number; name: string; phone: string }
+    // RECRUIT_FILE_TYPE_UNSUPPORTED, RECRUIT_FILE_TOO_LARGE, RECRUIT_SETTING_INVALID
+    allowed?: string[]
+    max_mb?: number
+    key?: string
+    min?: number
+  } | null
 }
 
 export function apiErrorBody(err: unknown): ApiErrorBody | undefined {
@@ -153,6 +162,16 @@ export function errorMessage(t: TFunction, err: unknown, fallback: string): stri
       const c = body.details?.conflict
       // Out of the requester's data scope the server names nobody and sends no details: the generic wording.
       return c?.name ? t('recruit.message.phoneTaken', { phone: c.phone, name: c.name, id: c.id }) : t('recruit.message.phoneTakenGeneric')
+    }
+    case 'RECRUIT_FILE_TYPE_UNSUPPORTED':
+      return t('recruit.message.fileTypeUnsupported', { allowed: (body.details?.allowed ?? []).join(', '), defaultValue: body.message || fallback })
+    case 'RECRUIT_FILE_TOO_LARGE':
+      return t('recruit.message.fileTooLarge', { max_mb: body.details?.max_mb ?? '', defaultValue: body.message || fallback })
+    case 'RECRUIT_BATCH_TOO_MANY_FILES':
+      return t('recruit.message.batchTooManyFiles', { max: body.details?.max ?? '', defaultValue: body.message || fallback })
+    case 'RECRUIT_SETTING_INVALID': {
+      const key = body.details?.key
+      return t('recruit.message.settingInvalid', { key: key ? t(`recruit.intake.settings.label.${key}`, { defaultValue: key }) : '', defaultValue: body.message || fallback })
     }
     default:
       return t(`recruit.message.${messageKey(body.code)}`, { defaultValue: body.message || fallback })
