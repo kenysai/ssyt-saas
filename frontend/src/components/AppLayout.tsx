@@ -94,6 +94,7 @@ const menuGroups: MenuGroupDef[] = [
         menuCode: 'menu:hr',
         children: [
           { key: '/hr/candidates', labelKey: 'nav.hrCandidates' },
+          { key: '/hr/kanban', labelKey: 'nav.hrKanban' },
           { key: '/hr/calendar', labelKey: 'nav.hrCalendar' },
           { key: '/hr/trash', labelKey: 'nav.hrTrash' },
           { key: '/hr/jobs', labelKey: 'nav.hrJobs' },

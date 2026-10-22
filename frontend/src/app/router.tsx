@@ -25,6 +25,7 @@ const CandidateListPage = lazy(() => import('@/modules/recruit/pages/CandidateLi
 const TrashPage = lazy(() => import('@/modules/recruit/pages/TrashPage').then((m) => ({ default: m.TrashPage })))
 const JobListPage = lazy(() => import('@/modules/recruit/pages/JobListPage').then((m) => ({ default: m.JobListPage })))
 const ProjectTeamListPage = lazy(() => import('@/modules/recruit/pages/ProjectTeamListPage').then((m) => ({ default: m.ProjectTeamListPage })))
+const KanbanPage = lazy(() => import('@/modules/recruit/pages/KanbanPage').then((m) => ({ default: m.KanbanPage })))
 const InterviewCalendarPage = lazy(() => import('@/modules/recruit/pages/InterviewCalendarPage').then((m) => ({ default: m.InterviewCalendarPage })))
 const InterviewFeedbackPage = lazy(() => import('@/modules/recruit/pages/public/InterviewFeedbackPage').then((m) => ({ default: m.InterviewFeedbackPage })))
 const ReportDashboardPage = lazy(() => import('@/modules/report/pages/ReportDashboardPage').then((m) => ({ default: m.ReportDashboardPage })))
@@ -141,6 +142,7 @@ export function AppRouter() {
             <Route path="hr" element={<MenuGuard><Outlet /></MenuGuard>}>
               <Route index element={<Navigate to="candidates" replace />} />
               <Route path="candidates" element={<CandidateListPage />} />
+              <Route path="kanban" element={<KanbanPage />} />
               <Route path="calendar" element={<InterviewCalendarPage />} />
               <Route path="trash" element={<TrashPage />} />
               <Route path="jobs" element={<JobListPage />} />
