@@ -845,3 +845,24 @@ func TestPurgingABatchCandidateDeletesItsFile(t *testing.T) {
 		t.Error("cleaned up")
 	}
 }
+
+// A vacancy deleted while its batch waits: the files that are left fail with a code, nothing is saved on a vacancy
+// that is gone, and the task still ends.
+func TestBatchWhenTheVacancyIsDeletedMeanwhile(t *testing.T) {
+	env := testutil.New(t)
+	job := intakeJob(t, env, "后端工程师")
+	_, task := batchStart(t, env, recA, map[string]string{"job_id": itoa(job)}, resumeFile("a.txt", "张1", "138-0000-9801"), resumeFile("b.txt", "张2", "138-0000-9802"))
+	env.Exec(t, `DELETE FROM job_vacancies WHERE id = $1`, job)
+	env.DrainRecruit(t)
+	v := batchStatus(t, env, recA, task)
+	rows := fileRows(t, env, task)
+	if v.Status != "done" || v.FailCount != 2 || v.SuccessCount != 0 || rows[0][2] != "RECRUIT_JOB_NOT_FOUND" || rows[1][2] != "RECRUIT_JOB_NOT_FOUND" {
+		t.Errorf("%+v %v", v, rows)
+	}
+	if countCandidates(t, env) != 0 {
+		t.Error("nothing saved")
+	}
+	if v.Logs[0].Params["job_title"] != "后端工程师" {
+		t.Errorf("the task remembers the title it was made for: %+v", v.Logs[0])
+	}
+}

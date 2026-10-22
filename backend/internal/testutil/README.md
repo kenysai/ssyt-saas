@@ -25,7 +25,7 @@ scripts/test-backend.sh up|down     # real backend binary for E2E on http://loca
 ## Harness (`testutil.New(t)`)
 - Resets business data before every test (`sql/reset.sql`: TRUNCATE ... CASCADE, default company 我司 restored, counter back to 1, `base_cities` emptied and refilled from the `*_base_cities_seed` migration) and re-seeds test roles/users (`sql/seed_rbac.sql`). Tests must run with `-p 1` (one shared DB).
 - Identities: `testutil.Anonymous`, `testutil.Admin` (mock token), `testutil.User(id)` = real JWT (app JWTManager) + Redis session; seeded users `t-none` (no permission), `t-full` (all business permissions), `t-dept` (employee:view, department data scope), `t-dept-empty`; recruitment: `t-rec-a` / `t-rec-b` (recruit view+edit+offer, recruit data scope `own`), `t-rec-view` (recruit:view only), `t-rec-dept` (view+edit, recruit scope `department`); audit: `t-audit` (`audit:view` only). `env.CreateUser(t, id, employeeID, roleCodes...)` for ad-hoc users.
-- HTTP: `env.Do(t, identity, method, path, body)`, `env.DoHeader(...)` (extra request headers such as User-Agent), `env.DoRaw(...)` for multipart; `Resp.Decode/Map`.
+- HTTP: `env.Do(t, identity, method, path, body)`, `env.DoHeader(...)` (extra request headers such as User-Agent), `env.DoRaw(...)` for a raw body with an explicit content type, `env.DoMultipart(...)` for an upload; `Resp.Decode/Map`.
 - Builders (direct SQL): `Department`, `DeptTree`, `Company`, `DefaultCompanyID`, `Workplace`, `Employee`, `Client`, `Project` (code "" = NULL), `Assignment`; `Exec`, `QueryInt`.
 - `scripts/test-db.sh seed` additionally loads `sql/seed_fixtures.sql` (E2E fixtures: departments 公司总部>研发中心>平台组 + 产品中心, employees 张三/李四/王五, 示例客户/示例项目). Go tests do NOT load these (they build their own data).
 
@@ -36,6 +36,13 @@ scripts/test-backend.sh up|down     # real backend binary for E2E on http://loca
 - `env.FakeAI.Script(func(fakeai.Request) *fakeai.Reply)` - full control of one answer (status, content, finish reason, delay, hang, stream chunk size, `CutAfter` to drop a stream mid-way); return nil to answer by default.
 - Streaming requests (`stream: true`) are answered as an SSE stream, with a usage frame and `[DONE]`.
 - E2E: the same fake runs as `backend/cmd/fakeai`; specs control it with `e2e/fake-ai.ts` (`fakeAI.reset()`, `setMode`, `count`, `calls`) through `/__fake/*` routes.
+
+## Resume intake in tests
+The recruitment worker (analyses of queued candidates, files of batch imports) is built with the app but its background loop is OFF in the tests (`RECRUIT_WORKER_DISABLED`): nothing happens behind a test's back.
+- `env.DrainRecruit(t)` does everything that is queued, synchronously, with the production claims (so several `env.RecruitWorker.Drain(ctx)` in goroutines share the queue like several instances). `env.RecruitWorker.Start()` / `Stop()` run the real loop for a test about it (stop it again: `t.Cleanup(env.RecruitWorker.Stop)`).
+- `env.DoMultipart(t, identity, method, path, fields, files...)` sends an upload; the stream endpoints (`upload-stream`, `upload-resume-stream`, `rescore-stream`, `parse-structure-stream`) answer 200 with `text/event-stream`: `apitest/recruit_intake_helpers_test.go` has `parseSSE` (it also checks the frame format).
+- Uploaded resume files go to a temporary store: `env.StorageDir` (the `resumes/` part is emptied before every test; `storedFiles(t, env)` lists it).
+- `raceGate` (same helpers file) holds up the insert of one phone number inside the database on an advisory lock, so that a test can commit a competing row between a pipeline's duplicate check and its insert (the unique-index race).
 
 ## Audit trail in tests
 Every request through `env.Do` is audited like in production (middleware active), so `audit_events` fills as tests run; `Reset` flushes the recorder and then truncates the table.
