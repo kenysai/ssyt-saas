@@ -183,3 +183,57 @@ func TestOfferOnboardDateMustBeSane(t *testing.T) {
 		want(t, env.Do(t, recA, "PUT", opath(cand, oid, ""), map[string]any{"onboard_date": d}), 200)
 	}
 }
+
+// ---------------------------------------------------------------- department scope
+
+// A recruiter whose scope is a department (and who may make offers) sees the offers of the candidates their
+// departments entered, and for everybody else's candidates gets "no such candidate" on every offer route and an
+// overview that does not list them.
+func TestOfferDepartmentScopeHidesOtherDepartmentsCandidates(t *testing.T) {
+	env := testutil.New(t)
+	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope, recruit_data_scope)
+		VALUES ('t_rec_dept_offer','t_rec_dept_offer','',false,'all','department')
+		ON CONFLICT (code) DO UPDATE SET recruit_data_scope = 'department'`)
+	env.Exec(t, `DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code = 't_rec_dept_offer')`)
+	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
+		WHERE r.code = 't_rec_dept_offer' AND p.code IN ('recruit:view','recruit:edit','recruit:offer')`)
+	mine := env.Department(t, "Mine", 0)
+	other := env.Department(t, "Elsewhere", 0)
+	me := env.CreateUser(t, "u-dept-offer", env.Employee(t, "Boss", mine), "t_rec_dept_offer")
+	peer := env.CreateUser(t, "u-peer", env.Employee(t, "Peer", mine), "t_rec_own")
+	stranger := env.CreateUser(t, "u-stranger", env.Employee(t, "Stranger", other), "t_rec_own")
+
+	// what is in scope works
+	inScope := newCandidate(t, env, peer, "In Scope", "13800000081", nil)
+	oid := sentOffer(t, env, peer, inScope)
+	want(t, env.Do(t, me, "GET", offersPath(inScope), nil), 200)
+	want(t, env.Do(t, me, "POST", opath(inScope, oid, "/generate-link"), nil), 200)
+	want(t, env.Do(t, me, "POST", opath(inScope, oid, "/accept"), nil), 200)
+	draft := draftOffer(t, env, me, inScope, nil)
+	want(t, env.Do(t, me, "POST", opath(inScope, draft, "/send"), nil), 200)
+
+	// what is not: the candidate does not exist for me
+	out := newCandidate(t, env, stranger, "Out Of Scope", "13800000082", nil)
+	outSent := sentOffer(t, env, stranger, out)
+	outDraft := draftOffer(t, env, stranger, out, nil)
+	body := map[string]any{"company_id": env.DefaultCompanyID(t), "reason": "x"}
+	for _, c := range []struct{ method, path string }{
+		{"GET", offersPath(out)}, {"POST", offersPath(out)},
+		{"PUT", opath(out, outDraft, "")}, {"DELETE", opath(out, outDraft, "")}, {"POST", opath(out, outDraft, "/send")},
+		{"POST", opath(out, outSent, "/generate-link")}, {"POST", opath(out, outSent, "/accept")},
+		{"POST", opath(out, outSent, "/reject")}, {"POST", opath(out, outSent, "/withdraw")},
+	} {
+		wantErr(t, env.Do(t, me, c.method, c.path, body), 404, "RECRUIT_CANDIDATE_NOT_FOUND")
+	}
+	if offerStr(t, env, outSent, "status") != "已发出" || offerStr(t, env, outDraft, "status") != "草稿" || offerCount(t, env, out) != 2 {
+		t.Fatal("a refused request changed an offer of another department")
+	}
+
+	// the overview: only the candidate in scope who is waiting to onboard
+	env.Exec(t, `UPDATE candidates SET current_status = '待入职' WHERE id = ANY($1)`, []int{inScope, out})
+	acceptedOffer(t, env, out, "", "")
+	p := getOverview(t, env, me, "")
+	if p.TotalCount != 1 || p.Items[0]["candidate_id"] != float64(inScope) {
+		t.Fatalf("the overview must list only the candidate of my department: %+v", p)
+	}
+}
