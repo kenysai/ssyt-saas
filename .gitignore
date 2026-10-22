@@ -80,3 +80,6 @@ reporting/venv/
 frontend/test-results*/
 frontend/playwright-report*/
 frontend/e2e/.auth/
+
+# Resume files of a locally started backend (STORAGE_BASE_DIR default ./data/uploads)
+backend/data/

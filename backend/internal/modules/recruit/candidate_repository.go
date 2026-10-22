@@ -94,7 +94,8 @@ const listColumns = `
 	c.created_by_user_id, cu.name,
 	c.candidate_scope, c.reserve_reason, c.reserve_direction, c.reserve_tags, c.reserve_note, c.reserved_at,
 	c.reserved_by_user_id, su.name,
-	(c.deleted_at IS NOT NULL AND %s)`
+	(c.deleted_at IS NOT NULL AND %s),
+	c.analysis_started_at, c.analysis_error, c.resume_file_name, (c.resume_file_key IS NOT NULL)`
 
 func listColumnsSQL(ctx context.Context, a *sqlArgs, light bool) string {
 	parsed := "c.ai_parsed_info"
@@ -117,6 +118,7 @@ func scanTargets(it *CandidateListItem) []any {
 		&it.CandidateScope, &it.ReserveReason, &it.ReserveDirection, &it.ReserveTags, &it.ReserveNote, &it.ReservedAt,
 		&it.ReservedByUserID, &it.ReservedByName,
 		&it.HasActiveDuplicate,
+		&it.AnalysisStartedAt, &it.AnalysisError, &it.ResumeFileName, &it.HasResumeFile,
 	}
 }
 
@@ -521,10 +523,21 @@ func (r *Repository) Restore(ctx context.Context, q Querier, id int) error {
 
 // Purge deletes a candidate for good, with its interviews, offers, exams and timeline (ON DELETE CASCADE). It
 // is the one real DELETE of this module: the recycle bin's "delete permanently". Only a trashed candidate is
-// purged.
-func (r *Repository) Purge(ctx context.Context, q Querier, id int) error {
-	_, err := q.Exec(ctx, `DELETE FROM candidates WHERE id = $1 AND deleted_at IS NOT NULL`, id)
-	return err
+// purged. It returns the storage key of the candidate's resume file ("" when it had none), which the caller
+// deletes once the transaction has committed.
+func (r *Repository) Purge(ctx context.Context, q Querier, id int) (fileKey string, err error) {
+	var key *string
+	err = q.QueryRow(ctx, `DELETE FROM candidates WHERE id = $1 AND deleted_at IS NOT NULL RETURNING resume_file_key`, id).Scan(&key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if key != nil {
+		fileKey = *key
+	}
+	return fileKey, nil
 }
 
 // TrashedIDs lists the ids in the recycle bin that the request may see, newest deletion first.

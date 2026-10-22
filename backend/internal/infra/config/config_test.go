@@ -180,3 +180,31 @@ func TestAuditConfigRejectsTypos(t *testing.T) {
 		}
 	}
 }
+
+func TestRecruitWorkerConfig(t *testing.T) {
+	clearRequired(t)
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("RECRUIT_AI_WORKERS", "")
+	t.Setenv("RECRUIT_WORKER_DISABLED", "")
+	cfg, err := Load()
+	if err != nil || cfg.Recruit.AIWorkers != 2 || cfg.Recruit.WorkerDisabled {
+		t.Fatalf("defaults: 2 workers, running: %+v %v", cfg.Recruit, err)
+	}
+	t.Setenv("RECRUIT_AI_WORKERS", "5")
+	t.Setenv("RECRUIT_WORKER_DISABLED", "true")
+	cfg, err = Load()
+	if err != nil || cfg.Recruit.AIWorkers != 5 || !cfg.Recruit.WorkerDisabled {
+		t.Fatalf("set: %+v %v", cfg.Recruit, err)
+	}
+	for _, bad := range []string{"0", "-1", "two"} {
+		t.Setenv("RECRUIT_AI_WORKERS", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("RECRUIT_AI_WORKERS=%q was accepted", bad)
+		}
+	}
+	t.Setenv("RECRUIT_AI_WORKERS", "2")
+	t.Setenv("RECRUIT_WORKER_DISABLED", "maybe")
+	if _, err := Load(); err == nil {
+		t.Error("a typo in RECRUIT_WORKER_DISABLED must stop the server, not silently run or stop the worker")
+	}
+}

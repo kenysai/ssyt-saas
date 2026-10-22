@@ -14,7 +14,13 @@ import (
 
 // Service holds the recruitment business rules. Every method reads and writes candidates through the
 // repository, which applies the owner scope of ctx (datascope.Owner) to every query.
-type Service struct{ repo *Repository }
+type Service struct {
+	repo *Repository
+	// files and wake are set by the resume intake (NewIntake, SetWake): the store whose file goes with a candidate
+	// that is deleted for good, and the call that wakes the analysis worker after something was queued.
+	files FileStore
+	wake  func()
+}
 
 // NewService creates the service.
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }
@@ -533,6 +539,7 @@ func (s *Service) Recommend(ctx context.Context, actor Actor, id int, req *Recom
 	if utf8.RuneCountInString(req.Note) > maxRecommendNoteLen {
 		return nil, tooLong("note", maxRecommendNoteLen, "备注不能超过 2000 个字符")
 	}
+	queued := false
 	err := s.repo.InTx(ctx, func(tx pgx.Tx) error {
 		row, err := s.repo.LockCandidate(ctx, tx, id, stateLive)
 		if err != nil {
@@ -552,6 +559,13 @@ func (s *Service) Recommend(ctx context.Context, actor Actor, id int, req *Recom
 		patch := Recommend(fromPool, req.JobID)
 		if err := s.repo.HangOnJob(ctx, tx, id, patch.JobID, patch.LeavePool); err != nil {
 			return fmt.Errorf("hang on job: %w", err)
+		}
+		if fromPool {
+			// a pool candidate has no match score until it has a vacancy: activating it is what asks for one
+			if err := s.repo.EnqueueAnalysis(ctx, tx, id); err != nil {
+				return err
+			}
+			queued = true
 		}
 		oldTitle := row.JobTitle
 		if oldTitle == "" {
@@ -573,6 +587,9 @@ func (s *Service) Recommend(ctx context.Context, actor Actor, id int, req *Recom
 	})
 	if err != nil {
 		return nil, err
+	}
+	if queued {
+		s.wakeWorker()
 	}
 	return s.repo.GetCandidate(ctx, s.repo.pool, id)
 }

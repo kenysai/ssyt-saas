@@ -144,7 +144,8 @@ func (s *Service) nameOf(ctx context.Context, id int) *string {
 
 // purge deletes one trashed candidate for good.
 func (s *Service) purge(ctx context.Context, id int) error {
-	return s.repo.InTx(ctx, func(tx pgx.Tx) error {
+	var fileKey string
+	err := s.repo.InTx(ctx, func(tx pgx.Tx) error {
 		row, err := s.repo.LockCandidate(ctx, tx, id, stateAny)
 		if err != nil {
 			return err
@@ -152,11 +153,15 @@ func (s *Service) purge(ctx context.Context, id int) error {
 		if row.DeletedAt == nil {
 			return ErrNeedTrashFirst
 		}
-		if err := s.repo.Purge(ctx, tx, id); err != nil {
+		if fileKey, err = s.repo.Purge(ctx, tx, id); err != nil {
 			return fmt.Errorf("purge: %w", err)
 		}
 		return nil
 	})
+	if err == nil {
+		s.deleteResumeFile(fileKey)
+	}
+	return err
 }
 
 // PurgeCandidate deletes one candidate for good; it has to be in the recycle bin already.

@@ -50,6 +50,13 @@ type CandidateListItem struct {
 	// HasActiveDuplicate is true on the recycle bin list when a live candidate holds the same phone number
 	// (restoring would fail); false everywhere else.
 	HasActiveDuplicate bool `json:"has_active_duplicate"`
+
+	// Resume intake: when the current analysis was queued (the screen counts "stuck for N min" from it), the
+	// RECRUIT_* code of the last failed analysis, the name the resume file was uploaded as, whether there is a file.
+	AnalysisStartedAt *time.Time `json:"analysis_started_at"`
+	AnalysisError     *string    `json:"analysis_error"`
+	ResumeFileName    *string    `json:"resume_file_name"`
+	HasResumeFile     bool       `json:"has_resume_file"`
 }
 
 // StabilityQA is one question of the phone stability assessment and what the candidate answered.

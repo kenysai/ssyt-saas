@@ -26,6 +26,7 @@ type Config struct {
 	TypeSafe TypeSafeConfig
 	WebAuthn WebAuthnConfig
 	Audit    AuditConfig
+	Recruit  RecruitConfig
 	// TrustedProxies is the comma-separated list of proxy IPs/CIDRs whose
 	// X-Forwarded-For / X-Real-IP headers gin trusts when resolving ClientIP.
 	TrustedProxies string
@@ -124,6 +125,16 @@ type AuditConfig struct {
 	ArchiveDir string
 }
 
+// RecruitConfig configures the background work of resume intake.
+type RecruitConfig struct {
+	// AIWorkers is how many analyses and batch-import files one instance works on at once (RECRUIT_AI_WORKERS,
+	// default 2): every one is an AI call, and a big batch must not push the provider into rate limiting.
+	AIWorkers int
+	// WorkerDisabled keeps the background worker off (RECRUIT_WORKER_DISABLED=true): the integration tests run
+	// the queue by hand, so that nothing happens behind a test's back.
+	WorkerDisabled bool
+}
+
 type TypeSafeConfig struct {
 	// APIKey is the TypeSafe API key. Empty means TypeSafe-backed features are
 	// unavailable and callers should fall back accordingly.
@@ -211,6 +222,15 @@ func Load() (*Config, error) {
 	}
 	cfg.AI.Timeout = time.Duration(aiSeconds) * time.Second
 	cfg.Auth.InitialAdminUsername = getEnv("INITIAL_ADMIN_USERNAME", "admin")
+	recruitWorkers, err := positiveInt("RECRUIT_AI_WORKERS", 2)
+	if err != nil {
+		return nil, err
+	}
+	workerOff, err := boolEnv("RECRUIT_WORKER_DISABLED", false)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Recruit = RecruitConfig{AIWorkers: recruitWorkers, WorkerDisabled: workerOff}
 	enabled, err := boolEnv("AUDIT_ENABLED", true)
 	if err != nil {
 		return nil, err
