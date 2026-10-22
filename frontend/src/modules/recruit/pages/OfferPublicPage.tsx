@@ -102,6 +102,18 @@ export function OfferPublicPage() {
   const [note, setNote] = useState('')
   const input = useRef<HTMLInputElement | null>(null)
 
+  // The address carries the token: do not send it on to other sites, do not let a search engine index it.
+  useEffect(() => {
+    const metas = [['referrer', 'no-referrer'], ['robots', 'noindex']].map(([name, content]) => {
+      const m = document.createElement('meta')
+      m.name = name
+      m.content = content
+      document.head.appendChild(m)
+      return m
+    })
+    return () => metas.forEach((m) => m.remove())
+  }, [])
+
   const { data: metaRes, error: metaError } = useQuery({
     queryKey: ['offer-link', token, 'meta'],
     queryFn: () => offerLinkApi.meta(token),

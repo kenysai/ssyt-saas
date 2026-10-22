@@ -52,6 +52,18 @@ const open = async (extra: Partial<OfferLetterData> = {}, readonly = false) => {
   await screen.findByRole('heading', { name: '录 用 通 知 书' })
 }
 
+describe('OfferPublicPage: the page head', () => {
+  it('tells the browser not to send the link on and not to index it, only while the page is open', async () => {
+    const { unmount } = show()
+    await digits()
+    expect(document.head.querySelector('meta[name="referrer"]')).toHaveAttribute('content', 'no-referrer')
+    expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
+    unmount()
+    expect(document.head.querySelector('meta[name="referrer"]')).toBeNull()
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull()
+  })
+})
+
 describe('OfferPublicPage: a link that cannot be used', () => {
   it.each([
     ['RECRUIT_OFFER_LINK_INVALID', 404, '链接无效'],

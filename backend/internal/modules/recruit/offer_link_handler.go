@@ -31,12 +31,22 @@ const (
 // the per-address limits use; nil skips them.
 func (h *Handler) RegisterPublicRoutes(api *gin.RouterGroup, rc *redis.Client) {
 	p := &publicOffer{service: h.service, limiter: &redisFailureLimiter{rc: rc}}
-	g := api.Group("/offer-link", middleware.RateLimitByIP(rc, "offer-link", linkRequestsPerMinute, time.Minute))
+	g := api.Group("/offer-link", offerLinkHeaders, middleware.RateLimitByIP(rc, "offer-link", linkRequestsPerMinute, time.Minute))
 	g.GET("/:token/meta", p.Meta)
 	g.POST("/:token/verify", p.Verify)
 	g.POST("/:token/detail", p.Detail)
 	g.POST("/:token/accept", p.Accept)
 	g.POST("/:token/decline", p.Decline)
+}
+
+// offerLinkHeaders: not cached, no referrer (the address carries the token), not indexed. Set before anything else
+// runs, so the answers of the rate limit carry them too.
+func offerLinkHeaders(c *gin.Context) {
+	hd := c.Writer.Header()
+	hd.Set("Cache-Control", "no-store")
+	hd.Set("Referrer-Policy", "no-referrer")
+	hd.Set("X-Robots-Tag", "noindex")
+	c.Next()
 }
 
 // publicOffer is the handler of the public offer link. Every query it makes sees every candidate (AllAccess): the
@@ -54,13 +64,13 @@ func (p *publicOffer) request(c *gin.Context, phone4 string) LinkRequest {
 	return LinkRequest{Token: c.Param("token"), Phone4: phone4, IP: c.ClientIP(), Limiter: p.limiter}
 }
 
-// body reads a JSON body of at most limit bytes into v.
-func (p *publicOffer) body(c *gin.Context, limit int64, v any) bool {
+// body reads a JSON body of at most limit bytes into v; tooBig is the answer when it is longer.
+func (p *publicOffer) body(c *gin.Context, limit int64, v any, tooBig error) bool {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 	if err := c.ShouldBindJSON(v); err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			failOffer(c, signatureTooLarge(maxSignatureKB))
+		var over *http.MaxBytesError
+		if errors.As(err, &over) {
+			failOffer(c, tooBig)
 			return false
 		}
 		response.BindError(c, err)
@@ -86,7 +96,7 @@ type phoneBody struct {
 // Verify handles POST /api/offer-link/:token/verify.
 func (p *publicOffer) Verify(c *gin.Context) {
 	var req phoneBody
-	if !p.body(c, maxLinkBody, &req) {
+	if !p.body(c, maxLinkBody, &req, ErrOfferBodyTooLarge) {
 		return
 	}
 	out, err := p.service.OfferLinkVerify(p.context(c), p.request(c, req.Phone4))
@@ -100,7 +110,7 @@ func (p *publicOffer) Verify(c *gin.Context) {
 // Detail handles POST /api/offer-link/:token/detail (a POST, so the digits are not in a URL that gets logged).
 func (p *publicOffer) Detail(c *gin.Context) {
 	var req phoneBody
-	if !p.body(c, maxLinkBody, &req) {
+	if !p.body(c, maxLinkBody, &req, ErrOfferBodyTooLarge) {
 		return
 	}
 	out, err := p.service.OfferLinkDetail(p.context(c), p.request(c, req.Phone4))
@@ -117,7 +127,7 @@ func (p *publicOffer) Accept(c *gin.Context) {
 		Phone4        string `json:"phone4"`
 		SignatureData string `json:"signature_data"`
 	}
-	if !p.body(c, maxLinkAcceptBody, &req) {
+	if !p.body(c, maxLinkAcceptBody, &req, signatureTooLarge(maxSignatureKB)) {
 		return
 	}
 	done, err := p.service.OfferLinkAccept(p.context(c), p.request(c, req.Phone4), req.SignatureData)
@@ -136,7 +146,7 @@ func (p *publicOffer) Decline(c *gin.Context) {
 		Reason string `json:"reason"`
 		Note   string `json:"note"`
 	}
-	if !p.body(c, maxLinkBody, &req) {
+	if !p.body(c, maxLinkBody, &req, ErrOfferBodyTooLarge) {
 		return
 	}
 	done, err := p.service.OfferLinkDecline(p.context(c), p.request(c, req.Phone4), req.Reason, req.Note)
@@ -180,11 +190,12 @@ func (l *redisFailureLimiter) Fail(ctx context.Context, ip string) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	n, err := l.rc.Incr(ctx, l.key(ip)).Result()
-	if err != nil {
-		return
-	}
-	if n == 1 {
-		l.rc.Expire(ctx, l.key(ip), linkFailureWindow)
-	}
+	// one script, so the count and its expiry cannot be separated by a crash; a counter that has no expiry (left
+	// by an older call) is given one by the next failure
+	failScript.Run(ctx, l.rc, []string{l.key(ip)}, int64(linkFailureWindow/time.Millisecond))
 }
+
+var failScript = redis.NewScript(`
+local n = redis.call('INCR', KEYS[1])
+if n == 1 or redis.call('PTTL', KEYS[1]) < 0 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+return n`)

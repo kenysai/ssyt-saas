@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 	"testing"
 
 	"github.com/dgt-saas/backend/internal/testutil"
@@ -703,5 +704,71 @@ func TestOfferLinkConcurrentAcceptAndDecline(t *testing.T) {
 	candStatus := cstr(t, env, cand, "current_status")
 	if decisions != 1 || (status == "已接受") != (candStatus == "待入职") || (status == "已拒绝") != (candStatus == "淘汰") {
 		t.Fatalf("one decision, and the candidate follows it: %d events, offer %s, candidate %s", decisions, status, candStatus)
+	}
+}
+
+// ---------------------------------------------------------------- headers of the public routes
+
+// Every answer of the public offer routes (success, refusal, rate limit) is not cached, sends no referrer and is
+// not indexed: the address carries the token.
+func TestOfferLinkAnswersCarryPrivacyHeaders(t *testing.T) {
+	env := testutil.New(t)
+	_, _, token := linkedOffer(t, env, phoneA)
+	check := func(what string, r *testutil.Resp) {
+		t.Helper()
+		for k, v := range map[string]string{"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"} {
+			if got := r.Header.Get(k); got != v {
+				t.Errorf("%s: %s = %q, want %q (HTTP %d)", what, k, got, v, r.Status)
+			}
+		}
+	}
+	good := map[string]any{"phone4": "1234"}
+	check("meta", pub(t, env, "GET", linkPath(token, "/meta"), nil))
+	check("verify", pub(t, env, "POST", linkPath(token, "/verify"), good))
+	check("detail", pub(t, env, "POST", linkPath(token, "/detail"), good))
+	check("wrong digits", pub(t, env, "POST", linkPath(token, "/verify"), map[string]any{"phone4": "0000"}))
+	check("bad token", pub(t, env, "GET", linkPath(strings.Repeat("a", 43), "/meta"), nil))
+	check("bad body", pub(t, env, "POST", linkPath(token, "/verify"), "{nope"))
+	check("decline", pub(t, env, "POST", linkPath(token, "/decline"), good))
+	check("accept", pub(t, env, "POST", linkPath(token, "/accept"), map[string]any{"phone4": "1234", "signature_data": signaturePNG(t)}))
+}
+
+// The counter of wrong guesses of an address always has an end: a counter left without one (a crash between the
+// count and the expiry in an older call) is given one by the next failure, so that address is not blocked forever.
+func TestOfferLinkFailureCounterAlwaysExpires(t *testing.T) {
+	env := testutil.New(t)
+	_, _, token := linkedOffer(t, env, phoneA)
+	ctx := t.Context()
+	const ip = "198.51.100.77"
+	key := "ratelimit:offer-link-fail:" + ip
+
+	wantErr(t, fromIP(env, ip, "POST", linkPath(token, "/verify"), map[string]any{"phone4": "0000"}), 403, "RECRUIT_OFFER_PHONE_MISMATCH")
+	if ttl := env.Redis.TTL(ctx, key).Val(); ttl <= 0 || ttl > time.Hour {
+		t.Fatalf("a fresh counter must expire within the hour, ttl = %v", ttl)
+	}
+	// a counter that lost its expiry
+	if err := env.Redis.Persist(ctx, key).Err(); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, fromIP(env, ip, "POST", linkPath(token, "/verify"), map[string]any{"phone4": "0001"}), 403, "RECRUIT_OFFER_PHONE_MISMATCH")
+	if ttl := env.Redis.TTL(ctx, key).Val(); ttl <= 0 || ttl > time.Hour {
+		t.Fatalf("a counter without an expiry must be given one, ttl = %v", ttl)
+	}
+	if n, _ := env.Redis.Get(ctx, key).Int(); n != 2 {
+		t.Fatalf("two failures counted, got %d", n)
+	}
+}
+
+// A body over 8 KB on the routes that carry only four digits and two short texts is "too large" in general words,
+// not a signature problem; nothing is written and no guess is counted.
+func TestOfferLinkOversizedBodyIsNotASignatureError(t *testing.T) {
+	env := testutil.New(t)
+	_, oid, token := linkedOffer(t, env, phoneA)
+	huge := `{"phone4":"1234","note":"` + strings.Repeat("A", 9<<10) + `"}`
+	for _, suffix := range []string{"/verify", "/detail", "/decline"} {
+		wantErr(t, pub(t, env, "POST", linkPath(token, suffix), huge), 413, "RECRUIT_OFFER_BODY_TOO_LARGE")
+	}
+	if offerStr(t, env, oid, "status") != "已发出" || attempts(t, env, oid) != 0 {
+		t.Fatal("a refused body changed something or cost a guess")
 	}
 }

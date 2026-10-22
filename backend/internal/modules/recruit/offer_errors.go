@@ -41,6 +41,7 @@ var (
 	ErrOfferPhoneMismatch        = errors.New("手机号中间4位不正确")
 	ErrOfferSignatureTooLarge    = errors.New("签名图片太大")
 	ErrOfferSignatureInvalid     = errors.New("请先在签名区域手写您的签名")
+	ErrOfferBodyTooLarge         = errors.New("提交的内容太大")
 	ErrOfferCandidateUnavailable = errors.New("该候选人已在储备人才库中，Offer 暂不能操作，请先将候选人激活到岗位")
 	ErrPoolHasOpenOffer          = errors.New("该候选人有已发出的 Offer，请先撤回或处理 Offer，再移入储备人才库")
 )
@@ -76,6 +77,7 @@ var offerErrorSpecs = map[error]errorSpec{
 	ErrOfferPhoneMismatch:        {http.StatusForbidden, "RECRUIT_OFFER_PHONE_MISMATCH"},
 	ErrOfferSignatureTooLarge:    {http.StatusBadRequest, "RECRUIT_OFFER_SIGNATURE_TOO_LARGE"},
 	ErrOfferSignatureInvalid:     {http.StatusBadRequest, "RECRUIT_OFFER_SIGNATURE_INVALID"},
+	ErrOfferBodyTooLarge:         {http.StatusRequestEntityTooLarge, "RECRUIT_OFFER_BODY_TOO_LARGE"},
 	ErrOfferCandidateUnavailable: {http.StatusConflict, "RECRUIT_OFFER_CANDIDATE_UNAVAILABLE"},
 	ErrPoolHasOpenOffer:          {http.StatusConflict, "RECRUIT_POOL_HAS_OPEN_OFFER"},
 }
