@@ -454,8 +454,8 @@ func (r *Repository) UpdateColumns(ctx context.Context, q Querier, id int, sets 
 }
 
 // WriteStatus is the only statement that writes candidates.current_status; the service reaches it only through
-// applyStatusChange, which also writes the timeline event. rej is nil for every status but 淘汰, which clears
-// the rejection audit fields.
+// applyStatus, which also writes the timeline event. rej is nil for every status but 淘汰, which clears
+// the rejection audit fields. by is who rejected; "" (a candidate declining through a public link) stores NULL.
 func (r *Repository) WriteStatus(ctx context.Context, q Querier, id int, to Status, rej *Rejection, by string) error {
 	if rej == nil {
 		_, err := q.Exec(ctx, `
@@ -470,7 +470,7 @@ func (r *Repository) WriteStatus(ctx context.Context, q Querier, id int, to Stat
 	}
 	_, err := q.Exec(ctx, `
 		UPDATE candidates SET current_status = $2, rejection_reason = $3, rejection_note = $4,
-			rejected_at = now(), rejected_by_user_id = $5, updated_at = now()
+			rejected_at = now(), rejected_by_user_id = NULLIF($5::text, ''), updated_at = now()
 		WHERE id = $1 AND deleted_at IS NULL`, id, string(to), rej.Reason, note, by)
 	return err
 }

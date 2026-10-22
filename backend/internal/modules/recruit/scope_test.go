@@ -129,8 +129,8 @@ func funcOf(f *ast.File, pos token.Pos) string {
 // one line or many).
 var statusAssignment = regexp.MustCompile(`(?is)\bUPDATE\s+candidates\b.*?\bSET\b.*?\bcurrent_status\s*=`)
 
-// current_status is written by exactly one statement, Repository.WriteStatus, which only applyStatusChange
-// calls; the generic column updater is never handed the status. The scan reads the syntax tree of the whole
+// current_status is written by exactly one statement, Repository.WriteStatus, which only applyStatus calls
+// (applyStatusChange, the original entry point, is a wrapper around it); the generic column updater is never handed the status. The scan reads the syntax tree of the whole
 // backend (so a statement in another module, or spread over several lines or concatenated strings, counts),
 // and asserts where the single site is, not how many statements it has.
 func TestStatusHasASingleWritePoint(t *testing.T) {
@@ -162,7 +162,7 @@ func TestStatusHasASingleWritePoint(t *testing.T) {
 	if len(writers) != 1 || !writers[wantWriter] {
 		t.Errorf("only %v may write candidates.current_status, found writes in %v", wantWriter, keys(writers))
 	}
-	wantCaller := site{"modules/recruit/candidate_service.go", "applyStatusChange"}
+	wantCaller := site{"modules/recruit/candidate_service.go", "applyStatus"}
 	if len(callers) != 1 || !callers[wantCaller] {
 		t.Errorf("only %v may call WriteStatus, found calls in %v", wantCaller, keys(callers))
 	}

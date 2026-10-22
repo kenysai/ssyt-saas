@@ -450,22 +450,45 @@ func cleanStabilityQA(in []StabilityQA) ([]StabilityQA, error) {
 
 // ---------------------------------------------------------------- status
 
-// applyStatusChange is the only place that writes a candidate's status and rejection audit fields. It
-// writes the 状态变更 event in the same transaction, but only when the status really changed; saying 淘汰
-// again just refreshes the reason. Every path that moves a candidate (manual change, re-recommendation, and
-// later interviews and offers) goes through it.
+// applyStatusChange is the only place that writes a candidate's status and rejection audit fields (through
+// applyStatus). It writes the 状态变更 event in the same transaction, but only when the status really changed;
+// saying 淘汰 again just refreshes the reason. Every path that moves a candidate (manual change,
+// re-recommendation, and later interviews and offers) goes through it.
 func (s *Service) applyStatusChange(ctx context.Context, tx pgx.Tx, row *candidateRow, ch StatusChange, operator string) (changed bool, err error) {
+	return s.applyStatus(ctx, tx, row, ch, statusOpts{Operator: &operator})
+}
+
+// statusOpts says how applyStatus records a change that did not come from a signed-in user's manual action.
+type statusOpts struct {
+	// Operator is who did it; nil = nobody (the candidate through a public link): the timeline event has no
+	// operator and a rejection no rejected_by.
+	Operator *string
+	// Content replaces the text of the 状态变更 event.
+	Content string
+	// NoEvent leaves the 状态变更 event out: the caller writes its own, more specific event (an offer decision).
+	NoEvent bool
+}
+
+// applyStatus is applyStatusChange with options. It is the one function that writes the status.
+func (s *Service) applyStatus(ctx context.Context, tx pgx.Tx, row *candidateRow, ch StatusChange, opts statusOpts) (changed bool, err error) {
 	changed = row.Status != ch.To
 	if !changed && ch.To != StatusRejected {
 		return false, nil
 	}
-	if err := s.repo.WriteStatus(ctx, tx, row.ID, ch.To, ch.Rejection, operator); err != nil {
+	by := ""
+	if opts.Operator != nil {
+		by = *opts.Operator
+	}
+	if err := s.repo.WriteStatus(ctx, tx, row.ID, ch.To, ch.Rejection, by); err != nil {
 		return false, fmt.Errorf("write status: %w", err)
 	}
-	if changed {
-		ev := TimelineEvent{CandidateID: row.ID, Type: EventStatusChange, From: string(row.Status), To: string(ch.To), Operator: &operator}
+	if changed && !opts.NoEvent {
+		ev := TimelineEvent{CandidateID: row.ID, Type: EventStatusChange, From: string(row.Status), To: string(ch.To), Operator: opts.Operator}
 		if ch.Rejection != nil {
 			ev.Content = rejectionContent(*ch.Rejection)
+		}
+		if opts.Content != "" {
+			ev.Content = opts.Content
 		}
 		if err := s.repo.AddTimelineEvent(ctx, tx, ev); err != nil {
 			return false, err
