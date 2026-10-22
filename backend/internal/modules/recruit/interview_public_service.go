@@ -16,24 +16,18 @@ const (
 	maxFeedbackText = 4000
 )
 
-// findFeedbackTarget finds the interview of a feedback link: no such link (a token of the wrong shape included)
-// is ErrFeedbackLinkInvalid. Expiry is not looked at.
-func (s *Service) findFeedbackTarget(ctx context.Context, token string) (*feedbackTarget, error) {
+// openFeedbackTarget finds the interview of a feedback link and checks it can still be used, in this order: no
+// such link (a token of the wrong shape included) is ErrFeedbackLinkInvalid; a link that was answered is returned
+// as it is, expired or not (the caller says "already submitted"); an expired one is ErrFeedbackLinkExpired.
+func (s *Service) openFeedbackTarget(ctx context.Context, token string) (*feedbackTarget, error) {
 	if !feedbackTokenFormat.MatchString(token) {
 		return nil, ErrFeedbackLinkInvalid
 	}
-	return s.repo.FindFeedbackTarget(ctx, token)
-}
-
-// openFeedbackTarget finds the interview of a feedback link and checks it can still be used: no such link (a token
-// of the wrong shape included) is ErrFeedbackLinkInvalid, an expired one ErrFeedbackLinkExpired. A link that was
-// answered is returned as it is: the caller decides.
-func (s *Service) openFeedbackTarget(ctx context.Context, token string) (*feedbackTarget, error) {
-	t, err := s.findFeedbackTarget(ctx, token)
+	t, err := s.repo.FindFeedbackTarget(ctx, token)
 	if err != nil {
 		return nil, err
 	}
-	if t.Expiry.Before(time.Now()) {
+	if t.SubmittedAt == nil && t.Expiry.Before(time.Now()) {
 		return nil, ErrFeedbackLinkExpired
 	}
 	return t, nil
@@ -44,16 +38,13 @@ func (s *Service) openFeedbackTarget(ctx context.Context, token string) (*feedba
 // authorisation, which is why it says AllAccess (without it the owner guard finds no candidate at all).
 func (s *Service) ViewFeedback(ctx context.Context, token string) (any, error) {
 	ctx = datascope.AllAccess(ctx)
-	t, err := s.findFeedbackTarget(ctx, token)
+	t, err := s.openFeedbackTarget(ctx, token)
 	if err != nil {
 		return nil, err
 	}
 	// an answered link says so even after it expired: the interviewer did what was asked
 	if t.SubmittedAt != nil {
 		return &FeedbackSubmittedView{AlreadySubmitted: true, SubmittedAt: *t.SubmittedAt}, nil
-	}
-	if t.Expiry.Before(time.Now()) {
-		return nil, ErrFeedbackLinkExpired
 	}
 	return &FeedbackView{
 		CandidateName: t.CandidateName, JobTitle: t.JobTitle, ProjectTeamName: t.TeamName, RoundNumber: t.Round,
@@ -138,8 +129,8 @@ func cleanFeedback(req *SubmitFeedbackRequest) (FeedbackInput, error) {
 }
 
 // SubmitFeedback stores the interviewer's feedback and records it in the candidate's timeline (no operator: it
-// came through a public link). The checks run in this order: the link exists (404), is not expired (410), was not
-// answered (409), then the input (400). The text replaces whatever the HR had written in the interview (rims
+// came through a public link). The checks run in this order: the link exists (404), was not answered (409, also
+// when it has expired since), is not expired (410), then the input (400). The text replaces whatever the HR had written in the interview (rims
 // does so); the interview result and the candidate's status are not touched. It returns the interview's id for
 // the audit log.
 func (s *Service) SubmitFeedback(ctx context.Context, token string, req *SubmitFeedbackRequest) (int, error) {

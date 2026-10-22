@@ -316,10 +316,10 @@ func TestFeedbackSubmit(t *testing.T) {
 	if containsAny(r.Body, "Sub", "candidate_name") {
 		t.Error("the answered page names the candidate")
 	}
-	// an answered link that expired: the page still says it was answered (TestFeedbackAnsweredLinkStaysAnsweredAfterExpiry);
-	// a second submission is refused as expired
+	// an answered link that expired is still an answered one, on the page and for a second submission
+	// (the four combinations are in TestFeedbackAnsweredAndExpiredOrder)
 	env.Exec(t, `UPDATE interviews SET feedback_token_expiry = now() - interval '1 second' WHERE id = $1`, iid)
-	wantErr(t, publicPost(t, env, tok, map[string]any{"technical_feedback": goodComment}), 410, "RECRUIT_FEEDBACK_LINK_EXPIRED")
+	wantErr(t, publicPost(t, env, tok, map[string]any{"technical_feedback": goodComment}), 409, "RECRUIT_FEEDBACK_ALREADY_SUBMITTED")
 
 	// HR sees it on the interview, and a new link opens the interview for another answer
 	list := decodeList(t, env.Do(t, recA, "GET", ipath(cid, ""), nil))
@@ -548,4 +548,60 @@ func TestFeedbackAnsweredLinkStaysAnsweredAfterExpiry(t *testing.T) {
 	iid2, tok2 := feedbackLink(t, env, cid2)
 	env.Exec(t, `UPDATE interviews SET feedback_token_expiry = now() - interval '1 second' WHERE id = $1`, iid2)
 	wantErr(t, publicGet(t, env, tok2), 410, "RECRUIT_FEEDBACK_LINK_EXPIRED")
+}
+
+// Answered wins over expired, for the page and for a submission alike: answered or not x expired or not.
+func TestFeedbackAnsweredAndExpiredOrder(t *testing.T) {
+	env := testutil.New(t)
+	for _, c := range []struct {
+		name              string
+		answered, expired bool
+		getStatus         int
+		getCode           string // "" for a 200
+		postStatus        int
+		postCode          string
+	}{
+		{"live, unanswered", false, false, 200, "", 200, ""},
+		{"live, answered", true, false, 200, "", 409, "RECRUIT_FEEDBACK_ALREADY_SUBMITTED"},
+		{"expired, unanswered", false, true, 410, "RECRUIT_FEEDBACK_LINK_EXPIRED", 410, "RECRUIT_FEEDBACK_LINK_EXPIRED"},
+		{"expired, answered", true, true, 200, "", 409, "RECRUIT_FEEDBACK_ALREADY_SUBMITTED"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cid := candidateIn(t, env, "Order "+c.name, "面试中", 0)
+			iid, tok := feedbackLink(t, env, cid)
+			if c.answered {
+				want(t, publicPost(t, env, tok, map[string]any{"technical_feedback": goodComment}), 200)
+			}
+			if c.expired {
+				env.Exec(t, `UPDATE interviews SET feedback_token_expiry = now() - interval '1 second' WHERE id = $1`, iid)
+			}
+			got := publicGet(t, env, tok)
+			if c.getCode == "" {
+				want(t, got, 200)
+				if c.answered != (got.Map(t)["already_submitted"] == true) {
+					t.Errorf("GET answered=%v: %s", c.answered, got.Body)
+				}
+			} else {
+				wantErr(t, got, c.getStatus, c.getCode)
+			}
+			before := istr(t, env, iid, "technical_feedback")
+			post := publicPost(t, env, tok, map[string]any{"technical_feedback": "第二份评语，内容足够长，不应被保存。"})
+			if c.postCode == "" {
+				want(t, post, 200)
+			} else {
+				wantErr(t, post, c.postStatus, c.postCode)
+				if istr(t, env, iid, "technical_feedback") != before {
+					t.Error("a refused submission changed the text")
+				}
+			}
+		})
+	}
+	// a replaced token is unknown whatever the state of the interview
+	cid := candidateIn(t, env, "Order old", "面试中", 0)
+	iid, old := feedbackLink(t, env, cid)
+	want(t, publicPost(t, env, old, map[string]any{"technical_feedback": goodComment}), 200)
+	env.Exec(t, `UPDATE interviews SET feedback_token_expiry = now() - interval '1 second' WHERE id = $1`, iid)
+	want(t, env.Do(t, recA, "POST", ipath(cid, "/"+itoa(iid)+"/feedback-token"), nil), 200)
+	wantErr(t, publicGet(t, env, old), 404, "RECRUIT_FEEDBACK_LINK_INVALID")
+	wantErr(t, publicPost(t, env, old, map[string]any{"technical_feedback": goodComment}), 404, "RECRUIT_FEEDBACK_LINK_INVALID")
 }
