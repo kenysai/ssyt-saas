@@ -17,6 +17,7 @@ scripts/test-backend.sh up|down     # real backend binary for E2E on http://loca
 |---|---|
 | `TEST_DATABASE_URL` | `postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@localhost:5433/dgt_saas_test?sslmode=disable` (`scripts/test-db.sh url`) |
 | `TEST_REDIS_URL` | default `redis://localhost:6379/14` (DB 0 refused; DB 14 is FLUSHed by the harness); required when `TEST_ENV_SLOT` is not 0 (`make test-api` passes it) |
+| fake AI | `env.FakeAI` (package `testutil/fakeai`): a local server the app's `AI_*` settings point at; E2E: `backend/cmd/fakeai` on port `38190` (`TEST_FAKE_AI_PORT`, slot N: 38190+N), started and stopped with the test backend |
 | E2E backend | port `38110` (`TEST_BACKEND_PORT`), `APP_ENV=development` => `Authorization: Bearer mock-dev-token` is admin; pid/log in `.local/test-backend.{pid,log}` |
 | test slots | `TEST_ENV_SLOT=0..5` (default 0 = the values above): slot N uses `dgt_saas_test_N`, backend `38110+N`, Vite `35273+N`, Redis DB `14-N`, files under `.local/test-slot-N/`; `scripts/test-slot.sh` prints them. See `.claude/rules/testing.md` |
 | gating | build tag `integration` (+ `t.Skip` when `TEST_DATABASE_URL` is unset or DB/Redis unreachable; fails if migrations are not at the latest version) |
@@ -27,6 +28,14 @@ scripts/test-backend.sh up|down     # real backend binary for E2E on http://loca
 - HTTP: `env.Do(t, identity, method, path, body)`, `env.DoHeader(...)` (extra request headers such as User-Agent), `env.DoRaw(...)` for multipart; `Resp.Decode/Map`.
 - Builders (direct SQL): `Department`, `DeptTree`, `Company`, `DefaultCompanyID`, `Workplace`, `Employee`, `Client`, `Project` (code "" = NULL), `Assignment`; `Exec`, `QueryInt`.
 - `scripts/test-db.sh seed` additionally loads `sql/seed_fixtures.sql` (E2E fixtures: departments 公司总部>研发中心>平台组 + 产品中心, employees 张三/李四/王五, 示例客户/示例项目). Go tests do NOT load these (they build their own data).
+
+## Fake AI (no test ever reaches a real provider)
+`env.FakeAI` answers the resume pipeline's calls like a cooperative model: it recognises the step from the system prompt (cleaning master, analysis master, structure parser; anything with images is a vision call) and returns valid JSON built from the resume text it was sent (name, phone, e-mail found by regex, one work and one project entry, a score of 78). `Reset` empties its call log, script and modes before every test.
+- `env.FakeAI.Calls()` / `Count(fakeai.KindClean)` - what the app asked (model, temperature, max tokens, JSON mode, streaming, number of images, system and user text).
+- `env.FakeAI.SetMode(kind, mode, times)` - `ModeEmpty` (valid reply, empty skeleton), `ModeTruncated` (JSON cut off, finish_reason `length`), `ModeError` (HTTP 500), `ModeHang` (never answers; the client's timeout ends it), for the next `times` requests of that step (0 = until reset).
+- `env.FakeAI.Script(func(fakeai.Request) *fakeai.Reply)` - full control of one answer (status, content, finish reason, delay, hang, stream chunk size, `CutAfter` to drop a stream mid-way); return nil to answer by default.
+- Streaming requests (`stream: true`) are answered as an SSE stream, with a usage frame and `[DONE]`.
+- E2E: the same fake runs as `backend/cmd/fakeai`; specs control it with `e2e/fake-ai.ts` (`fakeAI.reset()`, `setMode`, `count`, `calls`) through `/__fake/*` routes.
 
 ## Audit trail in tests
 Every request through `env.Do` is audited like in production (middleware active), so `audit_events` fills as tests run; `Reset` flushes the recorder and then truncates the table.
