@@ -95,6 +95,11 @@ var overrides = map[string]override{
 	"POST /api/wecom/sync/employees":                {Action: "sync", Resource: "wecom/sync/employees"},
 	"POST /api/wecom/sync/department-diff":          {Action: "diff", Resource: "wecom/sync/department-diff"},
 	"POST /api/wecom/sync/department-map/employees": {Action: "map_employees", Resource: "wecom/sync/department-map"},
+
+	// M3 interviews. The invitation parser changes nothing (a refused request is still recorded); the interviewer
+	// options are reference data like the creator options.
+	"POST /api/interviews/parse-link":         {Skip: true},
+	"GET /api/interviews/interviewer-options": {Skip: true},
 }
 
 // OverrideKeys lists the "METHOD /route" keys of the override table (a test checks them against the real routes).

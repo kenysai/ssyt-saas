@@ -52,4 +52,6 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 		cands.POST("/:id/restore", edit, h.RestoreCandidate)
 		cands.DELETE("/:id/purge", purge, h.PurgeCandidate)
 	}
+
+	h.registerInterviewRoutes(r, rbac)
 }

@@ -57,6 +57,8 @@ var noStringInput = map[string]string{
 	"POST /api/allocations/adjustments/:id/approve": "no body",
 	"POST /api/allocations/rebalance":               "ids and percentages",
 	"POST /api/allocations/recalculate":             "no body",
+
+	"POST /api/candidates/:id/interviews/:iid/feedback-token": "a boolean",
 }
 
 // notFuzzed are the write routes this test cannot drive, and where they are covered instead.
@@ -275,6 +277,8 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 		return env.Assignment(t, e, project, 100, "2024-01-01", "")
 	}
 	newCandidate := func() int { return env.Candidate(t, "超长候选", job, "") }
+	interview := env.QueryInt(t, `INSERT INTO interviews (candidate_id, appointment_time, interviewer_name, recorded_by_user_id)
+		VALUES ($1, now(), '面试官', 'ovl-user') RETURNING id`, cand)
 	asg := newAssignment()
 	clientCert := idOf(func() map[string]any {
 		r := env.Do(t, testutil.Admin, "POST", "/api/client-certifications", map[string]any{
@@ -318,6 +322,15 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 			body: map[string]any{"note": "推荐", "job_id": job2}},
 		{route: "POST /api/candidates/:id/timeline", path: fixed(cpath(cand, "/timeline")), ok: 201,
 			body: map[string]any{"content": "跟进"}},
+		// M3 interviews
+		{route: "POST /api/candidates/:id/interviews", path: func() string { return cpath(newCandidate(), "/interviews") }, ok: 201,
+			body: map[string]any{"appointment_time": "2026-06-01T10:00:00+08:00", "interviewer_name": "面试官", "interviewer_user_id": "ovl-user",
+				"result": "通过", "technical_feedback": "反馈", "meeting_link": "https://meet.example.com/x", "meeting_platform": "腾讯会议", "advance_to": "keep"}},
+		{route: "PUT /api/candidates/:id/interviews/:iid", path: fixed(cpath(cand, "/interviews/"+itoa(interview))), ok: 200,
+			body: map[string]any{"appointment_time": "2026-06-01T10:00:00+08:00", "interviewer_name": "面试官", "interviewer_user_id": "ovl-user",
+				"result": "通过", "technical_feedback": "反馈", "meeting_link": "https://meet.example.com/x", "meeting_platform": "腾讯会议", "advance_to": "keep"}},
+		{route: "POST /api/interviews/parse-link", path: fixed("/api/interviews/parse-link"), ok: 200,
+			body: map[string]any{"text": "5月1日 10:00"}},
 		// assets
 		{route: "POST /api/assets/categories", path: fixed("/api/assets/categories"), ok: 201, body: map[string]any{"name": "test-类别#N#"}},
 		{route: "PUT /api/assets/categories/:cid", path: fixed("/api/assets/categories/" + itoa(category)), ok: 200, body: map[string]any{"name": "test-类别#N#"}},
