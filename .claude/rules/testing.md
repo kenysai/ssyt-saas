@@ -57,6 +57,8 @@
 | Playwright 输出 | `frontend/test-results`、`playwright-report`、`e2e/.auth/admin.json` | 同名加后缀 `-slot-N`；Vite 缓存 `node_modules/.vite-slot-N` |
 
 - 唯一的计算处是 `scripts/test-slot.sh`（`make test-slot` 打印当前槽的取值）；`test-db.sh`、`test-backend.sh`、`make test-api`、`frontend/e2e/env.ts`（Playwright）都从它取值，所以所有 `make test-*` 目标只要带上同一个 `TEST_ENV_SLOT` 即可。
+- 环境里已有的 `TEST_DATABASE_URL`（`make test-api`、`test-backend.sh` 原样使用它）必须指向本槽自己的测试库（库名等于 `TEST_DB_NAME`），指向开发库或别的槽的库一律被 `test-slot.sh` 拒绝。
+- `scripts/test-backend.sh up` 启动前如果测试后端端口或假 AI 端口已被别的进程占用（别的槽、开发后端、残留进程），直接报错退出，不会把对方当成自己的后端；Playwright 的 Vite 也不再复用已在监听的服务。
 - 仍可单独用 `TEST_DB_NAME` / `TEST_BACKEND_PORT` / `TEST_WEB_PORT` / `TEST_REDIS_URL` 覆盖，但凡是会撞上开发环境的（库 `dgt_saas`、端口 `38010`/`35173`、Redis DB 0 或 `.env` 里 `REDIS_URL` 的 DB）、槽号超出 0..5、后端与 Vite 端口相同，一律直接拒绝。
 - 不经 make 直接跑 `go test -tags integration` 时，槽号非 0 必须同时给出 `TEST_DATABASE_URL` 和 `TEST_REDIS_URL`（否则测试直接失败，防止清空槽 0 的 Redis DB）。
 - 新 worktree 里没有根 `.env`（被 gitignore），要把 `POSTGRES_USER`/`POSTGRES_PASSWORD` 放进环境变量，或自行放一份 `.env`；`frontend/` 需要先 `npm ci`。

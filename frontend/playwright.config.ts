@@ -28,7 +28,8 @@ export default defineConfig({
   webServer: {
     command: 'npx vite',
     url: WEB_ORIGIN,
-    reuseExistingServer: !process.env.CI,
+    // never reuse: a server already on the test Vite port may proxy to another backend than this slot's
+    reuseExistingServer: false,
     timeout: 60_000,
     env: {
       VITE_DEV_PORT: String(WEB_PORT),

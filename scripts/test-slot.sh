@@ -13,6 +13,7 @@
 #   TEST_REDIS_URL      redis://localhost:6379/(14 - N), i.e. DBs 14..9 (the dev backend uses DB 0)
 #   TEST_LOCAL_DIR      .local (slot 0), .local/test-slot-N: test backend pid/log/binary/uploads/report exports
 #   TEST_OUTPUT_SUFFIX  "" (slot 0), -slot-N: frontend/test-results*, playwright-report*, e2e/.auth/admin*.json, Vite cache
+# A TEST_DATABASE_URL already in the environment must name TEST_DB_NAME (the slot's database) or it is refused.
 # An explicit TEST_DB_NAME / TEST_BACKEND_PORT / TEST_WEB_PORT / TEST_REDIS_URL still wins, but anything that would
 # hit the dev stack (database dgt_saas, backend :38010, frontend :35173, the dev Redis DB) is refused.
 
@@ -50,6 +51,14 @@ _r="$(_slot_redis_db "$TEST_REDIS_URL")"
 [ "$_r" != 0 ] || _slot_refuse "refusing Redis DB 0 ($TEST_REDIS_URL): the dev backend uses it"
 [ -z "$_slot_dev_redis" ] || [ "$_r" != "$(_slot_redis_db "$_slot_dev_redis")" ] ||
   _slot_refuse "refusing Redis DB $_r ($TEST_REDIS_URL): the dev backend uses it (.env REDIS_URL)"
+
+# A TEST_DATABASE_URL in the environment (make test-api and test-backend.sh take it as given) must name this slot's own
+# test database: one that points at the dev database, or at the database of another slot, would be wiped by the tests.
+if [ -n "${TEST_DATABASE_URL:-}" ]; then
+  _u="${TEST_DATABASE_URL#*://}"; _u="${_u#*/}"; _u="${_u%%\?*}"
+  [ "$_u" = "$TEST_DB_NAME" ] ||
+    _slot_refuse "TEST_DATABASE_URL names the database '$_u', but slot $TEST_ENV_SLOT's test database is '$TEST_DB_NAME'"
+fi
 
 export TEST_ENV_SLOT TEST_DB_NAME TEST_BACKEND_PORT TEST_WEB_PORT TEST_FAKE_AI_PORT TEST_REDIS_URL TEST_LOCAL_DIR TEST_OUTPUT_SUFFIX
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then

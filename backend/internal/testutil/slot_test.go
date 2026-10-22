@@ -1,10 +1,12 @@
 package testutil
 
 import (
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -160,6 +162,49 @@ func TestSlotScriptGivesEachSlotItsOwnFakeAIPort(t *testing.T) {
 			t.Errorf("TEST_FAKE_AI_PORT=%s was accepted", port)
 		} else if !strings.Contains(errText, "port") {
 			t.Errorf("TEST_FAKE_AI_PORT=%s: refusal does not say why: %q", port, errText)
+		}
+	}
+}
+
+// A TEST_DATABASE_URL in the environment is taken as given by make test-api and test-backend.sh, so it must name the
+// database of the slot: the dev database, or another slot's, would be wiped by the tests.
+func TestSlotScriptRefusesADatabaseURLOfAnotherDatabase(t *testing.T) {
+	url := func(db string) string {
+		return "TEST_DATABASE_URL=postgres://u:p@localhost:5433/" + db + "?sslmode=disable"
+	}
+	for _, vars := range [][]string{
+		{url("dgt_saas")}, {"TEST_ENV_SLOT=1", url("dgt_saas_test")}, {"TEST_ENV_SLOT=1", url("dgt_saas")},
+		{url("dgt_saas_test_1")}, {"TEST_ENV_SLOT=2", url("dgt_saas_test_1")}, {"TEST_ENV_SLOT=1", url("dgt_saas_test_10")},
+	} {
+		if _, got, _, ok := slotScript(t, devDotEnv, vars...); ok {
+			t.Errorf("%v was accepted: %v", vars, got)
+		}
+	}
+	for _, vars := range [][]string{
+		{url("dgt_saas_test")}, {"TEST_ENV_SLOT=1", url("dgt_saas_test_1")}, {"TEST_ENV_SLOT=5", url("dgt_saas_test_5")},
+		{"TEST_DB_NAME=my_test", url("my_test")},
+	} {
+		if _, _, errText, ok := slotScript(t, devDotEnv, vars...); !ok {
+			t.Errorf("%v was refused: %s", vars, errText)
+		}
+	}
+}
+
+// scripts/test-backend.sh must not take a process that is already listening on its port for the test backend: it
+// would wait for that process's /health and the tests would run against it. It stops before building anything.
+func TestTestBackendRefusesABusyPort(t *testing.T) {
+	for _, env := range [][]string{{"TEST_BACKEND_PORT"}, {"TEST_FAKE_AI_PORT"}} {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := ln.Addr().(*net.TCPAddr).Port
+		cmd := exec.Command("bash", "../../../scripts/test-backend.sh", "up")
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "TEST_ENV_SLOT=5", env[0] + "=" + strconv.Itoa(port)}
+		out, err := cmd.CombinedOutput()
+		ln.Close()
+		if err == nil || !strings.Contains(string(out), "already in use") {
+			t.Errorf("%s busy: err %v, output %q; want a refusal saying the port is in use", env[0], err, out)
 		}
 	}
 }

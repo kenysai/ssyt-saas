@@ -27,6 +27,17 @@ PORT="$TEST_BACKEND_PORT"
 AI_PIDFILE="$LOCAL/test-fakeai.pid"; AI_LOG="$LOCAL/test-fakeai.log"; AI_PORT="$TEST_FAKE_AI_PORT"
 [ "$PORT" = "38010" ] && { echo "refusing port 38010 (dev backend)" >&2; exit 1; }
 
+# A port that something answers on is taken by another process (another slot's backend, the dev backend, a stale
+# test backend): waiting for /health there would take that process for ours and the tests would talk to it.
+port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+require_free_port() {
+  for _ in $(seq 1 20); do port_busy "$1" || return 0; sleep 0.25; done # a process stopped a moment ago may still hold it
+  if port_busy "$1"; then
+    echo "port $1 ($2) is already in use by another process; stop it, or pick another TEST_ENV_SLOT" >&2
+    exit 1
+  fi
+}
+
 # The fake AI is (re)started with the backend so that a leftover one never carries a script or a call log over.
 start_fake_ai() {
   stop_pid "$AI_PIDFILE" >/dev/null
@@ -46,6 +57,9 @@ up() {
   # Always run the code as it is now: reusing a backend left over from before the last change makes
   # tests pass or fail against routes and rules that are not the ones in the source.
   if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then echo "restarting the running test backend (pid $(cat "$PIDFILE"))"; down >/dev/null; fi
+  # (our own earlier processes were stopped above; whatever still answers on these ports is not ours)
+  require_free_port "$PORT" "the test backend"
+  require_free_port "$AI_PORT" "the fake AI"
   local url="${TEST_DATABASE_URL:-$("$ROOT/scripts/test-db.sh" url | sed -n 's/^TEST_DATABASE_URL=//p')}"
   (cd "$ROOT/backend" && go build -o "$LOCAL/test-backend-bin" ./cmd/server && go build -o "$LOCAL/test-fakeai-bin" ./cmd/fakeai)
   start_fake_ai
