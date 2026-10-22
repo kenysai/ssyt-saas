@@ -659,3 +659,49 @@ func TestOfferLinkRequestsPerAddressAreCapped(t *testing.T) {
 	// another address is not affected
 	wantErr(t, fromIP(env, "203.0.113.51", "GET", linkPath(bad, "/meta"), nil), 404, "RECRUIT_OFFER_LINK_INVALID")
 }
+
+// The same link used by several requests at once (a double click, two tabs): one decision is recorded, the others
+// are told it is done.
+func TestOfferLinkConcurrentAcceptAndDecline(t *testing.T) {
+	env := testutil.New(t)
+	cand, oid, token := linkedOffer(t, env, phoneA)
+	sig := signaturePNG(t)
+	const n = 6
+	statuses := make([]int, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if i%2 == 0 {
+				statuses[i] = pub(t, env, "POST", linkPath(token, "/accept"), map[string]any{"phone4": "1234", "signature_data": sig}).Status
+			} else {
+				statuses[i] = pub(t, env, "POST", linkPath(token, "/decline"), map[string]any{"phone4": "1234", "reason": "late"}).Status
+			}
+		}()
+	}
+	wg.Wait()
+	ok, conflict := 0, 0
+	for _, s := range statuses {
+		switch s {
+		case 200:
+			ok++
+		case 409:
+			conflict++
+		}
+	}
+	if ok != 1 || conflict != n-1 {
+		t.Fatalf("want one decision and %d refusals, got %v", n-1, statuses)
+	}
+	decisions := 0
+	for _, e := range events(t, env, cand) {
+		if e[0] == "Offer已接受" || e[0] == "Offer已拒绝" {
+			decisions++
+		}
+	}
+	status := offerStr(t, env, oid, "status")
+	candStatus := cstr(t, env, cand, "current_status")
+	if decisions != 1 || (status == "已接受") != (candStatus == "待入职") || (status == "已拒绝") != (candStatus == "淘汰") {
+		t.Fatalf("one decision, and the candidate follows it: %d events, offer %s, candidate %s", decisions, status, candStatus)
+	}
+}
