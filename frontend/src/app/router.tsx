@@ -25,6 +25,7 @@ const CandidateListPage = lazy(() => import('@/modules/recruit/pages/CandidateLi
 const TrashPage = lazy(() => import('@/modules/recruit/pages/TrashPage').then((m) => ({ default: m.TrashPage })))
 const JobListPage = lazy(() => import('@/modules/recruit/pages/JobListPage').then((m) => ({ default: m.JobListPage })))
 const ProjectTeamListPage = lazy(() => import('@/modules/recruit/pages/ProjectTeamListPage').then((m) => ({ default: m.ProjectTeamListPage })))
+const OnboardingOverviewPage = lazy(() => import('@/modules/recruit/pages/OnboardingOverviewPage').then((m) => ({ default: m.OnboardingOverviewPage })))
 const OfferPublicPage = lazy(() => import('@/modules/recruit/pages/OfferPublicPage').then((m) => ({ default: m.OfferPublicPage })))
 const ReportDashboardPage = lazy(() => import('@/modules/report/pages/ReportDashboardPage').then((m) => ({ default: m.ReportDashboardPage })))
 const EmployeeAllocationReport = lazy(() => import('@/modules/report/pages/EmployeeAllocationReport').then((m) => ({ default: m.EmployeeAllocationReport })))
@@ -143,6 +144,7 @@ export function AppRouter() {
               <Route path="trash" element={<TrashPage />} />
               <Route path="jobs" element={<JobListPage />} />
               <Route path="teams" element={<ProjectTeamListPage />} />
+              <Route path="onboarding" element={<OnboardingOverviewPage />} />
             </Route>
             <Route path="assets" element={<MenuGuard><Outlet /></MenuGuard>}>
               <Route index element={<AssetListPage />} />

@@ -97,6 +97,7 @@ const menuGroups: MenuGroupDef[] = [
           { key: '/hr/trash', labelKey: 'nav.hrTrash' },
           { key: '/hr/jobs', labelKey: 'nav.hrJobs' },
           { key: '/hr/teams', labelKey: 'nav.hrTeams' },
+          { key: '/hr/onboarding', labelKey: 'nav.hrOnboarding' },
         ],
       },
     ],
