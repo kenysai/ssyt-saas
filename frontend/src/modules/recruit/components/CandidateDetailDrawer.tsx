@@ -10,6 +10,7 @@ import { directionLabel, errorMessage, formatDateTime, formatSalaryRange, reason
 import { CandidateFormDialog } from './CandidateFormDialog'
 import { CandidateStatusChip } from './CandidateStatusChip'
 import { CandidateTimeline } from './CandidateTimeline'
+import { OfferTab } from './OfferTab'
 import { RecommendDialog } from './RecommendDialog'
 import { RejectDialog } from './RejectDialog'
 import { StabilityPanel } from './StabilityPanel'
@@ -20,7 +21,7 @@ interface CandidateDetailDrawerProps {
   onClose: () => void
 }
 
-type TabKey = 'stability' | 'resume'
+type TabKey = 'stability' | 'resume' | 'offer'
 
 // Moving into or out of these asks first: onboarding starts a process, and leaving "rejected" drops the rejection.
 function confirmKind(from: CandidateStatus, to: CandidateStatus): 'toOnboarded' | 'fromOnboarded' | 'fromRejected' | null {
@@ -37,6 +38,7 @@ export function CandidateDetailDrawer({ candidateId, onClose }: CandidateDetailD
   const toast = useToast()
   const queryClient = useQueryClient()
   const canEdit = useAuthStore((s) => s.hasPermission('recruit:edit'))
+  const canOffer = useAuthStore((s) => s.hasPermission('recruit:offer'))
   const [tab, setTab] = useState<TabKey>('stability')
   const [dialog, setDialog] = useState<'edit' | 'toPool' | 'recommend' | 'reject' | null>(null)
   const [pending, setPending] = useState<CandidateStatus | null>(null)
@@ -172,8 +174,10 @@ export function CandidateDetailDrawer({ candidateId, onClose }: CandidateDetailD
               <Tabs value={tab} onChange={(_, v: TabKey) => setTab(v)}>
                 <Tab value="stability" label={t('recruit.drawer.stability')} />
                 <Tab value="resume" label={t('recruit.drawer.resume')} />
+                <Tab value="offer" label={t('recruit.drawer.offer')} />
               </Tabs>
               {tab === 'stability' && <StabilityPanel candidate={c} canEdit={canEdit} />}
+              {tab === 'offer' && <OfferTab candidate={c} canOffer={canOffer} />}
               {tab === 'resume' && (
                 <Paper variant="outlined" sx={{ p: 2 }}>
                   {c.resume_text ? (
