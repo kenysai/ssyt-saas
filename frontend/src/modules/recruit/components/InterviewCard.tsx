@@ -1,11 +1,11 @@
-import { Box, Button, Chip, IconButton, Link, Paper, Tooltip, Typography, type ChipProps } from '@mui/material'
+import { Box, Button, Chip, IconButton, Link, Paper, Tooltip, Typography } from '@mui/material'
 import {
   WarningAmber as NoShowIcon, CalendarMonth as CalendarIcon, CheckCircleOutlined as PassIcon, AssignmentTurnedIn as RecordIcon, Delete as DeleteIcon,
   Help as HoldIcon, HighlightOff as FailIcon, Link as LinkIcon, OpenInNew as OpenIcon, Person as PersonIcon, Schedule as PendingIcon,
 } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
 import type { Interview } from '../api'
-import { isHttpUrl, resultLabel, resultTone } from '../interviewUtils'
+import { isHttpUrl, resultChipColor, resultLabel, resultTone } from '../interviewUtils'
 import { formatDateTime } from '../utils'
 import { FeedbackLinkSection } from './FeedbackLinkSection'
 
@@ -30,7 +30,6 @@ export function InterviewCard({ interview: i, candidate, canEdit, onEdit, onReco
   const hold = i.result === '待定'
   // Only an interview with no passed / failed result can be deleted.
   const deletable = waiting || i.result === '爽约' || hold
-  const chipColor: ChipProps['color'] = tone === 'orange' ? 'default' : tone
   const recorder = i.recorded_by_name || `#${i.recorded_by_user_id}`
 
   return (
@@ -44,7 +43,7 @@ export function InterviewCard({ interview: i, candidate, canEdit, onEdit, onReco
           <Chip size="small" variant="outlined" label={t('recruit.label.roundN', { n: i.round_number })} />
           <Chip
             size="small"
-            color={chipColor}
+            color={resultChipColor(i.result)}
             variant={tone === 'default' ? 'outlined' : 'filled'}
             icon={Icon ? <Icon /> : undefined}
             label={resultLabel(t, i.result)}

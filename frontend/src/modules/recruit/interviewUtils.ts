@@ -26,6 +26,13 @@ export function resultTone(result: string): ResultTone {
   }
 }
 
+// The colour of a chip with the result in it: the MUI colour of the tone ("on hold" is orange, which MUI has no colour
+// for; its chip is grey and takes its orange from the caller).
+export const resultChipColor = (result: string): 'default' | 'success' | 'error' | 'warning' => {
+  const tone = resultTone(result)
+  return tone === 'orange' ? 'default' : tone
+}
+
 // ---------------------------------------------------------------- calendar dates (the viewer's own time zone)
 
 export type CalendarView = 'month' | 'week' | 'day'

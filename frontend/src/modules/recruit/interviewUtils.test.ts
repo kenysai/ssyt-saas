@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import i18n from 'i18next'
 import type { Interview, ParseLinkResult } from './api'
 import {
-  addDays, aiEvaluationParts, applyParsedInvitation, firstUrl, isHttpUrl, asArray, asNumber, asRecord, asText, buildFeedbackCopyText, commentLength, feedbackFailure, textList, buildInterviewRequest, buildQuickEditRequest, calendarRange, calendarTitle, dateTimeInputToIso,
+  addDays, aiEvaluationParts, applyParsedInvitation, firstUrl, isHttpUrl, asArray, asNumber, asRecord, asText, buildFeedbackCopyText, commentLength, feedbackFailure, textList, buildInterviewRequest, buildQuickEditRequest, resultChipColor, calendarRange, calendarTitle, dateTimeInputToIso,
   dayKey, FEEDBACK_BLESSINGS, feedbackLinkState, groupInterviewsByJob, interviewToValues, isoToDateTimeInput, layoutOverlaps, newInterviewValues,
   nextRoundNumber, pickBlessing, quickEditDefaults, resultLabel, resultTone, shiftCursor, startOfWeek, toDateTimeInput, toggleRating, toRfc3339,
   validateInterviewValues,
@@ -25,6 +25,10 @@ describe('results', () => {
 
   it('colours pending grey, passed green, failed red, no-show amber and on hold orange', () => {
     expect(['待面试', '通过', '未通过', '爽约', '待定'].map(resultTone)).toEqual(['default', 'success', 'error', 'warning', 'orange'])
+  })
+
+  it('has no MUI colour for orange, so the chip of "on hold" is the default one', () => {
+    expect(['待面试', '通过', '未通过', '爽约', '待定'].map(resultChipColor)).toEqual(['default', 'success', 'error', 'warning', 'default'])
   })
 })
 
