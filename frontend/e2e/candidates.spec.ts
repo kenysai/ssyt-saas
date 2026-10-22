@@ -25,6 +25,8 @@ test.describe('recruitment candidates', () => {
 
     await page.goto('/hr/candidates')
     await page.getByRole('button', { name: t('recruit.action.createCandidate') }).click()
+    // "录入候选人" opens the resume upload; the manual form is the link inside it
+    await page.getByRole('dialog').getByRole('button', { name: t('recruit.intake.upload.manualLink') }).click()
     const dialog = page.getByRole('dialog')
     // required fields are checked before anything is sent
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
