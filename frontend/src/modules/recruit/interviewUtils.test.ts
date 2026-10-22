@@ -71,9 +71,10 @@ describe('calendar dates', () => {
 describe('layoutOverlaps', () => {
   const ev = (id: number, time: string) => ({ id, appointment_time: `2026-10-14T${time}:00Z` })
 
-  it('leaves events that do not overlap one to a column', () => {
-    const out = layoutOverlaps([ev(1, '02:00'), ev(2, '03:00'), ev(3, '05:00')])
-    expect(out.map((x) => [x.item.id, x.col, x.colCount])).toEqual([[1, 0, 1], [2, 0, 1], [3, 0, 1]]) // 02:00-03:00 and 03:00-04:00 only touch
+  it('leaves events that do not overlap one to a column, and one that only touches the end of another is not part of its cluster', () => {
+    const out = layoutOverlaps([ev(1, '02:00'), ev(2, '02:00'), ev(3, '03:00'), ev(4, '05:00')])
+    // 3 starts when 1 and 2 end: it is alone in its cluster, so it takes the whole width
+    expect(out.map((x) => [x.item.id, x.col, x.colCount])).toEqual([[1, 0, 2], [2, 1, 2], [3, 0, 1], [4, 0, 1]])
   })
 
   it('puts two events at the same time side by side', () => {
