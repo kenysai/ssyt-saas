@@ -29,7 +29,8 @@ const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 function goSources(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const full = path.join(dir, e.name)
-    if (e.isDirectory()) return goSources(full)
+    // The config package reads RECRUIT_* environment variables (RECRUIT_AI_WORKERS): names, not error codes.
+    if (e.isDirectory()) return e.name === 'config' ? [] : goSources(full)
     return e.name.endsWith('.go') && !e.name.endsWith('_test.go') ? [fs.readFileSync(full, 'utf8')] : []
   })
 }
