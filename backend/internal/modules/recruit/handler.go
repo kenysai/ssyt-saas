@@ -3,6 +3,7 @@ package recruit
 import (
 	"errors"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -79,7 +80,45 @@ func bind(c *gin.Context, v any) bool {
 		response.BindError(c, err)
 		return false
 	}
+	if err := checkNoNUL(reflect.ValueOf(v), ""); err != nil {
+		fail(c, err)
+		return false
+	}
 	return true
+}
+
+// checkNoNUL walks a bound request and refuses a NUL character in any of its texts (Postgres cannot store one: it
+// would be a 500) as RECRUIT_FIELD_INVALID naming the JSON field, like the interview inputs do (noNUL).
+func checkNoNUL(v reflect.Value, field string) error {
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if !v.IsNil() {
+			return checkNoNUL(v.Elem(), field)
+		}
+	case reflect.String:
+		return noNUL(field, v.String())
+	case reflect.Slice, reflect.Array:
+		for i := 0; i < v.Len(); i++ {
+			if err := checkNoNUL(v.Index(i), field); err != nil {
+				return err
+			}
+		}
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			f := v.Type().Field(i)
+			if !f.IsExported() {
+				continue
+			}
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if name == "" || name == "-" {
+				name = field
+			}
+			if err := checkNoNUL(v.Field(i), name); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // queryInt reads an optional integer query parameter; ok is false (and the 400 sent) when it is not a number.
