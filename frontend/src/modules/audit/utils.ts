@@ -85,7 +85,7 @@ export const AUDIT_RESOURCES = [
   'employees', 'departments', 'companies', 'workplaces', 'base-cities', 'projects', 'clients', 'project-teams',
   'allocations', 'candidates', 'jobs', 'assets', 'certifications', 'client-certifications',
   'invoices', 'invoice-sellers', 'invoice-parties', 'reports', 'users', 'roles', 'permissions', 'menus',
-  'position-configs', 'tech-stack-configs', 'wecom', 'admin', 'auth', 'audit', 'offer-link',
+  'position-configs', 'tech-stack-configs', 'wecom', 'admin', 'auth', 'audit', 'offer-link', 'onboarding-overview',
 ] as const
 
 // i18n keys cannot contain the key separator: "audit.purge" is audit_purge, "candidates/trash" is candidates_trash.

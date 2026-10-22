@@ -2482,7 +2482,8 @@
       "auth_passkey_register": "Passkey 注册",
       "auth_passkey": "Passkey",
       "wecom_callback": "企业微信回调",
-      "offer-link": "Offer 自助链接"
+      "offer-link": "Offer 自助链接",
+      "onboarding-overview": "待入职概览"
     },
     "drawer": {
       "title": "事件详情",
@@ -3060,6 +3061,8 @@
       "creator_ids": "创建人",
       "cursor": "翻页位置",
       "date": "日期",
+      "date_from": "起始日期",
+      "date_to": "截止日期",
       "degree": "学历",
       "dept_id": "部门",
       "dup_only": "只看重复",
@@ -3086,6 +3089,7 @@
       "q": "搜索词",
       "redirect_uri": "跳转地址",
       "reserve_reason": "储备原因",
+      "risk": "风险状态",
       "role_code": "角色编码",
       "scope": "范围",
       "search": "搜索词",

@@ -2496,7 +2496,8 @@
       "auth_passkey_register": "Passkey registration",
       "auth_passkey": "Passkey",
       "wecom_callback": "WeCom callback",
-      "offer-link": "Offer self-service link"
+      "offer-link": "Offer self-service link",
+      "onboarding-overview": "Pending onboarding"
     },
     "drawer": {
       "title": "Event details",
@@ -3074,6 +3075,8 @@
       "creator_ids": "Creators",
       "cursor": "Cursor",
       "date": "Date",
+      "date_from": "From date",
+      "date_to": "To date",
       "degree": "Degree",
       "dept_id": "Department",
       "dup_only": "Duplicates only",
@@ -3100,6 +3103,7 @@
       "q": "Search",
       "redirect_uri": "Redirect URI",
       "reserve_reason": "Reserve reason",
+      "risk": "Risk",
       "role_code": "Role code",
       "scope": "Scope",
       "search": "Search",

@@ -32,6 +32,9 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 		jobs.DELETE("/:id", manageJobs, h.DeleteJob)
 	}
 
+	// the pending-onboarding overview: the candidates in 待入职, within the recruitment data scope
+	r.Group("/onboarding-overview", scope).GET("", view, h.OnboardingOverview)
+
 	cands := r.Group("/candidates", scope)
 	{
 		cands.GET("", view, h.ListCandidates)
