@@ -5,6 +5,7 @@ package apitest
 import (
 	"strings"
 	"sync"
+	"time"
 	"testing"
 
 	"github.com/dgt-saas/backend/internal/testutil"
@@ -343,5 +344,111 @@ func TestCompanyListHidesOfferDetailsFromOthers(t *testing.T) {
 		if !tc.full && c["version"] != float64(0) {
 			t.Errorf("%v: the edit version is for those who edit: %v", tc.who, c["version"])
 		}
+	}
+}
+
+// A recruiter who may make offers (recruit:view, edit, offer) but cannot edit the configuration cannot change the
+// companies in any way.
+func TestCompanyWritesNeedConfigEditEvenWithOfferPermissions(t *testing.T) {
+	env := testutil.New(t)
+	id := idOf(env.Do(t, testutil.Admin, "POST", "/api/companies", companyBody("Guarded Too", nil)).Map(t))
+	base := "/api/companies/" + itoa(id)
+	for _, who := range []testutil.Identity{recA, recView} {
+		for _, w := range []struct {
+			method, path string
+			body         any
+		}{
+			{"POST", "/api/companies", companyBody("Sneaky", nil)}, {"PUT", base, companyBody("Renamed", nil)}, {"DELETE", base, nil},
+			{"POST", base + "/default", nil}, {"POST", base + "/disable", nil}, {"POST", base + "/enable", nil},
+		} {
+			want(t, env.Do(t, who, w.method, w.path, w.body), 403)
+		}
+	}
+	if env.QueryInt(t, `SELECT count(*) FROM companies WHERE name = 'Guarded Too' AND deleted_at IS NULL AND is_active AND NOT is_default`) != 1 ||
+		env.QueryInt(t, `SELECT count(*) FROM companies WHERE name IN ('Sneaky', 'Renamed')`) != 0 {
+		t.Fatal("a refused request changed a company")
+	}
+}
+
+// Deleting a company while an offer is being created in its name: one of them wins, never both (an offer of a
+// deleted company). The offer takes the company FOR SHARE, the delete takes it FOR UPDATE and then counts offers.
+func TestCompanyDeleteRacesOfferCreate(t *testing.T) {
+	env := testutil.New(t)
+	cand := newCandidate(t, env, recA, "Racer", phoneA, nil)
+	deleted, created := 0, 0
+	for round := 0; round < 25; round++ {
+		id := idOf(env.Do(t, testutil.Admin, "POST", "/api/companies", companyBody("Race "+itoa(round), nil)).Map(t))
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var delResp, offerResp *testutil.Resp
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			delResp = env.Do(t, testutil.Admin, "DELETE", "/api/companies/"+itoa(id), nil)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			offerResp = env.Do(t, recA, "POST", offersPath(cand), map[string]any{"company_id": id})
+		}()
+		close(start)
+		wg.Wait()
+
+		offers := env.QueryInt(t, `SELECT count(*) FROM offers WHERE company_id = $1`, id)
+		gone := env.QueryInt(t, `SELECT count(*) FROM companies WHERE id = $1 AND deleted_at IS NOT NULL`, id)
+		switch {
+		case delResp.Status == 204 && offerResp.Status == 409 && offers == 0 && gone == 1:
+			deleted++
+		case delResp.Status == 409 && offerResp.Status == 201 && offers == 1 && gone == 0:
+			created++
+			wantErr(t, delResp, 409, "COMPANY_HAS_OFFERS")
+		default:
+			t.Fatalf("round %d: delete %d, create %d, %d offers, deleted=%d: %s / %s", round, delResp.Status, offerResp.Status, offers, gone, delResp.Body, offerResp.Body)
+		}
+	}
+	t.Logf("delete won %d rounds, create won %d", deleted, created)
+}
+
+// The same race, made certain: a delete that holds the company's row lock and has not committed yet. Creating an
+// offer in that company must wait for it (not read the company as still there and write an offer of a company
+// that is deleted a moment later), and then find the company gone.
+func TestOfferCreateWaitsForACompanyDeleteInProgress(t *testing.T) {
+	env := testutil.New(t)
+	cand := newCandidate(t, env, recA, "Waiter", phoneA, nil)
+	id := idOf(env.Do(t, testutil.Admin, "POST", "/api/companies", companyBody("Going Away", nil)).Map(t))
+
+	tx, err := env.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(t.Context())
+	if _, err := tx.Exec(t.Context(), `SELECT id FROM companies WHERE id = $1 FOR UPDATE`, id); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan *testutil.Resp, 1)
+	go func() { done <- env.Do(t, recA, "POST", offersPath(cand), map[string]any{"company_id": id}) }()
+
+	deadline := time.Now().Add(10 * time.Second)
+	for env.QueryInt(t, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) == 0 {
+		select {
+		case r := <-done:
+			t.Fatalf("the offer was answered while the company was locked by a delete: %s", r)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the offer request never waited for the company lock")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := tx.Exec(t.Context(), `UPDATE companies SET deleted_at = now() WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, <-done, 409, "RECRUIT_OFFER_COMPANY_INACTIVE")
+	if env.QueryInt(t, `SELECT count(*) FROM offers WHERE company_id = $1`, id) != 0 {
+		t.Fatal("an offer was written for a deleted company")
 	}
 }
