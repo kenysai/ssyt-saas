@@ -93,6 +93,9 @@ func TestAuditOneAddressCannotFillTheTable(t *testing.T) {
 		if r.Method != "GET" || r.Path == "/api/wecom/callback" { // public: a failed verification is a 403 (see audit_wecom_callback_test)
 			continue
 		}
+		if r.Path == "/api/interview-feedback/:token" { // public (no login, so never a 401): the interviewer's link, see recruit_interview_public_test
+			continue
+		}
 		path := routeParam.ReplaceAllString(r.Path, "1")
 		if env.Do(t, testutil.Token("forged-"+strconv.Itoa(sent)), "GET", path+"?n="+strconv.Itoa(sent), nil).Status == 401 {
 			sent++
