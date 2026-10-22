@@ -5,6 +5,7 @@ package apitest
 import (
 	"bytes"
 	"context"
+	"io"
 	"mime/multipart"
 	"net/http/httptest"
 	"os"
@@ -723,5 +724,29 @@ func TestCandidateListAndDetailCarryTheIntakeFields(t *testing.T) {
 	r.Decode(t, &trash)
 	if len(trash.Items) != 1 || trash.Items[0]["has_resume_file"] != true {
 		t.Errorf("trash: %v", trash.Items)
+	}
+}
+
+// A body that announces no length (chunked) is cut at the limit while it is read: the same 413 as one that announces
+// a size over it.
+func TestUploadStreamBodyOverTheLimitWithoutAContentLength(t *testing.T) {
+	env := testutil.New(t)
+	job := intakeJob(t, env, "后端工程师")
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	_ = w.WriteField("job_id", itoa(job))
+	part, _ := w.CreateFormFile("file", "big.txt")
+	_, _ = part.Write(bytes.Repeat([]byte("a"), resumetext.MaxFileBytes+resumetext.BodySlack+1024))
+	_ = w.Close()
+	req := httptest.NewRequest("POST", "/api/candidates/upload-stream", io.NopCloser(&body))
+	req.ContentLength = -1
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer mock-dev-token")
+	rec := httptest.NewRecorder()
+	env.Engine.ServeHTTP(rec, req)
+	r := &testutil.Resp{Status: rec.Code, Body: rec.Body.Bytes(), Header: rec.Header()}
+	wantCoded(t, r, 413, "RECRUIT_FILE_TOO_LARGE", map[string]any{"max_mb": float64(20)})
+	if countCandidates(t, env) != 0 || len(storedFiles(t, env)) != 0 {
+		t.Error("nothing saved")
 	}
 }

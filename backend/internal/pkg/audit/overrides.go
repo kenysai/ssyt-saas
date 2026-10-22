@@ -95,7 +95,7 @@ var overrides = map[string]override{
 	"POST /api/candidates/:id/rescore-stream":         {Action: "rescore"},
 	"POST /api/candidates/:id/parse-structure-stream": {Action: "parse_structure"},
 	"GET /api/candidates/:id/resume-file":             {Category: CategoryExport, Action: "download", Sync: true},
-	"GET /api/resume/batch-progress/:task_id":          {Skip: true},
+	"GET /api/resume/batch-progress/:task_id":         {Skip: true},
 
 	// The derivation names these after their trailing literal.
 	"POST /api/candidates/:id/timeline":             {Action: "add_note"},
