@@ -162,6 +162,33 @@ func TestModes(t *testing.T) {
 	}
 }
 
+// ModeSlow is the normal answer, late, for a number of requests: through the control route as the E2E specs use it.
+func TestSlowModeDelaysTheNormalAnswerThroughTheControlRoute(t *testing.T) {
+	s := Start()
+	defer s.Close()
+	c := client(s, 5*time.Second)
+	body := `{"kind":"analyze","mode":"slow","times":1,"delay_ms":300}`
+	res, err := http.Post(s.URL+"/__fake/mode", "application/json", strings.NewReader(body))
+	if err != nil || res.StatusCode != http.StatusNoContent {
+		t.Fatalf("control route: %v %v", res, err)
+	}
+	start := time.Now()
+	got, err := c.Complete(context.Background(), "t", aiclient.CallOptions{}, analyzeSystem, cleanUser)
+	if err != nil || decode(t, got.Content)["score"].(map[string]any)["total_score"].(float64) != 78 {
+		t.Fatalf("a slow answer is the normal one: %v %v", got.Content, err)
+	}
+	if d := time.Since(start); d < 250*time.Millisecond {
+		t.Errorf("answered after %v, want the delay of 300ms", d)
+	}
+	start = time.Now()
+	if _, err = c.Complete(context.Background(), "t", aiclient.CallOptions{}, analyzeSystem, cleanUser); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 200*time.Millisecond {
+		t.Errorf("the delay lasts for its number of requests only, the next took %v", d)
+	}
+}
+
 func TestScriptWinsAndNilFallsThrough(t *testing.T) {
 	s := Start()
 	defer s.Close()

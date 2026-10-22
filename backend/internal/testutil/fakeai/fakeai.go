@@ -55,6 +55,7 @@ const (
 	ModeTruncated Mode = "truncated" // the JSON is cut off mid-way, finish_reason "length"
 	ModeError     Mode = "error"     // HTTP 500
 	ModeHang      Mode = "hang"      // never answers
+	ModeSlow      Mode = "slow"      // the normal answer after a delay (SetDelay, "delay_ms" of the control route)
 )
 
 // Reply is a scripted answer.
@@ -83,6 +84,7 @@ type Server struct {
 type modeState struct {
 	mode  Mode
 	times int // answers left in this mode; <0 = for ever
+	delay time.Duration
 }
 
 // New returns a fake that is not listening; use Handler, or Start for an in-process server.
@@ -121,6 +123,14 @@ func (s *Server) SetMode(k Kind, m Mode, times int) {
 	s.modes[k] = &modeState{mode: m, times: times}
 }
 
+// SetDelay answers the next times requests of kind k like ModeOK does, but only after d: what an E2E spec needs to see
+// a state that lasts (an analysis that is "running") on a fake that otherwise answers at once.
+func (s *Server) SetDelay(k Kind, d time.Duration, times int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.modes[k] = &modeState{mode: ModeSlow, times: times, delay: d}
+}
+
 // Reset forgets the calls, the script and the modes.
 func (s *Server) Reset() {
 	s.mu.Lock()
@@ -156,15 +166,20 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/chat/completions", s.chat)
 	mux.HandleFunc("/__fake/mode", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			Kind  Kind `json:"kind"`
-			Mode  Mode `json:"mode"`
-			Times int  `json:"times"`
+			Kind    Kind `json:"kind"`
+			Mode    Mode `json:"mode"`
+			Times   int  `json:"times"`
+			DelayMS int  `json:"delay_ms"`
 		}
 		if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&in) != nil {
 			http.Error(w, "POST {kind, mode, times}", http.StatusBadRequest)
 			return
 		}
-		s.SetMode(in.Kind, in.Mode, in.Times)
+		if in.Mode == ModeSlow {
+			s.SetDelay(in.Kind, time.Duration(in.DelayMS)*time.Millisecond, in.Times)
+		} else {
+			s.SetMode(in.Kind, in.Mode, in.Times)
+		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("/__fake/reset", func(w http.ResponseWriter, r *http.Request) {
@@ -345,8 +360,9 @@ func (s *Server) decide(req Request) Reply {
 	s.calls = append(s.calls, req)
 	script := s.script
 	mode := ModeOK
+	var delay time.Duration
 	if st := s.modes[req.Kind]; st != nil {
-		mode = st.mode
+		mode, delay = st.mode, st.delay
 		if st.times > 0 {
 			if st.times--; st.times == 0 {
 				delete(s.modes, req.Kind)
@@ -361,6 +377,8 @@ func (s *Server) decide(req Request) Reply {
 		}
 	}
 	switch mode {
+	case ModeSlow:
+		return Reply{Content: DefaultContent(req), Delay: delay}
 	case ModeError:
 		return Reply{Status: http.StatusInternalServerError}
 	case ModeHang:

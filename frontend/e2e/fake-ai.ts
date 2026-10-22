@@ -7,8 +7,8 @@ import { FAKE_AI_URL } from './env'
 
 export type FakeAIKind = 'clean' | 'analyze' | 'parse' | 'vision' | 'other'
 /** ok = the default; empty = a valid reply with an empty skeleton; truncated = JSON cut off (finish_reason length);
- *  error = HTTP 500; hang = never answers. */
-export type FakeAIMode = 'ok' | 'empty' | 'truncated' | 'error' | 'hang'
+ *  error = HTTP 500; hang = never answers; slow = the normal reply after `delayMs` (setMode's fourth argument). */
+export type FakeAIMode = 'ok' | 'empty' | 'truncated' | 'error' | 'hang' | 'slow'
 
 export interface FakeAICall {
   kind: FakeAIKind
@@ -34,11 +34,11 @@ export const fakeAI = {
     await control('/__fake/reset', { method: 'POST' })
   },
   /** Answer the next `times` requests of a step in `mode` (times 0 = until reset). */
-  async setMode(kind: FakeAIKind, mode: FakeAIMode, times = 0) {
+  async setMode(kind: FakeAIKind, mode: FakeAIMode, times = 0, delayMs = 0) {
     await control('/__fake/mode', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, mode, times }),
+      body: JSON.stringify({ kind, mode, times, delay_ms: delayMs }),
     })
   },
   async calls(): Promise<{ counts: Partial<Record<FakeAIKind, number>>; calls: FakeAICall[] }> {
