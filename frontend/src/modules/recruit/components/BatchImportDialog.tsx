@@ -22,7 +22,8 @@ interface BatchImportDialogProps {
 export const BATCH_POLL_MS = 800
 
 const LOG_COLOR: Record<BatchLog['level'], string> = {
-  info: 'text.primary', success: 'success.main', skip: 'warning.main', warn: 'warning.light', error: 'error.main',
+  // the log is on a dark ground: every colour is one that reads on it
+  info: 'grey.300', success: 'success.light', skip: 'warning.light', warn: 'warning.light', error: 'error.light',
 }
 
 const fileKey = (f: File) => `${f.name}\u0000${f.size}`
@@ -237,7 +238,7 @@ export function BatchImportDialog({ onClose, onOpenCandidate }: BatchImportDialo
                   <Box role="log" aria-label={t('recruit.intake.batch.logTitle')} sx={{ mt: 0.5, p: 1.5, height: phase === 'running' ? 260 : 160, overflow: 'auto', bgcolor: 'grey.900', borderRadius: 1, fontFamily: 'monospace', fontSize: 12, lineHeight: 1.7 }}>
                     {progress.logs.map((l, i) => (
                       <Box key={i} sx={{ color: LOG_COLOR[l.level] ?? 'grey.400' }} data-level={l.level}>
-                        <Box component="span" sx={{ opacity: 0.6, mr: 1 }}>{formatDateTime(l.at).slice(11)}</Box>{batchLogText(t, l)}
+                        <Box component="span" sx={{ color: 'grey.500', mr: 1 }}>{formatDateTime(l.at).slice(11)}</Box>{batchLogText(t, l)}
                       </Box>
                     ))}
                     <div ref={logEnd} />

@@ -38,7 +38,7 @@ function ParamField({ def, data, api }: { def: (typeof PARAMS)[number]; data: Re
   const fallback = isModel ? (data.env_model ? t('recruit.intake.settings.fallsBackTo', { model: data.env_model }) : t('recruit.intake.settings.fallsBackEnv')) : ''
 
   return (
-    <Box>
+    <Box data-testid={`param-${def.key}`}>
       <TextField
         fullWidth
         label={label}
@@ -74,7 +74,7 @@ function PromptEditor({ settingKey, data, api }: { settingKey: SettingKey; data:
   const label = t(`recruit.intake.settings.label.${settingKey}`)
 
   return (
-    <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
+    <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }} data-testid={`prompt-${settingKey}`}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1.5 }}>
         <Typography variant="subtitle2" sx={{ flex: 1 }}>{label}</Typography>
         {overridden && <Chip size="small" color="primary" variant="outlined" label={t('recruit.intake.settings.customized')} />}
