@@ -316,9 +316,9 @@ func TestFeedbackSubmit(t *testing.T) {
 	if containsAny(r.Body, "Sub", "candidate_name") {
 		t.Error("the answered page names the candidate")
 	}
-	// an answered link that expired is expired
+	// an answered link that expired: the page still says it was answered (TestFeedbackAnsweredLinkStaysAnsweredAfterExpiry);
+	// a second submission is refused as expired
 	env.Exec(t, `UPDATE interviews SET feedback_token_expiry = now() - interval '1 second' WHERE id = $1`, iid)
-	wantErr(t, publicGet(t, env, tok), 410, "RECRUIT_FEEDBACK_LINK_EXPIRED")
 	wantErr(t, publicPost(t, env, tok, map[string]any{"technical_feedback": goodComment}), 410, "RECRUIT_FEEDBACK_LINK_EXPIRED")
 
 	// HR sees it on the interview, and a new link opens the interview for another answer
@@ -526,4 +526,26 @@ func TestFeedbackAudit(t *testing.T) {
 	if len(reads) != 1 || reads[0].Outcome != "failure" || reads[0].UserID != nil || !strings.HasSuffix(reads[0].Path, "/interview-feedback/[redacted]") {
 		t.Errorf("a successful read of the page is not audited, a failed one is: %+v", reads)
 	}
+}
+
+// An answered link says so, also after it expired (the page used to say "expired").
+func TestFeedbackAnsweredLinkStaysAnsweredAfterExpiry(t *testing.T) {
+	env := testutil.New(t)
+	cid := candidateIn(t, env, "Answered", "面试中", 0)
+	iid, tok := feedbackLink(t, env, cid)
+	want(t, publicPost(t, env, tok, map[string]any{"technical_feedback": goodComment}), 200)
+	env.Exec(t, `UPDATE interviews SET feedback_token_expiry = now() - interval '1 second' WHERE id = $1`, iid)
+	r := publicGet(t, env, tok)
+	want(t, r, 200)
+	if keys := jsonKeys(t, r.Body); !sameStrings(keys, []string{"already_submitted", "submitted_at"}) || r.Map(t)["already_submitted"] != true {
+		t.Errorf("an answered, expired link: %s", r.Body)
+	}
+	if containsAny(r.Body, "Answered", "candidate_name") {
+		t.Error("the answered page names the candidate")
+	}
+	// an unanswered link that expired is still expired
+	cid2 := candidateIn(t, env, "Unanswered", "面试中", 0)
+	iid2, tok2 := feedbackLink(t, env, cid2)
+	env.Exec(t, `UPDATE interviews SET feedback_token_expiry = now() - interval '1 second' WHERE id = $1`, iid2)
+	wantErr(t, publicGet(t, env, tok2), 410, "RECRUIT_FEEDBACK_LINK_EXPIRED")
 }

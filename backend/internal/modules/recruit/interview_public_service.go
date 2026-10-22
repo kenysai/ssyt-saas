@@ -16,14 +16,20 @@ const (
 	maxFeedbackText = 4000
 )
 
+// findFeedbackTarget finds the interview of a feedback link: no such link (a token of the wrong shape included)
+// is ErrFeedbackLinkInvalid. Expiry is not looked at.
+func (s *Service) findFeedbackTarget(ctx context.Context, token string) (*feedbackTarget, error) {
+	if !feedbackTokenFormat.MatchString(token) {
+		return nil, ErrFeedbackLinkInvalid
+	}
+	return s.repo.FindFeedbackTarget(ctx, token)
+}
+
 // openFeedbackTarget finds the interview of a feedback link and checks it can still be used: no such link (a token
 // of the wrong shape included) is ErrFeedbackLinkInvalid, an expired one ErrFeedbackLinkExpired. A link that was
 // answered is returned as it is: the caller decides.
 func (s *Service) openFeedbackTarget(ctx context.Context, token string) (*feedbackTarget, error) {
-	if !feedbackTokenFormat.MatchString(token) {
-		return nil, ErrFeedbackLinkInvalid
-	}
-	t, err := s.repo.FindFeedbackTarget(ctx, token)
+	t, err := s.findFeedbackTarget(ctx, token)
 	if err != nil {
 		return nil, err
 	}
@@ -38,12 +44,16 @@ func (s *Service) openFeedbackTarget(ctx context.Context, token string) (*feedba
 // authorisation, which is why it says AllAccess (without it the owner guard finds no candidate at all).
 func (s *Service) ViewFeedback(ctx context.Context, token string) (any, error) {
 	ctx = datascope.AllAccess(ctx)
-	t, err := s.openFeedbackTarget(ctx, token)
+	t, err := s.findFeedbackTarget(ctx, token)
 	if err != nil {
 		return nil, err
 	}
+	// an answered link says so even after it expired: the interviewer did what was asked
 	if t.SubmittedAt != nil {
 		return &FeedbackSubmittedView{AlreadySubmitted: true, SubmittedAt: *t.SubmittedAt}, nil
+	}
+	if t.Expiry.Before(time.Now()) {
+		return nil, ErrFeedbackLinkExpired
 	}
 	return &FeedbackView{
 		CandidateName: t.CandidateName, JobTitle: t.JobTitle, ProjectTeamName: t.TeamName, RoundNumber: t.Round,
