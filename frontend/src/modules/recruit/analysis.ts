@@ -101,12 +101,14 @@ export interface StreamState {
   failed: boolean // the stream ended with an error
   errorCode: string
   errorMsg: string // the server's own wording, the fallback of a code the screen has no wording for
+  existingName: string // RECRUIT_PHONE_TAKEN of a re-upload: whom the new phone number belongs to, when the requester may know
+  existingId: number | null
   finished: boolean // a terminal frame arrived (saved / done / error / dedup_error / archive_hit)
 }
 
 export const initialStream: StreamState = {
   busy: false, stage: '', model: '', textLength: 0, delta: '', totalLen: 0, skippedAI: false, warnCode: '', failed: false,
-  errorCode: '', errorMsg: '', finished: false,
+  errorCode: '', errorMsg: '', existingName: '', existingId: null, finished: false,
 }
 
 const DELTA_KEEP = 20_000
@@ -132,7 +134,10 @@ export function applyStreamEvent(s: StreamState, ev: IntakeEvent): StreamState {
     case 'error': {
       const code = ev.code ?? ''
       if (NON_FATAL.has(code)) return { ...s, warnCode: code }
-      return { ...s, stage: 'error', failed: true, errorCode: code, errorMsg: ev.msg ?? '', finished: true }
+      return {
+        ...s, stage: 'error', failed: true, errorCode: code, errorMsg: ev.msg ?? '', finished: true,
+        existingName: ev.existing_name ?? '', existingId: ev.existing_candidate_id ?? null,
+      }
     }
     default:
       return { ...s, stage: ev.stage, finished: s.finished || TERMINAL.has(ev.stage) }
@@ -141,9 +146,9 @@ export function applyStreamEvent(s: StreamState, ev: IntakeEvent): StreamState {
 
 // The words for a stage. A stage this build has no wording for shows as "working".
 export function stageLabel(t: TFunction, kind: StreamKind, s: Pick<StreamState, 'stage' | 'model' | 'textLength' | 'skippedAI'>): string {
-  if (!s.stage) return t('recruit.label.stage.waiting')
-  if (s.stage === 'clean_calling' && s.skippedAI) return t('recruit.label.stage.cleanSkipped')
-  return t([`recruit.label.stage.${kind}.${s.stage}`, `recruit.label.stage.common.${s.stage}`, 'recruit.label.stage.waiting'], {
+  if (!s.stage) return t('recruit.intake.stage.waiting')
+  if (s.stage === 'clean_calling' && s.skippedAI) return t('recruit.intake.stage.cleanSkipped')
+  return t([`recruit.intake.stage.${kind}.${s.stage}`, `recruit.intake.stage.common.${s.stage}`, 'recruit.intake.stage.waiting'], {
     model: s.model, count: s.textLength,
   })
 }
@@ -153,4 +158,36 @@ export function stageLabel(t: TFunction, kind: StreamKind, s: Pick<StreamState, 
 export function codeMessage(t: TFunction, code: string | undefined, fallback: string): string {
   if (!code) return fallback
   return t(`recruit.message.${messageKey(code)}`, { defaultValue: fallback })
+}
+
+// What to tell the user about a stream that ended in failure: the wording of the error frame's code, else the server's
+// text it carried, else what the caller worded (a refused request, a broken connection).
+export function streamErrorText(t: TFunction, s: Pick<StreamState, 'errorCode' | 'errorMsg' | 'existingName' | 'existingId'>): string {
+  if (s.errorCode === 'RECRUIT_PHONE_TAKEN') {
+    // Out of the requester's data scope the frame names nobody: the generic wording.
+    return s.existingName ? t('recruit.intake.message.phoneTakenBy', { name: s.existingName, id: s.existingId ?? '' }) : t('recruit.message.phoneTakenGeneric')
+  }
+  return codeMessage(t, s.errorCode, s.errorMsg || t('recruit.intake.message.streamFailed'))
+}
+
+// The progress bar of a stream: how much of the text the model is expected to write has arrived (never full before the
+// stream says it is done). A stream that ended on a duplicate or an archive hit did not complete: its bar stays where it was.
+export function streamPercent(s: Pick<StreamState, 'totalLen' | 'stage'>, expectedChars: number): number {
+  if (s.stage === 'saved' || s.stage === 'done') return 100
+  return Math.min(95, Math.round((s.totalLen / expectedChars) * 100))
+}
+
+// ---------------------------------------------------------------- the log of a batch
+
+// One line of a batch's log in words: recruit.intake.batchLog.<key>, the dots of the server's key written as
+// underscores ("file.success" -> file_success). A failure's code is worded like every code (recruit.message.*); a key
+// this build does not know shows as the key itself, never as a blank line.
+export function batchLogText(t: TFunction, log: { key: string; params?: Record<string, unknown> }): string {
+  const params: Record<string, unknown> = { ...log.params }
+  if (typeof params.code === 'string') params.reason = codeMessage(t, params.code, params.code)
+  // two keys read differently by a parameter: a success into the talent pool has no score, a duplicate may name its owner
+  let name = log.key.replace(/\./g, '_')
+  if (log.key === 'file.success' && params.pool === true) name += '_pool'
+  if (log.key === 'file.duplicate' && params.name) name += '_named'
+  return t(`recruit.intake.batchLog.${name}`, { ...params, defaultValue: log.key })
 }

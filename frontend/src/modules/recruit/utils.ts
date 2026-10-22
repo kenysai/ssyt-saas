@@ -225,3 +225,25 @@ export function buildStabilityCopyText(
 export function parseTags(text: string): string[] {
   return text.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
 }
+
+// ---------------------------------------------------------------- resume files
+
+// What the intake takes: the text and Word formats and PDF always; the pictures only when an administrator has set a
+// vision model (the server answers RECRUIT_FILE_TYPE_UNSUPPORTED otherwise, which the dialogs show).
+export const RESUME_ACCEPT = '.pdf,.docx,.doc,.txt,.png,.jpg,.jpeg,.webp'
+const RESUME_EXTENSIONS = RESUME_ACCEPT.split(',')
+
+export const isResumeFile = (name: string) => RESUME_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext))
+
+// The limits the server enforces (backend resumetext): one file, a batch of files, and the whole batch in bytes.
+export const MAX_FILE_BYTES = 20 << 20
+export const MAX_BATCH_FILES = 100
+export const MAX_BATCH_BYTES = 200 << 20
+// A batch above this is slow enough that one of fifty is the advice rims gives.
+export const ADVISED_BATCH_FILES = 50
+
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}

@@ -7,6 +7,8 @@ import zh from '@/locales/zh.json'
 import { CANDIDATE_STATUSES, CANDIDATE_STATUS_KEYS, DIRECTION_KEYS, JOB_STATUS_KEYS, REASON_KEYS, REJECTION_REASONS, RESERVE_DIRECTIONS, RESERVE_REASONS, SOURCES, SOURCE_KEYS } from './api'
 import { messageKey } from './utils'
 
+const RECRUIT_SRC_DIR = path.dirname(fileURLToPath(import.meta.url))
+
 type Tree = { [key: string]: string | Tree }
 
 // The leaf keys of a locale tree, as dotted paths. English plurals ("minutesAgo_one" / "_other") count as the
@@ -87,3 +89,60 @@ describe('recruit locale keys', () => {
     for (const s of CANDIDATE_STATUSES) expect((zhRecruit.status as Tree)[CANDIDATE_STATUS_KEYS[s]]).toBe(s)
   })
 })
+
+// The wording of the resume intake (recruit.intake.*) is looked up with keys written in the components, and with keys built
+// from what the server sends (a stream's stage, a batch log's key). Both are read from the source at test time.
+describe('recruit intake wording', () => {
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const full = path.join(dir, e.name)
+      if (e.isDirectory()) return walk(full)
+      return /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [fs.readFileSync(full, 'utf8')] : []
+    })
+  const frontend = walk(RECRUIT_SRC_DIR).join('\n')
+  const stringKeys = [...new Set([...frontend.matchAll(/['"`](recruit\.[A-Za-z0-9_.]+)['"`]/g)].map((m) => m[1]))]
+
+  it('has every static key a recruitment component or helper asks for, in Chinese and in English', () => {
+    expect(stringKeys.length).toBeGreaterThan(150)
+    for (const key of stringKeys) {
+      const k = key.replace(/^recruit\./, '')
+      expect(has(zhRecruit, k), `zh ${key}`).toBe(true)
+      // English has plural forms of a key that has a count (key_one / key_other)
+      expect(has(enRecruit, k) || has(enRecruit, `${k}_other`), `en ${key}`).toBe(true)
+    }
+  })
+
+  const goStage = fs.readdirSync(path.join(BACKEND_DIR, 'modules/recruit')).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go'))
+  const goSrc = goStage.map((f) => fs.readFileSync(path.join(BACKEND_DIR, 'modules/recruit', f), 'utf8')).join('\n')
+
+  it('words every stage the streams can send, in the common wording or in the wording of each stream that sends it', () => {
+    const stages = [...new Set([...goSrc.matchAll(/\bevt\(\s*"([a-z_]+)"/g)].map((m) => m[1]))].sort()
+    expect(stages).toContain('clean_done')
+    // saved / done differ per stream and are worded for each; every other stage has one wording for all streams
+    for (const stage of stages) {
+      const common = has(zhRecruit, `intake.stage.common.${stage}`)
+      const perStream = ['upload', 'reupload', 'rescore', 'parse'].every((k) => has(zhRecruit, `intake.stage.${k}.${stage}`))
+      expect(common || perStream, `a wording for the stage ${stage}`).toBe(true)
+      expect(has(enRecruit, `intake.stage.common.${stage}`) || ['upload', 'reupload', 'rescore', 'parse'].every((k) => has(enRecruit, `intake.stage.${k}.${stage}`)), `en ${stage}`).toBe(true)
+    }
+  })
+
+  it('words every line the batch log can have', () => {
+    const keys = [...new Set([...goSrc.matchAll(/\bblog\(\s*\w+,\s*"([a-z_.]+)"/g)].map((m) => m[1].replace(/\./g, '_')))].sort()
+    expect(keys).toContain('file_success')
+    for (const key of keys) {
+      expect(has(zhRecruit, `intake.batchLog.${key}`), `zh batch log ${key}`).toBe(true)
+      expect(has(enRecruit, `intake.batchLog.${key}`), `en batch log ${key}`).toBe(true)
+    }
+  })
+
+  it('labels every setting the settings page lists', () => {
+    const keys = [...new Set([...goSrc.matchAll(/Setting\w+\s*=\s*"([a-z_]+)"/g)].map((m) => m[1]))]
+    expect(keys.length).toBe(9)
+    for (const key of keys) {
+      expect(has(zhRecruit, `intake.settings.label.${key}`), `zh setting ${key}`).toBe(true)
+      expect(has(enRecruit, `intake.settings.label.${key}`), `en setting ${key}`).toBe(true)
+    }
+  })
+})
+
