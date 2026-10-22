@@ -105,6 +105,20 @@ func TestAISettingsAreSavedAndResetPerKey(t *testing.T) {
 		t.Error("the row is gone")
 	}
 	want(t, env.Do(t, full, "DELETE", "/api/recruit/settings/ai_clean_temperature", nil), 200) // nothing to reset is fine
+
+	// a prompt saved empty is no prompt: the override goes and the editor shows the default in use
+	want(t, putSetting(env, t, full, "prompt_clean_master", "你是简历清洗大师（自定义）。只输出 JSON。"), 200)
+	r = putSetting(env, t, full, "prompt_clean_master", "   ")
+	want(t, r, 200)
+	r.Decode(t, &v)
+	if v.Values["prompt_clean_master"] != v.Defaults["prompt_clean_master"] || v.Values["prompt_clean_master"] == "" {
+		t.Errorf("an empty prompt shows the default: %q", v.Values["prompt_clean_master"])
+	}
+	for _, k := range v.Overridden {
+		if k == "prompt_clean_master" {
+			t.Error("an empty prompt is not an override")
+		}
+	}
 }
 
 func TestAISettingsAreValidated(t *testing.T) {

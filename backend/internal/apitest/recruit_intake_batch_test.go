@@ -866,3 +866,27 @@ func TestBatchWhenTheVacancyIsDeletedMeanwhile(t *testing.T) {
 		t.Errorf("the task remembers the title it was made for: %+v", v.Logs[0])
 	}
 }
+
+// What the log of a batch may name is decided by the uploader's scope as it was when the batch was made: an
+// administrator's batch names any holder; a task whose scope cannot be read falls back to the narrowest scope.
+func TestBatchDuplicateNamesFollowTheScopeOfTheUploader(t *testing.T) {
+	env := testutil.New(t)
+	job := intakeJob(t, env, "后端工程师")
+	candidateWithPhone(t, env, "别人的机密李四", "13800009901", "t-rec-b")
+
+	_, adminTask := batchStart(t, env, testutil.Admin, map[string]string{"job_id": itoa(job)}, resumeFile("a.txt", "张1", "138-0000-9901"))
+	_, lostTask := batchStart(t, env, testutil.Admin, map[string]string{"job_id": itoa(job)}, resumeFile("b.txt", "张2", "138-0000-9901"))
+	env.Exec(t, `UPDATE resume_import_tasks SET operator_scope = '{}' WHERE task_id = $1`, lostTask)
+	env.DrainRecruit(t)
+
+	if l := batchStatus(t, env, testutil.Admin, adminTask).logWith("file.duplicate"); l == nil || l.Params["name"] != "别人的机密李四" {
+		t.Errorf("an administrator's batch names the holder: %+v", l)
+	}
+	l := batchStatus(t, env, testutil.Admin, lostTask).logWith("file.duplicate")
+	if l == nil || l.Params["phone"] != "13800009901" {
+		t.Fatalf("log: %+v", l)
+	}
+	if _, has := l.Params["name"]; has {
+		t.Errorf("a scope that cannot be read is the narrowest, never a wider one: %+v", l)
+	}
+}

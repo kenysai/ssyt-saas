@@ -191,7 +191,8 @@ func validateSetting(d settingDef, raw string) (string, error) {
 	return v, nil
 }
 
-// Set saves a value (an empty prompt is stored as empty: the default is used) and returns the new view.
+// Set saves a value and returns the new view. An empty prompt is no prompt: it takes the override away, like Reset,
+// so that the editor shows the default that is in use.
 func (s *SettingsStore) Set(ctx context.Context, key, value, userID string) (*SettingsView, error) {
 	d, ok := settingDefOf(key)
 	if !ok {
@@ -200,6 +201,9 @@ func (s *SettingsStore) Set(ctx context.Context, key, value, userID string) (*Se
 	v, err := validateSetting(d, value)
 	if err != nil {
 		return nil, err
+	}
+	if d.kind == kindPrompt && v == "" {
+		return s.Reset(ctx, key)
 	}
 	if _, err := s.pool.Exec(ctx, `
 		INSERT INTO recruit_settings (key, value, updated_by_user_id, updated_at) VALUES ($1, $2, $3, now())
