@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import i18n from 'i18next'
 import type { Interview, ParseLinkResult } from './api'
 import {
-  addDays, applyParsedInvitation, buildFeedbackCopyText, buildInterviewRequest, buildQuickEditRequest, calendarRange, calendarTitle, dateTimeInputToIso,
+  addDays, aiEvaluationParts, applyParsedInvitation, asArray, asNumber, asRecord, asText, buildFeedbackCopyText, commentLength, feedbackFailure, textList, buildInterviewRequest, buildQuickEditRequest, calendarRange, calendarTitle, dateTimeInputToIso,
   dayKey, FEEDBACK_BLESSINGS, feedbackLinkState, groupInterviewsByJob, interviewToValues, isoToDateTimeInput, layoutOverlaps, newInterviewValues,
   nextRoundNumber, pickBlessing, quickEditDefaults, resultLabel, resultTone, shiftCursor, startOfWeek, toDateTimeInput, toggleRating, toRfc3339,
   validateInterviewValues,
@@ -240,5 +240,61 @@ describe('the quick edit', () => {
     expect(buildQuickEditRequest({ result: '通过', advance: 'pending_offer' }, 'good')).toEqual({ result: '通过', technical_feedback: 'good', advance_to: 'pending_offer' })
     expect(buildQuickEditRequest({ result: '通过', advance: '' }, 'good')).toEqual({ result: '通过', technical_feedback: 'good' })
     expect(buildQuickEditRequest({ result: '爽约', advance: 'next_round' }, '')).toEqual({ result: '爽约', technical_feedback: '' })
+  })
+})
+
+describe('what the feedback page makes of a failed call', () => {
+  const err = (status: number, code?: string) => ({ response: { status, data: code ? { error: { code } } : undefined } })
+
+  it('tells expired, invalid and answered links from other failures, by the code first and the status without one', () => {
+    expect(feedbackFailure(err(410, 'RECRUIT_FEEDBACK_LINK_EXPIRED'))).toBe('expired')
+    expect(feedbackFailure(err(404, 'RECRUIT_FEEDBACK_LINK_INVALID'))).toBe('invalid')
+    expect(feedbackFailure(err(409, 'RECRUIT_FEEDBACK_ALREADY_SUBMITTED'))).toBe('submitted')
+    expect(feedbackFailure(err(410))).toBe('expired')
+    expect(feedbackFailure(err(404))).toBe('invalid')
+    expect(feedbackFailure(err(409))).toBe('submitted')
+  })
+
+  it('does not take a refusal for a verdict on the link', () => {
+    expect(feedbackFailure(err(429, 'TOO_MANY_REQUESTS'))).toBe('other')
+    expect(feedbackFailure(err(500))).toBe('other')
+    expect(feedbackFailure(err(404, 'NOT_FOUND'))).toBe('other') // a 404 with a code of another meaning
+    expect(feedbackFailure(new Error('Network Error'))).toBe('other')
+    expect(feedbackFailure(undefined)).toBe('other')
+  })
+
+  it('counts the characters of the trimmed comment the way the server does', () => {
+    expect(commentLength('  123456789  ')).toBe(9)
+    expect(commentLength('一二三四五六七八九十')).toBe(10)
+    expect(commentLength('😀'.repeat(10))).toBe(10) // 20 UTF-16 units
+  })
+})
+
+describe('reading what the server sent as it may not be', () => {
+  it('reads arrays, records, text and numbers, and nothing from another shape', () => {
+    expect(asArray([1])).toEqual([1])
+    expect(asArray('x')).toEqual([])
+    expect(asRecord({ a: 1 })).toEqual({ a: 1 })
+    expect(asRecord([1])).toEqual({})
+    expect(asRecord(null)).toEqual({})
+    expect(asText('a')).toBe('a')
+    expect(asText(5)).toBe('5')
+    expect(asText({})).toBe('')
+    expect(asNumber(5)).toBe(5)
+    expect(asNumber('5')).toBeNull()
+    expect(asNumber(NaN)).toBeNull()
+    expect(textList(['a', ' ', 3, null, { x: 1 }, 'b'])).toEqual(['a', '3', 'b'])
+    expect(textList('one')).toEqual(['one'])
+    expect(textList(undefined)).toEqual([])
+  })
+
+  it('has an AI evaluation to show only when something in it can be shown', () => {
+    expect(aiEvaluationParts(null)).toBeNull()
+    expect(aiEvaluationParts({})).toBeNull()
+    expect(aiEvaluationParts({ total_score: null, dimensions: 'x', core_advantages: [], interview_suggestions: '  ' })).toBeNull()
+    expect(aiEvaluationParts({ total_score: 0 })).toMatchObject({ total: 0 }) // a score of 0 is still a score
+    expect(aiEvaluationParts({ total_score: 80, dimensions: { tech_match: 70, stability_match: 'x' }, core_advantages: ['a'], interview_suggestions: 'ask' })).toEqual({
+      total: 80, tech: 70, background: null, stability: null, advantages: ['a'], suggestions: ['ask'],
+    })
   })
 })

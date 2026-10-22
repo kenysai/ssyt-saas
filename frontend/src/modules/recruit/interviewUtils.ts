@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
+import { apiErrorBody } from './utils'
 import {
-  INTERVIEW_RESULT_KEYS, type AdvanceTo, type CreateInterviewRequest, type Interview, type InterviewResult, type ParseLinkResult,
+  INTERVIEW_RESULT_KEYS, type AdvanceTo, type CreateInterviewRequest, type FeedbackAIEvaluation, type Interview, type InterviewResult, type ParseLinkResult,
 } from './api'
 
 // Pure helpers of the interview screens (the interview tab, the calendar, the quick edit, the feedback link).
@@ -358,6 +359,23 @@ export const FEEDBACK_MAX_LENGTH = 4000
 // Clicking the star that is already the rating clears it.
 export const toggleRating = (current: number | null, n: number): number | null => (current === n ? null : n)
 
+export type FeedbackFailure = 'expired' | 'invalid' | 'submitted' | 'other'
+
+// What a failed call on the feedback link means for the page: the link is expired (410), does not exist (404, for
+// every kind of unusable link), was answered already (409), or it is something else (too many requests, a server
+// error) that says nothing about the link. The error code is read first; the status stands in when there is none.
+export function feedbackFailure(err: unknown): FeedbackFailure {
+  const code = apiErrorBody(err)?.code
+  const status = (err as { response?: { status?: number } })?.response?.status
+  if (code === 'RECRUIT_FEEDBACK_LINK_EXPIRED' || (!code && status === 410)) return 'expired'
+  if (code === 'RECRUIT_FEEDBACK_LINK_INVALID' || (!code && status === 404)) return 'invalid'
+  if (code === 'RECRUIT_FEEDBACK_ALREADY_SUBMITTED' || (!code && status === 409)) return 'submitted'
+  return 'other'
+}
+
+// The length the server counts: characters (not UTF-16 units) of the text without surrounding blanks.
+export const commentLength = (s: string): number => Array.from(s.trim()).length
+
 // ---------------------------------------------------------------- reading what the server may not have sent as expected
 
 export const asArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
@@ -365,3 +383,22 @@ export const asRecord = (v: unknown): Record<string, unknown> => (v && typeof v 
 // Text from something that should be a string (a number is shown as it is, anything else as nothing).
 export const asText = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
 export const asNumber = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+// The strings of a value that should be a list of strings (one string stands for a list of one).
+export const textList = (v: unknown): string[] => (typeof v === 'string' ? [v] : asArray(v).map(asText)).map((s) => s.trim()).filter(Boolean)
+
+// The conclusion of the AI evaluation, when it has anything to show.
+export function aiEvaluationParts(ai: FeedbackAIEvaluation | null | undefined) {
+  if (!ai || typeof ai !== 'object') return null
+  const dims = asRecord(ai.dimensions)
+  const parts = {
+    total: asNumber(ai.total_score),
+    tech: asNumber(dims.tech_match),
+    background: asNumber(dims.background_match),
+    stability: asNumber(dims.stability_match),
+    advantages: textList(ai.core_advantages),
+    suggestions: textList(ai.interview_suggestions),
+  }
+  const any = parts.total != null || parts.tech != null || parts.background != null || parts.stability != null || parts.advantages.length > 0 || parts.suggestions.length > 0
+  return any ? parts : null
+}
