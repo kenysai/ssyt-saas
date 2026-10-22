@@ -82,6 +82,15 @@ var overrides = map[string]override{
 	"GET /api/wecom/callback":  {Action: "verify", Resource: "wecom/callback"},
 	"POST /api/wecom/callback": {Action: "callback", Resource: "wecom/callback", Quiet: true},
 
+	// The public offer link: no user, the candidate acts with the link and four phone digits. The token in the path is
+	// redacted and the bodies (digits, signature) are never recorded. Opening the page is no event. Reading the letter
+	// is a POST (the digits stay out of the URL) that also counts wrong guesses, so it is a write for the audit trail
+	// like the other POSTs, named "view"; a decision is written at once.
+	"GET /api/offer-link/:token/meta":     {Skip: true},
+	"POST /api/offer-link/:token/detail":  {Action: "view"},
+	"POST /api/offer-link/:token/accept":  {Sync: true},
+	"POST /api/offer-link/:token/decline": {Sync: true},
+
 	// Taking data out of the system.
 	"GET /api/admin/export":     {Category: CategoryExport, Action: "export", Sync: true},
 	"GET /api/reports/download": {Category: CategoryExport, Action: "download", Sync: true},

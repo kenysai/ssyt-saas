@@ -2495,7 +2495,8 @@
       "auth_me_password": "My password",
       "auth_passkey_register": "Passkey registration",
       "auth_passkey": "Passkey",
-      "wecom_callback": "WeCom callback"
+      "wecom_callback": "WeCom callback",
+      "offer-link": "Offer self-service link"
     },
     "drawer": {
       "title": "Event details",
@@ -2977,6 +2978,7 @@
       "permission_codes": "Permissions",
       "phase": "Phase",
       "phone": "Phone",
+      "phone4": "Middle 4 phone digits",
       "planned_leave": "Planned leave date",
       "po_number": "PO number",
       "position": "Position",
@@ -3021,6 +3023,7 @@
       "ship_via": "Ship via",
       "shipping": "Shipping",
       "short_name": "Short name",
+      "signature_data": "Signature",
       "social_insurance_note": "Social insurance note",
       "sort_order": "Sort order",
       "source": "Source",

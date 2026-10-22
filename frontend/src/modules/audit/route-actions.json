@@ -10,6 +10,7 @@
   "bind",
   "callback",
   "create",
+  "decline",
   "default",
   "delete",
   "diff",

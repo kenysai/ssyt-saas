@@ -121,6 +121,11 @@ func NewRouter(
 			wecomCallbackHandler.RegisterPublicRoutes(api)
 		}
 
+		// Recruitment: the public offer link (no sign-in: the link token and the phone digits are the credentials)
+		if recruitHandler != nil {
+			recruitHandler.RegisterPublicRoutes(api, redisClient)
+		}
+
 		// Protected routes
 		protected := api.Group("")
 		protected.Use(authMiddleware.RequireAuth())

@@ -2481,7 +2481,8 @@
       "auth_me_password": "我的密码",
       "auth_passkey_register": "Passkey 注册",
       "auth_passkey": "Passkey",
-      "wecom_callback": "企业微信回调"
+      "wecom_callback": "企业微信回调",
+      "offer-link": "Offer 自助链接"
     },
     "drawer": {
       "title": "事件详情",
@@ -2963,6 +2964,7 @@
       "permission_codes": "权限",
       "phase": "阶段",
       "phone": "电话",
+      "phone4": "手机号中间 4 位",
       "planned_leave": "计划离开日期",
       "po_number": "采购单号",
       "position": "职位",
@@ -3007,6 +3009,7 @@
       "ship_via": "运输方式",
       "shipping": "运费",
       "short_name": "简称",
+      "signature_data": "签名",
       "social_insurance_note": "社保公积金说明",
       "sort_order": "排序",
       "source": "来源",
