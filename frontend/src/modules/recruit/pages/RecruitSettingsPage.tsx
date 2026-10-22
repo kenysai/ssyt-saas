@@ -1,0 +1,173 @@
+import { useEffect, useState } from 'react'
+import { Alert, Box, Button, Card, CardContent, Chip, Collapse, TextField, Typography } from '@mui/material'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { ConfirmDialog, useToast } from '@/components'
+import { recruitSettingsApi, type RecruitSettings, type SettingKey } from '../api'
+import { errorMessage } from '../utils'
+import { LoadErrorAlert } from '../components/LoadErrorAlert'
+
+const PARAMS: { key: SettingKey; type: 'text' | 'number'; step?: number; min?: number; max?: number }[] = [
+  { key: 'ai_clean_model', type: 'text' },
+  { key: 'ai_analyze_model', type: 'text' },
+  { key: 'ai_clean_temperature', type: 'number', step: 0.05, min: 0, max: 1.5 },
+  { key: 'ai_clean_max_tokens', type: 'number', step: 500, min: 1000, max: 16000 },
+  { key: 'ai_analyze_master_temperature', type: 'number', step: 0.05, min: 0, max: 1.5 },
+  { key: 'ai_analyze_master_max_tokens', type: 'number', step: 500, min: 1000, max: 16000 },
+]
+const PROMPTS: SettingKey[] = ['prompt_clean_master', 'prompt_analyze_master']
+
+interface SettingsApi {
+  // onRefused runs when the server did not take the value
+  save: (key: SettingKey, value: string, onRefused?: () => void) => void
+  reset: (key: SettingKey) => void
+  busy: boolean
+}
+
+// One value that is saved when the field is left (and only when it changed), with a mark when an administrator has set it.
+function ParamField({ def, data, api }: { def: (typeof PARAMS)[number]; data: RecruitSettings; api: SettingsApi }) {
+  const { t } = useTranslation()
+  const stored = data.values[def.key] ?? ''
+  const [value, setValue] = useState(stored)
+  // what the server has now (after a save, a reset, a refetch) is what the box shows
+  useEffect(() => setValue(stored), [stored])
+  const overridden = data.overridden.includes(def.key)
+  const label = t(`recruit.intake.settings.label.${def.key}`)
+  // an empty master model falls back to the environment's AI_MODEL; an empty vision model switches the path off
+  const isModel = def.type === 'text' && def.key !== 'ai_vision_model'
+  const fallback = isModel ? (data.env_model ? t('recruit.intake.settings.fallsBackTo', { model: data.env_model }) : t('recruit.intake.settings.fallsBackEnv')) : ''
+
+  return (
+    <Box>
+      <TextField
+        fullWidth
+        label={label}
+        type={def.type}
+        value={value}
+        disabled={api.busy}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => value.trim() !== stored && api.save(def.key, value, () => setValue(stored))}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        slotProps={{ htmlInput: { step: def.step, min: def.min, max: def.max } }}
+        helperText={isModel && !value ? fallback : t(`recruit.intake.settings.help.${def.key}`, { defaultValue: '' })}
+      />
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5, minHeight: 24 }}>
+        {overridden && <Chip size="small" color="primary" variant="outlined" label={t('recruit.intake.settings.customized')} />}
+        {overridden && <Button size="small" onClick={() => api.reset(def.key)} disabled={api.busy}>{t('recruit.intake.settings.resetDefault')}</Button>}
+        {!overridden && data.defaults[def.key] !== '' && <Typography variant="caption" color="text.secondary">{t('recruit.intake.settings.default', { value: data.defaults[def.key] })}</Typography>}
+      </Box>
+    </Box>
+  )
+}
+
+// A prompt: collapsed it shows the first line and the length; opened it is edited in a monospace box and saved, or put
+// back to the default (asked first: what was written is gone).
+function PromptEditor({ settingKey, data, api }: { settingKey: SettingKey; data: RecruitSettings; api: SettingsApi }) {
+  const { t } = useTranslation()
+  const stored = data.values[settingKey] ?? ''
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState(stored)
+  const [asking, setAsking] = useState(false)
+  useEffect(() => setDraft(stored), [stored])
+  const overridden = data.overridden.includes(settingKey)
+  const dirty = draft !== stored
+  const label = t(`recruit.intake.settings.label.${settingKey}`)
+
+  return (
+    <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1.5 }}>
+        <Typography variant="subtitle2" sx={{ flex: 1 }}>{label}</Typography>
+        {overridden && <Chip size="small" color="primary" variant="outlined" label={t('recruit.intake.settings.customized')} />}
+        <Typography variant="caption" color="text.secondary">{t('recruit.intake.settings.chars', { count: stored.length })}</Typography>
+        <Button size="small" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{t(open ? 'recruit.intake.settings.collapse' : 'recruit.intake.settings.edit')}</Button>
+      </Box>
+      <Collapse in={open} unmountOnExit>
+        <Box sx={{ p: 1.5, pt: 0 }}>
+          <TextField
+            fullWidth
+            multiline
+            minRows={12}
+            maxRows={24}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            slotProps={{ htmlInput: { 'aria-label': label, style: { fontFamily: 'monospace', fontSize: 12 } } }}
+            helperText={`${t('recruit.intake.settings.chars', { count: draft.length })} · ${t('recruit.intake.settings.promptHint')}`}
+          />
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 1 }}>
+            <Button size="small" disabled={!overridden || api.busy} onClick={() => setAsking(true)}>{t('recruit.intake.settings.resetDefault')}</Button>
+            <Button size="small" disabled={!dirty || api.busy} onClick={() => setDraft(stored)}>{t('common.action.cancel')}</Button>
+            <Button size="small" variant="contained" disabled={!dirty || api.busy} onClick={() => api.save(settingKey, draft)}>{t('common.action.save')}</Button>
+          </Box>
+        </Box>
+      </Collapse>
+      <ConfirmDialog
+        open={asking}
+        title={t('recruit.intake.settings.resetTitle')}
+        message={t('recruit.intake.settings.resetConfirm', { key: label })}
+        confirmText={t('recruit.intake.settings.resetDefault')}
+        confirmColor="error"
+        onConfirm={() => { setAsking(false); api.reset(settingKey) }}
+        onCancel={() => setAsking(false)}
+      />
+    </Box>
+  )
+}
+
+// The settings of the resume AI: the models, temperatures and token limits of the two masters, their prompts and the
+// optional vision model for scanned resumes. The API key and the address of the AI service are not here: they are in the
+// server's environment.
+export function RecruitSettingsPage() {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const { data: res, isError, isLoading } = useQuery({ queryKey: ['recruit-settings'], queryFn: recruitSettingsApi.get })
+  const data = res?.success === true && res.data?.values ? res.data : undefined
+
+  const apply = (next: { data: RecruitSettings }) => queryClient.setQueryData(['recruit-settings'], { success: true, data: next.data })
+  const save = useMutation({
+    mutationFn: (v: { key: SettingKey; value: string }) => recruitSettingsApi.set(v.key, v.value),
+    onSuccess: (r) => { apply(r); toast.success(t('recruit.intake.settings.saved')) },
+    // A refused value: the box goes back to what is stored (the query is read again) and the reason is told.
+    onError: (err) => { toast.error(errorMessage(t, err, t('recruit.intake.settings.saveFailed'))); queryClient.invalidateQueries({ queryKey: ['recruit-settings'] }) },
+  })
+  const reset = useMutation({
+    mutationFn: (key: SettingKey) => recruitSettingsApi.reset(key),
+    onSuccess: (r) => { apply(r); toast.success(t('recruit.intake.settings.resetDone')) },
+    onError: (err) => toast.error(errorMessage(t, err, t('recruit.intake.settings.resetFailed'))),
+  })
+  const api: SettingsApi = { save: (key, value, onRefused) => save.mutate({ key, value }, { onError: onRefused }), reset: (key) => reset.mutate(key), busy: save.isPending || reset.isPending }
+
+  return (
+    <Box sx={{ height: '100%', overflow: 'auto' }}>
+      <Box sx={{ maxWidth: 960, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {(isError || (res && !data)) && <LoadErrorAlert onRetry={() => queryClient.invalidateQueries({ queryKey: ['recruit-settings'] })} />}
+        {isLoading && <Typography color="text.secondary">{t('common.message.loading')}</Typography>}
+        {data && (
+          <>
+            {!data.ai_configured && <Alert severity="warning">{t('recruit.intake.settings.notConfigured')}</Alert>}
+            <Card variant="outlined">
+              <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <Typography variant="h6">{t('recruit.intake.settings.masters')}</Typography>
+                <Typography variant="body2" color="text.secondary">{t('recruit.intake.settings.mastersHint')}</Typography>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
+                  {PARAMS.map((p) => <ParamField key={p.key} def={p} data={data} api={api} />)}
+                </Box>
+                {PROMPTS.map((k) => <PromptEditor key={k} settingKey={k} data={data} api={api} />)}
+              </CardContent>
+            </Card>
+            <Card variant="outlined">
+              <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <Typography variant="h6">{t('recruit.intake.settings.vision')}</Typography>
+                <Typography variant="body2" color="text.secondary">{t('recruit.intake.settings.visionHint')}</Typography>
+                <Box sx={{ maxWidth: 480 }}>
+                  <ParamField def={{ key: 'ai_vision_model', type: 'text' }} data={data} api={api} />
+                </Box>
+                {!data.values.ai_vision_model && <Alert severity="info">{t('recruit.intake.settings.visionOff')}</Alert>}
+              </CardContent>
+            </Card>
+          </>
+        )}
+      </Box>
+    </Box>
+  )
+}

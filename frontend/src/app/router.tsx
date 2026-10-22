@@ -25,6 +25,7 @@ const CandidateListPage = lazy(() => import('@/modules/recruit/pages/CandidateLi
 const TrashPage = lazy(() => import('@/modules/recruit/pages/TrashPage').then((m) => ({ default: m.TrashPage })))
 const JobListPage = lazy(() => import('@/modules/recruit/pages/JobListPage').then((m) => ({ default: m.JobListPage })))
 const ProjectTeamListPage = lazy(() => import('@/modules/recruit/pages/ProjectTeamListPage').then((m) => ({ default: m.ProjectTeamListPage })))
+const RecruitSettingsPage = lazy(() => import('@/modules/recruit/pages/RecruitSettingsPage').then((m) => ({ default: m.RecruitSettingsPage })))
 const ReportDashboardPage = lazy(() => import('@/modules/report/pages/ReportDashboardPage').then((m) => ({ default: m.ReportDashboardPage })))
 const EmployeeAllocationReport = lazy(() => import('@/modules/report/pages/EmployeeAllocationReport').then((m) => ({ default: m.EmployeeAllocationReport })))
 const ProjectSummaryReport = lazy(() => import('@/modules/report/pages/ProjectSummaryReport').then((m) => ({ default: m.ProjectSummaryReport })))
@@ -91,6 +92,22 @@ function MenuGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
+// The recruitment AI settings (recruit:settings); the menu entry is only listed for who holds the permission, this keeps
+// the address from opening for the others.
+function RecruitSettingsGuard() {
+  const { t } = useTranslation()
+  const allowed = useAuthStore((s) => s.hasPermission('recruit:settings'))
+  if (!allowed) {
+    return (
+      <Box sx={{ p: 4, textAlign: 'center' }}>
+        <Typography variant="h5" color="error">{t('common.error.noAccess')}</Typography>
+        <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Typography>
+      </Box>
+    )
+  }
+  return <RecruitSettingsPage />
+}
+
 export function AppRouter() {
   return (
     <BrowserRouter>
@@ -140,6 +157,7 @@ export function AppRouter() {
               <Route path="trash" element={<TrashPage />} />
               <Route path="jobs" element={<JobListPage />} />
               <Route path="teams" element={<ProjectTeamListPage />} />
+              <Route path="settings" element={<RecruitSettingsGuard />} />
             </Route>
             <Route path="assets" element={<MenuGuard><Outlet /></MenuGuard>}>
               <Route index element={<AssetListPage />} />

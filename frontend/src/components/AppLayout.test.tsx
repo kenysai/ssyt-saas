@@ -57,4 +57,34 @@ describe('AppLayout', () => {
       expect(screen.getByRole('button', { name: '变更记录' })).not.toHaveClass('Mui-selected')
     })
   })
+
+  describe('the recruitment AI settings entry', () => {
+    const at = (permissions: string[], roles: string[] = ['hr']) => {
+      useAuthStore.setState({ isAuthenticated: true, user: { user_id: 'u', name: 'T', roles }, menus: ['menu:hr'], permissions })
+      return renderWithProviders(
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route path="*" element={<div>page</div>} />
+          </Route>
+        </Routes>,
+        { route: '/hr/candidates' },
+      )
+    }
+
+    it('is listed for who holds recruit:settings, and for an administrator', () => {
+      at(['recruit:view', 'recruit:settings'])
+      expect(screen.getByRole('button', { name: '招聘 AI 设置' })).toBeInTheDocument()
+    })
+
+    it('is not listed without the permission', () => {
+      at(['recruit:view'])
+      expect(screen.getByRole('button', { name: '候选人管理' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: '招聘 AI 设置' })).not.toBeInTheDocument()
+    })
+
+    it('is listed for an administrator whose permission list is empty', () => {
+      at([], ['admin'])
+      expect(screen.getByRole('button', { name: '招聘 AI 设置' })).toBeInTheDocument()
+    })
+  })
 })

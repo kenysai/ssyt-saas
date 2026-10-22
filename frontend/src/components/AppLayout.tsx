@@ -52,7 +52,8 @@ const RAIL_ITEM_WIDTH = SIDEBAR_COLLAPSED_WIDTH - 12
 
 // exact: the entry is highlighted only on its own path, because other entries live below it
 // (an overview at /hr must not stay selected on /hr/jobs).
-type ChildItem = { key: string; labelKey: string; exact?: boolean }
+// permission: the entry is listed only for who holds that permission (the menu code of the parent decides the rest).
+type ChildItem = { key: string; labelKey: string; exact?: boolean; permission?: string }
 type MenuItemDef = {
   key: string
   icon: React.ReactNode
@@ -97,6 +98,7 @@ const menuGroups: MenuGroupDef[] = [
           { key: '/hr/trash', labelKey: 'nav.hrTrash' },
           { key: '/hr/jobs', labelKey: 'nav.hrJobs' },
           { key: '/hr/teams', labelKey: 'nav.hrTeams' },
+          { key: '/hr/settings', labelKey: 'nav.hrSettings', permission: 'recruit:settings' },
         ],
       },
     ],
@@ -184,9 +186,11 @@ export function AppLayout() {
   const location = useLocation()
   const theme = useTheme()
   const isMobile = useMediaQuery(theme.breakpoints.down('md'))
-  const { logout, user, menus, loadUserMenus, hasMenu } = useAuthStore(
-    useShallow((s) => ({ logout: s.logout, user: s.user, menus: s.menus, loadUserMenus: s.loadUserMenus, hasMenu: s.hasMenu })),
+  const { logout, user, menus, permissions, loadUserMenus, hasMenu } = useAuthStore(
+    useShallow((s) => ({ logout: s.logout, user: s.user, menus: s.menus, permissions: s.permissions, loadUserMenus: s.loadUserMenus, hasMenu: s.hasMenu })),
   )
+  // hasPermission itself is a stable function: read the list so the menu follows the user's permissions.
+  const canSee = (child: ChildItem) => !child.permission || !!user?.roles?.includes('admin') || permissions.includes(child.permission)
   const { t } = useTranslation()
 
   useEffect(() => {
@@ -427,7 +431,7 @@ export function AppLayout() {
               {item.children && !rail && (
                 <Collapse in={isParentActive} timeout="auto" unmountOnExit>
                   <List disablePadding sx={{ pl: 1.5 }}>
-                    {item.children.map((child) => {
+                    {item.children.filter(canSee).map((child) => {
                       const childLabel = t(child.labelKey)
                       const isChildSelected = child.exact ? location.pathname === child.key : location.pathname.startsWith(child.key)
                       return (
