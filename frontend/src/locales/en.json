@@ -2422,6 +2422,12 @@
       "passkeys_revoked": "Passkeys revoked",
       "reorder": "Reorder",
       "verify": "Verify callback URL",
+      "upload_resume": "Upload resume",
+      "reupload_resume": "Re-upload resume",
+      "batch_upload": "Batch upload resumes",
+      "rescore": "Rescore",
+      "parse_structure": "Parse resume structure",
+      "reanalyze": "Reanalyse",
       "callback": "Receive callback"
     },
     "resource": {
@@ -2453,6 +2459,8 @@
       "admin": "Data management",
       "auth": "Authentication",
       "audit": "Audit log",
+      "resume": "Resume import",
+      "recruit": "Recruitment settings",
       "candidates_trash": "Candidate recycle bin",
       "allocations_changes": "Allocation changes",
       "auth_me_password": "My password",

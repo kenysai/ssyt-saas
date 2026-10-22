@@ -604,3 +604,124 @@ func TestUploadStreamAsAdministrator(t *testing.T) {
 		t.Error("the owner is recorded")
 	}
 }
+
+// The audit trail records what was done with a resume, and never the resume: the middleware does not read bodies,
+// the stream carries only ids. The resume download counts as data leaving the system.
+func TestResumeIntakeIsAudited(t *testing.T) {
+	env := testutil.New(t)
+	job := intakeJob(t, env, "后端工程师")
+	secret := "秘密简历内容-0a1b2c"
+	file := []byte("姓名：审计张三\n手机：138-0000-5555\n" + secret + "\n工作经历：2018.03 - 至今 示例科技有限公司 后端工程师，负责订单系统的设计与开发。\n教育经历：本科\n")
+	_, evs := intakeUpload(t, env, recA, map[string]string{"job_id": itoa(job)}, "a.txt", file)
+	id := savedID(t, evs)
+	env.DrainRecruit(t)
+	want(t, env.Do(t, recA, "POST", cpath(id, "/reanalyze"), nil), 200)
+	env.DrainRecruit(t)
+	want(t, env.Do(t, recA, "GET", cpath(id, "/resume-file"), nil), 200)
+	_, evs = streamPost(t, env, recA, id, "/rescore-stream")
+	_, task := batchStart(t, env, recA, map[string]string{"job_id": itoa(job)}, resumeFile("b.txt", "张1", "138-0000-5556"))
+	env.Do(t, recA, "GET", "/api/resume/batch-progress/"+task, nil)
+
+	up := auditOne(t, env, `action = 'upload_resume'`)
+	if up.Category != "write" || up.Resource != "candidates" || up.Outcome != "success" || s(up.UserID) != "t-rec-a" || up.Method != "POST" {
+		t.Errorf("upload: %+v", up)
+	}
+	if got := auditRows(t, env, `action = 'reanalyze'`); len(got) != 1 || got[0].Category != "write" {
+		t.Errorf("reanalyze: %+v", got)
+	}
+	if got := auditRows(t, env, `action = 'rescore'`); len(got) != 1 {
+		t.Errorf("rescore: %+v", got)
+	}
+	if got := auditRows(t, env, `action = 'batch_upload'`); len(got) != 1 || got[0].Resource != "resume" {
+		t.Errorf("batch: %+v", got)
+	}
+	dl := auditOne(t, env, `route = '/api/candidates/:id/resume-file'`)
+	if dl.Category != "export" || dl.Action != "download" || s(dl.ResourceID) != itoa(id) {
+		t.Errorf("download: %+v", dl)
+	}
+	if got := auditRows(t, env, `route = '/api/resume/batch-progress/:taskId'`); len(got) != 0 {
+		t.Errorf("the polled progress is not recorded: %d rows", len(got))
+	}
+	for _, r := range auditRows(t, env, "") {
+		if strings.Contains(r.Text, secret) || strings.Contains(r.Text, "138-0000-5555") || strings.Contains(r.Text, "13800005555") {
+			t.Fatalf("an audit row holds resume content: %s", r.Text)
+		}
+	}
+}
+
+// Internal errors during intake never reach the client: the stream says SAVE_FAILED and nothing is left behind.
+func TestIntakeSaveFailuresAreCoded(t *testing.T) {
+	env := testutil.New(t)
+	job := intakeJob(t, env, "后端工程师")
+	id := uploadedAndScored(t, env, recA, job, "张三", "138-0000-5601")
+	files := len(storedFiles(t, env))
+	secret := "relation \"secret_table\" does not exist"
+	failNextWrite(t, env, "candidates", secret)
+
+	r, evs := intakeUpload(t, env, recA, map[string]string{"job_id": itoa(job)}, "n.txt", txtResume("李四", "138-0000-5602"))
+	wantStreamError(t, evs, "RECRUIT_SAVE_FAILED")
+	noLeak(t, r, secret, "secret_table", "pq:", "SQLSTATE")
+	if len(storedFiles(t, env)) != files {
+		t.Errorf("the file of the failed upload must not stay: %v", storedFiles(t, env))
+	}
+	r, evs = reupload(t, env, recA, id, "n2.txt", txtResume("张三", "138-0000-5601"))
+	wantStreamError(t, evs, "RECRUIT_SAVE_FAILED")
+	noLeak(t, r, secret, "secret_table", "SQLSTATE")
+	if len(storedFiles(t, env)) != files {
+		t.Errorf("the file of the failed re-upload must not stay: %v", storedFiles(t, env))
+	}
+	r, evs = streamPost(t, env, recA, id, "/rescore-stream")
+	wantStreamError(t, evs, "RECRUIT_SAVE_FAILED")
+	noLeak(t, r, secret, "secret_table", "SQLSTATE")
+	r, evs = streamPost(t, env, recA, id, "/parse-structure-stream")
+	wantStreamError(t, evs, "RECRUIT_SAVE_FAILED")
+	noLeak(t, r, secret, "secret_table", "SQLSTATE")
+	noLeak(t, env.Do(t, recA, "POST", cpath(id, "/reanalyze"), nil), secret, "SQLSTATE")
+}
+
+// The list and the detail carry what the screens need of the intake.
+func TestCandidateListAndDetailCarryTheIntakeFields(t *testing.T) {
+	env := testutil.New(t)
+	job := intakeJob(t, env, "后端工程师")
+	done := uploadedAndScored(t, env, recA, job, "张三", "138-0000-5701")
+	_, evs := intakeUpload(t, env, recA, map[string]string{"job_id": itoa(job)}, "waiting.txt", txtResume("李四", "138-0000-5702"))
+	waiting := savedID(t, evs)
+	hand := newCandidate(t, env, recA, "手工", "13800005703", nil)
+	env.Exec(t, `UPDATE candidates SET analysis_status = 'failed', analysis_error = 'RECRUIT_AI_FAILED' WHERE id = $1`, hand)
+
+	for _, q := range []string{"", "?light=true"} {
+		var page struct {
+			Items []map[string]any `json:"items"`
+		}
+		r := env.Do(t, recA, "GET", "/api/candidates"+q, nil)
+		want(t, r, 200)
+		r.Decode(t, &page)
+		byID := map[int]map[string]any{}
+		for _, it := range page.Items {
+			byID[int(it["id"].(float64))] = it
+		}
+		if it := byID[done]; it["has_resume_file"] != true || it["resume_file_name"] != "张三.txt" || it["analysis_started_at"] == nil || it["analysis_error"] != nil || it["analysis_status"] != "done" {
+			t.Errorf("%s done: %v", q, it)
+		}
+		if it := byID[waiting]; it["analysis_status"] != "analyzing" || it["analysis_started_at"] == nil || it["has_resume_file"] != true {
+			t.Errorf("%s waiting: %v", q, it)
+		}
+		if it := byID[hand]; it["has_resume_file"] != false || it["resume_file_name"] != nil || it["analysis_error"] != "RECRUIT_AI_FAILED" || it["analysis_started_at"] != nil {
+			t.Errorf("%s by hand: %v", q, it)
+		}
+	}
+	d := env.Do(t, recA, "GET", cpath(done, ""), nil).Map(t)
+	if d["skill_assessment"] == nil || len(d["skill_assessment"].([]any)) != 2 || d["has_resume_file"] != true {
+		t.Errorf("detail: %v", d["skill_assessment"])
+	}
+	// the recycle bin lists them too
+	want(t, env.Do(t, recA, "DELETE", cpath(done, ""), nil), 204)
+	var trash struct {
+		Items []map[string]any `json:"items"`
+	}
+	r := env.Do(t, recA, "GET", "/api/candidates/trash", nil)
+	r.Decode(t, &trash)
+	if len(trash.Items) != 1 || trash.Items[0]["has_resume_file"] != true {
+		t.Errorf("trash: %v", trash.Items)
+	}
+}

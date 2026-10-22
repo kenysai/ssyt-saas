@@ -88,6 +88,15 @@ var overrides = map[string]override{
 	"GET /api/invoices/:id/pdf": {Category: CategoryExport, Action: "download", Sync: true},
 	"GET /api/audit/export":     {Category: CategoryExport, Action: "export", Resource: "audit", Sync: true},
 
+	// Recruitment resume intake. The uploads are streams answered with 200 whatever happens inside, so the event says
+	// what was asked for; the resume file is personal data going out. The batch progress is polled every second.
+	"POST /api/candidates/upload-stream":              {Action: "upload_resume"},
+	"POST /api/candidates/:id/upload-resume-stream":   {Action: "reupload_resume"},
+	"POST /api/candidates/:id/rescore-stream":         {Action: "rescore"},
+	"POST /api/candidates/:id/parse-structure-stream": {Action: "parse_structure"},
+	"GET /api/candidates/:id/resume-file":             {Category: CategoryExport, Action: "download", Sync: true},
+	"GET /api/resume/batch-progress/:taskId":          {Skip: true},
+
 	// The derivation names these after their trailing literal.
 	"POST /api/candidates/:id/timeline":             {Action: "add_note"},
 	"POST /api/users/:id/invitation":                {Action: "invite"},

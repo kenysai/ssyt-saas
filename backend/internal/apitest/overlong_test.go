@@ -318,6 +318,8 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 			body: map[string]any{"note": "推荐", "job_id": job2}},
 		{route: "POST /api/candidates/:id/timeline", path: fixed(cpath(cand, "/timeline")), ok: 201,
 			body: map[string]any{"content": "跟进"}},
+		{route: "PUT /api/recruit/settings/:key", path: fixed("/api/recruit/settings/ai_clean_model"), ok: 200,
+			body: map[string]any{"value": "deepseek-chat"}},
 		// assets
 		{route: "POST /api/assets/categories", path: fixed("/api/assets/categories"), ok: 201, body: map[string]any{"name": "test-类别#N#"}},
 		{route: "PUT /api/assets/categories/:cid", path: fixed("/api/assets/categories/" + itoa(category)), ok: 200, body: map[string]any{"name": "test-类别#N#"}},

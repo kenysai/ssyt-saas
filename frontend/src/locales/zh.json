@@ -2408,6 +2408,12 @@
       "passkeys_revoked": "吊销 Passkey",
       "reorder": "调整顺序",
       "verify": "验证回调地址",
+      "upload_resume": "上传简历",
+      "reupload_resume": "重新上传简历",
+      "batch_upload": "批量上传简历",
+      "rescore": "重新评分",
+      "parse_structure": "解析简历结构",
+      "reanalyze": "重新分析",
       "callback": "接收回调"
     },
     "resource": {
@@ -2439,6 +2445,8 @@
       "admin": "数据管理",
       "auth": "账号认证",
       "audit": "审计日志",
+      "resume": "简历导入",
+      "recruit": "招聘设置",
       "candidates_trash": "候选人回收站",
       "allocations_changes": "分配变更记录",
       "auth_me_password": "我的密码",
