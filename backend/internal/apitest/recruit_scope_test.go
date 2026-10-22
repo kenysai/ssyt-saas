@@ -91,6 +91,11 @@ func TestRecruitOwnScopeHidesOthersCandidates(t *testing.T) {
 		{"DELETE", "/timeline/1", nil},
 		{"POST", "/restore", nil},
 		{"DELETE", "/purge", nil},
+		// resume intake
+		{"POST", "/rescore-stream", nil},
+		{"POST", "/parse-structure-stream", nil},
+		{"POST", "/reanalyze", nil},
+		{"GET", "/resume-file", nil},
 	}
 	for _, id := range []int{theirs, adminCand, binned, pooled} {
 		for _, rt := range routes {
