@@ -80,7 +80,7 @@ var notFuzzed = map[string]string{
 // fails here until it is listed.
 func TestWriteRoutesNeverAnswerOverlongStringsWith500(t *testing.T) {
 	env := testutil.New(t)
-	cases := overlongCases(t, env)
+	cases := append(overlongCases(t, env), offerOverlongCases(t, env)...)
 
 	byRoute := map[string]*writeCase{}
 	for i := range cases {
