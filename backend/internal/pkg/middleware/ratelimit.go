@@ -11,6 +11,14 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+// rateLimitScript counts and sets the expiry in one step, so that a crash between the two cannot leave a counter
+// without an expiry, which would block its address for good. A counter that has no expiry (left by an older
+// version, or by a crash) is given one by its next request.
+var rateLimitScript = redis.NewScript(`
+local n = redis.call('INCR', KEYS[1])
+if n == 1 or redis.call('PTTL', KEYS[1]) < 0 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+return n`)
+
 // RateLimitByIP limits requests per client IP to maxRequests within window,
 // using a Redis fixed-window counter keyed by keyPrefix+IP. Intended for
 // public (unauthenticated) token-based endpoints such as offer/interview
@@ -29,14 +37,11 @@ func RateLimitByIP(client *redis.Client, keyPrefix string, maxRequests int, wind
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 		defer cancel()
 
-		count, err := client.Incr(ctx, key).Result()
+		count, err := rateLimitScript.Run(ctx, client, []string{key}, window.Milliseconds()).Int64()
 		if err != nil {
 			// Redis unavailable mid-request - fail open.
 			c.Next()
 			return
-		}
-		if count == 1 {
-			client.Expire(ctx, key, window)
 		}
 
 		if count > int64(maxRequests) {
