@@ -146,3 +146,40 @@ func TestOfferSendRefusedForPoolCandidate(t *testing.T) {
 		t.Fatal("the draft was sent")
 	}
 }
+
+// ---------------------------------------------------------------- what an offer may say
+
+// A letter with no usable salary prints "—": a draft may be saved without one, a sent offer must have one.
+func TestOfferSendNeedsASalary(t *testing.T) {
+	env := testutil.New(t)
+	cand := newCandidate(t, env, recA, "No Salary", phoneA, nil)
+	for name, extra := range map[string]map[string]any{"zero": {"salary_value": 0}, "none": {"salary_value": nil}} {
+		oid := draftOffer(t, env, recA, cand, extra)
+		r := env.Do(t, recA, "POST", opath(cand, oid, "/send"), nil)
+		wantErr(t, r, 400, "RECRUIT_FIELD_INVALID")
+		if errDetails(t, r)["field"] != "salary_value" || offerStr(t, env, oid, "status") != "草稿" {
+			t.Fatalf("%s: %s", name, r)
+		}
+		want(t, env.Do(t, recA, "PUT", opath(cand, oid, ""), map[string]any{"salary_value": 1}), 200)
+		want(t, env.Do(t, recA, "POST", opath(cand, oid, "/send"), nil), 200)
+		want(t, env.Do(t, recA, "POST", opath(cand, oid, "/withdraw"), nil), 200)
+	}
+}
+
+// A report-to date outside 2000-2100 is a typing mistake (a zero date would read as years overdue).
+func TestOfferOnboardDateMustBeSane(t *testing.T) {
+	env := testutil.New(t)
+	cand := newCandidate(t, env, recA, "Dates", phoneA, nil)
+	oid := draftOffer(t, env, recA, cand, nil)
+	for _, d := range []string{"0001-01-01", "1999-12-31", "2101-01-01", "9999-12-31"} {
+		r := env.Do(t, recA, "PUT", opath(cand, oid, ""), map[string]any{"onboard_date": d})
+		wantErr(t, r, 400, "RECRUIT_FIELD_INVALID")
+		wantErr(t, env.Do(t, recA, "POST", offersPath(cand), map[string]any{"company_id": env.DefaultCompanyID(t), "onboard_date": d}), 400, "RECRUIT_FIELD_INVALID")
+		if errDetails(t, r)["field"] != "onboard_date" || offerStr(t, env, oid, "onboard_date") != "" {
+			t.Fatalf("%s: %s", d, r)
+		}
+	}
+	for _, d := range []string{"2000-01-01", "2100-12-31"} {
+		want(t, env.Do(t, recA, "PUT", opath(cand, oid, ""), map[string]any{"onboard_date": d}), 200)
+	}
+}

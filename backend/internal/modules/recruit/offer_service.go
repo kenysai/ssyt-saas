@@ -149,6 +149,9 @@ func (s *Service) SendOffer(ctx context.Context, actor Actor, candidateID, offer
 		if cand.Scope == ScopePool {
 			return ErrOfferCandidateUnavailable
 		}
+		if o.SalaryValue == nil || *o.SalaryValue <= 0 { // a letter with no salary prints "—"
+			return invalid("salary_value", "发出 Offer 前必须填写大于 0 的月薪")
+		}
 		company, err := s.useIssuer(ctx, tx, o.CompanyID, ErrOfferCompanyInactiveSend)
 		if err != nil {
 			return err

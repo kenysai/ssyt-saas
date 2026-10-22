@@ -33,6 +33,9 @@ const (
 	defaultProbationSalaryRate = 80
 
 	maxSalaryValue = 1000000
+
+	// the years an onboard date may be in: outside them it is a typing mistake (0001-01-01 would read as overdue)
+	minOnboardYear, maxOnboardYear = 2000, 2100
 )
 
 // newOfferFields is the start of a new offer: the three numbers with a default, every text empty.
@@ -146,6 +149,9 @@ func applyOfferInput(cur offerFields, in *OfferInput) (offerFields, error) {
 			d, perr := time.Parse("2006-01-02", s)
 			if perr != nil {
 				return f, invalid("onboard_date", "入职日期格式应为 YYYY-MM-DD")
+			}
+			if d.Year() < minOnboardYear || d.Year() > maxOnboardYear {
+				return f, invalid("onboard_date", fmt.Sprintf("入职日期必须在 %d 年到 %d 年之间", minOnboardYear, maxOnboardYear))
 			}
 			f.OnboardDate = &d
 		}
