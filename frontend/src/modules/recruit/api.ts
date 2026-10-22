@@ -37,6 +37,7 @@ export const REASON_KEYS: Record<string, string> = {
   候选人放弃: 'reasonCandidateWithdrew',
   重复简历: 'reasonDuplicate',
   其他: 'reasonOther',
+  候选人婉拒Offer: 'reasonOfferDeclined',
   暂无合适岗位: 'reasonNoFitJob',
   暂无编制: 'reasonNoHeadcount',
   薪资未谈拢: 'reasonSalaryUnagreed',
@@ -360,4 +361,242 @@ export const teamApi = {
   update: (id: number, data: ProjectTeamUpdate): Res<ProjectTeam> =>
     apiClient.put(`/api/project-teams/${id}`, data) as Res<ProjectTeam>,
   remove: (id: number): Res<null> => apiClient.delete(`/api/project-teams/${id}`) as Res<null>,
+}
+
+
+// ---------------------------------------------------------------- offers & onboarding
+
+// The status of an offer: the words the server stores, with the key under recruit.status.* each is shown with.
+export type OfferStatus = '草稿' | '已发出' | '已接受' | '已拒绝' | '已过期' | '已撤回'
+
+export const OFFER_STATUSES: OfferStatus[] = ['草稿', '已发出', '已接受', '已拒绝', '已过期', '已撤回']
+
+export const OFFER_STATUS_KEYS: Record<OfferStatus, string> = {
+  草稿: 'offerDraft',
+  已发出: 'offerSent',
+  已接受: 'offerAccepted',
+  已拒绝: 'offerRejected',
+  已过期: 'offerExpired',
+  已撤回: 'offerWithdrawn',
+}
+
+// The reasons HR can record for a refused offer, and the ones the candidate picks from when declining through the
+// link; stored as these words and shown with the key under recruit.label.* of OFFER_REASON_KEYS.
+export const OFFER_REJECT_REASONS = ['薪资差距', '竞争对手', '个人原因', '地点', '岗位不匹配', '其他'] as const
+export const OFFER_DECLINE_REASONS = ['薪资差距', '竞争对手', '个人原因', '地点因素', '岗位不匹配', '其他原因'] as const
+
+export const OFFER_REASON_KEYS: Record<string, string> = {
+  薪资差距: 'offerReasonSalary',
+  竞争对手: 'offerReasonCompetitor',
+  个人原因: 'offerReasonPersonal',
+  地点: 'offerReasonLocation',
+  地点因素: 'offerReasonLocationFactor',
+  岗位不匹配: 'offerReasonMismatch',
+  其他: 'offerReasonOther',
+  其他原因: 'offerReasonOtherCause',
+}
+
+// What the issuing company looked like when the offer was sent: the letter is printed from it.
+export interface OfferCompanySnapshot {
+  company_id: number
+  legal_name: string
+  display_name: string
+  hr_phone: string
+  payroll_bank: string
+  internship_clause: string
+  valid_days: number | null
+  documents: string
+}
+
+export interface Offer {
+  id: number
+  candidate_id: number
+  status: OfferStatus
+  company_id: number
+  company_name: string
+  company_snapshot: OfferCompanySnapshot | null // null while a draft
+  workplace_id: number | null
+  workplace_name: string | null
+  position: string
+  base: string
+  contract_years: number
+  onboard_time: string
+  work_hours: string
+  salary_text: string
+  salary_value: number | null // yuan per month
+  salary_structure: string
+  probation_months: number
+  probation_salary_rate: number
+  social_insurance_note: string
+  benefits: string
+  onboard_date: string | null // YYYY-MM-DD
+  work_location: string
+  notes: string | null // internal
+  rejection_reason: string | null
+  rejection_note: string | null
+  candidate_note: string | null
+  candidate_decided_at: string | null // set when the candidate decided through the link
+  has_signature: boolean
+  signature_data: string | null
+  link_expires_at: string | null
+  link_locked: boolean // too many wrong phone digits: HR must make a new link
+  created_by_user_id: string
+  created_by_name: string | null
+  created_at: string
+  updated_at: string
+}
+
+// Create: company_id is required, a field left out takes its default. Update: a field left out stays as it is; null
+// clears a text, date or amount, and puts a number that has a default back to it.
+export interface OfferInput {
+  company_id?: number
+  workplace_id?: number | null
+  position?: string | null
+  base?: string | null
+  contract_years?: number | null
+  onboard_time?: string | null
+  work_hours?: string | null
+  salary_text?: string | null
+  salary_value?: number | null
+  salary_structure?: string | null
+  probation_months?: number | null
+  probation_salary_rate?: number | null
+  social_insurance_note?: string | null
+  benefits?: string | null
+  onboard_date?: string | null
+  work_location?: string | null
+  notes?: string | null
+}
+
+export interface RejectOfferRequest {
+  reason: string
+  note: string
+  move_to_rejected: boolean
+}
+
+export interface OfferLink {
+  link: string // the path of the public page, "/public/offer/<token>"
+  expires_at: string
+}
+
+// What the public link tells before the phone digits are asked for.
+export interface OfferLinkMeta {
+  masked_phone: string // 138****5678; '' when the candidate has no usable number
+  company_name: string
+  company_hr_phone: string
+}
+
+export interface OfferLinkVerified {
+  ok: boolean
+  candidate_name: string
+  position: string
+  readonly: boolean // already accepted or declined: shown for reading only
+  status: OfferStatus
+}
+
+// The content of the letter, as HR's preview and the public page both draw it. The company_* lines are the
+// company's own sentences: an empty one is left out of the letter.
+export interface OfferLetterData {
+  company_name: string
+  company_hr_phone: string
+  company_payroll_bank: string
+  company_internship_clause: string
+  company_valid_days: number | null
+  company_documents: string
+  candidate_name: string
+  position: string
+  contract_years: number
+  probation_months: number
+  probation_salary_rate: number
+  salary_value: number | null
+  salary_text: string
+  salary_structure: string
+  social_insurance_note: string
+  benefits: string
+  onboard_date: string | null
+  onboard_time: string
+  work_location: string
+  work_hours: string
+  offer_date: string // "2026年10月21日"
+  status: OfferStatus
+  candidate_decided_at: string | null
+  signature_data: string | null // of an accepted offer only
+}
+
+export type OnboardingRisk = 'overdue' | 'within7' | 'no-date' | 'later'
+export type OnboardingSort = 'date_asc' | 'date_desc' | 'offer_sent_asc' | 'offer_sent_desc' | 'updated_asc' | 'updated_desc'
+
+export interface OnboardingItem {
+  candidate_id: number
+  name: string
+  job_title: string | null
+  project_team_name: string | null
+  offer_status: OfferStatus | null // of the latest accepted offer
+  onboard_date: string | null
+  days_until_onboard: number | null
+  risk: OnboardingRisk
+  offer_sent_date: string | null // the day the candidate signed through the link; null when HR marked the offer accepted
+  owner_name: string | null
+  updated_at: string
+}
+
+export interface OnboardingOverview {
+  items: OnboardingItem[]
+  total: number // after the filters
+  page: number
+  page_size: number
+  total_count: number // the four figures below ignore the filters
+  overdue_count: number
+  within7_count: number
+  pending_date_count: number
+  job_options: { id: number; name: string }[]
+  project_team_options: { id: number; name: string }[]
+}
+
+export interface OnboardingParams {
+  keyword?: string
+  date_from?: string
+  date_to?: string
+  risk?: OnboardingRisk | 'all'
+  sort?: OnboardingSort
+  page?: number
+  page_size?: number
+}
+
+const offerPath = (candidateId: number, offerId?: number) => `/api/candidates/${candidateId}/offers${offerId == null ? '' : `/${offerId}`}`
+
+export const offerApi = {
+  list: (candidateId: number): Res<Offer[]> => apiClient.get(offerPath(candidateId)) as Res<Offer[]>,
+  create: (candidateId: number, data: OfferInput): Res<Offer> => apiClient.post(offerPath(candidateId), data) as Res<Offer>,
+  update: (candidateId: number, offerId: number, data: OfferInput): Res<Offer> =>
+    apiClient.put(offerPath(candidateId, offerId), data) as Res<Offer>,
+  remove: (candidateId: number, offerId: number): Res<null> => apiClient.delete(offerPath(candidateId, offerId)) as Res<null>,
+  send: (candidateId: number, offerId: number): Res<Offer> => apiClient.post(`${offerPath(candidateId, offerId)}/send`) as Res<Offer>,
+  accept: (candidateId: number, offerId: number): Res<Offer> => apiClient.post(`${offerPath(candidateId, offerId)}/accept`) as Res<Offer>,
+  reject: (candidateId: number, offerId: number, data: RejectOfferRequest): Res<Offer> =>
+    apiClient.post(`${offerPath(candidateId, offerId)}/reject`, data) as Res<Offer>,
+  withdraw: (candidateId: number, offerId: number): Res<Offer> => apiClient.post(`${offerPath(candidateId, offerId)}/withdraw`) as Res<Offer>,
+  // Every call makes a new link and ends the one before: the token is shown this once.
+  generateLink: (candidateId: number, offerId: number): Res<OfferLink> =>
+    apiClient.post(`${offerPath(candidateId, offerId)}/generate-link`) as Res<OfferLink>,
+}
+
+// The public link: no login; the phone digits go in every body, never in a URL.
+const linkPath = (token: string, step: string) => `/api/offer-link/${encodeURIComponent(token)}/${step}`
+
+export const offerLinkApi = {
+  meta: (token: string): Res<OfferLinkMeta> => apiClient.get(linkPath(token, 'meta')) as Res<OfferLinkMeta>,
+  verify: (token: string, phone4: string): Res<OfferLinkVerified> =>
+    apiClient.post(linkPath(token, 'verify'), { phone4 }) as Res<OfferLinkVerified>,
+  detail: (token: string, phone4: string): Res<OfferLetterData> =>
+    apiClient.post(linkPath(token, 'detail'), { phone4 }) as Res<OfferLetterData>,
+  accept: (token: string, phone4: string, signatureData: string): Res<{ ok: boolean }> =>
+    apiClient.post(linkPath(token, 'accept'), { phone4, signature_data: signatureData }) as Res<{ ok: boolean }>,
+  decline: (token: string, phone4: string, reason: string, note: string): Res<{ ok: boolean }> =>
+    apiClient.post(linkPath(token, 'decline'), { phone4, reason, note }) as Res<{ ok: boolean }>,
+}
+
+export const onboardingApi = {
+  list: (params: OnboardingParams): Res<OnboardingOverview> =>
+    apiClient.get('/api/onboarding-overview', { params: clean(params) }) as Res<OnboardingOverview>,
 }
