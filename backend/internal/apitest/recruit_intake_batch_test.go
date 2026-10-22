@@ -402,6 +402,69 @@ func TestBatchDuplicates(t *testing.T) {
 	}
 }
 
+// A recycle bin entry is mentioned in a batch log only to somebody whose owner scope contains it, exactly as the
+// recycle bin itself (GET /api/candidates/trash) shows it: another own-scope user's trash is not mentioned at all.
+func TestBatchTrashDuplicateFollowsTheOwnerScope(t *testing.T) {
+	env := testutil.New(t)
+	job := intakeJob(t, env, "后端工程师")
+	binned := candidateWithPhone(t, env, "回收站的赵六", "13800008701", "t-rec-a")
+	binnedToo := candidateWithPhone(t, env, "回收站的孙八", "13800008703", "t-rec-a")
+	env.Exec(t, `UPDATE candidates SET deleted_at = now() WHERE id IN ($1, $2)`, binned, binnedToo)
+
+	// each number is imported by one user only (a second import of a number would be a duplicate of the first)
+	_, taskA := batchStart(t, env, recA, map[string]string{"job_id": itoa(job)}, resumeFile("a.txt", "张1", "138-0000-8701"))
+	_, taskB := batchStart(t, env, recB, map[string]string{"job_id": itoa(job)}, resumeFile("b.txt", "张2", "138-0000-8703"))
+	env.DrainRecruit(t)
+
+	if tr := batchStatus(t, env, recA, taskA).logWith("file.trash_duplicate"); tr == nil || tr.Params["name"] != "回收站的赵六" || int(tr.Params["id"].(float64)) != binned {
+		t.Errorf("the owner's own recycle bin entry is mentioned: %+v", tr)
+	}
+	r := env.Do(t, recB, "GET", "/api/resume/batch-progress/"+taskB, nil)
+	want(t, r, 200)
+	var vb batchView
+	r.Decode(t, &vb)
+	if l := vb.logWith("file.trash_duplicate"); l != nil {
+		t.Errorf("another own-scope user's recycle bin entry is not mentioned: %+v", l)
+	}
+	for _, leak := range []string{"回收站的孙八", "t-rec-a"} {
+		if strings.Contains(string(r.Body), leak) {
+			t.Errorf("the progress leaks %q", leak)
+		}
+	}
+}
+
+// Department scope: a colleague's recycle bin entry is in the same scope the recycle bin lists, so the batch log
+// may name it; a user of another department gets nothing. (Same visibility as GET /api/candidates/trash.)
+func TestBatchTrashDuplicateInDepartmentScope(t *testing.T) {
+	env := testutil.New(t)
+	job := intakeJob(t, env, "后端工程师")
+	d1, d2 := env.Department(t, "T-D1", 0), env.Department(t, "T-D2", 0)
+	env.CreateUser(t, "t-dept-a", env.Employee(t, "A", d1), "t_rec_dept")
+	b := env.CreateUser(t, "t-dept-b", env.Employee(t, "B", d1), "t_rec_dept")
+	c := env.CreateUser(t, "t-dept-c", env.Employee(t, "C", d2), "t_rec_dept")
+	binned := candidateWithPhone(t, env, "回收站的钱七", "13800008702", "t-dept-a")
+	binnedToo := candidateWithPhone(t, env, "回收站的周九", "13800008704", "t-dept-a")
+	env.Exec(t, `UPDATE candidates SET deleted_at = now() WHERE id IN ($1, $2)`, binned, binnedToo)
+
+	trashed := func(who testutil.Identity) bool {
+		r := env.Do(t, who, "GET", "/api/candidates/trash", nil)
+		want(t, r, 200)
+		return strings.Contains(string(r.Body), "回收站的钱七") || strings.Contains(string(r.Body), "回收站的周九")
+	}
+	if !trashed(b) || trashed(c) {
+		t.Fatalf("premise: the colleague sees the entry in the recycle bin, the other department does not")
+	}
+	_, taskB := batchStart(t, env, b, map[string]string{"job_id": itoa(job)}, resumeFile("b.txt", "张2", "138-0000-8702"))
+	_, taskC := batchStart(t, env, c, map[string]string{"job_id": itoa(job)}, resumeFile("c.txt", "张3", "138-0000-8704"))
+	env.DrainRecruit(t)
+	if tr := batchStatus(t, env, b, taskB).logWith("file.trash_duplicate"); tr == nil || tr.Params["name"] != "回收站的钱七" {
+		t.Errorf("the colleague's entry is in B's scope and named like the recycle bin does: %+v", tr)
+	}
+	if l := batchStatus(t, env, c, taskC).logWith("file.trash_duplicate"); l != nil {
+		t.Errorf("another department's entry is not mentioned: %+v", l)
+	}
+}
+
 // Two files with the same number hit the unique index together: the loser is a duplicate, not a failure.
 func TestBatchTreatsAUniqueIndexRaceAsADuplicate(t *testing.T) {
 	env := testutil.New(t)
