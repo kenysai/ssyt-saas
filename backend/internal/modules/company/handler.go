@@ -9,12 +9,16 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type Handler struct{ service *Service }
+type Handler struct {
+	service *Service
+	rbac    *auth.RBACMiddleware
+}
 
 func NewHandler(service *Service) *Handler { return &Handler{service: service} }
 
 // RegisterRoutes: reads open to any authenticated user; writes need config:edit.
 func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
+	h.rbac = rbacMiddleware
 	edit := rbacMiddleware.RequireDBPermission("config:edit")
 	g := r.Group("/companies")
 	{
@@ -44,7 +48,26 @@ func (h *Handler) List(c *gin.Context) {
 		response.Error(c, err)
 		return
 	}
+	if !h.seesOfferDetails(c) {
+		for _, it := range items {
+			it.hideOfferDetails()
+		}
+	}
 	response.OK(c, items)
+}
+
+// seesOfferDetails: what a company says in an offer letter is for those who edit the configuration or work with
+// offers; everybody else gets the company as the employee screens know it.
+func (h *Handler) seesOfferDetails(c *gin.Context) bool {
+	if h.rbac == nil {
+		return false
+	}
+	for _, p := range []string{"config:edit", "recruit:offer", "recruit:view"} {
+		if h.rbac.HasDBPermission(c, p) {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *Handler) Create(c *gin.Context) {

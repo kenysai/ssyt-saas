@@ -34,6 +34,12 @@ type Company struct {
 	OfferDocuments        string `json:"offer_documents"`
 }
 
+// hideOfferDetails blanks what the offer letter says (and the edit version and offer count), keeping the shape.
+func (c *Company) hideOfferDetails() {
+	c.HRPhone, c.OfferPayrollBank, c.OfferInternshipClause, c.OfferDocuments = "", "", "", ""
+	c.OfferValidDays, c.Version, c.OfferCount = nil, 0, 0
+}
+
 // SaveCompanyRequest is the body for POST and PUT.
 type SaveCompanyRequest struct {
 	Name             string `json:"name"`

@@ -295,3 +295,53 @@ func TestCompanyOfferEndpointsNeedConfigEdit(t *testing.T) {
 	}
 	want(t, env.Do(t, testutil.User("t-none"), "GET", "/api/companies", nil), 200) // reads stay open
 }
+
+// The list is open to every signed-in user (the employee screens need the names), but what a company says in an
+// offer letter (bank, documents, HR phone, clauses) and how many offers it has are for those who work with offers
+// or edit the configuration.
+func TestCompanyListHidesOfferDetailsFromOthers(t *testing.T) {
+	env := testutil.New(t)
+	id := idOf(env.Do(t, testutil.Admin, "POST", "/api/companies", companyBody("Private Ltd", map[string]any{
+		"display_name": "Private Brand", "hr_phone": "021-0000", "offer_payroll_bank": "Secret Bank", "offer_internship_clause": "clause",
+		"offer_valid_days": 7, "offer_documents": "ID"})).Map(t))
+	cand := newCandidate(t, env, recA, "Counted", "13800000091", nil)
+	draftOffer(t, env, recA, cand, map[string]any{"company_id": id})
+	offerKeys := []string{"hr_phone", "offer_payroll_bank", "offer_internship_clause", "offer_valid_days", "offer_documents"}
+	for _, tc := range []struct {
+		who  testutil.Identity
+		full bool
+	}{
+		{testutil.Admin, true}, {full, true}, {recA, true}, {recView, true}, // config:edit, recruit:offer, recruit:view
+		{noPerm, false}, {testutil.User("t-dept"), false}, // nothing, or employee:view only
+	} {
+		r := env.Do(t, tc.who, "GET", "/api/companies", nil)
+		want(t, r, 200)
+		var items []map[string]any
+		r.Decode(t, &items)
+		var c map[string]any
+		for _, it := range items {
+			if idOf(it) == id {
+				c = it
+			}
+		}
+		if c == nil {
+			t.Fatalf("%v: the company is not listed", tc.who)
+		}
+		// the fields the other screens use are there for everybody
+		if c["name"] != "Private Ltd" || c["display_name"] != "Private Brand" || c["is_active"] != true || c["is_default"] != false || c["is_wecom_synced"] == nil {
+			t.Fatalf("%v: %v", tc.who, c)
+		}
+		for _, k := range offerKeys {
+			empty := c[k] == nil || c[k] == ""
+			if tc.full == empty {
+				t.Errorf("%v: %s = %v (full view: %v)", tc.who, k, c[k], tc.full)
+			}
+		}
+		if wantCount := map[bool]float64{true: 1, false: 0}[tc.full]; c["offer_count"] != wantCount {
+			t.Errorf("%v: offer_count %v, want %v", tc.who, c["offer_count"], wantCount)
+		}
+		if !tc.full && c["version"] != float64(0) {
+			t.Errorf("%v: the edit version is for those who edit: %v", tc.who, c["version"])
+		}
+	}
+}
