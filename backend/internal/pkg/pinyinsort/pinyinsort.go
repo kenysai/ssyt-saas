@@ -39,6 +39,30 @@ var corrections = []correction{
 	{"铅山", "yan shan"},
 	{"台州", "tai zhou"},
 	{"吕梁", "lv liang"},
+	// 长 starts a place name as chang (长宁, 长安, 长乐, 长兴, 长江路, ...); the dictionary reads it zhang
+	{"长", "chang"},
+	{"都江堰", "du jiang yan"},
+	{"都匀", "du yun"},
+	{"都昌", "du chang"},
+	{"六合", "lu he"},
+	{"繁峙", "fan shi"},
+	{"牟平", "mu ping"},
+	{"枞阳", "zong yang"},
+	{"宝坻", "bao di"},
+	{"浚县", "xun xian"},
+}
+
+// words are the readings that apply anywhere in a name, not only at its start: 厦 is xia in 大厦 (a building) and
+// 都 is du in a capital or a "都" district. Longer entries first is not needed: none is the start of another.
+var words = []correction{
+	{"大厦", "da xia"},
+	{"商厦", "shang xia"},
+	{"高厦", "gao xia"},
+	{"广厦", "guang xia"},
+	{"郫都", "pi du"},
+	{"首都", "shou du"},
+	{"古都", "gu du"},
+	{"京都", "jing du"},
 }
 
 var args = pinyin.NewArgs() // style Normal: lower-case ASCII without tones, ü written v; first reading only
@@ -64,7 +88,16 @@ func Key(name string) string {
 			word.Reset()
 		}
 	}
-	for _, r := range rest {
+	for i := 0; i < len(rest); i++ {
+		r := rest[i]
+		if unicode.Is(unicode.Han, r) {
+			if w, ok := wordAt(rest[i:]); ok {
+				flush()
+				tokens = append(tokens, strings.Fields(w.pinyin)...)
+				i += len([]rune(w.prefix)) - 1
+				continue
+			}
+		}
 		if r >= 0xFF01 && r <= 0xFF5E { // full-width ASCII
 			r -= 0xFEE0
 		}
@@ -84,4 +117,14 @@ func Key(name string) string {
 	}
 	flush()
 	return strings.Join(tokens, " ")
+}
+
+// wordAt is the entry of words that rest starts with.
+func wordAt(rest []rune) (correction, bool) {
+	for _, w := range words {
+		if p := []rune(w.prefix); len(rest) >= len(p) && string(rest[:len(p)]) == w.prefix {
+			return w, true
+		}
+	}
+	return correction{}, false
 }

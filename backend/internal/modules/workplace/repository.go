@@ -69,9 +69,11 @@ func (r *Repository) List(ctx context.Context, f Filter) ([]*Workplace, error) {
 }
 
 // OrderBy is the order of every workplace list or choice: 我司 first, then the name in pinyin order (sort_key, see
-// pinyinsort.Key), then the name and the id so ties are stable.
+// pinyinsort.Key), then the name and the id so ties are stable. The texts are compared byte-wise (COLLATE "C"): the
+// key is built to be read that way (a space sorts before every letter, so xi an stands before xia men), and a
+// database collation would ignore the spaces and order the names by whatever the server was created with.
 func OrderBy(alias string) string {
-	return fmt.Sprintf(`%[1]s.type <> 'own', %[1]s.sort_key, %[1]s.name, %[1]s.id`, alias)
+	return fmt.Sprintf(`%[1]s.type <> 'own', %[1]s.sort_key COLLATE "C", %[1]s.name COLLATE "C", %[1]s.id`, alias)
 }
 
 // RefreshSortKeys stores the sort key of every live workplace whose key is not the one pinyinsort.Key computes now:
