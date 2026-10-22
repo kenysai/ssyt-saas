@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/dgt-saas/backend/internal/modules/workplace"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/jackc/pgx/v5"
 	"go.uber.org/zap"
@@ -119,6 +120,16 @@ func (s *Service) Import(ctx context.Context, data map[string][]map[string]any, 
 
 	if err := s.repo.ApplyImport(ctx, truncate, inserts); err != nil {
 		return nil, err
+	}
+
+	// The pinyin sort key of a workplace is computed in Go, so restored rows (whose export may hold none) get theirs
+	// now, not only at the next backend start. The import is already committed: a failure is logged, not returned.
+	for _, table := range tables {
+		if table == "workplaces" {
+			if _, err := workplace.RefreshSortKeys(ctx, s.repo.pool); err != nil {
+				zap.L().Error("admin import: failed to refresh the workplace sort keys", zap.Error(err))
+			}
+		}
 	}
 
 	// Reset sequences so new inserts don't conflict with imported IDs. The

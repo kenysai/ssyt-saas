@@ -501,3 +501,34 @@ func TestWorkplaceListFiltersAreCheckedAndQIgnoresSpacing(t *testing.T) {
 		t.Errorf("a percent sign is a wildcard: %q", got)
 	}
 }
+
+// An admin data restore writes the workplaces as they were exported (an export of before the key existed has no
+// sort_key; the key is computed in Go, not by the database). The restore leaves the keys right, so the list is in
+// pinyin order at once and not only after the next backend start.
+func TestAdminImportLeavesWorkplaceSortKeysRight(t *testing.T) {
+	env := testutil.New(t)
+	cid := env.DefaultCompanyID(t)
+	for _, name := range []string{"厦门", "北京", "长沙"} {
+		env.Workplace(t, cid, name)
+	}
+	exp := env.Do(t, testutil.Admin, "GET", "/api/admin/export", nil)
+	want(t, exp, 200)
+	var out struct {
+		Workplaces []map[string]any `json:"workplaces"`
+	}
+	exp.Decode(t, &out)
+	for _, row := range out.Workplaces {
+		delete(row, "sort_key")
+	}
+	env.Exec(t, `UPDATE workplaces SET sort_key = '' WHERE type <> 'own'`)
+	env.Exec(t, `DELETE FROM employee_departments`)
+	env.Exec(t, `DELETE FROM employees`)
+	env.Exec(t, `DELETE FROM offers`)
+	env.Exec(t, `DELETE FROM workplaces`)
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/admin/import", map[string]any{"data": map[string]any{"workplaces": out.Workplaces}}), 200)
+	for name, key := range map[string]string{"厦门": "xia men", "北京": "bei jing", "长沙": "chang sha"} {
+		if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE name = $1 AND sort_key = $2`, name, key); n != 1 {
+			t.Errorf("sort_key of %s is not %q after the restore", name, key)
+		}
+	}
+}
