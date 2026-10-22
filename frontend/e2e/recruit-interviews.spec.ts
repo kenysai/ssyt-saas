@@ -178,6 +178,38 @@ test.describe('recruitment interviews', () => {
     expect(await statusOf(cand.id)).toBe('面试中') // a pass with the default next step: still interviewing
   })
 
+  test('the quick entry asks for the next step only when the result changes: a waiting interview, or a recorded one switched to another result and back', async ({ page }) => {
+    const { cand } = await candidateAt('待审')
+    const interview = await schedule(cand.id, inDays(0, 10), uniq('Iv'))
+    const nextStep = (quick: Locator) => quick.getByRole('group', { name: t('recruit.field.advance_to') })
+    const open = async () => {
+      await page.goto('/hr/calendar')
+      await page.getByTestId('calendar-event').filter({ hasText: cand.name }).click()
+      const quick = page.getByRole('dialog', { name: t('recruit.dialog.quickEdit', { name: cand.name }) })
+      await expect(quick).toBeVisible()
+      return quick
+    }
+
+    // waiting: the pass is pre-selected and the result will change, so the choice is there
+    let quick = await open()
+    await expect(nextStep(quick)).toBeVisible()
+    await expect(quick.getByRole('button', { name: t('recruit.label.quickAdvanceNextRound') })).toBeVisible()
+    await quick.getByRole('button', { name: t('recruit.status.resultFail'), exact: true }).click()
+    await expect(nextStep(quick)).toHaveCount(0)
+    await quick.getByRole('button', { name: t('recruit.status.resultPass'), exact: true }).click()
+    await expect(nextStep(quick)).toBeVisible()
+    await quick.getByRole('button', { name: t('common.action.cancel') }).click()
+
+    // recorded as a pass: nothing to choose, and the server would not move the candidate again
+    await api.put(`/api/candidates/${cand.id}/interviews/${interview.id}`, { result: '通过', technical_feedback: 'recorded before the quick entry opens' })
+    quick = await open()
+    await expect(quick.getByRole('button', { name: t('recruit.status.resultPass'), exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(nextStep(quick)).toHaveCount(0)
+    await quick.getByRole('button', { name: t('recruit.status.resultFail'), exact: true }).click()
+    await quick.getByRole('button', { name: t('recruit.status.resultPass'), exact: true }).click()
+    await expect(nextStep(quick)).toHaveCount(0) // back at the recorded result: still nothing to choose
+  })
+
   test('the full record opens from the quick entry', async ({ page }) => {
     const { cand } = await candidateAt('待约面')
     await schedule(cand.id, inDays(0, 11), uniq('Iv'))
@@ -187,6 +219,23 @@ test.describe('recruitment interviews', () => {
     const drawer = page.getByRole('dialog', { name: t('recruit.drawer.title', { name: cand.name }) })
     await expect(drawer).toBeVisible()
     await expect(drawer.getByTestId('interview-card')).toBeVisible()
+  })
+
+  test('the offer tab of somebody in the talent pool turns off sending and says why', async ({ page }) => {
+    const { cand } = await candidateAt('待审')
+    const [company] = await api.get<{ id: number }[]>('/api/companies')
+    await api.post(`/api/candidates/${cand.id}/offers`, { company_id: company.id, position: '后端工程师', salary_value: 18000 }) // a draft: it does not stop the move
+    await schedule(cand.id, inDays(0, 12), uniq('Iv')) // a pooled candidate keeps its interviews on the calendar, which is the way to the record
+    await api.post(`/api/candidates/${cand.id}/to-pool`, { reason: '暂无合适岗位', direction: '', tags: [], note: '' })
+
+    await page.goto('/hr/calendar')
+    await page.getByTestId('calendar-event').filter({ hasText: cand.name }).click()
+    await page.getByRole('button', { name: t('recruit.action.fullDetail') }).click()
+    const drawer = page.getByRole('dialog', { name: t('recruit.drawer.title', { name: cand.name }) })
+    await drawer.getByRole('tab', { name: t('recruit.drawer.offer') }).click()
+    await expect(drawer.getByText(t('recruit.message.offerPool'))).toBeVisible()
+    await expect(drawer.getByRole('button', { name: t('recruit.action.offerCreate') })).toHaveCount(0)
+    await expect(drawer.getByTestId('offer-card').getByRole('button', { name: t('recruit.action.offerSendCopy') })).toBeDisabled()
   })
 
   /** Moves the mouse the way a person drags: down on the card, a little to start, then to the target in steps. */
