@@ -4,14 +4,14 @@ import (
 	"github.com/dgt-saas/backend/internal/infra/config"
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
-	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/asset"
-	"github.com/dgt-saas/backend/internal/modules/invoice"
+	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/auditlog"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/basecity"
 	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/modules/employee"
+	"github.com/dgt-saas/backend/internal/modules/invoice"
 	"github.com/dgt-saas/backend/internal/modules/organization"
 	"github.com/dgt-saas/backend/internal/modules/position_config"
 	"github.com/dgt-saas/backend/internal/modules/project"
@@ -121,7 +121,8 @@ func NewRouter(
 			wecomCallbackHandler.RegisterPublicRoutes(api)
 		}
 
-		// Recruitment: the interviewer's feedback link is public; the token in its path is the authorisation.
+		// Recruitment: public pages opened from a link, no sign-in: the interviewer's feedback link (its token is the
+		// authorisation) and the offer link (the token and the candidate's phone digits are the credentials).
 		if recruitHandler != nil {
 			recruitHandler.RegisterPublicRoutes(api, redisClient)
 		}
@@ -222,7 +223,6 @@ func NewRouter(
 
 	return &Router{Engine: engine}
 }
-
 
 // auditActor reads who made the request from what authentication left in the gin context.
 func auditActor(c *gin.Context) audit.Actor {

@@ -16,6 +16,10 @@ type Workplace struct {
 	EmployeeCount int       `json:"employee_count"` // non-deleted employees
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+
+	// What an offer takes over when HR picks this workplace (with the address); "" when nothing was written.
+	OfferSalaryStructure     string `json:"offer_salary_structure"`
+	OfferSocialInsuranceNote string `json:"offer_social_insurance_note"`
 }
 
 // Workplace types: stored values, shown as 我司 and ISV.
@@ -33,6 +37,10 @@ type SaveWorkplaceRequest struct {
 	Type      *string `json:"type"`
 	Address   *string `json:"address"`
 	IsActive  *bool   `json:"is_active"`
+
+	// An omitted (or null) one keeps the current value on PUT and is "" on POST.
+	OfferSalaryStructure     *string `json:"offer_salary_structure"`
+	OfferSocialInsuranceNote *string `json:"offer_social_insurance_note"`
 }
 
 // Filter narrows the list.
@@ -45,4 +53,7 @@ type Filter struct {
 const (
 	maxNameLen    = 100
 	maxAddressLen = 255
+
+	maxOfferSalaryStructureLen     = 500
+	maxOfferSocialInsuranceNoteLen = 1000
 )

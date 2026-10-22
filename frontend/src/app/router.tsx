@@ -29,6 +29,8 @@ const RecruitSettingsPage = lazy(() => import('@/modules/recruit/pages/RecruitSe
 const KanbanPage = lazy(() => import('@/modules/recruit/pages/KanbanPage').then((m) => ({ default: m.KanbanPage })))
 const InterviewCalendarPage = lazy(() => import('@/modules/recruit/pages/InterviewCalendarPage').then((m) => ({ default: m.InterviewCalendarPage })))
 const InterviewFeedbackPage = lazy(() => import('@/modules/recruit/pages/public/InterviewFeedbackPage').then((m) => ({ default: m.InterviewFeedbackPage })))
+const OnboardingOverviewPage = lazy(() => import('@/modules/recruit/pages/OnboardingOverviewPage').then((m) => ({ default: m.OnboardingOverviewPage })))
+const OfferPublicPage = lazy(() => import('@/modules/recruit/pages/OfferPublicPage').then((m) => ({ default: m.OfferPublicPage })))
 const ReportDashboardPage = lazy(() => import('@/modules/report/pages/ReportDashboardPage').then((m) => ({ default: m.ReportDashboardPage })))
 const EmployeeAllocationReport = lazy(() => import('@/modules/report/pages/EmployeeAllocationReport').then((m) => ({ default: m.EmployeeAllocationReport })))
 const ProjectSummaryReport = lazy(() => import('@/modules/report/pages/ProjectSummaryReport').then((m) => ({ default: m.ProjectSummaryReport })))
@@ -134,6 +136,8 @@ export function AppRouter() {
           />
           {/* Pages opened from a link, with no login: the token in the path is the authorisation. */}
           <Route path="/public/interview-feedback/:token" element={<InterviewFeedbackPage />} />
+          {/* The offer link a candidate opens: no login, no menu. */}
+          <Route path="/public/offer/:token" element={<OfferPublicPage />} />
           <Route
             path="/"
             element={
@@ -165,6 +169,7 @@ export function AppRouter() {
               <Route path="jobs" element={<JobListPage />} />
               <Route path="teams" element={<ProjectTeamListPage />} />
               <Route path="settings" element={<RecruitSettingsGuard />} />
+              <Route path="onboarding" element={<OnboardingOverviewPage />} />
             </Route>
             <Route path="assets" element={<MenuGuard><Outlet /></MenuGuard>}>
               <Route index element={<AssetListPage />} />

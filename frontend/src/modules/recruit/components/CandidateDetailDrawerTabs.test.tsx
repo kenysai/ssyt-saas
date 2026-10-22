@@ -13,6 +13,7 @@ const detail = {
   created_by_name: null, candidate_scope: 'pipeline', reserve_reason: null, reserve_direction: null, reserve_tags: null, reserve_note: null, reserved_at: null,
   reserved_by_name: null, has_active_duplicate: false, resume_text: 'RESUME BODY', stability_assessment: '', stability_qa: null, project_team_stability_template: [],
   job_salary_min: null, job_salary_max: null, job_description: null, updated_at: '2026-10-01T00:00:00Z',
+  analysis_started_at: null, analysis_error: null, resume_file_name: null, has_resume_file: false,
 } as CandidateDetail
 
 const mock = () => {

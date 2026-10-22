@@ -101,6 +101,7 @@ const menuGroups: MenuGroupDef[] = [
           { key: '/hr/jobs', labelKey: 'nav.hrJobs' },
           { key: '/hr/teams', labelKey: 'nav.hrTeams' },
           { key: '/hr/settings', labelKey: 'nav.hrSettings', permission: 'recruit:settings' },
+          { key: '/hr/onboarding', labelKey: 'nav.hrOnboarding' },
         ],
       },
     ],

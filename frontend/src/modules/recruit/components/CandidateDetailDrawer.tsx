@@ -17,6 +17,7 @@ import { CandidateFormDialog } from './CandidateFormDialog'
 import { CandidateStatusChip } from './CandidateStatusChip'
 import { CandidateTimeline } from './CandidateTimeline'
 import { InterviewPanel } from './InterviewPanel'
+import { OfferTab } from './OfferTab'
 import { RecommendDialog } from './RecommendDialog'
 import { MandatoryBadge } from './MandatoryBadge'
 import { RejectDialog } from './RejectDialog'
@@ -24,7 +25,7 @@ import { ResumeDetailPanel } from './ResumeDetailPanel'
 import { StabilityPanel } from './StabilityPanel'
 import { ToPoolDialog } from './ToPoolDialog'
 
-type TabKey = 'interviews' | 'stability' | 'ai' | 'resume'
+type TabKey = 'interviews' | 'stability' | 'ai' | 'resume' | 'offer'
 
 interface CandidateDetailDrawerProps {
   candidateId: number | null
@@ -53,6 +54,7 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
   const [tab, setTab] = useState<TabKey>(initialTab)
   // Another candidate (or the same one opened again) starts on the tab it was asked to open on.
   useEffect(() => setTab(initialTab), [candidateId, initialTab])
+  const canOffer = useAuthStore((s) => s.hasPermission('recruit:offer'))
   const [dialog, setDialog] = useState<'edit' | 'toPool' | 'recommend' | 'reject' | null>(null)
   const [pending, setPending] = useState<CandidateStatus | null>(null)
 
@@ -240,11 +242,13 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
                 <Tab value="stability" label={t('recruit.drawer.stability')} />
                 <Tab value="ai" label={t('recruit.drawer.ai')} />
                 <Tab value="resume" label={t('recruit.drawer.resume')} />
+                <Tab value="offer" label={t('recruit.drawer.offer')} />
               </Tabs>
               {tab === 'interviews' && <InterviewPanel candidate={c} canEdit={canEdit} />}
               {tab === 'stability' && <StabilityPanel candidate={c} canEdit={canEdit} />}
               {tab === 'ai' && <AIEvaluationPanel candidate={c} canEdit={canEdit} onChanged={refreshAll} />}
               {tab === 'resume' && <ResumeDetailPanel candidate={c} canEdit={canEdit} onChanged={refreshAll} />}
+              {tab === 'offer' && <OfferTab candidate={c} canOffer={canOffer} />}
             </Box>
             <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', lg: 'block' } }} />
             <Box sx={{ width: 360, flexShrink: 0, display: { xs: 'none', lg: 'block' }, minHeight: 0 }}>

@@ -100,7 +100,7 @@ describe('WorkplaceSettings', () => {
     await userEvent.type(within(dialog).getByLabelText('职场地址'), '南山区科技园')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith({
-      company_id: 2, name: '深圳中心', type: 'own', address: '南山区科技园', is_active: true,
+      company_id: 2, name: '深圳中心', type: 'own', address: '南山区科技园', offer_salary_structure: '', offer_social_insurance_note: '', is_active: true,
     }))
   })
 
@@ -143,7 +143,7 @@ describe('WorkplaceSettings', () => {
     await userEvent.click(within(dialog).getByRole('switch', { name: '启用' }))
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith(10, {
-      company_id: 1, name: '上海总部', type: 'own', address: '', is_active: false,
+      company_id: 1, name: '上海总部', type: 'own', address: '', offer_salary_structure: '', offer_social_insurance_note: '', is_active: false,
     }))
   })
 
@@ -205,5 +205,32 @@ describe('WorkplaceSettings', () => {
   it('shows the empty state', async () => {
     show([])
     expect(await screen.findByText('暂无职场')).toBeInTheDocument()
+  })
+  it('keeps the offer defaults of a workplace: shown when editing, changed and sent with the rest', async () => {
+    show([{ ...hq, offer_salary_structure: '基本工资60%+绩效40%', offer_social_insurance_note: '入职当月缴纳' }])
+    const update = vi.spyOn(workplaceApi, 'update').mockResolvedValue(ok(hq))
+    await userEvent.click(within(await rowOf('上海总部')).getByRole('button', { name: '编辑' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Offer 默认值')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Offer 默认薪资结构')).toHaveValue('基本工资60%+绩效40%')
+    expect(within(dialog).getByLabelText('Offer 默认社保公积金说明')).toHaveValue('入职当月缴纳')
+    await userEvent.clear(within(dialog).getByLabelText('Offer 默认薪资结构'))
+    await userEvent.type(within(dialog).getByLabelText('Offer 默认薪资结构'), ' 固定工资 ')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(10, expect.objectContaining({
+      offer_salary_structure: '固定工资', offer_social_insurance_note: '入职当月缴纳',
+    })))
+  })
+
+  it('starts a new workplace with empty offer defaults', async () => {
+    show([])
+    const create = vi.spyOn(workplaceApi, 'create').mockResolvedValue(ok(annex))
+    await userEvent.click(await screen.findByRole('button', { name: '新建职场' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText('Offer 默认薪资结构')).toHaveValue('')
+    await pick(dialog, '所属公司', '我司')
+    await userEvent.type(within(dialog).getByLabelText(/职场名称/), '新点')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ offer_salary_structure: '', offer_social_insurance_note: '' })))
   })
 })

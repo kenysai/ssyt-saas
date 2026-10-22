@@ -129,6 +129,9 @@ interface ApiErrorBody {
     max_mb?: number
     key?: string
     min?: number
+    // RECRUIT_OFFER_LINK_PHONE_MISMATCH, RECRUIT_OFFER_SIGNATURE_TOO_LARGE
+    remaining?: number
+    max_kb?: number
   } | null
 }
 
@@ -144,15 +147,17 @@ export function messageKey(code: string): string {
     .replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())
 }
 
-// What to tell the user about a failed call: the wording of the error's code in the user's language,
-// else the server's own message, else the caller's generic fallback.
-export function errorMessage(t: TFunction, err: unknown, fallback: string): string {
+// What to tell the user about a failed call: the wording of the error's code in the user's language (a number the
+// server sends along, such as the tries left, goes into it), else the server's own message, else the caller's generic
+// fallback. `scope` 'offer' names a field the way the offer screens do (a "reason" there is not a reserve reason).
+export function errorMessage(t: TFunction, err: unknown, fallback: string, scope?: 'offer'): string {
   const body = apiErrorBody(err)
   if (!body?.code) return fallback
   // The shared codes (NOT_FOUND, REQUEST_*) are worded under errors.* like every other module's.
   if (!body.code.startsWith('RECRUIT_')) return apiErrorMessage(err, fallback)
   const field = body.details?.field
-  const fieldLabel = field ? t(`recruit.field.${field}`, { defaultValue: field }) : ''
+  const fieldKeys = scope === 'offer' ? [`recruit.field.offer.${field}`, `recruit.field.${field}`] : [`recruit.field.${field}`]
+  const fieldLabel = field ? t(fieldKeys, { defaultValue: field }) : ''
   switch (body.code) {
     case 'RECRUIT_FIELD_INVALID':
       return t('recruit.message.fieldInvalid', { field: fieldLabel, defaultValue: body.message || fallback })
@@ -174,7 +179,7 @@ export function errorMessage(t: TFunction, err: unknown, fallback: string): stri
       return t('recruit.message.settingInvalid', { key: key ? t(`recruit.intake.settings.label.${key}`, { defaultValue: key }) : '', defaultValue: body.message || fallback })
     }
     default:
-      return t(`recruit.message.${messageKey(body.code)}`, { defaultValue: body.message || fallback })
+      return t(`recruit.message.${messageKey(body.code)}`, { ...body.details, defaultValue: body.message || fallback })
   }
 }
 

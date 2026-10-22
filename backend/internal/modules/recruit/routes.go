@@ -11,6 +11,7 @@ import (
 func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) {
 	view := rbac.RequireDBPermission("recruit:view")
 	edit := rbac.RequireDBPermission("recruit:edit")
+	offer := rbac.RequireDBPermission("recruit:offer")
 	manageJobs := rbac.RequireDBPermission("recruit:manage-jobs")
 	purge := rbac.RequireDBPermission("recruit:purge")
 	scope := rbac.InjectRecruitScope()
@@ -30,6 +31,9 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 		jobs.PUT("/:id", manageJobs, h.UpdateJob)
 		jobs.DELETE("/:id", manageJobs, h.DeleteJob)
 	}
+
+	// the pending-onboarding overview: the candidates in 待入职, within the recruitment data scope
+	r.Group("/onboarding-overview", scope).GET("", view, h.OnboardingOverview)
 
 	cands := r.Group("/candidates", scope)
 	{
@@ -51,6 +55,17 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 		cands.DELETE("/:id/timeline/:eid", edit, h.DeleteNote)
 		cands.POST("/:id/restore", edit, h.RestoreCandidate)
 		cands.DELETE("/:id/purge", purge, h.PurgeCandidate)
+
+		// offers of a candidate
+		cands.GET("/:id/offers", view, h.ListOffers)
+		cands.POST("/:id/offers", offer, h.CreateOffer)
+		cands.PUT("/:id/offers/:oid", offer, h.UpdateOffer)
+		cands.DELETE("/:id/offers/:oid", offer, h.DeleteOffer)
+		cands.POST("/:id/offers/:oid/send", offer, h.SendOffer)
+		cands.POST("/:id/offers/:oid/generate-link", offer, h.GenerateOfferLink)
+		cands.POST("/:id/offers/:oid/accept", offer, h.AcceptOffer)
+		cands.POST("/:id/offers/:oid/reject", offer, h.RejectOffer)
+		cands.POST("/:id/offers/:oid/withdraw", offer, h.WithdrawOffer)
 	}
 
 	h.registerIntakeRoutes(r, rbac)

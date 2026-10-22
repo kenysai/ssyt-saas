@@ -52,4 +52,35 @@ test.describe('company management (system settings)', () => {
       await api.del(`/api/employees/${emp.id}`)
     }
   })
+  test('a company can be switched off and on for issuing offers, made the default, and the default cannot be switched off', async ({ page }) => {
+    const originalDefault = (await api.companies()).find((c) => (c as { is_default?: boolean }).is_default)
+    const name = uniq('CoState')
+    const co = await api.post<{ id: number }>('/api/companies', { name, employee_no_prefix: 'T', employee_no_width: 3, employee_no_next: 1, is_wecom_synced: false })
+    created.push(co.id)
+    try {
+      await page.reload()
+      await page.getByText(t('settings.nav.company'), { exact: true }).first().click()
+      const row = gridRow(page, name)
+      await expect(row).toContainText(t('company.status.active'))
+
+      await row.getByRole('button', { name: t('company.action.disable') }).click()
+      await expect(page.getByRole('alert').filter({ hasText: t('company.toast.disableSuccess') })).toBeVisible()
+      await expect(row).toContainText(t('company.status.inactive'))
+      // a company that is switched off cannot be made the default
+      await expect(row.getByRole('button', { name: t('company.action.setDefault') })).toBeDisabled()
+      await row.getByRole('button', { name: t('company.action.enable') }).click()
+      await expect(row).toContainText(t('company.status.active'))
+
+      await row.getByRole('button', { name: t('company.action.setDefault') }).click()
+      await expect(page.getByRole('alert').filter({ hasText: t('company.toast.defaultSuccess') })).toBeVisible()
+      await expect(row).toContainText(t('company.status.default'))
+      // the default is not switched off (the server refuses it too)
+      await expect(row.getByRole('button', { name: t('company.action.disable') })).toBeDisabled()
+      const defaults = (await api.get<{ id: number; is_default: boolean }[]>('/api/companies')).filter((c) => c.is_default)
+      expect(defaults.map((c) => c.id)).toEqual([co.id]) // exactly one
+    } finally {
+      // the seeded default company is the default again, so this company can be deleted and other specs find things as they were
+      if (originalDefault) await api.post(`/api/companies/${originalDefault.id}/default`, {})
+    }
+  })
 })

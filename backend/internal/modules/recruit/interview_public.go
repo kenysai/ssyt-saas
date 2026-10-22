@@ -18,10 +18,10 @@ const (
 	feedbackThanks      = "反馈已提交，感谢您的评价！"
 )
 
-// RegisterPublicRoutes registers the interviewer's feedback link: no login, the token in the path is the only
-// authorisation. Both routes are rate limited per client address, and neither answer may be stored or passed on
+// registerInterviewFeedbackRoutes registers the interviewer's feedback link: no login, the token in the path is the
+// only authorisation. Both routes are rate limited per client address, and neither answer may be stored or passed on
 // by anybody (the page holds a candidate's background).
-func (h *Handler) RegisterPublicRoutes(r *gin.RouterGroup, redisClient *redis.Client) {
+func (h *Handler) registerInterviewFeedbackRoutes(r *gin.RouterGroup, redisClient *redis.Client) {
 	g := r.Group("/interview-feedback", publicPageHeaders)
 	g.GET("/:token", middleware.RateLimitByIP(redisClient, "interview-feedback-view", feedbackViewLimit, time.Minute), h.ViewFeedback)
 	g.POST("/:token", middleware.RateLimitByIP(redisClient, "interview-feedback-submit", feedbackSubmitLimit, time.Minute), h.SubmitFeedback)

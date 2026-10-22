@@ -78,6 +78,7 @@ export const AUDIT_ACTIONS = [
   'verify', 'callback',
   'upload_resume', 'reupload_resume', 'batch_upload', 'rescore', 'parse_structure', 'reanalyze',
   'feedback_token', 'parse_link', 'submit_feedback',
+  'send', 'accept', 'decline', 'generate_link', 'default', 'disable', 'enable',
   'audit.purge', 'invitation.created', 'first_admin.created', 'passkeys.revoked',
 ] as const
 
@@ -86,7 +87,7 @@ export const AUDIT_RESOURCES = [
   'employees', 'departments', 'companies', 'workplaces', 'base-cities', 'projects', 'clients', 'project-teams',
   'allocations', 'candidates', 'jobs', 'assets', 'certifications', 'client-certifications',
   'invoices', 'invoice-sellers', 'invoice-parties', 'reports', 'users', 'roles', 'permissions', 'menus',
-  'position-configs', 'tech-stack-configs', 'wecom', 'admin', 'auth', 'audit',
+  'position-configs', 'tech-stack-configs', 'wecom', 'admin', 'auth', 'audit', 'offer-link', 'onboarding-overview',
   'resume', 'recruit',
   'interviews', 'interview-feedback',
 ] as const
