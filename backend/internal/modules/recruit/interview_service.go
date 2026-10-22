@@ -16,7 +16,16 @@ const (
 	maxTechnicalFeedback  = 10000
 	maxParseText          = 5000
 	maxCalendarSpan       = 45 * 24 * time.Hour
+	maxRoundNumber        = 100 // far above any real hiring process, far below what the integer column holds
 )
+
+// noNUL refuses a NUL character: Postgres cannot store one in text, which would be a 500.
+func noNUL(field, s string) error {
+	if strings.ContainsRune(s, 0) {
+		return invalid(field, "内容含有无法保存的字符")
+	}
+	return nil
+}
 
 // Every interview write locks the candidate first (LockCandidate: its owner scope, not in the recycle bin), so
 // a candidate the request may not see, or that is trashed, or that does not exist, answers 404
@@ -46,6 +55,9 @@ func cleanInterviewer(s string) (string, error) {
 	if s == "" {
 		return "", ErrInterviewerRequired
 	}
+	if err := noNUL("interviewer_name", s); err != nil {
+		return "", err
+	}
 	if utf8.RuneCountInString(s) > maxInterviewerNameLen {
 		return "", tooLong("interviewer_name", maxInterviewerNameLen, "面试官姓名不能超过 64 个字符")
 	}
@@ -55,6 +67,9 @@ func cleanInterviewer(s string) (string, error) {
 func cleanRound(n int) error {
 	if n < 1 {
 		return invalid("round_number", "面试轮次必须大于等于 1")
+	}
+	if n > maxRoundNumber {
+		return invalid("round_number", "面试轮次不能超过 100")
 	}
 	return nil
 }
@@ -77,6 +92,9 @@ func cleanAdvance(s string) (AdvanceTo, error) {
 }
 
 func cleanFeedbackText(s string) (string, error) {
+	if err := noNUL("technical_feedback", s); err != nil {
+		return "", err
+	}
 	if utf8.RuneCountInString(s) > maxTechnicalFeedback {
 		return "", tooLong("technical_feedback", maxTechnicalFeedback, "技术反馈不能超过 10000 个字符")
 	}
@@ -89,6 +107,9 @@ func cleanMeetingLink(s string) (*string, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return nil, nil
+	}
+	if err := noNUL("meeting_link", s); err != nil {
+		return nil, err
 	}
 	if len(s) > maxMeetingLinkLen {
 		return nil, tooLong("meeting_link", maxMeetingLinkLen, "会议链接不能超过 512 个字符")
@@ -103,6 +124,9 @@ func cleanMeetingPlatform(s string) (*string, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return nil, nil
+	}
+	if err := noNUL("meeting_platform", s); err != nil {
+		return nil, err
 	}
 	if utf8.RuneCountInString(s) > maxMeetingPlatformLen {
 		return nil, tooLong("meeting_platform", maxMeetingPlatformLen, "会议平台不能超过 32 个字符")
@@ -233,8 +257,13 @@ func (s *Service) CreateInterview(ctx context.Context, actor Actor, candidateID 
 		}
 		if req.RoundNumber != nil {
 			n.Round = *req.RoundNumber
-		} else if n.Round, err = s.repo.NextRound(ctx, tx, candidateID); err != nil {
-			return err
+		} else {
+			if n.Round, err = s.repo.NextRound(ctx, tx, candidateID); err != nil {
+				return err
+			}
+			if err := cleanRound(n.Round); err != nil { // the candidate already holds the highest round there can be
+				return err
+			}
 		}
 
 		if id, err = s.repo.InsertInterview(ctx, tx, n); err != nil {

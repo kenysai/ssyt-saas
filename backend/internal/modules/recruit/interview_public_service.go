@@ -124,6 +124,9 @@ func cleanFeedback(req *SubmitFeedbackRequest) (FeedbackInput, error) {
 	default:
 		return in, invalid("overall_recommendation", "总体建议取值不正确")
 	}
+	if err := noNUL("technical_feedback", in.TechnicalFeedback); err != nil {
+		return in, err
+	}
 	n := utf8.RuneCountInString(in.TechnicalFeedback)
 	if n < minFeedbackText {
 		return in, ErrFeedbackTooShort

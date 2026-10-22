@@ -115,9 +115,9 @@ func (r *Repository) LockInterview(ctx context.Context, tx pgx.Tx, candidateID, 
 // NextRound is the round number after the candidate's highest. The candidate row is locked by the caller, so
 // two requests cannot take the same number.
 func (r *Repository) NextRound(ctx context.Context, q Querier, candidateID int) (int, error) {
-	var n int
-	err := q.QueryRow(ctx, `SELECT COALESCE(MAX(round_number), 0) + 1 FROM interviews WHERE candidate_id = $1`, candidateID).Scan(&n)
-	return n, err
+	var n int64 // int4 + 1 would overflow at the column's largest value; the caller checks the cap
+	err := q.QueryRow(ctx, `SELECT COALESCE(MAX(round_number), 0)::bigint + 1 FROM interviews WHERE candidate_id = $1`, candidateID).Scan(&n)
+	return int(n), err
 }
 
 // newInterview is a row to insert (already validated).
