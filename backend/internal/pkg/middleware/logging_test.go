@@ -49,3 +49,37 @@ func TestLogsNeverContainATokenFromThePath(t *testing.T) {
 		t.Errorf("an unmatched path: %s", buf.String())
 	}
 }
+
+// A request no route matched (an extra segment after the token, the wrong method) still carries the token in its
+// path: for the routes whose address is a credential the log gets the prefix and "[redacted]", never the token.
+func TestUnmatchedPathsOfTokenRoutesAreRedacted(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const token = "SECRET-TOKEN-0123456789012345678901234567890123"
+	for _, methodNotAllowed := range []bool{false, true} {
+		var buf bytes.Buffer
+		log := zap.New(zapcore.NewCore(zapcore.NewJSONEncoder(zap.NewProductionEncoderConfig()), zapcore.AddSync(&buf), zap.DebugLevel))
+		r := gin.New()
+		r.HandleMethodNotAllowed = methodNotAllowed
+		r.Use(Logging(log))
+		r.POST("/api/offer-link/:token/verify", func(c *gin.Context) { c.Status(http.StatusOK) })
+		r.GET("/api/interview-feedback/:token", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+		for _, tc := range []struct{ method, path, want string }{
+			{"GET", "/api/offer-link/" + token + "/verify", "/api/offer-link/[redacted]"},                // wrong method
+			{"POST", "/api/offer-link/" + token + "/verify/extra", "/api/offer-link/[redacted]"},         // extra segment
+			{"POST", "/api/offer-link//" + token + "/verify", "/api/offer-link/[redacted]"},              // empty segment first
+			{"PUT", "/api/interview-feedback/" + token, "/api/interview-feedback/[redacted]"},            // wrong method
+			{"GET", "/api/interview-feedback/" + token + "/extra", "/api/interview-feedback/[redacted]"}, // extra segment
+		} {
+			buf.Reset()
+			r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(tc.method, tc.path, nil))
+			out := buf.String()
+			if strings.Contains(out, token) {
+				t.Errorf("%s %s (405 on=%v): the log holds the token:\n%s", tc.method, tc.path, methodNotAllowed, out)
+			}
+			if !strings.Contains(out, `"path":"`+tc.want+`"`) {
+				t.Errorf("%s %s (405 on=%v): want path %q in\n%s", tc.method, tc.path, methodNotAllowed, tc.want, out)
+			}
+		}
+	}
+}
