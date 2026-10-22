@@ -154,7 +154,8 @@ export function QuickInterviewEditDialog({ event, onClose, onSaved, onOpenFullDe
             </ToggleButtonGroup>
           </Box>
 
-          {state.result === '通过' && (
+          {/* the server moves the candidate only when the result changes, so a recorded pass has nothing to choose */}
+          {state.result === '通过' && state.result !== event.result && (
             <Box>
               <Typography variant="body2" sx={{ mb: 1 }}>{t('recruit.field.advance_to')}</Typography>
               <ToggleButtonGroup

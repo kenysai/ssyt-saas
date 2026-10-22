@@ -91,7 +91,8 @@ export function InterviewFormDialog({ candidateId, mode, interview, nextRound, o
 
   const round = Math.max(1, Math.trunc(Number(values.round_number)) || nextRound)
   const title = mode === 'schedule' ? t('recruit.dialog.interviewSchedule', { n: round }) : t(mode === 'edit' ? 'recruit.dialog.interviewEdit' : 'recruit.dialog.interviewResult')
-  const advance = values.result === '通过'
+  // the server moves the candidate only when the result changes, so a recorded pass has no next step to choose
+  const advance = values.result === '通过' && values.result !== interview?.result
 
   return (
     <Dialog open onClose={save.isPending ? undefined : onClose} maxWidth="sm" fullWidth>

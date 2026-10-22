@@ -240,15 +240,31 @@ describe('InterviewFormDialog: recording a result', () => {
     expect(screen.getByText(/候选人阶段不会自动推进/)).toBeInTheDocument()
   })
 
-  it('changing a recorded result starts without a next step, so nobody is moved unless one is picked', async () => {
+  it('a recorded pass offers no next step (the server ignores it unless the result changes), and changing the result moves nobody unless one is picked', async () => {
     const update = vi.spyOn(interviewApi, 'update').mockResolvedValue({ success: true, data: interview() })
     show('result', interview({ result: '通过', technical_feedback: 'ok' }))
-    expect(screen.getByRole('button', { name: /继续面试/ })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByText('下一步去向')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /继续面试/ })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '未通过' }))
     await save()
     await waitFor(() => expect(update).toHaveBeenCalled())
     expect(update.mock.calls[0][2]).toMatchObject({ result: '未通过', technical_feedback: 'ok' })
     expect(update.mock.calls[0][2]).not.toHaveProperty('advance_to')
+  })
+
+  it('offers the next step again only while the chosen result differs from the recorded one', async () => {
+    const update = vi.spyOn(interviewApi, 'update').mockResolvedValue({ success: true, data: interview() })
+    show('result', interview({ result: '爽约', technical_feedback: 'ok' }))
+    expect(screen.queryByText('下一步去向')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '通过' }))
+    expect(screen.getByText('下一步去向')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /继续面试/ })).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(screen.getByRole('button', { name: /暂不推进/ }))
+    await save()
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    expect(update.mock.calls[0][2]).toMatchObject({ result: '通过', advance_to: 'keep' })
+    await userEvent.click(screen.getByRole('button', { name: '爽约' })) // back to the recorded result: the choice is gone
+    expect(screen.queryByText('下一步去向')).not.toBeInTheDocument()
   })
 
   it('lets a result on hold be decided with a next step', async () => {

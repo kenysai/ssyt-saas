@@ -99,14 +99,35 @@ describe('QuickInterviewEditDialog', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith(5, 9, { result: '未通过', technical_feedback: 'weak' }))
   })
 
-  it('a recorded pass has no next step chosen, so changing the comment moves nobody', async () => {
+  it('a recorded pass offers no next step (the server ignores it unless the result changes), so changing the comment moves nobody', async () => {
     const update = vi.spyOn(interviewApi, 'update').mockResolvedValue({ success: true, data: {} as never })
     show(event({ result: '通过', technical_feedback: 'ok' }))
-    expect(pressed(/进入下一轮/)).toBe('false')
+    expect(screen.queryByText('下一步去向')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /进入下一轮/ })).not.toBeInTheDocument()
     await userEvent.type(feedback(), '!')
     await userEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(update).toHaveBeenCalled())
     expect(update.mock.calls[0][2]).toEqual({ result: '通过', technical_feedback: 'ok!' })
+  })
+
+  it('offers the next step again only while the chosen result differs from the recorded one', async () => {
+    const update = vi.spyOn(interviewApi, 'update').mockResolvedValue({ success: true, data: {} as never })
+    show(event({ result: '未通过', technical_feedback: 'weak' }))
+    expect(screen.queryByText('下一步去向')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '通过' }))
+    expect(screen.getByText('下一步去向')).toBeInTheDocument()
+    expect(pressed(/进入下一轮/)).toBe('false') // nobody is moved unless a step is picked
+    await userEvent.click(screen.getByRole('button', { name: /暂不推进/ }))
+    await userEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    expect(update.mock.calls[0][2]).toEqual({ result: '通过', technical_feedback: 'weak', advance_to: 'keep' })
+  })
+
+  it('hides the next step again when the recorded pass is chosen back', async () => {
+    show(event({ result: '通过' }))
+    await userEvent.click(screen.getByRole('button', { name: '爽约' }))
+    await userEvent.click(screen.getByRole('button', { name: '通过' }))
+    expect(screen.queryByText('下一步去向')).not.toBeInTheDocument()
   })
 
   it('saves the stability notes only when they changed, after the interview', async () => {
