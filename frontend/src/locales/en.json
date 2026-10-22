@@ -3629,6 +3629,8 @@
     "REQUEST_FIELD_REQUIRED": "{{field}} is required.",
     "REQUEST_FIELD_TOO_LONG": "{{field}} cannot be longer than {{max}} characters",
     "REQUEST_PARAM_INVALID": "The parameter \"{{param}}\" is missing or invalid.",
+    "REQUEST_TEXT_INVALID": "The text contains a character that cannot be saved.",
+    "REQUEST_VALUE_OUT_OF_RANGE": "A number is outside the allowed range.",
     "ROUTE_NOT_FOUND": "This API endpoint does not exist.",
     "SESSION_EXPIRED": "Your session has ended. Please sign in again.",
     "TECH_STACK_NAME_REQUIRED": "The tech stack name is required.",

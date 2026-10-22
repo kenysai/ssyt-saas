@@ -10,7 +10,6 @@ import (
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 )
 
 // Handler parses requests, calls the service and maps its errors to HTTP answers. Business rules live in the
@@ -61,8 +60,7 @@ func fail(c *gin.Context, err error) {
 			return
 		}
 	}
-	zap.L().Error("recruit request failed", zap.String("path", c.FullPath()), zap.Error(err))
-	response.Error(c, apperrors.Internal)
+	response.Error(c, err) // a value the database refuses is a 400; anything else is logged and answered as an internal error
 }
 
 // pathID reads the :id (or another) path parameter; one that is not a positive number is REQUEST_PARAM_INVALID

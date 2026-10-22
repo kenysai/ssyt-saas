@@ -53,3 +53,10 @@ func FirstErr(errs ...error) error {
 
 // Param is REQUEST_PARAM_INVALID for the path or query parameter name.
 func Param(name string) *AppError { return ParamInvalid.With("param", name) }
+
+// What the database refuses of a value that passed the request checks: a number outside its column (or outside
+// int4 before it even leaves the driver), or text holding a NUL character. See FromDatabase.
+var (
+	ValueOutOfRange = Def(http.StatusBadRequest, "REQUEST_VALUE_OUT_OF_RANGE", "数值超出允许范围")
+	TextInvalid     = Def(http.StatusBadRequest, "REQUEST_TEXT_INVALID", "内容含有无法保存的字符")
+)

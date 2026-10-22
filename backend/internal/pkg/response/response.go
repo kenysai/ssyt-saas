@@ -164,6 +164,10 @@ func Error(c *gin.Context, err error) {
 		AppError(c, appErr)
 		return
 	}
+	if bad := errors.FromDatabase(err); bad != nil {
+		AppError(c, bad)
+		return
+	}
 	fields := []zap.Field{zap.String("path", c.FullPath()), zap.Error(err)}
 	if c.Request != nil {
 		fields = append(fields, zap.String("method", c.Request.Method))

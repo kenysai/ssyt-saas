@@ -3615,6 +3615,8 @@
     "REQUEST_FIELD_REQUIRED": "请填写{{field}}",
     "REQUEST_FIELD_TOO_LONG": "{{field}}不能超过 {{max}} 个字符",
     "REQUEST_PARAM_INVALID": "参数“{{param}}”缺失或不正确",
+    "REQUEST_TEXT_INVALID": "内容含有无法保存的字符",
+    "REQUEST_VALUE_OUT_OF_RANGE": "数值超出允许范围",
     "ROUTE_NOT_FOUND": "请求的接口不存在",
     "SESSION_EXPIRED": "会话已失效，请重新登录",
     "TECH_STACK_NAME_REQUIRED": "技术栈名称不能为空",
