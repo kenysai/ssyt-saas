@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, InputAdornment, MenuItem, Switch, TextField, Typography } from '@mui/material'
+import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, IconButton, InputAdornment, MenuItem, Switch, TextField, Typography } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon } from '@mui/icons-material'
 import type { GridColDef } from '@mui/x-data-grid'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -12,7 +12,7 @@ import { apiErrorMessage } from '@/utils/apiError'
 import { workplaceApi, type SaveWorkplaceRequest, type Workplace, type WorkplaceType } from '../api'
 
 const WORKPLACE_TYPES: WorkplaceType[] = ['own', 'isv']
-const EMPTY_FORM = { company_id: '', name: '', type: 'own' as WorkplaceType, address: '', is_active: true }
+const EMPTY_FORM = { company_id: '', name: '', type: 'own' as WorkplaceType, address: '', salaryStructure: '', socialInsuranceNote: '', is_active: true }
 
 export function WorkplaceSettings() {
   const toast = useToast()
@@ -71,7 +71,10 @@ export function WorkplaceSettings() {
   const openDialog = (w: Workplace | null) => {
     setEditing(w)
     setForm(w
-      ? { company_id: String(w.company_id), name: w.name, type: w.type, address: w.address, is_active: w.is_active }
+      ? {
+          company_id: String(w.company_id), name: w.name, type: w.type, address: w.address,
+          salaryStructure: w.offer_salary_structure ?? '', socialInsuranceNote: w.offer_social_insurance_note ?? '', is_active: w.is_active,
+        }
       : { ...EMPTY_FORM, company_id: companyFilter })
     setDialogOpen(true)
   }
@@ -84,6 +87,8 @@ export function WorkplaceSettings() {
       name: form.name.trim(),
       type: form.type,
       address: form.address.trim(),
+      offer_salary_structure: form.salaryStructure.trim(),
+      offer_social_insurance_note: form.socialInsuranceNote.trim(),
       is_active: form.is_active,
     })
   }
@@ -202,6 +207,29 @@ export function WorkplaceSettings() {
               {WORKPLACE_TYPES.map((type) => <MenuItem key={type} value={type}>{t(`workplace.label.${type}`)}</MenuItem>)}
             </TextField>
             <TextField fullWidth label={t('workplace.field.address')} value={form.address} slotProps={{ htmlInput: { maxLength: 255 } }} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+            <Divider />
+            <Box>
+              <Typography variant="subtitle2">{t('workplace.dialog.offerGroup')}</Typography>
+              <Typography variant="caption" color="text.secondary">{t('workplace.message.offerGroupHint')}</Typography>
+            </Box>
+            <TextField
+              fullWidth
+              multiline
+              minRows={2}
+              label={t('workplace.field.offerSalaryStructure')}
+              value={form.salaryStructure}
+              slotProps={{ htmlInput: { maxLength: 500 } }}
+              onChange={(e) => setForm({ ...form, salaryStructure: e.target.value })}
+            />
+            <TextField
+              fullWidth
+              multiline
+              minRows={3}
+              label={t('workplace.field.offerSocialInsuranceNote')}
+              value={form.socialInsuranceNote}
+              slotProps={{ htmlInput: { maxLength: 1000 } }}
+              onChange={(e) => setForm({ ...form, socialInsuranceNote: e.target.value })}
+            />
             <FormControlLabel
               control={<Switch checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />}
               label={t('workplace.field.active')}

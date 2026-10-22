@@ -11,6 +11,9 @@ export interface Workplace {
   name: string // unique in the company, ignoring case and spaces
   type: WorkplaceType
   address: string // '' when none
+  // What an offer taking this workplace as its base starts with; '' = nothing is filled in
+  offer_salary_structure: string
+  offer_social_insurance_note: string
   is_active: boolean
   employee_count: number
   created_at: string
@@ -22,6 +25,8 @@ export interface SaveWorkplaceRequest {
   name: string
   type?: WorkplaceType // create: defaults to 'own'; update: omitted = unchanged
   address?: string // update: omitted = unchanged
+  offer_salary_structure?: string // update: omitted = unchanged; at most 500 characters
+  offer_social_insurance_note?: string // update: omitted = unchanged; at most 1000 characters
   is_active: boolean
 }
 
