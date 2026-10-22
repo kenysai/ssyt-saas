@@ -24,6 +24,18 @@ describe('OfferLetter with a company that has configured nothing', () => {
     expect(screen.getAllByText('请咨询 HR')).toHaveLength(2)
   })
 
+  it('follows the stored probation: 0 months writes no probation sentence, 6 months writes 6', () => {
+    show({ probation_months: 0 })
+    expect(text()).toContain('您的劳动合同期限为 3 年。')
+    expect(text()).toContain('税前工资为人民币 18,000 元/月。')
+    for (const gone of ['为该合同期内的试用期', '试用期间薪资', '个月']) expect(text(), gone).not.toContain(gone)
+  })
+
+  it('writes the stored probation months, not the default', () => {
+    show({ probation_months: 6 })
+    expect(text()).toContain('自您向我司报到之日起 6 个月为该合同期内的试用期。')
+  })
+
   it('numbers the lapse conditions without the days one, and points to the right one of them', () => {
     show()
     const section = screen.getByText('六、Offer 失效条件').closest('section')!

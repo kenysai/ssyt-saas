@@ -52,6 +52,7 @@ export function OfferLetter({ data }: { data: OfferLetterData }) {
   const internship = (data.company_internship_clause ?? '').trim()
   const structure = (data.salary_structure ?? '').trim()
   const phone = (data.company_hr_phone ?? '').trim()
+  const probation = data.probation_months ?? 3 // 0 is a value: no probation (only the contract years and the rate have a minimum of 1)
 
   const expiry: ReactNode[] = []
   if (data.company_valid_days) expiry.push(<Words key="days" k="s6Days" bold={{ days: data.company_valid_days }} />)
@@ -71,7 +72,11 @@ export function OfferLetter({ data }: { data: OfferLetterData }) {
 
       <Section title={zh('s2Title')}>
         <Box component="ol" sx={listSx}>
-          <li><Words k="s2Contract" bold={{ years: data.contract_years || 3, months: data.probation_months || 3 }} /></li>
+          <li>
+            {probation > 0
+              ? <Words k="s2Contract" bold={{ years: data.contract_years || 3, months: probation }} />
+              : <Words k="s2ContractNoProbation" bold={{ years: data.contract_years || 3 }} />}
+          </li>
           {internship && <li>{internship}</li>}
           <li>{zh('s2Honest')}</li>
         </Box>
@@ -79,7 +84,11 @@ export function OfferLetter({ data }: { data: OfferLetterData }) {
 
       <Section title={zh('s3Title')}>
         <Box component="ol" sx={listSx}>
-          <li><Words k="s3Salary" bold={{ salary, rate: data.probation_salary_rate || 80 }} /></li>
+          <li>
+            {probation > 0
+              ? <Words k="s3Salary" bold={{ salary, rate: data.probation_salary_rate || 80 }} />
+              : <Words k="s3SalaryNoProbation" bold={{ salary }} />}
+          </li>
           {structure && <li><Words k="s3Structure" bold={{ structure }} /></li>}
           <li>{zh('s3Tax')}<Box component="span" sx={{ color: 'error.main', fontWeight: 500 }}>{zh('s3Secret')}</Box></li>
           <li>{zh('s3Benefits')}</li>
