@@ -100,6 +100,8 @@ var overrides = map[string]override{
 	// options are reference data like the creator options.
 	"POST /api/interviews/parse-link":         {Skip: true},
 	"GET /api/interviews/interviewer-options": {Skip: true},
+	// The interviewer's public feedback link (no login): a submission is a write (the middleware redacts :token).
+	"POST /api/interview-feedback/:token": {Action: "submit_feedback"},
 }
 
 // OverrideKeys lists the "METHOD /route" keys of the override table (a test checks them against the real routes).

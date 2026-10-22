@@ -277,6 +277,7 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 		return env.Assignment(t, e, project, 100, "2024-01-01", "")
 	}
 	newCandidate := func() int { return env.Candidate(t, "超长候选", job, "") }
+	feedbackSeq := 0
 	interview := env.QueryInt(t, `INSERT INTO interviews (candidate_id, appointment_time, interviewer_name, recorded_by_user_id)
 		VALUES ($1, now(), '面试官', 'ovl-user') RETURNING id`, cand)
 	asg := newAssignment()
@@ -331,6 +332,15 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 				"result": "通过", "technical_feedback": "反馈", "meeting_link": "https://meet.example.com/x", "meeting_platform": "腾讯会议", "advance_to": "keep"}},
 		{route: "POST /api/interviews/parse-link", path: fixed("/api/interviews/parse-link"), ok: 200,
 			body: map[string]any{"text": "5月1日 10:00"}},
+		{route: "POST /api/interview-feedback/:token", path: func() string {
+			feedbackSeq++
+			token := fmt.Sprintf("%043d", feedbackSeq) // a well-formed token, one per request (a link answers once)
+			env.Exec(t, `INSERT INTO interviews (candidate_id, appointment_time, interviewer_name, recorded_by_user_id, feedback_token, feedback_token_expiry)
+				VALUES ($1, now(), '面试官', 'ovl-user', $2, now() + interval '1 day')`, cand, token)
+			return "/api/interview-feedback/" + token
+		}, ok: 200,
+			body: map[string]any{"technical_rating": 3, "communication_rating": 4, "learning_rating": 5, "overall_recommendation": "通过",
+				"technical_feedback": "技术扎实，沟通顺畅，学习能力强。"}},
 		// assets
 		{route: "POST /api/assets/categories", path: fixed("/api/assets/categories"), ok: 201, body: map[string]any{"name": "test-类别#N#"}},
 		{route: "PUT /api/assets/categories/:cid", path: fixed("/api/assets/categories/" + itoa(category)), ok: 200, body: map[string]any{"name": "test-类别#N#"}},

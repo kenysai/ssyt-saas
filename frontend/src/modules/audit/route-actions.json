@@ -35,6 +35,7 @@
   "resign",
   "restore",
   "status",
+  "submit_feedback",
   "sync",
   "to_pool",
   "token_refresh",
