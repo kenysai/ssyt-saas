@@ -2973,6 +2973,7 @@
       "unit": "单位",
       "unit_price": "单价",
       "username": "用户名",
+      "value": "设置值",
       "vat_number": "VAT / 税号",
       "warranty_expiry": "保修到期日",
       "wecom_id": "企业微信部门 ID",
@@ -2997,10 +2998,12 @@
       "echostr": "回调验证串",
       "eid": "时间线记录",
       "entity_type": "对象类型",
+      "force_archive": "是否强制入库",
       "from": "开始时间",
       "has_remark": "是否有备注",
       "ip": "IP 地址",
       "job_title": "职位名称",
+      "key": "设置项",
       "keyword": "关键词",
       "light": "精简模式",
       "limit": "条数上限",
@@ -3023,8 +3026,10 @@
       "state": "状态参数",
       "status_in": "状态",
       "tag": "标签",
+      "task_id": "导入任务",
       "timestamp": "时间戳",
       "to": "结束时间",
+      "to_pool": "是否存入储备库",
       "token": "链接凭证"
     }
   }

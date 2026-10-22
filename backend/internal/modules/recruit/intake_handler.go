@@ -60,7 +60,7 @@ func (h *Handler) registerIntakeRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddle
 	resume := r.Group("/resume", scope)
 	{
 		resume.POST("/batch-upload", edit, batch, h.BatchUpload)
-		resume.GET("/batch-progress/:taskId", view, h.BatchProgress)
+		resume.GET("/batch-progress/:task_id", view, h.BatchProgress)
 	}
 	rs := r.Group("/recruit/settings")
 	{
@@ -331,9 +331,9 @@ func (h *Handler) BatchUpload(c *gin.Context) {
 	response.Created(c, res)
 }
 
-// BatchProgress handles GET /api/resume/batch-progress/:taskId.
+// BatchProgress handles GET /api/resume/batch-progress/:task_id.
 func (h *Handler) BatchProgress(c *gin.Context) {
-	v, err := h.intake.BatchProgress(c.Request.Context(), actor(c), c.Param("taskId"))
+	v, err := h.intake.BatchProgress(c.Request.Context(), actor(c), c.Param("task_id"))
 	if err != nil {
 		failIntake(c, err)
 		return

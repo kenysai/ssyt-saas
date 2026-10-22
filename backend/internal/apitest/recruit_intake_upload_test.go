@@ -639,7 +639,7 @@ func TestResumeIntakeIsAudited(t *testing.T) {
 	if dl.Category != "export" || dl.Action != "download" || s(dl.ResourceID) != itoa(id) {
 		t.Errorf("download: %+v", dl)
 	}
-	if got := auditRows(t, env, `route = '/api/resume/batch-progress/:taskId'`); len(got) != 0 {
+	if got := auditRows(t, env, `route = '/api/resume/batch-progress/:task_id'`); len(got) != 0 {
 		t.Errorf("the polled progress is not recorded: %d rows", len(got))
 	}
 	for _, r := range auditRows(t, env, "") {

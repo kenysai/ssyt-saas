@@ -2987,6 +2987,7 @@
       "unit": "Unit",
       "unit_price": "Unit price",
       "username": "Username",
+      "value": "Value",
       "vat_number": "VAT number",
       "warranty_expiry": "Warranty expiry",
       "wecom_id": "WeCom department ID",
@@ -3011,10 +3012,12 @@
       "echostr": "Echo string",
       "eid": "Timeline entry",
       "entity_type": "Entity type",
+      "force_archive": "Force save",
       "from": "From",
       "has_remark": "Has remark",
       "ip": "IP address",
       "job_title": "Job title",
+      "key": "Setting",
       "keyword": "Keyword",
       "light": "Light mode",
       "limit": "Limit",
@@ -3037,8 +3040,10 @@
       "state": "State",
       "status_in": "Statuses",
       "tag": "Tag",
+      "task_id": "Import task",
       "timestamp": "Timestamp",
       "to": "To",
+      "to_pool": "Save to the talent pool",
       "token": "Token"
     }
   }
