@@ -27,6 +27,13 @@ export function OfferForm({ form, onChange, companies, workplaces, isNew, busy, 
   const set = (patch: Partial<OfferFormState>) => onChange({ ...form, ...patch })
   const companyWorkplaces = workplaces.filter((w) => String(w.company_id) === form.companyId)
 
+  // A new company: the workplace goes, and with it what the workplace brought (base, address, salary structure,
+  // social insurance note), which describes another company's site. Nothing is cleared when no workplace was picked.
+  const pickCompany = (companyId: string) => {
+    const brought = form.workplaceId ? { base: '', workLocation: '', salaryStructure: '', socialInsuranceNote: '' } : {}
+    onChange({ ...form, ...brought, companyId, workplaceId: '' })
+  }
+
   const pickWorkplace = (id: string) => {
     const w = companyWorkplaces.find((x) => String(x.id) === id)
     if (w) onChange(applyWorkplace(form, w))
@@ -63,7 +70,7 @@ export function OfferForm({ form, onChange, companies, workplaces, isNew, busy, 
         disabled={companies.length === 0}
         error={!!errors.company}
         helperText={errors.company ?? (companies.length === 0 ? t('recruit.label.offer.noCompany') : t('recruit.label.offer.companyHint'))}
-        onChange={(e) => onChange({ ...form, companyId: e.target.value, workplaceId: '' })}
+        onChange={(e) => pickCompany(e.target.value)}
       >
         {companiesDefaultFirst(companies).map((c) => (
           <MenuItem key={c.id} value={String(c.id)}>{c.display_name === c.name ? c.name : `${c.display_name} · ${c.name}`}</MenuItem>

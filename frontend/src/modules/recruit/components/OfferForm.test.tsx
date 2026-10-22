@@ -111,12 +111,30 @@ describe('OfferForm', () => {
     expect(state.form).toMatchObject({ workplaceId: '11', base: '空园区', workLocation: '手填地址', salaryStructure: '手填结构' })
   })
 
-  it('has no workplace to choose when the company has none, and clears the workplace (not the texts) when the company changes', async () => {
-    const state = show({ onSubmit: vi.fn(), initial: { companyId: '1', workplaceId: '10', base: '甲园区', workLocation: '甲路 1 号' } })
+  it('offers the workplaces of the new company only when the company changes', async () => {
+    show({ onSubmit: vi.fn(), initial: { companyId: '1', workplaceId: '10' } })
     await pick(/签发公司/, '乙品牌 · 乙公司')
-    expect(state.form).toMatchObject({ companyId: '2', workplaceId: '', workLocation: '甲路 1 号' })
     await userEvent.click(screen.getByRole('combobox', { name: /办公基地/ }))
     expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['不选择', '乙园区'])
+  })
+
+  it('takes what the old workplace brought out of the form when the company changes, so it cannot leak into another company\'s offer', async () => {
+    const state = show({
+      onSubmit: vi.fn(),
+      initial: {
+        companyId: '1', workplaceId: '10', base: '甲园区', workLocation: '甲路 1 号', salaryStructure: '甲结构', socialInsuranceNote: '甲社保',
+        position: '工程师', benefits: '年假',
+      },
+    })
+    await pick(/签发公司/, '乙品牌 · 乙公司')
+    expect(state.form).toMatchObject({ companyId: '2', workplaceId: '', base: '', workLocation: '', salaryStructure: '', socialInsuranceNote: '' })
+    expect(state.form).toMatchObject({ position: '工程师', benefits: '年假' }) // what has nothing to do with the workplace stays
+  })
+
+  it('keeps hand-typed texts when the company changes and no workplace was picked', async () => {
+    const state = show({ onSubmit: vi.fn(), initial: { companyId: '1', base: '手填 Base', workLocation: '手填地址', salaryStructure: '手填结构' } })
+    await pick(/签发公司/, '乙品牌 · 乙公司')
+    expect(state.form).toMatchObject({ companyId: '2', base: '手填 Base', workLocation: '手填地址', salaryStructure: '手填结构' })
   })
 
   it('saves an existing draft as it is, without the preview checks', async () => {
