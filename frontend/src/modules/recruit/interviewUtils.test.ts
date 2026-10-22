@@ -77,8 +77,13 @@ describe('layoutOverlaps', () => {
 
   it('leaves events that do not overlap one to a column, and one that only touches the end of another is not part of its cluster', () => {
     const out = layoutOverlaps([ev(1, '02:00'), ev(2, '02:00'), ev(3, '03:00'), ev(4, '05:00')])
-    // 3 starts when 1 and 2 end: it is alone in its cluster, so it takes the whole width
+    // an interview counts as one hour: 3 starts when 1 and 2 end, so it is alone in its cluster and takes the whole width
     expect(out.map((x) => [x.item.id, x.col, x.colCount])).toEqual([[1, 0, 2], [2, 1, 2], [3, 0, 1], [4, 0, 1]])
+  })
+
+  it('gives back-to-back interviews, an hour apart, a full-width row each', () => {
+    const out = layoutOverlaps([ev(1, '02:00'), ev(2, '03:00'), ev(3, '04:00')])
+    expect(out.map((x) => [x.item.id, x.col, x.colCount])).toEqual([[1, 0, 1], [2, 0, 1], [3, 0, 1]])
   })
 
   it('puts two events at the same time side by side', () => {

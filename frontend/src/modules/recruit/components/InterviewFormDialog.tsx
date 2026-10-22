@@ -98,15 +98,17 @@ export function InterviewFormDialog({ candidateId, mode, interview, nextRound, o
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <TextField
-            label={t('recruit.field.round_number')}
-            type="number"
-            value={values.round_number}
-            onChange={(e) => set({ round_number: e.target.value })}
-            helperText={t('recruit.label.roundHint')}
-            slotProps={{ htmlInput: { min: 1 } }}
-            sx={{ width: 220 }}
-          />
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <TextField
+              label={t('recruit.field.round_number')}
+              type="number"
+              value={values.round_number}
+              onChange={(e) => set({ round_number: e.target.value })}
+              slotProps={{ htmlInput: { min: 1 } }}
+              sx={{ width: 120, flexShrink: 0 }}
+            />
+            <Typography variant="caption" color="text.secondary">{t('recruit.label.roundHint')}</Typography>
+          </Box>
 
           <Paper variant="outlined" sx={{ p: 1.5, bgcolor: 'action.hover', display: 'flex', flexDirection: 'column', gap: 1 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

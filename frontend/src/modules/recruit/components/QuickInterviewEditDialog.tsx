@@ -93,7 +93,7 @@ export function QuickInterviewEditDialog({ event, onClose, onSaved, onOpenFullDe
       </Box>
 
       <DialogContent sx={{ p: 0, display: 'flex', flexDirection: { xs: 'column', md: 'row' } }}>
-        <Box sx={{ flex: 1, minWidth: 0, p: 3, display: 'flex', flexDirection: 'column', gap: 2, borderRight: { md: 1 }, borderColor: 'divider' }}>
+        <Box sx={{ flex: 1, minWidth: 0, p: 3, display: 'flex', flexDirection: 'column', gap: 2, borderRight: { md: 1 }, borderRightColor: { md: 'divider' } }}>
           <TextField
             label={t('recruit.label.technicalFeedback')}
             multiline

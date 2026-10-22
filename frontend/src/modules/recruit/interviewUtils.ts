@@ -97,7 +97,8 @@ export function calendarTitle(t: TFunction, view: CalendarView, cursor: Date): s
 
 // ---------------------------------------------------------------- overlapping events
 
-// An interview records its start only; for deciding which events stand side by side it counts as one hour.
+// An interview records its start only; for deciding which events stand side by side it counts as one hour, the
+// height of one hour of the calendar grid (a card is as tall as that, so cards never run over each other).
 export const ASSUMED_DURATION_MIN = 60
 
 export interface LaidOut<T> {

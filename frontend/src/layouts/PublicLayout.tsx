@@ -13,7 +13,7 @@ interface PublicLayoutProps {
 export function PublicLayout({ children, width = 672 }: PublicLayoutProps) {
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', py: { xs: 2, sm: 4 } }}>
-      <Container disableGutters sx={{ maxWidth: width, px: { xs: 1.5, sm: 2 } }}>
+      <Container maxWidth={false} disableGutters sx={{ maxWidth: width, px: { xs: 1.5, sm: 2 } }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1.5, mb: 3 }}>
           <Box
             sx={{

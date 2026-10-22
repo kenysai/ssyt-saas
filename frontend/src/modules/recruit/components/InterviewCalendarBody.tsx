@@ -10,7 +10,7 @@ import { CandidateStatusChip } from './CandidateStatusChip'
 
 const DAY_START_HOUR = 9
 const DAY_END_HOUR = 22
-const HOUR_PX = 56 // the height of one hour
+const HOUR_PX = 72 // the height of one hour; a card is as tall, so an interview an hour after another starts where the card above ends
 const MAX_PER_MONTH_CELL = 3
 const HOURS = Array.from({ length: DAY_END_HOUR - DAY_START_HOUR + 1 }, (_, i) => DAY_START_HOUR + i)
 const GRID_HEIGHT = (DAY_END_HOUR - DAY_START_HOUR) * HOUR_PX + 24
@@ -167,7 +167,7 @@ function EventCard({ event: e, top, col, colCount, expanded, onClick }: { event:
       data-testid="calendar-event"
       onClick={onClick}
       sx={{
-        position: 'absolute', top, height: expanded ? 90 : 80, left: `calc(${width * col}% + 2px)`, width: `calc(${width}% - 4px)`, zIndex: col + 1,
+        position: 'absolute', top, height: HOUR_PX - 2, left: `calc(${width * col}% + 2px)`, width: `calc(${width}% - 4px)`, zIndex: col + 1,
         display: 'flex', alignItems: 'stretch', justifyContent: 'flex-start', textAlign: 'left', overflow: 'hidden', borderRadius: 1, bgcolor: 'background.paper',
         border: 1, borderStyle: waiting ? 'dashed' : 'solid', borderColor: 'divider', boxShadow: waiting ? 'none' : 1,
       }}
