@@ -25,6 +25,7 @@ const CandidateListPage = lazy(() => import('@/modules/recruit/pages/CandidateLi
 const TrashPage = lazy(() => import('@/modules/recruit/pages/TrashPage').then((m) => ({ default: m.TrashPage })))
 const JobListPage = lazy(() => import('@/modules/recruit/pages/JobListPage').then((m) => ({ default: m.JobListPage })))
 const ProjectTeamListPage = lazy(() => import('@/modules/recruit/pages/ProjectTeamListPage').then((m) => ({ default: m.ProjectTeamListPage })))
+const OfferPublicPage = lazy(() => import('@/modules/recruit/pages/OfferPublicPage').then((m) => ({ default: m.OfferPublicPage })))
 const ReportDashboardPage = lazy(() => import('@/modules/report/pages/ReportDashboardPage').then((m) => ({ default: m.ReportDashboardPage })))
 const EmployeeAllocationReport = lazy(() => import('@/modules/report/pages/EmployeeAllocationReport').then((m) => ({ default: m.EmployeeAllocationReport })))
 const ProjectSummaryReport = lazy(() => import('@/modules/report/pages/ProjectSummaryReport').then((m) => ({ default: m.ProjectSummaryReport })))
@@ -112,6 +113,8 @@ export function AppRouter() {
               </AuthLayout>
             }
           />
+          {/* The offer link a candidate opens: no login, no menu. */}
+          <Route path="/public/offer/:token" element={<OfferPublicPage />} />
           <Route
             path="/"
             element={
