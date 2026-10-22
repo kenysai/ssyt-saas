@@ -16,7 +16,7 @@ func Recovery(log *zap.Logger) gin.HandlerFunc {
 				log.Error("Panic recovered",
 					zap.Any("panic", p),
 					zap.String("stack", string(debug.Stack())),
-					zap.String("path", c.Request.URL.Path),
+					zap.String("path", loggedPath(c)),
 					zap.String("method", c.Request.Method),
 				)
 
