@@ -106,6 +106,15 @@ describe('OfferTab: what can be done to each offer', () => {
     expect(screen.queryByRole('button', { name: '创建 Offer' })).not.toBeInTheDocument()
   })
 
+  it('turns off sending, the link, accepting and declining of an offer of somebody in the talent pool, but keeps withdrawing', async () => {
+    show([offer(1, '已发出'), offer(2, '草稿')], { candidate: { ...candidate, candidate_scope: 'pool' } })
+    const sent = await card('已发出')
+    for (const name of ['复制链接', '已接受', '已拒绝']) expect(within(sent).getByRole('button', { name })).toBeDisabled()
+    expect(within(sent).getByRole('button', { name: '撤回' })).toBeEnabled()
+    expect(within(await card('草稿')).getByRole('button', { name: '发出并复制链接' })).toBeDisabled()
+    expect(screen.getByText(/储备人才库中/)).toBeInTheDocument()
+  })
+
   it('shows a failure with a retry when the offers cannot be loaded', async () => {
     const list = vi.spyOn(offerApi, 'list').mockRejectedValue(new Error('Network Error'))
     renderWithProviders(<OfferTab candidate={candidate} canOffer />)

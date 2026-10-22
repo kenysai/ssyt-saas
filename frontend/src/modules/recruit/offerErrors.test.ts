@@ -19,6 +19,12 @@ describe('errorMessage for the offer codes', () => {
     expect(errorMessage(t, failure('RECRUIT_OFFER_LINK_LOCKED'), 'x')).toBe('验证次数过多，请联系 HR 重新生成链接')
   })
 
+  it('words the pooled-candidate and open-offer refusals', () => {
+    expect(errorMessage(t, failure('RECRUIT_OFFER_CANDIDATE_UNAVAILABLE'), 'x')).toContain('储备人才库')
+    expect(errorMessage(t, failure('RECRUIT_POOL_HAS_OPEN_OFFER'), 'x')).toContain('已发出的 Offer')
+    expect(errorMessage(t, failure('RECRUIT_OFFER_BODY_TOO_LARGE'), 'x')).toBe('提交的内容太大')
+  })
+
   it('names a field the way the offer screens do when asked to', () => {
     const err = failure('RECRUIT_FIELD_TOO_LONG', { field: 'reason', max: 64 })
     expect(errorMessage(t, err, 'x')).toContain('储备原因') // elsewhere "reason" is the reserve reason

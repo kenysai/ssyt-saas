@@ -309,7 +309,7 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
                   {canOffer && o.status === '草稿' && (
                     <>
                       <Button size="small" startIcon={<EditIcon />} onClick={() => startEdit(o)} disabled={busy}>{t('recruit.action.offerEdit')}</Button>
-                      <Button size="small" variant="contained" startIcon={<LinkIcon />} disabled={busy} onClick={() => setConfirm({ kind: 'send', offer: o })}>
+                      <Button size="small" variant="contained" startIcon={<LinkIcon />} disabled={busy || inPool} onClick={() => setConfirm({ kind: 'send', offer: o })}>
                         {t('recruit.action.offerSendCopy')}
                       </Button>
                       <Button size="small" color="error" startIcon={<DeleteIcon />} disabled={busy} onClick={() => setConfirm({ kind: 'delete', offer: o })}>
@@ -324,15 +324,15 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
                         variant="outlined"
                         color={linkCopied === o.id ? 'success' : 'primary'}
                         startIcon={linkCopied === o.id ? <AcceptIcon /> : <LinkIcon />}
-                        disabled={busy}
+                        disabled={busy || inPool}
                         onClick={() => run(() => copyLink(o))}
                       >
                         {linkCopied === o.id ? t('recruit.action.offerLinkCopied') : t('recruit.action.offerCopyLink')}
                       </Button>
-                      <Button size="small" variant="contained" color="success" startIcon={<AcceptIcon />} disabled={busy} onClick={() => setConfirm({ kind: 'accept', offer: o })}>
+                      <Button size="small" variant="contained" color="success" startIcon={<AcceptIcon />} disabled={busy || inPool} onClick={() => setConfirm({ kind: 'accept', offer: o })}>
                         {t('recruit.action.offerMarkAccepted')}
                       </Button>
-                      <Button size="small" variant="outlined" color="error" startIcon={<RejectIcon />} disabled={busy} onClick={() => { setRejecting(o.id); setReject(EMPTY_REJECT) }}>
+                      <Button size="small" variant="outlined" color="error" startIcon={<RejectIcon />} disabled={busy || inPool} onClick={() => { setRejecting(o.id); setReject(EMPTY_REJECT) }}>
                         {t('recruit.action.offerMarkRejected')}
                       </Button>
                       <Button size="small" color="inherit" startIcon={<WithdrawIcon />} disabled={busy} onClick={() => setConfirm({ kind: 'withdraw', offer: o })}>

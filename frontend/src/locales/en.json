@@ -2092,6 +2092,9 @@
       "offerPhoneIncomplete": "The candidate's phone information is incomplete. Please contact HR.",
       "offerPhoneMismatch": "The middle 4 digits are wrong. {{remaining}} tries left.",
       "offerSignatureTooLarge": "The signature image cannot exceed {{max_kb}} KB.",
+      "offerCandidateUnavailable": "This candidate is in the talent pool, so the offer cannot be changed. Activate the candidate on a vacancy first.",
+      "poolHasOpenOffer": "This candidate has an offer that is out. Withdraw or settle the offer before moving them to the talent pool.",
+      "offerBodyTooLarge": "The request is too large.",
       "offerSignatureInvalid": "Please sign in the signature area first."
     }
   },
