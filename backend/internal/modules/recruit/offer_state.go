@@ -80,6 +80,10 @@ func (s OfferStatus) Valid() bool {
 // What the candidate's own status does when an offer is decided (the StatusChange goes to applyStatus).
 const declinedByCandidateReason = "候选人婉拒Offer"
 
+// offerKeepsStatus says an offer decision leaves the candidate's status alone: someone already 已入职 or 淘汰
+// (set by hand after the offer went out) is not moved backwards, and a rejection reason is not overwritten.
+func offerKeepsStatus(st Status) bool { return st == StatusOnboarded || st == StatusRejected }
+
 // OnOfferAccepted is the candidate's status change when an offer is accepted, by HR or by the candidate: 待入职.
 // Moving to 已入职 stays manual.
 func OnOfferAccepted() StatusChange { return StatusChange{To: StatusPendingOnboard} }

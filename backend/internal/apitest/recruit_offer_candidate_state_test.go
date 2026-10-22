@@ -1,0 +1,148 @@
+//go:build integration
+
+package apitest
+
+import (
+	"testing"
+
+	"github.com/dgt-saas/backend/internal/testutil"
+)
+
+const codeCandidateUnavailable = "RECRUIT_OFFER_CANDIDATE_UNAVAILABLE"
+
+// poolBySQL puts a candidate into the talent pool the way MoveToPool leaves it, without the API (the API refuses
+// while an offer is out, and rows of that shape can still exist from before).
+func poolBySQL(t *testing.T, env *testutil.Env, cand int) {
+	t.Helper()
+	env.Exec(t, `UPDATE candidates SET candidate_scope = 'pool', job_id = NULL, reserve_reason = 'later', reserve_tags = '[]',
+		reserved_at = now(), reserved_by_user_id = 't-rec-a' WHERE id = $1`, cand)
+}
+
+// A candidate in the talent pool cannot have an offer decided: the decision would write a pipeline status into
+// the pool, where nobody sees it.
+func TestOfferPoolCandidateRefusesDecisions(t *testing.T) {
+	env := testutil.New(t)
+	cand, oid, token := linkedOffer(t, env, phoneA)
+	poolBySQL(t, env, cand)
+	before := len(events(t, env, cand))
+	status := cstr(t, env, cand, "current_status")
+
+	sig := signaturePNG(t)
+	wantErr(t, pub(t, env, "POST", linkPath(token, "/accept"), map[string]any{"phone4": "1234", "signature_data": sig}), 409, codeCandidateUnavailable)
+	wantErr(t, pub(t, env, "POST", linkPath(token, "/decline"), map[string]any{"phone4": "1234", "reason": "no"}), 409, codeCandidateUnavailable)
+	wantErr(t, env.Do(t, recA, "POST", opath(cand, oid, "/accept"), nil), 409, codeCandidateUnavailable)
+	wantErr(t, env.Do(t, recA, "POST", opath(cand, oid, "/reject"), map[string]any{"move_to_rejected": true, "reason": "x"}), 409, codeCandidateUnavailable)
+	wantErr(t, env.Do(t, recA, "POST", opath(cand, oid, "/reject"), map[string]any{}), 409, codeCandidateUnavailable)
+	wantErr(t, env.Do(t, recA, "POST", opath(cand, oid, "/generate-link"), nil), 409, codeCandidateUnavailable)
+
+	if offerStr(t, env, oid, "status") != "已发出" || offerStr(t, env, oid, "signature_data") != "" || cstr(t, env, cand, "current_status") != status ||
+		len(events(t, env, cand)) != before || attempts(t, env, oid) != 0 {
+		t.Fatal("a refused decision wrote something")
+	}
+	// reading through the link and withdrawing stay possible
+	want(t, pub(t, env, "POST", linkPath(token, "/detail"), map[string]any{"phone4": "1234"}), 200)
+	want(t, env.Do(t, recA, "POST", opath(cand, oid, "/withdraw"), nil), 200)
+}
+
+// A wrong digit on a pooled candidate's link is still a wrong digit: the answer about the candidate's state is
+// only given to someone who proved who they are.
+func TestOfferPoolCandidateDoesNotAnswerBeforeDigits(t *testing.T) {
+	env := testutil.New(t)
+	cand, _, token := linkedOffer(t, env, phoneA)
+	poolBySQL(t, env, cand)
+	wantErr(t, pub(t, env, "POST", linkPath(token, "/decline"), map[string]any{"phone4": "0000"}), 403, "RECRUIT_OFFER_PHONE_MISMATCH")
+}
+
+// Moving a candidate to the pool while an offer is out is refused; with only drafts (or finished offers) it works.
+func TestToPoolRefusedWhileOfferIsOut(t *testing.T) {
+	env := testutil.New(t)
+	cand := newCandidate(t, env, recA, "Has Offer", phoneA, nil)
+	oid := sentOffer(t, env, recA, cand)
+	wantErr(t, env.Do(t, recA, "POST", cpath(cand, "/to-pool"), map[string]any{"reason": "later"}), 409, "RECRUIT_POOL_HAS_OPEN_OFFER")
+	if cstr(t, env, cand, "candidate_scope") != "pipeline" {
+		t.Fatal("the candidate moved")
+	}
+	want(t, env.Do(t, recA, "POST", opath(cand, oid, "/withdraw"), nil), 200)
+	draftOffer(t, env, recA, cand, nil)
+	want(t, env.Do(t, recA, "POST", cpath(cand, "/to-pool"), map[string]any{"reason": "later"}), 200)
+}
+
+// An offer decided after the candidate was set to 已入职 or 淘汰 by hand records the decision on the offer and the
+// timeline, and leaves the candidate's own status, reason and who rejected alone.
+func TestOfferDecisionDoesNotMoveFinishedCandidate(t *testing.T) {
+	for _, st := range []string{"已入职", "淘汰"} {
+		prep := func(t *testing.T, env *testutil.Env) (cand, oid int, token string) {
+			cand, oid, token = linkedOffer(t, env, phoneA)
+			if st == "淘汰" {
+				env.Exec(t, `UPDATE candidates SET current_status = '淘汰', rejection_reason = 'salary', rejection_note = 'n1',
+					rejected_at = now(), rejected_by_user_id = 't-rec-b' WHERE id = $1`, cand)
+			} else {
+				env.Exec(t, `UPDATE candidates SET current_status = '已入职' WHERE id = $1`, cand)
+			}
+			return
+		}
+		unmoved := func(t *testing.T, env *testutil.Env, cand int, evs [][5]string, wantType string) {
+			t.Helper()
+			if cstr(t, env, cand, "current_status") != st {
+				t.Fatalf("%s: the candidate moved to %s", st, cstr(t, env, cand, "current_status"))
+			}
+			if st == "淘汰" && (cstr(t, env, cand, "rejection_reason") != "salary" || cstr(t, env, cand, "rejection_note") != "n1" || cstr(t, env, cand, "rejected_by_user_id") != "t-rec-b") {
+				t.Fatalf("%s: the reason was overwritten", st)
+			}
+			last := evs[len(evs)-1]
+			if last[0] != wantType || last[2] != "" || last[3] != "" {
+				t.Fatalf("%s: want one %s event without a move, got %v", st, wantType, last)
+			}
+			for _, e := range evs {
+				if e[0] == "状态变更" {
+					t.Fatalf("%s: an extra 状态变更 event: %v", st, evs)
+				}
+			}
+		}
+		t.Run(st+"/link accept", func(t *testing.T) {
+			env := testutil.New(t)
+			cand, oid, token := prep(t, env)
+			want(t, pub(t, env, "POST", linkPath(token, "/accept"), map[string]any{"phone4": "1234", "signature_data": signaturePNG(t)}), 200)
+			if offerStr(t, env, oid, "status") != "已接受" {
+				t.Fatal("the offer must record the acceptance")
+			}
+			unmoved(t, env, cand, events(t, env, cand), "Offer已接受")
+		})
+		t.Run(st+"/link decline", func(t *testing.T) {
+			env := testutil.New(t)
+			cand, oid, token := prep(t, env)
+			want(t, pub(t, env, "POST", linkPath(token, "/decline"), map[string]any{"phone4": "1234", "reason": "other offer"}), 200)
+			if offerStr(t, env, oid, "status") != "已拒绝" {
+				t.Fatal("the offer must record the decline")
+			}
+			unmoved(t, env, cand, events(t, env, cand), "Offer已拒绝")
+		})
+		t.Run(st+"/HR accept", func(t *testing.T) {
+			env := testutil.New(t)
+			cand, oid, _ := prep(t, env)
+			want(t, env.Do(t, recA, "POST", opath(cand, oid, "/accept"), nil), 200)
+			if offerStr(t, env, oid, "status") != "已接受" {
+				t.Fatal("the offer must record the acceptance")
+			}
+			unmoved(t, env, cand, events(t, env, cand), "Offer已接受")
+		})
+		t.Run(st+"/HR reject without move", func(t *testing.T) {
+			env := testutil.New(t)
+			cand, oid, _ := prep(t, env)
+			want(t, env.Do(t, recA, "POST", opath(cand, oid, "/reject"), map[string]any{"reason": "x"}), 200)
+			unmoved(t, env, cand, events(t, env, cand), "Offer已拒绝")
+		})
+	}
+}
+
+// A draft written before the candidate went to the pool cannot be sent from there.
+func TestOfferSendRefusedForPoolCandidate(t *testing.T) {
+	env := testutil.New(t)
+	cand := newCandidate(t, env, recA, "Draft Pooled", phoneA, nil)
+	oid := draftOffer(t, env, recA, cand, nil)
+	want(t, env.Do(t, recA, "POST", cpath(cand, "/to-pool"), map[string]any{"reason": "later"}), 200)
+	wantErr(t, env.Do(t, recA, "POST", opath(cand, oid, "/send"), nil), 409, codeCandidateUnavailable)
+	if offerStr(t, env, oid, "status") != "草稿" {
+		t.Fatal("the draft was sent")
+	}
+}

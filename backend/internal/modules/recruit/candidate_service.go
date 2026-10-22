@@ -534,6 +534,11 @@ func (s *Service) ToPool(ctx context.Context, actor Actor, id int, req *ToPoolRe
 		if err != nil {
 			return err
 		}
+		if open, err := s.repo.HasSentOffer(ctx, tx, id); err != nil {
+			return err
+		} else if open {
+			return ErrPoolHasOpenOffer
+		}
 		if err := s.repo.MoveToPool(ctx, tx, id, patch, actor.ID); err != nil {
 			return fmt.Errorf("move to pool: %w", err)
 		}

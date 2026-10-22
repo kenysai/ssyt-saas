@@ -232,3 +232,10 @@ func (r *Repository) SetLink(ctx context.Context, tx pgx.Tx, id int, hash []byte
 		updated_at = now() WHERE id = $1 AND status = '已发出'`, id, hash, expires)
 	return err
 }
+
+// HasSentOffer says whether the candidate has an offer that is out (已发出) and not yet decided.
+func (r *Repository) HasSentOffer(ctx context.Context, q Querier, candidateID int) (bool, error) {
+	var n int
+	err := q.QueryRow(ctx, `SELECT count(*) FROM offers WHERE candidate_id = $1 AND status = $2`, candidateID, string(OfferSent)).Scan(&n)
+	return n > 0, err
+}

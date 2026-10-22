@@ -223,6 +223,9 @@ func (s *Service) OfferLinkAccept(ctx context.Context, q LinkRequest, signature 
 	err := s.withLink(ctx, q, gateAction(OfferCandidateAccept),
 		func() (err error) { clean, err = normalizeSignature(signature); return err },
 		func(tx pgx.Tx, lo *linkOffer, cand *candidateRow, _ bool) error {
+			if cand.Scope == ScopePool {
+				return ErrOfferCandidateUnavailable
+			}
 			if err := s.repo.MarkAcceptedByCandidate(ctx, tx, lo.ID, q.IP, clean); err != nil {
 				return err
 			}
@@ -247,17 +250,24 @@ func (s *Service) OfferLinkDecline(ctx context.Context, q LinkRequest, reason, n
 			return nil
 		},
 		func(tx pgx.Tx, lo *linkOffer, cand *candidateRow, _ bool) error {
+			if cand.Scope == ScopePool {
+				return ErrOfferCandidateUnavailable
+			}
 			if err := s.repo.MarkDeclinedByCandidate(ctx, tx, lo.ID, q.IP, reason, note); err != nil {
 				return err
 			}
 			done = &OfferLinkDecision{OfferID: lo.ID, CandidateID: cand.ID}
+			content := offerRejectedContent(offerDeclinedByLinkPrefix, reason)
+			if offerKeepsStatus(cand.Status) {
+				return s.repo.AddTimelineEvent(ctx, tx, TimelineEvent{CandidateID: cand.ID, Type: EventOfferRejected, Content: content})
+			}
 			from := cand.Status
 			ch := OnOfferDeclinedByCandidate(reason, note)
 			if _, err := s.applyStatus(ctx, tx, cand, ch, statusOpts{NoEvent: true}); err != nil {
 				return err
 			}
 			return s.repo.AddTimelineEvent(ctx, tx, TimelineEvent{
-				CandidateID: cand.ID, Type: EventOfferRejected, Content: offerRejectedContent(offerDeclinedByLinkPrefix, reason),
+				CandidateID: cand.ID, Type: EventOfferRejected, Content: content,
 				From: string(from), To: string(ch.To),
 			})
 		})

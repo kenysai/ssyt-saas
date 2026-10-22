@@ -142,9 +142,12 @@ func (s *Service) DeleteOffer(ctx context.Context, candidateID, offerID int) err
 // SendOffer turns a draft into a sent offer: the company as it is now is frozen into the offer. Two requests
 // sending the same draft at once: the offer row lock lets one through, the other finds it sent (409).
 func (s *Service) SendOffer(ctx context.Context, actor Actor, candidateID, offerID int) (*Offer, error) {
-	err := s.offerOp(ctx, candidateID, offerID, func(tx pgx.Tx, _ *candidateRow, o *offerRow) error {
+	err := s.offerOp(ctx, candidateID, offerID, func(tx pgx.Tx, cand *candidateRow, o *offerRow) error {
 		if _, err := OfferTransition(o.Status, OfferSend); err != nil {
 			return err
+		}
+		if cand.Scope == ScopePool {
+			return ErrOfferCandidateUnavailable
 		}
 		company, err := s.useIssuer(ctx, tx, o.CompanyID, ErrOfferCompanyInactiveSend)
 		if err != nil {
@@ -170,6 +173,9 @@ func (s *Service) GenerateOfferLink(ctx context.Context, candidateID, offerID in
 	err := s.offerOp(ctx, candidateID, offerID, func(tx pgx.Tx, cand *candidateRow, o *offerRow) error {
 		if _, err := OfferTransition(o.Status, OfferGenerateLink); err != nil {
 			return err
+		}
+		if cand.Scope == ScopePool {
+			return ErrOfferCandidateUnavailable
 		}
 		if !isMobile(cand.Phone) {
 			return ErrOfferPhoneUnusable
@@ -198,6 +204,9 @@ func (s *Service) AcceptOffer(ctx context.Context, actor Actor, candidateID, off
 		if _, err := OfferTransition(o.Status, OfferHRAccept); err != nil {
 			return err
 		}
+		if cand.Scope == ScopePool {
+			return ErrOfferCandidateUnavailable
+		}
 		if err := s.repo.MarkAcceptedByHR(ctx, tx, o.ID); err != nil {
 			return err
 		}
@@ -210,8 +219,12 @@ func (s *Service) AcceptOffer(ctx context.Context, actor Actor, candidateID, off
 }
 
 // recordAccepted moves the candidate to 待入职 and writes the one 'Offer已接受' event (with the status it came from
-// and the one it went to) instead of a separate 状态变更 event.
+// and the one it went to) instead of a separate 状态变更 event. A candidate who is already 已入职 or 淘汰 stays as
+// they are (an offer never moves anyone backwards): the event is written without a move.
 func (s *Service) recordAccepted(ctx context.Context, tx pgx.Tx, cand *candidateRow, operator *string, content string) error {
+	if offerKeepsStatus(cand.Status) {
+		return s.repo.AddTimelineEvent(ctx, tx, TimelineEvent{CandidateID: cand.ID, Type: EventOfferAccepted, Content: content, Operator: operator})
+	}
 	from := cand.Status
 	ch := OnOfferAccepted()
 	if _, err := s.applyStatus(ctx, tx, cand, ch, statusOpts{Operator: operator, NoEvent: true}); err != nil {
@@ -228,6 +241,9 @@ func (s *Service) RejectOffer(ctx context.Context, actor Actor, candidateID, off
 	err := s.offerOp(ctx, candidateID, offerID, func(tx pgx.Tx, cand *candidateRow, o *offerRow) error {
 		if _, err := OfferTransition(o.Status, OfferHRReject); err != nil {
 			return err
+		}
+		if cand.Scope == ScopePool {
+			return ErrOfferCandidateUnavailable
 		}
 		ch, err := OnOfferRejectedByHR(req.MoveToRejected, req.Reason, req.Note)
 		if err != nil {

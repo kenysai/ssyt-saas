@@ -41,6 +41,8 @@ var (
 	ErrOfferPhoneMismatch        = errors.New("手机号中间4位不正确")
 	ErrOfferSignatureTooLarge    = errors.New("签名图片太大")
 	ErrOfferSignatureInvalid     = errors.New("请先在签名区域手写您的签名")
+	ErrOfferCandidateUnavailable = errors.New("该候选人已在储备人才库中，Offer 暂不能操作，请先将候选人激活到岗位")
+	ErrPoolHasOpenOffer          = errors.New("该候选人有已发出的 Offer，请先撤回或处理 Offer，再移入储备人才库")
 )
 
 var offerErrorSpecs = map[error]errorSpec{
@@ -71,9 +73,11 @@ var offerErrorSpecs = map[error]errorSpec{
 	ErrOfferLinkLocked:           {http.StatusTooManyRequests, "RECRUIT_OFFER_LINK_LOCKED"},
 	ErrOfferPhoneIncomplete:      {http.StatusBadRequest, "RECRUIT_OFFER_PHONE_INCOMPLETE"},
 	// 403, not 401: the frontend's client answers a 401 by refreshing the token and going to the sign-in page.
-	ErrOfferPhoneMismatch:     {http.StatusForbidden, "RECRUIT_OFFER_PHONE_MISMATCH"},
-	ErrOfferSignatureTooLarge: {http.StatusBadRequest, "RECRUIT_OFFER_SIGNATURE_TOO_LARGE"},
-	ErrOfferSignatureInvalid:  {http.StatusBadRequest, "RECRUIT_OFFER_SIGNATURE_INVALID"},
+	ErrOfferPhoneMismatch:        {http.StatusForbidden, "RECRUIT_OFFER_PHONE_MISMATCH"},
+	ErrOfferSignatureTooLarge:    {http.StatusBadRequest, "RECRUIT_OFFER_SIGNATURE_TOO_LARGE"},
+	ErrOfferSignatureInvalid:     {http.StatusBadRequest, "RECRUIT_OFFER_SIGNATURE_INVALID"},
+	ErrOfferCandidateUnavailable: {http.StatusConflict, "RECRUIT_OFFER_CANDIDATE_UNAVAILABLE"},
+	ErrPoolHasOpenOffer:          {http.StatusConflict, "RECRUIT_POOL_HAS_OPEN_OFFER"},
 }
 
 func init() {
