@@ -8,6 +8,7 @@ import {
   Edit as EditIcon,
   EventNote as EventIcon,
   PersonAdd as PersonAddIcon,
+  RateReview as FeedbackIcon,
   Refresh as RefreshIcon,
   Send as SendIcon,
   Star as StarIcon,
@@ -40,6 +41,7 @@ const EVENT_META: Partial<Record<EventType, { key: string; Icon: ElementType; to
   重新推荐到其他岗位: { key: 'recommended', Icon: RecycleIcon, tone: 'warning' },
   面试已安排: { key: 'interviewScheduled', Icon: EventIcon, tone: 'default' },
   面试结果录入: { key: 'interviewResult', Icon: EventIcon, tone: 'warning' },
+  面试官反馈已提交: { key: 'interviewerFeedback', Icon: FeedbackIcon, tone: 'success' },
 }
 
 interface CandidateTimelineProps {

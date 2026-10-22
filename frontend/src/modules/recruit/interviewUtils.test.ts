@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import i18n from 'i18next'
 import type { Interview, ParseLinkResult } from './api'
 import {
-  addDays, aiEvaluationParts, applyParsedInvitation, asArray, asNumber, asRecord, asText, buildFeedbackCopyText, commentLength, feedbackFailure, textList, buildInterviewRequest, buildQuickEditRequest, calendarRange, calendarTitle, dateTimeInputToIso,
+  addDays, aiEvaluationParts, applyParsedInvitation, firstUrl, isHttpUrl, asArray, asNumber, asRecord, asText, buildFeedbackCopyText, commentLength, feedbackFailure, textList, buildInterviewRequest, buildQuickEditRequest, calendarRange, calendarTitle, dateTimeInputToIso,
   dayKey, FEEDBACK_BLESSINGS, feedbackLinkState, groupInterviewsByJob, interviewToValues, isoToDateTimeInput, layoutOverlaps, newInterviewValues,
   nextRoundNumber, pickBlessing, quickEditDefaults, resultLabel, resultTone, shiftCursor, startOfWeek, toDateTimeInput, toggleRating, toRfc3339,
   validateInterviewValues,
@@ -296,5 +296,24 @@ describe('reading what the server sent as it may not be', () => {
     expect(aiEvaluationParts({ total_score: 80, dimensions: { tech_match: 70, stability_match: 'x' }, core_advantages: ['a'], interview_suggestions: 'ask' })).toEqual({
       total: 80, tech: 70, background: null, stability: null, advantages: ['a'], suggestions: ['ask'],
     })
+  })
+})
+
+describe('links in a pasted invitation', () => {
+  it('finds the first web address and stops before the Chinese that follows it', () => {
+    expect(firstUrl('会议链接：https://meeting.tencent.com/dm/skip123，请准时参加')).toBe('https://meeting.tencent.com/dm/skip123')
+    expect(firstUrl('see HTTP://a.b/c and https://d.e')).toBe('HTTP://a.b/c')
+    expect(firstUrl('<https://x.y/z>')).toBe('https://x.y/z')
+    expect(firstUrl('no link here')).toBe('')
+    expect(firstUrl('')).toBe('')
+  })
+
+  it('takes only http and https for a link to click', () => {
+    expect(isHttpUrl('https://a.b')).toBe(true)
+    expect(isHttpUrl(' HTTP://a.b')).toBe(true)
+    expect(isHttpUrl('javascript:alert(1)')).toBe(false)
+    expect(isHttpUrl('ftp://a.b')).toBe(false)
+    expect(isHttpUrl(null)).toBe(false)
+    expect(isHttpUrl('')).toBe(false)
   })
 })

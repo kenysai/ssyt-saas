@@ -320,6 +320,18 @@ export function buildInterviewRequest(mode: InterviewFormMode, v: InterviewFormV
   return body
 }
 
+// The first web address in a pasted invitation, so that a pasted link alone is kept without pressing "parse". An
+// address ends at white space, a quote, a bracket or any non-ASCII character (a link written without a space before
+// the Chinese that follows it must not take that text along), as in the server's parser.
+// (no `i` flag: it would make the excluded non-ASCII range swallow the letters k and s by case folding)
+const URL_IN_TEXT = /[Hh][Tt][Tt][Pp][Ss]?:\/\/[^\s<>"'\u0080-\u{10FFFF}]+/u
+export function firstUrl(text: string): string {
+  return text.match(URL_IN_TEXT)?.[0] ?? ''
+}
+
+// A link that is safe to put in an href: http or https only (never javascript:).
+export const isHttpUrl = (s: string | null | undefined): boolean => !!s && /^https?:\/\//i.test(s.trim())
+
 // What "one-click parse" found, put into the form: the link and platform as parsed, the time in the viewer's zone.
 // Fields the parser did not find are left as they are. `filled` names what was found.
 export function applyParsedInvitation(v: InterviewFormValues, r: ParseLinkResult): { values: InterviewFormValues; filled: ('link' | 'platform' | 'time')[] } {

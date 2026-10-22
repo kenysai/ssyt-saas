@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Box, Button, Chip, CircularProgress, Divider, Drawer, IconButton, Paper, Tab, Tabs, Typography } from '@mui/material'
 import { Close as CloseIcon, Edit as EditIcon, Refresh as RefreshIcon, Star as StarIcon, Autorenew as RecycleIcon } from '@mui/icons-material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -10,17 +10,19 @@ import { directionLabel, errorMessage, formatDateTime, formatSalaryRange, reason
 import { CandidateFormDialog } from './CandidateFormDialog'
 import { CandidateStatusChip } from './CandidateStatusChip'
 import { CandidateTimeline } from './CandidateTimeline'
+import { InterviewPanel } from './InterviewPanel'
 import { RecommendDialog } from './RecommendDialog'
 import { RejectDialog } from './RejectDialog'
 import { StabilityPanel } from './StabilityPanel'
 import { ToPoolDialog } from './ToPoolDialog'
 
+type TabKey = 'interviews' | 'stability' | 'resume'
+
 interface CandidateDetailDrawerProps {
   candidateId: number | null
   onClose: () => void
+  initialTab?: TabKey // the tab the record opens on; the interviews, as in rims
 }
-
-type TabKey = 'stability' | 'resume'
 
 // Moving into or out of these asks first: onboarding starts a process, and leaving "rejected" drops the rejection.
 function confirmKind(from: CandidateStatus, to: CandidateStatus): 'toOnboarded' | 'fromOnboarded' | 'fromRejected' | null {
@@ -32,12 +34,14 @@ function confirmKind(from: CandidateStatus, to: CandidateStatus): 'toOnboarded' 
 
 // A candidate's whole record: who they are, their stage (with quick moves), the stability assessment, the resume
 // and the follow-up timeline.
-export function CandidateDetailDrawer({ candidateId, onClose }: CandidateDetailDrawerProps) {
+export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'interviews' }: CandidateDetailDrawerProps) {
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
   const canEdit = useAuthStore((s) => s.hasPermission('recruit:edit'))
-  const [tab, setTab] = useState<TabKey>('stability')
+  const [tab, setTab] = useState<TabKey>(initialTab)
+  // Another candidate (or the same one opened again) starts on the tab it was asked to open on.
+  useEffect(() => setTab(initialTab), [candidateId, initialTab])
   const [dialog, setDialog] = useState<'edit' | 'toPool' | 'recommend' | 'reject' | null>(null)
   const [pending, setPending] = useState<CandidateStatus | null>(null)
 
@@ -49,7 +53,7 @@ export function CandidateDetailDrawer({ candidateId, onClose }: CandidateDetailD
   const c = data?.success === true && data.data && typeof data.data === 'object' ? data.data : undefined
 
   const refreshAll = () => {
-    for (const key of ['candidates', 'jobs', 'project-teams', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
+    for (const key of ['candidates', 'jobs', 'project-teams', 'candidate-timeline', 'interviews']) queryClient.invalidateQueries({ queryKey: [key] })
   }
 
   const changeStatus = useMutation({
@@ -170,9 +174,11 @@ export function CandidateDetailDrawer({ candidateId, onClose }: CandidateDetailD
               )}
 
               <Tabs value={tab} onChange={(_, v: TabKey) => setTab(v)}>
+                <Tab value="interviews" label={t('recruit.drawer.interviews')} />
                 <Tab value="stability" label={t('recruit.drawer.stability')} />
                 <Tab value="resume" label={t('recruit.drawer.resume')} />
               </Tabs>
+              {tab === 'interviews' && <InterviewPanel candidate={c} canEdit={canEdit} />}
               {tab === 'stability' && <StabilityPanel candidate={c} canEdit={canEdit} />}
               {tab === 'resume' && (
                 <Paper variant="outlined" sx={{ p: 2 }}>
