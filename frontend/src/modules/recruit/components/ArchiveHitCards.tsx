@@ -1,0 +1,51 @@
+import { Box, Chip, Paper, Typography } from '@mui/material'
+import { History as HistoryIcon } from '@mui/icons-material'
+import { useTranslation } from 'react-i18next'
+import type { ArchiveRecord } from '../api'
+
+// The columns of the old resume sheets that identify a record; the interview result and comment are shown on their own.
+const GRID_KEYS = ['日期', 'base地', '岗位', '项目组', 'HR', '供应商', '面试官', '面试日期', '期望薪资', '入职周期', '备注']
+
+function resultTone(result: string): 'success' | 'error' | 'default' {
+  if (/通过|录用|offer|入职/i.test(result)) return 'success'
+  if (/淘汰|不通过|未约面|放弃|不合适|重复/.test(result)) return 'error'
+  return 'default'
+}
+
+const show = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+
+// The history of a person the archive already knows: one card per row of the old sheets, the interview result and the
+// interviewer's comment first, so HR can judge whether to take the person again.
+export function ArchiveHitCards({ records }: { records: ArchiveRecord[] }) {
+  const { t } = useTranslation()
+  if (records.length === 0) return null
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      {records.map((rec, i) => {
+        const d = rec.data ?? {}
+        const result = show(d['面试结果'])
+        const comment = show(d['面试评价'])
+        return (
+          <Paper key={rec.id ?? i} variant="outlined" sx={{ p: 1.5 }} data-testid="archive-record">
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                <HistoryIcon fontSize="small" color="warning" />
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>{rec.name || show(d['姓名']) || t('recruit.intake.archive.record')}</Typography>
+                {rec.source_sheet && <Chip size="small" label={rec.source_sheet} />}
+              </Box>
+              {result && <Chip size="small" color={resultTone(result)} label={result} />}
+            </Box>
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 2, rowGap: 0.25 }}>
+              {GRID_KEYS.filter((k) => show(d[k]) !== '').map((k) => (
+                <Typography key={k} variant="caption" noWrap title={show(d[k])}>
+                  <Box component="span" sx={{ color: 'text.secondary', mr: 0.5 }}>{k}</Box>{show(d[k])}
+                </Typography>
+              ))}
+            </Box>
+            {comment && <Typography variant="caption" component="div" sx={{ mt: 1, p: 1, bgcolor: 'warning.light', borderRadius: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{comment}</Typography>}
+          </Paper>
+        )
+      })}
+    </Box>
+  )
+}
