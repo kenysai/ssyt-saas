@@ -148,9 +148,6 @@ github.com/modern-go/reflect2
 # github.com/mozillazg/go-pinyin v0.21.0
 ## explicit; go 1.11
 github.com/mozillazg/go-pinyin
-# github.com/nguyenthenguyen/docx v0.0.0-20230621112118-9c8e795a11db
-## explicit; go 1.16
-github.com/nguyenthenguyen/docx
 # github.com/pelletier/go-toml/v2 v2.0.8
 ## explicit; go 1.16
 github.com/pelletier/go-toml/v2
