@@ -50,3 +50,45 @@ func storedPhone(input string) (string, bool) {
 	}
 	return p, true
 }
+
+var (
+	mobileInText = regexp.MustCompile(`(?:^|[^0-9])(?:\+86|0086|86)?(1[3-9][0-9]{9})(?:[^0-9]|$)`)
+)
+
+// ExtractMobileFromText finds the first mainland mobile number in a resume's raw text, or "". It is the cheap
+// way to know whose resume it is before (or when) the cleaning model does not say: for the duplicate check
+// before an expensive AI call, and as the fallback when cleaning fails. It reads "138-0000-0000" and
+// "138 0000 0000" as one number, accepts a +86 / 0086 / 86 prefix, and never takes a piece of a longer run of
+// digits (an ID number, an order number). A wrong hit costs nothing: the number the cleaning model reports is
+// checked again afterwards.
+func ExtractMobileFromText(text string) string {
+	if text == "" {
+		return ""
+	}
+	// the joined text first (the number as it is usually written, in groups); if that finds nothing, the text
+	// as it is, since joining can also glue a stray digit to a number ("共 3 13800000000")
+	if m := mobileInText.FindStringSubmatch(joinDigitGroups(text)); m != nil {
+		return m[1]
+	}
+	if m := mobileInText.FindStringSubmatch(text); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// joinDigitGroups removes a space or hyphen that sits between two digits ("138-0000-0000" -> "13800000000").
+// Every such separator goes, not only the first of a run: "1-3-8" has two.
+func joinDigitGroups(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	rs := []rune(s)
+	for i, r := range rs {
+		if (r == ' ' || r == '-' || r == '\t') && i > 0 && i+1 < len(rs) && isDigit(rs[i-1]) && isDigit(rs[i+1]) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func isDigit(r rune) bool { return r >= '0' && r <= '9' }

@@ -38,3 +38,32 @@ func TestStoredPhone(t *testing.T) {
 		t.Error("more than 32 digits must be refused")
 	}
 }
+
+func TestExtractMobileFromText(t *testing.T) {
+	cases := map[string]string{
+		"手机：13800000000":                   "13800000000",
+		"电话 138-0000-0000，邮箱 a@b.com":      "13800000000",
+		"138 0000 0000":                    "13800000000",
+		"tel:(+86) 138 0000 0000":          "13800000000",
+		"+86 138 0000 0000":                "13800000000",
+		"+8613800000000":                   "13800000000",
+		"0086 13800000000":                 "13800000000",
+		"8613800000000":                    "13800000000",
+		"身份证 110101199001011234":           "", // the digits inside a longer run are not a number
+		"订单号 213800000000":                 "",
+		"13800000000123":                   "",
+		"联系：12800000000 或 13900000000":     "13900000000", // 128... is not a mobile prefix
+		"手机1：13700000001 手机2：13800000002":  "13700000001", // the first
+		"共 3 13800000000":                  "13800000000", // joining digit groups must not glue a stray digit on
+		"1-3-8-0-0-0-0-0-0-0-0":            "13800000000",
+		"年龄 25\n13800000000":               "13800000000", // a newline does not join digits
+		"":                                 "",
+		"no phone, only 2020.07 - 2023.05": "",
+		"0571-88888888 / 13600000000":      "13600000000",
+	}
+	for in, want := range cases {
+		if got := ExtractMobileFromText(in); got != want {
+			t.Errorf("ExtractMobileFromText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
