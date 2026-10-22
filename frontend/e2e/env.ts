@@ -15,6 +15,8 @@ const slot: Record<string, string> = Object.fromEntries(
     .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
 )
 
+/** The test database of this slot (dgt_saas_test, dgt_saas_test_N): the only database a spec may write to directly. */
+export const TEST_DB_NAME = slot.TEST_DB_NAME
 /** Vite, started by Playwright: 35273 (slot N: 35273+N). */
 export const WEB_PORT = Number(slot.TEST_WEB_PORT)
 export const WEB_ORIGIN = `http://localhost:${WEB_PORT}`
