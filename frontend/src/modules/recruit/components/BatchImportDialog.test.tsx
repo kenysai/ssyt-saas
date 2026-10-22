@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { batchApi, jobApi, type BatchProgress } from '../api'
-import { BatchImportDialog } from './BatchImportDialog'
+import { BATCH_POLL_MS, BatchImportDialog } from './BatchImportDialog'
 
 const ok = <T,>(data: T) => ({ success: true, data }) as never
 const jobs = [
@@ -132,7 +132,8 @@ describe('BatchImportDialog running and done', () => {
     vi.spyOn(batchApi, 'progress').mockResolvedValue(ok(progress()))
     const { onClose } = await begin()
     await screen.findByText('AI 流水线运行中')
-    await userEvent.keyboard('{Escape}')
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' })
+    fireEvent.click(document.querySelector('.MuiBackdrop-root')!)
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: '关闭' })).toBeDisabled()
   })
@@ -156,6 +157,20 @@ describe('BatchImportDialog running and done', () => {
     await userEvent.click(screen.getByRole('button', { name: '再导入一批' }))
     expect(screen.getByRole('button', { name: '开始批量 AI 解析入库' })).toBeDisabled()
     expect(screen.queryByText('a.pdf')).not.toBeInTheDocument()
+  })
+
+  it('stops asking for the progress once the batch is done', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const poll = vi.spyOn(batchApi, 'progress').mockResolvedValue(ok(progress({ status: 'done', done: 2, success_count: 2 })))
+      await begin()
+      expect(await screen.findByText('本批 AI 评分 Top 5 候选人')).toBeInTheDocument()
+      const calls = poll.mock.calls.length
+      await act(async () => { await vi.advanceTimersByTimeAsync(BATCH_POLL_MS * 5) })
+      expect(poll).toHaveBeenCalledTimes(calls)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('says when nobody of the batch was stored', async () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { SSEHttpError } from '@/api/sse'
@@ -321,7 +321,9 @@ describe('ResumeUploadDialog while it works', () => {
     await pickFile(); await pickJob()
     await userEvent.click(screen.getByRole('button', { name: 'AI 分析并入库' }))
     expect(await screen.findByText('清洗大师正在处理简历...')).toBeInTheDocument()
-    await userEvent.keyboard('{Escape}')
+    // Escape on the dialog itself (the focus may be on the body after the button went away) and a click on the backdrop
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' })
+    fireEvent.click(document.querySelector('.MuiBackdrop-root')!)
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: '关闭' })).toBeDisabled()
     finish()
