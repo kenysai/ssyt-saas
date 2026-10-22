@@ -229,6 +229,31 @@ describe('KanbanPage: moving a card', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('takes the card back on the board it was dragged on, even when the HR filter was changed while the server was thinking', async () => {
+    const gate = deferred<never>()
+    vi.spyOn(candidateApi, 'changeStatus').mockReturnValue(gate.promise as never)
+    let all = 0
+    const get = vi.spyOn(candidateApi, 'list').mockImplementation(async (params) => {
+      if (params?.creator_ids) return { success: true, data: { items: [], total: 0, page: 1, page_size: 500 } }
+      if (++all > 1) return new Promise(() => {}) // asking for the whole board again: no answer, so that only the cache shows
+      return { success: true, data: { items: [cand({ current_status: '待审' })], total: 1, page: 1, page_size: 500 } }
+    })
+    renderWithProviders(<KanbanPage />)
+    await screen.findAllByTestId('kanban-card')
+    drop(1, '面试中')
+    await waitFor(() => expect(namesIn('面试中')).toEqual(['候选人1']))
+    await userEvent.click(await screen.findByRole('combobox', { name: '所属 HR' })) // the filter changes while the request is out
+    await userEvent.click(await screen.findByRole('option', { name: '李HR' }))
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.objectContaining({ creator_ids: 'u1' })))
+    gate.reject({ response: { status: 404, data: { error: { code: 'RECRUIT_CANDIDATE_NOT_FOUND', message: 'x' } } } })
+    expect(await screen.findByText('移动失败：候选人不存在')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('combobox', { name: '所属 HR' })) // back to the whole board, shown from its cache
+    await userEvent.click(await screen.findByRole('option', { name: '李HR' }))
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3))
+    expect(namesIn('待审')).toEqual(['候选人1'])
+    expect(namesIn('面试中')).toEqual([])
+  })
+
   it('asks to try again when the failure has no reason of its own', async () => {
     list([cand()])
     vi.spyOn(candidateApi, 'changeStatus').mockRejectedValue(new Error('Network Error'))

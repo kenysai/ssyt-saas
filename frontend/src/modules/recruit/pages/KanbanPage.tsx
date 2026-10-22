@@ -58,11 +58,13 @@ export function KanbanPage() {
   const filtered = !!(filter.teamId || filter.jobId || filter.keyword)
 
   const move = useMutation({
-    mutationFn: ({ id, status }: { id: number; status: CandidateStatus; from: CandidateStatus }) => candidateApi.changeStatus(id, { status }),
+    // key is the board the card was dragged on: the filter may change before the server answers, and a refusal
+    // must put the card back on that board, not on the one shown by then.
+    mutationFn: ({ id, status }: { id: number; status: CandidateStatus; from: CandidateStatus; key: typeof boardKey }) => candidateApi.changeStatus(id, { status }),
     // The card is in its new column at once; what was there is kept to put it back.
-    onMutate: async ({ id, status }) => {
+    onMutate: async ({ id, status, key }) => {
       await queryClient.cancelQueries({ queryKey: ['candidates', 'kanban'] })
-      queryClient.setQueryData(boardKey, (old: Parameters<typeof withStatus>[0]) => withStatus(old, id, status))
+      queryClient.setQueryData(key, (old: Parameters<typeof withStatus>[0]) => withStatus(old, id, status))
     },
     onSuccess: (_, { id, status }) => {
       // the other views of the candidates and the timeline learn of it; the board already shows it, so it is not asked again
@@ -70,8 +72,8 @@ export function KanbanPage() {
       queryClient.invalidateQueries({ queryKey: ['candidate-timeline', id] })
       if (OPENS_RECORD.includes(status)) setOpenId(id)
     },
-    onError: (err, { id, from }) => {
-      queryClient.setQueryData(boardKey, (old: Parameters<typeof withStatus>[0]) => withStatus(old, id, from))
+    onError: (err, { id, from, key }) => {
+      queryClient.setQueryData(key, (old: Parameters<typeof withStatus>[0]) => withStatus(old, id, from))
       toast.error(`${t('recruit.toast.moveFailed')}${errorMessage(t, err, t('recruit.message.pleaseRetry'))}`)
     },
   })
@@ -84,7 +86,7 @@ export function KanbanPage() {
     const c = items.find((x) => x.id === active.id)
     const status = over?.id as CandidateStatus | undefined
     if (!c || !status || !KANBAN_STATUSES.includes(status) || c.current_status === status) return
-    move.mutate({ id: c.id, status, from: c.current_status })
+    move.mutate({ id: c.id, status, from: c.current_status, key: boardKey })
   }
 
   const nameOf = (id: unknown) => items.find((c) => c.id === id)?.name ?? ''
