@@ -47,6 +47,12 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 		return nil, err
 	}
 
+	// Every department must exist before anything is written, as in Update: an unknown one used to be dropped
+	// silently, leaving the employee created without it.
+	if err := s.checkDepartments(ctx, req.DepartmentIDs); err != nil {
+		return nil, err
+	}
+
 	// Resolve the company: explicit, else the WeCom-synced one.
 	var companyID int
 	if req.CompanyID != nil {
@@ -967,6 +973,14 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 			result.Skipped++
 		} else {
 			// Create
+			// The import has always created a row whose department ids are not all known without those departments
+			// (the dialog warns about them beforehand), unlike Create through the API, which refuses them.
+			knownDepts := make([]int, 0, len(row.DepartmentIDs))
+			for _, id := range row.DepartmentIDs {
+				if missing, err := s.repo.missingDepartment(ctx, []int{id}); err != nil || missing == 0 { // a database error stays: Create reports it
+					knownDepts = append(knownDepts, id)
+				}
+			}
 			createReq := &CreateEmployeeRequest{
 				Name:          row.Name,
 				EmployeeNo:    row.EmployeeNo,
@@ -979,7 +993,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 				Position:      row.Position,
 				BaseLevel:     row.BaseLevel,
 				HireDate:      row.HireDate,
-				DepartmentIDs: row.DepartmentIDs,
+				DepartmentIDs: knownDepts,
 				WorkplaceID:   workplaceID,
 				BaseCity:      row.BaseCity,
 			}

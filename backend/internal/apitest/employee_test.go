@@ -204,3 +204,36 @@ func TestEmployeeCreateWithUnknownProject(t *testing.T) {
 		t.Fatalf("employee was created despite the bad project: %d", n)
 	}
 }
+
+// Creating an employee with a department that does not exist is refused like updating one (it used to create the
+// employee without the department and answer 201); nothing is stored. A deleted department counts as missing. The
+// import keeps creating such a row without the unknown department (its dialog warns about them first).
+func TestEmployeeCreateRefusesAnUnknownDepartment(t *testing.T) {
+	env := testutil.New(t)
+	dept := env.Department(t, "存在", 0)
+	gone := env.Department(t, "已删除", 0)
+	env.Exec(t, `UPDATE departments SET deleted_at = NOW() WHERE id = $1`, gone)
+	for _, id := range []int{999999, gone} {
+		r := env.Do(t, testutil.Admin, "POST", "/api/employees", map[string]any{"name": "新人", "department_ids": []int{dept, id}})
+		wantCoded(t, r, 400, "EMPLOYEE_DEPARTMENT_NOT_FOUND", map[string]any{"id": float64(id)})
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE name = '新人'`); n != 0 {
+		t.Fatalf("%d employees stored by refused requests", n)
+	}
+	r := env.Do(t, testutil.Admin, "POST", "/api/employees", map[string]any{"name": "新人", "department_ids": []int{dept}})
+	want(t, r, 201)
+	if n := env.QueryInt(t, `SELECT count(*) FROM employee_departments WHERE employee_id = $1 AND department_id = $2`, idOf(r.Map(t)), dept); n != 1 {
+		t.Fatal("the department was not assigned")
+	}
+
+	imp := env.Do(t, testutil.Admin, "POST", "/api/employees/import", map[string]any{"rows": []any{
+		map[string]any{"name": "导入", "employee_no": "IMP-1", "department_ids": []int{dept, 999999}}}})
+	want(t, imp, 200)
+	if n := env.QueryInt(t, `SELECT count(*) FROM employees e JOIN employee_departments d ON d.employee_id = e.id
+		WHERE e.employee_no = 'IMP-1' AND d.department_id = $1`, dept); n != 1 {
+		t.Fatal("the import did not create the row with its known department")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employee_departments d JOIN employees e ON e.id = d.employee_id WHERE e.employee_no = 'IMP-1'`); n != 1 {
+		t.Fatal("the import assigned the unknown department")
+	}
+}
