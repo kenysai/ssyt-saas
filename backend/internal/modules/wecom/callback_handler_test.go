@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -38,13 +39,20 @@ func (f *fakeContacts) HandleEmployeeCallback(_ context.Context, uid string, ct 
 	return nil
 }
 
+// testCallbackHandler is the handler with its clock at the timestamp the tests sign their deliveries with.
+func testCallbackHandler(c *CallbackCrypto, fa approvalCallbackProcessor, fc contactChangeProcessor) *CallbackHandler {
+	h := NewCallbackHandler(c, fa, fc)
+	h.now = func() time.Time { return time.Unix(1700000000, 0) }
+	return h
+}
+
 func newTestRouter(t *testing.T) (*gin.Engine, *CallbackCrypto, *fakeApprovals, *fakeContacts) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	c := newTestCrypto(t)
 	fa, fc := &fakeApprovals{}, &fakeContacts{}
 	r := gin.New()
-	NewCallbackHandler(c, fa, fc).RegisterPublicRoutes(r.Group("/api"))
+	testCallbackHandler(c, fa, fc).RegisterPublicRoutes(r.Group("/api"))
 	return r, c, fa, fc
 }
 

@@ -36,7 +36,7 @@ func newAuditedRouter(t *testing.T) (r *gin.Engine, c *CallbackCrypto, fa *fakeA
 	t.Cleanup(func() { rec.Close(context.Background()) })
 	r = gin.New()
 	r.Use(audit.Middleware(rec, nil, audit.Options{}))
-	NewCallbackHandler(c, fa, fc).RegisterPublicRoutes(r.Group("/api"))
+	testCallbackHandler(c, fa, fc).RegisterPublicRoutes(r.Group("/api"))
 	// newEvents flushes and returns what was recorded since the last call
 	seen := 0
 	newEvents = func() []audit.Event {

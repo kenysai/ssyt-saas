@@ -264,7 +264,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		} else if callbackCrypto, err := wecom.NewCallbackCrypto(cfg.WeCom.Token, cfg.WeCom.EncodingAESKey, cfg.WeCom.CorpID); err != nil {
 			log.Warn("invalid WeCom callback config; WeCom callback route disabled", zap.Error(err))
 		} else {
-			wecomCallbackHandler = wecom.NewCallbackHandler(callbackCrypto, approvalService, orgSyncService)
+			wecomCallbackHandler = wecom.NewCallbackHandler(callbackCrypto, approvalService, orgSyncService).WithReplayGuard(rd.Client)
 			log.Info("WeCom callback enabled at /api/wecom/callback")
 		}
 	}

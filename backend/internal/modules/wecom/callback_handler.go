@@ -6,15 +6,30 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/dgt-saas/backend/internal/pkg/audit"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 )
 
 const callbackMaxBodyBytes = 1 << 20 // 1MB
+
+const (
+	// callbackTimestampWindow is how far the timestamp of a delivery may be from now (WeCom's own retries come
+	// seconds apart). A signed delivery is only accepted once inside it, so a copy of one that was captured cannot be
+	// sent again later to change data or to fill the audit trail.
+	callbackTimestampWindow = 5 * time.Minute
+	// the signature of an accepted delivery is remembered for as long as its timestamp stays acceptable (both
+	// directions of the window); the prefix is the one the integration harness clears between tests
+	callbackSeenTTL    = 2*callbackTimestampWindow + time.Minute
+	callbackSeenPrefix = "ratelimit:wecom-callback-seen:"
+)
 
 // approvalCallbackProcessor is satisfied by *ApprovalService.
 type approvalCallbackProcessor interface {
@@ -36,10 +51,19 @@ type CallbackHandler struct {
 	approvals approvalCallbackProcessor
 	contacts  contactChangeProcessor
 	log       *zap.Logger
+	seen      *redis.Client    // remembers the deliveries accepted inside the window; nil = only the window is checked
+	now       func() time.Time // the clock (tests)
+}
+
+// WithReplayGuard remembers the signature of every accepted delivery in Redis for the length of the timestamp
+// window, so that the same delivery is refused when it is sent again. Without it (no Redis) only the window applies.
+func (h *CallbackHandler) WithReplayGuard(rc *redis.Client) *CallbackHandler {
+	h.seen = rc
+	return h
 }
 
 func NewCallbackHandler(crypto *CallbackCrypto, approvals approvalCallbackProcessor, contacts contactChangeProcessor) *CallbackHandler {
-	return &CallbackHandler{crypto: crypto, approvals: approvals, contacts: contacts, log: zap.L()}
+	return &CallbackHandler{crypto: crypto, approvals: approvals, contacts: contacts, log: zap.L(), now: time.Now}
 }
 
 // RegisterPublicRoutes registers GET/POST /wecom/callback on a public group.
@@ -110,6 +134,13 @@ func (h *CallbackHandler) ReceiveEvent(c *gin.Context) {
 		h.reject(c, "event", err)
 		return
 	}
+	// A replayed delivery is not WeCom's: it is refused before the request counts as authentic, so that it is merged
+	// and bounded in the audit trail like any anonymous failure.
+	seenKey, err := h.claim(c)
+	if err != nil {
+		h.reject(c, "event", err)
+		return
+	}
 	audit.Authentic(c) // signed by WeCom: a failure from here on is recorded as it is, not merged
 
 	var msg callbackMessage
@@ -125,12 +156,53 @@ func (h *CallbackHandler) ReceiveEvent(c *gin.Context) {
 		annotateCallback(c, &msg) // the audit trail records a delivery that changed something or failed
 	}
 	if err != nil {
+		h.release(seenKey) // WeCom retries a failed delivery as it was: it must be accepted again
 		h.log.Error("wecom callback: handling failed",
 			zap.String("event", msg.Event), zap.String("change_type", msg.ChangeType), zap.Error(err))
 		response.Error(c, apperrors.Internal)
 		return
 	}
 	c.String(http.StatusOK, "success")
+}
+
+// claim checks the timestamp of a delivery against the window and claims its signature: a delivery seen before is
+// ErrCallbackReplayed. It returns the Redis key it holds ("" when nothing is remembered). A Redis that cannot be
+// reached does not stop WeCom's deliveries (the window still applies).
+func (h *CallbackHandler) claim(c *gin.Context) (string, error) {
+	ts, err := strconv.ParseInt(c.Query("timestamp"), 10, 64)
+	if err != nil {
+		return "", ErrCallbackStale
+	}
+	if d := h.now().Sub(time.Unix(ts, 0)); d > callbackTimestampWindow || d < -callbackTimestampWindow {
+		return "", ErrCallbackStale
+	}
+	if h.seen == nil {
+		return "", nil
+	}
+	key := callbackSeenPrefix + strings.ToLower(c.Query("msg_signature"))
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+	defer cancel()
+	ok, err := h.seen.SetNX(ctx, key, "1", callbackSeenTTL).Result()
+	if err != nil {
+		h.log.Warn("wecom callback: could not check for a replay", zap.Error(err))
+		return "", nil
+	}
+	if !ok {
+		return "", ErrCallbackReplayed
+	}
+	return key, nil
+}
+
+// release forgets a claimed delivery whose handling failed.
+func (h *CallbackHandler) release(key string) {
+	if key == "" || h.seen == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := h.seen.Del(ctx, key).Err(); err != nil {
+		h.log.Warn("wecom callback: could not release a failed delivery", zap.Error(err))
+	}
 }
 
 // annotateCallback says in the audit event what the delivery was about. The WeCom user id is an account name in
@@ -242,7 +314,8 @@ func (h *CallbackHandler) handleContact(ctx context.Context, msg *callbackMessag
 
 func (h *CallbackHandler) reject(c *gin.Context, stage string, err error) {
 	h.log.Warn("wecom callback: rejected", zap.String("stage", stage), zap.String("client_ip", c.ClientIP()), zap.Error(err))
-	if errors.Is(err, ErrCallbackInvalidSignature) || errors.Is(err, ErrCallbackReceiverMismatch) {
+	if errors.Is(err, ErrCallbackInvalidSignature) || errors.Is(err, ErrCallbackReceiverMismatch) ||
+		errors.Is(err, ErrCallbackStale) || errors.Is(err, ErrCallbackReplayed) {
 		response.Error(c, ErrCallbackRejected)
 		return
 	}

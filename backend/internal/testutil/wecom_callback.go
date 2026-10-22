@@ -6,10 +6,15 @@ import (
 	"crypto/cipher"
 	"encoding/base64"
 	"encoding/binary"
+	"strconv"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/dgt-saas/backend/internal/modules/wecom"
 )
+
+var callbackSeq atomic.Int64
 
 // The WeCom callback ("接收消息与事件") is configured in the test environment, so its routes exist like in production.
 const (
@@ -20,7 +25,14 @@ const (
 
 // WeComCallback returns the path (with signature, timestamp and nonce) and the body of a callback delivery of
 // inner (the decrypted event XML), encrypted and signed the way WeCom does it. forged spoils the signature.
+// The delivery is stamped with the current time and a nonce of its own, so that two deliveries are never taken for a replay.
 func (e *Env) WeComCallback(t testing.TB, inner string, forged bool) (path string, body []byte) {
+	t.Helper()
+	return e.WeComCallbackAt(t, inner, forged, time.Now())
+}
+
+// WeComCallbackAt is WeComCallback for a delivery stamped with the given time (a stale or future one is refused).
+func (e *Env) WeComCallbackAt(t testing.TB, inner string, forged bool, at time.Time) (path string, body []byte) {
 	t.Helper()
 	crypto, err := wecom.NewCallbackCrypto(weComCallbackToken, weComCallbackAESKey, weComCorpID)
 	if err != nil {
@@ -48,7 +60,7 @@ func (e *Env) WeComCallback(t testing.TB, inner string, forged bool) (path strin
 	cipher.NewCBCEncrypter(block, key[:aes.BlockSize]).CryptBlocks(out, plain.Bytes())
 	enc := base64.StdEncoding.EncodeToString(out)
 
-	const timestamp, nonce = "1700000000", "test-nonce"
+	timestamp, nonce := strconv.FormatInt(at.Unix(), 10), "test-nonce-"+strconv.FormatInt(callbackSeq.Add(1), 10)
 	sig := crypto.Signature(timestamp, nonce, enc)
 	if forged {
 		sig = "0000000000000000000000000000000000000000"

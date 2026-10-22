@@ -5,6 +5,7 @@ package apitest
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dgt-saas/backend/internal/testutil"
 )
@@ -108,4 +109,40 @@ func TestAuditWeComCallbackKeepsEveryFailedDelivery(t *testing.T) {
 	if total != 3 || len(forged) > 3 {
 		t.Fatalf("forged deliveries: %d rows counting %d", len(forged), total)
 	}
+}
+
+// A delivery that was signed by WeCom is accepted once: sending the same request again (a copy that was captured) is
+// refused 403 and changes nothing, and so does a delivery whose timestamp is outside the window, however well signed.
+// The refused ones are anonymous failures, merged and bounded in the audit trail: they cannot fill it.
+func TestWeComCallbackReplayIsRefused(t *testing.T) {
+	env := testutil.New(t)
+	env.Exec(t, `INSERT INTO approval_instances (business_type, business_id, wecom_instance_id, approval_status, title)
+		VALUES ('offer', 1, 'SPREPLAY', 'pending', 'offer')`)
+	path, body := env.WeComCallback(t, approvalEvent("SPREPLAY", "3"), false)
+	want(t, env.DoRaw(t, testutil.Anonymous, "POST", path, "text/xml", body), 200)
+	env.Exec(t, `UPDATE approval_instances SET approval_status = 'pending' WHERE wecom_instance_id = 'SPREPLAY'`)
+	for i := 0; i < 30; i++ {
+		wantErr(t, env.DoRaw(t, testutil.Anonymous, "POST", path, "text/xml", body), 403, "WECOM_CALLBACK_REJECTED")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM approval_instances WHERE wecom_instance_id = 'SPREPLAY' AND approval_status = 'pending'`); n != 1 {
+		t.Fatal("a replayed delivery changed the approval again")
+	}
+	env.AuditFlush(t)
+	if n := len(auditRows(t, env, "route = '/api/wecom/callback'")); n > 3 {
+		t.Fatalf("%d audit rows for one accepted delivery and 30 replays: the trail can be filled", n)
+	}
+
+	for _, off := range []time.Duration{-time.Hour, time.Hour} {
+		p, b := env.WeComCallbackAt(t, approvalEvent("SPREPLAY", "3"), false, time.Now().Add(off))
+		wantErr(t, env.DoRaw(t, testutil.Anonymous, "POST", p, "text/xml", b), 403, "WECOM_CALLBACK_REJECTED")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM approval_instances WHERE wecom_instance_id = 'SPREPLAY' AND approval_status = 'pending'`); n != 1 {
+		t.Fatal("a delivery outside the window changed the approval")
+	}
+
+	// a delivery that failed is not remembered: WeCom's retry of it is handled
+	p, b := env.WeComCallback(t, `<xml><MsgType><![CDATA[event]]></MsgType><Event><![CDATA[change_contact]]></Event>`+
+		`<ChangeType><![CDATA[update_user]]></ChangeType><UserID><![CDATA[wx-zhang]]></UserID></xml>`, false)
+	wantErr(t, env.DoRaw(t, testutil.Anonymous, "POST", p, "text/xml", b), 500, "INTERNAL_ERROR")
+	wantErr(t, env.DoRaw(t, testutil.Anonymous, "POST", p, "text/xml", b), 500, "INTERNAL_ERROR")
 }

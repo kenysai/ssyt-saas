@@ -27,6 +27,8 @@ var (
 	ErrCallbackInvalidSignature = errors.New("wecom callback: invalid signature")
 	ErrCallbackDecrypt          = errors.New("wecom callback: decrypt failed")
 	ErrCallbackReceiverMismatch = errors.New("wecom callback: receiveid mismatch")
+	ErrCallbackStale            = errors.New("wecom callback: timestamp outside the accepted window")
+	ErrCallbackReplayed         = errors.New("wecom callback: delivery already seen")
 )
 
 // CallbackCrypto verifies and decrypts WeCom callback payloads.
