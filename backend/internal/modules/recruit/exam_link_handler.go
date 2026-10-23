@@ -98,12 +98,14 @@ func (p *publicExam) Start(c *gin.Context) {
 	if !p.body(c, examSmallBodyLimit, &ignored, true) {
 		return
 	}
-	id, out, err := p.ex.LinkStart(p.context(c), c.Param("token"), p.guard)
+	id, started, out, err := p.ex.LinkStart(p.context(c), c.Param("token"), p.guard)
 	if err != nil {
 		p.fail(c, err)
 		return
 	}
-	audit.Detail(c, "exam_id", id) // which exam, never who the candidate is
+	if started { // a repeated start is no event: the rule records a success only when it is annotated
+		audit.Detail(c, "exam_id", id) // which exam, never who the candidate is
+	}
 	response.OK(c, out)
 }
 

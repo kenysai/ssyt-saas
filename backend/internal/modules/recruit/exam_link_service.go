@@ -187,31 +187,36 @@ func (e *Exam) LinkView(ctx context.Context, token string, guard ExamLinkGuard) 
 	return v, nil
 }
 
-// LinkStart starts the clock (once) and returns the questions.
-func (e *Exam) LinkStart(ctx context.Context, token string, guard ExamLinkGuard) (examID int, _ *ExamStartView, err error) {
+// examMaxSeq is the highest save number accepted: an autosave every 15 seconds does not get near it in a day, and a
+// number that the INTEGER column cannot hold must be a 400 of the field, not a database error.
+const examMaxSeq = 1000000
+
+// LinkStart starts the clock (once) and returns the questions. started says that this request started the clock (the
+// audit trail records the start of an exam once, not every repeated call).
+func (e *Exam) LinkStart(ctx context.Context, token string, guard ExamLinkGuard) (examID int, started bool, _ *ExamStartView, err error) {
 	l, err := e.open(ctx, token, linkKindStart, guard)
 	if err != nil {
-		return 0, nil, err
+		return 0, false, nil, err
 	}
 	if err := e.refuse(ctx, l, true); err != nil {
-		return 0, nil, err
+		return 0, false, nil, err
 	}
 	if l.StartedAt == nil {
-		if _, err := e.repo.StartExam(ctx, e.repo.pool, l.ID); err != nil {
-			return 0, nil, err
+		if started, err = e.repo.StartExam(ctx, e.repo.pool, l.ID); err != nil {
+			return 0, false, nil, err
 		}
 		if l, err = e.repo.LookupExamLink(ctx, e.repo.pool, hashExamToken(token), false); err != nil { // also when somebody else started it first
-			return 0, nil, err
+			return 0, false, nil, err
 		}
 		if l.submitted() {
-			return 0, nil, ErrExamAlreadySubmitted
+			return 0, false, nil, ErrExamAlreadySubmitted
 		}
 	}
 	paper, err := l.paper()
 	if err != nil {
-		return 0, nil, err
+		return 0, false, nil, err
 	}
-	return l.ID, &ExamStartView{Questions: publicQuestions(paper), Answers: l.Answers, SaveSeq: l.SaveSeq, DeadlineAt: l.DeadlineAt, ServerTime: l.DBNow}, nil
+	return l.ID, started, &ExamStartView{Questions: publicQuestions(paper), Answers: l.Answers, SaveSeq: l.SaveSeq, DeadlineAt: l.DeadlineAt, ServerTime: l.DBNow}, nil
 }
 
 // LinkSave stores an autosave.
@@ -227,7 +232,7 @@ func (e *Exam) LinkSave(ctx context.Context, token string, req *ExamSaveRequest,
 	if err != nil {
 		return nil, err
 	}
-	if req.Seq < 1 {
+	if req.Seq < 1 || req.Seq > examMaxSeq {
 		return nil, invalid("seq", "保存序号必须是正整数")
 	}
 	answers, err := cleanExamAnswers(paper, req.Answers)
@@ -279,7 +284,7 @@ func (e *Exam) LinkSubmit(ctx context.Context, token string, req *ExamSubmitRequ
 	}
 	maxSeq := math.MaxInt32
 	if req.Seq != nil {
-		if *req.Seq < 1 {
+		if *req.Seq < 1 || *req.Seq > examMaxSeq {
 			return 0, invalid("seq", "保存序号必须是正整数")
 		}
 		maxSeq = *req.Seq

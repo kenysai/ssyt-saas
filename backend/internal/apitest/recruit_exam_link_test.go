@@ -272,6 +272,11 @@ func TestExamAutosaveRefusesWhatDoesNotFit(t *testing.T) {
 	bad("code over 8000", map[string]any{"seq": 1, "answers": map[string]any{"4": strings.Repeat("c", 8001)}}, "RECRUIT_FIELD_TOO_LONG", "answers")
 	bad("no number", map[string]any{"answers": map[string]any{}}, "RECRUIT_FIELD_INVALID", "seq")
 	bad("number 0", map[string]any{"seq": 0, "answers": map[string]any{}}, "RECRUIT_FIELD_INVALID", "seq")
+	bad("a number over int4", map[string]any{"seq": 3000000000, "answers": map[string]any{}}, "RECRUIT_FIELD_INVALID", "seq")
+	bad("a number over the cap", map[string]any{"seq": 1000001, "answers": map[string]any{}}, "RECRUIT_FIELD_INVALID", "seq")
+	if r := examPub(t, env, "POST", token, "/submit", map[string]any{"seq": 3000000000, "answers": map[string]any{}}); r.Status != 400 {
+		t.Errorf("a submit with a number over int4 is a 400: %s", r)
+	}
 	bad("negative counters", map[string]any{"seq": 1, "answers": map[string]any{}, "switch_count": -1}, "RECRUIT_FIELD_INVALID", "counters")
 	bad("absurd counters", map[string]any{"seq": 1, "answers": map[string]any{}, "paste_count": 10001}, "RECRUIT_FIELD_INVALID", "counters")
 	bad("too many paste records", map[string]any{"seq": 1, "answers": map[string]any{}, "integrity": map[string]any{"pastes": make([]map[string]any, 201)}}, "RECRUIT_FIELD_INVALID", "counters")

@@ -117,6 +117,9 @@ func TestExamLinkIsNotAuditedAsAnAutosave(t *testing.T) {
 
 	want(t, examPub(t, env, "GET", token, "", nil), 200)
 	want(t, examPub(t, env, "POST", token, "/start", map[string]any{}), 200)
+	for i := 0; i < 3; i++ { // the start is idempotent and only the first one is an event
+		want(t, examPub(t, env, "POST", token, "/start", map[string]any{}), 200)
+	}
 	for seq := 1; seq <= 3; seq++ {
 		want(t, examPub(t, env, "PUT", token, "/answers", map[string]any{"seq": seq, "answers": map[string]any{"3": secret}}), 200)
 	}

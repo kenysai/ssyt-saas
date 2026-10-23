@@ -125,7 +125,7 @@ var overrides = map[string]override{
 	// recorded. Opening the page is no event; the start and the submission are, one row each. The answers are saved
 	// every 15 seconds: hundreds of rows an exam, so a successful save is not recorded (a refused one still is).
 	"GET /api/exam-link/:token":         {Skip: true},
-	"POST /api/exam-link/:token/start":  {Action: "start_exam"},
+	"POST /api/exam-link/:token/start":  {Action: "start_exam", Quiet: true}, // only the start that began the clock
 	"PUT /api/exam-link/:token/answers": {Skip: true},
 	"POST /api/exam-link/:token/submit": {Action: "submit_exam", Sync: true},
 }
