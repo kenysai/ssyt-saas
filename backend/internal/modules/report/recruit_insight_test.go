@@ -3,6 +3,7 @@ package report
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -172,7 +173,7 @@ func TestInsightUserMessage(t *testing.T) {
 		t.Errorf("a quiet period says so: %s", m)
 	}
 	// the intake signal speaks of resumes, not of a rate
-	s := signalSentence(Signal{Code: SignalIntakeDrop, Cur: 2, Base: 10})
+	s := signalSentence(Signal{Code: SignalIntakeDrop, Cur: 2, Base: 10}, langZH)
 	if !strings.Contains(s, "本期 2 份") || !strings.Contains(s, "平均每期 10 份") {
 		t.Errorf("%s", s)
 	}
@@ -235,7 +236,7 @@ func TestUnverifiedNumbers(t *testing.T) {
 
 func TestFallbackSummary(t *testing.T) {
 	c := sampleContext()
-	s := fallbackSummary(c)
+	s := fallbackSummary(c, langZH)
 	for _, want := range []string{
 		"本周共入库 120 份简历，最终入职 15 人。",
 		"漏斗各环节：简历入库 120、进入面试 70、待录用 25、成功入职 15。",
@@ -253,13 +254,13 @@ func TestFallbackSummary(t *testing.T) {
 	}
 	monthly := sampleContext()
 	monthly.Period = PeriodMonthly
-	if !strings.HasPrefix(fallbackSummary(monthly), "本月共入库") {
+	if !strings.HasPrefix(fallbackSummary(monthly, langZH), "本月共入库") {
 		t.Error("a monthly summary says 本月")
 	}
 	// nobody came in: the advice is to find resumes, and there is no funnel to describe
 	empty := &insightContext{Period: PeriodWeekly}
 	empty.normalize()
-	e := fallbackSummary(empty)
+	e := fallbackSummary(empty, langZH)
 	if !strings.Contains(e, "先补充简历来源") || strings.Contains(e, "漏斗各环节") || strings.Contains(e, "流失最多") {
 		t.Errorf("an empty week: %s", e)
 	}
@@ -269,15 +270,69 @@ func TestFallbackSummary(t *testing.T) {
 	for i := range quiet.Funnel {
 		quiet.Funnel[i].Lost = 0
 	}
-	q := fallbackSummary(quiet)
+	q := fallbackSummary(quiet, langZH)
 	if strings.Contains(q, "需要留意") || strings.Contains(q, "最需要关注") || !strings.Contains(q, "继续跟进在手候选人") {
 		t.Errorf("a quiet period: %s", q)
 	}
 	// every suggestion fits the limit of the prompt (30 characters)
-	for _, sug := range []string{suggestionForFunnel("", 0), suggestionForFunnel(StageInterview, 1), suggestionForFunnel(StageOffer, 1), suggestionForFunnel(StageOnboarded, 1),
-		suggestionForFunnel("", 5), suggestionForFacts(&insightContext{}), suggestionForFacts(c)} {
+	for _, sug := range []string{suggestionForFunnel("", 0, langZH), suggestionForFunnel(StageInterview, 1, langZH), suggestionForFunnel(StageOffer, 1, langZH), suggestionForFunnel(StageOnboarded, 1, langZH),
+		suggestionForFunnel("", 5, langZH), suggestionForFacts(&insightContext{}, langZH), suggestionForFacts(c, langZH)} {
 		if n := len([]rune(sug)); n > 30 || n == 0 {
 			t.Errorf("a suggestion of %d characters: %q", n, sug)
 		}
 	}
 }
+
+func TestFallbackSummaryEnglish(t *testing.T) {
+	c := sampleContext()
+	c.JobsNeedingAttention = []insightJob{{Job: "Test engineer", ProjectTeam: "Team One", Flags: []string{FlagOfferWaiting}}, {Job: "Go developer", ProjectTeam: "Team Three", Flags: []string{FlagNoActive, FlagStalled}}}
+	c.TeamPerformance = nil
+	c.normalize()
+	s := fallbackSummary(c, langEN)
+	for _, want := range []string{
+		"This week: 120 resumes came in and 15 hired.",
+		"Funnel: resumes in 120, interviews 70, offers pending 25, hired 15.",
+		"The stage that lost the most is \"Interviews\"",
+		"Needs attention: interview pass rate is clearly low", "Needs attention: interview no-show rate is clearly high",
+		"Jobs that need attention most:",
+		"\n1. Review the resume screening criteria and shorten the time to schedule interviews.", "\n3. ",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("the summary lacks %q:\n%s", want, s)
+		}
+	}
+	if hanRe.MatchString(s) {
+		t.Errorf("an English summary has no Chinese in it (job and team names aside):\n%s", s)
+	}
+	if left := unverifiedNumbers(s, c.snapshot()); len(left) != 0 {
+		t.Errorf("the English summary has only numbers of the data: %v", left)
+	}
+	monthly := sampleContext()
+	monthly.Period = PeriodMonthly
+	if !strings.HasPrefix(fallbackSummary(monthly, langEN), "This month:") {
+		t.Error("a monthly summary says this month")
+	}
+	empty := &insightContext{Period: PeriodWeekly}
+	empty.normalize()
+	if e := fallbackSummary(empty, langEN); !strings.Contains(e, "Add resume sources") || strings.Contains(e, "Funnel") || hanRe.MatchString(e) {
+		t.Errorf("an empty week: %s", e)
+	}
+	// every phrase of every signal and flag exists in both languages
+	for _, lang := range []string{langZH, langEN} {
+		for _, code := range []string{SignalInterviewPassLow, SignalNoShowHigh, SignalOfferAcceptLow, SignalIntakeDrop} {
+			if signalSentence(Signal{Code: code}, lang) == "" || suggestionForFacts(&insightContext{Signals: []Signal{{Code: code}}}, lang) == "" {
+				t.Errorf("%s %s has no wording", lang, code)
+			}
+			if lang == langEN && hanRe.MatchString(signalSentence(Signal{Code: code}, lang)+suggestionForFacts(&insightContext{Signals: []Signal{{Code: code}}}, lang)) {
+				t.Errorf("en %s is not English", code)
+			}
+		}
+		for _, f := range []string{FlagNoActive, FlagStalled, FlagReviewBacklog, FlagOfferWaiting, FlagOnboardOverdue, FlagFullButOpen} {
+			if flagPhrase(f, lang) == "" || (lang == langEN && hanRe.MatchString(flagPhrase(f, lang))) {
+				t.Errorf("%s flag %s", lang, f)
+			}
+		}
+	}
+}
+
+var hanRe = regexp.MustCompile(`\p{Han}`)

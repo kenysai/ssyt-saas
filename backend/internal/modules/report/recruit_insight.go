@@ -62,6 +62,7 @@ func (h *Handler) InsightWaiters() int { return int(h.rr.ins.waiting.Load()) }
 // force, the version that is current, and whether it can be reused.
 type insightPlan struct {
 	win      insightWindow
+	lang     string
 	key      insightKey
 	data     *insightContext
 	snapshot []byte
@@ -75,7 +76,7 @@ type insightPlan struct {
 
 // plan works out the context and the configuration, finds the current version and decides whether it stands. A forced
 // regeneration right after a version was made is refused (every click is a model call and a version).
-func (s *insightService) plan(ctx context.Context, w insightWindow, force bool) (*insightPlan, error) {
+func (s *insightService) plan(ctx context.Context, w insightWindow, lang string, force bool) (*insightPlan, error) {
 	data, err := s.rr.buildInsightContext(ctx, w)
 	if err != nil {
 		return nil, err
@@ -84,7 +85,7 @@ func (s *insightService) plan(ctx context.Context, w insightWindow, force bool) 
 	if err != nil {
 		return nil, err
 	}
-	p := &insightPlan{win: w, key: w.key(), data: data, snapshot: data.snapshot(), ctxHash: data.hash(), cfg: cfg, force: force}
+	p := &insightPlan{win: w, lang: lang, key: w.key(lang), data: data, snapshot: data.snapshot(), ctxHash: data.hash(), cfg: cfg, force: force}
 	p.cfgHash = insightConfig{Model: cfg.EffectiveModel(), Prompt: cfg.Prompt, Temperature: cfg.Temperature, MaxTokens: cfg.MaxTokens,
 		HasAPIKey: s.rr.deps.AI.Configured(), Schema: insightSchemaVersion}.hash()
 	if p.current, err = s.rr.repo.currentInsight(ctx, p.key); err != nil {
@@ -136,7 +137,7 @@ var (
 // the request any more (the status was sent with the first event): a problem is an "error" event with a code. An
 // error with fatal=false is a degradation: the text shown so far is replaced by the local summary that follows.
 func (s *insightService) stream(ctx context.Context, p *insightPlan, actor string, emit insightEmit) {
-	emit(map[string]any{"stage": "open", "period": p.win.Period, "start": p.win.Start.Format(dateFmt), "end": p.win.End.Format(dateFmt)})
+	emit(map[string]any{"stage": "open", "period": p.win.Period, "lang": p.lang, "start": p.win.Start.Format(dateFmt), "end": p.win.End.Format(dateFmt)})
 	emit(map[string]any{"stage": "init"})
 	reuse := func(v *insightVersion) {
 		emit(map[string]any{"stage": "delta", "text": v.Summary})
@@ -206,7 +207,7 @@ func (s *insightService) stream(ctx context.Context, p *insightPlan, actor strin
 		}
 		return v
 	}
-	fallback := fallbackSummary(p.data)
+	fallback := fallbackSummary(p.data, p.lang)
 
 	// no API key: the summary the code writes is the insight, kept as a version of its own kind
 	if !s.rr.deps.AI.Configured() {
@@ -224,7 +225,7 @@ func (s *insightService) stream(ctx context.Context, p *insightPlan, actor strin
 	emit(map[string]any{"stage": "calling", "model": p.cfg.EffectiveModel()})
 	res, err := s.rr.deps.AI.CompleteStream(ctx, "recruit_report_insight",
 		aiclient.CallOptions{Model: p.cfg.Model, Temperature: aiclient.Temp(p.cfg.Temperature), MaxTokens: p.cfg.MaxTokens},
-		p.cfg.Prompt, insightUserMessage(p.data),
+		languageInstruction(p.cfg.Prompt, p.lang), insightUserMessage(p.data),
 		func(chunk string) { emit(map[string]any{"stage": "delta", "text": chunk}) })
 	if ctx.Err() != nil || errors.Is(err, aiclient.ErrCanceled) || errors.Is(err, context.Canceled) {
 		return // the client left: nothing to save, the lease goes back
