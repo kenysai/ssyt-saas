@@ -1,4 +1,4 @@
-import { useRef, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react'
 import { Box, Checkbox, FormControlLabel, Paper, Radio, RadioGroup, TextField, Typography } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import type { ExamAnswer, ExamPublicQuestion } from '../examApi'
@@ -23,8 +23,16 @@ const TAB = '  '
 export function ExamQuestionInput({ index, question: q, value, onChange, onPaste }: ExamQuestionInputProps) {
   const { t } = useTranslation()
   const escaped = useRef(false)
+  const box = useRef<HTMLTextAreaElement | null>(null)
+  // where the caret goes once the text with the two new spaces is in the box (set before the next key can be typed)
+  const caret = useRef<number | null>(null)
   const labelId = `exam-q-${q.id}`
   const text = typeof value === 'string' ? value : ''
+
+  useLayoutEffect(() => {
+    if (caret.current !== null && box.current) box.current.setSelectionRange(caret.current, caret.current)
+    caret.current = null
+  }, [text])
 
   const paste = (e: ClipboardEvent) => onPaste(e.clipboardData.getData('text').length)
   const codeKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -34,11 +42,9 @@ export function ExamQuestionInput({ index, question: q, value, onChange, onPaste
     }
     if (e.key === 'Tab' && !e.shiftKey && !escaped.current) {
       e.preventDefault()
-      const el = e.currentTarget
-      const { selectionStart: from, selectionEnd: to } = el
+      const { selectionStart: from, selectionEnd: to } = e.currentTarget
+      caret.current = from + TAB.length
       onChange(text.slice(0, from) + TAB + text.slice(to))
-      // the caret goes after the spaces once React has written the new text
-      requestAnimationFrame(() => el.setSelectionRange(from + TAB.length, from + TAB.length))
       return
     }
     escaped.current = false
@@ -107,7 +113,7 @@ export function ExamQuestionInput({ index, question: q, value, onChange, onPaste
             onChange={(e) => onChange(e.target.value)}
             onPaste={paste}
             slotProps={{
-              htmlInput: { 'aria-labelledby': labelId, maxLength: 8000, onKeyDown: codeKey, spellCheck: false, autoCapitalize: 'off', autoCorrect: 'off', style: { fontFamily: 'monospace', fontSize: 13, whiteSpace: 'pre', overflowX: 'auto' } },
+              htmlInput: { 'aria-labelledby': labelId, maxLength: 8000, onKeyDown: codeKey, ref: box, spellCheck: false, autoCapitalize: 'off', autoCorrect: 'off', style: { fontFamily: 'monospace', fontSize: 13, whiteSpace: 'pre', overflowX: 'auto' } },
               input: { sx: { borderRadius: '0 0 4px 4px' } },
             }}
           />

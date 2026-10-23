@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ExamAnswer, ExamPublicQuestion } from '../examApi'
@@ -59,6 +60,19 @@ describe('ExamQuestionInput', () => {
     expect(onChange).toHaveBeenCalledWith('a  b')
     rerender(<ExamQuestionInput index={0} question={code} value={value} onChange={onChange} onPaste={() => undefined} />)
     expect(box).toHaveFocus()
+  })
+
+  it('keeps the caret after the two spaces for the very next key, however fast it comes (the caret is not set on a later frame)', async () => {
+    function Box() {
+      const [v, setV] = useState('def f(x):\n')
+      return <ExamQuestionInput index={0} question={code} value={v} onChange={(x) => setV(x as string)} onPaste={() => undefined} />
+    }
+    render(<Box />)
+    const box = screen.getByPlaceholderText(/在这里写代码/) as HTMLTextAreaElement
+    await userEvent.click(box)
+    await userEvent.keyboard('{Control>}{End}{/Control}')
+    await userEvent.keyboard('{Tab}return x + 1')
+    expect(box.value).toBe('def f(x):\n  return x + 1')
   })
 
   it('lets Tab leave the code box after Escape, for the keyboard user', async () => {
