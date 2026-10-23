@@ -4,6 +4,7 @@ import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { candidateApi, interviewApi, type CandidateDetail } from '../api'
+import { examApi } from '../examApi'
 import { CandidateDetailDrawer } from './CandidateDetailDrawer'
 
 const detail = {
@@ -63,5 +64,17 @@ describe('CandidateDetailDrawer tabs', () => {
     fireEvent.click(screen.getByTestId('toggle')) // closed
     fireEvent.click(screen.getByTestId('toggle')) // opened for the same candidate again
     expect(await screen.findByRole('tab', { name: '面试记录' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('has a written-exam tab after the resume and before the offer, that shows the exams of the candidate', async () => {
+    mock()
+    const list = vi.spyOn(examApi, 'list').mockResolvedValue({ success: true, data: [] })
+    renderWithProviders(<CandidateDetailDrawer candidateId={5} onClose={() => {}} />)
+    const tabs = (await screen.findAllByRole('tab')).map((t) => t.textContent)
+    expect(tabs).toEqual(['面试记录', '稳定性评估', 'AI 评估', '简历详情', '笔试', 'Offer 管理'])
+    expect(list).not.toHaveBeenCalled() // read when the tab is opened
+    await userEvent.click(screen.getByRole('tab', { name: '笔试' }))
+    expect(await screen.findByText(/还没有笔试/)).toBeInTheDocument()
+    expect(list).toHaveBeenCalledWith(5)
   })
 })
