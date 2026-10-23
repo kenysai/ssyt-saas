@@ -712,3 +712,27 @@ func TestInsightLooksAgainAfterTakingTheLease(t *testing.T) {
 		t.Errorf("no second generation (calls %d, versions %d, leases %d)", n, versionRows(t, env), leaseRows(t, env))
 	}
 }
+
+// The insight states the same intake and hires as the weekly report on the same screen: the resumes include the
+// talent pool's, the hires are those whose last move to 已入职 is in the period and who are onboarded now.
+func TestInsightContextAgreesWithTheWeeklyReport(t *testing.T) {
+	env := testutil.New(t)
+	reportRoles(t, env)
+	insightWeek(t, env)
+	team := env.ProjectTeam(t, "四组")
+	job := env.Job(t, "测试工程师", team)
+	repCand(t, env, candSpec{Name: "储备", By: "t-rep-own-a", Pool: true, Created: mustCST(t, "2026-06-03 10:00")})
+	h := repCand(t, env, candSpec{Name: "入职", Job: job, By: "t-rep-own-a", Status: "已入职", Created: mustCST(t, "2026-05-01 10:00")})
+	repMoved(t, env, h, "待入职", "已入职", mustCST(t, "2026-06-04 10:00"))
+
+	w := repGet(t, env, testutil.Admin, "/weekly?week_start=2026-06-01")
+	runInsight(t, env, testutil.Admin, insightBody(nil))
+	var total, onboarded int
+	if err := env.Pool.QueryRow(t.Context(), `SELECT (context_snapshot->>'total_new_resumes')::int, (context_snapshot->>'onboarded')::int
+		FROM recruit_report_insights WHERE version = 1`).Scan(&total, &onboarded); err != nil {
+		t.Fatal(err)
+	}
+	if total != 3 || float64(total) != w["total_new_resumes"] || onboarded != 1 {
+		t.Errorf("insight: %d resumes, %d hired; weekly: %v resumes", total, onboarded, w["total_new_resumes"])
+	}
+}

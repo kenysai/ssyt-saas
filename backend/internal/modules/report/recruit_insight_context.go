@@ -130,13 +130,22 @@ func (rr *RecruitReports) buildInsightContext(ctx context.Context, w insightWind
 	if err != nil {
 		return nil, err
 	}
+	// the same figures as the monthly and weekly reports show: the resumes of the pool count, the hires are the last moves
+	intake, _, err := rr.repo.recruitIntakeCounts(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
+	onboarded, err := rr.repo.recruitOnboardedInRange(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
 	jobs, err := rr.repo.recruitJobs(ctx, "招聘中", 0, from, to, rr.now(), defaultStaleDays, rr.today())
 	if err != nil {
 		return nil, err
 	}
 	out := &insightContext{
 		Period: w.Period, Start: w.Start.Format(dateFmt), End: w.End.Format(dateFmt), PeriodDays: int(w.End.Sub(w.Start).Hours()/24) + 1,
-		TotalNewResumes: funnel[0].Count, Onboarded: funnel[3].Count, Signals: signals,
+		TotalNewResumes: intake, Onboarded: onboarded, Signals: signals,
 	}
 	for _, f := range funnel {
 		out.Funnel = append(out.Funnel, insightStage{Stage: f.Stage, Count: f.Count, RatePct: f.RatePct, Lost: f.Lost, LostPct: f.LostPct})
