@@ -74,6 +74,7 @@ export const AUDIT_ACTIONS = [
   'view', 'list', 'create', 'update', 'delete', 'import', 'export', 'download',
   'approve', 'approve_all_new', 'reject', 'restore', 'status', 'add_note', 'invite', 'sync', 'diff', 'map_employees',
   'assign', 'unassign', 'transfer', 'leave', 'withdraw', 'resign', 'to_pool', 'recommend', 'void',
+  'update_pool', 'purge_expired', // M5 talent pool and historical resume library
   'outbound', 'repair_start', 'repair_end', 'rebalance', 'recalculate', 'reorder', 'bind', 'begin', 'finish',
   'verify', 'callback',
   'upload_resume', 'reupload_resume', 'batch_upload', 'rescore', 'parse_structure', 'reanalyze',
@@ -89,6 +90,7 @@ export const AUDIT_RESOURCES = [
   'invoices', 'invoice-sellers', 'invoice-parties', 'reports', 'users', 'roles', 'permissions', 'menus',
   'position-configs', 'tech-stack-configs', 'wecom', 'admin', 'auth', 'audit', 'offer-link', 'onboarding-overview',
   'resume', 'recruit',
+  'resume-archive', // M5
   'interviews', 'interview-feedback',
 ] as const
 
