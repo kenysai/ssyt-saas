@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { formatDate } from '@/utils/date'
-import { Box, Typography, Card, CardContent, Chip, Grid, IconButton, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, FormControl, InputLabel, Select, MenuItem, Skeleton, Tabs, Tab } from '@mui/material'
+import { Box, Typography, Chip, Grid, IconButton, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, FormControl, InputLabel, Select, MenuItem, Skeleton, Tabs, Tab } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -12,6 +12,45 @@ import { apiErrorMessage } from '@/utils/apiError'
 interface EmployeeProjectInfoProps {
   employeeId: number
   employeeName: string
+}
+
+interface Cert {
+  id: number
+  level: string
+  certified_at: string
+  notes?: string
+}
+
+// One client or project with the certifications held there.
+function CertGroup({ title, action, certs, color, onDelete }: {
+  title: string
+  action?: ReactNode
+  certs: Cert[]
+  color: 'primary' | 'secondary'
+  onDelete: (id: number) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: '12px', overflow: 'hidden' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, px: 1.5, py: 0.75, bgcolor: 'grey.50', borderBottom: '1px solid', borderColor: 'divider' }}>
+        <Typography variant="subtitle2" noWrap sx={{ minWidth: 0 }}>{title}</Typography>
+        {action}
+      </Box>
+      {certs.map((cert) => (
+        <Box
+          key={cert.id}
+          sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.5, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', '&:last-child': { borderBottom: 0 } }}
+        >
+          <Chip size="small" label={cert.level} color={color} variant="outlined" />
+          <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{formatDate(cert.certified_at)}</Typography>
+          <Typography variant="caption" noWrap sx={{ flex: 1, minWidth: 0 }}>{cert.notes}</Typography>
+          <IconButton size="small" aria-label={t('common.action.delete')} onClick={() => onDelete(cert.id)}>
+            <DeleteIcon fontSize="small" />
+          </IconButton>
+        </Box>
+      ))}
+    </Box>
+  )
 }
 
 export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjectInfoProps) {
@@ -114,7 +153,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
 
   return (
     <Box>
-      <Tabs value={tabValue} onChange={(_, newValue) => setTabValue(newValue)} sx={{ mb: 2 }}>
+      <Tabs value={tabValue} onChange={(_, newValue) => setTabValue(newValue)} sx={{ mb: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
         <Tab label={t('employeeCert.tab.client', { count: clientCerts.length })} />
         <Tab label={t('employeeCert.tab.project', { count: projectCerts.length })} />
       </Tabs>
@@ -137,44 +176,21 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
           </Box>
 
           {clientCerts.length === 0 ? (
-            <Typography color="text.secondary" sx={{ mt: 1 }}>
+            <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: '12px' }}>
               {t('employeeCert.client.noData')}
             </Typography>
           ) : (
-            <Grid container spacing={1}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
               {Object.entries(clientCertsByClient).map(([clientId, certs]) => (
-                <Grid size={{ xs: 12 }} key={clientId}>
-                  <Card variant="outlined">
-                    <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-                      <Typography variant="subtitle1" sx={{ mb: 1 }}>
-                        {(certs[0] as EmployeeClientCertification)?.client?.name || t('employeeCert.client.fallback', { id: clientId })}
-                      </Typography>
-                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                        {(certs as EmployeeClientCertification[]).map((cert) => (
-                          <Box key={cert.id} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <Chip size="small" label={cert.level} color="primary" />
-                            <Typography variant="caption">
-                              {formatDate(cert.certified_at)}
-                            </Typography>
-                            {cert.notes && (
-                              <Typography variant="caption" color="text.secondary">
-                                {cert.notes}
-                              </Typography>
-                            )}
-                            <IconButton
-                              size="small"
-                              onClick={() => deleteClientCertMutation.mutate(cert.id)}
-                            >
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          </Box>
-                        ))}
-                      </Box>
-                    </CardContent>
-                  </Card>
-                </Grid>
+                <CertGroup
+                  key={clientId}
+                  title={(certs[0] as EmployeeClientCertification)?.client?.name || t('employeeCert.client.fallback', { id: clientId })}
+                  certs={certs as EmployeeClientCertification[]}
+                  color="primary"
+                  onDelete={(id) => deleteClientCertMutation.mutate(id)}
+                />
               ))}
-            </Grid>
+            </Box>
           )}
         </Box>
       )}
@@ -187,56 +203,32 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
           </Typography>
 
           {projectCerts.length === 0 ? (
-            <Typography color="text.secondary" sx={{ mt: 1 }}>
+            <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: '12px' }}>
               {t('employeeCert.project.noData')}
             </Typography>
           ) : (
-            <Grid container spacing={1}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
               {Object.entries(projectCertsByProject).map(([projectId, certs]) => (
-                <Grid size={{ xs: 12 }} key={projectId}>
-                  <Card variant="outlined">
-                    <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="subtitle1">
-                          {(certs[0] as EmployeeProjectCertification)?.project?.name || t('employeeCert.project.fallback', { id: projectId })}
-                        </Typography>
-                        <Button
-                          size="small"
-                          variant="text"
-                          onClick={() => {
-                            setSelectedProjectId(Number(projectId))
-                            setCertDialogOpen(true)
-                          }}
-                        >
-                          {t('employeeCert.project.addBtn')}
-                        </Button>
-                      </Box>
-                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 1 }}>
-                        {(certs as EmployeeProjectCertification[]).map((cert) => (
-                          <Box key={cert.id} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <Chip size="small" label={cert.level} color="secondary" />
-                            <Typography variant="caption">
-                              {formatDate(cert.certified_at)}
-                            </Typography>
-                            {cert.notes && (
-                              <Typography variant="caption" color="text.secondary">
-                                {cert.notes}
-                              </Typography>
-                            )}
-                            <IconButton
-                              size="small"
-                              onClick={() => deleteCertMutation.mutate(cert.id)}
-                            >
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          </Box>
-                        ))}
-                      </Box>
-                    </CardContent>
-                  </Card>
-                </Grid>
+                <CertGroup
+                  key={projectId}
+                  title={(certs[0] as EmployeeProjectCertification)?.project?.name || t('employeeCert.project.fallback', { id: projectId })}
+                  action={
+                    <Button
+                      size="small"
+                      onClick={() => {
+                        setSelectedProjectId(Number(projectId))
+                        setCertDialogOpen(true)
+                      }}
+                    >
+                      {t('employeeCert.project.addBtn')}
+                    </Button>
+                  }
+                  certs={certs as EmployeeProjectCertification[]}
+                  color="secondary"
+                  onDelete={(id) => deleteCertMutation.mutate(id)}
+                />
               ))}
-            </Grid>
+            </Box>
           )}
         </Box>
       )}

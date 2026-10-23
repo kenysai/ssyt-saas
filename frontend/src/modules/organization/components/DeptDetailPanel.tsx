@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Typography, Card, CardContent, Table, TableBody, TableCell, TableHead, TableRow, Skeleton, Chip, IconButton, Drawer, Accordion, AccordionSummary, AccordionDetails } from '@mui/material'
-import { Visibility as VisibilityIcon, ExpandMore as ExpandMoreIcon } from '@mui/icons-material'
+import { Box, Typography, Avatar, Table, TableBody, TableCell, TableHead, TableRow, Skeleton, Chip, IconButton } from '@mui/material'
+import { Visibility as VisibilityIcon } from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
-import type { Employee, AuditLog, EmployeeProjectCertification, EmployeeClientCertification } from '@/modules/employee/api'
-import { BASE_LEVEL_LABELS, type BaseLevel, certificationApi, employeeApi } from '@/modules/employee/api'
+import type { Employee, EmployeeProjectCertification, EmployeeClientCertification } from '@/modules/employee/api'
+import { BASE_LEVEL_LABELS, type BaseLevel, certificationApi } from '@/modules/employee/api'
 import { EmployeeProjectInfo } from '@/modules/employee/components/EmployeeProjectInfo'
-import { StatusChip, WeComStatusChip } from '@/components'
+import { EmployeeAuditHistory } from '@/modules/employee/components/EmployeeAuditHistory'
+import { StatusChip, WeComStatusChip, DetailDrawer, DetailSection, DetailField } from '@/components'
 import { formatDate } from '@/utils/date'
 
 interface DeptDetailPanelProps {
@@ -57,13 +58,6 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
   })
 
   const allCertsData = certQueries.data
-
-  // 获取选中员工的审计日志
-  const { data: auditData } = useQuery({
-    queryKey: ['employees', selectedEmp?.id, 'audit-logs'],
-    queryFn: () => employeeApi.getAuditLogs(selectedEmp!.id, 20),
-    enabled: !!selectedEmp,
-  })
 
   // 按员工分组认证，优先显示客户认证
   const certsByEmployee = (() => {
@@ -264,73 +258,52 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
       </Box>
 
       {/* 员工详情 Drawer */}
-      <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} anchor="right">
-        <Box sx={{ width: 400, p: 2 }}>
-          {selectedEmp && (
-            <>
-              <Typography variant="h6" sx={{ mb: 2 }}>
-                {t('employee.drawer.title')}
-              </Typography>
-              <Card variant="outlined" sx={{ mb: 2 }}>
-                <CardContent>
-                  {selectedEmp.avatar && (
-                    <Box sx={{ textAlign: 'center', mb: 2 }}>
-                      <img src={selectedEmp.avatar} alt="" style={{ width: 80, height: 80, borderRadius: '50%' }} />
-                    </Box>
+      <DetailDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={t('employee.drawer.title')}>
+        {selectedEmp && (
+          <>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
+              <Avatar src={selectedEmp.avatar || undefined} sx={{ width: 56, height: 56, fontSize: '1.25rem' }}>
+                {selectedEmp.name.slice(0, 1)}
+              </Avatar>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="h5" noWrap>
+                  {selectedEmp.name}
+                  {selectedEmp.english_name && (
+                    <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 1 }}>{selectedEmp.english_name}</Typography>
                   )}
-                  <Typography><strong>{t('common.label.name')}:</strong> {selectedEmp.name}</Typography>
-                  {selectedEmp.english_name && <Typography><strong>{t('employee.field.englishName')}:</strong> {selectedEmp.english_name}</Typography>}
-                  <Typography><strong>{t('employee.field.employeeNo')}:</strong> {selectedEmp.employee_no}</Typography>
-                  <Typography><strong>{t('common.label.status')}:</strong> <StatusChip status={selectedEmp.status} /></Typography>
-                  <Typography><strong>{t('employee.field.position')}:</strong> {selectedEmp.position || '-'}</Typography>
-                  <Typography><strong>{t('employee.field.baseLevel')}:</strong> {BASE_LEVEL_LABELS[selectedEmp.base_level as BaseLevel] || selectedEmp.base_level}</Typography>
-                  <Typography><strong>{t('employee.field.baseCity')}:</strong> {selectedEmp.base_city || '-'}</Typography>
-                  <Typography><strong>{t('employee.field.workplace')}:</strong> {selectedEmp.workplace?.name || '-'}</Typography>
-                  <Typography><strong>{t('employee.field.email')}:</strong> {selectedEmp.email || '-'}</Typography>
-                  <Typography><strong>{t('employee.field.phone')}:</strong> {selectedEmp.phone || '-'}</Typography>
-                  <Typography><strong>{t('employee.field.primaryDept')}:</strong> {selectedEmp.departments?.map((d) => d.department?.name).join(', ') || '-'}</Typography>
-                  {selectedEmp.wecom_userid && <Typography><strong>WeCom ID:</strong> {selectedEmp.wecom_userid}</Typography>}
-                  {selectedEmp.wecom_status && (
-                    <Typography><strong>{t('org.wecomStatus')}:</strong> <WeComStatusChip status={selectedEmp.wecom_status} /></Typography>
-                  )}
-                </CardContent>
-              </Card>
+                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
+                  <StatusChip status={selectedEmp.status} />
+                  <Typography variant="body2" color="text.secondary">{selectedEmp.employee_no}</Typography>
+                </Box>
+              </Box>
+            </Box>
 
-              {/* 项目分配信息 */}
-              <EmployeeProjectInfo employeeId={selectedEmp.id} employeeName={selectedEmp.name} />
+            <DetailSection title={t('employee.drawer.basic')}>
+              <DetailField label={t('employee.field.primaryDept')}>{selectedEmp.departments?.map((d) => d.department?.name).join(', ')}</DetailField>
+              <DetailField label={t('employee.field.workplace')}>{selectedEmp.workplace?.name}</DetailField>
+              <DetailField label={t('employee.field.baseCity')}>{selectedEmp.base_city}</DetailField>
+              <DetailField label={t('employee.field.position')}>{selectedEmp.position}</DetailField>
+              <DetailField label={t('employee.field.baseLevel')}>{BASE_LEVEL_LABELS[selectedEmp.base_level as BaseLevel] || selectedEmp.base_level}</DetailField>
+            </DetailSection>
 
-              {/* 审计历史 - 折叠显示 */}
-              <Accordion defaultExpanded={false} sx={{ mt: 2 }}>
-                <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                  <Typography variant="subtitle1">
-                    {t('employee.audit.title', { count: auditData?.success ? auditData.data.items.length : 0 })}
-                  </Typography>
-                </AccordionSummary>
-                <AccordionDetails>
-                  {auditData?.success ? (
-                    auditData.data.items.length > 0 ? (
-                      auditData.data.items.map((log: AuditLog) => (
-                        <Box key={log.id} sx={{ mb: 1, borderBottom: '1px solid #eee', pb: 1 }}>
-                          <Typography variant="body2"><strong>{log.action}</strong> - {log.field_name || 'N/A'}</Typography>
-                          {log.old_value && <Typography variant="caption" sx={{ display: 'block' }}>{t('employee.audit.oldValue')}{log.old_value}</Typography>}
-                          {log.new_value && <Typography variant="caption" sx={{ display: 'block' }}>{t('employee.audit.newValue')}{log.new_value}</Typography>}
-                          <Typography variant="caption" color="text.secondary">
-                            {new Date(log.changed_at).toLocaleString()} by {log.changed_by}
-                          </Typography>
-                        </Box>
-                      ))
-                    ) : (
-                      <Typography variant="body2" color="text.secondary">{t('common.message.noRecords')}</Typography>
-                    )
-                  ) : (
-                    <Typography variant="body2" color="text.secondary">{t('common.message.loading')}</Typography>
-                  )}
-                </AccordionDetails>
-              </Accordion>
-            </>
-          )}
-        </Box>
-      </Drawer>
+            <DetailSection title={t('employee.drawer.contact')}>
+              <DetailField label={t('employee.field.email')}>{selectedEmp.email}</DetailField>
+              <DetailField label={t('employee.field.phone')}>{selectedEmp.phone}</DetailField>
+              {selectedEmp.wecom_userid && <DetailField label="WeCom ID">{selectedEmp.wecom_userid}</DetailField>}
+              {selectedEmp.wecom_status && (
+                <DetailField label={t('org.wecomStatus')}><WeComStatusChip status={selectedEmp.wecom_status} /></DetailField>
+              )}
+            </DetailSection>
+
+            {/* 项目分配信息 */}
+            <EmployeeProjectInfo employeeId={selectedEmp.id} employeeName={selectedEmp.name} />
+
+            {/* 审计历史 - 折叠显示 */}
+            <Box sx={{ mt: 3 }}><EmployeeAuditHistory employeeId={selectedEmp.id} /></Box>
+          </>
+        )}
+      </DetailDrawer>
     </Box>
   )
 }

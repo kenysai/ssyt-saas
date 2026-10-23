@@ -313,9 +313,9 @@ describe('EmployeeListPage: details drawer', () => {
     show()
     const row = await rowOf('张三')
     await userEvent.click(within(row).getByTestId('VisibilityIcon').closest('button')!)
-    const drawer = await screen.findByRole('presentation')
-    expect(within(drawer).getByText(/Base地:/).parentElement).toHaveTextContent('Base地: 上海')
-    expect(within(drawer).getByText(/职场:/).parentElement).toHaveTextContent('职场: 陆家嘴')
+    const drawer = await screen.findByRole('dialog', { name: '员工详情' })
+    expect(within(drawer).getByText('Base地').parentElement).toHaveTextContent('Base地上海')
+    expect(within(drawer).getByText('职场').parentElement).toHaveTextContent('职场陆家嘴')
   })
 })
 

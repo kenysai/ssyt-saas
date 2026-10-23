@@ -102,7 +102,7 @@ test.describe('employees', () => {
     await row.getByTestId('VisibilityIcon').click({ trial: true, noWaitAfter: true })
     expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(0) // nothing had to be scrolled into view
     await row.getByTestId('VisibilityIcon').click()
-    await expect(page.getByRole('presentation').filter({ hasText: t('employee.drawer.title') })).toContainText(name)
+    await expect(page.getByRole('dialog', { name: t('employee.drawer.title') })).toContainText(name)
   })
 
   test('choosing a project while creating assigns the person to it automatically', async ({ page }) => {
@@ -234,10 +234,12 @@ test.describe('employees: workplace and Base地', () => {
 
     // ---- the drawer shows them
     await row.getByTestId('VisibilityIcon').click()
-    const drawer = page.getByRole('presentation').filter({ hasText: t('employee.drawer.title') })
-    await expect(drawer).toContainText(`${t('employee.field.workplace')}: ${wpOther.name}`)
-    await expect(drawer).toContainText(`${t('employee.field.baseCity')}: 上海`)
-    await page.keyboard.press('Escape')
+    const drawer = page.getByRole('dialog', { name: t('employee.drawer.title') })
+    const field = (label: string) => drawer.getByText(label, { exact: true }).locator('xpath=following-sibling::*[1]')
+    await expect(field(t('employee.field.workplace'))).toHaveText(wpOther.name)
+    await expect(field(t('employee.field.baseCity'))).toHaveText('上海')
+    await drawer.getByRole('button', { name: t('common.action.close') }).click()
+    await expect(drawer).toBeHidden()
 
     // ---- filters (name search keeps the grid to the two employees of this test)
     await expect(gridRow(page, bystander.name)).toBeVisible()

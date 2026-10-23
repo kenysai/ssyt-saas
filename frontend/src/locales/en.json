@@ -482,7 +482,9 @@
       "deleteConfirm": "Delete \"{{name}}\"?"
     },
     "drawer": {
-      "title": "Employee Detail"
+      "title": "Employee Detail",
+      "basic": "Basic info",
+      "contact": "Contact"
     },
     "audit": {
       "title": "Audit History ({{count}} records)",

@@ -46,16 +46,16 @@ describe('DeptDetailPanel member list', () => {
   it('shows both in the detail drawer, with "-" when empty', async () => {
     show([withBoth, withNeither])
     await userEvent.click(within(rowOf('张三')).getByRole('button'))
-    const drawer = await screen.findByRole('presentation')
-    expect(within(drawer).getByText(/Base地:/).parentElement).toHaveTextContent('Base地: 上海')
-    expect(within(drawer).getByText(/职场:/).parentElement).toHaveTextContent('职场: 陆家嘴')
+    const drawer = await screen.findByRole('dialog', { name: '员工详情' })
+    expect(within(drawer).getByText('Base地').parentElement).toHaveTextContent('Base地上海')
+    expect(within(drawer).getByText('职场').parentElement).toHaveTextContent('职场陆家嘴')
   })
 
   it('shows "-" in the drawer for a member without them', async () => {
     show([withNeither])
     await userEvent.click(within(rowOf('李四')).getByRole('button'))
-    const drawer = await screen.findByRole('presentation')
-    expect(within(drawer).getByText(/Base地:/).parentElement).toHaveTextContent('Base地: -')
-    expect(within(drawer).getByText(/职场:/).parentElement).toHaveTextContent('职场: -')
+    const drawer = await screen.findByRole('dialog', { name: '员工详情' })
+    expect(within(drawer).getByText('Base地').parentElement).toHaveTextContent('Base地—')
+    expect(within(drawer).getByText('职场').parentElement).toHaveTextContent('职场—')
   })
 })
