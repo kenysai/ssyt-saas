@@ -15,6 +15,7 @@ const detail = {
   reserved_by_name: null, has_active_duplicate: false, resume_text: 'RESUME BODY', stability_assessment: '', stability_qa: null, project_team_stability_template: [],
   job_salary_min: null, job_salary_max: null, job_description: null, updated_at: '2026-10-01T00:00:00Z',
   analysis_started_at: null, analysis_error: null, resume_file_name: null, has_resume_file: false,
+  exam_score: null, exam_recommendation: null,
 } as CandidateDetail
 
 const mock = () => {
