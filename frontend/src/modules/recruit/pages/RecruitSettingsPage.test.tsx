@@ -21,7 +21,12 @@ const settings = (over: Partial<RecruitSettings> = {}): RecruitSettings => ({
 const ok = <T,>(data: T) => ({ success: true, data }) as never
 const reject = (status: number, code: string, details?: unknown) => Object.assign(new Error('x'), { response: { status, data: { success: false, error: { code, details } } } })
 
-beforeEach(() => { vi.spyOn(recruitSettingsApi, 'get').mockResolvedValue(ok(settings())) })
+const modelList = (ids = ['claude-sonnet-5', 'deepseek-v4-flash', 'qwen3.6-plus']) => ok({ models: ids.map((id) => ({ id })), default_model: 'env-model', fetched_at: '2026-01-01T00:00:00Z' })
+
+beforeEach(() => {
+  vi.spyOn(recruitSettingsApi, 'get').mockResolvedValue(ok(settings()))
+  vi.spyOn(recruitSettingsApi, 'models').mockResolvedValue(modelList())
+})
 afterEach(() => vi.restoreAllMocks())
 
 describe('RecruitSettingsPage', () => {
@@ -30,14 +35,21 @@ describe('RecruitSettingsPage', () => {
     expect(await screen.findByLabelText('分析大师模型')).toHaveValue('strong-1')
     expect(screen.getByLabelText('清洗大师温度')).toHaveValue(0.2)
     expect(screen.getByText('已自定义')).toBeInTheDocument()
-    expect(screen.getByText('留空则使用环境变量里的默认模型：env-model')).toBeInTheDocument()
+    expect(screen.getAllByText('留空使用环境默认：env-model').length).toBeGreaterThan(0)
   })
 
-  it('says nothing is configured, and that the vision path is off while the vision model is empty', async () => {
-    vi.spyOn(recruitSettingsApi, 'get').mockResolvedValue(ok(settings({ ai_configured: false })))
+  it('says nothing is configured, and that the vision path is off only when there is no model at all (no vision model, no AI_MODEL)', async () => {
+    vi.spyOn(recruitSettingsApi, 'get').mockResolvedValue(ok(settings({ ai_configured: false, env_model: '' })))
     renderWithProviders(<RecruitSettingsPage />)
     expect(await screen.findByText(/还没有配置 AI 服务/)).toBeInTheDocument()
-    expect(screen.getByText('视觉模型未设置：扫描件 PDF 和图片简历会被拒绝。')).toBeInTheDocument()
+    expect(screen.getByText(/没有可用的模型：扫描件 PDF 和图片简历会被拒绝/)).toBeInTheDocument()
+  })
+
+  it('does not call the vision path off while the environment has a default model: an empty vision model uses it', async () => {
+    renderWithProviders(<RecruitSettingsPage />)
+    await screen.findByLabelText('视觉模型')
+    expect(screen.queryByText(/没有可用的模型/)).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('param-ai_vision_model')).getByText('留空使用环境默认：env-model')).toBeInTheDocument()
   })
 
   it('saves a changed value when the field is left, and nothing when it did not change', async () => {
@@ -55,13 +67,14 @@ describe('RecruitSettingsPage', () => {
     expect(screen.getAllByText('已自定义')).toHaveLength(2)
   })
 
-  it('saves the vision model, and then the notice that it is off goes away', async () => {
-    const set = vi.spyOn(recruitSettingsApi, 'set').mockResolvedValue(ok(settings({ values: { ...settings().values, ai_vision_model: 'vision-1' }, overridden: ['ai_vision_model'] })))
+  it('saves a typed vision model, and then the notice that nothing is available goes away', async () => {
+    vi.spyOn(recruitSettingsApi, 'get').mockResolvedValue(ok(settings({ env_model: '' })))
+    const set = vi.spyOn(recruitSettingsApi, 'set').mockResolvedValue(ok(settings({ env_model: '', values: { ...settings().values, ai_vision_model: 'vision-1' }, overridden: ['ai_vision_model'] })))
     renderWithProviders(<RecruitSettingsPage />)
     await userEvent.type(await screen.findByLabelText('视觉模型'), 'vision-1')
     await userEvent.tab()
     await waitFor(() => expect(set).toHaveBeenCalledWith('ai_vision_model', 'vision-1'))
-    await waitFor(() => expect(screen.queryByText(/视觉模型未设置/)).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText(/没有可用的模型/)).not.toBeInTheDocument())
   })
 
   it('puts the box back to what is stored, and says why, when the server refuses a value', async () => {
@@ -81,6 +94,62 @@ describe('RecruitSettingsPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: '恢复默认' }))
     await waitFor(() => expect(reset).toHaveBeenCalledWith('ai_analyze_model'))
     await waitFor(() => expect(screen.queryByText('已自定义')).not.toBeInTheDocument())
+  })
+})
+
+describe('RecruitSettingsPage model pickers', () => {
+  it('offers the gateway models in a searchable list and saves the chosen one once', async () => {
+    const set = vi.spyOn(recruitSettingsApi, 'set').mockResolvedValue(ok(settings({ values: { ...settings().values, ai_clean_model: 'deepseek-v4-flash' }, overridden: ['ai_analyze_model', 'ai_clean_model'] })))
+    renderWithProviders(<RecruitSettingsPage />)
+    const box = await screen.findByLabelText('清洗大师模型')
+    await userEvent.click(box)
+    expect(await screen.findByRole('option', { name: 'claude-sonnet-5' })).toBeInTheDocument()
+    expect(screen.getAllByRole('option')).toHaveLength(3)
+    await userEvent.type(box, 'deep') // searching narrows the list
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    await userEvent.click(screen.getByRole('option', { name: 'deepseek-v4-flash' }))
+    await waitFor(() => expect(set).toHaveBeenCalledWith('ai_clean_model', 'deepseek-v4-flash'))
+    await userEvent.tab() // leaving the box does not save it a second time
+    expect(set).toHaveBeenCalledTimes(1)
+    expect(recruitSettingsApi.models).toHaveBeenCalledTimes(1) // one list read, shared by every model box
+  })
+
+  it('clearing a customized model puts the default back (it resets, it does not save an empty value)', async () => {
+    const set = vi.spyOn(recruitSettingsApi, 'set')
+    const reset = vi.spyOn(recruitSettingsApi, 'reset').mockResolvedValue(ok(settings({ overridden: [], values: { ...settings().values, ai_analyze_model: '' } })))
+    renderWithProviders(<RecruitSettingsPage />)
+    const box = await screen.findByLabelText('分析大师模型')
+    await userEvent.clear(box)
+    await userEvent.tab()
+    await waitFor(() => expect(reset).toHaveBeenCalledWith('ai_analyze_model'))
+    expect(set).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByLabelText('分析大师模型')).toHaveValue(''))
+  })
+
+  it('keeps a model that is typed by hand even when the list does not have it', async () => {
+    const set = vi.spyOn(recruitSettingsApi, 'set').mockResolvedValue(ok(settings()))
+    renderWithProviders(<RecruitSettingsPage />)
+    await userEvent.type(await screen.findByLabelText('清洗大师模型'), 'my-private-model')
+    await userEvent.tab()
+    await waitFor(() => expect(set).toHaveBeenCalledWith('ai_clean_model', 'my-private-model'))
+  })
+
+  it('says the list could not be read, and still lets a model be typed and saved', async () => {
+    vi.spyOn(recruitSettingsApi, 'models').mockRejectedValue(reject(502, 'RECRUIT_AI_MODELS_UNAVAILABLE'))
+    const set = vi.spyOn(recruitSettingsApi, 'set').mockResolvedValue(ok(settings()))
+    renderWithProviders(<RecruitSettingsPage />)
+    const box = await screen.findByLabelText('清洗大师模型')
+    expect(await within(screen.getByTestId('param-ai_clean_model')).findByText(/暂时无法获取模型列表，仍可手动输入模型名称/)).toBeInTheDocument()
+    expect(box).toBeEnabled()
+    await userEvent.type(box, 'typed-model')
+    await userEvent.tab()
+    await waitFor(() => expect(set).toHaveBeenCalledWith('ai_clean_model', 'typed-model'))
+  })
+
+  it('does not block the page while the list is loading', async () => {
+    vi.spyOn(recruitSettingsApi, 'models').mockReturnValue(new Promise(() => {}) as never)
+    renderWithProviders(<RecruitSettingsPage />)
+    expect(await screen.findByLabelText('清洗大师模型')).toBeEnabled()
   })
 })
 

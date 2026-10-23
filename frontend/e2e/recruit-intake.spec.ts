@@ -166,7 +166,9 @@ test.describe('resume intake with the AI', () => {
     await expect.poll(async () => (await findCandidate(name))?.phone ?? '', { timeout: 20_000 }).toMatch(/^139\d{8}$/)
   })
 
-  test('a scanned PDF is refused with the reason when no vision model is set, and nothing is stored', async ({ page }) => {
+  // With no vision model set the environment's model (the fake AI's) is the vision model. The scan cannot be rendered
+  // to pictures here when the machine has no pdftoppm, so it is refused either way; the picture path is in the API tests.
+  test('a scanned PDF that cannot be read is refused with the reason, and nothing is stored', async ({ page }) => {
     const { team, job } = await vacancy()
     await page.goto('/hr/candidates')
     await page.getByRole('button', { name: t('recruit.action.createCandidate') }).click()
@@ -244,6 +246,7 @@ test.describe('the AI settings of the recruitment', () => {
   let api: Api
   test.beforeAll(async () => { api = await Api.create() })
   test.afterAll(async () => {
+    await api.raw().delete('/api/recruit/settings/ai_clean_model')
     await api.raw().delete('/api/recruit/settings/ai_vision_model')
     await api.raw().delete('/api/recruit/settings/ai_clean_temperature')
     await api.raw().delete('/api/recruit/settings/prompt_clean_master')
@@ -253,13 +256,17 @@ test.describe('the AI settings of the recruitment', () => {
   test('an administrator sets and resets the vision model, a temperature and a prompt, and a refused value says why', async ({ page }) => {
     await page.goto('/hr/settings')
     await expect(page.getByText(t('recruit.intake.settings.masters'))).toBeVisible()
-    // the vision path is off, and the page says so
-    await expect(page.getByText(t('recruit.intake.settings.visionOff'))).toBeVisible()
-    await page.getByLabel(t('recruit.intake.settings.label.ai_vision_model')).fill('vision-test-1')
-    await page.getByLabel(t('recruit.intake.settings.label.ai_vision_model')).press('Tab')
-    await expect(toast(page, t('recruit.intake.settings.saved'))).toBeVisible()
+    // nothing is set: the page says the empty vision model is the environment's, and the path is not called off
+    const vision = page.getByTestId('param-ai_vision_model')
+    await expect(vision.getByText(t('recruit.intake.settings.fallsBackTo', { model: 'fake-model' }))).toBeVisible()
     await expect(page.getByText(t('recruit.intake.settings.visionOff'))).toHaveCount(0)
-    await expect.poll(async () => (await api.get<{ values: Record<string, string> }>('/api/recruit/settings')).values.ai_vision_model).toBe('vision-test-1')
+    // the model is picked from the gateway's list (the fake AI's default one), and saved
+    await page.getByLabel(t('recruit.intake.settings.label.ai_vision_model')).click()
+    await expect(page.getByRole('option', { name: 'claude-sonnet-5' })).toBeVisible()
+    await expect(page.getByRole('option', { name: 'gpt-image-1' })).toHaveCount(0) // not a chat model: left out
+    await page.getByRole('option', { name: 'deepseek-v4-flash' }).click()
+    await expect(toast(page, t('recruit.intake.settings.saved'))).toBeVisible()
+    await expect.poll(async () => (await api.get<{ values: Record<string, string> }>('/api/recruit/settings')).values.ai_vision_model).toBe('deepseek-v4-flash')
 
     // a number out of range is refused, the box goes back, and the reason is in words
     const temp = page.getByLabel(t('recruit.intake.settings.label.ai_clean_temperature'))
@@ -291,6 +298,18 @@ test.describe('the AI settings of the recruitment', () => {
     // the vision model back to empty (its own reset button: the last "reset" of the page, after the temperature's)
     await page.getByTestId('param-ai_vision_model').getByRole('button', { name: t('recruit.intake.settings.resetDefault') }).click()
     await expect.poll(async () => (await api.get<{ overridden: string[] }>('/api/recruit/settings')).overridden).not.toContain('ai_vision_model')
+  })
+
+  test('a model can be typed by hand, and clearing it uses the default again', async ({ page }) => {
+    await page.goto('/hr/settings')
+    const box = page.getByLabel(t('recruit.intake.settings.label.ai_clean_model'))
+    await box.fill('typed-clean-model')
+    await box.press('Tab')
+    await expect(toast(page, t('recruit.intake.settings.saved'))).toBeVisible()
+    await expect.poll(async () => (await api.get<{ values: Record<string, string> }>('/api/recruit/settings')).values.ai_clean_model).toBe('typed-clean-model')
+    await box.fill('')
+    await box.press('Tab')
+    await expect.poll(async () => (await api.get<{ overridden: string[] }>('/api/recruit/settings')).overridden).not.toContain('ai_clean_model')
   })
 })
 

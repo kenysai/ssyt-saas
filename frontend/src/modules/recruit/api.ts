@@ -484,6 +484,13 @@ export interface RecruitSettings {
   ai_configured: boolean
 }
 
+// The models the AI gateway offers (chat ones, sorted); default_model is the environment's AI_MODEL, what an empty model setting uses.
+export interface RecruitModelList {
+  models: { id: string }[]
+  default_model: string
+  fetched_at: string
+}
+
 // ---------------------------------------------------------------- calls
 
 type Res<T> = Promise<ApiResponse<T>>
@@ -581,6 +588,7 @@ export const recruitSettingsApi = {
   get: (): Res<RecruitSettings> => apiClient.get('/api/recruit/settings') as Res<RecruitSettings>,
   set: (key: SettingKey, value: string): Res<RecruitSettings> => apiClient.put(`/api/recruit/settings/${key}`, { value }) as Res<RecruitSettings>,
   reset: (key: SettingKey): Res<RecruitSettings> => apiClient.delete(`/api/recruit/settings/${key}`) as Res<RecruitSettings>,
+  models: (): Res<RecruitModelList> => apiClient.get('/api/recruit/ai-models') as Res<RecruitModelList>,
 }
 
 export const jobApi = {
