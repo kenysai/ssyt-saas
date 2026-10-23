@@ -126,9 +126,19 @@ describe('AnalysisTab', () => {
     const want = { date_from: addDays(todayBeijing(), -6), date_to: todayBeijing() }
     await waitFor(() => expect(spies.sources).toHaveBeenLastCalledWith(want, false))
     await waitFor(() => expect(spies.offers).toHaveBeenLastCalledWith({ ...want, group_by: 'none' }, false))
+  })
+
+  it('takes the last month as the first to the last day of the month before this one', async () => {
+    renderWithProviders(<AnalysisTab />)
+    await screen.findByTestId('job-rows')
     await userEvent.click(screen.getByRole('button', { name: '上月' }))
     const prev = presetRange('lastMonth', todayBeijing())
     await waitFor(() => expect(spies.sources).toHaveBeenLastCalledWith({ date_from: prev.from, date_to: prev.to }, false))
+  })
+
+  it('takes this month as its first day to today', async () => {
+    renderWithProviders(<AnalysisTab />)
+    await screen.findByTestId('job-rows')
     await userEvent.click(screen.getByRole('button', { name: '本月' }))
     await waitFor(() => expect(spies.sources).toHaveBeenLastCalledWith({ date_from: monthStart(todayBeijing().slice(0, 7)), date_to: todayBeijing() }, false))
   })
