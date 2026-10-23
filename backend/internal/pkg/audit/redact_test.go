@@ -156,3 +156,24 @@ func TestMaskNumbers(t *testing.T) {
 		}
 	}
 }
+
+// A phone number typed with separators is as much a phone number as one without: the digit run of the audit mask
+// must not be broken by spaces, hyphens, dots or a +86 prefix; ordinary short numbers, ids and dates stay readable.
+func TestRedactQueryMasksSeparatedPhones(t *testing.T) {
+	for _, q := range []string{"138-0000-1111", "138 0000 1111", "138.0000.1111", "+86 138 0000 1111", "+86-138-0000-1111", "86 138-0000-1111", "(138)0000-1111"} {
+		got := RedactQuery("q=" + url.QueryEscape(q))
+		if strings.Contains(got, "0000") { // the middle four digits; the first three and the last four are what a mask keeps
+			t.Errorf("%q leaked in the audit query: %s", q, got)
+		}
+	}
+	// text around the number stays; the number inside is masked
+	if got, _ := url.ParseQuery(RedactQuery("q=" + url.QueryEscape("张三 138-0000-1111 后端"))); got.Get("q") != "张三 138****1111 后端" {
+		t.Errorf("number inside a sentence: %q", got.Get("q"))
+	}
+	for _, q := range []string{"assignee_id=7", "page=12", "from=2024-01-15&to=2024-12-31", "q=2024 1 15", "q=123 456", "id=a-1-2-3", "q=v1.2.3"} {
+		want, _ := url.ParseQuery(q)
+		if got, _ := url.ParseQuery(RedactQuery(q)); got.Encode() != want.Encode() {
+			t.Errorf("%q was changed: %s", q, RedactQuery(q))
+		}
+	}
+}
