@@ -4296,6 +4296,9 @@
       "exam-link": "Exam link"
     },
     "drawer": {
+      "groupEvent": "Event",
+      "groupUser": "User",
+      "groupRequest": "Request",
       "title": "Event details",
       "time": "Time",
       "status": "Status code",

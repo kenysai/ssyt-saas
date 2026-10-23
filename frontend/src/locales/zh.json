@@ -4263,6 +4263,9 @@
       "exam-link": "笔试链接"
     },
     "drawer": {
+      "groupEvent": "事件",
+      "groupUser": "操作人",
+      "groupRequest": "请求",
       "title": "事件详情",
       "time": "时间",
       "status": "状态码",
