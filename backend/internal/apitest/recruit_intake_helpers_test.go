@@ -185,9 +185,9 @@ func candidateWithPhone(t *testing.T, env *testutil.Env, name, phone, createdBy 
 // archiveRecord puts a row in the historical resume library for a phone number.
 func archiveRecord(t *testing.T, env *testutil.Env, phone, name, date string) int {
 	t.Helper()
-	// the batch of the rows: every column of them is public, so a hint shows a row whole
+	// the batch of the rows: every column of them is public (the sheet included), so a hint shows a row whole
 	env.Exec(t, `INSERT INTO resume_archive_batches (id, headers, public_fields)
-		VALUES ('batch-1', ARRAY['日期','岗位','面试评价'], ARRAY['日期','岗位','面试评价']) ON CONFLICT DO NOTHING`)
+		VALUES ('batch-1', ARRAY['日期','岗位','面试评价'], ARRAY['日期','岗位','面试评价','来源表']) ON CONFLICT DO NOTHING`)
 	return env.QueryInt(t, `INSERT INTO resume_archive (phone_norm, phone_raw, name, source_sheet, data, import_batch)
 		VALUES ($1, $1, $2, '2023面试', jsonb_build_object('日期', $3::text, '岗位', 'Java', '面试评价', '一般'), 'batch-1') RETURNING id`, phone, name, date)
 }

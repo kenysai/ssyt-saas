@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -348,11 +349,16 @@ type ArchiveRecord struct {
 	HiddenFieldCount int `json:"hidden_field_count"`
 }
 
-// archiveDateKeys are the fields of an archive row's data that carry its date, newest first in the answer
-// (rims sorts by them as text).
+// archiveDateKeys are the fields of an archive row's data that carry its date, newest first among the records of one
+// batch (rims sorts by them as text); only a date that the batch makes public is looked at.
 var archiveDateKeys = []string{"面试日期", "日期"}
 
-// FindArchiveHits lists the historical records of a phone number, newest first. The number is normalised like
+// ArchiveSheetField is the pseudo column that makes the sheet a record came from (free text of the old system) part
+// of a hint. It is a public column like a header, off unless the batch opens it.
+const ArchiveSheetField = "来源表"
+
+// FindArchiveHits lists the historical records of a phone number, the newest batch first (then by the date of the
+// record when the batch makes it public, then newest id first): never by a column that is hidden. The number is normalised like
 // the archive's phone_norm; anything that is not a mainland mobile number has no history.
 //
 // Deliberately NOT limited by the owner scope (no ownerCond): every uploader is told that a number has a history
@@ -368,7 +374,7 @@ func (r *Repository) FindArchiveHits(ctx context.Context, q Querier, phone strin
 		return []ArchiveRecord{}, nil
 	}
 	rows, err := q.Query(ctx, `
-		SELECT a.id, a.source_sheet, a.name, a.data, a.created_at, b.public_fields
+		SELECT a.id, a.source_sheet, a.name, a.data, a.created_at, b.public_fields, b.imported_at
 		FROM resume_archive a JOIN resume_archive_batches b ON b.id = a.import_batch
 		WHERE a.phone_norm = $1 AND `+notExpired("b"), norm)
 	if err != nil {
@@ -376,19 +382,27 @@ func (r *Repository) FindArchiveHits(ctx context.Context, q Querier, phone strin
 	}
 	defer rows.Close()
 	type hit struct {
-		rec    ArchiveRecord
-		public []string
+		rec        ArchiveRecord
+		public     []string
+		importedAt time.Time
 	}
 	var hits []hit
 	for rows.Next() {
 		var h hit
-		if err := rows.Scan(&h.rec.ID, &h.rec.SourceSheet, &h.rec.Name, &h.rec.Data, &h.rec.CreatedAt, &h.public); err != nil {
+		if err := rows.Scan(&h.rec.ID, &h.rec.SourceSheet, &h.rec.Name, &h.rec.Data, &h.rec.CreatedAt, &h.public, &h.importedAt); err != nil {
 			return nil, err
 		}
 		hits = append(hits, h)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	for i := range hits {
+		h := &hits[i]
+		h.rec.Data, h.rec.HiddenFieldCount = pickPublic(h.rec.Data, h.public)
+		if !slices.Contains(h.public, ArchiveSheetField) {
+			h.rec.SourceSheet = nil
+		}
 	}
 	date := func(data json.RawMessage) string {
 		var d map[string]any
@@ -402,11 +416,17 @@ func (r *Repository) FindArchiveHits(ctx context.Context, q Querier, phone strin
 		}
 		return ""
 	}
-	// the order is by the date of the whole record; what is shown of it is cut afterwards
-	sort.SliceStable(hits, func(i, j int) bool { return date(hits[i].rec.Data) > date(hits[j].rec.Data) })
+	sort.SliceStable(hits, func(i, j int) bool {
+		if !hits[i].importedAt.Equal(hits[j].importedAt) {
+			return hits[i].importedAt.After(hits[j].importedAt)
+		}
+		if di, dj := date(hits[i].rec.Data), date(hits[j].rec.Data); di != dj {
+			return di > dj
+		}
+		return hits[i].rec.ID > hits[j].rec.ID
+	})
 	out := make([]ArchiveRecord, len(hits))
 	for i, h := range hits {
-		h.rec.Data, h.rec.HiddenFieldCount = pickPublic(h.rec.Data, h.public)
 		out[i] = h.rec
 	}
 	return out, nil

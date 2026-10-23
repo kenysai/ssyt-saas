@@ -1,6 +1,9 @@
 import { Box, Checkbox, FormControlLabel, FormGroup, Typography } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 
+// The pseudo column that opens the sheet a record came from (the server keeps the same name).
+export const ARCHIVE_SHEET_FIELD = '来源表'
+
 interface ArchivePublicFieldsProps {
   headers: string[]
   value: string[]
@@ -18,12 +21,12 @@ export function ArchivePublicFields({ headers, value, onChange, disabled }: Arch
       <Typography variant="subtitle2">{t('recruit.archiveLib.public.title')}</Typography>
       <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>{t('recruit.archiveLib.public.hint')}</Typography>
       <FormGroup row>
-        {headers.map((h) => (
+        {[...headers.filter((h) => h !== ARCHIVE_SHEET_FIELD), ARCHIVE_SHEET_FIELD].map((h) => (
           <FormControlLabel
             key={h}
             sx={{ width: { xs: '50%', md: '33%' }, mr: 0 }}
             control={<Checkbox size="small" checked={value.includes(h)} disabled={disabled} onChange={() => toggle(h)} />}
-            label={h}
+            label={h === ARCHIVE_SHEET_FIELD ? t('recruit.archiveLib.public.sheet') : h}
           />
         ))}
       </FormGroup>

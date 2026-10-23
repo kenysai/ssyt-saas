@@ -2626,6 +2626,7 @@
       "public": {
         "title": "Columns open to every recruiter",
         "hint": "The ticked columns are shown to every recruiter when a new resume hits a record; the other columns can be read only by those who may view the resume archive.",
+        "sheet": "Source sheet (the sheet name in the original file)",
         "save": "Save the columns",
         "later": "Later",
         "saved": "The columns were saved",

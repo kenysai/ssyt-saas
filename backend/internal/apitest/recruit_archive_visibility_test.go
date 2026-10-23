@@ -3,6 +3,7 @@
 package apitest
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -301,5 +302,43 @@ func TestArchiveBatchPublicFields(t *testing.T) {
 	}
 	if public() != "{}" {
 		t.Errorf("a refused request changed the batch: %s", public())
+	}
+}
+
+// The sheet an old record came from is free text of the old system (a sheet may be called "黑名单"): a hint shows it
+// only when the batch opens the pseudo column 来源表, and the hits are ordered by the batch's import time and never by
+// a hidden date column.
+func TestArchiveHitSheetNeedsThePublicPseudoColumnAndOrderIgnoresHiddenDates(t *testing.T) {
+	env := testutil.New(t)
+	job := intakeJob(t, env, "后端工程师")
+	// b-old was imported first but its (hidden) date is the newest; b-new was imported later with an old hidden date
+	env.Exec(t, `INSERT INTO resume_archive_batches (id, filename, headers, public_fields, row_count, imported_at)
+		VALUES ('b-old', 'old.xlsx', ARRAY['日期','岗位'], ARRAY['岗位'], 1, '2023-01-01'),
+		       ('b-new', 'new.xlsx', ARRAY['日期','岗位'], ARRAY['岗位','来源表'], 1, '2024-01-01')`)
+	env.Exec(t, `INSERT INTO resume_archive (phone_norm, phone_raw, name, source_sheet, data, import_batch) VALUES
+		('13800001111', '13800001111', '乙', '2023面试', '{"日期":"2000-01-01","岗位":"Go"}', 'b-new'),
+		('13800001111', '13800001111', '甲', '黑名单', '{"日期":"2099-01-01","岗位":"Java"}', 'b-old')`)
+
+	_, evs := intakeUpload(t, env, recA, map[string]string{"job_id": itoa(job)}, "a.txt", txtResume("张三", "138-0000-1111"))
+	recs := hitRecords(t, evs)
+	if len(recs) != 2 || recs[0]["name"] != "乙" || recs[1]["name"] != "甲" {
+		t.Fatalf("the order follows the import time of the batch, not a hidden date: %v", recs)
+	}
+	if recs[0]["source_sheet"] != "2023面试" {
+		t.Errorf("a batch that opens 来源表 shows the sheet: %v", recs[0])
+	}
+	if recs[1]["source_sheet"] != nil {
+		t.Errorf("a batch that does not open 来源表 must not show the sheet: %v", recs[1])
+	}
+	if strings.Contains(fmt.Sprint(recs[1]), "黑名单") {
+		t.Errorf("the sheet name leaked: %v", recs[1])
+	}
+
+	// the pseudo column is a valid public column although no file has such a header
+	r := env.Do(t, full, "PUT", archivePath+"/batches/b-old", map[string]any{"public_fields": []string{"来源表"}})
+	want(t, r, 200)
+	_, evs = intakeUpload(t, env, recA, map[string]string{"job_id": itoa(job)}, "b.txt", txtResume("张三", "138-0000-1111"))
+	if recs := hitRecords(t, evs); recs[1]["source_sheet"] != "黑名单" {
+		t.Errorf("once opened, the sheet shows: %v", recs[1])
 	}
 }

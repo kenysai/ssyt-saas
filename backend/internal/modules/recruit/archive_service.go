@@ -184,7 +184,7 @@ func (s *ArchiveService) Update(ctx context.Context, id string, req *ArchiveBatc
 		}
 		var public []string
 		if req.PublicFields.Set {
-			known := make(map[string]bool, len(b.Headers))
+			known := map[string]bool{ArchiveSheetField: true}
 			for _, h := range b.Headers {
 				known[h] = true
 			}
