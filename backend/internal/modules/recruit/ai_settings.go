@@ -43,6 +43,7 @@ type settingDef struct {
 	kind     settingKind
 	def      string // the default shown and used (a prompt's is the code's text)
 	min, max float64
+	plain    bool // a prompt that asks for plain text: it need not mention JSON (the report insight's)
 }
 
 const (
@@ -184,7 +185,7 @@ func validateSetting(d settingDef, raw string) (string, error) {
 			m := float64(maxPromptLen)
 			return "", &SettingInvalidError{Key: d.key, Max: &m, Message: fmt.Sprintf("提示词不能超过 %d 个字符", maxPromptLen)}
 		}
-		if v != "" && !strings.Contains(strings.ToLower(v), "json") {
+		if v != "" && !d.plain && !strings.Contains(strings.ToLower(v), "json") {
 			return "", bad("提示词必须要求输出 JSON")
 		}
 	}
