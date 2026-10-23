@@ -179,27 +179,34 @@ test.describe('recruitment report', () => {
     await ctx.close()
   })
 
-  test('the daily, weekly and monthly reports count the same people', async ({ browser }) => {
+  test('the daily report lists the four new resumes and none of the interviews, which are in three days', async ({ browser }) => {
     const ctx = await asRole(browser, ownCode)
     const page = await ctx.newPage()
-
     await page.goto('/hr/overview?tab=daily')
     await expect(page.getByTestId('kpi-new-resumes').getByText('4', { exact: true })).toBeVisible()
     const list = page.getByTestId('list-new-resumes')
     for (const n of Object.values(names)) await expect(list.getByText(n)).toBeVisible()
-    // the interviews are in three days: not today's
     await expect(page.getByTestId('list-pending')).toContainText(t('recruitReport.empty.dayPending'))
+    await ctx.close()
+  })
 
-    await page.getByRole('tab', { name: t('recruitReport.tab.weekly') }).click()
+  test('the weekly report counts the same people, and any day of a week names that week', async ({ browser }) => {
+    const ctx = await asRole(browser, ownCode)
+    const page = await ctx.newPage()
+    await page.goto('/hr/overview?tab=weekly')
     await expect(page.getByText(t('recruitReport.label.weekNew')).locator('strong')).toHaveText(t('recruitReport.label.copies', { count: 4 }))
     await expect(page.getByText(t('recruitReport.funnel.share', { count: 3, rate: '75.0' }))).toBeVisible()
     await expect(page.getByTestId('trend-bars')).toBeVisible()
-    // the week has seven days and any day of it names the week: asking for last week shows nobody
     await page.getByLabel(t('recruitReport.filter.weekOf')).fill('2020-06-10')
     await expect(page.getByText('2020-06-08 → 2020-06-14')).toBeVisible()
     await expect(page.getByText(t('recruitReport.label.weekNew')).locator('strong')).toHaveText(t('recruitReport.label.copies', { count: 0 }))
+    await ctx.close()
+  })
 
-    await page.getByRole('tab', { name: t('recruitReport.tab.monthly') }).click()
+  test('the monthly report counts the same people and the one who was hired', async ({ browser }) => {
+    const ctx = await asRole(browser, ownCode)
+    const page = await ctx.newPage()
+    await page.goto('/hr/overview?tab=monthly')
     await expect(page.getByTestId('kpi-month-new').getByText('4', { exact: true })).toBeVisible()
     await expect(page.getByTestId('kpi-month-onboarded').getByText('1', { exact: true })).toBeVisible()
     await expect(page.getByTestId('cycle-by-job')).toContainText('1.0')
