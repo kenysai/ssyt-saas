@@ -60,7 +60,7 @@ describe('MonthlyTab', () => {
     await userEvent.click(await screen.findByRole('option', { name: '2 月' }))
     const year = +monthOf(todayBeijing()).slice(0, 4)
     const last = new Date(Date.UTC(year, 2, 0)).getUTCDate() // days of February
-    await waitFor(() => expect(history).toHaveBeenLastCalledWith({ period: 'monthly', start: `${year}-02-01`, end: `${year}-02-${last}` }))
+    await waitFor(() => expect(history).toHaveBeenLastCalledWith({ period: 'monthly', start: `${year}-02-01`, end: `${year}-02-${last}`, lang: 'zh' }))
   })
 
   it('shows the signals of the month, in words', async () => {

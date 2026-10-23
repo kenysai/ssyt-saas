@@ -57,8 +57,8 @@ describe('recruitReportApi', () => {
 
   it('asks for the history of one period', async () => {
     const spy = get()
-    await recruitReportApi.insightHistory({ period: 'weekly', start: '2026-06-01', end: '2026-06-07' })
-    expect(callOf(spy)).toMatchObject({ url: '/api/reports/recruitment/ai-summary/history', params: { period: 'weekly', start: '2026-06-01', end: '2026-06-07' } })
+    await recruitReportApi.insightHistory({ period: 'weekly', start: '2026-06-01', end: '2026-06-07', lang: 'en' })
+    expect(callOf(spy)).toMatchObject({ url: '/api/reports/recruitment/ai-summary/history', params: { period: 'weekly', start: '2026-06-01', end: '2026-06-07', lang: 'en' } })
   })
 
   it('exports a tab as a blob of the type and format asked, with the parameters of the tab', async () => {
@@ -98,8 +98,8 @@ describe('streamInsight', () => {
     const post = vi.spyOn(sse, 'postSSE').mockResolvedValue()
     const signal = new AbortController().signal
     const onEvent = vi.fn()
-    await streamInsight({ period: 'monthly', start: '2026-06-01', end: '2026-06-30', force: true }, onEvent, signal)
-    expect(post).toHaveBeenCalledWith('/api/reports/recruitment-funnel/ai-summary-stream', { period: 'monthly', start: '2026-06-01', end: '2026-06-30', force: true }, expect.any(Function), signal)
+    await streamInsight({ period: 'monthly', start: '2026-06-01', end: '2026-06-30', force: true, lang: 'en' }, onEvent, signal)
+    expect(post).toHaveBeenCalledWith('/api/reports/recruitment-funnel/ai-summary-stream', { period: 'monthly', start: '2026-06-01', end: '2026-06-30', force: true, lang: 'en' }, expect.any(Function), signal)
   })
 
   it('hands each frame on as the event it is', async () => {
@@ -107,7 +107,7 @@ describe('streamInsight', () => {
       on({ stage: 'delta', text: '你好' })
     })
     const onEvent = vi.fn()
-    await streamInsight({ period: 'weekly', start: 'a', end: 'b', force: false }, onEvent, new AbortController().signal)
+    await streamInsight({ period: 'weekly', start: 'a', end: 'b', force: false, lang: 'zh' }, onEvent, new AbortController().signal)
     expect(onEvent).toHaveBeenCalledWith({ stage: 'delta', text: '你好' })
   })
 })
