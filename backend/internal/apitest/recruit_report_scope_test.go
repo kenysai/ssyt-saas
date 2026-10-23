@@ -20,7 +20,7 @@ func kit(t *testing.T, env *testutil.Env, by string, job int) {
 	repCand(t, env, candSpec{Name: by + "-review", Job: job, By: by, Created: now})
 	talking := repCand(t, env, candSpec{Name: by + "-talking", Job: job, By: by, Status: "面试中", Created: now})
 	repInterview(t, env, talking, ivSpec{At: now, Result: "通过", By: by})
-	repInterview(t, env, talking, ivSpec{At: now.Add(26 * time.Hour), Result: "待面试", By: by, Created: now})
+	repInterview(t, env, talking, ivSpec{At: tomorrowNoon(), Result: "待面试", By: by, Created: now})
 	repEvent(t, env, talking, "Offer已发出", "", "", now, by)
 	repOffer(t, env, talking, offerSpec{Status: "已发出", By: by})
 	hired := repCand(t, env, candSpec{Name: by + "-hired", Job: job, By: by, Status: "已入职", Created: now})
@@ -37,6 +37,14 @@ type probe struct {
 	name string
 	path string
 	read func(t *testing.T, data map[string]any) map[string]float64
+}
+
+// tomorrowNoon is noon of tomorrow in Beijing: still to come at any hour of today and never on the day after
+// tomorrow, which a fixed offset from now would be when the test runs late in the evening.
+func tomorrowNoon() time.Time {
+	cst := time.FixedZone("CST", 8*3600)
+	n := time.Now().In(cst).Add(24 * time.Hour)
+	return time.Date(n.Year(), n.Month(), n.Day(), 12, 0, 0, 0, cst)
 }
 
 func tomorrow() string {

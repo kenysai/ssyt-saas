@@ -74,7 +74,7 @@ func TestRecruitCandidateListExam(t *testing.T) {
 	}{
 		{"?exam_rec=" + url.QueryEscape("推荐进面") + "&sort=created_asc", []string{"Ann", "Eve"}},
 		{"?exam_rec=" + url.QueryEscape("谨慎") + "&sort=created_asc", []string{"Ann", "Bob"}}, // Ann has a graded 谨慎 exam too
-		{"?exam_rec=" + url.QueryEscape("不建议"), []string{}},                                   // only a submitted one
+		{"?exam_rec=" + url.QueryEscape("不建议"), []string{}},                                  // only a submitted one
 		{"?exam_rec=none&sort=created_asc", []string{"Cat", "Dan"}},
 		{"?exam_rec=nope", []string{}},
 		{"?sort=exam_high", []string{"Eve", "Ann", "Bob", "Dan", "Cat"}}, // no exam last
