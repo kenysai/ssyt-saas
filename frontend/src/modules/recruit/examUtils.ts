@@ -251,6 +251,11 @@ export function readInterviewList(list: unknown): InterviewQuestionItem[] {
   return interviewQuestionTexts(list).map((question) => ({ question }))
 }
 
+// Where a question stands in the candidate's list as the server counts it (every entry counts, a blank one too), or -1.
+export function interviewQuestionIndex(list: unknown, question: string): number {
+  return (Array.isArray(list) ? list : []).findIndex((it) => (typeof it === 'string' ? it : isRecord(it) && typeof it.question === 'string' ? it.question : '').trim() === question.trim())
+}
+
 // ---------------------------------------------------------------- states, tones, signals
 
 // What an exam is shown as: the server's derived state, and an expired link the moment its time passes (a list that was
@@ -303,6 +308,8 @@ export const dimensionLabel = (t: TFunction, v: string) => ((EXAM_DIMENSIONS as 
 export const recommendationLabel = (t: TFunction, v: string) =>
   (EXAM_RECOMMENDATIONS as readonly string[]).includes(v) ? t(`recruit.exam.recommendation.${REC_KEYS[v as ExamRecommendation]}`) : v
 export const questionTypeLabel = (t: TFunction, v: string) => t(`recruit.exam.type.${v}`, { defaultValue: v })
+export const examStateLabel = (t: TFunction, v: string) => t(`recruit.exam.state.${v}`, { defaultValue: v })
+export const graderLabel = (t: TFunction, v: string | null | undefined) => (v ? t(`recruit.exam.grader.${v}`, { defaultValue: v }) : '')
 
 const DIMENSION_KEYS: Record<string, string> = { 岗位核心技能: 'core', 简历真实性核验: 'resume', 解决问题能力: 'solve', 基础知识: 'basics' }
 const REC_KEYS: Record<ExamRecommendation, string> = { 推荐进面: 'hire', 谨慎: 'caution', 不建议: 'reject' }

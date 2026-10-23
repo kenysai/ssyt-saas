@@ -325,7 +325,7 @@ export function useExamSession(token: string) {
       changed()
     }
     const onFullscreen = () => {
-      if (document.fullscreenElement) return
+      if (document.fullscreenElement || phaseRef.current !== 'running') return
       countersRef.current.fullscreenExits += 1
       changed()
     }
