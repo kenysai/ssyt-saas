@@ -59,9 +59,12 @@ describe('JobListPage find from the pool (M5)', () => {
   it('offers the search on a vacancy that is hiring, to who may edit candidates, and opens the dialog for that vacancy', async () => {
     asUser('recruit:view', 'recruit:edit')
     renderWithProviders(<JobListPage />)
-    await userEvent.click(await screen.findByRole('button', { name: '从储备池找人 Java 工程师' }))
-    expect(await screen.findByText('从储备池找人 · Java 工程师')).toBeInTheDocument()
+    const find = await screen.findByRole('button', { name: '从储备池找人 Java 工程师' })
+    // checked before the dialog opens: an open dialog hides the page behind it from the queries
+    expect(await screen.findByText('已关闭职位')).toBeInTheDocument() // its row is there, and has no such button
     expect(screen.queryByRole('button', { name: '从储备池找人 已关闭职位' })).not.toBeInTheDocument()
+    await userEvent.click(find)
+    expect(await screen.findByText('从储备池找人 · Java 工程师')).toBeInTheDocument()
   })
 
   it('offers nothing to who may not edit candidates, but the editing of the vacancy stays with who manages them', async () => {
