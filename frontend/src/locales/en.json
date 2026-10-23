@@ -1980,7 +1980,11 @@
           "ai_analyze_master_max_tokens": "Analysis master max tokens",
           "prompt_clean_master": "Cleaning master prompt",
           "prompt_analyze_master": "Analysis master prompt",
-          "ai_vision_model": "Vision model"
+          "ai_vision_model": "Vision model",
+          "ai_report_model": "Report insight model",
+          "ai_report_temperature": "Report insight temperature",
+          "ai_report_max_tokens": "Report insight max tokens",
+          "prompt_report_summary": "Report insight prompt"
         },
         "help": {
           "ai_clean_temperature": "0 to 1.5, lower is steadier",

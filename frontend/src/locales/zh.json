@@ -1980,7 +1980,11 @@
           "ai_analyze_master_max_tokens": "分析大师最大 tokens",
           "prompt_clean_master": "清洗大师提示词",
           "prompt_analyze_master": "分析大师提示词",
-          "ai_vision_model": "视觉模型"
+          "ai_vision_model": "视觉模型",
+          "ai_report_model": "招聘报表洞察模型",
+          "ai_report_temperature": "招聘报表洞察温度",
+          "ai_report_max_tokens": "招聘报表洞察最大 tokens",
+          "prompt_report_summary": "招聘报表洞察提示词"
         },
         "help": {
           "ai_clean_temperature": "0 到 1.5，越低越稳定",
