@@ -50,7 +50,8 @@ func validExportType(t string) bool {
 }
 
 // safeCell makes a text safe to open in a spreadsheet: one that starts with a character a spreadsheet reads as the
-// start of a formula gets a quote in front, which the program shows as nothing.
+// start of a formula gets a quote in front. A csv reader shows it as nothing; in xlsx, where the cell is a text cell anyway, it shows as a
+// literal quote. That is kept on purpose: the same file is often re-saved as csv or pasted elsewhere, where the guard matters.
 func safeCell(s string) string {
 	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
 		return "'" + s
