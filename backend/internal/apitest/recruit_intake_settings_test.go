@@ -37,7 +37,8 @@ func putSetting(env *testutil.Env, t *testing.T, who testutil.Identity, key, val
 }
 
 var settingKeys = []string{"ai_clean_model", "ai_clean_temperature", "ai_clean_max_tokens", "ai_analyze_model", "ai_analyze_master_temperature",
-	"ai_analyze_master_max_tokens", "prompt_clean_master", "prompt_analyze_master", "ai_vision_model"}
+	"ai_analyze_master_max_tokens", "prompt_clean_master", "prompt_analyze_master", "ai_vision_model",
+	"ai_report_model", "ai_report_temperature", "ai_report_max_tokens", "prompt_report_summary"} // the last four: the report insight (M6)
 
 func TestAISettingsListDefaults(t *testing.T) {
 	env := testutil.New(t)

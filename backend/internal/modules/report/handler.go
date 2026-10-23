@@ -16,6 +16,7 @@ type Handler struct {
 	service *Service
 	log     *zap.Logger
 	store   *ExportStore
+	rr      *RecruitReports // the recruitment reports; nil until WithRecruit
 }
 
 // WithExport enables the download route's dependency.
@@ -50,6 +51,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 		g.POST("/export", auth.ScopeContext(), reports, h.Export)
 		g.GET("/download", reports, h.Download)
 	}
+	h.registerRecruitRoutes(r, rbac)
 }
 
 // intQuery parses an optional integer query param; ok=false means a 400 was written.

@@ -16,6 +16,12 @@ const PARAMS: { key: SettingKey; type: 'text' | 'number'; step?: number; min?: n
   { key: 'ai_analyze_master_max_tokens', type: 'number', step: 500, min: 1000, max: 16000 },
 ]
 const PROMPTS: SettingKey[] = ['prompt_clean_master', 'prompt_analyze_master']
+// The AI insight of the recruitment reports (weekly and monthly): its model, temperature, length and prompt.
+const REPORT_PARAMS: typeof PARAMS = [
+  { key: 'ai_report_model', type: 'text' },
+  { key: 'ai_report_temperature', type: 'number', step: 0.05, min: 0, max: 1.5 },
+  { key: 'ai_report_max_tokens', type: 'number', step: 100, min: 200, max: 2000 },
+]
 
 interface SettingsApi {
   // onRefused runs when the server did not take the value
@@ -62,7 +68,7 @@ function ParamField({ def, data, api }: { def: (typeof PARAMS)[number]; data: Re
 
 // A prompt: collapsed it shows the first line and the length; opened it is edited in a monospace box and saved, or put
 // back to the default (asked first: what was written is gone).
-function PromptEditor({ settingKey, data, api }: { settingKey: SettingKey; data: RecruitSettings; api: SettingsApi }) {
+function PromptEditor({ settingKey, data, api, hint }: { settingKey: SettingKey; data: RecruitSettings; api: SettingsApi; hint?: string }) {
   const { t } = useTranslation()
   const stored = data.values[settingKey] ?? ''
   const [open, setOpen] = useState(false)
@@ -91,7 +97,7 @@ function PromptEditor({ settingKey, data, api }: { settingKey: SettingKey; data:
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             slotProps={{ htmlInput: { 'aria-label': label, style: { fontFamily: 'monospace', fontSize: 12 } } }}
-            helperText={`${t('recruit.intake.settings.chars', { count: draft.length })} · ${t('recruit.intake.settings.promptHint')}`}
+            helperText={`${t('recruit.intake.settings.chars', { count: draft.length })} · ${hint ?? t('recruit.intake.settings.promptHint')}`}
           />
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 1 }}>
             <Button size="small" disabled={!overridden || api.busy} onClick={() => setAsking(true)}>{t('recruit.intake.settings.resetDefault')}</Button>
@@ -163,6 +169,16 @@ export function RecruitSettingsPage() {
                   <ParamField def={{ key: 'ai_vision_model', type: 'text' }} data={data} api={api} />
                 </Box>
                 {!data.values.ai_vision_model && <Alert severity="info">{t('recruit.intake.settings.visionOff')}</Alert>}
+              </CardContent>
+            </Card>
+            <Card variant="outlined">
+              <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <Typography variant="h6">{t('recruitReport.label.settingsTitle')}</Typography>
+                <Typography variant="body2" color="text.secondary">{t('recruitReport.label.settingsHint')}</Typography>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
+                  {REPORT_PARAMS.map((p) => <ParamField key={p.key} def={p} data={data} api={api} />)}
+                </Box>
+                <PromptEditor settingKey="prompt_report_summary" data={data} api={api} hint={t('recruitReport.label.settingsPromptHint')} />
               </CardContent>
             </Card>
           </>

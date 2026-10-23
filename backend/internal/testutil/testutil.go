@@ -26,6 +26,7 @@ import (
 	"github.com/dgt-saas/backend/internal/infra/typesafe"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/recruit"
+	"github.com/dgt-saas/backend/internal/modules/report"
 	"github.com/dgt-saas/backend/internal/pkg/audit"
 	"github.com/dgt-saas/backend/internal/pkg/pinyinsort"
 	"github.com/dgt-saas/backend/internal/testutil/fakeai"
@@ -64,6 +65,8 @@ type Env struct {
 	// RecruitWorker is the worker of resume intake. The background loop is off in the tests (nothing may happen
 	// behind a test's back): DrainRecruit runs everything that is queued, synchronously.
 	RecruitWorker *recruit.Worker
+	// ReportHandler is the app's report handler; Reset clears the cache of its recruitment reports.
+	ReportHandler *report.Handler
 	// StorageDir is where the app keeps uploaded files (resume files); tests look in it to see what is stored.
 	StorageDir string
 
@@ -185,6 +188,7 @@ func build(dbURL string) (*Env, error) {
 	env.Sess = auth.NewSessionManager(rc, 0)
 	env.Audit = application.Audit
 	env.RecruitWorker = application.RecruitWorker
+	env.ReportHandler = application.ReportHandler
 	env.TypeSafe = application.TypeSafe
 	env.StorageDir = storageDir
 	return env, nil
@@ -307,6 +311,8 @@ func (e *Env) Reset(t testing.TB) {
 	e.AuditFlush(t)
 	e.FakeAI.Reset()
 	e.FakeTS.Reset()
+	// the recruitment reports are cached per scope for a short time: a test must not read what another test cached
+	e.ReportHandler.ResetRecruitCache()
 	if e.StorageDir != "" { // the files of the previous test: each test sees only what it stored itself
 		_ = os.RemoveAll(filepath.Join(e.StorageDir, "resumes"))
 	}

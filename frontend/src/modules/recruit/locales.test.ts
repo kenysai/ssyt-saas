@@ -139,7 +139,7 @@ describe('recruit intake wording', () => {
 
   it('labels every setting the settings page lists', () => {
     const keys = [...new Set([...goSrc.matchAll(/Setting\w+\s*=\s*"([a-z_]+)"/g)].map((m) => m[1]))]
-    expect(keys.length).toBe(9)
+    expect(keys.length).toBe(13) // the intake's nine and the four of the report insight
     for (const key of keys) {
       expect(has(zhRecruit, `intake.settings.label.${key}`), `zh setting ${key}`).toBe(true)
       expect(has(enRecruit, `intake.settings.label.${key}`), `en setting ${key}`).toBe(true)

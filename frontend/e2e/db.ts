@@ -14,7 +14,7 @@ function rootEnv(key: string): string | undefined {
   return line?.slice(key.length + 1).trim()
 }
 
-function runOnTestDb(sql: string): void {
+export function runOnTestDb(sql: string): void {
   const user = process.env.POSTGRES_USER || rootEnv('POSTGRES_USER')
   const devDb = process.env.POSTGRES_DB || rootEnv('POSTGRES_DB') || 'dgt_saas'
   if (!user) throw new Error('POSTGRES_USER is not set (environment or root .env)')

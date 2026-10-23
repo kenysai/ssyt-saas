@@ -84,6 +84,7 @@ func TestWriteRoutesNeverAnswerOverlongStringsWith500(t *testing.T) {
 	env := testutil.New(t)
 	cases := append(overlongCases(t, env), offerOverlongCases(t, env)...)
 	cases = append(cases, poolOverlongCases(t, env)...) // M5 (overlong_pool_test.go)
+	cases = append(cases, reportOverlongCases(t, env)...)
 
 	byRoute := map[string]*writeCase{}
 	for i := range cases {

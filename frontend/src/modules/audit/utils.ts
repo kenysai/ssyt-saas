@@ -81,6 +81,7 @@ export const AUDIT_ACTIONS = [
   'feedback_token', 'parse_link', 'submit_feedback',
   'send', 'accept', 'decline', 'generate_link', 'default', 'disable', 'enable',
   'audit.purge', 'invitation.created', 'first_admin.created', 'passkeys.revoked',
+  'ai_summary',
 ] as const
 
 // The first path segment of every resource, i.e. what the resource filter offers (it also finds the sub-resources).
