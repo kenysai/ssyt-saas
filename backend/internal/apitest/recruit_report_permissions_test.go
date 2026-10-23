@@ -26,7 +26,7 @@ func TestRecruitReportPermissions(t *testing.T) {
 	const base = "/api/reports/recruitment"
 	routes := []route{
 		{"GET", base + "/overview", nil, ""},
-		{"GET", base + "/daily", nil, ""},
+		{"GET", base + "/daily", nil, "view"},
 		{"GET", base + "/weekly", nil, ""},
 		{"GET", base + "/monthly", nil, ""},
 		{"GET", base + "/time-to-hire", nil, ""},
@@ -38,6 +38,7 @@ func TestRecruitReportPermissions(t *testing.T) {
 		{"GET", base + "/funnel-candidates?stage=intake", nil, "view"},
 		{"GET", base + "/export?type=overview&format=csv", nil, ""},
 		{"GET", base + "/export?type=hr_performance&format=csv", nil, "hr"},
+		{"GET", base + "/export?type=daily&format=csv", nil, "view"},
 		{"GET", base + "/export?type=funnel_candidates&stage=intake&format=csv", nil, "view"},
 		{"GET", base + "/ai-summary/history?period=weekly&start=2026-06-01&end=2026-06-07", nil, "all-scope"},
 		{"POST", "/api/reports/recruitment-funnel/ai-summary-stream", map[string]any{"period": "weekly", "start": "2026-06-01", "end": "2026-06-07"}, "all-scope"},

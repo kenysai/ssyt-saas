@@ -21,7 +21,7 @@ func (h *Handler) ResetRecruitCache() {
 
 // registerRecruitRoutes registers the recruitment reports. Every route carries the recruitment data scope, so every
 // figure counts only the candidates the user may see. They need recruit:report; the efficiency table needs
-// recruit:report-hr, and the list behind a funnel bar, which shows names and phone numbers, needs recruit:view too.
+// recruit:report-hr, and the lists that show names and phone numbers (the daily report, the list behind a funnel bar) need recruit:view too.
 // The AI insight is one of the stream routes that nginx treats specially, so it keeps the path of its location
 // (/api/reports/recruitment-funnel/ai-summary-stream, frontend/nginx.conf).
 func (h *Handler) registerRecruitRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) {
@@ -37,7 +37,7 @@ func (h *Handler) registerRecruitRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddl
 	{
 		g.GET("/overview", report, h.RecruitOverview)
 		g.GET("/hr-performance", hr, h.RecruitHRPerformance)
-		g.GET("/daily", report, h.RecruitDaily)
+		g.GET("/daily", report, view, h.RecruitDaily)
 		g.GET("/weekly", report, h.RecruitWeekly)
 		g.GET("/monthly", report, h.RecruitMonthly)
 		g.GET("/funnel-candidates", report, view, h.RecruitFunnelCandidates)
@@ -49,7 +49,7 @@ func (h *Handler) registerRecruitRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddl
 		g.GET("/ai-summary/history", report, h.RecruitInsightHistory)
 
 		// The export is one route for every tab: the tab's own permission is checked here, after recruit:report.
-		guard := map[string]gin.HandlerFunc{exportHRPerformance: hr, exportFunnelCandidates: view}
+		guard := map[string]gin.HandlerFunc{exportHRPerformance: hr, exportFunnelCandidates: view, exportDaily: view}
 		g.GET("/export", report, func(c *gin.Context) {
 			if check, ok := guard[c.Query("type")]; ok {
 				if check(c); c.IsAborted() {

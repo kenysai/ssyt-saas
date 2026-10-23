@@ -26,6 +26,7 @@ describe('visibleTabs', () => {
   it('keeps the efficiency tab for who holds recruit:report-hr', () => {
     expect(visibleTabs(true)).toEqual(['overview', 'team', 'daily', 'weekly', 'monthly', 'analysis'])
     expect(visibleTabs(false)).toEqual(['overview', 'daily', 'weekly', 'monthly', 'analysis'])
+    expect(visibleTabs(false, false)).toEqual(['overview', 'weekly', 'monthly', 'analysis'])
   })
 })
 

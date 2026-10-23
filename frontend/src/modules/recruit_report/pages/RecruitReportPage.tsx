@@ -40,7 +40,7 @@ export function RecruitReportPage() {
     )
   }
 
-  const tabs = visibleTabs(canHr)
+  const tabs = visibleTabs(canHr, canView)
   const asked = params.get('tab') as ReportTab | null
   const tab: ReportTab = asked && tabs.includes(asked) ? asked : 'overview'
   // The names and the lists behind the funnel show candidates' contact details: they open only for who may view candidates.
