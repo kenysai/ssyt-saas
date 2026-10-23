@@ -4840,6 +4840,7 @@
       "work_location": "报到地址",
       "end": "结束时间",
       "force": "强制重新生成",
+      "lang": "洞察语言",
       "period": "周期类型",
       "start": "开始时间",
       "difficulty": "难度",
