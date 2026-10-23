@@ -67,6 +67,8 @@ type Application struct {
 	ReportHandler *report.Handler
 	// ExamSweeper closes the exams whose time ran out (same switch as the worker); tests call its Sweep.
 	ExamSweeper *recruit.ExamSweeper
+	// RecruitModels is the cached model list of the AI settings page; tests Reset it between tests.
+	RecruitModels *recruit.ModelCatalog
 	// TypeSafe is the System One client for judgement-type AI (see .claude/rules/ai.md). No feature calls it yet;
 	// a feature checks TypeSafe.Configured() and falls back when it is false.
 	TypeSafe *typesafe.Client
@@ -212,7 +214,8 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	// shadow, when an administrator switches exam_grader_mode on.
 	recruitExam := recruit.NewExam(recruitRepo, aiClient, recruitSettings, cfg.AI.Model, tsClient, log)
 	examSweeper := recruitExam.Sweeper()
-	recruitHandler := recruit.NewHandler(recruitService).WithIntake(recruitIntake).WithExam(recruitExam).WithEmployees(empService)
+	recruitModels := recruit.NewModelCatalog(aiClient.ListModels, cfg.AI.Model, recruit.ModelCacheTTL)
+	recruitHandler := recruit.NewHandler(recruitService).WithIntake(recruitIntake).WithModels(recruitModels).WithExam(recruitExam).WithEmployees(empService)
 
 	// Initialize allocation module
 	allocationRepo := allocation.NewRepository(database.Pool)
@@ -365,6 +368,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		Audit:                  auditRec,
 		RecruitWorker:          recruitWorker,
 		ExamSweeper:            examSweeper,
+		RecruitModels:          recruitModels,
 		TypeSafe:               tsClient,
 		auditStop:              auditStop,
 		auditDone:              auditDone,

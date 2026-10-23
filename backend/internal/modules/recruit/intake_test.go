@@ -207,7 +207,14 @@ func fakePdftoppm(t *testing.T) string {
 	return path
 }
 
+// visionIntake is an intake whose environment model is "env-model"; visionModel is the setting ("" = not set).
 func visionIntake(t *testing.T, visionModel string, ext *resumetext.Extractor) (*Intake, *fakeai.Server) {
+	t.Helper()
+	return visionIntakeEnv(t, visionModel, "env-model", ext)
+}
+
+// visionIntakeEnv also names the environment's AI_MODEL, which the vision path uses when the setting is empty.
+func visionIntakeEnv(t *testing.T, visionModel, envModel string, ext *resumetext.Extractor) (*Intake, *fakeai.Server) {
 	t.Helper()
 	fake := fakeai.Start()
 	t.Cleanup(fake.Close)
@@ -216,7 +223,7 @@ func visionIntake(t *testing.T, visionModel string, ext *resumetext.Extractor) (
 		rows[SettingVisionModel] = visionModel
 	}
 	store := &SettingsStore{load: func(context.Context) (map[string]string, error) { return rows, nil }}
-	ai := NewAI(aiclient.New("k", fake.URL, "env-model", 5*time.Second, zap.NewNop()), store, "env-model", nil, zap.NewNop())
+	ai := NewAI(aiclient.New("k", fake.URL, envModel, 5*time.Second, zap.NewNop()), store, envModel, nil, zap.NewNop())
 	return &Intake{ai: ai, extract: ext, log: zap.NewNop()}, fake
 }
 
@@ -240,14 +247,16 @@ func TestReadResumeSendsAScanToTheVisionModel(t *testing.T) {
 func TestReadResumeWithoutVisionRefusesAScan(t *testing.T) {
 	scan := fixture(t, "scanned-image-only.pdf")
 	for name, tc := range map[string]struct {
-		model string
-		ext   *resumetext.Extractor
-		setup func(f *fakeai.Server)
+		model    string
+		envModel string // AI_MODEL, what an empty vision setting falls back to
+		ext      *resumetext.Extractor
+		setup    func(f *fakeai.Server)
 	}{
-		"vision off":        {"", &resumetext.Extractor{Pdftoppm: fakePdftoppm(t), Timeout: 10 * time.Second}, nil},
-		"no renderer":       {"vision-x", &resumetext.Extractor{Timeout: 10 * time.Second}, nil},
-		"vision call fails": {"vision-x", &resumetext.Extractor{Pdftoppm: fakePdftoppm(t), Timeout: 10 * time.Second}, func(f *fakeai.Server) { f.SetMode(fakeai.KindVision, fakeai.ModeError, 0) }},
-		"not resume text": {"vision-x", &resumetext.Extractor{Pdftoppm: fakePdftoppm(t), Timeout: 10 * time.Second}, func(f *fakeai.Server) {
+		// the path is off only when there is no model at all: neither the setting nor the environment's
+		"vision off":        {"", "", &resumetext.Extractor{Pdftoppm: fakePdftoppm(t), Timeout: 10 * time.Second}, nil},
+		"no renderer":       {"vision-x", "env-model", &resumetext.Extractor{Timeout: 10 * time.Second}, nil},
+		"vision call fails": {"vision-x", "env-model", &resumetext.Extractor{Pdftoppm: fakePdftoppm(t), Timeout: 10 * time.Second}, func(f *fakeai.Server) { f.SetMode(fakeai.KindVision, fakeai.ModeError, 0) }},
+		"not resume text": {"vision-x", "env-model", &resumetext.Extractor{Pdftoppm: fakePdftoppm(t), Timeout: 10 * time.Second}, func(f *fakeai.Server) {
 			f.Script(func(r fakeai.Request) *fakeai.Reply {
 				if r.Kind == fakeai.KindVision {
 					return &fakeai.Reply{Content: "无法识别"}
@@ -256,7 +265,7 @@ func TestReadResumeWithoutVisionRefusesAScan(t *testing.T) {
 			})
 		}},
 	} {
-		in, fake := visionIntake(t, tc.model, tc.ext)
+		in, fake := visionIntakeEnv(t, tc.model, tc.envModel, tc.ext)
 		if tc.setup != nil {
 			tc.setup(fake)
 		}
@@ -264,7 +273,7 @@ func TestReadResumeWithoutVisionRefusesAScan(t *testing.T) {
 		if text != "" || code != "RECRUIT_RESUME_UNREADABLE" {
 			t.Errorf("%s: text %q code %q", name, text, code)
 		}
-		if tc.model == "" && len(fake.Calls()) != 0 {
+		if tc.model == "" && tc.envModel == "" && len(fake.Calls()) != 0 {
 			t.Errorf("%s: with the path off, nothing leaves for the provider", name)
 		}
 	}
@@ -272,7 +281,7 @@ func TestReadResumeWithoutVisionRefusesAScan(t *testing.T) {
 
 func TestReadResumeOfAPictureNeedsTheVisionModel(t *testing.T) {
 	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde")
-	in, fake := visionIntake(t, "", &resumetext.Extractor{})
+	in, fake := visionIntakeEnv(t, "", "", &resumetext.Extractor{}) // no vision model and no AI_MODEL: off
 	if text, code := in.readResume(context.Background(), resumetext.KindPNG, png, func(Event) {}); text != "" || code != "RECRUIT_RESUME_UNREADABLE" || len(fake.Calls()) != 0 {
 		t.Errorf("off: %q %q", text, code)
 	}
@@ -280,6 +289,36 @@ func TestReadResumeOfAPictureNeedsTheVisionModel(t *testing.T) {
 	text, code := in.readResume(context.Background(), resumetext.KindPNG, png, func(Event) {})
 	if code != "" || text != fakeai.VisionText || len(fake.Calls()) != 1 || fake.Calls()[0].Images != 1 {
 		t.Errorf("on: %q %q %+v", text, code, fake.Calls())
+	}
+}
+
+// An empty vision setting is no longer "off": the environment's AI_MODEL reads the pictures and the scans.
+func TestReadResumeUsesTheEnvironmentModelWhenTheVisionSettingIsEmpty(t *testing.T) {
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde")
+	in, fake := visionIntake(t, "", &resumetext.Extractor{})
+	if got := in.visionModel(context.Background()); got != "env-model" {
+		t.Fatalf("the effective vision model: %q", got)
+	}
+	text, code := in.readResume(context.Background(), resumetext.KindPNG, png, func(Event) {})
+	if code != "" || text != fakeai.VisionText || len(fake.Calls()) != 1 || fake.Calls()[0].Model != "env-model" {
+		t.Errorf("picture: %q %q %+v", text, code, fake.Calls())
+	}
+	scan := fixture(t, "scanned-image-only.pdf")
+	in, fake = visionIntake(t, "", &resumetext.Extractor{Pdftoppm: fakePdftoppm(t), Timeout: 10 * time.Second})
+	text, code = in.readResume(context.Background(), resumetext.KindPDF, scan, func(Event) {})
+	if code != "" || text != fakeai.VisionText || len(fake.Calls()) != 1 || fake.Calls()[0].Model != "env-model" {
+		t.Errorf("scan: %q %q %+v", text, code, fake.Calls())
+	}
+	// a model set in the settings still wins over the environment's
+	in, _ = visionIntake(t, "vision-x", &resumetext.Extractor{})
+	if got := in.visionModel(context.Background()); got != "vision-x" {
+		t.Errorf("the setting wins: %q", got)
+	}
+	// and with no AI configured at all the path is off whatever the names
+	in, _ = visionIntake(t, "vision-x", &resumetext.Extractor{})
+	in.ai.client = aiclient.New("", "http://unused", "env-model", time.Second, zap.NewNop())
+	if got := in.visionModel(context.Background()); got != "" {
+		t.Errorf("no API key: %q", got)
 	}
 }
 

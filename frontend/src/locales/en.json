@@ -2318,8 +2318,11 @@
           "ai_clean_max_tokens": "1000 to 16000",
           "ai_analyze_master_max_tokens": "1000 to 16000"
         },
-        "fallsBackTo": "Empty uses the default model of the environment: {{model}}",
-        "fallsBackEnv": "Empty uses the default model of the environment",
+        "fallsBackTo": "Empty uses the environment default: {{model}}",
+        "fallsBackEnv": "Empty uses the environment default model",
+        "modelsLoading": "Loading the model list...",
+        "modelsFailed": "The model list could not be read for now; you can still type a model name",
+        "noModels": "No models to pick from; you can type one",
         "default": "Default: {{value}}",
         "customized": "Customized",
         "resetDefault": "Reset to default",
@@ -2334,8 +2337,8 @@
         "chars": "{{count}} characters",
         "promptHint": "It must ask for JSON output; saving it empty resets it to the default",
         "vision": "Scanned resumes (vision model)",
-        "visionHint": "Scanned PDFs and picture resumes have no text layer. With a model that accepts images set here, the first pages are rendered to pictures and this model transcribes them to text before the intake goes on; the pictures only go to the configured AI provider. Empty switches this off: such files are refused with the advice to use a text version.",
-        "visionOff": "No vision model is set: scanned PDFs and picture resumes are refused."
+        "visionHint": "Scanned PDFs and picture resumes have no text layer. The first pages are rendered to pictures and a model that accepts images transcribes them to text before the intake goes on; the pictures only go to the configured AI provider. Empty uses the environment default model (it must accept images, e.g. DeepSeek V4).",
+        "visionOff": "No model is available: scanned PDFs and picture resumes are refused. Set AI_MODEL in the server environment, or enter a vision model above."
       }
     },
     "placeholder": {
@@ -3120,6 +3123,7 @@
       "resumeUnreadable": "No text could be read from the file: it may be a scan, a picture or damaged. Use a PDF/DOCX with selectable text.",
       "docConversionFailed": "This .doc file cannot be read. Save it as DOCX or PDF and upload it again.",
       "aiNotConfigured": "The AI service is not configured",
+      "aiModelsUnavailable": "The model list is not available right now; you can still type a model name",
       "aiCleanFailed": "The cleaning step failed; the original resume text is used instead",
       "aiFailed": "The AI call failed; try again later",
       "aiEmpty": "The AI returned an empty result twice; try again later",

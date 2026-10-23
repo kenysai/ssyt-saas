@@ -92,13 +92,15 @@ func allowedExtensions(vision bool) []string {
 // intakeSpecs are the plain sentinels of this file; init adds them to the module's table (errors.go) so that the
 // existing handler.fail answers them too, without that file being edited.
 var intakeSpecs = map[error]errorSpec{
-	ErrFileRequired:       {http.StatusBadRequest, "RECRUIT_FILE_REQUIRED"},
-	ErrBatchEmpty:         {http.StatusBadRequest, "RECRUIT_BATCH_EMPTY"},
-	ErrJobOrPoolRequired:  {http.StatusBadRequest, "RECRUIT_JOB_OR_POOL_REQUIRED"},
-	ErrAnalysisInProgress: {http.StatusConflict, "RECRUIT_ANALYSIS_IN_PROGRESS"},
-	ErrBatchTaskNotFound:  {http.StatusNotFound, "RECRUIT_BATCH_TASK_NOT_FOUND"},
-	ErrResumeFileNotFound: {http.StatusNotFound, "RECRUIT_RESUME_FILE_NOT_FOUND"},
-	ErrSettingUnknown:     {http.StatusBadRequest, "RECRUIT_SETTING_UNKNOWN"},
+	ErrFileRequired:        {http.StatusBadRequest, "RECRUIT_FILE_REQUIRED"},
+	ErrBatchEmpty:          {http.StatusBadRequest, "RECRUIT_BATCH_EMPTY"},
+	ErrJobOrPoolRequired:   {http.StatusBadRequest, "RECRUIT_JOB_OR_POOL_REQUIRED"},
+	ErrAnalysisInProgress:  {http.StatusConflict, "RECRUIT_ANALYSIS_IN_PROGRESS"},
+	ErrBatchTaskNotFound:   {http.StatusNotFound, "RECRUIT_BATCH_TASK_NOT_FOUND"},
+	ErrResumeFileNotFound:  {http.StatusNotFound, "RECRUIT_RESUME_FILE_NOT_FOUND"},
+	ErrSettingUnknown:      {http.StatusBadRequest, "RECRUIT_SETTING_UNKNOWN"},
+	ErrAIModelsUnavailable: {http.StatusBadGateway, "RECRUIT_AI_MODELS_UNAVAILABLE"},
+	ErrAINotConfigured:     {http.StatusServiceUnavailable, sseCodeAINotConfig},
 }
 
 func init() {

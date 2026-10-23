@@ -51,6 +51,7 @@ var recruitRoutes = []recruitRoute{
 	{"POST", "/api/resume/batch-upload", nil, "edit"},
 	{"GET", "/api/resume/batch-progress/none", nil, "view"},
 	{"GET", "/api/recruit/settings", nil, "settings"},
+	{"GET", "/api/recruit/ai-models", nil, "settings"},
 	{"PUT", "/api/recruit/settings/ai_clean_model", map[string]any{"value": "m"}, "settings"},
 	{"DELETE", "/api/recruit/settings/ai_clean_model", nil, "settings"},
 	// M5 talent pool and historical resume library

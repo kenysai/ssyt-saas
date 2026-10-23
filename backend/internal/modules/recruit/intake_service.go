@@ -67,7 +67,8 @@ func kindExtension(k resumetext.Kind) string {
 
 // ---------------------------------------------------------------- reading the file
 
-// visionModel is the model that reads scanned resumes, "" when the path is off (no model set, or no AI at all).
+// visionModel is the model that reads scanned resumes: the one set in the AI settings, else the environment's
+// AI_MODEL; "" when the path is off (no AI at all, or no model name anywhere).
 func (in *Intake) visionModel(ctx context.Context) string {
 	if !in.ai.Configured() {
 		return ""
@@ -77,7 +78,10 @@ func (in *Intake) visionModel(ctx context.Context) string {
 		in.log.Error("read AI settings for the vision model", zap.Error(err))
 		return ""
 	}
-	return cfg.VisionModel
+	if cfg.VisionModel != "" {
+		return cfg.VisionModel
+	}
+	return in.ai.envModel
 }
 
 // transcribe has the vision model read the pictures of a resume.
@@ -96,8 +100,8 @@ func (in *Intake) transcribe(ctx context.Context, model string, imgs []aiclient.
 
 // readResume extracts the text of an uploaded file. The code is "" on success (the text may still be shorter
 // than a resume: the caller says so) and otherwise the RECRUIT_* code to report; a cancelled context gives
-// neither text nor code. A file with no text layer (a scan, a picture) goes to the vision model when one is set
-// in the AI settings, and is refused when not.
+// neither text nor code. A file with no text layer (a scan, a picture) goes to the vision model (the AI settings'
+// or else the environment's), and is refused when there is none.
 func (in *Intake) readResume(ctx context.Context, kind resumetext.Kind, data []byte, emit Emit) (text, code string) {
 	vision := in.visionModel(ctx)
 	if kind.IsImage() {

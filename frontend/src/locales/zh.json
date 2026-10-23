@@ -2312,8 +2312,11 @@
           "ai_clean_max_tokens": "1000 到 16000",
           "ai_analyze_master_max_tokens": "1000 到 16000"
         },
-        "fallsBackTo": "留空则使用环境变量里的默认模型：{{model}}",
-        "fallsBackEnv": "留空则使用环境变量里的默认模型",
+        "fallsBackTo": "留空使用环境默认：{{model}}",
+        "fallsBackEnv": "留空使用环境默认模型",
+        "modelsLoading": "正在读取模型列表…",
+        "modelsFailed": "模型列表暂时读取失败，仍可手动输入模型名称",
+        "noModels": "没有可选的模型，可直接输入",
         "default": "默认：{{value}}",
         "customized": "已自定义",
         "resetDefault": "恢复默认",
@@ -2328,8 +2331,8 @@
         "chars": "{{count}} 字",
         "promptHint": "必须要求输出 JSON；清空后保存等于恢复默认",
         "vision": "扫描件识别（视觉模型）",
-        "visionHint": "扫描件 PDF 和图片简历没有文字层。填入一个支持图片输入的模型后，系统会把前几页渲染成图片，交给这个模型转写成文字再继续入库；简历图片只会发送给已配置的 AI 服务商。留空则关闭，这类文件会被拒绝并提示改用文字版文件。",
-        "visionOff": "视觉模型未设置：扫描件 PDF 和图片简历会被拒绝。"
+        "visionHint": "扫描件 PDF 和图片简历没有文字层。系统会把前几页渲染成图片，交给支持图片输入的模型转写成文字再继续入库；简历图片只会发送给已配置的 AI 服务商。留空则使用环境默认模型（需要支持图片输入，如 DeepSeek V4）。",
+        "visionOff": "没有可用的模型：扫描件 PDF 和图片简历会被拒绝。请在服务器环境里配置 AI_MODEL，或在上面填入视觉模型。"
       }
     },
     "placeholder": {
@@ -3087,6 +3090,7 @@
       "resumeUnreadable": "无法从文件中读取文字，疑似扫描件、图片或损坏的文件。请改用文本可选中的 PDF/DOCX。",
       "docConversionFailed": "无法读取该 .doc 文件，请另存为 DOCX 或 PDF 后再上传。",
       "aiNotConfigured": "未配置 AI 服务",
+      "aiModelsUnavailable": "暂时无法获取模型列表，仍可手动输入模型名称",
       "aiCleanFailed": "清洗大师调用失败，将使用简历原文继续入库",
       "aiFailed": "AI 调用失败，请稍后重试",
       "aiEmpty": "两次尝试 AI 都返回空结果，建议稍后重试",

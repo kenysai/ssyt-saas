@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Alert, Box, Button, Card, CardContent, Chip, Collapse, TextField, Typography } from '@mui/material'
+import { useEffect, useRef, useState } from 'react'
+import { Alert, Autocomplete, Box, Button, Card, CardContent, Chip, Collapse, TextField, Typography } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'
@@ -8,9 +8,9 @@ import { errorMessage } from '../utils'
 import { ExamSettingsCard } from '../components/ExamSettingsCard'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
 
-const PARAMS: { key: SettingKey; type: 'text' | 'number'; step?: number; min?: number; max?: number }[] = [
-  { key: 'ai_clean_model', type: 'text' },
-  { key: 'ai_analyze_model', type: 'text' },
+const PARAMS: { key: SettingKey; type: 'model' | 'number'; step?: number; min?: number; max?: number }[] = [
+  { key: 'ai_clean_model', type: 'model' },
+  { key: 'ai_analyze_model', type: 'model' },
   { key: 'ai_clean_temperature', type: 'number', step: 0.05, min: 0, max: 1.5 },
   { key: 'ai_clean_max_tokens', type: 'number', step: 500, min: 1000, max: 16000 },
   { key: 'ai_analyze_master_temperature', type: 'number', step: 0.05, min: 0, max: 1.5 },
@@ -19,7 +19,7 @@ const PARAMS: { key: SettingKey; type: 'text' | 'number'; step?: number; min?: n
 const PROMPTS: SettingKey[] = ['prompt_clean_master', 'prompt_analyze_master']
 // The AI insight of the recruitment reports (weekly and monthly): its model, temperature, length and prompt.
 const REPORT_PARAMS: typeof PARAMS = [
-  { key: 'ai_report_model', type: 'text' },
+  { key: 'ai_report_model', type: 'model' },
   { key: 'ai_report_temperature', type: 'number', step: 0.05, min: 0, max: 1.5 },
   { key: 'ai_report_max_tokens', type: 'number', step: 100, min: 200, max: 2000 },
 ]
@@ -40,30 +40,75 @@ function ParamField({ def, data, api }: { def: (typeof PARAMS)[number]; data: Re
   useEffect(() => setValue(stored), [stored])
   const overridden = data.overridden.includes(def.key)
   const label = t(`recruit.intake.settings.label.${def.key}`)
-  // an empty master model falls back to the environment's AI_MODEL; an empty vision model switches the path off
-  const isModel = def.type === 'text' && def.key !== 'ai_vision_model'
-  const fallback = isModel ? (data.env_model ? t('recruit.intake.settings.fallsBackTo', { model: data.env_model }) : t('recruit.intake.settings.fallsBackEnv')) : ''
 
   return (
     <Box data-testid={`param-${def.key}`}>
-      <TextField
-        fullWidth
-        label={label}
-        type={def.type}
-        value={value}
-        disabled={api.busy}
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={() => value.trim() !== stored && api.save(def.key, value, () => setValue(stored))}
-        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-        slotProps={{ htmlInput: { step: def.step, min: def.min, max: def.max } }}
-        helperText={isModel && !value ? fallback : t(`recruit.intake.settings.help.${def.key}`, { defaultValue: '' })}
-      />
+      {def.type === 'model' ? (
+        <ModelInput settingKey={def.key} label={label} stored={stored} overridden={overridden} data={data} api={api} />
+      ) : (
+        <TextField
+          fullWidth
+          label={label}
+          type={def.type}
+          value={value}
+          disabled={api.busy}
+          onChange={(e) => setValue(e.target.value)}
+          onBlur={() => value.trim() !== stored && api.save(def.key, value, () => setValue(stored))}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          slotProps={{ htmlInput: { step: def.step, min: def.min, max: def.max } }}
+          helperText={t(`recruit.intake.settings.help.${def.key}`, { defaultValue: '' })}
+        />
+      )}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5, minHeight: 24 }}>
         {overridden && <Chip size="small" color="primary" variant="outlined" label={t('recruit.intake.settings.customized')} />}
         {overridden && <Button size="small" onClick={() => api.reset(def.key)} disabled={api.busy}>{t('recruit.intake.settings.resetDefault')}</Button>}
-        {!overridden && data.defaults[def.key] !== '' && <Typography variant="caption" color="text.secondary">{t('recruit.intake.settings.default', { value: data.defaults[def.key] })}</Typography>}
+        {!overridden && def.type !== 'model' && data.defaults[def.key] !== '' && <Typography variant="caption" color="text.secondary">{t('recruit.intake.settings.default', { value: data.defaults[def.key] })}</Typography>}
       </Box>
     </Box>
+  )
+}
+
+// A model name: picked from what the AI gateway offers, or typed (the list may not load, and a model the gateway does not
+// list can still be named). Choosing, pressing Enter or leaving the box saves; clearing it puts the default back, which is
+// the environment's model. The list is read once and shared by every model box; a list that is loading or failed never
+// blocks the box or the save.
+function ModelInput({ settingKey, label, stored, overridden, data, api }: { settingKey: SettingKey; label: string; stored: string; overridden: boolean; data: RecruitSettings; api: SettingsApi }) {
+  const { t } = useTranslation()
+  const [text, setText] = useState(stored)
+  useEffect(() => setText(stored), [stored])
+  // the last value sent, so that choosing an option and then leaving the box do not save it twice
+  const sent = useRef<string | null>(null)
+  useEffect(() => { sent.current = null }, [stored])
+  const { data: res, isLoading, isError, error } = useQuery({ queryKey: ['recruit-ai-models'], queryFn: recruitSettingsApi.models, staleTime: 5 * 60_000, retry: false })
+  const options = res?.success === true && Array.isArray(res.data?.models) ? res.data.models.map((m) => m.id) : []
+  const failed = isError || (res !== undefined && options.length === 0 && res.success !== true)
+
+  const commit = (raw: string | null) => {
+    const v = (raw ?? '').trim()
+    if (v === stored || v === sent.current) return
+    if (v === '') { if (overridden) api.reset(settingKey); return }
+    sent.current = v
+    api.save(settingKey, v, () => { sent.current = null; setText(stored) })
+  }
+  const fallback = data.env_model ? t('recruit.intake.settings.fallsBackTo', { model: data.env_model }) : t('recruit.intake.settings.fallsBackEnv')
+  const hint = failed ? `${fallback} · ${errorMessage(t, error, t('recruit.intake.settings.modelsFailed'))}` : fallback
+
+  return (
+    <Autocomplete
+      freeSolo
+      fullWidth
+      options={options}
+      loading={isLoading}
+      loadingText={t('recruit.intake.settings.modelsLoading')}
+      noOptionsText={t('recruit.intake.settings.noModels')}
+      value={stored || null}
+      inputValue={text}
+      disabled={api.busy}
+      onInputChange={(_, v, reason) => { setText(v); if (reason === 'clear') commit('') }}
+      onChange={(_, v) => commit(v)}
+      onBlur={() => commit(text)}
+      renderInput={(params) => <TextField {...params} label={label} helperText={hint} />}
+    />
   )
 }
 
@@ -167,9 +212,9 @@ export function RecruitSettingsPage() {
                 <Typography variant="h6">{t('recruit.intake.settings.vision')}</Typography>
                 <Typography variant="body2" color="text.secondary">{t('recruit.intake.settings.visionHint')}</Typography>
                 <Box sx={{ maxWidth: 480 }}>
-                  <ParamField def={{ key: 'ai_vision_model', type: 'text' }} data={data} api={api} />
+                  <ParamField def={{ key: 'ai_vision_model', type: 'model' }} data={data} api={api} />
                 </Box>
-                {!data.values.ai_vision_model && <Alert severity="info">{t('recruit.intake.settings.visionOff')}</Alert>}
+                {!data.values.ai_vision_model && !data.env_model && <Alert severity="info">{t('recruit.intake.settings.visionOff')}</Alert>}
               </CardContent>
             </Card>
             <Card variant="outlined">
