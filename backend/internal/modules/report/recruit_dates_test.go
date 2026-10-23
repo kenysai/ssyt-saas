@@ -140,3 +140,24 @@ func TestIntParam(t *testing.T) {
 		}
 	}
 }
+
+// The report's "today" is the Beijing calendar day of the clock, not the server's: between 16:00 and 24:00 UTC the
+// two differ.
+func TestTodayIsTheBeijingDay(t *testing.T) {
+	rr := &RecruitReports{}
+	for _, c := range []struct {
+		now  time.Time
+		want string
+	}{
+		{time.Date(2026, 6, 1, 17, 30, 0, 0, time.UTC), "2026-06-02"}, // UTC still June 1st
+		{time.Date(2026, 6, 1, 15, 59, 0, 0, time.UTC), "2026-06-01"},
+		{time.Date(2026, 6, 1, 16, 0, 0, 0, time.UTC), "2026-06-02"},
+		{time.Date(2026, 12, 31, 23, 0, 0, 0, time.UTC), "2027-01-01"},
+		{time.Date(2026, 6, 1, 3, 0, 0, 0, time.FixedZone("EDT", -4*3600)), "2026-06-01"}, // 07:00 UTC, 15:00 Beijing
+	} {
+		rr.now = func() time.Time { return c.now }
+		if got := rr.today().Format(dateFmt); got != c.want {
+			t.Errorf("%s: today is %s, want %s", c.now, got, c.want)
+		}
+	}
+}
