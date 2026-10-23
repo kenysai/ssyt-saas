@@ -53,16 +53,16 @@ export function AssetReportPage() {
       ) : stats ? (
         <Grid container spacing={2} sx={{ mb: 4 }}>
           <Grid size={{ xs: 6, sm: 3 }}>
-            <StatCard label={t('assetReport.status.in_stock')} value={stats.in_stock} color="#2e7d32" />
+            <StatCard label={t('assetReport.status.in_stock')} value={stats.in_stock} color="success.main" />
           </Grid>
           <Grid size={{ xs: 6, sm: 3 }}>
-            <StatCard label={t('assetReport.status.assigned')} value={stats.assigned} color="#0288d1" />
+            <StatCard label={t('assetReport.status.assigned')} value={stats.assigned} color="info.main" />
           </Grid>
           <Grid size={{ xs: 6, sm: 3 }}>
-            <StatCard label={t('assetReport.status.under_repair')} value={stats.under_repair} color="#ed6c02" />
+            <StatCard label={t('assetReport.status.under_repair')} value={stats.under_repair} color="warning.main" />
           </Grid>
           <Grid size={{ xs: 6, sm: 3 }}>
-            <StatCard label={t('assetReport.status.retired')} value={stats.retired} color="#757575" />
+            <StatCard label={t('assetReport.status.retired')} value={stats.retired} color="text.secondary" />
           </Grid>
         </Grid>
       ) : null}

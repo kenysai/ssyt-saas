@@ -7,6 +7,7 @@ import {
   Grid,
   Typography,
   Alert,
+  alpha,
 } from '@mui/material'
 import {
   People as PeopleIcon,
@@ -40,7 +41,7 @@ function StatCard({
 }: {
   label: string
   value: number
-  color: string
+  color: 'primary' | 'success' | 'warning' | 'error'
   icon: React.ReactNode
 }) {
   return (
@@ -52,12 +53,12 @@ function StatCard({
               width: 40,
               height: 40,
               borderRadius: '10px',
-              bgcolor: `${color}18`,
+              bgcolor: (theme) => alpha(theme.palette[color].main, 0.1),
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              color,
+              color: `${color}.main`,
             }}
           >
             {icon}
@@ -115,7 +116,7 @@ export function ReportDashboardPage() {
               <StatCard
                 label={t('report.dashboard.totalEmployees')}
                 value={dashboard.stats?.total_employees ?? 0}
-                color="#2563EB"
+                color="primary"
                 icon={<PeopleIcon fontSize="small" />}
               />
             </Grid>
@@ -123,7 +124,7 @@ export function ReportDashboardPage() {
               <StatCard
                 label={t('report.dashboard.activeProjects')}
                 value={dashboard.stats?.active_projects ?? 0}
-                color="#16A34A"
+                color="success"
                 icon={<FolderIcon fontSize="small" />}
               />
             </Grid>
@@ -131,7 +132,7 @@ export function ReportDashboardPage() {
               <StatCard
                 label={t('report.dashboard.openPositions')}
                 value={dashboard.stats?.open_positions ?? 0}
-                color="#D97706"
+                color="warning"
                 icon={<WorkIcon fontSize="small" />}
               />
             </Grid>
@@ -139,7 +140,7 @@ export function ReportDashboardPage() {
               <StatCard
                 label={t('report.dashboard.allocationIssues')}
                 value={dashboard.stats?.allocation_issues ?? 0}
-                color="#DC2626"
+                color="error"
                 icon={<WarningIcon fontSize="small" />}
               />
             </Grid>

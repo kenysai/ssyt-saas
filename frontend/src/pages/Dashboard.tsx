@@ -1,4 +1,4 @@
-import { Card, CardContent, Typography, Box, Grid, CircularProgress, Alert } from '@mui/material'
+import { Card, CardContent, Typography, Box, Grid, CircularProgress, Alert, alpha, useTheme } from '@mui/material'
 import {
   People as PeopleIcon,
   Folder as FolderIcon,
@@ -23,7 +23,7 @@ function StatCard({
   label: string
   value: number
   subLabel?: string
-  color: string
+  color: 'primary' | 'success' | 'warning' | 'error'
   icon: React.ReactNode
 }) {
   return (
@@ -35,12 +35,12 @@ function StatCard({
               width: 40,
               height: 40,
               borderRadius: '10px',
-              bgcolor: `${color}20`,
+              bgcolor: (theme) => alpha(theme.palette[color].main, 0.1),
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              color,
+              color: `${color}.main`,
             }}
           >
             {icon}
@@ -53,7 +53,7 @@ function StatCard({
               {label}
             </Typography>
             {subLabel && (
-              <Typography variant="caption" sx={{ color, fontWeight: 500, mt: 0.5, display: 'block' }}>
+              <Typography variant="caption" sx={{ color: `${color}.main`, fontWeight: 500, mt: 0.5, display: 'block' }}>
                 {subLabel}
               </Typography>
             )}
@@ -79,6 +79,7 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
 
 export function Dashboard() {
   const { t } = useTranslation()
+  const theme = useTheme()
 
   const currentMonth = () => {
     const now = new Date()
@@ -153,7 +154,7 @@ export function Dashboard() {
             label={t('report.dashboard.totalEmployees')}
             value={stats.total_employees}
             subLabel={t('report.dashboard.activeEmployees', { count: stats.active_employees })}
-            color="#4F46E5"
+            color="primary"
             icon={<PeopleIcon fontSize="small" />}
           />
         </Grid>
@@ -162,7 +163,7 @@ export function Dashboard() {
             label={t('report.dashboard.activeProjects')}
             value={stats.active_projects}
             subLabel={t('report.dashboard.activeProjectsCount', { count: stats.total_projects })}
-            color="#10B981"
+            color="success"
             icon={<FolderIcon fontSize="small" />}
           />
         </Grid>
@@ -170,7 +171,7 @@ export function Dashboard() {
           <StatCard
             label={t('report.dashboard.openPositions')}
             value={stats.open_positions}
-            color="#F59E0B"
+            color="warning"
             icon={<WorkIcon fontSize="small" />}
           />
         </Grid>
@@ -178,7 +179,7 @@ export function Dashboard() {
           <StatCard
             label={t('report.dashboard.allocationIssues')}
             value={stats.allocation_issues}
-            color="#EF4444"
+            color="error"
             icon={<WarningIcon fontSize="small" />}
           />
         </Grid>
@@ -207,7 +208,7 @@ export function Dashboard() {
         </Grid>
         <Grid size={{ xs: 12, md: 6 }}>
           <ChartCard title={t('report.chart.recruitmentPipeline')}>
-            <CategoryBarChart data={pipelineData} horizontal color="#7C3AED" />
+            <CategoryBarChart data={pipelineData} horizontal color={theme.palette.secondary.main} />
           </ChartCard>
         </Grid>
       </Grid>

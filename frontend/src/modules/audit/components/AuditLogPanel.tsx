@@ -200,8 +200,8 @@ export function AuditLogPanel() {
             items={[
               { label: t('audit.status.retention'), value: t('audit.status.retentionDays', { count: status.retention_days }) },
               { label: t('audit.status.oldest'), value: formatAuditTime(status.oldest_event_at) },
-              ...(status.counters.dropped_read > 0 ? [{ label: t('audit.status.dropped'), value: status.counters.dropped_read, color: '#ed6c02' }] : []),
-              ...(status.counters.failed_batches > 0 ? [{ label: t('audit.status.failed'), value: status.counters.failed_batches, color: '#d32f2f' }] : []),
+              ...(status.counters.dropped_read > 0 ? [{ label: t('audit.status.dropped'), value: status.counters.dropped_read, color: 'warning.main' }] : []),
+              ...(status.counters.failed_batches > 0 ? [{ label: t('audit.status.failed'), value: status.counters.failed_batches, color: 'error.main' }] : []),
             ]}
           />
         </Box>

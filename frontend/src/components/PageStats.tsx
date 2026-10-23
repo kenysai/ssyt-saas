@@ -13,7 +13,7 @@ export function PageStats({ items }: { items: PageStatItem[] }) {
     <Box sx={{ display: 'flex', gap: 3, alignItems: 'center', flexWrap: 'wrap' }}>
       {items.map((item) => (
         <Typography key={item.label} variant="body2" color="text.secondary" component="div">
-          {item.label}: <strong style={item.color ? { color: item.color } : undefined}>{item.value}</strong>
+          {item.label}: <Box component="strong" sx={item.color ? { color: item.color } : undefined}>{item.value}</Box>
         </Typography>
       ))}
     </Box>

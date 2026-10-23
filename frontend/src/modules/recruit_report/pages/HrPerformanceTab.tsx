@@ -73,9 +73,9 @@ export function HrPerformanceTab() {
           <PageStats
             items={[
               { label: t('recruitReport.label.teamNewResumes', { window: windowLabel }), value: data?.team_new_resumes ?? '—' },
-              { label: t('recruitReport.label.teamOnboarded', { window: windowLabel }), value: data?.team_onboarded ?? '—', color: '#059669' },
+              { label: t('recruitReport.label.teamOnboarded', { window: windowLabel }), value: data?.team_onboarded ?? '—', color: 'success.main' },
               { label: t('recruitReport.label.teamConversion'), value: fmtPct(data?.team_resume_to_onboard_rate_pct) },
-              { label: t('recruitReport.label.teamStale', { days: staleDays }), value: data?.team_stale_candidates ?? '—', color: '#d97706' },
+              { label: t('recruitReport.label.teamStale', { days: staleDays }), value: data?.team_stale_candidates ?? '—', color: 'warning.main' },
               { label: t('recruitReport.label.activeHr'), value: data ? `${data.active_user_count}/${data.rows.length}` : '—' },
             ]}
           />
