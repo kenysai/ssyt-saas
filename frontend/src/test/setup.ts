@@ -1,9 +1,12 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach } from 'vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import zh from '@/locales/zh.json'
+
+// findBy*/waitFor give up after 1s by default, too short when the gate runs on a loaded machine
+configure({ asyncUtilTimeout: 5000 })
 
 i18n.use(initReactI18next).init({
   lng: 'zh',

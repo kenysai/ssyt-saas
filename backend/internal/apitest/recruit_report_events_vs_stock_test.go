@@ -64,7 +64,9 @@ func TestPoolMoveChangesStockFiguresAndNoEventFigure(t *testing.T) {
 		t.Fatalf("the fixture: %s", before["funnel"])
 	}
 
-	want(t, env.Do(t, testutil.Admin, "POST", cpath(x, "/to-pool"), map[string]any{}), 200)
+	// X has started, which the API no longer lets into the pool (RECRUIT_POOL_STATUS_BLOCKED); the figures must still
+	// read right for a hired person who is in the pool all the same, as the rows migrated from before the rule are
+	env.Exec(t, `UPDATE candidates SET candidate_scope = 'pool', job_id = NULL, reserved_at = NOW() WHERE id = $1`, x)
 	want(t, env.Do(t, testutil.Admin, "POST", cpath(y, "/to-pool"), map[string]any{}), 200)
 	after := read()
 
