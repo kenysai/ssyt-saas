@@ -95,3 +95,49 @@ describe('recruit report locale keys', () => {
     }
   })
 })
+
+// Every wording the screens of this module ask for must exist: a key that is misspelt in a component shows as the raw
+// key on screen, and nothing else would notice. The keys written out in the source files (t('a.b.c') and the fixed
+// start of t(`a.b.${x}`)) are read from the files themselves.
+describe('the wording the report screens ask for', () => {
+  const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url))
+  const files = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const full = path.join(dir, e.name)
+      if (e.isDirectory()) return files(full)
+      return /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [full] : []
+    })
+  const sources = files(MODULE_DIR).map((f) => fs.readFileSync(f, 'utf8'))
+  const exact = new Set<string>()
+  const prefixes = new Set<string>()
+  for (const src of sources) {
+    for (const m of src.matchAll(/\bt\(\s*'([a-zA-Z][\w]*(?:\.[\w]+)+)'/g)) exact.add(m[1])
+    for (const m of src.matchAll(/\bt\(\s*`([a-zA-Z][\w]*(?:\.[\w]*)+)\$\{/g)) prefixes.add(m[1])
+  }
+  const root = (tree: unknown) => tree as Tree
+  const leafKeys = (tree: unknown) => leaves(root(tree))
+
+  it('finds the keys in the source (the scan itself is working)', () => {
+    expect(exact.size).toBeGreaterThan(100)
+    expect(exact.has('recruitReport.insight.title')).toBe(true)
+    expect(prefixes.has('recruitReport.stage.')).toBe(true)
+  })
+
+  it('has every key written out in a component, in Chinese and in English', () => {
+    const zhKeys = new Set(leafKeys(zh))
+    const enKeys = new Set(leafKeys(en))
+    const missing = (keys: Set<string>) => [...exact].filter((k) => !keys.has(k) && ![...keys].some((x) => x.startsWith(`${k}_`)))
+    expect(missing(zhKeys), 'zh').toEqual([])
+    expect(missing(enKeys), 'en').toEqual([])
+  })
+
+  it('has wording under the fixed start of every key that is put together from a code', () => {
+    const zhKeys = leafKeys(zh)
+    const enKeys = leafKeys(en)
+    for (const prefix of prefixes) {
+      expect(zhKeys.some((k) => k.startsWith(prefix)), `zh ${prefix}`).toBe(true)
+      expect(enKeys.some((k) => k.startsWith(prefix)), `en ${prefix}`).toBe(true)
+    }
+  })
+})
+
