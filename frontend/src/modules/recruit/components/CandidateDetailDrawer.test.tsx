@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
@@ -140,5 +140,51 @@ describe('CandidateDetailDrawer re-upload', () => {
     await screen.findByText('82')
     expect(screen.queryByLabelText('选择新的简历文件')).not.toBeInTheDocument()
     expect(screen.queryByText('分析失败 · 重试')).not.toBeInTheDocument()
+  })
+})
+
+describe('CandidateDetailDrawer the talent pool (M5)', () => {
+  const pooled = (over: Partial<CandidateDetail> = {}) => detail({
+    candidate_scope: 'pool', reserve_reason: '薪资未谈拢', reserve_direction: '后端', reserve_tags: ['Go', 'K8s'], reserve_note: '下季度再联系', reserved_at: '2026-09-01T08:00:00Z', reserved_by_name: '王HR',
+    ...over,
+  } as never)
+
+  it('shows the tags and the note of a person in the pool, with the button to edit them', async () => {
+    show(pooled())
+    expect(await screen.findByText('Go')).toBeInTheDocument()
+    expect(screen.getByText('K8s')).toBeInTheDocument()
+    expect(screen.getByText('备注：下季度再联系')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '编辑储备信息' })).toBeInTheDocument()
+  })
+
+  it('opens the dialog of the reserve fields, started with what is stored', async () => {
+    show(pooled())
+    await userEvent.click(await screen.findByRole('button', { name: '编辑储备信息' }))
+    const dialog = await screen.findByRole('dialog', { name: '编辑储备信息' })
+    expect(within(dialog).getByLabelText(/^备注/)).toHaveValue('下季度再联系')
+  })
+
+  it('offers no edit of the reserve fields to who may only view, and none for a person in the pipeline', async () => {
+    useAuthStore.setState({ permissions: ['recruit:view'] })
+    show(pooled())
+    await screen.findByText('Go')
+    expect(screen.queryByRole('button', { name: '编辑储备信息' })).not.toBeInTheDocument()
+  })
+
+  it('shows no pool fields on a person in the pipeline', async () => {
+    show(detail({ reserve_tags: ['Go'], reserve_note: '不应显示' } as never))
+    await screen.findByText('82')
+    expect(screen.queryByRole('button', { name: '编辑储备信息' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/不应显示/)).not.toBeInTheDocument()
+  })
+
+  it.each(['待入职', '已入职'])('cannot put somebody who is %s into the pool (the button is off; the server refuses too)', async (status) => {
+    show(detail({ current_status: status } as never))
+    expect(await screen.findByRole('button', { name: '存入储备库' })).toBeDisabled()
+  })
+
+  it('can put somebody in the interview stage into the pool', async () => {
+    show(detail({ current_status: '面试中' } as never))
+    expect(await screen.findByRole('button', { name: '存入储备库' })).toBeEnabled()
   })
 })
