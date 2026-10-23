@@ -140,9 +140,14 @@ type TypeSafeConfig struct {
 	// unavailable and callers should fall back accordingly.
 	APIKey  string
 	BaseURL string
-	Model   string
-	// Timeout is the hard deadline for a single System One request.
+	// Model is the model name sent with every request (TYPESAFE_MODEL). Aliases such as jev-latest move when a new
+	// release ships; production should pin a version (jev-1.13.0) once any threshold has been tuned against it.
+	Model string
+	// Timeout is the deadline of each System One attempt (TYPESAFE_TIMEOUT_SECONDS, default 20).
 	Timeout time.Duration
+	// MaxRetries is how often a 408/429/5xx is retried after the first attempt (TYPESAFE_MAX_RETRIES, default 2,
+	// 0 = never retry).
+	MaxRetries int
 }
 
 func Load() (*Config, error) {
@@ -201,7 +206,6 @@ func Load() (*Config, error) {
 			APIKey:  getEnv("TYPESAFE_API_KEY", ""),
 			BaseURL: getEnv("TYPESAFE_BASE_URL", "https://api.typesafe.ai/v1"),
 			Model:   getEnv("TYPESAFE_MODEL", "jev-latest"),
-			Timeout: 30 * time.Second,
 		},
 		WebAuthn: WebAuthnConfig{
 			RPID:        getEnv("WEBAUTHN_RP_ID", "localhost"),
@@ -221,6 +225,14 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	cfg.AI.Timeout = time.Duration(aiSeconds) * time.Second
+	tsSeconds, err := positiveInt("TYPESAFE_TIMEOUT_SECONDS", 20)
+	if err != nil {
+		return nil, err
+	}
+	cfg.TypeSafe.Timeout = time.Duration(tsSeconds) * time.Second
+	if cfg.TypeSafe.MaxRetries, err = nonNegativeInt("TYPESAFE_MAX_RETRIES", 2); err != nil {
+		return nil, err
+	}
 	cfg.Auth.InitialAdminUsername = getEnv("INITIAL_ADMIN_USERNAME", "admin")
 	recruitWorkers, err := positiveInt("RECRUIT_AI_WORKERS", 2)
 	if err != nil {
@@ -387,6 +399,19 @@ func positiveInt(key string, def int) (int, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(v))
 	if err != nil || n <= 0 {
 		return 0, fmt.Errorf("%s must be a positive whole number, got %q", key, v)
+	}
+	return n, nil
+}
+
+// nonNegativeInt reads a whole number >= 0 from the environment, def when unset (0 is a real value here).
+func nonNegativeInt(key string, def int) (int, error) {
+	v := os.Getenv(key)
+	if v == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("%s must be a whole number >= 0, got %q", key, v)
 	}
 	return n, nil
 }

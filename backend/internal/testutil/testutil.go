@@ -23,11 +23,13 @@ import (
 
 	"github.com/dgt-saas/backend/internal/app"
 	"github.com/dgt-saas/backend/internal/infra/config"
+	"github.com/dgt-saas/backend/internal/infra/typesafe"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/recruit"
 	"github.com/dgt-saas/backend/internal/pkg/audit"
 	"github.com/dgt-saas/backend/internal/pkg/pinyinsort"
 	"github.com/dgt-saas/backend/internal/testutil/fakeai"
+	"github.com/dgt-saas/backend/internal/testutil/faketypesafe"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -54,6 +56,11 @@ type Env struct {
 	// FakeAI is the stand-in for the AI provider (see package fakeai): the app's AI settings point at it, so no
 	// test ever reaches a real one. Reset empties its call log, script and modes before every test.
 	FakeAI *fakeai.Server
+	// FakeTS is the stand-in for the TypeSafe System One API (package faketypesafe): the app's TypeSafe settings
+	// point at it (key "fake-ts-key"), so no test ever reaches the real service. Reset empties it like FakeAI.
+	FakeTS *faketypesafe.Server
+	// TypeSafe is the app's own System One client (config -> bootstrap -> client), talking to FakeTS.
+	TypeSafe *typesafe.Client
 	// RecruitWorker is the worker of resume intake. The background loop is off in the tests (nothing may happen
 	// behind a test's back): DrainRecruit runs everything that is queued, synchronously.
 	RecruitWorker *recruit.Worker
@@ -157,9 +164,11 @@ func build(dbURL string) (*Env, error) {
 		Report:         config.ReportConfig{ExportDir: filepath.Join(storageDir, "exports")},
 		TrustedProxies: "127.0.0.1/8",
 	}
-	env := &Env{wecomCodes: map[string]string{}, FakeAI: fakeai.Start()}
+	env := &Env{wecomCodes: map[string]string{}, FakeAI: fakeai.Start(), FakeTS: faketypesafe.Start()}
 	cfg.WeCom.APIBaseURL = env.startFakeWeCom().URL
 	cfg.AI = config.AIConfig{APIKey: "fake-ai-key", BaseURL: env.FakeAI.URL, Model: "fake-model", Timeout: 10 * time.Second}
+	cfg.TypeSafe = config.TypeSafeConfig{APIKey: "fake-ts-key", BaseURL: env.FakeTS.BaseURL(), Model: "fake-model",
+		Timeout: 10 * time.Second, MaxRetries: 2}
 	logger := zap.NewNop()
 	if os.Getenv("TEST_LOG") != "" { // TEST_LOG=1 shows server logs while debugging a failing test
 		logger, _ = zap.NewDevelopment()
@@ -176,6 +185,7 @@ func build(dbURL string) (*Env, error) {
 	env.Sess = auth.NewSessionManager(rc, 0)
 	env.Audit = application.Audit
 	env.RecruitWorker = application.RecruitWorker
+	env.TypeSafe = application.TypeSafe
 	env.StorageDir = storageDir
 	return env, nil
 }
@@ -296,6 +306,7 @@ func (e *Env) Reset(t testing.TB) {
 	// would land in the table after it was emptied.
 	e.AuditFlush(t)
 	e.FakeAI.Reset()
+	e.FakeTS.Reset()
 	if e.StorageDir != "" { // the files of the previous test: each test sees only what it stored itself
 		_ = os.RemoveAll(filepath.Join(e.StorageDir, "resumes"))
 	}

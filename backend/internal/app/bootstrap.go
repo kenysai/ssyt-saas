@@ -13,6 +13,7 @@ import (
 	"github.com/dgt-saas/backend/internal/infra/db"
 	"github.com/dgt-saas/backend/internal/infra/redis"
 	"github.com/dgt-saas/backend/internal/infra/storage"
+	"github.com/dgt-saas/backend/internal/infra/typesafe"
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
@@ -62,6 +63,9 @@ type Application struct {
 	// RecruitWorker does the queued work of resume intake (analyses, batch files). It is running unless
 	// RECRUIT_WORKER_DISABLED; tests call its Drain.
 	RecruitWorker *recruit.Worker
+	// TypeSafe is the System One client for judgement-type AI (see .claude/rules/ai.md). No feature calls it yet;
+	// a feature checks TypeSafe.Configured() and falls back when it is false.
+	TypeSafe *typesafe.Client
 
 	auditStop context.CancelFunc // stops the partition maintainer
 	auditDone chan struct{}      // closed when the maintainer has stopped
@@ -184,6 +188,11 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	aiClient := aiclient.New(cfg.AI.APIKey, cfg.AI.BaseURL, cfg.AI.Model, cfg.AI.Timeout, log)
 	if !aiClient.Configured() {
 		log.Warn("AI_API_KEY is not set: uploaded resumes are stored as they are and their analysis fails")
+	}
+	tsClient := typesafe.New(cfg.TypeSafe.APIKey, cfg.TypeSafe.BaseURL, cfg.TypeSafe.Model, cfg.TypeSafe.Timeout, log,
+		typesafe.WithMaxRetries(cfg.TypeSafe.MaxRetries))
+	if !tsClient.Configured() {
+		log.Info("TYPESAFE_API_KEY is not set: TypeSafe judgements are off")
 	}
 	extractor := resumetext.Default()
 	if pdftotext, antiword, pdftoppm := extractor.ToolsAvailable(); !pdftotext || !antiword || !pdftoppm {
@@ -342,6 +351,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		InvoiceHandler:         invoiceHandler,
 		Audit:                  auditRec,
 		RecruitWorker:          recruitWorker,
+		TypeSafe:               tsClient,
 		auditStop:              auditStop,
 		auditDone:              auditDone,
 	}, nil

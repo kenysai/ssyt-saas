@@ -18,6 +18,7 @@ scripts/test-backend.sh up|down     # real backend binary for E2E on http://loca
 | `TEST_DATABASE_URL` | `postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@localhost:5433/dgt_saas_test?sslmode=disable` (`scripts/test-db.sh url`) |
 | `TEST_REDIS_URL` | default `redis://localhost:6379/14` (DB 0 refused; DB 14 is FLUSHed by the harness); required when `TEST_ENV_SLOT` is not 0 (`make test-api` passes it) |
 | fake AI | `env.FakeAI` (package `testutil/fakeai`): a local server the app's `AI_*` settings point at; E2E: `backend/cmd/fakeai` on port `38190` (`TEST_FAKE_AI_PORT`, slot N: 38190+N), started and stopped with the test backend |
+| fake TypeSafe | `env.FakeTS` (package `testutil/faketypesafe`) and `env.TypeSafe` (the app's own client, configured to use it); E2E: `backend/cmd/faketypesafe` on port `38170` (`TEST_FAKE_TS_PORT`, slot N: 38170+N), started and stopped with the test backend |
 | E2E backend | port `38110` (`TEST_BACKEND_PORT`), `APP_ENV=development` => `Authorization: Bearer mock-dev-token` is admin; pid/log in `.local/test-backend.{pid,log}` |
 | test slots | `TEST_ENV_SLOT=0..5` (default 0 = the values above): slot N uses `dgt_saas_test_N`, backend `38110+N`, Vite `35273+N`, Redis DB `14-N`, files under `.local/test-slot-N/`; `scripts/test-slot.sh` prints them. See `.claude/rules/testing.md` |
 | gating | build tag `integration` (+ `t.Skip` when `TEST_DATABASE_URL` is unset or DB/Redis unreachable; fails if migrations are not at the latest version) |
@@ -36,6 +37,14 @@ scripts/test-backend.sh up|down     # real backend binary for E2E on http://loca
 - `env.FakeAI.Script(func(fakeai.Request) *fakeai.Reply)` - full control of one answer (status, content, finish reason, delay, hang, stream chunk size, `CutAfter` to drop a stream mid-way); return nil to answer by default.
 - Streaming requests (`stream: true`) are answered as an SSE stream, with a usage frame and `[DONE]`.
 - E2E: the same fake runs as `backend/cmd/fakeai`; specs control it with `e2e/fake-ai.ts` (`fakeAI.reset()`, `setMode`, `count`, `calls`) through `/__fake/*` routes.
+
+## Fake TypeSafe (no test ever reaches the real service)
+`env.FakeTS` answers `POST /v1/systemone` like the real API: it validates the body (422 for a malformed question, 401 without a bearer key) and answers every question with a fixed, deterministic opinion (Noul 0.9 with no confidence, like the real API; the FIRST Choice option at 0.8, confidence 0.7; the top Score level at 0.8, confidence 0.7). It records what it received, in order. `Reset` empties its calls, script, mode and fixed answers before every test; `env.TypeSafe` is the client the app built from the config (key `fake-ts-key`, model `fake-model`, 2 retries).
+- `env.FakeTS.Calls()` / `Count()` - `Request{Model, Authorization, StateJSON, Questions[{ID, Type, Instructions, Options (in the order sent), Levels}], Body}`; `req.State()` is the state as a string. Assert here that no phone number or e-mail was sent and that the options keep their order.
+- `env.FakeTS.SetMode(mode, times)` - for the next `times` requests (0 = until reset): `ModeRateLimit` (429, Retry-After 0), `ModeOverloaded` (529), `ModeError` (500), `ModeUnauthorized` (401), `ModeTooLarge` (400 max_tokens_exceeded), `ModeHang` (never answers; the client's timeout ends it), `ModeMissing` (the last answer left out), `ModeWrongType`, `ModeNotJSON`, `ModeLowConf` (everything spread evenly: Noul 0.5, confidence 0); `SetDelay(d, times)` answers normally after d.
+- `env.FakeTS.SetAnswer(id, faketypesafe.NoulAnswer(p) | ChoiceAnswer(name, probs, conf) | ScoreAnswer(score, probs, conf))` - a fixed answer for one question id; `env.FakeTS.Script(func(Request) *Reply)` - full control of one reply (status, headers, delay, hang, raw body, model, answers, dropped answers, usage); return nil to answer by default/mode.
+- E2E: the same fake runs as `backend/cmd/faketypesafe`; specs control it with `e2e/fake-typesafe.ts` (`fakeTypeSafe.reset()`, `setMode`, `setAnswer`, `count`, `calls`) through `/__fake/*` routes.
+- Offline evaluation against the real service is `backend/cmd/tseval` (manual, never in `make test`): `TYPESAFE_API_KEY=... go run ./cmd/tseval -spec .local/eval/x.spec.json -data .local/eval/x.csv`.
 
 ## Resume intake in tests
 The recruitment worker (analyses of queued candidates, files of batch imports) is built with the app but its background loop is OFF in the tests (`RECRUIT_WORKER_DISABLED`): nothing happens behind a test's back.

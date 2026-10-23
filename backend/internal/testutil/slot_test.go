@@ -146,6 +146,24 @@ func TestTestBackendKeepsItsFilesInItsSlot(t *testing.T) {
 	}
 }
 
+// The test backend must never be able to reach the real TypeSafe service: its key is a made-up one and its base URL is
+// the fake TypeSafe program the script starts, on the slot's own port.
+func TestTestBackendTalksOnlyToTheFakeTypeSafe(t *testing.T) {
+	b, err := os.ReadFile("../../../scripts/test-backend.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(b)
+	for _, want := range []string{`TYPESAFE_API_KEY=fake-ts-key`, `TYPESAFE_BASE_URL="http://127.0.0.1:$TS_PORT/v1"`, `TS_PORT="$TEST_FAKE_TS_PORT"`} {
+		if !strings.Contains(script, want) {
+			t.Errorf("scripts/test-backend.sh lacks %s", want)
+		}
+	}
+	if strings.Contains(script, "api.typesafe.ai") {
+		t.Error("scripts/test-backend.sh names the real TypeSafe host")
+	}
+}
+
 // The fake AI provider the test backend talks to has a port of its own per slot, and may not be the dev backend's,
 // the dev frontend's or the slot's own backend or Vite port.
 func TestSlotScriptGivesEachSlotItsOwnFakeAIPort(t *testing.T) {
@@ -162,6 +180,40 @@ func TestSlotScriptGivesEachSlotItsOwnFakeAIPort(t *testing.T) {
 			t.Errorf("TEST_FAKE_AI_PORT=%s was accepted", port)
 		} else if !strings.Contains(errText, "port") {
 			t.Errorf("TEST_FAKE_AI_PORT=%s: refusal does not say why: %q", port, errText)
+		}
+	}
+}
+
+// The fake TypeSafe service has a port of its own per slot (38170+N), clear of the dev stack and of the slot's other ports.
+func TestSlotScriptGivesEachSlotItsOwnFakeTypeSafePort(t *testing.T) {
+	for slot, want := range map[string]string{"0": "38170", "1": "38171", "5": "38175"} {
+		if _, got, errText, ok := slotScript(t, devDotEnv, "TEST_ENV_SLOT="+slot); !ok || got["TEST_FAKE_TS_PORT"] != want {
+			t.Errorf("slot %s: TEST_FAKE_TS_PORT = %q (%s), want %s", slot, got["TEST_FAKE_TS_PORT"], errText, want)
+		}
+	}
+	// every port of one slot differs from every other of the same slot, and from the other slots' (no clash when
+	// several slots run at once)
+	seen := map[string]string{}
+	for slot := 0; slot <= 5; slot++ {
+		_, got, errText, ok := slotScript(t, devDotEnv, "TEST_ENV_SLOT="+strconv.Itoa(slot))
+		if !ok {
+			t.Fatalf("slot %d: %s", slot, errText)
+		}
+		for _, k := range []string{"TEST_BACKEND_PORT", "TEST_WEB_PORT", "TEST_FAKE_AI_PORT", "TEST_FAKE_TS_PORT"} {
+			if prev, dup := seen[got[k]]; dup {
+				t.Errorf("port %s is used twice: %s and slot %d %s", got[k], prev, slot, k)
+			}
+			seen[got[k]] = "slot " + strconv.Itoa(slot) + " " + k
+		}
+	}
+	if _, got, _, ok := slotScript(t, devDotEnv, "TEST_FAKE_TS_PORT=39001"); !ok || got["TEST_FAKE_TS_PORT"] != "39001" {
+		t.Errorf("an explicit port must win: %v", got)
+	}
+	for _, port := range []string{"38010", "35173", "38110", "35273", "38190"} {
+		if _, _, errText, ok := slotScript(t, devDotEnv, "TEST_FAKE_TS_PORT="+port); ok {
+			t.Errorf("TEST_FAKE_TS_PORT=%s was accepted", port)
+		} else if !strings.Contains(errText, "port") {
+			t.Errorf("TEST_FAKE_TS_PORT=%s: refusal does not say why: %q", port, errText)
 		}
 	}
 }
@@ -193,7 +245,7 @@ func TestSlotScriptRefusesADatabaseURLOfAnotherDatabase(t *testing.T) {
 // scripts/test-backend.sh must not take a process that is already listening on its port for the test backend: it
 // would wait for that process's /health and the tests would run against it. It stops before building anything.
 func TestTestBackendRefusesABusyPort(t *testing.T) {
-	for _, env := range [][]string{{"TEST_BACKEND_PORT"}, {"TEST_FAKE_AI_PORT"}} {
+	for _, env := range [][]string{{"TEST_BACKEND_PORT"}, {"TEST_FAKE_AI_PORT"}, {"TEST_FAKE_TS_PORT"}} {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)

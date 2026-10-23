@@ -208,3 +208,47 @@ func TestRecruitWorkerConfig(t *testing.T) {
 		t.Error("a typo in RECRUIT_WORKER_DISABLED must stop the server, not silently run or stop the worker")
 	}
 }
+
+func TestTypeSafeConfigDefaultsAndEnvironment(t *testing.T) {
+	prodEnv(t)
+	for _, k := range []string{"TYPESAFE_API_KEY", "TYPESAFE_BASE_URL", "TYPESAFE_MODEL", "TYPESAFE_TIMEOUT_SECONDS", "TYPESAFE_MAX_RETRIES"} {
+		t.Setenv(k, "")
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := cfg.TypeSafe
+	if ts.APIKey != "" || ts.BaseURL != "https://api.typesafe.ai/v1" || ts.Model != "jev-latest" || ts.Timeout != 20*time.Second || ts.MaxRetries != 2 {
+		t.Fatalf("defaults = %+v, want no key, the public API, jev-latest, 20s, 2 retries", ts)
+	}
+	t.Setenv("TYPESAFE_API_KEY", "k")
+	t.Setenv("TYPESAFE_BASE_URL", "http://127.0.0.1:1/v1")
+	t.Setenv("TYPESAFE_MODEL", "jev-1.13.0")
+	t.Setenv("TYPESAFE_TIMEOUT_SECONDS", "45")
+	t.Setenv("TYPESAFE_MAX_RETRIES", "0")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts = cfg.TypeSafe
+	if ts.APIKey != "k" || ts.BaseURL != "http://127.0.0.1:1/v1" || ts.Model != "jev-1.13.0" || ts.Timeout != 45*time.Second || ts.MaxRetries != 0 {
+		t.Fatalf("from the environment = %+v (0 retries is a valid choice: it switches retrying off)", ts)
+	}
+}
+
+func TestTypeSafeConfigRejectsTypos(t *testing.T) {
+	prodEnv(t)
+	for key, bad := range map[string][]string{
+		"TYPESAFE_TIMEOUT_SECONDS": {"abc", "0", "-1", "1.5", "20s"},
+		"TYPESAFE_MAX_RETRIES":     {"abc", "-1", "1.5", "two"},
+	} {
+		for _, v := range bad {
+			t.Setenv(key, v)
+			if _, err := Load(); err == nil {
+				t.Errorf("%s=%q was accepted", key, v)
+			}
+		}
+		t.Setenv(key, "")
+	}
+}
