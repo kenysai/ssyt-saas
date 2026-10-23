@@ -3962,7 +3962,10 @@
       "social_insurance_note": "Social insurance note",
       "version": "Version",
       "work_hours": "Working hours",
-      "work_location": "Report address"
+      "work_location": "Report address",
+      "confirm_duplicates": "Confirm it is not the same person",
+      "mark_onboarded": "Mark as onboarded",
+      "write_salary": "Write the salary"
     },
     "param": {
       "action": "Action",

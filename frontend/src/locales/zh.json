@@ -3948,7 +3948,10 @@
       "social_insurance_note": "社保公积金说明",
       "version": "版本",
       "work_hours": "工作时间",
-      "work_location": "报到地址"
+      "work_location": "报到地址",
+      "confirm_duplicates": "确认不是同一个人",
+      "mark_onboarded": "标记为已入职",
+      "write_salary": "写入薪资"
     },
     "param": {
       "action": "操作类型",
