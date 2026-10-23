@@ -161,3 +161,42 @@ func TestHRPerformanceFollowsTheScope(t *testing.T) {
 		t.Errorf("the team line is the visible people's: %s", jsonOf(res))
 	}
 }
+
+// Somebody else's interview or offer on a candidate the user may see does not put that person in the table of an
+// own or department scope, nor add to their counts: only the people of the scope are in it.
+func TestHRPerformanceShowsNoOneOutsideTheScope(t *testing.T) {
+	env := testutil.New(t)
+	reportRoles(t, env)
+	team := env.ProjectTeam(t, "T")
+	job := env.Job(t, "J", team)
+	c := repCand(t, env, candSpec{Job: job, By: "t-rep-hrown"})
+	repInterview(t, env, c, ivSpec{At: time.Now(), Created: time.Now(), Result: "通过", By: "t-rec-a"})
+	repInterview(t, env, c, ivSpec{At: time.Now(), Created: time.Now(), Result: "通过", By: "t-rep-hrown"})
+	repEvent(t, env, c, "Offer已发出", "", "", time.Now(), "t-rec-a")
+	repEvent(t, env, c, "Offer已发出", "", "", time.Now(), "t-rep-hrown")
+
+	own := hrRows(t, repGet(t, env, repHROwn, "/hr-performance"))
+	if hrIDs(own) != "t-rep-hrown" || own["t-rep-hrown"]["interviews_scheduled"] != 1.0 || own["t-rep-hrown"]["offers_sent"] != 1.0 {
+		t.Errorf("an own-scope recruiter sees only their own interviews and offers: %s %v", hrIDs(own), own)
+	}
+	all := hrRows(t, repGet(t, env, testutil.Admin, "/hr-performance"))
+	if all["t-rec-a"]["interviews_scheduled"] != 1.0 || all["t-rec-a"]["offers_sent"] != 1.0 {
+		t.Errorf("the whole company sees both: %v", all["t-rec-a"])
+	}
+}
+
+// Somebody who was moved to 已入职 and back is not onboarded: the same rule as the monthly report's (the last move,
+// and onboarded now).
+func TestHRPerformanceDoesNotCountAReversedHire(t *testing.T) {
+	env := testutil.New(t)
+	reportRoles(t, env)
+	team := env.ProjectTeam(t, "T")
+	job := env.Job(t, "J", team)
+	now := time.Now()
+	c := repCand(t, env, candSpec{Job: job, By: "t-rec-a", Status: "待入职", Created: now.AddDate(0, 0, -5)})
+	repMoved(t, env, c, "待入职", "已入职", now.AddDate(0, 0, -3))
+	repMoved(t, env, c, "已入职", "待入职", now.AddDate(0, 0, -2))
+	if got := hrRows(t, repGet(t, env, testutil.Admin, "/hr-performance"))["t-rec-a"]["onboarded"]; got != 0.0 {
+		t.Errorf("a reversed hire counted: %v", got)
+	}
+}

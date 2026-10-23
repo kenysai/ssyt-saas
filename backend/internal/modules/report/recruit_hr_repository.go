@@ -74,7 +74,7 @@ func (r *Repository) recruitHRCounts(ctx context.Context, since, staleCutoff tim
 	// interviews recorded in the window (event), by the person who recorded them
 	{
 		var a rqArgs
-		where := and(append([]string{candScope(ctx, &a, scopeEvent)}, rangeConds("i.created_at", &since, nil, &a)...)...)
+		where := and(append([]string{candScope(ctx, &a, scopeEvent), datascopeCond(ctx, "i.recorded_by_user_id", &a)}, rangeConds("i.created_at", &since, nil, &a)...)...)
 		rows, err := r.pool.Query(ctx, `
 			SELECT i.recorded_by_user_id, count(*), count(*) FILTER (WHERE i.result = '通过'), count(*) FILTER (WHERE i.result = '未通过')
 			FROM interviews i JOIN candidates c ON c.id = i.candidate_id WHERE `+where+` GROUP BY i.recorded_by_user_id`, a.vals...)
@@ -102,7 +102,7 @@ func (r *Repository) recruitHRCounts(ctx context.Context, since, staleCutoff tim
 	// window, and one withdrawn from a draft that was never sent.
 	{
 		var a rqArgs
-		where := and(append([]string{candScope(ctx, &a, scopeEvent), "e.event_type = 'Offer已发出'", "e.operator_user_id IS NOT NULL"},
+		where := and(append([]string{candScope(ctx, &a, scopeEvent), "e.event_type = 'Offer已发出'", "e.operator_user_id IS NOT NULL", datascopeCond(ctx, "e.operator_user_id", &a)},
 			rangeConds("e.created_at", &since, nil, &a)...)...)
 		rows, err := r.pool.Query(ctx, `
 			SELECT e.operator_user_id, count(*) FROM candidate_timeline_events e JOIN candidates c ON c.id = e.candidate_id
@@ -125,14 +125,14 @@ func (r *Repository) recruitHRCounts(ctx context.Context, since, staleCutoff tim
 		rows.Close()
 	}
 
-	// people who became 已入职 in the window (event), by the person who entered the candidate; the time line says when
-	// (updated_at changes with any edit)
+	// people whose last move to 已入职 is in the window and who are onboarded now (event), by the person who entered
+	// the candidate: the rule of the monthly report, so a hire that was reversed is not counted
 	{
 		var a rqArgs
-		where := and(append([]string{candScope(ctx, &a, scopeEvent), "e.event_type = '状态变更'", "e.to_value = '已入职'", "c.created_by_user_id IS NOT NULL"},
-			rangeConds("e.created_at", &since, nil, &a)...)...)
+		where := and(append([]string{candScope(ctx, &a, scopeEvent), "c.current_status = '已入职'", "c.created_by_user_id IS NOT NULL"},
+			rangeConds("oa.at", &since, nil, &a)...)...)
 		rows, err := r.pool.Query(ctx, `
-			SELECT c.created_by_user_id, count(DISTINCT e.candidate_id) FROM candidate_timeline_events e JOIN candidates c ON c.id = e.candidate_id
+			SELECT c.created_by_user_id, count(*) FROM candidates c `+lastOnboardedAt+`
 			WHERE `+where+` GROUP BY c.created_by_user_id`, a.vals...)
 		if err != nil {
 			return nil, fmt.Errorf("hr onboarded: %w", err)
