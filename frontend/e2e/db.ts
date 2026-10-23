@@ -29,3 +29,15 @@ export function expireFeedbackLink(interviewId: number): void {
   if (!Number.isInteger(interviewId)) throw new Error('interview id must be an integer')
   runOnTestDb(`UPDATE interviews SET feedback_token_expiry = now() - interval '1 hour' WHERE id = ${interviewId} AND feedback_token IS NOT NULL`)
 }
+
+/** Makes the link of an exam that was not started run out an hour ago (a link is valid for 7 days). */
+export function expireExamLink(examId: number): void {
+  if (!Number.isInteger(examId)) throw new Error('exam id must be an integer')
+  runOnTestDb(`UPDATE written_exams SET token_expiry = now() - interval '1 hour' WHERE id = ${examId} AND started_at IS NULL AND status = 'sent'`)
+}
+
+/** Moves the deadline of an exam that is being answered to 10 minutes ago: past the 60 seconds the server allows after it. */
+export function overrunExam(examId: number): void {
+  if (!Number.isInteger(examId)) throw new Error('exam id must be an integer')
+  runOnTestDb(`UPDATE written_exams SET deadline_at = now() - interval '10 minutes' WHERE id = ${examId} AND started_at IS NOT NULL AND status = 'sent'`)
+}

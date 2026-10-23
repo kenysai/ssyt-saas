@@ -63,6 +63,7 @@ func TestUnmatchedPathsOfTokenRoutesAreRedacted(t *testing.T) {
 		r.Use(Logging(log))
 		r.POST("/api/offer-link/:token/verify", func(c *gin.Context) { c.Status(http.StatusOK) })
 		r.GET("/api/interview-feedback/:token", func(c *gin.Context) { c.Status(http.StatusOK) })
+		r.PUT("/api/exam-link/:token/answers", func(c *gin.Context) { c.Status(http.StatusOK) })
 
 		for _, tc := range []struct{ method, path, want string }{
 			{"GET", "/api/offer-link/" + token + "/verify", "/api/offer-link/[redacted]"},                // wrong method
@@ -70,6 +71,9 @@ func TestUnmatchedPathsOfTokenRoutesAreRedacted(t *testing.T) {
 			{"POST", "/api/offer-link//" + token + "/verify", "/api/offer-link/[redacted]"},              // empty segment first
 			{"PUT", "/api/interview-feedback/" + token, "/api/interview-feedback/[redacted]"},            // wrong method
 			{"GET", "/api/interview-feedback/" + token + "/extra", "/api/interview-feedback/[redacted]"}, // extra segment
+			{"POST", "/api/exam-link/" + token + "/answers", "/api/exam-link/[redacted]"},                // wrong method
+			{"GET", "/api/exam-link/" + token, "/api/exam-link/[redacted]"},                              // no such route
+			{"PUT", "/api/exam-link/" + token + "/answers/extra", "/api/exam-link/[redacted]"},           // extra segment
 		} {
 			buf.Reset()
 			r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(tc.method, tc.path, nil))

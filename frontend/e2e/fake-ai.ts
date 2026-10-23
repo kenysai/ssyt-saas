@@ -5,7 +5,7 @@ import { FAKE_AI_URL } from './env'
 // cleaning master, the analysis master and the structure parser, built from the resume text it is sent. A spec that
 // needs the AI to misbehave sets a mode for one step; call reset() first (and after) so specs stay independent.
 
-export type FakeAIKind = 'clean' | 'analyze' | 'parse' | 'vision' | 'report' | 'other'
+export type FakeAIKind = 'clean' | 'analyze' | 'parse' | 'vision' | 'report' | 'exam_generate' | 'exam_grade' | 'other'
 /** ok = the default; empty = a valid reply with an empty skeleton; truncated = JSON cut off (finish_reason length);
  *  error = HTTP 500; hang = never answers; slow = the normal reply after `delayMs` (setMode's fourth argument). */
 export type FakeAIMode = 'ok' | 'empty' | 'truncated' | 'error' | 'hang' | 'slow'

@@ -11,4 +11,5 @@ import (
 func (h *Handler) RegisterPublicRoutes(api *gin.RouterGroup, redisClient *redis.Client) {
 	h.registerInterviewFeedbackRoutes(api, redisClient)
 	h.registerOfferLinkRoutes(api, redisClient)
+	h.registerExamLinkRoutes(api, redisClient)
 }

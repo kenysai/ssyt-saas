@@ -36,6 +36,7 @@ scripts/test-backend.sh up|down     # real backend binary for E2E on http://loca
 - `env.FakeAI.SetMode(kind, mode, times)` - `ModeEmpty` (valid reply, empty skeleton), `ModeTruncated` (JSON cut off, finish_reason `length`), `ModeError` (HTTP 500), `ModeHang` (never answers; the client's timeout ends it), for the next `times` requests of that step (0 = until reset).
 - `env.FakeAI.Script(func(fakeai.Request) *fakeai.Reply)` - full control of one answer (status, content, finish reason, delay, hang, stream chunk size, `CutAfter` to drop a stream mid-way); return nil to answer by default.
 - Streaming requests (`stream: true`) are answered as an SSE stream, with a usage frame and `[DONE]`.
+- The written exam has two more steps, recognised by their system prompts (`KindExamGenerate` "笔试出题官", `KindExamGrade` "笔试判卷官"): by default the writer returns a paper with the counts its prompt asks for (choice questions with answers, short answers and code questions with scoring points as a list) and the grader gives every answered question its full score. `ModeEmpty`, `ModeTruncated`, `ModeError`, `ModeHang` and `SetDelay` work for them like for the others, and `Script` can return any paper or grading.
 - E2E: the same fake runs as `backend/cmd/fakeai`; specs control it with `e2e/fake-ai.ts` (`fakeAI.reset()`, `setMode`, `count`, `calls`) through `/__fake/*` routes.
 
 ## Fake TypeSafe (no test ever reaches the real service)
@@ -45,6 +46,9 @@ scripts/test-backend.sh up|down     # real backend binary for E2E on http://loca
 - `env.FakeTS.SetAnswer(id, faketypesafe.NoulAnswer(p) | ChoiceAnswer(name, probs, conf) | ScoreAnswer(score, probs, conf))` - a fixed answer for one question id; `env.FakeTS.Script(func(Request) *Reply)` - full control of one reply (status, headers, delay, hang, raw body, model, answers, dropped answers, usage); return nil to answer by default/mode.
 - E2E: the same fake runs as `backend/cmd/faketypesafe`; specs control it with `e2e/fake-typesafe.ts` (`fakeTypeSafe.reset()`, `setMode`, `setAnswer`, `count`, `calls`) through `/__fake/*` routes.
 - Offline evaluation against the real service is `backend/cmd/tseval` (manual, never in `make test`): `TYPESAFE_API_KEY=... go run ./cmd/tseval -spec .local/eval/x.spec.json -data .local/eval/x.csv`.
+
+## Written exams in tests
+`env.ExamSweep(t)` runs one pass of the sweeper that closes exams whose deadline and grace have passed (its loop is off in the tests, like the recruitment worker's) and returns how many it closed. A test makes time pass with SQL (`UPDATE written_exams SET deadline_at = now() - interval '2 minutes'`), never with a sleep. The public exam routes keep per-address and per-link counters in Redis under `ratelimit:exam-*`: `apitest` clears them before each call (`clearExamLimits`), the tests of the limits do not.
 
 ## Resume intake in tests
 The recruitment worker (analyses of queued candidates, files of batch imports) is built with the app but its background loop is OFF in the tests (`RECRUIT_WORKER_DISABLED`): nothing happens behind a test's back.

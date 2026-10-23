@@ -65,6 +65,8 @@ type Application struct {
 	RecruitWorker *recruit.Worker
 	// ReportHandler serves the report routes; the tests clear its cache of recruitment reports between two tests.
 	ReportHandler *report.Handler
+	// ExamSweeper closes the exams whose time ran out (same switch as the worker); tests call its Sweep.
+	ExamSweeper *recruit.ExamSweeper
 	// TypeSafe is the System One client for judgement-type AI (see .claude/rules/ai.md). No feature calls it yet;
 	// a feature checks TypeSafe.Configured() and falls back when it is false.
 	TypeSafe *typesafe.Client
@@ -201,11 +203,16 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		log.Warn("resume converters missing: PDFs fall back to the weaker built-in reader, .doc files are refused, scanned PDFs cannot be read",
 			zap.Bool("pdftotext", pdftotext), zap.Bool("antiword", antiword), zap.Bool("pdftoppm", pdftoppm))
 	}
-	recruitAI := recruit.NewAI(aiClient, recruit.NewSettingsStore(database.Pool, cfg.AI.Model, aiClient.Configured()), cfg.AI.Model, nil, log)
+	recruitSettings := recruit.NewSettingsStore(database.Pool, cfg.AI.Model, aiClient.Configured())
+	recruitAI := recruit.NewAI(aiClient, recruitSettings, cfg.AI.Model, nil, log)
 	recruitIntake := recruit.NewIntake(recruitService, recruitAI, fileStore, extractor, log)
 	recruitWorker := recruit.NewWorker(recruitIntake, cfg.Recruit.AIWorkers)
 	recruitService.SetWake(recruitWorker.Wake)
-	recruitHandler := recruit.NewHandler(recruitService).WithIntake(recruitIntake)
+	// The written exam: the paper and its grading use the same AI provider and settings; TypeSafe only judges in the
+	// shadow, when an administrator switches exam_grader_mode on.
+	recruitExam := recruit.NewExam(recruitRepo, aiClient, recruitSettings, cfg.AI.Model, tsClient, log)
+	examSweeper := recruitExam.Sweeper()
+	recruitHandler := recruit.NewHandler(recruitService).WithIntake(recruitIntake).WithExam(recruitExam)
 
 	// Initialize allocation module
 	allocationRepo := allocation.NewRepository(database.Pool)
@@ -331,6 +338,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		log.Warn("RECRUIT_WORKER_DISABLED: queued resume analyses and batch files are not being worked on")
 	} else {
 		recruitWorker.Start()
+		examSweeper.Start()
 	}
 
 	return &Application{
@@ -356,6 +364,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		InvoiceHandler:         invoiceHandler,
 		Audit:                  auditRec,
 		RecruitWorker:          recruitWorker,
+		ExamSweeper:            examSweeper,
 		TypeSafe:               tsClient,
 		auditStop:              auditStop,
 		auditDone:              auditDone,
@@ -369,6 +378,9 @@ func (a *Application) Close() error {
 	// instance takes it at once), which needs the database.
 	if a.RecruitWorker != nil {
 		a.RecruitWorker.Stop()
+	}
+	if a.ExamSweeper != nil {
+		a.ExamSweeper.Stop()
 	}
 
 	// Stop the partition maintainer, then write out every queued audit event. The HTTP server has already been

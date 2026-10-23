@@ -128,6 +128,13 @@ var overrides = map[string]override{
 	"DELETE /api/resume-archive/batches/:id": {Sync: true},
 	"POST /api/resume-archive/purge-expired": {Sync: true},
 	"PUT /api/candidates/:id/pool":           {Action: "update_pool"},
+	// The candidate's exam link (no login): the token in the path is redacted and the bodies (the answers) are never
+	// recorded. Opening the page is no event; the start and the submission are, one row each. The answers are saved
+	// every 15 seconds: hundreds of rows an exam, so a successful save is not recorded (a refused one still is).
+	"GET /api/exam-link/:token":         {Skip: true},
+	"POST /api/exam-link/:token/start":  {Action: "start_exam", Quiet: true}, // only the start that began the clock
+	"PUT /api/exam-link/:token/answers": {Skip: true},
+	"POST /api/exam-link/:token/submit": {Action: "submit_exam", Sync: true},
 }
 
 // OverrideKeys lists the "METHOD /route" keys of the override table (a test checks them against the real routes).

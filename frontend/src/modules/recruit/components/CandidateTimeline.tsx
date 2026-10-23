@@ -3,10 +3,13 @@ import { Box, Button, Chip, IconButton, TextField, Tooltip, Typography } from '@
 import {
   ArrowForward as ArrowForwardIcon,
   Autorenew as RecycleIcon,
+  Assignment as ExamSentIcon,
+  AssignmentTurnedIn as ExamSubmittedIcon,
   Chat as NoteIcon,
   Delete as DeleteIcon,
   Edit as EditIcon,
   EventNote as EventIcon,
+  FactCheck as ExamGradedIcon,
   PersonAdd as PersonAddIcon,
   RateReview as FeedbackIcon,
   Refresh as RefreshIcon,
@@ -42,6 +45,9 @@ const EVENT_META: Partial<Record<EventType, { key: string; Icon: ElementType; to
   面试已安排: { key: 'interviewScheduled', Icon: EventIcon, tone: 'default' },
   面试结果录入: { key: 'interviewResult', Icon: EventIcon, tone: 'warning' },
   面试官反馈已提交: { key: 'interviewerFeedback', Icon: FeedbackIcon, tone: 'success' },
+  笔试链接已发送: { key: 'examSent', Icon: ExamSentIcon, tone: 'info' },
+  笔试已交卷: { key: 'examSubmitted', Icon: ExamSubmittedIcon, tone: 'warning' },
+  笔试已判卷: { key: 'examGraded', Icon: ExamGradedIcon, tone: 'success' },
 }
 
 interface CandidateTimelineProps {

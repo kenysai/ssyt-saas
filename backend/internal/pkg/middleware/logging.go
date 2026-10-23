@@ -23,7 +23,7 @@ func loggedPath(c *gin.Context) string {
 }
 
 // tokenPathPrefixes are the route groups whose :token segment is a credential.
-var tokenPathPrefixes = []string{"/api/offer-link/", "/api/interview-feedback/"}
+var tokenPathPrefixes = []string{"/api/offer-link/", "/api/interview-feedback/", "/api/exam-link/"}
 
 func redactUnmatched(path string) string {
 	for _, prefix := range tokenPathPrefixes {

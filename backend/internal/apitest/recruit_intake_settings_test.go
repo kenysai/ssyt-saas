@@ -43,10 +43,12 @@ var settingKeys = []string{"ai_clean_model", "ai_clean_temperature", "ai_clean_m
 func TestAISettingsListDefaults(t *testing.T) {
 	env := testutil.New(t)
 	v := getSettings(t, env, full)
-	if len(v.Values) != len(settingKeys) || len(v.Defaults) != len(settingKeys) {
-		t.Fatalf("the whitelist is %v, got %d values", settingKeys, len(v.Values))
+	// the settings of the later features (the exam's, in recruit_exam_settings_test.go) share the whitelist
+	allKeys := append(append([]string{}, settingKeys...), examSettingKeys...)
+	if len(v.Values) != len(allKeys) || len(v.Defaults) != len(allKeys) {
+		t.Fatalf("the whitelist is %v, got %d values", allKeys, len(v.Values))
 	}
-	for _, k := range settingKeys {
+	for _, k := range allKeys {
 		if _, ok := v.Values[k]; !ok {
 			t.Errorf("no value for %s", k)
 		}

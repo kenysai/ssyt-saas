@@ -67,6 +67,8 @@ type Env struct {
 	RecruitWorker *recruit.Worker
 	// ReportHandler is the app's report handler; Reset clears the cache of its recruitment reports.
 	ReportHandler *report.Handler
+	// ExamSweeper closes exams whose time ran out; its loop is off in the tests, ExamSweep runs one pass.
+	ExamSweeper *recruit.ExamSweeper
 	// StorageDir is where the app keeps uploaded files (resume files); tests look in it to see what is stored.
 	StorageDir string
 
@@ -189,6 +191,7 @@ func build(dbURL string) (*Env, error) {
 	env.Audit = application.Audit
 	env.RecruitWorker = application.RecruitWorker
 	env.ReportHandler = application.ReportHandler
+	env.ExamSweeper = application.ExamSweeper
 	env.TypeSafe = application.TypeSafe
 	env.StorageDir = storageDir
 	return env, nil

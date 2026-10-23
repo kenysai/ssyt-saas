@@ -1559,7 +1559,19 @@
       "risk": "Risk",
       "sort": "Sort order",
       "date_from": "From date",
-      "date_to": "To date"
+      "date_to": "To date",
+      "counts": "Question counts",
+      "difficulty": "Difficulty",
+      "time_limit_minutes": "Time limit (minutes)",
+      "answers": "Answers",
+      "seq": "Save number",
+      "counters": "Integrity counters",
+      "time_used_seconds": "Time used",
+      "question": "Question",
+      "got": "Score",
+      "comment": "Comment",
+      "recommendation": "Recommendation",
+      "questions": "Questions"
     },
     "filter": {
       "status": "Status",
@@ -1708,7 +1720,8 @@
       "resume": "Resume",
       "timeline": "Follow-up timeline",
       "interviews": "Interviews",
-      "offer": "Offer"
+      "offer": "Offer",
+      "exam": "Written exam"
     },
     "intake": {
       "stage": {
@@ -2420,7 +2433,10 @@
       "recommended": "Recommended again",
       "interviewScheduled": "Interview scheduled",
       "interviewerFeedback": "Interviewer feedback submitted",
-      "interviewResult": "Interview result"
+      "interviewResult": "Interview result",
+      "examSent": "Exam link sent",
+      "examSubmitted": "Exam handed in",
+      "examGraded": "Exam graded"
     },
     "pool": {
       "stat": {
@@ -2902,7 +2918,295 @@
       "offerCandidateUnavailable": "This candidate is in the talent pool, so the offer cannot be changed. Activate the candidate on a vacancy first.",
       "poolHasOpenOffer": "This candidate has an offer that is out. Withdraw or settle the offer before moving them to the talent pool.",
       "offerBodyTooLarge": "The request is too large.",
-      "offerSignatureInvalid": "Please sign in the signature area first."
+      "offerSignatureInvalid": "Please sign in the signature area first.",
+      "examThresholdOrder": "The value must be between {{min}} and {{max}}: the caution threshold must stay below the hire threshold",
+      "examNotFound": "Exam not found.",
+      "examNoResume": "The candidate has no resume text to make an exam from.",
+      "examTooMany": "This candidate has reached the maximum number of exams. Void the ones you do not need first.",
+      "examSendSubmitted": "The candidate has already submitted this exam; it cannot be sent again.",
+      "examInProgress": "The candidate is answering now; a new link would stop the page they have open.",
+      "examNotSubmitted": "The candidate has not submitted yet; the exam cannot be graded.",
+      "examGrading": "This exam is being graded. Please wait.",
+      "examReviewState": "An exam can be reviewed once the candidate has submitted it.",
+      "examLinkInvalid": "This exam link is not valid.",
+      "examLinkExpired": "This exam link has expired. Please ask HR for a new one.",
+      "examAlreadySubmitted": "You have already submitted this exam.",
+      "examNotStarted": "Please start the exam first.",
+      "examTimeUp": "Time is up. The exam was submitted with your last saved answers.",
+      "examBodyTooLarge": "Your answers are too long.",
+      "interviewQuestionChanged": "The interview question list has changed. Refresh and try again."
+    },
+    "exam": {
+      "tab": {
+        "title": "Written exams · {{count}}",
+        "empty": "No exam yet. Fill in the form above and the AI writes a paper from the resume and the vacancy. You can read the questions and the reference answers before you make the link for the candidate.",
+        "shortResume": "This candidate's resume text is too short to write a paper from. Please add the resume first."
+      },
+      "form": {
+        "title": "Write a paper with AI",
+        "difficulty": "Difficulty",
+        "generate": "Write with AI",
+        "generating": "Writing...",
+        "timeLimit": "Time limit (minutes)",
+        "timeLimitHint": "0 means the AI suggests the length. A paper has at most 30 questions in total.",
+        "rangeHint": "Keep the numbers in range: 0–20 each of single choice, multiple choice and short answer, 0–10 code; time limit 0–480 minutes.",
+        "totalTooMany": "A paper has at most {{max}} questions in total.",
+        "allZeroHint": "All four kinds are 0: the AI decides, with 6–8 questions."
+      },
+      "state": {
+        "draft": "Not sent",
+        "sent": "Sent",
+        "in_progress": "In progress",
+        "expired": "Expired",
+        "submitted": "To grade",
+        "graded": "Graded"
+      },
+      "action": {
+        "makeLink": "Make link",
+        "copyLink": "Copy link",
+        "grade": "Grade with AI",
+        "grading": "Grading...",
+        "regrade": "Grade again",
+        "review": "Review by hand",
+        "detail": "Details",
+        "collapse": "Collapse",
+        "void": "Withdraw"
+      },
+      "card": {
+        "summary_one": "{{difficulty}} · {{count}} question · {{score}} points",
+        "summary_other": "{{difficulty}} · {{count}} questions · {{score}} points",
+        "limit": "{{minutes}} min limit",
+        "total": "Score {{score}}",
+        "bySystem": "system suggestion",
+        "byHr": "changed by HR",
+        "created": "Created {{time}}",
+        "linkUntil": "Link valid until {{time}}",
+        "linkExpired": "The link has expired. Make a new one.",
+        "answeringLeft": "The candidate is answering, {{time}} left",
+        "answeringUnlimited": "The candidate is answering (no time limit)",
+        "objectiveOnly": "Objective questions {{got}}/{{full}}, the rest is waiting to be graded",
+        "awaitingGrade": "Waiting to be graded",
+        "submittedAt": "Handed in {{time}}",
+        "newLinkNote": "This makes a new link and the old one stops working",
+        "linkMade": "A new link was made, but it could not be copied. Copy it by hand:",
+        "linkCopied": "A new link was made and copied to the clipboard:",
+        "linkLabel": "Exam link",
+        "linkOnce": "For safety the link is shown here once. Clicking again makes a new link and the old one stops working at once."
+      },
+      "dialog": {
+        "voidTitle": "Withdraw the exam",
+        "voidMessage": "Withdraw this exam? The candidate can no longer open the link, and the answers already handed in are removed too.",
+        "forceTitle": "The candidate is answering",
+        "forceMessage": "The candidate is answering. A new link makes the page they have open stop working (the clock is not reset). Make a new link anyway?",
+        "forceConfirm": "Make it anyway"
+      },
+      "toast": {
+        "generated": "The paper is ready. Read the questions, then make the link for the candidate.",
+        "graded": "Grading is done",
+        "sendFailed": "Could not make the link. Reload the page and try again.",
+        "voided": "The exam was withdrawn",
+        "voidFailed": "Could not withdraw the exam",
+        "questionAdded": "Added to the interview questions",
+        "questionFailed": "That did not work. Reload the page and try again."
+      },
+      "question": {
+        "none": "This paper has no questions",
+        "reference": "Reference answer: ",
+        "points": "Scoring points",
+        "candidate": "Candidate's answer",
+        "unanswered": "(not answered)",
+        "score": "{{got}}/{{full}} points",
+        "reviewed": "Changed by HR (was {{got}})",
+        "needsReview": "Needs a human look",
+        "hrComment": "HR comment: {{comment}}"
+      },
+      "type": {
+        "single_choice": "Single choice",
+        "multiple_choice": "Multiple choice",
+        "short_answer": "Short answer",
+        "code": "Code"
+      },
+      "difficulty": {
+        "初级": "Junior",
+        "中级": "Intermediate",
+        "高级": "Senior"
+      },
+      "dimension": {
+        "core": "Core skills of the role",
+        "resume": "Resume verification",
+        "solve": "Problem solving",
+        "basics": "Fundamentals"
+      },
+      "recommendation": {
+        "hire": "Recommend interview",
+        "caution": "Caution",
+        "reject": "Not recommended"
+      },
+      "grader": {
+        "llm": "AI grading",
+        "typesafe": "TypeSafe",
+        "manual": "Graded by HR",
+        "code": "Graded by the system (choice questions only)"
+      },
+      "signal": {
+        "title": "Integrity signals:",
+        "counts": "switched away {{switches}} times · large pastes {{pastes}} · left full screen {{exits}} times",
+        "none": "nothing unusual",
+        "used": "used {{minutes}} min",
+        "autoSubmitted": "handed in automatically when time ran out",
+        "serverTimeout": "handed in by the system with the last saved answers",
+        "late": "handed in {{seconds}} s late",
+        "largePaste": "questions that are mostly pasted: {{questions}}",
+        "note": "These are signals the browser and the server recorded. They are for reference only and are not a finding of cheating."
+      },
+      "result": {
+        "total": "Total {{score}}",
+        "bySystem": "system suggestion",
+        "byHr": "changed by HR (system suggestion: {{system}})",
+        "gradedBy": "Graded by: {{grader}}",
+        "overall": "Overall",
+        "strengths": "Strengths",
+        "weaknesses": "Weaknesses",
+        "followups": "Suggested follow-up questions",
+        "addFollowup": "Add to interview questions",
+        "added": "Added ✓ click to remove",
+        "addFollowupAria": "Add this follow-up to the interview questions: {{question}}",
+        "removeFollowupAria": "Remove from the interview questions: {{question}}",
+        "objectiveOnly": "Objective questions {{got}}/{{full}}; the rest is not graded yet. Use \"Grade with AI\", or \"Review by hand\" to score it yourself.",
+        "notGraded": "Not graded yet."
+      },
+      "review": {
+        "title": "Review by hand",
+        "hintGraded": "Change the score of any question and add a comment. What the AI graded is kept; the total, the scores by dimension and the system's suggestion are worked out again.",
+        "hintSubmitted": "Score every short answer and code question. When all of them have a score, the exam becomes graded (by hand).",
+        "byCode": "choice questions are graded by the system",
+        "graderGave": "the AI gave {{got}}",
+        "score": "Score (0–{{full}})",
+        "scoreAria": "Score of question {{n}}",
+        "scoreRange": "Enter a whole number from 0 to {{full}}",
+        "comment": "Comment (optional)",
+        "commentAria": "Comment on question {{n}}",
+        "revoke": "Undo my score",
+        "willRevoke": "Goes back to the system score when saved",
+        "recommendation": "Recommendation",
+        "keepSystem": "Keep the system's suggestion",
+        "recommendationNote": "The system's suggestion comes from the score rate and the thresholds in the settings. It is a hint; here you can put your own conclusion.",
+        "savedGraded": "Saved. Total {{score}} · {{recommendation}}",
+        "savedPartial": "Saved. Some short answers or code questions still have no score; the exam becomes graded when all of them have one.",
+        "saveFailed": "Could not save"
+      },
+      "shadow": {
+        "title": "TypeSafe point-by-point scoring (shadow, administrators only)",
+        "note": "Only recorded, to be compared with the AI grading. It changes no score and no recommendation.",
+        "failed": "The shadow scoring failed: {{code}}",
+        "question": "Question {{id}}: TypeSafe {{got}}/{{full}}, AI {{llm}}"
+      },
+      "stage": {
+        "waiting": "Waiting",
+        "working": "Working",
+        "common": {
+          "open": "Connected",
+          "init": "Getting ready",
+          "calling": "Connecting to {{model}}",
+          "delta": "The AI is writing",
+          "parsing": "Reading the result",
+          "saved": "Saved",
+          "error": "Error",
+          "objective": "Choice questions graded"
+        },
+        "generate": {
+          "init": "Getting the paper context ready",
+          "calling": "Paper writer connecting to {{model}}",
+          "delta": "The AI is writing the paper",
+          "parsing": "Reading the questions",
+          "saved": "The paper is ready"
+        },
+        "grade": {
+          "init": "Getting the grading context ready",
+          "objective": "Choice questions graded by the system",
+          "calling": "Grader connecting to {{model}}",
+          "delta": "The AI is grading",
+          "parsing": "Reading the grading",
+          "saved": "The grading is saved"
+        }
+      },
+      "settings": {
+        "title": "AI written exam",
+        "hint": "The model, temperatures, token limits and prompts of the paper writer and the grader, how long a link stays valid, and the thresholds of the system's suggestion. The API key and the service address are in the server's environment.",
+        "fallsBackTo": "Empty: the default model of the environment ({{model}}) writes and grades the papers",
+        "fallsBackEnv": "Empty: the default model of the environment writes and grades the papers",
+        "thresholdNote": "The thresholds are initial values and the page calls the result a \"system suggestion\". Calibrate them on real papers before you rely on them.",
+        "label": {
+          "ai_exam_model": "Model for writing and grading",
+          "ai_exam_generate_temperature": "Writing temperature",
+          "ai_exam_generate_max_tokens": "Writing token limit",
+          "ai_exam_grade_temperature": "Grading temperature",
+          "ai_exam_grade_max_tokens": "Grading token limit",
+          "prompt_exam_generate": "Paper-writing prompt",
+          "prompt_exam_grade": "Grading prompt",
+          "exam_token_ttl_days": "Link validity (days)",
+          "exam_grader_mode": "How it is graded",
+          "exam_rec_hire_pct": "Score rate for \"Recommend interview\" (%)",
+          "exam_rec_caution_pct": "Score rate for \"Caution\" (%)"
+        },
+        "help": {
+          "exam_token_ttl_days": "The candidate has to start within this time (1–30 days)",
+          "exam_rec_hire_pct": "A score rate at or above this: recommend interview",
+          "exam_rec_caution_pct": "At or above this but below the line above: caution; lower: not recommended",
+          "exam_grader_mode": "By default nothing is sent to TypeSafe"
+        },
+        "graderMode": {
+          "off": "Graded by the generation model only (default)",
+          "shadow": "TypeSafe shadow (recorded only, changes no score)"
+        },
+        "shadowTitle": "Switch on the TypeSafe shadow scoring?",
+        "shadowConfirm": "Once on, the answer to every short answer and code question (masked, without the resume, the name, the vacancy or the other questions) is sent to TypeSafe to be scored point by point. The result is only recorded and changes no score or recommendation. Confirm TypeSafe's data handling terms first (where the data is kept, sub-processors, retention).",
+        "shadowOn": "Switch on",
+        "shadowActive": "The shadow scoring is on: the candidates' answers are sent to TypeSafe."
+      },
+      "public": {
+        "answerPlaceholder": "Type your answer",
+        "appliedFor": "Position: {{job}}",
+        "codeLanguageDefault": "code",
+        "codePlaceholder": "Write the code here (the Tab key types two spaces; there is no code completion)",
+        "confirmSubmit": "Hand in",
+        "confirmText": "You cannot change your answers after handing in.",
+        "confirmTitle": "Hand in the exam?",
+        "continueAnswering": "Keep answering",
+        "expiredText": "This exam link is no longer valid. Please ask HR for a new one.",
+        "expiredTitle": "The link has expired",
+        "greeting": "Hello, {{name}}",
+        "integrityNotice": "The exam runs in full screen and records switching away, pasting and similar behaviour. Please answer on your own and honestly.",
+        "invalidText": "This exam link does not exist. Please check the link.",
+        "invalidTitle": "Invalid link",
+        "limited": "· Time limit {{minutes}} minutes. The exam is handed in automatically when time runs out.",
+        "loadFailedText": "The exam cannot be opened for now. Please check your connection and try again.",
+        "loadFailedTitle": "Could not load",
+        "privacyNotice": "Your answers are graded with the help of AI and reviewed by HR before they are used as a reference for the interview.",
+        "questionMeta": "{{dimension}} · {{type}} · {{score}} points",
+        "resume": "Continue",
+        "resumeNote": "You have already started. The clock was not reset. Click \"Continue\" to go back to the paper; your saved answers are kept.",
+        "saveFailed": "Could not save, will retry",
+        "saved": "Saved {{time}}",
+        "saving": "Saving...",
+        "start": "Start",
+        "startFailed": "Could not start. Please check your connection and try again.",
+        "stats": "Switched away {{switches}} · Pasted {{pastes}}",
+        "submit": "Hand in",
+        "submitFailed": "Could not hand in. Please check your connection and try again.",
+        "submittedText": "Thank you! HR will look at your result soon.",
+        "submittedTitle": "Handed in",
+        "submitting": "Handing in...",
+        "summary_one": "· {{count}} question, {{score}} points in total, difficulty {{difficulty}}.",
+        "summary_other": "· {{count}} questions, {{score}} points in total, difficulty {{difficulty}}.",
+        "timeLeft": "Time left",
+        "timeUpText": "Time is up. The exam was handed in with your last saved answers.",
+        "timeUpTitle": "Time's up",
+        "tryLater": "Too many requests. Please try again in a moment.",
+        "unanswered_one": "{{count}} question is not answered.",
+        "unanswered_other": "{{count}} questions are not answered.",
+        "unlimited": "· This exam has no time limit."
+      }
     }
   },
   "report": {
@@ -3885,7 +4189,11 @@
       "generate_link": "Generate link",
       "default": "Set as default",
       "disable": "Disable",
-      "enable": "Enable"
+      "enable": "Enable",
+      "generate": "Generate exam",
+      "grade": "Grade exam",
+      "start_exam": "Start exam",
+      "submit_exam": "Submit exam"
     },
     "resource": {
       "employees": "Employees",
@@ -3928,7 +4236,8 @@
       "interview-feedback": "Interviewer feedback",
       "offer-link": "Offer self-service link",
       "onboarding-overview": "Pending onboarding",
-      "resume-archive": "Historical resume library"
+      "resume-archive": "Historical resume library",
+      "exam-link": "Exam link"
     },
     "drawer": {
       "title": "Event details",
@@ -4518,7 +4827,15 @@
       "end": "End time",
       "force": "Force regenerate",
       "period": "Period type",
-      "start": "Start time"
+      "start": "Start time",
+      "difficulty": "Difficulty",
+      "multiple_choice": "Multiple-choice count",
+      "question": "Question",
+      "questions": "Questions",
+      "recommendation": "Recommendation",
+      "short_answer": "Short-answer count",
+      "single_choice": "Single-choice count",
+      "time_limit_minutes": "Time limit (minutes)"
     },
     "param": {
       "action": "Action",
@@ -4580,7 +4897,8 @@
       "group_by": "Group by",
       "loss": "People lost",
       "stage": "Funnel stage",
-      "stale_days": "Days without progress"
+      "stale_days": "Days without progress",
+      "idx": "List index"
     },
     "COMPANY_DEFAULT_NOT_DISABLE": "Switch the default company first, then disable the current default.",
     "COMPANY_DISPLAY_NAME_TOO_LONG": "The display name cannot exceed 128 characters.",

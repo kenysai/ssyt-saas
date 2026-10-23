@@ -33,6 +33,7 @@ const KanbanPage = lazy(() => import('@/modules/recruit/pages/KanbanPage').then(
 const InterviewCalendarPage = lazy(() => import('@/modules/recruit/pages/InterviewCalendarPage').then((m) => ({ default: m.InterviewCalendarPage })))
 const InterviewFeedbackPage = lazy(() => import('@/modules/recruit/pages/public/InterviewFeedbackPage').then((m) => ({ default: m.InterviewFeedbackPage })))
 const OnboardingOverviewPage = lazy(() => import('@/modules/recruit/pages/OnboardingOverviewPage').then((m) => ({ default: m.OnboardingOverviewPage })))
+const ExamPage = lazy(() => import('@/modules/recruit/pages/public/ExamPage').then((m) => ({ default: m.ExamPage })))
 const OfferPublicPage = lazy(() => import('@/modules/recruit/pages/OfferPublicPage').then((m) => ({ default: m.OfferPublicPage })))
 const ReportDashboardPage = lazy(() => import('@/modules/report/pages/ReportDashboardPage').then((m) => ({ default: m.ReportDashboardPage })))
 const EmployeeAllocationReport = lazy(() => import('@/modules/report/pages/EmployeeAllocationReport').then((m) => ({ default: m.EmployeeAllocationReport })))
@@ -141,6 +142,8 @@ export function AppRouter() {
           <Route path="/public/interview-feedback/:token" element={<InterviewFeedbackPage />} />
           {/* The offer link a candidate opens: no login, no menu. */}
           <Route path="/public/offer/:token" element={<OfferPublicPage />} />
+          {/* The written exam a candidate answers by its link: no login, no menu. */}
+          <Route path="/public/exam/:token" element={<ExamPage />} />
           <Route
             path="/"
             element={

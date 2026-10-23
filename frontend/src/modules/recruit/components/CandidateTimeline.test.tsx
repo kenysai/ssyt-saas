@@ -105,4 +105,22 @@ describe('CandidateTimeline', () => {
     expect(within(event).getByText('面试官反馈已提交')).toBeInTheDocument()
     expect(within(event).queryByRole('button', { name: '删除' })).not.toBeInTheDocument() // a system event, never deleted by hand
   })
+
+  it('words the three exam events by their own names and icons, as system events that are never deleted by hand', async () => {
+    as(['hr'])
+    vi.spyOn(candidateApi, 'timeline').mockResolvedValue({
+      success: true,
+      data: [
+        ev(8, { event_type: '笔试链接已发送', content: '笔试链接已生成（中级，8 题）', operator_user_id: 'me' }),
+        ev(9, { event_type: '笔试已交卷', content: '候选人已通过笔试链接交卷', operator_user_id: null }),
+        ev(10, { event_type: '笔试已判卷', content: '笔试判卷完成：72 分 · 推荐进面', operator_user_id: 'me' }),
+      ],
+    })
+    renderWithProviders(<CandidateTimeline candidateId={1} canEdit />)
+    for (const [label, content] of [['笔试链接已发送', '笔试链接已生成（中级，8 题）'], ['笔试已交卷', '候选人已通过笔试链接交卷'], ['笔试已判卷', '笔试判卷完成：72 分 · 推荐进面']]) {
+      const event = await row(content)
+      expect(within(event).getByText(label)).toBeInTheDocument()
+      expect(within(event).queryByRole('button', { name: '删除' })).not.toBeInTheDocument()
+    }
+  })
 })
