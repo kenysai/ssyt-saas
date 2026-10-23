@@ -1,6 +1,7 @@
 package report
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/dgt-saas/backend/internal/pkg/bizdate"
@@ -128,3 +129,5 @@ func intParam(param string, v, min, max int) error {
 	}
 	return nil
 }
+
+func itoa(n int) string { return strconv.Itoa(n) }

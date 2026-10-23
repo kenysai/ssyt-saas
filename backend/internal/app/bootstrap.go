@@ -63,6 +63,8 @@ type Application struct {
 	// RecruitWorker does the queued work of resume intake (analyses, batch files). It is running unless
 	// RECRUIT_WORKER_DISABLED; tests call its Drain.
 	RecruitWorker *recruit.Worker
+	// ReportHandler serves the report routes; the tests clear its cache of recruitment reports between two tests.
+	ReportHandler *report.Handler
 	// TypeSafe is the System One client for judgement-type AI (see .claude/rules/ai.md). No feature calls it yet;
 	// a feature checks TypeSafe.Configured() and falls back when it is false.
 	TypeSafe *typesafe.Client
@@ -227,6 +229,8 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		log.Info("removed expired report exports", zap.Int("count", n))
 	}
 	reportHandler := report.NewHandler(reportService, log).WithExport(exportStore)
+	// The recruitment reports: the insight generates its text with the same client and model settings as the intake.
+	reportHandler.WithRecruit(report.RecruitDeps{Recruit: recruitService, Settings: recruit.NewSettingsStore(database.Pool, cfg.AI.Model, aiClient.Configured()), AI: aiClient, Log: log})
 
 	// Initialize company module
 	companyRepo := company.NewRepository(database.Pool)
@@ -334,6 +338,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		db:                     database,
 		redis:                  rd,
 		log:                    log,
+		ReportHandler:          reportHandler,
 		AuthHandler:            authHandler,
 		UserHandler:            userHandler,
 		PasskeyHandler:         passkeyHandler,
