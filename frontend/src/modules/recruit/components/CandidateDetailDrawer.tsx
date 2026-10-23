@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Box, Button, Chip, CircularProgress, Divider, Drawer, IconButton, Tab, Tabs, Tooltip, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, CircularProgress, Drawer, IconButton, Tab, Tabs, Tooltip, Typography } from '@mui/material'
 import {
   Badge as BadgeIcon, Close as CloseIcon, Download as DownloadIcon, Edit as EditIcon, LinkOff as LinkOffIcon, PersonAddAlt1 as PersonAddIcon, Refresh as RefreshIcon, Star as StarIcon, Autorenew as RecycleIcon, UploadFile as UploadIcon, AutoFixHigh as ReanalyzeIcon,
 } from '@mui/icons-material'
@@ -154,62 +154,65 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
         <Box sx={{ p: 4, display: 'flex', justifyContent: 'center' }}><CircularProgress /></Box>
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }} role="dialog" aria-label={t('recruit.drawer.title', { name: c.name })}>
-          <Box sx={{ p: 2, display: 'flex', alignItems: 'flex-start', gap: 2, flexShrink: 0 }}>
-            <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                <Typography variant="h6">{c.name}</Typography>
-                <CandidateStatusChip candidate={c} />
-                {inPool && <Chip size="small" color="warning" variant="outlined" label={t('recruit.label.pool')} />}
-                {c.project_team_name && <Chip size="small" color="secondary" variant="outlined" label={c.project_team_name} />}
-                {c.job_title && <Chip size="small" variant="outlined" label={c.job_title} />}
-                <AnalysisStateChip
-                  status={c.analysis_status}
-                  score={c.ai_match_score}
-                  startedAt={c.analysis_started_at}
-                  error={c.analysis_error}
-                  onRetry={canEdit ? () => reanalyze.mutate() : undefined}
-                  retrying={reanalyze.isPending}
-                />
-                <MandatoryBadge mandatory={readMandatory(c.ai_mandatory_check)} />
-              </Box>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                {[
-                  c.phone,
-                  c.base_city,
-                  c.years_of_experience != null && t('recruit.label.yearsOfExperience', { count: c.years_of_experience }),
-                  c.age != null && t('recruit.label.age', { count: c.age }),
-                  c.expected_salary && t('recruit.label.expectedSalary', { salary: c.expected_salary }),
-                  salary && t('recruit.label.jobSalary', { salary }),
-                  c.email,
-                  c.source && sourceLabel(t, c.source),
-                ].filter(Boolean).join(' · ')}
-              </Typography>
-              {c.current_status === '淘汰' && c.rejection_reason && (
-                <Typography variant="body2" color="error" sx={{ mt: 0.5 }}>
-                  {t('recruit.label.rejectionReason', { reason: reasonLabel(t, c.rejection_reason) })}
-                  {c.rejection_note ? ` · ${c.rejection_note}` : ''}
-                  {c.rejected_by_name ? ` (${c.rejected_by_name})` : ''}
-                </Typography>
-              )}
-              {inPool && (
-                <Typography variant="body2" color="warning.main" sx={{ mt: 0.5 }}>
+          <Box sx={{ px: 3, py: 2, display: 'flex', flexDirection: 'column', gap: 1.5, flexShrink: 0, bgcolor: 'grey.50', borderBottom: '1px solid', borderColor: 'divider' }}>
+            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                  <Typography variant="h5">{c.name}</Typography>
+                  <CandidateStatusChip candidate={c} />
+                  {inPool && <Chip size="small" color="warning" variant="outlined" label={t('recruit.label.pool')} />}
+                  {c.project_team_name && <Chip size="small" color="secondary" variant="outlined" label={c.project_team_name} />}
+                  {c.job_title && <Chip size="small" variant="outlined" label={c.job_title} />}
+                  <AnalysisStateChip
+                    status={c.analysis_status}
+                    score={c.ai_match_score}
+                    startedAt={c.analysis_started_at}
+                    error={c.analysis_error}
+                    onRetry={canEdit ? () => reanalyze.mutate() : undefined}
+                    retrying={reanalyze.isPending}
+                  />
+                  <MandatoryBadge mandatory={readMandatory(c.ai_mandatory_check)} />
+                </Box>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                   {[
-                    c.reserve_reason && reasonLabel(t, c.reserve_reason),
-                    c.reserve_direction && directionLabel(t, c.reserve_direction),
-                    c.reserved_by_name && t('recruit.label.reservedBy', { name: c.reserved_by_name }),
+                    c.phone,
+                    c.base_city,
+                    c.years_of_experience != null && t('recruit.label.yearsOfExperience', { count: c.years_of_experience }),
+                    c.age != null && t('recruit.label.age', { count: c.age }),
+                    c.expected_salary && t('recruit.label.expectedSalary', { salary: c.expected_salary }),
+                    salary && t('recruit.label.jobSalary', { salary }),
+                    c.email,
+                    c.source && sourceLabel(t, c.source),
                   ].filter(Boolean).join(' · ')}
                 </Typography>
-              )}
-              {inPool && Array.isArray(c.reserve_tags) && c.reserve_tags.length > 0 && (
-                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.5 }}>
-                  {c.reserve_tags.map((tag) => <Chip key={tag} size="small" variant="outlined" label={tag} />)}
-                </Box>
-              )}
-              {inPool && c.reserve_note && (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>{t('recruit.pool.noteLine', { note: c.reserve_note })}</Typography>
-              )}
+                {c.current_status === '淘汰' && c.rejection_reason && (
+                  <Typography variant="body2" color="error" sx={{ mt: 0.5 }}>
+                    {t('recruit.label.rejectionReason', { reason: reasonLabel(t, c.rejection_reason) })}
+                    {c.rejection_note ? ` · ${c.rejection_note}` : ''}
+                    {c.rejected_by_name ? ` (${c.rejected_by_name})` : ''}
+                  </Typography>
+                )}
+                {inPool && (
+                  <Typography variant="body2" color="warning.main" sx={{ mt: 0.5 }}>
+                    {[
+                      c.reserve_reason && reasonLabel(t, c.reserve_reason),
+                      c.reserve_direction && directionLabel(t, c.reserve_direction),
+                      c.reserved_by_name && t('recruit.label.reservedBy', { name: c.reserved_by_name }),
+                    ].filter(Boolean).join(' · ')}
+                  </Typography>
+                )}
+                {inPool && Array.isArray(c.reserve_tags) && c.reserve_tags.length > 0 && (
+                  <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.5 }}>
+                    {c.reserve_tags.map((tag) => <Chip key={tag} size="small" variant="outlined" label={tag} />)}
+                  </Box>
+                )}
+                {inPool && c.reserve_note && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>{t('recruit.pool.noteLine', { note: c.reserve_note })}</Typography>
+                )}
+              </Box>
+            <IconButton size="small" onClick={onClose} aria-label={t('common.action.close')}><CloseIcon /></IconButton>
             </Box>
-            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
               {link?.linked && (
                 <Chip
                   size="small"
@@ -258,13 +261,11 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
                 <Button size="small" startIcon={<DownloadIcon />} disabled={download.isPending} onClick={() => download.mutate()}>{t('recruit.intake.resume.download')}</Button>
               )}
               <Button size="small" startIcon={<RefreshIcon />} disabled={isFetching} onClick={refreshAll}>{t('common.action.refresh')}</Button>
-              <IconButton size="small" onClick={onClose} aria-label={t('common.action.close')}><CloseIcon /></IconButton>
             </Box>
           </Box>
-          <Divider />
           {reupload.stage && (
             <Alert
-              sx={{ mx: 2, mt: 1.5, flexShrink: 0 }}
+              sx={{ mx: 3, mt: 1.5, flexShrink: 0 }}
               severity={reupload.failed ? 'error' : reupload.finished ? 'success' : 'info'}
               icon={reupload.busy ? <CircularProgress size={16} /> : undefined}
               action={!reupload.busy && <Button color="inherit" size="small" onClick={resetReupload}>{t('common.action.close')}</Button>}
@@ -274,9 +275,9 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
           )}
 
           <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>
-            <Box sx={{ flex: 1, minWidth: 0, overflow: 'auto', p: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Box sx={{ flex: 1, minWidth: 0, overflow: 'auto', p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
               {canEdit && (
-                <Box>
+                <Box sx={{ px: 1.5, py: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: '12px' }}>
                   <Typography variant="caption" color="text.secondary">{t('recruit.label.quickMove')}</Typography>
                   <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 0.5 }}>
                     {CANDIDATE_STATUSES.map((s) => (
@@ -294,7 +295,7 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
                 </Box>
               )}
 
-              <Tabs value={tab} onChange={(_, v: TabKey) => setTab(v)}>
+              <Tabs value={tab} onChange={(_, v: TabKey) => setTab(v)} sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
                 <Tab value="interviews" label={t('recruit.drawer.interviews')} />
                 <Tab value="stability" label={t('recruit.drawer.stability')} />
                 <Tab value="ai" label={t('recruit.drawer.ai')} />
@@ -309,8 +310,7 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
               {tab === 'exam' && <ExamTab candidate={c} canEdit={canEdit} />}
               {tab === 'offer' && <OfferTab candidate={c} canOffer={canOffer} />}
             </Box>
-            <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', lg: 'block' } }} />
-            <Box sx={{ width: 360, flexShrink: 0, display: { xs: 'none', lg: 'block' }, minHeight: 0 }}>
+            <Box sx={{ width: 360, flexShrink: 0, display: { xs: 'none', lg: 'block' }, minHeight: 0, bgcolor: 'grey.50', borderLeft: '1px solid', borderColor: 'divider' }}>
               <CandidateTimeline candidateId={c.id} canEdit={canEdit} />
             </Box>
           </Box>
