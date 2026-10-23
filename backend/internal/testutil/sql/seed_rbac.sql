@@ -12,10 +12,13 @@ INSERT INTO roles (code, name, description, is_system, data_scope, recruit_data_
   ('t_rec_own',  'Test recruit own',  'recruit view/edit/offer, own candidates only', false, 'all', 'own'),
   ('t_rec_view', 'Test recruit view', 'recruit:view only, all candidates', false, 'all', 'all'),
   ('t_rec_dept', 'Test recruit dept', 'recruit view/edit, department candidates', false, 'all', 'department'),
-  ('t_audit', 'Test audit', 'audit:view only', false, 'all', 'all')
+  ('t_audit', 'Test audit', 'audit:view only', false, 'all', 'all'),
+  ('t_emp_create', 'Test employee create', 'employee view+create only', false, 'all', 'all'),
+  ('t_rec_emp', 'Test recruit and employee', 'recruit view+edit, employee view+create (no sensitive)', false, 'all', 'all'),
+  ('t_rec_emp_dept', 'Test recruit and employee dept', 'the same, employee scope department', false, 'department', 'all')
 ON CONFLICT (code) DO UPDATE SET data_scope = EXCLUDED.data_scope, recruit_data_scope = EXCLUDED.recruit_data_scope;
 
-DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code IN ('t_none','t_full','t_dept','t_sync_emp','t_sync_dept','t_rec_own','t_rec_view','t_rec_dept','t_audit'));
+DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code IN ('t_none','t_full','t_dept','t_sync_emp','t_sync_dept','t_rec_own','t_rec_view','t_rec_dept','t_audit','t_emp_create','t_rec_emp','t_rec_emp_dept'));
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r, permissions p
 WHERE r.code = 't_full' AND p.code IN (
@@ -34,6 +37,10 @@ SELECT r.id, p.id FROM roles r, permissions p WHERE r.code = 't_rec_view' AND p.
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r, permissions p WHERE r.code = 't_rec_dept' AND p.code IN ('recruit:view','recruit:edit');
 INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r, permissions p WHERE r.code = 't_emp_create' AND p.code IN ('employee:view','employee:create');
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r, permissions p WHERE r.code IN ('t_rec_emp','t_rec_emp_dept') AND p.code IN ('recruit:view','recruit:edit','employee:view','employee:create');
+INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r, permissions p WHERE r.code = 't_audit' AND p.code = 'audit:view';
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r, permissions p WHERE r.code = 't_sync_emp' AND p.code = 'wecom:sync-employees';
@@ -45,9 +52,11 @@ INSERT INTO users (id, name, status) VALUES
   ('t-dept','Test Dept','active'),('t-dept-empty','Test Dept Empty','active'),
   ('t-rec-a','Test Recruit A','active'),('t-rec-b','Test Recruit B','active'),
   ('t-rec-view','Test Recruit View','active'),('t-rec-dept','Test Recruit Dept','active'),
-  ('t-audit','Test Audit','active')
+  ('t-audit','Test Audit','active'),
+  ('t-emp-create','Test Emp Create','active'),('t-rec-emp','Test Recruit Emp','active'),('t-rec-emp-dept','Test Recruit Emp Dept','active')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO user_roles (user_id, role_id)
 SELECT u.id, r.id FROM (VALUES ('t-none','t_none'),('t-full','t_full'),('t-dept','t_dept'),('t-dept-empty','t_dept'),
-  ('t-rec-a','t_rec_own'),('t-rec-b','t_rec_own'),('t-rec-view','t_rec_view'),('t-rec-dept','t_rec_dept'),('t-audit','t_audit')) u(id, code)
+  ('t-rec-a','t_rec_own'),('t-rec-b','t_rec_own'),('t-rec-view','t_rec_view'),('t-rec-dept','t_rec_dept'),('t-audit','t_audit'),
+  ('t-emp-create','t_emp_create'),('t-rec-emp','t_rec_emp'),('t-rec-emp-dept','t_rec_emp_dept')) u(id, code)
 JOIN roles r ON r.code = u.code ON CONFLICT DO NOTHING;
