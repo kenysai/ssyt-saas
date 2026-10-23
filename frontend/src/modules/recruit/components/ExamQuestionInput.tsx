@@ -27,14 +27,14 @@ export function ExamQuestionInput({ index, question: q, value, onChange, onPaste
   const text = typeof value === 'string' ? value : ''
 
   const paste = (e: ClipboardEvent) => onPaste(e.clipboardData.getData('text').length)
-  const codeKey = (e: KeyboardEvent<HTMLElement>) => {
+  const codeKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Escape') {
       escaped.current = true
       return
     }
     if (e.key === 'Tab' && !e.shiftKey && !escaped.current) {
       e.preventDefault()
-      const el = e.currentTarget as unknown as HTMLTextAreaElement
+      const el = e.currentTarget
       const { selectionStart: from, selectionEnd: to } = el
       onChange(text.slice(0, from) + TAB + text.slice(to))
       // the caret goes after the spaces once React has written the new text
@@ -106,9 +106,8 @@ export function ExamQuestionInput({ index, question: q, value, onChange, onPaste
             placeholder={t('recruit.exam.public.codePlaceholder')}
             onChange={(e) => onChange(e.target.value)}
             onPaste={paste}
-            onKeyDown={codeKey}
             slotProps={{
-              htmlInput: { 'aria-labelledby': labelId, maxLength: 8000, spellCheck: false, autoCapitalize: 'off', autoCorrect: 'off', style: { fontFamily: 'monospace', fontSize: 13, whiteSpace: 'pre', overflowX: 'auto' } },
+              htmlInput: { 'aria-labelledby': labelId, maxLength: 8000, onKeyDown: codeKey, spellCheck: false, autoCapitalize: 'off', autoCorrect: 'off', style: { fontFamily: 'monospace', fontSize: 13, whiteSpace: 'pre', overflowX: 'auto' } },
               input: { sx: { borderRadius: '0 0 4px 4px' } },
             }}
           />

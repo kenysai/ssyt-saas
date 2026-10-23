@@ -212,7 +212,8 @@ export function useExamSession(token: string) {
         end(over)
       } else {
         dirtyRef.current = true // not saved: the next autosave sends it again
-        setSaveState('failed')
+        // too many requests is no failure of the candidate's: nothing is shown, the next tick tries again
+        setSaveState(f === 'rateLimited' ? 'idle' : 'failed')
       }
     } finally {
       savingRef.current = false
