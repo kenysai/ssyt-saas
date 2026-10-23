@@ -30,6 +30,7 @@ const (
 	KindAnalyze Kind = "analyze" // the analysis master ("你是企业 HR 招聘分析大师")
 	KindParse   Kind = "parse"   // the structure parser ("你是一名专业的简历结构化解析专家")
 	KindVision  Kind = "vision"  // anything carrying images
+	KindReport  Kind = "report"  // the recruitment report insight ("你是一位资深的招聘运营顾问")
 	KindOther   Kind = "other"
 )
 
@@ -274,6 +275,8 @@ func parseRequest(body []byte) (Request, error) {
 		req.Kind = KindAnalyze
 	case strings.Contains(req.System, "简历结构化解析专家"):
 		req.Kind = KindParse
+	case strings.Contains(req.System, "招聘运营顾问"):
+		req.Kind = KindReport
 	default:
 		req.Kind = KindOther
 	}
@@ -402,12 +405,18 @@ func DefaultContent(req Request) string {
 		return ParseContent()
 	case KindVision:
 		return VisionText
+	case KindReport:
+		return ReportInsightText
 	}
 	return "ok"
 }
 
 // VisionText is the transcription the fake returns for pictures: a resume with a fixed, made-up phone number.
 const VisionText = "姓名：图像识别候选人\n手机：13700000099\n邮箱：vision.sample@example.com\n求职意向：测试工程师\n工作经历：2018.03 - 至今 示例软件有限公司 测试工程师，负责自动化测试平台的建设。\n教育经历：2010.09 - 2014.06 示例大学 软件工程 本科\n专业技能：熟悉 Python、Selenium、JMeter。"
+
+// ReportInsightText is what the fake answers a report insight: a summary with the numbered suggestions the prompt asks
+// for, and no number of its own.
+const ReportInsightText = "本期招聘整体平稳，漏斗各环节的转化没有明显异常，但仍有可以改进的地方。1. 优化简历筛选标准。2. 关注高分候选人尽快约面。3. 复盘淘汰原因。"
 
 var (
 	resumeBlockRe = regexp.MustCompile(`(?s)候选人简历原文[^\n]*\n(.*?)\n\n请按系统要求`)
