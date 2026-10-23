@@ -9,10 +9,12 @@ const settings = (over: Partial<RecruitSettings> = {}): RecruitSettings => ({
   values: {
     ai_clean_model: '', ai_clean_temperature: '0.2', ai_clean_max_tokens: '6000', ai_analyze_model: 'strong-1', ai_analyze_master_temperature: '0.3',
     ai_analyze_master_max_tokens: '5000', prompt_clean_master: '默认清洗提示词 JSON', prompt_analyze_master: '默认分析提示词 JSON', ai_vision_model: '',
+    ai_report_model: 'report-1', ai_report_temperature: '0.4', ai_report_max_tokens: '600', prompt_report_summary: '默认洞察提示词',
   },
   defaults: {
     ai_clean_model: '', ai_clean_temperature: '0.2', ai_clean_max_tokens: '6000', ai_analyze_model: '', ai_analyze_master_temperature: '0.3',
     ai_analyze_master_max_tokens: '5000', prompt_clean_master: '默认清洗提示词 JSON', prompt_analyze_master: '默认分析提示词 JSON', ai_vision_model: '',
+    ai_report_model: '', ai_report_temperature: '0.4', ai_report_max_tokens: '600', prompt_report_summary: '默认洞察提示词',
   },
   overridden: ['ai_analyze_model'], env_model: 'env-model', ai_configured: true, ...over,
 })
