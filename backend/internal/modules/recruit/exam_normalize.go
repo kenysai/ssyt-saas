@@ -237,6 +237,9 @@ func splitPointText(s string) []string {
 	return parts
 }
 
+// examMaxWeight caps a weight the model gave a question: a made-up one must not overflow the arithmetic.
+const examMaxWeight = 1000
+
 // distributeExamScore shares total over the questions in proportion to the weights the model gave them (the
 // largest-remainder method, so the sum is exactly total). A weight that is not positive counts as the average of
 // the others (all equal when none is given); every question keeps at least one point.
@@ -247,6 +250,7 @@ func distributeExamScore(weights []int, total int) []int {
 	}
 	sum, pos := 0, 0
 	for _, w := range weights {
+		w = min(w, examMaxWeight)
 		if w > 0 {
 			sum += w
 			pos++
@@ -259,6 +263,7 @@ func distributeExamScore(weights []int, total int) []int {
 	w := make([]int, n)
 	W := 0
 	for i, x := range weights {
+		x = min(x, examMaxWeight)
 		if x <= 0 {
 			x = fallback
 		}

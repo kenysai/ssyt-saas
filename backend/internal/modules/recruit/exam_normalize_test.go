@@ -216,6 +216,11 @@ func TestDistributeScoreIsExactlyTotal(t *testing.T) {
 	if sum != 100 {
 		t.Fatalf("sum %d: %v", sum, got)
 	}
+	// a weight the model made up far beyond any score must not overflow the arithmetic into negative points
+	huge := distributeExamScore([]int{100000000000000000, 100000000000000000, 100000000000000000}, 100)
+	if !reflect.DeepEqual(huge, []int{34, 33, 33}) {
+		t.Errorf("huge weights: %v", huge)
+	}
 	if distributeExamScore(nil, 100) != nil {
 		t.Error("no questions, no scores")
 	}

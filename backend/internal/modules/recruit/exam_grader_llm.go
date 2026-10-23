@@ -3,6 +3,8 @@ package recruit
 import (
 	"context"
 	"errors"
+	"math"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -52,7 +54,7 @@ func (g *LLMExamGrader) Grade(ctx context.Context, in ExamGradeInput, prog ExamG
 		return nil, errExamTruncated
 	}
 	data, _ := RepairJSON(content)
-	grading, ok := parseExamGrading(data, in.Paper)
+	grading, ok := parseExamGrading(data, in.Paper, in.Answers)
 	if !ok {
 		g.Log.Warn("exam grading reply does not cover the questions", zap.Int("reply_chars", utf8.RuneCountInString(content)))
 		return nil, ErrAIEmpty
@@ -80,8 +82,8 @@ func examComplete(ctx context.Context, c aiClient, tag string, opts aiclient.Cal
 }
 
 // parseExamGrading reads the model's reply. ok is false when a short-answer or code question of the paper has no
-// score in it.
-func parseExamGrading(data map[string]any, p ExamPaper) (*ExamGrading, bool) {
+// numeric score in it. A question without an answer is 0 whatever the model says (as in the TypeSafe grader).
+func parseExamGrading(data map[string]any, p ExamPaper, answers map[string]any) (*ExamGrading, bool) {
 	g := &ExamGrading{Questions: map[int]ExamQuestionScore{}, Grader: graderLLM}
 	byID := map[int]map[string]any{}
 	if list, _ := data["per_question"].([]any); list != nil {
@@ -101,8 +103,15 @@ func parseExamGrading(data map[string]any, p ExamPaper) (*ExamGrading, bool) {
 		if !ok {
 			return nil, false
 		}
+		got, numeric := examScoreNumber(m["got"])
+		if !numeric { // null, a word, a list: a score the model did not give is not 0
+			return nil, false
+		}
+		if text, _ := answers[strconv.Itoa(q.ID)].(string); strings.TrimSpace(text) == "" {
+			got = 0
+		}
 		g.Questions[q.ID] = ExamQuestionScore{
-			Got:     min(max(anyInt(m["got"]), 0), q.Score),
+			Got:     min(max(got, 0), q.Score),
 			Comment: cut(anyString(m["comment"]), examMaxCommentRunes),
 		}
 	}
@@ -119,6 +128,21 @@ func parseExamGrading(data map[string]any, p ExamPaper) (*ExamGrading, bool) {
 		g.ModelTotal = &t
 	}
 	return g, true
+}
+
+// examScoreNumber reads a score: a JSON number or a numeric string. ok is false for anything else.
+func examScoreNumber(v any) (n int, ok bool) {
+	switch x := v.(type) {
+	case float64:
+		ok = !math.IsNaN(x) && !math.IsInf(x, 0)
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		ok = err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	}
+	if !ok {
+		return 0, false
+	}
+	return anyInt(v), true
 }
 
 // The graders' names (written_exams.grader).
