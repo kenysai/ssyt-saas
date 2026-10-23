@@ -143,7 +143,17 @@ func (rr *RecruitReports) signalsFor(ctx context.Context, from, to, baseFrom tim
 	if err != nil {
 		return nil, err
 	}
-	return detectSignals(cur, base), nil
+	sigs := detectSignals(cur, base)
+	if to.After(rr.now()) { // the period is not over: its intake so far is no drop against whole periods
+		kept := sigs[:0]
+		for _, s := range sigs {
+			if s.Code != SignalIntakeDrop {
+				kept = append(kept, s)
+			}
+		}
+		sigs = kept
+	}
+	return sigs, nil
 }
 
 // Weekly is the report of the week (Monday to Sunday) the given day is in.

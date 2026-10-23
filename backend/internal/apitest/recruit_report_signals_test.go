@@ -138,3 +138,23 @@ func TestMonthlySignals(t *testing.T) {
 		t.Errorf("May had its five: %q", got)
 	}
 }
+
+// A week or month that has not ended yet is partial: its few resumes so far are not a drop against full periods.
+func TestUnfinishedPeriodRaisesNoIntakeDrop(t *testing.T) {
+	env := testutil.New(t)
+	team := env.ProjectTeam(t, "T")
+	job := env.Job(t, "J", team)
+	now := time.Now().In(time.FixedZone("CST", 8*3600))
+	monday := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	for monday.Weekday() != time.Monday {
+		monday = monday.AddDate(0, 0, -1)
+	}
+	// ten resumes in each of the eight weeks before this one, none yet in this one
+	env.Exec(t, `INSERT INTO candidates (name, phone, job_id, created_by_user_id, resume_text, created_at, updated_at)
+		SELECT 'old' || g, '135' || lpad(g::text, 8, '0'), $1, 't-rep-own-a', 'r', $2::timestamptz - ((g * 5 / 10) || ' days')::interval - interval '1 hour', $2::timestamptz FROM generate_series(1, 80) g`,
+		job, monday)
+	w := repGet(t, env, testutil.Admin, "/weekly?week_start="+monday.Format("2006-01-02"))
+	if got := signalCodes(t, w); got != "" {
+		t.Errorf("the week is not over, no intake drop: %s", jsonOf(w["signals"]))
+	}
+}
