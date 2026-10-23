@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -368,5 +369,46 @@ func TestFormatArchiveNumberAndDate(t *testing.T) {
 	}
 	if got := formatArchiveDate(0.5, time.Date(1899, 12, 30, 12, 0, 0, 0, time.UTC)); got != "12:00:00" {
 		t.Errorf("time of day: %s", got)
+	}
+}
+
+// a few KB of sparse cells in the last column of many rows used to make excelize pad every row to 16384 columns
+// (15 GB allocated for 1000 rows): the sheet is refused before any row is materialised.
+func TestArchiveHostileSparseXLSXIsRefusedWithBoundedMemory(t *testing.T) {
+	f := excelize.NewFile()
+	for r := 1; r <= 1000; r++ {
+		cell, _ := excelize.CoordinatesToCellName(16384, r)
+		if err := f.SetCellValue("Sheet1", cell, "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	start := time.Now()
+	_, err := ParseArchive("xlsx", buf.Bytes())
+	runtime.ReadMemStats(&after)
+	var de *detailedError
+	if !errors.Is(err, ErrArchiveTooManyColumns) || !errors.As(err, &de) {
+		t.Fatalf("hostile sheet: %v", err)
+	}
+	if grew := after.TotalAlloc - before.TotalAlloc; grew > 100<<20 {
+		t.Errorf("allocated %d MB for a %d byte file", grew>>20, buf.Len())
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Errorf("took %v", time.Since(start))
+	}
+}
+
+// a CSV row of nothing but commas is as wide as the file is long: the width is bounded too.
+func TestArchiveHostileWideCSVIsRefused(t *testing.T) {
+	data := []byte("姓名,电话\nA,13800001111" + strings.Repeat(",", 5000) + "x\n")
+	if _, err := ParseArchive("csv", data); !errors.Is(err, ErrArchiveTooManyColumns) {
+		t.Errorf("a wide csv row: %v", err)
 	}
 }

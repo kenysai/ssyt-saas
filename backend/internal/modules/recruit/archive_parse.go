@@ -1,8 +1,10 @@
 package recruit
 
 import (
+	"archive/zip"
 	"bytes"
 	csvreader "encoding/csv"
+	"encoding/xml"
 	"errors"
 	"io"
 	"strconv"
@@ -30,6 +32,11 @@ const (
 	ArchiveMaxColumns = 60
 	// archiveMaxScannedRows bounds the rows looked at (blank and skipped ones included).
 	archiveMaxScannedRows = 5 * ArchiveMaxRows
+	// archiveMaxSheetColumns is the widest a sheet or CSV row may be (column IV), however few headers it names: excelize
+	// pads every row to its last cell, so one cell far to the right of each row would cost 16384 strings per row.
+	archiveMaxSheetColumns = 256
+	// archiveMaxCells bounds the cells holding a value (all sheets together) before any row is materialised.
+	archiveMaxCells       = ArchiveMaxRows * ArchiveMaxColumns
 	archiveMaxCellRunes   = 2000
 	archiveMaxHeaderRunes = 100
 	archiveHeaderScanRows = 5
@@ -230,6 +237,7 @@ func (p *archiveParser) readCSV(data []byte) error {
 	r.FieldsPerRecord = -1
 	r.LazyQuotes = true
 	var grid [][]string
+	cells := 0
 	for {
 		rec, err := r.Read()
 		if errors.Is(err, io.EOF) {
@@ -241,7 +249,17 @@ func (p *archiveParser) readCSV(data []byte) error {
 		if len(grid) > archiveMaxScannedRows+archiveHeaderScanRows {
 			return archiveTooManyRows(ArchiveMaxRows)
 		}
-		grid = append(grid, rec)
+		width := len(rec)
+		for width > 0 && rec[width-1] == "" {
+			width--
+		}
+		if width > archiveMaxSheetColumns {
+			return archiveTooManyColumns(archiveMaxSheetColumns)
+		}
+		if cells += width; cells > archiveMaxCells {
+			return archiveTooManyRows(ArchiveMaxRows)
+		}
+		grid = append(grid, rec[:width])
 	}
 	return p.addSheet(archiveCSVSheet, grid)
 }
@@ -266,6 +284,9 @@ func decodeCSV(data []byte) (string, error) {
 // ---------------------------------------------------------------- xlsx
 
 func (p *archiveParser) readXLSX(data []byte) error {
+	if err := checkXLSXShape(data); err != nil {
+		return err
+	}
 	f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{UnzipSizeLimit: archiveUnzipLimit, UnzipXMLSizeLimit: archiveUnzipXMLLimit})
 	if err != nil {
 		return ErrArchiveParseFailed
@@ -282,6 +303,94 @@ func (p *archiveParser) readXLSX(data []byte) error {
 		}
 	}
 	return nil
+}
+
+// checkXLSXShape reads the cell references of every worksheet as a stream, before excelize materialises any row, and
+// refuses a workbook with a cell beyond column archiveMaxSheetColumns or more than archiveMaxCells cells holding a
+// value. The sheet dimension is not used: a file can state any dimension it likes.
+func checkXLSXShape(data []byte) error {
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return ErrArchiveParseFailed
+	}
+	cells := 0
+	var unzipped int64
+	for _, zf := range zr.File {
+		if !strings.HasPrefix(zf.Name, "xl/worksheets/") || !strings.HasSuffix(zf.Name, ".xml") {
+			continue
+		}
+		rc, err := zf.Open()
+		if err != nil {
+			return ErrArchiveParseFailed
+		}
+		n, err := scanSheetCells(io.LimitReader(rc, archiveUnzipXMLLimit+1), &cells)
+		rc.Close()
+		if err != nil {
+			return err
+		}
+		if unzipped += n; unzipped > archiveUnzipLimit || n > archiveUnzipXMLLimit {
+			return ErrArchiveParseFailed
+		}
+	}
+	return nil
+}
+
+// scanSheetCells counts the cells with a value of one worksheet into *cells and returns how many bytes it read.
+func scanSheetCells(r io.Reader, cells *int) (int64, error) {
+	cr := &countingReader{r: r}
+	dec := xml.NewDecoder(cr)
+	col, cellCol := 0, 0
+	var content bool
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return cr.n, nil
+		}
+		if err != nil {
+			return cr.n, ErrArchiveParseFailed
+		}
+		switch el := tok.(type) {
+		case xml.StartElement:
+			switch el.Name.Local {
+			case "row":
+				cellCol = 0
+			case "c":
+				cellCol++
+				content = false
+				for _, a := range el.Attr {
+					if a.Name.Local == "r" {
+						if c, _, err := excelize.CellNameToCoordinates(a.Value); err == nil {
+							cellCol = c
+						}
+					}
+				}
+				col = cellCol
+			case "v", "is", "f":
+				content = true
+			}
+		case xml.EndElement:
+			if el.Name.Local == "c" && content {
+				content = false
+				if col > archiveMaxSheetColumns {
+					return cr.n, archiveTooManyColumns(archiveMaxSheetColumns)
+				}
+				if *cells++; *cells > archiveMaxCells {
+					return cr.n, archiveTooManyRows(ArchiveMaxRows)
+				}
+			}
+		}
+	}
+}
+
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
 }
 
 // xlsxCells reads the cells of a workbook as texts the way openpyxl hands them to rims: a number that is a whole
