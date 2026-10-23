@@ -111,7 +111,7 @@ export function TalentPoolPage() {
     {
       field: 'name',
       headerName: t('recruit.column.candidate'),
-      width: 190,
+      width: 170,
       sortable: false,
       renderCell: ({ row }) => (
         <Box sx={{ minWidth: 0, lineHeight: 1.4 }}>
@@ -128,7 +128,7 @@ export function TalentPoolPage() {
       field: 'reserve_direction',
       headerName: t('recruit.pool.column.directionTags'),
       flex: 1,
-      minWidth: 200,
+      minWidth: 260,
       sortable: false,
       renderCell: ({ row }) => {
         const tags = Array.isArray(row.reserve_tags) ? row.reserve_tags : []
@@ -137,8 +137,8 @@ export function TalentPoolPage() {
             <Typography variant="body2" noWrap>{row.reserve_direction ? directionLabel(t, row.reserve_direction) : '—'}</Typography>
             {tags.length > 0 && (
               <Box sx={{ display: 'flex', gap: 0.5, mt: 0.25, flexWrap: 'nowrap', overflow: 'hidden' }}>
-                {tags.slice(0, MAX_TAGS_SHOWN).map((tag) => <Chip key={tag} size="small" variant="outlined" label={tag} />)}
-                {tags.length > MAX_TAGS_SHOWN && <Chip size="small" variant="outlined" label={`+${tags.length - MAX_TAGS_SHOWN}`} />}
+                {tags.slice(0, MAX_TAGS_SHOWN).map((tag) => <Chip key={tag} size="small" variant="outlined" label={tag} title={tag} sx={{ maxWidth: 84 }} />)}
+                {tags.length > MAX_TAGS_SHOWN && <Chip size="small" variant="outlined" label={`+${tags.length - MAX_TAGS_SHOWN}`} sx={{ flexShrink: 0 }} />}
               </Box>
             )}
           </Box>
@@ -148,7 +148,7 @@ export function TalentPoolPage() {
     {
       field: 'years_of_experience',
       headerName: t('recruit.pool.column.yearsDegree'),
-      width: 120,
+      width: 100,
       sortable: false,
       renderCell: ({ row }) => (
         <Box sx={{ lineHeight: 1.4 }}>
@@ -157,12 +157,12 @@ export function TalentPoolPage() {
         </Box>
       ),
     },
-    { field: 'expected_salary', headerName: t('recruit.column.expectedSalary'), width: 110, sortable: false, valueGetter: (v: string) => v || '—' },
+    { field: 'expected_salary', headerName: t('recruit.column.expectedSalary'), width: 100, sortable: false, valueGetter: (v: string) => v || '—' },
     {
       field: 'reserve_reason',
       headerName: t('recruit.pool.column.reason'),
       flex: 1,
-      minWidth: 180,
+      minWidth: 150,
       sortable: false,
       renderCell: ({ row }) => (
         <Box sx={{ minWidth: 0, lineHeight: 1.4 }}>
@@ -174,13 +174,13 @@ export function TalentPoolPage() {
     {
       field: 'reserved_at',
       headerName: t('recruit.pool.column.saved'),
-      width: 120,
+      width: 96,
       renderCell: ({ row }) => <Typography variant="body2">{poolAgeLabel(t, row.reserved_at) || '—'}</Typography>,
     },
     {
       field: 'created_by_name',
       headerName: t('recruit.pool.column.owner'),
-      width: 110,
+      width: 90,
       sortable: false,
       valueGetter: (v: string | null) => v || '—',
     },
