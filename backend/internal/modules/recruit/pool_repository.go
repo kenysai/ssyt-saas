@@ -84,10 +84,12 @@ func (r *Repository) UpdatePoolFields(ctx context.Context, q Querier, id int, p 
 	return nil
 }
 
-// JobIsOpen reports whether a vacancy exists and is still hiring.
+// JobIsOpen reports whether a vacancy exists and is still hiring. It takes the row FOR SHARE: called inside the
+// transaction that puts a candidate on the vacancy, it holds off a closing or a deletion of the vacancy until that
+// transaction ends (and waits for one that is under way), so the answer stays true until the candidate is in.
 func (r *Repository) JobIsOpen(ctx context.Context, q Querier, jobID int) (bool, error) {
 	var open bool
-	err := q.QueryRow(ctx, `SELECT status = $2 FROM job_vacancies WHERE id = $1`, jobID, string(JobOpen)).Scan(&open)
+	err := q.QueryRow(ctx, `SELECT status = $2 FROM job_vacancies WHERE id = $1 FOR SHARE`, jobID, string(JobOpen)).Scan(&open)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
