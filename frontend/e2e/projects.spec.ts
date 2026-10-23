@@ -180,6 +180,8 @@ test.describe('projects', () => {
     await expect(confirm).toBeDisabled() // no reason yet
     await remove.getByLabel(t('allocation.remove.withdrawReason'), { exact: false }).fill('assigned to the wrong project')
     await confirm.click()
+    // the members dialog is aria-hidden while this one is open, so its rows count 0 at once: wait for the request to finish
+    await expect(remove).toBeHidden()
 
     await expect(members.getByRole('row').filter({ hasText: emp.name })).toHaveCount(0)
     // gone from every list, not turned into a stint that ended
