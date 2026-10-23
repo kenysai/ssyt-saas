@@ -32,4 +32,25 @@ describe('ArchiveHitCards', () => {
     expect(screen.getAllByTestId('archive-record')).toHaveLength(3)
     expect(screen.getByText('历史记录')).toBeInTheDocument()
   })
+
+  it('shows the other columns a record carries (a hit carries the columns its batch makes public), after the usual ones', () => {
+    renderWithProviders(<ArchiveHitCards records={[rec({ data: { 岗位: 'Go 后端', 毕业院校: '某大学', 面试结果: '通过', 姓名: '张三' } })]} />)
+    expect(screen.getByText('毕业院校')).toBeInTheDocument()
+    expect(screen.getByText('某大学')).toBeInTheDocument()
+    // the result and the name are shown on their own, not again as columns
+    expect(screen.getAllByText('通过')).toHaveLength(1)
+    expect(screen.getAllByText('张三')).toHaveLength(1)
+  })
+
+  it('says how many columns are left out when the record has hidden ones, and says nothing when none are', () => {
+    renderWithProviders(<ArchiveHitCards records={[rec({ id: 1, hidden_field_count: 2, data: { 岗位: 'Go' } }), rec({ id: 2, hidden_field_count: 0, data: { 岗位: 'Java' } }), rec({ id: 3, data: { 岗位: 'C' } })]} />)
+    expect(screen.getAllByText('另有 2 项内容仅限有权限的人查看')).toHaveLength(1)
+    expect(screen.queryByText(/另有 0 项/)).not.toBeInTheDocument()
+  })
+
+  it('shows the note for a record whose public columns are none at all', () => {
+    renderWithProviders(<ArchiveHitCards records={[rec({ hidden_field_count: 5, data: {} })]} />)
+    expect(screen.getByText('另有 5 项内容仅限有权限的人查看')).toBeInTheDocument()
+    expect(screen.getByText('张三')).toBeInTheDocument()
+  })
 })

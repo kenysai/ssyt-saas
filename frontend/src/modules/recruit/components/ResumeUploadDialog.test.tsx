@@ -250,6 +250,17 @@ describe('ResumeUploadDialog archive hit', () => {
     expect(screen.queryByText('该候选人在历史简历库中出现过（1 条记录）')).not.toBeInTheDocument()
   })
 
+  it('shows only the columns the hit carries, with the note that more are kept from this user', async () => {
+    const limited: IntakeEvent = { ...hit, records: [{ id: 1, source_sheet: '2022', name: '张三', data: { 岗位: 'Go' }, hidden_field_count: 2, created_at: '2023-01-01T00:00:00Z' }] }
+    stream([[limited]])
+    open()
+    await pickFile(); await pickJob()
+    await userEvent.click(screen.getByRole('button', { name: 'AI 分析并入库' }))
+    expect(await screen.findByText('另有 2 项内容仅限有权限的人查看')).toBeInTheDocument()
+    expect(screen.getByText('Go')).toBeInTheDocument()
+    expect(screen.queryByText('不错')).not.toBeInTheDocument()
+  })
+
   it('goes back to an empty form when the user gives the upload up', async () => {
     stream([[hit]])
     open()
