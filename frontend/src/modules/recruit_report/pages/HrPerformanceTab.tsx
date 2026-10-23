@@ -29,25 +29,25 @@ export function HrPerformanceTab() {
   const failed = loadFailed(isError, res)
   const windowLabel = days === 3650 ? t('recruitReport.filter.windowAll') : t('recruitReport.filter.windowDays', { count: days })
 
-  const num = (field: keyof HRPerfRow, headerName: string, width = 100): GridColDef<HRPerfRow> => ({ field, headerName, width, type: 'number' })
+  const num = (field: keyof HRPerfRow, headerName: string, width = 96): GridColDef<HRPerfRow> => ({ field, headerName, width, type: 'number' })
   const columns: GridColDef<HRPerfRow>[] = [
     { field: 'user_name', headerName: t('recruitReport.column.hr'), flex: 1, minWidth: 140 },
-    num('new_resumes', t('recruitReport.column.newResumes'), 110),
-    num('new_resumes_pool', t('recruitReport.column.newPool'), 110),
-    num('interviews_scheduled', t('recruitReport.column.interviewsScheduled'), 110),
-    num('offers_sent', t('recruitReport.column.offersSent'), 90),
-    num('onboarded', t('recruitReport.column.onboardedCount'), 90),
-    { field: 'resume_to_onboard_rate_pct', headerName: t('recruitReport.column.resumeToOnboard'), width: 120, type: 'number', valueFormatter: (v: number | null) => fmtPct(v) },
+    num('new_resumes', t('recruitReport.column.newResumes'), 100),
+    num('new_resumes_pool', t('recruitReport.column.newPool'), 120),
+    num('interviews_scheduled', t('recruitReport.column.interviewsScheduled'), 100),
+    num('offers_sent', t('recruitReport.column.offersSent'), 80),
+    num('onboarded', t('recruitReport.column.onboardedCount'), 80),
+    { field: 'resume_to_onboard_rate_pct', headerName: t('recruitReport.column.resumeToOnboard'), width: 110, type: 'number', valueFormatter: (v: number | null) => fmtPct(v) },
     {
       field: 'interview_pass_rate_pct',
       headerName: t('recruitReport.column.passRate'),
-      width: 120,
+      width: 110,
       type: 'number',
       valueFormatter: (v: number | null) => fmtPct(v),
     },
-    num('active_candidates', t('recruitReport.column.active'), 90),
-    num('pending_review', t('recruitReport.column.pendingReview'), 90),
-    num('stale_candidates', t('recruitReport.column.stale'), 90),
+    num('active_candidates', t('recruitReport.column.active'), 80),
+    num('pending_review', t('recruitReport.column.pendingReview'), 80),
+    num('stale_candidates', t('recruitReport.column.stale'), 80),
   ]
 
   return (

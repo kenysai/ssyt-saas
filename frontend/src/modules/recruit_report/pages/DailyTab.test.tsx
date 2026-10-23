@@ -39,6 +39,14 @@ describe('DailyTab', () => {
     expect(within(noShow).getByText('第 1 轮 · 赵面')).toBeInTheDocument()
   })
 
+  it('shows no AI score for a resume that has not been scored (the server sends 0)', async () => {
+    spy.mockResolvedValue(ok(daily({ new_resume_candidates: [{ candidate_id: 11, name: '张三', phone: '13800000001', job_title: 'Java 工程师', ai_score: 0 }] })))
+    renderWithProviders(<DailyTab />)
+    const resumes = await screen.findByTestId('list-new-resumes')
+    expect(within(resumes).getByText('张三')).toBeInTheDocument()
+    expect(within(resumes).queryByText(/^AI \d/)).not.toBeInTheDocument()
+  })
+
   it('says a list is empty in its own words, and that a long one was cut', async () => {
     spy.mockResolvedValue(ok(daily({ pending_candidates: [], no_show_candidates: [], new_resume_candidates_truncated: true })))
     renderWithProviders(<DailyTab />)

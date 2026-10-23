@@ -112,7 +112,7 @@ export function DailyTab({ onOpenCandidate }: TabProps) {
                 truncated={data.new_resume_candidates_truncated}
                 empty={t('recruitReport.empty.dayNewResumes')}
                 detail={(c) => c.job_title || '—'}
-                aside={(c) => (c.ai_score != null ? <Chip size="small" variant="outlined" color="warning" label={t('recruitReport.label.aiScore', { score: c.ai_score })} /> : null)}
+                aside={(c) => (c.ai_score != null && c.ai_score > 0 ? <Chip size="small" variant="outlined" color="warning" label={t('recruitReport.label.aiScore', { score: c.ai_score })} /> : null)}
                 onOpenCandidate={onOpenCandidate}
               />
               <PersonList

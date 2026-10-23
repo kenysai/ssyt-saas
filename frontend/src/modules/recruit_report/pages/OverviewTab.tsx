@@ -80,7 +80,9 @@ export function OverviewTab({ onOpenFunnel }: TabProps) {
               icon={<RiskIcon />}
               hint={
                 <>
-                  {t('recruitReport.kpi.onboardingBreakdown', { overdue: kpi.onboarding.overdue, within7: kpi.onboarding.within7, noDate: kpi.onboarding.no_date })}{' '}
+                  <Box component="span" sx={{ display: 'block' }}>
+                    {t('recruitReport.kpi.onboardingBreakdown', { overdue: kpi.onboarding.overdue, within7: kpi.onboarding.within7, noDate: kpi.onboarding.no_date })}
+                  </Box>
                   <Link component={RouterLink} to="/hr/onboarding" underline="hover">{t('recruitReport.kpi.onboardingView')}</Link>
                 </>
               }
