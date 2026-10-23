@@ -1,0 +1,2 @@
+DROP INDEX idx_timeline_pool_activated;
+ALTER TABLE candidates DROP CONSTRAINT chk_candidates_reserve_only_pool, DROP CONSTRAINT chk_candidates_reserve_tags;
