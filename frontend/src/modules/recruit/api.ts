@@ -87,7 +87,10 @@ export const STATUS_EVENT: EventType = '状态变更'
 // ---------------------------------------------------------------- types
 
 export type CandidateScope = 'pipeline' | 'pool'
-export type CandidateSort = 'created_desc' | 'created_asc' | 'score_high' | 'score_low'
+export type CandidateSort = 'created_desc' | 'created_asc' | 'score_high' | 'score_low' | 'exam_high' | 'exam_low'
+
+// The recommendation of a graded written exam; the server stores these words.
+export const EXAM_RECOMMENDATIONS = ['推荐进面', '谨慎', '不建议'] as const
 export type AnalysisStatus = 'none' | 'analyzing' | 'done' | 'failed'
 
 export interface CandidateListItem {
@@ -130,6 +133,9 @@ export interface CandidateListItem {
   analysis_error: string | null
   resume_file_name: string | null
   has_resume_file: boolean
+  // The best graded written exam; null while none is graded (a sent or submitted exam does not count).
+  exam_score: number | null
+  exam_recommendation: string | null
   // What the analysis wrote. JSON of a shape the server does not promise (and the list leaves ai_parsed_info out when
   // asked for the light list): read it with readScore / readMandatory, never index it.
   ai_parsed_info?: unknown
@@ -172,6 +178,7 @@ export interface CandidateListParams {
   keyword?: string
   creator_ids?: string
   scope?: 'pipeline' | 'pool' | 'all'
+  exam_rec?: string // a recommendation word, or 'none' for no graded exam
   sort?: CandidateSort
   page?: number
   page_size?: number

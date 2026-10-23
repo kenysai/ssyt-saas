@@ -1579,6 +1579,17 @@
       "onboardingRisk": "Risk",
       "onboardingRiskAll": "All"
     },
+    "exam": {
+      "column": "Written exam",
+      "filter": "Exam result",
+      "filterAll": "All",
+      "filterNone": "No exam",
+      "recommendation": {
+        "推荐进面": "Recommend",
+        "谨慎": "Caution",
+        "不建议": "Not advised"
+      }
+    },
     "column": {
       "onboarding": {
         "name": "Name",
@@ -3940,6 +3951,7 @@
       "echostr": "Echo string",
       "eid": "Timeline entry",
       "entity_type": "Entity type",
+      "exam_rec": "Exam result",
       "force_archive": "Force save",
       "from": "From",
       "has_remark": "Has remark",

@@ -69,7 +69,12 @@ const candidateFrom = `
 	LEFT JOIN recruit_project_teams t ON t.id = j.project_team_id
 	LEFT JOIN users cu ON cu.id = c.created_by_user_id
 	LEFT JOIN users ru ON ru.id = c.rejected_by_user_id
-	LEFT JOIN users su ON su.id = c.reserved_by_user_id`
+	LEFT JOIN users su ON su.id = c.reserved_by_user_id
+	LEFT JOIN LATERAL (
+		SELECT w.total_score, w.ai_recommendation FROM written_exams w
+		WHERE w.candidate_id = c.id AND w.status = 'graded'
+		ORDER BY w.total_score DESC, w.graded_at DESC NULLS LAST, w.id DESC LIMIT 1
+	) ex ON true`
 
 // activeDuplicate is the SQL condition "a live candidate that the request may see holds this candidate's real
 // phone number". A holder outside the owner scope does not count: it would tell who else's candidates exist.
@@ -95,7 +100,8 @@ const listColumns = `
 	c.candidate_scope, c.reserve_reason, c.reserve_direction, c.reserve_tags, c.reserve_note, c.reserved_at,
 	c.reserved_by_user_id, su.name,
 	(c.deleted_at IS NOT NULL AND %s),
-	c.analysis_started_at, c.analysis_error, c.resume_file_name, (c.resume_file_key IS NOT NULL)`
+	c.analysis_started_at, c.analysis_error, c.resume_file_name, (c.resume_file_key IS NOT NULL),
+	ex.total_score, ex.ai_recommendation`
 
 func listColumnsSQL(ctx context.Context, a *sqlArgs, light bool) string {
 	parsed := "c.ai_parsed_info"
@@ -119,6 +125,7 @@ func scanTargets(it *CandidateListItem) []any {
 		&it.ReservedByUserID, &it.ReservedByName,
 		&it.HasActiveDuplicate,
 		&it.AnalysisStartedAt, &it.AnalysisError, &it.ResumeFileName, &it.HasResumeFile,
+		&it.ExamScore, &it.ExamRecommendation,
 	}
 }
 
@@ -127,6 +134,22 @@ var sortOrders = map[string]string{
 	"created_asc":  "c.created_at ASC, c.id ASC",
 	"score_high":   "c.ai_match_score DESC, c.updated_at DESC, c.id DESC",
 	"score_low":    "c.ai_match_score ASC, c.updated_at DESC, c.id DESC",
+	// the best graded written exam; candidates without one come last either way
+	"exam_high": "ex.total_score DESC NULLS LAST, c.updated_at DESC, c.id DESC",
+	"exam_low":  "ex.total_score ASC NULLS LAST, c.updated_at DESC, c.id DESC",
+}
+
+// ExamRecNone is the exam_rec filter value for "no graded written exam".
+const ExamRecNone = "none"
+
+// gradedExam is the SQL condition "the candidate has a graded written exam", with the given recommendation
+// when rec is not empty.
+func gradedExam(rec string, a *sqlArgs) string {
+	cond := `EXISTS (SELECT 1 FROM written_exams x WHERE x.candidate_id = c.id AND x.status = 'graded'`
+	if rec != "" {
+		cond += " AND x.ai_recommendation = " + a.Add(rec)
+	}
+	return cond + ")"
 }
 
 // ListCandidates is the candidate list: live candidates only, within the request's owner scope.
@@ -190,6 +213,13 @@ func (r *Repository) ListCandidates(ctx context.Context, f *CandidateFilter) (*P
 	}
 	if f.YearsMax != nil {
 		conds = append(conds, "c.years_of_experience <= "+a.Add(*f.YearsMax))
+	}
+	switch f.ExamRec {
+	case "":
+	case ExamRecNone:
+		conds = append(conds, "NOT "+gradedExam("", nil))
+	default:
+		conds = append(conds, gradedExam(f.ExamRec, &a))
 	}
 	w := where(conds...)
 

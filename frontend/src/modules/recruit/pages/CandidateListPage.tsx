@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-  Autocomplete, Badge, Box, Button, FormControl, IconButton, InputAdornment, InputLabel, Link, MenuItem, Popover, Select, TextField, Tooltip, Typography,
+  Autocomplete, Badge, Box, Button, Chip, FormControl, IconButton, InputAdornment, InputLabel, Link, MenuItem, Popover, Select, TextField, Tooltip, Typography,
 } from '@mui/material'
 import {
   Add as AddIcon, Delete as DeleteIcon, FilterList as FilterIcon, Refresh as RefreshIcon, Search as SearchIcon, Star as StarIcon, UploadFile as UploadIcon, Visibility as VisibilityIcon,
@@ -10,7 +10,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
-import { CANDIDATE_STATUSES, candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateSort, type Job, type ProjectTeam } from '../api'
+import { CANDIDATE_STATUSES, EXAM_RECOMMENDATIONS, candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateSort, type Job, type ProjectTeam } from '../api'
 import { AIScoreHoverCard } from '../components/AIScoreHoverCard'
 import { BatchImportDialog } from '../components/BatchImportDialog'
 import { CandidateDetailDrawer } from '../components/CandidateDetailDrawer'
@@ -25,13 +25,14 @@ import { errorMessage, formatDateTime, isBrokenResponse, listOf, pageOf, relativ
 // While a row of the page is being analysed the list is read again this often, so the score appears by itself.
 export const LIST_POLL_MS = 4000
 
-const EMPTY_FILTERS = { status: '', creatorIds: [] as string[], teamId: '', jobTitle: '' }
+const EMPTY_FILTERS = { status: '', creatorIds: [] as string[], teamId: '', jobTitle: '', examRec: '' }
 
 // The sort the grid's own sort model asks for. Without a column sorted, newest first.
 function sortFromModel(model: GridSortModel): CandidateSort {
   const s = model[0]
   if (!s) return 'created_desc'
   if (s.field === 'ai_match_score') return s.sort === 'asc' ? 'score_low' : 'score_high'
+  if (s.field === 'exam_score') return s.sort === 'asc' ? 'exam_low' : 'exam_high'
   return s.sort === 'asc' ? 'created_asc' : 'created_desc'
 }
 
@@ -69,6 +70,7 @@ export function CandidateListPage() {
     creator_ids: filters.creatorIds.join(','),
     project_team_id: filters.teamId ? Number(filters.teamId) : undefined,
     job_title: filters.jobTitle,
+    exam_rec: filters.examRec || undefined,
     sort: sortFromModel(sortModel),
   }
   const { data, isLoading, isError } = useQuery({
@@ -92,7 +94,7 @@ export function CandidateListPage() {
 
   const retry = () => { for (const key of ['candidates', 'jobs', 'project-teams']) queryClient.invalidateQueries({ queryKey: [key] }) }
 
-  const activeFilterCount = (filters.creatorIds.length ? 1 : 0) + (filters.teamId ? 1 : 0) + (filters.jobTitle ? 1 : 0)
+  const activeFilterCount = (filters.creatorIds.length ? 1 : 0) + (filters.teamId ? 1 : 0) + (filters.jobTitle ? 1 : 0) + (filters.examRec ? 1 : 0)
 
   const remove = useMutation({
     mutationFn: (id: number) => candidateApi.remove(id),
@@ -167,6 +169,21 @@ export function CandidateListPage() {
       renderCell: ({ row }) => (
         <AIScoreHoverCard candidate={row} onRetry={canEdit ? () => reanalyze.mutate(row.id) : undefined} retrying={reanalyze.isPending && reanalyze.variables === row.id} />
       ),
+    },
+    {
+      field: 'exam_score',
+      headerName: t('recruit.exam.column'),
+      width: 130,
+      renderCell: ({ row }) => {
+        if (row.exam_score == null) return '-'
+        const rec = row.exam_recommendation
+        return (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <Typography variant="body2">{row.exam_score}</Typography>
+            {rec && <Chip size="small" variant="outlined" color={rec === '推荐进面' ? 'success' : rec === '谨慎' ? 'warning' : 'error'} label={t(`recruit.exam.recommendation.${rec}`, rec)} />}
+          </Box>
+        )
+      },
     },
     {
       field: 'created_at',
@@ -268,6 +285,14 @@ export function CandidateListPage() {
                   {teams.map((tm) => <MenuItem key={tm.id} value={String(tm.id)}>{tm.name}</MenuItem>)}
                 </Select>
               </FormControl>
+              <FormControl size="small" fullWidth>
+                <InputLabel>{t('recruit.exam.filter')}</InputLabel>
+                <Select value={filters.examRec} label={t('recruit.exam.filter')} onChange={(e) => updateFilters({ examRec: e.target.value })}>
+                  <MenuItem value="">{t('recruit.exam.filterAll')}</MenuItem>
+                  {EXAM_RECOMMENDATIONS.map((r) => <MenuItem key={r} value={r}>{t(`recruit.exam.recommendation.${r}`)}</MenuItem>)}
+                  <MenuItem value="none">{t('recruit.exam.filterNone')}</MenuItem>
+                </Select>
+              </FormControl>
               <Autocomplete
                 freeSolo
                 size="small"
@@ -279,7 +304,7 @@ export function CandidateListPage() {
                 renderInput={(p) => <TextField {...p} label={t('recruit.filter.jobTitle')} />}
               />
               <Link component="button" type="button" underline="hover" sx={{ alignSelf: 'flex-start' }}
-                onClick={() => updateFilters({ creatorIds: [], teamId: '', jobTitle: '' })}>
+                onClick={() => updateFilters({ creatorIds: [], teamId: '', jobTitle: '', examRec: '' })}>
                 {t('recruit.action.clearFilters')}
               </Link>
             </Box>

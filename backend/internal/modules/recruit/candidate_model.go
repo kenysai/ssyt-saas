@@ -57,6 +57,10 @@ type CandidateListItem struct {
 	AnalysisError     *string    `json:"analysis_error"`
 	ResumeFileName    *string    `json:"resume_file_name"`
 	HasResumeFile     bool       `json:"has_resume_file"`
+
+	// The best graded written exam (nil when none is graded yet); an exam that is only sent or submitted does not count.
+	ExamScore          *int    `json:"exam_score"`
+	ExamRecommendation *string `json:"exam_recommendation"`
 }
 
 // StabilityQA is one question of the phone stability assessment and what the candidate answered.
@@ -109,7 +113,8 @@ type CandidateFilter struct {
 	Degree        string // highest degree, exact
 	YearsMin      *int
 	YearsMax      *int
-	Sort          string // created_desc (default) | created_asc | score_high | score_low
+	ExamRec       string // a recommendation of a graded written exam, or "none" (no graded exam)
+	Sort          string // created_desc (default) | created_asc | score_high | score_low | exam_high | exam_low
 	Light         bool
 	Page          int
 	PageSize      int
