@@ -22,6 +22,22 @@ func TestExamRedactContacts(t *testing.T) {
 	}
 }
 
+func TestExamRedactOtherChatIdsAndLandlines(t *testing.T) {
+	resume := "WeChat: wang_xm_2020\nVX：wxid_abc123\nv信: abc_999\nQQ：12345678\nQQ号: 87654321\nwechat id: foo_bar9\n" +
+		"微信号 abcdef12\n微信 ID: zzz111\n座机：010-62345678，021 6234567，(0755)12345678"
+	got := examRedactContacts(resume, "")
+	for _, leak := range []string{"wang_xm_2020", "wxid_abc123", "abc_999", "12345678", "87654321", "foo_bar9", "abcdef12", "zzz111", "62345678", "6234567"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("%q is still in the text:\n%s", leak, got)
+		}
+	}
+	// project and product names that look alike stay
+	in := "负责 QQ 音乐的推荐，微信小程序开发，在 wx 平台上线，加入 2018-03 到 2021-06，订单 010 号"
+	if got := examRedactContacts(in, ""); got != in {
+		t.Errorf("ordinary text changed:\n%s", got)
+	}
+}
+
 func TestExamRedactLeavesOrdinaryNumbersAlone(t *testing.T) {
 	in := "2018.03 - 2021.06 在示例公司，团队 12 人，QPS 5000，用户 1234567 万，版本 1.2.3，订单 100000 笔。"
 	if got := examRedactContacts(in, "张三"); got != in {
