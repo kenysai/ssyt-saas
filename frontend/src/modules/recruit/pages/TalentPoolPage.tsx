@@ -242,15 +242,15 @@ export function TalentPoolPage() {
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
           />
           <FormControl size="small" sx={{ minWidth: 130 }}>
-            <InputLabel>{t('recruit.field.direction')}</InputLabel>
-            <Select value={direction} label={t('recruit.field.direction')} onChange={(e) => { setDirection(e.target.value); resetPage() }}>
+            <InputLabel id="pool-direction-label">{t('recruit.field.direction')}</InputLabel>
+            <Select labelId="pool-direction-label" value={direction} label={t('recruit.field.direction')} onChange={(e) => { setDirection(e.target.value); resetPage() }}>
               <MenuItem value="">{t('recruit.pool.filter.allDirections')}</MenuItem>
               {RESERVE_DIRECTIONS.map((d) => <MenuItem key={d} value={d}>{directionLabel(t, d)}</MenuItem>)}
             </Select>
           </FormControl>
           <FormControl size="small" sx={{ minWidth: 150 }}>
-            <InputLabel>{t('recruit.field.reserveReason')}</InputLabel>
-            <Select value={reason} label={t('recruit.field.reserveReason')} onChange={(e) => { setReason(e.target.value); resetPage() }}>
+            <InputLabel id="pool-reason-label">{t('recruit.field.reserveReason')}</InputLabel>
+            <Select labelId="pool-reason-label" value={reason} label={t('recruit.field.reserveReason')} onChange={(e) => { setReason(e.target.value); resetPage() }}>
               <MenuItem value="">{t('recruit.pool.filter.allReasons')}</MenuItem>
               {RESERVE_REASONS.map((r) => <MenuItem key={r} value={r}>{reasonLabel(t, r)}</MenuItem>)}
             </Select>
@@ -265,8 +265,8 @@ export function TalentPoolPage() {
             <Box sx={{ p: 2, width: 320, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <TextField size="small" label={t('recruit.pool.filter.tag')} value={more.tag} onChange={(e) => updateMore({ tag: e.target.value })} />
               <FormControl size="small" fullWidth>
-                <InputLabel>{t('recruit.pool.filter.degree')}</InputLabel>
-                <Select value={more.degree} label={t('recruit.pool.filter.degree')} onChange={(e) => updateMore({ degree: e.target.value })}>
+                <InputLabel id="pool-degree-label">{t('recruit.pool.filter.degree')}</InputLabel>
+                <Select labelId="pool-degree-label" value={more.degree} label={t('recruit.pool.filter.degree')} onChange={(e) => updateMore({ degree: e.target.value })}>
                   <MenuItem value="">{t('recruit.pool.filter.anyDegree')}</MenuItem>
                   {POOL_DEGREES.map((d) => <MenuItem key={d} value={d}>{degreeLabel(t, d)}</MenuItem>)}
                 </Select>
