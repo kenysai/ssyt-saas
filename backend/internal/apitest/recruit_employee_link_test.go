@@ -15,7 +15,7 @@ import (
 
 var (
 	recEmp     = testutil.User("t-rec-emp")      // recruit view+edit, employee view+create; no employee:view-sensitive
-	empCreate  = testutil.User("t-emp-create")   // employee view+create only
+	empCreate  = testutil.User("t-emp-only")     // employee view+create only
 	recEmpDept = testutil.User("t-rec-emp-dept") // like recEmp, employee data scope department (no departments: sees no employee)
 )
 
@@ -570,13 +570,10 @@ func TestEmployeeLinkPermissions(t *testing.T) {
 
 func TestEmployeeLinkRecruitScope(t *testing.T) {
 	env := testutil.New(t)
-	env.Exec(t, `INSERT INTO roles (code, name, is_system, data_scope, recruit_data_scope) VALUES ('t_own_emp', 'own+employee', false, 'all', 'own') ON CONFLICT (code) DO NOTHING`)
-	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
-		WHERE r.code = 't_own_emp' AND p.code IN ('recruit:view','recruit:edit','employee:view','employee:create') ON CONFLICT DO NOTHING`)
-	own := env.CreateUser(t, "t-own-emp", 0, "t_own_emp")
+	own := testutil.User("t-rec-own-emp") // recruit view+edit on own candidates, employee view+create
 
 	mine := hireCandidate(t, env, "我的")
-	env.Exec(t, `UPDATE candidates SET created_by_user_id = 't-own-emp' WHERE id = $1`, mine)
+	env.Exec(t, `UPDATE candidates SET created_by_user_id = 't-rec-own-emp' WHERE id = $1`, mine)
 	theirs := hireCandidate(t, env, "别人的") // created by t-full
 	n := employeeCount(t, env)
 	wantErr(t, env.Do(t, own, "GET", empLinkPath(theirs), nil), 404, "RECRUIT_CANDIDATE_NOT_FOUND")
