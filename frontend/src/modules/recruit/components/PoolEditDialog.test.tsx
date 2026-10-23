@@ -22,15 +22,15 @@ const open = (over: Partial<typeof candidate> = {}) => {
 describe('PoolEditDialog', () => {
   it('starts with what is stored and cannot save before anything changes', () => {
     open()
-    expect(screen.getByLabelText('标签')).toHaveValue('React, Vue')
-    expect(screen.getByLabelText('备注')).toHaveValue('沟通顺畅')
+    expect(screen.getByLabelText(/^标签/)).toHaveValue('React, Vue')
+    expect(screen.getByLabelText(/^备注/)).toHaveValue('沟通顺畅')
     expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
   })
 
   it('sends only the field that changed, and says it is saved', async () => {
     const edit = vi.spyOn(poolApi, 'edit').mockResolvedValue(ok({}))
     const { onClose, onSaved } = open()
-    await userEvent.type(screen.getByLabelText('备注'), '，下季度再联系')
+    await userEvent.type(screen.getByLabelText(/^备注/), '，下季度再联系')
     await userEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(edit).toHaveBeenCalledWith(4, { note: '沟通顺畅，下季度再联系' }))
     expect(await screen.findByText('储备信息已更新')).toBeInTheDocument()
@@ -41,10 +41,10 @@ describe('PoolEditDialog', () => {
   it('sends the tags as a list, and null for a field that was emptied (the server clears it)', async () => {
     const edit = vi.spyOn(poolApi, 'edit').mockResolvedValue(ok({}))
     open()
-    const tags = screen.getByLabelText('标签')
+    const tags = screen.getByLabelText(/^标签/)
     await userEvent.clear(tags)
     await userEvent.type(tags, 'Go，K8s')
-    await userEvent.clear(screen.getByLabelText('备注'))
+    await userEvent.clear(screen.getByLabelText(/^备注/))
     await userEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(edit).toHaveBeenCalledWith(4, { tags: ['Go', 'K8s'], note: null }))
   })
@@ -52,7 +52,7 @@ describe('PoolEditDialog', () => {
   it('keeps the dialog open and words the error by its code (not by the server text)', async () => {
     vi.spyOn(poolApi, 'edit').mockRejectedValue(apiError(400, { code: 'RECRUIT_NOT_IN_POOL', message: 'server wording' }))
     const { onClose } = open()
-    await userEvent.type(screen.getByLabelText('备注'), '!')
+    await userEvent.type(screen.getByLabelText(/^备注/), '!')
     await userEvent.click(screen.getByRole('button', { name: '保存' }))
     expect(await screen.findByText('该候选人不在储备人才库中')).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
@@ -62,7 +62,7 @@ describe('PoolEditDialog', () => {
   it('names the field that is too long', async () => {
     vi.spyOn(poolApi, 'edit').mockRejectedValue(apiError(400, { code: 'RECRUIT_FIELD_TOO_LONG', message: 'x', details: { field: 'reserve_note', max: 2000 } }))
     open()
-    await userEvent.type(screen.getByLabelText('备注'), '!')
+    await userEvent.type(screen.getByLabelText(/^备注/), '!')
     await userEvent.click(screen.getByRole('button', { name: '保存' }))
     expect(await screen.findByText(/2000/)).toBeInTheDocument()
   })
