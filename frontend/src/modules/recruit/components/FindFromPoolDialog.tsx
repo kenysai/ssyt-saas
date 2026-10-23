@@ -183,22 +183,22 @@ export function FindFromPoolDialog({ job, onClose, matcher = ruleMatcher }: Find
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }}
               />
               <FormControl size="small" sx={{ minWidth: 120 }}>
-                <InputLabel>{t('recruit.field.direction')}</InputLabel>
-                <Select value={filters.direction} label={t('recruit.field.direction')} onChange={(e) => update({ direction: e.target.value })}>
+                <InputLabel id="find-pool-direction-label">{t('recruit.field.direction')}</InputLabel>
+                <Select labelId="find-pool-direction-label" value={filters.direction} label={t('recruit.field.direction')} onChange={(e) => update({ direction: e.target.value })}>
                   <MenuItem value="">{t('recruit.pool.filter.allDirections')}</MenuItem>
                   {directions.map((d) => <MenuItem key={d} value={d}>{directionLabel(t, d)}</MenuItem>)}
                 </Select>
               </FormControl>
               <FormControl size="small" sx={{ minWidth: 120 }}>
-                <InputLabel>{t('recruit.pool.find.filter.city')}</InputLabel>
-                <Select value={filters.city} label={t('recruit.pool.find.filter.city')} onChange={(e) => update({ city: e.target.value })}>
+                <InputLabel id="find-pool-city-label">{t('recruit.pool.find.filter.city')}</InputLabel>
+                <Select labelId="find-pool-city-label" value={filters.city} label={t('recruit.pool.find.filter.city')} onChange={(e) => update({ city: e.target.value })}>
                   <MenuItem value="">{t('recruit.pool.find.filter.allCities')}</MenuItem>
                   {cities.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
                 </Select>
               </FormControl>
               <FormControl size="small" sx={{ minWidth: 130 }}>
-                <InputLabel>{t('recruit.pool.find.filter.years')}</InputLabel>
-                <Select value={filters.years} label={t('recruit.pool.find.filter.years')} onChange={(e) => update({ years: e.target.value as YearsFilter })}>
+                <InputLabel id="find-pool-years-label">{t('recruit.pool.find.filter.years')}</InputLabel>
+                <Select labelId="find-pool-years-label" value={filters.years} label={t('recruit.pool.find.filter.years')} onChange={(e) => update({ years: e.target.value as YearsFilter })}>
                   <MenuItem value="">{t('recruit.pool.find.filter.anyYears')}</MenuItem>
                   <MenuItem value="0-3">{t('recruit.pool.find.filter.years03')}</MenuItem>
                   <MenuItem value="3-5">{t('recruit.pool.find.filter.years35')}</MenuItem>
@@ -207,15 +207,15 @@ export function FindFromPoolDialog({ job, onClose, matcher = ruleMatcher }: Find
                 </Select>
               </FormControl>
               <FormControl size="small" sx={{ minWidth: 120 }}>
-                <InputLabel>{t('recruit.pool.filter.degree')}</InputLabel>
-                <Select value={filters.degree} label={t('recruit.pool.filter.degree')} onChange={(e) => update({ degree: e.target.value })}>
+                <InputLabel id="find-pool-degree-label">{t('recruit.pool.filter.degree')}</InputLabel>
+                <Select labelId="find-pool-degree-label" value={filters.degree} label={t('recruit.pool.filter.degree')} onChange={(e) => update({ degree: e.target.value })}>
                   <MenuItem value="">{t('recruit.pool.filter.anyDegree')}</MenuItem>
                   {degrees.map((d) => <MenuItem key={d} value={d}>{degreeLabel(t, d)}</MenuItem>)}
                 </Select>
               </FormControl>
               <FormControl size="small" sx={{ minWidth: 130 }}>
-                <InputLabel>{t('recruit.column.expectedSalary')}</InputLabel>
-                <Select value={filters.salary} label={t('recruit.column.expectedSalary')} onChange={(e) => update({ salary: e.target.value as SalaryFilter })}>
+                <InputLabel id="find-pool-salary-label">{t('recruit.column.expectedSalary')}</InputLabel>
+                <Select labelId="find-pool-salary-label" value={filters.salary} label={t('recruit.column.expectedSalary')} onChange={(e) => update({ salary: e.target.value as SalaryFilter })}>
                   <MenuItem value="">{t('recruit.pool.find.filter.anySalary')}</MenuItem>
                   <MenuItem value="0-20">{t('recruit.pool.find.filter.salary020')}</MenuItem>
                   <MenuItem value="20-30">{t('recruit.pool.find.filter.salary2030')}</MenuItem>
