@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as sse from '@/api/sse'
+import i18n from 'i18next'
 import { renderWithProviders } from '@/test/render'
 import { recruitReportApi, type InsightEvent } from '../api'
 import { apiError, ok, version } from '../testData'
@@ -39,6 +40,27 @@ afterEach(() => { vi.restoreAllMocks(); history.mockReset() })
 const banner = (start = '2026-06-01', end = '2026-06-07') => <InsightBanner period="weekly" start={start} end={end} />
 
 describe('InsightBanner', () => {
+  it('asks for the insight and its history in the language of the screen, and starts over when the language changes', async () => {
+    const stream = controlledStream()
+    const view = renderWithProviders(banner())
+    await waitFor(() => expect(history).toHaveBeenLastCalledWith({ period: 'weekly', start: '2026-06-01', end: '2026-06-07', lang: 'zh' }))
+    try {
+      await act(() => i18n.changeLanguage('en'))
+      await waitFor(() => expect(history).toHaveBeenLastCalledWith({ period: 'weekly', start: '2026-06-01', end: '2026-06-07', lang: 'en' }))
+      await userEvent.click(screen.getByRole('button', { name: /AI|生成/ }))
+      expect(stream.bodies[0]).toEqual({ period: 'weekly', start: '2026-06-01', end: '2026-06-07', force: false, lang: 'en' })
+      act(() => stream.send({ stage: 'delta', text: 'This week: 30 resumes came in.' }))
+      expect(screen.getByTestId('insight-text')).toHaveTextContent('This week: 30 resumes came in.')
+      // the text on the screen is in the old language once the language changes: the banner goes back to idle
+      await act(() => i18n.changeLanguage('zh'))
+      await waitFor(() => expect(screen.queryByTestId('insight-text')).not.toBeInTheDocument())
+      expect(stream.signal?.aborted).toBe(true)
+    } finally {
+      await i18n.changeLanguage('zh')
+      view.unmount()
+    }
+  })
+
   it('starts idle: says what the insight will do for the period, offers to generate it, and has no history to open yet', async () => {
     renderWithProviders(banner())
     expect(screen.getByText('AI 招聘洞察')).toBeInTheDocument()
@@ -52,7 +74,7 @@ describe('InsightBanner', () => {
     const stream = controlledStream()
     renderWithProviders(banner())
     await userEvent.click(screen.getByRole('button', { name: '生成 AI 洞察' }))
-    expect(stream.bodies[0]).toEqual({ period: 'weekly', start: '2026-06-01', end: '2026-06-07', force: false })
+    expect(stream.bodies[0]).toEqual({ period: 'weekly', start: '2026-06-01', end: '2026-06-07', force: false, lang: 'zh' })
     expect(screen.getByRole('button', { name: '生成中...' })).toBeDisabled()
 
     act(() => stream.send({ stage: 'calling', model: 'm' }))

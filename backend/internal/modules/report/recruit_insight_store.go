@@ -31,13 +31,16 @@ const (
 // ErrLeaseLost: the generation lost its lease before it could save.
 var ErrLeaseLost = errors.New("insight generation lease lost")
 
-// insightKey is the period an insight belongs to.
+// insightKey is the period an insight belongs to, in one language: the versions, the current one, the cool-down and the
+// lease are all kept per (period, language), so the Chinese and the English text of a period never replace or read
+// each other (two requests in two languages may generate at the same time).
 type insightKey struct {
 	Period     string
 	Start, End time.Time
+	Lang       string
 }
 
-func (w insightWindow) key() insightKey { return insightKey{w.Period, w.Start, w.End} }
+func (w insightWindow) key(lang string) insightKey { return insightKey{w.Period, w.Start, w.End, lang} }
 
 // insightVersion is a stored version.
 type insightVersion struct {
@@ -69,7 +72,7 @@ func scanVersion(row pgx.Row) (*insightVersion, error) {
 // currentInsight is the newest version of the period, nil when there is none.
 func (r *Repository) currentInsight(ctx context.Context, k insightKey) (*insightVersion, error) {
 	v, err := scanVersion(r.pool.QueryRow(ctx, `SELECT `+versionCols+` FROM recruit_report_insights
-		WHERE period = $1 AND start_date = $2 AND end_date = $3 AND current_slot = 1`, k.Period, k.Start, k.End))
+		WHERE period = $1 AND start_date = $2 AND end_date = $3 AND lang = $4 AND current_slot = 1`, k.Period, k.Start, k.End, k.Lang))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -85,7 +88,7 @@ func (r *Repository) insightHistory(ctx context.Context, k insightKey) ([]insigh
 		SELECT i.version, i.summary, i.used_ai, i.source_kind, i.model_name, i.context_snapshot, i.context_hash, i.config_hash,
 		       i.generated_by_user_id, i.generated_at, i.current_slot IS NOT NULL, u.name
 		FROM recruit_report_insights i LEFT JOIN users u ON u.id = i.generated_by_user_id
-		WHERE i.period = $1 AND i.start_date = $2 AND i.end_date = $3 ORDER BY i.version DESC`, k.Period, k.Start, k.End)
+		WHERE i.period = $1 AND i.start_date = $2 AND i.end_date = $3 AND i.lang = $4 ORDER BY i.version DESC`, k.Period, k.Start, k.End, k.Lang)
 	if err != nil {
 		return nil, fmt.Errorf("insight history: %w", err)
 	}
@@ -112,12 +115,12 @@ func (r *Repository) acquireLease(ctx context.Context, k insightKey, reason stri
 	}
 	var got string
 	err = r.pool.QueryRow(ctx, `
-		INSERT INTO recruit_report_insight_locks (period, start_date, end_date, owner_token, reason, expires_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6), now())
-		ON CONFLICT (period, start_date, end_date) DO UPDATE
+		INSERT INTO recruit_report_insight_locks (period, start_date, end_date, lang, owner_token, reason, expires_at, updated_at)
+		VALUES ($1, $2, $3, $7, $4, $5, now() + make_interval(secs => $6), now())
+		ON CONFLICT (period, start_date, end_date, lang) DO UPDATE
 		   SET owner_token = EXCLUDED.owner_token, reason = EXCLUDED.reason, expires_at = EXCLUDED.expires_at, updated_at = now()
 		 WHERE recruit_report_insight_locks.expires_at <= now()
-		RETURNING owner_token`, k.Period, k.Start, k.End, token, reason, leaseTTLSeconds).Scan(&got)
+		RETURNING owner_token`, k.Period, k.Start, k.End, token, reason, leaseTTLSeconds, k.Lang).Scan(&got)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
@@ -133,8 +136,8 @@ func (r *Repository) acquireLease(ctx context.Context, k insightKey, reason stri
 func (r *Repository) releaseLease(ctx context.Context, k insightKey, token string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	_, err := r.pool.Exec(ctx, `DELETE FROM recruit_report_insight_locks WHERE period = $1 AND start_date = $2 AND end_date = $3 AND owner_token = $4`,
-		k.Period, k.Start, k.End, token)
+	_, err := r.pool.Exec(ctx, `DELETE FROM recruit_report_insight_locks WHERE period = $1 AND start_date = $2 AND end_date = $3 AND lang = $5 AND owner_token = $4`,
+		k.Period, k.Start, k.End, token, k.Lang)
 	return err
 }
 
@@ -164,7 +167,7 @@ func (r *Repository) saveInsight(ctx context.Context, k insightKey, token string
 	var owner string
 	var live bool
 	err = tx.QueryRow(ctx, `SELECT owner_token, expires_at > now() FROM recruit_report_insight_locks
-		WHERE period = $1 AND start_date = $2 AND end_date = $3 FOR UPDATE`, k.Period, k.Start, k.End).Scan(&owner, &live)
+		WHERE period = $1 AND start_date = $2 AND end_date = $3 AND lang = $4 FOR UPDATE`, k.Period, k.Start, k.End, k.Lang).Scan(&owner, &live)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (owner != token || !live)) {
 		return nil, ErrLeaseLost
 	}
@@ -172,7 +175,7 @@ func (r *Repository) saveInsight(ctx context.Context, k insightKey, token string
 		return nil, fmt.Errorf("lock insight lease: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE recruit_report_insights SET current_slot = NULL
-		WHERE period = $1 AND start_date = $2 AND end_date = $3 AND current_slot = 1`, k.Period, k.Start, k.End); err != nil {
+		WHERE period = $1 AND start_date = $2 AND end_date = $3 AND lang = $4 AND current_slot = 1`, k.Period, k.Start, k.End, k.Lang); err != nil {
 		return nil, fmt.Errorf("demote insight: %w", err)
 	}
 	var model, by any
@@ -185,16 +188,16 @@ func (r *Repository) saveInsight(ctx context.Context, k insightKey, token string
 	var generatedAt pgtype.Timestamptz
 	var version int
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO recruit_report_insights (period, start_date, end_date, version, summary, used_ai, source_kind, model_name,
+		INSERT INTO recruit_report_insights (period, start_date, end_date, lang, version, summary, used_ai, source_kind, model_name,
 		                                     context_snapshot, context_hash, config_hash, generated_by_user_id, current_slot)
-		VALUES ($1::varchar, $2::date, $3::date,
-		        (SELECT COALESCE(max(version), 0) + 1 FROM recruit_report_insights WHERE period = $1::varchar AND start_date = $2::date AND end_date = $3::date),
+		VALUES ($1::varchar, $2::date, $3::date, $12::varchar,
+		        (SELECT COALESCE(max(version), 0) + 1 FROM recruit_report_insights WHERE period = $1::varchar AND start_date = $2::date AND end_date = $3::date AND lang = $12::varchar),
 		        $4, $5, $6, $7, $8, $9, $10, $11, 1)
-		RETURNING version, generated_at`, k.Period, k.Start, k.End, n.Summary, n.UsedAI, n.SourceKind, model, n.Snapshot, n.ContextHash, n.ConfigHash, by).
+		RETURNING version, generated_at`, k.Period, k.Start, k.End, n.Summary, n.UsedAI, n.SourceKind, model, n.Snapshot, n.ContextHash, n.ConfigHash, by, k.Lang).
 		Scan(&version, &generatedAt); err != nil {
 		return nil, fmt.Errorf("insert insight: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM recruit_report_insight_locks WHERE period = $1 AND start_date = $2 AND end_date = $3`, k.Period, k.Start, k.End); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM recruit_report_insight_locks WHERE period = $1 AND start_date = $2 AND end_date = $3 AND lang = $4`, k.Period, k.Start, k.End, k.Lang); err != nil {
 		return nil, fmt.Errorf("release insight lease: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {

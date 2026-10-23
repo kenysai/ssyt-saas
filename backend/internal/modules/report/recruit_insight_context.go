@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
 // The context of an AI insight: what the model is told about the period. It holds numbers and the names of project
@@ -67,6 +69,33 @@ const (
 	PeriodWeekly  = "weekly"
 	PeriodMonthly = "monthly"
 )
+
+// The languages an insight is written in: the one of the screen that asks. The model is told which to write in and the
+// code writes its own summary in it; each language has its own versions (see recruit_insight_store.go).
+const (
+	langZH = "zh"
+	langEN = "en"
+)
+
+// parseInsightLang checks the language of a request; none means Chinese.
+func parseInsightLang(lang string) (string, error) {
+	switch lang {
+	case "", langZH:
+		return langZH, nil
+	case langEN:
+		return langEN, nil
+	}
+	return "", apperrors.Param("lang")
+}
+
+// languageInstruction is added to the prompt of the settings for a language other than Chinese, the language the
+// prompt and the data are written in. The rest of the prompt (and the notice that the data is no instruction) is untouched.
+func languageInstruction(prompt, lang string) string {
+	if lang == langEN {
+		return prompt + "\n\nWrite the whole answer in English. Keep job and project team names exactly as they appear in the data."
+	}
+	return prompt
+}
 
 // insightWindow is a period of an insight: whole weeks start on a Monday and last seven days, whole months are
 // calendar months (rims accepted any two dates and so made up periods nobody would ask for again).
@@ -235,24 +264,51 @@ func (c insightConfig) hash() string {
 
 // ---------------------------------------------------------------- the words the model is told
 
-var signalPhrases = map[string]string{
-	SignalInterviewPassLow: "面试通过率明显偏低",
-	SignalNoShowHigh:       "面试爽约率明显偏高",
-	SignalOfferAcceptLow:   "Offer 接受率明显偏低",
-	SignalIntakeDrop:       "简历入库量明显下降",
+var signalPhrases = map[string]map[string]string{
+	langZH: {
+		SignalInterviewPassLow: "面试通过率明显偏低",
+		SignalNoShowHigh:       "面试爽约率明显偏高",
+		SignalOfferAcceptLow:   "Offer 接受率明显偏低",
+		SignalIntakeDrop:       "简历入库量明显下降",
+	},
+	langEN: {
+		SignalInterviewPassLow: "interview pass rate is clearly low",
+		SignalNoShowHigh:       "interview no-show rate is clearly high",
+		SignalOfferAcceptLow:   "offer acceptance rate is clearly low",
+		SignalIntakeDrop:       "resume intake dropped clearly",
+	},
 }
 
-var flagPhrases = map[string]string{
-	FlagNoActive:       "在招但没有任何在手候选人",
-	FlagStalled:        "在手候选人长期没有进展",
-	FlagReviewBacklog:  "待审简历积压",
-	FlagOfferWaiting:   "已发出的 Offer 长时间没有回复",
-	FlagOnboardOverdue: "已接受 Offer 的候选人超过约定日期仍未入职",
-	FlagFullButOpen:    "招满了但职位仍在招",
+var flagPhrases = map[string]map[string]string{
+	langZH: {
+		FlagNoActive:       "在招但没有任何在手候选人",
+		FlagStalled:        "在手候选人长期没有进展",
+		FlagReviewBacklog:  "待审简历积压",
+		FlagOfferWaiting:   "已发出的 Offer 长时间没有回复",
+		FlagOnboardOverdue: "已接受 Offer 的候选人超过约定日期仍未入职",
+		FlagFullButOpen:    "招满了但职位仍在招",
+	},
+	langEN: {
+		FlagNoActive:       "open but no candidates in hand",
+		FlagStalled:        "candidates in hand have not moved for a long time",
+		FlagReviewBacklog:  "resumes waiting for review are piling up",
+		FlagOfferWaiting:   "an offer has gone unanswered for a long time",
+		FlagOnboardOverdue: "someone who accepted an offer has not started after the agreed date",
+		FlagFullButOpen:    "headcount is filled but the job is still open",
+	},
 }
 
-func signalSentence(s Signal) string {
-	phrase := signalPhrases[s.Code]
+func flagPhrase(flag, lang string) string { return flagPhrases[lang][flag] }
+
+// signalSentence words a signal in the language; the numbers are the same in both.
+func signalSentence(s Signal, lang string) string {
+	phrase := signalPhrases[lang][s.Code]
+	if lang == langEN {
+		if s.Code == SignalIntakeDrop {
+			return fmt.Sprintf("%s (%s this period, on average %s per period over the previous eight periods of the same length)", phrase, trimFloat(s.Cur), trimFloat(s.Base))
+		}
+		return fmt.Sprintf("%s (%s%% this period, %d people; %s%% over the previous eight periods of the same length, %d people)", phrase, trimFloat(s.Cur), s.CurN, trimFloat(s.Base), s.BaseN)
+	}
 	if s.Code == SignalIntakeDrop {
 		return fmt.Sprintf("%s（本期 %s 份，此前八个同长度周期平均每期 %s 份）", phrase, trimFloat(s.Cur), trimFloat(s.Base))
 	}
@@ -274,12 +330,12 @@ func insightUserMessage(c *insightContext) string {
 		b.WriteString("- 代码没有发现异常信号，也没有需要特别关注的职位。\n")
 	}
 	for _, s := range c.Signals {
-		b.WriteString("- 异常信号：" + signalSentence(s) + "\n")
+		b.WriteString("- 异常信号：" + signalSentence(s, langZH) + "\n")
 	}
 	for _, j := range c.JobsNeedingAttention {
 		var phrases []string
 		for _, f := range j.Flags {
-			phrases = append(phrases, flagPhrases[f])
+			phrases = append(phrases, flagPhrase(f, langZH))
 		}
 		b.WriteString(fmt.Sprintf("- 需要关注的职位：%s（%s）：%s\n", j.Job, j.ProjectTeam, strings.Join(phrases, "；")))
 	}

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
 import type { ApiResponse } from '@/api/types'
-import { recruitReportApi, streamInsight, type ExportFormat, type ExportType, type InsightHistory, type InsightPeriod } from './api'
+import { recruitReportApi, streamInsight, type ExportFormat, type ExportType, type InsightHistory, type InsightLang, type InsightPeriod } from './api'
 import { applyInsightEvent, idleInsight, interrupted, refused, restrictedInsight, startInsight, type InsightState } from './insight'
 import { todayBeijing } from './utils'
 
@@ -71,15 +71,16 @@ const INSIGHT_SCOPE = 'REPORT_RECRUIT_INSIGHT_SCOPE'
 // "may this account have an insight at all": the server refuses it (403) to everybody whose recruitment scope is not
 // "all", and then the banner says so instead of offering a button that cannot work.
 export function useInsight(period: InsightPeriod, start: string, end: string) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const lang: InsightLang = i18n.language?.startsWith('zh') ? 'zh' : 'en' // the insight is written in the language of the screen
   const queryClient = useQueryClient()
   const [state, setState] = useState<InsightState>(idleInsight)
   const abort = useRef<AbortController | null>(null)
-  const historyKey = [...REPORT_KEY, 'insight-history', period, start, end]
+  const historyKey = [...REPORT_KEY, 'insight-history', period, start, end, lang]
 
   const history = useQuery({
     queryKey: historyKey,
-    queryFn: () => recruitReportApi.insightHistory({ period, start, end }),
+    queryFn: () => recruitReportApi.insightHistory({ period, start, end, lang }),
     retry: false,
   })
   const restricted = state.phase === 'restricted' || apiErrorBody(history.error)?.code === INSIGHT_SCOPE
@@ -88,7 +89,7 @@ export function useInsight(period: InsightPeriod, start: string, end: string) {
   useEffect(() => {
     setState(idleInsight)
     return () => abort.current?.abort()
-  }, [period, start, end])
+  }, [period, start, end, lang])
 
   const run = useCallback(
     async (force: boolean) => {
@@ -98,7 +99,7 @@ export function useInsight(period: InsightPeriod, start: string, end: string) {
       let local = startInsight(force)
       setState(local)
       try {
-        await streamInsight({ period, start, end, force }, (ev) => {
+        await streamInsight({ period, start, end, force, lang }, (ev) => {
           local = applyInsightEvent(local, ev)
           setState(local)
         }, controller.signal)
@@ -115,9 +116,9 @@ export function useInsight(period: InsightPeriod, start: string, end: string) {
       setState(local)
       if (local.phase === 'done') void queryClient.invalidateQueries({ queryKey: historyKey })
     },
-    // historyKey is rebuilt every render from the three values below
+    // historyKey is rebuilt every render from the values below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [period, start, end, t, queryClient],
+    [period, start, end, lang, t, queryClient],
   )
 
   return { state, run, restricted, history, historyData }

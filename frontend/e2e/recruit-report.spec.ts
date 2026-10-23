@@ -348,6 +348,21 @@ test.describe('recruitment report AI insight', () => {
     await expect(dialog.getByText('本期招聘整体平稳')).toBeVisible()
   })
 
+  test('writes the summary of the code in English on an English screen and in Chinese on a Chinese one', async ({ page }) => {
+    await fakeAI.setMode('report', 'error')
+    await page.addInitScript(() => localStorage.setItem('language', 'en'))
+    await page.goto('/hr/overview?tab=monthly')
+    const banner = page.getByTestId('insight-banner')
+    await banner.getByRole('button', { name: 'Generate AI insight' }).click()
+    await expect(banner.getByTestId('insight-text')).toContainText('This month:')
+    await expect(banner.getByTestId('insight-text')).not.toContainText(/[\u4e00-\u9fff]/)
+    // a Chinese screen asks for the Chinese text of the same month and does not get the English one
+    await page.addInitScript(() => localStorage.setItem('language', 'zh'))
+    await page.reload()
+    await page.getByTestId('insight-banner').getByRole('button', { name: t('recruitReport.insight.generate') }).click()
+    await expect(page.getByTestId('insight-text')).toContainText('本月共入库')
+  })
+
   test('shows a summary written by the code, and says why, when the AI fails; nothing is kept as a version', async ({ page }) => {
     await fakeAI.setMode('report', 'error')
     await page.goto('/hr/overview?tab=monthly')

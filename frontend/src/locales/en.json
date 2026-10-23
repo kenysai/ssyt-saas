@@ -4873,6 +4873,7 @@
       "work_location": "Report address",
       "end": "End time",
       "force": "Force regenerate",
+      "lang": "Insight language",
       "period": "Period type",
       "start": "Start time",
       "difficulty": "Difficulty",

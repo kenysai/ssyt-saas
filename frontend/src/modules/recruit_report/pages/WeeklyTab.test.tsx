@@ -67,7 +67,7 @@ describe('WeeklyTab', () => {
   it('carries the AI insight banner for the Monday-to-Sunday of the week picked', async () => {
     renderWithProviders(<WeeklyTab />)
     fireEvent.change(screen.getByLabelText('周（取该周一）'), { target: { value: '2026-06-10' } })
-    await waitFor(() => expect(history).toHaveBeenLastCalledWith({ period: 'weekly', start: '2026-06-08', end: '2026-06-14' }))
+    await waitFor(() => expect(history).toHaveBeenLastCalledWith({ period: 'weekly', start: '2026-06-08', end: '2026-06-14', lang: 'zh' }))
     expect(screen.getByTestId('insight-banner')).toBeInTheDocument()
   })
 

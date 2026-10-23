@@ -322,6 +322,8 @@ export interface JobAnalysis {
 
 export type InsightPeriod = 'weekly' | 'monthly'
 export type InsightSource = 'ai' | 'local_fallback'
+// The language an insight is written in: the language of the screen. Each language has its own versions on the server.
+export type InsightLang = 'zh' | 'en'
 
 export interface InsightVersion {
   version: number
@@ -337,6 +339,7 @@ export interface InsightVersion {
 
 export interface InsightHistory {
   period: InsightPeriod
+  lang: InsightLang
   start: string
   end: string
   items: InsightVersion[]
@@ -347,6 +350,7 @@ export interface InsightRequest {
   start: string
   end: string
   force: boolean
+  lang: InsightLang
 }
 
 // The frames of the insight stream: open, init, calling, delta*, then done or error. An error with fatal false is a
@@ -422,7 +426,7 @@ export const recruitReportApi = {
     apiClient.get(`${BASE}/offers`, { params: query(params, fresh) }) as Res<OfferAnalysis>,
   sources: (params: RangeParams, fresh?: boolean): Res<SourceAnalysis> => apiClient.get(`${BASE}/sources`, { params: query(params, fresh) }) as Res<SourceAnalysis>,
   jobs: (params: JobsParams, fresh?: boolean): Res<JobAnalysis> => apiClient.get(`${BASE}/jobs`, { params: query(params, fresh) }) as Res<JobAnalysis>,
-  insightHistory: (params: { period: InsightPeriod; start: string; end: string }): Res<InsightHistory> =>
+  insightHistory: (params: { period: InsightPeriod; start: string; end: string; lang: InsightLang }): Res<InsightHistory> =>
     apiClient.get(`${BASE}/ai-summary/history`, { params }) as Res<InsightHistory>,
   // The file as the server sends it. A refusal arrives as a Blob (the response type is blob): it is read back into the
   // usual error body, so the one helper that words errors can read its code.

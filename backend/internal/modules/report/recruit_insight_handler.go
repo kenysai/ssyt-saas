@@ -19,6 +19,7 @@ type InsightRequest struct {
 	Start  string `json:"start" binding:"required"`
 	End    string `json:"end" binding:"required"`
 	Force  bool   `json:"force"`
+	Lang   string `json:"lang"` // zh (the default) or en: the language the insight is written in
 }
 
 // InsightHistoryItem is one version of an insight.
@@ -37,6 +38,7 @@ type InsightHistoryItem struct {
 // InsightHistory is GET /ai-summary/history.
 type InsightHistory struct {
 	Period string               `json:"period"`
+	Lang   string               `json:"lang"`
 	Start  string               `json:"start"`
 	End    string               `json:"end"`
 	Items  []InsightHistoryItem `json:"items"`
@@ -68,10 +70,16 @@ func (h *Handler) RecruitInsightStream(c *gin.Context) {
 		response.Error(c, err)
 		return
 	}
+	lang, err := parseInsightLang(req.Lang)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
 	audit.Detail(c, "period", req.Period)
+	audit.Detail(c, "lang", lang)
 	audit.Detail(c, "start", req.Start)
 	audit.Detail(c, "force", req.Force)
-	plan, err := h.rr.ins.plan(c.Request.Context(), win, req.Force)
+	plan, err := h.rr.ins.plan(c.Request.Context(), win, lang, req.Force)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -99,12 +107,17 @@ func (h *Handler) RecruitInsightHistory(c *gin.Context) {
 		response.Error(c, err)
 		return
 	}
-	versions, err := h.rr.repo.insightHistory(c.Request.Context(), win.key())
+	lang, err := parseInsightLang(c.Query("lang"))
 	if err != nil {
 		response.Error(c, err)
 		return
 	}
-	out := &InsightHistory{Period: win.Period, Start: win.Start.Format(dateFmt), End: win.End.Format(dateFmt), Items: []InsightHistoryItem{}}
+	versions, err := h.rr.repo.insightHistory(c.Request.Context(), win.key(lang))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	out := &InsightHistory{Period: win.Period, Lang: lang, Start: win.Start.Format(dateFmt), End: win.End.Format(dateFmt), Items: []InsightHistoryItem{}}
 	for i := range versions {
 		v := &versions[i]
 		by := v.GeneratedFor
