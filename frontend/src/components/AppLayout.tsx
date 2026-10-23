@@ -44,6 +44,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { ErrorBoundary } from './ErrorBoundary'
 import { PageFallback } from './PageFallback'
 import { MockIdentitySwitcher } from './MockIdentitySwitcher'
+import { SidebarFlyout } from './SidebarFlyout'
 import { tools } from '@/modules/tools/registry'
 
 const SIDEBAR_BG = '#0F172A'
@@ -243,6 +244,28 @@ export function AppLayout() {
   // The mobile drawer is always shown expanded; the icon-rail state is desktop only.
   const rail = collapsed && !isMobile
 
+  // The sub-menu of the entry under the pointer, while the sidebar is the icon rail.
+  const [flyout, setFlyout] = useState<{ key: string; el: HTMLElement } | null>(null)
+  const flyoutTimer = useRef<ReturnType<typeof setTimeout>>()
+  const openFlyout = (key: string, el: HTMLElement) => {
+    clearTimeout(flyoutTimer.current)
+    setFlyout({ key, el })
+  }
+  const keepFlyout = () => clearTimeout(flyoutTimer.current)
+  useEffect(() => {
+    if (!flyout) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFlyout(null) }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [flyout])
+  const flyoutItem = flyout ? menuGroups.flatMap((g) => g.items).find((item) => item.key === flyout.key) : undefined
+  const closeFlyout = () => { clearTimeout(flyoutTimer.current); setFlyout(null) }
+  // A short grace period lets the pointer cross the gap between the entry and the panel.
+  const closeFlyoutSoon = () => {
+    clearTimeout(flyoutTimer.current)
+    flyoutTimer.current = setTimeout(() => setFlyout(null), 150)
+  }
+
   const slideEasing = theme.transitions.easing.sharp
   const slideDuration = theme.transitions.duration.leavingScreen
   const fadeTransition = theme.transitions.create('opacity', { easing: slideEasing, duration: slideDuration })
@@ -409,12 +432,16 @@ export function AppLayout() {
 
           return (
             <Box key={item.key}>
-              <Tooltip title={rail ? label : ''} placement="right" arrow>
+              <Tooltip title={rail && !item.children ? label : ''} placement="right" arrow>
                 <ListItemButton
                   // A parent with children is only tinted: its selected entry is the child. (An overview
                   // child shares the parent's own path, so highlighting both would mark two items.)
                   selected={!item.children && (isExactSelected || isParentActive)}
+                  onMouseEnter={rail && item.children ? (e) => openFlyout(item.key, e.currentTarget) : undefined}
+                  onMouseLeave={rail && item.children ? closeFlyoutSoon : undefined}
+                  onFocus={rail && item.children ? (e) => openFlyout(item.key, e.currentTarget) : undefined}
                   onClick={() => {
+                    closeFlyout()
                     // Projects and assets have no page of their own: open their first entry.
                     navigate(item.to ?? (item.key === '/projects' || item.key === '/assets' ? item.children![0].key : item.key))
                     if (isMobile) setMobileOpen(false)
@@ -608,6 +635,18 @@ export function AppLayout() {
     // Same navy as the sidebar/AppBar/main so nothing lighter shows through while
     // main/AppBar slide; overflow-x: clip hides the part that briefly sits past the viewport.
     <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: SIDEBAR_BG, overflowX: 'clip' }}>
+      {/* Sub-menu of a collapsed entry, beside it (once: the drawer content exists twice, desktop and mobile) */}
+      {rail && flyoutItem?.children && (
+        <SidebarFlyout
+          anchorEl={flyout?.el ?? null}
+          title={t(flyoutItem.labelKey)}
+          items={flyoutItem.children.filter(canSee).map((child) => ({ key: child.key, label: t(child.labelKey), selected: childMatches(child, location.pathname) }))}
+          background={SIDEBAR_BG}
+          onSelect={(key) => { closeFlyout(); navigate(key) }}
+          onEnter={keepFlyout}
+          onLeave={closeFlyoutSoon}
+        />
+      )}
       <AppBar
         ref={appBarRef}
         position="fixed"

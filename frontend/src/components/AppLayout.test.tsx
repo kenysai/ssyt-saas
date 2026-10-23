@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
@@ -28,6 +29,55 @@ describe('AppLayout', () => {
     expect(screen.getByText('页面出错了')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '重新加载' })).toBeInTheDocument()
     expect(screen.getAllByRole('navigation').length).toBeGreaterThanOrEqual(2) // the breadcrumb and the side menu are still there
+  })
+
+  describe('the collapsed (icon rail) sidebar', () => {
+    // jsdom has no Element.animate, which the collapse slide uses.
+    beforeEach(() => { HTMLElement.prototype.animate = vi.fn() as never })
+    afterEach(() => { delete (HTMLElement.prototype as { animate?: unknown }).animate })
+
+    const collapsedAt = async (route: string) => {
+      renderWithProviders(
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route path="*" element={<div>page</div>} />
+          </Route>
+        </Routes>,
+        { route },
+      )
+      await userEvent.click(screen.getAllByTestId('ChevronLeftIcon')[0].closest('button')!)
+    }
+
+    it('shows the sub-menu of an entry beside it when the pointer is on the entry', async () => {
+      await collapsedAt('/')
+      expect(screen.queryByRole('button', { name: '变更记录' })).not.toBeInTheDocument()
+      await userEvent.hover(screen.getByRole('button', { name: '人员分配' }))
+      expect(await screen.findByRole('button', { name: '分配概览' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '变更记录' })).toBeInTheDocument()
+    })
+
+    it('goes to the chosen page and closes the panel', async () => {
+      await collapsedAt('/')
+      await userEvent.hover(screen.getByRole('button', { name: '人员分配' }))
+      await userEvent.click(await screen.findByRole('button', { name: '变更记录' }))
+      expect(within(screen.getAllByRole('navigation')[0]).getByText('变更记录')).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('button', { name: '变更记录' })).not.toBeInTheDocument())
+    })
+
+    it('closes the panel on Escape', async () => {
+      await collapsedAt('/')
+      await userEvent.hover(screen.getByRole('button', { name: '人员分配' }))
+      await screen.findByRole('button', { name: '变更记录' })
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('button', { name: '变更记录' })).not.toBeInTheDocument())
+    })
+
+    it('marks the page the user is on inside the panel', async () => {
+      await collapsedAt('/allocation/changes')
+      await userEvent.hover(screen.getByRole('button', { name: '人员分配' }))
+      expect(await screen.findByRole('button', { name: '变更记录' })).toHaveClass('Mui-selected')
+      expect(screen.getByRole('button', { name: '分配概览' })).not.toHaveClass('Mui-selected')
+    })
   })
 
   describe('the allocation sub-menu', () => {
