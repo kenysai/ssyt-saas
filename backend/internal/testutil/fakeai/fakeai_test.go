@@ -297,3 +297,40 @@ func TestRequestsThatAreNotChatCompletionsAreRefused(t *testing.T) {
 		t.Errorf("status %d, calls %d", resp.StatusCode, len(s.Calls()))
 	}
 }
+
+// GET /models lists the models, counts the asks and keeps the Authorization header; a status can be forced, and
+// Reset puts the default list back.
+func TestModelListCanBeScriptedAndIsCounted(t *testing.T) {
+	s := Start()
+	defer s.Close()
+	c := client(s, 5*time.Second)
+	got, err := c.ListModels(context.Background())
+	if err != nil || len(got) != len(DefaultModels()) || got[3].ID != "gpt-image-1" || got[3].EndpointTypes[0] != "image-generation" {
+		t.Fatalf("default list: %+v %v", got, err)
+	}
+	if s.ModelListCalls() != 1 || len(s.ModelListAuth()) != 1 || s.ModelListAuth()[0] != "Bearer fake-key" {
+		t.Errorf("calls %d auth %v", s.ModelListCalls(), s.ModelListAuth())
+	}
+
+	s.SetModels(ModelEntry{ID: "only-one"})
+	if got, _ = c.ListModels(context.Background()); len(got) != 1 || got[0].ID != "only-one" {
+		t.Errorf("scripted list: %+v", got)
+	}
+	s.SetModelsStatus(500)
+	var se *aiclient.StatusError
+	if _, err = c.ListModels(context.Background()); !errors.As(err, &se) || se.Status != 500 {
+		t.Errorf("forced status: %v", err)
+	}
+	// the control route does the same, for the E2E environment
+	res, err := http.Post(s.URL+"/__fake/models", "application/json", strings.NewReader(`{"models":[{"id":"x-1"}],"status":0}`))
+	if err != nil || res.StatusCode != http.StatusNoContent {
+		t.Fatalf("control route: %v %v", res, err)
+	}
+	if got, err = c.ListModels(context.Background()); err != nil || len(got) != 1 || got[0].ID != "x-1" {
+		t.Errorf("after the control route: %+v %v", got, err)
+	}
+	s.Reset()
+	if got, _ = c.ListModels(context.Background()); len(got) != len(DefaultModels()) || s.ModelListCalls() != 1 {
+		t.Errorf("Reset: %d models, %d calls", len(got), s.ModelListCalls())
+	}
+}

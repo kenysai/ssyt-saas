@@ -80,6 +80,31 @@ type Server struct {
 	script func(Request) *Reply
 	modes  map[Kind]*modeState
 	http   *httptest.Server
+
+	// the model list (GET /models)
+	models       []ModelEntry
+	modelsStatus int
+	modelsCalls  int
+	modelsAuth   []string
+}
+
+// ModelEntry is one model of the fake's list; EndpointTypes is the gateway's "supported_endpoint_types".
+type ModelEntry struct {
+	ID            string   `json:"id"`
+	EndpointTypes []string `json:"supported_endpoint_types,omitempty"`
+}
+
+// DefaultModels is what GET /models lists until a test says otherwise: chat models (the app's test AI_MODEL
+// "fake-model" among them) and some that are not for chat.
+func DefaultModels() []ModelEntry {
+	return []ModelEntry{
+		{ID: "fake-model", EndpointTypes: []string{"openai"}},
+		{ID: "deepseek-v4-flash", EndpointTypes: []string{"openai", "openai-response"}},
+		{ID: "claude-sonnet-5", EndpointTypes: []string{"anthropic", "openai"}},
+		{ID: "gpt-image-1", EndpointTypes: []string{"image-generation", "openai"}},
+		{ID: "wan2.6-i2v"},
+		{ID: "text-embedding-3-small"},
+	}
 }
 
 type modeState struct {
@@ -89,7 +114,7 @@ type modeState struct {
 }
 
 // New returns a fake that is not listening; use Handler, or Start for an in-process server.
-func New() *Server { return &Server{modes: map[Kind]*modeState{}} }
+func New() *Server { return &Server{modes: map[Kind]*modeState{}, models: DefaultModels()} }
 
 // Start listens on a free local port and sets URL.
 func Start() *Server {
@@ -137,6 +162,49 @@ func (s *Server) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.calls, s.script, s.modes = nil, nil, map[Kind]*modeState{}
+	s.models, s.modelsStatus, s.modelsCalls, s.modelsAuth = DefaultModels(), 0, 0, nil
+}
+
+// SetModels replaces the list GET /models answers with.
+func (s *Server) SetModels(entries ...ModelEntry) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.models = entries
+}
+
+// SetModelsStatus makes GET /models answer with that HTTP status (0 = the list again).
+func (s *Server) SetModelsStatus(status int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.modelsStatus = status
+}
+
+// ModelListCalls is how many times GET /models was asked, and ModelListAuth the Authorization header of each.
+func (s *Server) ModelListCalls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.modelsCalls
+}
+
+func (s *Server) ModelListAuth() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.modelsAuth...)
+}
+
+func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	s.modelsCalls++
+	s.modelsAuth = append(s.modelsAuth, r.Header.Get("Authorization"))
+	status, entries := s.modelsStatus, append([]ModelEntry(nil), s.models...)
+	s.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	if status != 0 && status != http.StatusOK {
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, `{"error":{"message":"fake gateway failure"}}`)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"object": "list", "success": true, "data": entries})
 }
 
 // Calls returns the requests seen so far, oldest first.
@@ -159,12 +227,29 @@ func (s *Server) Count(k Kind) int {
 	return n
 }
 
-// Handler serves /chat/completions (also under /v1) and the control routes under /__fake/ that the E2E
-// environment uses: POST mode {"kind","mode","times"}, POST reset, GET calls.
+// Handler serves /chat/completions and GET /models (also under /v1) and the control routes under /__fake/ that
+// the E2E environment uses: POST mode {"kind","mode","times"}, POST models {"models","status"}, POST reset, GET calls.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/chat/completions", s.chat)
 	mux.HandleFunc("/v1/chat/completions", s.chat)
+	mux.HandleFunc("/models", s.listModels)
+	mux.HandleFunc("/v1/models", s.listModels)
+	mux.HandleFunc("/__fake/models", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Models []ModelEntry `json:"models"`
+			Status int          `json:"status"`
+		}
+		if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&in) != nil {
+			http.Error(w, "POST {models, status}", http.StatusBadRequest)
+			return
+		}
+		if in.Models != nil {
+			s.SetModels(in.Models...)
+		}
+		s.SetModelsStatus(in.Status)
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("/__fake/mode", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Kind    Kind `json:"kind"`

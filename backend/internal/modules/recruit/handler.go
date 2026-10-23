@@ -17,8 +17,9 @@ import (
 // service.
 type Handler struct {
 	service *Service
-	intake  *Intake // set by WithIntake; nil leaves the intake routes out
-	exam    *Exam   // set by WithExam; nil leaves the exam routes out
+	intake  *Intake       // set by WithIntake; nil leaves the intake routes out
+	models  *ModelCatalog // set by WithModels; nil leaves the model list route out
+	exam    *Exam         // set by WithExam; nil leaves the exam routes out
 }
 
 // NewHandler creates the handler.

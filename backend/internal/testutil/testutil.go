@@ -69,6 +69,8 @@ type Env struct {
 	ReportHandler *report.Handler
 	// ExamSweeper closes exams whose time ran out; its loop is off in the tests, ExamSweep runs one pass.
 	ExamSweeper *recruit.ExamSweeper
+	// RecruitModels is the AI settings page's model list cache; Reset empties it so a test fetches from its own FakeAI.
+	RecruitModels *recruit.ModelCatalog
 	// StorageDir is where the app keeps uploaded files (resume files); tests look in it to see what is stored.
 	StorageDir string
 
@@ -192,6 +194,7 @@ func build(dbURL string) (*Env, error) {
 	env.RecruitWorker = application.RecruitWorker
 	env.ReportHandler = application.ReportHandler
 	env.ExamSweeper = application.ExamSweeper
+	env.RecruitModels = application.RecruitModels
 	env.TypeSafe = application.TypeSafe
 	env.StorageDir = storageDir
 	return env, nil
@@ -316,6 +319,7 @@ func (e *Env) Reset(t testing.TB) {
 	e.FakeTS.Reset()
 	// the recruitment reports are cached per scope for a short time: a test must not read what another test cached
 	e.ReportHandler.ResetRecruitCache()
+	e.RecruitModels.Reset()
 	if e.StorageDir != "" { // the files of the previous test: each test sees only what it stored itself
 		_ = os.RemoveAll(filepath.Join(e.StorageDir, "resumes"))
 	}

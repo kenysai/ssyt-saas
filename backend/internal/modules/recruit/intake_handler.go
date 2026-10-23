@@ -26,6 +26,12 @@ func (h *Handler) WithIntake(in *Intake) *Handler {
 	return h
 }
 
+// WithModels adds the model list of the AI settings page (GET /api/recruit/ai-models).
+func (h *Handler) WithModels(m *ModelCatalog) *Handler {
+	h.models = m
+	return h
+}
+
 // registerIntakeRoutes adds the intake routes next to the others; the candidate ones carry the recruitment scope
 // like every candidate route.
 func (h *Handler) registerIntakeRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) {
@@ -67,6 +73,9 @@ func (h *Handler) registerIntakeRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddle
 		rs.GET("", settings, h.GetAISettings)
 		rs.PUT("/:key", settings, h.PutAISetting)
 		rs.DELETE("/:key", settings, h.DeleteAISetting)
+	}
+	if h.models != nil {
+		r.GET("/recruit/ai-models", settings, h.ListAIModels)
 	}
 }
 
@@ -342,6 +351,16 @@ func (h *Handler) BatchProgress(c *gin.Context) {
 }
 
 // ---------------------------------------------------------------- AI settings
+
+// ListAIModels handles GET /api/recruit/ai-models: the models the AI gateway offers, for the settings page.
+func (h *Handler) ListAIModels(c *gin.Context) {
+	v, err := h.models.List(c.Request.Context())
+	if err != nil {
+		failIntake(c, err)
+		return
+	}
+	response.OK(c, v)
+}
 
 // GetAISettings handles GET /api/recruit/settings.
 func (h *Handler) GetAISettings(c *gin.Context) {
