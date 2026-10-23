@@ -170,7 +170,8 @@ type ArchiveBatchEdit struct {
 }
 
 // Update changes the public columns and the retention of a batch. A public column must be one of the headers of
-// the batch's file; the list is cleaned of blanks and repeats. The retention counts from now.
+// the batch's file; the list is cleaned of blanks and repeats. The retention counts from now. A batch whose retention
+// is over cannot be changed (only deleted).
 func (s *ArchiveService) Update(ctx context.Context, id string, req *ArchiveBatchEdit) (*ArchiveBatch, error) {
 	if req.RetentionDays.Set {
 		if err := CheckRetentionDays(req.RetentionDays.Value); err != nil {
@@ -181,6 +182,9 @@ func (s *ArchiveService) Update(ctx context.Context, id string, req *ArchiveBatc
 		b, err := s.repo.LockArchiveBatch(ctx, tx, id)
 		if err != nil {
 			return err
+		}
+		if b.Expired {
+			return ErrArchiveBatchExpired // a new retention would make its records readable again
 		}
 		var public []string
 		if req.PublicFields.Set {

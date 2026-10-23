@@ -22,6 +22,7 @@ var (
 	ErrArchiveTooManyColumns   = errors.New("文件的列数超过上限（60 列）")
 	ErrArchiveDuplicateFile    = errors.New("该文件已经导入过")
 	ErrArchiveBatchNotFound    = errors.New("导入批次不存在")
+	ErrArchiveBatchExpired     = errors.New("该批次已过期，不能修改，只能删除")
 	ErrArchiveFieldUnknown     = errors.New("公开列必须是该批文件里出现过的表头")
 	ErrArchiveRetentionInvalid = errors.New("保留天数必须在 1 到 3650 之间")
 )
@@ -36,6 +37,7 @@ var archiveErrorSpecs = map[error]errorSpec{
 	ErrArchiveTooManyColumns:   {http.StatusBadRequest, "RECRUIT_ARCHIVE_TOO_MANY_COLUMNS"}, // details {max}
 	ErrArchiveDuplicateFile:    {http.StatusConflict, "RECRUIT_ARCHIVE_DUPLICATE_FILE"},     // details {batch_id}
 	ErrArchiveBatchNotFound:    {http.StatusNotFound, "RECRUIT_ARCHIVE_BATCH_NOT_FOUND"},
+	ErrArchiveBatchExpired:     {http.StatusConflict, "RECRUIT_ARCHIVE_BATCH_EXPIRED"},
 	ErrArchiveFieldUnknown:     {http.StatusBadRequest, "RECRUIT_ARCHIVE_FIELD_UNKNOWN"}, // details {field}
 	ErrArchiveRetentionInvalid: {http.StatusBadRequest, "RECRUIT_ARCHIVE_RETENTION_INVALID"},
 }

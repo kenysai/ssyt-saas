@@ -149,13 +149,15 @@ func TestArchiveBatchRetention(t *testing.T) {
 	if hours() != -1 {
 		t.Error("a refused edit changed the retention")
 	}
-	// an expired batch can be given a new life
+	// an expired batch cannot be given a new life (its records would be readable again): only deleting is left
 	expireBatch(t, env, "b1")
-	r = put(map[string]any{"retention_days": 5})
-	want(t, r, 200)
-	if r.Map(t)["expired"] != false {
-		t.Errorf("a renewed batch is no longer expired: %v", r.Map(t))
+	for _, body := range []map[string]any{{"retention_days": 5}, {"public_fields": []string{"岗位"}}, {"retention_days": nil}} {
+		wantErr(t, put(body), 409, "RECRUIT_ARCHIVE_BATCH_EXPIRED")
 	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM resume_archive_batches WHERE id = 'b1' AND expires_at < now()`); n != 1 {
+		t.Error("a refused edit renewed the batch")
+	}
+	want(t, env.Do(t, full, "DELETE", archivePath+"/batches/b1", nil), 200)
 }
 
 // Deleting a batch: its rows go with it for good, the answer says how many, other batches stay, the hits of its

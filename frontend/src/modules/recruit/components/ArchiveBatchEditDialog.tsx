@@ -25,7 +25,7 @@ export function ArchiveBatchEditDialog({ batch, onClose }: ArchiveBatchEditDialo
   const change: ArchiveBatchEdit = {}
   if (!sameColumns(pub, batch.public_fields)) change.public_fields = pub
   if (retention !== 'keep') change.retention_days = retention === 'forever' ? null : retentionDays(retention)
-  const changed = Object.keys(change).length > 0
+  const changed = !batch.expired && Object.keys(change).length > 0
 
   const mutation = useMutation({
     mutationFn: () => archiveApi.updateBatch(batch.batch_id, change),
@@ -42,7 +42,7 @@ export function ArchiveBatchEditDialog({ batch, onClose }: ArchiveBatchEditDialo
       <DialogTitle>{t('recruit.archiveLib.batch.editTitle', { file: batch.filename })}</DialogTitle>
       <DialogContent>
         <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <ArchivePublicFields headers={batch.headers} value={pub} onChange={setPub} disabled={mutation.isPending} />
+          <ArchivePublicFields headers={batch.headers} value={pub} onChange={setPub} disabled={mutation.isPending || batch.expired} />
           <Box>
             <TextField select fullWidth label={t('recruit.archiveLib.retention.label')} value={retention} onChange={(e) => setRetention(e.target.value as RetentionKey | 'keep')} disabled={mutation.isPending}>
               <MenuItem value="keep">{t('recruit.archiveLib.retention.keep', { current: retentionText(t, batch) })}</MenuItem>
