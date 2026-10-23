@@ -131,8 +131,17 @@ func TestArchiveBatchesMigrationBackfillsAndGrants(t *testing.T) {
 			}
 			return strings.Join(codes, ",")
 		}
-		if got := holders(); got != "admin,t_arch_mgr,t_full" {
-			t.Errorf("recruit:archive-view holders: %s (admin and the roles that held recruit:archive)", got)
+		// (other tests leave roles of their own behind, so the list is checked for who must and must not be on it)
+		got := "," + holders() + ","
+		for _, must := range []string{"admin", "t_arch_mgr", "t_full"} {
+			if !strings.Contains(got, ","+must+",") {
+				t.Errorf("recruit:archive-view must go to %s (it held recruit:archive or is the administrator): %s", must, got)
+			}
+		}
+		for _, mustNot := range []string{"t_arch_other", "t_rec_own", "t_rec_view", "hr", "hr_director"} {
+			if strings.Contains(got, ","+mustNot+",") {
+				t.Errorf("recruit:archive-view must not go to %s (it did not hold recruit:archive): %s", mustNot, got)
+			}
 		}
 
 		// and down takes all of it away again, the rows staying

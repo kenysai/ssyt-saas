@@ -342,8 +342,10 @@ type ArchiveRecord struct {
 	ID          int             `json:"id"`
 	SourceSheet *string         `json:"source_sheet"`
 	Name        *string         `json:"name"`
-	Data        json.RawMessage `json:"data"`
+	Data        json.RawMessage `json:"data"` // only the columns the record's batch makes public
 	CreatedAt   time.Time       `json:"created_at"`
+	// HiddenFieldCount is how many columns of the record are left out of Data
+	HiddenFieldCount int `json:"hidden_field_count"`
 }
 
 // archiveDateKeys are the fields of an archive row's data that carry its date, newest first in the answer
@@ -353,33 +355,44 @@ var archiveDateKeys = []string{"面试日期", "日期"}
 // FindArchiveHits lists the historical records of a phone number, newest first. The number is normalised like
 // the archive's phone_norm; anything that is not a mainland mobile number has no history.
 //
-// Deliberately NOT limited by the owner scope (no ownerCond): like rims, every uploader sees the history of a
-// number whoever imported it, and the row's data may hold sensitive notes from the old system. Narrowing this
-// needs a created_by_user_id column on resume_archive first.
+// Deliberately NOT limited by the owner scope (no ownerCond): every uploader is told that a number has a history
+// whoever imported it, which is the point of a duplicate check. What an uploader is told of the record is another
+// matter: the rows come from an old system and may hold sensitive notes, so each record is cut down to the
+// columns its batch makes public (public_fields; none unless the importer opened them) before it leaves this
+// function, and the batches whose retention is over are not looked at. The callers (the upload streams, the batch
+// import) never get more than that; the whole record is for the people who may browse the library
+// (ListArchive, recruit:archive-view).
 func (r *Repository) FindArchiveHits(ctx context.Context, q Querier, phone string) ([]ArchiveRecord, error) {
 	norm := NormalizePhone(phone)
 	if !isMobile(norm) {
 		return []ArchiveRecord{}, nil
 	}
-	rows, err := q.Query(ctx, `SELECT id, source_sheet, name, data, created_at FROM resume_archive WHERE phone_norm = $1`, norm)
+	rows, err := q.Query(ctx, `
+		SELECT a.id, a.source_sheet, a.name, a.data, a.created_at, b.public_fields
+		FROM resume_archive a JOIN resume_archive_batches b ON b.id = a.import_batch
+		WHERE a.phone_norm = $1 AND `+notExpired("b"), norm)
 	if err != nil {
 		return nil, fmt.Errorf("find archive hits: %w", err)
 	}
 	defer rows.Close()
-	out := []ArchiveRecord{}
+	type hit struct {
+		rec    ArchiveRecord
+		public []string
+	}
+	var hits []hit
 	for rows.Next() {
-		var rec ArchiveRecord
-		if err := rows.Scan(&rec.ID, &rec.SourceSheet, &rec.Name, &rec.Data, &rec.CreatedAt); err != nil {
+		var h hit
+		if err := rows.Scan(&h.rec.ID, &h.rec.SourceSheet, &h.rec.Name, &h.rec.Data, &h.rec.CreatedAt, &h.public); err != nil {
 			return nil, err
 		}
-		out = append(out, rec)
+		hits = append(hits, h)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	date := func(rec ArchiveRecord) string {
+	date := func(data json.RawMessage) string {
 		var d map[string]any
-		if json.Unmarshal(rec.Data, &d) != nil {
+		if json.Unmarshal(data, &d) != nil {
 			return ""
 		}
 		for _, k := range archiveDateKeys {
@@ -389,7 +402,13 @@ func (r *Repository) FindArchiveHits(ctx context.Context, q Querier, phone strin
 		}
 		return ""
 	}
-	sort.SliceStable(out, func(i, j int) bool { return date(out[i]) > date(out[j]) })
+	// the order is by the date of the whole record; what is shown of it is cut afterwards
+	sort.SliceStable(hits, func(i, j int) bool { return date(hits[i].rec.Data) > date(hits[j].rec.Data) })
+	out := make([]ArchiveRecord, len(hits))
+	for i, h := range hits {
+		h.rec.Data, h.rec.HiddenFieldCount = pickPublic(h.rec.Data, h.public)
+		out[i] = h.rec
+	}
 	return out, nil
 }
 
