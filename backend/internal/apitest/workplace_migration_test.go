@@ -92,7 +92,7 @@ func TestWorkplaceMigrationMergesTheAliasIntoTheName(t *testing.T) {
 	if cols != 0 {
 		t.Fatal("alias / sort_order survived the migration")
 	}
-	// the name is unique per company among live rows, ignoring case and spaces; the type only takes own / isv
+	// the name is unique per company among live rows, ignoring case and spaces; the type only takes own / isv / onsite (the last since migration 000202)
 	exec(`SAVEPOINT s`)
 	if _, err := tx.Exec(ctx, `INSERT INTO workplaces (company_id, name) VALUES ($1, 'TECH  PARK')`, cid); err == nil {
 		t.Fatal("a duplicate name was accepted after the migration")
@@ -100,7 +100,7 @@ func TestWorkplaceMigrationMergesTheAliasIntoTheName(t *testing.T) {
 	exec(`ROLLBACK TO SAVEPOINT s`)
 	exec(`SAVEPOINT s2`)
 	if _, err := tx.Exec(ctx, `INSERT INTO workplaces (company_id, name, type) VALUES ($1, 'X', '我司')`, cid); err == nil {
-		t.Fatal("a type other than own / isv was accepted")
+		t.Fatal("a type other than own / isv / onsite was accepted")
 	}
 	exec(`ROLLBACK TO SAVEPOINT s2`)
 	exec(`INSERT INTO workplaces (company_id, name, type) VALUES ($1, 'TECH  PARK', 'isv')`, other)

@@ -75,7 +75,7 @@ describe('WorkplaceSettings', () => {
     const names = () => screen.getAllByRole('row').slice(1).map((r) => within(r).queryByText(/上海总部|北京办公室|杭州办公室/)?.textContent)
     expect(names()).toEqual(['上海总部', '北京办公室', '杭州办公室'])
     await userEvent.click(screen.getByRole('combobox', { name: '类型' }))
-    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['全部', '我司', 'ISV'])
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['全部', '我司', 'ISV', '驻场'])
     await userEvent.click(screen.getByRole('option', { name: 'ISV' }))
     await waitFor(() => expect(screen.queryByText('上海总部')).not.toBeInTheDocument())
     expect(screen.getByText('杭州办公室')).toBeInTheDocument()
@@ -114,6 +114,18 @@ describe('WorkplaceSettings', () => {
     await pick(dialog, '职场类型', 'ISV')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: '客户现场', type: 'isv' })))
+  })
+
+  it('creates an on-site workplace', async () => {
+    show([])
+    const create = vi.spyOn(workplaceApi, 'create').mockResolvedValue(ok(annex))
+    await userEvent.click(await screen.findByRole('button', { name: '新建职场' }))
+    const dialog = await screen.findByRole('dialog')
+    await pick(dialog, '所属公司', '我司')
+    await userEvent.type(within(dialog).getByLabelText(/职场名称/), '杭州 Didi 驻场')
+    await pick(dialog, '职场类型', '驻场')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: '杭州 Didi 驻场', type: 'onsite' })))
   })
 
   it('asks for the company and the name before anything is sent', async () => {

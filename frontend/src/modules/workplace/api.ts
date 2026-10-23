@@ -1,8 +1,8 @@
 import { apiClient } from '@/api/client'
 import type { ApiResponse } from '@/api/types'
 
-// 'own' = 我司, 'isv' = ISV; lists come 我司 first, then by name in pinyin order
-export type WorkplaceType = 'own' | 'isv'
+// 'own' = 我司, 'isv' = ISV, 'onsite' = 驻场 (at a client's site); lists come 我司 first, then by name in pinyin order
+export type WorkplaceType = 'own' | 'isv' | 'onsite'
 
 export interface Workplace {
   id: number

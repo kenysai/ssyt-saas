@@ -4056,7 +4056,8 @@
     },
     "label": {
       "own": "Own",
-      "isv": "ISV"
+      "isv": "ISV",
+      "onsite": "On-site"
     },
     "status": {
       "active": "Active",
@@ -4619,7 +4620,7 @@
     "WORKPLACE_NAME_TAKEN": "The company already has a workplace with this name.",
     "WORKPLACE_NAME_TOO_LONG": "The workplace name cannot exceed 100 characters.",
     "WORKPLACE_NOT_FOUND": "The workplace does not exist.",
-    "WORKPLACE_TYPE_INVALID": "The workplace type must be \"Ours\" or \"ISV\".",
+    "WORKPLACE_TYPE_INVALID": "The workplace type must be \"Ours\", \"ISV\" or \"On-site\".",
     "field": {
       "account_name": "Account name",
       "address": "Address",

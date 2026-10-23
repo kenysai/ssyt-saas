@@ -10,7 +10,7 @@ type Workplace struct {
 	CompanyID     int       `json:"company_id"`
 	CompanyName   string    `json:"company_name"`
 	Name          string    `json:"name"`
-	Type          string    `json:"type"`    // TypeOwn (我司) or TypeISV
+	Type          string    `json:"type"`    // TypeOwn (我司), TypeISV or TypeOnsite (驻场)
 	Address       string    `json:"address"` // optional, "" when none
 	IsActive      bool      `json:"is_active"`
 	EmployeeCount int       `json:"employee_count"` // non-deleted employees
@@ -22,10 +22,11 @@ type Workplace struct {
 	OfferSocialInsuranceNote string `json:"offer_social_insurance_note"`
 }
 
-// Workplace types: stored values, shown as 我司 and ISV.
+// Workplace types: stored values, shown as 我司, ISV and 驻场 (a place at a client's site).
 const (
 	TypeOwn = "own"
 	TypeISV = "isv"
+	TypeOnsite = "onsite"
 )
 
 // SaveWorkplaceRequest is the body for POST and PUT. name is always required. On POST company_id is required,

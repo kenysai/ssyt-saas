@@ -17,7 +17,7 @@ var (
 	ErrCompanyImmutable = apperrors.Def(http.StatusBadRequest, "WORKPLACE_COMPANY_IMMUTABLE", "职场的所属公司不能修改")
 	ErrNameRequired     = apperrors.Def(http.StatusBadRequest, "WORKPLACE_NAME_REQUIRED", "职场名称不能为空")
 	ErrNameTooLong      = apperrors.Def(http.StatusBadRequest, "WORKPLACE_NAME_TOO_LONG", "职场名称不能超过 100 个字符").With("max", maxNameLen)
-	ErrInvalidType      = apperrors.Def(http.StatusBadRequest, "WORKPLACE_TYPE_INVALID", "职场类型只能是“我司”或“ISV”")
+	ErrInvalidType      = apperrors.Def(http.StatusBadRequest, "WORKPLACE_TYPE_INVALID", "职场类型只能是“我司”、“ISV”或“驻场”")
 	ErrAddressTooLong   = apperrors.Def(http.StatusBadRequest, "WORKPLACE_ADDRESS_TOO_LONG", "职场地址不能超过 255 个字符").With("max", maxAddressLen)
 	ErrActiveRequired   = apperrors.Required("is_active")
 	ErrDuplicateName    = apperrors.Def(http.StatusConflict, "WORKPLACE_NAME_TAKEN", "该公司下已有同名职场")
@@ -67,7 +67,7 @@ func normalize(req *SaveWorkplaceRequest) (*normalized, error) {
 		return nil, ErrNameTooLong
 	case n.Address != nil && utf8.RuneCountInString(*n.Address) > maxAddressLen:
 		return nil, ErrAddressTooLong
-	case n.Type != nil && *n.Type != TypeOwn && *n.Type != TypeISV:
+	case n.Type != nil && *n.Type != TypeOwn && *n.Type != TypeISV && *n.Type != TypeOnsite:
 		return nil, ErrInvalidType
 	case n.OfferSalaryStructure != nil && utf8.RuneCountInString(*n.OfferSalaryStructure) > maxOfferSalaryStructureLen:
 		return nil, ErrOfferSalaryStructureTooLong

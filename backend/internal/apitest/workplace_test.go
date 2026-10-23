@@ -59,6 +59,19 @@ func TestWorkplaceCRUD(t *testing.T) {
 	if isv.Map(t)["type"] != "isv" {
 		t.Fatalf("type not taken: %v", isv.Map(t))
 	}
+	onsite := env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{"company_id": cid, "name": "客户驻场", "type": "onsite"})
+	want(t, onsite, 201)
+	if onsite.Map(t)["type"] != "onsite" {
+		t.Fatalf("type not taken: %v", onsite.Map(t))
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE name='客户驻场' AND type='onsite'`); n != 1 {
+		t.Fatal("the on-site workplace was not stored")
+	}
+	bad := env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{"company_id": cid, "name": "别的类型", "type": "other"})
+	want(t, bad, 400)
+	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE name='别的类型'`); n != 0 {
+		t.Fatal("a workplace of an unknown type was stored")
+	}
 
 	r = env.Do(t, testutil.Admin, "PUT", "/api/workplaces/"+itoa(id), map[string]any{
 		"name": "上海总部", "type": "isv", "address": "新地址", "is_active": false,

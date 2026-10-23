@@ -4023,7 +4023,8 @@
     },
     "label": {
       "own": "我司",
-      "isv": "ISV"
+      "isv": "ISV",
+      "onsite": "驻场"
     },
     "status": {
       "active": "启用",
@@ -4586,7 +4587,7 @@
     "WORKPLACE_NAME_TAKEN": "该公司下已有同名职场",
     "WORKPLACE_NAME_TOO_LONG": "职场名称不能超过 100 个字符",
     "WORKPLACE_NOT_FOUND": "职场不存在",
-    "WORKPLACE_TYPE_INVALID": "职场类型只能是“我司”或“ISV”",
+    "WORKPLACE_TYPE_INVALID": "职场类型只能是“我司”、“ISV”或“驻场”",
     "field": {
       "account_name": "账户名称",
       "address": "地址",

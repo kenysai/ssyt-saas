@@ -11,7 +11,7 @@ import { httpStatus } from '@/utils/httpStatus'
 import { apiErrorMessage } from '@/utils/apiError'
 import { workplaceApi, type SaveWorkplaceRequest, type Workplace, type WorkplaceType } from '../api'
 
-const WORKPLACE_TYPES: WorkplaceType[] = ['own', 'isv']
+const WORKPLACE_TYPES: WorkplaceType[] = ['own', 'isv', 'onsite']
 const EMPTY_FORM = { company_id: '', name: '', type: 'own' as WorkplaceType, address: '', salaryStructure: '', socialInsuranceNote: '', is_active: true }
 
 export function WorkplaceSettings() {
