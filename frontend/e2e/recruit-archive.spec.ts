@@ -196,7 +196,8 @@ test.describe('historical resume library without the permission', () => {
   test.afterAll(async () => { await hrApi.dispose() })
 
   test('the menu does not list the library, the page turns the user away, and the server refuses every route', async ({ page }: { page: Page }) => {
-    await page.goto('/hr/candidates')
+    // both entries sit in the talent group: open it, or the absence of the library proves nothing
+    await page.goto('/hr/pool')
     await expect(page.getByRole('button', { name: t('nav.hrPool') })).toBeVisible()
     await expect(page.getByRole('button', { name: t('nav.hrArchive') })).toHaveCount(0)
 

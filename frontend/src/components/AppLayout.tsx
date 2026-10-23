@@ -35,6 +35,8 @@ import {
   NavigateNext as NavigateNextIcon,
   Inventory as InventoryIcon,
   Work as WorkIcon,
+  Contacts as ContactsIcon,
+  Tune as TuneIcon,
 } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
@@ -60,6 +62,9 @@ type MenuItemDef = {
   labelKey: string
   menuCode: string
   children?: ChildItem[]
+  // Where the entry itself leads (clicks and the breadcrumb). An entry with `to` is a heading over its children:
+  // it is open while the page is one of them, and its key is only an id, not a path to match.
+  to?: string
 }
 
 // The menu is grouped by what people do, not by the module that implements it. A group is
@@ -67,6 +72,8 @@ type MenuItemDef = {
 // route, so regrouping never changes who can see what or where a bookmark leads. A group is
 // shown only when at least one of its items is visible to the user.
 type MenuGroupDef = { key: string; labelKey?: string; items: MenuItemDef[] }
+
+const childMatches = (child: ChildItem, pathname: string) => (child.exact ? pathname === child.key : pathname.startsWith(child.key))
 
 const menuGroups: MenuGroupDef[] = [
   {
@@ -89,22 +96,41 @@ const menuGroups: MenuGroupDef[] = [
     labelKey: 'nav.groupHr',
     items: [
       {
-        key: '/hr',
+        key: 'hr-recruit',
         icon: <WorkIcon />,
         labelKey: 'nav.hr',
         menuCode: 'menu:hr',
+        to: '/hr/candidates',
         children: [
           { key: '/hr/overview', labelKey: 'nav.hrOverview', permission: 'recruit:report' },
           { key: '/hr/candidates', labelKey: 'nav.hrCandidates' },
           { key: '/hr/kanban', labelKey: 'nav.hrKanban' },
           { key: '/hr/calendar', labelKey: 'nav.hrCalendar' },
-          { key: '/hr/trash', labelKey: 'nav.hrTrash' },
+          { key: '/hr/onboarding', labelKey: 'nav.hrOnboarding' },
+        ],
+      },
+      {
+        key: 'hr-talent',
+        icon: <ContactsIcon />,
+        labelKey: 'nav.hrTalent',
+        menuCode: 'menu:hr',
+        to: '/hr/pool',
+        children: [
           { key: '/hr/pool', labelKey: 'nav.hrPool' },
           { key: '/hr/archive', labelKey: 'nav.hrArchive', permission: 'recruit:archive-view' },
+        ],
+      },
+      {
+        key: 'hr-config',
+        icon: <TuneIcon />,
+        labelKey: 'nav.hrConfig',
+        menuCode: 'menu:hr',
+        to: '/hr/jobs',
+        children: [
           { key: '/hr/jobs', labelKey: 'nav.hrJobs' },
           { key: '/hr/teams', labelKey: 'nav.hrTeams' },
+          { key: '/hr/trash', labelKey: 'nav.hrTrash' },
           { key: '/hr/settings', labelKey: 'nav.hrSettings', permission: 'recruit:settings' },
-          { key: '/hr/onboarding', labelKey: 'nav.hrOnboarding' },
         ],
       },
     ],
@@ -251,11 +277,10 @@ export function AppLayout() {
       // An overview child shares its parent's path, which is a prefix of every sibling's, so
       // it must match exactly or it would claim /hr/jobs for itself.
       for (const child of item.children ?? []) {
-        const matches = child.exact ? pathname === child.key : pathname.startsWith(child.key)
-        if (matches) {
+        if (childMatches(child, pathname)) {
           return [
             { label: t('nav.home'), href: '/' },
-            { label: t(item.labelKey), href: item.key },
+            { label: t(item.labelKey), href: item.to ?? item.key },
             { label: t(child.labelKey) },
           ]
         }
@@ -375,8 +400,9 @@ export function AppLayout() {
             )}
         {group.items.map((item) => {
           const label = t(item.labelKey)
-          const isParentActive =
-            item.key !== '/'
+          const isParentActive = item.to
+            ? item.children!.some((child) => childMatches(child, location.pathname))
+            : item.key !== '/'
               ? location.pathname.startsWith(item.key)
               : location.pathname === '/'
           const isExactSelected = location.pathname === item.key
@@ -390,7 +416,7 @@ export function AppLayout() {
                   selected={!item.children && (isExactSelected || isParentActive)}
                   onClick={() => {
                     // Projects and assets have no page of their own: open their first entry.
-                    navigate(item.key === '/projects' || item.key === '/assets' ? item.children![0].key : item.key)
+                    navigate(item.to ?? (item.key === '/projects' || item.key === '/assets' ? item.children![0].key : item.key))
                     if (isMobile) setMobileOpen(false)
                   }}
                   sx={{
@@ -439,7 +465,7 @@ export function AppLayout() {
                   <List disablePadding sx={{ pl: 1.5 }}>
                     {item.children.filter(canSee).map((child) => {
                       const childLabel = t(child.labelKey)
-                      const isChildSelected = child.exact ? location.pathname === child.key : location.pathname.startsWith(child.key)
+                      const isChildSelected = childMatches(child, location.pathname)
                       return (
                         <ListItemButton
                           key={child.key}

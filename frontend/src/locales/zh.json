@@ -169,6 +169,8 @@
     "hrKanban": "招聘看板",
     "hrCalendar": "面试日历",
     "hrOnboarding": "待入职",
+    "hrTalent": "人才库",
+    "hrConfig": "招聘设置",
     "hrOverview": "数据大屏"
   },
   "login": {

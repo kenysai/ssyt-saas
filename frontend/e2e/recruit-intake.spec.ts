@@ -311,8 +311,9 @@ test.describe('the AI settings without the permission', () => {
   })
 
   test('HR sees no entry for them in the menu, the address says there is no access, and the API refuses with 403', async ({ page }) => {
-    await page.goto('/hr/candidates')
-    await expect(page.getByRole('button', { name: t('recruit.action.createCandidate') })).toBeVisible()
+    // the settings entry sits in the setup group: open that group first, or its absence proves nothing
+    await page.goto('/hr/jobs')
+    await expect(page.getByRole('button', { name: t('nav.hrTeams') })).toBeVisible()
     await expect(page.getByRole('button', { name: t('nav.hrSettings') })).toHaveCount(0)
     await page.goto('/hr/settings')
     await expect(page.getByText(t('common.error.noAccessDetail'))).toBeVisible()

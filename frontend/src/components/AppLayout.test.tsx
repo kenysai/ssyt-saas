@@ -67,7 +67,7 @@ describe('AppLayout', () => {
             <Route path="*" element={<div>page</div>} />
           </Route>
         </Routes>,
-        { route: '/hr/candidates' },
+        { route: '/hr/jobs' },
       )
     }
 
@@ -78,7 +78,7 @@ describe('AppLayout', () => {
 
     it('is not listed without the permission', () => {
       at(['recruit:view'])
-      expect(screen.getByRole('button', { name: '候选人管理' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '职位管理' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: '招聘 AI 设置' })).not.toBeInTheDocument()
     })
 
@@ -97,7 +97,7 @@ describe('AppLayout', () => {
             <Route path="*" element={<div>page</div>} />
           </Route>
         </Routes>,
-        { route: '/hr/candidates' },
+        { route: '/hr/pool' },
       )
     }
 
@@ -118,6 +118,46 @@ describe('AppLayout', () => {
     it('does not list the library for who can manage it but not read it (the two are separate permissions)', () => {
       at(['recruit:view', 'recruit:archive'])
       expect(screen.queryByRole('button', { name: '历史简历库' })).not.toBeInTheDocument()
+    })
+  })
+  describe('the recruitment entries are grouped as flow, talent and setup, in that order', () => {
+    const at = (route: string, roles: string[] = ['admin']) => {
+      useAuthStore.setState({ isAuthenticated: true, user: { user_id: 'u', name: 'T', roles }, menus: ['menu:hr'], permissions: [] })
+      return renderWithProviders(
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route path="*" element={<div>page</div>} />
+          </Route>
+        </Routes>,
+        { route },
+      )
+    }
+    const names = () => screen.getAllByRole('button').map((b) => b.textContent)
+
+    it('lists the three groups under the human resources heading, and opens the one the page belongs to', () => {
+      at('/hr/candidates')
+      expect(names().filter((n) => ['招聘管理', '人才库', '招聘设置'].includes(n ?? ''))).toEqual(['招聘管理', '人才库', '招聘设置'])
+      expect(names().filter((n) => ['数据大屏', '候选人管理', '招聘看板', '面试日历', '待入职'].includes(n ?? ''))).toEqual([
+        '数据大屏', '候选人管理', '招聘看板', '面试日历', '待入职',
+      ])
+      expect(screen.queryByRole('button', { name: '储备人才库' })).not.toBeInTheDocument()
+    })
+
+    it('puts the talent pool before the library, and the job list, the teams, the recycle bin and the AI settings in that order', () => {
+      const { unmount } = at('/hr/pool')
+      expect(names().filter((n) => ['储备人才库', '历史简历库'].includes(n ?? ''))).toEqual(['储备人才库', '历史简历库'])
+      unmount()
+      at('/hr/trash')
+      expect(names().filter((n) => ['职位管理', '项目组', '回收站', '招聘 AI 设置'].includes(n ?? ''))).toEqual([
+        '职位管理', '项目组', '回收站', '招聘 AI 设置',
+      ])
+    })
+
+    it('names the group in the breadcrumb of a page', () => {
+      at('/hr/archive')
+      const crumbs = screen.getAllByRole('navigation')[0]
+      expect(crumbs).toHaveTextContent('人才库')
+      expect(crumbs).toHaveTextContent('历史简历库')
     })
   })
 })

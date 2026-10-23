@@ -169,6 +169,8 @@
     "hrKanban": "Recruitment board",
     "hrCalendar": "Interview calendar",
     "hrOnboarding": "Pending onboarding",
+    "hrTalent": "Talent",
+    "hrConfig": "Recruiting setup",
     "hrOverview": "Dashboard & reports"
   },
   "login": {
