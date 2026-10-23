@@ -67,6 +67,7 @@ export function useExamSession(token: string) {
   const savingRef = useRef(false)
   const queuedRef = useRef(false)
   const submittingRef = useRef(false)
+  const startingRef = useRef(false)
   const offsetRef = useRef(0)
   const deadlineRef = useRef<string | null>(null)
   const timedRef = useRef(false)
@@ -129,7 +130,8 @@ export function useExamSession(token: string) {
   // ---------------------------------------------------------------- starting
 
   const start = useCallback(async () => {
-    if (starting || (phaseRef.current !== 'intro')) return
+    if (startingRef.current || phaseRef.current !== 'intro') return
+    startingRef.current = true
     setStarting(true)
     setStartError('')
     // Full screen needs the click that called this: ask for it first, the candidate may refuse (the exits are counted anyway).
@@ -163,9 +165,10 @@ export function useExamSession(token: string) {
       if (over) end(over)
       else setStartError(t(f === 'rateLimited' ? 'recruit.exam.public.tryLater' : 'recruit.exam.public.startFailed'))
     } finally {
+      startingRef.current = false
       setStarting(false)
     }
-  }, [starting, token, meta, t, setPhase, end])
+  }, [token, meta, t, setPhase, end])
 
   // ---------------------------------------------------------------- answering and saving
 
