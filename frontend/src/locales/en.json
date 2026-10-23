@@ -1291,6 +1291,8 @@
       "reason": "Reason"
     },
     "detail": {
+      "basicSection": "Basics",
+      "scheduleSection": "Schedule and billing",
       "title": "Project Detail - {{name}}",
       "code": "Code: ",
       "client": "Client: ",

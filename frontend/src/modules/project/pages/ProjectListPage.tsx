@@ -1,8 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  Card,
-  CardContent,
   Typography,
   Box,
   Button,
@@ -19,7 +17,6 @@ import {
   InputAdornment,
   Chip,
   Grid,
-  Drawer,
   Menu,
   ListItemIcon,
   ListItemText,
@@ -47,7 +44,6 @@ import {
   Refresh as RefreshIcon,
   Visibility as VisibilityIcon,
   Edit as EditIcon,
-  History as HistoryIcon,
   Upload as UploadIcon,
   SwapHoriz as SwapIcon,
   RemoveCircle as LeaveIcon,
@@ -63,7 +59,7 @@ import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog
 import { employeeApi } from '@/modules/employee/api'
 import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
-import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell } from '@/components'
+import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, DetailField } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -307,6 +303,8 @@ function ProjectFormFields({ formData, onChange, clients, owners, editing, statu
 
 export function ProjectListPage() {
   const { t } = useTranslation()
+  // The detail labels carry their own trailing colon; the drawer lays labels out itself.
+  const detailLabel = (key: string) => t(`project.detail.${key}`).replace(/[：:]\s*$/, '')
 
   const projectStatusText: Record<string, string> = useMemo(() => ({
     pending: t('project.status.pending'),
@@ -944,128 +942,116 @@ export function ProjectListPage() {
       </Dialog>
 
       {/* Detail Drawer */}
-      <Drawer open={detailDrawerOpen} onClose={() => setDetailDrawerOpen(false)} anchor="right">
-        <Box sx={{ width: 450, p: 2 }}>
-          {selectedProject && (
-            <>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                <Typography variant="h6">{t('project.detail.title', { name: selectedProject.name })}</Typography>
-                <Box>
-                  {canEdit && (
-                    <IconButton size="small" onClick={() => handleEdit(selectedProject)} title={t('common.action.edit')}>
-                      <EditIcon fontSize="small" />
-                    </IconButton>
-                  )}
-                  {canEdit && statusTransitions[selectedProject.status]?.length > 0 && (
-                    <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, selectedProject)} title={t('project.action.changeStatus')}>
-                      <SwapIcon fontSize="small" />
-                    </IconButton>
-                  )}
-                </Box>
-              </Box>
-              <Card variant="outlined" sx={{ mb: 2 }}>
-                <CardContent>
-                  <Typography><strong>{t('project.detail.code')}</strong>{selectedProject.code || '-'}</Typography>
-                  <Typography><strong>{t('project.detail.client')}</strong>{selectedProject.client?.name || '-'}</Typography>
-                  <Typography>
-                    <strong>{t('project.detail.status')}</strong>
-                    <Chip
-                      label={projectStatusText[selectedProject.status] || selectedProject.status}
-                      color={projectStatusColors[selectedProject.status] || 'default'}
-                      size="small"
-                      sx={{ ml: 1 }}
-                    />
-                  </Typography>
-                  <Typography><strong>{t('project.detail.owner')}</strong>{selectedProject.owner?.name || '-'}</Typography>
-                  <Typography>
-                    <strong>{t('project.detail.clientOwner')}</strong>
-                    {selectedProject.client_owner_name || '-'}
-                    {selectedProject.client_owner_phone ? ` (${selectedProject.client_owner_phone})` : ''}
-                  </Typography>
-                  <Typography><strong>{t('project.detail.phase')}</strong>{selectedProject.phase || '-'}</Typography>
-                  <Typography><strong>{t('project.detail.startDate')}</strong>{dateOnly(selectedProject.start_date) || '-'}</Typography>
-                  <Typography><strong>{t('project.detail.endDate')}</strong>{dateOnly(selectedProject.end_date) || '-'}</Typography>
-                  <Typography><strong>{t('project.detail.estEndDate')}</strong>{dateOnly(selectedProject.estimated_end_date) || '-'}</Typography>
-                  {selectedProject.contract_amount != null && (
-                    <Typography><strong>{t('project.detail.contractAmount')}</strong>{selectedProject.contract_amount}</Typography>
-                  )}
-                  <Typography><strong>{t('project.detail.billingType')}</strong>{selectedProject.billing_type ? t(`project.billingType.${selectedProject.billing_type}`, { defaultValue: selectedProject.billing_type }) : '-'}</Typography>
-                  <Typography><strong>{t('project.detail.billingFreq')}</strong>{selectedProject.billing_frequency ? t(`project.billingFrequency.${selectedProject.billing_frequency}`, { defaultValue: selectedProject.billing_frequency }) : '-'}</Typography>
-                </CardContent>
-              </Card>
-              {selectedProject.description && (
-                <Card variant="outlined" sx={{ mb: 2 }}>
-                  <CardContent>
-                    <Typography variant="subtitle2">{t('project.detail.descriptionSection')}</Typography>
-                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedProject.description}</Typography>
-                  </CardContent>
-                </Card>
+      <DetailDrawer
+        open={detailDrawerOpen}
+        onClose={() => setDetailDrawerOpen(false)}
+        title={selectedProject ? t('project.detail.title', { name: selectedProject.name }) : ''}
+        actions={selectedProject && canEdit && (
+          <>
+            <IconButton size="small" onClick={() => handleEdit(selectedProject)} title={t('common.action.edit')}>
+              <EditIcon fontSize="small" />
+            </IconButton>
+            {statusTransitions[selectedProject.status]?.length > 0 && (
+              <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, selectedProject)} title={t('project.action.changeStatus')}>
+                <SwapIcon fontSize="small" />
+              </IconButton>
+            )}
+          </>
+        )}
+      >
+        {selectedProject && (
+          <>
+            <DetailSection title={t('project.detail.basicSection')}>
+              <DetailField label={detailLabel('code')}>{selectedProject.code}</DetailField>
+              <DetailField label={detailLabel('client')}>{selectedProject.client?.name}</DetailField>
+              <DetailField label={detailLabel('status')}>
+                <Chip
+                  label={projectStatusText[selectedProject.status] || selectedProject.status}
+                  color={projectStatusColors[selectedProject.status] || 'default'}
+                  size="small"
+                />
+              </DetailField>
+              <DetailField label={detailLabel('owner')}>{selectedProject.owner?.name}</DetailField>
+              <DetailField label={detailLabel('clientOwner')}>
+                {selectedProject.client_owner_name
+                  ? `${selectedProject.client_owner_name}${selectedProject.client_owner_phone ? ` (${selectedProject.client_owner_phone})` : ''}`
+                  : null}
+              </DetailField>
+              <DetailField label={detailLabel('phase')}>{selectedProject.phase}</DetailField>
+            </DetailSection>
+
+            <DetailSection title={t('project.detail.scheduleSection')}>
+              <DetailField label={detailLabel('startDate')}>{dateOnly(selectedProject.start_date)}</DetailField>
+              <DetailField label={detailLabel('endDate')}>{dateOnly(selectedProject.end_date)}</DetailField>
+              <DetailField label={detailLabel('estEndDate')}>{dateOnly(selectedProject.estimated_end_date)}</DetailField>
+              {selectedProject.contract_amount != null && (
+                <DetailField label={detailLabel('contractAmount')}>{selectedProject.contract_amount}</DetailField>
               )}
-              {selectedProject.notes && (
-                <Card variant="outlined" sx={{ mb: 2 }}>
-                  <CardContent>
-                    <Typography variant="subtitle2">{t('project.detail.notes')}</Typography>
-                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedProject.notes}</Typography>
-                  </CardContent>
-                </Card>
-              )}
-              {/* Status History Timeline */}
-              <Card variant="outlined">
-                <CardContent>
-                  <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-                    <HistoryIcon sx={{ mr: 1 }} fontSize="small" />
-                    <Typography variant="subtitle2">{t('project.detail.statusHistory')}</Typography>
-                  </Box>
-                  {statusLogs.length > 0 ? (
-                    <Timeline position="left" sx={{ m: 0, p: 0, '& .MuiTimelineItem-root': { minHeight: 40 } }}>
-                      {statusLogs.map((log, index) => (
-                        <TimelineItem key={log.id}>
-                          <TimelineSeparator>
-                            <TimelineDot color={index === 0 ? 'primary' : 'grey'} />
-                            {index < statusLogs.length - 1 && <TimelineConnector />}
-                          </TimelineSeparator>
-                          <TimelineContent sx={{ py: 0.5 }}>
-                            <Typography variant="body2">
-                              <Chip
-                                label={log.old_status ? (projectStatusText[log.old_status] || log.old_status) : t('project.detail.initialStatus')}
-                                size="small"
-                                sx={{ mr: 0.5 }}
-                              />
-                              →
-                              <Chip
-                                label={projectStatusText[log.new_status] || log.new_status}
-                                size="small"
-                                color={projectStatusColors[log.new_status] || 'default'}
-                                sx={{ ml: 0.5 }}
-                              />
+              <DetailField label={detailLabel('billingType')}>{selectedProject.billing_type ? t(`project.billingType.${selectedProject.billing_type}`, { defaultValue: selectedProject.billing_type }) : null}</DetailField>
+              <DetailField label={detailLabel('billingFreq')}>{selectedProject.billing_frequency ? t(`project.billingFrequency.${selectedProject.billing_frequency}`, { defaultValue: selectedProject.billing_frequency }) : null}</DetailField>
+            </DetailSection>
+
+            {selectedProject.description && (
+              <DetailSection title={t('project.detail.descriptionSection')}>
+                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedProject.description}</Typography>
+              </DetailSection>
+            )}
+            {selectedProject.notes && (
+              <DetailSection title={t('project.detail.notes')}>
+                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedProject.notes}</Typography>
+              </DetailSection>
+            )}
+
+            {/* Status History Timeline */}
+            <DetailSection title={t('project.detail.statusHistory')}>
+              {statusLogs.length > 0 ? (
+                <Timeline position="left" sx={{ m: 0, p: 0, '& .MuiTimelineItem-root': { minHeight: 40 } }}>
+                  {statusLogs.map((log, index) => (
+                    <TimelineItem key={log.id}>
+                      <TimelineSeparator>
+                        <TimelineDot color={index === 0 ? 'primary' : 'grey'} />
+                        {index < statusLogs.length - 1 && <TimelineConnector />}
+                      </TimelineSeparator>
+                      <TimelineContent sx={{ py: 0.5 }}>
+                        <Typography variant="body2">
+                          <Chip
+                            label={log.old_status ? (projectStatusText[log.old_status] || log.old_status) : t('project.detail.initialStatus')}
+                            size="small"
+                            sx={{ mr: 0.5 }}
+                          />
+                          →
+                          <Chip
+                            label={projectStatusText[log.new_status] || log.new_status}
+                            size="small"
+                            color={projectStatusColors[log.new_status] || 'default'}
+                            sx={{ ml: 0.5 }}
+                          />
+                        </Typography>
+                        {log.reason && (
+                          <Box sx={{ display: 'block' }}>
+                            <Typography variant="caption" color="text.secondary">
+                              {t('project.detail.reason', { reason: log.reason })}
                             </Typography>
-                            {log.reason && (
-                              <Box sx={{ display: 'block' }}>
-                                <Typography variant="caption" color="text.secondary">
-                                  {t('project.detail.reason', { reason: log.reason })}
-                                </Typography>
-                              </Box>
-                            )}
-                            <Box sx={{ display: 'block' }}>
-                              <Typography variant="caption" color="text.secondary">
-                                {formatDateTime(log.changed_at)} {log.changed_by && `by ${log.changed_by}`}
-                              </Typography>
-                            </Box>
-                          </TimelineContent>
-                        </TimelineItem>
-                      ))}
-                    </Timeline>
-                  ) : (
-                    <Typography variant="body2" color="text.secondary">
-                      {t('project.detail.noStatusHistory')}
-                    </Typography>
-                  )}
-                </CardContent>
-              </Card>
-            </>
-          )}
-        </Box>
-      </Drawer>
+                          </Box>
+                        )}
+                        <Box sx={{ display: 'block' }}>
+                          <Typography variant="caption" color="text.secondary">
+                            {formatDateTime(log.changed_at)} {log.changed_by && `by ${log.changed_by}`}
+                          </Typography>
+                        </Box>
+                      </TimelineContent>
+                    </TimelineItem>
+                  ))}
+                </Timeline>
+              ) : (
+                <Typography variant="body2" color="text.secondary">
+                  {t('project.detail.noStatusHistory')}
+                </Typography>
+              )}
+            </DetailSection>
+          </>
+        )}
+      </DetailDrawer>
 
       <ImportDialog<ImportProjectRow, ImportProjectResultRow>
         open={importOpen}

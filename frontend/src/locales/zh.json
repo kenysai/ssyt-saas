@@ -1291,6 +1291,8 @@
       "reason": "原因说明"
     },
     "detail": {
+      "basicSection": "基本信息",
+      "scheduleSection": "周期与结算",
       "title": "项目详情 - {{name}}",
       "code": "编码：",
       "client": "客户：",
