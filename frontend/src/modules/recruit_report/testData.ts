@@ -2,6 +2,14 @@ import type {
   DailyReport, FunnelStage, HRPerformance, InsightVersion, MonthlyReport, Overview, Signal, TeamPerf, WeeklyReport,
 } from './api'
 
+// What the tests need of a spied call (the spy itself is typed by the call it replaces, which a variable shared by the
+// tests of a file cannot be).
+export interface Spy {
+  mock: { calls: unknown[][]; lastCall: unknown[] | undefined }
+  mockResolvedValue: (v: never) => unknown
+  mockRejectedValueOnce: (v: unknown) => unknown
+}
+
 // Answers of the report endpoints for the tests of the screens (the shapes the server sends).
 export const ok = <T,>(data: T) => ({ success: true, data }) as never
 export const apiError = (status: number, code: string, details?: unknown) =>

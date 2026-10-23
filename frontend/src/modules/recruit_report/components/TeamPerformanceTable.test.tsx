@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { fmtPct } from '../utils'
 import type { TeamPerf } from '../api'
