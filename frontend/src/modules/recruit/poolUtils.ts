@@ -22,7 +22,7 @@ export function poolDays(reservedAt: string | null | undefined, now: number = Da
 export function poolAgeLabel(t: TFunction, reservedAt: string | null | undefined, now: number = Date.now()): string {
   const days = poolDays(reservedAt, now)
   if (days == null) return ''
-  return days === 0 ? t('recruit.pool.today') : t('recruit.pool.age', { days })
+  return days === 0 ? t('recruit.pool.today') : t('recruit.pool.age', { count: days })
 }
 
 // ---------------------------------------------------------------- the outcome of one activation

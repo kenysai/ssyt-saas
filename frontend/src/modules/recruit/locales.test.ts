@@ -132,7 +132,8 @@ describe('recruit intake wording', () => {
     expect(keys).toContain('file_success')
     for (const key of keys) {
       expect(has(zhRecruit, `intake.batchLog.${key}`), `zh batch log ${key}`).toBe(true)
-      expect(has(enRecruit, `intake.batchLog.${key}`), `en batch log ${key}`).toBe(true)
+      // English may spell a count as _one / _other (the repo's plural convention)
+      expect(has(enRecruit, `intake.batchLog.${key}`) || has(enRecruit, `intake.batchLog.${key}_other`), `en batch log ${key}`).toBe(true)
     }
   })
 
