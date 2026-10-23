@@ -212,7 +212,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	// shadow, when an administrator switches exam_grader_mode on.
 	recruitExam := recruit.NewExam(recruitRepo, aiClient, recruitSettings, cfg.AI.Model, tsClient, log)
 	examSweeper := recruitExam.Sweeper()
-	recruitHandler := recruit.NewHandler(recruitService).WithIntake(recruitIntake).WithExam(recruitExam)
+	recruitHandler := recruit.NewHandler(recruitService).WithIntake(recruitIntake).WithExam(recruitExam).WithEmployees(empService)
 
 	// Initialize allocation module
 	allocationRepo := allocation.NewRepository(database.Pool)

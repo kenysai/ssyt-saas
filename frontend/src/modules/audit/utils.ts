@@ -79,7 +79,7 @@ export const AUDIT_ACTIONS = [
   'verify', 'callback',
   'upload_resume', 'reupload_resume', 'batch_upload', 'rescore', 'parse_structure', 'reanalyze',
   'feedback_token', 'parse_link', 'submit_feedback',
-  'send', 'accept', 'decline', 'generate_link', 'default', 'disable', 'enable',
+  'send', 'accept', 'decline', 'generate_link', 'default', 'disable', 'enable', 'create_employee', 'link_employee',
   'audit.purge', 'invitation.created', 'first_admin.created', 'passkeys.revoked',
   'ai_summary',
   'generate', 'grade', 'start_exam', 'submit_exam',

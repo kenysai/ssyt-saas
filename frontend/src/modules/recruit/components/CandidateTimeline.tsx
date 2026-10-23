@@ -5,6 +5,7 @@ import {
   Autorenew as RecycleIcon,
   Assignment as ExamSentIcon,
   AssignmentTurnedIn as ExamSubmittedIcon,
+  Badge as BadgeIcon,
   Chat as NoteIcon,
   Delete as DeleteIcon,
   Edit as EditIcon,
@@ -48,6 +49,7 @@ const EVENT_META: Partial<Record<EventType, { key: string; Icon: ElementType; to
   笔试链接已发送: { key: 'examSent', Icon: ExamSentIcon, tone: 'info' },
   笔试已交卷: { key: 'examSubmitted', Icon: ExamSubmittedIcon, tone: 'warning' },
   笔试已判卷: { key: 'examGraded', Icon: ExamGradedIcon, tone: 'success' },
+  员工档案变更: { key: 'employeeLinked', Icon: BadgeIcon, tone: 'success' },
 }
 
 interface CandidateTimelineProps {

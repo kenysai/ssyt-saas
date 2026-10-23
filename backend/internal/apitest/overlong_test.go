@@ -59,6 +59,7 @@ var noStringInput = map[string]string{
 	"POST /api/allocations/recalculate":             "no body",
 
 	"POST /api/candidates/:id/interviews/:iid/feedback-token": "a boolean",
+	"POST /api/candidates/:id/link-employee":                  "an employee id and a boolean",
 }
 
 // notFuzzed are the write routes this test cannot drive, and where they are covered instead.
@@ -337,6 +338,10 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 				"result": "通过", "technical_feedback": "反馈", "meeting_link": "https://meet.example.com/x", "meeting_platform": "腾讯会议", "advance_to": "keep"}},
 		{route: "POST /api/interviews/parse-link", path: fixed("/api/interviews/parse-link"), ok: 200,
 			body: map[string]any{"text": "5月1日 10:00"}},
+		// candidate to employee: a fresh candidate waiting to onboard for every request, since a record is made once
+		{route: "POST /api/candidates/:id/create-employee", path: func() string { return cpath(hireCandidate(t, env, "超长建档"), "/create-employee") }, ok: 201,
+			body: map[string]any{"name": "建档员工#N#", "english_name": "Hire", "email": "h#N#@example.com", "phone": "1370000#N#", "position": "后端", "base_city": "上海",
+				"company_id": env.DefaultCompanyID(t)}},
 		{route: "POST /api/interview-feedback/:token", path: func() string {
 			feedbackSeq++
 			token := fmt.Sprintf("%043d", feedbackSeq) // a well-formed token, one per request (a link answers once)

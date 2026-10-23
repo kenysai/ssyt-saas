@@ -20,6 +20,8 @@ type Service struct {
 	// that is deleted for good, and the call that wakes the analysis worker after something was queued.
 	files FileStore
 	wake  func()
+	// employees is the employee module, set by Handler.WithEmployees: the candidate-to-employee routes need it.
+	employees EmployeeCreator
 }
 
 // NewService creates the service.

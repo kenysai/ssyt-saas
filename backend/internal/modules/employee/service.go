@@ -26,8 +26,24 @@ func NewService(repo *Repository, dbPool *pgxpool.Pool) *Service {
 	return &Service{repo: repo, dbPool: dbPool}
 }
 
+// CreateOptions lets a caller join the creation to its own work in the same transaction.
+type CreateOptions struct {
+	// BeforeInsert runs first in the transaction, before the company row is locked: a caller that locks its own
+	// rows keeps its lock order (its rows, then the company).
+	BeforeInsert func(ctx context.Context, tx pgx.Tx) error
+	// AfterInsert runs before the commit; an error rolls the employee back (and its number is not used up).
+	AfterInsert func(ctx context.Context, tx pgx.Tx, emp *Employee) error
+	// AuditRemark replaces the remark of the "create" audit row.
+	AuditRemark string
+}
+
 // Create creates a new employee
 func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, changedBy string) (*Employee, error) {
+	return s.CreateWith(ctx, req, changedBy, CreateOptions{})
+}
+
+// CreateWith is Create with the caller's own work joined to the transaction (see CreateOptions).
+func (s *Service) CreateWith(ctx context.Context, req *CreateEmployeeRequest, changedBy string, opt CreateOptions) (*Employee, error) {
 	if req.Name == "" {
 		return nil, ErrEmployeeNameRequired
 	}
@@ -204,6 +220,11 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
+	if opt.BeforeInsert != nil {
+		if err := opt.BeforeInsert(ctx, tx); err != nil {
+			return nil, err
+		}
+	}
 	if emp.EmployeeNo == "" {
 		no, err := company.GenerateEmployeeNo(ctx, tx, companyID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -242,6 +263,11 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 			return nil, fmt.Errorf("log the new employee's assignment: %w", err)
 		}
 	}
+	if opt.AfterInsert != nil {
+		if err := opt.AfterInsert(ctx, tx, emp); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -258,12 +284,16 @@ func (s *Service) Create(ctx context.Context, req *CreateEmployeeRequest, change
 	}
 
 	// Create audit log
+	remark := "Employee created"
+	if opt.AuditRemark != "" {
+		remark = opt.AuditRemark
+	}
 	s.repo.CreateAuditLog(ctx, &AuditLog{
 		EmployeeID: emp.ID,
 		Action:     "create",
 		ChangedBy:  changedBy,
 		ChangedAt:  time.Now(),
-		Remark:     "Employee created",
+		Remark:     remark,
 	})
 
 	// Reload departments for the response. The write has already succeeded, so

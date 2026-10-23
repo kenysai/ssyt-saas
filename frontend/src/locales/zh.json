@@ -391,7 +391,8 @@
     "action": {
       "import": "导入",
       "add": "添加员工",
-      "wecomSync": "企业微信同步"
+      "wecomSync": "企业微信同步",
+      "linkToEmployee": "关联到该员工"
     },
     "filter": {
       "searchName": "搜索姓名",
@@ -410,7 +411,16 @@
       "sectionOrg": "组织与岗位",
       "sectionContact": "联系方式",
       "sectionSkill": "技能",
-      "sectionProject": "项目分配"
+      "sectionProject": "项目分配",
+      "fromCandidateBanner": "根据候选人「{{name}}」的已接受 Offer 预填。部门、职级、性别等 Offer 里没有的信息，请补充。",
+      "fromCandidateDropped": "以下内容没能从 Offer 带入，请手动选择：{{fields}}",
+      "salaryElsewhere": "Offer 月薪不在这里写入：请由有「查看敏感信息」权限的人在员工详情里录入。",
+      "duplicateReason": {
+        "phone": "手机号相同",
+        "email": "邮箱相同",
+        "name_company": "姓名和公司相同",
+        "name_pinyin_company": "姓名拼音和公司相同"
+      }
     },
     "field": {
       "project": "项目",
@@ -437,7 +447,10 @@
       "emergencyPhone": "紧急联系电话",
       "company": "公司",
       "workplace": "职场",
-      "baseCity": "Base地"
+      "baseCity": "Base地",
+      "confirmNotSame": "我确认这不是同一个人",
+      "markOnboarded": "同时标记候选人为已入职",
+      "writeSalary": "同时把 Offer 月薪（{{salary}} 元/月）写入 HR 资料"
     },
     "placeholder": {
       "baseCity": "选择或输入城市",
@@ -454,7 +467,11 @@
     "warning": {
       "levelNotConfigured": "等级\"{{level}}\"不在系统配置中",
       "positionNotConfigured": "岗位\"{{position}}\"不在系统配置中",
-      "editSuggestion": "{{warnings}}，建议编辑修正"
+      "editSuggestion": "{{warnings}}，建议编辑修正",
+      "duplicateBlock": "系统里已有手机号或邮箱相同的员工，不能再创建一个。请关联到该员工。",
+      "duplicateConfirm": "系统里已有可能是同一个人的员工，请核对。",
+      "duplicateHidden": "系统里可能已有此人（该员工不在你的数据范围内，看不到详情）",
+      "positionFromOffer": "职位「{{name}}」不在职位配置里，已临时加入选项；建议先到职位配置里添加。"
     },
     "dialog": {
       "editTitle": "编辑员工",
@@ -517,7 +534,12 @@
       "deleteSuccess": "员工删除成功",
       "deleteError": "员工删除失败",
       "hrSaveSuccess": "人事信息已保存",
-      "hrSaveError": "保存人事信息失败"
+      "hrSaveError": "保存人事信息失败",
+      "fromCandidateCreated": "已创建员工档案，工号 {{no}}",
+      "fromCandidateCreateError": "创建员工档案失败",
+      "fromCandidateLinked": "已关联到员工 {{no}}",
+      "fromCandidateLinkError": "关联员工失败",
+      "fromCandidateDraftError": "无法按候选人预填员工信息"
     },
     "hr": {
       "title": "人事信息",
@@ -1460,7 +1482,9 @@
       "offerLinkBack": "返回查看 Offer",
       "offerLinkPrint": "打印 / 保存为 PDF",
       "offerLinkReread": "查看 / 打印录用通知书",
-      "onboardingClearDates": "清空日期范围"
+      "onboardingClearDates": "清空日期范围",
+      "createEmployee": "创建员工档案",
+      "unlinkEmployee": "取消关联"
     },
     "field": {
       "name": "姓名",
@@ -1602,7 +1626,272 @@
       "recommendation": {
         "推荐进面": "推荐进面",
         "谨慎": "谨慎",
-        "不建议": "不建议"
+        "不建议": "不建议",
+        "hire": "推荐进面",
+        "caution": "谨慎",
+        "reject": "不建议"
+      },
+      "tab": {
+        "title": "笔试 · 共 {{count}} 套",
+        "empty": "还没有笔试。填写上面的表单，AI 会按简历和岗位出一套题；出好后可以先看题和参考答案，再生成链接发给候选人。",
+        "shortResume": "这位候选人的简历正文太短，很可能出不了题。请先补充简历。"
+      },
+      "form": {
+        "title": "AI 出题",
+        "difficulty": "难度",
+        "generate": "AI 出题",
+        "generating": "出题中...",
+        "timeLimit": "限时（分钟）",
+        "timeLimitHint": "限时填 0 表示由 AI 建议时长；单选、多选、简答、代码四种题型的数量，题目总数最多 30 题。",
+        "rangeHint": "数量要在范围内：单选、多选、简答各 0–20，代码 0–10；限时 0–480 分钟。",
+        "totalTooMany": "题目总数最多 {{max}} 题。",
+        "allZeroHint": "四种题型都是 0：由 AI 在 6–8 题里自行分配。"
+      },
+      "state": {
+        "draft": "待发送",
+        "sent": "已发送",
+        "in_progress": "作答中",
+        "expired": "已过期",
+        "submitted": "待判卷",
+        "graded": "已判卷"
+      },
+      "action": {
+        "makeLink": "生成链接",
+        "copyLink": "复制链接",
+        "grade": "AI 判卷",
+        "grading": "判卷中...",
+        "regrade": "重新判卷",
+        "review": "人工复核",
+        "detail": "详情",
+        "collapse": "收起",
+        "void": "作废"
+      },
+      "card": {
+        "summary": "{{difficulty}} · {{count}} 题 · {{score}} 分",
+        "limit": "限时 {{minutes}} 分钟",
+        "total": "得分 {{score}}",
+        "bySystem": "系统建议",
+        "byHr": "HR 已调整",
+        "created": "创建于 {{time}}",
+        "linkUntil": "链接有效至 {{time}}",
+        "linkExpired": "链接已过期，请重新生成链接。",
+        "answeringLeft": "候选人正在作答，剩余 {{time}}",
+        "answeringUnlimited": "候选人正在作答（不限时）",
+        "objectiveOnly": "客观题 {{got}}/{{full}}，主观题待判卷",
+        "awaitingGrade": "待判卷",
+        "submittedAt": "交卷时间 {{time}}",
+        "newLinkNote": "将生成新链接，旧链接失效",
+        "linkMade": "新链接已生成，但没能复制到剪贴板，请手动复制：",
+        "linkCopied": "新链接已生成并复制到剪贴板：",
+        "linkLabel": "笔试链接",
+        "linkOnce": "出于安全，链接只在这里显示一次；再次点击会生成新链接，旧链接立即失效。"
+      },
+      "dialog": {
+        "voidTitle": "作废笔试",
+        "voidMessage": "确认作废这套笔试？作废后候选人将无法访问作答链接，已交卷数据也会移除。",
+        "forceTitle": "候选人正在作答",
+        "forceMessage": "候选人正在作答，重新生成链接会让他当前的页面失效（计时不会重置）。仍要生成新链接吗？",
+        "forceConfirm": "仍然生成"
+      },
+      "toast": {
+        "generated": "笔试题已生成，可以先看看题目，再生成链接发给候选人",
+        "graded": "判卷完成",
+        "sendFailed": "生成链接失败，请刷新页面后重试",
+        "voided": "笔试已作废",
+        "voidFailed": "作废失败",
+        "questionAdded": "已加入面试题",
+        "questionFailed": "操作失败，请刷新页面后重试"
+      },
+      "question": {
+        "none": "这套试卷没有题目",
+        "reference": "参考答案：",
+        "points": "评分要点",
+        "candidate": "候选人作答",
+        "unanswered": "（未作答）",
+        "score": "{{got}}/{{full}} 分",
+        "reviewed": "HR 已改分（原 {{got}} 分）",
+        "needsReview": "需人工复核",
+        "hrComment": "HR 评语：{{comment}}"
+      },
+      "type": {
+        "single_choice": "单选题",
+        "multiple_choice": "多选题",
+        "short_answer": "简答题",
+        "code": "代码题"
+      },
+      "difficulty": {
+        "初级": "初级",
+        "中级": "中级",
+        "高级": "高级"
+      },
+      "dimension": {
+        "core": "岗位核心技能",
+        "resume": "简历真实性核验",
+        "solve": "解决问题能力",
+        "basics": "基础知识"
+      },
+      "grader": {
+        "llm": "AI 判卷",
+        "typesafe": "TypeSafe",
+        "manual": "HR 人工判卷",
+        "code": "系统判分（只有选择题）"
+      },
+      "signal": {
+        "title": "诚信信号：",
+        "counts": "切屏 {{switches}} 次 · 大段粘贴 {{pastes}} 次 · 退出全屏 {{exits}} 次",
+        "none": "未发现异常",
+        "used": "用时 {{minutes}} 分钟",
+        "autoSubmitted": "超时自动交卷",
+        "serverTimeout": "系统按最后保存的答案交卷",
+        "late": "晚交 {{seconds}} 秒",
+        "largePaste": "大段粘贴占比高的题：第 {{questions}} 题",
+        "note": "以上是浏览器和服务器记录到的信号，只供参考，不是作弊结论。"
+      },
+      "result": {
+        "total": "总分 {{score}}",
+        "bySystem": "系统建议",
+        "byHr": "HR 已调整（系统建议：{{system}}）",
+        "gradedBy": "判卷方式：{{grader}}",
+        "overall": "整体评语",
+        "strengths": "亮点",
+        "weaknesses": "不足",
+        "followups": "建议面试追问",
+        "addFollowup": "加入面试题",
+        "added": "已加入 ✓ 点击移除",
+        "addFollowupAria": "把这道追问加入面试题：{{question}}",
+        "removeFollowupAria": "从面试题中移除：{{question}}",
+        "objectiveOnly": "客观题 {{got}}/{{full}}，主观题尚未判卷。可以点“AI 判卷”，或“人工复核”自己打分。",
+        "notGraded": "尚未判卷。"
+      },
+      "review": {
+        "title": "人工复核",
+        "hintGraded": "可以给任意一题改分并写评语。AI 的原始判卷会保留；总分、分维度得分和系统建议会重新计算。",
+        "hintSubmitted": "给每道简答题和代码题打分；全部打完后，这套试卷会成为“已判卷”（人工判卷）。",
+        "byCode": "选择题由系统判分",
+        "graderGave": "AI 给 {{got}} 分",
+        "score": "得分（0–{{full}}）",
+        "scoreAria": "第 {{n}} 题得分",
+        "scoreRange": "请输入 0–{{full}} 的整数",
+        "comment": "评语（可选）",
+        "commentAria": "第 {{n}} 题评语",
+        "revoke": "撤销改分",
+        "willRevoke": "保存后恢复为系统分",
+        "recommendation": "推荐结论",
+        "keepSystem": "沿用系统建议",
+        "recommendationNote": "系统建议由得分率和设置里的阈值算出，仅供参考；这里可以改成您的结论。",
+        "savedGraded": "已保存。总分 {{score}} · {{recommendation}}",
+        "savedPartial": "已保存。还有简答题或代码题没有分数，全部打完后才会变成已判卷。",
+        "saveFailed": "保存失败"
+      },
+      "shadow": {
+        "title": "TypeSafe 逐要点评分（影子模式，仅管理员可见）",
+        "note": "只做记录，用来和 AI 判卷对照，不影响分数和推荐。",
+        "failed": "影子评分失败：{{code}}",
+        "question": "第 {{id}} 题：TypeSafe {{got}}/{{full}}，AI {{llm}}"
+      },
+      "stage": {
+        "waiting": "等待中",
+        "working": "处理中",
+        "common": {
+          "open": "已建立连接",
+          "init": "准备中",
+          "calling": "连接 {{model}}",
+          "delta": "AI 正在输出",
+          "parsing": "解析结果",
+          "saved": "已写入数据库",
+          "error": "异常",
+          "objective": "选择题已判分"
+        },
+        "generate": {
+          "init": "准备出题上下文",
+          "calling": "出题大师连接 {{model}}",
+          "delta": "AI 正在出题",
+          "parsing": "解析题目",
+          "saved": "题目已生成"
+        },
+        "grade": {
+          "init": "准备判卷上下文",
+          "objective": "选择题已由系统判分",
+          "calling": "判卷大师连接 {{model}}",
+          "delta": "AI 正在判卷",
+          "parsing": "解析判卷结果",
+          "saved": "判卷结果已写入"
+        }
+      },
+      "settings": {
+        "title": "AI 笔试",
+        "hint": "出题和判卷用的模型、温度、token 上限与提示词，链接有效期，以及系统建议的阈值。API 密钥和服务地址在服务器的环境变量里。",
+        "fallsBackTo": "留空则使用环境变量里的默认模型（{{model}}），出题和判卷都用它",
+        "fallsBackEnv": "留空则使用环境变量里的默认模型，出题和判卷都用它",
+        "thresholdNote": "推荐阈值只是初始值，页面上标为“系统建议”；用真实试卷校准之后再依赖它。",
+        "label": {
+          "ai_exam_model": "出题和判卷模型",
+          "ai_exam_generate_temperature": "出题温度",
+          "ai_exam_generate_max_tokens": "出题 token 上限",
+          "ai_exam_grade_temperature": "判卷温度",
+          "ai_exam_grade_max_tokens": "判卷 token 上限",
+          "prompt_exam_generate": "出题提示词",
+          "prompt_exam_grade": "判卷提示词",
+          "exam_token_ttl_days": "链接有效期（天）",
+          "exam_grader_mode": "判卷方式",
+          "exam_rec_hire_pct": "“推荐进面”得分率阈值（%）",
+          "exam_rec_caution_pct": "“谨慎”得分率阈值（%）"
+        },
+        "help": {
+          "exam_token_ttl_days": "候选人要在这段时间内开始作答（1–30 天）",
+          "exam_rec_hire_pct": "得分率不低于这个值：推荐进面",
+          "exam_rec_caution_pct": "得分率不低于这个值但不到进面线：谨慎；再低：不建议",
+          "exam_grader_mode": "默认不会向 TypeSafe 发送任何内容"
+        },
+        "graderMode": {
+          "off": "只用生成模型判卷（默认）",
+          "shadow": "TypeSafe 影子模式（只记录，不影响分数）"
+        },
+        "shadowTitle": "开启 TypeSafe 影子评分？",
+        "shadowConfirm": "开启后，每道简答题和代码题的作答（已脱敏，不含简历、姓名、岗位和其他题）会发送给 TypeSafe 做逐要点评分。结果只做记录，不会改变任何分数或推荐。请先确认 TypeSafe 的数据处理条款（数据所在地、子处理方、留存期）。",
+        "shadowOn": "开启",
+        "shadowActive": "影子评分已开启：候选人的作答内容会发送给 TypeSafe。"
+      },
+      "public": {
+        "answerPlaceholder": "请输入您的回答",
+        "appliedFor": "应聘岗位：{{job}}",
+        "codeLanguageDefault": "代码",
+        "codePlaceholder": "在这里写代码（Tab 键输入两个空格；没有代码补全）",
+        "confirmSubmit": "确认交卷",
+        "confirmText": "交卷后将无法再修改答案。",
+        "confirmTitle": "确认交卷？",
+        "continueAnswering": "继续作答",
+        "expiredText": "笔试链接已失效，请联系 HR 重新生成。",
+        "expiredTitle": "链接已过期",
+        "greeting": "{{name}}，您好",
+        "integrityNotice": "作答全程将进入全屏并记录切屏、粘贴等行为。请独立、诚信作答。",
+        "invalidText": "该笔试链接不存在，请确认链接是否正确。",
+        "invalidTitle": "链接无效",
+        "limited": "· 限时 {{minutes}} 分钟，超时自动交卷。",
+        "loadFailedText": "暂时无法打开，请检查网络后重试。",
+        "loadFailedTitle": "加载失败",
+        "privacyNotice": "您的作答内容将由 AI 辅助评分，并由 HR 复核后作为面试参考。",
+        "questionMeta": "{{dimension}} · {{type}} · {{score}} 分",
+        "resume": "继续作答",
+        "resumeNote": "您已经开始作答，计时没有重置。点击“继续作答”回到试卷，已保存的答案会保留。",
+        "saveFailed": "保存失败，将重试",
+        "saved": "已保存 {{time}}",
+        "saving": "保存中...",
+        "start": "开始作答",
+        "startFailed": "无法开始，请检查网络后重试",
+        "stats": "切屏 {{switches}} · 粘贴 {{pastes}}",
+        "submit": "交卷",
+        "submitFailed": "交卷失败，请检查网络后重试",
+        "submittedText": "感谢作答！HR 将尽快查看您的笔试结果。",
+        "submittedTitle": "已交卷",
+        "submitting": "提交中...",
+        "summary": "· 共 {{count}} 题，满分 {{score}} 分，难度 {{difficulty}}。",
+        "timeLeft": "剩余时间",
+        "timeUpText": "作答时间已到，系统已按最后保存的答案交卷。",
+        "timeUpTitle": "时间到",
+        "tryLater": "请求太频繁，请稍后重试",
+        "unanswered": "还有 {{count}} 题没有作答。",
+        "unlimited": "· 本次笔试不限时。"
       }
     },
     "column": {
@@ -1722,7 +2011,9 @@
         "printTitle": "录用通知书"
       },
       "onboardingTitle": "{{name}} · 概览详情",
-      "onboardingSubtitle": "待入职概览 · 只读详情"
+      "onboardingSubtitle": "待入职概览 · 只读详情",
+      "unlinkEmployee": "取消关联员工档案",
+      "unlinkEmployeeConfirm": "只会取消候选人与员工档案的关联，不会删除员工，也不会改变候选人的状态。确定取消关联吗？"
     },
     "drawer": {
       "title": "候选人详情 - {{name}}",
@@ -2414,7 +2705,9 @@
         "s6Close": "最后，让我们借此机会预祝工作顺利。",
         "signatureAlt": "候选人签名",
         "signatureCaption": "候选人签名"
-      }
+      },
+      "employeeRecord": "员工档案 {{no}}",
+      "employeeRecordUnknown": "已建档"
     },
     "audit": {
       "created": "候选人入库",
@@ -2433,7 +2726,8 @@
       "interviewResult": "面试结果录入",
       "examSent": "笔试链接已发送",
       "examSubmitted": "笔试已交卷",
-      "examGraded": "笔试已判卷"
+      "examGraded": "笔试已判卷",
+      "employeeLinked": "员工档案变更"
     },
     "pool": {
       "stat": {
@@ -2737,7 +3031,9 @@
       "offer_accept": "已标记接受",
       "offer_withdraw": "Offer 已撤回",
       "offer_delete": "草稿已删除",
-      "offer_reject": "已记录拒绝"
+      "offer_reject": "已记录拒绝",
+      "employeeUnlinked": "已取消关联员工档案",
+      "employeeUnlinkFailed": "取消关联失败"
     },
     "message": {
       "noCandidates": "暂无候选人",
@@ -2915,276 +3211,14 @@
       "examNotStarted": "请先开始作答",
       "examTimeUp": "作答时间已到，系统已按最后保存的答案交卷",
       "examBodyTooLarge": "答案内容过长",
-      "interviewQuestionChanged": "面试题列表已变化，请刷新后再操作"
-    },
-    "exam": {
-      "tab": {
-        "title": "笔试 · 共 {{count}} 套",
-        "empty": "还没有笔试。填写上面的表单，AI 会按简历和岗位出一套题；出好后可以先看题和参考答案，再生成链接发给候选人。",
-        "shortResume": "这位候选人的简历正文太短，很可能出不了题。请先补充简历。"
-      },
-      "form": {
-        "title": "AI 出题",
-        "difficulty": "难度",
-        "generate": "AI 出题",
-        "generating": "出题中...",
-        "timeLimit": "限时（分钟）",
-        "timeLimitHint": "限时填 0 表示由 AI 建议时长；单选、多选、简答、代码四种题型的数量，题目总数最多 30 题。",
-        "rangeHint": "数量要在范围内：单选、多选、简答各 0–20，代码 0–10；限时 0–480 分钟。",
-        "totalTooMany": "题目总数最多 {{max}} 题。",
-        "allZeroHint": "四种题型都是 0：由 AI 在 6–8 题里自行分配。"
-      },
-      "state": {
-        "draft": "待发送",
-        "sent": "已发送",
-        "in_progress": "作答中",
-        "expired": "已过期",
-        "submitted": "待判卷",
-        "graded": "已判卷"
-      },
-      "action": {
-        "makeLink": "生成链接",
-        "copyLink": "复制链接",
-        "grade": "AI 判卷",
-        "grading": "判卷中...",
-        "regrade": "重新判卷",
-        "review": "人工复核",
-        "detail": "详情",
-        "collapse": "收起",
-        "void": "作废"
-      },
-      "card": {
-        "summary": "{{difficulty}} · {{count}} 题 · {{score}} 分",
-        "limit": "限时 {{minutes}} 分钟",
-        "total": "得分 {{score}}",
-        "bySystem": "系统建议",
-        "byHr": "HR 已调整",
-        "created": "创建于 {{time}}",
-        "linkUntil": "链接有效至 {{time}}",
-        "linkExpired": "链接已过期，请重新生成链接。",
-        "answeringLeft": "候选人正在作答，剩余 {{time}}",
-        "answeringUnlimited": "候选人正在作答（不限时）",
-        "objectiveOnly": "客观题 {{got}}/{{full}}，主观题待判卷",
-        "awaitingGrade": "待判卷",
-        "submittedAt": "交卷时间 {{time}}",
-        "newLinkNote": "将生成新链接，旧链接失效",
-        "linkMade": "新链接已生成，但没能复制到剪贴板，请手动复制：",
-        "linkCopied": "新链接已生成并复制到剪贴板：",
-        "linkLabel": "笔试链接",
-        "linkOnce": "出于安全，链接只在这里显示一次；再次点击会生成新链接，旧链接立即失效。"
-      },
-      "dialog": {
-        "voidTitle": "作废笔试",
-        "voidMessage": "确认作废这套笔试？作废后候选人将无法访问作答链接，已交卷数据也会移除。",
-        "forceTitle": "候选人正在作答",
-        "forceMessage": "候选人正在作答，重新生成链接会让他当前的页面失效（计时不会重置）。仍要生成新链接吗？",
-        "forceConfirm": "仍然生成"
-      },
-      "toast": {
-        "generated": "笔试题已生成，可以先看看题目，再生成链接发给候选人",
-        "graded": "判卷完成",
-        "sendFailed": "生成链接失败，请刷新页面后重试",
-        "voided": "笔试已作废",
-        "voidFailed": "作废失败",
-        "questionAdded": "已加入面试题",
-        "questionFailed": "操作失败，请刷新页面后重试"
-      },
-      "question": {
-        "none": "这套试卷没有题目",
-        "reference": "参考答案：",
-        "points": "评分要点",
-        "candidate": "候选人作答",
-        "unanswered": "（未作答）",
-        "score": "{{got}}/{{full}} 分",
-        "reviewed": "HR 已改分（原 {{got}} 分）",
-        "needsReview": "需人工复核",
-        "hrComment": "HR 评语：{{comment}}"
-      },
-      "type": {
-        "single_choice": "单选题",
-        "multiple_choice": "多选题",
-        "short_answer": "简答题",
-        "code": "代码题"
-      },
-      "difficulty": {
-        "初级": "初级",
-        "中级": "中级",
-        "高级": "高级"
-      },
-      "dimension": {
-        "core": "岗位核心技能",
-        "resume": "简历真实性核验",
-        "solve": "解决问题能力",
-        "basics": "基础知识"
-      },
-      "recommendation": {
-        "hire": "推荐进面",
-        "caution": "谨慎",
-        "reject": "不建议"
-      },
-      "grader": {
-        "llm": "AI 判卷",
-        "typesafe": "TypeSafe",
-        "manual": "HR 人工判卷",
-        "code": "系统判分（只有选择题）"
-      },
-      "signal": {
-        "title": "诚信信号：",
-        "counts": "切屏 {{switches}} 次 · 大段粘贴 {{pastes}} 次 · 退出全屏 {{exits}} 次",
-        "none": "未发现异常",
-        "used": "用时 {{minutes}} 分钟",
-        "autoSubmitted": "超时自动交卷",
-        "serverTimeout": "系统按最后保存的答案交卷",
-        "late": "晚交 {{seconds}} 秒",
-        "largePaste": "大段粘贴占比高的题：第 {{questions}} 题",
-        "note": "以上是浏览器和服务器记录到的信号，只供参考，不是作弊结论。"
-      },
-      "result": {
-        "total": "总分 {{score}}",
-        "bySystem": "系统建议",
-        "byHr": "HR 已调整（系统建议：{{system}}）",
-        "gradedBy": "判卷方式：{{grader}}",
-        "overall": "整体评语",
-        "strengths": "亮点",
-        "weaknesses": "不足",
-        "followups": "建议面试追问",
-        "addFollowup": "加入面试题",
-        "added": "已加入 ✓ 点击移除",
-        "addFollowupAria": "把这道追问加入面试题：{{question}}",
-        "removeFollowupAria": "从面试题中移除：{{question}}",
-        "objectiveOnly": "客观题 {{got}}/{{full}}，主观题尚未判卷。可以点“AI 判卷”，或“人工复核”自己打分。",
-        "notGraded": "尚未判卷。"
-      },
-      "review": {
-        "title": "人工复核",
-        "hintGraded": "可以给任意一题改分并写评语。AI 的原始判卷会保留；总分、分维度得分和系统建议会重新计算。",
-        "hintSubmitted": "给每道简答题和代码题打分；全部打完后，这套试卷会成为“已判卷”（人工判卷）。",
-        "byCode": "选择题由系统判分",
-        "graderGave": "AI 给 {{got}} 分",
-        "score": "得分（0–{{full}}）",
-        "scoreAria": "第 {{n}} 题得分",
-        "scoreRange": "请输入 0–{{full}} 的整数",
-        "comment": "评语（可选）",
-        "commentAria": "第 {{n}} 题评语",
-        "revoke": "撤销改分",
-        "willRevoke": "保存后恢复为系统分",
-        "recommendation": "推荐结论",
-        "keepSystem": "沿用系统建议",
-        "recommendationNote": "系统建议由得分率和设置里的阈值算出，仅供参考；这里可以改成您的结论。",
-        "savedGraded": "已保存。总分 {{score}} · {{recommendation}}",
-        "savedPartial": "已保存。还有简答题或代码题没有分数，全部打完后才会变成已判卷。",
-        "saveFailed": "保存失败"
-      },
-      "shadow": {
-        "title": "TypeSafe 逐要点评分（影子模式，仅管理员可见）",
-        "note": "只做记录，用来和 AI 判卷对照，不影响分数和推荐。",
-        "failed": "影子评分失败：{{code}}",
-        "question": "第 {{id}} 题：TypeSafe {{got}}/{{full}}，AI {{llm}}"
-      },
-      "stage": {
-        "waiting": "等待中",
-        "working": "处理中",
-        "common": {
-          "open": "已建立连接",
-          "init": "准备中",
-          "calling": "连接 {{model}}",
-          "delta": "AI 正在输出",
-          "parsing": "解析结果",
-          "saved": "已写入数据库",
-          "error": "异常",
-          "objective": "选择题已判分"
-        },
-        "generate": {
-          "init": "准备出题上下文",
-          "calling": "出题大师连接 {{model}}",
-          "delta": "AI 正在出题",
-          "parsing": "解析题目",
-          "saved": "题目已生成"
-        },
-        "grade": {
-          "init": "准备判卷上下文",
-          "objective": "选择题已由系统判分",
-          "calling": "判卷大师连接 {{model}}",
-          "delta": "AI 正在判卷",
-          "parsing": "解析判卷结果",
-          "saved": "判卷结果已写入"
-        }
-      },
-      "settings": {
-        "title": "AI 笔试",
-        "hint": "出题和判卷用的模型、温度、token 上限与提示词，链接有效期，以及系统建议的阈值。API 密钥和服务地址在服务器的环境变量里。",
-        "fallsBackTo": "留空则使用环境变量里的默认模型（{{model}}），出题和判卷都用它",
-        "fallsBackEnv": "留空则使用环境变量里的默认模型，出题和判卷都用它",
-        "thresholdNote": "推荐阈值只是初始值，页面上标为“系统建议”；用真实试卷校准之后再依赖它。",
-        "label": {
-          "ai_exam_model": "出题和判卷模型",
-          "ai_exam_generate_temperature": "出题温度",
-          "ai_exam_generate_max_tokens": "出题 token 上限",
-          "ai_exam_grade_temperature": "判卷温度",
-          "ai_exam_grade_max_tokens": "判卷 token 上限",
-          "prompt_exam_generate": "出题提示词",
-          "prompt_exam_grade": "判卷提示词",
-          "exam_token_ttl_days": "链接有效期（天）",
-          "exam_grader_mode": "判卷方式",
-          "exam_rec_hire_pct": "“推荐进面”得分率阈值（%）",
-          "exam_rec_caution_pct": "“谨慎”得分率阈值（%）"
-        },
-        "help": {
-          "exam_token_ttl_days": "候选人要在这段时间内开始作答（1–30 天）",
-          "exam_rec_hire_pct": "得分率不低于这个值：推荐进面",
-          "exam_rec_caution_pct": "得分率不低于这个值但不到进面线：谨慎；再低：不建议",
-          "exam_grader_mode": "默认不会向 TypeSafe 发送任何内容"
-        },
-        "graderMode": {
-          "off": "只用生成模型判卷（默认）",
-          "shadow": "TypeSafe 影子模式（只记录，不影响分数）"
-        },
-        "shadowTitle": "开启 TypeSafe 影子评分？",
-        "shadowConfirm": "开启后，每道简答题和代码题的作答（已脱敏，不含简历、姓名、岗位和其他题）会发送给 TypeSafe 做逐要点评分。结果只做记录，不会改变任何分数或推荐。请先确认 TypeSafe 的数据处理条款（数据所在地、子处理方、留存期）。",
-        "shadowOn": "开启",
-        "shadowActive": "影子评分已开启：候选人的作答内容会发送给 TypeSafe。"
-      },
-      "public": {
-        "answerPlaceholder": "请输入您的回答",
-        "appliedFor": "应聘岗位：{{job}}",
-        "codeLanguageDefault": "代码",
-        "codePlaceholder": "在这里写代码（Tab 键输入两个空格；没有代码补全）",
-        "confirmSubmit": "确认交卷",
-        "confirmText": "交卷后将无法再修改答案。",
-        "confirmTitle": "确认交卷？",
-        "continueAnswering": "继续作答",
-        "expiredText": "笔试链接已失效，请联系 HR 重新生成。",
-        "expiredTitle": "链接已过期",
-        "greeting": "{{name}}，您好",
-        "integrityNotice": "作答全程将进入全屏并记录切屏、粘贴等行为。请独立、诚信作答。",
-        "invalidText": "该笔试链接不存在，请确认链接是否正确。",
-        "invalidTitle": "链接无效",
-        "limited": "· 限时 {{minutes}} 分钟，超时自动交卷。",
-        "loadFailedText": "暂时无法打开，请检查网络后重试。",
-        "loadFailedTitle": "加载失败",
-        "privacyNotice": "您的作答内容将由 AI 辅助评分，并由 HR 复核后作为面试参考。",
-        "questionMeta": "{{dimension}} · {{type}} · {{score}} 分",
-        "resume": "继续作答",
-        "resumeNote": "您已经开始作答，计时没有重置。点击“继续作答”回到试卷，已保存的答案会保留。",
-        "saveFailed": "保存失败，将重试",
-        "saved": "已保存 {{time}}",
-        "saving": "保存中...",
-        "start": "开始作答",
-        "startFailed": "无法开始，请检查网络后重试",
-        "stats": "切屏 {{switches}} · 粘贴 {{pastes}}",
-        "submit": "交卷",
-        "submitFailed": "交卷失败，请检查网络后重试",
-        "submittedText": "感谢作答！HR 将尽快查看您的笔试结果。",
-        "submittedTitle": "已交卷",
-        "submitting": "提交中...",
-        "summary": "· 共 {{count}} 题，满分 {{score}} 分，难度 {{difficulty}}。",
-        "timeLeft": "剩余时间",
-        "timeUpText": "作答时间已到，系统已按最后保存的答案交卷。",
-        "timeUpTitle": "时间到",
-        "tryLater": "请求太频繁，请稍后重试",
-        "unanswered": "还有 {{count}} 题没有作答。",
-        "unlimited": "· 本次笔试不限时。"
-      }
+      "interviewQuestionChanged": "面试题列表已变化，请刷新后再操作",
+      "employeeStatusNotEligible": "只有「待入职」或「已入职」且在招聘流程中的候选人可以创建员工档案",
+      "employeeNoAcceptedOffer": "该候选人没有已接受的 Offer，无法按 Offer 创建员工档案",
+      "employeeAlreadyLinked": "该候选人已创建员工档案",
+      "employeeDuplicate": "系统里已有可能是同一个人的员工（手机号或邮箱相同），请改为关联到该员工",
+      "employeeDuplicateConfirm": "系统里已有可能是同一个人的员工，请核对并确认不是同一个人后再创建",
+      "employeeTaken": "该员工已关联另一位候选人",
+      "employeeSalaryForbidden": "你没有写入薪资的权限"
     }
   },
   "report": {
@@ -4171,7 +4205,9 @@
       "generate": "出题",
       "grade": "判卷",
       "start_exam": "开始笔试",
-      "submit_exam": "提交笔试"
+      "submit_exam": "提交笔试",
+      "create_employee": "创建员工档案",
+      "link_employee": "关联员工档案"
     },
     "resource": {
       "employees": "员工",
@@ -4813,7 +4849,10 @@
       "recommendation": "推荐结论",
       "short_answer": "简答题数量",
       "single_choice": "单选题数量",
-      "time_limit_minutes": "限时（分钟）"
+      "time_limit_minutes": "限时（分钟）",
+      "confirm_duplicates": "确认不是同一个人",
+      "mark_onboarded": "标记为已入职",
+      "write_salary": "写入薪资"
     },
     "param": {
       "action": "操作类型",
