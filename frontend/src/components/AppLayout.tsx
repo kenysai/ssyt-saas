@@ -45,6 +45,8 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { PageFallback } from './PageFallback'
 import { MockIdentitySwitcher } from './MockIdentitySwitcher'
 import { SidebarFlyout } from './SidebarFlyout'
+import logo from '@/assets/logo.png'
+import logoIcon from '@/assets/logo-icon.png'
 import { tools } from '@/modules/tools/registry'
 
 const SIDEBAR_BG = '#0F172A'
@@ -346,7 +348,7 @@ export function AppLayout() {
 
   const drawerContent = (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      {/* Logo area */}
+      {/* Logo area. Expanded: the full logo and a collapse button. Rail: the logo mark, which turns into the expand button while the pointer is on it. */}
       <Box
         sx={{
           px: 2,
@@ -356,50 +358,55 @@ export function AppLayout() {
           position: 'relative',
           minHeight: 40,
           flexShrink: 0,
+          // Keyboard focus shows the button too; a click leaves focus on it, which must not (so :focus-visible, not :focus-within).
+          '&:hover .rail-mark, &:has(.rail-toggle:focus-visible) .rail-mark': { opacity: 0 },
+          '&:hover .rail-toggle, .rail-toggle:focus-visible': { opacity: 1 },
         }}
       >
         <Box
+          component="img"
+          src={logo}
+          alt="盛世云图"
           sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1,
+            height: 26,
+            width: 'auto',
+            flexShrink: 0,
             opacity: rail ? 0 : 1,
             pointerEvents: rail ? 'none' : 'auto',
-            overflow: 'hidden',
             transition: fadeTransition,
           }}
-        >
+        />
+        {rail && (
           <Box
+            className="rail-mark"
+            component="img"
+            src={logoIcon}
+            alt=""
             sx={{
-              width: 22,
-              height: 22,
-              flexShrink: 0,
-              borderRadius: '6px',
-              bgcolor: 'primary.main',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              position: 'absolute',
+              left: (SIDEBAR_COLLAPSED_WIDTH - 28) / 2,
+              height: 26,
+              width: 28,
+              objectFit: 'contain',
+              pointerEvents: 'none',
+              transition: fadeTransition,
             }}
-          >
-            <Typography sx={{ color: '#fff', fontSize: '0.625rem', fontWeight: 700, lineHeight: 1 }}>D</Typography>
-          </Box>
-          <Typography sx={{ color: '#fff', fontWeight: 600, fontSize: '0.875rem', letterSpacing: '-0.01em', whiteSpace: 'nowrap' }}>
-            DGT SaaS
-          </Typography>
-        </Box>
+          />
+        )}
         {!isMobile && (
           <IconButton
+            className="rail-toggle"
             onClick={() => setCollapsed(!collapsed)}
             size="small"
             sx={{
               color: 'rgba(255,255,255,0.4)',
               p: 0.5,
-              // In the icon rail the toggle is centred over the 56px strip instead of right-aligned.
-              ...(rail ? { position: 'absolute', left: (SIDEBAR_COLLAPSED_WIDTH - 24) / 2 } : {}),
+              // In the icon rail the toggle sits over the logo mark, centred in the 56px strip, and shows on hover.
+              ...(rail ? { position: 'absolute', left: (SIDEBAR_COLLAPSED_WIDTH - 28) / 2, width: 28, height: 28, opacity: 0, transition: fadeTransition } : {}),
               '&:hover': { color: 'rgba(255,255,255,0.9)', bgcolor: 'rgba(255,255,255,0.08)' },
             }}
           >
-            {rail ? <ChevronRightIcon sx={{ fontSize: '1rem' }} /> : <ChevronLeftIcon sx={{ fontSize: '1rem' }} />}
+            {rail ? <ChevronRightIcon sx={{ fontSize: '1.125rem' }} /> : <ChevronLeftIcon sx={{ fontSize: '1rem' }} />}
           </IconButton>
         )}
       </Box>

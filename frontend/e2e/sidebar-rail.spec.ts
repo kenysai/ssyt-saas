@@ -27,4 +27,24 @@ test.describe('collapsed sidebar', () => {
     await page.keyboard.press('Escape')
     await expect(changes).toBeHidden()
   })
+  test('shows the company logo; collapsed, only its mark, which turns into the expand button under the pointer', async ({ page }) => {
+    await page.goto('/')
+    const logo = page.getByRole('img', { name: '盛世云图' })
+    await expect(logo).toBeVisible()
+
+    await page.getByTestId('ChevronLeftIcon').first().click()
+    await page.mouse.move(700, 500)
+    // the full logo has gone; the mark (no text) stays in its place
+    await expect(logo).toHaveCSS('opacity', '0')
+    const mark = page.locator('img.rail-mark:visible')
+    const expand = page.locator('button.rail-toggle:visible')
+    await expect(mark).toHaveCSS('opacity', '1')
+    await expect(expand).toHaveCSS('opacity', '0')
+
+    await page.mouse.move(28, 20)
+    await expect(mark).toHaveCSS('opacity', '0')
+    await expect(expand).toHaveCSS('opacity', '1')
+    await expand.click()
+    await expect(logo).toHaveCSS('opacity', '1')
+  })
 })
