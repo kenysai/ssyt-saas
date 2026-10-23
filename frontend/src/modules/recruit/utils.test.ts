@@ -96,6 +96,14 @@ describe('errorMessage', () => {
     expect(errorMessage(t, fail({ code: 'RECRUIT_PHONE_TAKEN', message: 'server text', details: null }), 'f')).toBe('该手机号已被占用')
   })
 
+  it('explains a contradicting pair of exam thresholds with the range that is allowed', () => {
+    const msg = errorMessage(t, fail({ code: 'RECRUIT_SETTING_INVALID', message: 'x', details: { key: 'exam_rec_hire_pct', min: 51, max: 100 } }), 'f')
+    expect(msg).toContain('51')
+    expect(msg).toContain('100')
+    expect(msg).toContain('谨慎')
+    expect(errorMessage(t, fail({ code: 'RECRUIT_SETTING_INVALID', message: 'x', details: { key: 'ai_clean_model' } }), 'f')).toContain('不合法')
+  })
+
   it('words a page number outside the accepted range', () => {
     expect(errorMessage(t, fail({ code: 'RECRUIT_FIELD_INVALID', message: 'x', details: { field: 'page' } }), 'f')).toBe('页码不正确')
   })

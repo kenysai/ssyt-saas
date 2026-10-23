@@ -3,6 +3,7 @@ package recruit
 import (
 	"context"
 	"strconv"
+	"fmt"
 	"strings"
 )
 
@@ -89,4 +90,34 @@ func (s *SettingsStore) ExamConfig(ctx context.Context) (ExamConfig, error) {
 		HirePct:      hire,
 		CautionPct:   caution,
 	}, nil
+}
+
+// checkExamThresholds refuses a recommendation threshold that would leave the pair contradicting itself (the cautious
+// one not below the hiring one): examThresholds would then ignore both and grade with the defaults, silently. The
+// other threshold is the stored one, or its default.
+func (s *SettingsStore) checkExamThresholds(ctx context.Context, key string, v string) error {
+	if key != keyExamRecHirePct && key != keyExamRecCautionPct {
+		return nil
+	}
+	rows, err := s.stored(ctx)
+	if err != nil {
+		return err
+	}
+	other := func(k string, def int) int {
+		if n, err := strconv.Atoi(strings.TrimSpace(rows[k])); err == nil {
+			return n
+		}
+		return def
+	}
+	n, _ := strconv.Atoi(v) // validated already
+	var lo, hi float64
+	switch {
+	case key == keyExamRecHirePct && n <= other(keyExamRecCautionPct, defaultRecCautionPct):
+		lo, hi = float64(other(keyExamRecCautionPct, defaultRecCautionPct)+1), 100
+	case key == keyExamRecCautionPct && n >= other(keyExamRecHirePct, defaultRecHirePct):
+		lo, hi = 0, float64(other(keyExamRecHirePct, defaultRecHirePct)-1)
+	default:
+		return nil
+	}
+	return &SettingInvalidError{Key: key, Min: &lo, Max: &hi, Message: fmt.Sprintf("谨慎阈值必须低于推荐进面阈值，当前可取 %v 到 %v", lo, hi)}
 }

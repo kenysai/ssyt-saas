@@ -2807,6 +2807,7 @@
       "resumeFileNotFound": "There is no resume file to download",
       "settingUnknown": "Unknown setting",
       "settingInvalid": "The value of setting {{key}} is not valid",
+      "examThresholdOrder": "The value must be between {{min}} and {{max}}: the caution threshold must stay below the hire threshold",
       "resumeTextTooShort": "Too little text could be read (under 40 characters): the file may be a scanned or image PDF, or encrypted. Use a PDF/DOCX with selectable text.",
       "resumeUnreadable": "No text could be read from the file: it may be a scan, a picture or damaged. Use a PDF/DOCX with selectable text.",
       "docConversionFailed": "This .doc file cannot be read. Save it as DOCX or PDF and upload it again.",

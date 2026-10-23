@@ -73,3 +73,35 @@ func TestExamSettingsAreValidatedAndNeedThePermission(t *testing.T) {
 	wantStatus(putSetting(env, t, recA, "exam_grader_mode", "1"), 403) // a recruiter without recruit:settings
 	wantStatus(env.Do(t, testutil.Anonymous, "GET", "/api/recruit/settings", nil), 401)
 }
+
+// The two thresholds must not contradict each other: the grader would ignore both and use the defaults without telling.
+func TestExamThresholdsMustStayInOrder(t *testing.T) {
+	env := testutil.New(t)
+	bad := func(key, value string) {
+		t.Helper()
+		r := putSetting(env, t, full, key, value)
+		wantErr(t, r, 400, "RECRUIT_SETTING_INVALID")
+		if errDetails(t, r)["key"] != key {
+			t.Errorf("details %v", errDetails(t, r))
+		}
+	}
+	bad("exam_rec_hire_pct", "40")    // caution is 50 (default)
+	bad("exam_rec_hire_pct", "50")    // equal is not below
+	bad("exam_rec_caution_pct", "70") // hire is 70 (default)
+	bad("exam_rec_caution_pct", "99")
+	if v := getSettings(t, env, full).Values; v["exam_rec_hire_pct"] != "70" || v["exam_rec_caution_pct"] != "50" {
+		t.Errorf("a refused value is not stored: %v", v)
+	}
+	// lower the pair in the order that keeps it valid
+	want(t, putSetting(env, t, full, "exam_rec_caution_pct", "30"), 200)
+	want(t, putSetting(env, t, full, "exam_rec_hire_pct", "40"), 200)
+	want(t, putSetting(env, t, full, "exam_rec_hire_pct", "31"), 200)
+	bad("exam_rec_caution_pct", "31")
+	// a reset to the default (70) is refused when it would leave the hiring bar not above the cautious one
+	want(t, putSetting(env, t, full, "exam_rec_hire_pct", "95"), 200)
+	want(t, putSetting(env, t, full, "exam_rec_caution_pct", "85"), 200)
+	wantErr(t, env.Do(t, full, "DELETE", "/api/recruit/settings/exam_rec_hire_pct", nil), 400, "RECRUIT_SETTING_INVALID")
+	if getSettings(t, env, full).Values["exam_rec_hire_pct"] != "95" {
+		t.Error("a refused reset keeps the value")
+	}
+}

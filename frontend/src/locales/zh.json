@@ -2790,6 +2790,7 @@
       "resumeFileNotFound": "没有可下载的简历原文件",
       "settingUnknown": "未知的设置项",
       "settingInvalid": "设置项 {{key}} 的值不合法",
+      "examThresholdOrder": "取值需在 {{min}} 到 {{max}} 之间：「谨慎」阈值必须低于「推荐进面」阈值",
       "resumeTextTooShort": "抽出文本过短（< 40 字），疑似图片型 PDF / 扫描件 / 加密格式。请改用文本可选中的 PDF/DOCX。",
       "resumeUnreadable": "无法从文件中读取文字，疑似扫描件、图片或损坏的文件。请改用文本可选中的 PDF/DOCX。",
       "docConversionFailed": "无法读取该 .doc 文件，请另存为 DOCX 或 PDF 后再上传。",

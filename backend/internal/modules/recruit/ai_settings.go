@@ -205,6 +205,9 @@ func (s *SettingsStore) Set(ctx context.Context, key, value, userID string) (*Se
 	if d.kind == kindPrompt && v == "" {
 		return s.Reset(ctx, key)
 	}
+	if err := s.checkExamThresholds(ctx, key, v); err != nil {
+		return nil, err
+	}
 	if _, err := s.pool.Exec(ctx, `
 		INSERT INTO recruit_settings (key, value, updated_by_user_id, updated_at) VALUES ($1, $2, $3, now())
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by_user_id = EXCLUDED.updated_by_user_id, updated_at = now()`,
@@ -216,8 +219,12 @@ func (s *SettingsStore) Set(ctx context.Context, key, value, userID string) (*Se
 
 // Reset removes the administrator's value of a key, so the default applies again.
 func (s *SettingsStore) Reset(ctx context.Context, key string) (*SettingsView, error) {
-	if _, ok := settingDefOf(key); !ok {
+	d, ok := settingDefOf(key)
+	if !ok {
 		return nil, ErrSettingUnknown
+	}
+	if err := s.checkExamThresholds(ctx, key, d.def); err != nil { // the default may contradict the other threshold
+		return nil, err
 	}
 	if _, err := s.pool.Exec(ctx, `DELETE FROM recruit_settings WHERE key = $1`, key); err != nil {
 		return nil, fmt.Errorf("reset recruit setting: %w", err)
