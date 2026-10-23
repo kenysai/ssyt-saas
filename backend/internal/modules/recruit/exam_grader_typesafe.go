@@ -24,8 +24,9 @@ type examTypeSafe interface {
 //
 // What leaves the building: per question the stem, the language and the candidate's answer (at most 6000 characters),
 // masked with the client's helper (phone numbers, e-mail addresses, ID numbers, links, the candidate's name), and the
-// scoring points. No resume, no name, no vacancy, no other question. An empty answer is scored 0 by code and asks
-// nothing.
+// scoring points. No resume, no name, no vacancy, no other question. The masking removes contact details only: a
+// stem written from the candidate's own projects or employers (the resume check questions) still names them, so
+// turning the mode on sends resume-derived content to TypeSafe. An empty answer is scored 0 by code and asks nothing.
 type TypeSafeExamGrader struct {
 	Client      examTypeSafe
 	Concurrency int // requests in flight; 4 when 0
