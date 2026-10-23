@@ -11,7 +11,7 @@ import (
 var (
 	ErrNotInPool         = errors.New("该候选人不在储备人才库中")
 	ErrPoolEditEmpty     = errors.New("没有需要修改的内容")
-	ErrPoolStatusBlocked = errors.New("已进入待入职或已入职的候选人不能存入储备人才库")
+	ErrPoolStatusBlocked = errors.New("已进入待入职或已入职的候选人不能存入储备人才库，储备库中的候选人也不能改为待入职或已入职")
 	ErrTargetJobClosed   = errors.New("目标职位已结束招聘，不能激活或推荐到该职位")
 )
 

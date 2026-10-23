@@ -2791,7 +2791,7 @@
       "alreadyInPool": "The candidate is already in the talent pool",
       "notInPool": "The candidate is not in the talent pool",
       "poolEditEmpty": "There is nothing to change",
-      "poolStatusBlocked": "A candidate who is waiting to join or has joined cannot be saved to the talent pool",
+      "poolStatusBlocked": "A candidate who is waiting to join or has joined cannot be saved to the talent pool, and a candidate in the pool cannot be set to waiting to join or joined",
       "targetJobClosed": "The target job has stopped hiring: nobody can be activated or recommended to it",
       "archiveFileRequired": "Choose a file to import",
       "archiveFileType": "Only .xlsx or .csv files are supported",

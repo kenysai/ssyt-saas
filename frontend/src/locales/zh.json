@@ -2777,7 +2777,7 @@
       "alreadyInPool": "该候选人已在储备人才库中",
       "notInPool": "该候选人不在储备人才库中",
       "poolEditEmpty": "没有需要修改的内容",
-      "poolStatusBlocked": "已进入待入职或已入职的候选人不能存入储备人才库",
+      "poolStatusBlocked": "已进入待入职或已入职的候选人不能存入储备人才库，储备库中的候选人也不能改为待入职或已入职",
       "targetJobClosed": "目标职位已结束招聘，不能激活或推荐到该职位",
       "archiveFileRequired": "请选择要导入的文件",
       "archiveFileType": "仅支持 .xlsx 或 .csv 文件",

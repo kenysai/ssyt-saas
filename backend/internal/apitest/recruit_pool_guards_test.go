@@ -103,3 +103,26 @@ func TestActivateOutsideScopeOrPermission(t *testing.T) {
 	// the owner can; so can a user with scope all
 	want(t, env.Do(t, full, "POST", cpath(id, "/recommend"), map[string]any{"job_id": job}), 200)
 }
+
+// The other way round: a pooled candidate cannot be moved to 待入职 or 已入职 either (it would be hired and reserved
+// at once, counted by no vacancy). The refusal is made where the status is written, so no route bypasses it; the
+// move to 淘汰 stays allowed.
+func TestPooledCandidateCannotBeSetToPendingOnboardOrOnboarded(t *testing.T) {
+	env := testutil.New(t)
+	id := pooled(t, env, recA, "Pooled Guard", "13800000391", map[string]any{"reason": "r", "direction": "后端"})
+	nEvents := len(events(t, env, id))
+
+	for _, status := range []string{"待入职", "已入职"} {
+		wantErr(t, env.Do(t, recA, "POST", cpath(id, "/status"), map[string]any{"status": status}), 409, "RECRUIT_POOL_STATUS_BLOCKED")
+		if got := cstr(t, env, id, "current_status"); got == status || cstr(t, env, id, "candidate_scope") != "pool" {
+			t.Fatalf("%s: the refused change was written (status %s)", status, got)
+		}
+		if len(events(t, env, id)) != nEvents {
+			t.Fatalf("%s: the refused change wrote an event", status)
+		}
+	}
+	want(t, env.Do(t, recA, "POST", cpath(id, "/status"), map[string]any{"status": "淘汰", "reason": "薪资差距"}), 200)
+	if cstr(t, env, id, "current_status") != "淘汰" || cstr(t, env, id, "candidate_scope") != "pool" {
+		t.Fatal("a pooled candidate could not be rejected")
+	}
+}

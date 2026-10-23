@@ -39,7 +39,7 @@ describe('ToPoolDialog', () => {
     vi.spyOn(candidateApi, 'toPool').mockRejectedValue(apiError(409, 'RECRUIT_POOL_STATUS_BLOCKED'))
     open()
     await userEvent.click(await screen.findByRole('button', { name: '存入储备库' }))
-    expect(await screen.findByText('已进入待入职或已入职的候选人不能存入储备人才库')).toBeInTheDocument()
+    expect(await screen.findByText('已进入待入职或已入职的候选人不能存入储备人才库，储备库中的候选人也不能改为待入职或已入职')).toBeInTheDocument()
     expect(screen.queryByText('server wording')).not.toBeInTheDocument()
   })
 })

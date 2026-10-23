@@ -477,6 +477,10 @@ type statusOpts struct {
 
 // applyStatus is applyStatusChange with options. It is the one function that writes the status.
 func (s *Service) applyStatus(ctx context.Context, tx pgx.Tx, row *candidateRow, ch StatusChange, opts statusOpts) (changed bool, err error) {
+	// a reserved candidate cannot be hired: it would count for no vacancy (the same rule as entering the pool)
+	if row.Scope == ScopePool && (ch.To == StatusPendingOnboard || ch.To == StatusOnboarded) {
+		return false, ErrPoolStatusBlocked
+	}
 	changed = row.Status != ch.To
 	if !changed && ch.To != StatusRejected {
 		return false, nil
