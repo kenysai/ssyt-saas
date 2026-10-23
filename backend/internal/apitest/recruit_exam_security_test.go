@@ -81,10 +81,12 @@ func TestExamLinkIsLimitedPerAddress(t *testing.T) {
 	wantTooMany(t, rawGet(t, env, tokens[0]))
 }
 
-// Links that do not exist: after 30 in an hour the address is refused, even for a link that does exist.
+// Links that do not exist: after 30 in an hour the address is refused for more guesses, but a link that does exist
+// keeps working (a room of candidates shares one address, and one of them must not be able to lock the others out).
 func TestExamLinkMissesAreLimitedPerAddress(t *testing.T) {
 	env := testutil.New(t)
 	_, good := seedSentExam(t, env, examCandidate(t, env, 0), 0)
+	eid, started := seedStartedExam(t, env, examCandidate(t, env, 0), 1800)
 	clearExamLimits(t, env)
 	for i := 1; i <= 30; i++ {
 		token, _ := newTokenPair(t)
@@ -96,8 +98,15 @@ func TestExamLinkMissesAreLimitedPerAddress(t *testing.T) {
 			}
 		}
 	}
-	wantTooMany(t, rawGet(t, env, good))
-	wantTooMany(t, env.Do(t, testutil.Anonymous, "POST", examLinkPath(good, "/start"), map[string]any{}))
+	another, _ := newTokenPair(t)
+	wantTooMany(t, rawGet(t, env, another))
+	want(t, rawGet(t, env, good), 200)
+	want(t, env.Do(t, testutil.Anonymous, "POST", examLinkPath(good, "/start"), map[string]any{}), 200)
+	want(t, env.Do(t, testutil.Anonymous, "PUT", examLinkPath(started, "/answers"), map[string]any{"seq": 1, "answers": map[string]any{}}), 200)
+	want(t, env.Do(t, testutil.Anonymous, "POST", examLinkPath(started, "/submit"), map[string]any{"answers": map[string]any{}}), 200)
+	if examStr(t, env, eid, "status") != "submitted" {
+		t.Error("the candidate with a valid link hands in while the address is blocked for guesses")
+	}
 }
 
 func TestExamLinkIsNotAuditedAsAnAutosave(t *testing.T) {

@@ -46,22 +46,19 @@ func (p *publicExam) context(c *gin.Context) context.Context {
 	return datascope.AllAccess(c.Request.Context())
 }
 
-// blocked refuses a client address that has asked for too many links that do not exist.
-func (p *publicExam) blocked(c *gin.Context) bool {
-	if p.misses.Blocked(c.Request.Context(), c.ClientIP()) {
-		response.Error(c, apperrors.TooManyRequests)
-		return true
-	}
-	return false
-}
-
-// fail answers an error of the link and counts a link that does not exist.
+// fail answers an error of the link. A link that does not exist is counted; once the address has asked for too many,
+// it is refused with 429. The check comes after the lookup, so a valid link is never refused because of the guesses of
+// someone else behind the same address.
 func (p *publicExam) fail(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, errExamRateLimited):
 		response.Error(c, apperrors.TooManyRequests)
 		return
 	case errors.Is(err, ErrExamLinkInvalid):
+		if p.misses.Blocked(c.Request.Context(), c.ClientIP()) {
+			response.Error(c, apperrors.TooManyRequests)
+			return
+		}
 		p.misses.Fail(c.Request.Context(), c.ClientIP())
 	}
 	fail(c, err)
@@ -87,9 +84,6 @@ func (p *publicExam) body(c *gin.Context, limit int64, v any, optional bool) boo
 
 // View handles GET /api/exam-link/:token.
 func (p *publicExam) View(c *gin.Context) {
-	if p.blocked(c) {
-		return
-	}
 	out, err := p.ex.LinkView(p.context(c), c.Param("token"), p.guard)
 	if err != nil {
 		p.fail(c, err)
@@ -100,9 +94,6 @@ func (p *publicExam) View(c *gin.Context) {
 
 // Start handles POST /api/exam-link/:token/start.
 func (p *publicExam) Start(c *gin.Context) {
-	if p.blocked(c) {
-		return
-	}
 	var ignored struct{}
 	if !p.body(c, examSmallBodyLimit, &ignored, true) {
 		return
@@ -118,9 +109,6 @@ func (p *publicExam) Start(c *gin.Context) {
 
 // Save handles PUT /api/exam-link/:token/answers (an autosave: not an event of the audit trail).
 func (p *publicExam) Save(c *gin.Context) {
-	if p.blocked(c) {
-		return
-	}
 	var req ExamSaveRequest
 	if !p.body(c, examLinkBodyLimit, &req, false) {
 		return
@@ -135,9 +123,6 @@ func (p *publicExam) Save(c *gin.Context) {
 
 // Submit handles POST /api/exam-link/:token/submit.
 func (p *publicExam) Submit(c *gin.Context) {
-	if p.blocked(c) {
-		return
-	}
 	var req ExamSubmitRequest
 	if !p.body(c, examLinkBodyLimit, &req, false) {
 		return
