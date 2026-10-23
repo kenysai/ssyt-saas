@@ -169,3 +169,15 @@ func TestExportFilesHaveNoFormulaCells(t *testing.T) {
 		}
 	}
 }
+
+func TestFunnelCandidatesTableSaysWhenItIsCut(t *testing.T) {
+	p := &FunnelCandidatePage{Items: []FunnelCandidate{{Name: "甲"}}, Total: 3}
+	rows := FunnelCandidatesTable(p).Rows
+	if len(rows) != 2 || rows[1][0] != "（仅导出前 1 条，共 3 条）" {
+		t.Errorf("a cut list ends with a note: %v", rows)
+	}
+	p.Total = 1
+	if rows := FunnelCandidatesTable(p).Rows; len(rows) != 1 {
+		t.Errorf("a whole list has no note: %v", rows)
+	}
+}

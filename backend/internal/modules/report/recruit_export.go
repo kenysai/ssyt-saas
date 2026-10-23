@@ -253,6 +253,9 @@ func FunnelCandidatesTable(p *FunnelCandidatePage) Table {
 	for _, c := range p.Items {
 		t.Rows = append(t.Rows, []any{c.Name, c.Phone, c.CurrentStatus, strCell(c.JobTitle), c.BaseCity})
 	}
+	if p.Total > len(p.Items) { // the file holds the first rows only: say so, so that nobody takes it for the whole list
+		t.Rows = append(t.Rows, []any{fmt.Sprintf("（仅导出前 %d 条，共 %d 条）", len(p.Items), p.Total), nil, nil, nil, nil})
+	}
 	return t
 }
 
