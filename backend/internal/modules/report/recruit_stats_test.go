@@ -30,6 +30,14 @@ func TestSalaryBucket(t *testing.T) {
 		{"14999", SalaryUnder15},
 		{"15000", Salary15to25},
 		{"99999999999999999999", SalaryOver35}, // does not fit an int
+		// ten thousand yuan
+		{"2.5万", Salary25to35},
+		{"1.5万-2万", Salary15to25},
+		{"1.5-2万", Salary15to25},
+		{"2万", Salary15to25},
+		{"0.8万", SalaryUnder15},
+		{"3万", Salary25to35},
+		{"3.5万", SalaryOver35},
 	}
 	for _, c := range cases {
 		if got := salaryBucket(c.text); got != c.want {

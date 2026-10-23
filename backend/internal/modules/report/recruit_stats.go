@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // Buckets and summary statistics of the recruitment reports. The bucket names are stable codes the frontend words.
@@ -20,22 +21,25 @@ const (
 
 var salaryOrder = []string{SalaryUnder15, Salary15to25, Salary25to35, SalaryOver35, SalaryUnset}
 
-var firstInt = regexp.MustCompile(`\d+`)
+var firstNumber = regexp.MustCompile(`\d+(?:\.\d+)?`)
 
-// salaryBucket reads the first whole number of an expected salary text as K yuan a month: "25-30K" is 25. rims
-// stopped there, so "20000-25000" (yuan) was read as 20000K and landed in the top bucket; a first number of 1000 or
-// more is yuan here and is divided by 1000. No number is not filled.
+// salaryBucket reads the first number of an expected salary text as K yuan a month: "25-30K" is 25. rims stopped at
+// the whole part of it, so "20000-25000" (yuan) was read as 20000K and landed in the top bucket; a first number of
+// 1000 or more is yuan here and is divided by 1000, and a text with 万 ("2.5万", "1.5-2万") is in units of ten
+// thousand yuan, so a first number under 1000 is multiplied by 10. No number is not filled.
 func salaryBucket(text string) string {
-	m := firstInt.FindString(text)
+	m := firstNumber.FindString(text)
 	if m == "" {
 		return SalaryUnset
 	}
-	v, err := strconv.Atoi(m)
-	if err != nil { // longer than an int: certainly yuan, certainly the top bucket
+	v, err := strconv.ParseFloat(m, 64)
+	if err != nil {
 		return SalaryOver35
 	}
 	if v >= 1000 {
 		v /= 1000
+	} else if strings.Contains(text, "万") {
+		v *= 10
 	}
 	switch {
 	case v < 15:
