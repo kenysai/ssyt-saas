@@ -3350,7 +3350,9 @@
       "generate_link": "Generate link",
       "default": "Set as default",
       "disable": "Disable",
-      "enable": "Enable"
+      "enable": "Enable",
+      "create_employee": "Create employee record",
+      "link_employee": "Link employee record"
     },
     "resource": {
       "employees": "Employees",

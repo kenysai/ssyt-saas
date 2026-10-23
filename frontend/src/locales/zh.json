@@ -3336,7 +3336,9 @@
       "generate_link": "生成链接",
       "default": "设为默认",
       "disable": "停用",
-      "enable": "启用"
+      "enable": "启用",
+      "create_employee": "创建员工档案",
+      "link_employee": "关联员工档案"
     },
     "resource": {
       "employees": "员工",
