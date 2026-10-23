@@ -20,8 +20,18 @@ func exam(t *testing.T, env *testutil.Env, cand int, status string, score int, r
 	if rec != "" {
 		rc = rec
 	}
-	env.Exec(t, `INSERT INTO written_exams (candidate_id, status, questions, total_score, ai_recommendation, created_by_user_id)
-		VALUES ($1,$2,'[]',$3,$4,'dev_user')`, cand, status, sc, rc)
+	// the table's checks (migration 000180) want a sent exam to have a link, a submitted one to have been started and
+	// a graded one to say who graded it and when
+	env.Exec(t, `INSERT INTO written_exams (candidate_id, status, questions, total_score, ai_recommendation, created_by_user_id,
+			access_token_hash, token_expiry, sent_at, started_at, submitted_at, graded_at, grader)
+		VALUES ($1, $2::text, '{}', $3, $4, 'dev_user',
+			CASE WHEN $2::text = 'draft' THEN NULL ELSE sha256(gen_random_uuid()::text::bytea) END,
+			CASE WHEN $2::text = 'draft' THEN NULL ELSE now() + interval '7 days' END,
+			CASE WHEN $2::text = 'draft' THEN NULL ELSE now() END,
+			CASE WHEN $2::text IN ('submitted', 'graded') THEN now() END,
+			CASE WHEN $2::text IN ('submitted', 'graded') THEN now() END,
+			CASE WHEN $2::text = 'graded' THEN now() END,
+			CASE WHEN $2::text = 'graded' THEN 'llm' END)`, cand, status, sc, rc)
 }
 
 func TestRecruitCandidateListExam(t *testing.T) {
