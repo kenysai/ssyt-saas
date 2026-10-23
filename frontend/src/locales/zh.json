@@ -1594,6 +1594,17 @@
       "onboardingRisk": "风险状态",
       "onboardingRiskAll": "全部"
     },
+    "exam": {
+      "column": "笔试",
+      "filter": "笔试结论",
+      "filterAll": "全部",
+      "filterNone": "未笔试",
+      "recommendation": {
+        "推荐进面": "推荐进面",
+        "谨慎": "谨慎",
+        "不建议": "不建议"
+      }
+    },
     "column": {
       "onboarding": {
         "name": "姓名",
@@ -4818,6 +4829,7 @@
       "echostr": "回调验证串",
       "eid": "时间线记录",
       "entity_type": "对象类型",
+      "exam_rec": "笔试结论",
       "force_archive": "是否强制入库",
       "from": "开始时间",
       "has_remark": "是否有备注",
