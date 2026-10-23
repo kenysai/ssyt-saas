@@ -25,7 +25,7 @@ const (
 	SettingCleanPrompt      = "prompt_clean_master"
 	SettingAnalyzePrompt    = "prompt_analyze_master"
 	// SettingVisionModel names a vision-capable model that reads scanned PDFs and picture resumes; empty (the
-	// default) switches that path off, and the pictures then go nowhere.
+	// default) means the environment's AI_MODEL, so the path is off only when that is empty too.
 	SettingVisionModel = "ai_vision_model"
 )
 
@@ -245,7 +245,7 @@ type MasterConfig struct {
 type AIConfig struct {
 	Clean       MasterConfig
 	Analyze     MasterConfig
-	VisionModel string // "" = the vision path is off
+	VisionModel string // "" = the environment's AI_MODEL
 }
 
 // Config reads the settings in force. A missing or unreadable value is the default, so a bad row (it cannot be

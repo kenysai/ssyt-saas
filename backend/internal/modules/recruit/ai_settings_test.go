@@ -64,7 +64,7 @@ func TestSettingModelsAndPrompts(t *testing.T) {
 		settingBad(t, k, strings.Repeat("m", 129))
 		settingBad(t, k, "two words")
 		if v := settingOK(t, k, ""); v != "" {
-			t.Errorf("an empty model is allowed (the environment's, or off for vision): %q", v)
+			t.Errorf("an empty model is allowed (the environment's, for vision too): %q", v)
 		}
 		if v := settingOK(t, k, " deepseek-chat "); v != "deepseek-chat" {
 			t.Errorf("trimmed: %q", v)
@@ -99,7 +99,7 @@ func TestSettingsConfigUsesDefaultsAndOverridesAndIgnoresBadRows(t *testing.T) {
 		t.Errorf("rims' defaults: %+v %+v", cfg.Clean, cfg.Analyze)
 	}
 	if cfg.Clean.Model != "" || cfg.Analyze.Model != "" || cfg.VisionModel != "" {
-		t.Errorf("no model by default, the vision path is off: %+v", cfg)
+		t.Errorf("no model by default (the environment's AI_MODEL applies, the vision model too): %+v", cfg)
 	}
 
 	rows[SettingCleanModel] = "fast-model"

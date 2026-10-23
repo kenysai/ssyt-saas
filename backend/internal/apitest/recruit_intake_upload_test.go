@@ -159,7 +159,6 @@ func TestUploadStreamIsRefusedBeforeItOpens(t *testing.T) {
 	job := intakeJob(t, env, "后端工程师")
 	good := txtResume("张三", "138-0000-0010")
 	jobF := map[string]string{"job_id": itoa(job)}
-	pngBytes := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde")
 	exe := append([]byte("MZ\x90\x00\x03\x00\x00\x00"), make([]byte, 600)...)
 
 	post := func(who testutil.Identity, fields map[string]string, files ...testutil.FormFile) *testutil.Resp {
@@ -184,16 +183,16 @@ func TestUploadStreamIsRefusedBeforeItOpens(t *testing.T) {
 	wantErr(t, env.DoRaw(t, recA, "POST", "/api/candidates/upload-stream", "multipart/form-data; boundary=x", []byte("junk")), 400, "REQUEST_BODY_INVALID")
 	wantErr(t, env.Do(t, recA, "POST", "/api/candidates/upload-stream", map[string]any{"a": 1}), 400, "REQUEST_BODY_INVALID")
 
-	// the file is judged by what it is, not by its name: an executable called .pdf, a text called .xlsx, a picture
-	// when no vision model is set
+	// the file is judged by what it is, not by its name: an executable called .pdf, a text called .xlsx. The vision
+	// path is on by default (the environment's model reads pictures), so the answer lists the pictures too.
 	for name, f := range map[string]testutil.FormFile{
-		"executable as pdf": file("resume.pdf", exe), "not a resume extension": file("resume.xlsx", good), "picture, vision off": file("scan.png", pngBytes),
+		"executable as pdf": file("resume.pdf", exe), "not a resume extension": file("resume.xlsx", good),
 	} {
 		r := post(recA, jobF, f)
 		wantErr(t, r, 400, "RECRUIT_FILE_TYPE_UNSUPPORTED")
 		allowed, _ := errDetails(t, r)["allowed"].([]any)
-		if len(allowed) != 4 || allowed[0] != ".pdf" {
-			t.Errorf("%s: the answer lists what is accepted (documents only while vision is off): %v", name, allowed)
+		if len(allowed) != 8 || allowed[0] != ".pdf" || allowed[4] != ".png" {
+			t.Errorf("%s: the answer lists the documents and the pictures: %v", name, allowed)
 		}
 	}
 

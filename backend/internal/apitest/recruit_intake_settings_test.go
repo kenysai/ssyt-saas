@@ -249,16 +249,15 @@ func pngFile(t *testing.T) []byte {
 	return b.Bytes()
 }
 
-// The optional vision path: with a vision model set, a picture resume is transcribed by that model and then goes
-// through the cleaning master; without one the picture is refused as unsupported.
+// The vision path: a picture resume is transcribed by the vision model and then goes through the cleaning master.
+// With no vision model set that is the environment's AI_MODEL (the test app's "fake-model"), not "off"; a model set
+// in the settings takes over, and resetting it returns to the environment's. (With no AI_MODEL at all the path is
+// off: see TestReadResumeOfAPictureNeedsTheVisionModel in the recruit package, the test app always has a model.)
 func TestVisionModelSettingEnablesPictureResumes(t *testing.T) {
 	env := testutil.New(t)
 	job := intakeJob(t, env, "后端工程师")
 	jobF := map[string]string{"job_id": itoa(job)}
 	pic := pngFile(t)
-
-	r, _ := intakeUpload(t, env, recA, jobF, "scan.png", pic)
-	wantErr(t, r, 400, "RECRUIT_FILE_TYPE_UNSUPPORTED")
 
 	want(t, putSetting(env, t, full, "ai_vision_model", "vision-z"), 200)
 	_, evs := intakeUpload(t, env, recA, jobF, "scan.png", pic)
@@ -303,8 +302,28 @@ func TestVisionModelSettingEnablesPictureResumes(t *testing.T) {
 		}
 	}
 
-	// switching it off again closes the path
+	// clearing the setting goes back to the environment's model; it does not close the path
 	want(t, env.Do(t, full, "DELETE", "/api/recruit/settings/ai_vision_model", nil), 200)
-	r, _ = intakeUpload(t, env, recA, jobF, "scan3.png", pic)
-	wantErr(t, r, 400, "RECRUIT_FILE_TYPE_UNSUPPORTED")
+	env.FakeAI.Reset()
+	intakeUpload(t, env, recA, jobF, "scan3.png", pic) // (the same phone as the first: a duplicate, which does not matter here)
+	if env.FakeAI.Count(fakeai.KindVision) != 1 {
+		t.Fatalf("one transcription: %d", env.FakeAI.Count(fakeai.KindVision))
+	}
+	for _, c := range env.FakeAI.Calls() {
+		if c.Kind == fakeai.KindVision && c.Model != "fake-model" {
+			t.Errorf("after the reset the vision call goes to %q", c.Model)
+		}
+	}
+}
+
+// With nothing set the environment's model (the test app's "fake-model") reads a picture resume.
+func TestVisionModelDefaultsToTheEnvironmentModel(t *testing.T) {
+	env := testutil.New(t)
+	job := intakeJob(t, env, "后端工程师")
+	_, evs := intakeUpload(t, env, recA, map[string]string{"job_id": itoa(job)}, "scan.png", pngFile(t))
+	savedID(t, evs)
+	c := env.FakeAI.Calls()
+	if len(c) == 0 || c[0].Kind != fakeai.KindVision || c[0].Model != "fake-model" || c[0].Images != 1 {
+		t.Fatalf("the default vision model is AI_MODEL: %+v", c)
+	}
 }
