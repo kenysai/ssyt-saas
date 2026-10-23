@@ -87,4 +87,37 @@ describe('AppLayout', () => {
       expect(screen.getByRole('button', { name: '招聘 AI 设置' })).toBeInTheDocument()
     })
   })
+
+  describe('the talent pool and the historical resume library entries (M5)', () => {
+    const at = (permissions: string[], roles: string[] = ['hr']) => {
+      useAuthStore.setState({ isAuthenticated: true, user: { user_id: 'u', name: 'T', roles }, menus: ['menu:hr'], permissions })
+      return renderWithProviders(
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route path="*" element={<div>page</div>} />
+          </Route>
+        </Routes>,
+        { route: '/hr/candidates' },
+      )
+    }
+
+    it('lists the talent pool for everybody who has the HR menu, and the library only with recruit:archive-view', () => {
+      at(['recruit:view'])
+      expect(screen.getByRole('button', { name: '储备人才库' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: '历史简历库' })).not.toBeInTheDocument()
+    })
+
+    it('lists the library for who holds recruit:archive-view, and for an administrator', () => {
+      const { unmount } = at(['recruit:view', 'recruit:archive-view'])
+      expect(screen.getByRole('button', { name: '历史简历库' })).toBeInTheDocument()
+      unmount()
+      at([], ['admin'])
+      expect(screen.getByRole('button', { name: '历史简历库' })).toBeInTheDocument()
+    })
+
+    it('does not list the library for who can manage it but not read it (the two are separate permissions)', () => {
+      at(['recruit:view', 'recruit:archive'])
+      expect(screen.queryByRole('button', { name: '历史简历库' })).not.toBeInTheDocument()
+    })
+  })
 })
