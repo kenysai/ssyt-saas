@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Alert, Box, Button, Chip, FormControl, IconButton, InputLabel, MenuItem, Select, Tooltip, Typography } from '@mui/material'
-import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon, Refresh as RefreshIcon } from '@mui/icons-material'
+import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon, PersonSearch as FindIcon, Refresh as RefreshIcon } from '@mui/icons-material'
 import type { GridColDef } from '@mui/x-data-grid'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { JOB_STATUSES, jobApi, teamApi, type Job, type ProjectTeam } from '../api'
+import { FindFromPoolDialog } from '../components/FindFromPoolDialog'
 import { JobFormDialog } from '../components/JobFormDialog'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
 import { errorMessage, formatSalaryRange, isBrokenResponse, jobStatusLabel, listOf } from '../utils'
@@ -16,9 +17,11 @@ export function JobListPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const canManage = useAuthStore((s) => s.hasPermission('recruit:manage-jobs'))
+  const canEdit = useAuthStore((s) => s.hasPermission('recruit:edit'))
   const [filter, setFilter] = useState({ teamId: '', status: '' })
   const [editing, setEditing] = useState<Job | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Job | null>(null)
+  const [finding, setFinding] = useState<Job | null>(null)
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['jobs', filter],
@@ -83,19 +86,27 @@ export function JobListPage() {
     {
       field: 'actions',
       headerName: t('common.label.actions'),
-      width: 100,
+      width: 140,
       sortable: false,
-      renderCell: ({ row }) =>
-        canManage ? (
-          <Box>
-            <Tooltip title={t('common.action.edit')}>
-              <IconButton size="small" aria-label={`${t('common.action.edit')} ${row.title}`} onClick={() => setEditing(row)}><EditIcon fontSize="small" /></IconButton>
+      renderCell: ({ row }) => (
+        <Box>
+          {canEdit && row.status === '招聘中' && (
+            <Tooltip title={t('recruit.pool.find.action')}>
+              <IconButton size="small" color="primary" aria-label={`${t('recruit.pool.find.action')} ${row.title}`} onClick={() => setFinding(row)}><FindIcon fontSize="small" /></IconButton>
             </Tooltip>
-            <Tooltip title={t('common.action.delete')}>
-              <IconButton size="small" color="error" aria-label={`${t('common.action.delete')} ${row.title}`} onClick={() => setDeleting(row)}><DeleteIcon fontSize="small" /></IconButton>
-            </Tooltip>
-          </Box>
-        ) : null,
+          )}
+          {canManage && (
+            <>
+              <Tooltip title={t('common.action.edit')}>
+                <IconButton size="small" aria-label={`${t('common.action.edit')} ${row.title}`} onClick={() => setEditing(row)}><EditIcon fontSize="small" /></IconButton>
+              </Tooltip>
+              <Tooltip title={t('common.action.delete')}>
+                <IconButton size="small" color="error" aria-label={`${t('common.action.delete')} ${row.title}`} onClick={() => setDeleting(row)}><DeleteIcon fontSize="small" /></IconButton>
+              </Tooltip>
+            </>
+          )}
+        </Box>
+      ),
     },
   ]
 
@@ -134,6 +145,7 @@ export function JobListPage() {
           <DataTable rows={jobs} columns={columns} loading={isLoading} localeText={{ noRowsLabel: t('recruit.message.noJobs') }} />
         </Box>
       </Box>
+      {finding && <FindFromPoolDialog job={finding} onClose={() => setFinding(null)} />}
       {editing && <JobFormDialog job={editing === 'new' ? undefined : editing} defaultTeamId={teams[0]?.id} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={!!deleting}

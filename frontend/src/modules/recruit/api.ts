@@ -391,6 +391,8 @@ export interface ArchiveRecord {
   name: string | null
   data: Record<string, unknown> | null
   created_at: string
+  // how many columns of the record were left out of `data` (a hit shows the columns its batch makes public only)
+  hidden_field_count?: number
 }
 
 export interface IntakeEvent extends StreamEvent {
@@ -987,4 +989,138 @@ export const offerLinkApi = {
 export const onboardingApi = {
   list: (params: OnboardingParams): Res<OnboardingOverview> =>
     apiClient.get('/api/onboarding-overview', { params: clean(params) }) as Res<OnboardingOverview>,
+}
+
+// ---------------------------------------------------------------- M5 talent pool and historical resume library
+
+export type PoolSort = 'reserved_desc' | 'reserved_asc'
+
+// The list of the talent pool is the candidate list with scope=pool: its filters, and the two sorts of the pool page.
+export interface PoolListParams {
+  keyword?: string // name, phone number and the resume text
+  creator_ids?: string
+  direction?: string
+  tag?: string // one whole tag
+  reserve_reason?: string
+  degree?: string
+  years_min?: number
+  years_max?: number
+  sort?: PoolSort
+  page?: number
+  page_size?: number
+  light?: boolean
+}
+
+// A row of the pool: the list row, whose `education` (the highest degree of the resume, when it was parsed) is what the
+// rule matching of "find from the pool" reads.
+export type PoolCandidate = CandidateListItem & { education?: unknown }
+
+export interface PoolStats {
+  total: number
+  monthly_new: number // put in the pool this (Beijing time) month
+  monthly_activated: number // taken out of it to a vacancy this month
+}
+
+// The reserve fields to change: a field left out stays as it is, null clears it.
+export interface PoolEditRequest {
+  reason?: string | null
+  direction?: string | null
+  tags?: string[] | null
+  note?: string | null
+}
+
+export const poolApi = {
+  list: (params: PoolListParams): Res<Page<PoolCandidate>> =>
+    apiClient.get('/api/candidates', { params: clean({ ...params, scope: 'pool' }) }) as Res<Page<PoolCandidate>>,
+  stats: (): Res<PoolStats> => apiClient.get('/api/candidates/pool-stats') as Res<PoolStats>,
+  edit: (id: number, data: PoolEditRequest): Res<CandidateDetail> => apiClient.put(`/api/candidates/${id}/pool`, data) as Res<CandidateDetail>,
+}
+
+// A batch of the library: one imported file.
+export interface ArchiveBatch {
+  batch_id: string
+  filename: string
+  source_kind: 'xlsx' | 'csv'
+  row_count: number
+  skipped_no_phone: number
+  headers: string[]
+  public_fields: string[] // the columns a recruiter sees on a duplicate hit; the others need recruit:archive-view
+  imported_by_user_id: string | null
+  imported_by_name: string | null
+  imported_at: string
+  expires_at: string | null // null: kept for good
+  expired: boolean
+}
+
+export interface ArchiveSheetResult {
+  sheet: string
+  imported: number
+  skipped_no_phone: number
+  note?: 'no_header' // the sheet had no header row among its first rows
+}
+
+export interface ArchiveImportResult {
+  batch_id: string
+  filename: string
+  imported: number
+  skipped_no_phone: number
+  truncated_cells: number
+  headers: string[]
+  sheets: ArchiveSheetResult[]
+  expires_at: string | null
+  purged_batches: number // expired batches this import cleared first
+}
+
+export interface ArchiveStats {
+  total: number // the records that can be read now (the batches that have not expired)
+  by_sheet: { source_sheet: string; count: number }[]
+  batches: ArchiveBatch[] // the expired ones too, so that they can be cleared
+}
+
+// A row of the browse list: the whole record, the data with every column.
+export interface ArchiveItem {
+  id: number
+  name: string | null
+  phone_raw: string | null
+  source_sheet: string | null
+  data: Record<string, unknown> | null
+  batch_id: string
+  created_at: string
+}
+
+export interface ArchiveListParams {
+  q?: string // a mobile number, or (part of) a name
+  batch_id?: string
+  source_sheet?: string
+  page?: number
+  page_size?: number
+}
+
+// What to change of a batch: a field left out stays; retention_days null keeps the batch for good, a number of days
+// counts from now.
+export interface ArchiveBatchEdit {
+  public_fields?: string[] | null
+  retention_days?: number | null
+}
+
+export const ARCHIVE_MAX_BYTES = 20 << 20
+
+export const archiveApi = {
+  // retentionDays: 0 keeps the batch for good, 1..3650 that many days, left out the server's default (three years).
+  // The content type is named for the reason given at batchApi.upload.
+  import: (file: File, retentionDays?: number): Res<ArchiveImportResult> => {
+    const form = new FormData()
+    form.append('file', file)
+    if (retentionDays !== undefined) form.append('retention_days', String(retentionDays))
+    return apiClient.post('/api/resume-archive/import', form, { timeout: 600_000, headers: { 'Content-Type': 'multipart/form-data' } }) as Res<ArchiveImportResult>
+  },
+  list: (params: ArchiveListParams): Res<Page<ArchiveItem>> =>
+    apiClient.get('/api/resume-archive', { params: clean(params) }) as Res<Page<ArchiveItem>>,
+  stats: (): Res<ArchiveStats> => apiClient.get('/api/resume-archive/stats') as Res<ArchiveStats>,
+  updateBatch: (id: string, data: ArchiveBatchEdit): Res<ArchiveBatch> =>
+    apiClient.put(`/api/resume-archive/batches/${encodeURIComponent(id)}`, data) as Res<ArchiveBatch>,
+  deleteBatch: (id: string): Res<{ deleted: number; batch_id: string }> =>
+    apiClient.delete(`/api/resume-archive/batches/${encodeURIComponent(id)}`) as Res<{ deleted: number; batch_id: string }>,
+  purgeExpired: (): Res<{ deleted_batches: number; deleted_rows: number }> =>
+    apiClient.post('/api/resume-archive/purge-expired') as Res<{ deleted_batches: number; deleted_rows: number }>,
 }

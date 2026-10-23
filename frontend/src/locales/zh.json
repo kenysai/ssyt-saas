@@ -139,6 +139,8 @@
     "hr": "招聘管理",
     "hrCandidates": "候选人管理",
     "hrTrash": "回收站",
+    "hrPool": "储备人才库",
+    "hrArchive": "历史简历库",
     "hrJobs": "职位管理",
     "hrTeams": "项目组",
     "hrSettings": "招聘 AI 设置",
@@ -2400,6 +2402,248 @@
       "interviewScheduled": "面试已安排",
       "interviewerFeedback": "面试官反馈已提交",
       "interviewResult": "面试结果录入"
+    },
+    "pool": {
+      "stat": {
+        "total": "储备总人数",
+        "monthNew": "本月新增",
+        "monthActivated": "本月提取至岗位"
+      },
+      "empty": "尚无储备人才 · 面试不错但暂时没坑位的人，建议先沉淀起来",
+      "emptyFiltered": "没有符合条件的储备人才",
+      "age": "存了 {{days}} 天",
+      "today": "今天存入",
+      "removeTitle": "移出储备人才库",
+      "remove": "移出",
+      "removeConfirm": "确认将「{{name}}」移出储备人才库？记录会移入回收站，还原后仍是储备状态。",
+      "noteLine": "备注：{{note}}",
+      "action": {
+        "upload": "上传简历存入储备库",
+        "batchUpload": "批量上传简历",
+        "goUpload": "去上传简历"
+      },
+      "column": {
+        "directionTags": "方向 · 标签",
+        "yearsDegree": "年限 · 学历",
+        "reason": "储备原因",
+        "saved": "入库时长",
+        "owner": "来源 HR"
+      },
+      "filter": {
+        "keyword": "姓名 / 手机号 / 简历全文（按 Enter）",
+        "allDirections": "全部方向",
+        "allReasons": "全部原因",
+        "more": "更多筛选",
+        "tag": "标签",
+        "degree": "学历",
+        "anyDegree": "不限学历",
+        "yearsMin": "年限下限",
+        "yearsMax": "年限上限"
+      },
+      "degree": {
+        "college": "大专",
+        "bachelor": "本科",
+        "master": "硕士",
+        "doctor": "博士",
+        "other": "其他"
+      },
+      "edit": {
+        "action": "编辑储备信息",
+        "title": "编辑储备信息",
+        "hint": "修改「{{name}}」的储备信息；入库时间和存入人不会变。",
+        "saved": "储备信息已更新",
+        "failed": "储备信息更新失败"
+      },
+      "find": {
+        "action": "从储备池找人",
+        "title": "从储备池找人 · {{job}}",
+        "resultTitle": "储备人才处理结果",
+        "salaryTbd": "薪资待定",
+        "headcount": "目标 HC {{count}}",
+        "scopeNote": "当前数据权限范围内共 {{count}} 位储备人才。",
+        "ruleNote": "规则匹配不是 AI 评分，仅使用岗位与储备档案中真实的方向、城市、年限、学历、薪资和标签；缺失字段显示“待确认”，不进入分母。",
+        "legendStrong": "≥85 强匹配",
+        "legendOk": "70–84 可考虑",
+        "legendLow": "<70 低匹配",
+        "filter": {
+          "keyword": "姓名 / 方向 / 技能",
+          "city": "城市",
+          "allCities": "全部城市",
+          "years": "工作年限",
+          "anyYears": "不限年限",
+          "years03": "3 年以下",
+          "years35": "3–5 年",
+          "years58": "5–8 年",
+          "years8": "8 年以上",
+          "anySalary": "不限薪资",
+          "salary020": "20K 以下",
+          "salary2030": "20–30K",
+          "salary3040": "30–40K",
+          "salary40": "40K 以上",
+          "clear": "清空筛选"
+        },
+        "matched": "匹配到 {{count}} 人 · 按规则匹配从高到低",
+        "selectShown": "全选当前结果",
+        "column": {
+          "candidate": "候选人 / 当前方向",
+          "skills": "技能",
+          "match": "规则匹配"
+        },
+        "pending": "待确认",
+        "missing": {
+          "direction": "方向",
+          "city": "城市",
+          "years": "工作年限",
+          "degree": "学历",
+          "salary": "期望薪资",
+          "skills": "技能"
+        },
+        "missingNote": "{{fields}}待确认 · 不扣分",
+        "separator": "、",
+        "tier": {
+          "strong": "强匹配",
+          "ok": "可考虑",
+          "low": "低匹配",
+          "none": "待计算"
+        },
+        "select": "选择 {{name}}",
+        "limitReached": "本次最多选择 {{max}} 人。",
+        "limitSelectedFirst": "当前结果 {{count}} 人；已按上限选择前 {{max}} 人，其余未选。",
+        "selectedSummary": "已选 {{count}} 人 · 批量上限 {{max}}",
+        "next": "下一步 · 确认激活",
+        "back": "返回调整",
+        "submit": "确认并提交",
+        "confirmTitle": "确认将 {{count}} 位储备人才激活至“{{job}}”",
+        "confirmHint": "{{team}} · 激活成功后进入候选人库“待审”，并保留完整储备时间轴。",
+        "chosenChip": "{{name}} · 规则匹配 {{score}}",
+        "confirmScopeNote": "逐个提交：每个人单独检查状态和权限，一个失败不影响其他人。",
+        "confirmCount": "二次确认 · 共 {{count}} 人",
+        "submitting": "正在逐项激活储备人才",
+        "progress": "正在校验岗位与候选人状态 {{done}} / {{total}}",
+        "cannotClose": "提交完成前不可关闭。",
+        "doNotRefresh": "提交中 · 请勿刷新页面",
+        "resultSummary": "处理结果汇总",
+        "result": {
+          "success": "成功",
+          "already": "已被处理",
+          "outOfScope": "已不在可见范围",
+          "closed": "职位已结束",
+          "failed": "失败",
+          "successDetail": "已激活到“{{job}}”，进入候选人库 · 待审。",
+          "failedDetail": "处理失败，请稍后重试"
+        },
+        "resultCount": "处理完成 · 已返回 {{count}} 位候选人的独立结果",
+        "continue": "继续从储备池找人",
+        "done": "完成",
+        "loadFailed": "储备候选人加载失败",
+        "emptyTitle": "没有符合当前条件的储备人才",
+        "emptyFiltered": "尝试放宽城市、年限或薪资范围；缺失字段不会被规则匹配扣分。",
+        "emptyAll": "当前数据权限范围内暂无可激活的储备人才。",
+        "directionPending": "方向待确认"
+      }
+    },
+    "archiveLib": {
+      "note": "导入历史面试记录表（.xlsx / .csv），作为新简历入库时的手机号查重底库；不进看板、不评分、不计入统计。命中时对录入人员只显示被开放的列。",
+      "stat": {
+        "total": "记录总数",
+        "batches": "导入批次",
+        "noSheet": "（未命名工作表）"
+      },
+      "expiredNote": "有 {{count}} 个批次已过期，它们的记录已不可见，可点「清理过期批次」彻底删除。",
+      "empty": "历史库里还没有记录",
+      "emptyFiltered": "没有符合条件的记录",
+      "filter": {
+        "search": "姓名或手机号",
+        "batch": "批次：{{file}}"
+      },
+      "column": {
+        "name": "姓名",
+        "phone": "手机号",
+        "sheet": "来源工作表",
+        "batch": "导入批次",
+        "importedAt": "导入时间"
+      },
+      "hiddenNote": "另有 {{count}} 项内容仅限有权限的人查看",
+      "batch": {
+        "title": "导入批次",
+        "file": "文件",
+        "rows": "行数",
+        "importedAt": "导入时间",
+        "importedBy": "导入人",
+        "publicColumns": "开放给录入人员的列",
+        "none": "还没有导入过任何文件",
+        "unnamed": "（未命名）",
+        "nonePublic": "未开放任何列",
+        "somePublic": "开放 {{count}} / {{total}} 列",
+        "browse": "查看该批记录",
+        "edit": "开放列与保留期限",
+        "saved": "批次设置已保存",
+        "saveFailed": "批次设置保存失败",
+        "editTitle": "批次设置 · {{file}}",
+        "expiredNote": "该批次已过期，记录目前不可见；设置新的保留期限后会重新可见。",
+        "deleteTitle": "删除整批",
+        "deleteConfirm": "确认删除「{{file}}」整批 {{count}} 条记录？此操作不可恢复。",
+        "deleted": "已删除 {{count}} 条记录",
+        "deleteFailed": "删除失败"
+      },
+      "import": {
+        "action": "导入历史简历",
+        "title": "导入历史简历库",
+        "resultTitle": "导入结果",
+        "hint": "支持 .xlsx / .csv，单个文件不超过 {{max_mb}} MB。每个工作表需含「电话」和「姓名」列；没有有效手机号的行会被跳过。",
+        "chooseFile": "选择要导入的文件",
+        "fileHint": ".xlsx 或 .csv",
+        "fileInput": "选择历史简历文件",
+        "start": "开始导入",
+        "working": "导入中…",
+        "failed": "导入失败",
+        "done": "导入完成：入库 {{imported}} 条，跳过 {{skipped}} 条（无有效手机号）",
+        "truncated": "{{count}} 个单元格内容过长，已被截断。",
+        "purged": "导入前已清理 {{count}} 个过期批次。",
+        "sheet": "工作表",
+        "imported": "入库",
+        "skipped": "跳过",
+        "note": "说明",
+        "sheetNote": {
+          "no_header": "未找到表头行（需含「电话」和「姓名」列），该工作表未导入"
+        },
+        "publicIntro": "新导入的批次默认不向任何录入人员开放列。请勾选要在新简历命中时展示的列；稍后也可以在批次列表里设置。"
+      },
+      "public": {
+        "title": "开放给所有录入人员的列",
+        "hint": "勾选的列在新简历命中时对所有录入人员可见，其余列只有拥有「查看历史简历库」权限的人能看。",
+        "save": "保存开放列",
+        "later": "稍后再设",
+        "saved": "开放列已保存",
+        "saveFailed": "开放列保存失败"
+      },
+      "purge": {
+        "action": "清理过期批次（{{count}}）",
+        "title": "清理过期批次",
+        "confirm": "将永久删除 {{count}} 个已过期批次及其全部记录，不可恢复。确认？",
+        "run": "清理",
+        "done": "已清理 {{batches}} 个批次、{{rows}} 条记录",
+        "failed": "清理失败"
+      },
+      "record": {
+        "title": "历史记录 · {{name}}"
+      },
+      "retention": {
+        "label": "保留期限",
+        "hint": "到期后该批记录不再可见，并可被清理；个人信息建议只保留必要的时间。",
+        "fromNow": "新的保留期限从现在起计算。",
+        "keep": "保持不变（{{current}}）",
+        "forever": "长期保留",
+        "until": "保留至 {{date}}",
+        "expired": "已过期",
+        "option": {
+          "forever": "长期保留",
+          "year1": "1 年",
+          "year2": "2 年",
+          "year3": "3 年",
+          "year5": "5 年"
+        }
+      }
     },
     "warning": {
       "rejectNoteRequired": "选择「其他」时必须填写补充说明"

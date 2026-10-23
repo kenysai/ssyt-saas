@@ -139,6 +139,8 @@
     "hr": "Recruitment",
     "hrCandidates": "Candidates",
     "hrTrash": "Recycle Bin",
+    "hrPool": "Talent pool",
+    "hrArchive": "Resume archive",
     "hrJobs": "Jobs",
     "hrTeams": "Project Teams",
     "hrSettings": "Recruiting AI Settings",
@@ -2411,6 +2413,248 @@
       "interviewScheduled": "Interview scheduled",
       "interviewerFeedback": "Interviewer feedback submitted",
       "interviewResult": "Interview result"
+    },
+    "pool": {
+      "stat": {
+        "total": "People in the pool",
+        "monthNew": "Added this month",
+        "monthActivated": "Taken to a vacancy this month"
+      },
+      "empty": "Nobody in the pool yet. People who interviewed well but had no seat are worth keeping here.",
+      "emptyFiltered": "No one in the pool matches",
+      "age": "Saved {{days}} days",
+      "today": "Saved today",
+      "removeTitle": "Remove from the talent pool",
+      "remove": "Remove",
+      "removeConfirm": "Remove \"{{name}}\" from the talent pool? The record goes to the recycle bin and is still in the pool when restored.",
+      "noteLine": "Note: {{note}}",
+      "action": {
+        "upload": "Upload a resume to the pool",
+        "batchUpload": "Upload resumes in bulk",
+        "goUpload": "Upload a resume"
+      },
+      "column": {
+        "directionTags": "Direction / tags",
+        "yearsDegree": "Experience / degree",
+        "reason": "Reason",
+        "saved": "In the pool",
+        "owner": "Entered by"
+      },
+      "filter": {
+        "keyword": "Name / phone / resume text (Enter)",
+        "allDirections": "All directions",
+        "allReasons": "All reasons",
+        "more": "More filters",
+        "tag": "Tag",
+        "degree": "Degree",
+        "anyDegree": "Any degree",
+        "yearsMin": "Years from",
+        "yearsMax": "Years to"
+      },
+      "degree": {
+        "college": "College",
+        "bachelor": "Bachelor",
+        "master": "Master",
+        "doctor": "Doctorate",
+        "other": "Other"
+      },
+      "edit": {
+        "action": "Edit pool details",
+        "title": "Edit pool details",
+        "hint": "Change the pool details of \"{{name}}\". When they were put in the pool and by whom stay as they are.",
+        "saved": "Pool details updated",
+        "failed": "Could not update the pool details"
+      },
+      "find": {
+        "action": "Find people in the pool",
+        "title": "Find people in the pool - {{job}}",
+        "resultTitle": "Result of the activations",
+        "salaryTbd": "Salary to be set",
+        "headcount": "Headcount {{count}}",
+        "scopeNote": "{{count}} people of the pool are within your data scope.",
+        "ruleNote": "Rule matching is not an AI score. It uses only the direction, city, experience, degree, salary and tags the vacancy and the pool record really hold; a missing field shows \"to confirm\" and is left out of the sum.",
+        "legendStrong": "≥85 strong",
+        "legendOk": "70–84 worth a look",
+        "legendLow": "<70 weak",
+        "filter": {
+          "keyword": "Name / direction / skill",
+          "city": "City",
+          "allCities": "All cities",
+          "years": "Experience",
+          "anyYears": "Any experience",
+          "years03": "Under 3 years",
+          "years35": "3–5 years",
+          "years58": "5–8 years",
+          "years8": "8+ years",
+          "anySalary": "Any salary",
+          "salary020": "Under 20K",
+          "salary2030": "20–30K",
+          "salary3040": "30–40K",
+          "salary40": "40K and over",
+          "clear": "Clear filters"
+        },
+        "matched": "{{count}} people match, best rule match first",
+        "selectShown": "Select all shown",
+        "column": {
+          "candidate": "Candidate / direction",
+          "skills": "Skills",
+          "match": "Rule match"
+        },
+        "pending": "To confirm",
+        "missing": {
+          "direction": "direction",
+          "city": "city",
+          "years": "experience",
+          "degree": "degree",
+          "salary": "expected salary",
+          "skills": "skills"
+        },
+        "missingNote": "{{fields}}: to confirm, no deduction",
+        "separator": ", ",
+        "tier": {
+          "strong": "Strong",
+          "ok": "Worth a look",
+          "low": "Weak",
+          "none": "Not scored"
+        },
+        "select": "Select {{name}}",
+        "limitReached": "At most {{max}} people at a time.",
+        "limitSelectedFirst": "{{count}} people shown; the first {{max}} were selected (the limit), the rest were not.",
+        "selectedSummary": "{{count}} selected, limit {{max}}",
+        "next": "Next: confirm",
+        "back": "Back",
+        "submit": "Confirm and submit",
+        "confirmTitle": "Activate {{count}} people to \"{{job}}\"?",
+        "confirmHint": "{{team}}. Once activated they enter the candidate list as \"Under review\" and keep their whole history.",
+        "chosenChip": "{{name}} - rule match {{score}}",
+        "confirmScopeNote": "They are submitted one by one: each person is checked for status and permission on their own, and one failing does not stop the others.",
+        "confirmCount": "Please confirm - {{count}} people",
+        "submitting": "Activating one by one",
+        "progress": "Checking the vacancy and the candidates {{done}} / {{total}}",
+        "cannotClose": "This cannot be closed until it is done.",
+        "doNotRefresh": "Submitting - do not reload the page",
+        "resultSummary": "Summary of the results",
+        "result": {
+          "success": "Done",
+          "already": "Already handled",
+          "outOfScope": "Out of your reach",
+          "closed": "Vacancy closed",
+          "failed": "Failed",
+          "successDetail": "Activated to \"{{job}}\" and now under review.",
+          "failedDetail": "Could not be handled, please try again later"
+        },
+        "resultCount": "Finished - the result of each of the {{count}} people",
+        "continue": "Keep finding",
+        "done": "Done",
+        "loadFailed": "The pool could not be loaded",
+        "emptyTitle": "No one in the pool matches",
+        "emptyFiltered": "Try a wider city, experience or salary range; a missing field is not marked down by the rules.",
+        "emptyAll": "There is no one to activate within your data scope.",
+        "directionPending": "Direction to confirm"
+      }
+    },
+    "archiveLib": {
+      "note": "Import sheets of old interview records (.xlsx / .csv) to check the phone number of a new resume against. They are not on the board, not scored and not in the figures. On a hit the recruiter sees only the columns that were opened.",
+      "stat": {
+        "total": "Records",
+        "batches": "Batches",
+        "noSheet": "(unnamed sheet)"
+      },
+      "expiredNote": "{{count}} batches have expired and their records can no longer be seen; clear them for good with \"Clear expired batches\".",
+      "empty": "The library has no records yet",
+      "emptyFiltered": "No records match",
+      "filter": {
+        "search": "Name or phone number",
+        "batch": "Batch: {{file}}"
+      },
+      "column": {
+        "name": "Name",
+        "phone": "Phone",
+        "sheet": "Sheet",
+        "batch": "Batch",
+        "importedAt": "Imported"
+      },
+      "hiddenNote": "{{count}} more items are only for those with permission",
+      "batch": {
+        "title": "Imported batches",
+        "file": "File",
+        "rows": "Rows",
+        "importedAt": "Imported",
+        "importedBy": "Imported by",
+        "publicColumns": "Columns open to recruiters",
+        "none": "No file has been imported yet",
+        "unnamed": "(unnamed)",
+        "nonePublic": "No column open",
+        "somePublic": "{{count}} / {{total}} columns open",
+        "browse": "Browse this batch",
+        "edit": "Open columns and retention",
+        "saved": "Batch settings saved",
+        "saveFailed": "Could not save the batch settings",
+        "editTitle": "Batch settings - {{file}}",
+        "expiredNote": "This batch has expired and its records are hidden; set a new retention to show them again.",
+        "deleteTitle": "Delete the whole batch",
+        "deleteConfirm": "Delete \"{{file}}\" with all of its {{count}} records? This cannot be undone.",
+        "deleted": "{{count}} records deleted",
+        "deleteFailed": "Could not delete"
+      },
+      "import": {
+        "action": "Import records",
+        "title": "Import into the resume archive",
+        "resultTitle": "Import result",
+        "hint": "An .xlsx or .csv file of at most {{max_mb}} MB. Each sheet needs a phone column and a name column; rows without a valid mobile number are skipped.",
+        "chooseFile": "Choose the file to import",
+        "fileHint": ".xlsx or .csv",
+        "fileInput": "Choose the archive file",
+        "start": "Start import",
+        "working": "Importing...",
+        "failed": "The import failed",
+        "done": "Imported {{imported}} records, skipped {{skipped}} (no valid mobile number)",
+        "truncated": "{{count}} cells were too long and were cut.",
+        "purged": "{{count}} expired batches were cleared before the import.",
+        "sheet": "Sheet",
+        "imported": "Imported",
+        "skipped": "Skipped",
+        "note": "Note",
+        "sheetNote": {
+          "no_header": "No header row was found (it needs a phone and a name column); this sheet was not imported"
+        },
+        "publicIntro": "A new batch opens no column to the recruiters. Tick the columns to show when a new resume hits it; you can also set this later in the batch list."
+      },
+      "public": {
+        "title": "Columns open to every recruiter",
+        "hint": "The ticked columns are shown to every recruiter when a new resume hits a record; the other columns can be read only by those who may view the resume archive.",
+        "save": "Save the columns",
+        "later": "Later",
+        "saved": "The columns were saved",
+        "saveFailed": "Could not save the columns"
+      },
+      "purge": {
+        "action": "Clear expired batches ({{count}})",
+        "title": "Clear expired batches",
+        "confirm": "{{count}} expired batches and all of their records will be deleted for good. Continue?",
+        "run": "Clear",
+        "done": "Cleared {{batches}} batches and {{rows}} records",
+        "failed": "Could not clear"
+      },
+      "record": {
+        "title": "Record - {{name}}"
+      },
+      "retention": {
+        "label": "Retention",
+        "hint": "After that the records of the batch are no longer shown and can be cleared. Keep personal data no longer than needed.",
+        "fromNow": "A new retention counts from now.",
+        "keep": "Keep as it is ({{current}})",
+        "forever": "Kept for good",
+        "until": "Kept until {{date}}",
+        "expired": "Expired",
+        "option": {
+          "forever": "For good",
+          "year1": "1 year",
+          "year2": "2 years",
+          "year3": "3 years",
+          "year5": "5 years"
+        }
+      }
     },
     "warning": {
       "rejectNoteRequired": "A note is required when \"Other\" is chosen"
