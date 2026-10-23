@@ -3,6 +3,7 @@
   "activate",
   "activate_failed",
   "add_note",
+  "ai_summary",
   "approve",
   "approve_all_new",
   "assign",

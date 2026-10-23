@@ -3255,6 +3255,7 @@
       "restore": "恢复",
       "status": "变更状态",
       "add_note": "添加跟进记录",
+      "ai_summary": "生成 AI 洞察",
       "invite": "发送激活链接",
       "sync": "同步",
       "diff": "比对差异",
@@ -3924,7 +3925,11 @@
       "social_insurance_note": "社保公积金说明",
       "version": "版本",
       "work_hours": "工作时间",
-      "work_location": "报到地址"
+      "work_location": "报到地址",
+      "end": "结束时间",
+      "force": "强制重新生成",
+      "period": "周期类型",
+      "start": "开始时间"
     },
     "param": {
       "action": "操作类型",
@@ -3973,14 +3978,18 @@
       "to": "结束时间",
       "to_pool": "是否存入储备库",
       "token": "链接凭证",
-      "end": "结束时间",
       "iid": "面试记录",
-      "start": "开始时间",
       "active_only": "仅看可签发 Offer 的公司",
       "date_from": "起始日期",
       "date_to": "截止日期",
       "oid": "Offer",
-      "risk": "风险状态"
+      "risk": "风险状态",
+      "days": "统计天数",
+      "fresh": "强制刷新",
+      "group_by": "分组方式",
+      "loss": "流失人群",
+      "stage": "漏斗环节",
+      "stale_days": "停滞天数"
     },
     "COMPANY_DEFAULT_NOT_DISABLE": "请先切换默认公司，再停用当前默认公司",
     "COMPANY_DISPLAY_NAME_TOO_LONG": "对外展示名不能超过 128 个字符",

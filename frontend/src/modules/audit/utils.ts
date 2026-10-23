@@ -76,6 +76,7 @@ export const AUDIT_ACTIONS = [
   'assign', 'unassign', 'transfer', 'leave', 'withdraw', 'resign', 'to_pool', 'recommend', 'void',
   'outbound', 'repair_start', 'repair_end', 'rebalance', 'recalculate', 'reorder', 'bind', 'begin', 'finish',
   'verify', 'callback',
+  'ai_summary',
   'upload_resume', 'reupload_resume', 'batch_upload', 'rescore', 'parse_structure', 'reanalyze',
   'feedback_token', 'parse_link', 'submit_feedback',
   'send', 'accept', 'decline', 'generate_link', 'default', 'disable', 'enable',

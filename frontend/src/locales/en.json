@@ -3269,6 +3269,7 @@
       "restore": "Restore",
       "status": "Change status",
       "add_note": "Add follow-up note",
+      "ai_summary": "Generate AI insight",
       "invite": "Send activation link",
       "sync": "Sync",
       "diff": "Compare differences",
@@ -3938,7 +3939,11 @@
       "social_insurance_note": "Social insurance note",
       "version": "Version",
       "work_hours": "Working hours",
-      "work_location": "Report address"
+      "work_location": "Report address",
+      "end": "End time",
+      "force": "Force regenerate",
+      "period": "Period type",
+      "start": "Start time"
     },
     "param": {
       "action": "Action",
@@ -3987,14 +3992,18 @@
       "to": "To",
       "to_pool": "Save to the talent pool",
       "token": "Token",
-      "end": "End time",
       "iid": "Interview",
-      "start": "Start time",
       "active_only": "Offer-issuing companies only",
       "date_from": "From date",
       "date_to": "To date",
       "oid": "Offer",
-      "risk": "Risk"
+      "risk": "Risk",
+      "days": "Number of days",
+      "fresh": "Force refresh",
+      "group_by": "Group by",
+      "loss": "People lost",
+      "stage": "Funnel stage",
+      "stale_days": "Days without progress"
     },
     "COMPANY_DEFAULT_NOT_DISABLE": "Switch the default company first, then disable the current default.",
     "COMPANY_DISPLAY_NAME_TOO_LONG": "The display name cannot exceed 128 characters.",
