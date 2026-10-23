@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'
 import { recruitSettingsApi, type RecruitSettings, type SettingKey } from '../api'
 import { errorMessage } from '../utils'
+import { ExamSettingsCard } from '../components/ExamSettingsCard'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
 
 const PARAMS: { key: SettingKey; type: 'text' | 'number'; step?: number; min?: number; max?: number }[] = [
@@ -167,6 +168,7 @@ export function RecruitSettingsPage() {
             </Card>
           </>
         )}
+        <ExamSettingsCard />
       </Box>
     </Box>
   )

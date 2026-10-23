@@ -1,7 +1,7 @@
 import { Box, Chip, Paper, Typography } from '@mui/material'
 import { useTranslation } from 'react-i18next'
-import type { ExamAnswers, ExamGradeResult, ExamPaper, ExamQuestion } from '../examApi'
-import { answerText, dimensionLabel, gradeOf, isAnswered, questionTypeLabel } from '../examUtils'
+import type { ExamAnswers, ExamGradeResult, ExamPaper } from '../examApi'
+import { answerText, dimensionLabel, gradeOf, isAnswered, isChoiceCorrect, isChoiceQuestion, questionTypeLabel } from '../examUtils'
 import { ExamQuestionText } from './ExamQuestionText'
 
 interface ExamQuestionListProps {
@@ -9,13 +9,6 @@ interface ExamQuestionListProps {
   answers: ExamAnswers
   grade: ExamGradeResult | null
   showAnswers: boolean // the candidate handed the exam in: an empty answer is then "not answered"
-}
-
-// Whether a choice answer is the reference one (letters in any order); undefined for a question that is not a choice.
-function choiceCorrect(q: ExamQuestion, answer: unknown): boolean | undefined {
-  if (q.type !== 'single_choice' && q.type !== 'multiple_choice') return undefined
-  const norm = (v: unknown) => (Array.isArray(v) ? [...v].map(String).sort().join(',') : typeof v === 'string' ? v : '')
-  return norm(answer) !== '' && norm(answer) === norm(q.answer)
 }
 
 // The questions of an exam one by one, for HR: the text, the options, the reference answer and the scoring points, what the
@@ -32,8 +25,8 @@ export function ExamQuestionList({ paper, answers, grade, showAnswers }: ExamQue
         const answer = answers[key]
         const answered = isAnswered(answer)
         const g = gradeOf(grade, q.id)
-        const correct = choiceCorrect(q, answer)
-        const isChoice = q.type === 'single_choice' || q.type === 'multiple_choice'
+        const correct = isChoiceCorrect(q, answer)
+        const isChoice = isChoiceQuestion(q)
         return (
           <Paper key={q.id} variant="outlined" sx={{ p: 1.5 }} data-testid="exam-detail-question">
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>

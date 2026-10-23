@@ -314,7 +314,7 @@ export const examPublicApi = {
     apiClient.post(linkPath(token, '/submit'), data) as Res<{ ok: boolean; message: string }>,
 }
 
-// ---------------------------------------------------------------- settings (the exam's keys of /api/recruit/settings)
+// ---------------------------------------------------------------- settings (the exam's keys of /api/recruit/settings; read by the page's own call)
 
 export type ExamSettingKey =
   | 'ai_exam_model' | 'ai_exam_generate_temperature' | 'ai_exam_generate_max_tokens' | 'ai_exam_grade_temperature' | 'ai_exam_grade_max_tokens'
@@ -329,7 +329,6 @@ export interface ExamSettings {
 }
 
 export const examSettingsApi = {
-  get: (): Res<ExamSettings> => apiClient.get('/api/recruit/settings') as Res<ExamSettings>,
   set: (key: ExamSettingKey, value: string): Res<ExamSettings> => apiClient.put(`/api/recruit/settings/${key}`, { value }) as Res<ExamSettings>,
   reset: (key: ExamSettingKey): Res<ExamSettings> => apiClient.delete(`/api/recruit/settings/${key}`) as Res<ExamSettings>,
 }

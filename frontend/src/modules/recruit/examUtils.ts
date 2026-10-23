@@ -156,6 +156,15 @@ export function sameAnswers(a: ExamAnswers, b: ExamAnswers): boolean {
 }
 const sortedEntries = (a: ExamAnswers) => Object.entries(a).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))
 
+export const isChoiceQuestion = (q: Pick<ExamQuestion, 'type'>): boolean => q.type === 'single_choice' || q.type === 'multiple_choice'
+
+// Whether a choice answer is the reference one (the letters in any order); undefined for a question that is not a choice.
+export function isChoiceCorrect(q: ExamQuestion, answer: unknown): boolean | undefined {
+  if (!isChoiceQuestion(q)) return undefined
+  const norm = (v: unknown) => (Array.isArray(v) ? [...v].map(String).sort().join(',') : typeof v === 'string' ? v : '')
+  return norm(answer) !== '' && norm(answer) === norm(q.answer)
+}
+
 // A reference answer or a candidate's answer as one line of text: "A", "A,C", or the text itself.
 export function answerText(a: ExamAnswer | undefined | null): string {
   if (Array.isArray(a)) return a.join(',')

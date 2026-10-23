@@ -176,7 +176,7 @@ export function errorMessage(t: TFunction, err: unknown, fallback: string, scope
       return t('recruit.message.batchTooManyFiles', { max: body.details?.max ?? '', defaultValue: body.message || fallback })
     case 'RECRUIT_SETTING_INVALID': {
       const key = body.details?.key
-      return t('recruit.message.settingInvalid', { key: key ? t(`recruit.intake.settings.label.${key}`, { defaultValue: key }) : '', defaultValue: body.message || fallback })
+      return t('recruit.message.settingInvalid', { key: key ? t([`recruit.intake.settings.label.${key}`, `recruit.exam.settings.label.${key}`], { defaultValue: key }) : '', defaultValue: body.message || fallback })
     }
     default:
       return t(`recruit.message.${messageKey(body.code)}`, { ...body.details, defaultValue: body.message || fallback })
