@@ -39,10 +39,10 @@ func TestManualStatus(t *testing.T) {
 }
 
 func TestToPool(t *testing.T) {
-	if _, err := ToPool(ScopePool, PoolInput{}); !errors.Is(err, ErrAlreadyInPool) {
+	if _, err := ToPool(ScopePool, StatusReview, PoolInput{}); !errors.Is(err, ErrAlreadyInPool) {
 		t.Errorf("already in pool: %v", err)
 	}
-	p, err := ToPool(ScopePipeline, PoolInput{Reason: " 薪资 ", Tags: []string{" Go ", "Go", "", "Java"}})
+	p, err := ToPool(ScopePipeline, StatusReview, PoolInput{Reason: " 薪资 ", Tags: []string{" Go ", "Go", "", "Java"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,17 +53,17 @@ func TestToPool(t *testing.T) {
 		t.Errorf("tags are trimmed and deduplicated: %v", p.Tags)
 	}
 	var ve *ValidationError
-	if _, err := ToPool(ScopePipeline, PoolInput{Reason: strings.Repeat("a", 65)}); !errors.As(err, &ve) || ve.Field != "reason" {
+	if _, err := ToPool(ScopePipeline, StatusReview, PoolInput{Reason: strings.Repeat("a", 65)}); !errors.As(err, &ve) || ve.Field != "reason" {
 		t.Errorf("long reason: %v", err)
 	}
-	if _, err := ToPool(ScopePipeline, PoolInput{Tags: []string{strings.Repeat("a", 33)}}); !errors.As(err, &ve) {
+	if _, err := ToPool(ScopePipeline, StatusReview, PoolInput{Tags: []string{strings.Repeat("a", 33)}}); !errors.As(err, &ve) {
 		t.Errorf("long tag: %v", err)
 	}
 	many := make([]string, 21)
 	for i := range many {
 		many[i] = strings.Repeat("t", i+1)
 	}
-	if _, err := ToPool(ScopePipeline, PoolInput{Tags: many}); !errors.As(err, &ve) {
+	if _, err := ToPool(ScopePipeline, StatusReview, PoolInput{Tags: many}); !errors.As(err, &ve) {
 		t.Errorf("21 tags: %v", err)
 	}
 }

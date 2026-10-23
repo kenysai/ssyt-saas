@@ -536,7 +536,7 @@ func (s *Service) ToPool(ctx context.Context, actor Actor, id int, req *ToPoolRe
 		if row.DeletedAt != nil {
 			return ErrInTrash
 		}
-		patch, err := ToPool(row.Scope, PoolInput{Reason: req.Reason, Direction: req.Direction, Tags: req.Tags, Note: req.Note})
+		patch, err := ToPool(row.Scope, row.Status, PoolInput{Reason: req.Reason, Direction: req.Direction, Tags: req.Tags, Note: req.Note})
 		if err != nil {
 			return err
 		}
@@ -583,6 +583,11 @@ func (s *Service) Recommend(ctx context.Context, actor Actor, id int, req *Recom
 		}
 		if err != nil {
 			return err
+		}
+		if open, err := s.repo.JobIsOpen(ctx, tx, req.JobID); err != nil {
+			return err
+		} else if !open {
+			return ErrTargetJobClosed
 		}
 		patch := Recommend(fromPool, req.JobID)
 		if err := s.repo.HangOnJob(ctx, tx, id, patch.JobID, patch.LeavePool); err != nil {
