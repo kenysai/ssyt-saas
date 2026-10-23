@@ -76,7 +76,8 @@ make test-all
 MAIN=$(pwd)
 git worktree add --detach /tmp/dgt-slot1 HEAD
 cd /tmp/dgt-slot1 && (cd frontend && npm ci)
-export $(grep -E '^POSTGRES_(USER|PASSWORD)=' "$MAIN/.env")   # worktree 里没有 .env（被 gitignore）
+# worktree 里没有 .env（被 gitignore）。不要写 export $(grep ...)：grep 没取到时 export 会打印整个环境（含 API Key）
+while IFS= read -r l; do export "$l"; done < <(grep -E '^POSTGRES_(USER|PASSWORD)=' "$MAIN/.env")
 TEST_ENV_SLOT=1 make test-all
 cd "$MAIN" && git worktree remove /tmp/dgt-slot1
 ```
@@ -104,6 +105,7 @@ cd "$MAIN" && git worktree remove /tmp/dgt-slot1
 
 ## 五、禁止事项
 
+- **禁止打印环境变量或 `.env`**：不得运行裸 `export`/`env`/`printenv`/`set`/`declare -x`，不得 `cat`/`head`/`tail` `.env`，不得写 `export $(...)`（命令替换为空时等于裸 `export`）。要确认变量是否存在用 `[ -n "$NAME" ]`。`.claude/hooks/block-secret-dump.py` 会拦截这些命令；给子 agent 派活时也要遵守。
 - 禁止测试连接/修改开发库 `dgt_saas`、开发后端 `38010`、开发前端 `35173`。
 - 禁止用 `sleep` 等固定时间等待，用 Playwright 自动等待、`expect.poll` 或 RTL 的 `findBy*`/`waitFor`。
 - 禁止测试里写死密码、令牌、真实用户数据；凭据一律从根 `.env`/环境变量读取。
