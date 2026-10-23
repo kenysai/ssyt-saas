@@ -11,6 +11,8 @@ describe('the insight stream', () => {
   it('starts idle and a run starts as running', () => {
     expect(idleInsight.phase).toBe('idle')
     expect(startInsight().phase).toBe('running')
+    expect(startInsight().forced).toBe(false)
+    expect(startInsight(true).forced).toBe(true)
     expect(restrictedInsight.phase).toBe('restricted')
   })
 

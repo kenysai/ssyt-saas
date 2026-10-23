@@ -49,7 +49,7 @@ export function InsightBanner({ period, start, end }: InsightBannerProps) {
                 variant="outlined"
                 disabled={running}
                 startIcon={running ? <CircularProgress size={14} /> : <SparkleIcon />}
-                onClick={() => run(done)}
+                onClick={() => run(done || (failed && state.forced))}
               >
                 {label}
               </Button>

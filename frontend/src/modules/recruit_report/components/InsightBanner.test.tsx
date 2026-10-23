@@ -144,6 +144,27 @@ describe('InsightBanner', () => {
     expect(await screen.findByText('刚刚已经生成过，请一分钟后再重新生成')).toBeInTheDocument()
   })
 
+  it('asks for a new version again, not for the old one, when it retries a run that asked for a new version and was refused', async () => {
+    const stream = controlledStream()
+    renderWithProviders(banner())
+    await userEvent.click(screen.getByRole('button', { name: '生成 AI 洞察' }))
+    act(() => stream.send(done()))
+    act(() => stream.end())
+    await userEvent.click(await screen.findByRole('button', { name: '重新生成' }))
+    act(() => stream.fail(new sse.SSEHttpError(429, { success: false, error: { code: 'REPORT_RECRUIT_INSIGHT_COOLDOWN' } })))
+    await userEvent.click(await screen.findByRole('button', { name: '重试' }))
+    expect(stream.bodies.map((b) => (b as { force: boolean }).force)).toEqual([false, true, true])
+  })
+
+  it('retries a first run that failed as a first run', async () => {
+    const stream = controlledStream()
+    renderWithProviders(banner())
+    await userEvent.click(screen.getByRole('button', { name: '生成 AI 洞察' }))
+    act(() => stream.fail(new TypeError('Failed to fetch')))
+    await userEvent.click(await screen.findByRole('button', { name: '重试' }))
+    expect(stream.bodies.map((b) => (b as { force: boolean }).force)).toEqual([false, false])
+  })
+
   it('does not show a network failure as the text of the error, only the plain failure sentence', async () => {
     const stream = controlledStream()
     renderWithProviders(banner())

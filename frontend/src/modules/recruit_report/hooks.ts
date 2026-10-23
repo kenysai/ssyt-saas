@@ -95,7 +95,7 @@ export function useInsight(period: InsightPeriod, start: string, end: string) {
       abort.current?.abort()
       const controller = new AbortController()
       abort.current = controller
-      let local = startInsight()
+      let local = startInsight(force)
       setState(local)
       try {
         await streamInsight({ period, start, end, force }, (ev) => {
