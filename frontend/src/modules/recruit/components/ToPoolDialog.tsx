@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from '@mui/material'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
-import { RESERVE_DIRECTIONS, RESERVE_REASONS, candidateApi, type CandidateListItem } from '../api'
-import { directionLabel, errorMessage, parseTags, reasonLabel } from '../utils'
+import { RESERVE_DIRECTIONS, RESERVE_REASONS, candidateApi, interviewApi, type CandidateListItem, type Interview } from '../api'
+import { directionLabel, errorMessage, listOf, parseTags, reasonLabel } from '../utils'
 
 interface ToPoolDialogProps {
   candidate: Pick<CandidateListItem, 'id' | 'name'>
@@ -21,6 +21,11 @@ export function ToPoolDialog({ candidate, onClose, onSaved }: ToPoolDialogProps)
   const [direction, setDirection] = useState('')
   const [tags, setTags] = useState('')
   const [note, setNote] = useState('')
+
+  // Interviews already booked stay on the calendar after the person is put in the pool (their feedback links keep
+  // working); the dialog says how many there are. When they cannot be read the note is left out: it is only a hint.
+  const { data: interviewsRes } = useQuery({ queryKey: ['interviews', 'candidate', candidate.id], queryFn: () => interviewApi.list(candidate.id) })
+  const waiting = listOf<Interview>(interviewsRes).filter((i) => i.result === '待面试').length
 
   const mutation = useMutation({
     mutationFn: () => candidateApi.toPool(candidate.id, { reason, direction, tags: parseTags(tags), note: note.trim() }),
@@ -39,6 +44,7 @@ export function ToPoolDialog({ candidate, onClose, onSaved }: ToPoolDialogProps)
       <DialogContent>
         <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Alert severity="info">{t('recruit.dialog.toPoolHint', { name: candidate.name })}</Alert>
+          {waiting > 0 && <Alert severity="warning">{t('recruit.pool.toPool.waitingInterviews', { count: waiting })}</Alert>}
           <Box sx={{ display: 'flex', gap: 2 }}>
             <TextField select fullWidth label={t('recruit.field.direction')} value={direction} onChange={(e) => setDirection(e.target.value)}>
               <MenuItem value="">{t('recruit.label.directionAny')}</MenuItem>

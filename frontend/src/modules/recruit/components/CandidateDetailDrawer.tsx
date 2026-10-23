@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Box, Button, Chip, CircularProgress, Divider, Drawer, IconButton, Tab, Tabs, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, CircularProgress, Divider, Drawer, IconButton, Tab, Tabs, Tooltip, Typography } from '@mui/material'
 import {
   Close as CloseIcon, Download as DownloadIcon, Edit as EditIcon, Refresh as RefreshIcon, Star as StarIcon, Autorenew as RecycleIcon, UploadFile as UploadIcon, AutoFixHigh as ReanalyzeIcon,
 } from '@mui/icons-material'
@@ -122,6 +122,7 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
 
   const kind = c && pending ? confirmKind(c.current_status, pending) : null
   const inPool = c?.candidate_scope === 'pool'
+  const poolBlocked = c?.current_status === '待入职' || c?.current_status === '已入职'
   const salary = c ? formatSalaryRange(c.job_salary_min, c.job_salary_max) : ''
 
   return (
@@ -187,7 +188,12 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
             </Box>
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               {canEdit && !inPool && (
-                <Button size="small" variant="outlined" startIcon={<StarIcon />} onClick={() => setDialog('toPool')}>{t('recruit.action.toPool')}</Button>
+                // someone waiting to join or already joined cannot go to the pool (the server refuses as well)
+                <Tooltip title={poolBlocked ? t('recruit.message.poolStatusBlocked') : ''}>
+                  <span>
+                    <Button size="small" variant="outlined" startIcon={<StarIcon />} disabled={poolBlocked} onClick={() => setDialog('toPool')}>{t('recruit.action.toPool')}</Button>
+                  </span>
+                </Tooltip>
               )}
               {canEdit && (c.current_status === '淘汰' || inPool) && (
                 <Button size="small" variant="outlined" color="warning" startIcon={<RecycleIcon />} onClick={() => setDialog('recommend')}>

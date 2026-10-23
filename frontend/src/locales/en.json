@@ -2428,6 +2428,9 @@
       "remove": "Remove",
       "removeConfirm": "Remove \"{{name}}\" from the talent pool? The record goes to the recycle bin and is still in the pool when restored.",
       "noteLine": "Note: {{note}}",
+      "toPool": {
+        "waitingInterviews": "This candidate still has {{count}} interview(s) waiting: they stay on the calendar after the move to the pool and their feedback links keep working."
+      },
       "action": {
         "upload": "Upload a resume to the pool",
         "batchUpload": "Upload resumes in bulk",

@@ -2417,6 +2417,9 @@
       "remove": "移出",
       "removeConfirm": "确认将「{{name}}」移出储备人才库？记录会移入回收站，还原后仍是储备状态。",
       "noteLine": "备注：{{note}}",
+      "toPool": {
+        "waitingInterviews": "该候选人还有 {{count}} 场待面试：存入储备库后这些面试仍保留在日历上，反馈链接继续有效。"
+      },
       "action": {
         "upload": "上传简历存入储备库",
         "batchUpload": "批量上传简历",

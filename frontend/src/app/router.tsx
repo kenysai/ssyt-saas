@@ -23,6 +23,7 @@ const AllocationListPage = lazy(() => import('@/modules/allocation/pages/Allocat
 const AllocationChangeLogPage = lazy(() => import('@/modules/allocation/pages/AllocationChangeLogPage').then((m) => ({ default: m.AllocationChangeLogPage })))
 const CandidateListPage = lazy(() => import('@/modules/recruit/pages/CandidateListPage').then((m) => ({ default: m.CandidateListPage })))
 const TrashPage = lazy(() => import('@/modules/recruit/pages/TrashPage').then((m) => ({ default: m.TrashPage })))
+const ResumeArchivePage = lazy(() => import('@/modules/recruit/pages/ResumeArchivePage').then((m) => ({ default: m.ResumeArchivePage })))
 const TalentPoolPage = lazy(() => import('@/modules/recruit/pages/TalentPoolPage').then((m) => ({ default: m.TalentPoolPage })))
 const JobListPage = lazy(() => import('@/modules/recruit/pages/JobListPage').then((m) => ({ default: m.JobListPage })))
 const ProjectTeamListPage = lazy(() => import('@/modules/recruit/pages/ProjectTeamListPage').then((m) => ({ default: m.ProjectTeamListPage })))
@@ -168,6 +169,7 @@ export function AppRouter() {
               <Route path="calendar" element={<InterviewCalendarPage />} />
               <Route path="trash" element={<TrashPage />} />
               <Route path="pool" element={<TalentPoolPage />} />
+              <Route path="archive" element={<ResumeArchivePage />} />
               <Route path="jobs" element={<JobListPage />} />
               <Route path="teams" element={<ProjectTeamListPage />} />
               <Route path="settings" element={<RecruitSettingsGuard />} />
