@@ -25,7 +25,7 @@ function ArchiveRecordDialog({ item, onClose }: { item: ArchiveItem; onClose: ()
         <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>
           {[item.phone_raw, item.source_sheet, formatDateTime(item.created_at)].filter(Boolean).join(' · ')}
         </Typography>
-        <ArchiveHitCards records={[toArchiveRecord(item)]} />
+        <ArchiveHitCards records={[toArchiveRecord(item)]} wrap />
       </DialogContent>
       <DialogActions><Button onClick={onClose}>{t('common.action.close')}</Button></DialogActions>
     </Dialog>

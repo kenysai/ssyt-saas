@@ -102,6 +102,8 @@ describe('ResumeArchivePage', () => {
     expect(within(dialog).getByText('基础差，不建议')).toBeInTheDocument()
     expect(within(dialog).getByText('25K')).toBeInTheDocument()
     expect(within(dialog).getByText(/13800000009/)).toBeInTheDocument()
+    // a long free-text column is wrapped in full here, not cut to one line as in the hint on a duplicate hit
+    expect(within(dialog).getByTitle('25K')).toHaveStyle({ whiteSpace: 'pre-wrap' })
   })
 
   it('shows the empty library, and a failure with a retry when the list or the figures cannot be read', async () => {

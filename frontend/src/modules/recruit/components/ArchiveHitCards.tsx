@@ -19,7 +19,9 @@ const show = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 
 
 // The history of a person the archive already knows: one card per row of the old sheets, the interview result and the
 // interviewer's comment first, so HR can judge whether to take the person again.
-export function ArchiveHitCards({ records }: { records: ArchiveRecord[] }) {
+// `wrap` is for the whole record (the library's record dialog): a long free-text column is shown in full, wrapped;
+// the hint on a duplicate hit keeps one shortened line per column.
+export function ArchiveHitCards({ records, wrap }: { records: ArchiveRecord[]; wrap?: boolean }) {
   const { t } = useTranslation()
   if (records.length === 0) return null
   return (
@@ -43,7 +45,7 @@ export function ArchiveHitCards({ records }: { records: ArchiveRecord[] }) {
             </Box>
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 2, rowGap: 0.25 }}>
               {keys.map((k) => (
-                <Typography key={k} variant="caption" noWrap title={show(d[k])}>
+                <Typography key={k} variant="caption" noWrap={!wrap} title={show(d[k])} sx={wrap ? { whiteSpace: 'pre-wrap', wordBreak: 'break-word', minWidth: 0 } : undefined}>
                   <Box component="span" sx={{ color: 'text.secondary', mr: 0.5 }}>{k}</Box>{show(d[k])}
                 </Typography>
               ))}

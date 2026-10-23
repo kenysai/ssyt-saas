@@ -53,4 +53,22 @@ describe('ArchiveHitCards', () => {
     expect(screen.getByText('另有 5 项内容仅限有权限的人查看')).toBeInTheDocument()
     expect(screen.getByText('张三')).toBeInTheDocument()
   })
+
+  it('shortens a long column to one line in the hint, and wraps it when it shows the whole record', () => {
+    const long = '很长的备注'.repeat(80)
+    const records = [rec({ data: { 备注: long } })]
+    const { unmount } = renderWithProviders(<ArchiveHitCards records={records} />)
+    expect(screen.getByTitle(long)).toHaveStyle({ whiteSpace: 'nowrap', textOverflow: 'ellipsis' })
+    unmount()
+    renderWithProviders(<ArchiveHitCards records={records} wrap />)
+    const el = screen.getByTitle(long)
+    expect(el).not.toHaveStyle({ textOverflow: 'ellipsis' })
+    expect(el).toHaveStyle({ whiteSpace: 'pre-wrap', overflowWrap: 'normal' })
+    expect(el).toHaveTextContent(long)
+  })
+
+  it('shows no sheet chip when the batch does not open the sheet', () => {
+    renderWithProviders(<ArchiveHitCards records={[rec({ source_sheet: null, data: { 岗位: 'Go' } })]} />)
+    expect(screen.queryByText('2023 面试表')).not.toBeInTheDocument()
+  })
 })
