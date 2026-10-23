@@ -4,10 +4,12 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
-import { candidateApi, jobApi, teamApi } from '../api'
+import { archiveApi, candidateApi, jobApi, poolApi, teamApi } from '../api'
 import { CandidateListPage } from './CandidateListPage'
 import { JobListPage } from './JobListPage'
 import { ProjectTeamListPage } from './ProjectTeamListPage'
+import { ResumeArchivePage } from './ResumeArchivePage'
+import { TalentPoolPage } from './TalentPoolPage'
 import { TrashPage } from './TrashPage'
 
 // What a page meets when the server is an old build without the new routes (404), answers with an error envelope,
@@ -29,12 +31,16 @@ const emptyPage = ok({ items: [], total: 0, page: 1, page_size: 20 })
 const spyOf = (fn: unknown) => vi.mocked(fn as () => unknown) as unknown as Spy
 
 beforeEach(() => {
-  useAuthStore.setState({ permissions: ['recruit:view', 'recruit:edit', 'recruit:manage-jobs'], user: { user_id: 'u', name: 'u', roles: [] } })
+  useAuthStore.setState({ permissions: ['recruit:view', 'recruit:edit', 'recruit:manage-jobs', 'recruit:archive-view'], user: { user_id: 'u', name: 'u', roles: [] } })
   vi.spyOn(candidateApi, 'list').mockResolvedValue(emptyPage)
   vi.spyOn(candidateApi, 'trash').mockResolvedValue(emptyPage)
   vi.spyOn(candidateApi, 'creatorOptions').mockResolvedValue(ok([]))
   vi.spyOn(jobApi, 'list').mockResolvedValue(ok([]))
   vi.spyOn(teamApi, 'list').mockResolvedValue(ok([]))
+  vi.spyOn(poolApi, 'list').mockResolvedValue(emptyPage)
+  vi.spyOn(poolApi, 'stats').mockResolvedValue(ok({ total: 0, monthly_new: 0, monthly_activated: 0 }))
+  vi.spyOn(archiveApi, 'list').mockResolvedValue(emptyPage)
+  vi.spyOn(archiveApi, 'stats').mockResolvedValue(ok({ total: 0, by_sheet: [], batches: [] }))
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -43,6 +49,8 @@ const pages: { name: string; page: () => ReactElement; main: () => Spy; good: un
   { name: 'TrashPage', page: () => <TrashPage />, main: () => spyOf(candidateApi.trash), good: emptyPage },
   { name: 'JobListPage', page: () => <JobListPage />, main: () => spyOf(jobApi.list), good: ok([]) },
   { name: 'ProjectTeamListPage', page: () => <ProjectTeamListPage />, main: () => spyOf(teamApi.list), good: ok([]) },
+  { name: 'TalentPoolPage', page: () => <TalentPoolPage />, main: () => spyOf(poolApi.list), good: emptyPage },
+  { name: 'ResumeArchivePage', page: () => <ResumeArchivePage />, main: () => spyOf(archiveApi.list), good: emptyPage },
 ]
 
 describe.each(pages)('$name when its data cannot be loaded', ({ page, main, good }) => {
