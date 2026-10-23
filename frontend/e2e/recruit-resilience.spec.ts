@@ -19,13 +19,14 @@ test.describe('recruitment pages against a server that lacks the project-team an
     await expect(page.getByPlaceholder(t('recruit.filter.searchKeyword'))).toBeVisible()
     await expect(page.getByRole('button', { name: t('recruit.action.createCandidate') })).toBeVisible()
     // the layout is still there: the menu takes us to another page
+    // the teams and the jobs sit in the setup group: its heading opens it, on the jobs page
+    await page.getByRole('button', { name: t('nav.hrConfig') }).click()
+    await expect(page).toHaveURL(/\/hr\/jobs$/)
+    await expect(page.getByText(t('recruit.message.loadFailed'))).toBeVisible()
     await page.getByRole('button', { name: t('nav.hrTeams') }).click()
     await expect(page).toHaveURL(/\/hr\/teams$/)
     await expect(page.getByText(t('recruit.message.loadFailed'))).toBeVisible()
     await expect(page.getByRole('button', { name: t('recruit.action.retry') })).toBeVisible()
-    await page.getByRole('button', { name: t('nav.hrJobs') }).click()
-    await expect(page).toHaveURL(/\/hr\/jobs$/)
-    await expect(page.getByText(t('recruit.message.loadFailed'))).toBeVisible()
     expect(errors).toEqual([])
   })
 })
