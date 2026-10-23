@@ -32,6 +32,7 @@ const (
 	EventExamGraded          EventType = "笔试已判卷"
 	EventPooled              EventType = "加入储备人才库"
 	EventPoolActivated       EventType = "从储备库激活到岗位"
+	EventEmployeeLinked      EventType = "员工档案变更"
 )
 
 // TimelineEvent is a row to write. Operator nil = the system or a public link.

@@ -70,4 +70,5 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 
 	h.registerIntakeRoutes(r, rbac)
 	h.registerInterviewRoutes(r, rbac)
+	h.registerEmployeeLinkRoutes(r, rbac)
 }

@@ -194,7 +194,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	recruitIntake := recruit.NewIntake(recruitService, recruitAI, fileStore, extractor, log)
 	recruitWorker := recruit.NewWorker(recruitIntake, cfg.Recruit.AIWorkers)
 	recruitService.SetWake(recruitWorker.Wake)
-	recruitHandler := recruit.NewHandler(recruitService).WithIntake(recruitIntake)
+	recruitHandler := recruit.NewHandler(recruitService).WithIntake(recruitIntake).WithEmployees(empService)
 
 	// Initialize allocation module
 	allocationRepo := allocation.NewRepository(database.Pool)
