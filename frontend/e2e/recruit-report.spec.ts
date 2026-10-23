@@ -198,7 +198,7 @@ test.describe('recruitment report', () => {
     await expect(page.getByText(t('recruitReport.funnel.share', { count: 3, rate: '75.0' }))).toBeVisible()
     await expect(page.getByTestId('trend-bars')).toBeVisible()
     await page.getByLabel(t('recruitReport.filter.weekOf')).fill('2020-06-10')
-    await expect(page.getByText('2020-06-08 → 2020-06-14')).toBeVisible()
+    await expect(page.getByText('2020-06-08 → 2020-06-14', { exact: true })).toBeVisible()
     await expect(page.getByText(t('recruitReport.label.weekNew')).locator('strong')).toHaveText(t('recruitReport.label.copies', { count: 0 }))
     await ctx.close()
   })
