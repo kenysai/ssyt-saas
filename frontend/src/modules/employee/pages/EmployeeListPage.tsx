@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Box,
   Button,
@@ -28,12 +28,15 @@ import {
 } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Visibility as VisibilityIcon, ExpandMore as ExpandMoreIcon, Upload as UploadIcon, WarningAmber as WarningIcon, Refresh as RefreshIcon, Sync as SyncViewIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { employeeApi, type Employee, type CreateEmployeeRequest, type UpdateEmployeeRequest, type EmployeeDepartment, type AuditLog, BASE_LEVEL_LABELS, type BaseLevel, type ImportEmployeeRow, type ImportResult, type ImportResultRow, type EmployeeHRProfile } from '../api'
 import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { EmployeeProjectInfo } from '../components/EmployeeProjectInfo'
+import { CandidateEmployeeBanner } from '../components/CandidateEmployeeBanner'
+import { candidateEmployeeApi, type DuplicateMatch, type EmployeeDraft } from '@/modules/recruit/api'
+import { errorMessage as recruitErrorMessage } from '@/modules/recruit/utils'
 import { departmentApi, type Department } from '@/modules/organization/api'
 import { companyApi } from '@/modules/company/api'
 import { workplaceApi, type WorkplaceType } from '@/modules/workplace/api'
@@ -42,7 +45,7 @@ import { projectApi } from '@/modules/project/api'
 import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell, DepartmentCascader } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import type { SampleColumn } from '@/utils/importFile'
-import { apiErrorMessage } from '@/utils/apiError'
+import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
 
 const IMPORT_PAGE_SIZE = 50
 
@@ -127,6 +130,14 @@ export function EmployeeListPage() {
   const canEdit = useAuthStore(s => s.hasPermission('employee:edit'))
   const canDelete = useAuthStore(s => s.hasPermission('employee:delete'))
   const navigate = useNavigate()
+
+  const [searchParams, setSearchParams] = useSearchParams()
+  const fromCandidate = Number(searchParams.get('from_candidate')) || null
+  const viewId = Number(searchParams.get('view')) || null
+  const [candidateDraft, setCandidateDraft] = useState<EmployeeDraft | null>(null)
+  const [candidateMatches, setCandidateMatches] = useState<DuplicateMatch[]>([])
+  const [candidateOpts, setCandidateOpts] = useState({ confirmDuplicates: false, markOnboarded: false, writeSalary: false })
+  const draftAppliedFor = useRef<number | null>(null)
 
   const { data } = useQuery({
     queryKey: ['employees', search, paginationModel],
@@ -215,6 +226,8 @@ export function EmployeeListPage() {
   const projectOptions = (projectsData?.success ? projectsData.data : []).filter(p => p.status !== 'completed' && p.status !== 'cancelled')
 
   const activePositions = positionConfigData?.success ? positionConfigData.data.map(p => p.name) : []
+  // the offer's position may not be in the position settings: it is offered as it is, with a hint
+  const positionNotConfigured = fromCandidate != null && !!formData.position && !activePositions.includes(formData.position)
   const techStackOptions = techStackData?.success ? techStackData.data.map(t => t.name) : []
 
   const createMutation = useMutation({
@@ -227,6 +240,107 @@ export function EmployeeListPage() {
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employee.toast.createError'))),
   })
+
+  // ---- Opened from a candidate (the recruitment page): /employees?from_candidate=ID fills the add form from the
+  // candidate's accepted offer, and the form is saved through the candidate's own endpoint so the employee and the
+  // link on the candidate are written together. /employees?view=ID opens that employee's details.
+  const draftQuery = useQuery({
+    queryKey: ['candidates', 'employee-draft', fromCandidate],
+    queryFn: () => candidateEmployeeApi.draft(fromCandidate!),
+    enabled: fromCandidate != null,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  })
+
+  useEffect(() => {
+    const res = draftQuery.data
+    if (!fromCandidate || !res?.success || draftAppliedFor.current === fromCandidate) return
+    draftAppliedFor.current = fromCandidate
+    const d = res.data
+    setEditingEmp(null)
+    resetForm()
+    setFormData((f) => ({
+      ...f,
+      name: d.draft.name,
+      phone: d.draft.phone ?? '',
+      email: d.draft.email ?? '',
+      position: d.draft.position ?? '',
+      company_id: d.draft.company_id != null ? String(d.draft.company_id) : f.company_id,
+      workplace_id: d.draft.workplace_id != null ? String(d.draft.workplace_id) : '',
+      base_city: d.draft.base_city ?? '',
+      hire_date: d.draft.hire_date ?? '',
+      project_id: d.draft.project_id != null ? String(d.draft.project_id) : '',
+    }))
+    setCandidateDraft(d)
+    setCandidateMatches(d.matches)
+    setCandidateOpts({ confirmDuplicates: false, markOnboarded: d.default_mark_onboarded, writeSalary: false })
+    setModalOpen(true)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftQuery.data, fromCandidate])
+
+  useEffect(() => {
+    if (draftQuery.error) {
+      toast.error(recruitErrorMessage(t, draftQuery.error, t('employee.toast.fromCandidateDraftError')))
+      navigate(-1)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftQuery.error])
+
+  useEffect(() => {
+    if (!viewId) return
+    employeeApi.get(viewId)
+      .then((res) => {
+        if (res.success && res.data) {
+          setSelectedEmp(res.data)
+          setDrawerOpen(true)
+        }
+      })
+      .catch((e: unknown) => toast.error(apiErrorMessage(e, t('employee.toast.createError'))))
+      .finally(() => setSearchParams({}, { replace: true }))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewId])
+
+  const afterCandidateWrite = () => {
+    for (const key of ['employees', 'candidates', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
+    navigate(-1) // back to the candidate
+  }
+
+  const candidateCreateMutation = useMutation({
+    mutationFn: (payload: CreateEmployeeRequest) => candidateEmployeeApi.create(fromCandidate!, {
+      ...payload,
+      confirm_duplicates: candidateOpts.confirmDuplicates,
+      mark_onboarded: candidateOpts.markOnboarded,
+      write_salary: candidateOpts.writeSalary,
+    }),
+    onSuccess: (res) => {
+      toast.success(t('employee.toast.fromCandidateCreated', { no: res.success ? res.data.employee.employee_no : '' }))
+      afterCandidateWrite()
+    },
+    onError: (e: unknown) => {
+      const body = apiErrorBody(e)
+      if (body?.code === 'RECRUIT_EMPLOYEE_DUPLICATE' || body?.code === 'RECRUIT_EMPLOYEE_DUPLICATE_CONFIRM') {
+        setCandidateMatches((body.details as { matches?: DuplicateMatch[] } | null)?.matches ?? [])
+      }
+      toast.error(recruitErrorMessage(t, e, t('employee.toast.fromCandidateCreateError')))
+      if (body?.code === 'RECRUIT_EMPLOYEE_ALREADY_LINKED') afterCandidateWrite()
+    },
+  })
+
+  const candidateLinkMutation = useMutation({
+    mutationFn: (employeeId: number) => candidateEmployeeApi.join(fromCandidate!, { employee_id: employeeId, mark_onboarded: candidateOpts.markOnboarded }),
+    onSuccess: (res) => {
+      toast.success(t('employee.toast.fromCandidateLinked', { no: res.success ? res.data.employee.employee_no : '' }))
+      afterCandidateWrite()
+    },
+    onError: (e: unknown) => toast.error(recruitErrorMessage(t, e, t('employee.toast.fromCandidateLinkError'))),
+  })
+
+  // the add form of a candidate cannot be saved while a match blocks it, or asks to be confirmed and is not
+  const candidateBlocked = fromCandidate != null && (
+    candidateMatches.some((m) => m.block) || (candidateMatches.length > 0 && !candidateOpts.confirmDuplicates)
+  )
+  const closeModal = () => (fromCandidate ? navigate(-1) : setModalOpen(false))
 
   const updateMutation = useMutation({
     mutationFn: (data: { id: number; data: UpdateEmployeeRequest }) => employeeApi.update(data.id, data.data),
@@ -377,7 +491,7 @@ export function EmployeeListPage() {
         },
       })
     } else {
-      createMutation.mutate({
+      const payload: CreateEmployeeRequest = {
         name: formData.name,
         company_id: Number(formData.company_id),
         workplace_id: formData.workplace_id ? Number(formData.workplace_id) : undefined,
@@ -393,7 +507,9 @@ export function EmployeeListPage() {
         department_ids: formData.department_ids,
         primary_dept_id: primaryDeptId,
         project_id: formData.project_id ? Number(formData.project_id) : undefined,
-      })
+      }
+      if (fromCandidate) candidateCreateMutation.mutate(payload)
+      else createMutation.mutate(payload)
     }
   }
 
@@ -766,10 +882,28 @@ export function EmployeeListPage() {
       />
 
       {/* Add/Edit Dialog */}
-      <Dialog open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="md" fullWidth>
+      <Dialog open={modalOpen} onClose={closeModal} maxWidth="md" fullWidth>
         <DialogTitle>{editingEmp ? t('employee.dialog.editTitle') : t('employee.dialog.addTitle')}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>
+            {fromCandidate && candidateDraft && (
+              <CandidateEmployeeBanner
+                candidateName={candidateDraft.draft.name}
+                dropped={candidateDraft.dropped}
+                matches={candidateMatches}
+                confirmDuplicates={candidateOpts.confirmDuplicates}
+                onConfirmDuplicatesChange={(v) => setCandidateOpts({ ...candidateOpts, confirmDuplicates: v })}
+                canMarkOnboarded={candidateDraft.candidate_status === '待入职'}
+                markOnboarded={candidateOpts.markOnboarded}
+                onMarkOnboardedChange={(v) => setCandidateOpts({ ...candidateOpts, markOnboarded: v })}
+                salary={candidateDraft.salary?.value ?? null}
+                writeSalary={candidateOpts.writeSalary}
+                onWriteSalaryChange={(v) => setCandidateOpts({ ...candidateOpts, writeSalary: v })}
+                salaryElsewhere={!canViewSensitive}
+                onLink={(id) => candidateLinkMutation.mutate(id)}
+                linking={candidateLinkMutation.isPending}
+              />
+            )}
             <Grid container spacing={2}>
               <Grid size={{ xs: 12 }}>
                 <Typography variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5 }}>{t('employee.label.sectionBasic')}</Typography>
@@ -907,11 +1041,18 @@ export function EmployeeListPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Autocomplete
-                  options={activePositions}
+                  options={positionNotConfigured ? [...activePositions, formData.position] : activePositions}
                   value={formData.position}
                   onChange={(_e, value) => setFormData({ ...formData, position: value || '' })}
                   disableClearable
-                  renderInput={(params) => <TextField {...params} label={t('employee.field.position')} required />}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      label={t('employee.field.position')}
+                      required
+                      helperText={positionNotConfigured ? t('employee.warning.positionFromOffer', { name: formData.position }) : undefined}
+                    />
+                  )}
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
@@ -993,8 +1134,8 @@ export function EmployeeListPage() {
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setModalOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
+          <Button onClick={closeModal}>{t('common.action.cancel')}</Button>
+          <Button variant="contained" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending || candidateCreateMutation.isPending || candidateBlocked}>
             {editingEmp ? t('common.action.update') : t('common.action.create')}
           </Button>
         </DialogActions>

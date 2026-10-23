@@ -1,6 +1,7 @@
 import { apiClient } from '@/api/client'
 import { postSSE, type StreamEvent } from '@/api/sse'
 import type { ApiResponse } from '@/api/types'
+import type { Employee, CreateEmployeeRequest } from '@/modules/employee/api'
 
 // ---------------------------------------------------------------- statuses and fixed vocabularies
 // The backend stores and sends these Chinese words as they are; the *_KEYS maps give the i18n key suffix
@@ -79,7 +80,7 @@ export const SAMPLE_STABILITY_TEMPLATE = [
 export type EventType =
   | '候选人入库' | '沟通备注' | '状态变更' | '基础信息修改' | '稳定性评估更新' | '目标职位变更' | '移入回收站' | '从回收站还原'
   | '加入储备人才库' | '从储备库激活到岗位' | '重新推荐到其他岗位' | '面试已安排' | '面试结果录入'
-  | 'Offer已发出' | 'Offer已接受' | 'Offer已拒绝' | 'Offer已撤回' | '面试官反馈已提交' | '笔试链接已发送' | '笔试已交卷' | '笔试已判卷'
+  | 'Offer已发出' | 'Offer已接受' | 'Offer已拒绝' | 'Offer已撤回' | '面试官反馈已提交' | '笔试链接已发送' | '笔试已交卷' | '笔试已判卷' | '员工档案变更'
 
 export const NOTE_EVENT: EventType = '沟通备注'
 export const STATUS_EVENT: EventType = '状态变更'
@@ -987,4 +988,73 @@ export const offerLinkApi = {
 export const onboardingApi = {
   list: (params: OnboardingParams): Res<OnboardingOverview> =>
     apiClient.get('/api/onboarding-overview', { params: clean(params) }) as Res<OnboardingOverview>,
+}
+
+// ---------------------------------------------------------------- candidate to employee
+
+export interface LinkedEmployee {
+  id: number
+  employee_no: string
+  name: string
+  status: string
+}
+
+export interface EmployeeLinkInfo {
+  linked: boolean
+  employee: LinkedEmployee | null // null when the employee is outside the requester's employee data scope
+  stale: boolean // the linked employee was deleted since: a record may be created again
+  eligible: boolean
+  reason: string | null // the RECRUIT_EMPLOYEE_* code when not eligible
+}
+
+export type DuplicateReason = 'phone' | 'email' | 'name_company' | 'name_pinyin_company'
+
+export interface DuplicateMatch {
+  visible: boolean // false: the employee is outside the requester's data scope, so nothing names them
+  employee_id?: number
+  employee_no?: string
+  name?: string
+  status?: string
+  reasons: DuplicateReason[]
+  block: boolean // true: link to that employee instead of creating another
+}
+
+export interface EmployeeDraft {
+  draft: Pick<CreateEmployeeRequest, 'name' | 'phone' | 'email' | 'position' | 'company_id' | 'workplace_id' | 'base_city' | 'hire_date' | 'project_id'>
+  salary: { value: number; frequency: string; effective_date: string | null } | null // only for employee:view-sensitive
+  dropped: { field: string; reason: string }[]
+  matches: DuplicateMatch[]
+  offer_id: number
+  candidate_status: CandidateStatus
+  default_mark_onboarded: boolean
+}
+
+export interface CreateEmployeeFromCandidate extends CreateEmployeeRequest {
+  confirm_duplicates?: boolean
+  mark_onboarded?: boolean
+  write_salary?: boolean
+}
+
+export interface CreateEmployeeResult {
+  employee: Employee
+  candidate_status: CandidateStatus
+  linked: boolean
+}
+
+export interface LinkEmployeeResult {
+  employee: LinkedEmployee
+  candidate_status: CandidateStatus
+  linked: boolean
+}
+
+const employeeLinkPath = (candidateId: number, step: string) => `/api/candidates/${candidateId}/${step}`
+
+export const candidateEmployeeApi = {
+  link: (candidateId: number): Res<EmployeeLinkInfo> => apiClient.get(employeeLinkPath(candidateId, 'employee-link')) as Res<EmployeeLinkInfo>,
+  draft: (candidateId: number): Res<EmployeeDraft> => apiClient.get(employeeLinkPath(candidateId, 'employee-draft')) as Res<EmployeeDraft>,
+  create: (candidateId: number, data: CreateEmployeeFromCandidate): Res<CreateEmployeeResult> =>
+    apiClient.post(employeeLinkPath(candidateId, 'create-employee'), data) as Res<CreateEmployeeResult>,
+  join: (candidateId: number, data: { employee_id: number; mark_onboarded?: boolean }): Res<LinkEmployeeResult> =>
+    apiClient.post(employeeLinkPath(candidateId, 'link-employee'), data) as Res<LinkEmployeeResult>,
+  unlink: (candidateId: number): Res<{ linked: boolean }> => apiClient.delete(employeeLinkPath(candidateId, 'employee-link')) as Res<{ linked: boolean }>,
 }

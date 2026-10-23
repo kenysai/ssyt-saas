@@ -388,7 +388,8 @@
     "action": {
       "import": "导入",
       "add": "添加员工",
-      "wecomSync": "企业微信同步"
+      "wecomSync": "企业微信同步",
+      "linkToEmployee": "关联到该员工"
     },
     "filter": {
       "searchName": "搜索姓名",
@@ -407,7 +408,16 @@
       "sectionOrg": "组织与岗位",
       "sectionContact": "联系方式",
       "sectionSkill": "技能",
-      "sectionProject": "项目分配"
+      "sectionProject": "项目分配",
+      "fromCandidateBanner": "根据候选人「{{name}}」的已接受 Offer 预填。部门、职级、性别等 Offer 里没有的信息，请补充。",
+      "fromCandidateDropped": "以下内容没能从 Offer 带入，请手动选择：{{fields}}",
+      "salaryElsewhere": "Offer 月薪不在这里写入：请由有「查看敏感信息」权限的人在员工详情里录入。",
+      "duplicateReason": {
+        "phone": "手机号相同",
+        "email": "邮箱相同",
+        "name_company": "姓名和公司相同",
+        "name_pinyin_company": "姓名拼音和公司相同"
+      }
     },
     "field": {
       "project": "项目",
@@ -434,7 +444,10 @@
       "emergencyPhone": "紧急联系电话",
       "company": "公司",
       "workplace": "职场",
-      "baseCity": "Base地"
+      "baseCity": "Base地",
+      "confirmNotSame": "我确认这不是同一个人",
+      "markOnboarded": "同时标记候选人为已入职",
+      "writeSalary": "同时把 Offer 月薪（{{salary}} 元/月）写入 HR 资料"
     },
     "placeholder": {
       "baseCity": "选择或输入城市",
@@ -451,7 +464,11 @@
     "warning": {
       "levelNotConfigured": "等级\"{{level}}\"不在系统配置中",
       "positionNotConfigured": "岗位\"{{position}}\"不在系统配置中",
-      "editSuggestion": "{{warnings}}，建议编辑修正"
+      "editSuggestion": "{{warnings}}，建议编辑修正",
+      "duplicateBlock": "系统里已有手机号或邮箱相同的员工，不能再创建一个。请关联到该员工。",
+      "duplicateConfirm": "系统里已有可能是同一个人的员工，请核对。",
+      "duplicateHidden": "系统里可能已有此人（该员工不在你的数据范围内，看不到详情）",
+      "positionFromOffer": "职位「{{name}}」不在职位配置里，已临时加入选项；建议先到职位配置里添加。"
     },
     "dialog": {
       "editTitle": "编辑员工",
@@ -514,7 +531,12 @@
       "deleteSuccess": "员工删除成功",
       "deleteError": "员工删除失败",
       "hrSaveSuccess": "人事信息已保存",
-      "hrSaveError": "保存人事信息失败"
+      "hrSaveError": "保存人事信息失败",
+      "fromCandidateCreated": "已创建员工档案，工号 {{no}}",
+      "fromCandidateCreateError": "创建员工档案失败",
+      "fromCandidateLinked": "已关联到员工 {{no}}",
+      "fromCandidateLinkError": "关联员工失败",
+      "fromCandidateDraftError": "无法按候选人预填员工信息"
     },
     "hr": {
       "title": "人事信息",
@@ -1457,7 +1479,9 @@
       "offerLinkBack": "返回查看 Offer",
       "offerLinkPrint": "打印 / 保存为 PDF",
       "offerLinkReread": "查看 / 打印录用通知书",
-      "onboardingClearDates": "清空日期范围"
+      "onboardingClearDates": "清空日期范围",
+      "createEmployee": "创建员工档案",
+      "unlinkEmployee": "取消关联"
     },
     "field": {
       "name": "姓名",
@@ -1696,7 +1720,9 @@
         "printTitle": "录用通知书"
       },
       "onboardingTitle": "{{name}} · 概览详情",
-      "onboardingSubtitle": "待入职概览 · 只读详情"
+      "onboardingSubtitle": "待入职概览 · 只读详情",
+      "unlinkEmployee": "取消关联员工档案",
+      "unlinkEmployeeConfirm": "只会取消候选人与员工档案的关联，不会删除员工，也不会改变候选人的状态。确定取消关联吗？"
     },
     "drawer": {
       "title": "候选人详情 - {{name}}",
@@ -2383,7 +2409,9 @@
         "s6Close": "最后，让我们借此机会预祝工作顺利。",
         "signatureAlt": "候选人签名",
         "signatureCaption": "候选人签名"
-      }
+      },
+      "employeeRecord": "员工档案 {{no}}",
+      "employeeRecordUnknown": "已建档"
     },
     "audit": {
       "created": "候选人入库",
@@ -2399,7 +2427,8 @@
       "recommended": "重新推荐",
       "interviewScheduled": "面试已安排",
       "interviewerFeedback": "面试官反馈已提交",
-      "interviewResult": "面试结果录入"
+      "interviewResult": "面试结果录入",
+      "employeeLinked": "员工档案变更"
     },
     "warning": {
       "rejectNoteRequired": "选择「其他」时必须填写补充说明"
@@ -2457,7 +2486,9 @@
       "offer_accept": "已标记接受",
       "offer_withdraw": "Offer 已撤回",
       "offer_delete": "草稿已删除",
-      "offer_reject": "已记录拒绝"
+      "offer_reject": "已记录拒绝",
+      "employeeUnlinked": "已取消关联员工档案",
+      "employeeUnlinkFailed": "取消关联失败"
     },
     "message": {
       "noCandidates": "暂无候选人",
@@ -2603,7 +2634,14 @@
       "offerCandidateUnavailable": "该候选人已在储备人才库中，Offer 暂不能操作，请先将候选人激活到岗位",
       "poolHasOpenOffer": "该候选人有已发出的 Offer，请先撤回或处理 Offer，再移入储备人才库",
       "offerBodyTooLarge": "提交的内容太大",
-      "offerSignatureInvalid": "请先在签名区域手写您的签名"
+      "offerSignatureInvalid": "请先在签名区域手写您的签名",
+      "employeeStatusNotEligible": "只有「待入职」或「已入职」且在招聘流程中的候选人可以创建员工档案",
+      "employeeNoAcceptedOffer": "该候选人没有已接受的 Offer，无法按 Offer 创建员工档案",
+      "employeeAlreadyLinked": "该候选人已创建员工档案",
+      "employeeDuplicate": "系统里已有可能是同一个人的员工（手机号或邮箱相同），请改为关联到该员工",
+      "employeeDuplicateConfirm": "系统里已有可能是同一个人的员工，请核对并确认不是同一个人后再创建",
+      "employeeTaken": "该员工已关联另一位候选人",
+      "employeeSalaryForbidden": "你没有写入薪资的权限"
     }
   },
   "report": {

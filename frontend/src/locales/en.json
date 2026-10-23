@@ -388,7 +388,8 @@
     "action": {
       "import": "Import",
       "add": "Add Employee",
-      "wecomSync": "WeCom Sync"
+      "wecomSync": "WeCom Sync",
+      "linkToEmployee": "Link to this employee"
     },
     "filter": {
       "searchName": "Search by name",
@@ -407,7 +408,16 @@
       "sectionOrg": "Organization & role",
       "sectionContact": "Contact",
       "sectionSkill": "Skills",
-      "sectionProject": "Project assignment"
+      "sectionProject": "Project assignment",
+      "fromCandidateBanner": "Filled in from the accepted offer of candidate \"{{name}}\". Please add what the offer does not have: departments, level, gender and so on.",
+      "fromCandidateDropped": "These could not be taken from the offer, please choose them: {{fields}}",
+      "salaryElsewhere": "The offer's pay is not written here: someone with the \"view sensitive data\" permission can enter it in the employee's details.",
+      "duplicateReason": {
+        "phone": "same phone number",
+        "email": "same email",
+        "name_company": "same name and company",
+        "name_pinyin_company": "same name pinyin and company"
+      }
     },
     "field": {
       "project": "Project",
@@ -434,7 +444,10 @@
       "emergencyPhone": "Emergency Phone",
       "company": "Company",
       "workplace": "Workplace",
-      "baseCity": "Base city"
+      "baseCity": "Base city",
+      "confirmNotSame": "I confirm this is not the same person",
+      "markOnboarded": "Also mark the candidate as Onboarded",
+      "writeSalary": "Also write the offer's monthly pay ({{salary}} per month) to the HR profile"
     },
     "placeholder": {
       "baseCity": "Choose or type a city",
@@ -451,7 +464,11 @@
     "warning": {
       "levelNotConfigured": "Level \"{{level}}\" is not configured in the system",
       "positionNotConfigured": "Position \"{{position}}\" is not configured in the system",
-      "editSuggestion": "{{warnings}}, please edit to correct"
+      "editSuggestion": "{{warnings}}, please edit to correct",
+      "duplicateBlock": "An employee with the same phone or email already exists, so another cannot be created. Link to that employee.",
+      "duplicateConfirm": "An employee who may be the same person already exists. Please check.",
+      "duplicateHidden": "This person may already be in the system (the employee is outside your data scope, so no details are shown)",
+      "positionFromOffer": "The position \"{{name}}\" is not in the position settings and was added as an option for now; add it in the position settings."
     },
     "dialog": {
       "editTitle": "Edit Employee",
@@ -514,7 +531,12 @@
       "deleteSuccess": "Employee deleted",
       "deleteError": "Failed to delete employee",
       "hrSaveSuccess": "HR profile saved",
-      "hrSaveError": "Failed to save HR profile"
+      "hrSaveError": "Failed to save HR profile",
+      "fromCandidateCreated": "Employee record created, number {{no}}",
+      "fromCandidateCreateError": "Could not create the employee record",
+      "fromCandidateLinked": "Linked to employee {{no}}",
+      "fromCandidateLinkError": "Could not link the employee",
+      "fromCandidateDraftError": "Could not fill in the employee form from the candidate"
     },
     "hr": {
       "title": "HR Info",
@@ -1457,7 +1479,9 @@
       "offerLinkBack": "Back to the offer",
       "offerLinkPrint": "Print / save as PDF",
       "offerLinkReread": "View / print the offer letter",
-      "onboardingClearDates": "Clear the date range"
+      "onboardingClearDates": "Clear the date range",
+      "createEmployee": "Create employee record",
+      "unlinkEmployee": "Unlink"
     },
     "field": {
       "name": "Name",
@@ -1696,7 +1720,9 @@
         "printTitle": "Offer letter"
       },
       "onboardingTitle": "{{name}} · Overview",
-      "onboardingSubtitle": "Pending onboarding · read-only"
+      "onboardingSubtitle": "Pending onboarding · read-only",
+      "unlinkEmployee": "Unlink the employee record",
+      "unlinkEmployeeConfirm": "This only removes the link between the candidate and the employee record. The employee is not deleted and the candidate's status does not change. Unlink?"
     },
     "drawer": {
       "title": "Candidate - {{name}}",
@@ -2394,7 +2420,9 @@
         "s6Close": "Finally, let us take this chance to wish you every success at work.",
         "signatureAlt": "Candidate signature",
         "signatureCaption": "Candidate signature"
-      }
+      },
+      "employeeRecord": "Employee record {{no}}",
+      "employeeRecordUnknown": "Record created"
     },
     "audit": {
       "created": "Candidate added",
@@ -2410,7 +2438,8 @@
       "recommended": "Recommended again",
       "interviewScheduled": "Interview scheduled",
       "interviewerFeedback": "Interviewer feedback submitted",
-      "interviewResult": "Interview result"
+      "interviewResult": "Interview result",
+      "employeeLinked": "Employee record"
     },
     "warning": {
       "rejectNoteRequired": "A note is required when \"Other\" is chosen"
@@ -2470,7 +2499,9 @@
       "offer_accept": "Marked as accepted",
       "offer_withdraw": "Offer withdrawn",
       "offer_delete": "Draft deleted",
-      "offer_reject": "Decline recorded"
+      "offer_reject": "Decline recorded",
+      "employeeUnlinked": "Employee record unlinked",
+      "employeeUnlinkFailed": "Could not unlink"
     },
     "message": {
       "noCandidates": "No candidates",
@@ -2617,7 +2648,14 @@
       "offerCandidateUnavailable": "This candidate is in the talent pool, so the offer cannot be changed. Activate the candidate on a vacancy first.",
       "poolHasOpenOffer": "This candidate has an offer that is out. Withdraw or settle the offer before moving them to the talent pool.",
       "offerBodyTooLarge": "The request is too large.",
-      "offerSignatureInvalid": "Please sign in the signature area first."
+      "offerSignatureInvalid": "Please sign in the signature area first.",
+      "employeeStatusNotEligible": "Only candidates in the hiring process who are Pending onboarding or Onboarded can get an employee record",
+      "employeeNoAcceptedOffer": "This candidate has no accepted offer, so no employee record can be made from one",
+      "employeeAlreadyLinked": "This candidate already has an employee record",
+      "employeeDuplicate": "An employee who may be the same person (same phone or email) already exists. Link to that employee instead",
+      "employeeDuplicateConfirm": "An employee who may be the same person already exists. Check, and confirm it is not the same person before creating",
+      "employeeTaken": "That employee is already linked to another candidate",
+      "employeeSalaryForbidden": "You may not write salaries"
     }
   },
   "report": {

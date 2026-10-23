@@ -3,6 +3,7 @@ import { Box, Button, Chip, IconButton, TextField, Tooltip, Typography } from '@
 import {
   ArrowForward as ArrowForwardIcon,
   Autorenew as RecycleIcon,
+  Badge as BadgeIcon,
   Chat as NoteIcon,
   Delete as DeleteIcon,
   Edit as EditIcon,
@@ -42,6 +43,7 @@ const EVENT_META: Partial<Record<EventType, { key: string; Icon: ElementType; to
   面试已安排: { key: 'interviewScheduled', Icon: EventIcon, tone: 'default' },
   面试结果录入: { key: 'interviewResult', Icon: EventIcon, tone: 'warning' },
   面试官反馈已提交: { key: 'interviewerFeedback', Icon: FeedbackIcon, tone: 'success' },
+  员工档案变更: { key: 'employeeLinked', Icon: BadgeIcon, tone: 'success' },
 }
 
 interface CandidateTimelineProps {

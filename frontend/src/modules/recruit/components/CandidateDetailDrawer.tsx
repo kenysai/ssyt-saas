@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Alert, Box, Button, Chip, CircularProgress, Divider, Drawer, IconButton, Tab, Tabs, Typography } from '@mui/material'
 import {
-  Close as CloseIcon, Download as DownloadIcon, Edit as EditIcon, Refresh as RefreshIcon, Star as StarIcon, Autorenew as RecycleIcon, UploadFile as UploadIcon, AutoFixHigh as ReanalyzeIcon,
+  Badge as BadgeIcon, Close as CloseIcon, Download as DownloadIcon, Edit as EditIcon, LinkOff as LinkOffIcon, PersonAddAlt1 as PersonAddIcon, Refresh as RefreshIcon, Star as StarIcon, Autorenew as RecycleIcon, UploadFile as UploadIcon, AutoFixHigh as ReanalyzeIcon,
 } from '@mui/icons-material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 import { ConfirmDialog, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
-import { CANDIDATE_STATUSES, candidateApi, type CandidateStatus } from '../api'
+import { CANDIDATE_STATUSES, candidateApi, candidateEmployeeApi, type CandidateStatus } from '../api'
 import { readMandatory, stageLabel, streamErrorText } from '../analysis'
 import { useIntakeStream } from '../useIntakeStream'
 import { RESUME_ACCEPT, directionLabel, errorMessage, formatSalaryRange, isResumeFile, reasonLabel, sourceLabel, statusLabel } from '../utils'
@@ -57,6 +58,9 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
   const canOffer = useAuthStore((s) => s.hasPermission('recruit:offer'))
   const [dialog, setDialog] = useState<'edit' | 'toPool' | 'recommend' | 'reject' | null>(null)
   const [pending, setPending] = useState<CandidateStatus | null>(null)
+  const [unlinking, setUnlinking] = useState(false)
+  const canCreateEmployee = useAuthStore((s) => s.hasPermission('employee:create'))
+  const navigate = useNavigate()
 
   const { data, isLoading, isFetching } = useQuery({
     queryKey: ['candidates', 'detail', candidateId],
@@ -103,6 +107,24 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
   const download = useMutation({
     mutationFn: () => candidateApi.downloadResume(candidateId!, c?.resume_file_name ?? null),
     onError: (err) => toast.error(errorMessage(t, err, t('recruit.intake.resume.downloadFailed'))),
+  })
+
+  // The employee record made from this candidate (only a 待入职 or 已入职 candidate can have one).
+  const hasEmployeeStage = c?.current_status === '待入职' || c?.current_status === '已入职'
+  const { data: linkData } = useQuery({
+    queryKey: ['candidates', 'employee-link', candidateId],
+    queryFn: () => candidateEmployeeApi.link(candidateId!),
+    enabled: candidateId != null && hasEmployeeStage,
+  })
+  const link = linkData?.success === true ? linkData.data : undefined
+  const unlink = useMutation({
+    mutationFn: () => candidateEmployeeApi.unlink(candidateId!),
+    onSuccess: () => {
+      toast.success(t('recruit.toast.employeeUnlinked'))
+      setUnlinking(false)
+      refreshAll()
+    },
+    onError: (err) => toast.error(errorMessage(t, err, t('recruit.toast.employeeUnlinkFailed'))),
   })
 
   const pickReupload = async (file: File | null) => {
@@ -177,6 +199,22 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
               )}
             </Box>
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              {link?.linked && (
+                <Chip
+                  size="small"
+                  color="success"
+                  icon={<BadgeIcon />}
+                  label={link.employee ? t('recruit.label.employeeRecord', { no: link.employee.employee_no }) : t('recruit.label.employeeRecordUnknown')}
+                  onClick={link.employee ? () => navigate(`/employees?view=${link.employee!.id}`) : undefined}
+                  onDelete={canEdit ? () => setUnlinking(true) : undefined}
+                  deleteIcon={<LinkOffIcon aria-label={t('recruit.action.unlinkEmployee')} />}
+                />
+              )}
+              {canEdit && canCreateEmployee && link?.eligible && (
+                <Button size="small" variant="outlined" startIcon={<PersonAddIcon />} onClick={() => navigate(`/employees?from_candidate=${candidateId}`)}>
+                  {t('recruit.action.createEmployee')}
+                </Button>
+              )}
               {canEdit && !inPool && (
                 <Button size="small" variant="outlined" startIcon={<StarIcon />} onClick={() => setDialog('toPool')}>{t('recruit.action.toPool')}</Button>
               )}
@@ -266,6 +304,16 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
               onConfirm={(reason, note, alsoToPool) => changeStatus.mutate({ status: '淘汰', reason, note, alsoToPool })}
             />
           )}
+          <ConfirmDialog
+            open={unlinking}
+            title={t('recruit.dialog.unlinkEmployee')}
+            message={t('recruit.dialog.unlinkEmployeeConfirm')}
+            confirmText={t('recruit.action.unlinkEmployee')}
+            confirmColor="error"
+            loading={unlink.isPending}
+            onConfirm={() => unlink.mutate()}
+            onCancel={() => setUnlinking(false)}
+          />
           <ConfirmDialog
             open={!!pending && !!kind}
             title={kind ? t(`recruit.dialog.confirmMove.${kind}.title`, { status: pending ? statusLabel(t, pending) : '' }) : ''}
