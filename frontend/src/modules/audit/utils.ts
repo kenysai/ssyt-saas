@@ -80,6 +80,7 @@ export const AUDIT_ACTIONS = [
   'feedback_token', 'parse_link', 'submit_feedback',
   'send', 'accept', 'decline', 'generate_link', 'default', 'disable', 'enable',
   'audit.purge', 'invitation.created', 'first_admin.created', 'passkeys.revoked',
+  'generate', 'grade', 'start_exam', 'submit_exam',
 ] as const
 
 // The first path segment of every resource, i.e. what the resource filter offers (it also finds the sub-resources).
@@ -90,6 +91,7 @@ export const AUDIT_RESOURCES = [
   'position-configs', 'tech-stack-configs', 'wecom', 'admin', 'auth', 'audit', 'offer-link', 'onboarding-overview',
   'resume', 'recruit',
   'interviews', 'interview-feedback',
+  'exam-link',
 ] as const
 
 // i18n keys cannot contain the key separator: "audit.purge" is audit_purge, "candidates/trash" is candidates_trash.

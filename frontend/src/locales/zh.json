@@ -1556,7 +1556,19 @@
       "risk": "风险状态",
       "sort": "排序方式",
       "date_from": "起始日期",
-      "date_to": "截止日期"
+      "date_to": "截止日期",
+      "counts": "题目数量",
+      "difficulty": "难度",
+      "time_limit_minutes": "限时（分钟）",
+      "answers": "作答",
+      "seq": "保存序号",
+      "counters": "防作弊计数",
+      "time_used_seconds": "用时",
+      "question": "问题",
+      "got": "得分",
+      "comment": "评语",
+      "recommendation": "推荐结论",
+      "questions": "题目"
     },
     "filter": {
       "status": "状态",
@@ -2603,7 +2615,22 @@
       "offerCandidateUnavailable": "该候选人已在储备人才库中，Offer 暂不能操作，请先将候选人激活到岗位",
       "poolHasOpenOffer": "该候选人有已发出的 Offer，请先撤回或处理 Offer，再移入储备人才库",
       "offerBodyTooLarge": "提交的内容太大",
-      "offerSignatureInvalid": "请先在签名区域手写您的签名"
+      "offerSignatureInvalid": "请先在签名区域手写您的签名",
+      "examNotFound": "笔试记录不存在",
+      "examNoResume": "候选人无简历正文，无法出题",
+      "examTooMany": "该候选人的笔试已达上限，请先作废不用的笔试",
+      "examSendSubmitted": "候选人已交卷，无法再发送",
+      "examInProgress": "候选人正在作答，重新生成链接会让他当前的页面失效",
+      "examNotSubmitted": "候选人尚未交卷，无法判卷",
+      "examGrading": "这套笔试正在判卷，请稍后",
+      "examReviewState": "候选人交卷后才能复核",
+      "examLinkInvalid": "笔试链接无效",
+      "examLinkExpired": "笔试链接已过期，请联系 HR 重新生成",
+      "examAlreadySubmitted": "您已交卷，无法重复提交",
+      "examNotStarted": "请先开始作答",
+      "examTimeUp": "作答时间已到，系统已按最后保存的答案交卷",
+      "examBodyTooLarge": "答案内容过长",
+      "interviewQuestionChanged": "面试题列表已变化，请刷新后再操作"
     }
   },
   "report": {
@@ -3298,7 +3325,11 @@
       "generate_link": "生成链接",
       "default": "设为默认",
       "disable": "停用",
-      "enable": "启用"
+      "enable": "启用",
+      "generate": "出题",
+      "grade": "判卷",
+      "start_exam": "开始笔试",
+      "submit_exam": "提交笔试"
     },
     "resource": {
       "employees": "员工",
@@ -3340,7 +3371,8 @@
       "interviews": "面试",
       "interview-feedback": "面试官反馈",
       "offer-link": "Offer 自助链接",
-      "onboarding-overview": "待入职概览"
+      "onboarding-overview": "待入职概览",
+      "exam-link": "笔试链接"
     },
     "drawer": {
       "title": "事件详情",
@@ -3912,7 +3944,16 @@
       "social_insurance_note": "社保公积金说明",
       "version": "版本",
       "work_hours": "工作时间",
-      "work_location": "报到地址"
+      "work_location": "报到地址",
+      "difficulty": "难度",
+      "force": "是否强制",
+      "multiple_choice": "多选题数量",
+      "question": "问题",
+      "questions": "题目",
+      "recommendation": "推荐结论",
+      "short_answer": "简答题数量",
+      "single_choice": "单选题数量",
+      "time_limit_minutes": "限时（分钟）"
     },
     "param": {
       "action": "操作类型",
@@ -3968,7 +4009,8 @@
       "date_from": "起始日期",
       "date_to": "截止日期",
       "oid": "Offer",
-      "risk": "风险状态"
+      "risk": "风险状态",
+      "idx": "列表序号"
     },
     "COMPANY_DEFAULT_NOT_DISABLE": "请先切换默认公司，再停用当前默认公司",
     "COMPANY_DISPLAY_NAME_TOO_LONG": "对外展示名不能超过 128 个字符",

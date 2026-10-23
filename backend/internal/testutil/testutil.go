@@ -64,6 +64,8 @@ type Env struct {
 	// RecruitWorker is the worker of resume intake. The background loop is off in the tests (nothing may happen
 	// behind a test's back): DrainRecruit runs everything that is queued, synchronously.
 	RecruitWorker *recruit.Worker
+	// ExamSweeper closes exams whose time ran out; its loop is off in the tests, ExamSweep runs one pass.
+	ExamSweeper *recruit.ExamSweeper
 	// StorageDir is where the app keeps uploaded files (resume files); tests look in it to see what is stored.
 	StorageDir string
 
@@ -185,6 +187,7 @@ func build(dbURL string) (*Env, error) {
 	env.Sess = auth.NewSessionManager(rc, 0)
 	env.Audit = application.Audit
 	env.RecruitWorker = application.RecruitWorker
+	env.ExamSweeper = application.ExamSweeper
 	env.TypeSafe = application.TypeSafe
 	env.StorageDir = storageDir
 	return env, nil

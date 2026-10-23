@@ -1556,7 +1556,19 @@
       "risk": "Risk",
       "sort": "Sort order",
       "date_from": "From date",
-      "date_to": "To date"
+      "date_to": "To date",
+      "counts": "Question counts",
+      "difficulty": "Difficulty",
+      "time_limit_minutes": "Time limit (minutes)",
+      "answers": "Answers",
+      "seq": "Save number",
+      "counters": "Integrity counters",
+      "time_used_seconds": "Time used",
+      "question": "Question",
+      "got": "Score",
+      "comment": "Comment",
+      "recommendation": "Recommendation",
+      "questions": "Questions"
     },
     "filter": {
       "status": "Status",
@@ -2617,7 +2629,22 @@
       "offerCandidateUnavailable": "This candidate is in the talent pool, so the offer cannot be changed. Activate the candidate on a vacancy first.",
       "poolHasOpenOffer": "This candidate has an offer that is out. Withdraw or settle the offer before moving them to the talent pool.",
       "offerBodyTooLarge": "The request is too large.",
-      "offerSignatureInvalid": "Please sign in the signature area first."
+      "offerSignatureInvalid": "Please sign in the signature area first.",
+      "examNotFound": "Exam not found.",
+      "examNoResume": "The candidate has no resume text to make an exam from.",
+      "examTooMany": "This candidate has reached the maximum number of exams. Void the ones you do not need first.",
+      "examSendSubmitted": "The candidate has already submitted this exam; it cannot be sent again.",
+      "examInProgress": "The candidate is answering now; a new link would stop the page they have open.",
+      "examNotSubmitted": "The candidate has not submitted yet; the exam cannot be graded.",
+      "examGrading": "This exam is being graded. Please wait.",
+      "examReviewState": "An exam can be reviewed once the candidate has submitted it.",
+      "examLinkInvalid": "This exam link is not valid.",
+      "examLinkExpired": "This exam link has expired. Please ask HR for a new one.",
+      "examAlreadySubmitted": "You have already submitted this exam.",
+      "examNotStarted": "Please start the exam first.",
+      "examTimeUp": "Time is up. The exam was submitted with your last saved answers.",
+      "examBodyTooLarge": "Your answers are too long.",
+      "interviewQuestionChanged": "The interview question list has changed. Refresh and try again."
     }
   },
   "report": {
@@ -3312,7 +3339,11 @@
       "generate_link": "Generate link",
       "default": "Set as default",
       "disable": "Disable",
-      "enable": "Enable"
+      "enable": "Enable",
+      "generate": "Generate exam",
+      "grade": "Grade exam",
+      "start_exam": "Start exam",
+      "submit_exam": "Submit exam"
     },
     "resource": {
       "employees": "Employees",
@@ -3354,7 +3385,8 @@
       "interviews": "Interviews",
       "interview-feedback": "Interviewer feedback",
       "offer-link": "Offer self-service link",
-      "onboarding-overview": "Pending onboarding"
+      "onboarding-overview": "Pending onboarding",
+      "exam-link": "Exam link"
     },
     "drawer": {
       "title": "Event details",
@@ -3926,7 +3958,16 @@
       "social_insurance_note": "Social insurance note",
       "version": "Version",
       "work_hours": "Working hours",
-      "work_location": "Report address"
+      "work_location": "Report address",
+      "difficulty": "Difficulty",
+      "force": "Force",
+      "multiple_choice": "Multiple-choice count",
+      "question": "Question",
+      "questions": "Questions",
+      "recommendation": "Recommendation",
+      "short_answer": "Short-answer count",
+      "single_choice": "Single-choice count",
+      "time_limit_minutes": "Time limit (minutes)"
     },
     "param": {
       "action": "Action",
@@ -3982,7 +4023,8 @@
       "date_from": "From date",
       "date_to": "To date",
       "oid": "Offer",
-      "risk": "Risk"
+      "risk": "Risk",
+      "idx": "List index"
     },
     "COMPANY_DEFAULT_NOT_DISABLE": "Switch the default company first, then disable the current default.",
     "COMPANY_DISPLAY_NAME_TOO_LONG": "The display name cannot exceed 128 characters.",

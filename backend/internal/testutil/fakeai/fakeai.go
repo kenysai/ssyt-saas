@@ -276,6 +276,9 @@ func parseRequest(body []byte) (Request, error) {
 		req.Kind = KindParse
 	default:
 		req.Kind = KindOther
+		if k, ok := examKindOf(req.System); ok {
+			req.Kind = k
+		}
 	}
 	return req, nil
 }
@@ -402,6 +405,10 @@ func DefaultContent(req Request) string {
 		return ParseContent()
 	case KindVision:
 		return VisionText
+	case KindExamGenerate:
+		return ExamGenerateContent(req)
+	case KindExamGrade:
+		return ExamGradeContent(req)
 	}
 	return "ok"
 }
@@ -502,6 +509,8 @@ func EmptySkeleton(k Kind) string {
 			"skills": []any{}})
 	case KindParse:
 		return mustJSON(map[string]any{"work_experience": []any{}, "project_experience": []any{}})
+	case KindExamGenerate, KindExamGrade:
+		return examEmptySkeleton(k)
 	}
 	return ""
 }

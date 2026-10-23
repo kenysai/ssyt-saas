@@ -47,7 +47,10 @@ var examErrorSpecs = map[error]errorSpec{
 }
 
 // The code of an exam that is gone while a stream was working on it.
-const sseCodeExamNotFound = "RECRUIT_EXAM_NOT_FOUND"
+const (
+	sseCodeExamNotFound = "RECRUIT_EXAM_NOT_FOUND"
+	sseCodeExamTooMany  = "RECRUIT_EXAM_TOO_MANY"
+)
 
 func init() {
 	for err, spec := range examErrorSpecs {
@@ -57,4 +60,5 @@ func init() {
 		errorSpecs[err] = spec
 	}
 	sseMessages[sseCodeExamNotFound] = ErrExamNotFound.Error()
+	sseMessages[sseCodeExamTooMany] = ErrExamTooMany.Error()
 }

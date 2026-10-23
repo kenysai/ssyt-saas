@@ -30,12 +30,15 @@ const (
 // The four things a question examines (rims' wording). A question whose dimension is none of these is filed under
 // the first, as rims did.
 const (
-	DimCore     = "岗位核心技能"
-	DimResume   = "简历真实性核验"
-	DimSolve    = "解决问题能力"
-	DimBasics   = "基础知识"
+	DimCore   = "岗位核心技能"
+	DimResume = "简历真实性核验"
+	DimSolve  = "解决问题能力"
+	DimBasics = "基础知识"
+)
+
+const (
 	examTotal   = 100 // a paper is always worth 100 points
-	examVersion = 1
+	examVersion = 1   // the shape of the questions column
 )
 
 var examDimensions = []string{DimCore, DimResume, DimSolve, DimBasics}
