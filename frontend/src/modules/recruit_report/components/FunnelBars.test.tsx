@@ -40,7 +40,7 @@ describe('FunnelBars', () => {
   })
 
   it('says there was no loss at a level where nobody was lost, instead of a loss of 0', () => {
-    renderWithProviders(<FunnelBars funnel={funnel([10, 10, 5, 5])} />)
+    renderWithProviders(<FunnelBars funnel={funnel([10, 10, 5, 3])} />)
     expect(screen.getByText('本环节无流失')).toBeInTheDocument()
     expect(screen.queryByText(/✗ 0 人/)).not.toBeInTheDocument()
   })

@@ -14,8 +14,8 @@ describe('SignalList', () => {
 
   it('shows each signal in the words of its code, with the numbers that explain it', () => {
     const signals = [
-      signal('INTERVIEW_PASS_LOW', { cur: 55, curN: 20, base: 70, baseN: 120 }),
-      signal('NO_SHOW_HIGH', { cur: 15, curN: 20, base: 3, baseN: 100 }),
+      signal('INTERVIEW_PASS_LOW', { cur: 55, cur_n: 20, base: 70, base_n: 120 }),
+      signal('NO_SHOW_HIGH', { cur: 15, cur_n: 20, base: 3, base_n: 100 }),
     ]
     renderWithProviders(<SignalList signals={signals} />)
     expect(screen.getByText(/面试通过率明显偏低/)).toBeInTheDocument()
@@ -29,8 +29,8 @@ describe('SignalList', () => {
   })
 
   it('uses the fill-in the backend sent when it is a count, not a rate', () => {
-    const sig = signal('INTAKE_DROP', { cur: 5, base: 18, curN: 0, baseN: 0 })
+    const sig = signal('INTAKE_DROP', { cur: 5, base: 18, cur_n: 0, base_n: 0 })
     renderWithProviders(<SignalList signals={[sig]} />)
-    expect(screen.getByText(/本期 5 份，此前.*平均 18 份/)).toBeInTheDocument()
+    expect(screen.getByText(/本期 5 份，此前.*平均 18.0 份/)).toBeInTheDocument()
   })
 })

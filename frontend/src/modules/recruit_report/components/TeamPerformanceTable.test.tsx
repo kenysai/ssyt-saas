@@ -17,32 +17,31 @@ const row = (name: string, total: number, onboarded: number, rate: number | null
 
 describe('TeamPerformanceTable', () => {
   it('shows every project team ranked by index with how many were onboarded and what the rate is', () => {
-    const teams = [row('平台组', 30, 12), row('产品组', 20, 10), row('AI 团队', 10, 1)]
+    const teams = [row('平台组', 30, 12), row('产品组', 20, 10), row('AI 团队', 10, 3)]
     renderWithProviders(<TeamPerformanceTable rows={teams} hint="口径说明" />)
     expect(screen.getByText('平台组')).toBeInTheDocument()
     expect(screen.getByText('30')).toBeInTheDocument()
     expect(screen.getByText('12')).toBeInTheDocument()
     expect(screen.getByText('40.0%')).toBeInTheDocument()
-    expect(screen.getByText('1')).toBeInTheDocument() // rank from index
-    expect(screen.getByText('2')).toBeInTheDocument()
-    expect(screen.getByText('14.5 天')).toBeInTheDocument()
+    // the rank is the place in the list the server sent (best first)
+    const rows = screen.getAllByRole('row').filter((r) => r.getAttribute('data-rowindex') !== null)
+    expect(rows.map((r) => r.querySelector('[data-field="rank"]')?.textContent)).toEqual(['1', '2', '3'])
+    expect(screen.getAllByText('14.5 天')).toHaveLength(3)
   })
 
   it('shows a dash for the rate and the cycle when nobody was entered, since there is no conversion', () => {
     const teams = [row('空组', 0, 0)]
     renderWithProviders(<TeamPerformanceTable rows={teams} hint="口径说明" />)
     expect(screen.getByText('空组')).toBeInTheDocument()
-    expect(screen.getAllByText('—')).toHaveLength(2)
+    expect(screen.getAllByText('—')).toHaveLength(2) // the rate and the cycle
   })
 
-  it('collapses to a summary row when the list is long, and expands on click', async () => {
+  it('lists every project team, with no paging, however many there are', () => {
     const teams = Array.from({ length: 12 }, (_, i) => row(`组${i + 1}`, 5, 1))
     renderWithProviders(<TeamPerformanceTable rows={teams} hint="口径说明" />)
     expect(screen.getByText('组1')).toBeInTheDocument()
-    expect(screen.queryByText('组12')).not.toBeInTheDocument()
-    expect(screen.getByText(/还有 \d+ 个项目组/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: /查看全部/ }))
     expect(screen.getByText('组12')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /下一页|Next page/ })).not.toBeInTheDocument()
   })
 
   it('says there are no figures when the table is empty', () => {

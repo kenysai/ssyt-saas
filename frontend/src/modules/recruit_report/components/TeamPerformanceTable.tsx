@@ -14,7 +14,7 @@ export function TeamPerformanceTable({ rows, hint }: { rows: TeamPerf[]; hint: s
     { field: 'project_team', headerName: t('recruitReport.column.team'), flex: 1, minWidth: 160 },
     { field: 'total', headerName: t('recruitReport.column.candidates'), width: 110, type: 'number' },
     { field: 'onboarded', headerName: t('recruitReport.column.onboarded'), width: 110, type: 'number' },
-    { field: 'rate_pct', headerName: t('recruitReport.column.rate'), width: 110, type: 'number', valueFormatter: (v: number) => fmtPct(v) },
+    { field: 'rate_pct', headerName: t('recruitReport.column.rate'), width: 110, type: 'number', valueFormatter: (v: number, row) => (row.total > 0 ? fmtPct(v) : '—') },
     { field: 'avg_cycle_days', headerName: t('recruitReport.column.avgCycle'), width: 130, type: 'number', valueFormatter: (v: number, row) => (row.onboarded > 0 ? t('recruitReport.label.days', { value: fmtDays(v) }) : '—') },
   ]
   return (
