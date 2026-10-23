@@ -2,7 +2,7 @@ import { useState, useCallback, useMemo } from 'react'
 import {
   Box, TextField, Select, MenuItem, FormControl, InputLabel,
   Button, Dialog, DialogTitle, DialogContent, DialogActions, Grid,
-  Drawer, Typography, Chip, IconButton, Divider, Stack,
+  Typography, Chip, IconButton, Stack,
   Autocomplete, RadioGroup, FormControlLabel, Radio,
 } from '@mui/material'
 import {
@@ -20,7 +20,7 @@ import {
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast, ConfirmDialog, DataTable, ListPageShell } from '@/components'
+import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection } from '@/components'
 import {
   assetApi, Asset, AssetType, AssetStatus, LifecycleEvent,
   EVENT_TYPE_LABELS,
@@ -463,42 +463,48 @@ export function AssetListPage() {
         loading={deleteMutation.isPending} />
 
       {/* Lifecycle Events Drawer */}
-      <Drawer anchor="right" open={!!eventsAsset} onClose={() => setEventsAsset(null)}
-        slotProps={{ paper: { sx: { width: 420, p: 3 } } }}>
-        <Typography variant="h6" sx={{ mb: 0.5 }}>{eventsAsset?.name}</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('asset.lifecycle.title')}</Typography>
-        <Divider sx={{ mb: 2 }} />
-        {events.length === 0 ? (
-          <Typography color="text.secondary" variant="body2">{t('common.empty.noRecords')}</Typography>
-        ) : events.map(ev => (
-          <Box key={ev.id} sx={{ mb: 2, pb: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
-            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                <Chip size="small" label={t(`asset.event.${ev.event_type}`, { defaultValue: EVENT_TYPE_LABELS[ev.event_type] })} />
-                {ev.assign_type && (
-                  <Chip size="small" variant="outlined"
-                    label={t(`asset.assignType.${ev.assign_type}`, { defaultValue: ev.assign_type })} />
-                )}
-                {ev.outbound_reason && (
-                  <Chip size="small" variant="outlined"
-                    label={t(`asset.outboundReason.${ev.outbound_reason}`, { defaultValue: ev.outbound_reason })} />
-                )}
-              </Stack>
-              <Typography variant="caption" color="text.secondary">
-                {new Date(ev.occurred_at).toLocaleString('zh-CN')}
-              </Typography>
-            </Stack>
-            {ev.employee_name && (
-              <Typography variant="body2" sx={{ mt: 0.5 }}>{t('asset.lifecycle.employee')}：{ev.employee_name}</Typography>
-            )}
-            {ev.borrow_due_date && (
-              <Typography variant="body2" sx={{ mt: 0.5 }}>{t('asset.lifecycle.returnDate')}：{ev.borrow_due_date}</Typography>
-            )}
-            {ev.note && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{ev.note}</Typography>}
-            {ev.created_by && <Typography variant="caption" color="text.secondary">{t('asset.lifecycle.operator')}：{ev.created_by}</Typography>}
-          </Box>
-        ))}
-      </Drawer>
+      <DetailDrawer open={!!eventsAsset} onClose={() => setEventsAsset(null)} title={eventsAsset?.name ?? ''} size="sm">
+        <DetailSection title={t('asset.lifecycle.title')}>
+          {events.length === 0 ? (
+            <Typography color="text.secondary" variant="body2">{t('common.empty.noRecords')}</Typography>
+          ) : (
+            <Box sx={{ ml: 0.75, borderLeft: '2px solid', borderColor: 'divider' }}>
+              {events.map(ev => (
+                <Box
+                  key={ev.id}
+                  sx={{
+                    position: 'relative', pl: 2.5, pb: 2.5, '&:last-child': { pb: 0 },
+                    '&::before': { content: '""', position: 'absolute', left: -6, top: 5, width: 10, height: 10, borderRadius: '50%', bgcolor: 'primary.main', border: '2px solid', borderColor: 'background.paper' },
+                  }}
+                >
+                  <Typography variant="caption" color="text.secondary">
+                    {new Date(ev.occurred_at).toLocaleString('zh-CN')}
+                  </Typography>
+                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5, mt: 0.25 }}>
+                    <Chip size="small" label={t(`asset.event.${ev.event_type}`, { defaultValue: EVENT_TYPE_LABELS[ev.event_type] })} />
+                    {ev.assign_type && (
+                      <Chip size="small" variant="outlined"
+                        label={t(`asset.assignType.${ev.assign_type}`, { defaultValue: ev.assign_type })} />
+                    )}
+                    {ev.outbound_reason && (
+                      <Chip size="small" variant="outlined"
+                        label={t(`asset.outboundReason.${ev.outbound_reason}`, { defaultValue: ev.outbound_reason })} />
+                    )}
+                  </Stack>
+                  {ev.employee_name && (
+                    <Typography variant="body2" sx={{ mt: 0.75 }}>{t('asset.lifecycle.employee')}：{ev.employee_name}</Typography>
+                  )}
+                  {ev.borrow_due_date && (
+                    <Typography variant="body2" sx={{ mt: 0.5 }}>{t('asset.lifecycle.returnDate')}：{ev.borrow_due_date}</Typography>
+                  )}
+                  {ev.note && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{ev.note}</Typography>}
+                  {ev.created_by && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('asset.lifecycle.operator')}：{ev.created_by}</Typography>}
+                </Box>
+              ))}
+            </Box>
+          )}
+        </DetailSection>
+      </DetailDrawer>
     </ListPageShell>
   )
 }
