@@ -60,6 +60,7 @@ func TestExportMatchesTheReportInBothFormats(t *testing.T) {
 	kit(t, env, "t-rep-own-a", job)
 	kit(t, env, "t-rep-own-b", job)
 	rng := "date_to=" + tomorrow()
+	filesBefore, _ := os.ReadDir(filepath.Join(env.StorageDir, "exports")) // other tests' old exports are there
 
 	count := func(path, key string) int { return len(repGet(t, env, testutil.Admin, path)[key].([]any)) }
 	daily := repGet(t, env, testutil.Admin, "/daily")
@@ -126,8 +127,8 @@ func TestExportMatchesTheReportInBothFormats(t *testing.T) {
 		t.Errorf("overview numbers: %v", found)
 	}
 	// nothing is written to the directory of the older exports: a file with a name anybody could guess would hold names
-	if entries, _ := os.ReadDir(filepath.Join(env.StorageDir, "exports")); len(entries) != 0 {
-		t.Errorf("the export left %d files behind", len(entries))
+	if entries, _ := os.ReadDir(filepath.Join(env.StorageDir, "exports")); len(entries) != len(filesBefore) {
+		t.Errorf("the export left %d files behind", len(entries)-len(filesBefore))
 	}
 }
 
