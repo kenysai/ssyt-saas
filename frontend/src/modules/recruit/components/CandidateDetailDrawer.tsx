@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Box, Button, Chip, CircularProgress, Divider, Drawer, IconButton, Tab, Tabs, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, CircularProgress, Divider, Drawer, IconButton, Tab, Tabs, Tooltip, Typography } from '@mui/material'
 import {
   Close as CloseIcon, Download as DownloadIcon, Edit as EditIcon, Refresh as RefreshIcon, Star as StarIcon, Autorenew as RecycleIcon, UploadFile as UploadIcon, AutoFixHigh as ReanalyzeIcon,
 } from '@mui/icons-material'
@@ -18,6 +18,7 @@ import { CandidateStatusChip } from './CandidateStatusChip'
 import { CandidateTimeline } from './CandidateTimeline'
 import { InterviewPanel } from './InterviewPanel'
 import { OfferTab } from './OfferTab'
+import { PoolEditDialog } from './PoolEditDialog'
 import { RecommendDialog } from './RecommendDialog'
 import { MandatoryBadge } from './MandatoryBadge'
 import { RejectDialog } from './RejectDialog'
@@ -55,7 +56,7 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
   // Another candidate (or the same one opened again) starts on the tab it was asked to open on.
   useEffect(() => setTab(initialTab), [candidateId, initialTab])
   const canOffer = useAuthStore((s) => s.hasPermission('recruit:offer'))
-  const [dialog, setDialog] = useState<'edit' | 'toPool' | 'recommend' | 'reject' | null>(null)
+  const [dialog, setDialog] = useState<'edit' | 'toPool' | 'recommend' | 'reject' | 'poolEdit' | null>(null)
   const [pending, setPending] = useState<CandidateStatus | null>(null)
 
   const { data, isLoading, isFetching } = useQuery({
@@ -121,6 +122,7 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
 
   const kind = c && pending ? confirmKind(c.current_status, pending) : null
   const inPool = c?.candidate_scope === 'pool'
+  const poolBlocked = c?.current_status === '待入职' || c?.current_status === '已入职'
   const salary = c ? formatSalaryRange(c.job_salary_min, c.job_salary_max) : ''
 
   return (
@@ -175,10 +177,23 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
                   ].filter(Boolean).join(' · ')}
                 </Typography>
               )}
+              {inPool && Array.isArray(c.reserve_tags) && c.reserve_tags.length > 0 && (
+                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.5 }}>
+                  {c.reserve_tags.map((tag) => <Chip key={tag} size="small" variant="outlined" label={tag} />)}
+                </Box>
+              )}
+              {inPool && c.reserve_note && (
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>{t('recruit.pool.noteLine', { note: c.reserve_note })}</Typography>
+              )}
             </Box>
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               {canEdit && !inPool && (
-                <Button size="small" variant="outlined" startIcon={<StarIcon />} onClick={() => setDialog('toPool')}>{t('recruit.action.toPool')}</Button>
+                // someone waiting to join or already joined cannot go to the pool (the server refuses as well)
+                <Tooltip title={poolBlocked ? t('recruit.message.poolStatusBlocked') : ''}>
+                  <span>
+                    <Button size="small" variant="outlined" startIcon={<StarIcon />} disabled={poolBlocked} onClick={() => setDialog('toPool')}>{t('recruit.action.toPool')}</Button>
+                  </span>
+                </Tooltip>
               )}
               {canEdit && (c.current_status === '淘汰' || inPool) && (
                 <Button size="small" variant="outlined" color="warning" startIcon={<RecycleIcon />} onClick={() => setDialog('recommend')}>
@@ -187,6 +202,9 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
               )}
               {canEdit && (
                 <Button size="small" startIcon={<EditIcon />} onClick={() => setDialog('edit')}>{t('recruit.action.editInfo')}</Button>
+              )}
+              {canEdit && inPool && (
+                <Button size="small" variant="outlined" startIcon={<EditIcon />} onClick={() => setDialog('poolEdit')}>{t('recruit.pool.edit.action')}</Button>
               )}
               {canEdit && c.analysis_status === 'done' && (
                 <Button size="small" startIcon={<ReanalyzeIcon />} disabled={reanalyze.isPending} onClick={() => reanalyze.mutate()}>{t('recruit.intake.eval.reanalyze')}</Button>
@@ -259,6 +277,7 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
           {dialog === 'edit' && <CandidateFormDialog candidate={c} onClose={() => setDialog(null)} />}
           {dialog === 'toPool' && <ToPoolDialog candidate={c} onClose={() => setDialog(null)} />}
           {dialog === 'recommend' && <RecommendDialog candidate={c} onClose={() => setDialog(null)} />}
+          {dialog === 'poolEdit' && <PoolEditDialog candidate={c} onClose={() => setDialog(null)} />}
           {dialog === 'reject' && (
             <RejectDialog
               busy={changeStatus.isPending}

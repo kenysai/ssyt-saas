@@ -477,6 +477,10 @@ type statusOpts struct {
 
 // applyStatus is applyStatusChange with options. It is the one function that writes the status.
 func (s *Service) applyStatus(ctx context.Context, tx pgx.Tx, row *candidateRow, ch StatusChange, opts statusOpts) (changed bool, err error) {
+	// a reserved candidate cannot be hired: it would count for no vacancy (the same rule as entering the pool)
+	if row.Scope == ScopePool && (ch.To == StatusPendingOnboard || ch.To == StatusOnboarded) {
+		return false, ErrPoolStatusBlocked
+	}
 	changed = row.Status != ch.To
 	if !changed && ch.To != StatusRejected {
 		return false, nil
@@ -536,7 +540,7 @@ func (s *Service) ToPool(ctx context.Context, actor Actor, id int, req *ToPoolRe
 		if row.DeletedAt != nil {
 			return ErrInTrash
 		}
-		patch, err := ToPool(row.Scope, PoolInput{Reason: req.Reason, Direction: req.Direction, Tags: req.Tags, Note: req.Note})
+		patch, err := ToPool(row.Scope, row.Status, PoolInput{Reason: req.Reason, Direction: req.Direction, Tags: req.Tags, Note: req.Note})
 		if err != nil {
 			return err
 		}
@@ -583,6 +587,11 @@ func (s *Service) Recommend(ctx context.Context, actor Actor, id int, req *Recom
 		}
 		if err != nil {
 			return err
+		}
+		if open, err := s.repo.JobIsOpen(ctx, tx, req.JobID); err != nil {
+			return err
+		} else if !open {
+			return ErrTargetJobClosed
 		}
 		patch := Recommend(fromPool, req.JobID)
 		if err := s.repo.HangOnJob(ctx, tx, id, patch.JobID, patch.LeavePool); err != nil {

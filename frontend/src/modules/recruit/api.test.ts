@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '@/api/client'
-import { batchApi, candidateApi, recruitSettingsApi } from './api'
+import { archiveApi, batchApi, candidateApi, poolApi, recruitSettingsApi } from './api'
 import { apiErrorBody } from './utils'
 
 afterEach(() => vi.restoreAllMocks())
@@ -96,5 +96,58 @@ describe('the batch upload through axios', () => {
     // and the default without the named type is what went wrong
     await client.post('/x', form)
     expect(typeof sent).toBe('string')
+  })
+})
+
+describe('the calls of the talent pool (M5)', () => {
+  it('asks the candidate list for the pool, whatever scope the params carry, and leaves out what is empty', async () => {
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ success: true, data: {} } as never)
+    await poolApi.list({ keyword: '', direction: '后端', tag: 'Go', years_min: 3, sort: 'reserved_desc', page: 2, page_size: 20, light: true })
+    expect(get).toHaveBeenCalledWith('/api/candidates', { params: { direction: '后端', tag: 'Go', years_min: 3, sort: 'reserved_desc', page: 2, page_size: 20, light: true, scope: 'pool' } })
+  })
+
+  it('reads the figures from the pool-stats route', async () => {
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ success: true, data: {} } as never)
+    await poolApi.stats()
+    expect(get).toHaveBeenCalledWith('/api/candidates/pool-stats')
+  })
+
+  it('puts only the changed fields, null as it is (the server clears a field sent as null)', async () => {
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValue({ success: true, data: {} } as never)
+    await poolApi.edit(4, { note: null, tags: ['Go'] })
+    expect(put).toHaveBeenCalledWith('/api/candidates/4/pool', { note: null, tags: ['Go'] })
+  })
+})
+
+describe('the calls of the historical resume library (M5)', () => {
+  it('sends the file and the retention as one long multipart request, and no retention when none is given', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ success: true, data: {} } as never)
+    const file = new File(['x'], 'a.xlsx')
+    await archiveApi.import(file, 0)
+    const [url, form, config] = post.mock.calls[0] as [string, FormData, { timeout: number; headers: Record<string, string> }]
+    expect(url).toBe('/api/resume-archive/import')
+    expect(form.get('file')).toBe(file)
+    expect(form.get('retention_days')).toBe('0')
+    expect(config.timeout).toBeGreaterThan(60_000)
+    expect(config.headers['Content-Type']).toBe('multipart/form-data')
+    await archiveApi.import(file)
+    expect((post.mock.calls[1][1] as FormData).has('retention_days')).toBe(false)
+  })
+
+  it('lists with the filters that are set, reads the figures, and changes, deletes and purges the batches by their routes', async () => {
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ success: true, data: {} } as never)
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValue({ success: true, data: {} } as never)
+    const del = vi.spyOn(apiClient, 'delete').mockResolvedValue({ success: true, data: {} } as never)
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ success: true, data: {} } as never)
+    await archiveApi.list({ q: '', batch_id: 'b1', page: 1, page_size: 50 })
+    expect(get).toHaveBeenCalledWith('/api/resume-archive', { params: { batch_id: 'b1', page: 1, page_size: 50 } })
+    await archiveApi.stats()
+    expect(get).toHaveBeenCalledWith('/api/resume-archive/stats')
+    await archiveApi.updateBatch('a/b', { public_fields: ['岗位'], retention_days: null })
+    expect(put).toHaveBeenCalledWith('/api/resume-archive/batches/a%2Fb', { public_fields: ['岗位'], retention_days: null })
+    await archiveApi.deleteBatch('b1')
+    expect(del).toHaveBeenCalledWith('/api/resume-archive/batches/b1')
+    await archiveApi.purgeExpired()
+    expect(post).toHaveBeenCalledWith('/api/resume-archive/purge-expired')
   })
 })

@@ -19,6 +19,8 @@ interface ResumeUploadDialogProps {
   // The manual form (M1): a link inside this dialog.
   onManual?: () => void
   onOpenCandidate?: (id: number) => void
+  // Which way the dialog opens on: the hiring pipeline (the default) or the talent pool.
+  defaultScope?: 'pipeline' | 'pool'
 }
 
 // The note a talent-pool candidate is activated with when the duplicate check finds them (stored on the timeline).
@@ -124,14 +126,14 @@ function PoolDedupHit({ dedup, jobId, onOpen, onActivated }: { dedup: IntakeEven
 // shows the AI cleaning the text, the person is stored, and the analysis goes on in the background. The ways it can
 // end other than a stored person (a duplicate phone number, a hit in the old resume archive, a text too short) are told
 // here with what the user can do about each.
-export function ResumeUploadDialog({ onClose, onManual, onOpenCandidate }: ResumeUploadDialogProps) {
+export function ResumeUploadDialog({ onClose, onManual, onOpenCandidate, defaultScope = 'pipeline' }: ResumeUploadDialogProps) {
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
   const { state, run, reset: resetStream } = useIntakeStream()
   const [phase, setPhase] = useState<'form' | 'running' | 'done'>('form')
   const [file, setFile] = useState<File | null>(null)
-  const [scope, setScope] = useState<'pipeline' | 'pool'>('pipeline')
+  const [scope, setScope] = useState<'pipeline' | 'pool'>(defaultScope)
   const [jobId, setJobId] = useState('')
   const [source, setSource] = useState<string>('BOSS直聘')
   const [reserveReason, setReserveReason] = useState('')

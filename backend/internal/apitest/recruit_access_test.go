@@ -53,6 +53,15 @@ var recruitRoutes = []recruitRoute{
 	{"GET", "/api/recruit/settings", nil, "settings"},
 	{"PUT", "/api/recruit/settings/ai_clean_model", map[string]any{"value": "m"}, "settings"},
 	{"DELETE", "/api/recruit/settings/ai_clean_model", nil, "settings"},
+	// M5 talent pool and historical resume library
+	{"GET", "/api/candidates/pool-stats", nil, "view"},
+	{"PUT", "/api/candidates/1/pool", map[string]any{"note": "x"}, "edit"},
+	{"POST", "/api/resume-archive/import", nil, "archive"},
+	{"GET", "/api/resume-archive", nil, "archive-view"},
+	{"GET", "/api/resume-archive/stats", nil, "archive-view"},
+	{"PUT", "/api/resume-archive/batches/none", map[string]any{"public_fields": []string{}}, "archive"},
+	{"DELETE", "/api/resume-archive/batches/none", nil, "archive"},
+	{"POST", "/api/resume-archive/purge-expired", nil, "archive"},
 }
 
 // Every route refuses anonymous callers (401) and callers without its recruit:* permission (403); the three
@@ -70,13 +79,13 @@ func TestRecruitRoutesAreGuarded(t *testing.T) {
 		}
 		// recA holds view+edit but neither manage-jobs nor purge; recView holds view only
 		switch rt.perm {
-		case "edit", "manage-jobs", "purge", "settings":
+		case "edit", "manage-jobs", "purge", "settings", "archive", "archive-view":
 			if r := env.Do(t, recView, rt.method, rt.path, rt.body); r.Status != 403 {
 				t.Errorf("%s with view only: %s", name, r)
 			}
 		}
 		switch rt.perm {
-		case "manage-jobs", "purge", "settings":
+		case "manage-jobs", "purge", "settings", "archive", "archive-view":
 			if r := env.Do(t, recA, rt.method, rt.path, rt.body); r.Status != 403 {
 				t.Errorf("%s with view+edit: %s", name, r)
 			}

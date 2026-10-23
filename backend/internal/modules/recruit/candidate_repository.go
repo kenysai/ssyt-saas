@@ -127,6 +127,9 @@ var sortOrders = map[string]string{
 	"created_asc":  "c.created_at ASC, c.id ASC",
 	"score_high":   "c.ai_match_score DESC, c.updated_at DESC, c.id DESC",
 	"score_low":    "c.ai_match_score ASC, c.updated_at DESC, c.id DESC",
+	// the talent pool page: by when the person was put there ("saved N days"), not by when the record was made
+	"reserved_desc": "c.reserved_at DESC, c.id DESC",
+	"reserved_asc":  "c.reserved_at ASC, c.id ASC",
 }
 
 // ListCandidates is the candidate list: live candidates only, within the request's owner scope.

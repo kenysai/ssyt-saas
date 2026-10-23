@@ -4,7 +4,7 @@ SET client_min_messages = warning;
 TRUNCATE TABLE employees, workplaces, base_cities, assignment_change_logs, departments, clients, projects, recruit_project_teams, job_vacancies, candidates, users,
   wecom_sync_records, wecom_sync_pending_changes, monthly_allocation_snapshots,
   allocation_validation_runs, auth_audit_log, audit_events, invoices, invoice_parties, invoice_sellers,
-  resume_import_tasks, resume_archive, recruit_report_insights, recruit_report_insight_locks, recruit_settings
+  resume_import_tasks, resume_archive, resume_archive_batches, recruit_report_insights, recruit_report_insight_locks, recruit_settings
   RESTART IDENTITY CASCADE;
 DELETE FROM companies WHERE name <> '我司';
 UPDATE companies SET employee_no_prefix='SS', employee_no_width=5, employee_no_next=1,

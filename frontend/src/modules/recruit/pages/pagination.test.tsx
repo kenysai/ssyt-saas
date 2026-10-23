@@ -3,8 +3,9 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
-import { candidateApi, jobApi, teamApi, type CandidateListItem } from '../api'
+import { candidateApi, jobApi, poolApi, teamApi, type CandidateListItem } from '../api'
 import { CandidateListPage } from './CandidateListPage'
+import { TalentPoolPage } from './TalentPoolPage'
 import { TrashPage } from './TrashPage'
 
 const rowOf = (id: number) => ({ id, name: `人${id}`, phone: '1', current_status: '待审', analysis_status: 'none', ai_match_score: 0, job_title: null, base_city: '', created_at: '2026-10-01T00:00:00Z', deleted_at: '2026-10-01T00:00:00Z', has_active_duplicate: false }) as unknown as CandidateListItem
@@ -28,6 +29,7 @@ beforeEach(() => {
   vi.spyOn(candidateApi, 'creatorOptions').mockResolvedValue({ success: true, data: [] })
   vi.spyOn(jobApi, 'list').mockResolvedValue({ success: true, data: [] })
   vi.spyOn(teamApi, 'list').mockResolvedValue({ success: true, data: [] })
+  vi.spyOn(poolApi, 'stats').mockResolvedValue({ success: true, data: { total: 21, monthly_new: 0, monthly_activated: 0 } })
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -65,5 +67,29 @@ describe.each([
     await userEvent.type(screen.getByPlaceholderText(/搜索/), '张{Enter}')
     await waitFor(() => expect(pagesSent(spy).at(-1)).toBe(1))
     expect(pagesSent(spy).every((p) => p >= 1)).toBe(true)
+  })
+})
+
+describe('TalentPoolPage paging', () => {
+  it('starts at page 1, steps back when the page it is on has been emptied, and goes to page 1 on a new filter', async () => {
+    const spy = vi.spyOn(poolApi, 'list').mockImplementation(serve(true) as never)
+    renderWithProviders(<TalentPoolPage />)
+    await screen.findByText('人1')
+    expect(pagesSent(spy)).toEqual([1])
+    await userEvent.click(screen.getByRole('button', { name: /next page/i }))
+    await screen.findByText('人21')
+    await userEvent.click(screen.getByRole('button', { name: '刷新' }))
+    await waitFor(() => expect(pagesSent(spy).at(-1)).toBe(1))
+    expect(pagesSent(spy).every((p) => Number.isInteger(p) && p >= 1 && p <= 1_000_000)).toBe(true)
+  })
+
+  it('goes back to page 1 when a filter is applied on a later page', async () => {
+    const spy = vi.spyOn(poolApi, 'list').mockImplementation(serve(false) as never)
+    renderWithProviders(<TalentPoolPage />)
+    await screen.findByText('人1')
+    await userEvent.click(screen.getByRole('button', { name: /next page/i }))
+    await waitFor(() => expect(pagesSent(spy)).toContain(2))
+    await userEvent.type(screen.getByPlaceholderText(/简历全文/), '张{Enter}')
+    await waitFor(() => expect(pagesSent(spy).at(-1)).toBe(1))
   })
 })

@@ -81,11 +81,21 @@ const (
 	maxPoolNoteLen      = 2000
 )
 
-// ToPool validates moving a candidate that is in scope to the talent pool.
-func ToPool(scope Scope, in PoolInput) (PoolPatch, error) {
+// ToPool validates moving a candidate that is in scope to the talent pool. A candidate that is waiting to join
+// or has joined (待入职, 已入职) cannot go: it would leave the vacancy's hired count, and one with an accepted
+// offer would be both hired and reserved.
+func ToPool(scope Scope, status Status, in PoolInput) (PoolPatch, error) {
 	if scope == ScopePool {
 		return PoolPatch{}, ErrAlreadyInPool
 	}
+	if status == StatusPendingOnboard || status == StatusOnboarded {
+		return PoolPatch{}, ErrPoolStatusBlocked
+	}
+	return cleanPool(in)
+}
+
+// cleanPool validates and cleans the pool fields (the same rules when entering the pool and when editing them).
+func cleanPool(in PoolInput) (PoolPatch, error) {
 	reason, direction, note := strings.TrimSpace(in.Reason), strings.TrimSpace(in.Direction), strings.TrimSpace(in.Note)
 	if utf8.RuneCountInString(reason) > maxPoolReasonLen {
 		return PoolPatch{}, tooLong("reason", maxPoolReasonLen, "储备原因不能超过 64 个字符")

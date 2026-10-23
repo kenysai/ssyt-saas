@@ -25,6 +25,9 @@ WHERE r.code = 't_full' AND p.code IN (
   'recruit:view','recruit:edit','recruit:offer','recruit:manage-jobs','recruit:export','recruit:purge','recruit:archive',
   'recruit:settings','recruit:report','recruit:report-hr',
   'config:edit','department:edit','wecom:sync-employees','wecom:sync-departments','wecom:manage');
+-- M5: reading the historical resume library is a permission of its own (t_full holds it like every recruit:* code)
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r, permissions p WHERE r.code = 't_full' AND p.code = 'recruit:archive-view';
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r, permissions p WHERE r.code = 't_dept' AND p.code = 'employee:view';
 INSERT INTO role_permissions (role_id, permission_id)

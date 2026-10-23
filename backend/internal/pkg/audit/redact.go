@@ -102,13 +102,29 @@ func maskKind(key string) string {
 
 var digitRun = regexp.MustCompile(`\d{7,}`)
 
-// MaskNumbers masks long digit runs (phone numbers, ID card numbers, bank accounts): 13812345678 -> 138****5678.
+// sepPhone is a mainland mobile number typed with separators (138-0000-1111, 138 0000 1111, +86 138.0000.1111,
+// (138)0000-1111): NormalizePhone strips them, so a search by such a number is a search by phone.
+var sepPhone = regexp.MustCompile(`(?:\+?86[ .-]?)?\(?1[3-9]\d\)?[ .-]?\d{4}[ .-]?\d{4}`)
+
+// MaskNumbers masks long digit runs (phone numbers, ID card numbers, bank accounts): 13812345678 -> 138****5678,
+// and a mobile number written with separators the same way.
 func MaskNumbers(s string) string {
-	return digitRun.ReplaceAllStringFunc(s, func(m string) string {
+	// unbroken runs first, so that the pattern below never cuts into a long number
+	s = digitRun.ReplaceAllStringFunc(s, func(m string) string {
 		if len(m) >= 11 {
 			return m[:3] + "****" + m[len(m)-4:]
 		}
 		return m[:1] + "***" + m[len(m)-2:]
+	})
+	return sepPhone.ReplaceAllStringFunc(s, func(m string) string {
+		var d []byte
+		for i := 0; i < len(m); i++ {
+			if m[i] >= '0' && m[i] <= '9' {
+				d = append(d, m[i])
+			}
+		}
+		d = d[len(d)-11:]
+		return string(d[:3]) + "****" + string(d[7:])
 	})
 }
 

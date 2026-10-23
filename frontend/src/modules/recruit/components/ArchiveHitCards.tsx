@@ -12,11 +12,16 @@ function resultTone(result: string): 'success' | 'error' | 'default' {
   return 'default'
 }
 
+// Shown on their own (the result and the comment) or already in the header (the name).
+const OWN_KEYS = ['面试结果', '面试评价', '姓名']
+
 const show = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 
 // The history of a person the archive already knows: one card per row of the old sheets, the interview result and the
 // interviewer's comment first, so HR can judge whether to take the person again.
-export function ArchiveHitCards({ records }: { records: ArchiveRecord[] }) {
+// `wrap` is for the whole record (the library's record dialog): a long free-text column is shown in full, wrapped;
+// the hint on a duplicate hit keeps one shortened line per column.
+export function ArchiveHitCards({ records, wrap }: { records: ArchiveRecord[]; wrap?: boolean }) {
   const { t } = useTranslation()
   if (records.length === 0) return null
   return (
@@ -25,6 +30,9 @@ export function ArchiveHitCards({ records }: { records: ArchiveRecord[] }) {
         const d = rec.data ?? {}
         const result = show(d['面试结果'])
         const comment = show(d['面试评价'])
+        // The columns of a record are whatever the imported sheet had. The usual ones come first, in their order; any other
+        // column that is there (a hit carries only the columns its batch makes public) follows.
+        const keys = [...GRID_KEYS, ...Object.keys(d).filter((k) => !GRID_KEYS.includes(k) && !OWN_KEYS.includes(k))].filter((k) => show(d[k]) !== '')
         return (
           <Paper key={rec.id ?? i} variant="outlined" sx={{ p: 1.5 }} data-testid="archive-record">
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
@@ -36,12 +44,17 @@ export function ArchiveHitCards({ records }: { records: ArchiveRecord[] }) {
               {result && <Chip size="small" color={resultTone(result)} label={result} />}
             </Box>
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 2, rowGap: 0.25 }}>
-              {GRID_KEYS.filter((k) => show(d[k]) !== '').map((k) => (
-                <Typography key={k} variant="caption" noWrap title={show(d[k])}>
+              {keys.map((k) => (
+                <Typography key={k} variant="caption" noWrap={!wrap} title={show(d[k])} sx={wrap ? { whiteSpace: 'pre-wrap', wordBreak: 'break-word', minWidth: 0 } : undefined}>
                   <Box component="span" sx={{ color: 'text.secondary', mr: 0.5 }}>{k}</Box>{show(d[k])}
                 </Typography>
               ))}
             </Box>
+            {rec.hidden_field_count != null && rec.hidden_field_count > 0 && (
+              <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }}>
+                {t('recruit.archiveLib.hiddenNote', { count: rec.hidden_field_count })}
+              </Typography>
+            )}
             {comment && <Typography variant="caption" component="div" sx={{ mt: 1, p: 1, bgcolor: 'warning.light', borderRadius: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{comment}</Typography>}
           </Paper>
         )

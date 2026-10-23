@@ -17,6 +17,8 @@ import {
 interface BatchImportDialogProps {
   onClose: () => void
   onOpenCandidate?: (id: number) => void
+  // Which way the dialog opens on: the hiring pipeline (the default) or the talent pool.
+  defaultScope?: 'pipeline' | 'pool'
 }
 
 export const BATCH_POLL_MS = 800
@@ -32,11 +34,11 @@ const fileKey = (f: File) => `${f.name}\u0000${f.size}`
 // in the background by the server one after another; this dialog polls the progress, shows the log as it grows and,
 // when the batch is done, the five best-scored people of it. While the batch runs the dialog cannot be closed by Esc or
 // a click outside.
-export function BatchImportDialog({ onClose, onOpenCandidate }: BatchImportDialogProps) {
+export function BatchImportDialog({ onClose, onOpenCandidate, defaultScope = 'pipeline' }: BatchImportDialogProps) {
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
-  const [scope, setScope] = useState<'pipeline' | 'pool'>('pipeline')
+  const [scope, setScope] = useState<'pipeline' | 'pool'>(defaultScope)
   const [jobId, setJobId] = useState('')
   const [reserveReason, setReserveReason] = useState('')
   const [reserveDirection, setReserveDirection] = useState('')

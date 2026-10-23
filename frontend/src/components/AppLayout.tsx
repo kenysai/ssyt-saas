@@ -98,6 +98,8 @@ const menuGroups: MenuGroupDef[] = [
           { key: '/hr/kanban', labelKey: 'nav.hrKanban' },
           { key: '/hr/calendar', labelKey: 'nav.hrCalendar' },
           { key: '/hr/trash', labelKey: 'nav.hrTrash' },
+          { key: '/hr/pool', labelKey: 'nav.hrPool' },
+          { key: '/hr/archive', labelKey: 'nav.hrArchive', permission: 'recruit:archive-view' },
           { key: '/hr/jobs', labelKey: 'nav.hrJobs' },
           { key: '/hr/teams', labelKey: 'nav.hrTeams' },
           { key: '/hr/settings', labelKey: 'nav.hrSettings', permission: 'recruit:settings' },

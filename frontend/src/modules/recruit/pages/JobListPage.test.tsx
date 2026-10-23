@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
-import { jobApi, teamApi, type Job, type ProjectTeam } from '../api'
+import { jobApi, poolApi, teamApi, type Job, type ProjectTeam } from '../api'
 import { JobListPage } from './JobListPage'
 
 const job = { id: 3, title: 'Java 工程师', department: '研发', project_team_id: 1, project_team_name: '蚂蚁CMS', base_location: '无锡', headcount: 1, candidate_count: 2, onboarded_count: 0, salary_min: null, salary_max: null, status: '招聘中' } as unknown as Job
@@ -45,5 +45,32 @@ describe('JobListPage delete', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: '删除' }))
     expect(remove).toHaveBeenCalledWith(3)
     expect(await screen.findByText('职位已删除')).toBeInTheDocument()
+  })
+})
+
+describe('JobListPage find from the pool (M5)', () => {
+  const asUser = (...permissions: string[]) => useAuthStore.setState({ permissions, user: { user_id: 'u', name: 'u', roles: [] } })
+  const closed = { ...job, id: 4, title: '已关闭职位', status: '已结束' } as unknown as Job
+  beforeEach(() => {
+    vi.mocked(jobApi.list).mockResolvedValue({ success: true, data: [job, closed] })
+    vi.spyOn(poolApi, 'list').mockResolvedValue({ success: true, data: { items: [], total: 0, page: 1, page_size: 500 } } as never)
+  })
+
+  it('offers the search on a vacancy that is hiring, to who may edit candidates, and opens the dialog for that vacancy', async () => {
+    asUser('recruit:view', 'recruit:edit')
+    renderWithProviders(<JobListPage />)
+    const find = await screen.findByRole('button', { name: '从储备池找人 Java 工程师' })
+    // checked before the dialog opens: an open dialog hides the page behind it from the queries
+    expect(await screen.findByText('已关闭职位')).toBeInTheDocument() // its row is there, and has no such button
+    expect(screen.queryByRole('button', { name: '从储备池找人 已关闭职位' })).not.toBeInTheDocument()
+    await userEvent.click(find)
+    expect(await screen.findByText('从储备池找人 · Java 工程师')).toBeInTheDocument()
+  })
+
+  it('offers nothing to who may not edit candidates, but the editing of the vacancy stays with who manages them', async () => {
+    asUser('recruit:view', 'recruit:manage-jobs')
+    renderWithProviders(<JobListPage />)
+    expect(await screen.findByRole('button', { name: '编辑 Java 工程师' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /从储备池找人/ })).not.toBeInTheDocument()
   })
 })

@@ -50,11 +50,11 @@ func TestRecruitPermissionsMigration(t *testing.T) {
 	if n := env.QueryInt(t, `SELECT count(*) FROM permissions WHERE code IN ('hr:view','hr:edit')`); n != 0 {
 		t.Errorf("the old hr:* permissions are still there (%d)", n)
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM permissions WHERE resource = 'recruit'`); n != 10 {
-		t.Errorf("want 10 recruit:* permissions, got %d", n)
+	if n := env.QueryInt(t, `SELECT count(*) FROM permissions WHERE resource = 'recruit'`); n != 11 {
+		t.Errorf("want 11 recruit:* permissions, got %d", n)
 	}
 	all := []string{"recruit:view", "recruit:edit", "recruit:offer", "recruit:manage-jobs", "recruit:export", "recruit:purge",
-		"recruit:archive", "recruit:settings", "recruit:report", "recruit:report-hr"}
+		"recruit:archive", "recruit:archive-view", "recruit:settings", "recruit:report", "recruit:report-hr"}
 	if got := rolePermissions(t, env, "admin"); !sameSet(got, all) {
 		t.Errorf("admin: %v", got)
 	}

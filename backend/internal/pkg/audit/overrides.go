@@ -120,6 +120,14 @@ var overrides = map[string]override{
 	"GET /api/interviews/interviewer-options": {Skip: true},
 	// The interviewer's public feedback link (no login): a submission is a write (the middleware redacts :token).
 	"POST /api/interview-feedback/:token": {Action: "submit_feedback"},
+
+	// M5 talent pool and historical resume library. An import brings personal data in in bulk, deleting a batch or
+	// clearing the expired ones destroys it for good: all three are written at once. The handlers record the batch,
+	// the counts and the retention, never a record, a number or a name.
+	"POST /api/resume-archive/import":        {Action: "import", Sync: true},
+	"DELETE /api/resume-archive/batches/:id": {Sync: true},
+	"POST /api/resume-archive/purge-expired": {Sync: true},
+	"PUT /api/candidates/:id/pool":           {Action: "update_pool"},
 }
 
 // OverrideKeys lists the "METHOD /route" keys of the override table (a test checks them against the real routes).
