@@ -1,8 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  Card,
-  CardContent,
   Typography,
   Box,
   Button,
@@ -22,9 +20,8 @@ import {
   MenuItem,
   IconButton,
   Tooltip,
-  Drawer,
 } from '@mui/material'
-import { Add as AddIcon, Calculate as CalculateIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, History as HistoryIcon, Close as CloseIcon, Search as SearchIcon } from '@mui/icons-material'
+import { Add as AddIcon, Calculate as CalculateIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, History as HistoryIcon, Search as SearchIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -35,7 +32,7 @@ import { evenSplit, sharesValid, type ShareRow } from '../components/shares'
 import { employeeApi } from '@/modules/employee/api'
 import { projectApi } from '@/modules/project/api'
 import { departmentApi, type Department } from '@/modules/organization/api'
-import { useToast, DataTable, ListPageShell, PageStats, DepartmentCascader, MonthRangePicker, type MonthRange } from '@/components'
+import { useToast, DataTable, ListPageShell, PageStats, DepartmentCascader, MonthRangePicker, DetailDrawer, DetailSection, type MonthRange } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { RemoveAssignmentDialog } from '../components/RemoveAssignmentDialog'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -523,71 +520,57 @@ export function AllocationListPage() {
       </ListPageShell>
 
       {/* Operation Drawer */}
-      <Drawer open={operationDrawerOpen} onClose={() => setOperationDrawerOpen(false)} anchor="right">
-        <Box sx={{ width: 400, p: 2 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-            <Typography variant="h6">{t('allocation.drawer.projectAssignment', { name: selectedEmployee?.name })}</Typography>
-            <IconButton onClick={() => setOperationDrawerOpen(false)}>
-              <CloseIcon />
-            </IconButton>
+      <DetailDrawer
+        open={operationDrawerOpen}
+        onClose={() => setOperationDrawerOpen(false)}
+        title={t('allocation.drawer.projectAssignment', { name: selectedEmployee?.name })}
+        size="sm"
+      >
+        {(canEditAllocation || rebalanceTargets.length >= 2) && (
+          <Box sx={{ display: 'flex', gap: 1, mb: 3 }}>
+            {canEditAllocation && (
+              <Button variant="contained" startIcon={<AddIcon />} onClick={handleOpenJoinModal} sx={{ flex: 1 }}>
+                {t('allocation.action.joinProject')}
+              </Button>
+            )}
+            {canEditAllocation && rebalanceTargets.length >= 2 && (
+              <Button variant="outlined" onClick={() => { setRebalanceShares(null); setRebalanceVisible(true) }} sx={{ flex: 1 }}>
+                {t('allocation.action.rebalance')}
+              </Button>
+            )}
           </Box>
+        )}
 
-          {canEditAllocation && (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={handleOpenJoinModal} fullWidth sx={{ mb: 2 }}>
-              {t('allocation.action.joinProject')}
-            </Button>
-          )}
-
-          {canEditAllocation && rebalanceTargets.length >= 2 && (
-            <Button
-              variant="outlined"
-              onClick={() => { setRebalanceShares(null); setRebalanceVisible(true) }}
-              fullWidth
-              sx={{ mb: 2 }}
-            >
-              {t('allocation.action.rebalance')}
-            </Button>
-          )}
-
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('allocation.drawer.currentProjects')}</Typography>
+        <DetailSection title={t('allocation.drawer.currentProjects')}>
           {currentEmployeeAssignments.length === 0 ? (
             <Alert severity="info">{t('allocation.drawer.noProjects')}</Alert>
           ) : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
               {currentEmployeeAssignments.map((a) => (
-                <Card key={a.id} variant="outlined">
-                  <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <Box sx={{ flex: 1 }}>
-                        <Typography variant="subtitle2">
-                          {a.project?.name} {a.project?.code && `(${a.project?.code})`}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary">
-                          {a.role && `${t('allocation.field.role', { role: a.role })} | `}
-                          {isSingleProject ? t('allocation.field.allocationSingle') : t('allocation.field.allocation', { pct: a.allocation_pct })}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {t('allocation.field.joinDate', { date: formatDate(a.join_date) })}
-                        </Typography>
-                      </Box>
-                      {canRemoveAssignment && (
-                        <Button
-                          size="small"
-                          color="error"
-                          startIcon={<LeaveIcon />}
-                          onClick={() => setRemoving(a)}
-                        >
-                          {t('allocation.action.leave')}
-                        </Button>
-                      )}
-                    </Box>
-                  </CardContent>
-                </Card>
+                <Box key={a.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1, px: 1.5, py: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: '12px' }}>
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography variant="subtitle2">
+                      {a.project?.name} {a.project?.code && `(${a.project?.code})`}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {a.role && `${t('allocation.field.role', { role: a.role })} | `}
+                      {isSingleProject ? t('allocation.field.allocationSingle') : t('allocation.field.allocation', { pct: a.allocation_pct })}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {t('allocation.field.joinDate', { date: formatDate(a.join_date) })}
+                    </Typography>
+                  </Box>
+                  {canRemoveAssignment && (
+                    <Button size="small" color="error" startIcon={<LeaveIcon />} onClick={() => setRemoving(a)}>
+                      {t('allocation.action.leave')}
+                    </Button>
+                  )}
+                </Box>
               ))}
             </Box>
           )}
-        </Box>
-      </Drawer>
+        </DetailSection>
+      </DetailDrawer>
 
       {/* Join Project Dialog */}
       <Dialog open={joinModalVisible} onClose={() => setJoinModalVisible(false)} maxWidth="sm" fullWidth>
@@ -657,66 +640,56 @@ export function AllocationListPage() {
       <RemoveAssignmentDialog assignment={removing} onClose={() => setRemoving(null)} onDone={() => setRemoving(null)} />
 
       {/* History Drawer */}
-      <Drawer open={historyDrawerOpen} onClose={() => setHistoryDrawerOpen(false)} anchor="right">
-        <Box sx={{ width: 450, p: 2 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-            <Typography variant="h6">{t('allocation.drawer.historyTitle', { name: historyEmployee?.name })}</Typography>
-            <IconButton onClick={() => setHistoryDrawerOpen(false)}>
-              <CloseIcon />
-            </IconButton>
+      <DetailDrawer
+        open={historyDrawerOpen}
+        onClose={() => setHistoryDrawerOpen(false)}
+        title={t('allocation.drawer.historyTitle', { name: historyEmployee?.name })}
+        loading={historyLoading}
+      >
+        {historyAssignments.length === 0 ? (
+          <Alert severity="info">{t('allocation.history.noRecords')}</Alert>
+        ) : (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            {historyAssignments.map((a) => (
+              <Box key={a.id} sx={{ px: 1.5, py: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: '12px' }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="subtitle2">
+                      {a.project?.name} {a.project?.code && `(${a.project?.code})`}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {a.role && `${t('allocation.field.role', { role: a.role })} | `}
+                      {a.status === 'active' && historyActiveCount === 1
+                        ? t('allocation.field.allocationSingle')
+                        : t('allocation.field.allocation', { pct: a.allocation_pct })}
+                    </Typography>
+                  </Box>
+                  <Chip
+                    label={a.status === 'active' ? t('common.status.active') : t('allocation.status.left')}
+                    color={a.status === 'active' ? 'success' : 'default'}
+                    size="small"
+                  />
+                </Box>
+                <Box sx={{ mt: 1, display: 'flex', gap: 3 }}>
+                  <Typography variant="caption" color="text.secondary">
+                    {t('allocation.field.joinDate', { date: formatDate(a.join_date) })}
+                  </Typography>
+                  {a.leave_date && (
+                    <Typography variant="caption" color="text.secondary">
+                      {t('allocation.field.leaveDate', { date: formatDate(a.leave_date) })}
+                    </Typography>
+                  )}
+                </Box>
+                {a.notes && (
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                    {t('allocation.field.notes', { notes: a.notes })}
+                  </Typography>
+                )}
+              </Box>
+            ))}
           </Box>
-
-          {historyLoading ? (
-            <Typography>{t('common.message.loading')}</Typography>
-          ) : historyAssignments.length === 0 ? (
-            <Alert severity="info">{t('allocation.history.noRecords')}</Alert>
-          ) : (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              {historyAssignments.map((a) => (
-                <Card key={a.id} variant="outlined">
-                  <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Box>
-                        <Typography variant="subtitle2">
-                          {a.project?.name} {a.project?.code && `(${a.project?.code})`}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary">
-                          {a.role && `${t('allocation.field.role', { role: a.role })} | `}
-                          {a.status === 'active' && historyActiveCount === 1
-                            ? t('allocation.field.allocationSingle')
-                            : t('allocation.field.allocation', { pct: a.allocation_pct })}
-                        </Typography>
-                      </Box>
-                      <Chip
-                        label={a.status === 'active' ? t('common.status.active') : t('allocation.status.left')}
-                        color={a.status === 'active' ? 'success' : 'default'}
-                        size="small"
-                      />
-                    </Box>
-                    <Box sx={{ mt: 1, display: 'flex', gap: 3 }}>
-                      <Typography variant="caption" color="text.secondary">
-                        {t('allocation.field.joinDate', { date: formatDate(a.join_date) })}
-                      </Typography>
-                      {a.leave_date && (
-                        <Typography variant="caption" color="text.secondary">
-                          {t('allocation.field.leaveDate', { date: formatDate(a.leave_date) })}
-                        </Typography>
-                      )}
-                    </Box>
-                    {a.notes && (
-                      <Box sx={{ mt: 0.5 }}>
-                        <Typography variant="caption" color="text.secondary">
-                          {t('allocation.field.notes', { notes: a.notes })}
-                        </Typography>
-                      </Box>
-                    )}
-                  </CardContent>
-                </Card>
-              ))}
-            </Box>
-          )}
-        </Box>
-      </Drawer>
+        )}
+      </DetailDrawer>
     </>
   )
 }

@@ -144,7 +144,7 @@ test.describe('allocation', () => {
     await page.goto('/allocation')
     await page.getByPlaceholder(t('allocation.filter.searchName')).fill(emp.name)
     await gridRow(page, emp.name).getByRole('button', { name: t('allocation.action.viewHistory') }).click()
-    const drawer = page.getByRole('presentation').filter({ hasText: t('allocation.drawer.historyTitle', { name: emp.name }) })
+    const drawer = page.getByRole('dialog', { name: t('allocation.drawer.historyTitle', { name: emp.name }) })
     await expect(drawer).toContainText(t('allocation.field.joinDate', { date: '2024-02-01' }))
     await expect(drawer).toContainText(t('allocation.field.leaveDate', { date: '2024-06-30' }))
     await expect(drawer).toContainText(t('allocation.field.joinDate', { date: '2024-07-01' }))
