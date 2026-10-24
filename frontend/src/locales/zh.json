@@ -4913,6 +4913,7 @@
       "msg_signature": "消息签名",
       "nonce": "随机串",
       "occurred_at": "发生时间",
+      "offer_status": "Offer 状态",
       "order": "排序方向",
       "outcome": "结果",
       "page": "页码",

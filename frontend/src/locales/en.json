@@ -4946,6 +4946,7 @@
       "msg_signature": "Message signature",
       "nonce": "Nonce",
       "occurred_at": "Occurred at",
+      "offer_status": "Offer status",
       "order": "Sort order",
       "outcome": "Outcome",
       "page": "Page",
