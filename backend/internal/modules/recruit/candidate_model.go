@@ -114,6 +114,7 @@ type CandidateFilter struct {
 	YearsMin      *int
 	YearsMax      *int
 	ExamRec       string // a recommendation of a graded written exam, or "none" (no graded exam)
+	OfferStatus   string // has an offer in this status (an OfferStatus value)
 	Sort          string // created_desc (default) | created_asc | score_high | score_low | exam_high | exam_low
 	Light         bool
 	Page          int

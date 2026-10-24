@@ -3,6 +3,7 @@ package recruit
 import (
 	"net/http"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -17,6 +18,13 @@ func (h *Handler) ListCandidates(c *gin.Context) {
 	}
 	for _, s := range csv(c.Query("status_in")) {
 		f.StatusIn = append(f.StatusIn, Status(s))
+	}
+	if v := c.Query("offer_status"); v != "" {
+		if !ValidOfferStatus(v) {
+			response.Error(c, apperrors.Param("offer_status"))
+			return
+		}
+		f.OfferStatus = v
 	}
 	ints := []struct {
 		name string

@@ -217,6 +217,9 @@ func (r *Repository) ListCandidates(ctx context.Context, f *CandidateFilter) (*P
 	if f.YearsMax != nil {
 		conds = append(conds, "c.years_of_experience <= "+a.Add(*f.YearsMax))
 	}
+	if f.OfferStatus != "" {
+		conds = append(conds, "EXISTS (SELECT 1 FROM offers o WHERE o.candidate_id = c.id AND o.status = "+a.Add(f.OfferStatus)+")")
+	}
 	switch f.ExamRec {
 	case "":
 	case ExamRecNone:

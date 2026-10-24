@@ -19,6 +19,19 @@ const (
 	OfferWithdrawn OfferStatus = "已撤回"
 )
 
+// OfferStatuses are all the statuses an offer can stand in.
+var OfferStatuses = []OfferStatus{OfferDraft, OfferSent, OfferAccepted, OfferRejected, OfferExpired, OfferWithdrawn}
+
+// ValidOfferStatus says whether s is one of them.
+func ValidOfferStatus(s string) bool {
+	for _, v := range OfferStatuses {
+		if string(v) == s {
+			return true
+		}
+	}
+	return false
+}
+
 // OfferAction is something done to an offer.
 type OfferAction string
 
