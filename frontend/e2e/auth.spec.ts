@@ -10,6 +10,15 @@ test.describe('login and menu visibility', () => {
       await expect(page).toHaveURL(/\/login$/)
     })
 
+    test('the logo and the sign-in area share one centre line', async ({ page }) => {
+      await page.goto('/login')
+      const logo = await page.getByRole('img', { name: '盛世云图' }).boundingBox()
+      const button = await page.getByRole('button', { name: t('login.submit'), exact: true }).boundingBox()
+      expect(logo).not.toBeNull()
+      expect(button).not.toBeNull()
+      expect(Math.abs(logo!.x + logo!.width / 2 - (button!.x + button!.width / 2))).toBeLessThanOrEqual(1)
+    })
+
     test('dev mock login lands on the dashboard', async ({ page }) => {
       await page.goto('/login')
       await page.getByRole('button', { name: 'Mock Login (Dev Only)' }).click()

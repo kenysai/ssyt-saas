@@ -165,13 +165,6 @@ export function Login() {
 
   return (
     <Box sx={{ textAlign: 'center' }}>
-      <Typography variant="h5" sx={{ mb: 1, fontWeight: 'bold' }}>
-        {t('login.title')}
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        {t('login.subtitle')}
-      </Typography>
-
       {wecomLoading || loading || passkeyLoading ? (
         <Box sx={{ py: 5 }}>
           <CircularProgress />
