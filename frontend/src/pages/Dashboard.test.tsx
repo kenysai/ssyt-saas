@@ -38,7 +38,7 @@ const overview = (kpi: Partial<{ overdue: number; within7: number; offers: numbe
 // Shows where a link went, with its query, so that the filter in the address can be seen.
 function Landed({ name }: { name: string }) {
   const { search } = useLocation()
-  return <div>{name}{search}</div>
+  return <div>{name}{decodeURIComponent(search)}</div>
 }
 
 function setup(menus: string[], permissions: string[] = [], roles: string[] = ['hr']) {
@@ -89,11 +89,18 @@ describe('Dashboard', () => {
     expect(await screen.findByText('分配页?state=idle')).toBeInTheDocument()
   })
 
-  it('opens the offers on the candidates at the offer stage, and the week of onboarding on its page', async () => {
+  it('opens the week of onboarding on its page', async () => {
     setup(['menu:hr'], ['recruit:report'])
     const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
     await userEvent.click(await within(list).findByText('7 天内待入职的候选人'))
     expect(await screen.findByText('入职页?risk=within7')).toBeInTheDocument()
+  })
+
+  it('opens the offers waiting for an answer on the candidates whose offer has been sent', async () => {
+    setup(['menu:hr'], ['recruit:report'])
+    const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
+    await userEvent.click(await within(list).findByText('等待候选人答复的 Offer'))
+    expect(await screen.findByText('候选人页?offer_status=已发出')).toBeInTheDocument()
   })
 
   it('lists the projects ending soon and the overdue loans of assets, for who has those menus', async () => {

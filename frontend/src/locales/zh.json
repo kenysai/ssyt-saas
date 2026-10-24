@@ -1604,6 +1604,7 @@
       "questions": "题目"
     },
     "filter": {
+      "offerStatus": "Offer 状态",
       "status": "状态",
       "allStatuses": "全部状态",
       "searchKeyword": "按姓名 / 手机号搜索",

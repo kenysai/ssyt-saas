@@ -1604,6 +1604,7 @@
       "questions": "Questions"
     },
     "filter": {
+      "offerStatus": "Offer status",
       "status": "Status",
       "allStatuses": "All statuses",
       "searchKeyword": "Search by name / phone",

@@ -11,7 +11,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
-import { CANDIDATE_STATUSES, EXAM_RECOMMENDATIONS, candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateSort, type Job, type ProjectTeam } from '../api'
+import { CANDIDATE_STATUSES, EXAM_RECOMMENDATIONS, OFFER_STATUSES, candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateSort, type Job, type ProjectTeam } from '../api'
 import { AIScoreHoverCard } from '../components/AIScoreHoverCard'
 import { BatchImportDialog } from '../components/BatchImportDialog'
 import { CandidateDetailDrawer } from '../components/CandidateDetailDrawer'
@@ -21,12 +21,13 @@ import { CreatorFilter } from '../components/CreatorFilter'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
 import { ResumeUploadDialog } from '../components/ResumeUploadDialog'
 import { ToPoolDialog } from '../components/ToPoolDialog'
+import { offerStatusLabel } from '../offerUtils'
 import { errorMessage, formatDateTime, isBrokenResponse, listOf, pageOf, relativeTimeWithMonths, statusLabel, toApiPage } from '../utils'
 
 // While a row of the page is being analysed the list is read again this often, so the score appears by itself.
 export const LIST_POLL_MS = 4000
 
-const EMPTY_FILTERS = { status: '', creatorIds: [] as string[], teamId: '', jobTitle: '', examRec: '' }
+const EMPTY_FILTERS = { status: '', creatorIds: [] as string[], teamId: '', jobTitle: '', examRec: '', offerStatus: '' }
 
 // The sort the grid's own sort model asks for. Without a column sorted, newest first.
 function sortFromModel(model: GridSortModel): CandidateSort {
@@ -43,9 +44,9 @@ export function CandidateListPage() {
   const queryClient = useQueryClient()
   const canEdit = useAuthStore((s) => s.hasPermission('recruit:edit'))
 
-  // The dashboard links here with ?status=待录用 and the like
+  // The dashboard links here with ?offer_status=已发出, to list the people whose offer waits for an answer
   const [searchParams] = useSearchParams()
-  const [filters, setFilters] = useState(() => ({ ...EMPTY_FILTERS, status: CANDIDATE_STATUSES.find((s) => s === searchParams.get('status')) ?? '' }))
+  const [filters, setFilters] = useState(() => ({ ...EMPTY_FILTERS, offerStatus: OFFER_STATUSES.find((s) => s === searchParams.get('offer_status')) ?? '' }))
   const [keyword, setKeyword] = useState('') // what is typed
   const [appliedKeyword, setAppliedKeyword] = useState('') // what was applied (Enter or leaving the box)
   const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)
@@ -74,6 +75,7 @@ export function CandidateListPage() {
     project_team_id: filters.teamId ? Number(filters.teamId) : undefined,
     job_title: filters.jobTitle,
     exam_rec: filters.examRec || undefined,
+    offer_status: OFFER_STATUSES.find((s) => s === filters.offerStatus),
     sort: sortFromModel(sortModel),
   }
   const { data, isLoading, isError } = useQuery({
@@ -97,7 +99,7 @@ export function CandidateListPage() {
 
   const retry = () => { for (const key of ['candidates', 'jobs', 'project-teams']) queryClient.invalidateQueries({ queryKey: [key] }) }
 
-  const activeFilterCount = (filters.creatorIds.length ? 1 : 0) + (filters.teamId ? 1 : 0) + (filters.jobTitle ? 1 : 0) + (filters.examRec ? 1 : 0)
+  const activeFilterCount = (filters.creatorIds.length ? 1 : 0) + (filters.teamId ? 1 : 0) + (filters.jobTitle ? 1 : 0) + (filters.examRec ? 1 : 0) + (filters.offerStatus ? 1 : 0)
 
   const remove = useMutation({
     mutationFn: (id: number) => candidateApi.remove(id),
@@ -289,6 +291,13 @@ export function CandidateListPage() {
                 </Select>
               </FormControl>
               <FormControl size="small" fullWidth>
+                <InputLabel>{t('recruit.filter.offerStatus')}</InputLabel>
+                <Select value={filters.offerStatus} label={t('recruit.filter.offerStatus')} onChange={(e) => updateFilters({ offerStatus: e.target.value })}>
+                  <MenuItem value="">{t('common.option.all')}</MenuItem>
+                  {OFFER_STATUSES.map((s) => <MenuItem key={s} value={s}>{offerStatusLabel(t, s)}</MenuItem>)}
+                </Select>
+              </FormControl>
+              <FormControl size="small" fullWidth>
                 <InputLabel>{t('recruit.exam.filter')}</InputLabel>
                 <Select value={filters.examRec} label={t('recruit.exam.filter')} onChange={(e) => updateFilters({ examRec: e.target.value })}>
                   <MenuItem value="">{t('recruit.exam.filterAll')}</MenuItem>
@@ -307,7 +316,7 @@ export function CandidateListPage() {
                 renderInput={(p) => <TextField {...p} label={t('recruit.filter.jobTitle')} />}
               />
               <Link component="button" type="button" underline="hover" sx={{ alignSelf: 'flex-start' }}
-                onClick={() => updateFilters({ creatorIds: [], teamId: '', jobTitle: '', examRec: '' })}>
+                onClick={() => updateFilters({ creatorIds: [], teamId: '', jobTitle: '', examRec: '', offerStatus: '' })}>
                 {t('recruit.action.clearFilters')}
               </Link>
             </Box>

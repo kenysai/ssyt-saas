@@ -180,6 +180,7 @@ export interface CandidateListParams {
   creator_ids?: string
   scope?: 'pipeline' | 'pool' | 'all'
   exam_rec?: string // a recommendation word, or 'none' for no graded exam
+  offer_status?: OfferStatus // has an offer in this status
   sort?: CandidateSort
   page?: number
   page_size?: number
