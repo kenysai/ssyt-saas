@@ -96,7 +96,7 @@ export function ReportDashboardPage() {
   }, [])
 
   return (
-    <Box sx={{ p: 2 }}>
+    <Box>
       {loading && (
         <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 200 }}>
           <CircularProgress />

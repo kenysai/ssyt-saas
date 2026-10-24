@@ -11,7 +11,7 @@ export function ToolboxPage() {
   const visible = useAuthStore((s) => tools.filter((tool) => s.hasPermission(tool.permission)))
 
   return (
-    <Box sx={{ p: 1 }}>
+    <Box>
       {visible.length === 0 ? (
         <Typography color="text.secondary">{t('tools.message.empty')}</Typography>
       ) : (

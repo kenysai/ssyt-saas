@@ -142,7 +142,7 @@ export function Dashboard() {
   const trendData = trend?.data ?? []
 
   return (
-    <Box sx={{ p: 2 }}>
+    <Box>
       <Typography variant="h5" sx={{ mb: 3 }}>
         {t('report.dashboard.overview')}
       </Typography>

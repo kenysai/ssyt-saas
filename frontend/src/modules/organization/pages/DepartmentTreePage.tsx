@@ -105,7 +105,7 @@ export function DepartmentTreePage() {
   }
 
   return (
-    <Box sx={{ p: 2 }}>
+    <Box>
       {truncation && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           {t('common.message.dataTruncated', { shown: truncation.shown, total: truncation.total })}

@@ -765,6 +765,8 @@ export function AppLayout() {
         <Box
           sx={{
             height: '100%',
+            // The only place that sets the page padding: pages and ListPageShell add none of their own.
+            p: { xs: 1.5, sm: 2 },
             bgcolor: 'background.paper',
             borderRadius: '16px',
             boxShadow: '0 1px 2px 0 rgba(16,24,40,0.04), 0 4px 12px -2px rgba(16,24,40,0.05)',

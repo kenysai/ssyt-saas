@@ -19,18 +19,15 @@ export function DepartmentsPage() {
   return (
     <Box>
       {canEdit && (
-        <Tabs value={active} onChange={(_, v) => setTab(v)} sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
+        <Tabs value={active} onChange={(_, v) => setTab(v)} sx={{ borderBottom: 1, borderColor: 'divider' }}>
           <Tab value="browse" label={t('org.tab.browse')} />
           <Tab value="edit" label={t('org.tab.edit')} />
         </Tabs>
       )}
-      {active === 'edit' ? (
-        <Box sx={{ p: 2 }}>
-          <DepartmentSettings />
-        </Box>
-      ) : (
-        <DepartmentTreePage />
-      )}
+      {/* the gap under the tab bar; without one (no edit right) the panel's own padding is the only margin */}
+      <Box sx={{ pt: canEdit ? 2 : 0 }}>
+        {active === 'edit' ? <DepartmentSettings /> : <DepartmentTreePage />}
+      </Box>
     </Box>
   )
 }

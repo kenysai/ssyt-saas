@@ -80,7 +80,7 @@ export function PersonalSettingsPage() {
 
   return (
     <Box sx={{ height: '100%' }}>
-      <Box sx={{ p: 2 }}>
+      <Box>
         <Typography variant="h5" sx={{ mb: 2 }}>
           {t('nav.settings')}
         </Typography>
@@ -192,7 +192,7 @@ export function SystemSettingsPage() {
 
   return (
     <Box sx={{ height: '100%' }}>
-      <Box sx={{ p: 2 }}>
+      <Box>
         <Typography variant="h5" sx={{ mb: 2 }}>
           {t('nav.systemSettings')}
         </Typography>
