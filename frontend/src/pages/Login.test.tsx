@@ -20,30 +20,7 @@ afterEach(async () => {
   await i18n.changeLanguage('zh')
 })
 
-async function signIn() {
-  await userEvent.click(screen.getByRole('button', { name: '使用账号密码登录' }))
-  await userEvent.type(screen.getByLabelText('用户名'), 'alice')
-  await userEvent.type(screen.getByLabelText('密码'), 'wrong')
-  await userEvent.click(screen.getByRole('button', { name: '登录' }))
-}
-
 describe('Login error messages', () => {
-  it('says the username or password is wrong, not what axios says', async () => {
-    vi.spyOn(apiClient, 'post').mockRejectedValue(httpError(401, { code: 'INVALID_CREDENTIALS', message: '用户名或密码错误' }))
-    renderWithProviders(<Login />)
-    await signIn()
-    expect(await screen.findByText('用户名或密码错误')).toBeInTheDocument()
-    expect(screen.queryByText(/Request failed/)).not.toBeInTheDocument()
-  })
-
-  it('says the sign-in failed when the server cannot be reached', async () => {
-    vi.spyOn(apiClient, 'post').mockRejectedValue(new Error('Network Error'))
-    renderWithProviders(<Login />)
-    await signIn()
-    expect(await screen.findByText('登录失败')).toBeInTheDocument()
-    expect(screen.queryByText('Network Error')).not.toBeInTheDocument()
-  })
-
   it("words a refused WeCom sign-in by its code in the user's language", async () => {
     i18n.addResourceBundle('en', 'translation', en, true, true)
     await i18n.changeLanguage('en')
@@ -64,31 +41,18 @@ describe('Login error messages', () => {
 })
 
 describe('Login layout', () => {
-  it('offers Passkey and WeCom first, with no user name or password to fill in', () => {
+  it('offers Passkey and WeCom, with no user name or password to fill in and no way to open them', () => {
     renderWithProviders(<Login />)
     expect(screen.getByRole('button', { name: '使用 Passkey 登录' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '企业微信登录' })).toBeInTheDocument()
     expect(screen.queryByLabelText('用户名')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('密码')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /密码/ })).not.toBeInTheDocument()
   })
 
-  it('opens the user name and password only on request, and closes them again', async () => {
-    renderWithProviders(<Login />)
-    const toggle = screen.getByRole('button', { name: '使用账号密码登录' })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await userEvent.click(toggle)
-    expect(screen.getByLabelText('用户名')).toBeInTheDocument()
-    expect(screen.getByLabelText('密码')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: '收起账号密码登录' }))
-    expect(screen.queryByLabelText('用户名')).not.toBeInTheDocument()
-  })
-
-  it('asks for both before it tries a password sign-in', async () => {
+  it('sends nothing to the server until a way of signing in is chosen', () => {
     const post = vi.spyOn(apiClient, 'post')
     renderWithProviders(<Login />)
-    await userEvent.click(screen.getByRole('button', { name: '使用账号密码登录' }))
-    await userEvent.click(screen.getByRole('button', { name: '登录' }))
-    expect(await screen.findByText('请输入用户名和密码')).toBeInTheDocument()
     expect(post).not.toHaveBeenCalled()
   })
 })

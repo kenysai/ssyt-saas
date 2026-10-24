@@ -2,11 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18n from 'i18next'
-import en from '@/locales/en.json'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
 import { auditApi } from '@/modules/audit/api'
-import { meApi, passkeyApi } from '@/modules/user/api'
+import { passkeyApi } from '@/modules/user/api'
 import { PersonalSettingsPage, SystemSettingsPage } from './SettingsPage'
 
 // The pages behind the other entries are not what is tested here.
@@ -55,18 +54,10 @@ describe('personal settings: error messages', () => {
     await i18n.changeLanguage('zh')
   })
 
-  it("words a refused password change by its code in the user's language", async () => {
-    i18n.addResourceBundle('en', 'translation', en, true, true)
-    await i18n.changeLanguage('en')
-    vi.spyOn(meApi, 'changePassword').mockRejectedValue(httpError(400, { code: 'AUTH_CURRENT_PASSWORD_WRONG', message: '当前密码不正确' }))
+  it('has no password to change: the account is secured by Passkeys and the WeCom binding', () => {
     renderWithProviders(<PersonalSettingsPage />)
-    await userEvent.click(screen.getByRole('button', { name: 'Change Password' }))
-    await userEvent.type(screen.getByLabelText('Current Password'), 'Old12345')
-    await userEvent.type(screen.getByLabelText('New Password'), 'New12345')
-    await userEvent.type(screen.getByLabelText('Confirm New Password'), 'New12345')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(await screen.findByText('The current password is incorrect.')).toBeInTheDocument()
-    expect(screen.queryByText('当前密码不正确')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '修改密码' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Passkey' })).toBeInTheDocument()
   })
 
   it("does not show axios' own text when a passkey cannot be added", async () => {

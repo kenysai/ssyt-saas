@@ -39,7 +39,6 @@ import {
 import { GridColDef } from '@mui/x-data-grid'
 import { userApi, type User, type Role } from '../api'
 import { useToast, PageToolbar, DataTable, ListPageShell } from '@/components'
-import { validatePassword } from '@/utils/password'
 import { apiErrorMessage } from '@/utils/apiError'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -72,7 +71,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
 
   // Edit user dialog
   const [editDialogOpen, setEditDialogOpen] = useState(false)
-  const [editUserForm, setEditUserForm] = useState({ id: '', name: '', password: '' })
+  const [editUserForm, setEditUserForm] = useState({ id: '', name: '' })
 
   // Delete user dialog
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -182,7 +181,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   const handleOpenEditDialog = useCallback((user: User) => {
-    setEditUserForm({ id: user.id, name: user.name, password: '' })
+    setEditUserForm({ id: user.id, name: user.name })
     setEditDialogOpen(true)
   }, [])
 
@@ -199,14 +198,9 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
 
   const handleEditUser = () => {
     if (!editUserForm.name) { toast.error(t('user.toast.nameRequired')); return }
-    if (editUserForm.password) {
-      const pwError = validatePassword(t, editUserForm.password)
-      if (pwError) { toast.error(pwError); return }
-    }
     updateMutation.mutate({
       id: editUserForm.id,
       name: editUserForm.name,
-      password: editUserForm.password || undefined,
     })
   }
 
@@ -247,7 +241,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       ),
     },
     {
-      // 0 = still on a password (or not activated yet); 1 = works, but one lost device locks
+      // 0 = not activated yet (or only on WeCom); 1 = works, but one lost device locks
       // the person out; 2+ = has a spare.
       field: 'passkey_count', headerName: t('user.field.passkeys'), width: 110,
       renderCell: (params) => {
@@ -457,7 +451,6 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
           <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField label={t('user.field.id')} value={editUserForm.id} fullWidth disabled />
             <TextField label={`${t('common.label.name')} *`} value={editUserForm.name} onChange={(e) => setEditUserForm({ ...editUserForm, name: e.target.value })} fullWidth />
-            <TextField label={t('user.field.newPassword')} type="password" value={editUserForm.password} onChange={(e) => setEditUserForm({ ...editUserForm, password: e.target.value })} fullWidth helperText={t('user.field.newPasswordHelper')} />
           </Box>
         </DialogContent>
         <DialogActions>

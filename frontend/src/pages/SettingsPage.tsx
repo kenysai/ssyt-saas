@@ -1,7 +1,7 @@
-import { Alert, Box, TextField, Button, Switch, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Divider, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText, InputAdornment, Tooltip, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
+import { Alert, Box, TextField, Button, Switch, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Divider, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText, Tooltip, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon, Visibility, VisibilityOff } from '@mui/icons-material'
+import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '@/api/client'
 import { meApi, passkeyApi } from '@/modules/user/api'
@@ -61,7 +61,6 @@ export function PersonalSettingsPage() {
     {
       header: t('settings.nav.accountSecurityGroup'),
       items: [
-        { key: 'password', label: t('settings.password.title') },
         { key: 'passkey', label: t('settings.passkey.title') },
         { key: 'wecom-bind', label: t('settings.wecomBind.title') },
       ],
@@ -71,7 +70,6 @@ export function PersonalSettingsPage() {
   const renderContent = () => {
     switch (activeItem) {
       case 'general': return <GeneralSettings />
-      case 'password': return <ChangePasswordSettings />
       case 'passkey': return <PasskeySettings />
       case 'wecom-bind': return <WeComBindSettings />
       default: return null
@@ -1067,81 +1065,6 @@ function TechStackSettings() {
         ]}
         sampleExampleRow={['React', '1']}
       />
-    </Box>
-  )
-}
-
-function ChangePasswordSettings() {
-  const { t } = useTranslation()
-  const toast = useToast()
-  const [current, setCurrent] = useState('')
-  const [next, setNext] = useState('')
-  const [confirm, setConfirm] = useState('')
-  const [showCurrent, setShowCurrent] = useState(false)
-  const [showNext, setShowNext] = useState(false)
-
-  const mutation = useMutation({
-    mutationFn: () => meApi.changePassword({ current_password: current, new_password: next }),
-    onSuccess: () => {
-      toast.success(t('settings.password.success'))
-      setCurrent(''); setNext(''); setConfirm('')
-    },
-    onError: (err: unknown) => toast.error(apiErrorMessage(err, t('settings.password.error'))),
-  })
-
-  const handleSubmit = () => {
-    if (!current || !next || !confirm) { toast.error(t('settings.password.fillAll')); return }
-    if (next.length < 8) { toast.error(t('settings.password.tooShort')); return }
-    if (next !== confirm) { toast.error(t('settings.password.mismatch')); return }
-    mutation.mutate()
-  }
-
-  return (
-    <Box sx={{ maxWidth: 480 }}>
-      <Typography variant="h6" sx={{ mb: 3 }}>{t('settings.password.title')}</Typography>
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <TextField
-          fullWidth
-          label={t('settings.password.current')}
-          type={showCurrent ? 'text' : 'password'}
-          value={current}
-          onChange={(e) => setCurrent(e.target.value)}
-          slotProps={{ input: { endAdornment: (
-            <InputAdornment position="end">
-              <IconButton size="small" onClick={() => setShowCurrent(v => !v)}>
-                {showCurrent ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
-              </IconButton>
-            </InputAdornment>
-          ) } }}
-        />
-        <TextField
-          fullWidth
-          label={t('settings.password.new')}
-          type={showNext ? 'text' : 'password'}
-          value={next}
-          onChange={(e) => setNext(e.target.value)}
-          helperText={t('settings.password.minLength')}
-          slotProps={{ input: { endAdornment: (
-            <InputAdornment position="end">
-              <IconButton size="small" onClick={() => setShowNext(v => !v)}>
-                {showNext ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
-              </IconButton>
-            </InputAdornment>
-          ) } }}
-        />
-        <TextField
-          fullWidth
-          label={t('settings.password.confirm')}
-          type="password"
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          error={!!confirm && confirm !== next}
-          helperText={!!confirm && confirm !== next ? t('settings.password.mismatch') : ''}
-        />
-        <Button variant="contained" onClick={handleSubmit} disabled={mutation.isPending} sx={{ alignSelf: 'flex-start' }}>
-          {mutation.isPending ? t('common.action.saving') : t('settings.password.save')}
-        </Button>
-      </Box>
     </Box>
   )
 }

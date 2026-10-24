@@ -173,16 +173,10 @@
     "hrOverview": "Dashboard & reports"
   },
   "login": {
-    "username": "Username",
-    "password": "Password",
-    "submit": "Sign In",
-    "usePassword": "Sign in with a password",
-    "hidePassword": "Hide password sign-in",
     "wecom": "WeCom Login",
     "loading": "Signing in...",
     "success": "Signed in successfully",
     "failed": "Sign in failed",
-    "fillCredentials": "Please enter username and password",
     "mockSuccess": "Mock login successful (dev only)",
     "mockFailed": "Mock login failed",
     "wecomConfigRequired": "WeCom login requires WeCom configuration",
@@ -236,19 +230,6 @@
       "languageEn": "English",
       "timezone": "Timezone",
       "timezoneValue": "Asia/Shanghai (UTC+8)"
-    },
-    "password": {
-      "title": "Change Password",
-      "current": "Current Password",
-      "new": "New Password",
-      "confirm": "Confirm New Password",
-      "save": "Save",
-      "success": "Password changed successfully",
-      "error": "Failed to change password",
-      "fillAll": "Please fill in all fields",
-      "tooShort": "New password must be at least 8 characters",
-      "mismatch": "Passwords do not match",
-      "minLength": "At least 8 characters"
     },
     "passkey": {
       "title": "Passkey",
@@ -607,10 +588,6 @@
       "id": "User ID",
       "username": "Username",
       "usernameHelper": "Used for login",
-      "password": "Password",
-      "passwordHelper": "At least 8 chars with an uppercase letter, a lowercase letter, and a digit",
-      "newPassword": "New Password",
-      "newPasswordHelper": "Leave empty to keep the current password; new password needs 8+ chars with upper, lower and a digit",
       "authType": "Auth Type",
       "roles": "Roles",
       "linkedEmployee": "Linked Employee",
@@ -639,7 +616,7 @@
       "setRoleTitle": "Set Role — {{name}}",
       "deleteConfirm": "Delete user {{name}}? This cannot be undone.",
       "detailTitle": "User Detail",
-      "passwordlessHint": "New accounts have no password. After creating one you get a one-time activation link to send to its owner; they create a Passkey on their own device and sign in with it.",
+      "passwordlessHint": "After creating one you get a one-time activation link to send to its owner; they create a Passkey on their own device and sign in with it.",
       "linkTitle": "Activation link for {{name}}",
       "linkOnce": "This link is shown only once and cannot be viewed again after you close this. If it is lost, create a new one; the old link stops working immediately.",
       "linkExpires": "Valid until {{when}}, single use."
@@ -652,7 +629,6 @@
       "statusUpdateSuccess": "Status updated",
       "updateFailed": "Update failed",
       "updateStatusError": "Failed to update status",
-      "passwordTooShort": "Password must be at least 8 characters",
       "createSuccess": "User created",
       "createFailed": "Create failed",
       "createError": "Failed to create user",
@@ -663,7 +639,6 @@
       "deleteFailed": "Delete failed",
       "deleteError": "Failed to delete user",
       "detailFailed": "Failed to load user detail",
-      "passwordComplexity": "Password needs an uppercase letter, a lowercase letter, and a digit",
       "invitationError": "Could not create the activation link",
       "linkCopied": "Link copied",
       "linkCopyFailed": "Copy failed, select the link and copy it by hand"

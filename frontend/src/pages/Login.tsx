@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Typography, Divider, Box, CircularProgress, TextField } from '@mui/material'
+import { Button, Typography, Divider, Box, CircularProgress } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { authApi, apiClient } from '@/api/client'
+import { authApi } from '@/api/client'
 import { useToast } from '@/components/useToast'
 import { passkeyApi } from '@/modules/user/api'
 import { prepareRequestOptions, serializeAssertion } from '@/utils/webauthn'
 import { isInWeComClient } from '@/utils/wecom'
-import { apiErrorMessage, envelopeErrorMessage, type ApiErrorBody } from '@/utils/apiError'
+import { apiErrorMessage, envelopeErrorMessage } from '@/utils/apiError'
 
 export function Login() {
   const login = useAuthStore((s) => s.login)
@@ -26,10 +26,6 @@ export function Login() {
       .catch(() => setMockLoginEnabled(false))
   }, [])
   const [passkeyLoading, setPasskeyLoading] = useState(false)
-
-  const [showPassword, setShowPassword] = useState(false)
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
 
   const handleWeComLogin = useCallback(async (code: string, type: 'qr' | 'oauth') => {
     setWecomLoading(true)
@@ -60,36 +56,6 @@ export function Login() {
       handleWeComLogin(code, state === 'login_oauth' ? 'oauth' : 'qr')
     }
   }, [searchParams, handleWeComLogin])
-
-  const handleLocalLogin = async () => {
-    if (!username || !password) {
-      toast.error(t('login.fillCredentials'))
-      return
-    }
-    setLoading(true)
-    try {
-      const response = await apiClient.post('/api/auth/login/local', { username, password }) as {
-        success: boolean
-        data?: {
-          access_token: string
-          refresh_token: string
-          user: { user_id: string; name: string; roles?: string[] }
-        }
-        error?: ApiErrorBody
-      }
-      if (response.success && response.data) {
-        login(response.data.access_token, response.data.refresh_token, response.data.user)
-        toast.success(t('login.success'))
-        navigate('/')
-      } else {
-        toast.error(envelopeErrorMessage(response, t('login.failed')))
-      }
-    } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, t('login.failed')))
-    } finally {
-      setLoading(false)
-    }
-  }
 
   const handleMockLogin = async () => {
     setLoading(true)
@@ -175,7 +141,7 @@ export function Login() {
         </Box>
       ) : (
         <>
-          {/* Passkey and WeCom need no user name; the password is for accounts not moved to a Passkey yet */}
+          {/* Neither needs a user name: a Passkey names its account itself, and WeCom knows who scanned */}
           <Button variant="contained" size="large" fullWidth onClick={handlePasskeyLogin} sx={{ mb: 2 }}>
             {t('login.passkey')}
           </Button>
@@ -183,36 +149,6 @@ export function Login() {
           <Button variant="outlined" size="large" fullWidth onClick={handleWeComQRLogin} sx={{ mb: 2 }}>
             {t('login.wecom')}
           </Button>
-
-          <Button size="small" onClick={() => setShowPassword((v) => !v)} aria-expanded={showPassword} sx={{ mb: showPassword ? 2 : 0 }}>
-            {t(showPassword ? 'login.hidePassword' : 'login.usePassword')}
-          </Button>
-
-          {showPassword && (
-            <Box sx={{ textAlign: 'left' }}>
-              <TextField
-                label={t('login.username')}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                fullWidth
-                autoFocus
-                sx={{ mb: 2 }}
-                onKeyDown={(e) => e.key === 'Enter' && handleLocalLogin()}
-              />
-              <TextField
-                label={t('login.password')}
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                fullWidth
-                sx={{ mb: 2 }}
-                onKeyDown={(e) => e.key === 'Enter' && handleLocalLogin()}
-              />
-              <Button variant="contained" size="large" fullWidth onClick={handleLocalLogin}>
-                {t('login.submit')}
-              </Button>
-            </Box>
-          )}
 
           {mockLoginEnabled && (
             <>

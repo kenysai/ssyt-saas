@@ -79,7 +79,6 @@ export const userApi = {
     name: string
     avatar?: string
     username?: string
-    password?: string
   }): Promise<ApiResponse<User>> => {
     return apiClient.post('/api/users', data) as Promise<ApiResponse<User>>
   },
@@ -95,7 +94,6 @@ export const userApi = {
     name?: string
     avatar?: string
     status?: string
-    password?: string
   }): Promise<ApiResponse<User>> => {
     return apiClient.put(`/api/users/${id}`, data) as Promise<ApiResponse<User>>
   },
@@ -167,7 +165,7 @@ export const userApi = {
   },
 }
 
-// ── Personal settings: change password ────────────────────────────────────
+// ── Personal settings ─────────────────────────────────────────────────────
 export interface MeProfile {
   id: string
   name: string
@@ -181,9 +179,6 @@ export interface MeProfile {
 export const meApi = {
   getProfile: (): Promise<ApiResponse<MeProfile>> =>
     apiClient.get('/api/auth/me/profile') as Promise<ApiResponse<MeProfile>>,
-
-  changePassword: (body: { current_password: string; new_password: string }): Promise<ApiResponse<{ message: string }>> =>
-    apiClient.patch('/api/auth/me/password', body) as Promise<ApiResponse<{ message: string }>>,
 
   bindWecom: (code: string): Promise<ApiResponse<{ wecom_user_id: string }>> =>
     apiClient.post('/api/auth/me/wecom/bind', { code }) as Promise<ApiResponse<{ wecom_user_id: string }>>,
