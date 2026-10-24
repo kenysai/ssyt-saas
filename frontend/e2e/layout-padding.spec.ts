@@ -14,7 +14,6 @@ const PAGES = [
   '/assets/report',
   '/tools',
   '/tools/invoice',
-  '/reports',
   '/reports/employee-allocation',
   '/system-settings',
   '/settings',

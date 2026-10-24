@@ -192,7 +192,6 @@ const menuGroups: MenuGroupDef[] = [
         labelKey: 'nav.reports',
         menuCode: 'menu:reports',
         children: [
-          { key: '/reports', labelKey: 'nav.reportsOverview', exact: true },
           { key: '/reports/employee-allocation', labelKey: 'nav.reportsEmployeeAllocation' },
           { key: '/reports/project-summary', labelKey: 'nav.reportsProjectSummary' },
           { key: '/reports/department-summary', labelKey: 'nav.reportsDepartmentSummary' },

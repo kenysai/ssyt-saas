@@ -35,7 +35,6 @@ const InterviewFeedbackPage = lazy(() => import('@/modules/recruit/pages/public/
 const OnboardingOverviewPage = lazy(() => import('@/modules/recruit/pages/OnboardingOverviewPage').then((m) => ({ default: m.OnboardingOverviewPage })))
 const ExamPage = lazy(() => import('@/modules/recruit/pages/public/ExamPage').then((m) => ({ default: m.ExamPage })))
 const OfferPublicPage = lazy(() => import('@/modules/recruit/pages/OfferPublicPage').then((m) => ({ default: m.OfferPublicPage })))
-const ReportDashboardPage = lazy(() => import('@/modules/report/pages/ReportDashboardPage').then((m) => ({ default: m.ReportDashboardPage })))
 const EmployeeAllocationReport = lazy(() => import('@/modules/report/pages/EmployeeAllocationReport').then((m) => ({ default: m.EmployeeAllocationReport })))
 const ProjectSummaryReport = lazy(() => import('@/modules/report/pages/ProjectSummaryReport').then((m) => ({ default: m.ProjectSummaryReport })))
 const DepartmentSummaryReport = lazy(() => import('@/modules/report/pages/DepartmentSummaryReport').then((m) => ({ default: m.DepartmentSummaryReport })))
@@ -190,7 +189,7 @@ export function AppRouter() {
               <Route path="invoice" element={<InvoiceToolPage />} />
             </Route>
             <Route path="reports" element={<MenuGuard><Outlet /></MenuGuard>}>
-              <Route index element={<ReportDashboardPage />} />
+              <Route index element={<Navigate to="employee-allocation" replace />} />
               <Route path="employee-allocation" element={<EmployeeAllocationReport />} />
               <Route path="project-summary" element={<ProjectSummaryReport />} />
               <Route path="department-summary" element={<DepartmentSummaryReport />} />
