@@ -467,7 +467,6 @@ const theme = createTheme({
           border: `1px solid ${BORDER}`,
           borderRadius: '16px',
           backgroundColor: palette.background.paper,
-          boxShadow: CARD_SHADOW,
           '--DataGrid-t-color-border-base': BORDER,
           '& .MuiDataGrid-columnHeaderRow': {
             backgroundColor: palette.grey[50],
