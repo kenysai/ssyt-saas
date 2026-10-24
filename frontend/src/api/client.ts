@@ -3,14 +3,27 @@ import type { ApiResponse } from './types'
 
 export const apiBaseURL = import.meta.env.VITE_API_BASE_URL ?? ''
 
+// The refresh in flight, shared by everyone who meets an expired token while it runs.
+let refreshing: Promise<string | null> | null = null
+
 /**
  * Exchanges the stored refresh token for a new access token and persists it.
  * Returns the new access token, or null when there is no refresh token or the
  * server rejected the refresh. On a failed refresh request the session is
  * cleared, the user is redirected to /login and the error is rethrown.
  * Shared by the axios interceptor and the fetch-based SSE helpers.
+ *
+ * A page that fires several requests as the token expires gets several 401s at once: they all wait for
+ * one refresh instead of each asking the server for its own.
  */
-export async function refreshAccessToken(): Promise<string | null> {
+export function refreshAccessToken(): Promise<string | null> {
+  refreshing ??= requestNewAccessToken().finally(() => {
+    refreshing = null
+  })
+  return refreshing
+}
+
+async function requestNewAccessToken(): Promise<string | null> {
   const refreshToken = localStorage.getItem('refresh_token')
   if (!refreshToken) return null
 
@@ -79,6 +92,14 @@ apiClient.interceptors.response.use(
     // If 401 and we have a refresh token, try to refresh
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true
+
+      // The request left with a token that another request has replaced since: send it again with the current
+      // one, there is nothing to refresh.
+      const current = localStorage.getItem('access_token')
+      if (current && originalRequest.headers?.Authorization !== `Bearer ${current}`) {
+        originalRequest.headers.Authorization = `Bearer ${current}`
+        return apiClient(originalRequest)
+      }
 
       const accessToken = await refreshAccessToken()
       if (accessToken) {
