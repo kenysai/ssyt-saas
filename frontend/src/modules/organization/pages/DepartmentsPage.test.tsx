@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.spyOn(departmentApi, 'get').mockImplementation(async (id) =>
     ok({ ...(id === 2 ? tree[0].children![0] : tree[1]), leader: { id: 7, name: '张三', employee_no: 'E7' } }) as never)
   vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [zhang], total: 1, page: 1, page_size: 1000 }) as never)
-  vi.spyOn(certificationApi, 'getAllByEmployee').mockResolvedValue(ok({ client_certifications: [], project_certifications: [] }) as never)
+  vi.spyOn(certificationApi, 'getByEmployees').mockResolvedValue(ok({ client_certifications: [], project_certifications: [] }) as never)
 })
 afterEach(() => {
   vi.restoreAllMocks()

@@ -33,28 +33,13 @@ export function DeptDetailPanel({ departmentId, departmentName, department, path
   const certQueries = useQuery({
     queryKey: ['certifications', 'all-batch', employeeIds],
     queryFn: async () => {
-      // 批量获取所有员工的所有认证信息
-      const promises = employeeIds.map(id =>
-        certificationApi.getAllByEmployee(id)
-      )
-      const results = await Promise.all(promises)
-
-      // 合并所有认证数据
-      const allClientCerts: EmployeeClientCertification[] = []
-      const allProjectCerts: EmployeeProjectCertification[] = []
-
-      results.forEach((result) => {
-        if (result.success && result.data) {
-          allClientCerts.push(...result.data.client_certifications)
-          allProjectCerts.push(...result.data.project_certifications)
-        }
-      })
-
+      // 一次请求取回部门内所有员工的认证（客户认证 + 项目认证）
+      const result = await certificationApi.getByEmployees(employeeIds)
       return {
         success: true,
         data: {
-          clientCerts: allClientCerts,
-          projectCerts: allProjectCerts,
+          clientCerts: result.success && result.data ? result.data.client_certifications : [],
+          projectCerts: result.success && result.data ? result.data.project_certifications : [],
         },
       }
     },

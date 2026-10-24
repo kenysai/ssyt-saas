@@ -268,6 +268,11 @@ export const certificationApi = {
   getAllByEmployee: async (employeeId: number): Promise<ApiResponse<EmployeeAllCertifications>> => {
     return apiClient.get(`/api/allocations/certifications/employee/${employeeId}`) as Promise<ApiResponse<EmployeeAllCertifications>>
   },
+
+  // The same for several employees at once (at most 1000), as two flat lists: one request instead of one per person.
+  getByEmployees: async (employeeIds: number[]): Promise<ApiResponse<EmployeeAllCertifications>> => {
+    return apiClient.get('/api/allocations/certifications/employees', { params: { ids: employeeIds.join(',') } }) as Promise<ApiResponse<EmployeeAllCertifications>>
+  },
 }
 
 // Client Certification API

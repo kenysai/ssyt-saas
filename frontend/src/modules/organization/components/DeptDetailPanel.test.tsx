@@ -17,7 +17,7 @@ const withNeither = emp(2, '李四')
 afterEach(() => vi.restoreAllMocks())
 
 const show = (employees: Employee[]) => {
-  vi.spyOn(certificationApi, 'getAllByEmployee').mockResolvedValue({ success: true, data: { client_certifications: [], project_certifications: [] } })
+  vi.spyOn(certificationApi, 'getByEmployees').mockResolvedValue({ success: true, data: { client_certifications: [], project_certifications: [] } })
   vi.spyOn(employeeApi, 'getAuditLogs').mockResolvedValue({ success: true, data: { items: [], total: 0 } })
   renderWithProviders(<DeptDetailPanel departmentId={5} departmentName="平台组" employees={employees} />)
 }
@@ -57,5 +57,29 @@ describe('DeptDetailPanel member list', () => {
     const drawer = await screen.findByRole('dialog', { name: '员工详情' })
     expect(within(drawer).getByText('Base地').parentElement).toHaveTextContent('Base地—')
     expect(within(drawer).getByText('职场').parentElement).toHaveTextContent('职场—')
+  })
+})
+
+describe('DeptDetailPanel certifications', () => {
+  it('asks for the certifications of every member in one request, not one per person', async () => {
+    show([withBoth, withNeither])
+    await screen.findByText('张三')
+    expect(certificationApi.getByEmployees).toHaveBeenCalledTimes(1)
+    expect(certificationApi.getByEmployees).toHaveBeenCalledWith([1, 2])
+  })
+
+  it('shows each member the certifications that are theirs', async () => {
+    vi.spyOn(certificationApi, 'getByEmployees').mockResolvedValue({
+      success: true,
+      data: {
+        client_certifications: [{ id: 1, employee_id: 1, client_id: 5, level: 'L2', certified_at: '2026-03-01', client: { id: 5, name: '甲客户' } }],
+        project_certifications: [{ id: 2, employee_id: 2, project_id: 9, level: 'L3', certified_at: '2026-04-02', project: { id: 9, name: '乙项目' } }],
+      },
+    } as never)
+    vi.spyOn(employeeApi, 'getAuditLogs').mockResolvedValue({ success: true, data: { items: [], total: 0 } })
+    renderWithProviders(<DeptDetailPanel departmentId={5} departmentName="平台组" employees={[withBoth, withNeither]} />)
+    expect(await within(rowOf('张三')).findByText('甲客户: L2')).toBeInTheDocument()
+    expect(await within(rowOf('李四')).findByText('乙项目: L3')).toBeInTheDocument()
+    expect(within(rowOf('张三')).queryByText('乙项目: L3')).not.toBeInTheDocument()
   })
 })
