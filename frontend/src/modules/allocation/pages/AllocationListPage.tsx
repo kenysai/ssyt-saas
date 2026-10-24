@@ -142,7 +142,7 @@ export function AllocationListPage() {
     queryFn: () => allocationApi.listAssignments({ status: 'active', page_size: FULL_PAGE_SIZE }),
     enabled: activeTab === 0,
   })
-  const assignments = assignmentsData?.success ? assignmentsData.data.items : []
+  const assignments = useMemo(() => (assignmentsData?.success ? assignmentsData.data.items : []), [assignmentsData])
 
   // People and projects as pickers need them: this page works for roles that may see allocations but not read
   // employee or project records.
