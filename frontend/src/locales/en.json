@@ -130,7 +130,7 @@
     "mockIdentityHint": "Development only: see the system with the real permissions and menus of the chosen role",
     "tools": "Toolbox",
     "dashboard": "Dashboard",
-    "departments": "Departments",
+    "departments": "Organization",
     "employees": "Employees",
     "projects": "Projects",
     "allocation": "Allocation",
@@ -565,9 +565,12 @@
     }
   },
   "org": {
+    "tree": {
+      "collapse": "Collapse {{name}}",
+      "expand": "Expand {{name}}"
+    },
     "deptList": {
-      "title": "Organization",
-      "total": "Total: {{count}}"
+      "title": "Organization"
     },
     "deptDetail": {
       "placeholder": "Select a department on the left to view details",
@@ -590,15 +593,7 @@
         "project": "Project Cert"
       }
     },
-    "stats": {
-      "buCount": "BU Count",
-      "totalEmployees": "Total Employees"
-    },
-    "wecomStatus": "WeCom Status",
-    "tab": {
-      "browse": "Browse",
-      "edit": "Edit"
-    }
+    "wecomStatus": "WeCom Status"
   },
   "user": {
     "filter": {
@@ -3722,7 +3717,6 @@
     }
   },
   "deptSettings": {
-    "title": "Department Management",
     "addRoot": "Add Root Department",
     "hidden": "Hidden",
     "dialog": {

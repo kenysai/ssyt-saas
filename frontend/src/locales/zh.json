@@ -130,7 +130,7 @@
     "mockIdentityHint": "仅开发环境：以所选角色的真实权限和菜单查看系统",
     "tools": "工具箱",
     "dashboard": "仪表盘",
-    "departments": "部门管理",
+    "departments": "组织架构",
     "employees": "员工管理",
     "projects": "项目管理",
     "allocation": "人员分配",
@@ -565,9 +565,12 @@
     }
   },
   "org": {
+    "tree": {
+      "collapse": "收起 {{name}}",
+      "expand": "展开 {{name}}"
+    },
     "deptList": {
-      "title": "组织架构",
-      "total": "合计: {{count}} 人"
+      "title": "组织架构"
     },
     "deptDetail": {
       "placeholder": "请选择左侧部门查看详情",
@@ -590,15 +593,7 @@
         "project": "项目认证"
       }
     },
-    "stats": {
-      "buCount": "BU数量",
-      "totalEmployees": "员工总数"
-    },
-    "wecomStatus": "WeCom 状态",
-    "tab": {
-      "browse": "浏览",
-      "edit": "编辑"
-    }
+    "wecomStatus": "WeCom 状态"
   },
   "user": {
     "filter": {
@@ -3689,7 +3684,6 @@
     }
   },
   "deptSettings": {
-    "title": "部门管理",
     "addRoot": "添加根部门",
     "hidden": "隐藏",
     "dialog": {
