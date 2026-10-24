@@ -196,9 +196,9 @@ export function SystemSettingsPage() {
         <Typography variant="h5" sx={{ mb: 2 }}>
           {t('nav.systemSettings')}
         </Typography>
-        <Box sx={{ display: 'flex', gap: 3 }}>
-          {/* Left nav */}
-          <Box sx={{ width: 200, flexShrink: 0 }}>
+        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 3 }}>
+          {/* Left nav (above the content on a phone) */}
+          <Box sx={{ width: { xs: '100%', md: 200 }, flexShrink: 0, maxHeight: { xs: 260, md: 'none' }, overflow: { xs: 'auto', md: 'visible' } }}>
             <List dense disablePadding>
               {NAV_GROUPS.filter((group) => group.items.some(visible)).map((group) => (
                 <Box key={group.header}>
