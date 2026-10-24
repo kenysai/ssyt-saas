@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Autocomplete, Badge, Box, Button, Chip, FormControl, IconButton, InputAdornment, InputLabel, Link, MenuItem, Popover, Select, TextField, Tooltip, Typography,
 } from '@mui/material'
@@ -42,7 +43,9 @@ export function CandidateListPage() {
   const queryClient = useQueryClient()
   const canEdit = useAuthStore((s) => s.hasPermission('recruit:edit'))
 
-  const [filters, setFilters] = useState(EMPTY_FILTERS)
+  // The dashboard links here with ?status=待录用 and the like
+  const [searchParams] = useSearchParams()
+  const [filters, setFilters] = useState(() => ({ ...EMPTY_FILTERS, status: CANDIDATE_STATUSES.find((s) => s === searchParams.get('status')) ?? '' }))
   const [keyword, setKeyword] = useState('') // what is typed
   const [appliedKeyword, setAppliedKeyword] = useState('') // what was applied (Enter or leaving the box)
   const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)

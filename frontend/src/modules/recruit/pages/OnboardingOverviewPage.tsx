@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, IconButton, InputAdornment, InputLabel, Link, MenuItem,
   Select, TextField, ToggleButton, ToggleButtonGroup, Typography,
@@ -38,7 +39,12 @@ export function OnboardingOverviewPage() {
   const [keyword, setKeyword] = useState('') // what is typed
   const [appliedKeyword, setAppliedKeyword] = useState('') // what was applied (Enter or leaving the box)
   const [preset, setPreset] = useState<number | null>(null)
-  const [risk, setRisk] = useState<OnboardingRisk | 'all'>('all')
+  // The dashboard links here with ?risk=overdue or ?risk=within7
+  const [searchParams] = useSearchParams()
+  const [risk, setRisk] = useState<OnboardingRisk | 'all'>(() => {
+    const fromUrl = searchParams.get('risk')
+    return ONBOARDING_RISKS.find((r) => r === fromUrl) ?? 'all'
+  })
   const [sortModel, setSortModel] = useState<GridSortModel>(DEFAULT_SORT)
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const [open, setOpen] = useState<OnboardingItem | null>(null)

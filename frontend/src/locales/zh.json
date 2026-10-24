@@ -888,6 +888,12 @@
       "issues": "异常列表"
     },
     "filter": {
+      "state": "当前分配",
+      "stateOption": {
+        "over": "超配（大于 100%）",
+        "idle": "空闲（没有分配）",
+        "under": "不满配（低于 100%）"
+      },
       "searchName": "搜索姓名",
       "project": "项目名称",
       "employee": "姓名或工号",

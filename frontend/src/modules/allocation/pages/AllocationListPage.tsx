@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect, SyntheticEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   Typography,
@@ -26,6 +27,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { dateOnly, formatDate } from '@/utils/date'
+import { ALLOCATION_STATES, allocationStateOf, parseAllocationState, type AllocationState } from '../allocationState'
 import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type CreateAssignmentRequest, type AllocationValidationResult, type RebalanceRequest } from '../api'
 import { ShareEditor } from '../components/ShareEditor'
 import { evenSplit, sharesValid, type ShareRow } from '../components/shares'
@@ -84,6 +86,9 @@ export function AllocationListPage() {
   const isPeriod = range.start !== range.end
   const [filterDepartmentId, setFilterDepartmentId] = useState<string>('')
   const [searchName, setSearchName] = useState('')
+  // Who is over, idle or under 100% now: the same measure as the dashboard, which links here with ?state=
+  const [searchParams] = useSearchParams()
+  const [stateFilter, setStateFilter] = useState<AllocationState | ''>(() => parseAllocationState(searchParams.get('state')))
   const [activeTab, setActiveTab] = useState(0)
 
   // 员工操作相关状态
@@ -175,9 +180,18 @@ export function AllocationListPage() {
     if (historyError) toast.error(t('allocation.toast.historyFailed'))
   }, [historyError, toast, t])
 
+  // The total of each person's current assignments, as the dashboard counts them.
+  const currentTotals = useMemo(() => {
+    const totals = new Map<number, number>()
+    for (const a of assignments) totals.set(a.employee_id, (totals.get(a.employee_id) ?? 0) + a.allocation_pct)
+    return totals
+  }, [assignments])
+
   const allocations = useMemo(() => {
     const keyword = searchName.trim().toLowerCase()
-    const data = (monthlyData ?? []).filter(a => !keyword || a.employee_name.toLowerCase().includes(keyword))
+    const data = (monthlyData ?? [])
+      .filter(a => !keyword || a.employee_name.toLowerCase().includes(keyword))
+      .filter(a => !stateFilter || allocationStateOf(currentTotals.get(a.employee_id) ?? 0) === stateFilter)
     if (!filterDepartmentId) return data
     // A parent department matches everyone in its sub-departments too.
     const scopeIds = collectDepartmentIds(departments, Number(filterDepartmentId))
@@ -188,7 +202,7 @@ export function AllocationListPage() {
         .map(e => e.id)
     )
     return data.filter(a => deptEmployeeIds.has(a.employee_id))
-  }, [monthlyData, employeesData, departments, filterDepartmentId, searchName])
+  }, [monthlyData, employeesData, departments, filterDepartmentId, searchName, stateFilter, currentTotals])
 
   // The assignments are loaded with FULL_PAGE_SIZE: warn if the backend cap cut them short.
   const truncation = assignmentsData?.success && assignmentsData.data.total > assignmentsData.data.items.length
@@ -461,6 +475,17 @@ export function AllocationListPage() {
               value={filterDepartmentId ? Number(filterDepartmentId) : null}
               onChange={(id) => setFilterDepartmentId(id == null ? '' : String(id))}
             />
+            <TextField
+              select
+              size="small"
+              sx={{ minWidth: 150 }}
+              label={t('allocation.filter.state')}
+              value={stateFilter}
+              onChange={(e) => setStateFilter(e.target.value as AllocationState | '')}
+            >
+              <MenuItem value="">{t('common.option.all')}</MenuItem>
+              {ALLOCATION_STATES.map((s) => <MenuItem key={s} value={s}>{t(`allocation.filter.stateOption.${s}`)}</MenuItem>)}
+            </TextField>
           </>
         }
       >

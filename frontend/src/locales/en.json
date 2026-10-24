@@ -888,6 +888,12 @@
       "issues": "Issue List"
     },
     "filter": {
+      "state": "Current allocation",
+      "stateOption": {
+        "over": "Over (above 100%)",
+        "idle": "Idle (nothing assigned)",
+        "under": "Under (below 100%)"
+      },
       "searchName": "Search by name",
       "project": "Project name",
       "employee": "Name or employee no.",
