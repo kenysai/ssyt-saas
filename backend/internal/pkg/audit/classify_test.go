@@ -21,7 +21,6 @@ func TestClassify(t *testing.T) {
 		{"POST", "/api/employees/:id/departments", CategoryWrite, "create", "employees"},
 		{"POST", "/api/candidates/:id/timeline", CategoryWrite, "add_note", "candidates"},
 		{"PUT", "/api/employees/:id", CategoryWrite, "update", "employees"},
-		{"PATCH", "/api/auth/me/password", CategorySecurity, "update", "auth/me/password"},
 		{"DELETE", "/api/employees/:id", CategoryWrite, "delete", "employees"},
 		{"DELETE", "/api/candidates/trash", CategoryWrite, "delete", "candidates/trash"},
 		// security: who can sign in and what they may do
@@ -39,7 +38,7 @@ func TestClassify(t *testing.T) {
 		{"GET", "/api/invoices/:id/pdf", CategoryExport, "download", "invoices"},
 		{"GET", "/api/audit/export", CategoryExport, "export", "audit"},
 		// sign-in
-		{"POST", "/api/auth/login/local", CategoryAuth, "login", "auth"},
+		{"POST", "/api/auth/login", CategoryAuth, "login", "auth"},
 		{"POST", "/api/auth/logout", CategoryAuth, "logout", "auth"},
 		{"POST", "/api/auth/refresh", CategoryAuth, "token_refresh", "auth"},
 	}
@@ -75,10 +74,10 @@ func TestClassifyFlags(t *testing.T) {
 			t.Errorf("GET %s must not be skipped", route)
 		}
 	}
-	if !Classify("POST", "/api/auth/login/local").Sync || !Classify("POST", "/api/auth/refresh").Async {
+	if !Classify("POST", "/api/auth/login").Sync || !Classify("POST", "/api/auth/refresh").Async {
 		t.Error("login is synchronous and refresh is asynchronous")
 	}
-	if Classify("POST", "/api/auth/login/local").FailAction != "login_failed" {
+	if Classify("POST", "/api/auth/login").FailAction != "login_failed" {
 		t.Error("a failed login is login_failed")
 	}
 }

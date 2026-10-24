@@ -143,64 +143,6 @@ func (h *Handler) Login(c *gin.Context) {
 	response.OK(c, result)
 }
 
-// LocalLogin handles username/password login
-func (h *Handler) LocalLogin(c *gin.Context) {
-	var req LocalLoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BindError(c, err)
-		return
-	}
-
-	if h.service == nil {
-		response.Error(c, errors.New("auth service not initialized"))
-		return
-	}
-
-	user, err := h.service.LocalLogin(c.Request.Context(), req.Username, req.Password)
-	if err != nil {
-		// The audit trail learns which of the indistinguishable failures it was; the client never does.
-		reason := "error"
-		var lf *LoginFailure
-		if errors.As(err, &lf) {
-			reason = lf.Reason
-		}
-		audit.Detail(c, "attempted_username", req.Username)
-		annotateFailedSignIn(c, "password", reason)
-		// A refused sign-in is INVALID_CREDENTIALS (LoginFailure unwraps to it); anything else failed on our side.
-		response.Error(c, err)
-		return
-	}
-
-	roleCodes := make([]string, len(user.Roles))
-	for i, r := range user.Roles {
-		roleCodes[i] = r.Code
-	}
-
-	issued, err := issueTokens(c.Request.Context(), h.jwtMgr, h.sessionMgr,
-		&JWTClaims{UserID: user.ID, Name: user.Name, Roles: roleCodes}, "")
-	if err != nil {
-		zap.L().Error("local login: could not issue tokens", zap.Error(err))
-		response.Error(c, apperrors.Internal)
-		return
-	}
-	accessToken, refreshToken := issued.AccessToken, issued.RefreshToken
-
-	resp := &LoginResponse{
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
-		ExpiresIn:    7200,
-		User: UserInfo{
-			UserID:     user.ID,
-			EmployeeID: user.EmployeeID,
-			Name:       user.Name,
-			Avatar:     user.Avatar,
-			Roles:      roleCodes,
-		},
-	}
-	annotateSignedIn(c, "password", resp.User)
-	response.OK(c, resp)
-}
-
 // Logout handles logout
 func (h *Handler) Logout(c *gin.Context) {
 	claims := GetClaims(c)
@@ -357,62 +299,6 @@ func (h *Handler) WeComOAuthURL(c *gin.Context) {
 	state := c.DefaultQuery("state", "bind")
 	oauthURL := h.wecomAuthService.GetOAuthURL(redirectURI, state)
 	response.OK(c, gin.H{"url": oauthURL})
-}
-
-// ChangeMyPassword lets the authenticated user change their own password.
-func (h *Handler) ChangeMyPassword(c *gin.Context) {
-	userID := GetUserID(c)
-	if userID == "" {
-		response.Error(c, apperrors.Unauthorized)
-		return
-	}
-
-	var req struct {
-		CurrentPassword string `json:"current_password" binding:"required"`
-		NewPassword     string `json:"new_password"     binding:"required"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BindError(c, err)
-		return
-	}
-
-	if err := ValidatePasswordStrength(req.NewPassword); err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	user, err := h.service.GetUserByID(c.Request.Context(), userID)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-	if user == nil {
-		response.Error(c, ErrUserNotFound)
-		return
-	}
-
-	if user.AuthType != "local" {
-		response.Error(c, ErrNotLocalAccount)
-		return
-	}
-
-	if !CheckPassword(req.CurrentPassword, user.PasswordHash) {
-		response.Error(c, ErrCurrentPasswordWrong)
-		return
-	}
-
-	newHash, err := HashPassword(req.NewPassword)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	if err := h.service.UpdatePasswordHash(c.Request.Context(), userID, newHash); err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	response.OK(c, gin.H{"message": "password updated"})
 }
 
 // GetMyProfile returns the full user profile including wecom_user_id.

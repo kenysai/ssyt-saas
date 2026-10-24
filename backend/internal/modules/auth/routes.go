@@ -8,11 +8,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// Password login brute-force guard: max attempts per client IP per window.
 const (
-	localLoginRateLimit  = 10
-	localLoginRateWindow = time.Minute
-
 	// Activation links are 256-bit random, so guessing one is not realistic; the limit
 	// is there to keep the public endpoints from being used as a free probe.
 	activationRateLimit  = 30
@@ -25,9 +21,6 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, passkeyHandler *P
 	{
 		// Public routes
 		auth.POST("/login", handler.Login)
-		auth.POST("/login/local",
-			middleware.RateLimitByIP(redisClient, "login-local", localLoginRateLimit, localLoginRateWindow),
-			handler.LocalLogin)
 		auth.POST("/refresh", handler.RefreshToken)
 		auth.GET("/login-options", handler.LoginOptions)
 		auth.GET("/mock-roles", handler.MockRoles)
@@ -60,7 +53,6 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, passkeyHandler *P
 			authProtected.GET("/me/profile", handler.GetMyProfile)
 			authProtected.GET("/me/menus", handler.MyMenus)
 			authProtected.GET("/me/permissions", handler.MyPermissions)
-			authProtected.PATCH("/me/password", handler.ChangeMyPassword)
 			authProtected.POST("/me/wecom/bind", handler.BindWeComUser)
 			authProtected.DELETE("/me/wecom/bind", handler.UnbindWeComUser)
 

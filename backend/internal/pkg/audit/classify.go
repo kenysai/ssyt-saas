@@ -116,8 +116,7 @@ func isSecurityResource(res string) bool {
 	case "users", "roles", "admin", "permissions":
 		return true
 	}
-	return strings.HasPrefix(res, "auth/me/password") ||
-		strings.HasPrefix(res, "auth/passkey") ||
+	return strings.HasPrefix(res, "auth/passkey") ||
 		strings.HasPrefix(res, "auth/me/wecom")
 }
 

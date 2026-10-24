@@ -58,7 +58,6 @@ func TestAuthenticationErrorCodes(t *testing.T) {
 
 func TestSignInErrorCodes(t *testing.T) {
 	env := testutil.New(t)
-	passwordUser(t, env, "codes-pw", "Passw0rd!")
 	d := loginAs(t, env, "codes-refresh", "wx-codes-refresh")
 	env.WeComLoginCode("code-unbound", "wx-nobody-has-this")
 	if err := env.Redis.Del(t.Context(), sessionKey(t, env, d.AccessToken)).Err(); err != nil {
@@ -66,13 +65,6 @@ func TestSignInErrorCodes(t *testing.T) {
 	}
 
 	runCoded(t, env, []coded{
-		{name: "password sign-in without a username", id: testutil.Anonymous, method: "POST", path: "/api/auth/login/local", body: map[string]any{"password": "x"},
-			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "username"}},
-		{name: "password sign-in not JSON", id: testutil.Anonymous, method: "POST", path: "/api/auth/login/local", body: "{", status: 400, code: "REQUEST_BODY_INVALID"},
-		{name: "wrong password", id: testutil.Anonymous, method: "POST", path: "/api/auth/login/local", body: map[string]any{"username": "codes-pw", "password": "Wrong1234"},
-			status: 401, code: "INVALID_CREDENTIALS"},
-		{name: "unknown user", id: testutil.Anonymous, method: "POST", path: "/api/auth/login/local", body: map[string]any{"username": "nobody-at-all", "password": "Wrong1234"},
-			status: 401, code: "INVALID_CREDENTIALS"},
 		{name: "WeCom sign-in without a code", id: testutil.Anonymous, method: "POST", path: "/api/auth/login", body: map[string]any{},
 			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "code"}},
 		{name: "WeCom identity bound to nobody", id: testutil.Anonymous, method: "POST", path: "/api/auth/login", body: map[string]any{"code": "code-unbound", "type": "qr"},
@@ -99,8 +91,7 @@ func TestSignInErrorCodes(t *testing.T) {
 
 func TestOwnAccountErrorCodes(t *testing.T) {
 	env := testutil.New(t)
-	passwordUser(t, env, "codes-me", "Passw0rd!")
-	me := testutil.User("local_codes-me")
+	me := testutil.User(newPasswordlessAccount(t, env, "codes-me"))
 	env.CreateUser(t, "wx-only", 0, "t_full") // signs in with WeCom only
 	env.CreateUser(t, "wx-holder", 0, "t_full")
 	env.Exec(t, `UPDATE users SET wecom_user_id = 'wx-held' WHERE id = 'wx-holder'`)
@@ -108,16 +99,6 @@ func TestOwnAccountErrorCodes(t *testing.T) {
 	env.WeComLoginCode("code-outsider", "")
 
 	runCoded(t, env, []coded{
-		{name: "password change without the current one", id: me, method: "PATCH", path: "/api/auth/me/password", body: map[string]any{"new_password": "NewPassw0rd"},
-			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "current_password"}},
-		{name: "weak new password", id: me, method: "PATCH", path: "/api/auth/me/password", body: map[string]any{"current_password": "Passw0rd!", "new_password": "weak"},
-			status: 400, code: "AUTH_WEAK_PASSWORD"},
-		{name: "wrong current password", id: me, method: "PATCH", path: "/api/auth/me/password", body: map[string]any{"current_password": "Wrong1234", "new_password": "NewPassw0rd"},
-			status: 400, code: "AUTH_CURRENT_PASSWORD_WRONG"},
-		{name: "password change of a WeCom-only account", id: testutil.User("wx-only"), method: "PATCH", path: "/api/auth/me/password",
-			body: map[string]any{"current_password": "x", "new_password": "NewPassw0rd"}, status: 400, code: "AUTH_NOT_LOCAL_ACCOUNT"},
-		{name: "password change of the mock admin, who has no account", method: "PATCH", path: "/api/auth/me/password",
-			body: map[string]any{"current_password": "x", "new_password": "NewPassw0rd"}, status: 404, code: "AUTH_USER_NOT_FOUND"},
 		{name: "bind WeCom without a code", id: me, method: "POST", path: "/api/auth/me/wecom/bind", body: map[string]any{},
 			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "code"}},
 		{name: "bind WeCom with a code WeCom refuses", id: me, method: "POST", path: "/api/auth/me/wecom/bind", body: map[string]any{"code": "code-wecom-rejects"},
@@ -137,9 +118,6 @@ func TestOwnAccountErrorCodes(t *testing.T) {
 	noLeak(t, r, "40029", "invalid code", "exchange")
 	if n := env.QueryInt(t, `SELECT count(*) FROM users WHERE id = 'local_codes-me' AND wecom_user_id IS NULL`); n != 1 {
 		t.Error("a refused binding bound the account")
-	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM users WHERE id = 'local_codes-me' AND password_hash IS NOT NULL`); n != 1 {
-		t.Error("the account lost its password")
 	}
 }
 
@@ -164,15 +142,12 @@ func TestUserAndRoleErrorCodes(t *testing.T) {
 	runCoded(t, env, []coded{
 		{name: "create without a username", method: "POST", path: "/api/users", body: map[string]any{"name": "x"},
 			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "username"}},
-		{name: "create with a weak password", method: "POST", path: "/api/users", body: map[string]any{"username": "codes-weak", "name": "x", "password": "weak"},
-			status: 400, code: "AUTH_WEAK_PASSWORD"},
 		{name: "username taken", method: "POST", path: "/api/users", body: map[string]any{"username": "codes-taken", "name": "x"}, status: 409, code: "AUTH_USERNAME_TAKEN"},
 		{name: "WeCom user exists", method: "POST", path: "/api/users", body: map[string]any{"id": "wx-existing", "name": "x"}, status: 409, code: "AUTH_USER_EXISTS"},
 		{name: "get unknown user", method: "GET", path: "/api/users/nobody", status: 404, code: "AUTH_USER_NOT_FOUND"},
 		{name: "update unknown user", method: "PUT", path: "/api/users/nobody", body: map[string]any{"name": "x"}, status: 404, code: "AUTH_USER_NOT_FOUND"},
 		{name: "update to a status that does not exist", method: "PUT", path: "/api/users/" + existing, body: map[string]any{"status": "asleep"},
 			status: 400, code: "AUTH_INVALID_USER_STATUS"},
-		{name: "reset to a weak password", method: "PUT", path: "/api/users/" + existing, body: map[string]any{"password": "weak"}, status: 400, code: "AUTH_WEAK_PASSWORD"},
 		{name: "delete unknown user", method: "DELETE", path: "/api/users/nobody", status: 404, code: "AUTH_USER_NOT_FOUND"},
 		{name: "delete yourself", id: selfAdmin, method: "DELETE", path: "/api/users/codes-admin", status: 403, code: "AUTH_CANNOT_DELETE_SELF"},
 		{name: "roles of an unknown user", method: "PUT", path: "/api/users/nobody/roles", body: map[string]any{"role_ids": []int{role}}, status: 404, code: "AUTH_USER_NOT_FOUND"},

@@ -220,7 +220,7 @@ func TestMiddlewareSynchronousCategoriesAreStoredBeforeTheResponseIsDone(t *test
 	slow.FlushInterval = time.Hour // so an async event cannot sneak in
 	slow.SweepInterval = time.Hour
 	h := newHarnessCfg(t, Options{}, slow, func(e *gin.Engine) {
-		e.POST("/api/auth/login/local", func(c *gin.Context) {
+		e.POST("/api/auth/login", func(c *gin.Context) {
 			SetActor(c, Actor{UserID: "alice", Name: "Alice", Roles: []string{"hr"}})
 			c.JSON(200, gin.H{})
 		})
@@ -229,7 +229,7 @@ func TestMiddlewareSynchronousCategoriesAreStoredBeforeTheResponseIsDone(t *test
 		e.POST("/api/employees", ok)
 		e.POST("/api/auth/refresh", ok)
 	})
-	for _, r := range [][2]string{{"POST", "/api/auth/login/local"}, {"POST", "/api/users"}, {"GET", "/api/admin/export"}} {
+	for _, r := range [][2]string{{"POST", "/api/auth/login"}, {"POST", "/api/users"}, {"GET", "/api/admin/export"}} {
 		before := len(h.sink.all())
 		h.do(r[0], r[1], nil, "X-User", "u1")
 		if len(h.sink.all()) != before+1 { // no Flush
@@ -253,14 +253,14 @@ func TestMiddlewareSynchronousCategoriesAreStoredBeforeTheResponseIsDone(t *test
 
 func TestMiddlewareFailedLogin(t *testing.T) {
 	h := newHarness(t, Options{}, func(e *gin.Engine) {
-		e.POST("/api/auth/login/local", func(c *gin.Context) {
+		e.POST("/api/auth/login", func(c *gin.Context) {
 			Detail(c, "attempted_username", "mallory")
 			Detail(c, "password", "hunter2")
 			c.JSON(401, gin.H{})
 		})
 		e.POST("/api/auth/activate/:token/finish", func(c *gin.Context) { c.JSON(400, gin.H{}) })
 	})
-	h.do("POST", "/api/auth/login/local?password=hunter2", strings.NewReader(`{"password":"hunter2"}`))
+	h.do("POST", "/api/auth/login?password=hunter2", strings.NewReader(`{"password":"hunter2"}`))
 	h.do("POST", "/api/auth/activate/LINKSECRET/finish", nil)
 	evs := h.sink.all() // synchronous: no flush
 	if len(evs) != 2 {

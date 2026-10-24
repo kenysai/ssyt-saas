@@ -135,7 +135,7 @@ func TestRecorderSynchronousAnonymousFailuresHaveABudget(t *testing.T) {
 	r := NewRecorder(sink, cfg, nil)
 	defer r.Close(context.Background())
 	failed := func(ip, user string) Event {
-		ev := anonEv(ip, "POST", "/api/auth/login/local", "/api/auth/login/local", "")
+		ev := anonEv(ip, "POST", "/api/auth/login", "/api/auth/login", "")
 		ev.Category, ev.Action, ev.Outcome, ev.Details = CategoryAuth, "login_failed", OutcomeFailure, map[string]any{"attempted_username": user}
 		return ev
 	}

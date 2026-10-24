@@ -43,7 +43,6 @@ var overrides = map[string]override{
 
 	// Signing in and out. The identity is only known to the handler, which annotates it (SetActor).
 	"POST /api/auth/login":                  {Category: CategoryAuth, Action: "login", FailAction: "login_failed", Resource: "auth", Sync: true},
-	"POST /api/auth/login/local":            {Category: CategoryAuth, Action: "login", FailAction: "login_failed", Resource: "auth", Sync: true},
 	"POST /api/auth/passkey/login/finish":   {Category: CategoryAuth, Action: "login", FailAction: "login_failed", Resource: "auth", Sync: true},
 	"POST /api/auth/activate/:token/finish": {Category: CategoryAuth, Action: "activate", FailAction: "activate_failed", Resource: "auth", Sync: true},
 	"POST /api/auth/logout":                 {Category: CategoryAuth, Action: "logout", Resource: "auth", Sync: true},

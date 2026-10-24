@@ -16,13 +16,13 @@ func TestUserLinkedToAMissingEmployeeIsRefused(t *testing.T) {
 	env.Exec(t, `UPDATE employees SET deleted_at = NOW() WHERE id = $1`, gone)
 	live := env.Employee(t, "在职")
 	for _, id := range []int{999999, gone} {
-		r := env.Do(t, testutil.Admin, "POST", "/api/users", map[string]any{"name": "U", "username": "linked", "password": goodPassword, "employee_id": id})
+		r := env.Do(t, testutil.Admin, "POST", "/api/users", map[string]any{"name": "U", "username": "linked", "employee_id": id})
 		wantErr(t, r, 400, "AUTH_USER_EMPLOYEE_NOT_FOUND")
 	}
 	if n := env.QueryInt(t, `SELECT count(*) FROM users WHERE username = 'linked'`); n != 0 {
 		t.Fatal("a user was created")
 	}
-	r := env.Do(t, testutil.Admin, "POST", "/api/users", map[string]any{"name": "U", "username": "linked", "password": goodPassword, "employee_id": live})
+	r := env.Do(t, testutil.Admin, "POST", "/api/users", map[string]any{"name": "U", "username": "linked", "employee_id": live})
 	want(t, r, 201)
 	uid := r.Map(t)["id"].(string)
 	wantErr(t, env.Do(t, testutil.Admin, "PUT", "/api/users/"+uid, map[string]any{"employee_id": 999999}), 400, "AUTH_USER_EMPLOYEE_NOT_FOUND")

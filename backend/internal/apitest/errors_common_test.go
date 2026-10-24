@@ -64,11 +64,11 @@ func TestUnknownRouteIsAJSONNotFound(t *testing.T) {
 	}
 }
 
-func TestRateLimitedSignInSaysTooManyRequests(t *testing.T) {
+func TestRateLimitedActivationSaysTooManyRequests(t *testing.T) {
 	env := testutil.New(t)
 	var last *testutil.Resp
-	for i := 0; i < 11; i++ {
-		last = env.Do(t, testutil.Anonymous, "POST", "/api/auth/login/local", map[string]any{"username": "nobody", "password": "Wrong1234"})
+	for i := 0; i < 31; i++ {
+		last = env.Do(t, testutil.Anonymous, "POST", "/api/auth/activate/no-such-link/finish", map[string]any{"name": "x", "credential": map[string]any{}})
 	}
 	wantErr(t, last, 429, "TOO_MANY_REQUESTS")
 }

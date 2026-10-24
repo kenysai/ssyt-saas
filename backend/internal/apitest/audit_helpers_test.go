@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/testutil"
 )
 
@@ -82,18 +81,4 @@ func s(p *string) string {
 		return "<NULL>"
 	}
 	return *p
-}
-
-// passwordUser inserts a local account with a known password and returns its id.
-func passwordUser(t *testing.T, env *testutil.Env, username, password string) string {
-	t.Helper()
-	hash, err := auth.HashPassword(password)
-	if err != nil {
-		t.Fatal(err)
-	}
-	id := "local_" + username
-	env.Exec(t, `INSERT INTO users (id, name, status, username, password_hash, auth_type) VALUES ($1, $2, 'active', $3, $4, 'local')`,
-		id, "Local "+username, username, hash)
-	env.Exec(t, `INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE code = 'hr'`, id)
-	return id
 }

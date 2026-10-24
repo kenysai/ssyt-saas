@@ -187,9 +187,7 @@ func TestAuditHrProfileAccessIsAView(t *testing.T) {
 
 func TestAuditNeverStoresSecrets(t *testing.T) {
 	env := testutil.New(t)
-	passwordUser(t, env, "secretive", goodPassword)
-	var d loginData
-	localLogin(t, env, "secretive", goodPassword).Decode(t, &d)
+	d := loginAs(t, env, "secretive", "wx-secretive")
 	env.CreateUser(t, "u-secret", 0, "t_full")
 
 	secrets := []string{"SEKRET-TOKEN", "SEKRET-PASSWORD", "SEKRET-CODE", "SEKRET-SIG", "SEKRET-STATE", "SEKRET-ECHO", "SEKRET-KEY", "SEKRET-AUTH"}
@@ -205,7 +203,7 @@ func TestAuditNeverStoresSecrets(t *testing.T) {
 	if len(all) < 6 {
 		t.Fatalf("only %d rows", len(all))
 	}
-	secrets = append(secrets, "SEKRET-BODY", goodPassword, d.AccessToken, d.RefreshToken, "mock-dev-token")
+	secrets = append(secrets, "SEKRET-BODY", d.AccessToken, d.RefreshToken, "mock-dev-token")
 	for _, r := range all {
 		for _, sec := range secrets {
 			if strings.Contains(r.Text, sec) {
@@ -343,8 +341,10 @@ func TestAuditRecorderSurvivesADatabaseOutage(t *testing.T) {
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/clients", map[string]any{"name": "during outage"}), 201)
 	want(t, env.Do(t, testutil.Admin, "GET", "/api/clients", nil), 200)
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/users", map[string]any{"username": "outage-user", "name": "O"}), 201)
-	passwordUser(t, env, "outage-login", goodPassword)
-	want(t, localLogin(t, env, "outage-login", goodPassword), 200)
+	env.CreateUser(t, "outage-login", 0, "t_full")
+	env.Exec(t, `UPDATE users SET wecom_user_id = 'wx-outage' WHERE id = 'outage-login'`)
+	env.WeComLoginCode("code-outage", "wx-outage")
+	want(t, wecomLogin(t, env, "qr", "code-outage"), 200)
 
 	deadline := time.Now().Add(10 * time.Second)
 	for env.Audit.Stats().FailedBatches <= before.FailedBatches && time.Now().Before(deadline) {
@@ -366,7 +366,7 @@ func TestAuditRecorderSurvivesADatabaseOutage(t *testing.T) {
 	for _, r := range rows {
 		seen[r.Method+" "+r.Route] = true
 	}
-	for _, k := range []string{"POST /api/clients", "GET /api/clients", "POST /api/users", "POST /api/auth/login/local"} {
+	for _, k := range []string{"POST /api/clients", "GET /api/clients", "POST /api/users", "POST /api/auth/login"} {
 		if !seen[k] {
 			t.Errorf("%s was lost during the outage; have %v", k, seen)
 		}

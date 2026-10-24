@@ -41,28 +41,36 @@ func invite(t *testing.T, env *testutil.Env, userID string) invitationResp {
 	return inv
 }
 
-// A new account needs no password; it cannot sign in with one until its owner activates it.
-func TestAnAccountCanBeCreatedWithoutAPassword(t *testing.T) {
+// An account has no password: it is created with none, and nothing sets one afterwards.
+func TestAnAccountHasNoPassword(t *testing.T) {
 	env := testutil.New(t)
 	id := newPasswordlessAccount(t, env, "newbie")
-
-	if n := env.QueryInt(t, `SELECT count(*) FROM users WHERE id = $1 AND (password_hash IS NULL OR password_hash = '')`, id); n != 1 {
-		t.Errorf("the account should have no password hash")
+	noHash := func(id string) bool {
+		return env.QueryInt(t, `SELECT count(*) FROM users WHERE id = $1 AND (password_hash IS NULL OR password_hash = '')`, id) == 1
 	}
-	login := env.Do(t, testutil.Anonymous, "POST", "/api/auth/login/local", map[string]any{"username": "newbie", "password": ""})
-	if login.Status == 200 {
-		t.Fatalf("a passwordless account must not sign in with an empty password: %s", login)
-	}
-	login = env.Do(t, testutil.Anonymous, "POST", "/api/auth/login/local", map[string]any{"username": "newbie", "password": "Anything1"})
-	if login.Status == 200 {
-		t.Fatalf("a passwordless account must not sign in with any password: %s", login)
+	if !noHash(id) {
+		t.Fatal("the account should have no password hash")
 	}
 
-	// Setting a password is still allowed and still has to be strong.
-	weak := env.Do(t, testutil.Admin, "POST", "/api/users", map[string]any{"username": "weak", "name": "x", "password": "short"})
-	if weak.Status == 201 {
-		t.Errorf("a weak password was accepted: %s", weak)
+	// a password sent along is not kept, neither when creating nor when editing
+	r := env.Do(t, testutil.Admin, "POST", "/api/users", map[string]any{"username": "sneaky", "name": "x", "password": "Str0ngPassw0rd"})
+	want(t, r, 201)
+	if !noHash("local_sneaky") {
+		t.Error("a password sent when creating an account was stored")
 	}
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/users/"+id, map[string]any{"name": "renamed", "password": "Str0ngPassw0rd"}), 200)
+	if !noHash(id) {
+		t.Error("a password sent when editing an account was stored")
+	}
+}
+
+// Signing in with a password, and changing one, are gone: the routes do not exist.
+func TestThereIsNoPasswordSignInAndNoPasswordChange(t *testing.T) {
+	env := testutil.New(t)
+	newPasswordlessAccount(t, env, "gone")
+	wantErr(t, env.Do(t, testutil.Anonymous, "POST", "/api/auth/login/local", map[string]any{"username": "gone", "password": "Str0ngPassw0rd"}), 404, "ROUTE_NOT_FOUND")
+	wantErr(t, env.Do(t, testutil.User("local_gone"), "PATCH", "/api/auth/me/password",
+		map[string]any{"current_password": "Str0ngPassw0rd", "new_password": "Str0ngPassw0rd2"}), 404, "ROUTE_NOT_FOUND")
 }
 
 // Only an administrator can issue a link, and what is stored is a hash, not the token.

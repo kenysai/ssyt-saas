@@ -14,10 +14,9 @@ var (
 	ErrNoRoles         = apperrors.Def(http.StatusUnauthorized, "AUTH_NO_ROLES", "账号未分配任何角色，请联系管理员")
 
 	// Sign-in
-	ErrInvalidLogin          = apperrors.Def(http.StatusUnauthorized, "INVALID_CREDENTIALS", "用户名或密码错误")
 	ErrWeComNotConfigured    = apperrors.Def(http.StatusBadRequest, "AUTH_WECOM_NOT_CONFIGURED", "企业微信登录未配置")
 	ErrRefreshUnavailable    = apperrors.Def(http.StatusUnauthorized, "AUTH_REFRESH_UNAVAILABLE", "登录续期不可用，请重新登录")
-	ErrWeComNotBound         = apperrors.Def(http.StatusUnauthorized, "AUTH_WECOM_NOT_BOUND", "该企业微信账号尚未绑定系统账号，请先用账号密码登录，并在个人设置里绑定企业微信")
+	ErrWeComNotBound         = apperrors.Def(http.StatusUnauthorized, "AUTH_WECOM_NOT_BOUND", "该企业微信账号尚未绑定系统账号，请联系管理员获取激活链接")
 	ErrWeComCodeInvalid      = apperrors.Def(http.StatusUnauthorized, "AUTH_WECOM_CODE_INVALID", "企业微信登录已失效，请重新扫码登录")
 	ErrWeComUnavailable      = apperrors.Def(http.StatusBadGateway, "AUTH_WECOM_UNAVAILABLE", "暂时无法连接企业微信，请稍后重试")
 	ErrRedirectURIInvalid    = apperrors.Def(http.StatusBadRequest, "AUTH_REDIRECT_URI_INVALID", "回调地址缺失或不在允许列表中")
@@ -30,9 +29,6 @@ var (
 	ErrInvitationInvalid = apperrors.Def(http.StatusNotFound, "AUTH_INVITATION_INVALID", "激活链接无效或已过期")
 
 	// The own account
-	ErrWeakPassword         = apperrors.Def(http.StatusBadRequest, "AUTH_WEAK_PASSWORD", "密码至少 8 位，且需包含大写字母、小写字母和数字")
-	ErrNotLocalAccount      = apperrors.Def(http.StatusBadRequest, "AUTH_NOT_LOCAL_ACCOUNT", "只有账号密码登录的账户才能修改密码")
-	ErrCurrentPasswordWrong = apperrors.Def(http.StatusBadRequest, "AUTH_CURRENT_PASSWORD_WRONG", "当前密码不正确")
 	ErrWeComVerifyFailed    = apperrors.Def(http.StatusBadRequest, "AUTH_WECOM_VERIFY_FAILED", "无法验证企业微信身份，请重试")
 	ErrWeComUserNotInOrg    = apperrors.Def(http.StatusBadRequest, "AUTH_WECOM_USER_NOT_IN_ORG", "该企业微信账号不在本企业通讯录中")
 	ErrWeComAlreadyBound    = apperrors.Def(http.StatusConflict, "AUTH_WECOM_ALREADY_BOUND", "该企业微信账号已绑定其他用户")
@@ -56,13 +52,3 @@ var (
 	ErrRoleIsSystem            = apperrors.Def(http.StatusForbidden, "AUTH_SYSTEM_ROLE", "系统内置角色不能删除")
 	ErrUnknownMenu             = apperrors.Def(http.StatusBadRequest, "AUTH_UNKNOWN_MENU", "包含未知的菜单") // details: {menu}
 )
-
-// LoginFailure is what LocalLogin returns for a refused sign-in. To everyone outside it is ErrInvalidLogin (same
-// message, errors.Is matches), so the client cannot tell a wrong password from an unknown user; Reason is for the
-// audit trail only.
-type LoginFailure struct {
-	Reason string // unknown_or_inactive_user | not_local_account | wrong_password
-}
-
-func (e *LoginFailure) Error() string { return ErrInvalidLogin.Error() }
-func (e *LoginFailure) Unwrap() error { return ErrInvalidLogin }

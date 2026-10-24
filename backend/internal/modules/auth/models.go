@@ -15,7 +15,6 @@ type User struct {
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
 	DeletedAt    *time.Time `json:"deleted_at,omitempty"`
-	PasswordHash string     `json:"-"` // Never expose in JSON
 	AuthType     string     `json:"auth_type"` // "local" or "wework"
 	Username     string     `json:"username,omitempty"`
 	WeComUserID  *string    `json:"wecom_user_id,omitempty"` // bound WeCom identity
@@ -83,9 +82,6 @@ type CreateUserRequest struct {
 	Avatar     string `json:"avatar,omitempty" binding:"max=500"`
 	// Local auth fields
 	Username string `json:"username,omitempty" binding:"max=58"` // required for local auth; max: the id is "local_" + username (users.id is VARCHAR(64))
-	// Password is optional. Omit it to create a passwordless account: its owner
-	// activates it with a one-time link and signs in with a Passkey from then on.
-	Password string `json:"password,omitempty"`
 }
 
 type UpdateUserRequest struct {
@@ -93,18 +89,10 @@ type UpdateUserRequest struct {
 	Name       string `json:"name,omitempty" binding:"max=100"`
 	Avatar     string `json:"avatar,omitempty" binding:"max=500"`
 	Status     string `json:"status,omitempty"`
-	// For password change
-	Password string `json:"password,omitempty"`
 }
 
 type SetUserRolesRequest struct {
 	RoleIDs []int `json:"role_ids"`
-}
-
-// Local login request
-type LocalLoginRequest struct {
-	Username string `json:"username" binding:"required"`
-	Password string `json:"password" binding:"required"`
 }
 
 type RoleListResponse struct {

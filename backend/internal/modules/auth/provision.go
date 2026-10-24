@@ -12,7 +12,7 @@ import (
 
 // Provisioner handles the two situations where there is nobody signed in who could
 // issue an activation link: a brand new install with no administrator, and an install
-// whose administrators can no longer sign in. Neither creates a password; both end in an
+// whose administrators can no longer sign in. Accounts have no password; both end in an
 // ordinary one-time activation link, so there is one mechanism to secure and to test.
 type Provisioner struct {
 	pool        *pgxpool.Pool
@@ -56,7 +56,7 @@ func (p *Provisioner) EnsureFirstAdmin(ctx context.Context, username string) (us
 	}
 
 	// An administrator counts only if somebody can actually sign in as them. The account
-	// this step made on an earlier start has no Passkey, password or WeCom binding yet,
+	// this step made on an earlier start has no Passkey or WeCom binding yet,
 	// so it does not count; otherwise a link that expired before use could never be
 	// replaced on a fresh install.
 	var admins int
@@ -65,7 +65,6 @@ func (p *Provisioner) EnsureFirstAdmin(ctx context.Context, username string) (us
 		JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
 		WHERE r.code = 'admin' AND u.status = 'active' AND u.deleted_at IS NULL
 		  AND (   EXISTS (SELECT 1 FROM user_passkeys p WHERE p.user_id = u.id)
-		       OR COALESCE(u.password_hash, '') <> ''
 		       OR COALESCE(u.wecom_user_id, '') <> '')`).Scan(&admins); err != nil {
 		return "", "", false, err
 	}
@@ -111,7 +110,7 @@ func (p *Provisioner) EnsureFirstAdmin(ctx context.Context, username string) (us
 // Recover issues a fresh activation link for an active account, for the operator who
 // can run commands on the server. With revokePasskeys it first removes the account's
 // registered Passkeys (the device was lost or may be compromised); without it the new
-// link only adds another device. It never sets a password and never bypasses the
+// link only adds another device. It never bypasses the
 // activation ceremony, and it is recorded in the audit trail.
 func (p *Provisioner) Recover(ctx context.Context, username string, revokePasskeys bool) (userID, token string, removed int64, err error) {
 	username = strings.TrimSpace(username)

@@ -4,7 +4,6 @@ import { Api, BACKEND_URL, gridRow, t, uniq } from './helpers'
 
 // 系统设置 → 审计日志. Events are written in batches (and a sign-in before its response), so a row that was just
 // caused may take a moment: the specs refresh until it shows, and never sleep.
-const PASSWORD = 'Str0ngPassw0rd'
 
 async function openAuditLog(page: Page) {
   await page.goto('/system-settings')
@@ -32,58 +31,39 @@ async function untilVisible(page: Page, row: ReturnType<Page['getByRole']>) {
 
 test.describe('audit log viewer', () => {
   let api: Api
-  const userIds: string[] = []
   const roleIds: number[] = []
   test.beforeAll(async () => { api = await Api.create() })
   test.afterAll(async () => {
-    for (const id of userIds) await api.del(`/api/users/${id}`)
     for (const id of roleIds) await api.del(`/api/roles/${id}`)
     await api.dispose()
   })
 
-  test('a sign-in, a sign-out and a refused sign-in appear, and the detail drawer shows the request id', async ({ page }) => {
-    const username = uniq('aud').toLowerCase()
-    const user = await api.post<{ id: string }>('/api/users', { username, password: PASSWORD, name: username })
-    userIds.push(user.id)
-
+  test('a sign-out and a refused sign-in appear, and the detail drawer shows the request id', async ({ page }) => {
     const anon = await request.newContext({ baseURL: BACKEND_URL })
-    const login = await anon.post('/api/auth/login/local', { data: { username, password: PASSWORD } })
-    expect(login.ok()).toBe(true)
-    const loginRequestId = login.headers()['x-request-id']
-    const token = (await login.json()).data.access_token as string
-    expect((await anon.post('/api/auth/logout', { headers: { Authorization: `Bearer ${token}` } })).ok()).toBe(true)
-    expect((await anon.post('/api/auth/login/local', { data: { username, password: 'WrongPassw0rd!' } })).status()).toBe(401)
+    // a made-up Passkey assertion: nobody is signed in, and the attempt is refused
+    const refused = await anon.post('/api/auth/passkey/login/finish', { data: { challenge: 'no-such-challenge', assertion: { id: 'x' } } })
+    expect(refused.status()).toBe(401)
+    const refusedRequestId = refused.headers()['x-request-id']
+    // the development login signs out like any other
+    expect((await anon.post('/api/auth/logout', { headers: { Authorization: 'Bearer mock-dev-token' } })).ok()).toBe(true)
     await anon.dispose()
 
     await openAuditLog(page)
-    await page.getByRole('textbox', { name: t('audit.filter.user') }).fill(username)
     await pickOption(page, t('audit.filter.category'), t('audit.category.auth'))
-
-    const loginRow = rowWithAction(page, t('audit.action.login'))
-    const logoutRow = rowWithAction(page, t('audit.action.logout'))
+    const logoutRow = rowWithAction(page, t('audit.action.logout')).first()
     await untilVisible(page, logoutRow)
-    await expect(loginRow).toBeVisible()
-    await expect(loginRow).toContainText(t('audit.outcome.success'))
-    await expect(logoutRow).toContainText(username)
+    await expect(logoutRow).toContainText(t('audit.outcome.success'))
 
-    // the detail: who, how, and the id the server answered the request with
-    await loginRow.click()
-    const drawer = page.getByRole('dialog')
-    await expect(drawer.getByText(t('audit.drawer.title'))).toBeVisible()
-    await expect(drawer.getByText(loginRequestId)).toBeVisible()
-    await expect(drawer.getByLabel(t('audit.drawer.details'))).toContainText('"method": "password"')
-    await expect(drawer.getByText(user.id, { exact: true })).toBeVisible()
-    await drawer.getByRole('button', { name: t('common.action.close') }).click()
-    await expect(drawer).toHaveCount(0)
-
-    // the refused sign-in has no user, and says which account was tried (the client is told nothing)
-    await page.getByRole('textbox', { name: t('audit.filter.user') }).fill('')
+    // the refused sign-in has no user, and the detail names the way it was tried and the id the server answered with
     await pickOption(page, t('audit.filter.action'), t('audit.action.login_failed'))
     const failedRow = rowWithAction(page, t('audit.action.login_failed')).first()
     await untilVisible(page, failedRow)
     await expect(failedRow).toContainText(t('audit.anonymous'))
     await failedRow.click()
-    await expect(page.getByRole('dialog').getByLabel(t('audit.drawer.details'))).toContainText(username)
+    const drawer = page.getByRole('dialog')
+    await expect(drawer.getByText(t('audit.drawer.title'))).toBeVisible()
+    await expect(drawer.getByText(refusedRequestId)).toBeVisible()
+    await expect(drawer.getByLabel(t('audit.drawer.details'))).toContainText('"method": "passkey"')
   })
 
   test('a change shows with the object, the outcome and the user, and can be found by its path', async ({ page }) => {

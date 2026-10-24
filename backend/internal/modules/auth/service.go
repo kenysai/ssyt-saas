@@ -75,17 +75,11 @@ func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest, actorI
 		}
 	}
 
-	// For local users, validate username, password strength, and uniqueness
+	// For local users, validate the username and its uniqueness. An account has no password: it can only be used
+	// after its owner activates it with an invitation link.
 	if authType == "local" {
 		if req.Username == "" {
 			return nil, apperrors.Required("username")
-		}
-		// A password is optional: without one the account is passwordless and can only
-		// be used after its owner activates it with an invitation link.
-		if req.Password != "" {
-			if err := ValidatePasswordStrength(req.Password); err != nil {
-				return nil, err
-			}
 		}
 		existing, err := s.repo.GetUserByUsername(ctx, req.Username)
 		if err != nil {
@@ -100,16 +94,6 @@ func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest, actorI
 		return nil, err
 	}
 
-	// Hash password for local users — the plaintext never reaches the DB layer
-	var passwordHash string
-	if authType == "local" && req.Password != "" {
-		hash, err := HashPassword(req.Password)
-		if err != nil {
-			return nil, fmt.Errorf("hash password: %w", err)
-		}
-		passwordHash = hash
-	}
-
 	// Generate ID for local users if not provided
 	userID := req.ID
 	if authType == "local" && userID == "" {
@@ -117,14 +101,13 @@ func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest, actorI
 	}
 
 	user := &User{
-		ID:           userID,
-		EmployeeID:   req.EmployeeID,
-		Name:         req.Name,
-		Avatar:       req.Avatar,
-		Status:       "active",
-		PasswordHash: passwordHash,
-		AuthType:     authType,
-		Username:     req.Username,
+		ID:         userID,
+		EmployeeID: req.EmployeeID,
+		Name:       req.Name,
+		Avatar:     req.Avatar,
+		Status:     "active",
+		AuthType:   authType,
+		Username:   req.Username,
 	}
 
 	err := s.repo.CreateUser(ctx, user)
@@ -192,18 +175,6 @@ func (s *Service) UpdateUser(ctx context.Context, id string, req *UpdateUserRequ
 	if req.Status != "" {
 		user.Status = req.Status
 	}
-	// Handle password update
-	if req.Password != "" {
-		if err := ValidatePasswordStrength(req.Password); err != nil {
-			return nil, err
-		}
-		passwordHash, err := HashPassword(req.Password)
-		if err != nil {
-			return nil, fmt.Errorf("hash password: %w", err)
-		}
-		user.PasswordHash = passwordHash
-	}
-
 	if err := s.repo.UpdateUser(ctx, user); err != nil {
 		return nil, err
 	}
@@ -212,7 +183,6 @@ func (s *Service) UpdateUser(ctx context.Context, id string, req *UpdateUserRequ
 		zap.String("user_id", user.ID),
 		zap.Bool("name_changed", oldName != user.Name),
 		zap.Bool("status_changed", oldStatus != user.Status),
-		zap.Bool("password_reset", req.Password != ""),
 		zap.String("actor", actorID),
 	)
 
@@ -612,45 +582,8 @@ func (s *Service) EnsureUserExists(ctx context.Context, weworkUserID, name, avat
 }
 
 // LocalLogin authenticates a user with username and password
-func (s *Service) LocalLogin(ctx context.Context, username, password string) (*User, error) {
-	// Get user by username
-	user, err := s.repo.GetUserByUsername(ctx, username)
-	if err != nil {
-		return nil, fmt.Errorf("get user: %w", err)
-	}
-	if user == nil {
-		return nil, &LoginFailure{Reason: "unknown_or_inactive_user"}
-	}
-
-	// Verify it's a local auth user
-	if user.AuthType != "local" {
-		return nil, &LoginFailure{Reason: "not_local_account"}
-	}
-
-	// Verify password
-	if !CheckPassword(password, user.PasswordHash) {
-		return nil, &LoginFailure{Reason: "wrong_password"}
-	}
-
-	// Load roles
-	roles, err := s.repo.GetUserRoles(ctx, user.ID)
-	if err != nil {
-		return nil, fmt.Errorf("get user roles: %w", err)
-	}
-	user.Roles = roles
-
-	// Update last login time
-	s.repo.UpdateLastLogin(ctx, user.ID)
-
-	return user, nil
-}
-
 func (s *Service) GetUserByID(ctx context.Context, id string) (*User, error) {
 	return s.repo.GetUserByID(ctx, id)
-}
-
-func (s *Service) UpdatePasswordHash(ctx context.Context, userID, hash string) error {
-	return s.repo.UpdatePasswordHash(ctx, userID, hash)
 }
 
 // GetMe returns full user profile including wecom_user_id.

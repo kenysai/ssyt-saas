@@ -53,9 +53,9 @@ func TestOverlongFieldsAreRefusedWithTheFieldAndItsLimit(t *testing.T) {
 		{"PUT", "/api/projects/" + itoa(project), map[string]any{"name": "项目", "code": long(51)}, "code", 50, `SELECT count(*) FROM projects WHERE length(code) > 50`},
 		{"POST", "/api/projects/" + itoa(project) + "/attachments", map[string]any{"name": "a", "file_path": long(501)}, "file_path", 500,
 			`SELECT count(*) FROM project_attachments`},
-		{"POST", "/api/users", map[string]any{"name": "U", "username": long(59), "password": goodPassword}, "username", 58,
+		{"POST", "/api/users", map[string]any{"name": "U", "username": long(59)}, "username", 58,
 			`SELECT count(*) FROM users WHERE name = 'U'`},
-		{"POST", "/api/users", map[string]any{"name": long(101), "username": "u1", "password": goodPassword}, "name", 100,
+		{"POST", "/api/users", map[string]any{"name": long(101), "username": "u1"}, "name", 100,
 			`SELECT count(*) FROM users WHERE username = 'u1'`},
 		{"POST", "/api/roles", map[string]any{"code": "test_long_" + long(41), "name": "R", "data_scope": "all", "recruit_data_scope": "all", "menu_codes": []string{}},
 			"code", 50, `SELECT count(*) FROM roles WHERE code LIKE 'test_long%'`},
@@ -81,7 +81,7 @@ func TestOverlongFieldsAreRefusedWithTheFieldAndItsLimit(t *testing.T) {
 	// at the limit, in characters (not bytes), the value is stored
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/departments", map[string]any{"name": long(255)}), 201)
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/employees", map[string]any{"name": long(255), "company_id": cid}), 201)
-	want(t, env.Do(t, testutil.Admin, "POST", "/api/users", map[string]any{"name": "U58", "username": long(58), "password": goodPassword}), 201)
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/users", map[string]any{"name": "U58", "username": long(58)}), 201)
 	if n := env.QueryInt(t, `SELECT count(*) FROM users WHERE id = 'local_' || $1`, long(58)); n != 1 {
 		t.Fatal("a username of 58 characters must give the id local_<username> (64 characters)")
 	}

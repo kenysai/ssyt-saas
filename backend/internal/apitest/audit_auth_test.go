@@ -3,7 +3,6 @@
 package apitest
 
 import (
-	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -11,20 +10,16 @@ import (
 	"github.com/dgt-saas/backend/internal/testutil"
 )
 
-const goodPassword = "Str0ngPassw0rd"
-
-func localLogin(t *testing.T, env *testutil.Env, username, password string) *testutil.Resp {
-	t.Helper()
-	return env.DoHeader(t, testutil.Anonymous, "POST", "/api/auth/login/local",
-		map[string]any{"username": username, "password": password}, map[string]string{"User-Agent": "audit-test-browser/1.0"})
-}
-
 // A sign-in is stored before the client sees the response: no flush is needed to find it.
-func TestAuditPasswordLoginIsStoredSynchronously(t *testing.T) {
+func TestAuditSignInIsStoredSynchronously(t *testing.T) {
 	env := testutil.New(t)
-	id := passwordUser(t, env, "alice", goodPassword)
+	id := "local-alice"
+	env.CreateUser(t, id, 0, "hr")
+	env.Exec(t, `UPDATE users SET wecom_user_id = 'wx-alice' WHERE id = $1`, id)
+	env.WeComLoginCode("code-alice", "wx-alice")
 
-	resp := localLogin(t, env, "alice", goodPassword)
+	resp := env.DoHeader(t, testutil.Anonymous, "POST", "/api/auth/login", map[string]any{"code": "code-alice", "type": "qr"},
+		map[string]string{"User-Agent": "audit-test-browser/1.0"})
 	want(t, resp, 200)
 
 	rows := auditRowsNow(t, env, "category = 'auth'") // NOT auditRows: no flush
@@ -32,13 +27,13 @@ func TestAuditPasswordLoginIsStoredSynchronously(t *testing.T) {
 		t.Fatalf("the login must already be stored when the response arrives, got %d rows", len(rows))
 	}
 	r := rows[0]
-	if r.Action != "login" || r.Outcome != "success" || s(r.UserID) != id || s(r.UserName) != "Local alice" || r.Status != 200 {
+	if r.Action != "login" || r.Outcome != "success" || s(r.UserID) != id || s(r.UserName) != id || r.Status != 200 {
 		t.Errorf("login row: %+v", r)
 	}
-	if r.IP == nil || r.RequestID == nil || s(r.UserAgent) != "audit-test-browser/1.0" || r.Method != "POST" || r.Route != "/api/auth/login/local" {
+	if r.IP == nil || r.RequestID == nil || s(r.UserAgent) != "audit-test-browser/1.0" || r.Method != "POST" || r.Route != "/api/auth/login" {
 		t.Errorf("request metadata missing: %+v", r)
 	}
-	if r.Details["method"] != "password" || len(r.Roles) != 1 || r.Roles[0] != "hr" {
+	if r.Details["method"] != "wecom" || len(r.Roles) != 1 || r.Roles[0] != "hr" {
 		t.Errorf("how and as whom: %+v roles=%v", r.Details, r.Roles)
 	}
 	if rid := resp.Header.Get("X-Request-ID"); rid == "" || rid != s(r.RequestID) {
@@ -46,53 +41,16 @@ func TestAuditPasswordLoginIsStoredSynchronously(t *testing.T) {
 	}
 }
 
-// The three ways a password sign-in can fail look identical to the client but are told apart in the trail.
-func TestAuditFailedLoginsAreRecordedAndTheClientLearnsNothing(t *testing.T) {
+// A secret in the address of a sign-in is not kept in the trail, whatever it is called.
+func TestAuditLoginWithSecretsInTheQueryNeverStoresThem(t *testing.T) {
 	env := testutil.New(t)
-	passwordUser(t, env, "bob", goodPassword)
-	env.Exec(t, `INSERT INTO users (id, name, status, username, auth_type) VALUES ('wecom-carol','Carol','active','carol','wework')`)
-
-	cases := []struct{ user, pass, reason string }{
-		{"nobody", "Whatever1", "unknown_or_inactive_user"},
-		{"bob", "WrongPassw0rd!", "wrong_password"},
-		{"carol", "Whatever1", "not_local_account"},
-	}
-	var bodies [][]byte
-	for _, c := range cases {
-		resp := localLogin(t, env, c.user, c.pass)
-		want(t, resp, 401)
-		bodies = append(bodies, resp.Body)
-	}
-	if !bytes.Equal(bodies[0], bodies[1]) || !bytes.Equal(bodies[1], bodies[2]) {
-		t.Fatalf("the responses must be byte-for-byte identical:\n%s\n%s\n%s", bodies[0], bodies[1], bodies[2])
-	}
-
-	rows := auditRowsNow(t, env, "category = 'auth'") // synchronous: no flush
-	if len(rows) != 3 {
-		t.Fatalf("want 3 failed-login rows, got %d", len(rows))
-	}
-	for i, r := range rows {
-		if r.Action != "login_failed" || r.Outcome != "failure" || r.UserID != nil || r.Status != 401 {
-			t.Errorf("row %d: %+v", i, r)
-		}
-		if r.Details["attempted_username"] != cases[i].user || r.Details["reason"] != cases[i].reason || r.Details["method"] != "password" {
-			t.Errorf("row %d details %v, want user %s reason %s", i, r.Details, cases[i].user, cases[i].reason)
-		}
-		for _, secret := range []string{cases[i].pass, goodPassword} {
-			if strings.Contains(r.Text, secret) {
-				t.Errorf("row %d stores a password: %s", i, r.Text)
-			}
-		}
-	}
-}
-
-func TestAuditLoginWithAPasswordInTheQueryNeverStoresIt(t *testing.T) {
-	env := testutil.New(t)
-	passwordUser(t, env, "dave", goodPassword)
-	env.Do(t, testutil.Anonymous, "POST", "/api/auth/login/local?password=QueryPassw0rd&token=QueryToken",
-		map[string]any{"username": "dave", "password": goodPassword})
+	env.CreateUser(t, "local-dave", 0, "hr")
+	env.Exec(t, `UPDATE users SET wecom_user_id = 'wx-dave' WHERE id = 'local-dave'`)
+	env.WeComLoginCode("code-dave", "wx-dave")
+	env.Do(t, testutil.Anonymous, "POST", "/api/auth/login?password=QueryPassw0rd&token=QueryToken",
+		map[string]any{"code": "code-dave", "type": "qr"})
 	for _, r := range auditRows(t, env, "true") {
-		for _, secret := range []string{"QueryPassw0rd", "QueryToken", goodPassword} {
+		for _, secret := range []string{"QueryPassw0rd", "QueryToken", "code-dave"} {
 			if strings.Contains(r.Text, secret) {
 				t.Errorf("%q stored in %s", secret, r.Text)
 			}
@@ -174,14 +132,12 @@ func TestAuditSignInThatFailsWithAServerErrorIsAFailedAttempt(t *testing.T) {
 
 func TestAuditLogout(t *testing.T) {
 	env := testutil.New(t)
-	passwordUser(t, env, "erin", goodPassword)
-	var d loginData
-	localLogin(t, env, "erin", goodPassword).Decode(t, &d)
+	d := loginAs(t, env, "erin", "wx-erin")
 
 	req := env.DoWithToken(t, d.AccessToken, "POST", "/api/auth/logout")
 	want(t, req, 204)
 	rows := auditRowsNow(t, env, "action = 'logout'") // synchronous
-	if len(rows) != 1 || s(rows[0].UserID) != "local_erin" || rows[0].Category != "auth" || rows[0].Outcome != "success" {
+	if len(rows) != 1 || s(rows[0].UserID) != "erin" || rows[0].Category != "auth" || rows[0].Outcome != "success" {
 		t.Fatalf("logout row: %+v", rows)
 	}
 	if strings.Contains(rows[0].Text, d.AccessToken) {
@@ -191,7 +147,6 @@ func TestAuditLogout(t *testing.T) {
 
 func TestAuditTokenRefresh(t *testing.T) {
 	env := testutil.New(t)
-	passwordUser(t, env, "frank", goodPassword)
 	env.CreateUser(t, "local-rf", 0, "t_full")
 	env.Exec(t, `UPDATE users SET wecom_user_id = 'wx-rf' WHERE id = 'local-rf'`)
 	env.WeComLoginCode("code-rf", "wx-rf")
@@ -290,17 +245,17 @@ func TestAuditActivationAndPasskeyLogin(t *testing.T) {
 	}
 }
 
-// A request that never reaches a handler (rate limit) is still a failed sign-in attempt.
-func TestAuditRateLimitedLoginIsRecorded(t *testing.T) {
+// A request that never reaches a handler (rate limit) is still a failed attempt: here a link tried over and over.
+func TestAuditRateLimitedActivationIsRecorded(t *testing.T) {
 	env := testutil.New(t)
-	for i := 0; i < 12; i++ {
-		localLogin(t, env, "nobody", "Whatever1")
+	for i := 0; i < 32; i++ {
+		env.Do(t, testutil.Anonymous, "POST", "/api/auth/activate/no-such-link/finish", map[string]any{"name": "x", "credential": map[string]any{}})
 	}
 	rows := auditRows(t, env, "status = 429")
 	if len(rows) == 0 {
 		t.Fatal("rate-limited attempts must be in the trail")
 	}
-	if r := rows[0]; r.Action != "login_failed" || r.Summary == nil || *r.Summary != "rate limited" {
+	if r := rows[0]; r.Action != "activate_failed" || r.Summary == nil || *r.Summary != "rate limited" {
 		t.Errorf("rate limited row: %+v", r)
 	}
 }

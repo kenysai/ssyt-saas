@@ -25,18 +25,18 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 func (r *Repository) GetUserByID(ctx context.Context, id string) (*User, error) {
 	query := `
 		SELECT id, employee_id, name, avatar, status, last_login_at, created_at, updated_at, deleted_at,
-		       password_hash, auth_type, username, wecom_user_id
+		       auth_type, username, wecom_user_id
 		FROM users WHERE id = $1 AND deleted_at IS NULL
 	`
 	user := &User{}
 	var lastLoginAt, deletedAt *time.Time
 	var employeeID *int
-	var username, avatar, wecomUserID, passwordHash, authType sql.NullString
+	var username, avatar, wecomUserID, authType sql.NullString
 
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&user.ID, &employeeID, &user.Name, &avatar, &user.Status,
 		&lastLoginAt, &user.CreatedAt, &user.UpdatedAt, &deletedAt,
-		&passwordHash, &authType, &username, &wecomUserID,
+		&authType, &username, &wecomUserID,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -57,23 +57,11 @@ func (r *Repository) GetUserByID(ctx context.Context, id string) (*User, error) 
 	if wecomUserID.Valid {
 		user.WeComUserID = &wecomUserID.String
 	}
-	// password_hash is NULL for accounts without a local password (e.g. WeCom/passkey only).
-	if passwordHash.Valid {
-		user.PasswordHash = passwordHash.String
-	}
 	if authType.Valid {
 		user.AuthType = authType.String
 	}
 
 	return user, nil
-}
-
-func (r *Repository) UpdatePasswordHash(ctx context.Context, userID, hash string) error {
-	_, err := r.pool.Exec(ctx,
-		`UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`,
-		userID, hash,
-	)
-	return err
 }
 
 func (r *Repository) UpdateWeComUserID(ctx context.Context, userID, wecomUserID string) error {
@@ -95,18 +83,18 @@ func (r *Repository) ClearWeComUserID(ctx context.Context, userID string) error 
 func (r *Repository) GetUserByWeComUserID(ctx context.Context, wecomUserID string) (*User, error) {
 	query := `
 		SELECT id, employee_id, name, avatar, status, last_login_at, created_at, updated_at, deleted_at,
-		       password_hash, auth_type, username, wecom_user_id
+		       auth_type, username, wecom_user_id
 		FROM users WHERE wecom_user_id = $1 AND deleted_at IS NULL AND status = 'active'
 	`
 	user := &User{}
 	var lastLoginAt, deletedAt *time.Time
 	var employeeID *int
-	var username, avatar, wecomUID, passwordHash, authType sql.NullString
+	var username, avatar, wecomUID, authType sql.NullString
 
 	err := r.pool.QueryRow(ctx, query, wecomUserID).Scan(
 		&user.ID, &employeeID, &user.Name, &avatar, &user.Status,
 		&lastLoginAt, &user.CreatedAt, &user.UpdatedAt, &deletedAt,
-		&passwordHash, &authType, &username, &wecomUID,
+		&authType, &username, &wecomUID,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -127,9 +115,6 @@ func (r *Repository) GetUserByWeComUserID(ctx context.Context, wecomUserID strin
 	if wecomUID.Valid {
 		user.WeComUserID = &wecomUID.String
 	}
-	if passwordHash.Valid {
-		user.PasswordHash = passwordHash.String
-	}
 	if authType.Valid {
 		user.AuthType = authType.String
 	}
@@ -139,18 +124,18 @@ func (r *Repository) GetUserByWeComUserID(ctx context.Context, wecomUserID strin
 func (r *Repository) GetUserByUsername(ctx context.Context, username string) (*User, error) {
 	query := `
 		SELECT id, employee_id, name, avatar, status, last_login_at, created_at, updated_at, deleted_at,
-		       password_hash, auth_type, username
+		       auth_type, username
 		FROM users WHERE username = $1 AND deleted_at IS NULL AND status = 'active'
 	`
 	user := &User{}
 	var lastLoginAt, deletedAt *time.Time
 	var employeeID *int
-	var avatar, passwordHash, authType, usernameNull sql.NullString
+	var avatar, authType, usernameNull sql.NullString
 
 	err := r.pool.QueryRow(ctx, query, username).Scan(
 		&user.ID, &employeeID, &user.Name, &avatar, &user.Status,
 		&lastLoginAt, &user.CreatedAt, &user.UpdatedAt, &deletedAt,
-		&passwordHash, &authType, &usernameNull,
+		&authType, &usernameNull,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -168,9 +153,6 @@ func (r *Repository) GetUserByUsername(ctx context.Context, username string) (*U
 	if usernameNull.Valid {
 		user.Username = usernameNull.String
 	}
-	if passwordHash.Valid {
-		user.PasswordHash = passwordHash.String
-	}
 	if authType.Valid {
 		user.AuthType = authType.String
 	}
@@ -180,13 +162,13 @@ func (r *Repository) GetUserByUsername(ctx context.Context, username string) (*U
 
 func (r *Repository) CreateUser(ctx context.Context, user *User) error {
 	query := `
-		INSERT INTO users (id, employee_id, name, avatar, status, password_hash, auth_type, username, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		INSERT INTO users (id, employee_id, name, avatar, status, auth_type, username, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 	`
 	now := time.Now()
 	_, err := r.pool.Exec(ctx, query,
 		user.ID, user.EmployeeID, user.Name, user.Avatar, user.Status,
-		user.PasswordHash, user.AuthType, user.Username,
+		user.AuthType, user.Username,
 		now, now,
 	)
 	if err != nil {
@@ -200,12 +182,12 @@ func (r *Repository) CreateUser(ctx context.Context, user *User) error {
 func (r *Repository) UpdateUser(ctx context.Context, user *User) error {
 	query := `
 		UPDATE users SET
-			employee_id = $2, name = $3, avatar = $4, status = $5, password_hash = $6, updated_at = $7
+			employee_id = $2, name = $3, avatar = $4, status = $5, updated_at = $6
 		WHERE id = $1 AND deleted_at IS NULL
 	`
 	now := time.Now()
 	result, err := r.pool.Exec(ctx, query,
-		user.ID, user.EmployeeID, user.Name, user.Avatar, user.Status, user.PasswordHash, now,
+		user.ID, user.EmployeeID, user.Name, user.Avatar, user.Status, now,
 	)
 	if err != nil {
 		return err

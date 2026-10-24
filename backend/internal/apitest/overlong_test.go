@@ -379,19 +379,15 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 			body: map[string]any{"note": "出库", "outbound_reason": "retired"}},
 		// users and roles
 		{route: "POST /api/users", path: fixed("/api/users"), ok: 201, body: map[string]any{
-			"name": "用户#N#", "avatar": "https://example.com/a.png", "username": "user#N#", "password": goodPassword}},
+			"name": "用户#N#", "avatar": "https://example.com/a.png", "username": "user#N#"}},
 		{route: "PUT /api/users/:id", path: fixed("/api/users/ovl-user"), ok: 200, body: map[string]any{
-			"name": "用户#N#", "avatar": "https://example.com/a.png", "status": "active", "password": goodPassword}},
+			"name": "用户#N#", "avatar": "https://example.com/a.png", "status": "active"}},
 		{route: "POST /api/roles", path: fixed("/api/roles"), ok: 201, body: map[string]any{
 			"code": "test_ovl_#N#", "name": "角色#N#", "description": "说明", "menu_codes": []any{"menu:employees"}, "data_scope": "all", "recruit_data_scope": "all"}},
 		{route: "PUT /api/roles/:id", path: fixed("/api/roles/" + itoa(role)), ok: 200, body: map[string]any{
 			"name": "角色#N#", "description": "说明", "menu_codes": []any{"menu:employees"}, "data_scope": "all", "recruit_data_scope": "all"}},
 		{route: "PUT /api/roles/:id/permissions", path: fixed("/api/roles/" + itoa(role) + "/permissions"), ok: 204,
 			body: map[string]any{"permission_codes": []any{"employee:view"}}},
-		{route: "POST /api/auth/login/local", path: fixed("/api/auth/login/local"), ok: 401,
-			body: map[string]any{"username": "nobody#N#", "password": "Wrong1234"}},
-		{route: "PATCH /api/auth/me/password", path: fixed("/api/auth/me/password"), ok: 400, user: passwordUser(t, env, "ovl_pw", goodPassword),
-			body: map[string]any{"current_password": "Wrong1234", "new_password": goodPassword + "2"}},
 		// WeCom calendar (a local store)
 		{route: "POST /api/wecom/calendar/events", path: fixed("/api/wecom/calendar/events"), ok: 201, body: map[string]any{
 			"title": "日程", "description": "说明", "start_time": "2026-01-01T09:00:00Z", "end_time": "2026-01-01T10:00:00Z",
