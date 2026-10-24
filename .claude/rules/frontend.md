@@ -130,6 +130,16 @@ sx={{
 <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
 ```
 
+## 页面内边距（IMPORTANT）
+
+**页面内容离白色面板边缘的距离只在一个地方设置：`AppLayout` 里包着 `<Outlet />` 的白色面板（`p: { xs: 1.5, sm: 2 }`，窄屏 12px、`sm` 以上 16px）。页面和共享组件一律不再自己加外边距。**
+
+- 页面根节点用 `<Box>` 或 `height: '100%'` 的 flex 容器即可，**不要写 `p: 2` / `px: 2`**；`ListPageShell`、`ReportLayout` 也不带内边距。
+- 页面里的标签栏（`Tabs`）同样不加 `px`：它的底部分隔线随面板内边距缩进，与下面的内容左对齐。标签栏下方的间距用 `pt: 2`。
+- 要改全站页边距，只改 `AppLayout` 那一处。
+- `ListPageShell` 的 Card 不裁剪（`overflow: 'visible'`、无圆角）：它的边缘就是内容边缘，裁剪会切掉边缘控件的聚焦光圈、阴影和浮动标签。
+- 回归检查：`frontend/e2e/layout-padding.spec.ts` 量每个页面根节点离面板边缘的距离（桌面 16px、窄屏 12px），新增页面时把路由加进它的 `PAGES`。
+
 ## AppBar 操作按钮规范（IMPORTANT）
 
 ### 放置机制
