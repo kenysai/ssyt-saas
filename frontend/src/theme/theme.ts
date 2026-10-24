@@ -228,6 +228,8 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           fontSize: '0.8125rem',
+          // MUI centres a resting label in a 56px field; ours is about 35px (see MuiOutlinedInput), so it sat low
+          '&.MuiInputLabel-outlined:not(.MuiInputLabel-shrink)': { transform: 'translate(14px, 8px) scale(1)' },
         },
         sizeSmall: {
           fontSize: '0.75rem',
