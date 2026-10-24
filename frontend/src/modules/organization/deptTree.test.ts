@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Department } from './api'
-import { changesParent, descendantIds, findDepartment, flattenWithPath, resolveMove, zoneFor } from './deptTree'
+import { changesParent, descendantIds, findDepartment, flattenWithPath, resolveMove, subtreeCount, zoneFor } from './deptTree'
 
 const d = (id: number, name: string, children: Department[] = []): Department =>
   ({ id, name, order_index: 0, created_at: '', updated_at: '', children }) as Department
@@ -72,5 +72,18 @@ describe('tree helpers', () => {
     expect(changesParent(tree, 2, { parentId: 4, index: 0 })).toBe(true)
     expect(changesParent(tree, 2, { parentId: null, index: 0 })).toBe(true)
     expect(changesParent(tree, 2, { parentId: 1, index: 1 })).toBe(false)
+  })
+})
+
+describe('subtreeCount', () => {
+  const counted = (id: number, members: number | undefined, children: Department[] = []): Department => ({ ...d(id, `D${id}`, children), member_count: members })
+
+  it('adds the people of a department to those of everything below it', () => {
+    expect(subtreeCount(counted(1, 2, [counted(2, 3), counted(3, 1, [counted(4, 4)])]))).toBe(10)
+  })
+
+  it('counts a department whose tree gave no number as empty', () => {
+    expect(subtreeCount(counted(1, undefined, [counted(2, 3)]))).toBe(3)
+    expect(subtreeCount(d(1, 'A'))).toBe(0)
   })
 })

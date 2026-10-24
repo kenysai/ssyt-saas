@@ -12,6 +12,7 @@ export interface Department {
   order_index: number            // 排序
   department_leader?: string     // 部门负责人UserID列表，逗号分隔
   hide_dept?: boolean            // 是否隐藏该部门
+  member_count?: number          // 本部门自己的在职人数(不含下级部门);只有部门树接口返回
   created_at: string
   updated_at: string
   children?: Department[]

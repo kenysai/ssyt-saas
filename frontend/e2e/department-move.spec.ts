@@ -39,9 +39,8 @@ test.describe('department tree: drag and drop across levels', () => {
     return walk(tree.departments, null)
   }
 
-  async function openEditor(page: Page) {
+  async function openTree(page: Page) {
     await page.goto('/departments')
-    await page.getByRole('tab', { name: t('org.tab.edit') }).click()
   }
 
   const row = (page: Page, id: number) => page.getByTestId(`dept-row-${id}`)
@@ -75,7 +74,7 @@ test.describe('department tree: drag and drop across levels', () => {
     const a = await make(uniq('MoveA'))
     const b = await make(uniq('MoveB'))
     const a1 = await make(uniq('MoveA1'), a.id)
-    await openEditor(page)
+    await openTree(page)
     await expect(row(page, a1.id)).toBeVisible()
 
     await drag(page, handle(page, a1.id, a1.name), row(page, b.id), 'middle')
@@ -92,7 +91,7 @@ test.describe('department tree: drag and drop across levels', () => {
     const a = await make(uniq('KeepA'))
     const b = await make(uniq('KeepB'))
     const a1 = await make(uniq('KeepA1'), a.id)
-    await openEditor(page)
+    await openTree(page)
     await expect(row(page, a1.id)).toBeVisible()
 
     await drag(page, handle(page, a1.id, a1.name), row(page, b.id), 'middle')
@@ -103,7 +102,7 @@ test.describe('department tree: drag and drop across levels', () => {
   test('a sub-department can be taken up to the top level, next to the department it was dropped beside', async ({ page }) => {
     const a = await make(uniq('TopA'))
     const a1 = await make(uniq('TopA1'), a.id)
-    await openEditor(page)
+    await openTree(page)
     await expect(row(page, a1.id)).toBeVisible()
 
     await drag(page, handle(page, a1.id, a1.name), row(page, a.id), 'bottom') // behind A, at A's level
@@ -117,7 +116,7 @@ test.describe('department tree: drag and drop across levels', () => {
   test('reordering among siblings needs no confirmation', async ({ page }) => {
     const p = await make(uniq('Order'))
     const k = [await make(`${p.name}-1`, p.id), await make(`${p.name}-2`, p.id), await make(`${p.name}-3`, p.id)]
-    await openEditor(page)
+    await openTree(page)
     await expect(row(page, k[2].id)).toBeVisible()
 
     await drag(page, handle(page, k[2].id, k[2].name), row(page, k[0].id), 'top') // the last one to the front
@@ -129,7 +128,7 @@ test.describe('department tree: drag and drop across levels', () => {
     const a = await make(uniq('CycleA'))
     const b = await make(uniq('CycleB'))
     const a1 = await make(uniq('CycleA1'), a.id)
-    await openEditor(page)
+    await openTree(page)
     await expect(row(page, a1.id)).toBeVisible()
 
     await drag(page, handle(page, a1.id, a1.name), row(page, b.id), 'middle')
@@ -151,7 +150,7 @@ test.describe('department tree: drag and drop across levels', () => {
   test('a department cannot be dropped into its own sub-department', async ({ page }) => {
     const a = await make(uniq('SelfA'))
     const a1 = await make(uniq('SelfA1'), a.id)
-    await openEditor(page)
+    await openTree(page)
     await expect(row(page, a1.id)).toBeVisible()
 
     await drag(page, handle(page, a.id, a.name), row(page, a1.id), 'middle')

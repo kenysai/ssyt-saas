@@ -1,0 +1,79 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/test/render'
+import { useAuthStore } from '@/store/authStore'
+import { certificationApi, employeeApi, type Employee } from '@/modules/employee/api'
+import { departmentApi, type Department } from '../api'
+import { DepartmentsPage } from './DepartmentsPage'
+
+const ok = <T,>(data: T) => ({ success: true as const, data })
+const dept = (id: number, name: string, children: Department[] = [], member_count = 0, extra: Partial<Department> = {}) =>
+  ({ id, name, order_index: id, created_at: '', updated_at: '', children, member_count, ...extra }) as Department
+const tree = [dept(1, '研发中心', [dept(2, '平台组', [], 1)], 0), dept(3, '销售部', [], 2)]
+const zhang = { id: 7, name: '张三', employee_no: 'E7', base_level: 'senior', status: 'active' } as Employee
+
+beforeEach(() => {
+  useAuthStore.setState({ permissions: ['department:edit'], user: null })
+  vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments: tree }))
+  vi.spyOn(departmentApi, 'get').mockImplementation(async (id) =>
+    ok({ ...(id === 2 ? tree[0].children![0] : tree[1]), leader: { id: 7, name: '张三', employee_no: 'E7' } }) as never)
+  vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [zhang], total: 1, page: 1, page_size: 1000 }) as never)
+  vi.spyOn(certificationApi, 'getAllByEmployee').mockResolvedValue(ok({ client_certifications: [], project_certifications: [] }) as never)
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  useAuthStore.setState({ permissions: [], user: null })
+})
+
+const show = async () => {
+  renderWithProviders(<DepartmentsPage />)
+  await screen.findByText('研发中心')
+}
+
+describe('DepartmentsPage', () => {
+  it('has no tabs: the tree is the page, and its people are on the right', async () => {
+    await show()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    expect(screen.getByRole('tree')).toBeInTheDocument()
+    expect(screen.getByText('请选择左侧部门查看详情')).toBeInTheDocument()
+  })
+
+  it('shows where the chosen department is, who leads it and who is in it', async () => {
+    await show()
+    await userEvent.click(screen.getByText('平台组'))
+    expect(await screen.findByText('研发中心 / 平台组')).toBeInTheDocument()
+    expect(await screen.findByText('负责人: 张三')).toBeInTheDocument()
+    expect(await screen.findByRole('cell', { name: '张三' })).toBeInTheDocument()
+    expect(employeeApi.list).toHaveBeenCalledWith({ department_id: 2, page_size: 1000 })
+  })
+
+  it('offers import and adding a root department with the edit right', async () => {
+    await show()
+    expect(screen.getByRole('button', { name: '批量导入' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '添加根部门' })).toBeInTheDocument()
+  })
+
+  it('offers only browsing and refreshing without it', async () => {
+    useAuthStore.setState({ permissions: [], user: null })
+    await show()
+    expect(screen.queryByRole('button', { name: '批量导入' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '添加根部门' })).not.toBeInTheDocument()
+    expect(screen.queryByTitle('删除')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '刷新' })).toBeInTheDocument()
+  })
+
+  it('opens the form for a sub-department from the row of its parent', async () => {
+    await show()
+    await userEvent.click(within(screen.getByTestId('dept-row-3')).getByTitle('添加子部门'))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('添加部门')).toBeInTheDocument()
+  })
+
+  it('asks for the tree again on refresh', async () => {
+    await show()
+    const calls = vi.mocked(departmentApi.tree).mock.calls.length
+    await userEvent.click(screen.getByRole('button', { name: '刷新' }))
+    await waitFor(() => expect(vi.mocked(departmentApi.tree).mock.calls.length).toBeGreaterThan(calls))
+  })
+})

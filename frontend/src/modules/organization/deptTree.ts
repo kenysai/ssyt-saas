@@ -92,3 +92,9 @@ export function resolveMove(tree: Department[], activeId: number, overId: number
 export function changesParent(tree: Department[], activeId: number, target: MoveTarget): boolean {
   return (indexTree(tree).parentOf.get(activeId) ?? null) !== target.parentId
 }
+
+// The people in a department and everything below it, as the tree shows them (someone in two departments of one
+// branch is counted in each).
+export function subtreeCount(dept: Department): number {
+  return (dept.member_count ?? 0) + (dept.children ?? []).reduce((sum, c) => sum + subtreeCount(c), 0)
+}

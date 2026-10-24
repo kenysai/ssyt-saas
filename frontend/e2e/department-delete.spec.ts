@@ -33,7 +33,6 @@ test.describe('deleting a department', () => {
 
   async function startDelete(page: Page, id: number) {
     await page.goto('/departments')
-    await page.getByRole('tab', { name: t('org.tab.edit') }).click()
     const row = page.getByTestId(`dept-row-${id}`)
     await expect(row).toBeVisible()
     await row.getByRole('button', { name: t('common.action.delete') }).click()

@@ -4,6 +4,7 @@ import { Box, Typography, Avatar, Table, TableBody, TableCell, TableHead, TableR
 import { Visibility as VisibilityIcon } from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
 import type { Employee, EmployeeProjectCertification, EmployeeClientCertification } from '@/modules/employee/api'
+import type { Department } from '../api'
 import { BASE_LEVEL_LABELS, type BaseLevel, certificationApi } from '@/modules/employee/api'
 import { EmployeeProjectInfo } from '@/modules/employee/components/EmployeeProjectInfo'
 import { EmployeeAuditHistory } from '@/modules/employee/components/EmployeeAuditHistory'
@@ -13,11 +14,14 @@ import { formatDate } from '@/utils/date'
 interface DeptDetailPanelProps {
   departmentId?: number
   departmentName?: string
+  // The department itself and its path in the tree ("A / B"), for the header; the people are `employees`.
+  department?: Department
+  path?: string
   employees: Employee[]
   isLoading?: boolean
 }
 
-export function DeptDetailPanel({ departmentId, departmentName, employees, isLoading }: DeptDetailPanelProps) {
+export function DeptDetailPanel({ departmentId, departmentName, department, path, employees, isLoading }: DeptDetailPanelProps) {
   const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const { t } = useTranslation()
@@ -167,13 +171,27 @@ export function DeptDetailPanel({ departmentId, departmentName, employees, isLoa
 
   return (
     <Box sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
-        <Typography variant="h6">
-          {t('org.deptDetail.title', { name: departmentName })}
-        </Typography>
-        {departmentId && (
-          <Chip label={`ID: ${departmentId}`} size="small" variant="outlined" />
+      <Box sx={{ mb: 2 }}>
+        {path && path.includes(' / ') && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{path}</Typography>
         )}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+          <Typography variant="h6" sx={{ mr: 1 }}>
+            {t('org.deptDetail.title', { name: departmentName })}
+          </Typography>
+          {departmentId && (
+            <Chip label={`ID: ${departmentId}`} size="small" variant="outlined" />
+          )}
+          {department?.leader && (
+            <Chip label={`${t('deptSettings.field.leader')}: ${department.leader.name}`} size="small" variant="outlined" />
+          )}
+          {department?.wecom_id && (
+            <Chip label={`WX:${department.wecom_id}`} size="small" color="primary" variant="outlined" />
+          )}
+          {department?.hide_dept && (
+            <Chip label={t('deptSettings.hidden')} size="small" variant="outlined" />
+          )}
+        </Box>
       </Box>
 
       {/* 岗位统计 */}
