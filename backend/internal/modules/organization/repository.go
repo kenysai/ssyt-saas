@@ -257,10 +257,13 @@ func (r *Repository) List(ctx context.Context, filter *DepartmentFilter) ([]*Dep
 // GetTree gets all departments as a tree structure
 func (r *Repository) GetTree(ctx context.Context) ([]*Department, error) {
 	query := `
-		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
-		FROM departments
-		WHERE deleted_at IS NULL
-		ORDER BY sort_order, name
+		SELECT d.id, d.name, d.parent_id, d.leader_id, d.wx_dept_id, d.wx_parent_id, d.sort_order, d.department_leader, d.hide_dept,
+		       d.created_at, d.updated_at, d.deleted_at,
+		       (SELECT count(*) FROM employee_departments ed JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL
+		         WHERE ed.department_id = d.id)
+		FROM departments d
+		WHERE d.deleted_at IS NULL
+		ORDER BY d.sort_order, d.name
 	`
 
 	rows, err := r.pool.Query(ctx, query)
@@ -274,6 +277,7 @@ func (r *Repository) GetTree(ctx context.Context) ([]*Department, error) {
 
 	for rows.Next() {
 		dept := &Department{}
+		var members int
 		err := rows.Scan(
 			&dept.ID,
 			&dept.Name,
@@ -287,10 +291,12 @@ func (r *Repository) GetTree(ctx context.Context) ([]*Department, error) {
 			&dept.CreatedAt,
 			&dept.UpdatedAt,
 			&dept.DeletedAt,
+			&members,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan department: %w", err)
 		}
+		dept.MemberCount = &members
 		allDepts = append(allDepts, dept)
 		deptMap[dept.ID] = dept
 	}
@@ -440,8 +446,9 @@ func (r *Repository) HasCycle(ctx context.Context, deptID int, newParentID int) 
 
 // GetDepartmentLeader gets the leader info for a department
 func (r *Repository) GetDepartmentLeader(ctx context.Context, leaderID int) (*EmployeeInfo, error) {
+	// position is optional: someone without one is still a leader
 	query := `
-		SELECT id, name, employee_no, position
+		SELECT id, name, employee_no, COALESCE(position, '')
 		FROM employees
 		WHERE id = $1 AND deleted_at IS NULL
 	`

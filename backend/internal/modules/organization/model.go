@@ -24,6 +24,9 @@ type Department struct {
 	// Relations
 	Children    []*Department `json:"children,omitempty"`
 	Leader      *EmployeeInfo `json:"leader,omitempty"` // For display
+
+	// MemberCount is the people (not deleted) in this department itself, without its sub-departments. Only the tree fills it.
+	MemberCount *int `json:"member_count,omitempty"`
 	Parent      *Department   `json:"parent,omitempty"`
 }
 
