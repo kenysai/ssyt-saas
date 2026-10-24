@@ -70,7 +70,7 @@ const { data } = useQuery({
 
 ## 表单（现状说明，非既有规范）
 
-`react-hook-form` + `zod` 已在 `package.json` 里，但**代码里目前零使用**，所有现有表单都是手写 `useState` + 内联 `onChange` + 手动 if 校验。如果新功能要引入 RHF+zod，仓库里没有既有约定可参考，落地前请先和用户确认 schema 文件放哪、命名规则怎么定，不要凭空捏造"现有规范"。
+项目里**没有表单库**（`react-hook-form`、`zod` 曾列在依赖里但从未被使用，已移除），所有现有表单都是手写 `useState` + 内联 `onChange` + 手动 if 校验。如果新功能要引入表单库，仓库里没有既有约定可参考，落地前请先和用户确认库的选择、schema 文件放哪、命名规则怎么定，不要凭空捏造"现有规范"。
 
 ## 页面高度策略（IMPORTANT）
 

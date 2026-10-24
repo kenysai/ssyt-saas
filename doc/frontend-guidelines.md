@@ -1,60 +1,56 @@
 # DGT-SaaS 前端开发规范
 
-## UI 组件库
+本文是前端的入门概览。**具体约定（命名、目录、状态管理、数据请求、页面高度与边距、按钮顺序、i18n 等）以 [`.claude/rules/frontend.md`](../.claude/rules/frontend.md) 为准**，两者冲突时以它为准。
 
-本项目使用 **Material UI (MUI)** 作为 UI 组件库。
+## 技术栈
 
-### 技术栈
-
-- **UI 框架**: [Material UI v5](https://mui.com/material-ui/getting-started/)
+- **框架**: React 18 + TypeScript + Vite
+- **UI 框架**: [Material UI v9](https://mui.com/material-ui/getting-started/)（`@mui/material`，样式引擎 emotion）
 - **图标**: [@mui/icons-material](https://mui.com/material-ui/material-icons/)
-- **数据表格**: [@mui/x-data-grid](https://mui.com/x/react-data-grid/)
-- **日期选择器**: [@mui/x-date-pickers](https://mui.com/x/react-date-pickers/)
-- **树形视图**: [@mui/x-tree-view](https://mui.com/x/react-tree-view/)
-- **表单处理**: [react-hook-form](https://react-hook-form.com/) + [zod](https://zod.dev/)
-- **状态管理**: [Zustand](https://zustand-demo.pmnd.rs/)
-- **数据请求**: [TanStack Query](https://tanstack.com/query/latest)
+- **数据表格**: [@mui/x-data-grid](https://mui.com/x/react-data-grid/)，业务页面通过共享组件 `DataTable` 使用；`material-react-table` 只用在部门汇总报表的树形表格
+- **图表**: [@mui/x-charts](https://mui.com/x/react-charts/)
+- **拖拽**: [dnd-kit](https://dndkit.com/)（组织架构树、职位配置排序）
+- **状态管理**: [Zustand](https://zustand-demo.pmnd.rs/)，只有 `authStore` 一个全局 store
+- **数据请求**: [TanStack Query](https://tanstack.com/query/latest) + `src/api/client.ts` 的 axios 实例
+- **国际化**: react-i18next（`zh` 默认，`en`）
+- **测试**: Vitest + React Testing Library（组件/单元）、Playwright（端到端），见 [`.claude/rules/testing.md`](../.claude/rules/testing.md)
 
-### 为什么选择 Material UI
-
-1. **Google Material Design**: 遵循 Google 的设计规范，提供一致的用户体验
-2. **完整的组件库**: 包含 50+ 预构建组件，覆盖常见业务场景
-3. **TypeScript 支持**: 完整的类型定义
-4. **主题定制**: 灵活的主题系统，支持深色模式
-5. **活跃维护**: 由 MUI Inc. 专业团队维护
+表单、日期没有专门的库：表单是手写的 `useState` 加校验，日期用原生 `type="date"` 的 `TextField`，按月份范围选择用自己的 `MonthRangePicker`。
 
 ## 项目结构
 
 ```
 frontend/src/
-├── app/                    # 应用入口
-│   ├── providers.tsx       # 全局 Providers
-│   └── router.tsx          # 路由配置
-├── components/             # 通用组件
-│   ├── AppLayout.tsx       # 主布局
-│   ├── ConfirmDialog.tsx   # 确认对话框
-│   ├── ToastProvider.tsx   # 消息提示
-│   └── StatusChip.tsx      # 状态标签
-├── theme/                  # 主题配置
-│   ├── theme.ts            # MUI 主题
-│   └── palette.ts          # 色彩配置
-├── layouts/                # 布局组件
-├── pages/                  # 页面组件
-├── modules/                # 业务模块
-│   ├── organization/
-│   ├── employee/
-│   ├── project/
-│   ├── allocation/
-│   └── hr/
-├── api/                    # API 客户端
-└── store/                  # 状态管理
+├── app/            # 应用入口：providers.tsx（全局 Provider、主题）、router.tsx（路由、菜单守卫）
+├── api/            # axios 实例（client.ts）、SSE（sse.ts）、通用类型
+├── components/     # 共享组件，经 index.ts 统一导出（见下表）
+├── layouts/        # 页面外框：MainLayout（带菜单，即 AppLayout）、AuthLayout（登录）、PublicLayout（链接打开的公开页）
+├── pages/          # 不属于某个业务模块的页面：仪表盘、设置、登录
+├── modules/        # 业务模块，每个模块有 api.ts、pages/、必要时 components/
+├── store/          # Zustand store
+├── theme/          # 主题：theme.ts（组件样式）、palette.ts（色彩）
+├── locales/        # zh.json、en.json
+└── utils/          # 日期、错误信息、导入文件解析等
 ```
 
-## 组件使用规范
+### 共享组件
 
-### 1. 导入组件
+| 组件 | 用途 |
+|---|---|
+| `AppLayout` | 主布局：侧边栏、面包屑、白色内容面板（**页面内边距只在这里设置**） |
+| `ListPageShell` | 列表页外壳：筛选行 + 操作按钮 + 撑满剩余高度的内容区 |
+| `DataTable` | 数据表格（封装 DataGrid） |
+| `DetailDrawer` / `DetailSection` / `DetailField` | 右侧详情抽屉及其内的分组、"标签 值"行 |
+| `ConfirmDialog` / `ImportDialog` | 确认框、批量导入 |
+| `PageStats` | 表格上方的一行汇总 |
+| `StatusChip` | 状态标签 |
+| `useToast` | 消息提示 |
 
-从 `@mui/material` 导入组件，避免使用默认导入：
+## 使用约定
+
+### 导入与样式
+
+从 `@mui/material` 具名导入，不用深层路径的默认导入：
 
 ```tsx
 // ✅ 推荐
@@ -64,157 +60,66 @@ import { Button, Card, TextField } from '@mui/material'
 import Button from '@mui/material/Button'
 ```
 
-### 2. 使用 `sx` prop 进行样式定制
-
-MUI 组件支持 `sx` prop，用于快速定制样式：
+样式用 `sx`，颜色和间距取主题值（`'text.secondary'`、`'divider'`、`p: 2`），**不要写死十六进制颜色**（状态色用 `success.main` / `error.main` / `warning.main`）：
 
 ```tsx
-<Box sx={{ 
-  display: 'flex', 
-  gap: 2, 
-  p: 2,
-  bgcolor: 'background.paper',
-  borderRadius: 1 
-}}>
-  {/* content */}
-</Box>
+<Box sx={{ display: 'flex', gap: 2, bgcolor: 'background.paper' }}>{/* content */}</Box>
 ```
 
-### 3. 使用 Grid 进行布局
+### 布局
 
-使用 MUI 的 Grid 组件替代传统的 Row/Col：
+用 `Grid`（v2，`size` 属性）和 `Box`：
 
 ```tsx
 <Grid container spacing={2}>
-  <Grid size={{ xs: 12, md: 6 }}>
-    <TextField fullWidth />
-  </Grid>
-  <Grid size={{ xs: 12, md: 6 }}>
-    <Button fullWidth>Submit</Button>
-  </Grid>
+  <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth /></Grid>
+  <Grid size={{ xs: 12, md: 6 }}><Button fullWidth>Submit</Button></Grid>
 </Grid>
 ```
 
-### 4. 使用 DataGrid 替代 Table
+页面的内边距、高度分配、按钮摆放见 [`.claude/rules/frontend.md`](../.claude/rules/frontend.md) 的"页面内边距""页面高度策略""AppBar 操作按钮规范"。
 
-对于数据列表，使用 `DataGrid` 组件：
+### 列表、详情、弹窗
 
-```tsx
-import { DataGrid, GridColDef } from '@mui/x-data-grid'
-
-const columns: GridColDef[] = [
-  { field: 'name', headerName: '名称', width: 150 },
-  { field: 'status', headerName: '状态', width: 100 },
-]
-
-<DataGrid
-  rows={data}
-  columns={columns}
-  initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
-/>
-```
-
-### 5. 使用 Dialog 替代 Modal
-
-```tsx
-import { Dialog, DialogTitle, DialogContent, DialogActions } from '@mui/material'
-
-<Dialog open={open} onClose={onClose}>
-  <DialogTitle>标题</DialogTitle>
-  <DialogContent>内容</DialogContent>
-  <DialogActions>
-    <Button onClick={onClose}>取消</Button>
-    <Button variant="contained" onClick={onConfirm}>确定</Button>
-  </DialogActions>
-</Dialog>
-```
-
-### 6. 使用 Snackbar 显示消息
-
-使用项目提供的 `useToast` hook：
+- **列表页**用 `ListPageShell` + `DataTable`，不要直接写 `DataGrid` 或自己拼外壳。
+- **只读详情**用 `DetailDrawer`（统一的头部、关闭按钮、滚动内容、可选底栏）；有表单的操作用 `Dialog`。
+- **消息提示**用 `useToast`：
 
 ```tsx
 import { useToast } from '@/components'
 
 const toast = useToast()
-
 toast.success('操作成功')
 toast.error('操作失败')
 ```
 
-## 主题配置
-
-主题文件位于 `src/theme/theme.ts`，当前使用深蓝紫色主题：
+### 图标
 
 ```tsx
-// 主题色
-primary: {
-  main: '#7C3AED',  // 深蓝紫色
-  light: '#A78BFA',
-  dark: '#5B21B6',
-}
-```
-
-## 表单处理
-
-使用 react-hook-form 处理表单：
-
-```tsx
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
-
-const schema = z.object({
-  name: z.string().min(1, '请输入名称'),
-  email: z.string().email('邮箱格式不正确'),
-})
-
-const { register, handleSubmit, formState: { errors } } = useForm({
-  resolver: zodResolver(schema)
-})
-```
-
-## 图标使用
-
-从 `@mui/icons-material` 导入图标：
-
-```tsx
-import { 
-  Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
-  Search as SearchIcon,
-} from '@mui/icons-material'
+import { Add as AddIcon, Edit as EditIcon } from '@mui/icons-material'
 
 <Button startIcon={<AddIcon />}>添加</Button>
 ```
 
-## 常见组件映射
+## 主题
 
-| Ant Design | Material UI |
-|------------|-------------|
-| `Table` | `DataGrid` |
-| `Card` | `Card` |
-| `Button` | `Button` |
-| `Form` | `TextField` + `FormControl` |
-| `Modal` | `Dialog` |
-| `Input` | `TextField` |
-| `Select` | `Select` |
-| `Space` | `Stack` / `Box` with `gap` |
-| `Tag` | `Chip` |
-| `message` | `useToast` |
-| `Spin` | `CircularProgress` |
-| `Row/Col` | `Grid` |
-| `Tabs` | `Tabs` |
-| `Drawer` | `Drawer` |
-| `Switch` | `Switch` |
-| `DatePicker` | `DatePicker` (from @mui/x-date-pickers) |
+主题在 `src/theme/theme.ts` 与 `palette.ts`，风格是中性灰底加 Indigo 主色，方向是简洁的现代后台：
+
+- 主色 `#4F46E5`（Indigo），辅助色 `#7C3AED`；灰阶是中性 zinc 灰，背景 `#F7F7F9`。
+- 圆角：按钮和输入框 10，卡片和表格 16，弹窗 20；主按钮是靠近纯色的轻微渐变。
+- 输入框聚焦有 3px 柔和光圈；弹窗背景加深并虚化。
+- 字体 Plus Jakarta Sans，中文回退到系统字体。
+
+改全站外观只改主题文件，不要在页面里逐个覆盖。
+
+## 表单
+
+没有表单库，所有表单都是手写的 `useState` 加内联 `onChange` 和手动校验。新功能沿用这种写法；如果需要引入表单库，先和团队确认 schema 放哪里、怎么命名（详见 [`.claude/rules/frontend.md`](../.claude/rules/frontend.md)）。
 
 ## 参考资料
 
 - [Material UI 官方文档](https://mui.com/material-ui/getting-started/)
-- [MUI 组件 API](https://mui.com/material-ui/api/)
 - [MUI 主题定制](https://mui.com/material-ui/customization/theming/)
-- [MUI Grid 系统](https://mui.com/system/grid/)
+- [MUI Grid](https://mui.com/material-ui/react-grid/)
 - [DataGrid 文档](https://mui.com/x/react-data-grid/)
-- [react-hook-form 文档](https://react-hook-form.com/)
+- [TanStack Query 文档](https://tanstack.com/query/latest)
