@@ -27,6 +27,7 @@ export function Login() {
   }, [])
   const [passkeyLoading, setPasskeyLoading] = useState(false)
 
+  const [showPassword, setShowPassword] = useState(false)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
 
@@ -174,60 +175,44 @@ export function Login() {
         </Box>
       ) : (
         <>
-          <Box sx={{ mb: 3 }}>
-            <TextField
-              label={t('login.username')}
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              fullWidth
-              sx={{ mb: 2 }}
-              onKeyDown={(e) => e.key === 'Enter' && handleLocalLogin()}
-            />
-            <TextField
-              label={t('login.password')}
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              fullWidth
-              onKeyDown={(e) => e.key === 'Enter' && handleLocalLogin()}
-            />
-          </Box>
-
-          <Button
-            variant="contained"
-            size="large"
-            fullWidth
-            onClick={handleLocalLogin}
-            sx={{ mb: 2 }}
-          >
-            {t('login.submit')}
+          {/* Passkey and WeCom need no user name; the password is for accounts not moved to a Passkey yet */}
+          <Button variant="contained" size="large" fullWidth onClick={handlePasskeyLogin} sx={{ mb: 2 }}>
+            {t('login.passkey')}
           </Button>
 
-          <Divider sx={{ my: 2 }}>
-            <Typography variant="caption" color="text.secondary">
-              {t('login.otherMethods')}
-            </Typography>
-          </Divider>
-
-          <Button
-            variant="outlined"
-            size="large"
-            fullWidth
-            onClick={handleWeComQRLogin}
-            sx={{ mb: 2 }}
-          >
+          <Button variant="outlined" size="large" fullWidth onClick={handleWeComQRLogin} sx={{ mb: 2 }}>
             {t('login.wecom')}
           </Button>
 
-          <Button
-            variant="outlined"
-            size="large"
-            fullWidth
-            onClick={handlePasskeyLogin}
-            sx={{ mb: 2 }}
-          >
-            {t('login.passkey')}
+          <Button size="small" onClick={() => setShowPassword((v) => !v)} aria-expanded={showPassword} sx={{ mb: showPassword ? 2 : 0 }}>
+            {t(showPassword ? 'login.hidePassword' : 'login.usePassword')}
           </Button>
+
+          {showPassword && (
+            <Box sx={{ textAlign: 'left' }}>
+              <TextField
+                label={t('login.username')}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                fullWidth
+                autoFocus
+                sx={{ mb: 2 }}
+                onKeyDown={(e) => e.key === 'Enter' && handleLocalLogin()}
+              />
+              <TextField
+                label={t('login.password')}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                fullWidth
+                sx={{ mb: 2 }}
+                onKeyDown={(e) => e.key === 'Enter' && handleLocalLogin()}
+              />
+              <Button variant="contained" size="large" fullWidth onClick={handleLocalLogin}>
+                {t('login.submit')}
+              </Button>
+            </Box>
+          )}
 
           {mockLoginEnabled && (
             <>

@@ -13,7 +13,7 @@ test.describe('login and menu visibility', () => {
     test('the logo is set left of the centre of the sign-in area, so that its wordmark, not the picture, is on the axis', async ({ page }) => {
       await page.goto('/login')
       const logo = await page.getByRole('img', { name: '盛世云图' }).boundingBox()
-      const button = await page.getByRole('button', { name: t('login.submit'), exact: true }).boundingBox()
+      const button = await page.getByRole('button', { name: t('login.passkey') }).boundingBox()
       expect(logo).not.toBeNull()
       expect(button).not.toBeNull()
       // the picture is moved left by about an eighth of its width (23px at this size): the wordmark is on the axis
