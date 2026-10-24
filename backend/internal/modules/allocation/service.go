@@ -931,6 +931,25 @@ func (s *Service) DeleteClientCertification(ctx context.Context, id int) error {
 	return s.repo.DeleteClientCertification(ctx, id)
 }
 
+// GetCertificationsOfEmployees gets the client and project certifications of several employees in one go, for the
+// screens that list many people with theirs (one request instead of one per person).
+func (s *Service) GetCertificationsOfEmployees(ctx context.Context, employeeIDs []int) (*EmployeeAllCertifications, error) {
+	out := &EmployeeAllCertifications{ClientCertifications: []*EmployeeClientCertification{}, ProjectCertifications: []*EmployeeProjectCertification{}}
+	if len(employeeIDs) == 0 {
+		return out, nil
+	}
+	clientCerts, err := s.repo.GetClientCertificationsByEmployees(ctx, employeeIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get client certifications: %w", err)
+	}
+	projectCerts, err := s.repo.GetCertificationsByEmployees(ctx, employeeIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get project certifications: %w", err)
+	}
+	out.ClientCertifications, out.ProjectCertifications = clientCerts, projectCerts
+	return out, nil
+}
+
 // GetEmployeeAllCertifications gets all certifications (client + project) for an employee
 func (s *Service) GetEmployeeAllCertifications(ctx context.Context, employeeID int) (*EmployeeAllCertifications, error) {
 	clientCerts, err := s.repo.GetClientCertificationsByEmployee(ctx, employeeID)

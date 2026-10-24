@@ -2,6 +2,7 @@ package allocation
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
@@ -78,6 +79,8 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		allocations.POST("/recalculate", edit, h.RecalculateAllocations)
 		// 聚合查询：获取员工所有认证（客户认证 + 项目认证）
 		allocations.GET("/certifications/employee/:employee_id", view, h.GetEmployeeAllCertifications)
+		// the same for several employees at once: ?ids=1,2,3
+		allocations.GET("/certifications/employees", view, h.GetCertificationsOfEmployees)
 	}
 }
 
@@ -665,6 +668,34 @@ func (h *Handler) GetEmployeeAllCertifications(c *gin.Context) {
 	}
 
 	response.OK(c, allCerts)
+}
+
+// maxCertificationEmployees bounds how many employees one batch request may ask about.
+const maxCertificationEmployees = 1000
+
+// GetCertificationsOfEmployees 获取多个员工的认证（客户认证 + 项目认证），ids 是逗号分隔的员工 ID
+func (h *Handler) GetCertificationsOfEmployees(c *gin.Context) {
+	var ids []int
+	if raw := c.Query("ids"); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			id, err := strconv.ParseInt(part, 10, 32)
+			if err != nil || id < 1 {
+				response.Error(c, apperrors.Param("ids"))
+				return
+			}
+			ids = append(ids, int(id))
+		}
+		if len(ids) > maxCertificationEmployees {
+			response.Error(c, apperrors.Param("ids"))
+			return
+		}
+	}
+	certs, err := h.service.GetCertificationsOfEmployees(c.Request.Context(), ids)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, certs)
 }
 
 // Helpers

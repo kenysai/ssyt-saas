@@ -885,16 +885,21 @@ func (r *Repository) CreateCertification(ctx context.Context, cert *EmployeeProj
 }
 
 func (r *Repository) GetCertificationsByEmployee(ctx context.Context, employeeID int) ([]*EmployeeProjectCertification, error) {
+	return r.GetCertificationsByEmployees(ctx, []int{employeeID})
+}
+
+// GetCertificationsByEmployees is the project certifications of several employees at once.
+func (r *Repository) GetCertificationsByEmployees(ctx context.Context, employeeIDs []int) ([]*EmployeeProjectCertification, error) {
 	query := `
 		SELECT c.id, c.employee_id, c.project_id, c.level, c.certified_at, c.notes, c.created_at, c.updated_at,
 			COALESCE(p.id, 0), COALESCE(p.name, ''), COALESCE(p.code, '')
 		FROM employee_project_certifications c
 		LEFT JOIN projects p ON p.id = c.project_id
-		WHERE c.employee_id = $1 AND c.deleted_at IS NULL
-		ORDER BY c.project_id, c.certified_at DESC
+		WHERE c.employee_id = ANY($1) AND c.deleted_at IS NULL
+		ORDER BY c.employee_id, c.project_id, c.certified_at DESC
 	`
 
-	rows, err := r.pool.Query(ctx, query, employeeID)
+	rows, err := r.pool.Query(ctx, query, employeeIDs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get certifications: %w", err)
 	}
@@ -990,16 +995,21 @@ func (r *Repository) CreateClientCertification(ctx context.Context, cert *Employ
 }
 
 func (r *Repository) GetClientCertificationsByEmployee(ctx context.Context, employeeID int) ([]*EmployeeClientCertification, error) {
+	return r.GetClientCertificationsByEmployees(ctx, []int{employeeID})
+}
+
+// GetClientCertificationsByEmployees is the client certifications of several employees at once.
+func (r *Repository) GetClientCertificationsByEmployees(ctx context.Context, employeeIDs []int) ([]*EmployeeClientCertification, error) {
 	query := `
 		SELECT c.id, c.employee_id, c.client_id, c.level, c.certified_at, c.notes, c.created_at, c.updated_at,
 			cl.id, cl.name
 		FROM employee_client_certifications c
 		LEFT JOIN clients cl ON cl.id = c.client_id
-		WHERE c.employee_id = $1 AND c.deleted_at IS NULL
-		ORDER BY c.client_id, c.certified_at DESC
+		WHERE c.employee_id = ANY($1) AND c.deleted_at IS NULL
+		ORDER BY c.employee_id, c.client_id, c.certified_at DESC
 	`
 
-	rows, err := r.pool.Query(ctx, query, employeeID)
+	rows, err := r.pool.Query(ctx, query, employeeIDs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get client certifications: %w", err)
 	}
