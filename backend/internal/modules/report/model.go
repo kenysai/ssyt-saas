@@ -114,7 +114,16 @@ type DashboardStats struct {
 	TotalClients     int `json:"total_clients"`
 	OpenPositions    int `json:"open_positions"`
 	PendingApprovals int `json:"pending_approvals"`
-	AllocationIssues int `json:"allocation_issues"`
+	AllocationIssues int `json:"allocation_issues"` // active employees whose total allocation is not 100%: the three below added up
+	AllocationOver   int `json:"allocation_over"`   // more than 100%
+	AllocationIdle   int `json:"allocation_idle"`   // nothing at all
+	AllocationUnder  int `json:"allocation_under"`  // something, but under 100%
+}
+
+// DashboardAttention is what is about to go wrong and has not yet; company-wide figures only.
+type DashboardAttention struct {
+	ProjectsEndingSoon  int `json:"projects_ending_30d"`   // running projects whose estimated end date is within the next 30 days
+	AssetsBorrowOverdue int `json:"assets_borrow_overdue"` // assets out on a loan that is past its due date
 }
 
 type AllocationSummaryItem struct {
@@ -129,7 +138,11 @@ type StatusCount struct {
 }
 
 type DashboardResponse struct {
+	// Scoped: the request is limited to some departments. Only what belongs to people can be limited to them, so
+	// the figures of projects, clients, assets and recruitment are left out (zero or empty), not shown company-wide.
+	Scoped                    bool                    `json:"scoped"`
 	Stats                     DashboardStats          `json:"stats"`
+	Attention                 DashboardAttention      `json:"attention"`
 	AllocationSummary         []AllocationSummaryItem `json:"allocation_summary"`
 	ProjectStatusDistribution []StatusCount           `json:"project_status_distribution"`
 	RecruitmentPipeline       []StatusCount           `json:"recruitment_pipeline"`

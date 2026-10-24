@@ -9,6 +9,9 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/dgt-saas/backend/internal/modules/allocation"
+	"github.com/dgt-saas/backend/internal/pkg/bizdate"
+	"github.com/dgt-saas/backend/internal/pkg/datascope"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 )
 
@@ -177,6 +180,11 @@ func (s *Service) GetMonthlyTrend(ctx context.Context, metric, startMonth, endMo
 	if err != nil {
 		return nil, err
 	}
+	// a department-scoped request can follow the headcount of its departments; the other measures belong to no
+	// department and cannot be limited to one
+	if _, scoped := datascope.From(ctx); scoped && metric != MetricActiveEmployees {
+		return nil, apperrors.Forbidden
+	}
 	data := make([]MonthlyTrendPoint, 0, len(months))
 	var total float64
 	for _, m := range months {
@@ -211,11 +219,21 @@ func (s *Service) GetMonthlyTrend(ctx context.Context, metric, startMonth, endMo
 }
 
 func (s *Service) GetDashboard(ctx context.Context) (*DashboardResponse, error) {
+	_, scoped := datascope.From(ctx)
 	stats, err := s.repo.DashboardStats(ctx)
 	if err != nil {
 		return nil, err
 	}
 	summary, err := s.repo.AllocationSummary(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if scoped {
+		// what belongs to no department cannot be limited to one: it is left out
+		return &DashboardResponse{Scoped: true, Stats: stats, AllocationSummary: summary,
+			ProjectStatusDistribution: []StatusCount{}, RecruitmentPipeline: []StatusCount{}}, nil
+	}
+	attention, err := s.repo.DashboardAttention(ctx, bizdate.Today(time.Now()))
 	if err != nil {
 		return nil, err
 	}
@@ -227,5 +245,5 @@ func (s *Service) GetDashboard(ctx context.Context) (*DashboardResponse, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &DashboardResponse{Stats: stats, AllocationSummary: summary, ProjectStatusDistribution: projects, RecruitmentPipeline: pipeline}, nil
+	return &DashboardResponse{Stats: stats, Attention: attention, AllocationSummary: summary, ProjectStatusDistribution: projects, RecruitmentPipeline: pipeline}, nil
 }

@@ -41,8 +41,9 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 
 	g := r.Group("/reports")
 	{
-		g.GET("/dashboard", dashboard, h.GetDashboard)
-		g.GET("/monthly-trend", dashboard, h.GetMonthlyTrend)
+		// The dashboard and the trend also follow the data scope: a department-scoped request counts only its people.
+		g.GET("/dashboard", auth.ScopeContext(), dashboard, h.GetDashboard)
+		g.GET("/monthly-trend", auth.ScopeContext(), dashboard, h.GetMonthlyTrend)
 		// The employee allocation report (and an export of it) follows the request's data scope: a department-scoped
 		// request gets only its own department's people. The other reports are company-wide for now.
 		g.GET("/employee-allocation", auth.ScopeContext(), reports, h.GetEmployeeAllocation)

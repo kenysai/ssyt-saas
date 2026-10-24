@@ -10,6 +10,7 @@ import (
 
 	"github.com/dgt-saas/backend/internal/modules/recruit"
 	"github.com/dgt-saas/backend/internal/pkg/bizdate"
+	"github.com/dgt-saas/backend/internal/pkg/datascope"
 )
 
 // Repository holds the read-only report queries.
@@ -136,7 +137,11 @@ func (r *Repository) CountMetric(ctx context.Context, metric string, monthStart 
 	var args []any
 	switch metric {
 	case MetricActiveEmployees:
-		query = `SELECT COUNT(*) FROM employees WHERE deleted_at IS NULL AND status = 'active'`
+		query = `SELECT COUNT(*) FROM employees e WHERE e.deleted_at IS NULL AND e.status = 'active'`
+		if scope, scoped := datascope.From(ctx); scoped {
+			query += " AND " + datascope.Condition("e.id", 1)
+			args = []any{scope}
+		}
 	case MetricActiveProjects:
 		query = `SELECT COUNT(*) FROM projects WHERE deleted_at IS NULL AND status = 'active'`
 	case MetricNewCandidates:
@@ -169,39 +174,89 @@ func recruitMonth(monthStart time.Time) (time.Time, time.Time) {
 	return from, from.AddDate(0, 1, 0)
 }
 
+// DashboardStats counts people and what they work on. A department-scoped request (see package datascope) counts only
+// the people of its departments, and leaves out what has no department: projects, clients, vacancies, approvals.
 func (r *Repository) DashboardStats(ctx context.Context) (DashboardStats, error) {
 	var s DashboardStats
+	scope, scoped := datascope.From(ctx)
+	var args []any
+	peopleScope := ""
+	if scoped {
+		args = []any{scope}
+		peopleScope = " AND " + datascope.Condition("e.id", 1)
+	}
+
+	if err := r.pool.QueryRow(ctx, `
+		SELECT COUNT(*), COUNT(*) FILTER (WHERE e.status = 'active')
+		FROM employees e WHERE e.deleted_at IS NULL`+peopleScope, args...).Scan(&s.TotalEmployees, &s.ActiveEmployees); err != nil {
+		return s, err
+	}
+
+	// the total allocation of each active employee, then how many are over, idle or under
+	if err := r.pool.QueryRow(ctx, `
+		SELECT COUNT(*) FILTER (WHERE total > 100),
+		       COUNT(*) FILTER (WHERE total = 0),
+		       COUNT(*) FILTER (WHERE total > 0 AND total < 100)
+		FROM (
+		  SELECT COALESCE(SUM(a.allocation_pct), 0) AS total
+		  FROM employees e
+		  LEFT JOIN project_assignments a ON a.employee_id = e.id AND a.status = 'active' AND a.deleted_at IS NULL
+		  WHERE e.deleted_at IS NULL AND e.status = 'active'`+peopleScope+`
+		  GROUP BY e.id) x`, args...).Scan(&s.AllocationOver, &s.AllocationIdle, &s.AllocationUnder); err != nil {
+		return s, err
+	}
+	s.AllocationIssues = s.AllocationOver + s.AllocationIdle + s.AllocationUnder
+	if scoped {
+		return s, nil
+	}
+
 	err := r.pool.QueryRow(ctx, `
 		SELECT
-		  (SELECT COUNT(*) FROM employees WHERE deleted_at IS NULL),
-		  (SELECT COUNT(*) FROM employees WHERE deleted_at IS NULL AND status = 'active'),
 		  (SELECT COUNT(*) FROM projects WHERE deleted_at IS NULL),
 		  (SELECT COUNT(*) FROM projects WHERE deleted_at IS NULL AND status = 'active'),
 		  (SELECT COUNT(*) FROM clients WHERE deleted_at IS NULL),
 		  (SELECT COUNT(*) FROM job_vacancies WHERE status = '招聘中'),
-		  (SELECT COUNT(*) FROM approval_instances WHERE approval_status = 'pending'),
-		  (SELECT COUNT(*) FROM (
-		      SELECT e.id FROM employees e
-		      LEFT JOIN project_assignments a ON a.employee_id = e.id AND a.status = 'active' AND a.deleted_at IS NULL
-		      WHERE e.deleted_at IS NULL AND e.status = 'active'
-		      GROUP BY e.id
-		      HAVING COALESCE(SUM(a.allocation_pct), 0) != 100) x)`).
-		Scan(&s.TotalEmployees, &s.ActiveEmployees, &s.TotalProjects, &s.ActiveProjects, &s.TotalClients,
-			&s.OpenPositions, &s.PendingApprovals, &s.AllocationIssues)
+		  (SELECT COUNT(*) FROM approval_instances WHERE approval_status = 'pending')`).
+		Scan(&s.TotalProjects, &s.ActiveProjects, &s.TotalClients, &s.OpenPositions, &s.PendingApprovals)
 	return s, err
 }
 
+// DashboardAttention counts what is about to go wrong. today is the business day.
+func (r *Repository) DashboardAttention(ctx context.Context, today time.Time) (DashboardAttention, error) {
+	var a DashboardAttention
+	err := r.pool.QueryRow(ctx, `
+		SELECT
+		  (SELECT COUNT(*) FROM projects
+		    WHERE deleted_at IS NULL AND status = 'active' AND estimated_end_date BETWEEN $1::date AND $1::date + 30),
+		  -- an asset still out on a loan whose latest hand-over was a loan past its due date
+		  (SELECT COUNT(*) FROM assets s
+		    WHERE s.deleted_at IS NULL AND s.status = 'assigned'
+		      AND (SELECT ev.assign_type = 'borrow' AND ev.borrow_due_date < $1::date
+		           FROM asset_lifecycle_events ev
+		           WHERE ev.asset_id = s.id AND ev.event_type = 'assign'
+		           ORDER BY ev.occurred_at DESC, ev.id DESC LIMIT 1))`, today).
+		Scan(&a.ProjectsEndingSoon, &a.AssetsBorrowOverdue)
+	return a, err
+}
+
 func (r *Repository) AllocationSummary(ctx context.Context) ([]AllocationSummaryItem, error) {
+	// a department-scoped request lists only the departments of its scope
+	where := ""
+	var args []any
+	if scope, scoped := datascope.From(ctx); scoped {
+		where = " AND d.id = ANY($1)"
+		args = []any{scope}
+	}
 	rows, err := r.pool.Query(ctx, `
 		SELECT d.name, COUNT(DISTINCT ed.employee_id) AS employee_count, COALESCE(SUM(a.allocation_pct), 0)::float8
 		FROM departments d
 		LEFT JOIN employee_departments ed ON ed.department_id = d.id AND ed.is_primary = TRUE
 		LEFT JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL AND e.status = 'active'
 		LEFT JOIN project_assignments a ON a.employee_id = e.id AND a.status = 'active' AND a.deleted_at IS NULL
-		WHERE d.deleted_at IS NULL
+		WHERE d.deleted_at IS NULL`+where+`
 		GROUP BY d.id, d.name
 		ORDER BY employee_count DESC, d.id
-		LIMIT 10`)
+		LIMIT 10`, args...)
 	if err != nil {
 		return nil, err
 	}
