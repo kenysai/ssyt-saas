@@ -3295,7 +3295,11 @@
       "attention": {
         "title": "Needs attention",
         "none": "Nothing needs your attention right now",
-        "allocation": "Employees whose allocation is not 100%",
+        "allocationOver": "Employees over 100% allocated",
+        "allocationIdle": "Employees with no project",
+        "allocationUnder": "Employees under 100% allocated",
+        "projectsEnding": "Projects ending within 30 days",
+        "assetsOverdue": "Borrowed assets past their due date",
         "onboardingOverdue": "Candidates past their start date, not yet onboarded",
         "onboardingSoon": "Candidates starting within 7 days",
         "offers": "Offers waiting for the candidate's answer",

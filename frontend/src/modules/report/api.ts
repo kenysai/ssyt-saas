@@ -12,11 +12,24 @@ export interface DashboardStats {
   total_clients: number
   open_positions: number
   pending_approvals: number
-  allocation_issues: number
+  allocation_issues: number // over + idle + under
+  allocation_over: number // total allocation above 100%
+  allocation_idle: number // nothing assigned
+  allocation_under: number // something, under 100%
+}
+
+// What is about to go wrong; company-wide, so absent for a department-scoped request.
+export interface DashboardAttention {
+  projects_ending_30d: number
+  assets_borrow_overdue: number
 }
 
 export interface DashboardData {
+  // The request is limited to some departments: only the figures of people are there; projects, clients, assets and
+  // recruitment are left out.
+  scoped: boolean
   stats: DashboardStats
+  attention: DashboardAttention
   allocation_summary: { name: string; employee_count: number; avg_allocation: number }[]
   project_status_distribution: { status: string; count: number }[]
   recruitment_pipeline: { status: string; count: number }[]

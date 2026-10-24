@@ -52,30 +52,35 @@ export function Dashboard() {
   const hasMenu = useAuthStore((s) => s.hasMenu)
   const hasPermission = useAuthStore((s) => s.hasPermission)
 
-  const showEmployees = hasMenu('menu:employees')
-  const showProjects = hasMenu('menu:projects')
-  const showAllocation = hasMenu('menu:allocation')
-  const showHr = hasMenu('menu:hr')
-  const showRecruitFigures = showHr && hasPermission('recruit:report')
-
   const { data: dashboard, isLoading, isError } = useQuery({
     queryKey: ['reports', 'dashboard'],
     queryFn: reportApi.dashboard,
   })
+  // Limited to some departments: what belongs to no department (projects, assets, recruitment) is not there.
+  const scoped = dashboard?.scoped ?? false
+  const loaded = dashboard !== undefined
+
+  const showEmployees = hasMenu('menu:employees')
+  const showProjects = hasMenu('menu:projects') && !scoped
+  const showAllocation = hasMenu('menu:allocation')
+  const showAssets = hasMenu('menu:assets') && !scoped
+  const showHr = hasMenu('menu:hr') && !scoped
+  const showRecruitFigures = showHr && hasPermission('recruit:report')
+
   const { data: employeeTrend } = useQuery({
     queryKey: ['reports', 'monthly-trend', 'active_employees'],
     queryFn: () => reportApi.monthlyTrend({ metric: 'active_employees', start_month: monthsAgo(5), end_month: monthOf(new Date()) }),
-    enabled: showEmployees,
+    enabled: loaded && showEmployees,
   })
   const { data: projectTrend } = useQuery({
     queryKey: ['reports', 'monthly-trend', 'active_projects'],
     queryFn: () => reportApi.monthlyTrend({ metric: 'active_projects', start_month: monthsAgo(1), end_month: monthOf(new Date()) }),
-    enabled: showProjects,
+    enabled: loaded && showProjects,
   })
   const { data: recruitRes } = useQuery({
     queryKey: ['reports', 'recruit', 'overview', 'dashboard'],
     queryFn: () => recruitReportApi.overview({ date_from: '', date_to: '' }),
-    enabled: showRecruitFigures,
+    enabled: loaded && showRecruitFigures,
   })
 
   if (isLoading) {
@@ -99,14 +104,19 @@ export function Dashboard() {
   const recruit = dataOf(recruitRes)?.kpi
   const trendData = employeeTrend?.data ?? []
 
+  // The pages that list them take the filter from the address, so each row opens just the people or things it counts.
   const attention: AttentionItem[] = [
-    { key: 'allocation', label: t('report.dashboard.attention.allocation'), count: showAllocation ? stats.allocation_issues : 0, severity: 'warning', onOpen: () => navigate('/allocation') },
-    { key: 'onboardingOverdue', label: t('report.dashboard.attention.onboardingOverdue'), count: recruit?.onboarding.overdue ?? 0, severity: 'urgent', onOpen: () => navigate('/hr/onboarding') },
-    { key: 'onboardingSoon', label: t('report.dashboard.attention.onboardingSoon'), count: recruit?.onboarding.within7 ?? 0, severity: 'warning', onOpen: () => navigate('/hr/onboarding') },
-    { key: 'offers', label: t('report.dashboard.attention.offers'), count: recruit?.offers_awaiting_decision ?? 0, severity: 'info', onOpen: () => navigate('/hr/candidates') },
+    { key: 'over', label: t('report.dashboard.attention.allocationOver'), count: showAllocation ? stats.allocation_over : 0, severity: 'urgent', onOpen: () => navigate('/allocation?state=over') },
+    { key: 'assetsOverdue', label: t('report.dashboard.attention.assetsOverdue'), count: showAssets ? dashboard.attention.assets_borrow_overdue : 0, severity: 'urgent', onOpen: () => navigate('/assets/list') },
+    { key: 'onboardingOverdue', label: t('report.dashboard.attention.onboardingOverdue'), count: recruit?.onboarding.overdue ?? 0, severity: 'urgent', onOpen: () => navigate('/hr/onboarding?risk=overdue') },
+    { key: 'idle', label: t('report.dashboard.attention.allocationIdle'), count: showAllocation ? stats.allocation_idle : 0, severity: 'warning', onOpen: () => navigate('/allocation?state=idle') },
+    { key: 'projectsEnding', label: t('report.dashboard.attention.projectsEnding'), count: showProjects ? dashboard.attention.projects_ending_30d : 0, severity: 'warning', onOpen: () => navigate('/projects') },
+    { key: 'onboardingSoon', label: t('report.dashboard.attention.onboardingSoon'), count: recruit?.onboarding.within7 ?? 0, severity: 'warning', onOpen: () => navigate('/hr/onboarding?risk=within7') },
+    { key: 'under', label: t('report.dashboard.attention.allocationUnder'), count: showAllocation ? stats.allocation_under : 0, severity: 'info', onOpen: () => navigate('/allocation?state=under') },
+    { key: 'offers', label: t('report.dashboard.attention.offers'), count: recruit?.offers_awaiting_decision ?? 0, severity: 'info', onOpen: () => navigate('/hr/candidates?status=待录用') },
     { key: 'interviews', label: t('report.dashboard.attention.interviews'), count: recruit?.pending_interview_slots ?? 0, severity: 'info', onOpen: () => navigate('/hr/calendar') },
   ]
-  const hasAttention = showAllocation || showRecruitFigures
+  const hasAttention = showAllocation || showProjects || showAssets || showRecruitFigures
 
   const projectStatusData = (dashboard.project_status_distribution ?? []).map((d) => ({
     name: t(`project.status.${d.status === 'on_hold' ? 'onHold' : d.status}`, { defaultValue: d.status }),

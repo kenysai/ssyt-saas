@@ -3262,7 +3262,11 @@
       "attention": {
         "title": "需要处理",
         "none": "目前没有需要处理的事项",
-        "allocation": "分配异常的员工（总分配率不是 100%）",
+        "allocationOver": "超配的员工（总分配率高于 100%）",
+        "allocationIdle": "空闲的员工（没有分配项目）",
+        "allocationUnder": "分配不满的员工（低于 100%）",
+        "projectsEnding": "30 天内到期的项目",
+        "assetsOverdue": "借用已逾期的资产",
         "onboardingOverdue": "已逾期未入职的候选人",
         "onboardingSoon": "7 天内待入职的候选人",
         "offers": "等待候选人答复的 Offer",

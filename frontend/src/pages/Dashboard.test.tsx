@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
 import { reportApi, type DashboardData } from '@/modules/report/api'
@@ -12,11 +12,17 @@ import { Dashboard } from './Dashboard'
 vi.mock('@/modules/report/components/charts/TrendLineChart', () => ({ TrendLineChart: () => <div>人数趋势图</div> }))
 vi.mock('@/modules/report/components/charts/CategoryBarChart', () => ({ CategoryBarChart: () => <div>条形图</div> }))
 
-const dashboard = (over: Partial<DashboardData['stats']> = {}): DashboardData => ({
-  stats: { total_employees: 50, active_employees: 42, total_projects: 12, active_projects: 7, total_clients: 5, open_positions: 3, pending_approvals: 0, allocation_issues: 4, ...over },
+const dashboard = (over: Partial<DashboardData['stats']> = {}, extra: Partial<DashboardData> = {}): DashboardData => ({
+  scoped: false,
+  stats: {
+    total_employees: 50, active_employees: 42, total_projects: 12, active_projects: 7, total_clients: 5, open_positions: 3, pending_approvals: 0,
+    allocation_issues: 4, allocation_over: 2, allocation_idle: 1, allocation_under: 1, ...over,
+  },
+  attention: { projects_ending_30d: 2, assets_borrow_overdue: 1 },
   allocation_summary: [],
   project_status_distribution: [],
   recruitment_pipeline: [],
+  ...extra,
 })
 const overview = (kpi: Partial<{ overdue: number; within7: number; offers: number; slots: number }> = {}) => ({
   success: true as const,
@@ -29,14 +35,23 @@ const overview = (kpi: Partial<{ overdue: number; within7: number; offers: numbe
   },
 })
 
+// Shows where a link went, with its query, so that the filter in the address can be seen.
+function Landed({ name }: { name: string }) {
+  const { search } = useLocation()
+  return <div>{name}{search}</div>
+}
+
 function setup(menus: string[], permissions: string[] = [], roles: string[] = ['hr']) {
   useAuthStore.setState({ isAuthenticated: true, user: { user_id: 'u', name: '小王', roles }, menus, permissions })
   return renderWithProviders(
     <Routes>
       <Route path="/" element={<Dashboard />} />
-      <Route path="/allocation" element={<div>分配页</div>} />
-      <Route path="/hr/onboarding" element={<div>入职页</div>} />
-      <Route path="/employees" element={<div>员工页</div>} />
+      <Route path="/allocation" element={<Landed name="分配页" />} />
+      <Route path="/hr/onboarding" element={<Landed name="入职页" />} />
+      <Route path="/hr/candidates" element={<Landed name="候选人页" />} />
+      <Route path="/employees" element={<Landed name="员工页" />} />
+      <Route path="/assets/list" element={<Landed name="资产页" />} />
+      <Route path="/projects" element={<Landed name="项目页" />} />
     </Routes>,
   )
 }
@@ -57,15 +72,53 @@ describe('Dashboard', () => {
   it('lists what needs action, with its count, and opens the page that handles it', async () => {
     setup(['menu:allocation', 'menu:hr'], ['recruit:report'])
     const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
-    expect(within(list).getByText('分配异常的员工（总分配率不是 100%）')).toBeInTheDocument()
-    expect(within(list).getByText('已逾期未入职的候选人')).toBeInTheDocument()
+    expect(within(list).getByText('超配的员工（总分配率高于 100%）')).toBeInTheDocument()
+    expect(within(list).getByText('空闲的员工（没有分配项目）')).toBeInTheDocument()
+    expect(within(list).getByText('分配不满的员工（低于 100%）')).toBeInTheDocument()
+    expect(await within(list).findByText('已逾期未入职的候选人')).toBeInTheDocument()
     expect(within(list).getByText('等待候选人答复的 Offer')).toBeInTheDocument()
     await userEvent.click(within(list).getByText('已逾期未入职的候选人'))
-    expect(await screen.findByText('入职页')).toBeInTheDocument()
+    expect(await screen.findByText('入职页?risk=overdue')).toBeInTheDocument()
+  })
+
+  it('opens each kind of allocation issue on the people it counts', async () => {
+    setup(['menu:allocation'])
+    const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
+    expect(within(list).getByText('超配的员工（总分配率高于 100%）').closest('[role="button"]')).toHaveTextContent('2')
+    await userEvent.click(within(list).getByText('空闲的员工（没有分配项目）'))
+    expect(await screen.findByText('分配页?state=idle')).toBeInTheDocument()
+  })
+
+  it('opens the offers on the candidates at the offer stage, and the week of onboarding on its page', async () => {
+    setup(['menu:hr'], ['recruit:report'])
+    const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
+    await userEvent.click(await within(list).findByText('7 天内待入职的候选人'))
+    expect(await screen.findByText('入职页?risk=within7')).toBeInTheDocument()
+  })
+
+  it('lists the projects ending soon and the overdue loans of assets, for who has those menus', async () => {
+    setup(['menu:projects', 'menu:assets'])
+    const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
+    expect(within(list).getByText('30 天内到期的项目').closest('[role="button"]')).toHaveTextContent('2')
+    await userEvent.click(within(list).getByText('借用已逾期的资产'))
+    expect(await screen.findByText('资产页')).toBeInTheDocument()
+  })
+
+  it('shows a department-scoped user only the figures of people: nothing of projects, assets or recruitment', async () => {
+    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({}, { scoped: true }))
+    setup(['menu:employees', 'menu:allocation', 'menu:projects', 'menu:assets', 'menu:hr'], ['recruit:report'])
+    await screen.findByRole('button', { name: '在职员工' })
+    expect(screen.queryByRole('button', { name: '活跃项目' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '招聘职位' })).not.toBeInTheDocument()
+    expect(screen.getByText('超配的员工（总分配率高于 100%）')).toBeInTheDocument()
+    expect(screen.queryByText('30 天内到期的项目')).not.toBeInTheDocument()
+    expect(screen.queryByText('借用已逾期的资产')).not.toBeInTheDocument()
+    expect(recruitReportApi.overview).not.toHaveBeenCalled()
+    expect(reportApi.monthlyTrend).not.toHaveBeenCalledWith(expect.objectContaining({ metric: 'active_projects' }))
   })
 
   it('leaves out an item with nothing to do, and says so when there is none', async () => {
-    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({ allocation_issues: 0 }))
+    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({ allocation_issues: 0, allocation_over: 0, allocation_idle: 0, allocation_under: 0 }, { attention: { projects_ending_30d: 0, assets_borrow_overdue: 0 } }))
     vi.mocked(recruitReportApi.overview).mockResolvedValue(overview() as never)
     setup(['menu:allocation', 'menu:hr'], ['recruit:report'])
     expect(await screen.findByText('目前没有需要处理的事项')).toBeInTheDocument()
@@ -76,7 +129,7 @@ describe('Dashboard', () => {
     setup(['menu:employees'])
     const card = await screen.findByRole('button', { name: '在职员工' })
     expect(within(card).getByText('42')).toBeInTheDocument()
-    expect(within(card).getByText('较上月 +2')).toBeInTheDocument()
+    expect(await within(card).findByText('较上月 +2')).toBeInTheDocument()
     await userEvent.click(card)
     expect(await screen.findByText('员工页')).toBeInTheDocument()
   })

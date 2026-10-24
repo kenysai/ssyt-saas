@@ -1,35 +1,63 @@
 import { expect, test } from '@playwright/test'
-import { Api, t, uniq } from './helpers'
+import { Api, gridRow, t, uniq } from './helpers'
 
 // The home page: what needs action first, the headline figures that open their lists, and only the blocks of the
 // modules the person has a menu for.
 test.describe('dashboard', () => {
   let api: Api
   const employeeIds: number[] = []
+  const projectIds: number[] = []
+  const clientIds: number[] = []
   test.beforeAll(async () => {
     api = await Api.create()
   })
   test.afterAll(async () => {
+    for (const id of projectIds) await api.del(`/api/projects/${id}`)
     for (const id of employeeIds) await api.del(`/api/employees/${id}`)
+    for (const id of clientIds) await api.del(`/api/clients/${id}`)
     await api.dispose()
   })
 
-  test('lists the allocation issues to act on, and the headline figures open their lists', async ({ page }) => {
-    // an active employee on no project: total allocation 0, not 100
-    const emp = await api.createEmployee(uniq('IdleEmp'), { hire_date: '2024-02-01' })
-    employeeIds.push(emp.id)
+  test('lists the allocation issues to act on, each opening just the people it counts', async ({ page }) => {
+    // one active employee on no project (idle) and one fully assigned (not an issue)
+    const idle = await api.createEmployee(uniq('IdleEmp'), { hire_date: '2024-02-01' })
+    const full = await api.createEmployee(uniq('FullEmp'), { hire_date: '2024-02-01' })
+    employeeIds.push(idle.id, full.id)
+    const client = await api.createClient(uniq('DashClient'))
+    clientIds.push(client.id)
+    const project = await api.createActiveProject(uniq('DashProj'), client.id)
+    projectIds.push(project.id)
+    await api.post('/api/allocations/assignments', { employee_id: full.id, project_id: project.id, join_date: '2024-02-01', allocation_pct: 100 })
 
     await page.goto('/')
     await expect(page.getByRole('heading', { name: new RegExp(t('report.dashboard.greeting', { name: '.*' })) })).toBeVisible()
     const attention = page.getByText(t('report.dashboard.attention.title')).locator('xpath=ancestor::*[contains(@class,"MuiCard-root")][1]')
-    const row = attention.getByRole('button', { name: new RegExp(t('report.dashboard.attention.allocation').slice(0, 6)) })
+    const row = attention.getByRole('button', { name: new RegExp(t('report.dashboard.attention.allocationIdle').slice(0, 5)) })
     await expect(row).toBeVisible()
     await row.click()
-    await expect(page).toHaveURL(/\/allocation$/)
 
+    // the page opens on the idle people: the one without a project is listed, the fully assigned one is not
+    await expect(page).toHaveURL(/\/allocation\?state=idle$/)
+    await expect(gridRow(page, idle.name)).toBeVisible()
+    await expect(gridRow(page, full.name)).toHaveCount(0)
+    await expect(page.getByLabel(t('allocation.filter.state'))).toHaveText(t('allocation.filter.stateOption.idle'))
+
+    // taking the filter off lists everybody again
+    await page.getByLabel(t('allocation.filter.state')).click()
+    await page.getByRole('option', { name: t('common.option.all') }).click()
+    await expect(gridRow(page, full.name)).toBeVisible()
+  })
+
+  test('the headline figures open their lists', async ({ page }) => {
     await page.goto('/')
     await page.getByRole('button', { name: t('report.dashboard.activeEmployeesLabel') }).click()
     await expect(page).toHaveURL(/\/employees$/)
+  })
+
+  test('the onboarding page opens on the risk the dashboard linked to', async ({ page }) => {
+    await page.goto('/hr/onboarding?risk=overdue')
+    // the risk filter shows "overdue" chosen, as if it had been picked by hand
+    await expect(page.getByRole('combobox').filter({ hasText: t('recruit.label.onboarding.riskFilter_overdue') })).toBeVisible()
   })
 
   test('the report menu has no overview any more: the group opens its first report', async ({ page }) => {
