@@ -1,5 +1,5 @@
 import { Box, Card, CardContent } from '@mui/material'
-import logoColor from '@/assets/logo-color.png'
+import { BrandLogo } from '@/components/BrandLogo'
 
 interface AuthLayoutProps {
   children: React.ReactNode
@@ -19,7 +19,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
       }}
     >
       {/* Brand mark */}
-      <Box component="img" src={logoColor} alt="盛世云图" sx={{ height: 44, width: 'auto' }} />
+      <BrandLogo height={44} />
 
       <Card sx={{ width: 400, maxWidth: '90vw' }}>
         <CardContent sx={{ p: 4 }}>{children}</CardContent>

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Box, Container } from '@mui/material'
-import logoColor from '@/assets/logo-color.png'
+import { BrandLogo } from '@/components/BrandLogo'
 
 interface PublicLayoutProps {
   children: ReactNode
@@ -16,7 +16,7 @@ export function PublicLayout({ children, width = 672 }: PublicLayoutProps) {
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', py: { xs: 2, sm: 4 } }}>
       <Container maxWidth={false} disableGutters sx={{ maxWidth: width, px: { xs: 1.5, sm: 2 } }}>
         <Box sx={{ display: 'flex', justifyContent: 'center', mb: 3 }}>
-          <Box component="img" src={logoColor} alt="盛世云图" sx={{ height: 40, width: 'auto' }} />
+          <BrandLogo height={40} />
         </Box>
         {children}
       </Container>
