@@ -1,68 +1,22 @@
-import { Card, CardContent, Typography, Box, Grid, CircularProgress, Alert, alpha, useTheme } from '@mui/material'
+import { Alert, Box, Card, CardContent, CircularProgress, Grid, Typography, useTheme } from '@mui/material'
 import {
-  People as PeopleIcon,
+  Business as ClientIcon,
   Folder as FolderIcon,
+  People as PeopleIcon,
   Work as WorkIcon,
-  Warning as WarningIcon,
 } from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { TrendLineChart } from '@/modules/report/components/charts/TrendLineChart'
-import { StatusPieChart } from '@/modules/report/components/charts/StatusPieChart'
+import { useNavigate } from 'react-router-dom'
 import { CategoryBarChart } from '@/modules/report/components/charts/CategoryBarChart'
+import { TrendLineChart } from '@/modules/report/components/charts/TrendLineChart'
+import { DashboardAttention, type AttentionItem } from '@/modules/report/components/DashboardAttention'
+import { DashboardKpiCard } from '@/modules/report/components/DashboardKpiCard'
 import { reportApi } from '@/modules/report/api'
 import { statusLabel } from '@/modules/recruit/utils'
-
-function StatCard({
-  label,
-  value,
-  subLabel,
-  color,
-  icon,
-}: {
-  label: string
-  value: number
-  subLabel?: string
-  color: 'primary' | 'success' | 'warning' | 'error'
-  icon: React.ReactNode
-}) {
-  return (
-    <Card>
-      <CardContent>
-        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
-          <Box
-            sx={{
-              width: 40,
-              height: 40,
-              borderRadius: '10px',
-              bgcolor: (theme) => alpha(theme.palette[color].main, 0.1),
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              color: `${color}.main`,
-            }}
-          >
-            {icon}
-          </Box>
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant="h5" sx={{ fontWeight: 700, lineHeight: 1 }}>
-              {value}
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-              {label}
-            </Typography>
-            {subLabel && (
-              <Typography variant="caption" sx={{ color: `${color}.main`, fontWeight: 500, mt: 0.5, display: 'block' }}>
-                {subLabel}
-              </Typography>
-            )}
-          </Box>
-        </Box>
-      </CardContent>
-    </Card>
-  )
-}
+import { dataOf } from '@/modules/recruit_report/hooks'
+import { recruitReportApi } from '@/modules/recruit_report/api'
+import { useAuthStore } from '@/store/authStore'
 
 function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -77,32 +31,51 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
   )
 }
 
-export function Dashboard() {
-  const { t } = useTranslation()
-  const theme = useTheme()
+const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+const monthsAgo = (n: number) => {
+  const d = new Date()
+  d.setDate(1) // 31 March minus one month must not land on 3 March
+  d.setMonth(d.getMonth() - n)
+  return monthOf(d)
+}
 
-  const currentMonth = () => {
-    const now = new Date()
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-  }
-  const monthsAgo = (n: number) => {
-    const d = new Date()
-    d.setMonth(d.getMonth() - n)
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-  }
+// Change over the last two points of a monthly series; undefined while there are fewer than two.
+const lastChange = (data?: { value: number }[]) => (data && data.length >= 2 ? data[data.length - 1].value - data[data.length - 2].value : undefined)
+
+// The home page. What to act on first, then the headline figures, then the charts; each block shows only to someone
+// who has the menu of the module it comes from (the figures are company-wide: the server does not scope them yet).
+export function Dashboard() {
+  const { t, i18n } = useTranslation()
+  const theme = useTheme()
+  const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const hasMenu = useAuthStore((s) => s.hasMenu)
+  const hasPermission = useAuthStore((s) => s.hasPermission)
+
+  const showEmployees = hasMenu('menu:employees')
+  const showProjects = hasMenu('menu:projects')
+  const showAllocation = hasMenu('menu:allocation')
+  const showHr = hasMenu('menu:hr')
+  const showRecruitFigures = showHr && hasPermission('recruit:report')
 
   const { data: dashboard, isLoading, isError } = useQuery({
     queryKey: ['reports', 'dashboard'],
     queryFn: reportApi.dashboard,
   })
-
-  const { data: trend } = useQuery({
+  const { data: employeeTrend } = useQuery({
     queryKey: ['reports', 'monthly-trend', 'active_employees'],
-    queryFn: () => reportApi.monthlyTrend({
-      metric: 'active_employees',
-      start_month: monthsAgo(5),
-      end_month: currentMonth(),
-    }),
+    queryFn: () => reportApi.monthlyTrend({ metric: 'active_employees', start_month: monthsAgo(5), end_month: monthOf(new Date()) }),
+    enabled: showEmployees,
+  })
+  const { data: projectTrend } = useQuery({
+    queryKey: ['reports', 'monthly-trend', 'active_projects'],
+    queryFn: () => reportApi.monthlyTrend({ metric: 'active_projects', start_month: monthsAgo(1), end_month: monthOf(new Date()) }),
+    enabled: showProjects,
+  })
+  const { data: recruitRes } = useQuery({
+    queryKey: ['reports', 'recruit', 'overview', 'dashboard'],
+    queryFn: () => recruitReportApi.overview({ date_from: '', date_to: '' }),
+    enabled: showRecruitFigures,
   })
 
   if (isLoading) {
@@ -123,94 +96,89 @@ export function Dashboard() {
   }
 
   const stats = dashboard.stats
+  const recruit = dataOf(recruitRes)?.kpi
+  const trendData = employeeTrend?.data ?? []
+
+  const attention: AttentionItem[] = [
+    { key: 'allocation', label: t('report.dashboard.attention.allocation'), count: showAllocation ? stats.allocation_issues : 0, severity: 'warning', onOpen: () => navigate('/allocation') },
+    { key: 'onboardingOverdue', label: t('report.dashboard.attention.onboardingOverdue'), count: recruit?.onboarding.overdue ?? 0, severity: 'urgent', onOpen: () => navigate('/hr/onboarding') },
+    { key: 'onboardingSoon', label: t('report.dashboard.attention.onboardingSoon'), count: recruit?.onboarding.within7 ?? 0, severity: 'warning', onOpen: () => navigate('/hr/onboarding') },
+    { key: 'offers', label: t('report.dashboard.attention.offers'), count: recruit?.offers_awaiting_decision ?? 0, severity: 'info', onOpen: () => navigate('/hr/candidates') },
+    { key: 'interviews', label: t('report.dashboard.attention.interviews'), count: recruit?.pending_interview_slots ?? 0, severity: 'info', onOpen: () => navigate('/hr/calendar') },
+  ]
+  const hasAttention = showAllocation || showRecruitFigures
 
   const projectStatusData = (dashboard.project_status_distribution ?? []).map((d) => ({
-    label: t(`project.status.${d.status === 'on_hold' ? 'onHold' : d.status}`, { defaultValue: d.status }),
+    name: t(`project.status.${d.status === 'on_hold' ? 'onHold' : d.status}`, { defaultValue: d.status }),
     value: d.count,
   }))
+  const pipelineData = (dashboard.recruitment_pipeline ?? []).map((d) => ({ name: statusLabel(t, d.status), value: d.count }))
+  const deptData = (dashboard.allocation_summary ?? []).map((d) => ({ name: d.name, value: d.employee_count }))
 
-  const pipelineData = (dashboard.recruitment_pipeline ?? []).map((d) => ({
-    name: statusLabel(t, d.status),
-    value: d.count,
-  }))
+  const kpis = [
+    showEmployees && { key: 'employees', label: t('report.dashboard.activeEmployeesLabel'), value: stats.active_employees, icon: <PeopleIcon fontSize="small" />, delta: lastChange(trendData), to: '/employees' },
+    showProjects && { key: 'projects', label: t('report.dashboard.activeProjects'), value: stats.active_projects, icon: <FolderIcon fontSize="small" />, delta: lastChange(projectTrend?.data), to: '/projects' },
+    showProjects && { key: 'clients', label: t('report.dashboard.clients'), value: stats.total_clients, icon: <ClientIcon fontSize="small" />, delta: undefined, to: '/projects/clients' },
+    showHr && { key: 'positions', label: t('report.dashboard.openPositions'), value: stats.open_positions, icon: <WorkIcon fontSize="small" />, delta: undefined, to: '/hr/jobs' },
+  ].filter((k): k is Exclude<typeof k, false> => k !== false)
 
-  const deptData = (dashboard.allocation_summary ?? []).map((d) => ({
-    name: d.name,
-    value: d.employee_count,
-  }))
-
-  const trendData = trend?.data ?? []
+  const today = new Date().toLocaleDateString(i18n.language, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
+  const hasBlocks = hasAttention || kpis.length > 0
 
   return (
     <Box>
-      <Typography variant="h5" sx={{ mb: 3 }}>
-        {t('report.dashboard.overview')}
-      </Typography>
+      <Box sx={{ mb: 3 }}>
+        <Typography variant="h5">{t('report.dashboard.greeting', { name: user?.name ?? '' })}</Typography>
+        <Typography variant="body2" color="text.secondary">{today}</Typography>
+      </Box>
 
-      {/* KPI row */}
-      <Grid container spacing={2} sx={{ mb: 2 }}>
-        <Grid size={{ xs: 6, sm: 3 }}>
-          <StatCard
-            label={t('report.dashboard.totalEmployees')}
-            value={stats.total_employees}
-            subLabel={t('report.dashboard.activeEmployees', { count: stats.active_employees })}
-            color="primary"
-            icon={<PeopleIcon fontSize="small" />}
-          />
-        </Grid>
-        <Grid size={{ xs: 6, sm: 3 }}>
-          <StatCard
-            label={t('report.dashboard.activeProjects')}
-            value={stats.active_projects}
-            subLabel={t('report.dashboard.activeProjectsCount', { count: stats.total_projects })}
-            color="success"
-            icon={<FolderIcon fontSize="small" />}
-          />
-        </Grid>
-        <Grid size={{ xs: 6, sm: 3 }}>
-          <StatCard
-            label={t('report.dashboard.openPositions')}
-            value={stats.open_positions}
-            color="warning"
-            icon={<WorkIcon fontSize="small" />}
-          />
-        </Grid>
-        <Grid size={{ xs: 6, sm: 3 }}>
-          <StatCard
-            label={t('report.dashboard.allocationIssues')}
-            value={stats.allocation_issues}
-            color="error"
-            icon={<WarningIcon fontSize="small" />}
-          />
-        </Grid>
-      </Grid>
+      {!hasBlocks && <Alert severity="info">{t('report.dashboard.nothingForYou')}</Alert>}
 
-      {/* Trend + project status */}
-      <Grid container spacing={2} sx={{ mb: 2 }}>
-        <Grid size={{ xs: 12, md: 7 }}>
-          <ChartCard title={t('report.chart.employeeTrend')}>
-            <TrendLineChart data={trendData} />
-          </ChartCard>
-        </Grid>
-        <Grid size={{ xs: 12, md: 5 }}>
-          <ChartCard title={t('report.chart.projectStatus')}>
-            <StatusPieChart data={projectStatusData} />
-          </ChartCard>
-        </Grid>
-      </Grid>
+      {hasAttention && (
+        <Box sx={{ mb: 2 }}>
+          <DashboardAttention items={attention} />
+        </Box>
+      )}
 
-      {/* Department + recruitment funnel */}
+      {kpis.length > 0 && (
+        <Grid container spacing={2} sx={{ mb: 2 }}>
+          {kpis.map((k) => (
+            <Grid key={k.key} size={{ xs: 6, md: 12 / kpis.length }}>
+              <DashboardKpiCard label={k.label} value={k.value} icon={k.icon} delta={k.delta} onOpen={() => navigate(k.to)} />
+            </Grid>
+          ))}
+        </Grid>
+      )}
+
       <Grid container spacing={2}>
-        <Grid size={{ xs: 12, md: 6 }}>
-          <ChartCard title={t('report.chart.deptHeadcount')}>
-            <CategoryBarChart data={deptData} />
-          </ChartCard>
-        </Grid>
-        <Grid size={{ xs: 12, md: 6 }}>
-          <ChartCard title={t('report.chart.recruitmentPipeline')}>
-            <CategoryBarChart data={pipelineData} horizontal color={theme.palette.secondary.main} />
-          </ChartCard>
-        </Grid>
+        {showEmployees && (
+          <Grid size={{ xs: 12, md: showProjects ? 7 : 12 }}>
+            <ChartCard title={t('report.chart.employeeTrend')}>
+              <TrendLineChart data={trendData} />
+            </ChartCard>
+          </Grid>
+        )}
+        {showProjects && (
+          <Grid size={{ xs: 12, md: showEmployees ? 5 : 12 }}>
+            <ChartCard title={t('report.chart.projectStatus')}>
+              <CategoryBarChart data={projectStatusData} horizontal />
+            </ChartCard>
+          </Grid>
+        )}
+        {showEmployees && (
+          <Grid size={{ xs: 12, md: showHr ? 6 : 12 }}>
+            <ChartCard title={t('report.chart.deptHeadcount')}>
+              <CategoryBarChart data={deptData} />
+            </ChartCard>
+          </Grid>
+        )}
+        {showHr && (
+          <Grid size={{ xs: 12, md: showEmployees ? 6 : 12 }}>
+            <ChartCard title={t('report.chart.recruitmentPipeline')}>
+              <CategoryBarChart data={pipelineData} horizontal color={theme.palette.secondary.main} />
+            </ChartCard>
+          </Grid>
+        )}
       </Grid>
     </Box>
   )
