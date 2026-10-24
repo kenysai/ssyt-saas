@@ -83,3 +83,8 @@ frontend/e2e/.auth/
 
 # Resume files of a locally started backend (STORAGE_BASE_DIR default ./data/uploads)
 backend/data/
+
+# compiled copy of vite.config.ts that `tsc` (npm run build) writes next to it; Vite would read it instead of the .ts
+frontend/vite.config.js
+frontend/vite.config.d.ts
+frontend/*.tsbuildinfo
