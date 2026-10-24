@@ -41,6 +41,9 @@ var iconPathImports = {
 };
 export default defineConfig({
     cacheDir: process.env.VITE_CACHE_DIR || 'node_modules/.vite',
+    // The favicons. Not `public`: the app has routes under /public/ (offer, exam, interview feedback), and Vite warns about
+    // every request to a /public/ address when a directory of that name exists.
+    publicDir: 'static',
     plugins: __spreadArray([react()], (process.env.VITEST ? [iconPathImports] : []), true),
     resolve: {
         alias: {
