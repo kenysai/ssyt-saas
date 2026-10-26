@@ -41,6 +41,14 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		assignments.POST("/:id/transfer", edit, h.TransferAssignment)
 	}
 
+	trackingNotes := r.Group("/allocations/tracking-notes", scoped)
+	{
+		trackingNotes.GET("", view, h.ListTrackingNotes)
+		trackingNotes.POST("", edit, h.CreateTrackingNote)
+		trackingNotes.PUT("/:id", edit, h.UpdateTrackingNote)
+		trackingNotes.DELETE("/:id", edit, h.DeleteTrackingNote)
+	}
+
 	adjustments := r.Group("/allocations/adjustments", scoped)
 	{
 		adjustments.GET("", view, h.ListAdjustments)
@@ -699,6 +707,74 @@ func (h *Handler) GetCertificationsOfEmployees(c *gin.Context) {
 }
 
 // Helpers
+
+func (h *Handler) ListTrackingNotes(c *gin.Context) {
+	filter := &TrackingNoteFilter{
+		Category: strings.TrimSpace(c.Query("category")),
+	}
+	if eid := parseIntParam(c, "employee_id", 0); eid > 0 {
+		filter.EmployeeID = &eid
+	}
+	if pid := parseIntParam(c, "project_id", 0); pid > 0 {
+		filter.ProjectID = &pid
+	}
+	if aid := parseIntParam(c, "assignment_id", 0); aid > 0 {
+		filter.AssignmentID = &aid
+	}
+
+	notes, err := h.service.ListTrackingNotes(c.Request.Context(), filter)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, notes)
+}
+
+func (h *Handler) CreateTrackingNote(c *gin.Context) {
+	var req CreateTrackingNoteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BindError(c, err)
+		return
+	}
+	note, err := h.service.CreateTrackingNote(c.Request.Context(), &req, auth.GetUserID(c))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.Created(c, note)
+}
+
+func (h *Handler) UpdateTrackingNote(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.Error(c, apperrors.Param("id"))
+		return
+	}
+	var req UpdateTrackingNoteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BindError(c, err)
+		return
+	}
+	note, err := h.service.UpdateTrackingNote(c.Request.Context(), id, &req, auth.GetUserID(c))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, note)
+}
+
+func (h *Handler) DeleteTrackingNote(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.Error(c, apperrors.Param("id"))
+		return
+	}
+	if err := h.service.DeleteTrackingNote(c.Request.Context(), id, auth.GetUserID(c)); err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"message": "tracking note deleted"})
+}
 
 func parseIntParam(c *gin.Context, key string, defaultVal int) int {
 	val := c.Query(key)

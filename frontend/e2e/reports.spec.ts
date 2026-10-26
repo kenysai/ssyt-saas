@@ -5,8 +5,13 @@ test.describe('reports', () => {
   // The department summary is a Material React Table (role "table"); the others are DataGrids (role "grid").
   const pages = [
     ['/reports/employee-allocation', 'report.empAlloc.title', 'grid'],
+    ['/reports/bench-overload', 'nav.reportsBenchOverload', 'grid'],
+    ['/reports/client-manmonth', 'nav.reportsClientManmonth', 'grid'],
     ['/reports/project-summary', 'report.project.title', 'grid'],
+    ['/reports/project-churn', 'nav.reportsProjectChurn', 'grid'],
+    ['/reports/certification-coverage', 'nav.reportsCertificationCoverage', 'grid'],
     ['/reports/department-summary', 'report.dept.title', 'table'],
+    ['/reports/headcount-structure', 'nav.reportsHeadcountStructure', 'grid'],
   ] as const
 
   for (const [url, titleKey, tableRole] of pages) {
@@ -14,11 +19,23 @@ test.describe('reports', () => {
       await page.goto(url)
       await expect(page.getByRole(tableRole)).toBeVisible()
       // the title lives only in the AppBar breadcrumb, not repeated in the page body
-      await expect(page.getByText(t(titleKey), { exact: true })).toHaveCount(0)
+      await expect(page.locator('main').getByText(t(titleKey), { exact: true })).toHaveCount(0)
       await expect(page.getByRole('button', { name: t('common.action.refresh') })).toBeVisible()
       await expect(page.getByRole('button', { name: t('report.layout.export') })).toBeVisible()
     })
   }
+
+  test('asset report page switches between real-time overview and historical snapshot via top toolbar', async ({ page }) => {
+    await page.goto('/assets/report')
+    const overviewBtn = page.getByRole('button', { name: t('assetReport.viewOverview') })
+    const snapshotBtn = page.getByRole('button', { name: t('assetReport.viewSnapshot') })
+    await expect(overviewBtn).toBeVisible()
+    await expect(snapshotBtn).toBeVisible()
+    await expect(overviewBtn).toHaveAttribute('aria-pressed', 'true')
+    await snapshotBtn.click()
+    await expect(snapshotBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByLabel(t('assetReport.selectDate'))).toBeVisible()
+  })
 
   test('department summary is a tree that can be collapsed and expanded', async ({ page }) => {
     await page.goto('/reports/department-summary')

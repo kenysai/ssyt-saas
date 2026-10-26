@@ -158,8 +158,13 @@
     "assetsReport": "资产报表",
     "reports": "数据报表",
     "reportsEmployeeAllocation": "员工分配",
+    "reportsBenchOverload": "闲置与负荷预警",
+    "reportsClientManmonth": "客户与项目人月",
     "reportsProjectSummary": "项目汇总",
+    "reportsProjectChurn": "项目人员变动",
+    "reportsCertificationCoverage": "认证覆盖率",
     "reportsDepartmentSummary": "部门汇总",
+    "reportsHeadcountStructure": "流动与职级结构",
     "reportsMonthlyTrend": "月度趋势",
     "settings": "个人设置",
     "systemSettings": "系统设置",
@@ -358,20 +363,75 @@
     },
     "data": {
       "title": "数据管理",
-      "exportTitle": "数据导出",
-      "exportDesc": "导出所有数据为 JSON 格式，用于备份或迁移",
-      "exportBtn": "导出数据",
+      "subtitle": "将「系统配置」与「应用业务数据」解耦维护，支持按业务域独立导出、环境配置同步与分级冲突更新。",
+      "tabSystemConfig": "系统配置数据",
+      "tabAppData": "应用业务数据",
+      "systemConfigDesc": "包含基础业务字典（签约主体、职场、归属地、职位、技术栈、资产分类、开票方、招聘配置）与 RBAC 角色权限矩阵（不含用户账号及 Passkey 凭证），适合跨环境（开发/测试/生产）同步系统基准配置。",
+      "appDataDesc": "包含 5 大核心业务域的运行数据。各业务域可按需独立勾选导出或恢复；勾选子域时系统会自动提示其上游依赖域。",
+      "selectAll": "全选当前板块",
+      "deselectAll": "取消全选",
+      "selectedSummary": "已选 {{domains}} 个数据域（共 {{tables}} 张表，当前库内 {{rows}} 条记录）",
+      "tablesCount": "{{count}} 张表",
+      "rowsCount": "{{count}} 条记录",
+      "dependsOnLabel": "上游依赖：",
+      "autoSelectDeps": "一键补齐依赖域",
+      "exportTitle": "模块化数据导出",
+      "exportDesc": "将上方勾选的数据域导出为标准 JSON 数据包，可用于备份、跨环境配置迁移或单模块数据恢复。",
+      "exportBtn": "导出选中数据域",
+      "exportAllBtn": "全量导出全部数据",
       "exportingBtn": "导出中...",
-      "importTitle": "数据导入",
-      "importDesc": "从之前导出的 JSON 文件中恢复数据，启用「覆盖」将清空现有数据后再导入。",
-      "importBtn": "选择 JSON 文件",
-      "importingBtn": "导入中...",
+      "importTitle": "数据导入与恢复",
+      "importDesc": "上传导出的 JSON 数据包，系统将自动解析文件中包含的业务域与数据表，并按所选冲突策略在单事务内原子写入。",
+      "importBtn": "选择 JSON 数据文件",
+      "importingBtn": "导入执行中...",
+      "executeImportBtn": "确认执行导入",
+      "clearFileBtn": "重新选择文件",
+      "filePreviewTitle": "待导入文件解析预览",
+      "fileFilterBySelected": "仅导入上方已勾选数据域中的表（忽略文件中的其他表）",
+      "modeLabel": "数据冲突与更新策略",
+      "modeSkip": "增量跳过（安全默认）",
+      "modeSkipDesc": "遇到相同主键或唯一键记录时直接跳过（ON CONFLICT DO NOTHING），仅补充缺失的新记录，不修改已有数据。",
+      "modeUpsert": "主键覆盖更新（推荐同步）",
+      "modeUpsertDesc": "遇到相同主键记录时就地更新字段值（UPSERT），不存在则新增。不会触发外键清空报错，最适合配置同步与单业务域维护。",
+      "modeTruncate": "清空表后重建（高危）",
+      "modeTruncateDesc": "先清空（TRUNCATE）所导入的表再重新写入。若目标表被未一并导入的下游表外键引用，数据库将拒绝执行以保护数据完整性。",
       "overwriteLabel": "覆盖现有数据（危险）",
-      "importSuccess": "导入成功：",
+      "importSuccess": "导入成功（模式：{{mode}}）：",
+      "importNoMatch": "所选数据域在上传的文件中没有匹配的数据表",
       "importRowCount": "{{count}} 条",
       "exportSuccess": "导出成功",
       "exportFailed": "导出失败",
-      "importFailed": "导入失败"
+      "importFailed": "导入失败",
+      "domains": {
+        "org_dict": {
+          "title": "组织与业务基础字典",
+          "desc": "签约主体、职场地址、归属地城市、职位配置、技术栈配置、资产分类、开票销售方、招聘AI与基础配置"
+        },
+        "rbac_config": {
+          "title": "角色与权限矩阵配置",
+          "desc": "系统权限点定义、角色配置（含菜单范围与数据范围）及角色权限映射关系（不含用户登录账号）"
+        },
+        "org_hr": {
+          "title": "组织架构与员工人事",
+          "desc": "部门树结构、员工花名册主档、员工多部门归属关系、员工人事薪酬档案"
+        },
+        "project_delivery": {
+          "title": "客户与项目交付投入",
+          "desc": "客户档案、项目主档、项目人员投入分配、项目附件与状态日志、客户/项目认证、投入变更与月度快照"
+        },
+        "recruitment": {
+          "title": "招聘管理与人才库",
+          "desc": "招聘项目组、招聘岗位需求、候选人简历库、面试安排、笔试记录、入职 Offer 与候选人时间线"
+        },
+        "finance_invoice": {
+          "title": "财务开票管理",
+          "desc": "客户购买方开票信息、发票记录与状态台账"
+        },
+        "fixed_assets": {
+          "title": "固定资产台账",
+          "desc": "固定资产主档卡片、资产领用/归还/维修/报废全生命周期流转记录"
+        }
+      }
     },
     "version": {
       "title": "版本信息"
@@ -1045,6 +1105,13 @@
         "allocation_pct": "占比",
         "planned_leave": "计划离开",
         "project_level": "项目级别",
+        "external_employee_no": "外包工号",
+        "business_domain": "业务模块",
+        "client_contact": "客户接口人",
+        "mentor_name": "带教导师",
+        "cert_status": "认证状态",
+        "planned_cert_date": "计划认证日期",
+        "settlement_entity": "商务主体",
         "notes": "备注"
       }
     },
@@ -1254,16 +1321,72 @@
       "empty": "当前没有人员在这个项目里",
       "employee": "姓名",
       "employeeNo": "工号",
+      "externalEmployeeNo": "外包工号",
       "role": "项目角色",
       "level": "项目等级",
+      "businessDomain": "业务模块",
+      "clientContact": "客户接口人",
+      "mentorName": "带教导师",
+      "certStatus": "认证状态",
+      "plannedCertDate": "计划认证日期",
+      "settlementEntity": "商务主体",
+      "notes": "分配备注",
+      "trackingNotes": "跟进记录",
       "pct": "投入占比",
       "joinDate": "加入日期",
       "plannedLeave": "计划离开",
       "openEnded": "长期",
       "actions": "操作",
+      "editAndTrack": "编辑与跟进",
       "leave": "移出项目",
       "view": "查看项目人员",
-      "total": "共 {{count}} 人，合计 {{fte}} 人"
+      "total": "共 {{count}} 人，合计 {{fte}} 人",
+      "certStatusOption": {
+        "none": "未填写",
+        "certified": "已认证",
+        "pending": "待认证",
+        "in_progress": "认证中",
+        "exempt": "免认证"
+      },
+      "editDialog": {
+        "title": "项目成员档案与跟进 — {{name}}",
+        "subtitle": "项目：{{project}}（工号：{{employeeNo}}）",
+        "tabProfile": "项目驻场信息",
+        "tabTracking": "跟进记录 ({{count}})",
+        "sectionAssignment": "岗位与定级",
+        "sectionClient": "客户侧与导师信息",
+        "sectionCertBilling": "认证与商务归属",
+        "saveProfile": "保存人员信息",
+        "profileSaved": "项目人员信息已更新",
+        "profileSaveFailed": "保存项目人员信息失败"
+      },
+      "tracking": {
+        "addTitle": "新增跟进记录",
+        "editTitle": "编辑跟进记录",
+        "category": "分类",
+        "eventDate": "记录日期",
+        "content": "跟进内容",
+        "contentPlaceholder": "记录答辩定级、计费调整、调岗计划、四同赋能或日常跟进事项（支持随时修改或删除）",
+        "isPinned": "置顶此条记录",
+        "pin": "置顶",
+        "unpin": "取消置顶",
+        "addBtn": "添加记录",
+        "saveBtn": "保存修改",
+        "cancelEdit": "取消编辑",
+        "empty": "暂无跟进记录，可在上方添加答辩、计费、调岗等动态",
+        "confirmDelete": "确定要删除这条跟进记录吗？",
+        "createdSuccess": "跟进记录已添加",
+        "updatedSuccess": "跟进记录已更新",
+        "deletedSuccess": "跟进记录已删除",
+        "actionFailed": "操作失败",
+        "categoryOption": {
+          "general": "日常跟进",
+          "cert": "答辩 / 认证",
+          "billing": "计费 / 商务",
+          "transfer": "调岗 / 释放",
+          "onboarding": "入项 / 赋能"
+        }
+      }
     },
     "billingType": {
       "fixed_price": "固定总价",
@@ -3448,6 +3571,143 @@
       "projectStatus": "项目状态分布",
       "deptHeadcount": "部门人数",
       "recruitmentPipeline": "招聘管道"
+    },
+    "benchOverload": {
+      "col": {
+        "employeeNo": "员工编号",
+        "employeeName": "员工姓名",
+        "baseLevel": "公司职级",
+        "department": "部门",
+        "category": "负荷状态",
+        "allocation": "平均分配率",
+        "projectCount": "参与项目数",
+        "projects": "当前项目",
+        "abnormalMonths": "异常月份明细"
+      },
+      "category": {
+        "all": "全部异常",
+        "idle": "完全闲置 (0%)",
+        "under": "负荷不足 (<100%)",
+        "over": "超负荷 (>100%)"
+      },
+      "filter": {
+        "range": "月份范围",
+        "department": "所属部门",
+        "allDepts": "全部部门",
+        "category": "负荷类型"
+      },
+      "stat": {
+        "totalAbnormal": "异常总人数",
+        "idleCount": "闲置人数 (0%)",
+        "underCount": "未饱和 (<100%)",
+        "overCount": "超负荷 (>100%)"
+      },
+      "fetchFailed": "获取数据失败"
+    },
+    "clientManmonth": {
+      "col": {
+        "clientName": "客户",
+        "projectCode": "项目代码",
+        "projectName": "项目名称",
+        "billingType": "计费模式",
+        "status": "状态",
+        "employeeCount": "参与人数",
+        "totalManMonths": "累计人月"
+      },
+      "filter": {
+        "range": "月份范围",
+        "client": "所属客户",
+        "allClients": "全部客户"
+      },
+      "stat": {
+        "totalProjects": "项目数",
+        "totalManMonths": "累计总人月",
+        "tmManMonths": "TM 累计人月",
+        "fpManMonths": "FP 累计人月"
+      },
+      "fetchFailed": "获取数据失败"
+    },
+    "headcount": {
+      "col": {
+        "deptName": "部门名称",
+        "activeHeadcount": "在职人数",
+        "newHires": "本期入职",
+        "resignations": "本期离职",
+        "netChange": "净增减",
+        "turnoverRate": "离职率",
+        "intern": "实习",
+        "junior": "初级",
+        "mid": "中级",
+        "senior": "高级",
+        "staff": "资深",
+        "expert": "专家"
+      },
+      "filter": {
+        "range": "统计周期"
+      },
+      "stat": {
+        "totalActive": "当前在职总人数",
+        "totalNewHires": "本期新入职",
+        "totalResignations": "本期离职",
+        "seniorRatio": "高级及以上占比"
+      },
+      "fetchFailed": "获取数据失败"
+    },
+    "certCoverage": {
+      "col": {
+        "clientName": "客户",
+        "projectCode": "项目代码",
+        "projectName": "项目名称",
+        "status": "项目状态",
+        "requiredLevels": "要求认证等级",
+        "activeMembers": "在项人数",
+        "certifiedCount": "已持证",
+        "uncertifiedCount": "未持证",
+        "coverageRate": "持证覆盖率",
+        "uncertifiedMembers": "未持证人员名单"
+      },
+      "filter": {
+        "client": "所属客户",
+        "allClients": "全部客户",
+        "status": "项目状态"
+      },
+      "stat": {
+        "totalProjects": "项目数",
+        "totalActiveMembers": "在项总人次",
+        "totalCertified": "已持证人次",
+        "overallCoverage": "整体覆盖率"
+      },
+      "anyLevel": "任意认证",
+      "allCertified": "全员持证",
+      "fetchFailed": "获取数据失败"
+    },
+    "projectChurn": {
+      "col": {
+        "clientName": "客户",
+        "projectCode": "项目代码",
+        "projectName": "项目名称",
+        "status": "状态",
+        "currentMembers": "当前在项",
+        "joinedCount": "本期入项",
+        "leftCount": "本期出项",
+        "transferredIn": "跨项调入",
+        "transferredOut": "跨项调出",
+        "rebalancedCount": "占比调整",
+        "churnRate": "人员变动率"
+      },
+      "filter": {
+        "range": "统计周期",
+        "client": "所属客户",
+        "allClients": "全部客户",
+        "status": "项目状态"
+      },
+      "stat": {
+        "totalProjects": "项目数",
+        "totalJoined": "本期入项人次",
+        "totalLeft": "本期离项/调出人次",
+        "highChurnProjects": "高变动项目 (≥30%)"
+      },
+      "fetchFailed": "获取数据失败"
     }
   },
   "recruitReport": {
@@ -3826,6 +4086,8 @@
     }
   },
   "assetReport": {
+    "viewOverview": "实时概览",
+    "viewSnapshot": "历史时间点快照",
     "statusOverview": "设备状态概览",
     "byType": "按设备类型分布",
     "byEmployee": "员工持有设备",
@@ -4436,6 +4698,11 @@
     "ALLOCATION_TRANSFER_DATE_OUT_OF_RANGE": "生效日期必须晚于加入日期并早于计划离开日期",
     "ALLOCATION_TRANSFER_SAME_PROJECT": "目标项目不能与当前项目相同",
     "ALLOCATION_TRANSFER_SHARE_INVALID": "转出占比必须在 1 到当前占比之间",
+    "ALLOCATION_TRACKING_CONTENT_REQUIRED": "请填写追踪记录内容",
+    "ALLOCATION_TRACKING_CONTENT_TOO_LONG": "追踪记录内容不能超过 2000 个字符",
+    "ALLOCATION_TRACKING_DATE_INVALID": "日期格式不正确，应为 YYYY-MM-DD",
+    "ALLOCATION_TRACKING_FILTER_REQUIRED": "请指定员工、项目或分配记录",
+    "ALLOCATION_TRACKING_NOT_FOUND": "追踪记录不存在",
     "ALLOCATION_USE_REBALANCE": "该分配与其他分配并行，请通过“调整占比”修改",
     "ALLOCATION_WITHDRAW_REASON_REQUIRED": "撤回分配必须填写原因",
     "ASSET_ASSIGN_TYPE_INVALID": "领用方式只能是领用或借用",
@@ -4924,7 +5191,18 @@
       "time_limit_minutes": "限时（分钟）",
       "confirm_duplicates": "确认不是同一个人",
       "mark_onboarded": "标记为已入职",
-      "write_salary": "写入薪资"
+      "write_salary": "写入薪资",
+      "domains": "数据分组",
+      "mode": "导入策略",
+      "external_employee_no": "外包工号",
+      "business_domain": "业务模块",
+      "client_contact": "客户接口人",
+      "mentor_name": "带教导师",
+      "cert_status": "认证状态",
+      "planned_cert_date": "计划认证日期",
+      "settlement_entity": "商务主体",
+      "event_date": "记录日期",
+      "is_pinned": "置顶"
     },
     "param": {
       "action": "操作类型",
@@ -4989,8 +5267,11 @@
       "loss": "流失人群",
       "stage": "漏斗环节",
       "stale_days": "停滞天数",
-      "idx": "列表序号"
+      "idx": "列表序号",
+      "tables": "数据表"
     },
+    "ADMIN_EXPORT_UNKNOWN_DOMAIN": "导出请求包含未知的数据域或表：{{domains}}",
+    "ADMIN_IMPORT_INVALID_MODE": "无效的导入模式：{{mode}}（可选：skip、upsert、truncate）",
     "COMPANY_DEFAULT_NOT_DISABLE": "请先切换默认公司，再停用当前默认公司",
     "COMPANY_DISPLAY_NAME_TOO_LONG": "对外展示名不能超过 128 个字符",
     "COMPANY_HAS_OFFERS": "已被 Offer 引用的公司不能删除",

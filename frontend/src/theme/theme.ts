@@ -266,6 +266,30 @@ const theme = createTheme({
         },
       },
     },
+    MuiAutocomplete: {
+      styleOverrides: {
+        paper: {
+          border: `1px solid ${BORDER}`,
+          borderRadius: 10,
+          boxShadow: MENU_SHADOW,
+        },
+        listbox: {
+          padding: 4,
+          maxHeight: 280,
+          '& .MuiAutocomplete-option': {
+            fontSize: '0.8125rem',
+            padding: '6px 10px',
+            minHeight: 32,
+            borderRadius: 6,
+            margin: '0 4px',
+          },
+        },
+        noOptions: {
+          fontSize: '0.8125rem',
+          padding: '8px 14px',
+        },
+      },
+    },
     MuiMenu: {
       styleOverrides: {
         paper: {

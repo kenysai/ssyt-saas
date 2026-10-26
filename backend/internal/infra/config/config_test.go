@@ -60,14 +60,14 @@ func prodEnv(t *testing.T) {
 	t.Setenv("ENABLE_MOCK_LOGIN", "")
 }
 
-func TestSessionIdleTimeoutDefaultsToThirtyMinutes(t *testing.T) {
+func TestSessionIdleTimeoutDefaultsTo720Minutes(t *testing.T) {
 	prodEnv(t)
 	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Auth.SessionIdleTimeout.Minutes() != 30 {
-		t.Errorf("idle timeout = %v, want 30m", cfg.Auth.SessionIdleTimeout)
+	if cfg.Auth.SessionIdleTimeout.Minutes() != 720 {
+		t.Errorf("idle timeout = %v, want 720m", cfg.Auth.SessionIdleTimeout)
 	}
 }
 

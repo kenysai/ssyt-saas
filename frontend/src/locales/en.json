@@ -158,8 +158,13 @@
     "assetsReport": "Asset Report",
     "reports": "Reports",
     "reportsEmployeeAllocation": "Employee Allocation",
+    "reportsBenchOverload": "Bench & Overload",
+    "reportsClientManmonth": "Client & Man-Month",
     "reportsProjectSummary": "Project Summary",
+    "reportsProjectChurn": "Project Churn",
+    "reportsCertificationCoverage": "Cert Coverage",
     "reportsDepartmentSummary": "Department Summary",
+    "reportsHeadcountStructure": "Headcount & Levels",
     "reportsMonthlyTrend": "Monthly Trend",
     "settings": "Personal Settings",
     "systemSettings": "System Settings",
@@ -358,20 +363,75 @@
     },
     "data": {
       "title": "Data Management",
-      "exportTitle": "Export Data",
-      "exportDesc": "Export all data as JSON for backup or migration",
-      "exportBtn": "Export Data",
+      "subtitle": "Decouple System Configuration from Application Business Data for modular backup, cross-environment sync, and granular conflict resolution.",
+      "tabSystemConfig": "System Config Data",
+      "tabAppData": "Application Business Data",
+      "systemConfigDesc": "Includes organization & business dictionaries (companies, workplaces, base cities, positions, tech stacks, asset categories, invoice sellers, recruit settings) and RBAC role-permission matrix (excluding user accounts & passkeys).",
+      "appDataDesc": "Includes operational data across 5 business domains. Select one or more domains to export or restore; upstream domain dependencies are highlighted automatically.",
+      "selectAll": "Select All in Tab",
+      "deselectAll": "Deselect All",
+      "selectedSummary": "{{domains}} domain(s) selected ({{tables}} tables, {{rows}} live records)",
+      "tablesCount": "{{count}} tables",
+      "rowsCount": "{{count}} rows",
+      "dependsOnLabel": "Depends on: ",
+      "autoSelectDeps": "Include Dependencies",
+      "exportTitle": "Modular Data Export",
+      "exportDesc": "Export the selected domains above as a standard JSON bundle for backup, cross-environment sync, or module-level recovery.",
+      "exportBtn": "Export Selected Domains",
+      "exportAllBtn": "Export All System & App Data",
       "exportingBtn": "Exporting...",
-      "importTitle": "Import Data",
-      "importDesc": "Restore data from a previously exported JSON file. Enable 'Overwrite' to clear existing data before import.",
-      "importBtn": "Select JSON File",
+      "importTitle": "Data Import & Recovery",
+      "importDesc": "Upload an exported JSON bundle. The system inspects the included tables and applies them atomically in a single transaction using your chosen conflict strategy.",
+      "importBtn": "Choose JSON Bundle",
       "importingBtn": "Importing...",
+      "executeImportBtn": "Confirm & Run Import",
+      "clearFileBtn": "Choose Another File",
+      "filePreviewTitle": "Import Bundle Preview",
+      "fileFilterBySelected": "Only import tables belonging to the checked domains above",
+      "modeLabel": "Conflict & Update Strategy",
+      "modeSkip": "Incremental Skip (Safe Default)",
+      "modeSkipDesc": "Skip records with existing primary/unique keys (ON CONFLICT DO NOTHING). Only inserts missing records without altering existing ones.",
+      "modeUpsert": "Primary Key Upsert (Recommended for Sync)",
+      "modeUpsertDesc": "Update existing records in place by primary key (ON CONFLICT DO UPDATE) and insert new ones. Does not trigger FK truncate errors.",
+      "modeTruncate": "Truncate & Rebuild (Dangerous)",
+      "modeTruncateDesc": "TRUNCATE the imported tables before inserting. Rejected if any unselected downstream table holds a foreign key reference.",
       "overwriteLabel": "Overwrite existing data (dangerous)",
-      "importSuccess": "Import successful:",
+      "importSuccess": "Import completed (Mode: {{mode}}):",
+      "importNoMatch": "No tables in the uploaded file match the selected domains",
       "importRowCount": "{{count}} records",
       "exportSuccess": "Export successful",
       "exportFailed": "Export failed",
-      "importFailed": "Import failed"
+      "importFailed": "Import failed",
+      "domains": {
+        "org_dict": {
+          "title": "Org & Business Dictionaries",
+          "desc": "Signing companies, workplaces, base cities, positions, tech stacks, asset categories, invoice sellers, recruitment settings"
+        },
+        "rbac_config": {
+          "title": "RBAC Roles & Permission Matrix",
+          "desc": "Permission definitions, role configurations (menus & data scopes), and role-permission mappings (excludes user accounts)"
+        },
+        "org_hr": {
+          "title": "Organization & HR Roster",
+          "desc": "Department tree, employee master roster, employee department memberships, and HR compensation profiles"
+        },
+        "project_delivery": {
+          "title": "Clients & Project Delivery",
+          "desc": "Clients, projects, resource assignments, attachments, status logs, certifications, allocation adjustments & monthly snapshots"
+        },
+        "recruitment": {
+          "title": "Recruitment & Talent Pool",
+          "desc": "Recruit teams, job vacancies, candidates, interviews, written exams, offers, and timeline events"
+        },
+        "finance_invoice": {
+          "title": "Finance & Invoicing",
+          "desc": "Client billing parties and invoice records"
+        },
+        "fixed_assets": {
+          "title": "Fixed Assets Register",
+          "desc": "Asset master cards and lifecycle events (assign, return, repair, scrap)"
+        }
+      }
     },
     "version": {
       "title": "Version Info"
@@ -1045,6 +1105,13 @@
         "allocation_pct": "share",
         "planned_leave": "planned leave",
         "project_level": "project level",
+        "external_employee_no": "external employee ID",
+        "business_domain": "business domain",
+        "client_contact": "client contact",
+        "mentor_name": "mentor",
+        "cert_status": "certification status",
+        "planned_cert_date": "planned certification date",
+        "settlement_entity": "settlement entity",
         "notes": "notes"
       }
     },
@@ -1254,16 +1321,72 @@
       "empty": "Nobody is on this project right now",
       "employee": "Name",
       "employeeNo": "Employee No.",
+      "externalEmployeeNo": "Ext. Employee ID",
       "role": "Role",
       "level": "Level",
+      "businessDomain": "Business Domain",
+      "clientContact": "Client Contact",
+      "mentorName": "Mentor",
+      "certStatus": "Cert Status",
+      "plannedCertDate": "Planned Cert Date",
+      "settlementEntity": "Settlement Entity",
+      "notes": "Assignment Notes",
+      "trackingNotes": "Tracking Notes",
       "pct": "Allocation",
       "joinDate": "Joined",
       "plannedLeave": "Planned leave",
       "openEnded": "Open-ended",
       "actions": "Actions",
+      "editAndTrack": "Edit & Track",
       "leave": "Remove from project",
       "view": "View project members",
-      "total": "{{count}} people, {{fte}} FTE in total"
+      "total": "{{count}} people, {{fte}} FTE in total",
+      "certStatusOption": {
+        "none": "Not specified",
+        "certified": "Certified",
+        "pending": "Pending",
+        "in_progress": "In Progress",
+        "exempt": "Exempt"
+      },
+      "editDialog": {
+        "title": "Member Profile & Tracking — {{name}}",
+        "subtitle": "Project: {{project}} (No.: {{employeeNo}})",
+        "tabProfile": "Onsite Profile",
+        "tabTracking": "Tracking Notes ({{count}})",
+        "sectionAssignment": "Role & Level",
+        "sectionClient": "Client & Mentor Info",
+        "sectionCertBilling": "Certification & Billing",
+        "saveProfile": "Save Profile",
+        "profileSaved": "Member profile updated",
+        "profileSaveFailed": "Failed to save member profile"
+      },
+      "tracking": {
+        "addTitle": "Add Tracking Note",
+        "editTitle": "Edit Tracking Note",
+        "category": "Category",
+        "eventDate": "Event Date",
+        "content": "Content",
+        "contentPlaceholder": "Record certification defense, billing changes, transfer plans, onboarding enablement, or daily follow-ups (editable & deletable)",
+        "isPinned": "Pin this note",
+        "pin": "Pin",
+        "unpin": "Unpin",
+        "addBtn": "Add Note",
+        "saveBtn": "Save Changes",
+        "cancelEdit": "Cancel",
+        "empty": "No tracking notes yet. Add notes above for certification, billing, or transfer updates.",
+        "confirmDelete": "Delete this tracking note?",
+        "createdSuccess": "Tracking note added",
+        "updatedSuccess": "Tracking note updated",
+        "deletedSuccess": "Tracking note deleted",
+        "actionFailed": "Action failed",
+        "categoryOption": {
+          "general": "General",
+          "cert": "Certification",
+          "billing": "Billing",
+          "transfer": "Transfer / Release",
+          "onboarding": "Onboarding"
+        }
+      }
     },
     "billingType": {
       "fixed_price": "Fixed price",
@@ -3481,6 +3604,143 @@
       "projectStatus": "Project Status",
       "deptHeadcount": "Department Headcount",
       "recruitmentPipeline": "Recruitment Pipeline"
+    },
+    "benchOverload": {
+      "col": {
+        "employeeNo": "Employee No.",
+        "employeeName": "Employee Name",
+        "baseLevel": "Base Level",
+        "department": "Department",
+        "category": "Load Status",
+        "allocation": "Avg Allocation",
+        "projectCount": "Projects",
+        "projects": "Assigned Projects",
+        "abnormalMonths": "Abnormal Months"
+      },
+      "category": {
+        "all": "All Abnormal",
+        "idle": "Bench / Idle (0%)",
+        "under": "Under-allocated (<100%)",
+        "over": "Over-allocated (>100%)"
+      },
+      "filter": {
+        "range": "Month range",
+        "department": "Department",
+        "allDepts": "All Departments",
+        "category": "Load Status"
+      },
+      "stat": {
+        "totalAbnormal": "Total Abnormal",
+        "idleCount": "Idle (0%)",
+        "underCount": "Under-allocated (<100%)",
+        "overCount": "Over-allocated (>100%)"
+      },
+      "fetchFailed": "Failed to fetch data"
+    },
+    "clientManmonth": {
+      "col": {
+        "clientName": "Client",
+        "projectCode": "Code",
+        "projectName": "Project Name",
+        "billingType": "Billing Type",
+        "status": "Status",
+        "employeeCount": "Members",
+        "totalManMonths": "Total Man-Months"
+      },
+      "filter": {
+        "range": "Month range",
+        "client": "Client",
+        "allClients": "All Clients"
+      },
+      "stat": {
+        "totalProjects": "Projects",
+        "totalManMonths": "Total Man-Months",
+        "tmManMonths": "TM Man-Months",
+        "fpManMonths": "FP Man-Months"
+      },
+      "fetchFailed": "Failed to fetch data"
+    },
+    "headcount": {
+      "col": {
+        "deptName": "Department",
+        "activeHeadcount": "Active",
+        "newHires": "New Hires",
+        "resignations": "Resigned",
+        "netChange": "Net Change",
+        "turnoverRate": "Turnover Rate",
+        "intern": "Intern",
+        "junior": "Junior",
+        "mid": "Mid",
+        "senior": "Senior",
+        "staff": "Staff",
+        "expert": "Expert"
+      },
+      "filter": {
+        "range": "Period"
+      },
+      "stat": {
+        "totalActive": "Total Active",
+        "totalNewHires": "New Hires",
+        "totalResignations": "Resignations",
+        "seniorRatio": "Senior+ Ratio"
+      },
+      "fetchFailed": "Failed to fetch data"
+    },
+    "certCoverage": {
+      "col": {
+        "clientName": "Client",
+        "projectCode": "Code",
+        "projectName": "Project Name",
+        "status": "Status",
+        "requiredLevels": "Required Certs",
+        "activeMembers": "Active Members",
+        "certifiedCount": "Certified",
+        "uncertifiedCount": "Uncertified",
+        "coverageRate": "Coverage Rate",
+        "uncertifiedMembers": "Uncertified Members"
+      },
+      "filter": {
+        "client": "Client",
+        "allClients": "All Clients",
+        "status": "Project Status"
+      },
+      "stat": {
+        "totalProjects": "Projects",
+        "totalActiveMembers": "Total Members",
+        "totalCertified": "Certified Members",
+        "overallCoverage": "Overall Coverage"
+      },
+      "anyLevel": "Any cert",
+      "allCertified": "All certified",
+      "fetchFailed": "Failed to fetch data"
+    },
+    "projectChurn": {
+      "col": {
+        "clientName": "Client",
+        "projectCode": "Code",
+        "projectName": "Project Name",
+        "status": "Status",
+        "currentMembers": "Current Members",
+        "joinedCount": "Joined",
+        "leftCount": "Left",
+        "transferredIn": "Transferred In",
+        "transferredOut": "Transferred Out",
+        "rebalancedCount": "Rebalanced",
+        "churnRate": "Churn Rate"
+      },
+      "filter": {
+        "range": "Period",
+        "client": "Client",
+        "allClients": "All Clients",
+        "status": "Project Status"
+      },
+      "stat": {
+        "totalProjects": "Projects",
+        "totalJoined": "Total Joined",
+        "totalLeft": "Total Left / Out",
+        "highChurnProjects": "High Churn (≥30%)"
+      },
+      "fetchFailed": "Failed to fetch data"
     }
   },
   "recruitReport": {
@@ -3859,6 +4119,8 @@
     }
   },
   "assetReport": {
+    "viewOverview": "Real-time Overview",
+    "viewSnapshot": "Historical Snapshot",
     "statusOverview": "Device Status Overview",
     "byType": "By Device Type",
     "byEmployee": "Employee Holdings",
@@ -4469,6 +4731,11 @@
     "ALLOCATION_TRANSFER_DATE_OUT_OF_RANGE": "The effective date must be after the join date and before the planned leave date.",
     "ALLOCATION_TRANSFER_SAME_PROJECT": "Choose a target project other than the current one.",
     "ALLOCATION_TRANSFER_SHARE_INVALID": "The share to move must be between 1 and the current percentage.",
+    "ALLOCATION_TRACKING_CONTENT_REQUIRED": "Please enter the tracking note content.",
+    "ALLOCATION_TRACKING_CONTENT_TOO_LONG": "Tracking note content cannot exceed 2000 characters.",
+    "ALLOCATION_TRACKING_DATE_INVALID": "The event date must be YYYY-MM-DD.",
+    "ALLOCATION_TRACKING_FILTER_REQUIRED": "Please specify an employee, project, or assignment.",
+    "ALLOCATION_TRACKING_NOT_FOUND": "The tracking note does not exist.",
     "ALLOCATION_USE_REBALANCE": "This assignment runs in parallel with others; change it with \"Rebalance\".",
     "ALLOCATION_WITHDRAW_REASON_REQUIRED": "A reason is required to withdraw an assignment.",
     "ASSET_ASSIGN_TYPE_INVALID": "The handover type must be assign or borrow",
@@ -4957,7 +5224,18 @@
       "time_limit_minutes": "Time limit (minutes)",
       "confirm_duplicates": "Confirm it is not the same person",
       "mark_onboarded": "Mark as onboarded",
-      "write_salary": "Write the salary"
+      "write_salary": "Write the salary",
+      "domains": "Data domains",
+      "mode": "Import mode",
+      "external_employee_no": "External employee ID",
+      "business_domain": "Business domain",
+      "client_contact": "Client contact",
+      "mentor_name": "Mentor",
+      "cert_status": "Certification status",
+      "planned_cert_date": "Planned certification date",
+      "settlement_entity": "Settlement entity",
+      "event_date": "Event date",
+      "is_pinned": "Pinned"
     },
     "param": {
       "action": "Action",
@@ -5022,8 +5300,11 @@
       "loss": "People lost",
       "stage": "Funnel stage",
       "stale_days": "Days without progress",
-      "idx": "List index"
+      "idx": "List index",
+      "tables": "Tables"
     },
+    "ADMIN_EXPORT_UNKNOWN_DOMAIN": "The export request contains unknown data domains or tables: {{domains}}",
+    "ADMIN_IMPORT_INVALID_MODE": "Invalid import mode: {{mode}} (expected skip, upsert, or truncate)",
     "COMPANY_DEFAULT_NOT_DISABLE": "Switch the default company first, then disable the current default.",
     "COMPANY_DISPLAY_NAME_TOO_LONG": "The display name cannot exceed 128 characters.",
     "COMPANY_HAS_OFFERS": "A company that offers refer to cannot be deleted.",

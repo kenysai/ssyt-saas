@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/dgt-saas/backend/internal/modules/allocation"
 )
 
 // ExportMaxAge is how long generated export files are kept.
@@ -147,6 +149,75 @@ func (s *Service) exportTable(ctx context.Context, req *ExportRequest) (Table, e
 			out[i] = MonthlyTrendExportRow{Month: p.Month, Value: p.Value}
 		}
 		return MonthlyTrendTable(out), nil
+	case "bench_overload":
+		rows, err := fetchAll(func(page int) (*Paged[BenchOverloadReport], error) {
+			return s.GetBenchOverload(ctx, &BenchOverloadFilter{
+				Month: filterString(f, "month"), StartMonth: filterString(f, "start_month"), EndMonth: filterString(f, "end_month"),
+				DepartmentID: filterInt(f, "department_id"), Category: filterString(f, "category"),
+				Page: page, PageSize: exportPageSize,
+			})
+		})
+		if err != nil {
+			return Table{}, err
+		}
+		return BenchOverloadTable(rows), nil
+	case "client_manmonth":
+		month := filterString(f, "month")
+		startMonth := filterString(f, "start_month")
+		endMonth := filterString(f, "end_month")
+		parsedMonths, err := allocation.ParseMonthRange(month, startMonth, endMonth)
+		if err != nil {
+			return Table{}, err
+		}
+		monthStrs := make([]string, len(parsedMonths))
+		for i, m := range parsedMonths {
+			monthStrs[i] = m.Format("2006-01")
+		}
+		rows, err := fetchAll(func(page int) (*Paged[ClientManmonthItem], error) {
+			return s.GetClientManmonth(ctx, &ClientManmonthFilter{
+				Month: month, StartMonth: startMonth, EndMonth: endMonth,
+				ClientID: filterInt(f, "client_id"), ProjectID: filterInt(f, "project_id"),
+				Page: page, PageSize: exportPageSize,
+			})
+		})
+		if err != nil {
+			return Table{}, err
+		}
+		return ClientManmonthTable(rows, monthStrs), nil
+	case "headcount_structure":
+		rows, err := fetchAll(func(page int) (*Paged[HeadcountStructureItem], error) {
+			return s.GetHeadcountStructure(ctx, &HeadcountStructureFilter{
+				Month: filterString(f, "month"), StartMonth: filterString(f, "start_month"), EndMonth: filterString(f, "end_month"),
+				DepartmentID: filterInt(f, "department_id"), Page: page, PageSize: exportPageSize,
+			})
+		})
+		if err != nil {
+			return Table{}, err
+		}
+		return HeadcountStructureTable(rows), nil
+	case "certification_coverage":
+		rows, err := fetchAll(func(page int) (*Paged[CertificationCoverageItem], error) {
+			return s.GetCertificationCoverage(ctx, &CertificationCoverageFilter{
+				ClientID: filterInt(f, "client_id"), Status: filterString(f, "status"),
+				Page: page, PageSize: exportPageSize,
+			})
+		})
+		if err != nil {
+			return Table{}, err
+		}
+		return CertificationCoverageTable(rows), nil
+	case "project_churn":
+		rows, err := fetchAll(func(page int) (*Paged[ProjectChurnItem], error) {
+			return s.GetProjectChurn(ctx, &ProjectChurnFilter{
+				Month: filterString(f, "month"), StartMonth: filterString(f, "start_month"), EndMonth: filterString(f, "end_month"),
+				ClientID: filterInt(f, "client_id"), Status: filterString(f, "status"),
+				Page: page, PageSize: exportPageSize,
+			})
+		})
+		if err != nil {
+			return Table{}, err
+		}
+		return ProjectChurnTable(rows), nil
 	}
 	return Table{}, ErrUnknownReportType.With("report_type", req.ReportType)
 }

@@ -6,6 +6,7 @@ import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
 import { auditApi } from '@/modules/audit/api'
 import { passkeyApi } from '@/modules/user/api'
+import { apiClient } from '@/api/client'
 import { PersonalSettingsPage, SystemSettingsPage } from './SettingsPage'
 
 // The pages behind the other entries are not what is tested here.
@@ -70,5 +71,69 @@ describe('personal settings: error messages', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '注册' }))
     expect(await screen.findByText('无法开始通行密钥注册')).toBeInTheDocument()
     expect(screen.queryByText(/Request failed/)).not.toBeInTheDocument()
+  })
+})
+
+describe('system settings: modular data management', () => {
+  it('separates system configuration data and application business data, and supports selective export and 3-mode import', async () => {
+    useAuthStore.setState({ permissions: ['config:edit'], user: { user_id: 'dev', name: 'Dev', roles: ['admin'] } })
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation((async (url: string) => {
+      if (url === '/api/admin/overview') {
+        return {
+          success: true,
+          data: {
+            domains: [
+              {
+                code: 'org_dict',
+                category: 'system_config',
+                tables: ['companies', 'workplaces'],
+                depends_on: [],
+                table_rows: { companies: 3, workplaces: 10 },
+                total_rows: 13,
+              },
+              {
+                code: 'rbac_config',
+                category: 'system_config',
+                tables: ['permissions', 'roles', 'role_permissions'],
+                depends_on: [],
+                table_rows: { permissions: 42, roles: 8, role_permissions: 120 },
+                total_rows: 170,
+              },
+              {
+                code: 'org_hr',
+                category: 'app_data',
+                tables: ['departments', 'employees'],
+                depends_on: ['org_dict'],
+                table_rows: { departments: 12, employees: 85 },
+                total_rows: 97,
+              },
+            ],
+          },
+        }
+      }
+      return { success: true, data: {} }
+    }) as never)
+
+    renderWithProviders(<SystemSettingsPage />)
+    await userEvent.click(screen.getByRole('button', { name: '数据管理' }))
+
+    // Default tab shows System Configuration domains
+    expect(await screen.findByText('组织与业务基础字典')).toBeInTheDocument()
+    expect(screen.getByText('角色与权限矩阵配置')).toBeInTheDocument()
+    expect(screen.getByText('13 条记录')).toBeInTheDocument()
+    expect(screen.getByText('170 条记录')).toBeInTheDocument()
+
+    // Switch to Application Business Data tab
+    await userEvent.click(screen.getByRole('tab', { name: /应用业务数据/ }))
+    expect(await screen.findByText('组织架构与员工人事')).toBeInTheDocument()
+    expect(screen.getByText('97 条记录')).toBeInTheDocument()
+    expect(screen.getByText('上游依赖：')).toBeInTheDocument()
+
+    // Verify 3 import conflict modes are rendered
+    expect(screen.getByText('增量跳过（安全默认）')).toBeInTheDocument()
+    expect(screen.getByText('主键覆盖更新（推荐同步）')).toBeInTheDocument()
+    expect(screen.getByText('清空表后重建（高危）')).toBeInTheDocument()
+
+    expect(getSpy).toHaveBeenCalledWith('/api/admin/overview')
   })
 })

@@ -58,6 +58,7 @@ import { employeeApi } from '@/modules/employee/api'
 import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
 import { invoiceApi } from '@/modules/invoice/api'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
+import { AssignmentProfileDialog } from '@/modules/allocation/components/AssignmentProfileDialog'
 import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, DetailField } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -349,6 +350,7 @@ export function ProjectListPage() {
   const [membersProject, setMembersProject] = useState<Project | null>(null)
   // The member being taken off the project (to put right a wrong assignment)
   const [removing, setRemoving] = useState<ProjectAssignment | null>(null)
+  const [editingMember, setEditingMember] = useState<{ assignment: ProjectAssignment; tab: 0 | 1 } | null>(null)
   const [statusMenuAnchor, setStatusMenuAnchor] = useState<null | HTMLElement>(null)
   const [statusChangeProject, setStatusChangeProject] = useState<Project | null>(null)
   const [statusChangeDialog, setStatusChangeDialog] = useState<{ open: boolean; newStatus: string; reason: string }>({
@@ -951,7 +953,7 @@ export function ProjectListPage() {
       </Dialog>
 
       {/* Project members */}
-      <Dialog open={!!membersProject} onClose={() => setMembersProject(null)} maxWidth="md" fullWidth>
+      <Dialog open={!!membersProject} onClose={() => setMembersProject(null)} maxWidth="lg" fullWidth>
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
           <span>{t('project.members.title', { name: membersProject?.name })}</span>
           {canAllocate && (
@@ -978,35 +980,107 @@ export function ProjectListPage() {
                   <TableRow>
                     <TableCell>{t('project.members.employee')}</TableCell>
                     <TableCell>{t('project.members.employeeNo')}</TableCell>
-                    <TableCell>{t('project.members.role')}</TableCell>
-                    <TableCell>{t('project.members.level')}</TableCell>
+                    <TableCell>{t('project.members.role')} / {t('project.members.level')}</TableCell>
+                    <TableCell>{t('project.members.businessDomain')} / {t('project.members.clientContact')}</TableCell>
+                    <TableCell>{t('project.members.certStatus')}</TableCell>
                     <TableCell align="right">{t('project.members.pct')}</TableCell>
                     <TableCell>{t('project.members.joinDate')}</TableCell>
                     <TableCell>{t('project.members.plannedLeave')}</TableCell>
-                    {canRemoveMember && <TableCell align="right">{t('project.members.actions')}</TableCell>}
+                    <TableCell>{t('project.members.trackingNotes')}</TableCell>
+                    <TableCell align="right">{t('project.members.actions')}</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {members.map((m) => (
-                    <TableRow key={m.id} hover>
-                      <TableCell>{m.employee?.name ?? '-'}</TableCell>
-                      <TableCell>{m.employee?.employee_no ?? '-'}</TableCell>
-                      <TableCell>{m.role || '-'}</TableCell>
-                      <TableCell>{m.project_level || '-'}</TableCell>
-                      <TableCell align="right">{m.allocation_pct}%</TableCell>
-                      <TableCell>{formatDate(m.join_date)}</TableCell>
-                      <TableCell>{m.planned_leave ? formatDate(m.planned_leave) : t('project.members.openEnded')}</TableCell>
-                      {canRemoveMember && (
-                        <TableCell align="right">
-                          <Tooltip title={t('project.members.leave')}>
-                            <IconButton size="small" color="error" aria-label={`${t('project.members.leave')} ${m.employee?.name ?? ''}`} onClick={() => setRemoving(m)}>
-                              <LeaveIcon fontSize="small" />
+                  {members.map((m) => {
+                    const noteSummary = m.latest_tracking_note || m.notes || ''
+                    const noteCount = m.tracking_note_count ?? 0
+                    return (
+                      <TableRow key={m.id} hover>
+                        <TableCell>{m.employee?.name ?? '-'}</TableCell>
+                        <TableCell>
+                          <Box>
+                            <Typography variant="body2">{m.employee?.employee_no ?? '-'}</Typography>
+                            {m.external_employee_no && (
+                              <Typography variant="caption" color="text.secondary">
+                                {t('project.members.externalEmployeeNo')}: {m.external_employee_no}
+                              </Typography>
+                            )}
+                          </Box>
+                        </TableCell>
+                        <TableCell>
+                          {[m.role, m.project_level].filter(Boolean).join(' / ') || '-'}
+                        </TableCell>
+                        <TableCell>
+                          <Box>
+                            <Typography variant="body2">
+                              {[m.business_domain, m.client_contact].filter(Boolean).join(' · ') || '-'}
+                            </Typography>
+                            {m.mentor_name && (
+                              <Typography variant="caption" color="text.secondary">
+                                {t('project.members.mentorName')}: {m.mentor_name}
+                              </Typography>
+                            )}
+                          </Box>
+                        </TableCell>
+                        <TableCell>
+                          {m.cert_status ? (
+                            <Box>
+                              <Chip
+                                size="small"
+                                label={m.cert_status}
+                                color={m.cert_status === '已认证' ? 'success' : m.cert_status === '待认证' || m.cert_status === '认证中' ? 'warning' : 'default'}
+                                variant="outlined"
+                              />
+                              {m.planned_cert_date && (
+                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+                                  {formatDate(m.planned_cert_date)}
+                                </Typography>
+                              )}
+                            </Box>
+                          ) : '-'}
+                        </TableCell>
+                        <TableCell align="right">{m.allocation_pct}%</TableCell>
+                        <TableCell>{formatDate(m.join_date)}</TableCell>
+                        <TableCell>{m.planned_leave ? formatDate(m.planned_leave) : t('project.members.openEnded')}</TableCell>
+                        <TableCell sx={{ maxWidth: 220 }}>
+                          {noteSummary || noteCount > 0 ? (
+                            <Tooltip title={noteSummary}>
+                              <Box
+                                onClick={() => setEditingMember({ assignment: m, tab: 1 })}
+                                sx={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 0.5 }}
+                              >
+                                {noteCount > 0 && (
+                                  <Chip size="small" label={noteCount} color="primary" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
+                                )}
+                                <Typography variant="caption" noWrap sx={{ maxWidth: 160 }}>
+                                  {noteSummary}
+                                </Typography>
+                              </Box>
+                            </Tooltip>
+                          ) : '-'}
+                        </TableCell>
+                        <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                          <Tooltip title={t('project.members.editAndTrack')}>
+                            <IconButton
+                              size="small"
+                              color="primary"
+                              aria-label={`${t('project.members.editAndTrack')} ${m.employee?.name ?? ''}`}
+                              onClick={() => setEditingMember({ assignment: m, tab: 0 })}
+                            >
+                              <EditIcon fontSize="small" />
                             </IconButton>
                           </Tooltip>
+                          {canRemoveMember && (
+                            <Tooltip title={t('project.members.leave')}>
+                              <IconButton size="small" color="error" aria-label={`${t('project.members.leave')} ${m.employee?.name ?? ''}`} onClick={() => setRemoving(m)}>
+                                <LeaveIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
                         </TableCell>
-                      )}
-                    </TableRow>
-                  ))}
+                      </TableRow>
+                    )
+                  })}
                 </TableBody>
               </Table>
             </>
@@ -1016,6 +1090,13 @@ export function ProjectListPage() {
           <Button onClick={() => setMembersProject(null)}>{t('common.action.close')}</Button>
         </DialogActions>
       </Dialog>
+
+      <AssignmentProfileDialog
+        assignment={editingMember?.assignment ?? null}
+        projectName={membersProject?.name}
+        initialTab={editingMember?.tab ?? 0}
+        onClose={() => setEditingMember(null)}
+      />
 
       <RemoveAssignmentDialog assignment={removing} projectName={membersProject?.name} onClose={() => setRemoving(null)} onDone={() => setRemoving(null)} />
 

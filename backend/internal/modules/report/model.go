@@ -158,6 +158,144 @@ type deptRow struct {
 // EmployeeMeta is the extra employee data the allocation report needs.
 type EmployeeMeta struct {
 	EmployeeNo     string
+	BaseLevel      *string
 	DepartmentID   *int
 	DepartmentName *string
+}
+
+// BenchOverloadReport is one employee row in the Bench & Overload warning report.
+type BenchOverloadReport struct {
+	EmployeeID      int                 `json:"employee_id"`
+	EmployeeName    string              `json:"employee_name"`
+	EmployeeNo      string              `json:"employee_no"`
+	BaseLevel       *string             `json:"base_level"`
+	DepartmentName  *string             `json:"department_name"`
+	TotalAllocation int                 `json:"total_allocation"`
+	Category        string              `json:"category"` // idle (0%), under (1-99%), over (>100%)
+	ProjectCount    int                 `json:"project_count"`
+	Projects        []ProjectRef        `json:"projects"`
+	Month           string              `json:"month"`
+	PeriodStart     string              `json:"period_start"`
+	PeriodEnd       string              `json:"period_end"`
+	Months          int                 `json:"months"`
+	AbnormalMonths  []AbnormalMonthItem `json:"abnormal_months"`
+}
+
+type BenchOverloadFilter struct {
+	Month        string
+	StartMonth   string
+	EndMonth     string
+	DepartmentID int
+	Category     string // "", "idle", "under", "over"
+	Page         int
+	PageSize     int
+}
+
+// ClientManmonthItem is one project-period aggregation row in the Client & Project Man-Month Matrix report.
+type ClientManmonthItem struct {
+	ProjectID       int               `json:"project_id"`
+	ProjectName     string            `json:"project_name"`
+	ProjectCode     *string           `json:"project_code"`
+	ClientID        *int              `json:"client_id"`
+	ClientName      *string           `json:"client_name"`
+	BillingType     string            `json:"billing_type"`
+	Status          string            `json:"status"`
+	EmployeeCount   int               `json:"employee_count"`
+	TotalManMonths  float64           `json:"total_man_months"`
+	MonthlyManMonth map[string]float64 `json:"monthly_man_months"`
+}
+
+type ClientManmonthFilter struct {
+	Month      string
+	StartMonth string
+	EndMonth   string
+	ClientID   int
+	ProjectID  int
+	Page       int
+	PageSize   int
+}
+
+// HeadcountStructureItem is one department row in the Headcount & Turnover / Level Structure report.
+type HeadcountStructureItem struct {
+	DepartmentID    int     `json:"department_id"`
+	DepartmentName  string  `json:"department_name"`
+	Depth           int     `json:"depth"`
+	ActiveHeadcount int     `json:"active_headcount"`
+	NewHires        int     `json:"new_hires"`
+	Resignations    int     `json:"resignations"`
+	NetChange       int     `json:"net_change"`
+	TurnoverRate    float64 `json:"turnover_rate"`
+	InternCount     int     `json:"intern_count"`
+	JuniorCount     int     `json:"junior_count"`
+	MidCount        int     `json:"mid_count"`
+	SeniorCount     int     `json:"senior_count"`
+	StaffCount      int     `json:"staff_count"`
+	ExpertCount     int     `json:"expert_count"`
+}
+
+type HeadcountStructureFilter struct {
+	Month        string
+	StartMonth   string
+	EndMonth     string
+	DepartmentID int
+	Page         int
+	PageSize     int
+}
+
+// UncertifiedMember is an assigned employee who lacks the project/client certification.
+type UncertifiedMember struct {
+	EmployeeID   int     `json:"employee_id"`
+	EmployeeName string  `json:"employee_name"`
+	EmployeeNo   string  `json:"employee_no"`
+	ProjectLevel *string `json:"project_level"`
+}
+
+// CertificationCoverageItem is one project row in the Client/Project Certification Coverage report.
+type CertificationCoverageItem struct {
+	ProjectID          int                 `json:"project_id"`
+	ProjectName        string              `json:"project_name"`
+	ProjectCode        *string             `json:"project_code"`
+	ClientID           *int                `json:"client_id"`
+	ClientName         *string             `json:"client_name"`
+	Status             string              `json:"status"`
+	RequiredCertLevels []string            `json:"required_cert_levels"`
+	ActiveMemberCount  int                 `json:"active_member_count"`
+	CertifiedCount     int                 `json:"certified_count"`
+	UncertifiedCount   int                 `json:"uncertified_count"`
+	CoverageRate       float64             `json:"coverage_rate"`
+	UncertifiedMembers []UncertifiedMember `json:"uncertified_members"`
+}
+
+type CertificationCoverageFilter struct {
+	ClientID int
+	Status   string
+	Page     int
+	PageSize int
+}
+
+// ProjectChurnItem is one project row in the Project Churn / Stability report.
+type ProjectChurnItem struct {
+	ProjectID      int     `json:"project_id"`
+	ProjectName    string  `json:"project_name"`
+	ProjectCode    *string `json:"project_code"`
+	ClientID       *int    `json:"client_id"`
+	ClientName     *string `json:"client_name"`
+	Status         string  `json:"status"`
+	CurrentMembers int     `json:"current_members"`
+	JoinedCount    int     `json:"joined_count"`
+	LeftCount      int     `json:"left_count"`
+	TransferredIn  int     `json:"transferred_in"`
+	TransferredOut int     `json:"transferred_out"`
+	RebalancedCount int    `json:"rebalanced_count"`
+	ChurnRate      float64 `json:"churn_rate"`
+}
+
+type ProjectChurnFilter struct {
+	Month      string
+	StartMonth string
+	EndMonth   string
+	ClientID   int
+	Status     string
+	Page       int
+	PageSize   int
 }

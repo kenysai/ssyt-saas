@@ -25,6 +25,8 @@ var (
 	ErrImportUnknownColumn = invalidImport(apperrors.Def(http.StatusBadRequest, "ADMIN_IMPORT_UNKNOWN_COLUMN", "表 {{table}} 中有未知列 {{column}}"))
 	ErrImportFKBreak       = invalidImport(apperrors.Def(http.StatusBadRequest, "ADMIN_IMPORT_FK_BREAK", "覆盖会破坏外键（{{tables}}），请一并导入相关表或取消覆盖"))
 	ErrImportValueTooLong  = invalidImport(apperrors.Def(http.StatusBadRequest, "ADMIN_IMPORT_VALUE_TOO_LONG", "表 {{table}} 的列 {{column}} 不能超过 {{max}} 个字符"))
+	ErrImportInvalidMode   = invalidImport(apperrors.Def(http.StatusBadRequest, "ADMIN_IMPORT_INVALID_MODE", "无效的导入模式：{{mode}}（可选：skip、upsert、truncate）"))
+	ErrExportUnknownDomain = invalidImport(apperrors.Def(http.StatusBadRequest, "ADMIN_EXPORT_UNKNOWN_DOMAIN", "导出请求包含未知的数据域或表：{{domains}}"))
 )
 
 func invalidImport(e *apperrors.AppError) *apperrors.AppError {
@@ -32,22 +34,189 @@ func invalidImport(e *apperrors.AppError) *apperrors.AppError {
 	return e
 }
 
-// exportableTables defines the tables to export, in dependency order for import
+// ImportMode controls how conflicts with existing rows are resolved during import.
+type ImportMode string
+
+const (
+	ImportModeSkip     ImportMode = "skip"     // ON CONFLICT DO NOTHING (default incremental)
+	ImportModeUpsert   ImportMode = "upsert"   // ON CONFLICT (pk) DO UPDATE SET ...
+	ImportModeTruncate ImportMode = "truncate" // TRUNCATE selected tables + INSERT
+)
+
+// DomainCategory separates system configuration from application business data.
+type DomainCategory string
+
+const (
+	CategorySystemConfig DomainCategory = "system_config"
+	CategoryAppData      DomainCategory = "app_data"
+)
+
+// DomainSpec describes a logical data maintenance group and the tables it owns.
+type DomainSpec struct {
+	Code      string         `json:"code"`
+	Category  DomainCategory `json:"category"`
+	Tables    []string       `json:"tables"`
+	DependsOn []string       `json:"depends_on"`
+}
+
+// DomainOverview is returned by Overview so the UI can display live table/row counts per domain.
+type DomainOverview struct {
+	Code       string         `json:"code"`
+	Category   DomainCategory `json:"category"`
+	Tables     []string       `json:"tables"`
+	DependsOn  []string       `json:"depends_on"`
+	TableRows  map[string]int `json:"table_rows"`
+	TotalRows  int            `json:"total_rows"`
+}
+
+var domainSpecs = []DomainSpec{
+	// 1. System configuration domains
+	{
+		Code:     "org_dict",
+		Category: CategorySystemConfig,
+		Tables: []string{
+			"companies",
+			"workplaces",
+			"base_cities",
+			"position_configs",
+			"tech_stack_configs",
+			"asset_categories",
+			"invoice_sellers",
+			"recruit_settings",
+		},
+		DependsOn: []string{},
+	},
+	{
+		Code:     "rbac_config",
+		Category: CategorySystemConfig,
+		Tables: []string{
+			"permissions",
+			"roles",
+			"role_permissions",
+		},
+		DependsOn: []string{},
+	},
+	// 2. Application business data domains
+	{
+		Code:     "org_hr",
+		Category: CategoryAppData,
+		Tables: []string{
+			"departments",
+			"employees",
+			"employee_departments",
+			"employee_hr_profiles",
+		},
+		DependsOn: []string{"org_dict"},
+	},
+	{
+		Code:     "project_delivery",
+		Category: CategoryAppData,
+		Tables: []string{
+			"clients",
+			"projects",
+			"project_assignments",
+			"project_attachments",
+			"project_status_logs",
+			"employee_client_certifications",
+			"employee_project_certifications",
+			"allocation_adjustments",
+			"monthly_allocation_snapshots",
+		},
+		DependsOn: []string{"org_hr"},
+	},
+	{
+		Code:     "recruitment",
+		Category: CategoryAppData,
+		Tables: []string{
+			"recruit_project_teams",
+			"job_vacancies",
+			"candidates",
+			"interviews",
+			"written_exams",
+			"offers",
+			"candidate_timeline_events",
+		},
+		DependsOn: []string{"org_dict", "org_hr", "project_delivery"},
+	},
+	{
+		Code:     "finance_invoice",
+		Category: CategoryAppData,
+		Tables: []string{
+			"invoice_parties",
+			"invoices",
+		},
+		DependsOn: []string{"org_dict"},
+	},
+	{
+		Code:     "fixed_assets",
+		Category: CategoryAppData,
+		Tables: []string{
+			"assets",
+			"asset_lifecycle_events",
+		},
+		DependsOn: []string{"org_dict", "org_hr"},
+	},
+}
+
+// exportableTables defines all supported tables in global foreign-key dependency order.
 var exportableTables = []string{
-	"departments",
+	// System config: org & business dictionaries
+	"companies",
 	"workplaces",
 	"base_cities",
+	"position_configs",
+	"tech_stack_configs",
+	"asset_categories",
+	"invoice_sellers",
+	"recruit_settings",
+	// System config: RBAC roles & permission matrix
+	"permissions",
+	"roles",
+	"role_permissions",
+	// App data: Organization & HR
+	"departments",
 	"employees",
 	"employee_departments",
+	"employee_hr_profiles",
+	// App data: Clients & Project Delivery
+	"clients",
 	"projects",
 	"project_assignments",
-	"clients",
+	"project_attachments",
+	"project_status_logs",
 	"employee_client_certifications",
 	"employee_project_certifications",
-	"position_configs",
-	"asset_categories",
+	"allocation_adjustments",
+	"monthly_allocation_snapshots",
+	// App data: Recruitment
+	"recruit_project_teams",
+	"job_vacancies",
+	"candidates",
+	"interviews",
+	"written_exams",
+	"offers",
+	"candidate_timeline_events",
+	// App data: Finance & Invoices
+	"invoice_parties",
+	"invoices",
+	// App data: Fixed Assets
 	"assets",
 	"asset_lifecycle_events",
+}
+
+// tablePrimaryKeyColumns returns the primary key column(s) of a whitelisted table.
+// Most tables use ("id"), while a few use natural or composite primary keys.
+func tablePrimaryKeyColumns(table string) []string {
+	switch table {
+	case "recruit_settings":
+		return []string{"key"}
+	case "role_permissions":
+		return []string{"role_id", "permission_id"}
+	case "employee_hr_profiles":
+		return []string{"employee_id"}
+	default:
+		return []string{"id"}
+	}
 }
 
 type Service struct {
@@ -65,9 +234,45 @@ type insertStatement struct {
 	Args  []any
 }
 
+func (s *Service) Overview(ctx context.Context) ([]DomainOverview, error) {
+	counts, err := s.repo.TableRowCounts(ctx, exportableTables)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DomainOverview, 0, len(domainSpecs))
+	for _, spec := range domainSpecs {
+		tableRows := make(map[string]int, len(spec.Tables))
+		total := 0
+		for _, t := range spec.Tables {
+			c := counts[t]
+			tableRows[t] = c
+			total += c
+		}
+		out = append(out, DomainOverview{
+			Code:      spec.Code,
+			Category:  spec.Category,
+			Tables:    spec.Tables,
+			DependsOn: spec.DependsOn,
+			TableRows: tableRows,
+			TotalRows: total,
+		})
+	}
+	return out, nil
+}
+
 func (s *Service) Export(ctx context.Context) (map[string][]map[string]any, error) {
-	result := make(map[string][]map[string]any, len(exportableTables))
-	for _, table := range exportableTables {
+	return s.ExportSelection(ctx, nil, nil)
+}
+
+// ExportSelection exports tables matching the requested domains and/or explicit table names.
+// When both domains and tables are empty, all exportableTables are exported.
+func (s *Service) ExportSelection(ctx context.Context, domains []string, tables []string) (map[string][]map[string]any, error) {
+	selected, err := resolveExportTables(domains, tables)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string][]map[string]any, len(selected))
+	for _, table := range selected {
 		rows, err := s.repo.ExportTable(ctx, table)
 		if err != nil {
 			return nil, fmt.Errorf("export table %s: %w", table, err)
@@ -77,9 +282,123 @@ func (s *Service) Export(ctx context.Context) (map[string][]map[string]any, erro
 	return result, nil
 }
 
+func resolveExportTables(domains []string, explicitTables []string) ([]string, error) {
+	if len(domains) == 0 && len(explicitTables) == 0 {
+		return exportableTables, nil
+	}
+
+	domainByCode := make(map[string]DomainSpec, len(domainSpecs))
+	for _, d := range domainSpecs {
+		domainByCode[d.Code] = d
+	}
+	allowedTables := make(map[string]struct{}, len(exportableTables))
+	for _, t := range exportableTables {
+		allowedTables[t] = struct{}{}
+	}
+
+	wanted := make(map[string]struct{})
+	var unknown []string
+
+	for _, code := range domains {
+		code = strings.TrimSpace(code)
+		if code == "" {
+			continue
+		}
+		// Also support category-level shorthand: "system_config" or "app_data"
+		if code == string(CategorySystemConfig) || code == string(CategoryAppData) {
+			for _, spec := range domainSpecs {
+				if string(spec.Category) == code {
+					for _, t := range spec.Tables {
+						wanted[t] = struct{}{}
+					}
+				}
+			}
+			continue
+		}
+		spec, ok := domainByCode[code]
+		if !ok {
+			unknown = append(unknown, code)
+			continue
+		}
+		for _, t := range spec.Tables {
+			wanted[t] = struct{}{}
+		}
+	}
+
+	for _, t := range explicitTables {
+		t = strings.TrimSpace(t)
+		if t == "" {
+			continue
+		}
+		if _, ok := allowedTables[t]; !ok {
+			unknown = append(unknown, t)
+			continue
+		}
+		wanted[t] = struct{}{}
+	}
+
+	if len(unknown) > 0 {
+		sort.Strings(unknown)
+		return nil, ErrExportUnknownDomain.With("domains", strings.Join(unknown, ", "))
+	}
+
+	var ordered []string
+	for _, t := range exportableTables {
+		if _, ok := wanted[t]; ok {
+			ordered = append(ordered, t)
+		}
+	}
+	return ordered, nil
+}
+
+// resolveImportMode normalizes mode and legacy overwrite flag into a validated ImportMode.
+func resolveImportMode(mode string, overwrite bool) (ImportMode, error) {
+	m := strings.TrimSpace(strings.ToLower(mode))
+	if m == "" {
+		if overwrite {
+			return ImportModeTruncate, nil
+		}
+		return ImportModeSkip, nil
+	}
+	switch ImportMode(m) {
+	case ImportModeSkip, ImportModeUpsert, ImportModeTruncate:
+		return ImportMode(m), nil
+	default:
+		return "", ErrImportInvalidMode.With("mode", mode)
+	}
+}
+
 // Import validates the payload against the live schema and writes it in one
 // transaction. Returns the number of rows submitted per table.
 func (s *Service) Import(ctx context.Context, data map[string][]map[string]any, overwrite bool) (map[string]int, error) {
+	mode := ImportModeSkip
+	if overwrite {
+		mode = ImportModeTruncate
+	}
+	return s.ImportWithMode(ctx, data, mode, nil)
+}
+
+// ImportWithMode validates and imports the payload using the chosen conflict resolution mode.
+// If filterDomains is non-empty, only tables belonging to those domains are imported from data.
+func (s *Service) ImportWithMode(ctx context.Context, data map[string][]map[string]any, mode ImportMode, filterDomains []string) (map[string]int, error) {
+	if len(filterDomains) > 0 {
+		allowedList, err := resolveExportTables(filterDomains, nil)
+		if err != nil {
+			return nil, err
+		}
+		allowedSet := make(map[string]struct{}, len(allowedList))
+		for _, t := range allowedList {
+			allowedSet[t] = struct{}{}
+		}
+		filtered := make(map[string][]map[string]any, len(allowedSet))
+		for k, v := range data {
+			if _, ok := allowedSet[k]; ok {
+				filtered[k] = v
+			}
+		}
+		data = filtered
+	}
+
 	tables, err := tablesToImport(data)
 	if err != nil {
 		return nil, err
@@ -97,7 +416,7 @@ func (s *Service) Import(ctx context.Context, data map[string][]map[string]any, 
 	var inserts []insertStatement
 	for _, table := range tables {
 		for _, row := range data[table] {
-			stmt, err := buildInsert(table, row, columns[table])
+			stmt, err := buildInsertWithMode(table, row, columns[table], mode)
 			if err != nil {
 				return nil, err
 			}
@@ -107,7 +426,7 @@ func (s *Service) Import(ctx context.Context, data map[string][]map[string]any, 
 	}
 
 	var truncate []string
-	if overwrite {
+	if mode == ImportModeTruncate {
 		refs, err := s.repo.ReferencingTables(ctx, tables)
 		if err != nil {
 			return nil, fmt.Errorf("load foreign keys: %w", err)
@@ -178,6 +497,10 @@ func tablesToImport(data map[string][]map[string]any) ([]string, error) {
 // present in allowedColumns and any text longer than its column (allowedColumns: the length limit, 0 = none).
 // Identifiers are quoted; values are bound as args.
 func buildInsert(table string, row map[string]any, allowedColumns map[string]int) (insertStatement, error) {
+	return buildInsertWithMode(table, row, allowedColumns, ImportModeSkip)
+}
+
+func buildInsertWithMode(table string, row map[string]any, allowedColumns map[string]int, mode ImportMode) (insertStatement, error) {
 	if len(row) == 0 {
 		return insertStatement{}, ErrImportEmptyRow.With("table", table)
 	}
@@ -204,10 +527,43 @@ func buildInsert(table string, row map[string]any, allowedColumns map[string]int
 		args[i] = row[col]
 	}
 
+	conflictClause := "ON CONFLICT DO NOTHING"
+	if mode == ImportModeUpsert {
+		pks := tablePrimaryKeyColumns(table)
+		pkSet := make(map[string]struct{}, len(pks))
+		hasAllPKs := len(pks) > 0
+		for _, pk := range pks {
+			pkSet[pk] = struct{}{}
+			if _, ok := row[pk]; !ok {
+				hasAllPKs = false
+			}
+		}
+		if hasAllPKs {
+			var updates []string
+			for _, col := range cols {
+				if _, isPK := pkSet[col]; isPK {
+					continue
+				}
+				q := pgx.Identifier{col}.Sanitize()
+				updates = append(updates, fmt.Sprintf("%s = EXCLUDED.%s", q, q))
+			}
+			quotedPKs := make([]string, len(pks))
+			for i, pk := range pks {
+				quotedPKs[i] = pgx.Identifier{pk}.Sanitize()
+			}
+			if len(updates) > 0 {
+				conflictClause = fmt.Sprintf("ON CONFLICT (%s) DO UPDATE SET %s",
+					strings.Join(quotedPKs, ", "), strings.Join(updates, ", "))
+			} else {
+				conflictClause = fmt.Sprintf("ON CONFLICT (%s) DO NOTHING", strings.Join(quotedPKs, ", "))
+			}
+		}
+	}
+
 	return insertStatement{
 		Table: table,
-		SQL: fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s) ON CONFLICT DO NOTHING",
-			pgx.Identifier{table}.Sanitize(), strings.Join(quoted, ", "), strings.Join(placeholders, ", ")),
+		SQL: fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s) %s",
+			pgx.Identifier{table}.Sanitize(), strings.Join(quoted, ", "), strings.Join(placeholders, ", "), conflictClause),
 		Args: args,
 	}, nil
 }

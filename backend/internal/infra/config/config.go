@@ -215,7 +215,7 @@ func Load() (*Config, error) {
 		TrustedProxies: getEnv("TRUSTED_PROXIES", "127.0.0.1/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"),
 	}
 
-	idle, err := positiveMinutes("SESSION_IDLE_TIMEOUT_MINUTES", 30)
+	idle, err := positiveMinutes("SESSION_IDLE_TIMEOUT_MINUTES", 720)
 	if err != nil {
 		return nil, err
 	}

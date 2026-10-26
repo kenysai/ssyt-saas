@@ -14,7 +14,7 @@ import (
 const (
 	sessionKeyPrefix = "auth:session:"
 	// defaultSessionIdleTimeout applies when none is configured.
-	defaultSessionIdleTimeout = 30 * time.Minute
+	defaultSessionIdleTimeout = 720 * time.Minute
 )
 
 // Session represents a user session

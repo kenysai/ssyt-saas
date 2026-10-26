@@ -79,4 +79,23 @@ describe('DepartmentCascader (single)', () => {
     await user.click(await screen.findByLabelText('clear'))
     expect((document.querySelector('input[aria-haspopup="true"]') as HTMLInputElement).value).toBe('')
   })
+
+  it('shrinks to content height without forcing a 200px minHeight and shows empty state when no departments are in scope', async () => {
+    const user = userEvent.setup()
+    const singleDept: Department[] = [d(10, '平台研发部')]
+    const { unmount } = renderWithProviders(
+      <DepartmentCascader multiple={false} departments={singleDept} label="部门" value={null} onChange={() => {}} />,
+    )
+    await user.click(document.querySelector('input[aria-haspopup="true"]')!)
+    const row = await screen.findByText('平台研发部')
+    const container = row.closest('.MuiList-root')?.parentElement as HTMLElement
+    expect(getComputedStyle(container).minHeight).not.toBe('200px')
+    unmount()
+
+    renderWithProviders(
+      <DepartmentCascader multiple={false} departments={[]} label="部门" value={null} onChange={() => {}} />,
+    )
+    await user.click(document.querySelector('input[aria-haspopup="true"]')!)
+    expect(await screen.findByText('暂无记录')).toBeInTheDocument()
+  })
 })

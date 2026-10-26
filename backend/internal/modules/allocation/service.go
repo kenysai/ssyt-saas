@@ -92,7 +92,10 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 	}
 
 	if req.Role != "" {
-		assignment.Role = &req.Role
+		r := strings.TrimSpace(req.Role)
+		if r != "" {
+			assignment.Role = &r
+		}
 	}
 	if req.PlannedLeave != "" {
 		t, err := time.Parse("2006-01-02", req.PlannedLeave)
@@ -100,6 +103,34 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 			return nil, ErrPlannedLeaveFormat
 		}
 		assignment.PlannedLeave = &t
+	}
+	if s := strings.TrimSpace(req.ProjectLevel); s != "" {
+		assignment.ProjectLevel = &s
+	}
+	if s := strings.TrimSpace(req.ExternalEmployeeNo); s != "" {
+		assignment.ExternalEmployeeNo = &s
+	}
+	if s := strings.TrimSpace(req.BusinessDomain); s != "" {
+		assignment.BusinessDomain = &s
+	}
+	if s := strings.TrimSpace(req.ClientContact); s != "" {
+		assignment.ClientContact = &s
+	}
+	if s := strings.TrimSpace(req.MentorName); s != "" {
+		assignment.MentorName = &s
+	}
+	if s := strings.TrimSpace(req.CertStatus); s != "" {
+		assignment.CertStatus = &s
+	}
+	if req.PlannedCertDate != "" {
+		t, err := time.Parse("2006-01-02", req.PlannedCertDate)
+		if err != nil {
+			return nil, ErrCertifiedAtFormat
+		}
+		assignment.PlannedCertDate = &t
+	}
+	if s := strings.TrimSpace(req.SettlementEntity); s != "" {
+		assignment.SettlementEntity = &s
 	}
 	if req.Notes != "" {
 		assignment.Notes = &req.Notes
@@ -248,6 +279,17 @@ func (s *Service) ListAssignments(ctx context.Context, filter *AssignmentFilter)
 	}, nil
 }
 
+func optionalStringPtr(p *string) *string {
+	if p == nil {
+		return nil
+	}
+	v := strings.TrimSpace(*p)
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
 // UpdateAssignment updates assignment details
 func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssignmentRequest, operator string) (*ProjectAssignment, error) {
 	assignment, err := s.repo.GetAssignmentByID(ctx, id)
@@ -265,49 +307,92 @@ func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssig
 		return nil, ErrLeftImmutable
 	}
 
-	if req.Role != "" {
-		assignment.Role = &req.Role
+	if req.Role != nil {
+		assignment.Role = optionalStringPtr(req.Role)
 	}
-	if req.AllocationPct < 0 || req.AllocationPct > 100 {
-		return nil, ErrAllocationPctRange
-	}
-	if req.AllocationPct > 0 {
-		others, err := s.repo.ListAssignmentsByEmployee(ctx, assignment.EmployeeID, false)
-		if err != nil {
-			return nil, fmt.Errorf("failed to list employee assignments: %w", err)
+	if req.AllocationPct != nil {
+		pct := *req.AllocationPct
+		if pct < 0 || pct > 100 {
+			return nil, ErrAllocationPctRange
 		}
-		var rest []*ProjectAssignment
-		for _, o := range others {
-			if o.ID != assignment.ID {
-				rest = append(rest, o)
+		if pct > 0 {
+			others, err := s.repo.ListAssignmentsByEmployee(ctx, assignment.EmployeeID, false)
+			if err != nil {
+				return nil, fmt.Errorf("failed to list employee assignments: %w", err)
+			}
+			var rest []*ProjectAssignment
+			for _, o := range others {
+				if o.ID != assignment.ID {
+					rest = append(rest, o)
+				}
+			}
+			if len(overlappingAssignments(rest, assignment.JoinDate, assignment.PlannedLeave)) > 0 {
+				if pct != assignment.AllocationPct {
+					return nil, ErrUseRebalance
+				}
+			} else {
+				assignment.AllocationPct = 100
 			}
 		}
-		if len(overlappingAssignments(rest, assignment.JoinDate, assignment.PlannedLeave)) > 0 {
-			if req.AllocationPct != assignment.AllocationPct {
-				return nil, ErrUseRebalance
-			}
+	}
+	if req.PlannedLeave != nil {
+		pl := strings.TrimSpace(*req.PlannedLeave)
+		if pl == "" {
+			assignment.PlannedLeave = nil
 		} else {
-			assignment.AllocationPct = 100
+			t, err := time.Parse("2006-01-02", pl)
+			if err != nil {
+				return nil, ErrPlannedLeaveFormat
+			}
+			assignment.PlannedLeave = &t
 		}
 	}
-	if req.PlannedLeave != "" {
-		t, err := time.Parse("2006-01-02", req.PlannedLeave)
-		if err != nil {
-			return nil, ErrPlannedLeaveFormat
+	if req.ProjectLevel != nil {
+		assignment.ProjectLevel = optionalStringPtr(req.ProjectLevel)
+	}
+	if req.ExternalEmployeeNo != nil {
+		assignment.ExternalEmployeeNo = optionalStringPtr(req.ExternalEmployeeNo)
+	}
+	if req.BusinessDomain != nil {
+		assignment.BusinessDomain = optionalStringPtr(req.BusinessDomain)
+	}
+	if req.ClientContact != nil {
+		assignment.ClientContact = optionalStringPtr(req.ClientContact)
+	}
+	if req.MentorName != nil {
+		assignment.MentorName = optionalStringPtr(req.MentorName)
+	}
+	if req.CertStatus != nil {
+		assignment.CertStatus = optionalStringPtr(req.CertStatus)
+	}
+	if req.PlannedCertDate != nil {
+		pcd := strings.TrimSpace(*req.PlannedCertDate)
+		if pcd == "" {
+			assignment.PlannedCertDate = nil
+		} else {
+			t, err := time.Parse("2006-01-02", pcd)
+			if err != nil {
+				return nil, ErrCertifiedAtFormat
+			}
+			assignment.PlannedCertDate = &t
 		}
-		assignment.PlannedLeave = &t
 	}
-	if req.ProjectLevel != "" {
-		assignment.ProjectLevel = &req.ProjectLevel
+	if req.SettlementEntity != nil {
+		assignment.SettlementEntity = optionalStringPtr(req.SettlementEntity)
 	}
-	if req.Notes != "" {
-		assignment.Notes = &req.Notes
+	if req.Notes != nil {
+		assignment.Notes = optionalStringPtr(req.Notes)
 	}
 
 	err = s.repo.UpdateAssignment(ctx, assignment, operator)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update assignment: %w", err)
 	}
+
+	employee, _ := s.repo.GetEmployeeInfo(ctx, assignment.EmployeeID)
+	project, _ := s.repo.GetProjectInfo(ctx, assignment.ProjectID)
+	assignment.Employee = employee
+	assignment.Project = project
 
 	return assignment, nil
 }
@@ -980,4 +1065,178 @@ func (s *Service) GetEmployeeAllCertifications(ctx context.Context, employeeID i
 		ClientCertificationsByClient:     clientCertByClient,
 		ProjectCertificationsByProject:   projectCertByProject,
 	}, nil
+}
+
+// Tracking Note operations
+
+func normalizeTrackingCategory(cat string) string {
+	switch strings.TrimSpace(cat) {
+	case "cert", "billing", "transfer", "onboarding", "general":
+		return strings.TrimSpace(cat)
+	default:
+		return "general"
+	}
+}
+
+func (s *Service) ListTrackingNotes(ctx context.Context, filter *TrackingNoteFilter) ([]*AssignmentTrackingNote, error) {
+	if filter.EmployeeID == nil && filter.ProjectID == nil && filter.AssignmentID == nil {
+		return nil, ErrTrackingNoteFilterRequired
+	}
+	if filter.EmployeeID != nil {
+		if err := s.requireEmployeeInScope(ctx, *filter.EmployeeID); err != nil {
+			return nil, err
+		}
+	}
+	if filter.AssignmentID != nil {
+		a, err := s.repo.GetAssignmentByID(ctx, *filter.AssignmentID)
+		if err != nil {
+			return nil, err
+		}
+		if a == nil {
+			return nil, apperrors.AssignmentNotFound
+		}
+		if err := s.requireAssignmentInScope(ctx, a); err != nil {
+			return nil, err
+		}
+	}
+	return s.repo.ListTrackingNotes(ctx, filter)
+}
+
+func (s *Service) CreateTrackingNote(ctx context.Context, req *CreateTrackingNoteRequest, operator string) (*AssignmentTrackingNote, error) {
+	if req.EmployeeID <= 0 {
+		return nil, apperrors.Required("employee_id")
+	}
+	if err := s.requireEmployeeInScope(ctx, req.EmployeeID); err != nil {
+		return nil, err
+	}
+	emp, err := s.repo.GetEmployeeInfo(ctx, req.EmployeeID)
+	if err != nil {
+		return nil, err
+	}
+	if emp == nil {
+		return nil, apperrors.EmployeeNotFound
+	}
+
+	content := strings.TrimSpace(req.Content)
+	if content == "" {
+		return nil, ErrTrackingNoteContentRequired
+	}
+	if utf8.RuneCountInString(content) > 2000 {
+		return nil, ErrTrackingNoteContentTooLong
+	}
+
+	eventDate := bizdate.Today(time.Now())
+	if strings.TrimSpace(req.EventDate) != "" {
+		t, err := time.Parse("2006-01-02", strings.TrimSpace(req.EventDate))
+		if err != nil {
+			return nil, ErrTrackingNoteDateFormat
+		}
+		eventDate = t
+	}
+
+	var projName *string
+	if req.AssignmentID != nil && *req.AssignmentID > 0 {
+		a, err := s.repo.GetAssignmentByID(ctx, *req.AssignmentID)
+		if err != nil {
+			return nil, err
+		}
+		if a == nil || a.EmployeeID != req.EmployeeID {
+			return nil, apperrors.AssignmentNotFound
+		}
+		if req.ProjectID == nil {
+			pid := a.ProjectID
+			req.ProjectID = &pid
+		}
+	}
+	if req.ProjectID != nil && *req.ProjectID > 0 {
+		p, err := s.repo.GetProjectInfo(ctx, *req.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		if p == nil {
+			return nil, apperrors.ProjectNotFound
+		}
+		projName = &p.Name
+	}
+
+	note := &AssignmentTrackingNote{
+		EmployeeID:   req.EmployeeID,
+		ProjectID:    req.ProjectID,
+		AssignmentID: req.AssignmentID,
+		Category:     normalizeTrackingCategory(req.Category),
+		Content:      content,
+		IsPinned:     req.IsPinned,
+		CreatedBy:    operator,
+		UpdatedBy:    operator,
+		EmployeeName: emp.Name,
+		EmployeeNo:   emp.EmployeeNo,
+		ProjectName:  projName,
+	}
+
+	if err := s.repo.CreateTrackingNote(ctx, note, eventDate); err != nil {
+		return nil, err
+	}
+	return note, nil
+}
+
+func (s *Service) UpdateTrackingNote(ctx context.Context, id int, req *UpdateTrackingNoteRequest, operator string) (*AssignmentTrackingNote, error) {
+	note, err := s.repo.GetTrackingNoteByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if note == nil {
+		return nil, ErrTrackingNoteNotFound
+	}
+	if err := s.requireEmployeeInScope(ctx, note.EmployeeID); err != nil {
+		return nil, ErrTrackingNoteNotFound
+	}
+
+	eventDate, err := time.Parse("2006-01-02", note.EventDate)
+	if err != nil {
+		eventDate = bizdate.Today(time.Now())
+	}
+
+	if req.Category != nil {
+		note.Category = normalizeTrackingCategory(*req.Category)
+	}
+	if req.EventDate != nil && strings.TrimSpace(*req.EventDate) != "" {
+		t, err := time.Parse("2006-01-02", strings.TrimSpace(*req.EventDate))
+		if err != nil {
+			return nil, ErrTrackingNoteDateFormat
+		}
+		eventDate = t
+	}
+	if req.Content != nil {
+		content := strings.TrimSpace(*req.Content)
+		if content == "" {
+			return nil, ErrTrackingNoteContentRequired
+		}
+		if utf8.RuneCountInString(content) > 2000 {
+			return nil, ErrTrackingNoteContentTooLong
+		}
+		note.Content = content
+	}
+	if req.IsPinned != nil {
+		note.IsPinned = *req.IsPinned
+	}
+	note.UpdatedBy = operator
+
+	if err := s.repo.UpdateTrackingNote(ctx, note, eventDate); err != nil {
+		return nil, err
+	}
+	return note, nil
+}
+
+func (s *Service) DeleteTrackingNote(ctx context.Context, id int, operator string) error {
+	note, err := s.repo.GetTrackingNoteByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if note == nil {
+		return ErrTrackingNoteNotFound
+	}
+	if err := s.requireEmployeeInScope(ctx, note.EmployeeID); err != nil {
+		return ErrTrackingNoteNotFound
+	}
+	return s.repo.DeleteTrackingNote(ctx, id, operator)
 }

@@ -254,4 +254,63 @@ test.describe('projects', () => {
       `${to.id}:active:40:2026-10-01`,
     ].sort())
   })
+
+  test('the member table edits member profile fields and manages editable tracking notes', async ({ page }) => {
+    const proj = await api.createActiveProject(uniq('ProjProfile'), clientId)
+    projectIds.push(proj.id)
+    const emp = await api.createEmployee(uniq('ProfileEmp'), { hire_date: '2024-02-01' })
+    employeeIds.push(emp.id)
+    await api.post('/api/allocations/assignments', {
+      employee_id: emp.id,
+      project_id: proj.id,
+      join_date: '2024-02-01',
+      role: '后端开发',
+      allocation_pct: 100,
+    })
+
+    await page.goto('/projects')
+    await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
+    await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
+    const members = page.getByRole('dialog').filter({ hasText: t('project.members.title', { name: proj.name }) })
+    await expect(members.getByRole('row').filter({ hasText: emp.name })).toBeVisible()
+
+    // 1. Edit assignment profile fields
+    await members.getByRole('button', { name: `${t('project.members.editAndTrack')} ${emp.name}` }).click()
+    const profileDialog = page.getByRole('dialog').filter({ hasText: t('project.members.editDialog.title', { name: emp.name }) })
+    await expect(profileDialog).toBeVisible()
+
+    await profileDialog.getByLabel(t('project.members.externalEmployeeNo')).fill('WB2026088')
+    await profileDialog.getByLabel(t('project.members.businessDomain')).fill('数据底座')
+    await profileDialog.getByLabel(t('project.members.clientContact')).fill('陈接口')
+    await profileDialog.getByLabel(t('project.members.mentorName')).fill('刘导师(深圳)')
+    await profileDialog.getByLabel(t('project.members.settlementEntity')).fill('博彦')
+    await profileDialog.getByRole('button', { name: t('project.members.editDialog.saveProfile') }).click()
+    await expect(profileDialog).toBeHidden()
+
+    // Verify member table reflects updated profile fields
+    const memberRow = members.getByRole('row').filter({ hasText: emp.name })
+    await expect(memberRow).toContainText('WB2026088')
+    await expect(memberRow).toContainText('数据底座')
+
+    // 2. Re-open dialog, switch to Tracking Notes tab and add a tracking note
+    await members.getByRole('button', { name: `${t('project.members.editAndTrack')} ${emp.name}` }).click()
+    await expect(profileDialog).toBeVisible()
+    await profileDialog.getByRole('tab', { name: t('project.members.editDialog.tabTracking', { count: 0 }) }).click()
+    await profileDialog.getByLabel(t('project.members.tracking.content')).fill('20261026 已完成 L1 答辩并提交升档申请')
+    await profileDialog.getByRole('button', { name: t('project.members.tracking.addBtn') }).click()
+    await expect(profileDialog.getByText('20261026 已完成 L1 答辩并提交升档申请')).toBeVisible()
+
+    // 3. Edit the tracking note
+    await profileDialog.getByRole('button', { name: t('common.action.edit') }).click()
+    await profileDialog.getByLabel(t('project.members.tracking.content')).fill('20261026 已通过 L1 认证，下月调整商务档位')
+    await profileDialog.getByRole('button', { name: t('project.members.tracking.saveBtn') }).click()
+    await expect(profileDialog.getByText('20261026 已通过 L1 认证，下月调整商务档位')).toBeVisible()
+
+    await profileDialog.getByRole('button', { name: t('common.action.close') }).click()
+    await expect(profileDialog).toBeHidden()
+
+    // Verify member table reflects tracking note summary
+    await expect(memberRow).toContainText('20261026 已通过 L1 认证，下月调整商务档位')
+  })
 })
+

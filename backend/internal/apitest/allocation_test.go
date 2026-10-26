@@ -371,3 +371,132 @@ func TestAllocationRangeValidation400(t *testing.T) {
 	want(t, post(map[string]any{"start_month": "2024-01", "end_month": "2025-01"}), 400)
 	want(t, post(map[string]any{}), 400)
 }
+
+func TestAllocationProfileFieldsAndTrackingNotes(t *testing.T) {
+	f := newAlloc(t)
+
+	// 1. Create assignment with extended client-side profile fields
+	r := f.env.Do(t, testutil.Admin, "POST", "/api/allocations/assignments", map[string]any{
+		"employee_id":          f.emp,
+		"project_id":           f.p1,
+		"role":                 "开发",
+		"join_date":            "2024-01-01",
+		"allocation_pct":       100,
+		"project_level":        "mid",
+		"external_employee_no": "WB2024001",
+		"business_domain":      "计算巢",
+		"client_contact":       "张接口",
+		"mentor_name":          "李导师(杭州)",
+		"cert_status":          "pending",
+		"planned_cert_date":    "2024-06-30",
+		"settlement_entity":    "博彦",
+		"notes":                "初始分配备注",
+	})
+	want(t, r, 201)
+	created := r.Map(t)
+	aid := idOf(created)
+	if created["external_employee_no"] != "WB2024001" || created["business_domain"] != "计算巢" || created["cert_status"] != "pending" {
+		t.Fatalf("unexpected created profile fields: %+v", created)
+	}
+
+	// 2. Update assignment profile fields (and clear settlement_entity with empty string)
+	r = f.env.Do(t, testutil.Admin, "PUT", "/api/allocations/assignments/"+itoa(aid), map[string]any{
+		"role":                 "高级开发",
+		"project_level":        "senior",
+		"external_employee_no": "WB2024001-U",
+		"business_domain":      "云原生",
+		"client_contact":       "王主管",
+		"mentor_name":          "赵导师(北京)",
+		"cert_status":          "L1",
+		"planned_cert_date":    "",
+		"settlement_entity":    "",
+	})
+	want(t, r, 200)
+	updated := r.Map(t)
+	if updated["role"] != "高级开发" || updated["project_level"] != "senior" || updated["external_employee_no"] != "WB2024001-U" || updated["cert_status"] != "L1" {
+		t.Fatalf("unexpected updated profile fields: %+v", updated)
+	}
+	if updated["planned_cert_date"] != nil || updated["settlement_entity"] != nil {
+		t.Fatalf("expected cleared fields to be nil, got planned_cert_date=%v settlement_entity=%v", updated["planned_cert_date"], updated["settlement_entity"])
+	}
+
+	// 3. Create tracking notes (one normal, one pinned)
+	r = f.env.Do(t, testutil.Admin, "POST", "/api/allocations/tracking-notes", map[string]any{
+		"employee_id":   f.emp,
+		"project_id":    f.p1,
+		"assignment_id": aid,
+		"category":      "certification",
+		"event_date":    "2024-03-10",
+		"content":       "20240310 准备 L1 认证答辩材料",
+		"is_pinned":     false,
+	})
+	want(t, r, 201)
+	note1ID := idOf(r.Map(t))
+
+	r = f.env.Do(t, testutil.Admin, "POST", "/api/allocations/tracking-notes", map[string]any{
+		"employee_id":   f.emp,
+		"project_id":    f.p1,
+		"assignment_id": aid,
+		"category":      "level_up",
+		"event_date":    "2024-04-01",
+		"content":       "20240401 通过 L1 答辩，申请商务升档至高级",
+		"is_pinned":     true,
+	})
+	want(t, r, 201)
+	note2ID := idOf(r.Map(t))
+
+	// 4. List tracking notes -> pinned note comes first
+	r = f.env.Do(t, testutil.Admin, "GET", "/api/allocations/tracking-notes?assignment_id="+itoa(aid), nil)
+	want(t, r, 200)
+	var notes []struct {
+		ID       int    `json:"id"`
+		Category string `json:"category"`
+		Content  string `json:"content"`
+		IsPinned bool   `json:"is_pinned"`
+	}
+	r.Decode(t, &notes)
+	if len(notes) != 2 || notes[0].ID != note2ID || !notes[0].IsPinned {
+		t.Fatalf("expected 2 notes with pinned note first, got %+v", notes)
+	}
+
+	// 5. ListAssignments includes tracking_note_count and latest_tracking_note
+	r = f.env.Do(t, testutil.Admin, "GET", "/api/allocations/assignments?project_id="+itoa(f.p1), nil)
+	want(t, r, 200)
+	var listRes struct {
+		Items []struct {
+			ID                 int     `json:"id"`
+			TrackingNoteCount  int     `json:"tracking_note_count"`
+			LatestTrackingNote *string `json:"latest_tracking_note"`
+			PinnedTrackingNote bool    `json:"pinned_tracking_note"`
+		} `json:"items"`
+	}
+	r.Decode(t, &listRes)
+	if len(listRes.Items) != 1 || listRes.Items[0].TrackingNoteCount != 2 || !listRes.Items[0].PinnedTrackingNote {
+		t.Fatalf("unexpected assignment tracking summary: %+v", listRes.Items)
+	}
+	if listRes.Items[0].LatestTrackingNote == nil || *listRes.Items[0].LatestTrackingNote != "20240401 通过 L1 答辩，申请商务升档至高级" {
+		t.Fatalf("unexpected latest_tracking_note: %+v", listRes.Items[0].LatestTrackingNote)
+	}
+
+	// 6. Edit tracking note
+	r = f.env.Do(t, testutil.Admin, "PUT", "/api/allocations/tracking-notes/"+itoa(note1ID), map[string]any{
+		"category":   "general",
+		"event_date": "2024-03-15",
+		"content":    "20240315 已完成 L1 初审",
+		"is_pinned":  false,
+	})
+	want(t, r, 200)
+	if got := r.Map(t)["content"]; got != "20240315 已完成 L1 初审" {
+		t.Fatalf("expected updated note content, got %v", got)
+	}
+
+	// 7. Delete tracking note
+	want(t, f.env.Do(t, testutil.Admin, "DELETE", "/api/allocations/tracking-notes/"+itoa(note2ID), nil), 200)
+	r = f.env.Do(t, testutil.Admin, "GET", "/api/allocations/tracking-notes?assignment_id="+itoa(aid), nil)
+	want(t, r, 200)
+	r.Decode(t, &notes)
+	if len(notes) != 1 || notes[0].ID != note1ID {
+		t.Fatalf("expected only note1 remaining, got %+v", notes)
+	}
+}
+

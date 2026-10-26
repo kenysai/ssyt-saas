@@ -247,3 +247,222 @@ func (s *Service) GetDashboard(ctx context.Context) (*DashboardResponse, error) 
 	}
 	return &DashboardResponse{Stats: stats, Attention: attention, AllocationSummary: summary, ProjectStatusDistribution: projects, RecruitmentPipeline: pipeline}, nil
 }
+
+// GetBenchOverload returns employees whose allocation is abnormal (idle 0%, under 1-99%, over >100%) in the period.
+func (s *Service) GetBenchOverload(ctx context.Context, f *BenchOverloadFilter) (*Paged[BenchOverloadReport], error) {
+	months, err := allocation.ParseMonthRange(f.Month, f.StartMonth, f.EndMonth)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.alloc.GetMonthlyAllocations(ctx, months)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.EmployeeID)
+	}
+	meta, err := s.repo.EmployeeMetaByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+
+	startStr := months[0].Format("2006-01")
+	endStr := months[len(months)-1].Format("2006-01")
+	reports := make([]BenchOverloadReport, 0, len(rows))
+	for _, r := range rows {
+		if r.IsValid && r.TotalPct == 100 {
+			continue
+		}
+		m := meta[r.EmployeeID]
+		if f.DepartmentID > 0 && (m.DepartmentID == nil || *m.DepartmentID != f.DepartmentID) {
+			continue
+		}
+		category := "under"
+		if r.TotalPct == 0 {
+			category = "idle"
+		} else if r.TotalPct > 100 {
+			category = "over"
+		}
+		if f.Category != "" && f.Category != category {
+			continue
+		}
+
+		projects := make([]ProjectRef, 0, len(r.Projects))
+		for _, p := range r.Projects {
+			projects = append(projects, ProjectRef{ProjectID: p.ProjectID, ProjectName: p.ProjectName, Allocation: p.Percentage})
+		}
+		abnormal := make([]AbnormalMonthItem, 0, len(r.AbnormalMonths))
+		for _, a := range r.AbnormalMonths {
+			abnormal = append(abnormal, AbnormalMonthItem{Month: a.Month, TotalAllocation: a.TotalPct})
+		}
+		if len(months) == 1 && !r.IsValid {
+			abnormal = append(abnormal, AbnormalMonthItem{Month: startStr, TotalAllocation: r.TotalPct})
+		}
+		reports = append(reports, BenchOverloadReport{
+			EmployeeID:      r.EmployeeID,
+			EmployeeName:    r.EmployeeName,
+			EmployeeNo:      m.EmployeeNo,
+			BaseLevel:       m.BaseLevel,
+			DepartmentName:  m.DepartmentName,
+			TotalAllocation: r.TotalPct,
+			Category:        category,
+			ProjectCount:    len(projects),
+			Projects:        projects,
+			Month:           startStr,
+			PeriodStart:     startStr,
+			PeriodEnd:       endStr,
+			Months:          r.Months,
+			AbnormalMonths:  abnormal,
+		})
+	}
+	sort.SliceStable(reports, func(i, j int) bool {
+		if reports[i].EmployeeName != reports[j].EmployeeName {
+			return reports[i].EmployeeName < reports[j].EmployeeName
+		}
+		return reports[i].EmployeeID < reports[j].EmployeeID
+	})
+	return newPaged(reports, f.Page, f.PageSize), nil
+}
+
+// GetClientManmonth returns per-project monthly and total man-month consumption over the given month range.
+func (s *Service) GetClientManmonth(ctx context.Context, f *ClientManmonthFilter) (*Paged[ClientManmonthItem], error) {
+	months, err := allocation.ParseMonthRange(f.Month, f.StartMonth, f.EndMonth)
+	if err != nil {
+		return nil, err
+	}
+	projects, err := s.repo.ListProjectsForManmonth(ctx, f.ClientID, f.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	byProj := make(map[int]*ClientManmonthItem, len(projects))
+	empSets := make(map[int]map[int]bool, len(projects))
+	items := make([]ClientManmonthItem, len(projects))
+	for i, p := range projects {
+		items[i] = ClientManmonthItem{
+			ProjectID:       p.ProjectID,
+			ProjectName:     p.ProjectName,
+			ProjectCode:     p.ProjectCode,
+			ClientID:        p.ClientID,
+			ClientName:      p.ClientName,
+			BillingType:     p.BillingType,
+			Status:          p.Status,
+			MonthlyManMonth: make(map[string]float64, len(months)),
+		}
+		for _, m := range months {
+			items[i].MonthlyManMonth[m.Format("2006-01")] = 0
+		}
+		byProj[p.ProjectID] = &items[i]
+		empSets[p.ProjectID] = make(map[int]bool)
+	}
+
+	for _, m := range months {
+		mStr := m.Format("2006-01")
+		allocs, err := s.alloc.GetMonthlyAllocations(ctx, []time.Time{m})
+		if err != nil {
+			return nil, err
+		}
+		for _, empAlloc := range allocs {
+			for _, pr := range empAlloc.Projects {
+				it, ok := byProj[pr.ProjectID]
+				if !ok || pr.Percentage <= 0 {
+					continue
+				}
+				mm := float64(pr.Percentage) / 100.0
+				it.MonthlyManMonth[mStr] = round2(it.MonthlyManMonth[mStr] + mm)
+				it.TotalManMonths = round2(it.TotalManMonths + mm)
+				empSets[pr.ProjectID][empAlloc.EmployeeID] = true
+			}
+		}
+	}
+
+	for i := range items {
+		items[i].EmployeeCount = len(empSets[items[i].ProjectID])
+	}
+	return newPaged(items, f.Page, f.PageSize), nil
+}
+
+// GetHeadcountStructure returns department headcount, hires, resignations, turnover rate, and level breakdown.
+func (s *Service) GetHeadcountStructure(ctx context.Context, f *HeadcountStructureFilter) (*Paged[HeadcountStructureItem], error) {
+	months, err := allocation.ParseMonthRange(f.Month, f.StartMonth, f.EndMonth)
+	if err != nil {
+		return nil, err
+	}
+	periodStart := months[0]
+	periodEnd := months[len(months)-1].AddDate(0, 1, 0)
+	rows, err := s.repo.ListHeadcountStructure(ctx, periodStart, periodEnd)
+	if err != nil {
+		return nil, err
+	}
+	ordered := orderHeadcountDepartments(rows)
+	if f.DepartmentID > 0 {
+		filtered := make([]HeadcountStructureItem, 0, 1)
+		for _, it := range ordered {
+			if it.DepartmentID == f.DepartmentID {
+				filtered = append(filtered, it)
+			}
+		}
+		ordered = filtered
+	}
+	return newPaged(ordered, f.Page, f.PageSize), nil
+}
+
+func orderHeadcountDepartments(rows []headcountDeptRow) []HeadcountStructureItem {
+	byParent := map[int][]int{}
+	for i, r := range rows {
+		p := 0
+		if r.ParentID != nil {
+			p = *r.ParentID
+		}
+		byParent[p] = append(byParent[p], i)
+	}
+	out := make([]HeadcountStructureItem, 0, len(rows))
+	seen := map[int]bool{}
+	var walk func(parent, depth int)
+	walk = func(parent, depth int) {
+		for _, i := range byParent[parent] {
+			r := rows[i]
+			if seen[r.ID] {
+				continue
+			}
+			r.Item.Depth = depth
+			out = append(out, r.Item)
+			seen[r.ID] = true
+			walk(r.ID, depth+1)
+		}
+	}
+	walk(0, 0)
+	for _, r := range rows {
+		if !seen[r.ID] {
+			r.Item.Depth = 0
+			out = append(out, r.Item)
+			seen[r.ID] = true
+			walk(r.ID, 1)
+		}
+	}
+	return out
+}
+
+// GetCertificationCoverage returns project certification compliance coverage.
+func (s *Service) GetCertificationCoverage(ctx context.Context, f *CertificationCoverageFilter) (*Paged[CertificationCoverageItem], error) {
+	rows, err := s.repo.ListCertificationCoverage(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	return newPaged(rows, f.Page, f.PageSize), nil
+}
+
+// GetProjectChurn returns project member join/leave/transfer/rebalance counts and churn rate in the period.
+func (s *Service) GetProjectChurn(ctx context.Context, f *ProjectChurnFilter) (*Paged[ProjectChurnItem], error) {
+	months, err := allocation.ParseMonthRange(f.Month, f.StartMonth, f.EndMonth)
+	if err != nil {
+		return nil, err
+	}
+	periodStart := months[0]
+	periodEnd := months[len(months)-1].AddDate(0, 1, 0)
+	rows, err := s.repo.ListProjectChurn(ctx, f, periodStart, periodEnd)
+	if err != nil {
+		return nil, err
+	}
+	return newPaged(rows, f.Page, f.PageSize), nil
+}

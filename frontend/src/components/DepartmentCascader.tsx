@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
-import { Box, Checkbox, Chip, FormControl, FormHelperText, IconButton, InputAdornment, InputLabel, List, ListItemButton, ListItemText, OutlinedInput, Popover } from '@mui/material'
+import { useTranslation } from 'react-i18next'
+import { Box, Checkbox, Chip, FormControl, FormHelperText, IconButton, InputAdornment, InputLabel, List, ListItemButton, ListItemText, OutlinedInput, Popover, Typography } from '@mui/material'
 import { ArrowDropDown as ArrowDropDownIcon, Check as CheckIcon, ChevronRight as ChevronRightIcon, Clear as ClearIcon } from '@mui/icons-material'
 import type { Department } from '@/modules/organization/api'
 
@@ -36,6 +37,7 @@ type DepartmentCascaderProps = DepartmentCascaderMultiProps | DepartmentCascader
 // selected row gets a check mark, and the value can be cleared (empty = "all").
 export function DepartmentCascader(props: DepartmentCascaderProps) {
   const { departments, label, disabled, error, helperText, fullWidth, size, minWidth } = props
+  const { t } = useTranslation()
   const anchorRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<number[]>([]) // expanded node id per level
@@ -162,45 +164,53 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
         transformOrigin={{ vertical: 'top', horizontal: 'left' }}
         slotProps={{ paper: { sx: { mt: 0.5, maxWidth: '90vw', overflowX: 'auto' } } }}
       >
-        <Box sx={{ display: 'flex', minHeight: 200, maxHeight: 320 }}>
-          {columns.map((nodes, level) => (
-            <List
-              key={level}
-              dense
-              disablePadding
-              sx={{ minWidth: 200, overflowY: 'auto', borderLeft: level ? '1px solid' : 'none', borderColor: 'divider' }}
-            >
-              {nodes.map((node) => {
-                const hasChildren = !!node.children?.length
-                const selected = isSelected(node.id)
-                return (
-                  <ListItemButton
-                    key={node.id}
-                    selected={expanded[level] === node.id}
-                    onClick={() => clickRow(level, node)}
-                    sx={{ pl: single ? 1.5 : 0.5 }}
-                  >
-                    {!single && (
-                      <Checkbox
-                        size="small"
-                        checked={selected}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={() => toggle(node.id)}
-                        sx={{ p: 0.5 }}
+        {departments.length === 0 ? (
+          <Box sx={{ px: 2, py: 1.5, minWidth: 160 }}>
+            <Typography variant="body2" color="text.secondary">
+              {t('common.empty.noRecords')}
+            </Typography>
+          </Box>
+        ) : (
+          <Box sx={{ display: 'flex', maxHeight: 320 }}>
+            {columns.map((nodes, level) => (
+              <List
+                key={level}
+                dense
+                disablePadding
+                sx={{ minWidth: 180, py: 0.5, overflowY: 'auto', borderLeft: level ? '1px solid' : 'none', borderColor: 'divider' }}
+              >
+                {nodes.map((node) => {
+                  const hasChildren = !!node.children?.length
+                  const selected = isSelected(node.id)
+                  return (
+                    <ListItemButton
+                      key={node.id}
+                      selected={expanded[level] === node.id}
+                      onClick={() => clickRow(level, node)}
+                      sx={{ pl: single ? 1.5 : 0.5, py: 0.5 }}
+                    >
+                      {!single && (
+                        <Checkbox
+                          size="small"
+                          checked={selected}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => toggle(node.id)}
+                          sx={{ p: 0.5 }}
+                        />
+                      )}
+                      <ListItemText
+                        primary={node.name}
+                        slotProps={{ primary: { noWrap: true, sx: single && selected ? { fontWeight: 600, color: 'primary.main' } : undefined } }}
                       />
-                    )}
-                    <ListItemText
-                      primary={node.name}
-                      slotProps={{ primary: { noWrap: true, sx: single && selected ? { fontWeight: 600, color: 'primary.main' } : undefined } }}
-                    />
-                    {single && selected && <CheckIcon fontSize="small" color="primary" sx={{ ml: 1 }} />}
-                    {hasChildren && <ChevronRightIcon fontSize="small" color="action" />}
-                  </ListItemButton>
-                )
-              })}
-            </List>
-          ))}
-        </Box>
+                      {single && selected && <CheckIcon fontSize="small" color="primary" sx={{ ml: 1 }} />}
+                      {hasChildren && <ChevronRightIcon fontSize="small" color="action" />}
+                    </ListItemButton>
+                  )
+                })}
+              </List>
+            ))}
+          </Box>
+        )}
       </Popover>
     </FormControl>
   )

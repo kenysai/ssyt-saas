@@ -74,6 +74,7 @@ var overrides = map[string]override{
 	"GET /api/permissions":                {Skip: true},
 	"GET /api/base-cities":                {Skip: true},
 	"GET /api/workplaces":                 {Skip: true},
+	"GET /api/admin/overview":             {Skip: true},
 
 	// WeCom calls these with no token of its own. A delivery is recorded when it changed something (the handler
 	// annotates it) or failed; a URL verification or an ignored event is not. The middleware never reads the

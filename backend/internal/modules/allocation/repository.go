@@ -48,8 +48,10 @@ func (r *Repository) CreateAssignment(ctx context.Context, assignment *ProjectAs
 func (r *Repository) insertAssignment(ctx context.Context, q rowQuerier, assignment *ProjectAssignment) error {
 	query := `
 		INSERT INTO project_assignments (employee_id, project_id, role, status, join_date,
-			planned_leave, allocation_pct, project_level, notes, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
+			planned_leave, allocation_pct, project_level, external_employee_no, business_domain,
+			client_contact, mentor_name, cert_status, planned_cert_date, settlement_entity,
+			notes, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17)
 		RETURNING id, created_at, updated_at
 	`
 
@@ -57,7 +59,9 @@ func (r *Repository) insertAssignment(ctx context.Context, q rowQuerier, assignm
 	err := q.QueryRow(ctx, query,
 		assignment.EmployeeID, assignment.ProjectID, assignment.Role, assignment.Status,
 		assignment.JoinDate, assignment.PlannedLeave, assignment.AllocationPct,
-		assignment.ProjectLevel, assignment.Notes, now,
+		assignment.ProjectLevel, assignment.ExternalEmployeeNo, assignment.BusinessDomain,
+		assignment.ClientContact, assignment.MentorName, assignment.CertStatus,
+		assignment.PlannedCertDate, assignment.SettlementEntity, assignment.Notes, now,
 	).Scan(&assignment.ID, &assignment.CreatedAt, &assignment.UpdatedAt)
 
 	if err != nil {
@@ -68,17 +72,33 @@ func (r *Repository) insertAssignment(ctx context.Context, q rowQuerier, assignm
 
 func (r *Repository) GetAssignmentByID(ctx context.Context, id int) (*ProjectAssignment, error) {
 	query := `
-		SELECT id, employee_id, project_id, role, status, join_date, leave_date, planned_leave,
-			allocation_pct, project_level, notes, created_at, updated_at, deleted_at
-		FROM project_assignments WHERE id = $1 AND deleted_at IS NULL
+		SELECT a.id, a.employee_id, a.project_id, a.role, a.status, a.join_date, a.leave_date, a.planned_leave,
+			a.allocation_pct, a.project_level, a.external_employee_no, a.business_domain,
+			a.client_contact, a.mentor_name, a.cert_status, a.planned_cert_date, a.settlement_entity,
+			a.notes, a.created_at, a.updated_at, a.deleted_at,
+			COALESCE(tn.cnt, 0), tn.latest_content, COALESCE(tn.has_pinned, FALSE)
+		FROM project_assignments a
+		LEFT JOIN LATERAL (
+			SELECT COUNT(*)::int AS cnt,
+				(ARRAY_AGG(t.content ORDER BY t.is_pinned DESC, t.event_date DESC, t.id DESC))[1] AS latest_content,
+				BOOL_OR(t.is_pinned) AS has_pinned
+			FROM assignment_tracking_notes t
+			WHERE t.deleted_at IS NULL
+			  AND t.employee_id = a.employee_id
+			  AND (t.assignment_id = a.id OR (t.assignment_id IS NULL AND t.project_id = a.project_id))
+		) tn ON TRUE
+		WHERE a.id = $1 AND a.deleted_at IS NULL
 	`
 
 	assignment := &ProjectAssignment{}
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&assignment.ID, &assignment.EmployeeID, &assignment.ProjectID, &assignment.Role,
 		&assignment.Status, &assignment.JoinDate, &assignment.LeaveDate, &assignment.PlannedLeave,
-		&assignment.AllocationPct, &assignment.ProjectLevel, &assignment.Notes,
-		&assignment.CreatedAt, &assignment.UpdatedAt, &assignment.DeletedAt,
+		&assignment.AllocationPct, &assignment.ProjectLevel, &assignment.ExternalEmployeeNo,
+		&assignment.BusinessDomain, &assignment.ClientContact, &assignment.MentorName,
+		&assignment.CertStatus, &assignment.PlannedCertDate, &assignment.SettlementEntity,
+		&assignment.Notes, &assignment.CreatedAt, &assignment.UpdatedAt, &assignment.DeletedAt,
+		&assignment.TrackingNoteCount, &assignment.LatestTrackingNote, &assignment.PinnedTrackingNote,
 	)
 
 	if err != nil {
@@ -93,7 +113,9 @@ func (r *Repository) GetAssignmentByID(ctx context.Context, id int) (*ProjectAss
 func (r *Repository) GetAssignmentByEmployeeProject(ctx context.Context, employeeID, projectID int) (*ProjectAssignment, error) {
 	query := `
 		SELECT id, employee_id, project_id, role, status, join_date, leave_date, planned_leave,
-			allocation_pct, project_level, notes, created_at, updated_at, deleted_at
+			allocation_pct, project_level, external_employee_no, business_domain,
+			client_contact, mentor_name, cert_status, planned_cert_date, settlement_entity,
+			notes, created_at, updated_at, deleted_at
 		FROM project_assignments
 		WHERE employee_id = $1 AND project_id = $2 AND deleted_at IS NULL
 		ORDER BY (status = 'left'), join_date DESC, id DESC
@@ -104,8 +126,10 @@ func (r *Repository) GetAssignmentByEmployeeProject(ctx context.Context, employe
 	err := r.pool.QueryRow(ctx, query, employeeID, projectID).Scan(
 		&assignment.ID, &assignment.EmployeeID, &assignment.ProjectID, &assignment.Role,
 		&assignment.Status, &assignment.JoinDate, &assignment.LeaveDate, &assignment.PlannedLeave,
-		&assignment.AllocationPct, &assignment.ProjectLevel, &assignment.Notes,
-		&assignment.CreatedAt, &assignment.UpdatedAt, &assignment.DeletedAt,
+		&assignment.AllocationPct, &assignment.ProjectLevel, &assignment.ExternalEmployeeNo,
+		&assignment.BusinessDomain, &assignment.ClientContact, &assignment.MentorName,
+		&assignment.CertStatus, &assignment.PlannedCertDate, &assignment.SettlementEntity,
+		&assignment.Notes, &assignment.CreatedAt, &assignment.UpdatedAt, &assignment.DeletedAt,
 	)
 
 	if err != nil {
@@ -171,8 +195,21 @@ func (r *Repository) ListAssignments(ctx context.Context, filter *AssignmentFilt
 
 	listQuery := fmt.Sprintf(`
 		SELECT a.id, a.employee_id, a.project_id, a.role, a.status, a.join_date, a.leave_date,
-			a.planned_leave, a.allocation_pct, a.project_level, a.notes, a.created_at, a.updated_at, a.deleted_at
-		FROM project_assignments a WHERE %s ORDER BY a.join_date DESC LIMIT $%d OFFSET $%d
+			a.planned_leave, a.allocation_pct, a.project_level, a.external_employee_no, a.business_domain,
+			a.client_contact, a.mentor_name, a.cert_status, a.planned_cert_date, a.settlement_entity,
+			a.notes, a.created_at, a.updated_at, a.deleted_at,
+			COALESCE(tn.cnt, 0), tn.latest_content, COALESCE(tn.has_pinned, FALSE)
+		FROM project_assignments a
+		LEFT JOIN LATERAL (
+			SELECT COUNT(*)::int AS cnt,
+				(ARRAY_AGG(t.content ORDER BY t.is_pinned DESC, t.event_date DESC, t.id DESC))[1] AS latest_content,
+				BOOL_OR(t.is_pinned) AS has_pinned
+			FROM assignment_tracking_notes t
+			WHERE t.deleted_at IS NULL
+			  AND t.employee_id = a.employee_id
+			  AND (t.assignment_id = a.id OR (t.assignment_id IS NULL AND t.project_id = a.project_id))
+		) tn ON TRUE
+		WHERE %s ORDER BY a.join_date DESC LIMIT $%d OFFSET $%d
 	`, whereClause, argIndex, argIndex+1)
 
 	rows, err := r.pool.Query(ctx, listQuery, args...)
@@ -186,8 +223,11 @@ func (r *Repository) ListAssignments(ctx context.Context, filter *AssignmentFilt
 		a := &ProjectAssignment{}
 		err := rows.Scan(
 			&a.ID, &a.EmployeeID, &a.ProjectID, &a.Role, &a.Status,
-			&a.JoinDate, &a.LeaveDate, &a.PlannedLeave, &a.AllocationPct, &a.ProjectLevel, &a.Notes,
-			&a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
+			&a.JoinDate, &a.LeaveDate, &a.PlannedLeave, &a.AllocationPct, &a.ProjectLevel,
+			&a.ExternalEmployeeNo, &a.BusinessDomain, &a.ClientContact, &a.MentorName,
+			&a.CertStatus, &a.PlannedCertDate, &a.SettlementEntity,
+			&a.Notes, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
+			&a.TrackingNoteCount, &a.LatestTrackingNote, &a.PinnedTrackingNote,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan assignment: %w", err)
@@ -204,7 +244,9 @@ func (r *Repository) ListAssignments(ctx context.Context, filter *AssignmentFilt
 func (r *Repository) ListAssignmentsByEmployee(ctx context.Context, employeeID int, includeLeft bool) ([]*ProjectAssignment, error) {
 	query := `
 		SELECT id, employee_id, project_id, role, status, join_date, leave_date, planned_leave,
-			allocation_pct, notes, created_at, updated_at, deleted_at
+			allocation_pct, project_level, external_employee_no, business_domain,
+			client_contact, mentor_name, cert_status, planned_cert_date, settlement_entity,
+			notes, created_at, updated_at, deleted_at
 		FROM project_assignments
 		WHERE employee_id = $1 AND deleted_at IS NULL
 	`
@@ -226,8 +268,10 @@ func (r *Repository) ListAssignmentsByEmployee(ctx context.Context, employeeID i
 		a := &ProjectAssignment{}
 		err := rows.Scan(
 			&a.ID, &a.EmployeeID, &a.ProjectID, &a.Role, &a.Status,
-			&a.JoinDate, &a.LeaveDate, &a.PlannedLeave, &a.AllocationPct, &a.Notes,
-			&a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
+			&a.JoinDate, &a.LeaveDate, &a.PlannedLeave, &a.AllocationPct, &a.ProjectLevel,
+			&a.ExternalEmployeeNo, &a.BusinessDomain, &a.ClientContact, &a.MentorName,
+			&a.CertStatus, &a.PlannedCertDate, &a.SettlementEntity,
+			&a.Notes, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan assignment: %w", err)
@@ -334,11 +378,17 @@ func (r *Repository) RebalanceAssignments(ctx context.Context, employeeID int, s
 func (r *Repository) splitShareTx(ctx context.Context, tx pgx.Tx, employeeID int, s AssignmentShare, from time.Time, lc logContext) error {
 	old := &ProjectAssignment{}
 	err := tx.QueryRow(ctx, `
-		SELECT project_id, role, planned_leave, project_level, notes, allocation_pct
+		SELECT project_id, role, planned_leave, project_level, external_employee_no, business_domain,
+			client_contact, mentor_name, cert_status, planned_cert_date, settlement_entity,
+			notes, allocation_pct
 		FROM project_assignments
 		WHERE id = $1 AND employee_id = $2 AND status <> $3 AND deleted_at IS NULL
 		FOR UPDATE
-	`, s.AssignmentID, employeeID, AssignmentStatusLeft).Scan(&old.ProjectID, &old.Role, &old.PlannedLeave, &old.ProjectLevel, &old.Notes, &old.AllocationPct)
+	`, s.AssignmentID, employeeID, AssignmentStatusLeft).Scan(
+		&old.ProjectID, &old.Role, &old.PlannedLeave, &old.ProjectLevel, &old.ExternalEmployeeNo,
+		&old.BusinessDomain, &old.ClientContact, &old.MentorName, &old.CertStatus,
+		&old.PlannedCertDate, &old.SettlementEntity, &old.Notes, &old.AllocationPct,
+	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return apperrors.AssignmentNotFound
@@ -464,9 +514,14 @@ func (r *Repository) UpdateAssignment(ctx context.Context, assignment *ProjectAs
 
 	old := &ProjectAssignment{}
 	err = tx.QueryRow(ctx, `
-		SELECT role, allocation_pct, planned_leave, project_level, notes
+		SELECT role, allocation_pct, planned_leave, project_level, external_employee_no, business_domain,
+			client_contact, mentor_name, cert_status, planned_cert_date, settlement_entity, notes
 		FROM project_assignments WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
-	`, assignment.ID).Scan(&old.Role, &old.AllocationPct, &old.PlannedLeave, &old.ProjectLevel, &old.Notes)
+	`, assignment.ID).Scan(
+		&old.Role, &old.AllocationPct, &old.PlannedLeave, &old.ProjectLevel,
+		&old.ExternalEmployeeNo, &old.BusinessDomain, &old.ClientContact, &old.MentorName,
+		&old.CertStatus, &old.PlannedCertDate, &old.SettlementEntity, &old.Notes,
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apperrors.AssignmentNotFound
 	}
@@ -477,10 +532,15 @@ func (r *Repository) UpdateAssignment(ctx context.Context, assignment *ProjectAs
 	now := time.Now()
 	if _, err := tx.Exec(ctx, `
 		UPDATE project_assignments SET role = $2, allocation_pct = $3, planned_leave = $4,
-			project_level = $5, notes = $6, updated_at = $7
+			project_level = $5, external_employee_no = $6, business_domain = $7,
+			client_contact = $8, mentor_name = $9, cert_status = $10,
+			planned_cert_date = $11, settlement_entity = $12, notes = $13, updated_at = $14
 		WHERE id = $1 AND deleted_at IS NULL
 	`, assignment.ID, assignment.Role, assignment.AllocationPct,
-		assignment.PlannedLeave, assignment.ProjectLevel, assignment.Notes, now); err != nil {
+		assignment.PlannedLeave, assignment.ProjectLevel, assignment.ExternalEmployeeNo,
+		assignment.BusinessDomain, assignment.ClientContact, assignment.MentorName,
+		assignment.CertStatus, assignment.PlannedCertDate, assignment.SettlementEntity,
+		assignment.Notes, now); err != nil {
 		return fmt.Errorf("failed to update assignment: %w", err)
 	}
 
@@ -848,7 +908,9 @@ func (r *Repository) ListActiveEmployees(ctx context.Context) ([]*EmployeeInfo, 
 func (r *Repository) ListAssignmentsByProject(ctx context.Context, projectID int, includeLeft bool) ([]*ProjectAssignment, error) {
 	query := `
 		SELECT id, employee_id, project_id, role, status, join_date, leave_date, planned_leave,
-			allocation_pct, project_level, notes, created_at, updated_at, deleted_at
+			allocation_pct, project_level, external_employee_no, business_domain,
+			client_contact, mentor_name, cert_status, planned_cert_date, settlement_entity,
+			notes, created_at, updated_at, deleted_at
 		FROM project_assignments
 		WHERE project_id = $1 AND deleted_at IS NULL
 	`
@@ -875,8 +937,10 @@ func (r *Repository) ListAssignmentsByProject(ctx context.Context, projectID int
 		a := &ProjectAssignment{}
 		err := rows.Scan(
 			&a.ID, &a.EmployeeID, &a.ProjectID, &a.Role, &a.Status,
-			&a.JoinDate, &a.LeaveDate, &a.PlannedLeave, &a.AllocationPct, &a.ProjectLevel, &a.Notes,
-			&a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
+			&a.JoinDate, &a.LeaveDate, &a.PlannedLeave, &a.AllocationPct, &a.ProjectLevel,
+			&a.ExternalEmployeeNo, &a.BusinessDomain, &a.ClientContact, &a.MentorName,
+			&a.CertStatus, &a.PlannedCertDate, &a.SettlementEntity,
+			&a.Notes, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan assignment: %w", err)
@@ -1154,4 +1218,165 @@ func (r *Repository) DeleteClientCertification(ctx context.Context, id int) erro
 func isUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+// Tracking Note operations
+
+func (r *Repository) ListTrackingNotes(ctx context.Context, filter *TrackingNoteFilter) ([]*AssignmentTrackingNote, error) {
+	var conditions []string
+	var args []any
+	argIdx := 1
+
+	conditions = append(conditions, "t.deleted_at IS NULL")
+
+	if filter.AssignmentID != nil {
+		// When filtering by an assignment, also include notes attached to the same (employee, project) pair without an assignment_id.
+		conditions = append(conditions, fmt.Sprintf(`(
+			t.assignment_id = $%d OR (
+				t.assignment_id IS NULL AND EXISTS (
+					SELECT 1 FROM project_assignments pa
+					WHERE pa.id = $%d AND pa.deleted_at IS NULL
+					  AND pa.employee_id = t.employee_id AND pa.project_id = t.project_id
+				)
+			)
+		)`, argIdx, argIdx))
+		args = append(args, *filter.AssignmentID)
+		argIdx++
+	} else {
+		if filter.EmployeeID != nil {
+			conditions = append(conditions, fmt.Sprintf("t.employee_id = $%d", argIdx))
+			args = append(args, *filter.EmployeeID)
+			argIdx++
+		}
+		if filter.ProjectID != nil {
+			conditions = append(conditions, fmt.Sprintf("t.project_id = $%d", argIdx))
+			args = append(args, *filter.ProjectID)
+			argIdx++
+		}
+	}
+	if filter.Category != "" {
+		conditions = append(conditions, fmt.Sprintf("t.category = $%d", argIdx))
+		args = append(args, filter.Category)
+		argIdx++
+	}
+	if ids, scoped := datascope.From(ctx); scoped {
+		conditions = append(conditions, datascope.ConditionWithManagedProjects(ctx, "t.employee_id", "t.project_id", argIdx))
+		args = append(args, ids)
+		argIdx++
+	}
+
+	query := fmt.Sprintf(`
+		SELECT t.id, t.employee_id, t.project_id, t.assignment_id, t.category,
+			TO_CHAR(t.event_date, 'YYYY-MM-DD'), t.content, t.is_pinned,
+			t.created_by, t.updated_by, t.created_at, t.updated_at,
+			COALESCE(e.name, ''), COALESCE(e.employee_no, ''), p.name
+		FROM assignment_tracking_notes t
+		LEFT JOIN employees e ON e.id = t.employee_id
+		LEFT JOIN projects p ON p.id = t.project_id
+		WHERE %s
+		ORDER BY t.is_pinned DESC, t.event_date DESC, t.id DESC
+	`, strings.Join(conditions, " AND "))
+
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list tracking notes: %w", err)
+	}
+	defer rows.Close()
+
+	notes := make([]*AssignmentTrackingNote, 0)
+	for rows.Next() {
+		n := &AssignmentTrackingNote{}
+		if err := rows.Scan(
+			&n.ID, &n.EmployeeID, &n.ProjectID, &n.AssignmentID, &n.Category,
+			&n.EventDate, &n.Content, &n.IsPinned,
+			&n.CreatedBy, &n.UpdatedBy, &n.CreatedAt, &n.UpdatedAt,
+			&n.EmployeeName, &n.EmployeeNo, &n.ProjectName,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan tracking note: %w", err)
+		}
+		notes = append(notes, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return notes, nil
+}
+
+func (r *Repository) GetTrackingNoteByID(ctx context.Context, id int) (*AssignmentTrackingNote, error) {
+	query := `
+		SELECT t.id, t.employee_id, t.project_id, t.assignment_id, t.category,
+			TO_CHAR(t.event_date, 'YYYY-MM-DD'), t.content, t.is_pinned,
+			t.created_by, t.updated_by, t.created_at, t.updated_at,
+			COALESCE(e.name, ''), COALESCE(e.employee_no, ''), p.name
+		FROM assignment_tracking_notes t
+		LEFT JOIN employees e ON e.id = t.employee_id
+		LEFT JOIN projects p ON p.id = t.project_id
+		WHERE t.id = $1 AND t.deleted_at IS NULL
+	`
+	n := &AssignmentTrackingNote{}
+	err := r.pool.QueryRow(ctx, query, id).Scan(
+		&n.ID, &n.EmployeeID, &n.ProjectID, &n.AssignmentID, &n.Category,
+		&n.EventDate, &n.Content, &n.IsPinned,
+		&n.CreatedBy, &n.UpdatedBy, &n.CreatedAt, &n.UpdatedAt,
+		&n.EmployeeName, &n.EmployeeNo, &n.ProjectName,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tracking note: %w", err)
+	}
+	return n, nil
+}
+
+func (r *Repository) CreateTrackingNote(ctx context.Context, note *AssignmentTrackingNote, eventDate time.Time) error {
+	now := time.Now()
+	err := r.pool.QueryRow(ctx, `
+		INSERT INTO assignment_tracking_notes (
+			employee_id, project_id, assignment_id, category, event_date, content, is_pinned,
+			created_by, updated_by, created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
+		RETURNING id, TO_CHAR(event_date, 'YYYY-MM-DD'), created_at, updated_at
+	`,
+		note.EmployeeID, note.ProjectID, note.AssignmentID, note.Category, eventDate,
+		note.Content, note.IsPinned, note.CreatedBy, note.UpdatedBy, now,
+	).Scan(&note.ID, &note.EventDate, &note.CreatedAt, &note.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("failed to create tracking note: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) UpdateTrackingNote(ctx context.Context, note *AssignmentTrackingNote, eventDate time.Time) error {
+	now := time.Now()
+	err := r.pool.QueryRow(ctx, `
+		UPDATE assignment_tracking_notes
+		SET category = $2, event_date = $3, content = $4, is_pinned = $5, updated_by = $6, updated_at = $7
+		WHERE id = $1 AND deleted_at IS NULL
+		RETURNING TO_CHAR(event_date, 'YYYY-MM-DD'), updated_at
+	`,
+		note.ID, note.Category, eventDate, note.Content, note.IsPinned, note.UpdatedBy, now,
+	).Scan(&note.EventDate, &note.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrTrackingNoteNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("failed to update tracking note: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) DeleteTrackingNote(ctx context.Context, id int, operator string) error {
+	res, err := r.pool.Exec(ctx, `
+		UPDATE assignment_tracking_notes
+		SET deleted_at = NOW(), updated_by = $2, updated_at = NOW()
+		WHERE id = $1 AND deleted_at IS NULL
+	`, id, operator)
+	if err != nil {
+		return fmt.Errorf("failed to delete tracking note: %w", err)
+	}
+	if res.RowsAffected() == 0 {
+		return ErrTrackingNoteNotFound
+	}
+	return nil
 }

@@ -469,3 +469,104 @@ func MonthlyTrendTable(rows []MonthlyTrendExportRow) Table {
 	}
 	return t
 }
+
+func categoryText(cat string) string {
+	switch cat {
+	case "idle":
+		return "闲置(0%)"
+	case "under":
+		return "负荷不足(<100%)"
+	case "over":
+		return "超负荷(>100%)"
+	default:
+		return cat
+	}
+}
+
+func BenchOverloadTable(rows []BenchOverloadReport) Table {
+	t := Table{
+		Sheet:   DefaultSheetName,
+		Columns: []string{"员工ID", "员工姓名", "员工编号", "公司等级", "部门", "状态类型", "总分配率", "项目数", "周期", "异常月份"},
+	}
+	for _, r := range rows {
+		period := r.Month
+		if r.Months > 1 {
+			period = r.PeriodStart + " ~ " + r.PeriodEnd
+		}
+		ab := make([]ExportAbnormalMonth, len(r.AbnormalMonths))
+		for i, a := range r.AbnormalMonths {
+			ab[i] = ExportAbnormalMonth{Month: a.Month, TotalAllocation: float64(a.TotalAllocation)}
+		}
+		t.Rows = append(t.Rows, []any{
+			r.EmployeeID, r.EmployeeName, r.EmployeeNo, deref(r.BaseLevel), deref(r.DepartmentName),
+			categoryText(r.Category), r.TotalAllocation, r.ProjectCount, period, AbnormalMonthsText(ab),
+		})
+	}
+	return t
+}
+
+func ClientManmonthTable(rows []ClientManmonthItem, months []string) Table {
+	cols := []string{"项目ID", "项目名称", "项目代码", "客户", "计费模式", "状态", "参与人数", "累计人月"}
+	cols = append(cols, months...)
+	t := Table{Sheet: DefaultSheetName, Columns: cols}
+	for _, r := range rows {
+		row := []any{
+			r.ProjectID, r.ProjectName, deref(r.ProjectCode), deref(r.ClientName),
+			r.BillingType, r.Status, r.EmployeeCount, r.TotalManMonths,
+		}
+		for _, m := range months {
+			row = append(row, r.MonthlyManMonth[m])
+		}
+		t.Rows = append(t.Rows, row)
+	}
+	return t
+}
+
+func HeadcountStructureTable(rows []HeadcountStructureItem) Table {
+	t := Table{
+		Sheet:   DefaultSheetName,
+		Columns: []string{"部门ID", "部门名称", "在职人数", "本期入职", "本期离职", "净增减", "离职率(%)", "实习", "初级", "中级", "高级", "资深", "专家"},
+	}
+	for _, r := range rows {
+		t.Rows = append(t.Rows, []any{
+			r.DepartmentID, r.DepartmentName, r.ActiveHeadcount, r.NewHires, r.Resignations,
+			r.NetChange, r.TurnoverRate,
+			r.InternCount, r.JuniorCount, r.MidCount, r.SeniorCount, r.StaffCount, r.ExpertCount,
+		})
+	}
+	return t
+}
+
+func CertificationCoverageTable(rows []CertificationCoverageItem) Table {
+	t := Table{
+		Sheet:   DefaultSheetName,
+		Columns: []string{"项目ID", "项目名称", "项目代码", "客户", "状态", "要求认证等级", "在项人数", "已持证人数", "未持证人数", "持证覆盖率(%)", "未持证人员"},
+	}
+	for _, r := range rows {
+		names := make([]string, len(r.UncertifiedMembers))
+		for i, m := range r.UncertifiedMembers {
+			names[i] = fmt.Sprintf("%s(%s)", m.EmployeeName, m.EmployeeNo)
+		}
+		t.Rows = append(t.Rows, []any{
+			r.ProjectID, r.ProjectName, deref(r.ProjectCode), deref(r.ClientName), r.Status,
+			strings.Join(r.RequiredCertLevels, ", "),
+			r.ActiveMemberCount, r.CertifiedCount, r.UncertifiedCount, r.CoverageRate,
+			strings.Join(names, ", "),
+		})
+	}
+	return t
+}
+
+func ProjectChurnTable(rows []ProjectChurnItem) Table {
+	t := Table{
+		Sheet:   DefaultSheetName,
+		Columns: []string{"项目ID", "项目名称", "项目代码", "客户", "状态", "当前在项人数", "本期入项", "本期出项", "调入", "调出", "占比调整次数", "变动率(%)"},
+	}
+	for _, r := range rows {
+		t.Rows = append(t.Rows, []any{
+			r.ProjectID, r.ProjectName, deref(r.ProjectCode), deref(r.ClientName), r.Status,
+			r.CurrentMembers, r.JoinedCount, r.LeftCount, r.TransferredIn, r.TransferredOut, r.RebalancedCount, r.ChurnRate,
+		})
+	}
+	return t
+}

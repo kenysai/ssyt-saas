@@ -22,7 +22,7 @@ import {
   IconButton,
   Tooltip,
 } from '@mui/material'
-import { Add as AddIcon, Calculate as CalculateIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, Search as SearchIcon } from '@mui/icons-material'
+import { Add as AddIcon, Calculate as CalculateIcon, Edit as EditIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, Search as SearchIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -37,6 +37,7 @@ import { departmentApi, type Department } from '@/modules/organization/api'
 import { useToast, DataTable, ListPageShell, PageStats, DepartmentCascader, MonthRangePicker, DetailDrawer, DetailSection, type MonthRange } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { RemoveAssignmentDialog } from '../components/RemoveAssignmentDialog'
+import { AssignmentProfileDialog } from '../components/AssignmentProfileDialog'
 import { apiErrorMessage } from '@/utils/apiError'
 
 // Backend clamps page_size to this; these lookups need the full dataset.
@@ -97,6 +98,7 @@ export function AllocationListPage() {
   const [joinModalVisible, setJoinModalVisible] = useState(false)
   // The assignment being taken off its project ("it ended" or "assigned by mistake")
   const [removing, setRemoving] = useState<ProjectAssignment | null>(null)
+  const [editingAssignment, setEditingAssignment] = useState<{ assignment: ProjectAssignment; tab: 0 | 1 } | null>(null)
 
   // 历史查看相关状态
   const [historyEmployee, setHistoryEmployee] = useState<{ id: number; name: string } | null>(null)
@@ -573,15 +575,31 @@ export function AllocationListPage() {
                       {a.role && `${t('allocation.field.role', { role: a.role })} | `}
                       {isSingleProject ? t('allocation.field.allocationSingle') : t('allocation.field.allocation', { pct: a.allocation_pct })}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                       {t('allocation.field.joinDate', { date: formatDate(a.join_date) })}
+                      {a.cert_status ? ` · ${t('project.members.certStatus')}: ${a.cert_status}` : ''}
+                      {a.business_domain ? ` · ${a.business_domain}` : ''}
                     </Typography>
+                    {(a.latest_tracking_note || a.tracking_note_count) && (
+                      <Typography variant="caption" color="primary.main" sx={{ display: 'block', mt: 0.25 }}>
+                        {t('project.members.trackingNotes')}: {a.latest_tracking_note || `(${a.tracking_note_count})`}
+                      </Typography>
+                    )}
                   </Box>
-                  {canRemoveAssignment && (
-                    <Button size="small" color="error" startIcon={<LeaveIcon />} onClick={() => setRemoving(a)}>
-                      {t('allocation.action.leave')}
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, alignItems: 'flex-end' }}>
+                    <Button
+                      size="small"
+                      startIcon={<EditIcon />}
+                      onClick={() => setEditingAssignment({ assignment: a, tab: 0 })}
+                    >
+                      {t('project.members.editAndTrack')}
                     </Button>
-                  )}
+                    {canRemoveAssignment && (
+                      <Button size="small" color="error" startIcon={<LeaveIcon />} onClick={() => setRemoving(a)}>
+                        {t('allocation.action.leave')}
+                      </Button>
+                    )}
+                  </Box>
                 </Box>
               ))}
             </Box>
@@ -653,6 +671,13 @@ export function AllocationListPage() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <AssignmentProfileDialog
+        assignment={editingAssignment?.assignment ?? null}
+        employeeName={selectedEmployee?.name || historyEmployee?.name}
+        initialTab={editingAssignment?.tab ?? 0}
+        onClose={() => setEditingAssignment(null)}
+      />
 
       <RemoveAssignmentDialog assignment={removing} onClose={() => setRemoving(null)} onDone={() => setRemoving(null)} />
 

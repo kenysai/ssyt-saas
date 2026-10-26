@@ -94,3 +94,75 @@ func TestCheckTruncateDependencies(t *testing.T) {
 		t.Fatalf("error should name the missing dependent table, got %v", err)
 	}
 }
+
+func TestBuildInsertWithModeUpsert(t *testing.T) {
+	allowed := map[string]int{"id": 0, "name": 255, "category": 50}
+	row := map[string]any{"id": 7, "name": "Go Engineer", "category": "tech"}
+
+	stmt, err := buildInsertWithMode("position_configs", row, allowed, ImportModeUpsert)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := `INSERT INTO "position_configs" ("category", "id", "name") VALUES ($1, $2, $3) ON CONFLICT ("id") DO UPDATE SET "category" = EXCLUDED."category", "name" = EXCLUDED."name"`
+	if stmt.SQL != want {
+		t.Fatalf("SQL = %q, want %q", stmt.SQL, want)
+	}
+
+	// Composite PK table (role_permissions) with only PK columns
+	allowedRP := map[string]int{"role_id": 0, "permission_id": 0}
+	stmtRP, err := buildInsertWithMode("role_permissions", map[string]any{"role_id": 1, "permission_id": 2}, allowedRP, ImportModeUpsert)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	wantRP := `INSERT INTO "role_permissions" ("permission_id", "role_id") VALUES ($1, $2) ON CONFLICT ("role_id", "permission_id") DO NOTHING`
+	if stmtRP.SQL != wantRP {
+		t.Fatalf("SQL = %q, want %q", stmtRP.SQL, wantRP)
+	}
+
+	// Natural key table (recruit_settings)
+	allowedRS := map[string]int{"key": 100, "value": 0}
+	stmtRS, err := buildInsertWithMode("recruit_settings", map[string]any{"key": "ai_model", "value": "gpt-4o"}, allowedRS, ImportModeUpsert)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	wantRS := `INSERT INTO "recruit_settings" ("key", "value") VALUES ($1, $2) ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value"`
+	if stmtRS.SQL != wantRS {
+		t.Fatalf("SQL = %q, want %q", stmtRS.SQL, wantRS)
+	}
+}
+
+func TestResolveExportTablesAndImportMode(t *testing.T) {
+	// Category shorthand
+	tables, err := resolveExportTables([]string{"system_config"}, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(tables) != 11 || tables[0] != "companies" || tables[len(tables)-1] != "role_permissions" {
+		t.Fatalf("system_config tables = %v", tables)
+	}
+
+	// Specific domains
+	tables, err = resolveExportTables([]string{"finance_invoice"}, nil)
+	if err != nil || strings.Join(tables, ",") != "invoice_parties,invoices" {
+		t.Fatalf("finance_invoice tables = %v, err = %v", tables, err)
+	}
+
+	// Unknown domain rejected
+	if _, err := resolveExportTables([]string{"no_such_domain"}, nil); !errors.Is(err, ErrExportUnknownDomain) {
+		t.Fatalf("expected ErrExportUnknownDomain, got %v", err)
+	}
+
+	// Import mode resolution
+	if mode, err := resolveImportMode("", false); err != nil || mode != ImportModeSkip {
+		t.Fatalf("default mode = %v, %v", mode, err)
+	}
+	if mode, err := resolveImportMode("", true); err != nil || mode != ImportModeTruncate {
+		t.Fatalf("legacy overwrite mode = %v, %v", mode, err)
+	}
+	if mode, err := resolveImportMode("upsert", false); err != nil || mode != ImportModeUpsert {
+		t.Fatalf("upsert mode = %v, %v", mode, err)
+	}
+	if _, err := resolveImportMode("drop_all", false); !errors.Is(err, ErrImportInvalidMode) {
+		t.Fatalf("expected ErrImportInvalidMode, got %v", err)
+	}
+}

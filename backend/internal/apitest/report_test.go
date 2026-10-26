@@ -454,3 +454,107 @@ func TestRolesThatShowTheMenuCanReadItsData(t *testing.T) {
 		}
 	}
 }
+
+func TestReportBenchOverload(t *testing.T) {
+	f := newReportFixture(t)
+	m := f.ok(t, "/api/reports/bench-overload?month=2025-06")
+	its := items(t, m)
+	// Alice is over-allocated (200%), Bob and Carol are 100%
+	if len(its) != 1 || its[0]["employee_name"] != "Alice" || its[0]["category"] != "over" || its[0]["total_allocation"].(float64) != 200 {
+		t.Fatalf("want only Alice (over): %v", its)
+	}
+	// Filter by category=idle returns 0 in June
+	its = items(t, f.ok(t, "/api/reports/bench-overload?month=2025-06&category=idle"))
+	if len(its) != 0 {
+		t.Fatalf("want 0 idle in June: %v", its)
+	}
+	// In 2024-12 before Alice's assignment starts, Alice and Bob have 0% (idle)
+	its = items(t, f.ok(t, "/api/reports/bench-overload?month=2024-12&category=idle"))
+	if len(its) != 2 {
+		t.Fatalf("want 2 idle in 2024-12: %v", its)
+	}
+}
+
+func TestReportClientManmonth(t *testing.T) {
+	f := newReportFixture(t)
+	m := f.ok(t, "/api/reports/client-manmonth?start_month=2025-05&end_month=2025-06")
+	its := items(t, m)
+	if len(its) != 2 {
+		t.Fatalf("want 2 projects: %v", its)
+	}
+	p1, p2 := byName(its, "project_name", "P1"), byName(its, "project_name", "P2")
+	// P1 has Alice(100%), Bob(100%), Carol(100%) in both May and June => 3.0 per month, 6.0 total
+	if p1["total_man_months"].(float64) != 6 || p1["employee_count"].(float64) != 3 {
+		t.Fatalf("P1 man-months wrong: %v", p1)
+	}
+	mm1 := p1["monthly_man_months"].(map[string]any)
+	if mm1["2025-05"].(float64) != 3 || mm1["2025-06"].(float64) != 3 {
+		t.Fatalf("P1 monthly man-months wrong: %v", mm1)
+	}
+	// P2 has Alice(100%) in both May and June => 1.0 per month, 2.0 total
+	if p2["total_man_months"].(float64) != 2 || p2["employee_count"].(float64) != 1 {
+		t.Fatalf("P2 man-months wrong: %v", p2)
+	}
+}
+
+func TestReportHeadcountStructure(t *testing.T) {
+	f := newReportFixture(t)
+	// Carol was hired 2025-03-15 in R-Root
+	m := f.ok(t, "/api/reports/headcount-structure?start_month=2025-01&end_month=2025-06")
+	its := items(t, m)
+	if len(its) != 2 {
+		t.Fatalf("want 2 departments: %v", its)
+	}
+	root := byName(its, "department_name", "R-Root")
+	child := byName(its, "department_name", "R-Child")
+	if root["active_headcount"].(float64) != 2 || root["new_hires"].(float64) != 1 {
+		t.Fatalf("R-Root headcount/hires wrong: %v", root)
+	}
+	if child["active_headcount"].(float64) != 1 || child["new_hires"].(float64) != 0 {
+		t.Fatalf("R-Child headcount/hires wrong: %v", child)
+	}
+}
+
+func TestReportCertificationCoverage(t *testing.T) {
+	f := newReportFixture(t)
+	// Configure cert_levels on P1 and add a project certification for Alice
+	f.env.Exec(t, `UPDATE projects SET cert_levels = ARRAY['L1', 'L2'] WHERE id = $1`, f.p1)
+	f.env.Exec(t, `INSERT INTO employee_project_certifications (employee_id, project_id, level, certified_at) VALUES ($1, $2, 'L1', '2025-01-10')`, f.alice, f.p1)
+
+	m := f.ok(t, "/api/reports/certification-coverage")
+	its := items(t, m)
+	p1 := byName(its, "project_name", "P1")
+	if p1 == nil {
+		t.Fatalf("P1 missing: %v", its)
+	}
+	// P1 has 3 active members (Alice, Bob, Carol), 1 certified (Alice), 2 uncertified (Bob, Carol) => 33.33%
+	if p1["active_member_count"].(float64) != 3 || p1["certified_count"].(float64) != 1 || p1["uncertified_count"].(float64) != 2 || p1["coverage_rate"].(float64) != 33.33 {
+		t.Fatalf("P1 certification coverage wrong: %v", p1)
+	}
+}
+
+func TestReportProjectChurn(t *testing.T) {
+	f := newReportFixture(t)
+	// Insert assignment change logs for P1 in June 2025
+	f.env.Exec(t, `
+		INSERT INTO assignment_change_logs (action, employee_id, employee_name, employee_no, project_id, project_name, effective_date, occurred_at)
+		VALUES
+			('join', $1, 'Alice', 'E1', $2, 'P1', '2025-06-05', '2025-06-05T10:00:00Z'),
+			('leave', $3, 'Bob', 'E2', $2, 'P1', '2025-06-15', '2025-06-15T10:00:00Z'),
+			('rebalance', $1, 'Alice', 'E1', $2, 'P1', '2025-06-20', '2025-06-20T10:00:00Z')
+	`, f.alice, f.p1, f.bob)
+
+	m := f.ok(t, "/api/reports/project-churn?month=2025-06")
+	its := items(t, m)
+	p1 := byName(its, "project_name", "P1")
+	if p1 == nil {
+		t.Fatalf("P1 missing: %v", its)
+	}
+	if p1["current_members"].(float64) != 3 || p1["joined_count"].(float64) != 1 || p1["left_count"].(float64) != 1 || p1["rebalanced_count"].(float64) != 1 {
+		t.Fatalf("P1 churn wrong: %v", p1)
+	}
+	// churn_rate = 1 / (3 + 1) * 100 = 25%
+	if p1["churn_rate"].(float64) != 25 {
+		t.Fatalf("P1 churn_rate want 25, got %v", p1["churn_rate"])
+	}
+}

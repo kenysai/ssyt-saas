@@ -22,14 +22,14 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
-// EmployeeMetaByIDs returns employee_no and primary department for the given employees.
+// EmployeeMetaByIDs returns employee_no, base_level and primary department for the given employees.
 func (r *Repository) EmployeeMetaByIDs(ctx context.Context, ids []int) (map[int]EmployeeMeta, error) {
 	out := make(map[int]EmployeeMeta, len(ids))
 	if len(ids) == 0 {
 		return out, nil
 	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT e.id, e.employee_no, ed.department_id, d.name
+		SELECT e.id, e.employee_no, e.base_level, ed.department_id, d.name
 		FROM employees e
 		LEFT JOIN employee_departments ed ON ed.employee_id = e.id AND ed.is_primary = TRUE
 		LEFT JOIN departments d ON ed.department_id = d.id
@@ -41,7 +41,7 @@ func (r *Repository) EmployeeMetaByIDs(ctx context.Context, ids []int) (map[int]
 	for rows.Next() {
 		var id int
 		var m EmployeeMeta
-		if err := rows.Scan(&id, &m.EmployeeNo, &m.DepartmentID, &m.DepartmentName); err != nil {
+		if err := rows.Scan(&id, &m.EmployeeNo, &m.BaseLevel, &m.DepartmentID, &m.DepartmentName); err != nil {
 			return nil, err
 		}
 		out[id] = m
@@ -326,4 +326,375 @@ func (r *Repository) RecruitmentPipeline(ctx context.Context) ([]StatusCount, er
 		WHERE `+recruit.NotDeleted("c")+` AND `+recruit.PipelineOnly("c")+`
 		GROUP BY c.current_status
 		ORDER BY array_position(ARRAY['待审','待约面','面试中','待录用','待入职','已入职','淘汰'], c.current_status)`)
+}
+
+// projectMetaRow holds metadata for client/project man-month matrix.
+type projectMetaRow struct {
+	ProjectID   int
+	ProjectName string
+	ProjectCode *string
+	ClientID    *int
+	ClientName  *string
+	BillingType string
+	Status      string
+}
+
+func (r *Repository) ListProjectsForManmonth(ctx context.Context, clientID, projectID int) ([]projectMetaRow, error) {
+	query := `
+		SELECT p.id, p.name, p.code, p.client_id, c.name, COALESCE(p.billing_type, 'TM'), p.status
+		FROM projects p
+		LEFT JOIN clients c ON p.client_id = c.id
+		WHERE p.deleted_at IS NULL`
+	var conds []string
+	var args []any
+	if clientID > 0 {
+		args = append(args, clientID)
+		conds = append(conds, fmt.Sprintf("p.client_id = $%d", len(args)))
+	}
+	if projectID > 0 {
+		args = append(args, projectID)
+		conds = append(conds, fmt.Sprintf("p.id = $%d", len(args)))
+	}
+	if selfEmpID, self := datascope.IsSelf(ctx); self {
+		args = append(args, selfEmpID)
+		idx := len(args)
+		conds = append(conds, fmt.Sprintf(`(
+			p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
+				SELECT 1 FROM project_assignments pa
+				WHERE pa.project_id = p.id AND pa.employee_id = $%d AND pa.deleted_at IS NULL
+			)
+		)`, idx, idx, idx))
+	}
+	if len(conds) > 0 {
+		query += " AND " + strings.Join(conds, " AND ")
+	}
+	query += " ORDER BY COALESCE(c.name, ''), p.name, p.id"
+
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []projectMetaRow
+	for rows.Next() {
+		var x projectMetaRow
+		if err := rows.Scan(&x.ProjectID, &x.ProjectName, &x.ProjectCode, &x.ClientID, &x.ClientName, &x.BillingType, &x.Status); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+type headcountDeptRow struct {
+	ID       int
+	ParentID *int
+	Item     HeadcountStructureItem
+}
+
+func (r *Repository) ListHeadcountStructure(ctx context.Context, periodStart, periodEnd time.Time) ([]headcountDeptRow, error) {
+	empCond := "TRUE"
+	args := []any{periodStart, periodEnd}
+	if ids, scoped := datascope.From(ctx); scoped {
+		args = append(args, ids)
+		empCond = datascope.ConditionFor(ctx, "e.id", len(args))
+	}
+	query := fmt.Sprintf(`
+		SELECT d.id, d.name, d.parent_id,
+		       COUNT(DISTINCT CASE WHEN e.status = 'active' THEN e.id END) AS active_headcount,
+		       COUNT(DISTINCT CASE WHEN e.hire_date >= $1 AND e.hire_date < $2 THEN e.id END) AS new_hires,
+		       COUNT(DISTINCT CASE WHEN e.status = 'resigned' AND (
+		           (e.resign_date IS NOT NULL AND e.resign_date >= $1 AND e.resign_date < $2)
+		           OR (e.resign_date IS NULL AND e.updated_at >= $1 AND e.updated_at < $2)
+		       ) THEN e.id END) AS resignations,
+		       COUNT(DISTINCT CASE WHEN e.status = 'active' AND e.base_level = 'intern' THEN e.id END) AS intern_count,
+		       COUNT(DISTINCT CASE WHEN e.status = 'active' AND COALESCE(e.base_level, 'junior') = 'junior' THEN e.id END) AS junior_count,
+		       COUNT(DISTINCT CASE WHEN e.status = 'active' AND e.base_level = 'mid' THEN e.id END) AS mid_count,
+		       COUNT(DISTINCT CASE WHEN e.status = 'active' AND e.base_level = 'senior' THEN e.id END) AS senior_count,
+		       COUNT(DISTINCT CASE WHEN e.status = 'active' AND e.base_level = 'staff' THEN e.id END) AS staff_count,
+		       COUNT(DISTINCT CASE WHEN e.status = 'active' AND e.base_level = 'expert' THEN e.id END) AS expert_count
+		FROM departments d
+		LEFT JOIN employee_departments ed ON ed.department_id = d.id AND ed.is_primary = TRUE
+		LEFT JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL AND (%s)
+		WHERE d.deleted_at IS NULL
+		GROUP BY d.id, d.name, d.parent_id, d.sort_order
+		ORDER BY d.sort_order, d.name, d.id`, empCond)
+
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []headcountDeptRow
+	for rows.Next() {
+		var x headcountDeptRow
+		it := &x.Item
+		if err := rows.Scan(&it.DepartmentID, &it.DepartmentName, &x.ParentID,
+			&it.ActiveHeadcount, &it.NewHires, &it.Resignations,
+			&it.InternCount, &it.JuniorCount, &it.MidCount, &it.SeniorCount, &it.StaffCount, &it.ExpertCount); err != nil {
+			return nil, err
+		}
+		x.ID = it.DepartmentID
+		it.NetChange = it.NewHires - it.Resignations
+		denom := it.ActiveHeadcount + it.Resignations
+		if denom > 0 {
+			it.TurnoverRate = round2(float64(it.Resignations) * 100.0 / float64(denom))
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+func (r *Repository) ListCertificationCoverage(ctx context.Context, f *CertificationCoverageFilter) ([]CertificationCoverageItem, error) {
+	query := `
+		SELECT p.id, p.name, p.code, p.client_id, c.name, p.status, COALESCE(p.cert_levels, ARRAY[]::text[])
+		FROM projects p
+		LEFT JOIN clients c ON p.client_id = c.id
+		WHERE p.deleted_at IS NULL`
+	var conds []string
+	var args []any
+	if f.ClientID > 0 {
+		args = append(args, f.ClientID)
+		conds = append(conds, fmt.Sprintf("p.client_id = $%d", len(args)))
+	}
+	if f.Status != "" {
+		args = append(args, f.Status)
+		conds = append(conds, fmt.Sprintf("p.status = $%d", len(args)))
+	}
+	if selfEmpID, self := datascope.IsSelf(ctx); self {
+		args = append(args, selfEmpID)
+		idx := len(args)
+		conds = append(conds, fmt.Sprintf(`(
+			p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
+				SELECT 1 FROM project_assignments pa
+				WHERE pa.project_id = p.id AND pa.employee_id = $%d AND pa.deleted_at IS NULL
+			)
+		)`, idx, idx, idx))
+	}
+	if len(conds) > 0 {
+		query += " AND " + strings.Join(conds, " AND ")
+	}
+	query += " ORDER BY COALESCE(c.name, ''), p.name, p.id"
+
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var projects []CertificationCoverageItem
+	var projectIDs []int
+	for rows.Next() {
+		var it CertificationCoverageItem
+		if err := rows.Scan(&it.ProjectID, &it.ProjectName, &it.ProjectCode, &it.ClientID, &it.ClientName, &it.Status, &it.RequiredCertLevels); err != nil {
+			return nil, err
+		}
+		if it.RequiredCertLevels == nil {
+			it.RequiredCertLevels = []string{}
+		}
+		it.UncertifiedMembers = []UncertifiedMember{}
+		projects = append(projects, it)
+		projectIDs = append(projectIDs, it.ProjectID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(projects) == 0 {
+		return projects, nil
+	}
+
+	// Query active members and whether they hold any valid project or client certification for the project.
+	memberArgs := []any{projectIDs}
+	empScopeCond := "TRUE"
+	if ids, scoped := datascope.From(ctx); scoped {
+		memberArgs = append(memberArgs, ids)
+		empScopeCond = datascope.ConditionFor(ctx, "e.id", len(memberArgs))
+	}
+	memberQuery := fmt.Sprintf(`
+		SELECT DISTINCT ON (pa.project_id, e.id)
+		       pa.project_id, p.client_id, p.cert_levels,
+		       e.id, e.name, e.employee_no, pa.project_level,
+		       EXISTS (
+		           SELECT 1 FROM employee_project_certifications epc
+		           WHERE epc.employee_id = e.id AND epc.project_id = pa.project_id AND epc.deleted_at IS NULL
+		             AND (COALESCE(array_length(p.cert_levels, 1), 0) = 0 OR epc.level = ANY(p.cert_levels))
+		       ) OR (
+		           p.client_id IS NOT NULL AND EXISTS (
+		               SELECT 1 FROM employee_client_certifications ecc
+		               WHERE ecc.employee_id = e.id AND ecc.client_id = p.client_id AND ecc.deleted_at IS NULL
+		                 AND (COALESCE(array_length(p.cert_levels, 1), 0) = 0 OR ecc.level = ANY(p.cert_levels))
+		           )
+		       ) AS is_certified
+		FROM project_assignments pa
+		JOIN projects p ON p.id = pa.project_id
+		JOIN employees e ON e.id = pa.employee_id AND e.deleted_at IS NULL AND e.status = 'active'
+		WHERE pa.project_id = ANY($1) AND pa.status = 'active' AND pa.deleted_at IS NULL AND (%s)
+		ORDER BY pa.project_id, e.id`, empScopeCond)
+
+	mRows, err := r.pool.Query(ctx, memberQuery, memberArgs...)
+	if err != nil {
+		return nil, err
+	}
+	defer mRows.Close()
+
+	byProj := make(map[int]int, len(projects))
+	for i := range projects {
+		byProj[projects[i].ProjectID] = i
+	}
+	for mRows.Next() {
+		var projID int
+		var clientID *int
+		var certLevels []string
+		var empID int
+		var empName, empNo string
+		var projLevel *string
+		var isCertified bool
+		if err := mRows.Scan(&projID, &clientID, &certLevels, &empID, &empName, &empNo, &projLevel, &isCertified); err != nil {
+			return nil, err
+		}
+		idx, ok := byProj[projID]
+		if !ok {
+			continue
+		}
+		it := &projects[idx]
+		it.ActiveMemberCount++
+		if isCertified {
+			it.CertifiedCount++
+		} else {
+			it.UncertifiedCount++
+			it.UncertifiedMembers = append(it.UncertifiedMembers, UncertifiedMember{
+				EmployeeID:   empID,
+				EmployeeName: empName,
+				EmployeeNo:   empNo,
+				ProjectLevel: projLevel,
+			})
+		}
+	}
+	if err := mRows.Err(); err != nil {
+		return nil, err
+	}
+
+	for i := range projects {
+		it := &projects[i]
+		if it.ActiveMemberCount > 0 {
+			it.CoverageRate = round2(float64(it.CertifiedCount) * 100.0 / float64(it.ActiveMemberCount))
+		} else {
+			it.CoverageRate = 100.0
+		}
+	}
+	return projects, nil
+}
+
+func (r *Repository) ListProjectChurn(ctx context.Context, f *ProjectChurnFilter, periodStart, periodEnd time.Time) ([]ProjectChurnItem, error) {
+	empScopeCond := "TRUE"
+	logScopeCond := "TRUE"
+	args := []any{periodStart, periodEnd}
+	if ids, scoped := datascope.From(ctx); scoped {
+		args = append(args, ids)
+		empScopeCond = datascope.ConditionFor(ctx, "pa.employee_id", len(args))
+		logScopeCond = datascope.ConditionFor(ctx, "l.employee_id", len(args))
+	}
+
+	var projConds []string
+	if f.ClientID > 0 {
+		args = append(args, f.ClientID)
+		projConds = append(projConds, fmt.Sprintf("p.client_id = $%d", len(args)))
+	}
+	if f.Status != "" {
+		args = append(args, f.Status)
+		projConds = append(projConds, fmt.Sprintf("p.status = $%d", len(args)))
+	}
+	if selfEmpID, self := datascope.IsSelf(ctx); self {
+		args = append(args, selfEmpID)
+		idx := len(args)
+		projConds = append(projConds, fmt.Sprintf(`(
+			p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
+				SELECT 1 FROM project_assignments pa2
+				WHERE pa2.project_id = p.id AND pa2.employee_id = $%d AND pa2.deleted_at IS NULL
+			)
+		)`, idx, idx, idx))
+	}
+	projWhere := "p.deleted_at IS NULL"
+	if len(projConds) > 0 {
+		projWhere += " AND " + strings.Join(projConds, " AND ")
+	}
+
+	query := fmt.Sprintf(`
+		WITH active_counts AS (
+			SELECT pa.project_id, COUNT(DISTINCT pa.employee_id) AS current_members
+			FROM project_assignments pa
+			JOIN employees e ON e.id = pa.employee_id AND e.deleted_at IS NULL AND e.status = 'active'
+			WHERE pa.status = 'active' AND pa.deleted_at IS NULL AND (%s)
+			GROUP BY pa.project_id
+		),
+		event_counts AS (
+			SELECT p_id AS project_id,
+			       COUNT(*) FILTER (WHERE action = 'join') AS joined_count,
+			       COUNT(*) FILTER (WHERE action = 'leave') AS left_count,
+			       COUNT(*) FILTER (WHERE action = 'transfer_in') AS transferred_in,
+			       COUNT(*) FILTER (WHERE action = 'transfer_out') AS transferred_out,
+			       COUNT(*) FILTER (WHERE action = 'rebalance') AS rebalanced_count
+			FROM (
+				SELECT l.project_id AS p_id, l.action
+				FROM assignment_change_logs l
+				WHERE l.project_id IS NOT NULL
+				  AND l.action IN ('join', 'leave', 'rebalance')
+				  AND COALESCE(l.effective_date::timestamp, l.occurred_at) >= $1
+				  AND COALESCE(l.effective_date::timestamp, l.occurred_at) < $2
+				  AND (%s)
+				UNION ALL
+				SELECT l.project_id AS p_id, 'transfer_out' AS action
+				FROM assignment_change_logs l
+				WHERE l.project_id IS NOT NULL
+				  AND l.action = 'transfer'
+				  AND COALESCE(l.effective_date::timestamp, l.occurred_at) >= $1
+				  AND COALESCE(l.effective_date::timestamp, l.occurred_at) < $2
+				  AND (%s)
+				UNION ALL
+				SELECT l.to_project_id AS p_id, 'transfer_in' AS action
+				FROM assignment_change_logs l
+				WHERE l.to_project_id IS NOT NULL
+				  AND l.action = 'transfer'
+				  AND COALESCE(l.effective_date::timestamp, l.occurred_at) >= $1
+				  AND COALESCE(l.effective_date::timestamp, l.occurred_at) < $2
+				  AND (%s)
+			) ev
+			GROUP BY p_id
+		)
+		SELECT p.id, p.name, p.code, p.client_id, c.name, p.status,
+		       COALESCE(ac.current_members, 0),
+		       COALESCE(ec.joined_count, 0),
+		       COALESCE(ec.left_count, 0),
+		       COALESCE(ec.transferred_in, 0),
+		       COALESCE(ec.transferred_out, 0),
+		       COALESCE(ec.rebalanced_count, 0)
+		FROM projects p
+		LEFT JOIN clients c ON p.client_id = c.id
+		LEFT JOIN active_counts ac ON ac.project_id = p.id
+		LEFT JOIN event_counts ec ON ec.project_id = p.id
+		WHERE %s
+		ORDER BY COALESCE(c.name, ''), p.name, p.id`,
+		empScopeCond, logScopeCond, logScopeCond, logScopeCond, projWhere)
+
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []ProjectChurnItem
+	for rows.Next() {
+		var it ProjectChurnItem
+		if err := rows.Scan(&it.ProjectID, &it.ProjectName, &it.ProjectCode, &it.ClientID, &it.ClientName, &it.Status,
+			&it.CurrentMembers, &it.JoinedCount, &it.LeftCount, &it.TransferredIn, &it.TransferredOut, &it.RebalancedCount); err != nil {
+			return nil, err
+		}
+		totalDepartures := it.LeftCount + it.TransferredOut
+		denom := it.CurrentMembers + totalDepartures
+		if denom > 0 {
+			it.ChurnRate = round2(float64(totalDepartures) * 100.0 / float64(denom))
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
 }

@@ -116,7 +116,10 @@ func (s *Service) TransferAssignment(ctx context.Context, id int, req *TransferR
 		remaining = &ProjectAssignment{
 			EmployeeID: src.EmployeeID, ProjectID: src.ProjectID, Status: AssignmentStatusActive,
 			JoinDate: effective, PlannedLeave: src.PlannedLeave, AllocationPct: keep,
-			Role: src.Role, ProjectLevel: src.ProjectLevel, Notes: src.Notes,
+			Role: src.Role, ProjectLevel: src.ProjectLevel, ExternalEmployeeNo: src.ExternalEmployeeNo,
+			BusinessDomain: src.BusinessDomain, ClientContact: src.ClientContact, MentorName: src.MentorName,
+			CertStatus: src.CertStatus, PlannedCertDate: src.PlannedCertDate, SettlementEntity: src.SettlementEntity,
+			Notes: src.Notes,
 		}
 	}
 	if err := s.repo.TransferAssignment(ctx, src.ID, effective, remaining, to, operator); err != nil {

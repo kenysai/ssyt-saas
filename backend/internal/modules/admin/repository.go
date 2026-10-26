@@ -17,9 +17,19 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
-// ExportTable returns all rows of a (whitelisted) table as column→value maps.
+// ExportTable returns all rows of a (whitelisted) table as column→value maps,
+// ordered deterministically by its primary key columns (or column 1 if none).
 func (r *Repository) ExportTable(ctx context.Context, table string) ([]map[string]any, error) {
-	rows, err := r.pool.Query(ctx, fmt.Sprintf("SELECT * FROM %s ORDER BY id", pgx.Identifier{table}.Sanitize()))
+	pks := tablePrimaryKeyColumns(table)
+	orderBy := "1"
+	if len(pks) > 0 {
+		quoted := make([]string, len(pks))
+		for i, col := range pks {
+			quoted[i] = pgx.Identifier{col}.Sanitize()
+		}
+		orderBy = strings.Join(quoted, ", ")
+	}
+	rows, err := r.pool.Query(ctx, fmt.Sprintf("SELECT * FROM %s ORDER BY %s", pgx.Identifier{table}.Sanitize(), orderBy))
 	if err != nil {
 		return nil, err
 	}
@@ -137,6 +147,20 @@ func (r *Repository) ApplyImport(ctx context.Context, truncate []string, inserts
 	}
 
 	return tx.Commit(ctx)
+}
+
+// TableRowCounts returns the live row count of each of the given whitelisted tables.
+func (r *Repository) TableRowCounts(ctx context.Context, tables []string) (map[string]int, error) {
+	result := make(map[string]int, len(tables))
+	for _, table := range tables {
+		var count int
+		err := r.pool.QueryRow(ctx, fmt.Sprintf("SELECT count(*) FROM %s", pgx.Identifier{table}.Sanitize())).Scan(&count)
+		if err != nil {
+			return nil, fmt.Errorf("count %s: %w", table, err)
+		}
+		result[table] = count
+	}
+	return result, nil
 }
 
 // ResetSequence moves the table's id sequence past the current max id.

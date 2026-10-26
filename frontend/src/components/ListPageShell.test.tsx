@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { TextField } from '@mui/material'
 import { renderWithProviders } from '@/test/render'
 import { ListPageShell } from './ListPageShell'
+import { PageToolbar } from './PageToolbar'
 import { SelectionBar } from './SelectionBar'
 
 describe('ListPageShell', () => {
@@ -34,6 +36,30 @@ describe('ListPageShell', () => {
       const style = getComputedStyle(el as HTMLElement)
       expect([style.paddingLeft, style.paddingRight, style.paddingTop].map(parseFloat)).toEqual([0, 0, 0])
     }
+  })
+
+  // An overflowX:auto filter strip becomes overflowY:auto as well, which clips anything above its padding box.
+  // Shrunk MUI outlined InputLabels sit ~9px above the input (transform: translate(14px, -9px) scale(0.75)), so
+  // both ListPageShell and PageToolbar must leave >= 9px top padding (cancelled by negative margin) to avoid clipping.
+  it('reserves top clearance on the scrollable filter strip so shrunk InputLabels are not clipped', () => {
+    const { unmount } = renderWithProviders(
+      <ListPageShell filters={<TextField size="small" label="月份范围" value="2026-10" />}>
+        <p>表格</p>
+      </ListPageShell>,
+    )
+    const shellStrip = screen.getByLabelText('月份范围').closest('.MuiFormControl-root')?.parentElement as HTMLElement
+    const shellStyle = getComputedStyle(shellStrip)
+    expect(parseFloat(shellStyle.paddingTop)).toBeGreaterThanOrEqual(9)
+    expect(parseFloat(shellStyle.marginTop)).toBe(-parseFloat(shellStyle.paddingTop))
+    unmount()
+
+    renderWithProviders(
+      <PageToolbar filters={<TextField size="small" label="月份范围" value="2026-10" />} />,
+    )
+    const toolbarStrip = screen.getByLabelText('月份范围').closest('.MuiFormControl-root')?.parentElement as HTMLElement
+    const toolbarStyle = getComputedStyle(toolbarStrip)
+    expect(parseFloat(toolbarStyle.paddingTop)).toBeGreaterThanOrEqual(9)
+    expect(parseFloat(toolbarStyle.marginTop)).toBe(-parseFloat(toolbarStyle.paddingTop))
   })
 
   it('renders the selectionBar only when count > 0 and triggers onClear', async () => {

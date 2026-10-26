@@ -242,3 +242,43 @@ func TestMonthlyTrendTable(t *testing.T) {
 		t.Errorf("%+v", tb)
 	}
 }
+
+func TestNewReportTables(t *testing.T) {
+	lvl := "senior"
+	dept := "Eng"
+	bo := BenchOverloadTable([]BenchOverloadReport{
+		{EmployeeID: 1, EmployeeName: "Alice", EmployeeNo: "E1", BaseLevel: &lvl, DepartmentName: &dept, Category: "over", TotalAllocation: 200, ProjectCount: 2, Month: "2026-07", Months: 1},
+	})
+	if len(bo.Columns) != 10 || bo.Rows[0][5] != "超负荷(>100%)" {
+		t.Errorf("BenchOverloadTable: %+v", bo)
+	}
+
+	cm := ClientManmonthTable([]ClientManmonthItem{
+		{ProjectID: 1, ProjectName: "P1", BillingType: "TM", Status: "active", EmployeeCount: 2, TotalManMonths: 3.5, MonthlyManMonth: map[string]float64{"2026-06": 1.5, "2026-07": 2.0}},
+	}, []string{"2026-06", "2026-07"})
+	if len(cm.Columns) != 10 || cm.Columns[8] != "2026-06" || cm.Rows[0][9] != 2.0 {
+		t.Errorf("ClientManmonthTable: %+v", cm)
+	}
+
+	hs := HeadcountStructureTable([]HeadcountStructureItem{
+		{DepartmentID: 1, DepartmentName: "Eng", ActiveHeadcount: 10, NewHires: 2, Resignations: 1, NetChange: 1, TurnoverRate: 9.09, SeniorCount: 4},
+	})
+	if len(hs.Columns) != 13 || hs.Rows[0][6] != 9.09 || hs.Rows[0][10] != 4 {
+		t.Errorf("HeadcountStructureTable: %+v", hs)
+	}
+
+	cc := CertificationCoverageTable([]CertificationCoverageItem{
+		{ProjectID: 1, ProjectName: "P1", Status: "active", RequiredCertLevels: []string{"L1", "L2"}, ActiveMemberCount: 2, CertifiedCount: 1, UncertifiedCount: 1, CoverageRate: 50,
+			UncertifiedMembers: []UncertifiedMember{{EmployeeID: 2, EmployeeName: "Bob", EmployeeNo: "E2"}}},
+	})
+	if len(cc.Columns) != 11 || cc.Rows[0][5] != "L1, L2" || cc.Rows[0][10] != "Bob(E2)" {
+		t.Errorf("CertificationCoverageTable: %+v", cc)
+	}
+
+	pc := ProjectChurnTable([]ProjectChurnItem{
+		{ProjectID: 1, ProjectName: "P1", Status: "active", CurrentMembers: 4, JoinedCount: 2, LeftCount: 1, TransferredIn: 1, TransferredOut: 0, RebalancedCount: 3, ChurnRate: 20},
+	})
+	if len(pc.Columns) != 12 || pc.Rows[0][11] != 20.0 {
+		t.Errorf("ProjectChurnTable: %+v", pc)
+	}
+}

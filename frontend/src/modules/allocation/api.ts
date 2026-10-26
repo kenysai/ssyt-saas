@@ -13,7 +13,17 @@ export interface ProjectAssignment {
   planned_leave?: string
   allocation_pct: number
   project_level?: string
+  external_employee_no?: string
+  business_domain?: string
+  client_contact?: string
+  mentor_name?: string
+  cert_status?: string
+  planned_cert_date?: string
+  settlement_entity?: string
   notes?: string
+  tracking_note_count?: number
+  latest_tracking_note?: string
+  pinned_tracking_note?: boolean
   created_at: string
   updated_at: string
   employee?: {
@@ -93,8 +103,68 @@ export interface CreateAssignmentRequest {
   join_date: string
   planned_leave?: string
   allocation_pct: number
+  project_level?: string
+  external_employee_no?: string
+  business_domain?: string
+  client_contact?: string
+  mentor_name?: string
+  cert_status?: string
+  planned_cert_date?: string
+  settlement_entity?: string
   rebalance?: AssignmentShare[]
   notes?: string
+}
+
+export interface UpdateAssignmentRequest {
+  role?: string
+  allocation_pct?: number
+  planned_leave?: string
+  project_level?: string
+  external_employee_no?: string
+  business_domain?: string
+  client_contact?: string
+  mentor_name?: string
+  cert_status?: string
+  planned_cert_date?: string
+  settlement_entity?: string
+  notes?: string
+}
+
+export type TrackingNoteCategory = 'general' | 'cert' | 'billing' | 'transfer' | 'onboarding'
+
+export interface AssignmentTrackingNote {
+  id: number
+  employee_id: number
+  project_id?: number
+  assignment_id?: number
+  category: TrackingNoteCategory | string
+  event_date: string
+  content: string
+  is_pinned: boolean
+  created_by: string
+  updated_by: string
+  created_at: string
+  updated_at: string
+  employee_name?: string
+  employee_no?: string
+  project_name?: string
+}
+
+export interface CreateTrackingNoteRequest {
+  employee_id: number
+  project_id?: number
+  assignment_id?: number
+  category?: string
+  event_date?: string
+  content: string
+  is_pinned?: boolean
+}
+
+export interface UpdateTrackingNoteRequest {
+  category?: string
+  event_date?: string
+  content?: string
+  is_pinned?: boolean
 }
 
 export interface WithdrawResult {
@@ -232,6 +302,10 @@ export const allocationApi = {
     return apiClient.post('/api/allocations/assignments', data) as Promise<ApiResponse<ProjectAssignment>>
   },
 
+  updateAssignment: async (assignmentId: number, data: UpdateAssignmentRequest): Promise<ApiResponse<ProjectAssignment>> => {
+    return apiClient.put(`/api/allocations/assignments/${assignmentId}`, data) as Promise<ApiResponse<ProjectAssignment>>
+  },
+
   rebalance: async (data: RebalanceRequest): Promise<ApiResponse<ProjectAssignment[]>> => {
     return apiClient.post('/api/allocations/rebalance', data) as Promise<ApiResponse<ProjectAssignment[]>>
   },
@@ -308,5 +382,27 @@ export const allocationApi = {
   // Appends a remark to a person's history (needs allocation:edit); remarks cannot be edited or deleted.
   addChangeRemark: async (data: AddChangeRemarkRequest): Promise<ApiResponse<AssignmentChangeLog>> => {
     return apiClient.post('/api/allocations/changes/remarks', data) as Promise<ApiResponse<AssignmentChangeLog>>
+  },
+
+  // Editable tracking notes for project assignments / members
+  listTrackingNotes: async (params: {
+    employee_id?: number
+    project_id?: number
+    assignment_id?: number
+    category?: string
+  }): Promise<ApiResponse<AssignmentTrackingNote[]>> => {
+    return apiClient.get('/api/allocations/tracking-notes', { params }) as Promise<ApiResponse<AssignmentTrackingNote[]>>
+  },
+
+  createTrackingNote: async (data: CreateTrackingNoteRequest): Promise<ApiResponse<AssignmentTrackingNote>> => {
+    return apiClient.post('/api/allocations/tracking-notes', data) as Promise<ApiResponse<AssignmentTrackingNote>>
+  },
+
+  updateTrackingNote: async (id: number, data: UpdateTrackingNoteRequest): Promise<ApiResponse<AssignmentTrackingNote>> => {
+    return apiClient.put(`/api/allocations/tracking-notes/${id}`, data) as Promise<ApiResponse<AssignmentTrackingNote>>
+  },
+
+  deleteTrackingNote: async (id: number): Promise<ApiResponse<{ message: string }>> => {
+    return apiClient.delete(`/api/allocations/tracking-notes/${id}`) as Promise<ApiResponse<{ message: string }>>
   },
 }

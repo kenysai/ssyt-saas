@@ -9,7 +9,7 @@ import {
 import { GridColDef, type GridRowSelectionModel } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast, DataTable, ListPageShell, SelectionBar } from '@/components'
+import { useToast, DataTable, ListPageShell, PageToolbar, SelectionBar } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { wecomApi, PendingChange, PendingChangeStatus, SyncRecord } from '../api'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -336,10 +336,7 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   if (embedded) {
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'nowrap', mb: 1.5, flexShrink: 0 }}>
-          {filters}
-          <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>{actions}</Box>
-        </Box>
+        <PageToolbar filters={filters} actions={actions} />
         <Box sx={{ mb: selectedIds.length > 0 ? 1 : 0, flexShrink: 0 }}>{selectionBar}</Box>
         {body}
       </Box>

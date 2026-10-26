@@ -1,7 +1,7 @@
-import { Alert, Box, TextField, Button, Switch, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Divider, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText, Tooltip, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
-import { useState } from 'react'
+import { Alert, Box, TextField, Button, Switch, Checkbox, Radio, RadioGroup, Tabs, Tab, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText, Tooltip, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
+import { useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon } from '@mui/icons-material'
+import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon, Download as DownloadIcon, SettingsSuggest as SettingsSuggestIcon, Storage as StorageIcon, CheckCircleOutlined as CheckCircleOutlineIcon } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '@/api/client'
 import { meApi, passkeyApi } from '@/modules/user/api'
@@ -631,25 +631,190 @@ function SortablePositionItem({ config, categoryLabels, canEdit, onEdit, onDelet
     </Box>
   )
 }
+type AdminDomainCategory = 'system_config' | 'app_data'
+type AdminImportMode = 'skip' | 'upsert' | 'truncate'
+
+interface AdminDomainOverview {
+  code: string
+  category: AdminDomainCategory
+  tables: string[]
+  depends_on: string[]
+  table_rows: Record<string, number>
+  total_rows: number
+}
+
+const FALLBACK_DOMAINS: AdminDomainOverview[] = [
+  {
+    code: 'org_dict',
+    category: 'system_config',
+    tables: ['companies', 'workplaces', 'base_cities', 'position_configs', 'tech_stack_configs', 'asset_categories', 'invoice_sellers', 'recruit_settings'],
+    depends_on: [],
+    table_rows: {},
+    total_rows: 0,
+  },
+  {
+    code: 'rbac_config',
+    category: 'system_config',
+    tables: ['permissions', 'roles', 'role_permissions'],
+    depends_on: [],
+    table_rows: {},
+    total_rows: 0,
+  },
+  {
+    code: 'org_hr',
+    category: 'app_data',
+    tables: ['departments', 'employees', 'employee_departments', 'employee_hr_profiles'],
+    depends_on: ['org_dict'],
+    table_rows: {},
+    total_rows: 0,
+  },
+  {
+    code: 'project_delivery',
+    category: 'app_data',
+    tables: ['clients', 'projects', 'project_assignments', 'project_attachments', 'project_status_logs', 'employee_client_certifications', 'employee_project_certifications', 'allocation_adjustments', 'monthly_allocation_snapshots'],
+    depends_on: ['org_hr'],
+    table_rows: {},
+    total_rows: 0,
+  },
+  {
+    code: 'recruitment',
+    category: 'app_data',
+    tables: ['recruit_project_teams', 'job_vacancies', 'candidates', 'interviews', 'written_exams', 'offers', 'candidate_timeline_events'],
+    depends_on: ['org_dict', 'org_hr', 'project_delivery'],
+    table_rows: {},
+    total_rows: 0,
+  },
+  {
+    code: 'finance_invoice',
+    category: 'app_data',
+    tables: ['invoice_parties', 'invoices'],
+    depends_on: ['org_dict'],
+    table_rows: {},
+    total_rows: 0,
+  },
+  {
+    code: 'fixed_assets',
+    category: 'app_data',
+    tables: ['assets', 'asset_lifecycle_events'],
+    depends_on: ['org_dict', 'org_hr'],
+    table_rows: {},
+    total_rows: 0,
+  },
+]
+
 function DataManagement() {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+
+  const [activeCategory, setActiveCategory] = useState<AdminDomainCategory>('system_config')
+  const [selectedDomains, setSelectedDomains] = useState<string[]>(['org_dict', 'rbac_config'])
+  const [importMode, setImportMode] = useState<AdminImportMode>('upsert')
+  const [filterBySelected, setFilterBySelected] = useState(false)
+
   const [importing, setImporting] = useState(false)
   const [exporting, setExporting] = useState(false)
-  const [overwrite, setOverwrite] = useState(false)
-  const [importResult, setImportResult] = useState<Record<string, number> | null>(null)
+  const [pendingFile, setPendingFile] = useState<{ name: string; data: Record<string, unknown[]> } | null>(null)
+  const [importResult, setImportResult] = useState<{ imported: Record<string, number>; mode: string } | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
-  const { t } = useTranslation()
 
-  const handleExport = async () => {
+  const { data: overviewRes } = useQuery({
+    queryKey: ['admin', 'data-overview'],
+    queryFn: () => apiClient.get('/api/admin/overview') as Promise<ApiResponse<{ domains: AdminDomainOverview[] }>>,
+  })
+
+  const allDomains = useMemo(
+    () => (overviewRes?.success && overviewRes.data?.domains?.length ? overviewRes.data.domains : FALLBACK_DOMAINS),
+    [overviewRes],
+  )
+
+  const currentTabDomains = useMemo(
+    () => allDomains.filter((d) => d.category === activeCategory),
+    [allDomains, activeCategory],
+  )
+
+  const domainMap = useMemo(() => {
+    const map = new Map<string, AdminDomainOverview>()
+    for (const d of allDomains) map.set(d.code, d)
+    return map
+  }, [allDomains])
+
+  const handleCategoryChange = (_: React.SyntheticEvent, next: AdminDomainCategory) => {
+    setActiveCategory(next)
+    const defaultCodes = allDomains.filter((d) => d.category === next).map((d) => d.code)
+    setSelectedDomains(defaultCodes)
+    // System config defaults to 'upsert' for sync; App data defaults to 'skip' for safety
+    setImportMode(next === 'system_config' ? 'upsert' : 'skip')
+  }
+
+  const toggleDomain = (code: string) => {
+    setSelectedDomains((prev) =>
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code],
+    )
+  }
+
+  const allInTabSelected = currentTabDomains.length > 0 && currentTabDomains.every((d) => selectedDomains.includes(d.code))
+
+  const handleToggleAllInTab = () => {
+    const tabCodes = currentTabDomains.map((d) => d.code)
+    if (allInTabSelected) {
+      setSelectedDomains((prev) => prev.filter((c) => !tabCodes.includes(c)))
+    } else {
+      setSelectedDomains((prev) => Array.from(new Set([...prev, ...tabCodes])))
+    }
+  }
+
+  // Missing upstream dependencies among selected domains
+  const missingDependencies = useMemo(() => {
+    const missing = new Set<string>()
+    for (const code of selectedDomains) {
+      const spec = domainMap.get(code)
+      if (!spec) continue
+      for (const dep of spec.depends_on) {
+        if (!selectedDomains.includes(dep)) {
+          missing.add(dep)
+        }
+      }
+    }
+    return Array.from(missing)
+  }, [selectedDomains, domainMap])
+
+  const handleIncludeDependencies = () => {
+    setSelectedDomains((prev) => Array.from(new Set([...prev, ...missingDependencies])))
+  }
+
+  const selectionStats = useMemo(() => {
+    let tables = 0
+    let rows = 0
+    for (const code of selectedDomains) {
+      const d = domainMap.get(code)
+      if (d) {
+        tables += d.tables.length
+        rows += d.total_rows
+      }
+    }
+    return { domains: selectedDomains.length, tables, rows }
+  }, [selectedDomains, domainMap])
+
+  const handleExport = async (exportAll = false) => {
     setExporting(true)
     setExportError(null)
     try {
-      const res = await apiClient.get('/api/admin/export')
+      const params = !exportAll && selectedDomains.length > 0
+        ? `?domains=${encodeURIComponent(selectedDomains.join(','))}`
+        : ''
+      const res = await apiClient.get(`/api/admin/export${params}`)
       const blob = new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = 'dgt_export.json'
+      const dateSuffix = new Date().toISOString().slice(0, 10)
+      const scopeName = exportAll
+        ? 'full'
+        : selectedDomains.length === 1
+          ? selectedDomains[0]
+          : activeCategory
+      a.download = `dgt_${scopeName}_${dateSuffix}.json`
       a.click()
       URL.revokeObjectURL(url)
     } catch (err: unknown) {
@@ -659,7 +824,7 @@ function DataManagement() {
     }
   }
 
-  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
     e.target.value = ''
@@ -668,61 +833,423 @@ function DataManagement() {
     reader.onload = async (ev) => {
       setImportResult(null)
       setImportError(null)
-      setImporting(true)
       try {
         const parsed = JSON.parse(ev.target?.result as string)
-        const data = parsed.data ?? parsed
-        const res = await apiClient.post('/api/admin/import', { data, overwrite }) as ApiResponse<{ imported?: Record<string, number> }>
-        setImportResult(res?.data?.imported ?? {})
+        const rawData = (parsed.data ?? parsed) as Record<string, unknown[]>
+        if (!rawData || typeof rawData !== 'object' || Array.isArray(rawData)) {
+          setImportError(t('settings.data.importFailed'))
+          return
+        }
+        setPendingFile({ name: file.name, data: rawData })
       } catch (err: unknown) {
         setImportError(apiErrorMessage(err, t('settings.data.importFailed')))
-      } finally {
-        setImporting(false)
       }
     }
     reader.readAsText(file)
   }
 
+  const executeImport = async (dataToSubmit: Record<string, unknown[]>, mode: AdminImportMode, domainsFilter?: string[]) => {
+    setImporting(true)
+    setImportError(null)
+    setImportResult(null)
+    try {
+      const res = await apiClient.post('/api/admin/import', {
+        data: dataToSubmit,
+        mode,
+        overwrite: mode === 'truncate',
+        domains: domainsFilter && domainsFilter.length > 0 ? domainsFilter : undefined,
+      }) as ApiResponse<{ imported?: Record<string, number>; mode?: string }>
+      setImportResult({
+        imported: res?.data?.imported ?? {},
+        mode: res?.data?.mode ?? mode,
+      })
+      setPendingFile(null)
+      queryClient.invalidateQueries({ queryKey: ['admin', 'data-overview'] })
+    } catch (err: unknown) {
+      setImportError(apiErrorMessage(err, t('settings.data.importFailed')))
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  // Analyze uploaded file against domains
+  const fileAnalysis = useMemo(() => {
+    if (!pendingFile) return null
+    const tableCounts: { table: string; count: number; domainCode?: string }[] = []
+    for (const [table, rows] of Object.entries(pendingFile.data)) {
+      if (!Array.isArray(rows) || rows.length === 0) continue
+      const owner = allDomains.find((d) => d.tables.includes(table))
+      tableCounts.push({ table, count: rows.length, domainCode: owner?.code })
+    }
+    return tableCounts
+  }, [pendingFile, allDomains])
+
   return (
-    <Box sx={{ maxWidth: 600 }}>
-      <Typography variant="h6" sx={{ mb: 2 }}>{t('settings.data.exportTitle')}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        {t('settings.data.exportDesc')}
-      </Typography>
-      <Button variant="contained" onClick={handleExport} disabled={exporting}>
-        {exporting ? t('settings.data.exportingBtn') : t('settings.data.exportBtn')}
-      </Button>
-      {exportError && (
-        <Typography variant="body2" color="error" sx={{ mt: 1 }}>{exportError}</Typography>
-      )}
+    <Box sx={{ maxWidth: 960, pb: 4 }}>
+      <Box sx={{ mb: 2.5 }}>
+        <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
+          {t('settings.data.title')}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {t('settings.data.subtitle')}
+        </Typography>
+      </Box>
 
-      <Divider sx={{ my: 4 }} />
+      {/* Top category switcher: System Config vs Application Business Data */}
+      <Paper variant="outlined" sx={{ mb: 3, borderRadius: 2, overflow: 'hidden' }}>
+        <Tabs
+          value={activeCategory}
+          onChange={handleCategoryChange}
+          sx={{
+            px: 2,
+            pt: 1,
+            borderBottom: 1,
+            borderColor: 'divider',
+            bgcolor: 'action.hover',
+          }}
+        >
+          <Tab
+            value="system_config"
+            icon={<SettingsSuggestIcon fontSize="small" />}
+            iconPosition="start"
+            label={t('settings.data.tabSystemConfig')}
+            sx={{ minHeight: 44, fontWeight: 600 }}
+          />
+          <Tab
+            value="app_data"
+            icon={<StorageIcon fontSize="small" />}
+            iconPosition="start"
+            label={t('settings.data.tabAppData')}
+            sx={{ minHeight: 44, fontWeight: 600 }}
+          />
+        </Tabs>
 
-      <Typography variant="h6" sx={{ mb: 2 }}>{t('settings.data.importTitle')}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        {t('settings.data.importDesc')}
-      </Typography>
-      <FormControlLabel
-        control={<Switch checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} color="warning" />}
-        label={t('settings.data.overwriteLabel')}
-        sx={{ mb: 2, display: 'block' }}
-      />
-      <Button variant="outlined" component="label" disabled={importing}>
-        {importing ? t('settings.data.importingBtn') : t('settings.data.importBtn')}
-        <input type="file" accept=".json" hidden onChange={handleImport} />
-      </Button>
+        <Box sx={{ p: 2.5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, mb: 2 }}>
+            <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 260 }}>
+              {activeCategory === 'system_config'
+                ? t('settings.data.systemConfigDesc')
+                : t('settings.data.appDataDesc')}
+            </Typography>
+            <Button size="small" variant="text" onClick={handleToggleAllInTab}>
+              {allInTabSelected ? t('settings.data.deselectAll') : t('settings.data.selectAll')}
+            </Button>
+          </Box>
 
-      {importResult && (
-        <Box sx={{ mt: 2 }}>
-          <Typography variant="body2" color="success.main" sx={{ mb: 1 }}>{t('settings.data.importSuccess')}</Typography>
-          {Object.entries(importResult).map(([table, count]) => (
-            <Typography key={table} variant="body2">{table}: {count} {t('settings.data.importRowCount', { count }).replace(/^\d+ /, '')}</Typography>
-          ))}
+          <Grid container spacing={1.5}>
+            {currentTabDomains.map((domain) => {
+              const checked = selectedDomains.includes(domain.code)
+              return (
+                <Grid size={{ xs: 12, md: 6 }} key={domain.code}>
+                  <Paper
+                    variant="outlined"
+                    onClick={() => toggleDomain(domain.code)}
+                    sx={{
+                      p: 1.75,
+                      cursor: 'pointer',
+                      borderRadius: 1.5,
+                      height: '100%',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      borderColor: checked ? 'primary.main' : 'divider',
+                      bgcolor: checked ? 'action.selected' : 'background.paper',
+                      transition: 'border-color 0.15s, background-color 0.15s',
+                      '&:hover': { borderColor: 'primary.main' },
+                    }}
+                  >
+                    <Box>
+                      <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                          <Checkbox
+                            size="small"
+                            checked={checked}
+                            onChange={() => toggleDomain(domain.code)}
+                            onClick={(ev) => ev.stopPropagation()}
+                            sx={{ p: 0.25 }}
+                          />
+                          <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                            {t(`settings.data.domains.${domain.code}.title`, { defaultValue: domain.code })}
+                          </Typography>
+                        </Box>
+                        <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
+                          <Chip
+                            size="small"
+                            label={t('settings.data.tablesCount', { count: domain.tables.length })}
+                            variant="outlined"
+                            sx={{ height: 20, fontSize: '0.7rem' }}
+                          />
+                          <Chip
+                            size="small"
+                            color={domain.total_rows > 0 ? 'primary' : 'default'}
+                            label={t('settings.data.rowsCount', { count: domain.total_rows })}
+                            sx={{ height: 20, fontSize: '0.7rem' }}
+                          />
+                        </Box>
+                      </Box>
+
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75, pl: 3.25 }}>
+                        {t(`settings.data.domains.${domain.code}.desc`, { defaultValue: domain.tables.join(', ') })}
+                      </Typography>
+                    </Box>
+
+                    <Box sx={{ mt: 1.25, pl: 3.25, display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
+                      {domain.tables.map((tbl) => (
+                        <Chip
+                          key={tbl}
+                          size="small"
+                          label={domain.table_rows?.[tbl] !== undefined ? `${tbl} (${domain.table_rows[tbl]})` : tbl}
+                          sx={{ height: 18, fontSize: '0.675rem', fontFamily: 'monospace', bgcolor: 'action.hover' }}
+                        />
+                      ))}
+                    </Box>
+
+                    {domain.depends_on.length > 0 && (
+                      <Box sx={{ mt: 1, pl: 3.25, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+                          {t('settings.data.dependsOnLabel')}
+                        </Typography>
+                        {domain.depends_on.map((dep) => (
+                          <Chip
+                            key={dep}
+                            size="small"
+                            label={t(`settings.data.domains.${dep}.title`, { defaultValue: dep })}
+                            color={selectedDomains.includes(dep) ? 'success' : 'warning'}
+                            variant="outlined"
+                            sx={{ height: 18, fontSize: '0.675rem' }}
+                          />
+                        ))}
+                      </Box>
+                    )}
+                  </Paper>
+                </Grid>
+              )
+            })}
+          </Grid>
+
+          {missingDependencies.length > 0 && (
+            <Alert
+              severity="info"
+              sx={{ mt: 2, py: 0.5 }}
+              action={
+                <Button color="inherit" size="small" onClick={handleIncludeDependencies}>
+                  {t('settings.data.autoSelectDeps')}
+                </Button>
+              }
+            >
+              <Typography variant="caption">
+                {t('settings.data.dependsOnLabel')}
+                {missingDependencies.map((d) => t(`settings.data.domains.${d}.title`, { defaultValue: d })).join('、')}
+              </Typography>
+            </Alert>
+          )}
         </Box>
-      )}
-      {importError && (
-        <Typography variant="body2" color="error" sx={{ mt: 2 }}>{importError}</Typography>
-      )}
+      </Paper>
+
+      {/* Export & Import panels side-by-side */}
+      <Grid container spacing={2.5}>
+        {/* Export Card */}
+        <Grid size={{ xs: 12, md: 5 }}>
+          <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+            <Box>
+              <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+                {t('settings.data.exportTitle')}
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                {t('settings.data.exportDesc')}
+              </Typography>
+              <Paper variant="outlined" sx={{ p: 1.5, mb: 2, bgcolor: 'action.hover', borderRadius: 1.5 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                  {t('settings.data.selectedSummary', selectionStats)}
+                </Typography>
+              </Paper>
+            </Box>
+
+            <Box>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                <Button
+                  variant="contained"
+                  startIcon={<DownloadIcon />}
+                  onClick={() => handleExport(false)}
+                  disabled={exporting || selectedDomains.length === 0}
+                >
+                  {exporting ? t('settings.data.exportingBtn') : t('settings.data.exportBtn')}
+                </Button>
+                <Button
+                  variant="outlined"
+                  onClick={() => handleExport(true)}
+                  disabled={exporting}
+                >
+                  {t('settings.data.exportAllBtn')}
+                </Button>
+              </Box>
+              {exportError && (
+                <Typography variant="body2" color="error" sx={{ mt: 1.5 }}>
+                  {exportError}
+                </Typography>
+              )}
+            </Box>
+          </Paper>
+        </Grid>
+
+        {/* Import Card */}
+        <Grid size={{ xs: 12, md: 7 }}>
+          <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2, height: '100%' }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+              {t('settings.data.importTitle')}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              {t('settings.data.importDesc')}
+            </Typography>
+
+            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 1 }}>
+              {t('settings.data.modeLabel')}
+            </Typography>
+            <RadioGroup
+              value={importMode}
+              onChange={(e) => setImportMode(e.target.value as AdminImportMode)}
+              sx={{ mb: 2, gap: 1 }}
+            >
+              {(
+                [
+                  { value: 'skip', title: t('settings.data.modeSkip'), desc: t('settings.data.modeSkipDesc'), color: 'default' },
+                  { value: 'upsert', title: t('settings.data.modeUpsert'), desc: t('settings.data.modeUpsertDesc'), color: 'primary' },
+                  { value: 'truncate', title: t('settings.data.modeTruncate'), desc: t('settings.data.modeTruncateDesc'), color: 'error' },
+                ] as const
+              ).map((opt) => (
+                <Paper
+                  key={opt.value}
+                  variant="outlined"
+                  onClick={() => setImportMode(opt.value)}
+                  sx={{
+                    p: 1.25,
+                    cursor: 'pointer',
+                    borderRadius: 1.5,
+                    borderColor: importMode === opt.value
+                      ? opt.value === 'truncate' ? 'error.main' : 'primary.main'
+                      : 'divider',
+                  }}
+                >
+                  <FormControlLabel
+                    value={opt.value}
+                    control={<Radio size="small" color={opt.value === 'truncate' ? 'error' : 'primary'} sx={{ py: 0.25 }} />}
+                    label={
+                      <Box>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }} color={opt.value === 'truncate' ? 'error.main' : 'text.primary'}>
+                          {opt.title}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                          {opt.desc}
+                        </Typography>
+                      </Box>
+                    }
+                    sx={{ m: 0, alignItems: 'flex-start', width: '100%' }}
+                  />
+                </Paper>
+              ))}
+            </RadioGroup>
+
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  checked={filterBySelected}
+                  onChange={(e) => setFilterBySelected(e.target.checked)}
+                />
+              }
+              label={<Typography variant="caption">{t('settings.data.fileFilterBySelected')}</Typography>}
+              sx={{ mb: 2, display: 'flex' }}
+            />
+
+            {!pendingFile ? (
+              <Button variant="outlined" component="label" startIcon={<UploadIcon />} disabled={importing}>
+                {importing ? t('settings.data.importingBtn') : t('settings.data.importBtn')}
+                <input type="file" accept=".json" hidden onChange={handleFileSelect} />
+              </Button>
+            ) : (
+              <Paper variant="outlined" sx={{ p: 1.75, borderRadius: 1.5, bgcolor: 'action.hover' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                    {t('settings.data.filePreviewTitle')} — <Box component="span" sx={{ fontFamily: 'monospace' }}>{pendingFile.name}</Box>
+                  </Typography>
+                </Box>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: 1.5 }}>
+                  {fileAnalysis?.map((item) => {
+                    const included = !filterBySelected || (item.domainCode ? selectedDomains.includes(item.domainCode) : false)
+                    return (
+                      <Chip
+                        key={item.table}
+                        size="small"
+                        color={included ? 'primary' : 'default'}
+                        variant={included ? 'filled' : 'outlined'}
+                        label={`${item.table}: ${item.count}`}
+                        sx={{ fontFamily: 'monospace', fontSize: '0.72rem', opacity: included ? 1 : 0.45 }}
+                      />
+                    )
+                  })}
+                </Box>
+                <Box sx={{ display: 'flex', gap: 1 }}>
+                  <Button
+                    variant="contained"
+                    size="small"
+                    color={importMode === 'truncate' ? 'error' : 'primary'}
+                    disabled={importing}
+                    onClick={() =>
+                      executeImport(
+                        pendingFile.data,
+                        importMode,
+                        filterBySelected ? selectedDomains : undefined,
+                      )
+                    }
+                  >
+                    {importing ? t('settings.data.importingBtn') : t('settings.data.executeImportBtn')}
+                  </Button>
+                  <Button
+                    variant="text"
+                    size="small"
+                    disabled={importing}
+                    onClick={() => setPendingFile(null)}
+                  >
+                    {t('settings.data.clearFileBtn')}
+                  </Button>
+                </Box>
+              </Paper>
+            )}
+
+            {importResult && (
+              <Alert icon={<CheckCircleOutlineIcon fontSize="inherit" />} severity="success" sx={{ mt: 2 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
+                  {t('settings.data.importSuccess', { mode: importResult.mode })}
+                </Typography>
+                {Object.keys(importResult.imported).length === 0 ? (
+                  <Typography variant="caption" color="text.secondary">
+                    {t('settings.data.importNoMatch')}
+                  </Typography>
+                ) : (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 0.5 }}>
+                    {Object.entries(importResult.imported).map(([table, count]) => (
+                      <Chip
+                        key={table}
+                        size="small"
+                        color="success"
+                        variant="outlined"
+                        label={`${table}: ${t('settings.data.importRowCount', { count })}`}
+                        sx={{ fontFamily: 'monospace', fontSize: '0.72rem' }}
+                      />
+                    ))}
+                  </Box>
+                )}
+              </Alert>
+            )}
+
+            {importError && (
+              <Alert severity="error" sx={{ mt: 2 }}>
+                {importError}
+              </Alert>
+            )}
+          </Paper>
+        </Grid>
+      </Grid>
     </Box>
   )
 }

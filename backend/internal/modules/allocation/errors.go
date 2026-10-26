@@ -61,4 +61,11 @@ var (
 	ErrClientCertNotFound       = apperrors.Def(http.StatusNotFound, "ALLOCATION_CLIENT_CERT_NOT_FOUND", "客户认证记录不存在")
 	ErrCertTaken                = apperrors.Def(http.StatusConflict, "ALLOCATION_CERT_TAKEN", "该员工在此项目已有同级认证")
 	ErrClientCertTaken          = apperrors.Def(http.StatusConflict, "ALLOCATION_CLIENT_CERT_TAKEN", "该员工在此客户已有同级认证")
+
+	// Tracking notes.
+	ErrTrackingNoteFilterRequired  = apperrors.Def(http.StatusBadRequest, "ALLOCATION_TRACKING_FILTER_REQUIRED", "请指定员工、项目或分配记录")
+	ErrTrackingNoteContentRequired = apperrors.Def(http.StatusBadRequest, "ALLOCATION_TRACKING_CONTENT_REQUIRED", "请填写追踪记录内容")
+	ErrTrackingNoteContentTooLong  = apperrors.Def(http.StatusBadRequest, "ALLOCATION_TRACKING_CONTENT_TOO_LONG", "追踪记录内容不能超过 2000 个字符").With("max", 2000)
+	ErrTrackingNoteDateFormat      = apperrors.Def(http.StatusBadRequest, "ALLOCATION_TRACKING_DATE_INVALID", "日期格式不正确，应为 YYYY-MM-DD")
+	ErrTrackingNoteNotFound        = apperrors.Def(http.StatusNotFound, "ALLOCATION_TRACKING_NOT_FOUND", "追踪记录不存在")
 )

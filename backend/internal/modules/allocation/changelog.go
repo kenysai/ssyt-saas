@@ -36,6 +36,27 @@ func joinValues(a *ProjectAssignment, via string) map[string]any {
 	if a.ProjectLevel != nil && *a.ProjectLevel != "" {
 		m["project_level"] = *a.ProjectLevel
 	}
+	if a.ExternalEmployeeNo != nil && *a.ExternalEmployeeNo != "" {
+		m["external_employee_no"] = *a.ExternalEmployeeNo
+	}
+	if a.BusinessDomain != nil && *a.BusinessDomain != "" {
+		m["business_domain"] = *a.BusinessDomain
+	}
+	if a.ClientContact != nil && *a.ClientContact != "" {
+		m["client_contact"] = *a.ClientContact
+	}
+	if a.MentorName != nil && *a.MentorName != "" {
+		m["mentor_name"] = *a.MentorName
+	}
+	if a.CertStatus != nil && *a.CertStatus != "" {
+		m["cert_status"] = *a.CertStatus
+	}
+	if a.PlannedCertDate != nil {
+		m["planned_cert_date"] = dateOnly(*a.PlannedCertDate)
+	}
+	if a.SettlementEntity != nil && *a.SettlementEntity != "" {
+		m["settlement_entity"] = *a.SettlementEntity
+	}
 	if a.Notes != nil && *a.Notes != "" {
 		m["notes"] = *a.Notes
 	}
@@ -70,6 +91,15 @@ func diffAssignment(before, after *ProjectAssignment) (b, a map[string]any) {
 		b["planned_leave"], a["planned_leave"] = dateOrNil(before.PlannedLeave), dateOrNil(after.PlannedLeave)
 	}
 	text("project_level", before.ProjectLevel, after.ProjectLevel)
+	text("external_employee_no", before.ExternalEmployeeNo, after.ExternalEmployeeNo)
+	text("business_domain", before.BusinessDomain, after.BusinessDomain)
+	text("client_contact", before.ClientContact, after.ClientContact)
+	text("mentor_name", before.MentorName, after.MentorName)
+	text("cert_status", before.CertStatus, after.CertStatus)
+	if dateKey(before.PlannedCertDate) != dateKey(after.PlannedCertDate) {
+		b["planned_cert_date"], a["planned_cert_date"] = dateOrNil(before.PlannedCertDate), dateOrNil(after.PlannedCertDate)
+	}
+	text("settlement_entity", before.SettlementEntity, after.SettlementEntity)
 	text("notes", before.Notes, after.Notes)
 	return b, a
 }

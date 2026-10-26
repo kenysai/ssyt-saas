@@ -34,6 +34,11 @@ func TestAdminImportErrorCodes(t *testing.T) {
 		{name: "overwrite would break foreign keys", method: "POST", path: "/api/admin/import",
 			body:   imp(map[string]any{"departments": []any{map[string]any{"id": 900001, "name": "x"}}}, true),
 			status: 400, code: "ADMIN_IMPORT_FK_BREAK"},
+		{name: "invalid import mode", method: "POST", path: "/api/admin/import",
+			body:   map[string]any{"data": map[string]any{}, "mode": "bad_mode"},
+			status: 400, code: "ADMIN_IMPORT_INVALID_MODE", details: map[string]any{"mode": "bad_mode"}},
+		{name: "unknown export domain", method: "GET", path: "/api/admin/export?domains=unknown_domain",
+			status: 400, code: "ADMIN_EXPORT_UNKNOWN_DOMAIN", details: map[string]any{"domains": "unknown_domain"}},
 	})
 
 	if n := env.QueryInt(t, `SELECT count(*) FROM departments`); n != before {
@@ -56,5 +61,53 @@ func TestAdminImportInternalErrorDoesNotLeak(t *testing.T) {
 	noLeak(t, r, "insert into", "invalid input syntax", "SQLSTATE", "Import failed", "not-a-number")
 	if n := env.QueryInt(t, `SELECT count(*) FROM departments`); n != before {
 		t.Errorf("a failed import left rows behind: %d, want %d", n, before)
+	}
+}
+
+func TestAdminOverviewAndModularExportUpsert(t *testing.T) {
+	env := testutil.New(t)
+
+	// 1. Overview returns all 7 domains split into system_config and app_data
+	ov := env.Do(t, testutil.Admin, "GET", "/api/admin/overview", nil)
+	want(t, ov, 200)
+	var ovData struct {
+		Domains []struct {
+			Code      string         `json:"code"`
+			Category  string         `json:"category"`
+			Tables    []string       `json:"tables"`
+			TableRows map[string]int `json:"table_rows"`
+		} `json:"domains"`
+	}
+	ov.Decode(t, &ovData)
+	if len(ovData.Domains) != 7 {
+		t.Fatalf("expected 7 domains, got %d", len(ovData.Domains))
+	}
+
+	// 2. Domain-scoped export returns only the requested domain's tables
+	exp := env.Do(t, testutil.Admin, "GET", "/api/admin/export?domains=rbac_config", nil)
+	want(t, exp, 200)
+	var expTables map[string][]map[string]any
+	exp.Decode(t, &expTables)
+	if len(expTables) != 3 || len(expTables["roles"]) == 0 || len(expTables["permissions"]) == 0 {
+		t.Fatalf("rbac_config export unexpected tables: %v", len(expTables))
+	}
+	if _, hasEmp := expTables["employees"]; hasEmp {
+		t.Fatal("domain-scoped export leaked employees table")
+	}
+
+	// 3. Upsert mode updates existing records without requiring TRUNCATE (even when referenced by FKs)
+	root, _, _ := env.DeptTree(t)
+	up := env.Do(t, testutil.Admin, "POST", "/api/admin/import", map[string]any{
+		"mode": "upsert",
+		"data": map[string]any{
+			"departments": []any{
+				map[string]any{"id": root, "name": "Upserted Root Dept"},
+			},
+		},
+	})
+	want(t, up, 200)
+	var name string
+	if err := env.Pool.QueryRow(t.Context(), `SELECT name FROM departments WHERE id = $1`, root).Scan(&name); err != nil || name != "Upserted Root Dept" {
+		t.Fatalf("expected department name to be updated via upsert, got %q (err=%v)", name, err)
 	}
 }

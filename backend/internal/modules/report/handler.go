@@ -49,6 +49,11 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 		g.GET("/employee-allocation", auth.ScopeContext(), reports, h.GetEmployeeAllocation)
 		g.GET("/project-summary", reports, h.GetProjectSummary)
 		g.GET("/department-summary", reports, h.GetDepartmentSummary)
+		g.GET("/bench-overload", auth.ScopeContext(), reports, h.GetBenchOverload)
+		g.GET("/client-manmonth", auth.ScopeContext(), reports, h.GetClientManmonth)
+		g.GET("/headcount-structure", auth.ScopeContext(), reports, h.GetHeadcountStructure)
+		g.GET("/certification-coverage", auth.ScopeContext(), reports, h.GetCertificationCoverage)
+		g.GET("/project-churn", auth.ScopeContext(), reports, h.GetProjectChurn)
 		g.POST("/export", auth.ScopeContext(), reports, h.Export)
 		g.GET("/download", reports, h.Download)
 	}
@@ -165,6 +170,109 @@ func (h *Handler) GetMonthlyTrend(c *gin.Context) {
 		return
 	}
 	res, err := h.service.GetMonthlyTrend(c.Request.Context(), metric, c.Query("start_month"), c.Query("end_month"))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, res)
+}
+
+func (h *Handler) GetBenchOverload(c *gin.Context) {
+	page, pageSize, ok := pageParams(c)
+	if !ok {
+		return
+	}
+	deptID, ok := intQuery(c, "department_id", 0)
+	if !ok {
+		return
+	}
+	res, err := h.service.GetBenchOverload(c.Request.Context(), &BenchOverloadFilter{
+		Month: c.Query("month"), StartMonth: c.Query("start_month"), EndMonth: c.Query("end_month"),
+		DepartmentID: deptID, Category: c.Query("category"), Page: page, PageSize: pageSize,
+	})
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, res)
+}
+
+func (h *Handler) GetClientManmonth(c *gin.Context) {
+	page, pageSize, ok := pageParams(c)
+	if !ok {
+		return
+	}
+	clientID, ok := intQuery(c, "client_id", 0)
+	if !ok {
+		return
+	}
+	projectID, ok := intQuery(c, "project_id", 0)
+	if !ok {
+		return
+	}
+	res, err := h.service.GetClientManmonth(c.Request.Context(), &ClientManmonthFilter{
+		Month: c.Query("month"), StartMonth: c.Query("start_month"), EndMonth: c.Query("end_month"),
+		ClientID: clientID, ProjectID: projectID, Page: page, PageSize: pageSize,
+	})
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, res)
+}
+
+func (h *Handler) GetHeadcountStructure(c *gin.Context) {
+	page, pageSize, ok := pageParams(c)
+	if !ok {
+		return
+	}
+	deptID, ok := intQuery(c, "department_id", 0)
+	if !ok {
+		return
+	}
+	res, err := h.service.GetHeadcountStructure(c.Request.Context(), &HeadcountStructureFilter{
+		Month: c.Query("month"), StartMonth: c.Query("start_month"), EndMonth: c.Query("end_month"),
+		DepartmentID: deptID, Page: page, PageSize: pageSize,
+	})
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, res)
+}
+
+func (h *Handler) GetCertificationCoverage(c *gin.Context) {
+	page, pageSize, ok := pageParams(c)
+	if !ok {
+		return
+	}
+	clientID, ok := intQuery(c, "client_id", 0)
+	if !ok {
+		return
+	}
+	res, err := h.service.GetCertificationCoverage(c.Request.Context(), &CertificationCoverageFilter{
+		ClientID: clientID, Status: c.Query("status"), Page: page, PageSize: pageSize,
+	})
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, res)
+}
+
+func (h *Handler) GetProjectChurn(c *gin.Context) {
+	page, pageSize, ok := pageParams(c)
+	if !ok {
+		return
+	}
+	clientID, ok := intQuery(c, "client_id", 0)
+	if !ok {
+		return
+	}
+	res, err := h.service.GetProjectChurn(c.Request.Context(), &ProjectChurnFilter{
+		Month: c.Query("month"), StartMonth: c.Query("start_month"), EndMonth: c.Query("end_month"),
+		ClientID: clientID, Status: c.Query("status"), Page: page, PageSize: pageSize,
+	})
 	if err != nil {
 		response.Error(c, err)
 		return

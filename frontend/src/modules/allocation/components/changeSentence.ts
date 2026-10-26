@@ -11,7 +11,7 @@ const text = (v: unknown): string | undefined => (typeof v === 'string' && v !==
 function fieldValue(t: TFunction, key: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return t('allocation.label.empty')
   if (key === 'allocation_pct' && typeof v === 'number') return `${v}%`
-  if (key === 'planned_leave' && typeof v === 'string') return formatDate(v)
+  if ((key === 'planned_leave' || key === 'planned_cert_date') && typeof v === 'string') return formatDate(v)
   return String(v)
 }
 

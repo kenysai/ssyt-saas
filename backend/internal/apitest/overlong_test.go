@@ -285,6 +285,12 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 	interview := env.QueryInt(t, `INSERT INTO interviews (candidate_id, appointment_time, interviewer_name, recorded_by_user_id)
 		VALUES ($1, now(), '面试官', 'ovl-user') RETURNING id`, cand)
 	asg := newAssignment()
+	trackNote := idOf(func() map[string]any {
+		r := env.Do(t, testutil.Admin, "POST", "/api/allocations/tracking-notes", map[string]any{
+			"employee_id": emp, "project_id": project, "assignment_id": asg, "category": "general", "content": "初始跟进"})
+		want(t, r, 201)
+		return r.Map(t)
+	}())
 	clientCert := idOf(func() map[string]any {
 		r := env.Do(t, testutil.Admin, "POST", "/api/client-certifications", map[string]any{
 			"employee_id": emp, "client_id": client, "level": "L1", "certified_at": "2024-01-01"})
@@ -449,7 +455,12 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 			"project_id": project, "role": "开发", "join_date": "2024-01-01", "planned_leave": "", "allocation_pct": 100, "notes": "备注"},
 			extra: func() map[string]any { return map[string]any{"employee_id": env.Employee(t, "超长加入", dept)} }},
 		{route: "PUT /api/allocations/assignments/:id", path: fixed("/api/allocations/assignments/" + itoa(asg)), ok: 200, body: map[string]any{
-			"role": "开发", "planned_leave": "", "project_level": "", "notes": "备注"}},
+			"role": "开发", "planned_leave": "", "project_level": "", "external_employee_no": "", "business_domain": "",
+			"client_contact": "", "mentor_name": "", "cert_status": "", "planned_cert_date": "", "settlement_entity": "", "notes": "备注"}},
+		{route: "POST /api/allocations/tracking-notes", path: fixed("/api/allocations/tracking-notes"), ok: 201, body: map[string]any{
+			"employee_id": emp, "project_id": project, "assignment_id": asg, "category": "general", "event_date": "2026-01-01", "content": "跟进内容"}},
+		{route: "PUT /api/allocations/tracking-notes/:id", path: fixed("/api/allocations/tracking-notes/" + itoa(trackNote)), ok: 200, body: map[string]any{
+			"category": "cert", "event_date": "2026-01-02", "content": "更新跟进"}},
 		{route: "POST /api/allocations/assignments/:id/withdraw", path: func() string { return "/api/allocations/assignments/" + itoa(newAssignment()) + "/withdraw" }, ok: 200,
 			body: map[string]any{"reason": "录错了"}},
 		{route: "POST /api/allocations/assignments/:id/leave", path: func() string { return "/api/allocations/assignments/" + itoa(newAssignment()) + "/leave" }, ok: 200,

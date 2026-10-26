@@ -44,4 +44,32 @@ test.describe('page padding', () => {
       expect(wrong, 'pages that do not start at the panel padding').toEqual([])
     })
   }
+
+  test('shrunk filter labels are not clipped by the toolbar scroll container', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/allocation')
+    await expect(page.getByRole('progressbar')).toHaveCount(0)
+
+    const clipped = await page.evaluate(() => {
+      const labels = Array.from(document.querySelectorAll<HTMLElement>('.MuiInputLabel-shrink'))
+      const bad: string[] = []
+      for (const label of labels) {
+        const lRect = label.getBoundingClientRect()
+        let parent = label.parentElement
+        while (parent && parent !== document.body) {
+          const style = getComputedStyle(parent)
+          if (style.overflowX !== 'visible' || style.overflowY !== 'visible') {
+            const pRect = parent.getBoundingClientRect()
+            if (lRect.top < pRect.top - 0.5) {
+              bad.push(`${label.textContent}: label top ${lRect.top} < container top ${pRect.top}`)
+            }
+          }
+          parent = parent.parentElement
+        }
+      }
+      return { count: labels.length, bad }
+    })
+    expect(clipped.count).toBeGreaterThan(0)
+    expect(clipped.bad).toEqual([])
+  })
 })

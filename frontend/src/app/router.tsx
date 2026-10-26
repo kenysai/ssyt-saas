@@ -36,8 +36,13 @@ const OnboardingOverviewPage = lazy(() => import('@/modules/recruit/pages/Onboar
 const ExamPage = lazy(() => import('@/modules/recruit/pages/public/ExamPage').then((m) => ({ default: m.ExamPage })))
 const OfferPublicPage = lazy(() => import('@/modules/recruit/pages/OfferPublicPage').then((m) => ({ default: m.OfferPublicPage })))
 const EmployeeAllocationReport = lazy(() => import('@/modules/report/pages/EmployeeAllocationReport').then((m) => ({ default: m.EmployeeAllocationReport })))
+const BenchOverloadReport = lazy(() => import('@/modules/report/pages/BenchOverloadReport').then((m) => ({ default: m.BenchOverloadReport })))
+const ClientManmonthReport = lazy(() => import('@/modules/report/pages/ClientManmonthReport').then((m) => ({ default: m.ClientManmonthReport })))
 const ProjectSummaryReport = lazy(() => import('@/modules/report/pages/ProjectSummaryReport').then((m) => ({ default: m.ProjectSummaryReport })))
+const ProjectChurnReport = lazy(() => import('@/modules/report/pages/ProjectChurnReport').then((m) => ({ default: m.ProjectChurnReport })))
+const CertificationCoverageReport = lazy(() => import('@/modules/report/pages/CertificationCoverageReport').then((m) => ({ default: m.CertificationCoverageReport })))
 const DepartmentSummaryReport = lazy(() => import('@/modules/report/pages/DepartmentSummaryReport').then((m) => ({ default: m.DepartmentSummaryReport })))
+const HeadcountStructureReport = lazy(() => import('@/modules/report/pages/HeadcountStructureReport').then((m) => ({ default: m.HeadcountStructureReport })))
 const MonthlyTrendReport = lazy(() => import('@/modules/report/pages/MonthlyTrendReport').then((m) => ({ default: m.MonthlyTrendReport })))
 const UserListPage = lazy(() => import('@/modules/user/pages/UserListPage').then((m) => ({ default: m.UserListPage })))
 const AssetListPage = lazy(() => import('@/modules/asset/pages/AssetListPage').then((m) => ({ default: m.AssetListPage })))
@@ -191,8 +196,13 @@ export function AppRouter() {
             <Route path="reports" element={<MenuGuard><Outlet /></MenuGuard>}>
               <Route index element={<Navigate to="employee-allocation" replace />} />
               <Route path="employee-allocation" element={<EmployeeAllocationReport />} />
+              <Route path="bench-overload" element={<BenchOverloadReport />} />
+              <Route path="client-manmonth" element={<ClientManmonthReport />} />
               <Route path="project-summary" element={<ProjectSummaryReport />} />
+              <Route path="project-churn" element={<ProjectChurnReport />} />
+              <Route path="certification-coverage" element={<CertificationCoverageReport />} />
               <Route path="department-summary" element={<DepartmentSummaryReport />} />
+              <Route path="headcount-structure" element={<HeadcountStructureReport />} />
               <Route path="monthly-trend" element={<MonthlyTrendReport />} />
             </Route>
             <Route path="users" element={<MenuGuard><UserListPage /></MenuGuard>} />

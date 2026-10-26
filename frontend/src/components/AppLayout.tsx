@@ -193,8 +193,13 @@ const menuGroups: MenuGroupDef[] = [
         menuCode: 'menu:reports',
         children: [
           { key: '/reports/employee-allocation', labelKey: 'nav.reportsEmployeeAllocation' },
+          { key: '/reports/bench-overload', labelKey: 'nav.reportsBenchOverload' },
+          { key: '/reports/client-manmonth', labelKey: 'nav.reportsClientManmonth' },
           { key: '/reports/project-summary', labelKey: 'nav.reportsProjectSummary' },
+          { key: '/reports/project-churn', labelKey: 'nav.reportsProjectChurn' },
+          { key: '/reports/certification-coverage', labelKey: 'nav.reportsCertificationCoverage' },
           { key: '/reports/department-summary', labelKey: 'nav.reportsDepartmentSummary' },
+          { key: '/reports/headcount-structure', labelKey: 'nav.reportsHeadcountStructure' },
           { key: '/reports/monthly-trend', labelKey: 'nav.reportsMonthlyTrend' },
         ],
       },
