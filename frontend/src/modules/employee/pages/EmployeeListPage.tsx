@@ -164,7 +164,7 @@ export function EmployeeListPage() {
   const canDelete = useAuthStore(s => s.hasPermission('employee:delete'))
   const isManagerOnly = useAuthStore(s => {
     const roles = s.user?.roles ?? []
-    return roles.includes('manager') && !roles.includes('admin') && !roles.includes('hr_director')
+    return (roles.includes('manager') || roles.includes('bu_leader')) && !roles.includes('admin') && !roles.includes('hr_director') && !roles.includes('hr')
   })
   const canEditHrProfile = canViewSensitive && canEdit && !isManagerOnly
   const navigate = useNavigate()

@@ -438,6 +438,7 @@ func TestRolesThatShowTheMenuCanReadItsData(t *testing.T) {
 		dash, rept int
 	}{
 		{"manager", 200, 200},         // both menus
+		{"bu_leader", 200, 200},       // both menus
 		{"hr", 200, 200},              // both menus
 		{"project_manager", 200, 200}, // both menus
 		{"employee", 200, 403},        // dashboard only

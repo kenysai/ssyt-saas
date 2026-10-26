@@ -819,7 +819,7 @@ func (r *Repository) EnsureMockUser(ctx context.Context, roleCode string) (strin
 	// so department/project/own data scopes work out of the box in local development.
 	var defaultEmpID *int
 	switch roleCode {
-	case "manager":
+	case "manager", "bu_leader":
 		_ = tx.QueryRow(ctx, `
 			SELECT e.id FROM employees e
 			JOIN employee_departments ed ON ed.employee_id = e.id AND ed.is_primary = true

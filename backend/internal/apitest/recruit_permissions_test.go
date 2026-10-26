@@ -66,7 +66,7 @@ func TestRecruitPermissionsMigration(t *testing.T) {
 	if got := rolePermissions(t, env, "hr_director"); !sameSet(got, append(hr, "recruit:report-hr")) {
 		t.Errorf("hr_director: %v", got)
 	}
-	for _, other := range []string{"manager", "employee", "project_manager", "administration", "finance"} {
+	for _, other := range []string{"manager", "bu_leader", "employee", "project_manager", "administration", "finance"} {
 		if got := rolePermissions(t, env, other); len(got) != 0 {
 			t.Errorf("%s must not get recruitment permissions: %v", other, got)
 		}

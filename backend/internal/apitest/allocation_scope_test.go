@@ -230,20 +230,19 @@ func TestHRProfileScopeAndPermissionEnforcement(t *testing.T) {
 		"salary": 30000, "salary_frequency": "monthly", "effective_date": "2025-01-01",
 	}), 200)
 
-	// 1. Department manager (data_scope = department, has employee:view + employee:view-sensitive, no employee:edit)
-	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope) VALUES ('t_mgr_hr','t_mgr_hr','',false,'department')
-		ON CONFLICT (code) DO UPDATE SET data_scope='department'`)
-	env.Exec(t, `DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code='t_mgr_hr')`)
-	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
-		WHERE r.code='t_mgr_hr' AND p.code IN ('employee:view','employee:view-sensitive')`)
-	mgrUser := env.CreateUser(t, "u-mgr-hr", empInDept, "t_mgr_hr")
+	// 1. System 'manager' role (data_scope = department, NO employee:view-sensitive) cannot view salary
+	sysMgrUser := env.CreateUser(t, "u-sys-mgr", empInDept, "manager")
+	want(t, env.Do(t, sysMgrUser, "GET", "/api/employees/"+itoa(empInDept)+"/hr-profile", nil), 403)
 
-	// Manager can view own department employee's salary
-	want(t, env.Do(t, mgrUser, "GET", "/api/employees/"+itoa(empInDept)+"/hr-profile", nil), 200)
-	// Manager cannot view outside department employee's salary (404 due to checkScopeAccess)
-	want(t, env.Do(t, mgrUser, "GET", "/api/employees/"+itoa(empOutside)+"/hr-profile", nil), 404)
-	// Manager cannot edit salary (403 FORBIDDEN)
-	want(t, env.Do(t, mgrUser, "PUT", "/api/employees/"+itoa(empInDept)+"/hr-profile", map[string]any{
+	// 2. System 'bu_leader' role (业务线负责人: data_scope = department, has employee:view-sensitive + employee:edit)
+	buLeaderUser := env.CreateUser(t, "u-bu-leader", empInDept, "bu_leader")
+
+	// Business line leader can view own department/subtree employee's salary
+	want(t, env.Do(t, buLeaderUser, "GET", "/api/employees/"+itoa(empInDept)+"/hr-profile", nil), 200)
+	// Business line leader cannot view outside department employee's salary (404 due to checkScopeAccess)
+	want(t, env.Do(t, buLeaderUser, "GET", "/api/employees/"+itoa(empOutside)+"/hr-profile", nil), 404)
+	// Business line leader cannot edit salary even though they hold employee:edit (403 FORBIDDEN because data_scope != 'all')
+	want(t, env.Do(t, buLeaderUser, "PUT", "/api/employees/"+itoa(empInDept)+"/hr-profile", map[string]any{
 		"salary": 28000, "salary_frequency": "monthly",
 	}), 403)
 

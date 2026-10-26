@@ -298,11 +298,11 @@ func IsAdmin(c *gin.Context) bool {
 	return false
 }
 
-// IsManager checks if user is manager or admin
+// IsManager checks if user is manager, bu_leader, or admin
 func IsManager(c *gin.Context) bool {
 	roles := GetRoles(c)
 	for _, role := range roles {
-		if role == "admin" || role == "manager" {
+		if role == "admin" || role == "manager" || role == "bu_leader" {
 			return true
 		}
 	}
