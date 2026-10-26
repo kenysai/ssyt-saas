@@ -690,11 +690,11 @@
       "codeLockedHelper": "角色代码创建后不可修改"
     },
     "dataScope": {
-      "departmentLimits": "部门范围：只看本部门及子部门的员工，以及他们的分配（员工列表、资产列表、人员分配、项目人数、员工分配报表）。项目、客户、发票、认证记录（招聘有自己的数据范围，见下）和其他报表仍显示全公司数据。账号绑定的员工必须有部门，否则什么都看不到。",
-      "ownLimits": "仅本人：只看自己关联员工的档案、资产及项目分配记录。账号必须绑定员工，否则什么都看不到。",
+      "departmentLimits": "部门范围：仅可查看本部门及子部门的部门结构、员工档案（若赋予查看敏感信息权限，仅可查看本部门员工薪资）、资产、关联项目、人员分配及相关数据报表。账号绑定的员工必须有部门，否则什么都看不到。",
+      "ownLimits": "仅本人 / 所辖项目：普通员工仅看本人档案、资产及分配；项目经理可查看并调配本人负责或管理的项目及其成员，不可查看员工薪资。账号必须绑定员工，否则什么都看不到。",
       "all": "全部数据",
       "department": "本部门及子部门",
-      "own": "仅本人",
+      "own": "仅本人 / 所辖项目",
       "allShort": "全部",
       "departmentShort": "本部门",
       "ownShort": "仅本人"
@@ -702,7 +702,10 @@
     "recruitDataScope": {
       "all": "全部候选人",
       "department": "本部门同事录入的（含子部门）",
-      "own": "仅自己录入的"
+      "own": "仅自己录入的",
+      "allShort": "全部",
+      "departmentShort": "本部门",
+      "ownShort": "仅本人"
     },
     "resource": {
       "employee": "员工",
@@ -730,7 +733,12 @@
       "deleteConfirm": "确定要删除角色 {{name}} 吗？此操作不可恢复。"
     },
     "perm": {
-      "noActionPerms": "暂无操作权限配置"
+      "noActionPerms": "暂无操作权限配置",
+      "sectionBasic": "基本信息",
+      "sectionDataScope": "数据范围",
+      "sectionMenusAndPerms": "可访问菜单与模块操作权限",
+      "menuSwitch": "显示菜单",
+      "otherPerms": "系统与扩展权限"
     },
     "toast": {
       "loadFailed": "加载角色列表失败",
@@ -3737,6 +3745,7 @@
     "field": {
       "name": "名称",
       "leader": "负责人",
+      "leaderPlaceholder": "输入姓名或工号搜索负责人",
       "hideDept": "隐藏部门"
     },
     "delete": {

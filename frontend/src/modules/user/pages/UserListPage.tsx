@@ -109,7 +109,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
 
   const { data: employeeOptionsData } = useQuery({
     queryKey: ['employee-options', 'user-bind'],
-    queryFn: () => employeeApi.options({ status: 'all', limit: 200 }),
+    queryFn: () => employeeApi.options({ status: 'all', limit: 5000 }),
     enabled: createDialogOpen || editDialogOpen,
   })
   const employeeOptions: EmployeeOption[] = employeeOptionsData?.data ?? []

@@ -21,27 +21,41 @@ import {
   FormGroup,
   Divider,
   Typography,
+  Paper,
+  Grid,
 } from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Security as SecurityIcon } from '@mui/icons-material'
+import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { userApi, type Role, type Permission, type MenuDef } from '../api'
 import { missingNeeds } from '../menuNeeds'
 import { useToast, DataTable } from '@/components'
 import { apiErrorMessage, envelopeErrorMessage } from '@/utils/apiError'
 
+// Mapping from menu code to the permission resource(s) managed under that menu module.
+const MENU_RESOURCES: Record<string, string[]> = {
+  'menu:dashboard': ['dashboard'],
+  'menu:departments': ['department'],
+  'menu:employees': ['employee'],
+  'menu:projects': ['project'],
+  'menu:allocation': ['allocation'],
+  'menu:hr': ['recruit'],
+  'menu:assets': ['asset'],
+  'menu:reports': ['report'],
+  'menu:tools': ['invoice'],
+  'menu:system-settings': ['config', 'audit', 'wecom', 'user'],
+}
+
 export function RoleManagement() {
   const [roles, setRoles] = useState<Role[]>([])
   const [allPermissions, setAllPermissions] = useState<Permission[]>([])
   const [menus, setMenus] = useState<MenuDef[]>([])
-  const [editPermCodes, setEditPermCodes] = useState<string[]>([]) // what the role being edited may do, to warn about its menus
+  const [editPermCodes, setEditPermCodes] = useState<string[]>([])
+  const [newPermCodes, setNewPermCodes] = useState<string[]>([])
   const [createOpen, setCreateOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [permOpen, setPermOpen] = useState(false)
   const [roleToEdit, setRoleToEdit] = useState<Role | null>(null)
   const [roleToDelete, setRoleToDelete] = useState<Role | null>(null)
-  const [roleForPerms, setRoleForPerms] = useState<Role | null>(null)
-  const [selectedPermCodes, setSelectedPermCodes] = useState<string[]>([])
   const [newForm, setNewForm] = useState({ code: '', name: '', description: '', menu_codes: [] as string[], data_scope: 'all', recruit_data_scope: 'all' })
   const [editForm, setEditForm] = useState({ id: 0, name: '', description: '', menu_codes: [] as string[], data_scope: 'all', recruit_data_scope: 'all' })
   const toast = useToast()
@@ -77,16 +91,15 @@ export function RoleManagement() {
     try {
       const res = await userApi.createRole(newForm)
       if (res.success) {
-        const missing = missingNeeds(menus, newForm.menu_codes, [])
-        if (res.data?.id && missing.length > 0) {
-          const autoPerms = Array.from(new Set(missing.map((m) => m.anyOf[0]).filter(Boolean)))
-          if (autoPerms.length > 0) {
-            await userApi.setRolePermissions(res.data.id, autoPerms).catch(() => undefined)
-          }
+        const missing = missingNeeds(menus, newForm.menu_codes, newPermCodes)
+        const finalPerms = Array.from(new Set([...newPermCodes, ...missing.map((m) => m.anyOf[0]).filter(Boolean)]))
+        if (res.data?.id && finalPerms.length > 0) {
+          await userApi.setRolePermissions(res.data.id, finalPerms).catch(() => undefined)
         }
         toast.success(t('role.toast.createSuccess'))
         setCreateOpen(false)
         setNewForm({ code: '', name: '', description: '', menu_codes: [], data_scope: 'all', recruit_data_scope: 'all' })
+        setNewPermCodes([])
         loadRoles()
       } else { toast.error(envelopeErrorMessage(res, t('role.toast.createFailed'))) }
     } catch (e) { toast.error(apiErrorMessage(e, t('role.toast.createError'))) }
@@ -106,10 +119,8 @@ export function RoleManagement() {
       const res = await userApi.updateRole(editForm.id, { name: editForm.name, description: editForm.description, menu_codes: editForm.menu_codes, data_scope: editForm.data_scope, recruit_data_scope: editForm.recruit_data_scope })
       if (res.success) {
         const missing = missingNeeds(menus, editForm.menu_codes, editPermCodes)
-        if (missing.length > 0) {
-          const nextPerms = Array.from(new Set([...editPermCodes, ...missing.map((m) => m.anyOf[0]).filter(Boolean)]))
-          await userApi.setRolePermissions(editForm.id, nextPerms).catch(() => undefined)
-        }
+        const nextPerms = Array.from(new Set([...editPermCodes, ...missing.map((m) => m.anyOf[0]).filter(Boolean)]))
+        await userApi.setRolePermissions(editForm.id, nextPerms).catch(() => undefined)
         toast.success(t('role.toast.updateSuccess'))
         setEditOpen(false)
         loadRoles()
@@ -117,33 +128,7 @@ export function RoleManagement() {
     } catch (e) { toast.error(apiErrorMessage(e, t('role.toast.updateError'))) }
   }
 
-  const handleOpenPerms = async (role: Role) => {
-    setRoleForPerms(role)
-    try {
-      const res = await userApi.getRolePermissions(role.id)
-      setSelectedPermCodes(res.success && res.data ? res.data.permission_codes : [])
-    } catch { setSelectedPermCodes([]) }
-    setPermOpen(true)
-  }
-
-  const handleSavePerms = async () => {
-    if (!roleForPerms) return
-    try {
-      const res = await userApi.setRolePermissions(roleForPerms.id, selectedPermCodes)
-      if (res.success) { toast.success(t('role.toast.permSaveSuccess')); setPermOpen(false) }
-      else { toast.error(envelopeErrorMessage(res, t('role.toast.saveFailed'))) }
-    } catch (e) { toast.error(apiErrorMessage(e, t('role.toast.permSaveError'))) }
-  }
-
-  const togglePerm = (code: string) => {
-    setSelectedPermCodes(prev => prev.includes(code) ? prev.filter(c => c !== code) : [...prev, code])
-  }
-
-  const toggleMenuCode = (code: string, codes: string[], setter: (c: string[]) => void) => {
-    setter(codes.includes(code) ? codes.filter(c => c !== code) : [...codes, code])
-  }
-
-  // Permissions say what a role may read and do, grouped by what they are about. Menus are set on the role itself.
+  // Permissions grouped by resource.
   const permGroups: Record<string, Permission[]> = {}
   for (const p of allPermissions) {
     if (!permGroups[p.resource]) permGroups[p.resource] = []
@@ -166,7 +151,6 @@ export function RoleManagement() {
     } catch (e) { toast.error(apiErrorMessage(e, t('role.toast.deleteError'))) }
   }
 
-  // The sidebar's name for a menu, translated; the server's own name when there is none.
   const MENU_NAV_KEYS: Record<string, string> = {
     'menu:dashboard': 'nav.dashboard', 'menu:departments': 'nav.departments', 'menu:employees': 'nav.employees',
     'menu:projects': 'nav.projects', 'menu:allocation': 'nav.allocation', 'menu:hr': 'nav.hr', 'menu:assets': 'nav.assets',
@@ -174,12 +158,11 @@ export function RoleManagement() {
   }
   const menuLabel = (m: MenuDef) => (MENU_NAV_KEYS[m.code] ? t(MENU_NAV_KEYS[m.code], { defaultValue: m.name }) : m.name)
 
-  // A menu shown without the permission its page reads with opens to a 403: say so while the role is being set up.
   const NeedsWarning = ({ menuCodes, permCodes }: { menuCodes: string[], permCodes: string[] }) => {
     const missing = missingNeeds(menus, menuCodes, permCodes)
     if (missing.length === 0) return null
     return (
-      <Alert severity="warning" sx={{ mt: 1 }}>
+      <Alert severity="warning" sx={{ mb: 1.5 }}>
         {missing.map((m) => (
           <Box key={`${m.menu.code}-${m.anyOf.join()}`}>
             {t('role.warning.menuNeeds', { menu: menuLabel(m.menu), permissions: m.anyOf.map(permName).join(' / ') })}
@@ -189,34 +172,22 @@ export function RoleManagement() {
     )
   }
 
-  const MenuSelector = ({ codes, onChange }: { codes: string[], onChange: (c: string[]) => void }) => (
-    <FormGroup row>
-      {menus.map(m => (
-        <FormControlLabel key={m.code} sx={{ width: '48%' }}
-          control={<Checkbox size="small" checked={codes.includes(m.code)} onChange={() => toggleMenuCode(m.code, codes, onChange)} />}
-          label={menuLabel(m)}
-        />
-      ))}
-    </FormGroup>
-  )
-
   const DataScopeSelector = ({ value, onChange }: { value: string, onChange: (v: string) => void }) => (
-    <FormControl>
-      <FormLabel>{t('role.field.dataScope')}</FormLabel>
+    <FormControl fullWidth>
+      <FormLabel sx={{ fontSize: '0.8125rem', fontWeight: 600 }}>{t('role.field.dataScope')}</FormLabel>
       <RadioGroup row value={value} onChange={e => onChange(e.target.value)}>
         <FormControlLabel value="all" control={<Radio size="small" />} label={t('role.dataScope.all')} />
         <FormControlLabel value="department" control={<Radio size="small" />} label={t('role.dataScope.department')} />
         <FormControlLabel value="own" control={<Radio size="small" />} label={t('role.dataScope.own')} />
       </RadioGroup>
-      {value === 'department' && <Alert severity="warning" sx={{ mt: 1 }}>{t('role.dataScope.departmentLimits')}</Alert>}
-      {value === 'own' && <Alert severity="info" sx={{ mt: 1 }}>{t('role.dataScope.ownLimits')}</Alert>}
+      {value === 'department' && <Alert severity="warning" sx={{ mt: 0.5, py: 0.5 }}>{t('role.dataScope.departmentLimits')}</Alert>}
+      {value === 'own' && <Alert severity="info" sx={{ mt: 0.5, py: 0.5 }}>{t('role.dataScope.ownLimits')}</Alert>}
     </FormControl>
   )
 
-  // Whose candidates the recruitment pages show; independent of the data scope above.
   const RecruitScopeSelector = ({ value, onChange }: { value: string, onChange: (v: string) => void }) => (
-    <FormControl>
-      <FormLabel>{t('role.field.recruitDataScope')}</FormLabel>
+    <FormControl fullWidth>
+      <FormLabel sx={{ fontSize: '0.8125rem', fontWeight: 600 }}>{t('role.field.recruitDataScope')}</FormLabel>
       <RadioGroup row value={value} onChange={e => onChange(e.target.value)}>
         <FormControlLabel value="all" control={<Radio size="small" />} label={t('role.recruitDataScope.all')} />
         <FormControlLabel value="department" control={<Radio size="small" />} label={t('role.recruitDataScope.department')} />
@@ -224,6 +195,111 @@ export function RoleManagement() {
       </RadioGroup>
     </FormControl>
   )
+
+  // Unified Menu + Action Permissions matrix grouped by module.
+  const UnifiedMenuAndPermissions = ({
+    menuCodes,
+    onMenuChange,
+    permCodes,
+    onPermChange,
+  }: {
+    menuCodes: string[]
+    onMenuChange: (codes: string[]) => void
+    permCodes: string[]
+    onPermChange: (codes: string[]) => void
+  }) => {
+    const toggleMenu = (m: MenuDef) => {
+      const has = menuCodes.includes(m.code)
+      const nextMenus = has ? menuCodes.filter(c => c !== m.code) : [...menuCodes, m.code]
+      onMenuChange(nextMenus)
+      // When checking a menu, auto-check its required base view permission if none of its needs are held
+      if (!has && m.needs?.length) {
+        const nextPerms = new Set(permCodes)
+        for (const anyOf of m.needs) {
+          if (anyOf.length > 0 && !anyOf.some(p => nextPerms.has(p))) {
+            nextPerms.add(anyOf[0])
+          }
+        }
+        onPermChange(Array.from(nextPerms))
+      }
+    }
+
+    const togglePermCode = (code: string) => {
+      onPermChange(permCodes.includes(code) ? permCodes.filter(c => c !== code) : [...permCodes, code])
+    }
+
+    const mappedResources = new Set(Object.values(MENU_RESOURCES).flat())
+    const unmappedResources = Object.keys(permGroups).filter(r => !mappedResources.has(r))
+
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <NeedsWarning menuCodes={menuCodes} permCodes={permCodes} />
+        {menus.map(m => {
+          const resources = MENU_RESOURCES[m.code] ?? []
+          const modulePerms = resources.flatMap(r => permGroups[r] ?? [])
+          const menuChecked = menuCodes.includes(m.code)
+          return (
+            <Paper
+              key={m.code}
+              variant="outlined"
+              sx={{
+                px: 1.5,
+                py: 1,
+                display: 'flex',
+                flexDirection: { xs: 'column', sm: 'row' },
+                alignItems: { xs: 'flex-start', sm: 'center' },
+                gap: 1.5,
+                bgcolor: menuChecked ? 'action.hover' : 'background.paper',
+              }}
+            >
+              <Box sx={{ width: { xs: '100%', sm: 170 }, flexShrink: 0, display: 'flex', alignItems: 'center' }}>
+                <FormControlLabel
+                  sx={{ m: 0 }}
+                  control={<Checkbox size="small" checked={menuChecked} onChange={() => toggleMenu(m)} />}
+                  label={<Typography variant="body2" sx={{ fontWeight: 600 }}>{menuLabel(m)}</Typography>}
+                />
+              </Box>
+              <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', sm: 'block' } }} />
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                {modulePerms.length > 0 ? (
+                  <FormGroup row sx={{ gap: 0.5 }}>
+                    {modulePerms.map(p => (
+                      <FormControlLabel
+                        key={p.code}
+                        sx={{ mr: 1.5, my: 0 }}
+                        control={<Checkbox size="small" checked={permCodes.includes(p.code)} onChange={() => togglePermCode(p.code)} />}
+                        label={<Typography variant="body2">{p.name}</Typography>}
+                      />
+                    ))}
+                  </FormGroup>
+                ) : (
+                  <Typography variant="caption" color="text.secondary">{t('role.perm.noActionPerms')}</Typography>
+                )}
+              </Box>
+            </Paper>
+          )
+        })}
+        {unmappedResources.map(resource => (
+          <Paper key={resource} variant="outlined" sx={{ px: 1.5, py: 1, display: 'flex', alignItems: 'center', gap: 1.5 }}>
+            <Box sx={{ width: 170, flexShrink: 0 }}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>{t(`role.resource.${resource}`, resource)}</Typography>
+            </Box>
+            <Divider orientation="vertical" flexItem />
+            <FormGroup row sx={{ flex: 1, gap: 0.5 }}>
+              {(permGroups[resource] ?? []).map(p => (
+                <FormControlLabel
+                  key={p.code}
+                  sx={{ mr: 1.5, my: 0 }}
+                  control={<Checkbox size="small" checked={permCodes.includes(p.code)} onChange={() => togglePermCode(p.code)} />}
+                  label={<Typography variant="body2">{p.name}</Typography>}
+                />
+              ))}
+            </FormGroup>
+          </Paper>
+        ))}
+      </Box>
+    )
+  }
 
   const columns: GridColDef[] = [
     { field: 'code', headerName: t('role.field.code'), width: 140 },
@@ -246,6 +322,22 @@ export function RoleManagement() {
       },
     },
     {
+      field: 'recruit_data_scope',
+      headerName: t('role.field.recruitDataScope'),
+      width: 120,
+      renderCell: (params) => {
+        const scope = (params.value as string) || 'all'
+        const title = scope === 'department' ? t('role.recruitDataScope.department') : scope === 'own' ? t('role.recruitDataScope.own') : t('role.recruitDataScope.all')
+        const label = scope === 'department' ? t('role.recruitDataScope.departmentShort') : scope === 'own' ? t('role.recruitDataScope.ownShort') : t('role.recruitDataScope.allShort')
+        const color = scope === 'department' ? 'warning' : scope === 'own' ? 'info' : 'default'
+        return (
+          <Tooltip title={title}>
+            <Chip label={label} size="small" color={color} sx={{ height: 24 }} />
+          </Tooltip>
+        )
+      },
+    },
+    {
       field: 'is_system',
       headerName: t('role.field.isSystem'),
       width: 90,
@@ -256,23 +348,18 @@ export function RoleManagement() {
     {
       field: 'actions',
       headerName: t('common.label.actions'),
-      width: 108,
+      width: 80,
       sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <Tooltip title={t('common.action.edit')}>
-            <IconButton size="small" onClick={() => handleOpenEdit(params.row)}>
+            <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleOpenEdit(params.row) }}>
               <EditIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <Tooltip title={t('role.action.permissions')}>
-            <IconButton size="small" onClick={() => handleOpenPerms(params.row)}>
-              <SecurityIcon fontSize="small" />
             </IconButton>
           </Tooltip>
           {!params.row.is_system && (
             <Tooltip title={t('common.action.delete')}>
-              <IconButton size="small" color="error" onClick={() => handleOpenDelete(params.row)}>
+              <IconButton size="small" color="error" onClick={(e) => { e.stopPropagation(); handleOpenDelete(params.row) }}>
                 <DeleteIcon fontSize="small" />
               </IconButton>
             </Tooltip>
@@ -285,32 +372,63 @@ export function RoleManagement() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minHeight: 0, height: '100%' }}>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexShrink: 0 }}>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setNewPermCodes([]); setCreateOpen(true) }}>
           {t('role.action.create')}
         </Button>
       </Box>
       <Box sx={{ flex: 1, minHeight: 360, display: 'flex', flexDirection: 'column' }}>
         <DataTable
-          rows={roles} columns={columns} getRowId={(row) => row.id}
+          rows={roles}
+          columns={columns}
+          getRowId={(row) => row.id}
+          onRowClick={(params) => handleOpenEdit(params.row)}
           initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
           pageSizeOptions={[10, 20, 50]}
+          sx={{ '& .MuiDataGrid-row': { cursor: 'pointer' } }}
         />
       </Box>
 
-      {/* Create */}
-      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth>
+      {/* Create Role (Unified Basic Info + Data Scope + Menus & Permissions) */}
+      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="md" fullWidth>
         <DialogTitle>{t('role.dialog.createTitle')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <TextField label={`${t('role.field.code')} *`} value={newForm.code} onChange={(e) => setNewForm({ ...newForm, code: e.target.value })} fullWidth helperText={t('role.field.codeHelper')} />
-            <TextField label={`${t('role.field.name')} *`} value={newForm.name} onChange={(e) => setNewForm({ ...newForm, name: e.target.value })} fullWidth />
-            <TextField label={t('role.field.description')} value={newForm.description} onChange={(e) => setNewForm({ ...newForm, description: e.target.value })} fullWidth multiline rows={2} />
+        <DialogContent dividers>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>{t('role.perm.sectionBasic')}</Typography>
+              <Grid container spacing={2}>
+                <Grid size={{ xs: 12, sm: 4 }}>
+                  <TextField size="small" label={`${t('role.field.code')} *`} value={newForm.code} onChange={(e) => setNewForm({ ...newForm, code: e.target.value })} fullWidth helperText={t('role.field.codeHelper')} />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 4 }}>
+                  <TextField size="small" label={`${t('role.field.name')} *`} value={newForm.name} onChange={(e) => setNewForm({ ...newForm, name: e.target.value })} fullWidth />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 4 }}>
+                  <TextField size="small" label={t('role.field.description')} value={newForm.description} onChange={(e) => setNewForm({ ...newForm, description: e.target.value })} fullWidth />
+                </Grid>
+              </Grid>
+            </Box>
+
             <Divider />
-            <FormLabel>{t('role.field.accessibleMenus')}</FormLabel>
-            <MenuSelector codes={newForm.menu_codes} onChange={(c) => setNewForm({ ...newForm, menu_codes: c })} />
+
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionDataScope')}</Typography>
+              <Paper variant="outlined" sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                <DataScopeSelector value={newForm.data_scope} onChange={(v) => setNewForm({ ...newForm, data_scope: v })} />
+                <RecruitScopeSelector value={newForm.recruit_data_scope} onChange={(v) => setNewForm({ ...newForm, recruit_data_scope: v })} />
+              </Paper>
+            </Box>
+
             <Divider />
-            <DataScopeSelector value={newForm.data_scope} onChange={(v) => setNewForm({ ...newForm, data_scope: v })} />
-            <RecruitScopeSelector value={newForm.recruit_data_scope} onChange={(v) => setNewForm({ ...newForm, recruit_data_scope: v })} />
+
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionMenusAndPerms')}</Typography>
+              <UnifiedMenuAndPermissions
+                menuCodes={newForm.menu_codes}
+                onMenuChange={(c) => setNewForm({ ...newForm, menu_codes: c })}
+                permCodes={newPermCodes}
+                onPermChange={setNewPermCodes}
+              />
+            </Box>
           </Box>
         </DialogContent>
         <DialogActions>
@@ -319,60 +437,52 @@ export function RoleManagement() {
         </DialogActions>
       </Dialog>
 
-      {/* Edit */}
-      <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('role.dialog.editTitle')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <TextField label={t('role.field.code')} value={roleToEdit?.code} fullWidth disabled helperText={t('role.field.codeLockedHelper')} />
-            <TextField label={`${t('role.field.name')} *`} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} fullWidth />
-            <TextField label={t('role.field.description')} value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} fullWidth multiline rows={2} />
+      {/* Edit Role (Unified Basic Info + Data Scope + Menus & Permissions) */}
+      <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="md" fullWidth>
+        <DialogTitle>{t('role.dialog.editTitle')} — {roleToEdit?.name}</DialogTitle>
+        <DialogContent dividers>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>{t('role.perm.sectionBasic')}</Typography>
+              <Grid container spacing={2}>
+                <Grid size={{ xs: 12, sm: 4 }}>
+                  <TextField size="small" label={t('role.field.code')} value={roleToEdit?.code ?? ''} fullWidth disabled helperText={t('role.field.codeLockedHelper')} />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 4 }}>
+                  <TextField size="small" label={`${t('role.field.name')} *`} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} fullWidth />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 4 }}>
+                  <TextField size="small" label={t('role.field.description')} value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} fullWidth />
+                </Grid>
+              </Grid>
+            </Box>
+
             <Divider />
-            <FormLabel>{t('role.field.accessibleMenus')}</FormLabel>
-            <MenuSelector codes={editForm.menu_codes} onChange={(c) => setEditForm({ ...editForm, menu_codes: c })} />
-            <NeedsWarning menuCodes={editForm.menu_codes} permCodes={editPermCodes} />
+
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionDataScope')}</Typography>
+              <Paper variant="outlined" sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                <DataScopeSelector value={editForm.data_scope} onChange={(v) => setEditForm({ ...editForm, data_scope: v })} />
+                <RecruitScopeSelector value={editForm.recruit_data_scope} onChange={(v) => setEditForm({ ...editForm, recruit_data_scope: v })} />
+              </Paper>
+            </Box>
+
             <Divider />
-            <DataScopeSelector value={editForm.data_scope} onChange={(v) => setEditForm({ ...editForm, data_scope: v })} />
-            <RecruitScopeSelector value={editForm.recruit_data_scope} onChange={(v) => setEditForm({ ...editForm, recruit_data_scope: v })} />
+
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionMenusAndPerms')}</Typography>
+              <UnifiedMenuAndPermissions
+                menuCodes={editForm.menu_codes}
+                onMenuChange={(c) => setEditForm({ ...editForm, menu_codes: c })}
+                permCodes={editPermCodes}
+                onPermChange={setEditPermCodes}
+              />
+            </Box>
           </Box>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setEditOpen(false)}>{t('common.action.cancel')}</Button>
           <Button variant="contained" onClick={handleEdit}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Permissions */}
-      <Dialog open={permOpen} onClose={() => setPermOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('role.dialog.permissionsTitle', { name: roleForPerms?.name })}</DialogTitle>
-        <DialogContent sx={{ p: 0 }}>
-          <Box sx={{ p: 2 }}>
-            <NeedsWarning menuCodes={roleForPerms?.menu_codes ?? []} permCodes={selectedPermCodes} />
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
-                {Object.entries(permGroups).map(([resource, perms]) => (
-                  <Box key={resource}>
-                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
-                      {t(`role.resource.${resource}`, resource)}
-                    </Typography>
-                    <FormGroup row>
-                      {perms.map(p => (
-                        <FormControlLabel key={p.code} sx={{ width: '48%' }}
-                          control={<Checkbox size="small" checked={selectedPermCodes.includes(p.code)} onChange={() => togglePerm(p.code)} />}
-                          label={p.name}
-                        />
-                      ))}
-                    </FormGroup>
-                  </Box>
-                ))}
-                {Object.keys(permGroups).length === 0 && (
-                  <Typography variant="body2" color="text.secondary">{t('role.perm.noActionPerms')}</Typography>
-                )}
-            </Box>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setPermOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSavePerms}>{t('common.action.save')}</Button>
         </DialogActions>
       </Dialog>
 

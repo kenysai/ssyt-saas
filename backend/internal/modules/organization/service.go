@@ -185,7 +185,11 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateDepartmentReque
 	}
 
 	if req.LeaderID != nil {
-		dept.LeaderID = req.LeaderID
+		if *req.LeaderID > 0 {
+			dept.LeaderID = req.LeaderID
+		} else {
+			dept.LeaderID = nil
+		}
 	}
 
 	// What the request does not send stays as it was: the edit form sends a name, a leader and the hidden flag, and

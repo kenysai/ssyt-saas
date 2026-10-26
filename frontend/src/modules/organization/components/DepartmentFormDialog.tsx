@@ -1,23 +1,20 @@
 import { useEffect, useState } from 'react'
 import {
+  Autocomplete,
   Box,
   Button,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControl,
   FormControlLabel,
-  InputLabel,
-  MenuItem,
-  Select,
   Switch,
   TextField,
 } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { departmentApi, type CreateDepartmentRequest, type Department } from '../api'
-import { employeeApi } from '@/modules/employee/api'
+import { departmentApi, type CreateDepartmentRequest, type Department, type UpdateDepartmentRequest } from '../api'
+import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
 import { useToast } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
 
@@ -45,11 +42,12 @@ export function DepartmentFormDialog({ open, editing, parentId, onClose }: Depar
   }, [open, editing])
 
   const { data: employeeData } = useQuery({
-    queryKey: ['employees', 'for-leader'],
-    queryFn: () => employeeApi.list({ status: 'active', page_size: 1000 }),
+    queryKey: ['employees', 'options', 'for-leader'],
+    queryFn: () => employeeApi.options({ limit: 5000 }),
     enabled: open,
   })
-  const employees = employeeData?.success ? employeeData.data.items : []
+  const employees: EmployeeOption[] = employeeData?.success ? employeeData.data : []
+  const selectedLeader = employees.find((emp) => String(emp.id) === form.leader_id) ?? null
 
   const createMutation = useMutation({
     mutationFn: (data: CreateDepartmentRequest) => departmentApi.create(data),
@@ -62,7 +60,7 @@ export function DepartmentFormDialog({ open, editing, parentId, onClose }: Depar
   })
 
   const updateMutation = useMutation({
-    mutationFn: (data: { id: number; data: Partial<Department> }) => departmentApi.update(data.id, data.data),
+    mutationFn: (data: { id: number; data: UpdateDepartmentRequest }) => departmentApi.update(data.id, data.data),
     onSuccess: () => {
       toast.success(t('deptSettings.toast.updateSuccess'))
       queryClient.invalidateQueries({ queryKey: ['departments'] })
@@ -78,7 +76,7 @@ export function DepartmentFormDialog({ open, editing, parentId, onClose }: Depar
     }
     const leader = form.leader_id ? Number(form.leader_id) : undefined
     if (editing) {
-      updateMutation.mutate({ id: editing.id, data: { name: form.name, leader_id: leader, hide_dept: form.hide_dept } })
+      updateMutation.mutate({ id: editing.id, data: { name: form.name, leader_id: leader ?? 0, hide_dept: form.hide_dept } })
     } else {
       createMutation.mutate({ name: form.name, parent_id: parentId, leader_id: leader, hide_dept: form.hide_dept })
     }
@@ -96,17 +94,22 @@ export function DepartmentFormDialog({ open, editing, parentId, onClose }: Depar
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             fullWidth
           />
-          <FormControl fullWidth>
-            <InputLabel>{t('deptSettings.field.leader')}</InputLabel>
-            <Select value={form.leader_id} label={t('deptSettings.field.leader')} onChange={(e) => setForm({ ...form, leader_id: e.target.value })}>
-              <MenuItem value="">{t('common.label.none')}</MenuItem>
-              {employees.map((emp) => (
-                <MenuItem key={emp.id} value={String(emp.id)}>
-                  {emp.name} ({emp.employee_no})
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          <Autocomplete
+            options={employees}
+            value={selectedLeader}
+            onChange={(_, v) => setForm({ ...form, leader_id: v ? String(v.id) : '' })}
+            getOptionLabel={(emp) => (emp.employee_no ? `${emp.name} (${emp.employee_no})` : emp.name)}
+            isOptionEqualToValue={(a, b) => a.id === b.id}
+            noOptionsText={t('common.label.none')}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label={t('deptSettings.field.leader')}
+                placeholder={t('deptSettings.field.leaderPlaceholder')}
+                fullWidth
+              />
+            )}
+          />
           <FormControlLabel
             control={<Switch checked={form.hide_dept} onChange={(e) => setForm({ ...form, hide_dept: e.target.checked })} />}
             label={t('deptSettings.field.hideDept')}

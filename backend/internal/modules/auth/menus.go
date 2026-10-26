@@ -32,7 +32,7 @@ type MenuDef struct {
 // Menus is the sidebar, in order.
 var Menus = []MenuDef{
 	{MenuDashboard, "仪表盘", [][]string{{"dashboard:view", "report:view"}}},
-	{MenuDepartments, "部门管理", nil},
+	{MenuDepartments, "部门管理", [][]string{{"department:view"}}},
 	{MenuEmployees, "员工管理", [][]string{{"employee:view"}}},
 	{MenuProjects, "项目管理", [][]string{{"project:view"}}},
 	{MenuAllocation, "人员分配", [][]string{{"allocation:view"}}},

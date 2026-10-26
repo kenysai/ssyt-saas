@@ -214,3 +214,63 @@ func TestDepartmentScopeAlsoLimitsTheEmployeeAllocationReport(t *testing.T) {
 		t.Fatalf("report for everyone: %v", all)
 	}
 }
+
+func TestHRProfileScopeAndPermissionEnforcement(t *testing.T) {
+	env := testutil.New(t)
+	root, child, _ := env.DeptTree(t)
+	empInDept := env.Employee(t, "emp-in-dept", child)
+	empOutside := env.Employee(t, "emp-outside", root)
+
+	admin := env.CreateUser(t, "u-admin-hr", 0, "admin")
+	// Admin sets salary for both employees
+	want(t, env.Do(t, admin, "PUT", "/api/employees/"+itoa(empInDept)+"/hr-profile", map[string]any{
+		"salary": 25000, "salary_frequency": "monthly", "effective_date": "2025-01-01",
+	}), 200)
+	want(t, env.Do(t, admin, "PUT", "/api/employees/"+itoa(empOutside)+"/hr-profile", map[string]any{
+		"salary": 30000, "salary_frequency": "monthly", "effective_date": "2025-01-01",
+	}), 200)
+
+	// 1. Department manager (data_scope = department, has employee:view + employee:view-sensitive, no employee:edit)
+	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope) VALUES ('t_mgr_hr','t_mgr_hr','',false,'department')
+		ON CONFLICT (code) DO UPDATE SET data_scope='department'`)
+	env.Exec(t, `DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code='t_mgr_hr')`)
+	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
+		WHERE r.code='t_mgr_hr' AND p.code IN ('employee:view','employee:view-sensitive')`)
+	mgrUser := env.CreateUser(t, "u-mgr-hr", empInDept, "t_mgr_hr")
+
+	// Manager can view own department employee's salary
+	want(t, env.Do(t, mgrUser, "GET", "/api/employees/"+itoa(empInDept)+"/hr-profile", nil), 200)
+	// Manager cannot view outside department employee's salary (404 due to checkScopeAccess)
+	want(t, env.Do(t, mgrUser, "GET", "/api/employees/"+itoa(empOutside)+"/hr-profile", nil), 404)
+	// Manager cannot edit salary (403 FORBIDDEN)
+	want(t, env.Do(t, mgrUser, "PUT", "/api/employees/"+itoa(empInDept)+"/hr-profile", map[string]any{
+		"salary": 28000, "salary_frequency": "monthly",
+	}), 403)
+
+	// 2. Finance director (data_scope = all, has employee:view + employee:view-sensitive, no employee:edit)
+	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope) VALUES ('t_fin_hr','t_fin_hr','',false,'all')
+		ON CONFLICT (code) DO UPDATE SET data_scope='all'`)
+	env.Exec(t, `DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code='t_fin_hr')`)
+	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
+		WHERE r.code='t_fin_hr' AND p.code IN ('employee:view','employee:view-sensitive')`)
+	finUser := env.CreateUser(t, "u-fin-hr", 0, "t_fin_hr")
+
+	// Finance director can view all employees' salaries
+	want(t, env.Do(t, finUser, "GET", "/api/employees/"+itoa(empInDept)+"/hr-profile", nil), 200)
+	want(t, env.Do(t, finUser, "GET", "/api/employees/"+itoa(empOutside)+"/hr-profile", nil), 200)
+	// Finance director cannot edit salary (403 FORBIDDEN)
+	want(t, env.Do(t, finUser, "PUT", "/api/employees/"+itoa(empInDept)+"/hr-profile", map[string]any{
+		"salary": 28000, "salary_frequency": "monthly",
+	}), 403)
+
+	// 3. Project manager with own scope (even if accidentally given employee:view-sensitive, own scope is rejected)
+	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope) VALUES ('t_pm_hr','t_pm_hr','',false,'own')
+		ON CONFLICT (code) DO UPDATE SET data_scope='own'`)
+	env.Exec(t, `DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code='t_pm_hr')`)
+	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
+		WHERE r.code='t_pm_hr' AND p.code IN ('employee:view','employee:view-sensitive')`)
+	pmUser := env.CreateUser(t, "u-pm-hr", empInDept, "t_pm_hr")
+
+	want(t, env.Do(t, pmUser, "GET", "/api/employees/"+itoa(empInDept)+"/hr-profile", nil), 404)
+}
+

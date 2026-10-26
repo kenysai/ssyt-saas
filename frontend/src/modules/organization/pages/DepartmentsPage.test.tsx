@@ -19,6 +19,7 @@ beforeEach(() => {
   vi.spyOn(departmentApi, 'get').mockImplementation(async (id) =>
     ok({ ...(id === 2 ? tree[0].children![0] : tree[1]), leader: { id: 7, name: '张三', employee_no: 'E7' } }) as never)
   vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [zhang], total: 1, page: 1, page_size: 1000 }) as never)
+  vi.spyOn(employeeApi, 'options').mockResolvedValue(ok([{ id: 7, name: '张三', employee_no: 'E7' }, { id: 8, name: '李四', employee_no: 'E8' }]) as never)
   vi.spyOn(certificationApi, 'getByEmployees').mockResolvedValue(ok({ client_certifications: [], project_certifications: [] }) as never)
 })
 afterEach(() => {
@@ -63,12 +64,24 @@ describe('DepartmentsPage', () => {
     expect(screen.getByRole('button', { name: '刷新' })).toBeInTheDocument()
   })
 
-  it('opens the form for a sub-department from the row of its parent', async () => {
+  it('opens the form for a sub-department from the row of its parent and supports searching a leader', async () => {
+    vi.spyOn(departmentApi, 'create').mockResolvedValue(ok(dept(4, '华东组')) as never)
     await show()
     await userEvent.click(within(screen.getByTestId('dept-row-3')).getByRole('button', { name: '操作 销售部' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: '添加子部门' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('添加部门')).toBeInTheDocument()
+
+    await userEvent.type(within(dialog).getByLabelText(/名称/), '华东组')
+    const leaderInput = within(dialog).getByLabelText('负责人')
+    await userEvent.type(leaderInput, '李四')
+    await userEvent.click(await screen.findByRole('option', { name: '李四 (E8)' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+    await waitFor(() =>
+      expect(departmentApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ name: '华东组', parent_id: 3, leader_id: 8 }),
+      ),
+    )
   })
 
   it('asks for the tree again on refresh', async () => {

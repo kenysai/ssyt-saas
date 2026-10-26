@@ -295,15 +295,19 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 		argIndex++
 	}
 	if selfEmpID, self := datascope.IsSelf(ctx); self {
-		conditions = append(conditions, fmt.Sprintf(`(
-			p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
-				SELECT 1 FROM project_assignments pa
-				WHERE pa.project_id = p.id AND pa.employee_id = $%d AND pa.deleted_at IS NULL
-			)
-		)`, argIndex, argIndex, argIndex))
-		args = append(args, selfEmpID)
-		argIndex++
-	} else if deptIDs, scoped := datascope.From(ctx); scoped {
+		if selfEmpID > 0 {
+			conditions = append(conditions, fmt.Sprintf(`(
+				p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
+					SELECT 1 FROM project_assignments pa
+					WHERE pa.project_id = p.id AND pa.employee_id = $%d AND pa.deleted_at IS NULL
+				)
+			)`, argIndex, argIndex, argIndex))
+			args = append(args, selfEmpID)
+			argIndex++
+		} else {
+			conditions = append(conditions, "FALSE")
+		}
+	} else if deptIDs, scoped := datascope.From(ctx); scoped && len(deptIDs) > 0 {
 		var deptParts []string
 		deptParts = append(deptParts, fmt.Sprintf(`EXISTS (
 			SELECT 1 FROM employee_departments ed

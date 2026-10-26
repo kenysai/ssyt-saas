@@ -162,6 +162,11 @@ export function EmployeeListPage() {
   const canCreate = useAuthStore(s => s.hasPermission('employee:create'))
   const canEdit = useAuthStore(s => s.hasPermission('employee:edit'))
   const canDelete = useAuthStore(s => s.hasPermission('employee:delete'))
+  const isManagerOnly = useAuthStore(s => {
+    const roles = s.user?.roles ?? []
+    return roles.includes('manager') && !roles.includes('admin') && !roles.includes('hr_director')
+  })
+  const canEditHrProfile = canViewSensitive && canEdit && !isManagerOnly
   const navigate = useNavigate()
 
   const [searchParams, setSearchParams] = useSearchParams()
@@ -1593,7 +1598,7 @@ export function EmployeeListPage() {
                       return (
                         <Box>
                           <Typography variant="body2" color="text.secondary">{t('employee.hr.none')}</Typography>
-                          <Button size="small" sx={{ mt: 1 }} onClick={openHrEdit}>{t('employee.hr.edit')}</Button>
+                          {canEditHrProfile && <Button size="small" sx={{ mt: 1 }} onClick={openHrEdit}>{t('employee.hr.edit')}</Button>}
                         </Box>
                       )
                     }
@@ -1603,7 +1608,7 @@ export function EmployeeListPage() {
                         <DetailField label={t('employee.field.salaryFrequency')}>{p.salary_frequency}</DetailField>
                         <DetailField label={t('employee.field.effectiveDate')}>{p.effective_date ? p.effective_date.substring(0, 10) : null}</DetailField>
                         {p.notes && <DetailField label={t('employee.field.notes')}>{p.notes}</DetailField>}
-                        <Button size="small" sx={{ mt: 1 }} onClick={openHrEdit}>{t('employee.hr.edit')}</Button>
+                        {canEditHrProfile && <Button size="small" sx={{ mt: 1 }} onClick={openHrEdit}>{t('employee.hr.edit')}</Button>}
                       </Box>
                     )
                   })()}

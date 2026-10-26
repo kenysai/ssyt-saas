@@ -40,7 +40,7 @@ export function InterviewFormDialog({ candidateId, mode, interview, nextRound, o
   const set = (patch: Partial<InterviewFormValues>) => setValues((v) => ({ ...v, ...patch }))
 
   // Active employees to pick the interviewer from; an existing interviewer who has left or was entered before stays selectable.
-  const { data: employeesRes } = useQuery({ queryKey: ['employees', 'options'], queryFn: () => employeeApi.options() })
+  const { data: employeesRes } = useQuery({ queryKey: ['employees', 'options', 'interviewer'], queryFn: () => employeeApi.options({ status: 'active', limit: 5000 }) })
   const employees = listOf<EmployeeOption>(employeesRes)
   const interviewerName = values.interviewer_name.trim()
   const interviewerOptions: EmployeeOption[] =

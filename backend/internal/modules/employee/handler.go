@@ -178,7 +178,8 @@ const maxEmployeeOptions = 5000
 // Options handles GET /employees/options: people to choose from, with the data scope applied. Active people by
 // default; ?status= overrides, ?name= searches, ?limit= bounds the answer.
 func (h *Handler) Options(c *gin.Context) {
-	filter := &EmployeeFilter{Name: c.Query("name"), Status: "active", Page: 1, PageSize: 200}
+	// Active people by default, up to 1000 so pickers in companies with several hundred employees get the full list; ?status= overrides, ?name= searches, ?limit= bounds the answer.
+	filter := &EmployeeFilter{Name: c.Query("name"), Status: "active", Page: 1, PageSize: 1000}
 	if st, ok := c.GetQuery("status"); ok {
 		filter.Status = st
 	}
@@ -386,6 +387,16 @@ func (h *Handler) GetHRProfile(c *gin.Context) {
 		return
 	}
 
+	if !h.checkScopeAccess(c, id) {
+		response.Error(c, ErrEmployeeNotFound)
+		return
+	}
+	// Own-scoped users (e.g. project_manager, employee) cannot view employee salary data.
+	if auth.GetDataScope(c) == "own" {
+		response.Error(c, ErrEmployeeNotFound)
+		return
+	}
+
 	profile, err := h.service.GetHRProfile(c.Request.Context(), id)
 	if err != nil {
 		response.Error(c, err)
@@ -400,6 +411,21 @@ func (h *Handler) UpdateHRProfile(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		response.Error(c, apperrors.Param("id"))
+		return
+	}
+
+	if !h.checkScopeAccess(c, id) {
+		response.Error(c, ErrEmployeeNotFound)
+		return
+	}
+	if auth.GetDataScope(c) == "own" {
+		response.Error(c, ErrEmployeeNotFound)
+		return
+	}
+	// Editing HR salary profile requires employee:edit in addition to employee:view-sensitive,
+	// and is restricted to global-scope HR/Admin roles (department managers and finance are read-only).
+	if h.rbacMiddleware != nil && (!h.rbacMiddleware.HasDBPermission(c, "employee:edit") || auth.GetDataScope(c) != "all") {
+		response.Error(c, apperrors.Forbidden)
 		return
 	}
 

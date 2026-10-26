@@ -690,11 +690,11 @@
       "codeLockedHelper": "Role code cannot be changed after creation"
     },
     "dataScope": {
-      "departmentLimits": "Department scope: only the employees of your department and its sub-departments, and their assignments (employee list, asset list, allocation, project headcount, the employee allocation report). Projects, clients, invoices, certifications (recruitment has its own scope, below) and the other reports still show the whole company. The account's employee must belong to a department, or nothing is shown.",
-      "ownLimits": "Own data only: only your linked employee's profile, assets and project assignments. The account must be linked to an employee, or nothing is shown.",
+      "departmentLimits": "Department scope: only your department and sub-departments' org tree, employees (including department employee salaries if granted sensitive view), assets, related projects, allocations and reports. The account's employee must belong to a department, or nothing is shown.",
+      "ownLimits": "Own / Managed projects: employees see only their own profile, assets and assignments; project managers can view and staff projects they own or manage, without access to employee salaries. The account must be linked to an employee, or nothing is shown.",
       "all": "All Data",
       "department": "Own Dept & Sub-depts",
-      "own": "Own Only",
+      "own": "Own / Managed Projects",
       "allShort": "All",
       "departmentShort": "Own Dept",
       "ownShort": "Own"
@@ -702,7 +702,10 @@
     "recruitDataScope": {
       "all": "All candidates",
       "department": "Entered by colleagues of my department (sub-departments included)",
-      "own": "Only those I entered"
+      "own": "Only those I entered",
+      "allShort": "All",
+      "departmentShort": "Own Dept",
+      "ownShort": "Own"
     },
     "resource": {
       "employee": "Employee",
@@ -730,7 +733,12 @@
       "deleteConfirm": "Delete role {{name}}? This cannot be undone."
     },
     "perm": {
-      "noActionPerms": "No action permissions configured"
+      "noActionPerms": "No action permissions configured",
+      "sectionBasic": "Basic Info",
+      "sectionDataScope": "Data Scope",
+      "sectionMenusAndPerms": "Accessible Menus & Action Permissions",
+      "menuSwitch": "Show Menu",
+      "otherPerms": "System & Extended Permissions"
     },
     "toast": {
       "loadFailed": "Failed to load roles",
@@ -3770,6 +3778,7 @@
     "field": {
       "name": "Name",
       "leader": "Leader",
+      "leaderPlaceholder": "Search by name or employee No.",
       "hideDept": "Hide Department"
     },
     "delete": {
