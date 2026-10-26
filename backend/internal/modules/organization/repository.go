@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/datascope"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -187,6 +188,11 @@ func (r *Repository) List(ctx context.Context, filter *DepartmentFilter) ([]*Dep
 		args = append(args, filter.WeComID)
 		argIndex++
 	}
+	if scopeCond, scopeArg, ok := deptScopeCondition(ctx, "departments", argIndex); ok {
+		conditions = append(conditions, scopeCond)
+		args = append(args, scopeArg)
+		argIndex++
+	}
 
 	whereClause := strings.Join(conditions, " AND ")
 
@@ -254,19 +260,49 @@ func (r *Repository) List(ctx context.Context, filter *DepartmentFilter) ([]*Dep
 	return departments, total, nil
 }
 
+// deptScopeCondition builds a SQL predicate restricting department table/alias `alias`
+// to the caller's data scope (department or own).
+func deptScopeCondition(ctx context.Context, alias string, argIndex int) (string, any, bool) {
+	if selfEmpID, self := datascope.IsSelf(ctx); self {
+		cond := fmt.Sprintf(`(
+			EXISTS (
+				SELECT 1 FROM employee_departments ed_s
+				WHERE ed_s.department_id = %s.id AND ed_s.employee_id = $%d
+			) OR EXISTS (
+				SELECT 1 FROM employee_departments ed_s
+				JOIN project_assignments pa_s ON pa_s.employee_id = ed_s.employee_id AND pa_s.deleted_at IS NULL
+				JOIN projects p_s ON p_s.id = pa_s.project_id AND p_s.deleted_at IS NULL
+				WHERE ed_s.department_id = %s.id AND (p_s.owner_id = $%d OR p_s.project_manager_id = $%d)
+			)
+		)`, alias, argIndex, alias, argIndex, argIndex)
+		return cond, selfEmpID, true
+	}
+	if deptIDs, scoped := datascope.From(ctx); scoped {
+		return fmt.Sprintf("%s.id = ANY($%d)", alias, argIndex), deptIDs, true
+	}
+	return "", nil, false
+}
+
 // GetTree gets all departments as a tree structure
 func (r *Repository) GetTree(ctx context.Context) ([]*Department, error) {
-	query := `
+	whereClause := "d.deleted_at IS NULL"
+	var args []any
+	if scopeCond, scopeArg, ok := deptScopeCondition(ctx, "d", 1); ok {
+		whereClause += " AND " + scopeCond
+		args = append(args, scopeArg)
+	}
+
+	query := fmt.Sprintf(`
 		SELECT d.id, d.name, d.parent_id, d.leader_id, d.wx_dept_id, d.wx_parent_id, d.sort_order, d.department_leader, d.hide_dept,
 		       d.created_at, d.updated_at, d.deleted_at,
 		       (SELECT count(*) FROM employee_departments ed JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL
 		         WHERE ed.department_id = d.id)
 		FROM departments d
-		WHERE d.deleted_at IS NULL
+		WHERE %s
 		ORDER BY d.sort_order, d.name
-	`
+	`, whereClause)
 
-	rows, err := r.pool.Query(ctx, query)
+	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get departments for tree: %w", err)
 	}
@@ -306,16 +342,16 @@ func (r *Repository) GetTree(ctx context.Context) ([]*Department, error) {
 		return nil, fmt.Errorf("error iterating department rows: %w", err)
 	}
 
-	// Build tree structure
+	// Build tree structure; if a scoped department's parent is outside the visible set,
+	// promote it to a top-level node so its subtree is not dropped.
 	rootDepts := make([]*Department, 0)
 	for _, dept := range allDepts {
 		if dept.ParentID == nil {
 			rootDepts = append(rootDepts, dept)
+		} else if parent, ok := deptMap[*dept.ParentID]; ok {
+			parent.Children = append(parent.Children, dept)
 		} else {
-			parent, ok := deptMap[*dept.ParentID]
-			if ok {
-				parent.Children = append(parent.Children, dept)
-			}
+			rootDepts = append(rootDepts, dept)
 		}
 	}
 

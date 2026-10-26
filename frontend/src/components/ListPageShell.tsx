@@ -5,6 +5,7 @@ import { CONTROL_HEIGHT } from './PageToolbar'
 interface ListPageShellProps {
   filters?: ReactNode // filter/search row, rendered in a fixed header area
   actions?: ReactNode // page-level action buttons, right-aligned in the same header row
+  selectionBar?: ReactNode // optional contextual batch-action bar shown when rows are selected
   children: ReactNode // the table (fills remaining height)
 }
 
@@ -12,7 +13,7 @@ interface ListPageShellProps {
 // viewport below the top bar, a Card holding an optional fixed filter/actions
 // row and a flexible table area. It adds no padding of its own (the layout's panel does). Replaces the root+Card+inner-Box chain that
 // was duplicated across the list pages, so they share one height strategy.
-export function ListPageShell({ filters, actions, children }: ListPageShellProps) {
+export function ListPageShell({ filters, actions, selectionBar, children }: ListPageShellProps) {
   const hasHeader = filters || actions
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -23,18 +24,43 @@ export function ListPageShell({ filters, actions, children }: ListPageShellProps
             sx={{
               flexShrink: 0,
               p: 0,
-              pb: 2,
-              '&:last-child': { pb: 2 },
+              pb: 1.5,
+              '&:last-child': { pb: 1.5 },
               display: 'flex',
-              gap: 2,
-              flexWrap: 'wrap',
+              gap: 1.25,
+              flexWrap: 'nowrap',
               alignItems: 'center',
-              '& .MuiButton-root': { height: CONTROL_HEIGHT },
+              whiteSpace: 'nowrap',
+              '& .MuiOutlinedInput-root': { height: CONTROL_HEIGHT },
+              '& .MuiButton-root': { height: CONTROL_HEIGHT, whiteSpace: 'nowrap', flexShrink: 0 },
             }}
           >
-            <Box sx={{ flex: 1, display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>{filters}</Box>
-            {actions && <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>{actions}</Box>}
+            <Box
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                display: 'flex',
+                gap: 1.25,
+                flexWrap: 'nowrap',
+                alignItems: 'center',
+                overflowX: 'auto',
+                py: '3px',
+                my: '-3px',
+                px: '3px',
+                mx: '-3px',
+                scrollbarWidth: 'none',
+                '&::-webkit-scrollbar': { display: 'none' },
+              }}
+            >
+              {filters}
+            </Box>
+            {actions && <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, alignItems: 'center' }}>{actions}</Box>}
           </CardContent>
+        )}
+        {selectionBar && (
+          <Box sx={{ flexShrink: 0, pb: 1.25 }}>
+            {selectionBar}
+          </Box>
         )}
         <Box sx={{ flex: 1, minHeight: 0 }}>
           {children}

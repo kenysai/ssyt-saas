@@ -6,7 +6,7 @@ import type { Interview } from '../api'
 import { InterviewCard } from './InterviewCard'
 
 const interview = (over: Partial<Interview> = {}): Interview => ({
-  id: 9, candidate_id: 5, round_number: 2, appointment_time: '2026-10-14T02:00:00Z', interviewer_name: '王成龙', interviewer_user_id: null, interviewer_user_name: null,
+  id: 9, candidate_id: 5, round_number: 2, appointment_time: '2026-10-14T02:00:00Z', interviewer_name: '王成龙',
   result: '待面试', technical_feedback: '', meeting_link: null, meeting_platform: null, job_id: 7, job_title: 'Java', project_team_name: 'T', recorded_by_user_id: 'u1',
   recorded_by_name: 'HR 小李', created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', has_feedback_token: false, feedback_token_expiry: null,
   feedback_submitted_at: null, ...over,

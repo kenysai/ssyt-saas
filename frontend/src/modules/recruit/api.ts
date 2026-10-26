@@ -633,8 +633,6 @@ export interface Interview {
   round_number: number
   appointment_time: string
   interviewer_name: string
-  interviewer_user_id: string | null
-  interviewer_user_name: string | null
   result: InterviewResult
   technical_feedback: string
   meeting_link: string | null
@@ -674,7 +672,6 @@ export interface CreateInterviewRequest {
   round_number?: number
   appointment_time: string // RFC 3339 with a zone
   interviewer_name: string
-  interviewer_user_id?: string | null
   result?: InterviewResult
   technical_feedback?: string
   meeting_link?: string | null
@@ -689,11 +686,6 @@ export interface FeedbackToken {
   token: string
   link: string // relative to the site: /public/interview-feedback/{token}
   expiry: string
-}
-
-export interface InterviewerOption {
-  id: string
-  name: string
 }
 
 export interface ParseLinkResult {
@@ -761,7 +753,6 @@ export const interviewApi = {
   range: (start: string, end: string, creatorIds?: string): Res<CalendarItem[]> =>
     apiClient.get('/api/interviews/range', { params: clean({ start, end, creator_ids: creatorIds }) }) as Res<CalendarItem[]>,
   parseLink: (text: string): Res<ParseLinkResult> => apiClient.post('/api/interviews/parse-link', { text }) as Res<ParseLinkResult>,
-  interviewerOptions: (): Res<InterviewerOption[]> => apiClient.get('/api/interviews/interviewer-options') as Res<InterviewerOption[]>,
 }
 
 // The interviewer's page: no login, the token in the path is the authorisation.

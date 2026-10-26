@@ -93,14 +93,14 @@ export function DepartmentMapPage() {
   const reasonLabel = (r: 'same_name_and_parent' | 'same_name') => t(`wecom.deptMap.reason.${r}`)
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, height: '100%' }}>
-      <Typography variant="body2" color="text.secondary">{t('wecom.deptMap.intro')}</Typography>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minHeight: 0, height: '100%' }}>
+      <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>{t('wecom.deptMap.intro')}</Typography>
 
       {items.length === 0 && !isFetching ? (
         <Alert severity="info">{t('wecom.deptMap.empty')}</Alert>
       ) : (
         <>
-          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
             <Typography variant="body2" sx={{ flex: 1, minWidth: 240 }}>
               {t('wecom.deptMap.summary', { total: items.length, mapped: mappedCount, employees: unmappedEmployees })}
             </Typography>
@@ -112,7 +112,7 @@ export function DepartmentMapPage() {
             </Button>
           </Box>
 
-          <Box sx={{ maxHeight: 460, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
+          <Box sx={{ flex: 1, minHeight: 280, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
             <Table size="small" stickyHeader>
               <TableHead>
                 <TableRow>

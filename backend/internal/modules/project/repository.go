@@ -202,17 +202,17 @@ func (r *Repository) DeleteClient(ctx context.Context, id int) error {
 
 func (r *Repository) CreateProject(ctx context.Context, project *Project) error {
 	query := `
-		INSERT INTO projects (client_id, name, code, description, status, phase, owner_id,
+		INSERT INTO projects (client_id, name, code, description, status, phase, owner_id, project_manager_id,
 			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
 			level_system_name, level_values, level_labels, cert_levels, client_owner_name, client_owner_phone, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $21)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $22)
 		RETURNING id, created_at, updated_at
 	`
 
 	now := time.Now()
 	err := r.pool.QueryRow(ctx, query,
 		project.ClientID, project.Name, project.Code, project.Description,
-		project.Status, project.Phase, project.OwnerID,
+		project.Status, project.Phase, project.OwnerID, project.ProjectManagerID,
 		project.StartDate, project.EndDate, project.EstimatedEndDate,
 		project.ContractAmount, project.BillingType, project.BillingFrequency,
 		project.Notes,
@@ -229,7 +229,7 @@ func (r *Repository) CreateProject(ctx context.Context, project *Project) error 
 
 func (r *Repository) GetProjectByID(ctx context.Context, id int) (*Project, error) {
 	query := `
-		SELECT id, client_id, name, code, description, status, phase, owner_id,
+		SELECT id, client_id, name, code, description, status, phase, owner_id, project_manager_id,
 			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
 			level_system_name, level_values, level_labels, cert_levels,
 			client_owner_name, client_owner_phone,
@@ -240,7 +240,7 @@ func (r *Repository) GetProjectByID(ctx context.Context, id int) (*Project, erro
 	project := &Project{}
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&project.ID, &project.ClientID, &project.Name, &project.Code, &project.Description,
-		&project.Status, &project.Phase, &project.OwnerID,
+		&project.Status, &project.Phase, &project.OwnerID, &project.ProjectManagerID,
 		&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
 		&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
 		&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
@@ -289,6 +289,38 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 		args = append(args, *filter.OwnerID)
 		argIndex++
 	}
+	if filter.ProjectManagerID != nil {
+		conditions = append(conditions, fmt.Sprintf("p.project_manager_id = $%d", argIndex))
+		args = append(args, *filter.ProjectManagerID)
+		argIndex++
+	}
+	if selfEmpID, self := datascope.IsSelf(ctx); self {
+		conditions = append(conditions, fmt.Sprintf(`(
+			p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
+				SELECT 1 FROM project_assignments pa
+				WHERE pa.project_id = p.id AND pa.employee_id = $%d AND pa.deleted_at IS NULL
+			)
+		)`, argIndex, argIndex, argIndex))
+		args = append(args, selfEmpID)
+		argIndex++
+	} else if deptIDs, scoped := datascope.From(ctx); scoped {
+		var deptParts []string
+		deptParts = append(deptParts, fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM employee_departments ed
+			WHERE ed.department_id = ANY($%d) AND (ed.employee_id = p.owner_id OR ed.employee_id = p.project_manager_id)
+		)`, argIndex))
+		deptParts = append(deptParts, fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM project_assignments pa
+			JOIN employee_departments ed ON ed.employee_id = pa.employee_id
+			WHERE pa.project_id = p.id AND pa.deleted_at IS NULL AND ed.department_id = ANY($%d)
+		)`, argIndex))
+		if empID := datascope.EmployeeID(ctx); empID > 0 {
+			deptParts = append(deptParts, fmt.Sprintf("p.owner_id = %d OR p.project_manager_id = %d", empID, empID))
+		}
+		conditions = append(conditions, "("+strings.Join(deptParts, " OR ")+")")
+		args = append(args, deptIDs)
+		argIndex++
+	}
 
 	whereClause := strings.Join(conditions, " AND ")
 
@@ -312,17 +344,18 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 	offset := (page - 1) * pageSize
 
 	// The headcount counts the people the request may see (a department-scoped request counts only its own
-	// department's people), so it agrees with the member list the same request gets.
+	// department's people, plus all members of projects where the caller is owner or project manager), so it
+	// agrees with the member list the same request gets.
 	memberScope := ""
 	if ids, scoped := datascope.From(ctx); scoped {
-		memberScope = " AND " + datascope.Condition("a.employee_id", argIndex)
+		memberScope = " AND " + datascope.ConditionWithManagedProjects(ctx, "a.employee_id", "a.project_id", argIndex)
 		args = append(args, ids)
 		argIndex++
 	}
 	args = append(args, pageSize, offset)
 
 	listQuery := fmt.Sprintf(`
-		SELECT p.id, p.client_id, p.name, p.code, p.description, p.status, p.phase, p.owner_id,
+		SELECT p.id, p.client_id, p.name, p.code, p.description, p.status, p.phase, p.owner_id, p.project_manager_id,
 			p.start_date, p.end_date, p.estimated_end_date, p.contract_amount, p.billing_type, p.billing_frequency, p.notes,
 			p.level_system_name, p.level_values, p.level_labels, p.cert_levels,
 			p.client_owner_name, p.client_owner_phone,
@@ -343,7 +376,7 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 		project := &Project{}
 		err := rows.Scan(
 			&project.ID, &project.ClientID, &project.Name, &project.Code, &project.Description,
-			&project.Status, &project.Phase, &project.OwnerID,
+			&project.Status, &project.Phase, &project.OwnerID, &project.ProjectManagerID,
 			&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
 			&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
 			&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
@@ -365,17 +398,17 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 
 func (r *Repository) UpdateProject(ctx context.Context, project *Project) error {
 	query := `
-		UPDATE projects SET name = $2, code = $3, description = $4, phase = $5, owner_id = $6,
-			start_date = $7, end_date = $8, estimated_end_date = $9, contract_amount = $10,
-			billing_type = $11, billing_frequency = $12, notes = $13,
-			level_system_name = $14, level_values = $15, level_labels = $16, cert_levels = $17,
-			client_owner_name = $18, client_owner_phone = $19, updated_at = $20
+		UPDATE projects SET name = $2, code = $3, description = $4, phase = $5, owner_id = $6, project_manager_id = $7,
+			start_date = $8, end_date = $9, estimated_end_date = $10, contract_amount = $11,
+			billing_type = $12, billing_frequency = $13, notes = $14,
+			level_system_name = $15, level_values = $16, level_labels = $17, cert_levels = $18,
+			client_owner_name = $19, client_owner_phone = $20, updated_at = $21
 		WHERE id = $1 AND deleted_at IS NULL
 	`
 
 	now := time.Now()
 	result, err := r.pool.Exec(ctx, query,
-		project.ID, project.Name, project.Code, project.Description, project.Phase, project.OwnerID,
+		project.ID, project.Name, project.Code, project.Description, project.Phase, project.OwnerID, project.ProjectManagerID,
 		project.StartDate, project.EndDate, project.EstimatedEndDate, project.ContractAmount,
 		project.BillingType, project.BillingFrequency, project.Notes,
 		project.LevelSystemName, project.LevelValues, project.LevelLabels, project.CertLevels,
@@ -529,7 +562,7 @@ func (r *Repository) DeleteAttachment(ctx context.Context, id int) error {
 
 func (r *Repository) GetProjectByCode(ctx context.Context, code string) (*Project, error) {
 	query := `
-		SELECT id, client_id, name, code, description, status, phase, owner_id,
+		SELECT id, client_id, name, code, description, status, phase, owner_id, project_manager_id,
 			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
 			level_system_name, level_values, level_labels, cert_levels,
 			client_owner_name, client_owner_phone,
@@ -540,7 +573,7 @@ func (r *Repository) GetProjectByCode(ctx context.Context, code string) (*Projec
 	project := &Project{}
 	err := r.pool.QueryRow(ctx, query, code).Scan(
 		&project.ID, &project.ClientID, &project.Name, &project.Code, &project.Description,
-		&project.Status, &project.Phase, &project.OwnerID,
+		&project.Status, &project.Phase, &project.OwnerID, &project.ProjectManagerID,
 		&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
 		&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
 		&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
@@ -559,7 +592,7 @@ func (r *Repository) GetProjectByCode(ctx context.Context, code string) (*Projec
 
 func (r *Repository) GetProjectByClientAndName(ctx context.Context, clientID int, name string) (*Project, error) {
 	query := `
-		SELECT id, client_id, name, code, description, status, phase, owner_id,
+		SELECT id, client_id, name, code, description, status, phase, owner_id, project_manager_id,
 			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
 			level_system_name, level_values, level_labels, cert_levels,
 			client_owner_name, client_owner_phone,
@@ -570,7 +603,7 @@ func (r *Repository) GetProjectByClientAndName(ctx context.Context, clientID int
 	project := &Project{}
 	err := r.pool.QueryRow(ctx, query, clientID, name).Scan(
 		&project.ID, &project.ClientID, &project.Name, &project.Code, &project.Description,
-		&project.Status, &project.Phase, &project.OwnerID,
+		&project.Status, &project.Phase, &project.OwnerID, &project.ProjectManagerID,
 		&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
 		&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
 		&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,

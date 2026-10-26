@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Box, Button, Chip, FormControl, IconButton, InputLabel, MenuItem, Select, Tooltip, Typography } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon, PersonSearch as FindIcon, Refresh as RefreshIcon } from '@mui/icons-material'
 import type { GridColDef } from '@mui/x-data-grid'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { JOB_STATUSES, jobApi, teamApi, type Job, type ProjectTeam } from '../api'
@@ -22,6 +23,8 @@ export function JobListPage() {
   const [editing, setEditing] = useState<Job | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Job | null>(null)
   const [finding, setFinding] = useState<Job | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [prefillJob, setPrefillJob] = useState<{ teamId?: number; title?: string } | null>(null)
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['jobs', filter],
@@ -33,6 +36,17 @@ export function JobListPage() {
   const loadFailed = isError || isBrokenResponse(data, 'list')
   // "no team" is only told when the server did answer with an empty list
   const noTeams = teamsRes !== undefined && !isBrokenResponse(teamsRes, 'list') && teams.length === 0
+
+  useEffect(() => {
+    const newJobParam = searchParams.get('new_job')
+    if (!newJobParam || teams.length === 0) return
+    const projectIdParam = Number(searchParams.get('project_id')) || null
+    const titleParam = searchParams.get('title') || ''
+    const matchedTeam = projectIdParam ? teams.find((tm) => tm.project_id === projectIdParam) : undefined
+    setPrefillJob({ teamId: matchedTeam?.id ?? teams[0]?.id, title: titleParam })
+    setEditing('new')
+    setSearchParams({}, { replace: true })
+  }, [searchParams, teams, setSearchParams])
 
   const remove = useMutation({
     mutationFn: (id: number) => jobApi.remove(id),
@@ -65,28 +79,28 @@ export function JobListPage() {
         </Box>
       ),
     },
-    { field: 'project_team_name', headerName: t('recruit.column.team'), width: 160 },
-    { field: 'base_location', headerName: t('recruit.column.base'), width: 110 },
-    { field: 'headcount', headerName: t('recruit.column.headcount'), width: 80 },
-    { field: 'candidate_count', headerName: t('recruit.column.candidateCount'), width: 90 },
-    { field: 'onboarded_count', headerName: t('recruit.column.onboardedCount'), width: 90 },
+    { field: 'project_team_name', headerName: t('recruit.column.team'), width: 150 },
+    { field: 'base_location', headerName: t('recruit.column.base'), width: 96 },
+    { field: 'headcount', headerName: t('recruit.column.headcount'), width: 76 },
+    { field: 'candidate_count', headerName: t('recruit.column.candidateCount'), width: 84 },
+    { field: 'onboarded_count', headerName: t('recruit.column.onboardedCount'), width: 84 },
     {
       field: 'salary_min',
       headerName: t('recruit.column.salary'),
-      width: 110,
+      width: 105,
       sortable: false,
       valueGetter: (_, row) => formatSalaryRange(row.salary_min, row.salary_max),
     },
     {
       field: 'status',
       headerName: t('recruit.column.jobStatus'),
-      width: 100,
+      width: 96,
       renderCell: ({ row }) => <Chip size="small" color={row.status === '招聘中' ? 'success' : 'default'} label={jobStatusLabel(t, row.status)} />,
     },
     {
       field: 'actions',
       headerName: t('common.label.actions'),
-      width: 140,
+      width: 108,
       sortable: false,
       renderCell: ({ row }) => (
         <Box>
@@ -146,7 +160,17 @@ export function JobListPage() {
         </Box>
       </Box>
       {finding && <FindFromPoolDialog job={finding} onClose={() => setFinding(null)} />}
-      {editing && <JobFormDialog job={editing === 'new' ? undefined : editing} defaultTeamId={teams[0]?.id} onClose={() => setEditing(null)} />}
+      {editing && (
+        <JobFormDialog
+          job={editing === 'new' ? undefined : editing}
+          defaultTeamId={prefillJob?.teamId ?? teams[0]?.id}
+          defaultTitle={prefillJob?.title}
+          onClose={() => {
+            setEditing(null)
+            setPrefillJob(null)
+          }}
+        />
+      )}
       <ConfirmDialog
         open={!!deleting}
         title={t('recruit.dialog.deleteJob')}

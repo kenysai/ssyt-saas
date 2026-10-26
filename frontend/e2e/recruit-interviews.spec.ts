@@ -36,11 +36,13 @@ test.describe('recruitment interviews', () => {
   const candidateIds: number[] = []
   const jobIds: number[] = []
   const teamIds: number[] = []
+  const employeeIds: number[] = []
   test.beforeAll(async () => { api = await Api.create() })
   test.afterAll(async () => {
     for (const id of candidateIds) await api.purgeCandidate(id)
     for (const id of jobIds) await api.del(`/api/jobs/${id}`)
     for (const id of teamIds) await api.del(`/api/project-teams/${id}`)
+    for (const id of employeeIds) await api.del(`/api/employees/${id}`)
     await api.dispose()
   })
 
@@ -72,7 +74,9 @@ test.describe('recruitment interviews', () => {
 
   test('schedule an interview in the record: the invitation is parsed, the stage moves to interviewing and the timeline says so', async ({ page }) => {
     const { cand } = await candidateAt('待审')
-    const interviewer = uniq('Iv')
+    const emp = await api.createEmployee(uniq('Iv'))
+    employeeIds.push(emp.id)
+    const interviewer = emp.name
     const day = inDays(9)
     const drawer = await openDrawer(page, cand.name)
 
@@ -91,6 +95,7 @@ test.describe('recruitment interviews', () => {
     await expect(form.getByRole('status')).toContainText('已识别：')
     await expect(form.getByText('腾讯会议')).toBeVisible()
     await form.getByLabel(t('recruit.field.interviewer_name')).fill(interviewer)
+    await page.getByRole('option', { name: `${emp.name} (${emp.employee_no})` }).click()
     await form.getByRole('button', { name: t('common.action.save') }).click()
     await expect(toast(page, t('recruit.toast.interviewSaved'))).toBeVisible()
 

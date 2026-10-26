@@ -1,14 +1,39 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Typography, Avatar, Table, TableBody, TableCell, TableHead, TableRow, Skeleton, Chip, IconButton } from '@mui/material'
-import { Visibility as VisibilityIcon } from '@mui/icons-material'
-import { useQuery } from '@tanstack/react-query'
+import {
+  Box,
+  Typography,
+  Avatar,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  Skeleton,
+  Chip,
+  IconButton,
+  Tooltip,
+  Button,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+} from '@mui/material'
+import { DriveFileMoveOutlined as AdjustDeptIcon } from '@mui/icons-material'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Employee, EmployeeProjectCertification, EmployeeClientCertification } from '@/modules/employee/api'
-import type { Department } from '../api'
-import { BASE_LEVEL_LABELS, type BaseLevel, certificationApi } from '@/modules/employee/api'
+import { departmentApi, type Department } from '../api'
+import { BASE_LEVEL_LABELS, type BaseLevel, certificationApi, employeeApi } from '@/modules/employee/api'
 import { EmployeeProjectInfo } from '@/modules/employee/components/EmployeeProjectInfo'
 import { EmployeeAuditHistory } from '@/modules/employee/components/EmployeeAuditHistory'
-import { StatusChip, WeComStatusChip, DetailDrawer, DetailSection, DetailField } from '@/components'
+import { useToast, StatusChip, WeComStatusChip, DetailDrawer, DetailSection, DetailField, DepartmentCascader } from '@/components'
+import { flattenWithPath } from '../deptTree'
+import { useAuthStore } from '@/store/authStore'
+import { apiErrorMessage } from '@/utils/apiError'
 import { formatDate } from '@/utils/date'
 
 interface DeptDetailPanelProps {
@@ -16,15 +41,79 @@ interface DeptDetailPanelProps {
   departmentName?: string
   // The department itself and its path in the tree ("A / B"), for the header; the people are `employees`.
   department?: Department
+  departments?: Department[]
   path?: string
   employees: Employee[]
   isLoading?: boolean
 }
 
-export function DeptDetailPanel({ departmentId, departmentName, department, path, employees, isLoading }: DeptDetailPanelProps) {
+export function DeptDetailPanel({ departmentId, departmentName, department, departments, path, employees, isLoading }: DeptDetailPanelProps) {
   const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [adjustingEmp, setAdjustingEmp] = useState<Employee | null>(null)
+  const [deptIds, setDeptIds] = useState<number[]>([])
+  const [primaryDeptId, setPrimaryDeptId] = useState<string>('')
   const { t } = useTranslation()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const canEditEmployee = useAuthStore((s) => s.hasPermission('employee:edit'))
+
+  const { data: treeData } = useQuery({
+    queryKey: ['departments', 'tree'],
+    queryFn: departmentApi.tree,
+    enabled: !departments && (!!adjustingEmp || drawerOpen),
+  })
+  const deptTree = useMemo(
+    () => departments ?? (treeData?.success ? treeData.data.departments : []),
+    [departments, treeData],
+  )
+  const deptPathMap = useMemo(() => {
+    const map: Record<number, string> = {}
+    for (const d of flattenWithPath(deptTree)) {
+      map[d.id] = d.path
+    }
+    return map
+  }, [deptTree])
+
+  const openAdjustDept = (emp: Employee) => {
+    const currentIds = emp.departments?.map((d) => d.department_id) ?? (departmentId ? [departmentId] : [])
+    const primary = emp.departments?.find((d) => d.is_primary)?.department_id ?? currentIds[0]
+    setAdjustingEmp(emp)
+    setDeptIds(currentIds)
+    setPrimaryDeptId(primary ? String(primary) : '')
+  }
+
+  const handleDeptIdsChange = (ids: number[]) => {
+    setDeptIds(ids)
+    if (!ids.includes(Number(primaryDeptId))) {
+      setPrimaryDeptId(ids[0] ? String(ids[0]) : '')
+    }
+  }
+
+  const adjustDeptMutation = useMutation({
+    mutationFn: ({ id, department_ids, primary_dept_id }: { id: number; department_ids: number[]; primary_dept_id?: number }) =>
+      employeeApi.update(id, { department_ids, primary_dept_id }),
+    onSuccess: (res) => {
+      toast.success(t('org.deptDetail.adjustDeptSuccess'))
+      if (res.success && res.data && selectedEmp?.id === res.data.id) {
+        setSelectedEmp(res.data)
+      }
+      queryClient.invalidateQueries({ queryKey: ['employees'] })
+      queryClient.invalidateQueries({ queryKey: ['departments'] })
+      setAdjustingEmp(null)
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('org.deptDetail.adjustDeptError'))),
+  })
+
+  const handleAdjustDeptSubmit = () => {
+    if (!adjustingEmp) return
+    const primary = deptIds.includes(Number(primaryDeptId)) ? Number(primaryDeptId) : deptIds[0]
+    adjustDeptMutation.mutate({
+      id: adjustingEmp.id,
+      department_ids: deptIds,
+      primary_dept_id: primary,
+    })
+  }
 
   // 获取部门内所有员工的认证信息（批量查询，使用聚合API）
   const employeeIds = employees.map(emp => emp.id)
@@ -209,12 +298,23 @@ export function DeptDetailPanel({ departmentId, departmentName, department, path
               <TableCell sx={{ width: 120 }}>{t('employee.field.workplace')}</TableCell>
               <TableCell>{t('org.deptDetail.col.certification')}</TableCell>
               <TableCell sx={{ width: 80 }}>{t('common.label.status')}</TableCell>
-              <TableCell sx={{ width: 56 }}>{t('common.label.actions')}</TableCell>
+              {canEditEmployee && <TableCell sx={{ width: 56 }}>{t('common.label.actions')}</TableCell>}
             </TableRow>
           </TableHead>
           <TableBody>
             {employees.map((emp) => (
-              <TableRow key={emp.id}>
+              <TableRow
+                key={emp.id}
+                hover
+                sx={{ cursor: 'pointer' }}
+                onClick={(e) => {
+                  const selection = typeof window !== 'undefined' ? window.getSelection?.() : null
+                  if (selection && selection.toString().trim().length > 0) return
+                  const target = e.target as HTMLElement | null
+                  if (target?.closest('button, a, input, [role="button"], [data-field="actions"]')) return
+                  handleViewDetails(emp)
+                }}
+              >
                 <TableCell>{emp.name}</TableCell>
                 <TableCell>{emp.employee_no}</TableCell>
                 <TableCell>{(() => {
@@ -249,16 +349,66 @@ export function DeptDetailPanel({ departmentId, departmentName, department, path
                 <TableCell>
                   <StatusChip status={emp.status} />
                 </TableCell>
-                <TableCell>
-                  <IconButton size="small" onClick={() => handleViewDetails(emp)}>
-                    <VisibilityIcon fontSize="small" />
-                  </IconButton>
-                </TableCell>
+                {canEditEmployee && (
+                  <TableCell data-field="actions">
+                    <Tooltip title={t('org.deptDetail.adjustDept')}>
+                      <IconButton
+                        size="small"
+                        aria-label={t('org.deptDetail.adjustDept')}
+                        onClick={() => openAdjustDept(emp)}
+                      >
+                        <AdjustDeptIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </Box>
+
+      {/* 调整部门归属弹窗 */}
+      <Dialog open={!!adjustingEmp} onClose={() => setAdjustingEmp(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>
+          {t('org.deptDetail.adjustDeptTitle', { name: adjustingEmp?.name ?? '' })}
+        </DialogTitle>
+        <DialogContent>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <DepartmentCascader
+              fullWidth
+              departments={deptTree}
+              label={t('common.label.department')}
+              value={deptIds}
+              onChange={handleDeptIdsChange}
+            />
+            <FormControl fullWidth disabled={deptIds.length === 0}>
+              <InputLabel>{t('employee.field.primaryDept')}</InputLabel>
+              <Select
+                value={deptIds.includes(Number(primaryDeptId)) ? primaryDeptId : ''}
+                label={t('employee.field.primaryDept')}
+                onChange={(e) => setPrimaryDeptId(e.target.value)}
+              >
+                {deptIds.map((id) => (
+                  <MenuItem key={id} value={String(id)}>
+                    {deptPathMap[id] ?? id}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAdjustingEmp(null)}>{t('common.action.cancel')}</Button>
+          <Button
+            variant="contained"
+            disabled={adjustDeptMutation.isPending}
+            onClick={handleAdjustDeptSubmit}
+          >
+            {t('common.action.save')}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* 员工详情 Drawer */}
       <DetailDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={t('employee.drawer.title')}>
@@ -268,7 +418,7 @@ export function DeptDetailPanel({ departmentId, departmentName, department, path
               <Avatar src={selectedEmp.avatar || undefined} sx={{ width: 56, height: 56, fontSize: '1.25rem' }}>
                 {selectedEmp.name.slice(0, 1)}
               </Avatar>
-              <Box sx={{ minWidth: 0 }}>
+              <Box sx={{ minWidth: 0, flex: 1 }}>
                 <Typography variant="h5" noWrap>
                   {selectedEmp.name}
                   {selectedEmp.english_name && (
@@ -280,10 +430,22 @@ export function DeptDetailPanel({ departmentId, departmentName, department, path
                   <Typography variant="body2" color="text.secondary">{selectedEmp.employee_no}</Typography>
                 </Box>
               </Box>
+              {canEditEmployee && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<AdjustDeptIcon fontSize="small" />}
+                  onClick={() => openAdjustDept(selectedEmp)}
+                >
+                  {t('org.deptDetail.adjustDept')}
+                </Button>
+              )}
             </Box>
 
             <DetailSection title={t('employee.drawer.basic')}>
-              <DetailField label={t('employee.field.primaryDept')}>{selectedEmp.departments?.map((d) => d.department?.name).join(', ')}</DetailField>
+              <DetailField label={t('employee.field.primaryDept')}>
+                {selectedEmp.departments?.map((d) => deptPathMap[d.department_id] || d.department?.name).filter(Boolean).join(', ')}
+              </DetailField>
               <DetailField label={t('employee.field.workplace')}>{selectedEmp.workplace?.name}</DetailField>
               <DetailField label={t('employee.field.baseCity')}>{selectedEmp.base_city}</DetailField>
               <DetailField label={t('employee.field.position')}>{selectedEmp.position}</DetailField>

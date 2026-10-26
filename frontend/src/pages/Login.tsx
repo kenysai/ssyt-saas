@@ -65,7 +65,11 @@ export function Login() {
         name: 'Developer',
         roles: ['admin'],
       }
+      const { setMenus, setPermissions, loadUserMenus } = useAuthStore.getState()
       login('mock-dev-token', 'mock-refresh-token', mockUser)
+      setMenus([])
+      setPermissions([])
+      await loadUserMenus()
       toast.success(t('login.mockSuccess'))
       navigate('/')
     } catch {

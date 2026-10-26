@@ -18,6 +18,10 @@ type rbacRepo interface {
 	GetUserPermissions(ctx context.Context, userID string) ([]string, error)
 }
 
+type rbacEmployeeIDRepo interface {
+	GetUserEmployeeID(ctx context.Context, userID string) (*int, error)
+}
+
 // RBACMiddleware provides role-based access control middleware
 type RBACMiddleware struct {
 	repo rbacRepo
@@ -52,23 +56,43 @@ func (rm *RBACMiddleware) InjectDataScope() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		if scope != "department" {
+		switch scope {
+		case "department":
+			deptIDs, err := rm.repo.GetUserDepartmentIDs(ctx, userID)
+			if err != nil {
+				zap.L().Error("load user department ids", zap.String("user_id", userID), zap.Error(err))
+				response.Error(c, apperrors.Internal) // logged just above
+				c.Abort()
+				return
+			}
+			if deptIDs == nil {
+				deptIDs = []int{}
+			}
+			empID := GetEmployeeID(c)
+			if empID <= 0 {
+				if empRepo, ok := rm.repo.(rbacEmployeeIDRepo); ok {
+					if resolved, err := empRepo.GetUserEmployeeID(ctx, userID); err == nil && resolved != nil {
+						empID = *resolved
+					}
+				}
+			}
+			c.Set("data_scope", "department")
+			c.Set("scope_dept_ids", deptIDs)
+			c.Set("scope_employee_id", empID)
+		case "own":
+			empID := GetEmployeeID(c)
+			if empID <= 0 {
+				if empRepo, ok := rm.repo.(rbacEmployeeIDRepo); ok {
+					if resolved, err := empRepo.GetUserEmployeeID(ctx, userID); err == nil && resolved != nil {
+						empID = *resolved
+					}
+				}
+			}
+			c.Set("data_scope", "own")
+			c.Set("scope_employee_id", empID)
+		default:
 			c.Set("data_scope", "all")
-			c.Next()
-			return
 		}
-		deptIDs, err := rm.repo.GetUserDepartmentIDs(ctx, userID)
-		if err != nil {
-			zap.L().Error("load user department ids", zap.String("user_id", userID), zap.Error(err))
-			response.Error(c, apperrors.Internal) // logged just above
-			c.Abort()
-			return
-		}
-		if deptIDs == nil {
-			deptIDs = []int{}
-		}
-		c.Set("data_scope", "department")
-		c.Set("scope_dept_ids", deptIDs)
 		c.Next()
 	}
 }
@@ -115,15 +139,28 @@ func (rm *RBACMiddleware) InjectRecruitScope() gin.HandlerFunc {
 	}
 }
 
-// ScopeContext puts a department-scoped request's departments into the request context (see package
+// ScopeContext puts a department- or own-scoped request's scope into the request context (see package
 // datascope), for the routes whose queries honour it. Requests that are not limited pass untouched.
 func ScopeContext() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if GetDataScope(c) == "department" {
-			c.Request = c.Request.WithContext(datascope.With(c.Request.Context(), GetScopeDeptIDs(c)))
+		switch GetDataScope(c) {
+		case "department":
+			c.Request = c.Request.WithContext(datascope.WithDeptAndEmployee(c.Request.Context(), GetScopeDeptIDs(c), GetScopeEmployeeID(c)))
+		case "own":
+			c.Request = c.Request.WithContext(datascope.WithSelf(c.Request.Context(), GetScopeEmployeeID(c)))
 		}
 		c.Next()
 	}
+}
+
+// GetScopeEmployeeID retrieves the employee ID for own-scoped requests
+func GetScopeEmployeeID(c *gin.Context) int {
+	if v, exists := c.Get("scope_employee_id"); exists {
+		if id, ok := v.(int); ok {
+			return id
+		}
+	}
+	return GetEmployeeID(c)
 }
 
 // GetDataScope retrieves data_scope from context

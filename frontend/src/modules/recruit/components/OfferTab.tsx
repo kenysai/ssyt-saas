@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  Alert, Box, Button, Checkbox, Chip, FormControlLabel, FormHelperText, MenuItem, Paper, TextField, Typography,
+  Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, FormHelperText, MenuItem, Paper, TextField, Typography,
 } from '@mui/material'
 import {
   Add as AddIcon, Block as WithdrawIcon, Check as AcceptIcon, Close as RejectIcon, ContentCopy as CopyIcon, Delete as DeleteIcon,
-  Description as OfferIcon, Edit as EditIcon, Link as LinkIcon, PictureAsPdf as PdfIcon,
+  Description as OfferIcon, Edit as EditIcon, EmailOutlined as EmailIcon, Link as LinkIcon, PictureAsPdf as PdfIcon, HourglassEmpty as PendingIcon,
 } from '@mui/icons-material'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -15,7 +15,7 @@ import {
   OFFER_REJECT_REASONS, offerApi, type CandidateDetail, type Offer, type OfferLetterData, type OfferStatus,
 } from '../api'
 import {
-  buildOfferLinkText, buildOfferText, copyText, emptyOfferForm, fixedZh, formToInput, formToPreviewOffer, offerLetterData, offerReasonLabel,
+  buildOfferEmailTemplate, buildOfferLinkText, buildOfferText, copyText, emptyOfferForm, fixedZh, formToInput, formToPreviewOffer, offerLetterData, offerReasonLabel,
   offerStatusLabel, offerToForm, type OfferFormState,
 } from '../offerUtils'
 import { errorMessage, formatDate, formatDateTime, isBrokenResponse, listOf } from '../utils'
@@ -78,6 +78,7 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
   const [busy, setBusy] = useState(false)
   const [linkCopied, setLinkCopied] = useState<number | null>(null)
   const [textCopied, setTextCopied] = useState<number | null>(null)
+  const [emailDialog, setEmailDialog] = useState<{ to: string; subject: string; body: string } | null>(null)
   const timers = useRef<number[]>([])
   useEffect(() => () => timers.current.forEach(window.clearTimeout), [])
   const flash = (set: (id: number | null) => void, id: number) => {
@@ -226,6 +227,24 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
   const companyOf = (o: Offer) => companies.find((c) => c.id === o.company_id) ?? null
   const letterOf = (o: Offer) => offerLetterData(o, candidate.name, companyOf(o))
 
+  const openOfferEmail = (offer: Offer) => run(async () => {
+    let path: string
+    try {
+      path = data(await offerApi.generateLink(cid, offer.id)).link
+    } catch (err) {
+      fail(err, t('recruit.toast.offerLinkFailed'))
+      return
+    }
+    refresh()
+    const link = window.location.origin + path
+    const tpl = buildOfferEmailTemplate(offer, candidate.name, link, companyOf(offer))
+    setEmailDialog({
+      to: (candidate.email ?? '').trim(),
+      subject: tpl.subject,
+      body: tpl.body,
+    })
+  })
+
   // The companies the form offers: the active ones, and the one a draft already has even when it was switched off
   // since (the server then says why it cannot be saved as it is).
   const formCompanies = (() => {
@@ -329,6 +348,16 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
                       >
                         {linkCopied === o.id ? t('recruit.action.offerLinkCopied') : t('recruit.action.offerCopyLink')}
                       </Button>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="secondary"
+                        startIcon={<EmailIcon />}
+                        disabled={busy || inPool}
+                        onClick={() => openOfferEmail(o)}
+                      >
+                        {t('projectLink.offerEmailBtn')}
+                      </Button>
                       <Button size="small" variant="contained" color="success" startIcon={<AcceptIcon />} disabled={busy || inPool} onClick={() => setConfirm({ kind: 'accept', offer: o })}>
                         {t('recruit.action.offerMarkAccepted')}
                       </Button>
@@ -365,10 +394,17 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
               </Box>
 
               {o.status === '已发出' && canOffer && (
-                <Typography variant="caption" color="text.secondary">
-                  {t('recruit.label.offer.linkRegenerates')}
-                  {o.link_expires_at ? ` ${t('recruit.label.offer.linkExpires', { time: formatDateTime(o.link_expires_at) })}` : ''}
-                </Typography>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                  <Typography variant="caption" color="info.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontWeight: 500 }}>
+                    <PendingIcon sx={{ fontSize: 14 }} />
+                    {t('projectLink.offerConfirmTrackPending')}
+                    {o.link_expires_at ? t('projectLink.offerConfirmTrackExpires', { time: formatDateTime(o.link_expires_at) }) : ''}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {t('recruit.label.offer.linkRegenerates')}
+                    {o.link_expires_at ? ` ${t('recruit.label.offer.linkExpires', { time: formatDateTime(o.link_expires_at) })}` : ''}
+                  </Typography>
+                </Box>
               )}
 
               {rejecting === o.id && (
@@ -437,6 +473,75 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
       )}
 
       {print && <OfferPrintDialog data={print} onClose={() => setPrint(null)} />}
+      <Dialog open={emailDialog !== null} onClose={() => setEmailDialog(null)} maxWidth="md" fullWidth>
+        {emailDialog && (
+          <>
+            <DialogTitle>{t('projectLink.offerEmailDialogTitle')}</DialogTitle>
+            <DialogContent>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+                <Alert severity="info">{t('projectLink.offerEmailDialogHint')}</Alert>
+                {!emailDialog.to.trim() && (
+                  <Alert severity="warning">{t('projectLink.offerEmailMissingWarn')}</Alert>
+                )}
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('projectLink.offerEmailToLabel')}
+                  placeholder={t('projectLink.offerEmailToPlaceholder')}
+                  value={emailDialog.to}
+                  onChange={(e) => setEmailDialog({ ...emailDialog, to: e.target.value })}
+                />
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('projectLink.offerEmailSubjectLabel')}
+                  value={emailDialog.subject}
+                  onChange={(e) => setEmailDialog({ ...emailDialog, subject: e.target.value })}
+                />
+                <TextField
+                  size="small"
+                  fullWidth
+                  multiline
+                  minRows={12}
+                  maxRows={18}
+                  label={t('projectLink.offerEmailBodyLabel')}
+                  value={emailDialog.body}
+                  onChange={(e) => setEmailDialog({ ...emailDialog, body: e.target.value })}
+                />
+              </Box>
+            </DialogContent>
+            <DialogActions sx={{ px: 3, pb: 2, flexWrap: 'wrap', gap: 1 }}>
+              <Button onClick={() => setEmailDialog(null)}>{t('common.action.close')}</Button>
+              <Button
+                variant="outlined"
+                startIcon={<CopyIcon />}
+                onClick={async () => {
+                  if (await copyText(emailDialog.subject)) toast.success(t('projectLink.offerEmailCopied'))
+                }}
+              >
+                {t('projectLink.offerEmailCopySubject')}
+              </Button>
+              <Button
+                variant="outlined"
+                startIcon={<CopyIcon />}
+                onClick={async () => {
+                  if (await copyText(emailDialog.body)) toast.success(t('projectLink.offerEmailCopied'))
+                }}
+              >
+                {t('projectLink.offerEmailCopyBody')}
+              </Button>
+              <Button
+                variant="contained"
+                startIcon={<EmailIcon />}
+                component="a"
+                href={`mailto:${encodeURIComponent(emailDialog.to.trim())}?subject=${encodeURIComponent(emailDialog.subject)}&body=${encodeURIComponent(emailDialog.body)}`}
+              >
+                {t('projectLink.offerEmailOpenClient')}
+              </Button>
+            </DialogActions>
+          </>
+        )}
+      </Dialog>
       <ConfirmDialog
         open={confirm !== null}
         title={confirm ? t(`recruit.dialog.offer.${confirm.kind}Title`) : ''}

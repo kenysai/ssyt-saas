@@ -24,7 +24,12 @@ export function refreshAccessToken(): Promise<string | null> {
 }
 
 async function requestNewAccessToken(): Promise<string | null> {
+  const currentAccessToken = localStorage.getItem('access_token')
   const refreshToken = localStorage.getItem('refresh_token')
+  // Mock tokens do not expire and cannot be refreshed via /api/auth/refresh
+  if (currentAccessToken?.startsWith('mock-dev-token') || refreshToken === 'mock-refresh-token') {
+    return null
+  }
   if (!refreshToken) return null
 
   try {

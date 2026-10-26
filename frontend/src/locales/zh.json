@@ -100,6 +100,14 @@
     "error": {
       "noAccess": "无访问权限",
       "noAccessDetail": "您没有权限访问此页面，请联系管理员"
+    },
+    "batch": {
+      "selectedCount": "已选择 {{count}} 项",
+      "clearSelection": "取消选择"
+    },
+    "filter": {
+      "more": "更多筛选",
+      "clearMore": "重置筛选"
     }
   },
   "importDialog": {
@@ -161,6 +169,7 @@
     "groupOrg": "组织与人员",
     "groupWork": "项目与业务",
     "groupInsight": "分析",
+    "groupTools": "工具",
     "groupSystem": "系统",
     "projectsList": "项目",
     "projectsClients": "客户",
@@ -373,7 +382,19 @@
       "import": "导入",
       "add": "添加员工",
       "wecomSync": "企业微信同步",
-      "linkToEmployee": "关联到该员工"
+      "linkToEmployee": "关联到该员工",
+      "batchUpdate": "批量调整属性"
+    },
+    "batch": {
+      "title": "批量调整员工属性",
+      "hint": "将对已勾选的 {{count}} 名员工批量修改所勾选的属性，未勾选的属性保持原值不变。",
+      "updateDepartment": "调整所属部门",
+      "updateWorkplace": "调整职场",
+      "updateBaseCity": "调整 Base 地",
+      "selectAtLeastOne": "请至少勾选一项要调整的属性",
+      "deptRequired": "请选择至少一个所属部门",
+      "success": "已批量更新 {{count}} 名员工",
+      "partial": "已更新 {{done}}/{{total}} 名员工，{{failed}} 名失败"
     },
     "filter": {
       "searchName": "搜索姓名",
@@ -565,7 +586,11 @@
         "projectTooltip": "项目认证 - 认证时间: {{date}}",
         "clientFallback": "客户{{id}}",
         "projectFallback": "项目{{id}}"
-      }
+      },
+      "adjustDept": "调整部门归属",
+      "adjustDeptTitle": "调整部门归属 — {{name}}",
+      "adjustDeptSuccess": "部门归属已更新",
+      "adjustDeptError": "部门归属更新失败"
     },
     "cert": {
       "type": {
@@ -666,10 +691,13 @@
     },
     "dataScope": {
       "departmentLimits": "部门范围：只看本部门及子部门的员工，以及他们的分配（员工列表、资产列表、人员分配、项目人数、员工分配报表）。项目、客户、发票、认证记录（招聘有自己的数据范围，见下）和其他报表仍显示全公司数据。账号绑定的员工必须有部门，否则什么都看不到。",
+      "ownLimits": "仅本人：只看自己关联员工的档案、资产及项目分配记录。账号必须绑定员工，否则什么都看不到。",
       "all": "全部数据",
       "department": "本部门及子部门",
+      "own": "仅本人",
       "allShort": "全部",
-      "departmentShort": "本部门"
+      "departmentShort": "本部门",
+      "ownShort": "仅本人"
     },
     "recruitDataScope": {
       "all": "全部候选人",
@@ -779,7 +807,16 @@
       "unassign": "取消分配",
       "repairStart": "送修",
       "repairEnd": "修复完成",
-      "outbound": "出库"
+      "outbound": "出库",
+      "batchAssign": "批量分配",
+      "batchUnassign": "批量取消分配"
+    },
+    "batch": {
+      "assignTitle": "批量分配设备（{{count}} 台）",
+      "unassignTitle": "批量取消分配（{{count}} 台）",
+      "assignSuccess": "已批量分配 {{count}} 台设备",
+      "unassignSuccess": "已批量取消分配 {{count}} 台设备",
+      "partial": "已完成 {{done}}/{{total}} 台，{{failed}} 台失败"
     },
     "field": {
       "assetNo": "资产编号",
@@ -1235,6 +1272,7 @@
       "name": "项目名称",
       "client": "客户",
       "owner": "负责人",
+      "projectManager": "项目经理",
       "clientOwner": "客户方负责人",
       "startDate": "开始日期",
       "endDate": "结束日期",
@@ -1254,6 +1292,7 @@
       "projectCode": "项目编码",
       "description": "项目描述",
       "owner": "内部负责人",
+      "projectManager": "项目经理",
       "noOwnerOption": "无匹配员工",
       "clientOwnerName": "客户方负责人姓名",
       "clientOwnerPhone": "客户方负责人电话",
@@ -1272,6 +1311,7 @@
       "client": "客户：",
       "status": "状态：",
       "owner": "负责人：",
+      "projectManager": "项目经理：",
       "clientOwner": "客户方负责人：",
       "phase": "阶段：",
       "startDate": "开始日期：",
@@ -1464,7 +1504,29 @@
       "offerLinkReread": "查看 / 打印录用通知书",
       "onboardingClearDates": "清空日期范围",
       "createEmployee": "创建员工档案",
-      "unlinkEmployee": "取消关联"
+      "unlinkEmployee": "取消关联",
+      "batchToPool": "批量转入人才库",
+      "batchDelete": "批量移入回收站",
+      "batchPoolEdit": "批量修改储备信息",
+      "batchActivate": "批量激活到岗位"
+    },
+    "batch": {
+      "toPoolTitle": "批量转入人才库（{{count}} 人）",
+      "toPoolHint": "将已选的 {{count}} 位候选人转入储备人才库，当前流程将结束并保留历史记录。",
+      "toPoolSuccess": "已将 {{count}} 位候选人转入人才库",
+      "deleteTitle": "批量移入回收站",
+      "deleteConfirm": "确定将已选的 {{count}} 位候选人移入回收站吗？",
+      "deleteSuccess": "已将 {{count}} 位候选人移入回收站",
+      "poolEditTitle": "批量修改储备信息（{{count}} 人）",
+      "poolEditHint": "勾选需要统一修改的项，未勾选的项保持各候选人原有设置。",
+      "updateDirection": "统一修改储备方向",
+      "updateReason": "统一修改储备原因",
+      "appendTags": "追加储备标签",
+      "poolEditSuccess": "已更新 {{count}} 位候选人的储备信息",
+      "activateTitle": "批量移出人才库 / 激活到岗位（{{count}} 人）",
+      "activateHint": "将已选的 {{count}} 位候选人移出人才库并重新进入招聘流程（状态重置为“待审”）。",
+      "activateSuccess": "已将 {{count}} 位候选人移出人才库",
+      "partial": "已完成 {{done}}/{{total}} 人，{{failed}} 人失败"
     },
     "field": {
       "name": "姓名",
@@ -1508,7 +1570,7 @@
       "page": "页码",
       "round_number": "面试轮次",
       "appointment_time": "面试时间",
-      "interviewer_name": "面试官姓名",
+      "interviewer_name": "面试官",
       "interviewer_user_id": "关联账号",
       "result": "面试结果",
       "advance_to": "下一步去向",
@@ -2324,7 +2386,7 @@
       "note": "快捷沟通备注：电话/微信/薪资沟通进展、候选人态度、卡点... (⌘/Ctrl + Enter 保存)",
       "stabilityQuick": "1. 跳槽频率：\n2. 家庭情况：\n3. 期望薪资是否合理：",
       "meetingInvite": "支持粘贴：钉钉/腾讯会议/飞书 邀请链接或完整邀请文本（含时间），点击【一键解析】自动填入会议平台、链接、面试时间",
-      "interviewerName": "例如：王成龙（一面）/林冠中（架构师）",
+      "interviewerName": "输入姓名或工号搜索面试官",
       "technicalFeedback": "1. 编码题：……\n2. 项目深挖：……\n3. 系统设计：……",
       "noShowNote": "如有需要，记录沟通经过（HR 提前 30 分钟提醒但仍未到 等）",
       "feedbackComment": "请描述候选人的优势 / 不足 / 和岗位的匹配度等，至少 10 字",
@@ -2503,9 +2565,6 @@
       "parsedTime": "面试时间",
       "parsedFound": "已识别：{{found}}",
       "parsedHint": "  (原文：“{{text}}”)",
-      "accountHint": "面试官有系统账号时可以选上，用来关联这场面试。",
-      "noAccount": "不关联系统账号（外部面试官）",
-      "linkedAccount": "关联账号：{{name}}",
       "scheduleMode": "当前模式：排面试（结果会先标记为「待面试」）",
       "scheduleModeHint": "面试结束后，到记录卡片上点【录入结果】填通过 / 未通过 / 爽约 + 评语。",
       "holdHint": "面试已完成，面试官暂缓决定——等横向对比其他候选人后再定。候选人阶段不会自动推进，后续点【确定结果】改为通过或未通过即可。",
@@ -3867,6 +3926,11 @@
         "reviewed": "已审阅",
         "approveAll": "一键批准新增",
         "appliedAll": "已批准 {{count}} 条新增",
+        "batchApprove": "批量通过",
+        "batchReject": "批量拒绝",
+        "batchApproveSuccess": "已批量通过 {{count}} 条变更",
+        "batchRejectSuccess": "已批量拒绝 {{count}} 条变更",
+        "batchPartial": "已处理 {{done}}/{{total}} 条，{{failed}} 条失败",
         "change": {
           "create": "新增",
           "conflict": "需确认",
@@ -4711,6 +4775,8 @@
       "overwrite": "覆盖已有数据",
       "owner_employee_no": "负责人工号",
       "owner_id": "负责人",
+      "project_manager_employee_no": "项目经理工号",
+      "project_manager_id": "项目经理",
       "parent_id": "上级部门",
       "parent_path": "上级部门路径",
       "permission_codes": "权限",
@@ -4929,5 +4995,104 @@
     "COMPANY_VERSION_CONFLICT": "公司资料已被其他操作更新，请刷新后重试",
     "WORKPLACE_OFFER_SALARY_STRUCTURE_TOO_LONG": "Offer 默认薪资结构不能超过 500 个字符",
     "WORKPLACE_OFFER_SOCIAL_INSURANCE_TOO_LONG": "Offer 默认社保公积金说明不能超过 1000 个字符"
+  },
+  "lifecycle": {
+    "resign": {
+      "action": "办理离职",
+      "title": "办理离职联动检查 — {{name}}",
+      "subtitle": "将员工标记为已离职前，请核查并一键清理在项分配与名下领用资产，确保人事、项目、资产数据一致。",
+      "resignDate": "离职日期",
+      "reason": "离职原因 / 备注",
+      "reasonPlaceholder": "如：个人发展原因主动离职",
+      "sectionAllocations": "在项项目分配（{{count}} 项）",
+      "noAllocations": "当前无在项项目分配",
+      "autoReleaseAllocations": "离职时自动撤出全部在项项目分配（释放日期同离职日期）",
+      "sectionAssets": "名下领用资产（{{count}} 件）",
+      "noAssets": "当前名下无未归还资产",
+      "autoReturnAssets": "离职时自动归还全部领用资产（状态变更为在库）",
+      "confirmBtn": "确认办理离职",
+      "submitting": "处理中...",
+      "success": "已为 {{name}} 办结离职（撤出项目 {{allocCount}} 项，归还资产 {{assetCount}} 件）",
+      "dateRequired": "请选择离职日期"
+    },
+    "onboard": {
+      "title": "新员工入职后续引导 — {{name}}",
+      "subtitle": "员工档案（工号 {{no}}）已创建成功！可继续完成以下跨模块配置：",
+      "assignProjectTitle": "分配项目组 / 交付项目",
+      "assignProjectDesc": "前往人员分配模块，为新员工配置投入项目与占比",
+      "assignProjectDone": "已在建档时分配项目（100% 投入）",
+      "goAllocation": "去配置人员分配",
+      "assignAssetTitle": "领用办公设备（IT 资产）",
+      "assignAssetDesc": "前往资产管理模块，为新员工配发笔记本电脑或配件",
+      "goAsset": "去配发设备",
+      "finish": "完成并留在本页"
+    }
+  },
+  "workbench": {
+    "title": "业务协同工作台",
+    "subtitle": "跨模块待办与风险预警速览，点击卡片直达对应模块处理",
+    "pendingOnboard": "待建档入职候选人",
+    "pendingOnboardDesc": "已签或跟进中的待入职人员",
+    "idleEmployees": "待分配 / 低饱和员工",
+    "idleEmployeesDesc": "当前投入占比 < 100% 的在职员工",
+    "overloadedEmployees": "超负荷分配预警",
+    "overloadedEmployeesDesc": "当前投入占比 > 100% 的在职员工",
+    "expiringProjects": "30 天内到期项目",
+    "expiringProjectsDesc": "即将到达计划结束日期的进行中项目",
+    "inStockAssets": "在库可领用设备",
+    "inStockAssetsDesc": "随时可配发给员工的闲置资产",
+    "repairAssets": "维修中设备",
+    "repairAssetsDesc": "处于报修状态需跟进的资产",
+    "goHandle": "去处理"
+  },
+  "projectLink": {
+    "invoiceSection": "开票与商务联动",
+    "createInvoice": "按本项目去开票",
+    "relatedInvoices": "关联客户历史发票（{{count}} 张）",
+    "noRelatedInvoices": "暂无该客户关联发票记录",
+    "importFromProject": "从项目/客户带入开票信息",
+    "importDialogTitle": "从项目与人员分配导入开票明细",
+    "selectProject": "选择项目",
+    "selectMonth": "核算月份",
+    "importClientOnly": "仅带入客户抬头信息",
+    "importWithMembers": "带入客户抬头 + 本月在项成员明细（{{count}} 人）",
+    "memberItemTemplate": "{{project}} - {{name}}（{{role}}，投入 {{pct}}%）技术服务费（{{month}}）",
+    "projectServiceTemplate": "{{project}}（{{code}}）技术开发与交付服务费",
+    "importedToast": "已从项目「{{name}}」带入开票信息",
+    "matchInternal": "内部空闲资源匹配",
+    "matchDialogTitle": "内部可用资源匹配 — {{name}}",
+    "matchDialogHint": "以下为当前在项总占比低于 100% 且未在本项目中的在职员工，支持按技术栈快速筛选并一键加入本项目，或直接转为招聘职位需求。",
+    "availablePct": "可用 {{pct}}%",
+    "currentPct": "当前已分配 {{pct}}%",
+    "quickAssign": "加入项目",
+    "assignSuccess": "已将 {{name}} 分配至项目 {{project}}（占比 {{pct}}%）",
+    "noMatchingEmployees": "未找到符合条件的内部空闲员工",
+    "createRecruitJob": "转招聘需求（新建职位）",
+    "wecomPush": "企微推送面试官",
+    "wecomPushTitle": "通过企业微信推送面试通知",
+    "wecomUserIdLabel": "接收人（支持输入员工姓名自动匹配或直接填企微 UserID）",
+    "wecomUserIdPlaceholder": "输入员工姓名（如：张三）或企微 UserID（多个用 | 分隔）",
+    "wecomMatchedInfo": "已自动匹配面试官「{{name}}」的企微账号：{{userid}}",
+    "wecomNoMatchWarn": "未匹配到面试官「{{name}}」的企微 UserID（可能未绑定企微或存在重名），请手动输入员工姓名或企微账号后再发送",
+    "wecomMessageLabel": "推送内容预览",
+    "wecomSendBtn": "立即发送",
+    "wecomSendSuccess": "企业微信通知已发送",
+    "wecomUserIdRequired": "请填写接收人企微账号",
+    "myAssetsSection": "名下领用资产（{{count}} 件）",
+    "noMyAssets": "名下暂无领用资产",
+    "offerEmailBtn": "生成 Offer 邮件",
+    "offerEmailDialogTitle": "审核并发送入职 Offer 邮件",
+    "offerEmailDialogHint": "已自动生成专属在线确认链接并填入邮件模板。候选人打开链接输入手机号中间四位即可在线阅读《录用通知书》并电子签名确认，确认状态将实时同步至本页面。",
+    "offerEmailToLabel": "候选人收件邮箱",
+    "offerEmailToPlaceholder": "请输入候选人邮箱地址（如 candidate@example.com）",
+    "offerEmailMissingWarn": "当前候选人档案尚未录入邮箱地址，请先在下方补充收件人邮箱后再唤起发送。",
+    "offerEmailSubjectLabel": "邮件主题（可编辑）",
+    "offerEmailBodyLabel": "邮件正文（含确认链接，可编辑）",
+    "offerEmailCopySubject": "复制主题",
+    "offerEmailCopyBody": "复制邮件正文",
+    "offerEmailOpenClient": "唤起邮箱客户端发送",
+    "offerEmailCopied": "已复制到剪贴板",
+    "offerConfirmTrackPending": "等待候选人在线签署确认（通过专属链接核验手机号中间 4 位后电子签名）",
+    "offerConfirmTrackExpires": "，链接有效期至 {{time}}"
   }
 }

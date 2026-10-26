@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
+import { employeeApi } from '@/modules/employee/api'
 import { interviewApi, type CandidateDetail, type Interview } from '../api'
 import { InterviewPanel } from './InterviewPanel'
 
@@ -12,7 +13,7 @@ let seq = 0
 const interview = (over: Partial<Interview> = {}): Interview => {
   seq += 1
   return {
-    id: seq, candidate_id: 5, round_number: 1, appointment_time: '2026-10-14T02:00:00Z', interviewer_name: `面试官${seq}`, interviewer_user_id: null, interviewer_user_name: null,
+    id: seq, candidate_id: 5, round_number: 1, appointment_time: '2026-10-14T02:00:00Z', interviewer_name: `面试官${seq}`,
     result: '待面试', technical_feedback: '', meeting_link: null, meeting_platform: null, job_id: 7, job_title: 'Java', project_team_name: '蚂蚁CMS', recorded_by_user_id: 'u1',
     recorded_by_name: 'HR', created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', has_feedback_token: false, feedback_token_expiry: null,
     feedback_submitted_at: null, ...over,
@@ -21,7 +22,7 @@ const interview = (over: Partial<Interview> = {}): Interview => {
 
 const list = (items: Interview[]) => vi.spyOn(interviewApi, 'list').mockResolvedValue({ success: true, data: items })
 const show = (c = candidate(), canEdit = true) => {
-  vi.spyOn(interviewApi, 'interviewerOptions').mockResolvedValue({ success: true, data: [] })
+  vi.spyOn(employeeApi, 'options').mockResolvedValue({ success: true, data: [] })
   return renderWithProviders(<InterviewPanel candidate={c} canEdit={canEdit} />)
 }
 

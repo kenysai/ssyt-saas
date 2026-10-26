@@ -24,9 +24,21 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 
 func (r *Repository) GetUserByID(ctx context.Context, id string) (*User, error) {
 	query := `
-		SELECT id, employee_id, name, avatar, status, last_login_at, created_at, updated_at, deleted_at,
-		       auth_type, username, wecom_user_id
-		FROM users WHERE id = $1 AND deleted_at IS NULL
+		SELECT u.id,
+		       COALESCE(
+		           u.employee_id,
+		           (SELECT e.id FROM employees e WHERE e.deleted_at IS NULL AND (
+		               e.wecom_userid = COALESCE(u.wecom_user_id, u.id)
+		               OR EXISTS (
+		                   SELECT 1 FROM wecom_sync_pending_changes pc
+		                   WHERE pc.entity_type = 'employee' AND pc.local_entity_id = e.id AND pc.wecom_id = COALESCE(u.wecom_user_id, u.id)
+		               )
+		           ) LIMIT 1),
+		           (SELECT (array_agg(e.id))[1] FROM employees e WHERE e.deleted_at IS NULL AND e.name = u.name HAVING COUNT(*) = 1)
+		       ) AS employee_id,
+		       u.name, u.avatar, u.status, u.last_login_at, u.created_at, u.updated_at, u.deleted_at,
+		       u.auth_type, u.username, u.wecom_user_id
+		FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL
 	`
 	user := &User{}
 	var lastLoginAt, deletedAt *time.Time
@@ -59,6 +71,12 @@ func (r *Repository) GetUserByID(ctx context.Context, id string) (*User, error) 
 	}
 	if authType.Valid {
 		user.AuthType = authType.String
+	}
+	if employeeID != nil {
+		if emp, _ := r.GetEmployeeInfo(ctx, *employeeID); emp != nil {
+			user.Employee = emp
+			user.EmployeeName = emp.Name
+		}
 	}
 
 	return user, nil
@@ -255,7 +273,19 @@ func (r *Repository) ListUsers(ctx context.Context, req *UserListRequest) ([]*Us
 	offset := (page - 1) * pageSize
 
 	query := fmt.Sprintf(`
-		SELECT u.id, u.employee_id, u.name, u.avatar, u.status, u.last_login_at, u.created_at, u.updated_at, u.username, u.auth_type,
+		SELECT u.id,
+		       COALESCE(
+		           u.employee_id,
+		           (SELECT e.id FROM employees e WHERE e.deleted_at IS NULL AND (
+		               e.wecom_userid = COALESCE(u.wecom_user_id, u.id)
+		               OR EXISTS (
+		                   SELECT 1 FROM wecom_sync_pending_changes pc
+		                   WHERE pc.entity_type = 'employee' AND pc.local_entity_id = e.id AND pc.wecom_id = COALESCE(u.wecom_user_id, u.id)
+		               )
+		           ) LIMIT 1),
+		           (SELECT (array_agg(e.id))[1] FROM employees e WHERE e.deleted_at IS NULL AND e.name = u.name HAVING COUNT(*) = 1)
+		       ) AS employee_id,
+		       u.name, u.avatar, u.status, u.last_login_at, u.created_at, u.updated_at, u.username, u.auth_type,
 		       (SELECT count(*) FROM user_passkeys p WHERE p.user_id = u.id)
 		FROM users u
 		WHERE %s
@@ -298,6 +328,15 @@ func (r *Repository) ListUsers(ctx context.Context, req *UserListRequest) ([]*Us
 			user.AuthType = authType.String
 		}
 		users = append(users, user)
+	}
+
+	for _, u := range users {
+		if u.EmployeeID != nil {
+			if emp, _ := r.GetEmployeeInfo(ctx, *u.EmployeeID); emp != nil {
+				u.Employee = emp
+				u.EmployeeName = emp.Name
+			}
+		}
 	}
 
 	return users, total, nil
@@ -475,18 +514,33 @@ func (r *Repository) SetRolePermissions(ctx context.Context, roleID int, permCod
 // GetUserDepartmentIDs returns all department IDs the user's employee belongs to (including sub-departments for data_scope=department)
 func (r *Repository) GetUserDepartmentIDs(ctx context.Context, userID string) ([]int, error) {
 	query := `
-		WITH RECURSIVE subdepts AS (
+		WITH RECURSIVE linked_emp AS (
+			SELECT COALESCE(
+				u.employee_id,
+				(SELECT e.id FROM employees e WHERE e.deleted_at IS NULL AND (
+					e.wecom_userid = COALESCE(u.wecom_user_id, u.id)
+					OR EXISTS (
+						SELECT 1 FROM wecom_sync_pending_changes pc
+						WHERE pc.entity_type = 'employee' AND pc.local_entity_id = e.id AND pc.wecom_id = COALESCE(u.wecom_user_id, u.id)
+					)
+				) LIMIT 1),
+				(SELECT (array_agg(e.id))[1] FROM employees e WHERE e.deleted_at IS NULL AND e.name = u.name HAVING COUNT(*) = 1)
+			) AS emp_id
+			FROM users u
+			WHERE u.id = $1 AND u.deleted_at IS NULL
+		),
+		subdepts AS (
 			SELECT d.id FROM departments d
 			JOIN employee_departments ed ON ed.department_id = d.id
 			JOIN employees e ON e.id = ed.employee_id
-			JOIN users u ON u.employee_id = e.id
-			WHERE u.id = $1 AND d.deleted_at IS NULL AND e.deleted_at IS NULL
+			JOIN linked_emp le ON le.emp_id = e.id
+			WHERE d.deleted_at IS NULL AND e.deleted_at IS NULL
 			UNION ALL
 			SELECT d2.id FROM departments d2
 			JOIN subdepts s ON d2.parent_id = s.id
 			WHERE d2.deleted_at IS NULL
 		)
-		SELECT id FROM subdepts
+		SELECT DISTINCT id FROM subdepts
 	`
 	rows, err := r.pool.Query(ctx, query, userID)
 	if err != nil {
@@ -505,11 +559,42 @@ func (r *Repository) GetUserDepartmentIDs(ctx context.Context, userID string) ([
 	return ids, nil
 }
 
+// GetUserEmployeeID resolves the employee ID for a user account (explicit employee_id, or fallback by wecom_userid / pending change / unique name).
+func (r *Repository) GetUserEmployeeID(ctx context.Context, userID string) (*int, error) {
+	query := `
+		SELECT COALESCE(
+			u.employee_id,
+			(SELECT e.id FROM employees e WHERE e.deleted_at IS NULL AND (
+				e.wecom_userid = COALESCE(u.wecom_user_id, u.id)
+				OR EXISTS (
+					SELECT 1 FROM wecom_sync_pending_changes pc
+					WHERE pc.entity_type = 'employee' AND pc.local_entity_id = e.id AND pc.wecom_id = COALESCE(u.wecom_user_id, u.id)
+				)
+			) LIMIT 1),
+			(SELECT (array_agg(e.id))[1] FROM employees e WHERE e.deleted_at IS NULL AND e.name = u.name HAVING COUNT(*) = 1)
+		)
+		FROM users u
+		WHERE u.id = $1 AND u.deleted_at IS NULL
+	`
+	var empID *int
+	err := r.pool.QueryRow(ctx, query, userID).Scan(&empID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return empID, nil
+}
+
 // GetUserDataScope returns the most permissive data_scope across all of a user's roles
 func (r *Repository) GetUserDataScope(ctx context.Context, userID string) (string, error) {
 	query := `
 		SELECT COALESCE(
-			CASE WHEN bool_or(ro.data_scope = 'all') THEN 'all' ELSE 'department' END,
+			CASE WHEN bool_or(ro.data_scope = 'all') THEN 'all'
+			     WHEN bool_or(ro.data_scope = 'department') THEN 'department'
+			     WHEN bool_or(ro.data_scope = 'own') THEN 'own'
+			     ELSE 'all' END,
 			'all'
 		)
 		FROM roles ro
@@ -729,6 +814,39 @@ func (r *Repository) EnsureMockUser(ctx context.Context, roleCode string) (strin
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, userID, roleID); err != nil {
 		return "", "", err
+	}
+	// If the user is not yet linked to an employee, try to link a suitable active employee for this mock role
+	// so department/project/own data scopes work out of the box in local development.
+	var defaultEmpID *int
+	switch roleCode {
+	case "manager":
+		_ = tx.QueryRow(ctx, `
+			SELECT e.id FROM employees e
+			JOIN employee_departments ed ON ed.employee_id = e.id AND ed.is_primary = true
+			WHERE e.deleted_at IS NULL AND e.status = 'active'
+			  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.employee_id = e.id AND u.id <> $1 AND u.id LIKE 'mock_%')
+			ORDER BY (e.id = 1) DESC, e.id ASC LIMIT 1
+		`, userID).Scan(&defaultEmpID)
+	case "project_manager":
+		_ = tx.QueryRow(ctx, `
+			SELECT e.id FROM employees e
+			WHERE e.deleted_at IS NULL AND e.status = 'active'
+			  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.employee_id = e.id AND u.id <> $1 AND u.id LIKE 'mock_%')
+			ORDER BY (EXISTS (SELECT 1 FROM projects p WHERE p.deleted_at IS NULL AND (p.project_manager_id = e.id OR p.owner_id = e.id))) DESC,
+			         (e.position ILIKE '%项目经理%') DESC,
+			         (e.id = 3) DESC, e.id ASC LIMIT 1
+		`, userID).Scan(&defaultEmpID)
+	case "employee":
+		_ = tx.QueryRow(ctx, `
+			SELECT e.id FROM employees e
+			WHERE e.deleted_at IS NULL AND e.status = 'active'
+			  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.employee_id = e.id AND u.id <> $1 AND u.id LIKE 'mock_%')
+			ORDER BY (EXISTS (SELECT 1 FROM project_assignments pa WHERE pa.employee_id = e.id AND pa.status = 'active' AND pa.deleted_at IS NULL)) DESC,
+			         (e.id = 4) DESC, e.id ASC LIMIT 1
+		`, userID).Scan(&defaultEmpID)
+	}
+	if defaultEmpID != nil {
+		_, _ = tx.Exec(ctx, `UPDATE users SET employee_id = $2 WHERE id = $1 AND employee_id IS NULL`, userID, *defaultEmpID)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", "", err

@@ -40,7 +40,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 	{
 		// The headcount in the list follows the request's data scope (see package datascope).
 		projects.GET("", auth.ScopeContext(), view, h.ListProjects)
-		projects.GET("/options", rbacMiddleware.RequireAnyDBPermission("project:view", "allocation:view", "employee:view"), h.ProjectOptions)
+		projects.GET("/options", auth.ScopeContext(), rbacMiddleware.RequireAnyDBPermission("project:view", "allocation:view", "employee:view"), h.ProjectOptions)
 		projects.POST("", create, h.CreateProject)
 		projects.POST("/import", create, h.ImportProjects)
 		projects.GET("/:id", view, h.GetProject)
@@ -248,6 +248,11 @@ func (h *Handler) ListProjects(c *gin.Context) {
 	if ownerID := c.Query("owner_id"); ownerID != "" {
 		if id, err := strconv.Atoi(ownerID); err == nil {
 			filter.OwnerID = &id
+		}
+	}
+	if pmID := c.Query("project_manager_id"); pmID != "" {
+		if id, err := strconv.Atoi(pmID); err == nil {
+			filter.ProjectManagerID = &id
 		}
 	}
 

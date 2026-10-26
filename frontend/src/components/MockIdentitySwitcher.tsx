@@ -50,6 +50,10 @@ export function MockIdentitySwitcher({ rail }: { rail: boolean }) {
     setMenus([])
     setPermissions([])
     await loadUserMenus()
+    // Ensure menu:dashboard is always present on fallback so '/' never locks the user out
+    if (useAuthStore.getState().menus.length === 0 && code !== 'admin') {
+      setMenus(['menu:dashboard'])
+    }
     window.location.assign('/')
   }
 

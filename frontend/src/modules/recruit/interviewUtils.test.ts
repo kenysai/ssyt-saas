@@ -11,8 +11,8 @@ import {
 const t = i18n.t.bind(i18n)
 
 const interview = (over: Partial<Interview> = {}): Interview => ({
-  id: 1, candidate_id: 5, round_number: 1, appointment_time: '2026-10-14T02:00:00Z', interviewer_name: '王成龙', interviewer_user_id: null,
-  interviewer_user_name: null, result: '待面试', technical_feedback: '', meeting_link: null, meeting_platform: null, job_id: 7, job_title: 'Java',
+  id: 1, candidate_id: 5, round_number: 1, appointment_time: '2026-10-14T02:00:00Z', interviewer_name: '王成龙',
+  result: '待面试', technical_feedback: '', meeting_link: null, meeting_platform: null, job_id: 7, job_title: 'Java',
   project_team_name: '蚂蚁CMS', recorded_by_user_id: 'u1', recorded_by_name: 'HR', created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z',
   has_feedback_token: false, feedback_token_expiry: null, feedback_submitted_at: null, ...over,
 })
@@ -178,7 +178,7 @@ describe('the interview form', () => {
   })
 
   it('starts a new interview now, in the given round', () => {
-    expect(newInterviewValues(3, NOW)).toMatchObject({ round_number: '3', appointment_time: '2026-10-14T09:05', result: '待面试', advance_to: '', interviewer_user_id: null })
+    expect(newInterviewValues(3, NOW)).toMatchObject({ round_number: '3', appointment_time: '2026-10-14T09:05', result: '待面试', advance_to: '' })
   })
 
   it('needs an interviewer and a time', () => {
@@ -189,16 +189,16 @@ describe('the interview form', () => {
   })
 
   it('schedules with result 待面试 and no next step, however the form was left', () => {
-    const v = { ...newInterviewValues(2, NOW), interviewer_name: ' 王成龙 ', interviewer_user_id: 'u9', meeting_link: ' https://meeting.tencent.com/dm/x ', meeting_platform: '腾讯会议', result: '通过' as const, advance_to: 'keep' as const, technical_feedback: 'ignored' }
+    const v = { ...newInterviewValues(2, NOW), interviewer_name: ' 王成龙 ', meeting_link: ' https://meeting.tencent.com/dm/x ', meeting_platform: '腾讯会议', result: '通过' as const, advance_to: 'keep' as const, technical_feedback: 'ignored' }
     expect(buildInterviewRequest('schedule', v)).toEqual({
-      round_number: 2, appointment_time: NOW.toISOString(), interviewer_name: '王成龙', interviewer_user_id: 'u9',
+      round_number: 2, appointment_time: NOW.toISOString(), interviewer_name: '王成龙',
       meeting_link: 'https://meeting.tencent.com/dm/x', meeting_platform: '腾讯会议', result: '待面试',
     })
   })
 
   it('clears the optional fields with null, and reads a bad round as 1', () => {
     const v = { ...newInterviewValues(1, NOW), interviewer_name: '王', round_number: 'x' }
-    expect(buildInterviewRequest('edit', v)).toMatchObject({ round_number: 1, interviewer_user_id: null, meeting_link: null, meeting_platform: null })
+    expect(buildInterviewRequest('edit', v)).toMatchObject({ round_number: 1, meeting_link: null, meeting_platform: null })
     expect(buildInterviewRequest('edit', { ...v, round_number: '0' }).round_number).toBe(1)
     expect(buildInterviewRequest('edit', { ...v, round_number: '2.9' }).round_number).toBe(2)
   })
@@ -219,8 +219,8 @@ describe('the interview form', () => {
   })
 
   it('opens an existing interview: recording starts at "pass, continue", editing a recorded one moves nobody', () => {
-    const pending = interview({ appointment_time: NOW.toISOString(), meeting_link: 'https://a.b', meeting_platform: 'Zoom', interviewer_user_id: 'u3' })
-    expect(interviewToValues(pending, 'result')).toMatchObject({ result: '通过', advance_to: 'next_round', interviewer_user_id: 'u3', meeting_link: 'https://a.b', appointment_time: '2026-10-14T09:05' })
+    const pending = interview({ appointment_time: NOW.toISOString(), meeting_link: 'https://a.b', meeting_platform: 'Zoom' })
+    expect(interviewToValues(pending, 'result')).toMatchObject({ result: '通过', advance_to: 'next_round', meeting_link: 'https://a.b', appointment_time: '2026-10-14T09:05' })
     expect(interviewToValues(pending, 'edit')).toMatchObject({ result: '待面试', advance_to: '' })
     expect(interviewToValues(interview({ result: '待定' }), 'result')).toMatchObject({ result: '通过', advance_to: 'next_round' })
     expect(interviewToValues(interview({ result: '未通过', technical_feedback: 'weak' }), 'result')).toMatchObject({ result: '未通过', advance_to: '', technical_feedback: 'weak' })

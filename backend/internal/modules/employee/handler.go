@@ -22,13 +22,24 @@ func NewHandler(service *Service, rbacMiddleware *auth.RBACMiddleware) *Handler 
 	return &Handler{service: service, rbacMiddleware: rbacMiddleware}
 }
 
-// checkScopeAccess verifies a department-scoped user may access the given
+// checkScopeAccess verifies a department- or own-scoped user may access the given
 // employee. Users with data_scope=all always pass.
 func (h *Handler) checkScopeAccess(c *gin.Context, employeeID int) bool {
-	if auth.GetDataScope(c) != "department" {
+	switch auth.GetDataScope(c) {
+	case "department":
+		return h.service.IsEmployeeInDepartments(c.Request.Context(), employeeID, auth.GetScopeDeptIDs(c))
+	case "own":
+		selfID := auth.GetScopeEmployeeID(c)
+		if selfID <= 0 {
+			return false
+		}
+		if selfID == employeeID {
+			return true
+		}
+		return h.service.IsEmployeeInManagedProjects(c.Request.Context(), employeeID, selfID)
+	default:
 		return true
 	}
-	return h.service.IsEmployeeInDepartments(c.Request.Context(), employeeID, auth.GetScopeDeptIDs(c))
 }
 
 // desensitize clears HR-sensitive fields unless the caller holds
@@ -121,10 +132,14 @@ func (h *Handler) List(c *gin.Context) {
 	}
 	filter.BaseCity = c.Query("base_city")
 
-	// Apply data_scope: restrict to user's departments if scope is 'department'
-	if auth.GetDataScope(c) == "department" {
+	// Apply data_scope: restrict to user's departments or self if scoped
+	switch auth.GetDataScope(c) {
+	case "department":
 		filter.DeptScoped = true
 		filter.DepartmentIDs = auth.GetScopeDeptIDs(c)
+	case "own":
+		selfID := auth.GetScopeEmployeeID(c)
+		filter.SelfEmployeeID = &selfID
 	}
 
 	result, err := h.service.List(c.Request.Context(), filter)
@@ -173,9 +188,18 @@ func (h *Handler) Options(c *gin.Context) {
 	if filter.PageSize > maxEmployeeOptions {
 		filter.PageSize = maxEmployeeOptions
 	}
-	if auth.GetDataScope(c) == "department" {
+	switch auth.GetDataScope(c) {
+	case "department":
 		filter.DeptScoped = true
 		filter.DepartmentIDs = auth.GetScopeDeptIDs(c)
+	case "own":
+		// A caller with allocation:edit (such as a project manager staffing a project) may pick
+		// any active employee to add to their project; read-only own-scoped callers see only
+		// themselves and their managed project members.
+		if h.rbacMiddleware == nil || !h.rbacMiddleware.HasDBPermission(c, "allocation:edit") {
+			selfID := auth.GetScopeEmployeeID(c)
+			filter.SelfEmployeeID = &selfID
+		}
 	}
 	items, err := h.service.ListOptions(c.Request.Context(), filter)
 	if err != nil {

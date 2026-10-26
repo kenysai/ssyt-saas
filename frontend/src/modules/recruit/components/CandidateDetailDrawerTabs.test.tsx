@@ -22,7 +22,6 @@ const mock = () => {
   vi.spyOn(candidateApi, 'get').mockResolvedValue({ success: true, data: detail })
   vi.spyOn(candidateApi, 'timeline').mockResolvedValue({ success: true, data: [] })
   vi.spyOn(interviewApi, 'list').mockResolvedValue({ success: true, data: [] })
-  vi.spyOn(interviewApi, 'interviewerOptions').mockResolvedValue({ success: true, data: [] })
 }
 
 afterEach(() => vi.restoreAllMocks())

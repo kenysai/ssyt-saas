@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Alert, Box, Button, Checkbox, Chip, FormControl, FormControlLabel, IconButton, InputLabel, ListItemText, MenuItem, Select, Switch, TextField, Tooltip, Typography,
+  Alert, Badge, Box, Button, Checkbox, Chip, FormControl, FormControlLabel, IconButton, InputLabel, ListItemText, MenuItem, Popover, Select, Switch, TextField, Tooltip, Typography,
 } from '@mui/material'
-import { Add as AddIcon, Refresh as RefreshIcon, StickyNote2 as RemarkIcon } from '@mui/icons-material'
+import { Add as AddIcon, FilterList as FilterIcon, Refresh as RefreshIcon, StickyNote2 as RemarkIcon } from '@mui/icons-material'
 import type { GridColDef, GridSortModel } from '@mui/x-data-grid'
 import { DataTable, ListPageShell } from '@/components'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -32,6 +32,8 @@ export function AllocationChangeLogPage() {
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const [remarkFor, setRemarkFor] = useState<RemarkPreset | null>(null)
   const [remarkOpen, setRemarkOpen] = useState(false)
+  const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)
+  const moreFilterCount = [startDate, endDate, operator.trim(), onlyRemark].filter(Boolean).length
 
   const debouncedProject = useDebouncedValue(project.trim())
   const debouncedEmployee = useDebouncedValue(employee.trim())
@@ -71,7 +73,7 @@ export function AllocationChangeLogPage() {
       {
         field: 'occurred_at',
         headerName: t('allocation.column.time'),
-        width: 150,
+        width: 148,
         renderCell: ({ row }) => (
           <Box>
             <Typography variant="body2">{formatDateTime(row.occurred_at)}</Typography>
@@ -86,7 +88,7 @@ export function AllocationChangeLogPage() {
       {
         field: 'employee_name',
         headerName: t('allocation.column.employee'),
-        width: 120,
+        width: 135,
         sortable: false,
         renderCell: ({ row }) => (
           <Box>
@@ -98,7 +100,8 @@ export function AllocationChangeLogPage() {
       {
         field: 'project_name',
         headerName: t('allocation.column.project'),
-        width: 170,
+        flex: 1,
+        minWidth: 150,
         sortable: false,
         valueGetter: (_, row) =>
           row.action === 'transfer' && row.to_project_name ? `${row.project_name ?? ''} → ${row.to_project_name}` : (row.project_name ?? '-'),
@@ -129,7 +132,7 @@ export function AllocationChangeLogPage() {
     if (canRemark) {
       cols.push({
         field: 'actions',
-        headerName: '',
+        headerName: t('common.label.actions'),
         width: 56,
         sortable: false,
         renderCell: ({ row }) => (
@@ -169,8 +172,8 @@ export function AllocationChangeLogPage() {
       }
       filters={
         <>
-          <TextField size="small" label={t('allocation.filter.project')} value={project} onChange={(e) => { setProject(e.target.value); resetPage() }} />
-          <TextField size="small" label={t('allocation.filter.employee')} value={employee} onChange={(e) => { setEmployee(e.target.value); resetPage() }} />
+          <TextField size="small" label={t('allocation.filter.project')} value={project} onChange={(e) => { setProject(e.target.value); resetPage() }} sx={{ width: 160 }} />
+          <TextField size="small" label={t('allocation.filter.employee')} value={employee} onChange={(e) => { setEmployee(e.target.value); resetPage() }} sx={{ width: 160 }} />
           <FormControl size="small" sx={{ minWidth: 160 }}>
             <InputLabel id="change-action-label">{t('allocation.filter.action')}</InputLabel>
             <Select
@@ -189,22 +192,51 @@ export function AllocationChangeLogPage() {
               ))}
             </Select>
           </FormControl>
-          <TextField
-            size="small" type="date" label={t('allocation.filter.startDate')} value={startDate}
-            onChange={(e) => { setStartDate(e.target.value); resetPage() }}
-            error={rangeInvalid} slotProps={{ inputLabel: { shrink: true } }}
-          />
-          <TextField
-            size="small" type="date" label={t('allocation.filter.endDate')} value={endDate}
-            onChange={(e) => { setEndDate(e.target.value); resetPage() }}
-            error={rangeInvalid} helperText={rangeInvalid ? t('allocation.filter.rangeInvalid') : undefined}
-            slotProps={{ inputLabel: { shrink: true } }}
-          />
-          <TextField size="small" label={t('allocation.filter.operator')} value={operator} onChange={(e) => { setOperator(e.target.value); resetPage() }} />
-          <FormControlLabel
-            control={<Switch size="small" checked={onlyRemark} onChange={(e) => { setOnlyRemark(e.target.checked); resetPage() }} />}
-            label={t('allocation.filter.onlyRemark')}
-          />
+          <Badge badgeContent={moreFilterCount} color="primary">
+            <Button
+              variant={moreFilterCount > 0 ? 'contained' : 'outlined'}
+              size="small"
+              startIcon={<FilterIcon />}
+              onClick={(e) => setFilterAnchor(e.currentTarget)}
+            >
+              {t('common.filter.more')}
+            </Button>
+          </Badge>
+          <Popover
+            open={!!filterAnchor}
+            anchorEl={filterAnchor}
+            onClose={() => setFilterAnchor(null)}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+          >
+            <Box sx={{ p: 2, width: 320, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              <Box sx={{ display: 'flex', gap: 1 }}>
+                <TextField
+                  size="small" type="date" fullWidth label={t('allocation.filter.startDate')} value={startDate}
+                  onChange={(e) => { setStartDate(e.target.value); resetPage() }}
+                  error={rangeInvalid} slotProps={{ inputLabel: { shrink: true } }}
+                />
+                <TextField
+                  size="small" type="date" fullWidth label={t('allocation.filter.endDate')} value={endDate}
+                  onChange={(e) => { setEndDate(e.target.value); resetPage() }}
+                  error={rangeInvalid} helperText={rangeInvalid ? t('allocation.filter.rangeInvalid') : undefined}
+                  slotProps={{ inputLabel: { shrink: true } }}
+                />
+              </Box>
+              <TextField size="small" fullWidth label={t('allocation.filter.operator')} value={operator} onChange={(e) => { setOperator(e.target.value); resetPage() }} />
+              <FormControlLabel
+                control={<Switch size="small" checked={onlyRemark} onChange={(e) => { setOnlyRemark(e.target.checked); resetPage() }} />}
+                label={t('allocation.filter.onlyRemark')}
+              />
+              {moreFilterCount > 0 && (
+                <Button
+                  size="small"
+                  onClick={() => { setStartDate(''); setEndDate(''); setOperator(''); setOnlyRemark(false); resetPage() }}
+                >
+                  {t('common.filter.clearMore')}
+                </Button>
+              )}
+            </Box>
+          </Popover>
         </>
       }
     >

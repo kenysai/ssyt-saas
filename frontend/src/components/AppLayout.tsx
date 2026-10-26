@@ -201,8 +201,8 @@ const menuGroups: MenuGroupDef[] = [
     ],
   },
   {
-    // The toolbox is one entry (the tools are tiles on its page), so it gets no heading of its own.
     key: 'tools',
+    labelKey: 'nav.groupTools',
     items: [{ key: '/tools', icon: <ConstructionIcon />, labelKey: 'nav.tools', menuCode: 'menu:tools' }],
   },
   {

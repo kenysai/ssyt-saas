@@ -22,6 +22,7 @@ import {
   Tooltip,
   Alert,
   Typography,
+  Autocomplete,
 } from '@mui/material'
 import {
   Add as AddIcon,
@@ -29,7 +30,6 @@ import {
   Edit as EditIcon,
   Delete as DeleteIcon,
   AdminPanelSettings as RoleIcon,
-  Visibility as ViewIcon,
   MoreVert as MoreVertIcon,
   Block as BlockIcon,
   CheckCircle as EnableIcon,
@@ -38,6 +38,7 @@ import {
 } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { userApi, type User, type Role } from '../api'
+import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
 import { useToast, PageToolbar, DataTable, ListPageShell } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
 import { useAuthStore } from '@/store/authStore'
@@ -63,7 +64,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   // Create user dialog. A new account has no password: its owner activates it with a
   // one-time link and signs in with a Passkey, so the form only asks who they are.
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
-  const [newUserForm, setNewUserForm] = useState({ username: '', name: '' })
+  const [newUserForm, setNewUserForm] = useState<{ username: string; name: string; employee_id?: number }>({ username: '', name: '' })
 
   // The activation link just issued. It is shown once (the server keeps only a hash),
   // so the dialog stays until the admin has copied it.
@@ -71,7 +72,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
 
   // Edit user dialog
   const [editDialogOpen, setEditDialogOpen] = useState(false)
-  const [editUserForm, setEditUserForm] = useState({ id: '', name: '' })
+  const [editUserForm, setEditUserForm] = useState<{ id: string; name: string; employee_id: number | null }>({ id: '', name: '', employee_id: null })
 
   // Delete user dialog
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -105,6 +106,13 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     queryKey: ['roles'],
     queryFn: () => userApi.listRoles(),
   })
+
+  const { data: employeeOptionsData } = useQuery({
+    queryKey: ['employee-options', 'user-bind'],
+    queryFn: () => employeeApi.options({ status: 'all', limit: 200 }),
+    enabled: createDialogOpen || editDialogOpen,
+  })
+  const employeeOptions: EmployeeOption[] = employeeOptionsData?.data ?? []
 
   const users = usersData?.data?.items ?? []
   const total = usersData?.data?.total ?? 0
@@ -157,7 +165,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   })
 
   const createMutation = useMutation({
-    mutationFn: async (data: { username: string; name: string }) => {
+    mutationFn: async (data: { username: string; name: string; employee_id?: number }) => {
       const res = await userApi.createUser(data)
       if (!res.success) throw new Error('create')
       return res.data
@@ -181,7 +189,11 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   const handleOpenEditDialog = useCallback((user: User) => {
-    setEditUserForm({ id: user.id, name: user.name })
+    setEditUserForm({
+      id: user.id,
+      name: user.name,
+      employee_id: user.employee?.id ?? user.employee_id ?? null,
+    })
     setEditDialogOpen(true)
   }, [])
 
@@ -201,6 +213,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     updateMutation.mutate({
       id: editUserForm.id,
       name: editUserForm.name,
+      employee_id: editUserForm.employee_id ?? 0,
     })
   }
 
@@ -265,7 +278,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       ),
     },
     {
-      field: 'status', headerName: t('common.label.status'), width: 100,
+      field: 'status', headerName: t('common.label.status'), width: 90,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <Chip
@@ -275,36 +288,35 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
         </Box>
       ),
     },
-    { field: 'employee', headerName: t('user.field.linkedEmployee'), flex: 1, minWidth: 120, valueGetter: (_, row) => row.employee?.name || '-' },
     {
-      field: 'created_at', headerName: t('user.field.createdAt'), width: 160,
+      field: 'employee',
+      headerName: t('user.field.linkedEmployee'),
+      flex: 1,
+      minWidth: 120,
+      valueGetter: (_, row) => row.employee?.name || row.employee_name || '-',
+    },
+    {
+      field: 'created_at', headerName: t('user.field.createdAt'), width: 148,
       valueGetter: (_, row) => new Date(row.created_at).toLocaleString(),
     },
     {
-      field: 'last_login_at', headerName: t('user.field.lastLogin'), width: 160,
+      field: 'last_login_at', headerName: t('user.field.lastLogin'), width: 148,
       valueGetter: (_, row) => row.last_login_at ? new Date(row.last_login_at).toLocaleString() : '-',
     },
-    {
-      field: 'actions', headerName: t('common.label.actions'), width: 120, sortable: false,
+    ...(isAdmin ? [{
+      field: 'actions', headerName: t('common.label.actions'), width: 80, sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Tooltip title={t('common.action.viewDetail')}>
-            <IconButton size="small" onClick={() => handleOpenDetailDialog(params.row)}><ViewIcon fontSize="small" /></IconButton>
+          <Tooltip title={t('common.action.edit')}>
+            <IconButton size="small" onClick={() => handleOpenEditDialog(params.row)}><EditIcon fontSize="small" /></IconButton>
           </Tooltip>
-          {isAdmin && (
-            <>
-              <Tooltip title={t('common.action.edit')}>
-                <IconButton size="small" onClick={() => handleOpenEditDialog(params.row)}><EditIcon fontSize="small" /></IconButton>
-              </Tooltip>
-              <IconButton size="small" onClick={(e) => { setRowMenuAnchor(e.currentTarget); setRowMenuUser(params.row) }}>
-                <MoreVertIcon fontSize="small" />
-              </IconButton>
-            </>
-          )}
+          <IconButton size="small" onClick={(e) => { setRowMenuAnchor(e.currentTarget); setRowMenuUser(params.row) }}>
+            <MoreVertIcon fontSize="small" />
+          </IconButton>
         </Box>
       ),
-    },
-  ], [t, isAdmin, handleOpenDetailDialog, handleOpenEditDialog])
+    } satisfies GridColDef] : []),
+  ], [t, isAdmin, handleOpenEditDialog])
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['users'] })
 
@@ -339,14 +351,15 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   return (
     <>
       {embedded ? (
-        <Box>
+        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
           {toolbar}
-          <Card sx={{ border: 'none', boxShadow: 'none' }}>
-            <Box sx={{ height: 480 }}>
+          <Card sx={{ border: 'none', boxShadow: 'none', flex: 1, minHeight: 360, display: 'flex', flexDirection: 'column' }}>
+            <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
               <DataTable
                 rows={users}
                 columns={columns}
                 getRowId={(row) => row.id}
+                onRowClick={({ row }) => handleOpenDetailDialog(row as User)}
                 rowCount={total}
                 paginationMode="server"
                 paginationModel={paginationModel}
@@ -366,7 +379,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
             </>
           }
           filters={
-            <Box sx={{ display: 'flex', gap: 2 }}>
+            <>
               <TextField
                 size="small" placeholder={t('user.filter.search')} value={search}
                 onChange={(e) => { setSearch(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}
@@ -380,13 +393,14 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
                   <MenuItem value="suspended">{t('user.status.suspended')}</MenuItem>
                 </Select>
               </FormControl>
-            </Box>
+            </>
           }
         >
           <DataTable
             rows={users}
             columns={columns}
             getRowId={(row) => row.id}
+            onRowClick={({ row }) => handleOpenDetailDialog(row as User)}
             rowCount={total}
             paginationMode="server"
             paginationModel={paginationModel}
@@ -403,6 +417,13 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
           <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField label={`${t('user.field.username')} *`} value={newUserForm.username} onChange={(e) => setNewUserForm({ ...newUserForm, username: e.target.value })} fullWidth helperText={t('user.field.usernameHelper')} />
             <TextField label={`${t('common.label.name')} *`} value={newUserForm.name} onChange={(e) => setNewUserForm({ ...newUserForm, name: e.target.value })} fullWidth />
+            <Autocomplete
+              options={employeeOptions}
+              getOptionLabel={(opt) => `${opt.name}${opt.employee_no ? ` (${opt.employee_no})` : ''}${opt.department_name ? ` · ${opt.department_name}` : ''}`}
+              value={employeeOptions.find((opt) => opt.id === newUserForm.employee_id) ?? null}
+              onChange={(_, val) => setNewUserForm({ ...newUserForm, employee_id: val?.id, name: newUserForm.name || val?.name || '' })}
+              renderInput={(params) => <TextField {...params} label={t('user.field.linkedEmployee')} />}
+            />
             <Alert severity="info">{t('user.dialog.passwordlessHint')}</Alert>
           </Box>
         </DialogContent>
@@ -451,6 +472,13 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
           <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField label={t('user.field.id')} value={editUserForm.id} fullWidth disabled />
             <TextField label={`${t('common.label.name')} *`} value={editUserForm.name} onChange={(e) => setEditUserForm({ ...editUserForm, name: e.target.value })} fullWidth />
+            <Autocomplete
+              options={employeeOptions}
+              getOptionLabel={(opt) => `${opt.name}${opt.employee_no ? ` (${opt.employee_no})` : ''}${opt.department_name ? ` · ${opt.department_name}` : ''}`}
+              value={employeeOptions.find((opt) => opt.id === editUserForm.employee_id) ?? null}
+              onChange={(_, val) => setEditUserForm({ ...editUserForm, employee_id: val ? val.id : null })}
+              renderInput={(params) => <TextField {...params} label={t('user.field.linkedEmployee')} />}
+            />
           </Box>
         </DialogContent>
         <DialogActions>
@@ -480,7 +508,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
               {[
                 [t('user.field.username'), detail.username || '-'],
                 [t('common.label.name'), detail.name],
-                [t('user.field.linkedEmployee'), detail.employee?.name || '-'],
+                [t('user.field.linkedEmployee'), detail.employee?.name || detail.employee_name || '-'],
                 [t('user.field.createdAt'), new Date(detail.created_at).toLocaleString()],
                 [t('user.field.lastLogin'), detail.last_login_at ? new Date(detail.last_login_at).toLocaleString() : '-'],
               ].map(([label, value]) => (

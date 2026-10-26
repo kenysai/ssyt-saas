@@ -45,7 +45,7 @@ func (r *Repository) List(ctx context.Context, f *Filter) ([]Item, int, error) {
 
 	if ids, scoped := datascope.From(ctx); scoped {
 		args = append(args, ids)
-		conds = append(conds, datascope.Condition("l.employee_id", len(args)))
+		conds = append(conds, datascope.ConditionFor(ctx, "l.employee_id", len(args)))
 	}
 	if f.Project != "" {
 		add(`(l.project_name ILIKE ? ESCAPE '\' OR l.to_project_name ILIKE ? ESCAPE '\')`, like(f.Project))
@@ -134,7 +134,7 @@ func (r *Repository) EmployeeVisible(ctx context.Context, employeeID int) (bool,
 	q := `SELECT 1 FROM employees e WHERE e.id = $1 AND e.deleted_at IS NULL`
 	args := []any{employeeID}
 	if ids, scoped := datascope.From(ctx); scoped {
-		q += " AND " + datascope.Condition("e.id", 2)
+		q += " AND " + datascope.ConditionFor(ctx, "e.id", 2)
 		args = append(args, ids)
 	}
 	var one int

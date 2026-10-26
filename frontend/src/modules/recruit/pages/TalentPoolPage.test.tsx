@@ -126,7 +126,6 @@ describe('TalentPoolPage', () => {
     expect(screen.queryByRole('button', { name: '上传简历存入储备库' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '批量上传简历' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '移出 张三' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '查看详情 张三' })).toBeInTheDocument()
   })
 
   it('asks before taking a person out, says the record goes to the recycle bin (and promises no number of days), and removes', async () => {

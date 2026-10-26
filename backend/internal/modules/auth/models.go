@@ -23,8 +23,9 @@ type User struct {
 	PasskeyCount *int `json:"passkey_count,omitempty"`
 
 	// Related data
-	Roles     []Role     `json:"roles,omitempty"`
-	Employee  *Employee  `json:"employee,omitempty"`
+	Roles        []Role    `json:"roles,omitempty"`
+	Employee     *Employee `json:"employee,omitempty"`
+	EmployeeName string    `json:"employee_name,omitempty"`
 }
 
 // Employee basic info for user
@@ -42,7 +43,7 @@ type Role struct {
 	Description string   `json:"description,omitempty"`
 	MenuCodes   []string `json:"menu_codes,omitempty"`
 	IsSystem    bool     `json:"is_system"`
-	DataScope   string   `json:"data_scope"` // all | department
+	DataScope   string   `json:"data_scope"` // all | department | own
 	// RecruitDataScope is which recruitment candidates the role sees: all | department | own (entered by the user).
 	RecruitDataScope string `json:"recruit_data_scope"`
 }

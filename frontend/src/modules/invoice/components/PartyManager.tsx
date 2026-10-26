@@ -72,7 +72,7 @@ export function PartyManager() {
       valueGetter: (_, row) => (row.last_used_at ? formatDateTime(row.last_used_at) : ''),
     },
     {
-      field: 'actions', headerName: t('invoice.column.actions'), width: 110, sortable: false,
+      field: 'actions', headerName: t('invoice.column.actions'), width: 80, sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <IconButton size="small" title={t('invoice.action.editParty')} aria-label={t('invoice.action.editParty')} onClick={() => openEdit(params.row)}>

@@ -240,7 +240,6 @@ export interface InterviewFormValues {
   round_number: string // typed; read as a whole number at least 1
   appointment_time: string // datetime-local value, in the viewer's time zone
   interviewer_name: string
-  interviewer_user_id: string | null
   result: InterviewResult
   advance_to: AdvanceTo | ''
   technical_feedback: string
@@ -272,7 +271,6 @@ export function newInterviewValues(round: number, now: Date = new Date()): Inter
     round_number: String(round),
     appointment_time: toDateTimeInput(now),
     interviewer_name: '',
-    interviewer_user_id: null,
     result: '待面试',
     advance_to: '',
     technical_feedback: '',
@@ -290,7 +288,6 @@ export function interviewToValues(i: Interview, mode: InterviewFormMode): Interv
     round_number: String(i.round_number),
     appointment_time: isoToDateTimeInput(i.appointment_time),
     interviewer_name: i.interviewer_name,
-    interviewer_user_id: i.interviewer_user_id,
     result: mode === 'edit' ? '待面试' : recording ? '通过' : i.result,
     advance_to: recording ? 'next_round' : '',
     technical_feedback: i.technical_feedback || '',
@@ -316,7 +313,6 @@ export function buildInterviewRequest(mode: InterviewFormMode, v: InterviewFormV
     round_number: Math.max(1, Math.trunc(Number(v.round_number)) || 1),
     appointment_time: dateTimeInputToIso(v.appointment_time) ?? '',
     interviewer_name: v.interviewer_name.trim(),
-    interviewer_user_id: v.interviewer_user_id || null,
     meeting_link: v.meeting_link.trim() || null,
     meeting_platform: v.meeting_platform.trim() || null,
     result: mode === 'result' ? v.result : '待面试',

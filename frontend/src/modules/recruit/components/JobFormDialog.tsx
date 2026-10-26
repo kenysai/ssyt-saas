@@ -9,17 +9,18 @@ import { errorMessage, jobStatusLabel, listOf } from '../utils'
 interface JobFormDialogProps {
   job?: Job // absent: a new vacancy
   defaultTeamId?: number
+  defaultTitle?: string
   onClose: () => void
 }
 
 const toNumber = (s: string): number | null => (s.trim() === '' ? null : Number(s))
 
-export function JobFormDialog({ job, defaultTeamId, onClose }: JobFormDialogProps) {
+export function JobFormDialog({ job, defaultTeamId, defaultTitle, onClose }: JobFormDialogProps) {
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
   const [form, setForm] = useState({
-    title: job?.title ?? '',
+    title: job?.title ?? defaultTitle ?? '',
     department: job?.department ?? '技术中心',
     project_team_id: job ? String(job.project_team_id) : defaultTeamId ? String(defaultTeamId) : '',
     base_location: job?.base_location ?? '',

@@ -6,10 +6,10 @@ import {
   Check as ApproveIcon, Close as RejectIcon, DoneAll as ApproveAllIcon, Refresh as RefreshIcon,
   CloudDownload as SyncIcon,
 } from '@mui/icons-material'
-import { GridColDef } from '@mui/x-data-grid'
+import { GridColDef, type GridRowSelectionModel } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast, DataTable, ListPageShell } from '@/components'
+import { useToast, DataTable, ListPageShell, SelectionBar } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { wecomApi, PendingChange, PendingChangeStatus, SyncRecord } from '../api'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -54,8 +54,15 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const [statusFilter, setStatusFilter] = useState<'' | PendingChangeStatus>('pending')
+  const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
+  const selectedIds = Array.from(selection.ids, Number)
+  const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
+  const [batchLoading, setBatchLoading] = useState(false)
 
-  const resetPage = () => setPaginationModel((p) => ({ ...p, page: 0 }))
+  const resetPage = () => {
+    setPaginationModel((p) => ({ ...p, page: 0 }))
+    clearSelection()
+  }
 
   const { data, isLoading } = useQuery({
     queryKey: ['wecom', 'sync', 'pending', entityType, statusFilter, paginationModel],
@@ -70,6 +77,32 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   })
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['wecom', 'sync'] })
+
+  const handleBatchReview = async (action: 'approve' | 'reject') => {
+    setBatchLoading(true)
+    try {
+      const results = await Promise.allSettled(
+        selectedIds.map((id) =>
+          action === 'approve' ? wecomApi.sync.approvePending(id) : wecomApi.sync.rejectPending(id),
+        ),
+      )
+      const done = results.filter((r) => r.status === 'fulfilled' && r.value.success).length
+      const failed = selectedIds.length - done
+      invalidate()
+      clearSelection()
+      if (failed > 0) {
+        toast.warning(t('wecom.sync.review.batchPartial', { done, total: selectedIds.length, failed }))
+      } else {
+        toast.success(
+          t(action === 'approve' ? 'wecom.sync.review.batchApproveSuccess' : 'wecom.sync.review.batchRejectSuccess', {
+            count: done,
+          }),
+        )
+      }
+    } finally {
+      setBatchLoading(false)
+    }
+  }
 
   const approveMutation = useMutation({
     mutationFn: (id: number) => wecomApi.sync.approvePending(id),
@@ -226,36 +259,63 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   )
 
   const filters = (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
-      <FormControl size="small" sx={{ width: 130 }}>
-        <InputLabel>{t('common.label.status')}</InputLabel>
-        <Select value={statusFilter} label={t('common.label.status')}
-          onChange={(e) => { setStatusFilter(e.target.value); resetPage() }}>
-          <MenuItem value="">{t('common.option.all')}</MenuItem>
-          <MenuItem value="pending">{t('wecom.sync.review.status.pending')}</MenuItem>
-          <MenuItem value="approved">{t('wecom.sync.review.status.approved')}</MenuItem>
-          <MenuItem value="rejected">{t('wecom.sync.review.status.rejected')}</MenuItem>
-          <MenuItem value="superseded">{t('wecom.sync.review.status.superseded')}</MenuItem>
-        </Select>
-      </FormControl>
-    </Box>
+    <FormControl size="small" sx={{ width: 130 }}>
+      <InputLabel>{t('common.label.status')}</InputLabel>
+      <Select value={statusFilter} label={t('common.label.status')}
+        onChange={(e) => { setStatusFilter(e.target.value); resetPage() }}>
+        <MenuItem value="">{t('common.option.all')}</MenuItem>
+        <MenuItem value="pending">{t('wecom.sync.review.status.pending')}</MenuItem>
+        <MenuItem value="approved">{t('wecom.sync.review.status.approved')}</MenuItem>
+        <MenuItem value="rejected">{t('wecom.sync.review.status.rejected')}</MenuItem>
+        <MenuItem value="superseded">{t('wecom.sync.review.status.superseded')}</MenuItem>
+      </Select>
+    </FormControl>
+  )
+
+  const selectionBar = (
+    <SelectionBar count={selectedIds.length} onClear={clearSelection}>
+      <Button
+        size="small"
+        variant="contained"
+        color="success"
+        startIcon={<ApproveIcon />}
+        disabled={batchLoading}
+        onClick={() => handleBatchReview('approve')}
+      >
+        {t('wecom.sync.review.batchApprove')}
+      </Button>
+      <Button
+        size="small"
+        variant="outlined"
+        color="error"
+        startIcon={<RejectIcon />}
+        disabled={batchLoading}
+        onClick={() => handleBatchReview('reject')}
+      >
+        {t('wecom.sync.review.batchReject')}
+      </Button>
+    </SelectionBar>
   )
 
   const body = (
     <>
       {departmentsNotLinked && (
-        <Alert severity="warning" sx={{ mb: 2 }}>{t('wecom.sync.departmentsFirst')}</Alert>
+        <Alert severity="warning" sx={{ mb: 2, flexShrink: 0 }}>{t('wecom.sync.departmentsFirst')}</Alert>
       )}
-      <Box sx={embedded ? { height: 440 } : { height: '100%' }}>
+      <Box sx={embedded ? { flex: 1, minHeight: 320, display: 'flex', flexDirection: 'column' } : { height: '100%' }}>
         <DataTable
           rows={items} columns={columns} loading={isLoading}
+          checkboxSelection
+          isRowSelectable={(params) => params.row.status === 'pending'}
+          rowSelectionModel={selection}
+          onRowSelectionModelChange={setSelection}
           rowCount={total} paginationMode="server"
           paginationModel={paginationModel} onPaginationModelChange={setPaginationModel}
         />
       </Box>
 
       {/* 同步历史 */}
-      <Box sx={{ mt: 3 }}>
+      <Box sx={{ mt: 2, flexShrink: 0 }}>
         <Typography variant="subtitle1" sx={{ mb: 1 }}>{t('wecom.sync.history')}</Typography>
         {history.length === 0 ? (
           <Typography variant="body2" color="text.secondary">{t('wecom.sync.noHistory')}</Typography>
@@ -275,17 +335,18 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   // Embedded in Settings the host provides the page frame; on its own it is a full page.
   if (embedded) {
     return (
-      <Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap', mb: 2 }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'nowrap', mb: 1.5, flexShrink: 0 }}>
           {filters}
-          <Box sx={{ display: 'flex', gap: 1 }}>{actions}</Box>
+          <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>{actions}</Box>
         </Box>
+        <Box sx={{ mb: selectedIds.length > 0 ? 1 : 0, flexShrink: 0 }}>{selectionBar}</Box>
         {body}
       </Box>
     )
   }
   return (
-    <ListPageShell actions={actions} filters={filters}>
+    <ListPageShell actions={actions} filters={filters} selectionBar={selectionBar}>
       {body}
     </ListPageShell>
   )

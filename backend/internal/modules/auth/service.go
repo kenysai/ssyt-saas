@@ -129,9 +129,9 @@ func (s *Service) CreateUser(ctx context.Context, req *CreateUserRequest, actorI
 	return user, nil
 }
 
-// checkEmployee refuses a link to an employee that does not exist or was deleted (nil = no link asked for).
+// checkEmployee refuses a link to an employee that does not exist or was deleted (nil or <=0 = no link asked for).
 func (s *Service) checkEmployee(ctx context.Context, employeeID *int) error {
-	if employeeID == nil {
+	if employeeID == nil || *employeeID <= 0 {
 		return nil
 	}
 	emp, err := s.repo.GetEmployeeInfo(ctx, *employeeID)
@@ -164,7 +164,11 @@ func (s *Service) UpdateUser(ctx context.Context, id string, req *UpdateUserRequ
 		return nil, err
 	}
 	if req.EmployeeID != nil {
-		user.EmployeeID = req.EmployeeID
+		if *req.EmployeeID <= 0 {
+			user.EmployeeID = nil
+		} else {
+			user.EmployeeID = req.EmployeeID
+		}
 	}
 	if req.Name != "" {
 		user.Name = req.Name
@@ -458,7 +462,7 @@ func (s *Service) DeleteRole(ctx context.Context, id int, actorID string) error 
 }
 
 func validateDataScope(scope string) error {
-	if scope == "" || scope == "all" || scope == "department" {
+	if scope == "" || scope == "all" || scope == "department" || scope == "own" {
 		return nil
 	}
 	return ErrInvalidDataScope
@@ -564,6 +568,10 @@ func (s *Service) EnsureUserExists(ctx context.Context, weworkUserID, name, avat
 		err = s.repo.CreateUser(ctx, user)
 		if err != nil {
 			return nil, fmt.Errorf("create user: %w", err)
+		}
+		if resolvedID, _ := s.repo.GetUserEmployeeID(ctx, weworkUserID); resolvedID != nil {
+			user.EmployeeID = resolvedID
+			_ = s.repo.UpdateUser(ctx, user)
 		}
 
 		// Assign default role (employee)

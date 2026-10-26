@@ -26,6 +26,7 @@ export interface Project {
   status: string
   phase?: string
   owner_id?: number
+  project_manager_id?: number
   start_date?: string
   end_date?: string
   estimated_end_date?: string
@@ -40,6 +41,11 @@ export interface Project {
   updated_at: string
   client?: Client
   owner?: {
+    id: number
+    name: string
+    employee_no: string
+  }
+  project_manager?: {
     id: number
     name: string
     employee_no: string
@@ -98,6 +104,7 @@ export interface CreateProjectRequest {
   description?: string
   phase?: string
   owner_id?: number
+  project_manager_id?: number
   start_date?: string
   end_date?: string
   estimated_end_date?: string
@@ -116,6 +123,8 @@ export interface UpdateProjectRequest {
   phase?: string
   /** 0 clears the owner; omitted leaves it unchanged. */
   owner_id?: number
+  /** 0 clears the project manager; omitted leaves it unchanged. */
+  project_manager_id?: number
   start_date?: string
   end_date?: string
   estimated_end_date?: string
@@ -166,6 +175,7 @@ export interface ImportProjectRow {
   description?: string
   phase?: string
   owner_employee_no?: string
+  project_manager_employee_no?: string
   start_date?: string
   end_date?: string
   estimated_end_date?: string
@@ -249,6 +259,7 @@ export const projectApi = {
     client_id?: number
     status?: string
     owner_id?: number
+    project_manager_id?: number
     page?: number
     page_size?: number
   }): Promise<ApiResponse<PaginatedResponse<Project>>> => {
@@ -257,6 +268,7 @@ export const projectApi = {
     if (params?.client_id) query.set('client_id', String(params.client_id))
     if (params?.status) query.set('status', params.status)
     if (params?.owner_id) query.set('owner_id', String(params.owner_id))
+    if (params?.project_manager_id) query.set('project_manager_id', String(params.project_manager_id))
     if (params?.page) query.set('page', String(params.page))
     if (params?.page_size) query.set('page_size', String(params.page_size))
     return apiClient.get(`/api/projects?${query}`) as Promise<ApiResponse<PaginatedResponse<Project>>>

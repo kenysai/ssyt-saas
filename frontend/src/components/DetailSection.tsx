@@ -8,7 +8,25 @@ export function DetailSection({ title, children }: { title: string; children: Re
       <Typography
         variant="caption"
         component="h3"
-        sx={{ display: 'block', mb: 1, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'text.secondary' }}
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1,
+          mb: 1,
+          fontWeight: 600,
+          letterSpacing: '0.04em',
+          textTransform: 'uppercase',
+          color: 'text.secondary',
+          '&::before': {
+            content: '""',
+            display: 'inline-block',
+            width: 3,
+            height: 12,
+            borderRadius: 1,
+            bgcolor: 'primary.main',
+            flexShrink: 0,
+          },
+        }}
       >
         {title}
       </Typography>

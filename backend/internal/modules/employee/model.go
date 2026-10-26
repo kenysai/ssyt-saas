@@ -187,7 +187,8 @@ type EmployeeFilter struct {
 	DepartmentIDs []int  `json:"department_ids"` // for data_scope filtering
 	// DeptScoped marks a data_scope=department request: DepartmentIDs is then
 	// always applied, so an empty list matches nothing instead of everything.
-	DeptScoped bool   `json:"-"`
+	DeptScoped     bool `json:"-"`
+	SelfEmployeeID *int `json:"-"` // Non-nil when data_scope=own
 	Status        string `json:"status"`
 	Gender        string `json:"gender"`
 	WeComUserID   string `json:"wecom_userid"`

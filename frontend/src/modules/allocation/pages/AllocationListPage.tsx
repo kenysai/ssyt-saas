@@ -22,7 +22,7 @@ import {
   IconButton,
   Tooltip,
 } from '@mui/material'
-import { Add as AddIcon, Calculate as CalculateIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, History as HistoryIcon, Search as SearchIcon } from '@mui/icons-material'
+import { Add as AddIcon, Calculate as CalculateIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, Search as SearchIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -350,6 +350,7 @@ export function AllocationListPage() {
       field: 'projects',
       headerName: t('allocation.column.projectAllocation'),
       flex: 1,
+      minWidth: 220,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', height: '100%', gap: 0.5, py: 0.5 }}>
           {params.value.map((p: MonthlyAllocation['projects'][number], idx: number) => (
@@ -363,36 +364,26 @@ export function AllocationListPage() {
         </Box>
       ),
     },
-    {
+    ...(canEditAllocation ? [{
       field: 'actions',
       headerName: t('common.label.actions'),
-      width: 120,
+      width: 56,
       sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          {canEditAllocation && (
-            <Tooltip title={t('allocation.action.projectOps')}>
-              <IconButton
-                size="small"
-                color="primary"
-                onClick={() => handleOpenOperationDrawer(params.row.employee_id, params.row.employee_name)}
-              >
-                <AddIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          )}
-          <Tooltip title={t('allocation.action.viewHistory')}>
+          <Tooltip title={t('allocation.action.projectOps')}>
             <IconButton
               size="small"
-              onClick={() => handleViewHistory(params.row.employee_id, params.row.employee_name)}
+              color="primary"
+              onClick={() => handleOpenOperationDrawer(params.row.employee_id, params.row.employee_name)}
             >
-              <HistoryIcon fontSize="small" />
+              <AddIcon fontSize="small" />
             </IconButton>
           </Tooltip>
         </Box>
       ),
-    },
-  ], [t, isPeriod, canEditAllocation, handleOpenOperationDrawer, handleViewHistory])
+    } satisfies GridColDef] : []),
+  ], [t, isPeriod, canEditAllocation, handleOpenOperationDrawer])
 
   const issueColumns: GridColDef[] = useMemo(() => [
     { field: 'employee_name', headerName: t('allocation.column.employee'), width: 150 },
@@ -528,6 +519,7 @@ export function AllocationListPage() {
                 rows={allocations}
                 columns={columns}
                 getRowId={(row) => row.employee_id}
+                onRowClick={({ row }) => handleViewHistory(row.employee_id, row.employee_name)}
                 initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
                 loading={loading}
               />

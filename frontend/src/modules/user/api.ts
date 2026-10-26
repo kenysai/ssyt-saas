@@ -5,6 +5,7 @@ import type { ApiResponse, PaginatedResponse } from '@/api/types'
 export interface User {
   id: string
   employee_id?: number
+  employee_name?: string
   name: string
   avatar?: string
   status: string
@@ -29,7 +30,7 @@ export interface Role {
   description?: string
   menu_codes?: string[]
   is_system: boolean
-  data_scope: string // 'all' | 'department'
+  data_scope: string // 'all' | 'department' | 'own'
   recruit_data_scope: string // 'all' | 'department' | 'own': whose candidates the recruitment pages show
 }
 
@@ -90,7 +91,7 @@ export const userApi = {
   },
 
   updateUser: async (id: string, data: {
-    employee_id?: number
+    employee_id?: number | null
     name?: string
     avatar?: string
     status?: string

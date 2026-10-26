@@ -139,9 +139,10 @@ func (r *Repository) ListAssignments(ctx context.Context, filter *AssignmentFilt
 		args = append(args, filter.Status)
 		argIndex++
 	}
-	// A department-scoped request sees only the assignments of the people in its departments.
+	// A department- or own-scoped request sees only the assignments of the people in its scope,
+	// plus any assignments belonging to projects where the caller is owner or project manager.
 	if ids, scoped := datascope.From(ctx); scoped {
-		conditions = append(conditions, datascope.Condition("a.employee_id", argIndex))
+		conditions = append(conditions, datascope.ConditionWithManagedProjects(ctx, "a.employee_id", "a.project_id", argIndex))
 		args = append(args, ids)
 		argIndex++
 	}
@@ -535,9 +536,29 @@ func (r *Repository) LeaveAssignment(ctx context.Context, id int, leaveDate time
 	return tx.Commit(ctx)
 }
 
-// EmployeeInScope reports whether the request may see the employee: always, unless it is limited to the people of
-// some departments (see package datascope).
+// EmployeeInScope reports whether the request may see or manage the employee: always, unless it is limited to the
+// people of some departments or self (see package datascope). Under self/own scope, a user who owns or manages any
+// project may also inspect and assign employees to their projects, or manage members already on their projects.
 func (r *Repository) EmployeeInScope(ctx context.Context, employeeID int) (bool, error) {
+	if selfID, self := datascope.IsSelf(ctx); self {
+		if selfID <= 0 {
+			return false, nil
+		}
+		if selfID == employeeID {
+			return true, nil
+		}
+		var one int
+		err := r.pool.QueryRow(ctx, `
+			SELECT 1 FROM projects p
+			WHERE p.deleted_at IS NULL
+			  AND (p.owner_id = $1 OR p.project_manager_id = $1)
+			LIMIT 1
+		`, selfID).Scan(&one)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return err == nil, err
+	}
 	ids, scoped := datascope.From(ctx)
 	if !scoped {
 		return true, nil
@@ -662,7 +683,7 @@ func (r *Repository) ListAdjustments(ctx context.Context, employeeID *int, month
 		argIndex++
 	}
 	if ids, scoped := datascope.From(ctx); scoped {
-		conditions = append(conditions, datascope.Condition("employee_id", argIndex))
+		conditions = append(conditions, datascope.ConditionWithManagedProjects(ctx, "employee_id", "project_id", argIndex))
 		args = append(args, ids)
 		argIndex++
 	}
@@ -788,9 +809,17 @@ func (r *Repository) ListActiveEmployees(ctx context.Context) ([]*EmployeeInfo, 
 	query := `SELECT id, name, employee_no, hire_date FROM employees WHERE status = 'active' AND deleted_at IS NULL`
 	var args []any
 	// Every figure built from this list (the monthly view, the anomalies, who is unallocated) covers only the
-	// people a department-scoped request may see.
-	if ids, scoped := datascope.From(ctx); scoped {
-		query += " AND " + datascope.Condition("id", 1)
+	// people a department- or own-scoped request may see (including members of projects managed by the caller).
+	if selfID, self := datascope.IsSelf(ctx); self {
+		query += ` AND (id = $1 OR EXISTS (
+			SELECT 1 FROM project_assignments pa
+			JOIN projects p ON p.id = pa.project_id AND p.deleted_at IS NULL
+			WHERE pa.employee_id = employees.id AND pa.deleted_at IS NULL
+			  AND (p.owner_id = $1 OR p.project_manager_id = $1)
+		))`
+		args = append(args, selfID)
+	} else if ids, scoped := datascope.From(ctx); scoped {
+		query += " AND " + datascope.ConditionFor(ctx, "id", 1)
 		args = append(args, ids)
 	}
 	query += " ORDER BY name"
@@ -825,7 +854,7 @@ func (r *Repository) ListAssignmentsByProject(ctx context.Context, projectID int
 	`
 	args := []any{projectID}
 	if ids, scoped := datascope.From(ctx); scoped {
-		query += " AND " + datascope.Condition("employee_id", 2)
+		query += " AND " + datascope.ConditionWithManagedProjects(ctx, "employee_id", "project_id", 2)
 		args = append(args, ids)
 	}
 

@@ -102,8 +102,8 @@ export function BaseCitySettings() {
   if (canEdit) {
     columns.push({
       field: 'actions',
-      headerName: '',
-      width: 170,
+      headerName: t('common.label.actions'),
+      width: 136,
       sortable: false,
       renderCell: (p) => {
         const index = cities.findIndex((c) => c.id === p.row.id)
@@ -120,15 +120,15 @@ export function BaseCitySettings() {
   }
 
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
         <Typography variant="h6">{t('baseCity.title')}</Typography>
         {canEdit && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => openDialog(null)}>{t('baseCity.action.add')}</Button>
         )}
       </Box>
-      <Alert severity="info" sx={{ mb: 2 }}>{t('baseCity.intro')}</Alert>
-      <Box sx={{ height: 500 }}>
+      <Alert severity="info" sx={{ mb: 2, flexShrink: 0 }}>{t('baseCity.intro')}</Alert>
+      <Box sx={{ flex: 1, minHeight: 320, display: 'flex', flexDirection: 'column' }}>
         {/* paginated: the grid shows at most 100 rows at a time and the list is meant to keep growing */}
         <DataTable
           rows={cities}

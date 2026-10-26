@@ -127,6 +127,7 @@ export function DepartmentsPage() {
             departmentId={selected?.id}
             departmentName={selected?.name}
             department={selectedDetail}
+            departments={departments}
             path={selectedPath}
             employees={employees}
             isLoading={selectedId !== undefined && deptEmpLoading}

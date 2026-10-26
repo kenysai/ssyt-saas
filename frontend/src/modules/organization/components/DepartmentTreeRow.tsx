@@ -1,4 +1,5 @@
-import { Box, IconButton, Typography } from '@mui/material'
+import { useState } from 'react'
+import { Box, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Typography } from '@mui/material'
 import {
   Add as AddIcon,
   ChevronRight as ChevronRightIcon,
@@ -6,6 +7,7 @@ import {
   DragIndicator as DragIndicatorIcon,
   Edit as EditIcon,
   ExpandMore as ExpandMoreIcon,
+  MoreVert as MoreVertIcon,
   VisibilityOff as HiddenIcon,
 } from '@mui/icons-material'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
@@ -41,7 +43,10 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
   const selected = dept.id === selectedId
   const hasChildren = !!dept.children?.length
   const open = !collapsed.has(dept.id)
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
+  const menuOpen = Boolean(menuAnchor)
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
+  const closeMenu = () => setMenuAnchor(null)
 
   return (
     <Box>
@@ -83,7 +88,7 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
           '&:hover': { bgcolor: selected ? 'primary.light' : 'action.hover' },
           '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
           '&:hover .dept-row-actions, &:focus-within .dept-row-actions': { opacity: 1 },
-          ...(selected ? { '& .dept-row-actions': { opacity: 1 } } : {}),
+          ...(selected || menuOpen ? { '& .dept-row-actions': { opacity: 1 } } : {}),
         }}
       >
         <Box sx={{ width: 20, display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
@@ -124,15 +129,31 @@ export function DepartmentTreeRow(props: DepartmentTreeRowProps) {
 
         {canEdit && (
           <Box className="dept-row-actions" sx={{ display: 'flex', opacity: 0, transition: 'opacity 120ms' }} onClick={stop}>
-            <IconButton size="small" sx={{ p: 0.25 }} onClick={() => onAdd(dept.id)} title={t('deptSettings.action.addChild')}>
-              <AddIcon sx={{ fontSize: 16 }} />
+            <IconButton
+              size="small"
+              sx={{ p: 0.25 }}
+              onClick={(e) => setMenuAnchor(e.currentTarget)}
+              title={t('common.label.actions')}
+              aria-label={`${t('common.label.actions')} ${dept.name}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen ? 'true' : undefined}
+            >
+              <MoreVertIcon sx={{ fontSize: 16 }} />
             </IconButton>
-            <IconButton size="small" sx={{ p: 0.25 }} onClick={() => onEdit(dept)} title={t('common.action.edit')}>
-              <EditIcon sx={{ fontSize: 16 }} />
-            </IconButton>
-            <IconButton size="small" color="error" sx={{ p: 0.25 }} onClick={() => onDelete(dept)} title={t('common.action.delete')}>
-              <DeleteIcon sx={{ fontSize: 16 }} />
-            </IconButton>
+            <Menu anchorEl={menuAnchor} open={menuOpen} onClose={closeMenu} onClick={stop}>
+              <MenuItem onClick={() => { closeMenu(); onAdd(dept.id) }}>
+                <ListItemIcon><AddIcon fontSize="small" /></ListItemIcon>
+                <ListItemText>{t('deptSettings.action.addChild')}</ListItemText>
+              </MenuItem>
+              <MenuItem onClick={() => { closeMenu(); onEdit(dept) }}>
+                <ListItemIcon><EditIcon fontSize="small" /></ListItemIcon>
+                <ListItemText>{t('common.action.edit')}</ListItemText>
+              </MenuItem>
+              <MenuItem onClick={() => { closeMenu(); onDelete(dept) }} sx={{ color: 'error.main' }}>
+                <ListItemIcon><DeleteIcon fontSize="small" color="error" /></ListItemIcon>
+                <ListItemText>{t('common.action.delete')}</ListItemText>
+              </MenuItem>
+            </Menu>
           </Box>
         )}
       </Box>

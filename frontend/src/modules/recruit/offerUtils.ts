@@ -261,6 +261,61 @@ export function buildOfferText(t: TFunction, o: Offer, candidateName: string): s
   return lines.join('\n')
 }
 
+export interface OfferEmailTemplate {
+  subject: string
+  body: string
+}
+
+// Builds a structured offer email (subject + body) with the candidate's online confirmation link and key offer details.
+export function buildOfferEmailTemplate(
+  o: Offer,
+  candidateName: string,
+  link: string,
+  company?: Company | null,
+): OfferEmailTemplate {
+  const snap = o.company_snapshot
+  const companyDisplay = snap?.display_name || company?.display_name || o.company_name || '本公司'
+  const hrPhone = snap?.hr_phone || company?.hr_phone || ''
+  const validDays = snap?.valid_days ?? company?.offer_valid_days ?? null
+  const position = o.position || '录用岗位'
+  const salary = o.salary_text || (o.salary_value ? `税前人民币 ${o.salary_value.toLocaleString('zh-CN')} 元/月` : '详见正式录用通知书')
+  const onboardDate = o.onboard_date ? spacedChineseDate(o.onboard_date) : '待确认'
+  const onboardTime = o.onboard_time ? ` ${o.onboard_time}` : ''
+  const workLocation = o.work_location || '详见正式录用通知书'
+
+  const subject = `【录用通知书】${companyDisplay} - 诚邀您加入（${candidateName} - ${position}）`
+  const bodyLines = [
+    `尊敬的 ${candidateName}：`,
+    '',
+    `您好！非常荣幸地通知您，您已顺利通过 ${companyDisplay} 的全部面试考核。我们十分认可您的专业能力与综合素养，现正式向您发出入职录用邀请（Offer）。`,
+    '',
+    '【录用核心信息摘要】',
+    `• 录用公司：${companyDisplay}`,
+    `• 聘用岗位：${position}`,
+    `• 薪酬标准：${salary}`,
+    `• 合同期限：${o.contract_years || 3} 年（试用期 ${o.probation_months ?? 3} 个月）`,
+    `• 报到时间：${onboardDate}${onboardTime}`,
+    `• 报到地点：${workLocation}`,
+    '',
+    '【在线查阅与签署确认（重要）】',
+    '请点击下方专属安全链接，输入您本人手机号的【中间四位数字】完成身份核验后，在线阅读完整的《录用通知书》并手写电子签名确认是否接受 Offer：',
+    link,
+    validDays ? `（注：本录用通知书及在线确认链接自发出之日起 ${validDays} 日内有效，请您及时查阅并确认。）` : '（注：请您在收到本邮件后及时点击链接完成在线签署确认。）',
+    '',
+    hrPhone ? `如有任何疑问，欢迎随时与 HR 联系（联系电话：${hrPhone}）。` : '如有任何疑问，欢迎直接回复本邮件或与招聘负责人联系。',
+    '',
+    `期待您的加入，与 ${companyDisplay} 携手共创佳绩！`,
+    '',
+    `${companyDisplay} 人力资源部`,
+    chineseDate(beijingDate()),
+  ]
+
+  return {
+    subject,
+    body: bodyLines.join('\n'),
+  }
+}
+
 // Puts text on the clipboard: the clipboard API where there is one, else a hidden textarea. False when neither worked.
 export async function copyText(text: string): Promise<boolean> {
   try {

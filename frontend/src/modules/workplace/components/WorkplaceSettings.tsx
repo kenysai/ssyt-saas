@@ -118,8 +118,8 @@ export function WorkplaceSettings() {
   if (canEdit) {
     columns.push({
       field: 'actions',
-      headerName: '',
-      width: 100,
+      headerName: t('common.label.actions'),
+      width: 80,
       sortable: false,
       renderCell: (p) => (
         <>
@@ -131,8 +131,8 @@ export function WorkplaceSettings() {
   }
 
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, gap: 2, flexWrap: 'wrap' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, gap: 2, flexWrap: 'wrap', flexShrink: 0 }}>
         <Typography variant="h6">{t('workplace.title')}</Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <TextField
@@ -169,7 +169,7 @@ export function WorkplaceSettings() {
           )}
         </Box>
       </Box>
-      <Box sx={{ height: 500 }}>
+      <Box sx={{ flex: 1, minHeight: 320, display: 'flex', flexDirection: 'column' }}>
         {/* paginated: the grid shows at most 100 rows at a time */}
         <DataTable
           rows={workplaces}

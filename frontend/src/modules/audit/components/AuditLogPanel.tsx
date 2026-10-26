@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Alert, Box, Button, Chip, MenuItem, TextField, Typography } from '@mui/material'
-import { Download as DownloadIcon, Refresh as RefreshIcon } from '@mui/icons-material'
+import { Alert, Badge, Box, Button, Chip, MenuItem, Popover, TextField, Typography } from '@mui/material'
+import { Download as DownloadIcon, FilterList as FilterIcon, Refresh as RefreshIcon } from '@mui/icons-material'
 import type { GridColDef } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -32,6 +32,14 @@ export function AuditLogPanel() {
   const [pageSize, setPageSize] = useState(50)
   const [cursors, setCursors] = useState<string[]>([]) // cursors[i] opens page i + 2; none for page 1
   const [selected, setSelected] = useState<AuditEvent | null>(null)
+  const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)
+  const moreFilterCount = [
+    filters.range === 'custom' ? (filters.from || filters.to) : '',
+    filters.action,
+    filters.resource,
+    filters.outcome,
+    filters.ip.trim(),
+  ].filter(Boolean).length
 
   // Typing in a text filter waits for a pause; choosing from a list is applied after the same short delay.
   const applied = useDebouncedValue(filters)
@@ -104,13 +112,13 @@ export function AuditLogPanel() {
   })
 
   const columns: GridColDef<AuditEvent>[] = [
-    { field: 'occurred_at', headerName: t('audit.column.time'), width: 160, sortable: false, valueGetter: (_, row) => formatAuditTime(row.occurred_at) },
+    { field: 'occurred_at', headerName: t('audit.column.time'), width: 148, sortable: false, valueGetter: (_, row) => formatAuditTime(row.occurred_at) },
     {
-      field: 'user', headerName: t('audit.column.user'), width: 130, sortable: false,
+      field: 'user', headerName: t('audit.column.user'), width: 120, sortable: false,
       renderCell: (p) => p.row.user_name ?? p.row.user_id ?? <Typography component="span" variant="body2" color="text.secondary">{t('audit.anonymous')}</Typography>,
     },
     {
-      field: 'action', headerName: t('audit.column.action'), width: 150, sortable: false,
+      field: 'action', headerName: t('audit.column.action'), width: 145, sortable: false,
       renderCell: (p) => (
         <>
           {labels.action(p.row.action)}
@@ -121,11 +129,11 @@ export function AuditLogPanel() {
       ),
     },
     {
-      field: 'resource', headerName: t('audit.column.resource'), flex: 1, minWidth: 150, sortable: false,
+      field: 'resource', headerName: t('audit.column.resource'), flex: 1, minWidth: 160, sortable: false,
       valueGetter: (_, row) => labels.resource(row.resource) + (row.resource_id ? ` #${row.resource_id}` : ''),
     },
     {
-      field: 'outcome', headerName: t('audit.column.outcome'), width: 100, sortable: false,
+      field: 'outcome', headerName: t('audit.column.outcome'), width: 92, sortable: false,
       renderCell: (p) => <Chip size="small" color={outcomeColor(p.row.outcome)} label={labels.outcome(p.row.outcome)} />,
     },
     { field: 'ip', headerName: t('audit.column.ip'), width: 110, sortable: false, valueGetter: (_, row) => row.ip ?? '-' },
@@ -139,49 +147,86 @@ export function AuditLogPanel() {
     : null
 
   return (
-    <Box>
-      <Typography variant="h6" sx={{ mb: 1 }}>{t('audit.title')}</Typography>
-      <Alert severity="info" sx={{ mb: 2 }}>{t('audit.intro')}</Alert>
-      {status && !status.enabled && <Alert severity="warning" sx={{ mb: 2 }}>{t('audit.status.disabled')}</Alert>}
-      {status && status.enabled && !status.log_reads && <Alert severity="info" sx={{ mb: 2 }}>{t('audit.status.readsOff')}</Alert>}
+    <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
+      <Typography variant="h6" sx={{ mb: 1, flexShrink: 0 }}>{t('audit.title')}</Typography>
+      <Alert severity="info" sx={{ mb: 2, flexShrink: 0 }}>{t('audit.intro')}</Alert>
+      {status && !status.enabled && <Alert severity="warning" sx={{ mb: 2, flexShrink: 0 }}>{t('audit.status.disabled')}</Alert>}
+      {status && status.enabled && !status.log_reads && <Alert severity="info" sx={{ mb: 2, flexShrink: 0 }}>{t('audit.status.readsOff')}</Alert>}
 
       <PageToolbar
         filters={
           <>
-            <TextField select size="small" label={t('audit.filter.range')} value={filters.range} onChange={(e) => changeRange(e.target.value as RangePreset)} sx={{ minWidth: 150 }}>
+            <TextField
+              select
+              size="small"
+              label={t('audit.filter.range')}
+              value={filters.range}
+              onChange={(e) => {
+                const next = e.target.value as RangePreset
+                changeRange(next)
+              }}
+              sx={{ minWidth: 140 }}
+            >
               {RANGE_PRESETS.map((r) => <MenuItem key={r} value={r}>{t(`audit.range.${r}`)}</MenuItem>)}
             </TextField>
-            {filters.range === 'custom' && (
-              <>
-                <TextField
-                  size="small" type="datetime-local" label={t('audit.filter.from')} value={filters.from}
-                  slotProps={{ inputLabel: { shrink: true } }} onChange={(e) => change({ from: e.target.value })}
-                />
-                <TextField
-                  size="small" type="datetime-local" label={t('audit.filter.to')} value={filters.to}
-                  slotProps={{ inputLabel: { shrink: true } }} onChange={(e) => change({ to: e.target.value })}
-                />
-              </>
-            )}
-            <TextField size="small" label={t('audit.filter.user')} value={filters.user} onChange={(e) => change({ user: e.target.value })} sx={{ width: 190 }} />
+            <TextField size="small" label={t('audit.filter.user')} value={filters.user} onChange={(e) => change({ user: e.target.value })} sx={{ width: 170 }} />
             <TextField select size="small" label={t('audit.filter.category')} value={filters.category} onChange={(e) => change({ category: e.target.value as AuditFilterState['category'] })} sx={{ minWidth: 130 }}>
               <MenuItem value="">{t('common.option.all')}</MenuItem>
               {AUDIT_CATEGORIES.map((c) => <MenuItem key={c} value={c}>{labels.category(c)}</MenuItem>)}
             </TextField>
-            <TextField select size="small" label={t('audit.filter.action')} value={filters.action} onChange={(e) => change({ action: e.target.value })} sx={{ minWidth: 150 }}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {AUDIT_ACTIONS.map((a) => <MenuItem key={a} value={a}>{labels.action(a)}</MenuItem>)}
-            </TextField>
-            <TextField select size="small" label={t('audit.filter.resource')} value={filters.resource} onChange={(e) => change({ resource: e.target.value })} sx={{ minWidth: 150 }}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {AUDIT_RESOURCES.map((r) => <MenuItem key={r} value={r}>{t(`audit.resource.${keyPart(r)}`)}</MenuItem>)}
-            </TextField>
-            <TextField select size="small" label={t('audit.filter.outcome')} value={filters.outcome} onChange={(e) => change({ outcome: e.target.value as AuditFilterState['outcome'] })} sx={{ minWidth: 120 }}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {AUDIT_OUTCOMES.map((o) => <MenuItem key={o} value={o}>{labels.outcome(o)}</MenuItem>)}
-            </TextField>
-            <TextField size="small" label={t('audit.filter.ip')} value={filters.ip} onChange={(e) => change({ ip: e.target.value })} sx={{ width: 150 }} />
-            <TextField size="small" label={t('audit.filter.keyword')} value={filters.q} onChange={(e) => change({ q: e.target.value })} sx={{ width: 220 }} />
+            <TextField size="small" label={t('audit.filter.keyword')} value={filters.q} onChange={(e) => change({ q: e.target.value })} sx={{ width: 190 }} />
+            <Badge badgeContent={moreFilterCount} color="primary">
+              <Button
+                variant={moreFilterCount > 0 ? 'contained' : 'outlined'}
+                size="small"
+                startIcon={<FilterIcon />}
+                onClick={(e) => setFilterAnchor(e.currentTarget)}
+              >
+                {t('common.filter.more')}
+              </Button>
+            </Badge>
+            <Popover
+              open={!!filterAnchor}
+              anchorEl={filterAnchor}
+              onClose={() => setFilterAnchor(null)}
+              anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+            >
+              <Box sx={{ p: 2, width: 320, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                {filters.range === 'custom' && (
+                  <>
+                    <TextField
+                      size="small" type="datetime-local" fullWidth label={t('audit.filter.from')} value={filters.from}
+                      slotProps={{ inputLabel: { shrink: true } }} onChange={(e) => change({ from: e.target.value })}
+                    />
+                    <TextField
+                      size="small" type="datetime-local" fullWidth label={t('audit.filter.to')} value={filters.to}
+                      slotProps={{ inputLabel: { shrink: true } }} onChange={(e) => change({ to: e.target.value })}
+                    />
+                  </>
+                )}
+                <TextField select size="small" fullWidth label={t('audit.filter.action')} value={filters.action} onChange={(e) => change({ action: e.target.value })}>
+                  <MenuItem value="">{t('common.option.all')}</MenuItem>
+                  {AUDIT_ACTIONS.map((a) => <MenuItem key={a} value={a}>{labels.action(a)}</MenuItem>)}
+                </TextField>
+                <TextField select size="small" fullWidth label={t('audit.filter.resource')} value={filters.resource} onChange={(e) => change({ resource: e.target.value })}>
+                  <MenuItem value="">{t('common.option.all')}</MenuItem>
+                  {AUDIT_RESOURCES.map((r) => <MenuItem key={r} value={r}>{t(`audit.resource.${keyPart(r)}`)}</MenuItem>)}
+                </TextField>
+                <TextField select size="small" fullWidth label={t('audit.filter.outcome')} value={filters.outcome} onChange={(e) => change({ outcome: e.target.value as AuditFilterState['outcome'] })}>
+                  <MenuItem value="">{t('common.option.all')}</MenuItem>
+                  {AUDIT_OUTCOMES.map((o) => <MenuItem key={o} value={o}>{labels.outcome(o)}</MenuItem>)}
+                </TextField>
+                <TextField size="small" fullWidth label={t('audit.filter.ip')} value={filters.ip} onChange={(e) => change({ ip: e.target.value })} />
+                {moreFilterCount > 0 && (
+                  <Button
+                    size="small"
+                    onClick={() => change({ action: '', resource: '', outcome: '', ip: '', ...(filters.range === 'custom' ? { range: '7d', from: '', to: '' } : {}) })}
+                  >
+                    {t('common.filter.clearMore')}
+                  </Button>
+                )}
+              </Box>
+            </Popover>
           </>
         }
         actions={
@@ -216,7 +261,7 @@ export function AuditLogPanel() {
 
       {!problem && (
         <>
-          <Box sx={{ height: 480 }}>
+          <Box sx={{ flex: 1, minHeight: 320, display: 'flex', flexDirection: 'column' }}>
             <DataTable
               rows={items}
               columns={columns}
@@ -228,7 +273,7 @@ export function AuditLogPanel() {
               sx={{ '& .MuiDataGrid-row': { cursor: 'pointer' } }}
             />
           </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2, mt: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2, mt: 1, flexShrink: 0 }}>
             <Typography variant="body2" color="text.secondary">
               {t('audit.pageInfo', { page: cursors.length + 1, count: items.length })}
             </Typography>

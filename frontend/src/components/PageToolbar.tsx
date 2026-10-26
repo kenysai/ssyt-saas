@@ -17,17 +17,35 @@ export function PageToolbar({ filters, actions }: PageToolbarProps) {
     <Box
       sx={{
         display: 'flex',
-        gap: 1,
-        mb: 2,
-        flexWrap: 'wrap',
+        gap: 1.25,
+        mb: 1.5,
+        flexWrap: 'nowrap',
         alignItems: 'center',
+        whiteSpace: 'nowrap',
         '& .MuiOutlinedInput-root': { height: CONTROL_HEIGHT },
-        '& .MuiButton-root': { height: CONTROL_HEIGHT },
+        '& .MuiButton-root': { height: CONTROL_HEIGHT, whiteSpace: 'nowrap', flexShrink: 0 },
       }}
     >
-      {filters}
-      <Box sx={{ flexGrow: 1 }} />
-      {actions}
+      <Box
+        sx={{
+          flex: 1,
+          minWidth: 0,
+          display: 'flex',
+          gap: 1.25,
+          flexWrap: 'nowrap',
+          alignItems: 'center',
+          overflowX: 'auto',
+          py: '3px',
+          my: '-3px',
+          px: '3px',
+          mx: '-3px',
+          scrollbarWidth: 'none',
+          '&::-webkit-scrollbar': { display: 'none' },
+        }}
+      >
+        {filters}
+      </Box>
+      {actions && <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, alignItems: 'center' }}>{actions}</Box>}
     </Box>
   )
 }

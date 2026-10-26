@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import {
-  Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  Autocomplete, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material'
 import { AutoFixHigh as ParseIcon, Link as LinkIcon, Schedule as ClockIcon } from '@mui/icons-material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
-import { ADVANCE_OPTIONS, interviewApi, type AdvanceTo, type Interview, type InterviewResult, type InterviewerOption } from '../api'
+import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
+import { ADVANCE_OPTIONS, interviewApi, type AdvanceTo, type Interview, type InterviewResult } from '../api'
 import {
   applyParsedInvitation, buildInterviewRequest, firstUrl, interviewToValues, isHttpUrl, newInterviewValues, resultLabel, validateInterviewValues,
   type InterviewFormMode, type InterviewFormValues,
@@ -38,12 +39,15 @@ export function InterviewFormDialog({ candidateId, mode, interview, nextRound, o
   const [parseHint, setParseHint] = useState('')
   const set = (patch: Partial<InterviewFormValues>) => setValues((v) => ({ ...v, ...patch }))
 
-  // The system accounts that can be named as the interviewer's own; without any, the control is not shown at all.
-  const { data: optionsRes } = useQuery({ queryKey: ['interviewer-options'], queryFn: interviewApi.interviewerOptions })
-  const options = listOf<InterviewerOption>(optionsRes)
-  const linked = values.interviewer_user_id
-  // The account the interview already has stays selectable, even if it was deactivated since.
-  const accounts = linked && !options.some((o) => o.id === linked) ? [...options, { id: linked, name: interview?.interviewer_user_name || linked }] : options
+  // Active employees to pick the interviewer from; an existing interviewer who has left or was entered before stays selectable.
+  const { data: employeesRes } = useQuery({ queryKey: ['employees', 'options'], queryFn: () => employeeApi.options() })
+  const employees = listOf<EmployeeOption>(employeesRes)
+  const interviewerName = values.interviewer_name.trim()
+  const interviewerOptions: EmployeeOption[] =
+    interviewerName && !employees.some((e) => e.name === interviewerName)
+      ? [...employees, { id: -1, name: interviewerName, employee_no: '', position: '', status: '', department_ids: [], department_name: '' }]
+      : employees
+  const selectedInterviewer = interviewerOptions.find((e) => e.name === interviewerName) ?? null
 
   const save = useMutation({
     mutationFn: () => {
@@ -150,31 +154,21 @@ export function InterviewFormDialog({ candidateId, mode, interview, nextRound, o
             slotProps={{ inputLabel: { shrink: true } }}
           />
 
-          <Box>
-            <TextField
-              label={t('recruit.field.interviewer_name')}
-              fullWidth
-              required
-              value={values.interviewer_name}
-              placeholder={t('recruit.placeholder.interviewerName')}
-              onChange={(e) => set({ interviewer_name: e.target.value })}
-            />
-            {accounts.length > 0 && (
+          <Autocomplete
+            options={interviewerOptions}
+            value={selectedInterviewer}
+            onChange={(_, v) => set({ interviewer_name: v?.name ?? '' })}
+            getOptionLabel={(o) => (o.employee_no ? `${o.name} (${o.employee_no})` : o.name)}
+            isOptionEqualToValue={(a, b) => a.id === b.id && a.name === b.name}
+            renderInput={(params) => (
               <TextField
-                select
-                size="small"
-                fullWidth
-                sx={{ mt: 1.5 }}
-                label={t('recruit.field.interviewer_user_id')}
-                value={values.interviewer_user_id ?? ''}
-                onChange={(e) => set({ interviewer_user_id: e.target.value || null })}
-                helperText={t('recruit.label.accountHint')}
-              >
-                <MenuItem value="">{t('recruit.label.noAccount')}</MenuItem>
-                {accounts.map((a) => <MenuItem key={a.id} value={a.id}>{t('recruit.label.linkedAccount', { name: a.name })}</MenuItem>)}
-              </TextField>
+                {...params}
+                label={t('recruit.field.interviewer_name')}
+                required
+                placeholder={t('recruit.placeholder.interviewerName')}
+              />
             )}
-          </Box>
+          />
 
           {mode !== 'result' ? (
             <Paper variant="outlined" sx={{ p: 1.5, borderStyle: 'dashed', bgcolor: 'action.hover' }}>

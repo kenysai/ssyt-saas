@@ -159,8 +159,8 @@ export function CompanySettings() {
   if (canEdit) {
     columns.push({
       field: 'actions',
-      headerName: '',
-      width: 170,
+      headerName: t('common.label.actions'),
+      width: 136,
       sortable: false,
       renderCell: (p) => (
         <>
@@ -194,14 +194,14 @@ export function CompanySettings() {
   }
 
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
         <Typography variant="h6">{t('company.title')}</Typography>
         {canEdit && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => openDialog(null)}>{t('company.action.add')}</Button>
         )}
       </Box>
-      <Box sx={{ height: 500 }}>
+      <Box sx={{ flex: 1, minHeight: 320, display: 'flex', flexDirection: 'column' }}>
         <DataTable rows={companies} columns={columns} hideFooter rowHeight={56} localeText={{ noRowsLabel: t('company.message.empty') }} />
       </Box>
 

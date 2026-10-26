@@ -85,7 +85,7 @@ export function ProjectTeamListPage() {
     {
       field: 'actions',
       headerName: t('common.label.actions'),
-      width: 100,
+      width: 80,
       sortable: false,
       renderCell: ({ row }) =>
         canManage ? (

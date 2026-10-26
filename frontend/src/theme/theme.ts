@@ -18,22 +18,26 @@ const theme = createTheme({
       fontWeight: 600,
       lineHeight: 1.3,
       letterSpacing: '-0.02em',
+      fontVariantNumeric: 'tabular-nums',
     },
     h2: {
       fontSize: '1.25rem',   // 20px (was 2rem/32px)
       fontWeight: 600,
       lineHeight: 1.35,
       letterSpacing: '-0.015em',
+      fontVariantNumeric: 'tabular-nums',
     },
     h3: {
       fontSize: '1.125rem',  // 18px (was 1.75rem/28px)
       fontWeight: 600,
       lineHeight: 1.4,
+      fontVariantNumeric: 'tabular-nums',
     },
     h4: {
       fontSize: '1rem',      // 16px (was 1.5rem/24px)
       fontWeight: 600,
       lineHeight: 1.4,
+      fontVariantNumeric: 'tabular-nums',
     },
     h5: {
       fontSize: '0.9375rem', // 15px (was 1.25rem/20px)
@@ -63,7 +67,7 @@ const theme = createTheme({
     },
   },
   shape: {
-    borderRadius: 10,
+    borderRadius: 6,
   },
   // Compact spacing
   spacing: 8,  // Base spacing unit
@@ -92,9 +96,10 @@ const theme = createTheme({
           fontWeight: 500,
           fontSize: '0.8125rem',
           padding: '6px 12px',
-          borderRadius: '10px',
-          transition: 'background-color 150ms, border-color 150ms, box-shadow 150ms',
+          borderRadius: '8px',
+          transition: 'background-color 150ms, border-color 150ms, box-shadow 150ms, transform 100ms',
           '&.Mui-focusVisible': { boxShadow: FOCUS_RING },
+          '&:active': { transform: 'translateY(0.5px)' },
         },
         outlined: {
           borderColor: palette.grey[300],
@@ -107,7 +112,7 @@ const theme = createTheme({
         sizeSmall: {
           padding: '4px 10px',
           fontSize: '0.75rem',
-          borderRadius: '8px',
+          borderRadius: '6px',
         },
         sizeMedium: {
           padding: '6px 14px',
@@ -122,7 +127,7 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           boxShadow: CARD_SHADOW,
-          borderRadius: '16px',
+          borderRadius: '12px',
           border: `1px solid ${BORDER}`,
         },
       },
@@ -212,7 +217,7 @@ const theme = createTheme({
         root: {
           fontSize: '0.8125rem',
           backgroundColor: palette.background.paper,
-          borderRadius: 10,
+          borderRadius: 8,
           transition: 'box-shadow 150ms',
           '& fieldset': { borderColor: palette.grey[300], transition: 'border-color 150ms' },
           '&.Mui-focused': { boxShadow: FOCUS_RING },
@@ -230,6 +235,13 @@ const theme = createTheme({
           fontSize: '0.8125rem',
           // MUI centres a resting label in a 56px field; ours is about 35px (see MuiOutlinedInput), so it sat low
           '&.MuiInputLabel-outlined:not(.MuiInputLabel-shrink)': { transform: 'translate(14px, 8px) scale(1)' },
+          '&.MuiInputLabel-outlined.MuiInputLabel-shrink': {
+            backgroundColor: palette.background.paper,
+            paddingLeft: '4px',
+            paddingRight: '4px',
+            marginLeft: '-4px',
+            borderRadius: '3px',
+          },
         },
         sizeSmall: {
           fontSize: '0.75rem',
@@ -249,7 +261,7 @@ const theme = createTheme({
           fontSize: '0.8125rem',
           padding: '8px 12px',
           minHeight: '32px',
-          borderRadius: 8,
+          borderRadius: 6,
           margin: '0 4px',
         },
       },
@@ -258,7 +270,7 @@ const theme = createTheme({
       styleOverrides: {
         paper: {
           border: `1px solid ${BORDER}`,
-          borderRadius: 12,
+          borderRadius: 10,
           boxShadow: MENU_SHADOW,
         },
         list: { padding: 4 },
@@ -268,7 +280,7 @@ const theme = createTheme({
       styleOverrides: {
         paper: {
           border: `1px solid ${BORDER}`,
-          borderRadius: 12,
+          borderRadius: 10,
           boxShadow: MENU_SHADOW,
         },
       },
@@ -278,12 +290,56 @@ const theme = createTheme({
         root: {
           fontSize: '0.75rem',    // 12px
           height: 24,
-          borderRadius: 8,
+          borderRadius: 6,
           fontWeight: 500,
+          letterSpacing: '0.01em',
         },
         sizeSmall: {
           height: 20,
           fontSize: '0.6875rem',  // 11px
+        },
+        filled: {
+          '&.MuiChip-colorDefault': {
+            backgroundColor: palette.grey[100],
+            color: palette.grey[700],
+            border: `1px solid ${palette.grey[200]}`,
+          },
+          '&.MuiChip-colorPrimary': {
+            backgroundColor: 'rgba(79, 70, 229, 0.10)',
+            color: palette.primary.dark,
+            border: '1px solid rgba(79, 70, 229, 0.22)',
+            '& .MuiChip-icon, & .MuiChip-deleteIcon': { color: palette.primary.dark },
+          },
+          '&.MuiChip-colorSecondary': {
+            backgroundColor: 'rgba(124, 58, 237, 0.10)',
+            color: palette.secondary.dark,
+            border: '1px solid rgba(124, 58, 237, 0.22)',
+            '& .MuiChip-icon, & .MuiChip-deleteIcon': { color: palette.secondary.dark },
+          },
+          '&.MuiChip-colorSuccess': {
+            backgroundColor: 'rgba(16, 185, 129, 0.10)',
+            color: palette.success.dark,
+            border: '1px solid rgba(16, 185, 129, 0.24)',
+            '& .MuiChip-icon, & .MuiChip-deleteIcon': { color: palette.success.dark },
+          },
+          '&.MuiChip-colorWarning': {
+            backgroundColor: 'rgba(245, 158, 11, 0.12)',
+            color: palette.warning.dark,
+            border: '1px solid rgba(245, 158, 11, 0.28)',
+            '& .MuiChip-icon, & .MuiChip-deleteIcon': { color: palette.warning.dark },
+          },
+          '&.MuiChip-colorError': {
+            backgroundColor: 'rgba(239, 68, 68, 0.10)',
+            color: palette.error.dark,
+            border: '1px solid rgba(239, 68, 68, 0.22)',
+            '& .MuiChip-icon, & .MuiChip-deleteIcon': { color: palette.error.dark },
+          },
+          '&.MuiChip-colorInfo': {
+            backgroundColor: 'rgba(14, 165, 233, 0.10)',
+            color: palette.info.dark,
+            border: '1px solid rgba(14, 165, 233, 0.24)',
+            '& .MuiChip-icon, & .MuiChip-deleteIcon': { color: palette.info.dark },
+          },
         },
       },
     },
@@ -299,6 +355,7 @@ const theme = createTheme({
         root: {
           padding: '10px 12px',
           fontSize: '0.8125rem',
+          fontVariantNumeric: 'tabular-nums',
         },
         head: {
           padding: '10px 12px',
@@ -389,7 +446,7 @@ const theme = createTheme({
     MuiDialog: {
       styleOverrides: {
         paper: {
-          borderRadius: 20,
+          borderRadius: 14,
           border: `1px solid ${BORDER}`,
           boxShadow: '0 24px 48px -12px rgba(24,24,27,0.25)',
         },
@@ -439,7 +496,7 @@ const theme = createTheme({
         root: {
           fontSize: '0.8125rem',
           padding: '8px 12px',
-          borderRadius: 10,
+          borderRadius: 8,
         },
         icon: {
           fontSize: '1rem',
@@ -459,7 +516,7 @@ const theme = createTheme({
           backgroundImage: 'none',
         },
         rounded: {
-          borderRadius: '14px',
+          borderRadius: '12px',
         },
       },
     },
@@ -467,7 +524,7 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           border: `1px solid ${BORDER}`,
-          borderRadius: '16px',
+          borderRadius: '12px',
           backgroundColor: palette.background.paper,
           '--DataGrid-t-color-border-base': BORDER,
           '& .MuiDataGrid-columnHeaderRow': {
@@ -481,7 +538,21 @@ const theme = createTheme({
             color: palette.text.secondary,
             '&:focus, &:focus-within': { outline: 'none' },
           },
-          '& .MuiDataGrid-columnSeparator': { display: 'none' },
+          '& .MuiDataGrid-columnSeparator': {
+            opacity: 0,
+            color: palette.grey[300],
+            transition: 'opacity 150ms, color 150ms',
+            '&:hover, &.MuiDataGrid-columnSeparator--resizing': {
+              opacity: 1,
+              color: palette.primary.main,
+            },
+          },
+          '& .MuiDataGrid-columnHeader:hover .MuiDataGrid-columnSeparator': {
+            opacity: 1,
+          },
+          '& .MuiDataGrid-columnHeader[data-field="actions"] .MuiDataGrid-columnSeparator': {
+            display: 'none',
+          },
           '& .MuiDataGrid-filler': {
             backgroundColor: palette.grey[50],
             borderBottom: `1px solid ${BORDER}`,
@@ -491,6 +562,7 @@ const theme = createTheme({
           },
           '& .MuiDataGrid-cell': {
             borderBottom: `1px solid ${palette.grey[100]}`,
+            fontVariantNumeric: 'tabular-nums',
             '&:focus, &:focus-within': { outline: 'none' },
           },
           '& .MuiDataGrid-row': {
@@ -505,7 +577,7 @@ const theme = createTheme({
           '& .MuiDataGrid-footerContainer': {
             borderTop: `1px solid ${BORDER}`,
             backgroundColor: palette.background.paper,
-            borderRadius: '0 0 16px 16px',
+            borderRadius: '0 0 12px 12px',
           },
         },
       },

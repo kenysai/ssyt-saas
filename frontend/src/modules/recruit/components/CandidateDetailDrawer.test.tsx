@@ -22,7 +22,6 @@ beforeEach(() => {
   vi.spyOn(candidateApi, 'timeline').mockResolvedValue(ok([]))
   // the record opens on the interviews tab (M3)
   vi.spyOn(interviewApi, 'list').mockResolvedValue(ok([]))
-  vi.spyOn(interviewApi, 'interviewerOptions').mockResolvedValue(ok([]))
 })
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); useAuthStore.setState({ user: null, permissions: [] }) })
 

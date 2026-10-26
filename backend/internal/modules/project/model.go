@@ -44,6 +44,7 @@ type Project struct {
 	Status           ProjectStatus `json:"status"`
 	Phase            *string       `json:"phase,omitempty"`
 	OwnerID          *int          `json:"owner_id,omitempty"`
+	ProjectManagerID *int          `json:"project_manager_id,omitempty"`
 	StartDate        *time.Time    `json:"start_date,omitempty"`
 	EndDate          *time.Time    `json:"end_date,omitempty"`
 	EstimatedEndDate *time.Time    `json:"estimated_end_date,omitempty"`
@@ -66,8 +67,9 @@ type Project struct {
 	MemberCount int `json:"member_count"`
 
 	// Relations
-	Client *Client       `json:"client,omitempty"`
-	Owner  *EmployeeInfo `json:"owner,omitempty"`
+	Client         *Client       `json:"client,omitempty"`
+	Owner          *EmployeeInfo `json:"owner,omitempty"`
+	ProjectManager *EmployeeInfo `json:"project_manager,omitempty"`
 }
 
 // EmployeeInfo is lightweight employee info
@@ -134,6 +136,7 @@ type CreateProjectRequest struct {
 	Description      string  `json:"description"`
 	Phase            string  `json:"phase" binding:"max=50"`
 	OwnerID          int     `json:"owner_id"`
+	ProjectManagerID int     `json:"project_manager_id"`
 	StartDate        string  `json:"start_date"`
 	EndDate          string  `json:"end_date"`
 	EstimatedEndDate string  `json:"estimated_end_date"`
@@ -152,6 +155,8 @@ type UpdateProjectRequest struct {
 	Phase       string `json:"phase" binding:"max=50"`
 	// OwnerID: omitted = unchanged, 0 = clear, >0 = set (must be an existing employee).
 	OwnerID          *int    `json:"owner_id"`
+	// ProjectManagerID: omitted = unchanged, 0 = clear, >0 = set (must be an existing employee).
+	ProjectManagerID *int    `json:"project_manager_id"`
 	StartDate        string  `json:"start_date"`
 	EndDate          string  `json:"end_date"`
 	EstimatedEndDate string  `json:"estimated_end_date"`
@@ -252,9 +257,10 @@ type ImportProjectRow struct {
 	Name             string  `json:"name"`
 	Code             string  `json:"code"`
 	Description      string  `json:"description"`
-	Phase            string  `json:"phase"`
-	OwnerEmployeeNo  string  `json:"owner_employee_no"`
-	StartDate        string  `json:"start_date"`
+	Phase                    string  `json:"phase"`
+	OwnerEmployeeNo          string  `json:"owner_employee_no"`
+	ProjectManagerEmployeeNo string  `json:"project_manager_employee_no"`
+	StartDate                string  `json:"start_date"`
 	EndDate          string  `json:"end_date"`
 	EstimatedEndDate string  `json:"estimated_end_date"`
 	ContractAmount   float64 `json:"contract_amount"`
@@ -309,13 +315,14 @@ type ClientFilter struct {
 }
 
 type ProjectFilter struct {
-	Name     string `json:"name"`
-	Code     string `json:"code"`
-	ClientID *int   `json:"client_id"`
-	Status   string `json:"status"`
-	OwnerID  *int   `json:"owner_id"`
-	Page     int    `json:"page"`
-	PageSize int    `json:"page_size"`
+	Name             string `json:"name"`
+	Code             string `json:"code"`
+	ClientID         *int   `json:"client_id"`
+	Status           string `json:"status"`
+	OwnerID          *int   `json:"owner_id"`
+	ProjectManagerID *int   `json:"project_manager_id"`
+	Page             int    `json:"page"`
+	PageSize         int    `json:"page_size"`
 }
 
 // ProjectOption is the little a project picker needs.

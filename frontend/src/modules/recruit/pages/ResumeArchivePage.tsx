@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, TextField, Tooltip, Typography } from '@mui/material'
-import { CleaningServices as PurgeIcon, Refresh as RefreshIcon, Search as SearchIcon, UploadFile as UploadIcon, Visibility as VisibilityIcon } from '@mui/icons-material'
+import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, TextField, Typography } from '@mui/material'
+import { CleaningServices as PurgeIcon, Refresh as RefreshIcon, Search as SearchIcon, UploadFile as UploadIcon } from '@mui/icons-material'
 import type { GridColDef } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -116,17 +116,6 @@ function ResumeArchiveContent() {
       valueGetter: (v: string) => batchOf(v)?.filename || v,
     },
     { field: 'created_at', headerName: t('recruit.archiveLib.column.importedAt'), width: 160, sortable: false, valueGetter: (v: string) => formatDateTime(v) },
-    {
-      field: 'actions',
-      headerName: t('common.label.actions'),
-      width: 90,
-      sortable: false,
-      renderCell: ({ row }) => (
-        <Tooltip title={t('common.action.viewDetail')}>
-          <IconButton size="small" aria-label={`${t('common.action.viewDetail')} ${row.name ?? row.id}`} onClick={() => setViewing(row)}><VisibilityIcon fontSize="small" /></IconButton>
-        </Tooltip>
-      ),
-    },
   ]
 
   return (
@@ -187,6 +176,7 @@ function ResumeArchiveContent() {
           <DataTable
             rows={items}
             columns={columns}
+            onRowClick={({ row }) => setViewing(row)}
             loading={isLoading}
             rowCount={total}
             paginationMode="server"

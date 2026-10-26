@@ -9,7 +9,7 @@ import {
 import type { GridColDef, GridRowSelectionModel } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
+import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { candidateApi, type BatchFailure, type CandidateListItem } from '../api'
 import { CandidateStatusChip } from '../components/CandidateStatusChip'
@@ -131,7 +131,7 @@ export function TrashPage() {
     {
       field: 'name',
       headerName: t('recruit.column.candidate'),
-      width: 270,
+      width: 200,
       sortable: false,
       renderCell: ({ row }) => (
         <Box sx={{ lineHeight: 1.4 }}>
@@ -164,11 +164,11 @@ export function TrashPage() {
       sortable: false,
       valueGetter: (_, row) => row.job_title || t('recruit.label.noJob'),
     },
-    { field: 'base_city', headerName: t('recruit.column.base'), width: 100, sortable: false },
+    { field: 'base_city', headerName: t('recruit.column.base'), width: 96, sortable: false },
     {
       field: 'deleted_at',
       headerName: t('recruit.column.deletedAt'),
-      width: 190,
+      width: 150,
       sortable: false,
       renderCell: ({ row }) => (
         <Box sx={{ lineHeight: 1.4 }}>
@@ -180,7 +180,7 @@ export function TrashPage() {
     {
       field: 'actions',
       headerName: t('common.label.actions'),
-      width: 110,
+      width: 80,
       sortable: false,
       renderCell: ({ row }) => (
         <Box>
@@ -231,22 +231,28 @@ export function TrashPage() {
       actions={
         <>
           <Button startIcon={<RefreshIcon />} onClick={refresh}>{t('common.action.refresh')}</Button>
-          {canEdit && (
-            <Button variant="outlined" startIcon={<BatchRestoreIcon />} disabled={busy || selectedIds.length === 0} onClick={() => setConfirm({ kind: 'restoreBatch' })}>
-              {t('recruit.action.restoreBatch')}
+          {canPurge && (
+            <Button variant="outlined" color="error" disabled={busy || total === 0} onClick={() => setConfirm({ kind: 'empty' })}>
+              {t('recruit.action.emptyTrash')}
             </Button>
           )}
-          {canPurge && (
-            <>
-              <Button variant="outlined" color="error" startIcon={<PurgeIcon />} disabled={busy || selectedIds.length === 0} onClick={() => setConfirm({ kind: 'purgeBatch' })}>
+        </>
+      }
+      selectionBar={
+        canEdit || canPurge ? (
+          <SelectionBar count={selectedIds.length} onClear={() => setSelection({ type: 'include', ids: new Set() })}>
+            {canEdit && (
+              <Button size="small" variant="contained" startIcon={<BatchRestoreIcon />} disabled={busy} onClick={() => setConfirm({ kind: 'restoreBatch' })}>
+                {t('recruit.action.restoreBatch')}
+              </Button>
+            )}
+            {canPurge && (
+              <Button size="small" variant="outlined" color="error" startIcon={<PurgeIcon />} disabled={busy} onClick={() => setConfirm({ kind: 'purgeBatch' })}>
                 {t('recruit.action.purgeBatch')}
               </Button>
-              <Button variant="outlined" color="error" disabled={busy || total === 0} onClick={() => setConfirm({ kind: 'empty' })}>
-                {t('recruit.action.emptyTrash')}
-              </Button>
-            </>
-          )}
-        </>
+            )}
+          </SelectionBar>
+        ) : undefined
       }
       filters={
         <>
@@ -255,12 +261,26 @@ export function TrashPage() {
             size="small"
             placeholder={t('recruit.filter.searchTrash')}
             value={keyword}
-            onChange={(e) => { setKeyword(e.target.value); setPaginationModel((m) => ({ ...m, page: 0 })) }}
+            onChange={(e) => {
+              setKeyword(e.target.value)
+              setPaginationModel((m) => ({ ...m, page: 0 }))
+              setSelection({ type: 'include', ids: new Set() })
+            }}
             sx={{ minWidth: 240 }}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
           />
           <FormControlLabel
-            control={<Checkbox size="small" checked={dupOnly} onChange={(e) => { setDupOnly(e.target.checked); setPaginationModel((m) => ({ ...m, page: 0 })) }} />}
+            control={
+              <Checkbox
+                size="small"
+                checked={dupOnly}
+                onChange={(e) => {
+                  setDupOnly(e.target.checked)
+                  setPaginationModel((m) => ({ ...m, page: 0 }))
+                  setSelection({ type: 'include', ids: new Set() })
+                }}
+              />
+            }
             label={<Typography variant="body2">{t('recruit.filter.dupOnly')}</Typography>}
           />
         </>
@@ -279,7 +299,6 @@ export function TrashPage() {
             paginationModel={paginationModel}
             onPaginationModelChange={setPaginationModel}
             checkboxSelection={canEdit || canPurge}
-            keepNonExistentRowsSelected
             rowSelectionModel={selection}
             onRowSelectionModelChange={setSelection}
             rowHeight={60}

@@ -204,3 +204,73 @@ func TestProjectDatesAndBilling(t *testing.T) {
 		t.Fatalf("a rejected update changed the dates: %s %s %s", s, e, est)
 	}
 }
+
+func TestProjectManagerFieldAndDataScope(t *testing.T) {
+	env := testutil.New(t)
+	client := env.Client(t, "C1")
+	ownerEmp := env.Employee(t, "owner")
+	pmEmp := env.Employee(t, "pm")
+	otherEmp := env.Employee(t, "other")
+
+	r := env.Do(t, testutil.Admin, "POST", "/api/projects", map[string]any{
+		"client_id":          client,
+		"name":               "P-Managed",
+		"owner_id":           ownerEmp,
+		"project_manager_id": pmEmp,
+	})
+	want(t, r, 201)
+	projID := idOf(r.Map(t))
+
+	// GET /api/projects/:id returns both owner and project_manager info
+	got := env.Do(t, testutil.Admin, "GET", "/api/projects/"+itoa(projID), nil).Map(t)
+	if int(got["owner_id"].(float64)) != ownerEmp || int(got["project_manager_id"].(float64)) != pmEmp {
+		t.Fatalf("expected owner_id=%d and project_manager_id=%d, got %v", ownerEmp, pmEmp, got)
+	}
+	if got["project_manager"] == nil {
+		t.Fatal("expected project_manager nested object in project response")
+	}
+
+	// Assign otherEmp (not in pmEmp's department) to this project
+	env.Assignment(t, otherEmp, projID, 80, "2024-01-01", "")
+
+	// Trigger mock_project_manager creation, then link it to pmEmp
+	pmActor := testutil.Token("mock-dev-token:project_manager")
+	want(t, env.Do(t, pmActor, "GET", "/api/auth/me", nil), 200)
+	env.Exec(t, `UPDATE users SET employee_id = $1 WHERE username = 'mock_project_manager'`, pmEmp)
+	env.Exec(t, `UPDATE roles SET data_scope = 'own' WHERE code = 'project_manager'`)
+
+	// Unrelated project and department should not leak to the own-scoped PM
+	otherProj := env.Project(t, client, "P-Other", "PO")
+	pmDept := env.Department(t, "PM-Dept", 0)
+	otherDept := env.Department(t, "Other-Dept", 0)
+	env.Exec(t, `INSERT INTO employee_departments (employee_id, department_id, is_primary) VALUES ($1, $2, true)`, pmEmp, pmDept)
+
+	// PM user can see the project and its member assignments via project_manager_id, and not P-Other
+	pmProjects := listPage(t, env.Do(t, pmActor, "GET", "/api/projects", nil))
+	if pmProjects.Total != 1 || idOf(pmProjects.Items[0]) != projID {
+		t.Fatalf("expected PM user to see only managed project %d (not %d), got total=%d", projID, otherProj, pmProjects.Total)
+	}
+	pmAllocs := listPage(t, env.Do(t, pmActor, "GET", "/api/allocations/assignments?project_id="+itoa(projID), nil))
+	if pmAllocs.Total != 1 {
+		t.Fatalf("expected PM user to see 1 assignment on managed project, got %d", pmAllocs.Total)
+	}
+
+	// PM department list only includes departments in their scope (not otherDept)
+	pmDepts := listPage(t, env.Do(t, pmActor, "GET", "/api/departments", nil))
+	for _, d := range pmDepts.Items {
+		if idOf(d) == otherDept {
+			t.Fatalf("expected otherDept %d to be filtered out for PM", otherDept)
+		}
+	}
+
+	// PM can add another employee to their managed project via POST /api/allocations/assignments
+	newMember := env.Employee(t, "new-member")
+	joinResp := env.Do(t, pmActor, "POST", "/api/allocations/assignments", map[string]any{
+		"employee_id":    newMember,
+		"project_id":     projID,
+		"allocation_pct": 50,
+		"join_date":      "2024-02-01",
+	})
+	want(t, joinResp, 201)
+}
+

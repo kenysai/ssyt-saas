@@ -59,13 +59,14 @@ describe('DepartmentsPage', () => {
     await show()
     expect(screen.queryByRole('button', { name: '批量导入' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '添加根部门' })).not.toBeInTheDocument()
-    expect(screen.queryByTitle('删除')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /操作/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '刷新' })).toBeInTheDocument()
   })
 
   it('opens the form for a sub-department from the row of its parent', async () => {
     await show()
-    await userEvent.click(within(screen.getByTestId('dept-row-3')).getByTitle('添加子部门'))
+    await userEvent.click(within(screen.getByTestId('dept-row-3')).getByRole('button', { name: '操作 销售部' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: '添加子部门' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('添加部门')).toBeInTheDocument()
   })

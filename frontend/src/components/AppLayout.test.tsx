@@ -210,4 +210,27 @@ describe('AppLayout', () => {
       expect(crumbs).toHaveTextContent('历史简历库')
     })
   })
+
+  describe('the toolbox group', () => {
+    it('renders the toolbox under its own "工具" group heading instead of hanging under "分析"', () => {
+      useAuthStore.setState({
+        isAuthenticated: true,
+        user: { user_id: 'u', name: 'T', roles: ['admin'] },
+        menus: ['menu:reports', 'menu:tools'],
+        permissions: [],
+      })
+      renderWithProviders(
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route path="*" element={<div>page</div>} />
+          </Route>
+        </Routes>,
+        { route: '/' },
+      )
+      const sideNav = screen.getAllByRole('navigation')[1]
+      expect(within(sideNav).getByText('分析')).toBeInTheDocument()
+      expect(within(sideNav).getByText('工具')).toBeInTheDocument()
+      expect(within(sideNav).getByRole('button', { name: '工具箱' })).toBeInTheDocument()
+    })
+  })
 })

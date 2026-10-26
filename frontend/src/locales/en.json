@@ -100,6 +100,14 @@
     "error": {
       "noAccess": "Access Denied",
       "noAccessDetail": "You do not have permission to access this page. Please contact your administrator."
+    },
+    "batch": {
+      "selectedCount": "{{count}} selected",
+      "clearSelection": "Clear selection"
+    },
+    "filter": {
+      "more": "More filters",
+      "clearMore": "Reset filters"
     }
   },
   "importDialog": {
@@ -161,6 +169,7 @@
     "groupOrg": "Organization",
     "groupWork": "Projects & work",
     "groupInsight": "Insight",
+    "groupTools": "Tools",
     "groupSystem": "System",
     "projectsList": "Projects",
     "projectsClients": "Clients",
@@ -373,7 +382,19 @@
       "import": "Import",
       "add": "Add Employee",
       "wecomSync": "WeCom Sync",
-      "linkToEmployee": "Link to this employee"
+      "linkToEmployee": "Link to this employee",
+      "batchUpdate": "Batch Update"
+    },
+    "batch": {
+      "title": "Batch Update Employee Attributes",
+      "hint": "The checked attributes below will be updated for {{count}} selected employees. Unchecked attributes will remain unchanged.",
+      "updateDepartment": "Update departments",
+      "updateWorkplace": "Update workplace",
+      "updateBaseCity": "Update base city",
+      "selectAtLeastOne": "Please select at least one attribute to update",
+      "deptRequired": "Please select at least one department",
+      "success": "Updated {{count}} employees",
+      "partial": "Updated {{done}}/{{total}} employees, {{failed}} failed"
     },
     "filter": {
       "searchName": "Search by name",
@@ -565,7 +586,11 @@
         "projectTooltip": "Project Cert - Certified: {{date}}",
         "clientFallback": "Client {{id}}",
         "projectFallback": "Project {{id}}"
-      }
+      },
+      "adjustDept": "Adjust Department",
+      "adjustDeptTitle": "Adjust Department — {{name}}",
+      "adjustDeptSuccess": "Department assignment updated",
+      "adjustDeptError": "Failed to update department assignment"
     },
     "cert": {
       "type": {
@@ -666,10 +691,13 @@
     },
     "dataScope": {
       "departmentLimits": "Department scope: only the employees of your department and its sub-departments, and their assignments (employee list, asset list, allocation, project headcount, the employee allocation report). Projects, clients, invoices, certifications (recruitment has its own scope, below) and the other reports still show the whole company. The account's employee must belong to a department, or nothing is shown.",
+      "ownLimits": "Own data only: only your linked employee's profile, assets and project assignments. The account must be linked to an employee, or nothing is shown.",
       "all": "All Data",
       "department": "Own Dept & Sub-depts",
+      "own": "Own Only",
       "allShort": "All",
-      "departmentShort": "Own Dept"
+      "departmentShort": "Own Dept",
+      "ownShort": "Own"
     },
     "recruitDataScope": {
       "all": "All candidates",
@@ -779,7 +807,16 @@
       "unassign": "Unassign",
       "repairStart": "Send for Repair",
       "repairEnd": "Repair Done",
-      "outbound": "Outbound"
+      "outbound": "Outbound",
+      "batchAssign": "Batch Assign",
+      "batchUnassign": "Batch Unassign"
+    },
+    "batch": {
+      "assignTitle": "Batch Assign Devices ({{count}})",
+      "unassignTitle": "Batch Unassign Devices ({{count}})",
+      "assignSuccess": "Assigned {{count}} devices",
+      "unassignSuccess": "Unassigned {{count}} devices",
+      "partial": "Completed {{done}}/{{total}} devices, {{failed}} failed"
     },
     "field": {
       "assetNo": "Asset No.",
@@ -1235,6 +1272,7 @@
       "name": "Project Name",
       "client": "Client",
       "owner": "Owner",
+      "projectManager": "Project Manager",
       "clientOwner": "Client Contact",
       "startDate": "Start Date",
       "endDate": "End Date",
@@ -1254,6 +1292,7 @@
       "projectCode": "Project Code",
       "description": "Description",
       "owner": "Internal Owner",
+      "projectManager": "Project Manager",
       "noOwnerOption": "No matching employee",
       "clientOwnerName": "Client Contact Name",
       "clientOwnerPhone": "Client Contact Phone",
@@ -1272,6 +1311,7 @@
       "client": "Client: ",
       "status": "Status: ",
       "owner": "Owner: ",
+      "projectManager": "Project Manager: ",
       "clientOwner": "Client Contact: ",
       "phase": "Phase: ",
       "startDate": "Start Date: ",
@@ -1464,7 +1504,29 @@
       "offerLinkReread": "View / print the offer letter",
       "onboardingClearDates": "Clear the date range",
       "createEmployee": "Create employee record",
-      "unlinkEmployee": "Unlink"
+      "unlinkEmployee": "Unlink",
+      "batchToPool": "Move Selected to Pool",
+      "batchDelete": "Move Selected to Recycle Bin",
+      "batchPoolEdit": "Batch Edit Reserve Info",
+      "batchActivate": "Batch Activate to Job"
+    },
+    "batch": {
+      "toPoolTitle": "Move Selected to Talent Pool ({{count}})",
+      "toPoolHint": "Move {{count}} selected candidates into the talent pool. Their current hiring flow will end and history will be kept.",
+      "toPoolSuccess": "Moved {{count}} candidates to the talent pool",
+      "deleteTitle": "Move Selected to Recycle Bin",
+      "deleteConfirm": "Move {{count}} selected candidates to the recycle bin?",
+      "deleteSuccess": "Moved {{count}} candidates to the recycle bin",
+      "poolEditTitle": "Batch Edit Reserve Info ({{count}})",
+      "poolEditHint": "Check the fields you want to update in bulk; unchecked fields will keep each candidate's existing values.",
+      "updateDirection": "Update reserve direction",
+      "updateReason": "Update reserve reason",
+      "appendTags": "Append reserve tags",
+      "poolEditSuccess": "Updated reserve info for {{count}} candidates",
+      "activateTitle": "Batch Activate to Job ({{count}})",
+      "activateHint": "Take {{count}} selected candidates out of the talent pool and re-enter the hiring pipeline (status reset to Under review).",
+      "activateSuccess": "Activated {{count}} candidates from the talent pool",
+      "partial": "Completed {{done}}/{{total}}, {{failed}} failed"
     },
     "field": {
       "name": "Name",
@@ -1508,7 +1570,7 @@
       "page": "Page",
       "round_number": "Interview round",
       "appointment_time": "Interview time",
-      "interviewer_name": "Interviewer name",
+      "interviewer_name": "Interviewer",
       "interviewer_user_id": "Linked account",
       "result": "Interview result",
       "advance_to": "Next step",
@@ -2330,7 +2392,7 @@
       "note": "Quick note: progress of phone / chat / salary talks, the candidate's attitude, blockers... (⌘/Ctrl + Enter to save)",
       "stabilityQuick": "1. Job-hopping frequency:\n2. Family situation:\n3. Is the expected salary reasonable:",
       "meetingInvite": "Paste a DingTalk / Tencent Meeting / Feishu invitation link or the whole invitation text (with the time), then click \"Parse\" to fill in the platform, link and interview time",
-      "interviewerName": "e.g. Wang Chenglong (first round) / Lin Guanzhong (architect)",
+      "interviewerName": "Search by name or employee number",
       "technicalFeedback": "1. Coding task: ...\n2. Project deep dive: ...\n3. System design: ...",
       "noShowNote": "If needed, note what happened (HR reminded them 30 minutes ahead, they still did not show up, etc.)",
       "feedbackComment": "Describe the candidate's strengths, weaknesses and fit for the role, at least 10 characters",
@@ -2520,9 +2582,6 @@
       "parsedTime": "interview time",
       "parsedFound": "Found: {{found}}",
       "parsedHint": "  (original: “{{text}}”)",
-      "accountHint": "Pick the interviewer's system account, if there is one, to link it to this interview.",
-      "noAccount": "Not linked to a system account (external interviewer)",
-      "linkedAccount": "Linked account: {{name}}",
       "scheduleMode": "Mode: scheduling (the result is first marked \"To interview\")",
       "scheduleModeHint": "After the interview, click \"Record result\" on the record card to enter passed / failed / no-show and the comments.",
       "holdHint": "The interview is done but the interviewer has not decided yet, pending a comparison with other candidates. The candidate's stage is not moved automatically; later click \"Decide result\" to change it to passed or failed.",
@@ -3900,6 +3959,11 @@
         "reviewed": "Reviewed",
         "approveAll": "Approve all new",
         "appliedAll": "Approved {{count}} new records",
+        "batchApprove": "Approve Selected",
+        "batchReject": "Reject Selected",
+        "batchApproveSuccess": "Approved {{count}} staged changes",
+        "batchRejectSuccess": "Rejected {{count}} staged changes",
+        "batchPartial": "Processed {{done}}/{{total}}, {{failed}} failed",
         "change": {
           "create": "New",
           "conflict": "Conflict",
@@ -4744,6 +4808,8 @@
       "overwrite": "Overwrite existing data",
       "owner_employee_no": "Owner employee number",
       "owner_id": "Owner",
+      "project_manager_employee_no": "Project manager employee number",
+      "project_manager_id": "Project manager",
       "parent_id": "Parent department",
       "parent_path": "Parent department path",
       "permission_codes": "Permissions",
@@ -4962,5 +5028,104 @@
     "COMPANY_VERSION_CONFLICT": "The company was changed by someone else. Refresh and try again.",
     "WORKPLACE_OFFER_SALARY_STRUCTURE_TOO_LONG": "The default salary structure for offers cannot exceed 500 characters.",
     "WORKPLACE_OFFER_SOCIAL_INSURANCE_TOO_LONG": "The default social insurance note for offers cannot exceed 1000 characters."
+  },
+  "lifecycle": {
+    "resign": {
+      "action": "Offboard / Resign",
+      "title": "Offboarding Cross-Module Check — {{name}}",
+      "subtitle": "Before marking this employee as resigned, review and clean up active project allocations and assigned assets in one step.",
+      "resignDate": "Resignation Date",
+      "reason": "Reason / Notes",
+      "reasonPlaceholder": "e.g. Voluntary resignation for personal career growth",
+      "sectionAllocations": "Active Project Allocations ({{count}})",
+      "noAllocations": "No active project allocations",
+      "autoReleaseAllocations": "Automatically withdraw all active project allocations on resignation date",
+      "sectionAssets": "Assigned Assets ({{count}})",
+      "noAssets": "No unreturned assets assigned",
+      "autoReturnAssets": "Automatically return all assigned assets to stock on resignation",
+      "confirmBtn": "Confirm Offboarding",
+      "submitting": "Processing...",
+      "success": "Offboarded {{name}} (withdrew {{allocCount}} allocations, returned {{assetCount}} assets)",
+      "dateRequired": "Please select a resignation date"
+    },
+    "onboard": {
+      "title": "Onboarding Next Steps — {{name}}",
+      "subtitle": "Employee profile ({{no}}) created! You can now complete cross-module setup:",
+      "assignProjectTitle": "Assign Project / Allocation",
+      "assignProjectDesc": "Go to Resource Allocation to assign projects and allocation percentage",
+      "assignProjectDone": "Assigned to project (100%) during profile creation",
+      "goAllocation": "Go to Allocation",
+      "assignAssetTitle": "Assign IT Assets",
+      "assignAssetDesc": "Go to Asset Management to issue laptops or accessories",
+      "goAsset": "Go to Assets",
+      "finish": "Done, stay on this page"
+    }
+  },
+  "workbench": {
+    "title": "Action Workbench",
+    "subtitle": "Cross-module action items and risk alerts. Click any card to handle.",
+    "pendingOnboard": "Pending Onboarding",
+    "pendingOnboardDesc": "Candidates awaiting onboarding",
+    "idleEmployees": "Available / Under-allocated",
+    "idleEmployeesDesc": "Active employees allocated < 100%",
+    "overloadedEmployees": "Over-allocated Alert",
+    "overloadedEmployeesDesc": "Active employees allocated > 100%",
+    "expiringProjects": "Projects Expiring in 30d",
+    "expiringProjectsDesc": "Active projects nearing end date",
+    "inStockAssets": "Assets In Stock",
+    "inStockAssetsDesc": "Idle devices ready for assignment",
+    "repairAssets": "Assets Under Repair",
+    "repairAssetsDesc": "Devices currently under maintenance",
+    "goHandle": "View"
+  },
+  "projectLink": {
+    "invoiceSection": "Invoicing & Commercial Linkage",
+    "createInvoice": "Create Invoice for Project",
+    "relatedInvoices": "Client Invoice History ({{count}})",
+    "noRelatedInvoices": "No invoices found for this client",
+    "importFromProject": "Import from Project / Client",
+    "importDialogTitle": "Import Invoice Items from Project & Allocations",
+    "selectProject": "Select Project",
+    "selectMonth": "Billing Month",
+    "importClientOnly": "Import Client Bill-To Only",
+    "importWithMembers": "Import Client + Monthly Active Members ({{count}})",
+    "memberItemTemplate": "{{project}} - {{name}} ({{role}}, {{pct}}%) Technical Service ({{month}})",
+    "projectServiceTemplate": "{{project}} ({{code}}) Technical Delivery Service",
+    "importedToast": "Imported billing info from project \"{{name}}\"",
+    "matchInternal": "Match Internal Resources",
+    "matchDialogTitle": "Internal Resource Matching — {{name}}",
+    "matchDialogHint": "Active employees with < 100% total allocation who are not yet in this project. Filter by tech stack to assign in one click, or convert the gap into a recruitment job.",
+    "availablePct": "{{pct}}% available",
+    "currentPct": "{{pct}}% allocated",
+    "quickAssign": "Assign",
+    "assignSuccess": "Assigned {{name}} to {{project}} ({{pct}}%)",
+    "noMatchingEmployees": "No matching available employees found",
+    "createRecruitJob": "Create Recruitment Job",
+    "wecomPush": "Push via WeCom",
+    "wecomPushTitle": "Send Interview Notification via WeCom",
+    "wecomUserIdLabel": "Recipient (Employee Name or WeCom UserID)",
+    "wecomUserIdPlaceholder": "Enter employee name or WeCom UserID (separate multiple with |)",
+    "wecomMatchedInfo": "Auto-matched interviewer \"{{name}}\" to WeCom UserID: {{userid}}",
+    "wecomNoMatchWarn": "Could not auto-match WeCom UserID for interviewer \"{{name}}\". Please enter employee name or WeCom UserID manually.",
+    "wecomMessageLabel": "Message Preview",
+    "wecomSendBtn": "Send Now",
+    "wecomSendSuccess": "WeCom notification sent",
+    "wecomUserIdRequired": "Please enter recipient WeCom UserID",
+    "myAssetsSection": "Assigned IT Assets ({{count}})",
+    "noMyAssets": "No IT assets currently assigned",
+    "offerEmailBtn": "Offer Email",
+    "offerEmailDialogTitle": "Review & Send Offer Email",
+    "offerEmailDialogHint": "A dedicated online confirmation link has been generated and inserted into the email template. Once the candidate verifies the middle 4 digits of their phone number and signs online, the status will sync here automatically.",
+    "offerEmailToLabel": "Candidate Email",
+    "offerEmailToPlaceholder": "Enter candidate email (e.g. candidate@example.com)",
+    "offerEmailMissingWarn": "No email address is recorded for this candidate yet. Please enter the recipient email below before sending.",
+    "offerEmailSubjectLabel": "Email Subject (Editable)",
+    "offerEmailBodyLabel": "Email Body (Includes Confirmation Link, Editable)",
+    "offerEmailCopySubject": "Copy Subject",
+    "offerEmailCopyBody": "Copy Email Body",
+    "offerEmailOpenClient": "Send via Email Client",
+    "offerEmailCopied": "Copied to clipboard",
+    "offerConfirmTrackPending": "Waiting for candidate online signature confirmation (verify middle 4 phone digits via link)",
+    "offerConfirmTrackExpires": ", link valid until {{time}}"
   }
 }

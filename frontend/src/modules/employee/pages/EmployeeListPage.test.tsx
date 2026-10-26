@@ -117,6 +117,7 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
   it('filters by workplace and by Base地 on the server', async () => {
     const list = show()
     await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
     await choose(selectOf(screen, '职场'), '陆家嘴（我司）')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ workplace_id: 10 })))
     await choose(selectOf(screen, 'Base地'), '绍兴')
@@ -126,12 +127,14 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
   it('offers the maintained cities in their order, then the other texts in use', async () => {
     show()
     await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
     expect(await optionNames(selectOf(screen, 'Base地'))).toEqual(['全部', '北京', '上海', '绍兴'])
   })
 
   it('narrows the workplace filter to the chosen company and clears a workplace of another company', async () => {
     const list = show()
     await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
     expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）'])
     await choose(selectOf(screen, '职场'), '陆家嘴（我司）')
     await choose(selectOf(screen, '公司'), '子公司')
@@ -309,10 +312,10 @@ describe('EmployeeListPage: the narrow name column', () => {
 })
 
 describe('EmployeeListPage: details drawer', () => {
-  it('shows the workplace and the Base地', async () => {
+  it('shows the workplace and the Base地 when clicking the row', async () => {
     show()
     const row = await rowOf('张三')
-    await userEvent.click(within(row).getByTestId('VisibilityIcon').closest('button')!)
+    await userEvent.click(within(row).getByText('张三'))
     const drawer = await screen.findByRole('dialog', { name: '员工详情' })
     expect(within(drawer).getByText('Base地').parentElement).toHaveTextContent('Base地上海')
     expect(within(drawer).getByText('职场').parentElement).toHaveTextContent('职场陆家嘴')

@@ -337,4 +337,19 @@ describe('OfferTab: actions on an offer', () => {
     await userEvent.click(within(await card('草稿')).getByRole('button', { name: '编辑' }))
     expect(await screen.findByRole('combobox', { name: /签发公司/ })).toHaveTextContent('已停用公司')
   })
+
+  it('generates an offer email template with the confirmation link and opens the review dialog', async () => {
+    show([offer(1, '已发出')], { candidate: { ...candidate, email: 'zhangsan@example.com' } })
+    const link = vi.spyOn(offerApi, 'generateLink').mockResolvedValue(ok({ link: '/public/offer/EMAIL_TOKEN', expires_at: '2026-10-28T00:00:00Z' }))
+    await userEvent.click(within(await card('已发出')).getByRole('button', { name: '生成 Offer 邮件' }))
+    await waitFor(() => expect(link).toHaveBeenCalledWith(7, 1))
+    const dialog = await screen.findByRole('dialog', { name: '审核并发送入职 Offer 邮件' })
+    expect(within(dialog).getByLabelText('候选人收件邮箱')).toHaveValue('zhangsan@example.com')
+    expect(within(dialog).getByLabelText('邮件主题（可编辑）')).toHaveValue('【录用通知书】甲科技 - 诚邀您加入（张三 - 后端工程师）')
+    const bodyInput = within(dialog).getByLabelText('邮件正文（含确认链接，可编辑）') as HTMLTextAreaElement
+    expect(bodyInput.value).toContain(`${window.location.origin}/public/offer/EMAIL_TOKEN`)
+    expect(bodyInput.value).toContain('税前人民币 18,000 元/月')
+    const mailtoLink = within(dialog).getByRole('link', { name: '唤起邮箱客户端发送' })
+    expect(mailtoLink.getAttribute('href')).toContain('mailto:zhangsan%40example.com?subject=')
+  })
 })

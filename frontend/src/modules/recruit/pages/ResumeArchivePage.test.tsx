@@ -95,9 +95,9 @@ describe('ResumeArchivePage', () => {
     expect(await screen.findByRole('button', { name: /查看该批记录 2019旧表.csv/ })).toBeDisabled()
   })
 
-  it('opens the whole record, every column, in a dialog', async () => {
+  it('opens the whole record, every column, in a dialog when clicking the row', async () => {
     renderWithProviders(<ResumeArchivePage />)
-    await userEvent.click(await screen.findByRole('button', { name: '查看详情 赵六' }))
+    await userEvent.click(await screen.findByText('赵六'))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('基础差，不建议')).toBeInTheDocument()
     expect(within(dialog).getByText('25K')).toBeInTheDocument()

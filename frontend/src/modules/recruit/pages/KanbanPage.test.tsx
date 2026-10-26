@@ -44,7 +44,6 @@ beforeEach(() => {
   vi.spyOn(candidateApi, 'get').mockResolvedValue({ success: true, data: { id: 1, name: '候选人1', stability_assessment: '', project_team_stability_template: [], candidate_scope: 'pipeline' } as never })
   vi.spyOn(candidateApi, 'timeline').mockResolvedValue({ success: true, data: [] })
   vi.spyOn(interviewApi, 'list').mockResolvedValue({ success: true, data: [] })
-  vi.spyOn(interviewApi, 'interviewerOptions').mockResolvedValue({ success: true, data: [] })
 })
 afterEach(() => {
   useAuthStore.setState({ user: null, permissions: [] })

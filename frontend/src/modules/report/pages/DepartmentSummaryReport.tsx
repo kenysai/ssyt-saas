@@ -112,6 +112,8 @@ export function DepartmentSummaryReport() {
     getSubRows: (row) => row.subRows,
     enableExpanding: true,
     enableExpandAll: false,
+    enableColumnResizing: true,
+    layoutMode: 'grid',
     positionExpandColumn: 'first',
     initialState: { expanded: true },
     state: { isLoading: isFetching && items.length === 0, showProgressBars: isFetching },

@@ -34,7 +34,6 @@ beforeEach(() => {
   useAuthStore.setState({ permissions: ['recruit:view', 'recruit:edit', 'employee:create'], user: { user_id: 'u', name: 'u', roles: [] } })
   vi.spyOn(candidateApi, 'timeline').mockResolvedValue(ok([]))
   vi.spyOn(interviewApi, 'list').mockResolvedValue(ok([]))
-  vi.spyOn(interviewApi, 'interviewerOptions').mockResolvedValue(ok([]))
 })
 afterEach(() => { vi.restoreAllMocks(); useAuthStore.setState({ user: null, permissions: [] }) })
 

@@ -91,13 +91,20 @@ func (r *Repository) createWith(ctx context.Context, q rowQuerier, emp *Employee
 // GetByID gets an employee by ID
 func (r *Repository) GetByID(ctx context.Context, id int) (*Employee, error) {
 	query := `
-		SELECT id, name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
-			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
-			base_level, tech_stack, status, hire_date, resign_date, birth_date, identity_number, address,
-			emergency_contact, emergency_phone, wecom_status, company_id, workplace_id, base_city,
-			created_at, updated_at, deleted_at
-		FROM employees
-		WHERE id = $1 AND deleted_at IS NULL
+		SELECT e.id, e.name, e.employee_no,
+			COALESCE(
+				NULLIF(e.wecom_userid, ''),
+				(SELECT pc.wecom_id FROM wecom_sync_pending_changes pc
+				 WHERE pc.entity_type = 'employee' AND pc.local_entity_id = e.id AND pc.change_type <> 'delete'
+				 ORDER BY pc.id DESC LIMIT 1)
+			) AS wecom_userid,
+			e.email, e.phone, e.telephone, e.avatar, e.thumb_avatar, e.qrcode,
+			e.gender, e.english_name, e.alias, e.position, e.external_position, e.main_department_id, e.hide_mobile,
+			e.base_level, e.tech_stack, e.status, e.hire_date, e.resign_date, e.birth_date, e.identity_number, e.address,
+			e.emergency_contact, e.emergency_phone, e.wecom_status, e.company_id, e.workplace_id, e.base_city,
+			e.created_at, e.updated_at, e.deleted_at
+		FROM employees e
+		WHERE e.id = $1 AND e.deleted_at IS NULL
 	`
 
 	emp := &Employee{}
@@ -229,7 +236,18 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 		argIndex++
 	}
 
-	if filter.DeptScoped || len(filter.DepartmentIDs) > 0 {
+	if filter.SelfEmployeeID != nil {
+		conditions = append(conditions, fmt.Sprintf(`(
+			e.id = $%d OR EXISTS (
+				SELECT 1 FROM project_assignments pa
+				JOIN projects p ON p.id = pa.project_id AND p.deleted_at IS NULL
+				WHERE pa.employee_id = e.id AND pa.deleted_at IS NULL
+				  AND (p.owner_id = $%d OR p.project_manager_id = $%d)
+			)
+		)`, argIndex, argIndex, argIndex))
+		args = append(args, *filter.SelfEmployeeID)
+		argIndex++
+	} else if filter.DeptScoped || len(filter.DepartmentIDs) > 0 {
 		deptIDs := filter.DepartmentIDs
 		if deptIDs == nil {
 			deptIDs = []int{} // scoped to no departments: match nothing
@@ -287,7 +305,14 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 	args = append(args, pageSize, offset)
 
 	listQuery := fmt.Sprintf(`
-		SELECT e.id, e.name, e.employee_no, e.wecom_userid, e.email, e.phone, e.telephone,
+		SELECT e.id, e.name, e.employee_no,
+			COALESCE(
+				NULLIF(e.wecom_userid, ''),
+				(SELECT pc.wecom_id FROM wecom_sync_pending_changes pc
+				 WHERE pc.entity_type = 'employee' AND pc.local_entity_id = e.id AND pc.change_type <> 'delete'
+				 ORDER BY pc.id DESC LIMIT 1)
+			) AS wecom_userid,
+			e.email, e.phone, e.telephone,
 			e.avatar, e.thumb_avatar, e.qrcode, e.gender, e.english_name, e.alias,
 			e.position, e.external_position, e.main_department_id, e.hide_mobile, e.base_level,
 			e.tech_stack, e.status, e.hire_date, e.resign_date, e.birth_date, e.identity_number, e.address,
@@ -729,6 +754,23 @@ func (r *Repository) workplaceName(ctx context.Context, id int) (string, error) 
 		return "", nil
 	}
 	return name, err
+}
+
+// IsEmployeeInManagedProjects reports whether the employee is assigned to at least
+// one project owned or managed by managerEmpID.
+func (r *Repository) IsEmployeeInManagedProjects(ctx context.Context, employeeID, managerEmpID int) bool {
+	if employeeID <= 0 || managerEmpID <= 0 {
+		return false
+	}
+	var one int
+	err := r.pool.QueryRow(ctx, `
+		SELECT 1 FROM project_assignments pa
+		JOIN projects p ON p.id = pa.project_id AND p.deleted_at IS NULL
+		WHERE pa.employee_id = $1 AND pa.deleted_at IS NULL
+		  AND (p.owner_id = $2 OR p.project_manager_id = $2)
+		LIMIT 1
+	`, employeeID, managerEmpID).Scan(&one)
+	return err == nil
 }
 
 // loadWorkplaces fills emp.Workplace for the given employees with one query. A workplace deleted after

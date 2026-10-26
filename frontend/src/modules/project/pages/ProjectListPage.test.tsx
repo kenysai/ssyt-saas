@@ -1,0 +1,82 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/test/render'
+import { useAuthStore } from '@/store/authStore'
+import { clientApi, projectApi, type Project } from '../api'
+import { employeeApi } from '@/modules/employee/api'
+import { ProjectListPage } from './ProjectListPage'
+
+const sampleProjects: Project[] = [
+  { id: 1, client_id: 1, name: '待启动项目', status: 'pending', created_at: '2026-01-01', updated_at: '2026-01-01' },
+  { id: 2, client_id: 1, name: '进行中项目', status: 'active', created_at: '2026-01-01', updated_at: '2026-01-01' },
+]
+
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1600)
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1600)
+  useAuthStore.setState({ permissions: ['project:view', 'project:create', 'project:edit', 'project:delete'], user: null })
+  vi.spyOn(projectApi, 'list').mockResolvedValue({ success: true, data: { items: sampleProjects, total: sampleProjects.length, page: 1, pageSize: 20 } })
+  vi.spyOn(clientApi, 'list').mockResolvedValue({ success: true, data: { items: [{ id: 1, name: '测试客户', status: 'active', created_at: '2026-01-01', updated_at: '2026-01-01' }], total: 1, page: 1, pageSize: 1000 } })
+  vi.spyOn(employeeApi, 'options').mockResolvedValue({ success: true, data: [] })
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  useAuthStore.setState({ permissions: [], user: null })
+})
+
+describe('ProjectListPage: project status display and menu', () => {
+  it('renders clean status chips without embedded svg icons in the table', async () => {
+    renderWithProviders(<ProjectListPage />)
+    const pendingRow = (await screen.findByText('待启动项目')).closest('[role="row"]') as HTMLElement
+    const activeRow = (await screen.findByText('进行中项目')).closest('[role="row"]') as HTMLElement
+
+    const pendingChip = within(pendingRow).getByText('待启动').closest('.MuiChip-root') as HTMLElement
+    const activeChip = within(activeRow).getByText('进行中').closest('.MuiChip-root') as HTMLElement
+
+    expect(pendingChip).toBeInTheDocument()
+    expect(pendingChip.querySelector('.MuiChip-icon')).toBeNull()
+    expect(activeChip).toHaveClass('MuiChip-colorPrimary')
+    expect(activeChip.querySelector('.MuiChip-icon')).toBeNull()
+  })
+
+  it('shows colored status dots in the change-status menu for allowed transitions', async () => {
+    renderWithProviders(<ProjectListPage />)
+    const activeRow = (await screen.findByText('进行中项目')).closest('[role="row"]') as HTMLElement
+    await userEvent.click(within(activeRow).getByTitle('更改项目状态'))
+
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByText('已完成')).toBeInTheDocument()
+    expect(within(menu).getByText('暂停')).toBeInTheDocument()
+    expect(within(menu).getByText('已取消')).toBeInTheDocument()
+    expect(within(menu).getByTestId('status-dot-completed')).toBeInTheDocument()
+    expect(within(menu).getByTestId('status-dot-on_hold')).toBeInTheDocument()
+    expect(within(menu).getByTestId('status-dot-cancelled')).toBeInTheDocument()
+  })
+
+  it('renders a compact grouped form in the create and edit dialogs', async () => {
+    renderWithProviders(<ProjectListPage />)
+    await screen.findByText('待启动项目')
+
+    await userEvent.click(screen.getByRole('button', { name: '新建项目' }))
+    const createDialog = await screen.findByRole('dialog', { name: '新建项目' })
+    expect(within(createDialog).getByText('基本信息')).toBeInTheDocument()
+    expect(within(createDialog).getByText('周期与结算')).toBeInTheDocument()
+    expect(within(createDialog).getByLabelText(/项目名称/)).toBeInTheDocument()
+    expect(within(createDialog).getByLabelText('项目编码')).toBeInTheDocument()
+    expect(within(createDialog).getByLabelText('开始日期')).toBeInTheDocument()
+    expect(within(createDialog).getByLabelText('预计结束日期')).toBeInTheDocument()
+    expect(within(createDialog).getByLabelText('结束日期')).toBeInTheDocument()
+    await userEvent.click(within(createDialog).getByRole('button', { name: '取消' }))
+
+    const activeRow = screen.getByText('进行中项目').closest('[role="row"]') as HTMLElement
+    await userEvent.click(within(activeRow).getByTitle('编辑'))
+    const editDialog = await screen.findByRole('dialog', { name: '编辑项目' })
+    expect(within(editDialog).getByText('基本信息')).toBeInTheDocument()
+    expect(within(editDialog).getByText('周期与结算')).toBeInTheDocument()
+    expect(within(editDialog).getByDisplayValue('进行中项目')).toBeInTheDocument()
+  })
+})

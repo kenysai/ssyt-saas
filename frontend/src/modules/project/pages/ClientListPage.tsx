@@ -192,13 +192,13 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   const columns: GridColDef[] = useMemo(() => [
-    { field: 'name', headerName: t('project.client.column.name'), width: 180 },
+    { field: 'name', headerName: t('project.client.column.name'), flex: 1.2, minWidth: 160 },
     { field: 'short_name', headerName: t('project.client.column.shortName'), width: 100 },
-    { field: 'industry', headerName: t('project.client.column.industry'), width: 120 },
+    { field: 'industry', headerName: t('project.client.column.industry'), width: 110 },
     { field: 'contact_person', headerName: t('project.client.column.contact'), width: 100 },
-    { field: 'contact_email', headerName: t('project.client.column.email'), width: 180 },
+    { field: 'contact_email', headerName: t('project.client.column.email'), width: 160 },
     { field: 'contact_phone', headerName: t('project.client.column.phone'), width: 120 },
-    { field: 'address', headerName: t('project.client.column.address'), width: 200, valueGetter: (value) => value || '-' },
+    { field: 'address', headerName: t('project.client.column.address'), flex: 1.5, minWidth: 180, valueGetter: (value) => value || '-' },
     {
       field: 'actions',
       headerName: t('common.label.actions'),

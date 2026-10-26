@@ -317,6 +317,16 @@ func (s *Service) CreateProject(ctx context.Context, req *CreateProjectRequest, 
 		}
 		project.OwnerID = &req.OwnerID
 	}
+	if req.ProjectManagerID > 0 {
+		pm, err := s.repo.GetProjectOwner(ctx, req.ProjectManagerID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to validate project manager: %w", err)
+		}
+		if pm == nil {
+			return nil, ErrOwnerNotFound
+		}
+		project.ProjectManagerID = &req.ProjectManagerID
+	}
 	var ok bool
 	if project.ClientOwnerName, ok = normalizeOptionalText(req.ClientOwnerName, maxClientOwnerName); !ok {
 		return nil, ErrClientOwnerNameTooLong
@@ -400,6 +410,12 @@ func (s *Service) GetProject(ctx context.Context, id int) (*Project, error) {
 			project.Owner = owner
 		}
 	}
+	if project.ProjectManagerID != nil {
+		pm, err := s.repo.GetProjectOwner(ctx, *project.ProjectManagerID)
+		if err == nil && pm != nil {
+			project.ProjectManager = pm
+		}
+	}
 
 	return project, nil
 }
@@ -420,6 +436,12 @@ func (s *Service) ListProjects(ctx context.Context, filter *ProjectFilter) (*Pro
 			owner, err := s.repo.GetProjectOwner(ctx, *p.OwnerID)
 			if err == nil && owner != nil {
 				p.Owner = owner
+			}
+		}
+		if p.ProjectManagerID != nil {
+			pm, err := s.repo.GetProjectOwner(ctx, *p.ProjectManagerID)
+			if err == nil && pm != nil {
+				p.ProjectManager = pm
 			}
 		}
 	}
@@ -474,6 +496,20 @@ func (s *Service) UpdateProject(ctx context.Context, id int, req *UpdateProjectR
 			project.OwnerID = req.OwnerID
 		} else {
 			project.OwnerID = nil
+		}
+	}
+	if req.ProjectManagerID != nil {
+		if *req.ProjectManagerID > 0 {
+			pm, err := s.repo.GetProjectOwner(ctx, *req.ProjectManagerID)
+			if err != nil {
+				return nil, fmt.Errorf("failed to validate project manager: %w", err)
+			}
+			if pm == nil {
+				return nil, ErrOwnerNotFound
+			}
+			project.ProjectManagerID = req.ProjectManagerID
+		} else {
+			project.ProjectManagerID = nil
 		}
 	}
 	if req.ClientOwnerName != nil {
@@ -634,6 +670,24 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 			ownerID = &owner.ID
 		}
 
+		var pmID *int
+		if row.ProjectManagerEmployeeNo != "" {
+			pm, err := s.repo.GetEmployeeByEmployeeNo(ctx, row.ProjectManagerEmployeeNo)
+			if err != nil {
+				r.fail(err)
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			if pm == nil {
+				r.fail(ErrImportOwnerNotFound.With("employee_no", row.ProjectManagerEmployeeNo))
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			pmID = &pm.ID
+		}
+
 		var existing *Project
 		if row.Code != "" {
 			existing, err = s.repo.GetProjectByCode(ctx, row.Code)
@@ -655,9 +709,10 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 		}
 
 		project := &Project{
-			ClientID: client.ID,
-			Name:     row.Name,
-			OwnerID:  ownerID,
+			ClientID:         client.ID,
+			Name:             row.Name,
+			OwnerID:          ownerID,
+			ProjectManagerID: pmID,
 		}
 		if row.Code != "" {
 			project.Code = &row.Code

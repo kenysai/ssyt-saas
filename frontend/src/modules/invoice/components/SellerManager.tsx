@@ -77,13 +77,13 @@ export function SellerManager() {
     { field: 'invoice_suffix', headerName: t('invoice.column.suffix'), width: 90 },
     { field: 'bank_account', headerName: t('invoice.column.bankAccount'), width: 180 },
     {
-      field: 'is_default', headerName: t('invoice.column.default'), width: 100,
+      field: 'is_default', headerName: t('invoice.column.default'), width: 84,
       renderCell: (params) => (params.row.is_default
         ? <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}><Chip size="small" color="primary" label={t('invoice.column.default')} /></Box>
         : null),
     },
     {
-      field: 'actions', headerName: t('invoice.column.actions'), width: 110, sortable: false,
+      field: 'actions', headerName: t('invoice.column.actions'), width: 80, sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <IconButton size="small" title={t('invoice.action.editSeller')} aria-label={t('invoice.action.editSeller')} onClick={() => openEdit(params.row)}>

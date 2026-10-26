@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { ListPageShell } from './ListPageShell'
+import { SelectionBar } from './SelectionBar'
 
 describe('ListPageShell', () => {
   it('shows the filters and the actions in the header row, and the children below it', () => {
@@ -32,5 +34,32 @@ describe('ListPageShell', () => {
       const style = getComputedStyle(el as HTMLElement)
       expect([style.paddingLeft, style.paddingRight, style.paddingTop].map(parseFloat)).toEqual([0, 0, 0])
     }
+  })
+
+  it('renders the selectionBar only when count > 0 and triggers onClear', async () => {
+    const onClear = vi.fn()
+    const { rerender } = renderWithProviders(
+      <ListPageShell
+        filters={<input aria-label="搜索" />}
+        selectionBar={<SelectionBar count={0} onClear={onClear}><button>批量删除</button></SelectionBar>}
+      >
+        <p>表格</p>
+      </ListPageShell>,
+    )
+    expect(screen.queryByText(/已选/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '批量删除' })).not.toBeInTheDocument()
+
+    rerender(
+      <ListPageShell
+        filters={<input aria-label="搜索" />}
+        selectionBar={<SelectionBar count={3} onClear={onClear}><button>批量删除</button></SelectionBar>}
+      >
+        <p>表格</p>
+      </ListPageShell>,
+    )
+    expect(screen.getByText('已选择 3 项')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '批量删除' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '取消选择' }))
+    expect(onClear).toHaveBeenCalledTimes(1)
   })
 })

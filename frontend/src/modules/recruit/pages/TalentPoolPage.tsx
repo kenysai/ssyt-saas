@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import {
-  Alert, Badge, Box, Button, Chip, FormControl, IconButton, InputAdornment, InputLabel, Link, MenuItem, Popover, Select, TextField, Tooltip, Typography,
+  Alert, Badge, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel, IconButton, InputAdornment, InputLabel, Link, MenuItem, Popover, Select, TextField, Tooltip, Typography,
 } from '@mui/material'
 import {
-  Delete as DeleteIcon, FilterList as FilterIcon, Refresh as RefreshIcon, Search as SearchIcon, UploadFile as UploadIcon, UploadFileOutlined as UploadOutlinedIcon, Visibility as VisibilityIcon,
+  Delete as DeleteIcon, Edit as EditIcon, FilterList as FilterIcon, PlayArrow as ActivateIcon, Refresh as RefreshIcon, Search as SearchIcon, UploadFile as UploadIcon, UploadFileOutlined as UploadOutlinedIcon,
 } from '@mui/icons-material'
-import type { GridColDef, GridSortModel } from '@mui/x-data-grid'
+import type { GridColDef, GridRowSelectionModel, GridSortModel } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, ListPageShell, PageStats, useToast } from '@/components'
+import { ConfirmDialog, DataTable, ListPageShell, PageStats, SelectionBar, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
-import { RESERVE_DIRECTIONS, RESERVE_REASONS, candidateApi, poolApi, type PoolCandidate, type PoolSort } from '../api'
+import { RESERVE_DIRECTIONS, RESERVE_REASONS, candidateApi, jobApi, poolApi, type Job, type PoolCandidate, type PoolSort } from '../api'
 import { BatchImportDialog } from '../components/BatchImportDialog'
 import { CandidateDetailDrawer } from '../components/CandidateDetailDrawer'
 import { CreatorFilter } from '../components/CreatorFilter'
@@ -18,7 +18,7 @@ import { LoadErrorAlert } from '../components/LoadErrorAlert'
 import { ResumeUploadDialog } from '../components/ResumeUploadDialog'
 import { POOL_DEGREES, degreeLabel, poolAgeLabel } from '../poolUtils'
 import { degreeOf } from '../poolMatch'
-import { directionLabel, errorMessage, isBrokenResponse, pageOf, reasonLabel, toApiPage } from '../utils'
+import { directionLabel, errorMessage, isBrokenResponse, listOf, pageOf, parseTags, reasonLabel, toApiPage } from '../utils'
 
 const EMPTY_MORE = { tag: '', degree: '', yearsMin: '', yearsMax: '' }
 const MAX_TAGS_SHOWN = 4
@@ -51,8 +51,31 @@ export function TalentPoolPage() {
   const [drawerId, setDrawerId] = useState<number | null>(null)
   const [dialog, setDialog] = useState<'upload' | 'batch' | null>(null)
   const [removeTarget, setRemoveTarget] = useState<PoolCandidate | null>(null)
+  const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
+  const selectedIds = Array.from(selection.ids, Number)
+  const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
+  const [batchDialog, setBatchDialog] = useState<'poolEdit' | 'activate' | null>(null)
+  const [batchLoading, setBatchLoading] = useState(false)
+  const [batchPoolForm, setBatchPoolForm] = useState({
+    updateDirection: true,
+    direction: '',
+    updateReason: false,
+    reason: '',
+    appendTags: false,
+    tags: '',
+  })
+  const [batchActivateJobId, setBatchActivateJobId] = useState('')
+  const { data: openJobsRes } = useQuery({
+    queryKey: ['jobs', 'open'],
+    queryFn: () => jobApi.list({ status: '招聘中' }),
+    enabled: batchDialog === 'activate',
+  })
+  const openJobs = listOf<Job>(openJobsRes)
 
-  const resetPage = () => setPaginationModel((m) => ({ ...m, page: 0 }))
+  const resetPage = () => {
+    setPaginationModel((m) => ({ ...m, page: 0 }))
+    clearSelection()
+  }
   const applyKeyword = () => {
     if (keyword.trim() === appliedKeyword) return
     setAppliedKeyword(keyword.trim())
@@ -94,6 +117,62 @@ export function TalentPoolPage() {
     setKeyword(''); setAppliedKeyword(''); setDirection(''); setReason(''); setCreatorIds([]); setMore(EMPTY_MORE); resetPage()
   }
 
+  const handleBatchPoolEdit = async () => {
+    if (!batchPoolForm.updateDirection && !batchPoolForm.updateReason && !batchPoolForm.appendTags) {
+      return
+    }
+    setBatchLoading(true)
+    try {
+      const addTags = batchPoolForm.appendTags ? parseTags(batchPoolForm.tags) : []
+      const results = await Promise.allSettled(
+        selectedIds.map((id) => {
+          const existing = rows.find((r) => r.id === id)
+          const mergedTags = batchPoolForm.appendTags
+            ? Array.from(new Set([...(existing?.reserve_tags ?? []), ...addTags]))
+            : undefined
+          return poolApi.edit(id, {
+            ...(batchPoolForm.updateDirection ? { direction: batchPoolForm.direction } : {}),
+            ...(batchPoolForm.updateReason ? { reason: batchPoolForm.reason } : {}),
+            ...(mergedTags !== undefined ? { tags: mergedTags } : {}),
+          })
+        }),
+      )
+      const done = results.filter((r) => r.status === 'fulfilled').length
+      const failed = selectedIds.length - done
+      for (const key of ['candidates', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
+      setBatchDialog(null)
+      clearSelection()
+      if (failed > 0) {
+        toast.warning(t('recruit.batch.partial', { done, total: selectedIds.length, failed }))
+      } else {
+        toast.success(t('recruit.batch.poolEditSuccess', { count: done }))
+      }
+    } finally {
+      setBatchLoading(false)
+    }
+  }
+
+  const handleBatchActivate = async () => {
+    if (!batchActivateJobId) return
+    setBatchLoading(true)
+    try {
+      const payload = { job_id: Number(batchActivateJobId) }
+      const results = await Promise.allSettled(selectedIds.map((id) => candidateApi.recommend(id, payload)))
+      const done = results.filter((r) => r.status === 'fulfilled').length
+      const failed = selectedIds.length - done
+      for (const key of ['candidates', 'jobs', 'project-teams', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
+      setBatchDialog(null)
+      clearSelection()
+      if (failed > 0) {
+        toast.warning(t('recruit.batch.partial', { done, total: selectedIds.length, failed }))
+      } else {
+        toast.success(t('recruit.batch.activateSuccess', { count: done }))
+      }
+    } finally {
+      setBatchLoading(false)
+    }
+  }
+
   const remove = useMutation({
     mutationFn: (id: number) => candidateApi.remove(id),
     onSuccess: () => {
@@ -111,7 +190,7 @@ export function TalentPoolPage() {
     {
       field: 'name',
       headerName: t('recruit.column.candidate'),
-      width: 170,
+      width: 155,
       sortable: false,
       renderCell: ({ row }) => (
         <Box sx={{ minWidth: 0, lineHeight: 1.4 }}>
@@ -127,8 +206,8 @@ export function TalentPoolPage() {
     {
       field: 'reserve_direction',
       headerName: t('recruit.pool.column.directionTags'),
-      flex: 1,
-      minWidth: 260,
+      flex: 1.3,
+      minWidth: 220,
       sortable: false,
       renderCell: ({ row }) => {
         const tags = Array.isArray(row.reserve_tags) ? row.reserve_tags : []
@@ -184,28 +263,21 @@ export function TalentPoolPage() {
       sortable: false,
       valueGetter: (v: string | null) => v || '—',
     },
-    {
+    ...(canEdit ? [{
       field: 'actions',
       headerName: t('common.label.actions'),
-      width: 100,
+      width: 56,
       sortable: false,
-      renderCell: ({ row }) => (
+      renderCell: ({ row }: { row: PoolCandidate }) => (
         <Box>
-          <Tooltip title={t('common.action.viewDetail')}>
-            <IconButton size="small" aria-label={`${t('common.action.viewDetail')} ${row.name}`} onClick={() => setDrawerId(row.id)}>
-              <VisibilityIcon fontSize="small" />
+          <Tooltip title={t('recruit.pool.remove')}>
+            <IconButton size="small" color="error" aria-label={`${t('recruit.pool.remove')} ${row.name}`} onClick={() => setRemoveTarget(row)}>
+              <DeleteIcon fontSize="small" />
             </IconButton>
           </Tooltip>
-          {canEdit && (
-            <Tooltip title={t('recruit.pool.remove')}>
-              <IconButton size="small" color="error" aria-label={`${t('recruit.pool.remove')} ${row.name}`} onClick={() => setRemoveTarget(row)}>
-                <DeleteIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          )}
         </Box>
       ),
-    },
+    } satisfies GridColDef<PoolCandidate>] : []),
   ]
 
   const empty = !isLoading && !loadFailed && total === 0
@@ -282,6 +354,33 @@ export function TalentPoolPage() {
           </Popover>
         </>
       }
+      selectionBar={
+        canEdit ? (
+          <SelectionBar count={selectedIds.length} onClear={clearSelection}>
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<EditIcon />}
+              disabled={batchLoading}
+              onClick={() => {
+                setBatchPoolForm({ updateDirection: true, direction: '', updateReason: false, reason: '', appendTags: false, tags: '' })
+                setBatchDialog('poolEdit')
+              }}
+            >
+              {t('recruit.action.batchPoolEdit')}
+            </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<ActivateIcon />}
+              disabled={batchLoading}
+              onClick={() => { setBatchActivateJobId(''); setBatchDialog('activate') }}
+            >
+              {t('recruit.action.batchActivate')}
+            </Button>
+          </SelectionBar>
+        ) : undefined
+      }
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
         <Box sx={{ flexShrink: 0 }}>
@@ -312,6 +411,10 @@ export function TalentPoolPage() {
             <DataTable
               rows={rows}
               columns={columns}
+              checkboxSelection={canEdit}
+              rowSelectionModel={selection}
+              onRowSelectionModelChange={setSelection}
+              onRowClick={({ row }) => setDrawerId(row.id)}
               loading={isLoading}
               rowCount={total}
               paginationMode="server"
@@ -343,6 +446,67 @@ export function TalentPoolPage() {
         onConfirm={() => removeTarget && remove.mutate(removeTarget.id)}
         onCancel={() => setRemoveTarget(null)}
       />
+      <Dialog open={batchDialog === 'poolEdit'} onClose={batchLoading ? undefined : () => setBatchDialog(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('recruit.batch.poolEditTitle', { count: selectedIds.length })}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+            <Alert severity="info">{t('recruit.batch.poolEditHint')}</Alert>
+            <FormControlLabel
+              control={<Checkbox size="small" checked={batchPoolForm.updateDirection} onChange={(e) => setBatchPoolForm((f) => ({ ...f, updateDirection: e.target.checked }))} />}
+              label={t('recruit.batch.updateDirection')}
+            />
+            {batchPoolForm.updateDirection && (
+              <TextField select size="small" fullWidth label={t('recruit.field.direction')} value={batchPoolForm.direction} onChange={(e) => setBatchPoolForm((f) => ({ ...f, direction: e.target.value }))}>
+                <MenuItem value="">{t('recruit.label.directionAny')}</MenuItem>
+                {RESERVE_DIRECTIONS.map((d) => <MenuItem key={d} value={d}>{directionLabel(t, d)}</MenuItem>)}
+              </TextField>
+            )}
+            <FormControlLabel
+              control={<Checkbox size="small" checked={batchPoolForm.updateReason} onChange={(e) => setBatchPoolForm((f) => ({ ...f, updateReason: e.target.checked }))} />}
+              label={t('recruit.batch.updateReason')}
+            />
+            {batchPoolForm.updateReason && (
+              <TextField select size="small" fullWidth label={t('recruit.field.reserveReason')} value={batchPoolForm.reason} onChange={(e) => setBatchPoolForm((f) => ({ ...f, reason: e.target.value }))}>
+                <MenuItem value="">{t('recruit.label.reasonUnset')}</MenuItem>
+                {RESERVE_REASONS.map((r) => <MenuItem key={r} value={r}>{reasonLabel(t, r)}</MenuItem>)}
+              </TextField>
+            )}
+            <FormControlLabel
+              control={<Checkbox size="small" checked={batchPoolForm.appendTags} onChange={(e) => setBatchPoolForm((f) => ({ ...f, appendTags: e.target.checked }))} />}
+              label={t('recruit.batch.appendTags')}
+            />
+            {batchPoolForm.appendTags && (
+              <TextField size="small" fullWidth label={t('recruit.field.tags')} placeholder={t('recruit.placeholder.tags')} value={batchPoolForm.tags} onChange={(e) => setBatchPoolForm((f) => ({ ...f, tags: e.target.value }))} />
+            )}
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setBatchDialog(null)} disabled={batchLoading}>{t('common.action.cancel')}</Button>
+          <Button
+            variant="contained"
+            onClick={handleBatchPoolEdit}
+            disabled={batchLoading || (!batchPoolForm.updateDirection && !batchPoolForm.updateReason && !batchPoolForm.appendTags)}
+          >
+            {t('common.action.save')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog open={batchDialog === 'activate'} onClose={batchLoading ? undefined : () => setBatchDialog(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('recruit.batch.activateTitle', { count: selectedIds.length })}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Alert severity="info">{t('recruit.batch.activateHint', { count: selectedIds.length })}</Alert>
+            <TextField select size="small" fullWidth label={t('recruit.field.job_id')} value={batchActivateJobId} onChange={(e) => setBatchActivateJobId(e.target.value)}>
+              <MenuItem value="">{t('recruit.label.noJob')}</MenuItem>
+              {openJobs.map((j) => <MenuItem key={j.id} value={String(j.id)}>{j.title}</MenuItem>)}
+            </TextField>
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setBatchDialog(null)} disabled={batchLoading}>{t('common.action.cancel')}</Button>
+          <Button variant="contained" onClick={handleBatchActivate} disabled={batchLoading || !batchActivateJobId}>{t('recruit.action.activate')}</Button>
+        </DialogActions>
+      </Dialog>
     </ListPageShell>
   )
 }

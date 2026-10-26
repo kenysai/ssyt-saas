@@ -77,6 +77,13 @@ export function RoleManagement() {
     try {
       const res = await userApi.createRole(newForm)
       if (res.success) {
+        const missing = missingNeeds(menus, newForm.menu_codes, [])
+        if (res.data?.id && missing.length > 0) {
+          const autoPerms = Array.from(new Set(missing.map((m) => m.anyOf[0]).filter(Boolean)))
+          if (autoPerms.length > 0) {
+            await userApi.setRolePermissions(res.data.id, autoPerms).catch(() => undefined)
+          }
+        }
         toast.success(t('role.toast.createSuccess'))
         setCreateOpen(false)
         setNewForm({ code: '', name: '', description: '', menu_codes: [], data_scope: 'all', recruit_data_scope: 'all' })
@@ -98,6 +105,11 @@ export function RoleManagement() {
     try {
       const res = await userApi.updateRole(editForm.id, { name: editForm.name, description: editForm.description, menu_codes: editForm.menu_codes, data_scope: editForm.data_scope, recruit_data_scope: editForm.recruit_data_scope })
       if (res.success) {
+        const missing = missingNeeds(menus, editForm.menu_codes, editPermCodes)
+        if (missing.length > 0) {
+          const nextPerms = Array.from(new Set([...editPermCodes, ...missing.map((m) => m.anyOf[0]).filter(Boolean)]))
+          await userApi.setRolePermissions(editForm.id, nextPerms).catch(() => undefined)
+        }
         toast.success(t('role.toast.updateSuccess'))
         setEditOpen(false)
         loadRoles()
@@ -188,19 +200,16 @@ export function RoleManagement() {
     </FormGroup>
   )
 
-  // "Department" scope is applied only to the employee list and the asset list so far; every other page still shows the
-  // whole company. So it is not offered for a new choice: it is shown only for a role that already has it, with what it
-  // does and does not limit, until the other pages follow.
   const DataScopeSelector = ({ value, onChange }: { value: string, onChange: (v: string) => void }) => (
     <FormControl>
       <FormLabel>{t('role.field.dataScope')}</FormLabel>
       <RadioGroup row value={value} onChange={e => onChange(e.target.value)}>
         <FormControlLabel value="all" control={<Radio size="small" />} label={t('role.dataScope.all')} />
-        {value === 'department' && (
-          <FormControlLabel value="department" control={<Radio size="small" />} label={t('role.dataScope.department')} />
-        )}
+        <FormControlLabel value="department" control={<Radio size="small" />} label={t('role.dataScope.department')} />
+        <FormControlLabel value="own" control={<Radio size="small" />} label={t('role.dataScope.own')} />
       </RadioGroup>
       {value === 'department' && <Alert severity="warning" sx={{ mt: 1 }}>{t('role.dataScope.departmentLimits')}</Alert>}
+      {value === 'own' && <Alert severity="info" sx={{ mt: 1 }}>{t('role.dataScope.ownLimits')}</Alert>}
     </FormControl>
   )
 
@@ -219,17 +228,22 @@ export function RoleManagement() {
   const columns: GridColDef[] = [
     { field: 'code', headerName: t('role.field.code'), width: 140 },
     { field: 'name', headerName: t('role.field.name'), width: 140 },
-    { field: 'description', headerName: t('role.field.description'), flex: 1 },
+    { field: 'description', headerName: t('role.field.description'), flex: 1, minWidth: 160 },
     {
       field: 'data_scope',
       headerName: t('role.field.dataScope'),
       width: 120,
-      renderCell: (params) => (
-        <Tooltip title={params.value === 'department' ? t('role.dataScope.department') : t('role.dataScope.all')}>
-          <Chip label={params.value === 'department' ? t('role.dataScope.departmentShort') : t('role.dataScope.allShort')} size="small"
-            color={params.value === 'department' ? 'warning' : 'default'} sx={{ height: 24 }} />
-        </Tooltip>
-      ),
+      renderCell: (params) => {
+        const scope = params.value as string
+        const title = scope === 'department' ? t('role.dataScope.department') : scope === 'own' ? t('role.dataScope.own') : t('role.dataScope.all')
+        const label = scope === 'department' ? t('role.dataScope.departmentShort') : scope === 'own' ? t('role.dataScope.ownShort') : t('role.dataScope.allShort')
+        const color = scope === 'department' ? 'warning' : scope === 'own' ? 'info' : 'default'
+        return (
+          <Tooltip title={title}>
+            <Chip label={label} size="small" color={color} sx={{ height: 24 }} />
+          </Tooltip>
+        )
+      },
     },
     {
       field: 'is_system',
@@ -242,7 +256,7 @@ export function RoleManagement() {
     {
       field: 'actions',
       headerName: t('common.label.actions'),
-      width: 130,
+      width: 108,
       sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
@@ -269,13 +283,13 @@ export function RoleManagement() {
   ]
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minHeight: 0, height: '100%' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexShrink: 0 }}>
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>
           {t('role.action.create')}
         </Button>
       </Box>
-      <Box sx={{ height: 500 }}>
+      <Box sx={{ flex: 1, minHeight: 360, display: 'flex', flexDirection: 'column' }}>
         <DataTable
           rows={roles} columns={columns} getRowId={(row) => row.id}
           initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}

@@ -1,8 +1,12 @@
-import { Alert, Box, Card, CardContent, CircularProgress, Grid, Typography, useTheme } from '@mui/material'
+import { Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Grid, Typography, useTheme } from '@mui/material'
 import {
   Business as ClientIcon,
+  Devices as DevicesIcon,
   Folder as FolderIcon,
+  HowToReg as OnboardIcon,
   People as PeopleIcon,
+  PersonSearch as IdleIcon,
+  ReceiptLong as InvoiceIcon,
   Work as WorkIcon,
 } from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
@@ -13,6 +17,7 @@ import { TrendLineChart } from '@/modules/report/components/charts/TrendLineChar
 import { DashboardAttention, type AttentionItem } from '@/modules/report/components/DashboardAttention'
 import { DashboardKpiCard } from '@/modules/report/components/DashboardKpiCard'
 import { reportApi } from '@/modules/report/api'
+import { assetApi } from '@/modules/asset/api'
 import { statusLabel } from '@/modules/recruit/utils'
 import { dataOf } from '@/modules/recruit_report/hooks'
 import { recruitReportApi } from '@/modules/recruit_report/api'
@@ -65,7 +70,15 @@ export function Dashboard() {
   const showAllocation = hasMenu('menu:allocation')
   const showAssets = hasMenu('menu:assets') && !scoped
   const showHr = hasMenu('menu:hr') && !scoped
+  const showTools = hasMenu('menu:tools')
   const showRecruitFigures = showHr && hasPermission('recruit:report')
+
+  const { data: assetStatsRes } = useQuery({
+    queryKey: ['assets', 'stats', 'dashboard'],
+    queryFn: () => assetApi.stats(),
+    enabled: loaded && showAssets,
+  })
+  const inStockAssetsCount = assetStatsRes?.success ? assetStatsRes.data.in_stock : 0
 
   const { data: employeeTrend } = useQuery({
     queryKey: ['reports', 'monthly-trend', 'active_employees'],
@@ -133,7 +146,48 @@ export function Dashboard() {
   ].filter((k): k is Exclude<typeof k, false> => k !== false)
 
   const today = new Date().toLocaleDateString(i18n.language, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
-  const hasBlocks = hasAttention || kpis.length > 0
+  const pendingOnboardCount = (dashboard.recruitment_pipeline ?? []).find((d) => d.status === '待入职')?.count ?? 0
+  const idleOrUnderCount = (stats.allocation_idle ?? 0) + (stats.allocation_under ?? 0)
+  const workbenchActions = [
+    showHr && {
+      key: 'wb-onboard',
+      title: t('workbench.pendingOnboard'),
+      desc: t('workbench.pendingOnboardDesc'),
+      badge: `${pendingOnboardCount}`,
+      color: 'primary' as const,
+      icon: <OnboardIcon fontSize="small" color="primary" />,
+      to: '/hr/onboarding',
+    },
+    showAllocation && {
+      key: 'wb-idle',
+      title: t('workbench.idleEmployees'),
+      desc: t('workbench.idleEmployeesDesc'),
+      badge: `${idleOrUnderCount}`,
+      color: 'info' as const,
+      icon: <IdleIcon fontSize="small" color="info" />,
+      to: '/allocation?state=under',
+    },
+    showAssets && {
+      key: 'wb-assets',
+      title: t('workbench.inStockAssets'),
+      desc: t('workbench.inStockAssetsDesc'),
+      badge: `${inStockAssetsCount}`,
+      color: 'success' as const,
+      icon: <DevicesIcon fontSize="small" color="success" />,
+      to: '/assets/list',
+    },
+    showTools && {
+      key: 'wb-invoice',
+      title: t('projectLink.invoiceSection'),
+      desc: t('projectLink.importFromProject'),
+      badge: '',
+      color: 'secondary' as const,
+      icon: <InvoiceIcon fontSize="small" color="secondary" />,
+      to: '/tools/invoice',
+    },
+  ].filter((x): x is Exclude<typeof x, false> => x !== false)
+
+  const hasBlocks = hasAttention || kpis.length > 0 || workbenchActions.length > 0
 
   return (
     <Box>
@@ -158,6 +212,60 @@ export function Dashboard() {
             </Grid>
           ))}
         </Grid>
+      )}
+
+      {workbenchActions.length > 0 && (
+        <Card sx={{ mb: 2 }}>
+          <CardContent sx={{ py: 2, '&:last-child': { pb: 2 } }}>
+            <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                {t('workbench.title')}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {t('workbench.subtitle')}
+              </Typography>
+            </Box>
+            <Grid container spacing={1.5}>
+              {workbenchActions.map((item) => (
+                <Grid key={item.key} size={{ xs: 12, sm: 6, md: Math.max(3, Math.floor(12 / workbenchActions.length)) }}>
+                  <Box
+                    sx={{
+                      p: 1.5,
+                      borderRadius: 1.5,
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 1.5,
+                      bgcolor: 'grey.50',
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+                      {item.icon}
+                      <Box sx={{ minWidth: 0 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
+                            {item.title}
+                          </Typography>
+                          {item.badge !== '' && (
+                            <Chip size="small" color={item.color} label={item.badge} sx={{ height: 20, fontSize: '0.72rem' }} />
+                          )}
+                        </Box>
+                        <Typography variant="caption" color="text.secondary" noWrap component="div">
+                          {item.desc}
+                        </Typography>
+                      </Box>
+                    </Box>
+                    <Button size="small" variant="outlined" onClick={() => navigate(item.to)} sx={{ flexShrink: 0 }}>
+                      {t('workbench.goHandle')}
+                    </Button>
+                  </Box>
+                </Grid>
+              ))}
+            </Grid>
+          </CardContent>
+        </Card>
       )}
 
       <Grid container spacing={2}>

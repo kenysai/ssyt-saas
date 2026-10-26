@@ -106,7 +106,7 @@ export function OnboardingOverviewPage() {
     {
       field: 'onboard_date',
       headerName: t('recruit.column.onboarding.onboardDate'),
-      width: 150,
+      width: 135,
       renderCell: ({ row }) => (
         <Box sx={{ lineHeight: 1.4 }}>
           <Typography variant="body2" sx={{ fontWeight: 500 }} color={row.risk === 'later' ? 'text.primary' : `${RISK_COLORS[row.risk] ?? 'text'}.main`}>
@@ -126,11 +126,11 @@ export function OnboardingOverviewPage() {
     {
       field: 'offer_sent_date',
       headerName: t('recruit.column.onboarding.offerSentDate'),
-      width: 150,
+      width: 110,
       valueGetter: (_, row) => formatDate(row.offer_sent_date, t('recruit.label.onboarding.toConfirm')),
     },
-    { field: 'owner_name', headerName: t('recruit.column.onboarding.owner'), width: 120, sortable: false, valueGetter: (_, row) => row.owner_name || '—' },
-    { field: 'updated_at', headerName: t('recruit.column.onboarding.updatedAt'), width: 150, valueGetter: (_, row) => formatDateTime(row.updated_at) || '—' },
+    { field: 'owner_name', headerName: t('recruit.column.onboarding.owner'), width: 110, sortable: false, valueGetter: (_, row) => row.owner_name || '—' },
+    { field: 'updated_at', headerName: t('recruit.column.onboarding.updatedAt'), width: 148, valueGetter: (_, row) => formatDateTime(row.updated_at) || '—' },
   ]
 
   const details = open && [
@@ -213,6 +213,7 @@ export function OnboardingOverviewPage() {
             rows={rows}
             columns={columns}
             getRowId={(r) => r.candidate_id}
+            onRowClick={({ row }) => setOpen(row)}
             loading={isLoading}
             rowCount={num(overview?.total)}
             paginationMode="server"

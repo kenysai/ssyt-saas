@@ -189,48 +189,46 @@ export function SystemSettingsPage() {
   }
 
   return (
-    <Box sx={{ height: '100%' }}>
-      <Box>
-        <Typography variant="h5" sx={{ mb: 2 }}>
-          {t('nav.systemSettings')}
-        </Typography>
-        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 3 }}>
-          {/* Left nav (above the content on a phone) */}
-          <Box sx={{ width: { xs: '100%', md: 200 }, flexShrink: 0, maxHeight: { xs: 260, md: 'none' }, overflow: { xs: 'auto', md: 'visible' } }}>
-            <List dense disablePadding>
-              {NAV_GROUPS.filter((group) => group.items.some(visible)).map((group) => (
-                <Box key={group.header}>
-                  <Typography
-                    variant="overline"
-                    color="text.secondary"
-                    sx={{ px: 1.5, mt: 2, mb: 0.5, display: 'block', fontSize: '0.7rem' }}
-                  >
-                    {group.header}
-                  </Typography>
-                  {group.items
-                    .filter((item) => visible(item))
-                    .map((item) => (
-                      <ListItemButton
-                        key={item.key}
-                        selected={activeItem === item.key}
-                        onClick={() => setActiveItem(item.key)}
-                        sx={{ borderRadius: 1, py: 0.75, px: 1.5 }}
-                      >
-                        <ListItemText
-                          primary={item.label}
-                          slotProps={{ primary: { sx: { fontSize: '0.8125rem' } } }}
-                        />
-                      </ListItemButton>
-                    ))}
-                </Box>
-              ))}
-            </List>
-          </Box>
+    <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
+      <Typography variant="h5" sx={{ mb: 2, flexShrink: 0 }}>
+        {t('nav.systemSettings')}
+      </Typography>
+      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 3, flex: 1, minHeight: 0 }}>
+        {/* Left nav (above the content on a phone) */}
+        <Box sx={{ width: { xs: '100%', md: 200 }, flexShrink: 0, maxHeight: { xs: 260, md: 'none' }, overflow: { xs: 'auto', md: 'auto' } }}>
+          <List dense disablePadding>
+            {NAV_GROUPS.filter((group) => group.items.some(visible)).map((group) => (
+              <Box key={group.header}>
+                <Typography
+                  variant="overline"
+                  color="text.secondary"
+                  sx={{ px: 1.5, mt: 2, mb: 0.5, display: 'block', fontSize: '0.7rem' }}
+                >
+                  {group.header}
+                </Typography>
+                {group.items
+                  .filter((item) => visible(item))
+                  .map((item) => (
+                    <ListItemButton
+                      key={item.key}
+                      selected={activeItem === item.key}
+                      onClick={() => setActiveItem(item.key)}
+                      sx={{ borderRadius: 1, py: 0.75, px: 1.5 }}
+                    >
+                      <ListItemText
+                        primary={item.label}
+                        slotProps={{ primary: { sx: { fontSize: '0.8125rem' } } }}
+                      />
+                    </ListItemButton>
+                  ))}
+              </Box>
+            ))}
+          </List>
+        </Box>
 
-          {/* Right content */}
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            {renderContent()}
-          </Box>
+        {/* Right content */}
+        <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          {renderContent()}
         </Box>
       </Box>
     </Box>
@@ -453,8 +451,8 @@ function PositionConfigSettings() {
   }
 
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
         <Typography variant="h6">{t('settings.position.configTitle')}</Typography>
         {canEdit && (
           <Box sx={{ display: 'flex', gap: 1 }}>
@@ -466,7 +464,7 @@ function PositionConfigSettings() {
         )}
       </Box>
 
-      <Paper variant="outlined" sx={{ p: 2 }}>
+      <Paper variant="outlined" sx={{ p: 2, flex: 1, minHeight: 240, overflow: 'auto' }}>
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -821,8 +819,8 @@ function AssetCategorySettings() {
   }
 
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
         <Typography variant="h6">{t('settings.assetCategory.configTitle')}</Typography>
         {canEdit && (
           <Box sx={{ display: 'flex', gap: 1 }}>
@@ -831,7 +829,7 @@ function AssetCategorySettings() {
           </Box>
         )}
       </Box>
-      <Paper variant="outlined">
+      <Paper variant="outlined" sx={{ flex: 1, minHeight: 240, overflow: 'auto' }}>
         {categories.length === 0 ? (
           <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{t('settings.assetCategory.empty')}</Typography>
         ) : categories.map((c, i) => (
@@ -991,8 +989,8 @@ function TechStackSettings() {
   }
 
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
         <Typography variant="h6">{t('settings.techStack.configTitle')}</Typography>
         {canEdit && (
           <Box sx={{ display: 'flex', gap: 1 }}>
@@ -1001,7 +999,7 @@ function TechStackSettings() {
           </Box>
         )}
       </Box>
-      <Paper variant="outlined">
+      <Paper variant="outlined" sx={{ flex: 1, minHeight: 240, overflow: 'auto' }}>
         {items.length === 0 ? (
           <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{t('settings.techStack.empty')}</Typography>
         ) : items.map((ts, i) => (

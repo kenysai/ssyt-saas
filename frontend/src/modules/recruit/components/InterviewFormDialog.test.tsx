@@ -2,27 +2,39 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
-import { interviewApi, type Interview, type InterviewerOption, type ParseLinkResult } from '../api'
+import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
+import { interviewApi, type Interview, type ParseLinkResult } from '../api'
 import { InterviewFormDialog } from './InterviewFormDialog'
 
 const interview = (over: Partial<Interview> = {}): Interview => ({
-  id: 9, candidate_id: 5, round_number: 2, appointment_time: new Date(2026, 9, 14, 10, 0).toISOString(), interviewer_name: '王成龙', interviewer_user_id: null,
-  interviewer_user_name: null, result: '待面试', technical_feedback: 'old text', meeting_link: 'https://meeting.tencent.com/dm/abc', meeting_platform: '腾讯会议',
+  id: 9, candidate_id: 5, round_number: 2, appointment_time: new Date(2026, 9, 14, 10, 0).toISOString(), interviewer_name: '王成龙',
+  result: '待面试', technical_feedback: 'old text', meeting_link: 'https://meeting.tencent.com/dm/abc', meeting_platform: '腾讯会议',
   job_id: 7, job_title: 'Java', project_team_name: 'T', recorded_by_user_id: 'u1', recorded_by_name: 'HR', created_at: '2026-10-01T00:00:00Z',
   updated_at: '2026-10-01T00:00:00Z', has_feedback_token: false, feedback_token_expiry: null, feedback_submitted_at: null, ...over,
 })
 
-const OPTIONS: InterviewerOption[] = [{ id: 'u3', name: '林冠中' }, { id: 'u4', name: '赵云' }]
+const EMPLOYEES: EmployeeOption[] = [
+  { id: 1, name: '王成龙', employee_no: 'EMP001', position: '架构师', status: 'active', department_ids: [], department_name: '' },
+  { id: 2, name: '林冠中', employee_no: 'EMP002', position: '高级工程师', status: 'active', department_ids: [], department_name: '' },
+  { id: 3, name: '赵云', employee_no: 'EMP003', position: '技术总监', status: 'active', department_ids: [], department_name: '' },
+]
 
 type Mode = 'schedule' | 'edit' | 'result'
-const show = (mode: Mode, i?: Interview, options: InterviewerOption[] = []) => {
-  vi.spyOn(interviewApi, 'interviewerOptions').mockResolvedValue({ success: true, data: options })
+const show = (mode: Mode, i?: Interview, options: EmployeeOption[] = EMPLOYEES) => {
+  vi.spyOn(employeeApi, 'options').mockResolvedValue({ success: true, data: options })
   const onClose = vi.fn()
   renderWithProviders(<InterviewFormDialog candidateId={5} mode={mode} interview={i} nextRound={3} onClose={onClose} />)
   return { onClose }
 }
 const save = () => userEvent.click(screen.getByRole('button', { name: '保存' }))
-const field = (name: RegExp | string) => screen.getByRole('textbox', { name })
+const interviewerInput = () => screen.getByRole('combobox', { name: /面试官/ })
+const pickInterviewer = async (search: string, optionLabel: RegExp | string) => {
+  const input = interviewerInput()
+  await userEvent.click(input)
+  await userEvent.clear(input)
+  await userEvent.type(input, search)
+  await userEvent.click(await screen.findByRole('option', { name: optionLabel }))
+}
 const setTime = (value: string) => fireEvent.change(screen.getByLabelText('面试时间'), { target: { value } })
 
 afterEach(() => vi.restoreAllMocks())
@@ -47,14 +59,14 @@ describe('InterviewFormDialog: scheduling', () => {
   it('sends a new interview with the result 待面试 and no next step', async () => {
     const create = vi.spyOn(interviewApi, 'create').mockResolvedValue({ success: true, data: interview() })
     const { onClose } = show('schedule')
-    await userEvent.type(field(/面试官姓名/), ' 王成龙 ')
+    await pickInterviewer('王成龙', '王成龙 (EMP001)')
     setTime('2026-10-20T14:00')
     await save()
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
     const [candidateId, body] = create.mock.calls[0]
     expect(candidateId).toBe(5)
     expect(body).toEqual({
-      round_number: 3, appointment_time: new Date('2026-10-20T14:00').toISOString(), interviewer_name: '王成龙', interviewer_user_id: null,
+      round_number: 3, appointment_time: new Date('2026-10-20T14:00').toISOString(), interviewer_name: '王成龙',
       meeting_link: null, meeting_platform: null, result: '待面试',
     })
     await waitFor(() => expect(onClose).toHaveBeenCalled())
@@ -65,7 +77,7 @@ describe('InterviewFormDialog: scheduling', () => {
     show('schedule')
     await save()
     expect(await screen.findByText('请填写面试官姓名')).toBeInTheDocument()
-    await userEvent.type(field(/面试官姓名/), '王')
+    await pickInterviewer('王', '王成龙 (EMP001)')
     setTime('')
     await save()
     expect(await screen.findByText('请填写面试时间')).toBeInTheDocument()
@@ -75,7 +87,7 @@ describe('InterviewFormDialog: scheduling', () => {
   it('shows what the server refused, by the wording of its code, and stays open', async () => {
     vi.spyOn(interviewApi, 'create').mockRejectedValue({ response: { status: 400, data: { error: { code: 'RECRUIT_POOL_NO_INTERVIEW', message: 'x' } } } })
     const { onClose } = show('schedule')
-    await userEvent.type(field(/面试官姓名/), '王')
+    await pickInterviewer('王', '王成龙 (EMP001)')
     await save()
     expect(await screen.findByText('该候选人在储备人才库中，请先从储备库激活到岗位')).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
@@ -88,7 +100,7 @@ describe('InterviewFormDialog: scheduling', () => {
     expect(screen.getByRole('link', { name: 'https://meeting.tencent.com/dm/skip' })).toBeInTheDocument()
     fireEvent.change(screen.getByRole('textbox', { name: '会议链接 / 邀请文本' }), { target: { value: 'https://other.example/x' } })
     expect(screen.getByRole('link', { name: 'https://meeting.tencent.com/dm/skip' })).toBeInTheDocument() // not replaced
-    await userEvent.type(field(/面试官姓名/), '王')
+    await pickInterviewer('王', '王成龙 (EMP001)')
     await save()
     await waitFor(() => expect(create).toHaveBeenCalled())
     expect(create.mock.calls[0][1]).toMatchObject({ meeting_link: 'https://meeting.tencent.com/dm/skip' })
@@ -158,29 +170,23 @@ describe('InterviewFormDialog: the invitation parser', () => {
   })
 })
 
-describe('InterviewFormDialog: the interviewer account', () => {
-  it('is not offered when there is no account to pick', async () => {
-    show('schedule')
-    await waitFor(() => expect(interviewApi.interviewerOptions).toHaveBeenCalled())
-    expect(screen.queryByRole('combobox', { name: '关联账号' })).not.toBeInTheDocument()
-  })
-
-  it('links the account that was picked, and none by default', async () => {
+describe('InterviewFormDialog: the interviewer employee picker', () => {
+  it('filters employees by name or employee number and stores the selected employee name, with no linked account field', async () => {
     const create = vi.spyOn(interviewApi, 'create').mockResolvedValue({ success: true, data: interview() })
-    show('schedule', undefined, OPTIONS)
-    await userEvent.type(field(/面试官姓名/), '林冠中')
-    await userEvent.click(await screen.findByRole('combobox', { name: '关联账号' }))
-    expect(screen.getByRole('option', { name: '不关联系统账号（外部面试官）' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('option', { name: '关联账号：林冠中' }))
+    show('schedule')
+    await waitFor(() => expect(employeeApi.options).toHaveBeenCalled())
+    expect(screen.queryByRole('combobox', { name: '关联账号' })).not.toBeInTheDocument()
+    await pickInterviewer('EMP002', '林冠中 (EMP002)')
     await save()
     await waitFor(() => expect(create).toHaveBeenCalled())
-    expect(create.mock.calls[0][1]).toMatchObject({ interviewer_user_id: 'u3' })
+    expect(create.mock.calls[0][1]).toMatchObject({ interviewer_name: '林冠中' })
+    expect(create.mock.calls[0][1]).not.toHaveProperty('interviewer_user_id')
   })
 
-  it('keeps an account that is no longer on offer (deactivated) selectable for an interview that has it', async () => {
-    show('edit', interview({ interviewer_user_id: 'u9', interviewer_user_name: '已离职' }), OPTIONS)
-    const box = await screen.findByRole('combobox', { name: '关联账号' })
-    expect(box).toHaveTextContent('关联账号：已离职')
+  it('keeps an interviewer who is no longer in the active employee options when editing', async () => {
+    show('edit', interview({ interviewer_name: '已离职面试官' }))
+    await waitFor(() => expect(employeeApi.options).toHaveBeenCalled())
+    expect(interviewerInput()).toHaveValue('已离职面试官')
   })
 })
 
@@ -191,16 +197,15 @@ describe('InterviewFormDialog: editing a waiting interview', () => {
     expect(screen.getByRole('dialog', { name: '编辑待面试' })).toBeInTheDocument()
     expect(screen.getByLabelText('面试轮次')).toHaveValue(2)
     expect(screen.getByLabelText('面试时间')).toHaveValue('2026-10-14T10:00')
-    expect(field(/面试官姓名/)).toHaveValue('王成龙')
+    await waitFor(() => expect(interviewerInput()).toHaveValue('王成龙 (EMP001)'))
     expect(screen.queryByRole('button', { name: '通过' })).not.toBeInTheDocument()
-    await userEvent.clear(field(/面试官姓名/))
-    await userEvent.type(field(/面试官姓名/), '赵云')
+    await pickInterviewer('赵云', '赵云 (EMP003)')
     await save()
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     const [candidateId, id, body] = update.mock.calls[0]
     expect([candidateId, id]).toEqual([5, 9])
     expect(body).toEqual({
-      round_number: 2, appointment_time: new Date(2026, 9, 14, 10, 0).toISOString(), interviewer_name: '赵云', interviewer_user_id: null,
+      round_number: 2, appointment_time: new Date(2026, 9, 14, 10, 0).toISOString(), interviewer_name: '赵云',
       meeting_link: 'https://meeting.tencent.com/dm/abc', meeting_platform: '腾讯会议', result: '待面试',
     })
   })

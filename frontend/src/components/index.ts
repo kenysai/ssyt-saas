@@ -8,6 +8,7 @@ export type { ImportResultRowBase, ImportResultBase, ImportPreviewColumn, Import
 export { PageToolbar, CONTROL_HEIGHT } from './PageToolbar'
 export { DataTable } from './DataTable'
 export { ListPageShell } from './ListPageShell'
+export { SelectionBar } from './SelectionBar'
 export { PageStats } from './PageStats'
 export { DetailDrawer } from './DetailDrawer'
 export { DetailSection } from './DetailSection'

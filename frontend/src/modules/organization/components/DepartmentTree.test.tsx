@@ -117,22 +117,30 @@ describe('DepartmentTree browsing', () => {
 })
 
 describe('DepartmentTree managing in place', () => {
-  it('hands the department to add a sub-department, edit and delete, without choosing the row', async () => {
+  it('hands the department to add a sub-department, edit and delete through the actions menu, without choosing the row', async () => {
     await show()
     const row = screen.getByTestId('dept-row-2')
-    await userEvent.click(within(row).getByTitle('添加子部门'))
+    const menuBtn = within(row).getByRole('button', { name: '操作 销售部' })
+
+    await userEvent.click(menuBtn)
+    await userEvent.click(await screen.findByRole('menuitem', { name: '添加子部门' }))
     expect(handlers.onAdd).toHaveBeenCalledWith(2)
-    await userEvent.click(within(row).getByTitle('编辑'))
+
+    await userEvent.click(menuBtn)
+    await userEvent.click(await screen.findByRole('menuitem', { name: '编辑' }))
     expect(handlers.onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }))
-    await userEvent.click(within(row).getByTitle('删除'))
+
+    await userEvent.click(menuBtn)
+    await userEvent.click(await screen.findByRole('menuitem', { name: '删除' }))
     expect(handlers.onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }))
+
     expect(handlers.onSelect).not.toHaveBeenCalled()
   })
 
   it('offers only browsing without the edit right: no handle, no buttons, no drag hint', async () => {
     await show({ canEdit: false })
     expect(screen.queryByRole('button', { name: /拖动/ })).not.toBeInTheDocument()
-    expect(screen.queryByTitle('删除')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /操作/ })).not.toBeInTheDocument()
     expect(screen.queryByText(/拖/)).not.toBeInTheDocument()
   })
 

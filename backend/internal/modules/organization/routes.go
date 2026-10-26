@@ -6,15 +6,16 @@ import (
 )
 
 // RegisterRoutes registers department routes. Reads stay open to any
-// authenticated user (department lists are used as pickers everywhere);
-// writes require department:edit.
+// authenticated user (department lists are used as pickers everywhere) and
+// follow the request's data scope; writes require department:edit.
 func RegisterRoutes(router *gin.RouterGroup, handler *Handler, rbacMiddleware *auth.RBACMiddleware) {
 	edit := rbacMiddleware.RequireDBPermission("department:edit")
+	scoped := auth.ScopeContext()
 
 	depts := router.Group("/departments")
 	{
-		depts.GET("", handler.List)
-		depts.GET("/tree", handler.Tree)
+		depts.GET("", scoped, handler.List)
+		depts.GET("/tree", scoped, handler.Tree)
 		depts.PUT("/reorder", edit, handler.Reorder)
 		depts.POST("/import", edit, handler.Import)
 		depts.GET("/:id", handler.Get)

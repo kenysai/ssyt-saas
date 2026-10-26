@@ -368,6 +368,12 @@ func (s *Service) IsEmployeeInDepartments(ctx context.Context, employeeID int, d
 	return false
 }
 
+// IsEmployeeInManagedProjects reports whether the employee is assigned to a project
+// owned or managed by managerEmpID.
+func (s *Service) IsEmployeeInManagedProjects(ctx context.Context, employeeID, managerEmpID int) bool {
+	return s.repo.IsEmployeeInManagedProjects(ctx, employeeID, managerEmpID)
+}
+
 // GetByID gets an employee by ID
 func (s *Service) GetByID(ctx context.Context, id int) (*Employee, error) {
 	emp, err := s.repo.GetByID(ctx, id)

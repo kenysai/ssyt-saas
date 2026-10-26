@@ -2,25 +2,25 @@ import { useState, useCallback, useMemo } from 'react'
 import {
   Box, TextField, Select, MenuItem, FormControl, InputLabel,
   Button, Dialog, DialogTitle, DialogContent, DialogActions, Grid,
-  Typography, Chip, IconButton, Stack,
+  Typography, Chip, IconButton, Stack, Menu, ListItemIcon, ListItemText,
   Autocomplete, RadioGroup, FormControlLabel, Radio,
 } from '@mui/material'
 import {
   Add as AddIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
-  History as HistoryIcon,
   PersonAdd as AssignIcon,
   PersonRemove as UnassignIcon,
   Build as RepairIcon,
   CheckCircle as RepairEndIcon,
   ExitToApp as OutboundIcon,
   Refresh as RefreshIcon,
+  MoreVert as MoreVertIcon,
 } from '@mui/icons-material'
-import { GridColDef } from '@mui/x-data-grid'
+import { GridColDef, type GridRowSelectionModel } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection } from '@/components'
+import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, SelectionBar } from '@/components'
 import {
   assetApi, Asset, AssetType, AssetStatus, LifecycleEvent,
   EVENT_TYPE_LABELS,
@@ -87,6 +87,13 @@ export function AssetListPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<Asset | null>(null)
   const [eventsAsset, setEventsAsset] = useState<Asset | null>(null)
   const [actionDialog, setActionDialog] = useState<{ type: string; asset: Asset } | null>(null)
+  const [rowMenuAnchor, setRowMenuAnchor] = useState<HTMLElement | null>(null)
+  const [rowMenuAsset, setRowMenuAsset] = useState<Asset | null>(null)
+  const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
+  const selectedIds = Array.from(selection.ids, Number)
+  const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
+  const [batchAction, setBatchAction] = useState<'assign' | 'unassign' | null>(null)
+  const [batchLoading, setBatchLoading] = useState(false)
 
   // Assign dialog state
   const [assignEmployee, setAssignEmployee] = useState<EmployeeOption | null>(null)
@@ -229,20 +236,61 @@ export function AssetListPage() {
     actionMutation.mutate({ type: actionDialog.type, asset: actionDialog.asset, note })
   }
 
-  const updateSearch = (fn: () => void) => { setPaginationModel(p => ({ ...p, page: 0 })); fn() }
+  const updateSearch = (fn: () => void) => {
+    setPaginationModel(p => ({ ...p, page: 0 }))
+    clearSelection()
+    fn()
+  }
 
   const assets = data?.success ? data.data.items : []
   const total = data?.success ? data.data.total : 0
   const events: LifecycleEvent[] = eventsData?.success ? eventsData.data : []
 
+  const selectedAssets = assets.filter((a) => selection.ids.has(a.id))
+  const canBatchAssign = selectedAssets.length > 0 && selectedAssets.every((a) => a.status === 'in_stock')
+  const canBatchUnassign = selectedAssets.length > 0 && selectedAssets.every((a) => a.status === 'assigned')
+
+  const handleBatchAction = async (note: string) => {
+    if (!batchAction) return
+    if (batchAction === 'assign' && !assignEmployee?.id) {
+      toast.error(t('asset.toast.selectEmployee'))
+      return
+    }
+    setBatchLoading(true)
+    try {
+      const results = await Promise.allSettled(
+        selectedIds.map((id) =>
+          batchAction === 'assign'
+            ? assetApi.assign(id, assignEmployee!.id, note, assignType, borrowDueDate || undefined)
+            : assetApi.unassign(id, note),
+        ),
+      )
+      const done = results.filter((r) => r.status === 'fulfilled' && r.value.success).length
+      const failed = selectedIds.length - done
+      invalidate()
+      setBatchAction(null)
+      resetActionState()
+      clearSelection()
+      if (failed > 0) {
+        toast.warning(t('asset.batch.partial', { done, total: selectedIds.length, failed }))
+      } else {
+        toast.success(
+          t(batchAction === 'assign' ? 'asset.batch.assignSuccess' : 'asset.batch.unassignSuccess', { count: done }),
+        )
+      }
+    } finally {
+      setBatchLoading(false)
+    }
+  }
+
   const columns: GridColDef[] = useMemo(() => [
-    { field: 'asset_no', headerName: t('asset.field.assetNo'), width: 130, valueGetter: (_: unknown, row: Asset) => row.asset_no ?? '-' },
-    { field: 'name', headerName: t('asset.field.name'), flex: 1, minWidth: 130 },
+    { field: 'asset_no', headerName: t('asset.field.assetNo'), width: 125, valueGetter: (_: unknown, row: Asset) => row.asset_no ?? '-' },
+    { field: 'name', headerName: t('asset.field.name'), flex: 1.3, minWidth: 150 },
     { field: 'category_name', headerName: t('asset.field.category'), width: 110, valueGetter: (_: unknown, row: Asset) => row.category_name ?? '-' },
-    { field: 'asset_type', headerName: t('asset.field.type'), width: 100, valueGetter: (_: unknown, row: Asset) => t(`asset.type.${row.asset_type}`, { defaultValue: row.asset_type }) },
-    { field: 'brand_model', headerName: t('asset.field.brandModel'), width: 140, valueGetter: (_: unknown, row: Asset) => [row.brand, row.model].filter(Boolean).join(' ') || '-' },
+    { field: 'asset_type', headerName: t('asset.field.type'), width: 96, valueGetter: (_: unknown, row: Asset) => t(`asset.type.${row.asset_type}`, { defaultValue: row.asset_type }) },
+    { field: 'brand_model', headerName: t('asset.field.brandModel'), flex: 1, minWidth: 130, valueGetter: (_: unknown, row: Asset) => [row.brand, row.model].filter(Boolean).join(' ') || '-' },
     {
-      field: 'status', headerName: t('common.label.status'), width: 100,
+      field: 'status', headerName: t('common.label.status'), width: 96,
       renderCell: ({ row }: { row: Asset }) => (
         <Chip size="small" label={t(`asset.status.${row.status}`, { defaultValue: row.status })} color={STATUS_COLORS[row.status]} />
       ),
@@ -250,21 +298,28 @@ export function AssetListPage() {
     { field: 'assignee_name', headerName: t('asset.field.assignee'), width: 100, valueGetter: (_: unknown, row: Asset) => row.assignee_name ?? '-' },
     { field: 'location', headerName: t('asset.field.location'), width: 110, valueGetter: (_: unknown, row: Asset) => row.location ?? '-' },
     { field: 'warranty_expiry', headerName: t('asset.field.warrantyExpiry'), width: 105, valueGetter: (_: unknown, row: Asset) => row.warranty_expiry ?? '-' },
-    {
-      field: 'actions', headerName: t('common.label.actions'), width: 220, sortable: false,
-      renderCell: ({ row }: { row: Asset }) => (
-        <Stack direction="row" spacing={0.5}>
-          {canEdit && <IconButton size="small" title={t('common.action.edit')} onClick={() => openEdit(row)}><EditIcon fontSize="small" /></IconButton>}
-          <IconButton size="small" title="History" onClick={() => setEventsAsset(row)}><HistoryIcon fontSize="small" /></IconButton>
-          {canEdit && row.status === 'in_stock' && <IconButton size="small" title={t('asset.action.assign')} onClick={() => setActionDialog({ type: 'assign', asset: row })}><AssignIcon fontSize="small" /></IconButton>}
-          {canEdit && row.status === 'assigned' && <IconButton size="small" title={t('asset.action.unassign')} onClick={() => setActionDialog({ type: 'unassign', asset: row })}><UnassignIcon fontSize="small" /></IconButton>}
-          {canEdit && (row.status === 'in_stock' || row.status === 'assigned') && <IconButton size="small" title={t('asset.action.repairStart')} onClick={() => setActionDialog({ type: 'repair_start', asset: row })}><RepairIcon fontSize="small" /></IconButton>}
-          {canEdit && row.status === 'under_repair' && <IconButton size="small" title={t('asset.action.repairEnd')} onClick={() => setActionDialog({ type: 'repair_end', asset: row })}><RepairEndIcon fontSize="small" /></IconButton>}
-          {canEdit && row.status === 'in_stock' && <IconButton size="small" title={t('asset.action.outbound')} color="error" onClick={() => setActionDialog({ type: 'outbound', asset: row })}><OutboundIcon fontSize="small" /></IconButton>}
-          {canDelete && <IconButton size="small" color="error" title={t('common.action.delete')} onClick={() => setDeleteConfirm(row)}><DeleteIcon fontSize="small" /></IconButton>}
-        </Stack>
-      ),
-    },
+    ...((canEdit || canDelete) ? [{
+      field: 'actions', headerName: t('common.label.actions'), width: canEdit ? 80 : 56, sortable: false,
+      renderCell: ({ row }: { row: Asset }) => {
+        const hasMoreActions =
+          (canEdit && (row.status === 'in_stock' || row.status === 'assigned' || row.status === 'under_repair')) ||
+          canDelete
+        return (
+          <Stack direction="row" spacing={0.5}>
+            {canEdit && <IconButton size="small" title={t('common.action.edit')} onClick={() => openEdit(row)}><EditIcon fontSize="small" /></IconButton>}
+            {hasMoreActions && (
+              <IconButton
+                size="small"
+                aria-label={`${t('common.label.actions')} ${row.name}`}
+                onClick={(e) => { setRowMenuAnchor(e.currentTarget); setRowMenuAsset(row) }}
+              >
+                <MoreVertIcon fontSize="small" />
+              </IconButton>
+            )}
+          </Stack>
+        )
+      },
+    } satisfies GridColDef<Asset>] : []),
   ], [t, canEdit, canDelete, openEdit])
 
   const actionTitles: Record<string, string> = {
@@ -284,7 +339,7 @@ export function AssetListPage() {
         </>
       }
       filters={
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
+        <>
           <TextField size="small" label={t('common.label.keyword')} value={keyword}
             onChange={e => updateSearch(() => setKeyword(e.target.value))} sx={{ width: 200 }} />
           <FormControl size="small" sx={{ width: 140 }}>
@@ -303,14 +358,85 @@ export function AssetListPage() {
               {ASSET_STATUSES.map(s => <MenuItem key={s} value={s}>{t(`asset.status.${s}`, { defaultValue: s })}</MenuItem>)}
             </Select>
           </FormControl>
-        </Box>
+        </>
+      }
+      selectionBar={
+        canEdit ? (
+          <SelectionBar count={selectedIds.length} onClear={clearSelection}>
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<AssignIcon />}
+              disabled={!canBatchAssign || batchLoading}
+              onClick={() => { resetActionState(); setBatchAction('assign') }}
+            >
+              {t('asset.action.batchAssign')}
+            </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<UnassignIcon />}
+              disabled={!canBatchUnassign || batchLoading}
+              onClick={() => { resetActionState(); setBatchAction('unassign') }}
+            >
+              {t('asset.action.batchUnassign')}
+            </Button>
+          </SelectionBar>
+        ) : undefined
       }
     >
       <DataTable
         rows={assets} columns={columns} loading={isLoading}
+        checkboxSelection={canEdit}
+        rowSelectionModel={selection}
+        onRowSelectionModelChange={setSelection}
+        onRowClick={({ row }) => setEventsAsset(row)}
         rowCount={total} paginationMode="server"
         paginationModel={paginationModel} onPaginationModelChange={setPaginationModel}
       />
+
+      <Menu
+        anchorEl={rowMenuAnchor}
+        open={!!rowMenuAnchor}
+        onClose={() => { setRowMenuAnchor(null); setRowMenuAsset(null) }}
+      >
+        {canEdit && rowMenuAsset?.status === 'in_stock' && (
+          <MenuItem onClick={() => { const asset = rowMenuAsset; setRowMenuAnchor(null); setRowMenuAsset(null); setActionDialog({ type: 'assign', asset }) }}>
+            <ListItemIcon><AssignIcon fontSize="small" /></ListItemIcon>
+            <ListItemText>{t('asset.action.assign')}</ListItemText>
+          </MenuItem>
+        )}
+        {canEdit && rowMenuAsset?.status === 'assigned' && (
+          <MenuItem onClick={() => { const asset = rowMenuAsset; setRowMenuAnchor(null); setRowMenuAsset(null); setActionDialog({ type: 'unassign', asset }) }}>
+            <ListItemIcon><UnassignIcon fontSize="small" /></ListItemIcon>
+            <ListItemText>{t('asset.action.unassign')}</ListItemText>
+          </MenuItem>
+        )}
+        {canEdit && (rowMenuAsset?.status === 'in_stock' || rowMenuAsset?.status === 'assigned') && (
+          <MenuItem onClick={() => { const asset = rowMenuAsset; setRowMenuAnchor(null); setRowMenuAsset(null); setActionDialog({ type: 'repair_start', asset }) }}>
+            <ListItemIcon><RepairIcon fontSize="small" /></ListItemIcon>
+            <ListItemText>{t('asset.action.repairStart')}</ListItemText>
+          </MenuItem>
+        )}
+        {canEdit && rowMenuAsset?.status === 'under_repair' && (
+          <MenuItem onClick={() => { const asset = rowMenuAsset; setRowMenuAnchor(null); setRowMenuAsset(null); setActionDialog({ type: 'repair_end', asset }) }}>
+            <ListItemIcon><RepairEndIcon fontSize="small" /></ListItemIcon>
+            <ListItemText>{t('asset.action.repairEnd')}</ListItemText>
+          </MenuItem>
+        )}
+        {canEdit && rowMenuAsset?.status === 'in_stock' && (
+          <MenuItem sx={{ color: 'error.main' }} onClick={() => { const asset = rowMenuAsset; setRowMenuAnchor(null); setRowMenuAsset(null); setActionDialog({ type: 'outbound', asset }) }}>
+            <ListItemIcon><OutboundIcon fontSize="small" color="error" /></ListItemIcon>
+            <ListItemText>{t('asset.action.outbound')}</ListItemText>
+          </MenuItem>
+        )}
+        {canDelete && rowMenuAsset && (
+          <MenuItem sx={{ color: 'error.main' }} onClick={() => { const asset = rowMenuAsset; setRowMenuAnchor(null); setRowMenuAsset(null); setDeleteConfirm(asset) }}>
+            <ListItemIcon><DeleteIcon fontSize="small" color="error" /></ListItemIcon>
+            <ListItemText>{t('common.action.delete')}</ListItemText>
+          </MenuItem>
+        )}
+      </Menu>
 
       {/* Create / Edit Dialog */}
       <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="md" fullWidth>
@@ -453,6 +579,56 @@ export function AssetListPage() {
               {OUTBOUND_REASONS.map(r => <MenuItem key={r} value={r}>{t(`asset.outboundReason.${r}`, { defaultValue: r })}</MenuItem>)}
             </Select>
           </FormControl>
+        )}
+      </ActionDialog>
+
+      {/* Batch Action Dialog */}
+      <ActionDialog
+        open={!!batchAction}
+        title={
+          batchAction === 'assign'
+            ? t('asset.batch.assignTitle', { count: selectedIds.length })
+            : batchAction === 'unassign'
+              ? t('asset.batch.unassignTitle', { count: selectedIds.length })
+              : ''
+        }
+        onClose={() => { setBatchAction(null); resetActionState() }}
+        onConfirm={handleBatchAction}
+        loading={batchLoading}
+      >
+        {batchAction === 'assign' && (
+          <Box sx={{ mt: 1 }}>
+            <Autocomplete
+              options={empSearchData?.success ? empSearchData.data : []}
+              getOptionLabel={o => `${o.name}${o.position ? ` - ${o.position}` : ''}${o.department_name ? ` - ${o.department_name}` : ''}`}
+              filterOptions={x => x}
+              inputValue={empSearchInput}
+              value={assignEmployee}
+              onInputChange={(_, v, reason) => {
+                setEmpSearchInput(v)
+                debouncedSetKeyword(v)
+                if (reason === 'input') setAssignEmployee(null)
+              }}
+              onChange={(_, v) => {
+                if (!v) { setAssignEmployee(null); return }
+                setAssignEmployee(v)
+                setEmpSearchInput(`${v.name}${v.position ? ` - ${v.position}` : ''}${v.department_name ? ` - ${v.department_name}` : ''}`)
+              }}
+              isOptionEqualToValue={(o, v) => o.id === v.id}
+              renderInput={params => (
+                <TextField {...params} required label={t('asset.assign.searchEmployee')} placeholder={t('asset.assign.searchPlaceholder')} />
+              )}
+            />
+            <RadioGroup row value={assignType} onChange={(_, v) => setAssignType(v as AssignType)} sx={{ mt: 1.5 }}>
+              <FormControlLabel value="assign" control={<Radio size="small" />} label={t('asset.assignType.assign')} />
+              <FormControlLabel value="borrow" control={<Radio size="small" />} label={t('asset.assignType.borrow')} />
+            </RadioGroup>
+            {assignType === 'borrow' && (
+              <TextField fullWidth label={t('asset.assign.dueDate')} type="date" value={borrowDueDate}
+                onChange={e => setBorrowDueDate(e.target.value)}
+                slotProps={{ inputLabel: { shrink: true } }} sx={{ mt: 1 }} />
+            )}
+          </Box>
         )}
       </ActionDialog>
 

@@ -72,7 +72,17 @@ func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFi
 	}
 	if f.OwnerID > 0 {
 		args = append(args, f.OwnerID)
-		conds = append(conds, fmt.Sprintf("p.owner_id = $%d", len(args)))
+		conds = append(conds, fmt.Sprintf("(p.owner_id = $%d OR p.project_manager_id = $%d)", len(args), len(args)))
+	}
+	if selfEmpID, self := datascope.IsSelf(ctx); self {
+		args = append(args, selfEmpID)
+		idx := len(args)
+		conds = append(conds, fmt.Sprintf(`(
+			p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
+				SELECT 1 FROM project_assignments pa
+				WHERE pa.project_id = p.id AND pa.employee_id = $%d AND pa.deleted_at IS NULL
+			)
+		)`, idx, idx, idx))
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
@@ -139,7 +149,7 @@ func (r *Repository) CountMetric(ctx context.Context, metric string, monthStart 
 	case MetricActiveEmployees:
 		query = `SELECT COUNT(*) FROM employees e WHERE e.deleted_at IS NULL AND e.status = 'active'`
 		if scope, scoped := datascope.From(ctx); scoped {
-			query += " AND " + datascope.Condition("e.id", 1)
+			query += " AND " + datascope.ConditionFor(ctx, "e.id", 1)
 			args = []any{scope}
 		}
 	case MetricActiveProjects:
@@ -183,7 +193,7 @@ func (r *Repository) DashboardStats(ctx context.Context) (DashboardStats, error)
 	peopleScope := ""
 	if scoped {
 		args = []any{scope}
-		peopleScope = " AND " + datascope.Condition("e.id", 1)
+		peopleScope = " AND " + datascope.ConditionFor(ctx, "e.id", 1)
 	}
 
 	if err := r.pool.QueryRow(ctx, `
@@ -244,7 +254,11 @@ func (r *Repository) AllocationSummary(ctx context.Context) ([]AllocationSummary
 	where := ""
 	var args []any
 	if scope, scoped := datascope.From(ctx); scoped {
-		where = " AND d.id = ANY($1)"
+		if _, self := datascope.IsSelf(ctx); self {
+			where = " AND d.id IN (SELECT ed2.department_id FROM employee_departments ed2 WHERE ed2.employee_id = ANY($1))"
+		} else {
+			where = " AND d.id = ANY($1)"
+		}
 		args = []any{scope}
 	}
 	rows, err := r.pool.Query(ctx, `

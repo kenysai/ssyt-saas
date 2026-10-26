@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
+import { employeeApi, type Employee } from '@/modules/employee/api'
+import { wecomApi } from '@/modules/wecom/api'
 import { interviewApi, type Interview } from '../api'
 import { FeedbackLinkSection } from './FeedbackLinkSection'
 
 const DAY = 86_400_000
 const interview = (over: Partial<Interview> = {}): Interview => ({
-  id: 9, candidate_id: 5, round_number: 1, appointment_time: '2026-10-14T02:00:00Z', interviewer_name: '王成龙', interviewer_user_id: null, interviewer_user_name: null,
+  id: 9, candidate_id: 5, round_number: 1, appointment_time: '2026-10-14T02:00:00Z', interviewer_name: '王成龙',
   result: '待面试', technical_feedback: '', meeting_link: null, meeting_platform: null, job_id: 7, job_title: 'Java', project_team_name: 'T', recorded_by_user_id: 'u1',
   recorded_by_name: 'HR', created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', has_feedback_token: false, feedback_token_expiry: null,
   feedback_submitted_at: null, ...over,
@@ -110,5 +112,54 @@ describe('FeedbackLinkSection', () => {
     show(waiting())
     await userEvent.click(screen.getByRole('button', { name: '复制链接' }))
     expect(await screen.findByText('复制失败：')).toBeInTheDocument()
+  })
+
+  it('auto-matches interviewer name to WeCom userid and sends notification', async () => {
+    vi.spyOn(employeeApi, 'list').mockResolvedValue({
+      success: true,
+      data: { items: [{ id: 101, name: '王成龙', wecom_userid: 'wangchenglong', status: 'active' } as Employee], total: 1, page: 1, pageSize: 20 },
+    })
+    vi.spyOn(interviewApi, 'feedbackToken').mockResolvedValue({ success: true, data: token })
+    const sendSpy = vi.spyOn(wecomApi.notifications, 'send').mockResolvedValue({ success: true, data: { id: 1 } as never })
+
+    show(waiting())
+    await userEvent.click(screen.getByRole('button', { name: '企微推送面试官' }))
+    expect(await screen.findByText('已自动匹配面试官「王成龙」的企微账号：wangchenglong')).toBeInTheDocument()
+    const input = screen.getByLabelText(/接收人/)
+    expect(input).toHaveValue('wangchenglong')
+
+    await userEvent.click(screen.getByRole('button', { name: '立即发送' }))
+    await waitFor(() => expect(sendSpy).toHaveBeenCalledWith(expect.objectContaining({
+      notification_type: 'markdown',
+      to_userids: ['wangchenglong'],
+    })))
+  })
+
+  it('warns when interviewer has no matching WeCom userid and resolves manually typed employee name to userid', async () => {
+    const listSpy = vi.spyOn(employeeApi, 'list').mockImplementation(async (params) => {
+      if (params?.name === '李四') {
+        return {
+          success: true,
+          data: { items: [{ id: 102, name: '李四', wecom_userid: 'lisi_wecom', status: 'active' } as Employee], total: 1, page: 1, pageSize: 20 },
+        }
+      }
+      return { success: true, data: { items: [], total: 0, page: 1, pageSize: 20 } }
+    })
+    vi.spyOn(interviewApi, 'feedbackToken').mockResolvedValue({ success: true, data: token })
+    const sendSpy = vi.spyOn(wecomApi.notifications, 'send').mockResolvedValue({ success: true, data: { id: 1 } as never })
+
+    show(waiting())
+    await userEvent.click(screen.getByRole('button', { name: '企微推送面试官' }))
+    expect(await screen.findByText(/未匹配到面试官「王成龙」的企微 UserID/)).toBeInTheDocument()
+
+    const input = screen.getByLabelText(/接收人/)
+    await userEvent.type(input, '李四')
+    await userEvent.click(screen.getByRole('button', { name: '立即发送' }))
+
+    await waitFor(() => expect(sendSpy).toHaveBeenCalledWith(expect.objectContaining({
+      notification_type: 'markdown',
+      to_userids: ['lisi_wecom'],
+    })))
+    expect(listSpy).toHaveBeenCalledWith(expect.objectContaining({ name: '李四', status: 'active' }))
   })
 })

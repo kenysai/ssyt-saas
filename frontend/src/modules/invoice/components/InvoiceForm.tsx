@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert, Autocomplete, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel,
   Grid, IconButton, InputLabel, MenuItem, Select, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
-import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material'
+import { Add as AddIcon, Delete as DeleteIcon, FolderOpen as ProjectImportIcon } from '@mui/icons-material'
 import { useToast } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
 import { CURRENCIES, MAX_INVOICE_ITEMS, downloadInvoicePdf, invoiceApi, type CreateInvoiceRequest, type Invoice, type InvoiceDetail } from '../api'
+import { projectApi } from '@/modules/project/api'
+import { allocationApi } from '@/modules/allocation/api'
 import { useAuthStore } from '@/store/authStore'
 import type { ItemDraft } from '../draft'
 import { computeTotals, formatMoney, parseHundredths } from '../calc'
@@ -36,11 +39,92 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
   const [issued, setIssued] = useState<Invoice | null>(null)
   const [sellerGone, setSellerGone] = useState(false)
   const [saveParty, setSaveParty] = useState(true)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlProjectId = Number(searchParams.get('project_id')) || null
+  const [importDialogOpen, setImportDialogOpen] = useState(false)
+  const [importProjectId, setImportProjectId] = useState<string>('')
+  const [importMonth, setImportMonth] = useState(() => new Date().toISOString().slice(0, 7))
+  const appliedUrlProject = useRef(false)
 
   const { data: sellersData } = useQuery({ queryKey: ['invoices', 'sellers'], queryFn: invoiceApi.listSellers })
   const sellers = useMemo(() => (sellersData?.success ? sellersData.data : []), [sellersData])
   const { data: partiesData } = useQuery({ queryKey: ['invoices', 'parties'], queryFn: invoiceApi.listParties })
   const parties = useMemo(() => (partiesData?.success ? partiesData.data : []), [partiesData])
+
+  const { data: projectsData } = useQuery({
+    queryKey: ['projects', 'invoice-import'],
+    queryFn: () => projectApi.list({ page: 1, page_size: 200 }),
+    enabled: importDialogOpen || urlProjectId !== null,
+  })
+  const projectList = useMemo(() => (projectsData?.success ? projectsData.data.items : []), [projectsData])
+
+  const selectedImportProject = useMemo(
+    () => projectList.find((p) => String(p.id) === importProjectId) ?? null,
+    [projectList, importProjectId],
+  )
+
+  const { data: importMembersData } = useQuery({
+    queryKey: ['allocations', 'by-project', selectedImportProject?.id],
+    queryFn: () => allocationApi.listAssignments({ project_id: selectedImportProject!.id, status: 'active', page: 1, page_size: 100 }),
+    enabled: !!selectedImportProject,
+  })
+  const activeImportMembers = useMemo(
+    () => (importMembersData?.success ? importMembersData.data.items : []).filter((a) => a.status === 'active'),
+    [importMembersData],
+  )
+
+  useEffect(() => {
+    if (!urlProjectId || appliedUrlProject.current) return
+    appliedUrlProject.current = true
+    setImportProjectId(String(urlProjectId))
+    setImportDialogOpen(true)
+    setSearchParams({}, { replace: true })
+  }, [urlProjectId, setSearchParams])
+
+  const applyProjectImport = (includeMembers: boolean) => {
+    if (!selectedImportProject) return
+    const clientName = selectedImportProject.client?.name || selectedImportProject.name
+    const matchedParty = parties.find((p) => p.name === clientName)
+    const fallbackAddress = [
+      selectedImportProject.client?.address,
+      selectedImportProject.client?.contact_person,
+      selectedImportProject.client?.contact_phone,
+      selectedImportProject.client?.contact_email,
+    ].filter(Boolean).join(' / ')
+    set({
+      billName: clientName,
+      billAddress: matchedParty?.address || fallbackAddress || form.billAddress,
+      poNumber: selectedImportProject.code || form.poNumber,
+      salesperson: selectedImportProject.owner?.name || form.salesperson,
+    })
+    if (includeMembers && activeImportMembers.length > 0) {
+      const nextItems: ItemDraft[] = activeImportMembers.slice(0, MAX_INVOICE_ITEMS).map((m) => ({
+        quantity: String(Number((m.allocation_pct / 100).toFixed(2)) || 1),
+        description: t('projectLink.memberItemTemplate', {
+          project: selectedImportProject.name,
+          name: m.employee?.name || `#${m.employee_id}`,
+          role: m.role || m.project_level || '-',
+          pct: m.allocation_pct,
+          month: importMonth,
+        }),
+        unit_price: '0',
+      }))
+      setItems(nextItems)
+    } else if (items.length === 1 && !items[0].description.trim()) {
+      setItems([
+        {
+          quantity: '1',
+          description: t('projectLink.projectServiceTemplate', {
+            project: selectedImportProject.name,
+            code: selectedImportProject.code || '-',
+          }),
+          unit_price: selectedImportProject.contract_amount != null ? String(selectedImportProject.contract_amount) : '0',
+        },
+      ])
+    }
+    setImportDialogOpen(false)
+    toast.success(t('projectLink.importedToast', { name: selectedImportProject.name }))
+  }
 
   // Start from the default seller (the list puts it first) and take its number suffix; the
   // suffix stays editable for this one invoice. A copied invoice keeps its seller and suffix, unless
@@ -130,6 +214,16 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
           {sellerGone && ` ${t('invoice.message.copySellerGone')}`}
         </Alert>
       )}
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1.5 }}>
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<ProjectImportIcon fontSize="small" />}
+          onClick={() => setImportDialogOpen(true)}
+        >
+          {t('projectLink.importFromProject')}
+        </Button>
+      </Box>
       <Grid container spacing={2}>
         <SectionTitle first>{t('invoice.label.sectionBasic')}</SectionTitle>
         <Grid size={{ xs: 12, sm: 6 }}>
@@ -324,6 +418,54 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
             {t('invoice.action.download')}
           </Button>
           <Button variant="contained" onClick={closeIssued}>{t('invoice.action.close')}</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={importDialogOpen} onClose={() => setImportDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('projectLink.importDialogTitle')}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <FormControl fullWidth size="small">
+              <InputLabel>{t('projectLink.selectProject')}</InputLabel>
+              <Select
+                value={importProjectId}
+                label={t('projectLink.selectProject')}
+                onChange={(e) => setImportProjectId(e.target.value)}
+              >
+                {projectList.map((p) => (
+                  <MenuItem key={p.id} value={String(p.id)}>
+                    {p.name} {p.client?.name ? `(${p.client.name})` : ''}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <TextField
+              label={t('projectLink.selectMonth')}
+              type="month"
+              size="small"
+              fullWidth
+              value={importMonth}
+              onChange={(e) => setImportMonth(e.target.value)}
+              slotProps={{ inputLabel: { shrink: true } }}
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setImportDialogOpen(false)}>{t('common.action.cancel')}</Button>
+          <Button
+            variant="outlined"
+            disabled={!selectedImportProject}
+            onClick={() => applyProjectImport(false)}
+          >
+            {t('projectLink.importClientOnly')}
+          </Button>
+          <Button
+            variant="contained"
+            disabled={!selectedImportProject}
+            onClick={() => applyProjectImport(true)}
+          >
+            {t('projectLink.importWithMembers', { count: activeImportMembers.length })}
+          </Button>
         </DialogActions>
       </Dialog>
     </Box>

@@ -86,7 +86,7 @@ func (s *NotificationService) SendNotification(ctx context.Context, req *SendNot
 		return nil, fmt.Errorf("failed to update notification record: %w", err)
 	}
 
-	return notification, sendErr
+	return notification, classifyWeComError(sendErr)
 }
 
 // GetNotification retrieves a notification
@@ -117,13 +117,22 @@ func (s *NotificationService) convertToWxUserIDs(ctx context.Context, userIDs []
 }
 
 func (s *NotificationService) getEmployeeWxUserID(ctx context.Context, employeeID int) (string, error) {
-	query := `SELECT wecom_userid FROM employees WHERE id = $1 AND deleted_at IS NULL`
-	var wxUserID string
+	query := `
+		SELECT COALESCE(
+			NULLIF(e.wecom_userid, ''),
+			(SELECT pc.wecom_id FROM wecom_sync_pending_changes pc
+			 WHERE pc.entity_type = 'employee' AND pc.local_entity_id = e.id AND pc.change_type <> 'delete'
+			 ORDER BY pc.id DESC LIMIT 1)
+		)
+		FROM employees e
+		WHERE e.id = $1 AND e.deleted_at IS NULL
+	`
+	var wxUserID *string
 	err := s.pool.QueryRow(ctx, query, employeeID).Scan(&wxUserID)
-	if err != nil {
+	if err != nil || wxUserID == nil {
 		return "", err
 	}
-	return wxUserID, nil
+	return *wxUserID, nil
 }
 
 func (s *NotificationService) sendTextMessage(ctx context.Context, toUsers, toParties, toTags []string, content string) error {

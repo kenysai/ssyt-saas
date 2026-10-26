@@ -56,29 +56,29 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
     downloadInvoicePdf(inv.id, inv.invoice_no).catch(() => toast.error(t('invoice.toast.downloadFailed')))
 
   const columns: GridColDef<Invoice>[] = useMemo(() => [
-    { field: 'invoice_no', headerName: t('invoice.column.invoiceNo'), width: 150 },
-    { field: 'invoice_date', headerName: t('invoice.column.date'), width: 110 },
+    { field: 'invoice_no', headerName: t('invoice.column.invoiceNo'), width: 135 },
+    { field: 'invoice_date', headerName: t('invoice.column.date'), width: 105 },
     { field: 'bill_to_name', headerName: t('invoice.column.customer'), flex: 1, minWidth: 200 },
-    { field: 'currency', headerName: t('invoice.column.currency'), width: 80 },
+    { field: 'currency', headerName: t('invoice.column.currency'), width: 76 },
     {
-      field: 'total', headerName: t('invoice.column.total'), width: 150, align: 'right', headerAlign: 'right',
+      field: 'total', headerName: t('invoice.column.total'), width: 130, align: 'right', headerAlign: 'right',
       valueGetter: (_, row) => formatMoney(row.currency, Math.round(row.total * 100)),
     },
     {
-      field: 'status', headerName: t('invoice.column.status'), width: 110,
+      field: 'status', headerName: t('invoice.column.status'), width: 96,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <Chip size="small" label={t(`invoice.status.${params.row.status}`)} color={params.row.status === 'void' ? 'error' : 'success'} />
         </Box>
       ),
     },
-    { field: 'created_by_name', headerName: t('invoice.column.createdBy'), width: 130 },
+    { field: 'created_by_name', headerName: t('invoice.column.createdBy'), width: 110 },
     {
-      field: 'created_at', headerName: t('invoice.column.createdAt'), width: 150,
+      field: 'created_at', headerName: t('invoice.column.createdAt'), width: 148,
       valueGetter: (_, row) => dayjs(row.created_at).format('YYYY-MM-DD HH:mm'),
     },
     {
-      field: 'actions', headerName: t('invoice.column.actions'), width: 130, sortable: false,
+      field: 'actions', headerName: t('invoice.column.actions'), width: 108, sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <IconButton size="small" title={t('invoice.action.download')} aria-label={t('invoice.action.download')} onClick={() => download(params.row)}>

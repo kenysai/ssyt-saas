@@ -29,3 +29,16 @@ func TestCondition(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestConditionWithManagedProjects(t *testing.T) {
+	ctx := WithDeptAndEmployee(context.Background(), []int{1, 13}, 3)
+	if EmployeeID(ctx) != 3 {
+		t.Fatalf("expected empID=3, got %d", EmployeeID(ctx))
+	}
+	got := ConditionWithManagedProjects(ctx, "a.employee_id", "a.project_id", 2)
+	want := "(a.employee_id IN (SELECT ed.employee_id FROM employee_departments ed WHERE ed.department_id = ANY($2)) OR a.project_id IN (SELECT mp.id FROM projects mp WHERE mp.deleted_at IS NULL AND (mp.owner_id = 3 OR mp.project_manager_id = 3)))"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
