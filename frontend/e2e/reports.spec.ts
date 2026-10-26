@@ -11,7 +11,7 @@ test.describe('reports', () => {
     ['/reports/project-churn', 'nav.reportsProjectChurn', 'grid'],
     ['/reports/certification-coverage', 'nav.reportsCertificationCoverage', 'grid'],
     ['/reports/department-summary', 'report.dept.title', 'table'],
-    ['/reports/headcount-structure', 'nav.reportsHeadcountStructure', 'grid'],
+    ['/reports/headcount-structure', 'nav.reportsHeadcountStructure', 'table'],
   ] as const
 
   for (const [url, titleKey, tableRole] of pages) {
@@ -39,6 +39,19 @@ test.describe('reports', () => {
 
   test('department summary is a tree that can be collapsed and expanded', async ({ page }) => {
     await page.goto('/reports/department-summary')
+    const rows = page.locator('tbody tr')
+    await expect(rows.first()).toBeVisible()
+    const expanded = await rows.count()
+    await page.getByRole('button', { name: t('report.dept.action.collapseAll') }).click()
+    await expect.poll(() => rows.count()).toBeLessThanOrEqual(expanded)
+    const collapsed = await rows.count()
+    await page.getByRole('button', { name: t('report.dept.action.expandAll') }).click()
+    await expect.poll(() => rows.count()).toBe(expanded)
+    expect(collapsed).toBeGreaterThan(0)
+  })
+
+  test('headcount structure is a tree that can be collapsed and expanded', async ({ page }) => {
+    await page.goto('/reports/headcount-structure')
     const rows = page.locator('tbody tr')
     await expect(rows.first()).toBeVisible()
     const expanded = await rows.count()

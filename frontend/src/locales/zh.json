@@ -3631,6 +3631,7 @@
     "headcount": {
       "col": {
         "deptName": "部门名称",
+        "subtreeActiveHeadcount": "含下级在职",
         "activeHeadcount": "在职人数",
         "newHires": "本期入职",
         "resignations": "本期离职",

@@ -3664,6 +3664,7 @@
     "headcount": {
       "col": {
         "deptName": "Department",
+        "subtreeActiveHeadcount": "Subtree Active",
         "activeHeadcount": "Active",
         "newHires": "New Hires",
         "resignations": "Resigned",
