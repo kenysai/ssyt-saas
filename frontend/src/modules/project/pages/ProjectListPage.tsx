@@ -982,7 +982,7 @@ export function ProjectListPage() {
                     <TableCell>{t('project.members.employeeNo')}</TableCell>
                     <TableCell>{t('project.members.role')} / {t('project.members.level')}</TableCell>
                     <TableCell>{t('project.members.businessDomain')} / {t('project.members.clientContact')}</TableCell>
-                    <TableCell>{t('project.members.certStatus')}</TableCell>
+                    <TableCell>{t('project.members.certifications')}</TableCell>
                     <TableCell align="right">{t('project.members.pct')}</TableCell>
                     <TableCell>{t('project.members.joinDate')}</TableCell>
                     <TableCell>{t('project.members.plannedLeave')}</TableCell>
@@ -1023,19 +1023,27 @@ export function ProjectListPage() {
                           </Box>
                         </TableCell>
                         <TableCell>
-                          {m.cert_status ? (
-                            <Box>
-                              <Chip
-                                size="small"
-                                label={m.cert_status}
-                                color={m.cert_status === '已认证' ? 'success' : m.cert_status === '待认证' || m.cert_status === '认证中' ? 'warning' : 'default'}
-                                variant="outlined"
-                              />
-                              {m.planned_cert_date && (
-                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
-                                  {formatDate(m.planned_cert_date)}
-                                </Typography>
-                              )}
+                          {((m.project_certifications && m.project_certifications.length > 0) ||
+                            (m.client_certifications && m.client_certifications.length > 0)) ? (
+                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                              {(m.project_certifications || []).map((c) => (
+                                <Chip
+                                  key={`p-${c.id}`}
+                                  size="small"
+                                  color="secondary"
+                                  variant="outlined"
+                                  label={c.level}
+                                />
+                              ))}
+                              {(m.client_certifications || []).map((c) => (
+                                <Chip
+                                  key={`c-${c.id}`}
+                                  size="small"
+                                  color="primary"
+                                  variant="outlined"
+                                  label={c.level}
+                                />
+                              ))}
                             </Box>
                           ) : '-'}
                         </TableCell>

@@ -577,7 +577,15 @@ export function AllocationListPage() {
                     </Typography>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                       {t('allocation.field.joinDate', { date: formatDate(a.join_date) })}
-                      {a.cert_status ? ` · ${t('project.members.certStatus')}: ${a.cert_status}` : ''}
+                      {[
+                        ...(a.project_certifications || []).map((c) => c.level),
+                        ...(a.client_certifications || []).map((c) => c.level),
+                      ].length > 0
+                        ? ` · ${t('project.members.certifications')}: ${[
+                            ...(a.project_certifications || []).map((c) => c.level),
+                            ...(a.client_certifications || []).map((c) => c.level),
+                          ].join('/')}`
+                        : ''}
                       {a.business_domain ? ` · ${a.business_domain}` : ''}
                     </Typography>
                     {(a.latest_tracking_note || a.tracking_note_count) && (

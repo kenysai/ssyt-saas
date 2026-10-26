@@ -26,17 +26,16 @@ type ProjectAssignment struct {
 	PlannedLeave       *time.Time       `json:"planned_leave,omitempty"`
 	AllocationPct      int              `json:"allocation_pct"`                  // 0-100
 	ProjectLevel       *string          `json:"project_level,omitempty"`         // 员工在该项目的等级
-	ExternalEmployeeNo *string          `json:"external_employee_no,omitempty"`  // 客户侧外包工号
-	BusinessDomain     *string          `json:"business_domain,omitempty"`       // 业务域/子模块/方向
-	ClientContact      *string          `json:"client_contact,omitempty"`        // 客户对接人/主管
-	MentorName         *string          `json:"mentor_name,omitempty"`           // 客户侧导师
-	CertStatus         *string          `json:"cert_status,omitempty"`           // 认证状态 (L0/L1/L2/pending/exempt)
-	PlannedCertDate    *time.Time       `json:"planned_cert_date,omitempty"`     // 计划答辩/认证日期
-	SettlementEntity   *string          `json:"settlement_entity,omitempty"`     // 结算主体/PO批次说明
-	Notes              *string          `json:"notes,omitempty"`
-	TrackingNoteCount  int              `json:"tracking_note_count"`             // 可编辑追踪记录数
-	LatestTrackingNote *string          `json:"latest_tracking_note,omitempty"`  // 最新一条追踪记录内容
-	PinnedTrackingNote bool             `json:"pinned_tracking_note"`            // 是否有置顶待核对事项
+	ExternalEmployeeNo    *string                         `json:"external_employee_no,omitempty"`  // 客户侧外包工号
+	BusinessDomain        *string                         `json:"business_domain,omitempty"`       // 业务域/子模块/方向
+	ClientContact         *string                         `json:"client_contact,omitempty"`        // 客户对接人/主管
+	MentorName            *string                         `json:"mentor_name,omitempty"`           // 客户侧导师
+	Notes                 *string                         `json:"notes,omitempty"`
+	TrackingNoteCount     int                             `json:"tracking_note_count"`             // 可编辑追踪记录数
+	LatestTrackingNote    *string                         `json:"latest_tracking_note,omitempty"`  // 最新一条追踪记录内容
+	PinnedTrackingNote    bool                            `json:"pinned_tracking_note"`            // 是否有置顶待核对事项
+	ProjectCertifications []*EmployeeProjectCertification `json:"project_certifications,omitempty"`
+	ClientCertifications  []*EmployeeClientCertification  `json:"client_certifications,omitempty"`
 	CreatedAt          time.Time        `json:"created_at"`
 	UpdatedAt          time.Time        `json:"updated_at"`
 	DeletedAt          *time.Time       `json:"deleted_at,omitempty"`
@@ -131,9 +130,11 @@ type EmployeeInfo struct {
 
 // ProjectInfo for related data
 type ProjectInfo struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
-	Code string `json:"code,omitempty"`
+	ID         int    `json:"id"`
+	Name       string `json:"name"`
+	Code       string `json:"code,omitempty"`
+	ClientID   int    `json:"client_id,omitempty"`
+	ClientName string `json:"client_name,omitempty"`
 }
 
 // Request/Response types
@@ -150,9 +151,6 @@ type CreateAssignmentRequest struct {
 	BusinessDomain     string  `json:"business_domain,omitempty" binding:"max=100"`
 	ClientContact      string  `json:"client_contact,omitempty" binding:"max=100"`
 	MentorName         string  `json:"mentor_name,omitempty" binding:"max=100"`
-	CertStatus         string  `json:"cert_status,omitempty" binding:"max=30"`
-	PlannedCertDate    string  `json:"planned_cert_date,omitempty"`
-	SettlementEntity   string  `json:"settlement_entity,omitempty" binding:"max=100"`
 	Notes              string  `json:"notes,omitempty"`
 	// Rebalance must cover exactly the overlapping (parallel) assignments when any exist.
 	Rebalance []AssignmentShare `json:"rebalance,omitempty"`
@@ -179,9 +177,6 @@ type UpdateAssignmentRequest struct {
 	BusinessDomain     *string `json:"business_domain,omitempty" binding:"omitempty,max=100"`
 	ClientContact      *string `json:"client_contact,omitempty" binding:"omitempty,max=100"`
 	MentorName         *string `json:"mentor_name,omitempty" binding:"omitempty,max=100"`
-	CertStatus         *string `json:"cert_status,omitempty" binding:"omitempty,max=30"`
-	PlannedCertDate    *string `json:"planned_cert_date,omitempty"`
-	SettlementEntity   *string `json:"settlement_entity,omitempty" binding:"omitempty,max=100"`
 	Notes              *string `json:"notes,omitempty"`
 }
 

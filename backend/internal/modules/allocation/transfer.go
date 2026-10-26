@@ -118,7 +118,6 @@ func (s *Service) TransferAssignment(ctx context.Context, id int, req *TransferR
 			JoinDate: effective, PlannedLeave: src.PlannedLeave, AllocationPct: keep,
 			Role: src.Role, ProjectLevel: src.ProjectLevel, ExternalEmployeeNo: src.ExternalEmployeeNo,
 			BusinessDomain: src.BusinessDomain, ClientContact: src.ClientContact, MentorName: src.MentorName,
-			CertStatus: src.CertStatus, PlannedCertDate: src.PlannedCertDate, SettlementEntity: src.SettlementEntity,
 			Notes: src.Notes,
 		}
 	}

@@ -387,38 +387,42 @@ func TestAllocationProfileFieldsAndTrackingNotes(t *testing.T) {
 		"business_domain":      "计算巢",
 		"client_contact":       "张接口",
 		"mentor_name":          "李导师(杭州)",
-		"cert_status":          "pending",
-		"planned_cert_date":    "2024-06-30",
-		"settlement_entity":    "博彦",
 		"notes":                "初始分配备注",
 	})
 	want(t, r, 201)
 	created := r.Map(t)
 	aid := idOf(created)
-	if created["external_employee_no"] != "WB2024001" || created["business_domain"] != "计算巢" || created["cert_status"] != "pending" {
+	if created["external_employee_no"] != "WB2024001" || created["business_domain"] != "计算巢" || created["mentor_name"] != "李导师(杭州)" {
 		t.Fatalf("unexpected created profile fields: %+v", created)
 	}
 
-	// 2. Update assignment profile fields (and clear settlement_entity with empty string)
+	// 2. Update assignment profile fields (and clear mentor_name with empty string)
 	r = f.env.Do(t, testutil.Admin, "PUT", "/api/allocations/assignments/"+itoa(aid), map[string]any{
 		"role":                 "高级开发",
 		"project_level":        "senior",
 		"external_employee_no": "WB2024001-U",
 		"business_domain":      "云原生",
 		"client_contact":       "王主管",
-		"mentor_name":          "赵导师(北京)",
-		"cert_status":          "L1",
-		"planned_cert_date":    "",
-		"settlement_entity":    "",
+		"mentor_name":          "",
 	})
 	want(t, r, 200)
 	updated := r.Map(t)
-	if updated["role"] != "高级开发" || updated["project_level"] != "senior" || updated["external_employee_no"] != "WB2024001-U" || updated["cert_status"] != "L1" {
+	if updated["role"] != "高级开发" || updated["project_level"] != "senior" || updated["external_employee_no"] != "WB2024001-U" || updated["business_domain"] != "云原生" {
 		t.Fatalf("unexpected updated profile fields: %+v", updated)
 	}
-	if updated["planned_cert_date"] != nil || updated["settlement_entity"] != nil {
-		t.Fatalf("expected cleared fields to be nil, got planned_cert_date=%v settlement_entity=%v", updated["planned_cert_date"], updated["settlement_entity"])
+	if updated["mentor_name"] != nil {
+		t.Fatalf("expected cleared mentor_name to be nil, got %v", updated["mentor_name"])
 	}
+
+	// 2b. Create a project certification and verify ListAssignments attaches project_certifications
+	r = f.env.Do(t, testutil.Admin, "POST", "/api/allocations/certifications", map[string]any{
+		"employee_id":  f.emp,
+		"project_id":   f.p1,
+		"level":        "L2",
+		"certified_at": "2024-02-01",
+		"notes":        "通过项目L2认证",
+	})
+	want(t, r, 201)
 
 	// 3. Create tracking notes (one normal, one pinned)
 	r = f.env.Do(t, testutil.Admin, "POST", "/api/allocations/tracking-notes", map[string]any{
@@ -459,20 +463,26 @@ func TestAllocationProfileFieldsAndTrackingNotes(t *testing.T) {
 		t.Fatalf("expected 2 notes with pinned note first, got %+v", notes)
 	}
 
-	// 5. ListAssignments includes tracking_note_count and latest_tracking_note
+	// 5. ListAssignments includes tracking_note_count, latest_tracking_note, and project_certifications
 	r = f.env.Do(t, testutil.Admin, "GET", "/api/allocations/assignments?project_id="+itoa(f.p1), nil)
 	want(t, r, 200)
 	var listRes struct {
 		Items []struct {
-			ID                 int     `json:"id"`
-			TrackingNoteCount  int     `json:"tracking_note_count"`
-			LatestTrackingNote *string `json:"latest_tracking_note"`
-			PinnedTrackingNote bool    `json:"pinned_tracking_note"`
+			ID                    int     `json:"id"`
+			TrackingNoteCount     int     `json:"tracking_note_count"`
+			LatestTrackingNote    *string `json:"latest_tracking_note"`
+			PinnedTrackingNote    bool    `json:"pinned_tracking_note"`
+			ProjectCertifications []struct {
+				Level string `json:"level"`
+			} `json:"project_certifications"`
 		} `json:"items"`
 	}
 	r.Decode(t, &listRes)
 	if len(listRes.Items) != 1 || listRes.Items[0].TrackingNoteCount != 2 || !listRes.Items[0].PinnedTrackingNote {
 		t.Fatalf("unexpected assignment tracking summary: %+v", listRes.Items)
+	}
+	if len(listRes.Items) != 1 || len(listRes.Items[0].ProjectCertifications) != 1 || listRes.Items[0].ProjectCertifications[0].Level != "L2" {
+		t.Fatalf("expected project_certifications with L2, got %+v", listRes.Items[0].ProjectCertifications)
 	}
 	if listRes.Items[0].LatestTrackingNote == nil || *listRes.Items[0].LatestTrackingNote != "20240401 通过 L1 答辩，申请商务升档至高级" {
 		t.Fatalf("unexpected latest_tracking_note: %+v", listRes.Items[0].LatestTrackingNote)

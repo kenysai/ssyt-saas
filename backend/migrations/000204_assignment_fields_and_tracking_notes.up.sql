@@ -5,10 +5,7 @@ ALTER TABLE project_assignments
     ADD COLUMN IF NOT EXISTS external_employee_no VARCHAR(64),
     ADD COLUMN IF NOT EXISTS business_domain VARCHAR(100),
     ADD COLUMN IF NOT EXISTS client_contact VARCHAR(100),
-    ADD COLUMN IF NOT EXISTS mentor_name VARCHAR(100),
-    ADD COLUMN IF NOT EXISTS cert_status VARCHAR(30),
-    ADD COLUMN IF NOT EXISTS planned_cert_date DATE,
-    ADD COLUMN IF NOT EXISTS settlement_entity VARCHAR(100);
+    ADD COLUMN IF NOT EXISTS mentor_name VARCHAR(100);
 
 CREATE TABLE IF NOT EXISTS assignment_tracking_notes (
     id SERIAL PRIMARY KEY,

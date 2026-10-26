@@ -283,14 +283,20 @@ test.describe('projects', () => {
     await profileDialog.getByLabel(t('project.members.businessDomain')).fill('数据底座')
     await profileDialog.getByLabel(t('project.members.clientContact')).fill('陈接口')
     await profileDialog.getByLabel(t('project.members.mentorName')).fill('刘导师(深圳)')
-    await profileDialog.getByLabel(t('project.members.settlementEntity')).fill('博彦')
+
+    // Add a project certification directly inside the dialog
+    await profileDialog.getByLabel(t('project.members.editDialog.certLevel')).fill('L2')
+    await profileDialog.getByRole('button', { name: t('project.members.editDialog.addCertBtn') }).click()
+    await expect(profileDialog.getByText(/L2/)).toBeVisible()
+
     await profileDialog.getByRole('button', { name: t('project.members.editDialog.saveProfile') }).click()
     await expect(profileDialog).toBeHidden()
 
-    // Verify member table reflects updated profile fields
+    // Verify member table reflects updated profile fields and certification badge
     const memberRow = members.getByRole('row').filter({ hasText: emp.name })
     await expect(memberRow).toContainText('WB2026088')
     await expect(memberRow).toContainText('数据底座')
+    await expect(memberRow).toContainText('L2')
 
     // 2. Re-open dialog, switch to Tracking Notes tab and add a tracking note
     await members.getByRole('button', { name: `${t('project.members.editAndTrack')} ${emp.name}` }).click()

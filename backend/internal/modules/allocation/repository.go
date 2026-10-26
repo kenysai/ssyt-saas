@@ -49,9 +49,8 @@ func (r *Repository) insertAssignment(ctx context.Context, q rowQuerier, assignm
 	query := `
 		INSERT INTO project_assignments (employee_id, project_id, role, status, join_date,
 			planned_leave, allocation_pct, project_level, external_employee_no, business_domain,
-			client_contact, mentor_name, cert_status, planned_cert_date, settlement_entity,
-			notes, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17)
+			client_contact, mentor_name, notes, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)
 		RETURNING id, created_at, updated_at
 	`
 
@@ -60,8 +59,7 @@ func (r *Repository) insertAssignment(ctx context.Context, q rowQuerier, assignm
 		assignment.EmployeeID, assignment.ProjectID, assignment.Role, assignment.Status,
 		assignment.JoinDate, assignment.PlannedLeave, assignment.AllocationPct,
 		assignment.ProjectLevel, assignment.ExternalEmployeeNo, assignment.BusinessDomain,
-		assignment.ClientContact, assignment.MentorName, assignment.CertStatus,
-		assignment.PlannedCertDate, assignment.SettlementEntity, assignment.Notes, now,
+		assignment.ClientContact, assignment.MentorName, assignment.Notes, now,
 	).Scan(&assignment.ID, &assignment.CreatedAt, &assignment.UpdatedAt)
 
 	if err != nil {
@@ -74,8 +72,7 @@ func (r *Repository) GetAssignmentByID(ctx context.Context, id int) (*ProjectAss
 	query := `
 		SELECT a.id, a.employee_id, a.project_id, a.role, a.status, a.join_date, a.leave_date, a.planned_leave,
 			a.allocation_pct, a.project_level, a.external_employee_no, a.business_domain,
-			a.client_contact, a.mentor_name, a.cert_status, a.planned_cert_date, a.settlement_entity,
-			a.notes, a.created_at, a.updated_at, a.deleted_at,
+			a.client_contact, a.mentor_name, a.notes, a.created_at, a.updated_at, a.deleted_at,
 			COALESCE(tn.cnt, 0), tn.latest_content, COALESCE(tn.has_pinned, FALSE)
 		FROM project_assignments a
 		LEFT JOIN LATERAL (
@@ -96,7 +93,6 @@ func (r *Repository) GetAssignmentByID(ctx context.Context, id int) (*ProjectAss
 		&assignment.Status, &assignment.JoinDate, &assignment.LeaveDate, &assignment.PlannedLeave,
 		&assignment.AllocationPct, &assignment.ProjectLevel, &assignment.ExternalEmployeeNo,
 		&assignment.BusinessDomain, &assignment.ClientContact, &assignment.MentorName,
-		&assignment.CertStatus, &assignment.PlannedCertDate, &assignment.SettlementEntity,
 		&assignment.Notes, &assignment.CreatedAt, &assignment.UpdatedAt, &assignment.DeletedAt,
 		&assignment.TrackingNoteCount, &assignment.LatestTrackingNote, &assignment.PinnedTrackingNote,
 	)
@@ -114,8 +110,7 @@ func (r *Repository) GetAssignmentByEmployeeProject(ctx context.Context, employe
 	query := `
 		SELECT id, employee_id, project_id, role, status, join_date, leave_date, planned_leave,
 			allocation_pct, project_level, external_employee_no, business_domain,
-			client_contact, mentor_name, cert_status, planned_cert_date, settlement_entity,
-			notes, created_at, updated_at, deleted_at
+			client_contact, mentor_name, notes, created_at, updated_at, deleted_at
 		FROM project_assignments
 		WHERE employee_id = $1 AND project_id = $2 AND deleted_at IS NULL
 		ORDER BY (status = 'left'), join_date DESC, id DESC
@@ -128,7 +123,6 @@ func (r *Repository) GetAssignmentByEmployeeProject(ctx context.Context, employe
 		&assignment.Status, &assignment.JoinDate, &assignment.LeaveDate, &assignment.PlannedLeave,
 		&assignment.AllocationPct, &assignment.ProjectLevel, &assignment.ExternalEmployeeNo,
 		&assignment.BusinessDomain, &assignment.ClientContact, &assignment.MentorName,
-		&assignment.CertStatus, &assignment.PlannedCertDate, &assignment.SettlementEntity,
 		&assignment.Notes, &assignment.CreatedAt, &assignment.UpdatedAt, &assignment.DeletedAt,
 	)
 
@@ -196,8 +190,7 @@ func (r *Repository) ListAssignments(ctx context.Context, filter *AssignmentFilt
 	listQuery := fmt.Sprintf(`
 		SELECT a.id, a.employee_id, a.project_id, a.role, a.status, a.join_date, a.leave_date,
 			a.planned_leave, a.allocation_pct, a.project_level, a.external_employee_no, a.business_domain,
-			a.client_contact, a.mentor_name, a.cert_status, a.planned_cert_date, a.settlement_entity,
-			a.notes, a.created_at, a.updated_at, a.deleted_at,
+			a.client_contact, a.mentor_name, a.notes, a.created_at, a.updated_at, a.deleted_at,
 			COALESCE(tn.cnt, 0), tn.latest_content, COALESCE(tn.has_pinned, FALSE)
 		FROM project_assignments a
 		LEFT JOIN LATERAL (
@@ -225,7 +218,6 @@ func (r *Repository) ListAssignments(ctx context.Context, filter *AssignmentFilt
 			&a.ID, &a.EmployeeID, &a.ProjectID, &a.Role, &a.Status,
 			&a.JoinDate, &a.LeaveDate, &a.PlannedLeave, &a.AllocationPct, &a.ProjectLevel,
 			&a.ExternalEmployeeNo, &a.BusinessDomain, &a.ClientContact, &a.MentorName,
-			&a.CertStatus, &a.PlannedCertDate, &a.SettlementEntity,
 			&a.Notes, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
 			&a.TrackingNoteCount, &a.LatestTrackingNote, &a.PinnedTrackingNote,
 		)
@@ -245,8 +237,7 @@ func (r *Repository) ListAssignmentsByEmployee(ctx context.Context, employeeID i
 	query := `
 		SELECT id, employee_id, project_id, role, status, join_date, leave_date, planned_leave,
 			allocation_pct, project_level, external_employee_no, business_domain,
-			client_contact, mentor_name, cert_status, planned_cert_date, settlement_entity,
-			notes, created_at, updated_at, deleted_at
+			client_contact, mentor_name, notes, created_at, updated_at, deleted_at
 		FROM project_assignments
 		WHERE employee_id = $1 AND deleted_at IS NULL
 	`
@@ -270,7 +261,6 @@ func (r *Repository) ListAssignmentsByEmployee(ctx context.Context, employeeID i
 			&a.ID, &a.EmployeeID, &a.ProjectID, &a.Role, &a.Status,
 			&a.JoinDate, &a.LeaveDate, &a.PlannedLeave, &a.AllocationPct, &a.ProjectLevel,
 			&a.ExternalEmployeeNo, &a.BusinessDomain, &a.ClientContact, &a.MentorName,
-			&a.CertStatus, &a.PlannedCertDate, &a.SettlementEntity,
 			&a.Notes, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
 		)
 		if err != nil {
@@ -379,15 +369,13 @@ func (r *Repository) splitShareTx(ctx context.Context, tx pgx.Tx, employeeID int
 	old := &ProjectAssignment{}
 	err := tx.QueryRow(ctx, `
 		SELECT project_id, role, planned_leave, project_level, external_employee_no, business_domain,
-			client_contact, mentor_name, cert_status, planned_cert_date, settlement_entity,
-			notes, allocation_pct
+			client_contact, mentor_name, notes, allocation_pct
 		FROM project_assignments
 		WHERE id = $1 AND employee_id = $2 AND status <> $3 AND deleted_at IS NULL
 		FOR UPDATE
 	`, s.AssignmentID, employeeID, AssignmentStatusLeft).Scan(
 		&old.ProjectID, &old.Role, &old.PlannedLeave, &old.ProjectLevel, &old.ExternalEmployeeNo,
-		&old.BusinessDomain, &old.ClientContact, &old.MentorName, &old.CertStatus,
-		&old.PlannedCertDate, &old.SettlementEntity, &old.Notes, &old.AllocationPct,
+		&old.BusinessDomain, &old.ClientContact, &old.MentorName, &old.Notes, &old.AllocationPct,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -515,12 +503,12 @@ func (r *Repository) UpdateAssignment(ctx context.Context, assignment *ProjectAs
 	old := &ProjectAssignment{}
 	err = tx.QueryRow(ctx, `
 		SELECT role, allocation_pct, planned_leave, project_level, external_employee_no, business_domain,
-			client_contact, mentor_name, cert_status, planned_cert_date, settlement_entity, notes
+			client_contact, mentor_name, notes
 		FROM project_assignments WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 	`, assignment.ID).Scan(
 		&old.Role, &old.AllocationPct, &old.PlannedLeave, &old.ProjectLevel,
 		&old.ExternalEmployeeNo, &old.BusinessDomain, &old.ClientContact, &old.MentorName,
-		&old.CertStatus, &old.PlannedCertDate, &old.SettlementEntity, &old.Notes,
+		&old.Notes,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apperrors.AssignmentNotFound
@@ -533,13 +521,11 @@ func (r *Repository) UpdateAssignment(ctx context.Context, assignment *ProjectAs
 	if _, err := tx.Exec(ctx, `
 		UPDATE project_assignments SET role = $2, allocation_pct = $3, planned_leave = $4,
 			project_level = $5, external_employee_no = $6, business_domain = $7,
-			client_contact = $8, mentor_name = $9, cert_status = $10,
-			planned_cert_date = $11, settlement_entity = $12, notes = $13, updated_at = $14
+			client_contact = $8, mentor_name = $9, notes = $10, updated_at = $11
 		WHERE id = $1 AND deleted_at IS NULL
 	`, assignment.ID, assignment.Role, assignment.AllocationPct,
 		assignment.PlannedLeave, assignment.ProjectLevel, assignment.ExternalEmployeeNo,
 		assignment.BusinessDomain, assignment.ClientContact, assignment.MentorName,
-		assignment.CertStatus, assignment.PlannedCertDate, assignment.SettlementEntity,
 		assignment.Notes, now); err != nil {
 		return fmt.Errorf("failed to update assignment: %w", err)
 	}
@@ -838,10 +824,15 @@ func (r *Repository) GetEmployeeInfo(ctx context.Context, employeeID int) (*Empl
 }
 
 func (r *Repository) GetProjectInfo(ctx context.Context, projectID int) (*ProjectInfo, error) {
-	query := `SELECT id, name, COALESCE(code, '') FROM projects WHERE id = $1 AND deleted_at IS NULL`
+	query := `
+		SELECT p.id, p.name, COALESCE(p.code, ''), COALESCE(p.client_id, 0), COALESCE(c.name, '')
+		FROM projects p
+		LEFT JOIN clients c ON c.id = p.client_id AND c.deleted_at IS NULL
+		WHERE p.id = $1 AND p.deleted_at IS NULL
+	`
 
 	info := &ProjectInfo{}
-	err := r.pool.QueryRow(ctx, query, projectID).Scan(&info.ID, &info.Name, &info.Code)
+	err := r.pool.QueryRow(ctx, query, projectID).Scan(&info.ID, &info.Name, &info.Code, &info.ClientID, &info.ClientName)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil
@@ -909,8 +900,7 @@ func (r *Repository) ListAssignmentsByProject(ctx context.Context, projectID int
 	query := `
 		SELECT id, employee_id, project_id, role, status, join_date, leave_date, planned_leave,
 			allocation_pct, project_level, external_employee_no, business_domain,
-			client_contact, mentor_name, cert_status, planned_cert_date, settlement_entity,
-			notes, created_at, updated_at, deleted_at
+			client_contact, mentor_name, notes, created_at, updated_at, deleted_at
 		FROM project_assignments
 		WHERE project_id = $1 AND deleted_at IS NULL
 	`
@@ -939,7 +929,6 @@ func (r *Repository) ListAssignmentsByProject(ctx context.Context, projectID int
 			&a.ID, &a.EmployeeID, &a.ProjectID, &a.Role, &a.Status,
 			&a.JoinDate, &a.LeaveDate, &a.PlannedLeave, &a.AllocationPct, &a.ProjectLevel,
 			&a.ExternalEmployeeNo, &a.BusinessDomain, &a.ClientContact, &a.MentorName,
-			&a.CertStatus, &a.PlannedCertDate, &a.SettlementEntity,
 			&a.Notes, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
 		)
 		if err != nil {

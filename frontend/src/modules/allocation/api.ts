@@ -17,13 +17,26 @@ export interface ProjectAssignment {
   business_domain?: string
   client_contact?: string
   mentor_name?: string
-  cert_status?: string
-  planned_cert_date?: string
-  settlement_entity?: string
   notes?: string
   tracking_note_count?: number
   latest_tracking_note?: string
   pinned_tracking_note?: boolean
+  project_certifications?: {
+    id: number
+    employee_id: number
+    project_id: number
+    level: string
+    certified_at?: string
+    notes?: string
+  }[]
+  client_certifications?: {
+    id: number
+    employee_id: number
+    client_id: number
+    level: string
+    certified_at?: string
+    notes?: string
+  }[]
   created_at: string
   updated_at: string
   employee?: {
@@ -35,6 +48,8 @@ export interface ProjectAssignment {
     id: number
     name: string
     code?: string
+    client_id?: number
+    client_name?: string
   }
 }
 
@@ -108,9 +123,6 @@ export interface CreateAssignmentRequest {
   business_domain?: string
   client_contact?: string
   mentor_name?: string
-  cert_status?: string
-  planned_cert_date?: string
-  settlement_entity?: string
   rebalance?: AssignmentShare[]
   notes?: string
 }
@@ -124,9 +136,6 @@ export interface UpdateAssignmentRequest {
   business_domain?: string
   client_contact?: string
   mentor_name?: string
-  cert_status?: string
-  planned_cert_date?: string
-  settlement_entity?: string
   notes?: string
 }
 

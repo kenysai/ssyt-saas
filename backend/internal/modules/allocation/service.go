@@ -119,19 +119,6 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 	if s := strings.TrimSpace(req.MentorName); s != "" {
 		assignment.MentorName = &s
 	}
-	if s := strings.TrimSpace(req.CertStatus); s != "" {
-		assignment.CertStatus = &s
-	}
-	if req.PlannedCertDate != "" {
-		t, err := time.Parse("2006-01-02", req.PlannedCertDate)
-		if err != nil {
-			return nil, ErrCertifiedAtFormat
-		}
-		assignment.PlannedCertDate = &t
-	}
-	if s := strings.TrimSpace(req.SettlementEntity); s != "" {
-		assignment.SettlementEntity = &s
-	}
 	if req.Notes != "" {
 		assignment.Notes = &req.Notes
 	}
@@ -243,6 +230,7 @@ func (s *Service) GetAssignment(ctx context.Context, id int) (*ProjectAssignment
 	project, _ := s.repo.GetProjectInfo(ctx, assignment.ProjectID)
 	assignment.Employee = employee
 	assignment.Project = project
+	s.populateAssignmentCertifications(ctx, []*ProjectAssignment{assignment})
 
 	return assignment, nil
 }
@@ -261,6 +249,7 @@ func (s *Service) ListAssignments(ctx context.Context, filter *AssignmentFilter)
 		a.Employee = employee
 		a.Project = project
 	}
+	s.populateAssignmentCertifications(ctx, assignments)
 
 	page := filter.Page
 	if page < 1 {
@@ -277,6 +266,54 @@ func (s *Service) ListAssignments(ctx context.Context, filter *AssignmentFilter)
 		Page:     page,
 		PageSize: pageSize,
 	}, nil
+}
+
+// populateAssignmentCertifications attaches matching project certifications and client certifications
+// from employee_project_certifications and employee_client_certifications to each assignment.
+func (s *Service) populateAssignmentCertifications(ctx context.Context, assignments []*ProjectAssignment) {
+	if len(assignments) == 0 {
+		return
+	}
+	seen := make(map[int]bool, len(assignments))
+	empIDs := make([]int, 0, len(assignments))
+	for _, a := range assignments {
+		if a != nil && a.EmployeeID > 0 && !seen[a.EmployeeID] {
+			seen[a.EmployeeID] = true
+			empIDs = append(empIDs, a.EmployeeID)
+		}
+	}
+	if len(empIDs) == 0 {
+		return
+	}
+	projCerts, _ := s.repo.GetCertificationsByEmployees(ctx, empIDs)
+	clientCerts, _ := s.repo.GetClientCertificationsByEmployees(ctx, empIDs)
+
+	type empProjKey struct{ empID, projID int }
+	type empClientKey struct{ empID, clientID int }
+	projMap := make(map[empProjKey][]*EmployeeProjectCertification)
+	for _, c := range projCerts {
+		k := empProjKey{c.EmployeeID, c.ProjectID}
+		projMap[k] = append(projMap[k], c)
+	}
+	clientMap := make(map[empClientKey][]*EmployeeClientCertification)
+	for _, c := range clientCerts {
+		k := empClientKey{c.EmployeeID, c.ClientID}
+		clientMap[k] = append(clientMap[k], c)
+	}
+
+	for _, a := range assignments {
+		if a == nil {
+			continue
+		}
+		if pcs := projMap[empProjKey{a.EmployeeID, a.ProjectID}]; len(pcs) > 0 {
+			a.ProjectCertifications = pcs
+		}
+		if a.Project != nil && a.Project.ClientID > 0 {
+			if ccs := clientMap[empClientKey{a.EmployeeID, a.Project.ClientID}]; len(ccs) > 0 {
+				a.ClientCertifications = ccs
+			}
+		}
+	}
 }
 
 func optionalStringPtr(p *string) *string {
@@ -362,24 +399,6 @@ func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssig
 	if req.MentorName != nil {
 		assignment.MentorName = optionalStringPtr(req.MentorName)
 	}
-	if req.CertStatus != nil {
-		assignment.CertStatus = optionalStringPtr(req.CertStatus)
-	}
-	if req.PlannedCertDate != nil {
-		pcd := strings.TrimSpace(*req.PlannedCertDate)
-		if pcd == "" {
-			assignment.PlannedCertDate = nil
-		} else {
-			t, err := time.Parse("2006-01-02", pcd)
-			if err != nil {
-				return nil, ErrCertifiedAtFormat
-			}
-			assignment.PlannedCertDate = &t
-		}
-	}
-	if req.SettlementEntity != nil {
-		assignment.SettlementEntity = optionalStringPtr(req.SettlementEntity)
-	}
 	if req.Notes != nil {
 		assignment.Notes = optionalStringPtr(req.Notes)
 	}
@@ -393,6 +412,7 @@ func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssig
 	project, _ := s.repo.GetProjectInfo(ctx, assignment.ProjectID)
 	assignment.Employee = employee
 	assignment.Project = project
+	s.populateAssignmentCertifications(ctx, []*ProjectAssignment{assignment})
 
 	return assignment, nil
 }

@@ -25,6 +25,7 @@ import {
   Typography,
 } from '@mui/material'
 import {
+  Add as AddIcon,
   Delete as DeleteIcon,
   Edit as EditIcon,
   PushPin as PinIcon,
@@ -34,6 +35,7 @@ import { ConfirmDialog, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { dateOnly, formatDate, formatDateTime } from '@/utils/date'
+import { certificationApi, clientCertificationApi } from '@/modules/employee/api'
 import {
   allocationApi,
   type AssignmentTrackingNote,
@@ -42,7 +44,6 @@ import {
   type UpdateAssignmentRequest,
 } from '../api'
 
-const CERT_STATUS_OPTIONS = ['', '已认证', '待认证', '认证中', '免认证'] as const
 const TRACKING_CATEGORIES: TrackingNoteCategory[] = ['general', 'cert', 'billing', 'transfer', 'onboarding']
 
 interface Props {
@@ -75,10 +76,13 @@ export function AssignmentProfileDialog({
   const [businessDomain, setBusinessDomain] = useState('')
   const [clientContact, setClientContact] = useState('')
   const [mentorName, setMentorName] = useState('')
-  const [certStatus, setCertStatus] = useState('')
-  const [plannedCertDate, setPlannedCertDate] = useState('')
-  const [settlementEntity, setSettlementEntity] = useState('')
   const [notes, setNotes] = useState('')
+
+  // Certification inline form state (stored in employee_project_certifications / employee_client_certifications)
+  const [certScope, setCertScope] = useState<'project' | 'client'>('project')
+  const [certLevel, setCertLevel] = useState('')
+  const [certifiedAt, setCertifiedAt] = useState(() => dayjs().format('YYYY-MM-DD'))
+  const [certNotes, setCertNotes] = useState('')
 
   // Tracking note form state
   const [editingNote, setEditingNote] = useState<AssignmentTrackingNote | null>(null)
@@ -89,6 +93,11 @@ export function AssignmentProfileDialog({
   const [deletingNote, setDeletingNote] = useState<AssignmentTrackingNote | null>(null)
 
   const id = assignment?.id
+  const employeeId = assignment?.employee_id ?? 0
+  const projectId = assignment?.project_id ?? 0
+  const clientId = assignment?.project?.client_id ?? 0
+  const clientName = assignment?.project?.client_name ?? ''
+
   useEffect(() => {
     if (!assignment) return
     setTab(initialTab)
@@ -99,10 +108,11 @@ export function AssignmentProfileDialog({
     setBusinessDomain(assignment.business_domain ?? '')
     setClientContact(assignment.client_contact ?? '')
     setMentorName(assignment.mentor_name ?? '')
-    setCertStatus(assignment.cert_status ?? '')
-    setPlannedCertDate(dateOnly(assignment.planned_cert_date ?? '') || '')
-    setSettlementEntity(assignment.settlement_entity ?? '')
     setNotes(assignment.notes ?? '')
+    setCertScope('project')
+    setCertLevel('')
+    setCertifiedAt(dayjs().format('YYYY-MM-DD'))
+    setCertNotes('')
     setEditingNote(null)
     setNoteCategory('general')
     setNoteDate(dayjs().format('YYYY-MM-DD'))
@@ -117,9 +127,26 @@ export function AssignmentProfileDialog({
   })
   const trackingNotes = notesRes?.success ? notesRes.data : []
 
+  const { data: allCertsRes } = useQuery({
+    queryKey: ['certifications', 'all', employeeId],
+    queryFn: () => certificationApi.getAllByEmployee(employeeId),
+    enabled: employeeId > 0,
+  })
+
+  const projectCerts = allCertsRes?.success
+    ? (allCertsRes.data.project_certifications || []).filter((c) => c.project_id === projectId)
+    : assignment?.project_certifications || []
+
+  const clientCerts = allCertsRes?.success
+    ? (allCertsRes.data.client_certifications || []).filter((c) => (clientId ? c.client_id === clientId : true))
+    : assignment?.client_certifications || []
+
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['allocations'] })
     queryClient.invalidateQueries({ queryKey: ['projects'] })
+    if (employeeId > 0) {
+      queryClient.invalidateQueries({ queryKey: ['certifications', 'all', employeeId] })
+    }
   }
 
   const updateProfileMutation = useMutation({
@@ -179,6 +206,52 @@ export function AssignmentProfileDialog({
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.members.tracking.actionFailed'))),
   })
 
+  const addCertMutation = useMutation({
+    mutationFn: async () => {
+      if (certScope === 'client' && clientId > 0) {
+        return clientCertificationApi.create({
+          employee_id: employeeId,
+          client_id: clientId,
+          level: certLevel.trim(),
+          certified_at: certifiedAt,
+          notes: certNotes.trim() || undefined,
+        })
+      }
+      return certificationApi.create({
+        employee_id: employeeId,
+        project_id: projectId,
+        level: certLevel.trim(),
+        certified_at: certifiedAt,
+        notes: certNotes.trim() || undefined,
+      })
+    },
+    onSuccess: () => {
+      toast.success(t('project.members.editDialog.certAdded'))
+      setCertLevel('')
+      setCertNotes('')
+      refresh()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.members.editDialog.certActionFailed'))),
+  })
+
+  const deleteProjectCertMutation = useMutation({
+    mutationFn: (certId: number) => certificationApi.delete(certId),
+    onSuccess: () => {
+      toast.success(t('project.members.editDialog.certDeleted'))
+      refresh()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.members.editDialog.certActionFailed'))),
+  })
+
+  const deleteClientCertMutation = useMutation({
+    mutationFn: (certId: number) => clientCertificationApi.delete(certId),
+    onSuccess: () => {
+      toast.success(t('project.members.editDialog.certDeleted'))
+      refresh()
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.members.editDialog.certActionFailed'))),
+  })
+
   if (!assignment) return null
 
   const empName = employeeName || assignment.employee?.name || `#${assignment.employee_id}`
@@ -195,9 +268,6 @@ export function AssignmentProfileDialog({
       business_domain: businessDomain.trim(),
       client_contact: clientContact.trim(),
       mentor_name: mentorName.trim(),
-      cert_status: certStatus.trim(),
-      planned_cert_date: plannedCertDate.trim(),
-      settlement_entity: settlementEntity.trim(),
       notes: notes.trim(),
     })
   }
@@ -240,23 +310,6 @@ export function AssignmentProfileDialog({
       noteId: note.id,
       payload: { is_pinned: !note.is_pinned },
     })
-  }
-
-  const certOptionLabel = (val: string) => {
-    switch (val) {
-      case '':
-        return t('project.members.certStatusOption.none')
-      case '已认证':
-        return t('project.members.certStatusOption.certified')
-      case '待认证':
-        return t('project.members.certStatusOption.pending')
-      case '认证中':
-        return t('project.members.certStatusOption.in_progress')
-      case '免认证':
-        return t('project.members.certStatusOption.exempt')
-      default:
-        return val
-    }
   }
 
   return (
@@ -375,64 +428,105 @@ export function AssignmentProfileDialog({
 
               <Box>
                 <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1.5 }}>
-                  {t('project.members.editDialog.sectionCertBilling')}
+                  {t('project.members.editDialog.sectionCert')}
                 </Typography>
-                <Grid container spacing={2}>
-                  <Grid size={{ xs: 12, sm: 4 }}>
-                    <TextField
-                      select
-                      label={t('project.members.certStatus')}
-                      value={certStatus}
-                      onChange={(e) => setCertStatus(e.target.value)}
-                      fullWidth
-                      size="small"
-                      disabled={!isEditable}
-                    >
-                      {CERT_STATUS_OPTIONS.map((opt) => (
-                        <MenuItem key={opt || 'none'} value={opt}>
-                          {certOptionLabel(opt)}
-                        </MenuItem>
-                      ))}
-                      {certStatus && !CERT_STATUS_OPTIONS.includes(certStatus as (typeof CERT_STATUS_OPTIONS)[number]) && (
-                        <MenuItem value={certStatus}>{certStatus}</MenuItem>
-                      )}
-                    </TextField>
+
+                {projectCerts.length === 0 && clientCerts.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                    {t('project.members.editDialog.noCertYet')}
+                  </Typography>
+                ) : (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1.5 }}>
+                    {projectCerts.map((c) => (
+                      <Chip
+                        key={`proj-${c.id}`}
+                        size="small"
+                        color="secondary"
+                        variant="outlined"
+                        label={`${t('employee.cert.type.project')}: ${c.level}${c.certified_at ? ` (${formatDate(c.certified_at)})` : ''}`}
+                        onDelete={canEdit ? () => deleteProjectCertMutation.mutate(c.id) : undefined}
+                      />
+                    ))}
+                    {clientCerts.map((c) => (
+                      <Chip
+                        key={`cli-${c.id}`}
+                        size="small"
+                        color="primary"
+                        variant="outlined"
+                        label={`${t('employee.cert.type.client')}: ${c.level}${c.certified_at ? ` (${formatDate(c.certified_at)})` : ''}`}
+                        onDelete={canEdit ? () => deleteClientCertMutation.mutate(c.id) : undefined}
+                      />
+                    ))}
+                  </Box>
+                )}
+
+                {canEdit && (
+                  <Grid container spacing={1.5} sx={{ alignItems: 'center' }}>
+                    <Grid size={{ xs: 12, sm: 3 }}>
+                      <TextField
+                        select
+                        size="small"
+                        fullWidth
+                        label={t('project.members.certifications')}
+                        value={certScope}
+                        onChange={(e) => setCertScope(e.target.value as 'project' | 'client')}
+                      >
+                        <MenuItem value="project">{t('project.members.editDialog.certScopeProject')}</MenuItem>
+                        {clientId > 0 && (
+                          <MenuItem value="client">
+                            {t('project.members.editDialog.certScopeClient', { client: clientName || `#${clientId}` })}
+                          </MenuItem>
+                        )}
+                      </TextField>
+                    </Grid>
+                    <Grid size={{ xs: 12, sm: 3 }}>
+                      <TextField
+                        size="small"
+                        fullWidth
+                        label={t('project.members.editDialog.certLevel')}
+                        placeholder="L1 / L2 / L3"
+                        value={certLevel}
+                        onChange={(e) => setCertLevel(e.target.value)}
+                      />
+                    </Grid>
+                    <Grid size={{ xs: 12, sm: 3 }}>
+                      <TextField
+                        type="date"
+                        size="small"
+                        fullWidth
+                        label={t('project.members.editDialog.certifiedAt')}
+                        value={certifiedAt}
+                        onChange={(e) => setCertifiedAt(e.target.value)}
+                        slotProps={{ inputLabel: { shrink: true } }}
+                      />
+                    </Grid>
+                    <Grid size={{ xs: 12, sm: 3 }}>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<AddIcon />}
+                        fullWidth
+                        disabled={!certLevel.trim() || !certifiedAt || addCertMutation.isPending}
+                        onClick={() => addCertMutation.mutate()}
+                      >
+                        {t('project.members.editDialog.addCertBtn')}
+                      </Button>
+                    </Grid>
                   </Grid>
-                  <Grid size={{ xs: 12, sm: 4 }}>
-                    <TextField
-                      label={t('project.members.plannedCertDate')}
-                      type="date"
-                      value={plannedCertDate}
-                      onChange={(e) => setPlannedCertDate(e.target.value)}
-                      fullWidth
-                      size="small"
-                      disabled={!isEditable}
-                      slotProps={{ inputLabel: { shrink: true } }}
-                    />
-                  </Grid>
-                  <Grid size={{ xs: 12, sm: 4 }}>
-                    <TextField
-                      label={t('project.members.settlementEntity')}
-                      value={settlementEntity}
-                      onChange={(e) => setSettlementEntity(e.target.value)}
-                      fullWidth
-                      size="small"
-                      disabled={!isEditable}
-                    />
-                  </Grid>
-                  <Grid size={{ xs: 12 }}>
-                    <TextField
-                      label={t('project.members.notes')}
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      fullWidth
-                      multiline
-                      minRows={2}
-                      size="small"
-                      disabled={!isEditable}
-                    />
-                  </Grid>
-                </Grid>
+                )}
+
+                <Box sx={{ mt: 2 }}>
+                  <TextField
+                    label={t('project.members.notes')}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    fullWidth
+                    multiline
+                    minRows={2}
+                    size="small"
+                    disabled={!isEditable}
+                  />
+                </Box>
               </Box>
             </Box>
           ) : (
