@@ -224,16 +224,42 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 	}
 
 	if filter.DepartmentID != nil {
-		conditions = append(conditions, fmt.Sprintf(`EXISTS (
-			WITH RECURSIVE subdepts AS (
-				SELECT id FROM departments WHERE id = $%d AND deleted_at IS NULL
-				UNION ALL
-				SELECT d.id FROM departments d JOIN subdepts s ON d.parent_id = s.id WHERE d.deleted_at IS NULL
-			)
-			SELECT 1 FROM employee_departments ed WHERE ed.employee_id = e.id AND ed.department_id IN (SELECT id FROM subdepts)
-		)`, argIndex))
-		args = append(args, *filter.DepartmentID)
-		argIndex++
+		if *filter.DepartmentID == -1 {
+			conditions = append(conditions, `NOT EXISTS (
+				SELECT 1 FROM employee_departments ed
+				JOIN departments d ON d.id = ed.department_id AND d.deleted_at IS NULL
+				WHERE ed.employee_id = e.id
+			)`)
+		} else {
+			conditions = append(conditions, fmt.Sprintf(`EXISTS (
+				WITH RECURSIVE subdepts AS (
+					SELECT id FROM departments WHERE id = $%d AND deleted_at IS NULL
+					UNION ALL
+					SELECT d.id FROM departments d JOIN subdepts s ON d.parent_id = s.id WHERE d.deleted_at IS NULL
+				)
+				SELECT 1 FROM employee_departments ed WHERE ed.employee_id = e.id AND ed.department_id IN (SELECT id FROM subdepts)
+			)`, argIndex))
+			args = append(args, *filter.DepartmentID)
+			argIndex++
+		}
+	}
+
+	if filter.ProjectID != nil {
+		if *filter.ProjectID == -1 {
+			conditions = append(conditions, `NOT EXISTS (
+				SELECT 1 FROM project_assignments pa
+				JOIN projects p ON p.id = pa.project_id AND p.deleted_at IS NULL
+				WHERE pa.employee_id = e.id AND pa.deleted_at IS NULL AND pa.status = 'active'
+			)`)
+		} else {
+			conditions = append(conditions, fmt.Sprintf(`EXISTS (
+				SELECT 1 FROM project_assignments pa
+				JOIN projects p ON p.id = pa.project_id AND p.deleted_at IS NULL
+				WHERE pa.employee_id = e.id AND pa.project_id = $%d AND pa.deleted_at IS NULL AND pa.status = 'active'
+			)`, argIndex))
+			args = append(args, *filter.ProjectID)
+			argIndex++
+		}
 	}
 
 	if filter.SelfEmployeeID != nil {

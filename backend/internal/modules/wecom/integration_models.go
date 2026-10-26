@@ -172,10 +172,13 @@ type PendingChangeFilter struct {
 
 // PendingChangeListResponse is the paginated response for ListPendingChanges.
 type PendingChangeListResponse struct {
-	Items    []*PendingChange `json:"items"`
-	Total    int              `json:"total"`
-	Page     int              `json:"page"`
-	PageSize int              `json:"page_size"`
+	Items                 []*PendingChange  `json:"items"`
+	Total                 int               `json:"total"`
+	Page                  int               `json:"page"`
+	PageSize              int               `json:"page_size"`
+	DepartmentNames       map[string]string `json:"department_names,omitempty"`
+	LocalDepartmentNames  map[string]string `json:"local_department_names,omitempty"`
+	LocalEmployeeNames    map[string]string `json:"local_employee_names,omitempty"`
 }
 
 // Request/Response types

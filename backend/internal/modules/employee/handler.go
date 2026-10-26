@@ -117,13 +117,20 @@ func (h *Handler) List(c *gin.Context) {
 	}
 	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 	// An id filter that is not an id is refused: ignoring it would answer with everybody as if it had matched.
+	// department_id and project_id also accept -1 to mean "unassigned / no data".
 	for _, f := range []struct {
-		param string
-		dst   **int
-	}{{"company_id", &filter.CompanyID}, {"workplace_id", &filter.WorkplaceID}, {"department_id", &filter.DepartmentID}} {
+		param           string
+		dst             **int
+		allowUnassigned bool
+	}{
+		{"company_id", &filter.CompanyID, false},
+		{"workplace_id", &filter.WorkplaceID, false},
+		{"department_id", &filter.DepartmentID, true},
+		{"project_id", &filter.ProjectID, true},
+	} {
 		if v := c.Query(f.param); v != "" {
 			id, err := strconv.Atoi(v)
-			if err != nil || id <= 0 {
+			if err != nil || (id <= 0 && !(f.allowUnassigned && id == -1)) {
 				response.Error(c, apperrors.Param(f.param))
 				return
 			}

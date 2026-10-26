@@ -19,9 +19,9 @@ function Multi({ initial = [] }: { initial?: number[] }) {
   return <DepartmentCascader departments={tree} label="部门" value={v} onChange={setV} />
 }
 
-function Single({ onValue }: { onValue?: (v: number | null) => void }) {
+function Single({ onValue, showUnassigned }: { onValue?: (v: number | null) => void; showUnassigned?: boolean }) {
   const [v, setV] = useState<number | null>(null)
-  return <DepartmentCascader multiple={false} departments={tree} label="部门" value={v} onChange={(x) => { setV(x); onValue?.(x) }} />
+  return <DepartmentCascader multiple={false} departments={tree} label="部门" value={v} onChange={(x) => { setV(x); onValue?.(x) }} showUnassigned={showUnassigned} />
 }
 
 const openPicker = () => fireEvent.click(document.querySelector('input[aria-haspopup="true"]')!)
@@ -97,5 +97,15 @@ describe('DepartmentCascader (single)', () => {
     )
     await user.click(document.querySelector('input[aria-haspopup="true"]')!)
     expect(await screen.findByText('暂无记录')).toBeInTheDocument()
+  })
+
+  it('offers "无数据" at the bottom when showUnassigned is enabled and emits -1', async () => {
+    const user = userEvent.setup()
+    let last: number | null | undefined
+    renderWithProviders(<Single showUnassigned onValue={(x) => { last = x }} />)
+    await user.click(document.querySelector('input[aria-haspopup="true"]')!)
+    await user.click(await screen.findByText('无数据'))
+    expect(last).toBe(-1)
+    expect((document.querySelector('input[aria-haspopup="true"]') as HTMLInputElement).value).toBe('无数据')
   })
 })

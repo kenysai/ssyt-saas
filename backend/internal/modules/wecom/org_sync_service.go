@@ -410,12 +410,94 @@ func (s *OrgSyncService) ListPendingChanges(ctx context.Context, filter *Pending
 		return nil, err
 	}
 
+	deptNames, localDeptNames := s.buildDepartmentNameLookups(ctx)
+	localEmpNames := s.buildLocalEmployeeNameLookup(ctx, items)
+
 	return &PendingChangeListResponse{
-		Items:    items,
-		Total:    total,
-		Page:     filter.Page,
-		PageSize: filter.PageSize,
+		Items:                items,
+		Total:                total,
+		Page:                 filter.Page,
+		PageSize:             filter.PageSize,
+		DepartmentNames:      deptNames,
+		LocalDepartmentNames: localDeptNames,
+		LocalEmployeeNames:   localEmpNames,
 	}, nil
+}
+
+// buildDepartmentNameLookups returns WeCom department ID -> full path and local department ID -> full path
+// so the review UI can display human-readable department names instead of bare IDs.
+func (s *OrgSyncService) buildDepartmentNameLookups(ctx context.Context) (map[string]string, map[string]string) {
+	wxNames := make(map[string]string)
+	localNames := make(map[string]string)
+
+	locals, err := s.localDepartments(ctx)
+	if err == nil {
+		for _, l := range locals {
+			localNames[strconv.Itoa(l.ID)] = l.Path
+		}
+	}
+
+	wxDepts, _, err := s.wecomDepartments(ctx)
+	if err == nil {
+		names := make(map[int]string, len(wxDepts))
+		parents := make(map[int]int, len(wxDepts))
+		for _, w := range wxDepts {
+			names[w.ID] = w.Name
+			parents[w.ID] = w.ParentID
+		}
+		for _, w := range wxDepts {
+			p := pathOf(w.ID, names, parents)
+			if p == "" {
+				p = w.Name
+			}
+			wxNames[strconv.Itoa(w.ID)] = p
+		}
+	}
+
+	// Fill any local department wx_dept_id that was not in staged proposals
+	if mapping, err := s.wxToLocal(ctx, s.pool); err == nil {
+		for wxID, localID := range mapping {
+			wxKey := strconv.Itoa(wxID)
+			if _, ok := wxNames[wxKey]; !ok {
+				if lp, ok := localNames[strconv.Itoa(localID)]; ok {
+					wxNames[wxKey] = lp
+				}
+			}
+		}
+	}
+
+	return wxNames, localNames
+}
+
+// buildLocalEmployeeNameLookup returns local employee ID -> "Name (EmployeeNo)" for items on the current page.
+func (s *OrgSyncService) buildLocalEmployeeNameLookup(ctx context.Context, items []*PendingChange) map[string]string {
+	out := make(map[string]string)
+	ids := make([]int, 0)
+	for _, it := range items {
+		if it.EntityType == "employee" && it.LocalEntityID != nil && *it.LocalEntityID > 0 {
+			ids = append(ids, *it.LocalEntityID)
+		}
+	}
+	if len(ids) == 0 {
+		return out
+	}
+	rows, err := s.pool.Query(ctx, `SELECT id, name, COALESCE(employee_no, '') FROM employees WHERE id = ANY($1)`, ids)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		var name, empNo string
+		if rows.Scan(&id, &name, &empNo) == nil {
+			if empNo != "" {
+				out[strconv.Itoa(id)] = fmt.Sprintf("%s (%s)", name, empNo)
+			} else {
+				out[strconv.Itoa(id)] = name
+			}
+		}
+	}
+	return out
 }
 
 // GetPendingChange retrieves a single staged change.

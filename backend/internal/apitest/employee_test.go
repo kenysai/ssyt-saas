@@ -237,3 +237,40 @@ func TestEmployeeCreateRefusesAnUnknownDepartment(t *testing.T) {
 		t.Fatal("the import assigned the unknown department")
 	}
 }
+
+func TestEmployeeListFiltersDepartmentAndProjectAndUnassigned(t *testing.T) {
+	env := testutil.New(t)
+	dept := env.Department(t, "BU-Test", 0)
+	client := env.Client(t, "C-Filter")
+	proj := env.Project(t, client, "P-Filter", "PF-1")
+
+	// Employee 1: has department + project
+	createEmp(t, env, map[string]any{"name": "WithBoth", "department_ids": []int{dept}, "project_id": proj})
+	// Employee 2: has department only
+	createEmp(t, env, map[string]any{"name": "OnlyDept", "department_ids": []int{dept}})
+	// Employee 3: has project only (no department)
+	createEmp(t, env, map[string]any{"name": "OnlyProj", "project_id": proj})
+	// Employee 4: neither department nor project
+	createEmp(t, env, map[string]any{"name": "Neither"})
+
+	// Filter by specific department -> WithBoth, OnlyDept
+	if p := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/employees?department_id="+itoa(dept), nil)); p.Total != 2 {
+		t.Fatalf("department_id=%d expected 2, got %d", dept, p.Total)
+	}
+	// Filter by unassigned department (-1) -> OnlyProj, Neither
+	if p := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/employees?department_id=-1", nil)); p.Total != 2 {
+		t.Fatalf("department_id=-1 expected 2, got %d", p.Total)
+	}
+	// Filter by specific project -> WithBoth, OnlyProj
+	if p := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/employees?project_id="+itoa(proj), nil)); p.Total != 2 {
+		t.Fatalf("project_id=%d expected 2, got %d", proj, p.Total)
+	}
+	// Filter by unassigned project (-1) -> OnlyDept, Neither
+	if p := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/employees?project_id=-1", nil)); p.Total != 2 {
+		t.Fatalf("project_id=-1 expected 2, got %d", p.Total)
+	}
+	// Filter by both unassigned (-1) -> Neither
+	if p := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/employees?department_id=-1&project_id=-1", nil)); p.Total != 1 {
+		t.Fatalf("department_id=-1&project_id=-1 expected 1, got %d", p.Total)
+	}
+}

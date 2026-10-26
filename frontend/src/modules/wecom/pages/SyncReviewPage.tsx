@@ -28,19 +28,105 @@ const STATUS_COLORS: Record<PendingChangeStatus, 'default' | 'success' | 'error'
   superseded: 'default',
 }
 
+// Format a single field value in a pending change using department/employee name lookups.
+function formatDiffValue(
+  field: string,
+  val: unknown,
+  wxDeptNames: Record<string, string>,
+  localDeptNames: Record<string, string>,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string {
+  if (val === undefined || val === null || val === '') return '—'
+
+  const resolveDept = (raw: unknown): string => {
+    const k = String(raw)
+    if (k === '0' || k === '') return '—'
+    const name = wxDeptNames[k] || localDeptNames[k]
+    return name ? `${name} (#${k})` : `#${k}`
+  }
+
+  if (field === 'main_department_id' || field === 'wx_parent_id' || field === 'parentid' || field === 'parent_id') {
+    return resolveDept(val)
+  }
+  if (field === 'department' || field === 'is_leader_in_dept') {
+    if (Array.isArray(val)) {
+      if (val.length === 0) return '—'
+      if (field === 'department') {
+        return val.map(resolveDept).join('、')
+      }
+      return val.join(', ')
+    }
+    return resolveDept(val)
+  }
+  if (field === 'gender') {
+    if (val === 'male' || val === '1' || val === 1) return t('common.gender.male', { defaultValue: '男' })
+    if (val === 'female' || val === '2' || val === 2) return t('common.gender.female', { defaultValue: '女' })
+    return String(val)
+  }
+  if (Array.isArray(val)) {
+    return val.length ? val.join(', ') : '—'
+  }
+  return String(val)
+}
+
 // Renders the reviewable fields of a staged change as a readable summary.
-function renderSummary(change: PendingChange) {
+function renderSummary(
+  change: PendingChange,
+  wxDeptNames: Record<string, string>,
+  localDeptNames: Record<string, string>,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+) {
   const proposed = change.proposed_data ?? {}
   const current = change.current_data ?? {}
   return change.diff_fields
     .filter((f) => f !== 'wecom_userid')
     .map((f) => {
-      const local = current[f]
-      const remote = proposed[f]
-      const localStr = Array.isArray(local) ? local.join(', ') : (local ?? '—')
-      const remoteStr = Array.isArray(remote) ? remote.join(', ') : (remote ?? '—')
-      return { field: f, local: localStr, remote: remoteStr }
+      const label = t(`wecom.sync.review.field.${f}`, { defaultValue: f })
+      const localStr = formatDiffValue(f, current[f], wxDeptNames, localDeptNames, t)
+      const remoteStr = formatDiffValue(f, proposed[f], wxDeptNames, localDeptNames, t)
+      return { field: f, label, local: localStr, remote: remoteStr }
     })
+}
+
+// Renders a human-readable summary for a newly staged ('create') record.
+function renderCreateSummary(
+  change: PendingChange,
+  wxDeptNames: Record<string, string>,
+  localDeptNames: Record<string, string>,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string {
+  const p = change.proposed_data ?? {}
+  if (change.entity_type === 'department') {
+    const parts: string[] = []
+    const parentId = p.parentid ?? p.wx_parent_id
+    if (parentId !== undefined && parentId !== null && String(parentId) !== '0') {
+      const parentName = wxDeptNames[String(parentId)] || localDeptNames[String(parentId)]
+      parts.push(`${t('wecom.sync.review.field.wx_parent_id', { defaultValue: '上级部门' })}: ${parentName ? `${parentName} (#${parentId})` : `#${parentId}`}`)
+    }
+    const leaders = Array.isArray(p.department_leader) ? p.department_leader : []
+    if (leaders.length > 0) {
+      parts.push(`${t('wecom.sync.review.field.department_leader', { defaultValue: '部门负责人' })}: ${leaders.join(', ')}`)
+    }
+    return parts.length > 0
+      ? `${t('wecom.sync.review.newRecord')}（${parts.join(' · ')}）`
+      : t('wecom.sync.review.newRecord')
+  }
+  const parts: string[] = []
+  const mainDept = p.main_department ?? p.main_department_id
+  if (mainDept) {
+    const deptName = wxDeptNames[String(mainDept)] || localDeptNames[String(mainDept)]
+    parts.push(`${t('wecom.sync.review.field.main_department_id', { defaultValue: '主部门' })}: ${deptName ? `${deptName} (#${mainDept})` : `#${mainDept}`}`)
+  } else if (Array.isArray(p.department) && p.department.length > 0) {
+    const d0 = String(p.department[0])
+    const deptName = wxDeptNames[d0] || localDeptNames[d0]
+    parts.push(`${t('wecom.sync.review.field.department', { defaultValue: '所属部门' })}: ${deptName ? `${deptName} (#${d0})` : `#${d0}`}`)
+  }
+  if (p.position) {
+    parts.push(`${t('wecom.sync.review.field.position', { defaultValue: '岗位' })}: ${String(p.position)}`)
+  }
+  return parts.length > 0
+    ? `${t('wecom.sync.review.newRecord')}（${parts.join(' · ')}）`
+    : t('wecom.sync.review.newRecord')
 }
 
 // Reviews and triggers the WeCom sync of ONE kind of record. Departments and employees are
@@ -166,6 +252,9 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
 
   const items = data?.success ? data.data.items : []
   const total = data?.success ? data.data.total : 0
+  const wxDeptNames = data?.success ? (data.data.department_names ?? {}) : {}
+  const localDeptNames = data?.success ? (data.data.local_department_names ?? {}) : {}
+  const localEmpNames = data?.success ? (data.data.local_employee_names ?? {}) : {}
 
   // Without the permission for this kind there is nothing to show (admin passes automatically).
   if (!canSync) {
@@ -178,7 +267,46 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   }
 
   const columns: GridColDef[] = [
-    { field: 'wecom_id', headerName: t('wecom.sync.review.wecomId'), width: 140 },
+    { field: 'wecom_id', headerName: t('wecom.sync.review.wecomId'), width: 130 },
+    {
+      field: 'entity_name',
+      headerName: entityType === 'department'
+        ? t('wecom.sync.review.departmentName', { defaultValue: '部门名称 / 路径' })
+        : t('wecom.sync.review.employeeName', { defaultValue: '员工姓名' }),
+      width: entityType === 'department' ? 240 : 180,
+      renderCell: ({ row }: { row: PendingChange }) => {
+        const p = row.proposed_data ?? {}
+        const c = row.current_data ?? {}
+        if (row.entity_type === 'department') {
+          const name = String(p.name || c.name || wxDeptNames[row.wecom_id] || (row.local_entity_id ? localDeptNames[String(row.local_entity_id)] : '') || '—')
+          const fullPath = wxDeptNames[row.wecom_id] || (row.local_entity_id ? localDeptNames[String(row.local_entity_id)] : '')
+          return (
+            <Stack spacing={0} sx={{ py: 0.5, overflow: 'hidden' }}>
+              <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap title={name}>{name}</Typography>
+              {fullPath && fullPath !== name && (
+                <Typography variant="caption" color="text.secondary" noWrap title={fullPath}>{fullPath}</Typography>
+              )}
+            </Stack>
+          )
+        }
+        const empName = String(
+          p.name || c.name || (row.local_entity_id ? localEmpNames[String(row.local_entity_id)] : '') || row.wecom_id,
+        )
+        const alias = String(p.alias || c.alias || '')
+        return (
+          <Stack spacing={0} sx={{ py: 0.5, overflow: 'hidden' }}>
+            <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap title={empName}>
+              {alias && !empName.includes(alias) ? `${empName} (${alias})` : empName}
+            </Typography>
+            {row.local_entity_id && localEmpNames[String(row.local_entity_id)] && (
+              <Typography variant="caption" color="text.secondary" noWrap>
+                {localEmpNames[String(row.local_entity_id)]}
+              </Typography>
+            )}
+          </Stack>
+        )
+      },
+    },
     {
       field: 'change_type', headerName: t('wecom.sync.review.changeType'), width: 110,
       renderCell: ({ row }: { row: PendingChange }) => (
@@ -188,24 +316,32 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
       ),
     },
     {
-      field: 'summary', headerName: t('wecom.sync.review.differences'), flex: 1, minWidth: 260,
+      field: 'summary', headerName: t('wecom.sync.review.differences'), flex: 1, minWidth: 300,
       renderCell: ({ row }: { row: PendingChange }) => {
         if (row.change_type === 'create') {
-          return <Typography variant="body2" color="text.secondary">{t('wecom.sync.review.newRecord')}</Typography>
+          const text = renderCreateSummary(row, wxDeptNames, localDeptNames, t)
+          return <Typography variant="body2" color="text.secondary" noWrap title={text}>{text}</Typography>
         }
         if (row.change_type === 'remove') {
           return <Typography variant="body2" color="error">{t(`wecom.sync.review.removeNote.${row.entity_type}`)}</Typography>
         }
-        const diffs = renderSummary(row)
+        const diffs = renderSummary(row, wxDeptNames, localDeptNames, t)
         if (diffs.length === 0) {
           return <Typography variant="body2" color="text.secondary">{t('wecom.sync.review.noDiff')}</Typography>
         }
         return (
-          <Stack spacing={0.25}>
-            {diffs.map((d) => (
-              <Typography key={d.field} variant="caption" component="div" noWrap>
-                {`${d.field}: ${d.local} → ${d.remote}`}
-              </Typography>            ))}
+          <Stack spacing={0.25} sx={{ py: 0.25, overflow: 'hidden' }}>
+            {diffs.map((d) => {
+              const line = `${d.label}: ${d.local} → ${d.remote}`
+              return (
+                <Typography key={d.field} variant="caption" component="div" noWrap title={line}>
+                  <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{d.label}: </Box>
+                  <Box component="span" sx={{ color: 'text.secondary' }}>{d.local}</Box>
+                  <Box component="span" sx={{ mx: 0.5, color: 'warning.main', fontWeight: 600 }}>→</Box>
+                  <Box component="span" sx={{ color: 'primary.main', fontWeight: 500 }}>{d.remote}</Box>
+                </Typography>
+              )
+            })}
           </Stack>
         )
       },

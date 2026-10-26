@@ -141,6 +141,32 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ company_id: 2, workplace_id: undefined })))
     expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '杭州办公室'])
   })
+
+  it('filters by project and supports "无数据" (-1) on both project and department filters', async () => {
+    const list = vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [zhang, li, wang], total: 3, page: 1, pageSize: 20 }))
+    vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok(suggestions))
+    vi.spyOn(employeeApi, 'get').mockImplementation(async (id: number) => ok([zhang, li, wang].find((e) => e.id === id)!))
+    vi.spyOn(companyApi, 'list').mockResolvedValue(ok(companies))
+    vi.spyOn(workplaceApi, 'list').mockResolvedValue(ok(workplaces))
+    vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments: [{ id: 1, name: '研发中心', order_index: 0, created_at: '', updated_at: '' }] }) as never)
+    vi.spyOn(positionConfigApi, 'getActive').mockResolvedValue(ok([]) as never)
+    vi.spyOn(techStackConfigApi, 'listActive').mockResolvedValue(ok([]) as never)
+    vi.spyOn(projectApi, 'options').mockResolvedValue(ok([{ id: 50, name: '项目A', status: 'in_progress' }]) as never)
+    renderWithProviders(<EmployeeListPage />)
+    await screen.findByText('张三')
+
+    expect(await optionNames(selectOf(screen, '项目'))).toEqual(['全部', '项目A', '无数据'])
+    await choose(selectOf(screen, '项目'), '项目A')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ project_id: 50 })))
+
+    await choose(selectOf(screen, '项目'), '无数据')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ project_id: -1 })))
+
+    // Department filter "无数据"
+    await userEvent.click(document.querySelector('input[aria-haspopup="true"]')!)
+    await userEvent.click(await screen.findByText('无数据', { selector: 'span' }))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ department_id: -1 })))
+  })
 })
 
 describe('EmployeeListPage: workplace and Base地 in the form', () => {

@@ -48,7 +48,8 @@
     },
     "option": {
       "all": "全部",
-      "none": "无"
+      "none": "无",
+      "noData": "无数据"
     },
     "message": {
       "loading": "加载中...",
@@ -458,6 +459,7 @@
     },
     "filter": {
       "searchName": "搜索姓名",
+      "project": "项目",
       "company": "公司",
       "workplace": "职场",
       "baseCity": "Base地"
@@ -4185,10 +4187,34 @@
     "sync": {
       "review": {
         "wecomId": "企业微信ID",
+        "departmentName": "部门名称 / 路径",
+        "employeeName": "员工姓名",
         "changeType": "变更类型",
         "differences": "差异字段",
         "newRecord": "新增记录（企业微信来源）",
         "noDiff": "无可审阅差异",
+        "field": {
+          "name": "姓名/名称",
+          "wx_parent_id": "上级部门",
+          "parentid": "上级部门",
+          "parent_id": "上级部门",
+          "main_department_id": "主部门",
+          "department": "所属部门",
+          "department_leader": "部门负责人",
+          "is_leader_in_dept": "部门负责人标识",
+          "position": "岗位",
+          "external_position": "对外职务",
+          "email": "邮箱",
+          "phone": "手机",
+          "mobile": "手机",
+          "telephone": "座机",
+          "alias": "别名",
+          "english_name": "英文名",
+          "gender": "性别",
+          "address": "地址",
+          "order_index": "排序",
+          "order": "排序"
+        },
         "approve": "通过",
         "reject": "拒绝",
         "approved": "已通过",

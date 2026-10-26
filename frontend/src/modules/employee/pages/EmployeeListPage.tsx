@@ -89,7 +89,7 @@ function computeRowWarnings(
 }
 
 export function EmployeeListPage() {
-  const [search, setSearch] = useState({ name: '', status: '', gender: '', department_id: '', company_id: '', workplace_id: '', base_city: '' })
+  const [search, setSearch] = useState({ name: '', status: '', gender: '', department_id: '', project_id: '', company_id: '', workplace_id: '', base_city: '' })
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
   const selectedIds = Array.from(selection.ids, Number)
@@ -182,6 +182,7 @@ export function EmployeeListPage() {
     queryFn: () => employeeApi.list({
       ...search,
       department_id: search.department_id ? Number(search.department_id) : undefined,
+      project_id: search.project_id ? Number(search.project_id) : undefined,
       company_id: search.company_id ? Number(search.company_id) : undefined,
       workplace_id: search.workplace_id ? Number(search.workplace_id) : undefined,
       page: paginationModel.page + 1,
@@ -334,13 +335,13 @@ export function EmployeeListPage() {
     queryFn: () => techStackConfigApi.listActive(),
   })
 
-  // Projects the new employee can be put on; finished or cancelled ones are not offered.
+  // Projects for filtering and for assigning a new employee; finished or cancelled ones are not offered in the add modal.
   const { data: projectsData } = useQuery({
     queryKey: ['projects', 'options', 'assignable'],
     queryFn: () => projectApi.options({ limit: 500 }),
-    enabled: modalOpen && !editingEmp,
   })
-  const projectOptions = (projectsData?.success ? projectsData.data : []).filter(p => p.status !== 'completed' && p.status !== 'cancelled')
+  const allProjectOptions = projectsData?.success ? projectsData.data : []
+  const projectOptions = allProjectOptions.filter(p => p.status !== 'completed' && p.status !== 'cancelled')
 
   const activePositions = positionConfigData?.success ? positionConfigData.data.map(p => p.name) : []
   // the offer's position may not be in the position settings: it is offered as it is, with a hint
@@ -1007,11 +1008,29 @@ export function EmployeeListPage() {
             multiple={false}
             size="small"
             minWidth={150}
+            showUnassigned
+            unassignedLabel={t('common.option.noData', { defaultValue: '无数据' })}
             departments={deptData?.success ? deptData.data.departments : []}
             label={t('common.label.department')}
             value={search.department_id ? Number(search.department_id) : null}
             onChange={(id) => updateSearch({ department_id: id == null ? '' : String(id) })}
           />
+          <FormControl size="small" sx={{ minWidth: 160 }}>
+            <InputLabel>{t('employee.filter.project', { defaultValue: '项目' })}</InputLabel>
+            <Select
+              value={search.project_id}
+              label={t('employee.filter.project', { defaultValue: '项目' })}
+              onChange={(e) => updateSearch({ project_id: e.target.value })}
+            >
+              <MenuItem value="">{t('common.option.all')}</MenuItem>
+              {allProjectOptions.map((p) => (
+                <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>
+              ))}
+              <MenuItem value="-1" sx={{ borderTop: '1px solid', borderColor: 'divider', color: 'text.secondary' }}>
+                {t('common.option.noData', { defaultValue: '无数据' })}
+              </MenuItem>
+            </Select>
+          </FormControl>
           <Badge badgeContent={moreFilterCount} color="primary">
             <Button
               variant={moreFilterCount > 0 ? 'contained' : 'outlined'}

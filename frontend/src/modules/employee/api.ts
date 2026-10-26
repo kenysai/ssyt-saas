@@ -402,6 +402,7 @@ export const employeeApi = {
     name?: string
     employee_no?: string
     department_id?: number
+    project_id?: number
     company_id?: number
     workplace_id?: number
     base_city?: string
@@ -413,7 +414,8 @@ export const employeeApi = {
     const query = new URLSearchParams()
     if (params?.name) query.set('name', params.name)
     if (params?.employee_no) query.set('employee_no', params.employee_no)
-    if (params?.department_id) query.set('department_id', String(params.department_id))
+    if (params?.department_id !== undefined && params.department_id !== 0) query.set('department_id', String(params.department_id))
+    if (params?.project_id !== undefined && params.project_id !== 0) query.set('project_id', String(params.project_id))
     if (params?.company_id) query.set('company_id', String(params.company_id))
     if (params?.workplace_id) query.set('workplace_id', String(params.workplace_id))
     if (params?.base_city) query.set('base_city', params.base_city)

@@ -48,7 +48,8 @@
     },
     "option": {
       "all": "All",
-      "none": "None"
+      "none": "None",
+      "noData": "No data"
     },
     "message": {
       "loading": "Loading...",
@@ -458,6 +459,7 @@
     },
     "filter": {
       "searchName": "Search by name",
+      "project": "Project",
       "company": "Company",
       "workplace": "Workplace",
       "baseCity": "Base city"
@@ -4218,10 +4220,34 @@
     "sync": {
       "review": {
         "wecomId": "WeCom ID",
+        "departmentName": "Department / Path",
+        "employeeName": "Employee Name",
         "changeType": "Change",
         "differences": "Differences",
         "newRecord": "New record from WeCom",
         "noDiff": "No reviewable differences",
+        "field": {
+          "name": "Name",
+          "wx_parent_id": "Parent Department",
+          "parentid": "Parent Department",
+          "parent_id": "Parent Department",
+          "main_department_id": "Primary Department",
+          "department": "Departments",
+          "department_leader": "Department Leader",
+          "is_leader_in_dept": "Leader Flag",
+          "position": "Position",
+          "external_position": "External Title",
+          "email": "Email",
+          "phone": "Phone",
+          "mobile": "Mobile",
+          "telephone": "Telephone",
+          "alias": "Alias",
+          "english_name": "English Name",
+          "gender": "Gender",
+          "address": "Address",
+          "order_index": "Order",
+          "order": "Order"
+        },
         "approve": "Approve",
         "reject": "Reject",
         "approved": "Approved",

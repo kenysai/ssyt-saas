@@ -174,6 +174,9 @@ export interface PendingChangeListResponse {
   total: number
   page: number
   page_size: number
+  department_names?: Record<string, string>
+  local_department_names?: Record<string, string>
+  local_employee_names?: Record<string, string>
 }
 
 // API

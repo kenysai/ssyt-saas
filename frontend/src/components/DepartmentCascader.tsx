@@ -25,6 +25,8 @@ interface DepartmentCascaderSingleProps extends DepartmentCascaderBaseProps {
   multiple: false
   value: number | null
   onChange: (id: number | null) => void
+  showUnassigned?: boolean
+  unassignedLabel?: string
 }
 
 type DepartmentCascaderProps = DepartmentCascaderMultiProps | DepartmentCascaderSingleProps
@@ -52,8 +54,11 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
       }
     }
     walk(departments, '')
+    if (props.multiple === false && props.showUnassigned) {
+      map[-1] = props.unassignedLabel || t('common.option.noData', { defaultValue: '无数据' })
+    }
     return map
-  }, [departments])
+  }, [departments, props.multiple, props.multiple === false ? props.showUnassigned : false, props.multiple === false ? props.unassignedLabel : undefined, t])
 
   const nodeMap = useMemo(() => {
     const map: Record<number, Department> = {}
@@ -207,6 +212,28 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
                     </ListItemButton>
                   )
                 })}
+                {level === 0 && single && props.showUnassigned && (
+                  <ListItemButton
+                    key={-1}
+                    selected={props.value === -1}
+                    onClick={() => {
+                      props.onChange(-1)
+                      setOpen(false)
+                    }}
+                    sx={{ pl: 1.5, py: 0.5, borderTop: '1px solid', borderColor: 'divider', mt: 0.5 }}
+                  >
+                    <ListItemText
+                      primary={props.unassignedLabel || t('common.option.noData', { defaultValue: '无数据' })}
+                      slotProps={{
+                        primary: {
+                          noWrap: true,
+                          sx: props.value === -1 ? { fontWeight: 600, color: 'primary.main' } : { color: 'text.secondary' },
+                        },
+                      }}
+                    />
+                    {props.value === -1 && <CheckIcon fontSize="small" color="primary" sx={{ ml: 1 }} />}
+                  </ListItemButton>
+                )}
               </List>
             ))}
           </Box>
