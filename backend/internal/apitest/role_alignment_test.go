@@ -10,8 +10,9 @@ import (
 	"github.com/dgt-saas/backend/internal/testutil"
 )
 
-// 000207 lines the system roles up with what each of them is for. Roles are not reset between tests, so this
-// checks grants only (never the absence of a role's other permissions).
+// 000207 lines the system roles up with what each of them is for, 000208 makes the finance role the finance
+// director it already was in the running deployments. Roles are not reset between tests, so this checks grants
+// only (never the absence of a role's other permissions).
 func TestSystemRoleAlignment(t *testing.T) {
 	env := testutil.New(t)
 
@@ -63,6 +64,28 @@ func TestSystemRoleAlignment(t *testing.T) {
 	}
 	if men := roleMenus("finance"); !contains(men, "menu:projects") {
 		t.Errorf("finance must see the projects menu: %v", men)
+	}
+
+	// the finance director costs the payroll and reads the reports that tie it to its invoices, still read-only
+	if !has("finance", "employee:view") || !has("finance", "employee:view-sensitive") || !has("finance", "report:view") {
+		t.Error("the finance director must read the employees, their pay and the reports")
+	}
+	for _, perm := range []string{"employee:create", "employee:edit", "department:edit"} {
+		if has("finance", perm) {
+			t.Errorf("the finance director must not hold %s", perm)
+		}
+	}
+	for _, men := range []string{"menu:employees", "menu:reports"} {
+		if menus := roleMenus("finance"); !contains(menus, men) {
+			t.Errorf("finance must see the %s menu: %v", men, menus)
+		}
+	}
+	var name string
+	if err := env.Pool.QueryRow(context.Background(), `SELECT name FROM roles WHERE code = 'finance'`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if name != "财务总监" {
+		t.Errorf("the finance role is the finance director, got %q", name)
 	}
 
 	// HR keeps the organization (the director writes it) and owns recruiting

@@ -373,8 +373,9 @@ func TestReportDepartmentSummary(t *testing.T) {
 	}
 }
 
-// The two summaries follow the request's data scope: a department-scoped manager counts only the people of its own
-// departments, and a person-scoped employee only sees the projects it is on.
+// The summaries follow the request's data scope: a department-scoped manager counts only the people of its own
+// departments and lists only the projects its people lead, manage or staff, and a person-scoped employee only sees
+// the projects it is on.
 func TestReportSummariesFollowTheDataScope(t *testing.T) {
 	f := newReportFixture(t)
 	scopedRole := func(code, scope string) string {
@@ -387,7 +388,9 @@ func TestReportSummariesFollowTheDataScope(t *testing.T) {
 	}
 	// the manager sits in R-Root (with its sub-department Child): an unrelated department's person is not counted
 	sibling := f.env.Department(t, "R-Sibling", 0)
-	f.env.Employee(t, "Dave", sibling)
+	dave := f.env.Employee(t, "Dave", sibling)
+	p3 := f.env.Project(t, f.env.QueryInt(t, `SELECT client_id FROM projects WHERE id = $1`, f.p1), "P3", "P3")
+	f.env.Assignment(t, dave, p3, 100, "2025-01-01", "")
 	manager := f.env.CreateUser(t, "t-rep-dept", f.carol, scopedRole("t_rep_dept", "department"))
 	got := items(t, func() map[string]any {
 		r := f.env.Do(t, manager, "GET", "/api/reports/department-summary", nil)
@@ -415,6 +418,17 @@ func TestReportSummariesFollowTheDataScope(t *testing.T) {
 	projects := items(t, r.Map(t))
 	if len(projects) != 1 || projects[0]["project_name"] != "P1" {
 		t.Fatalf("a person-scoped report listed other projects: %v", projects)
+	}
+	// so the department-scoped manager lists the projects its own people staff, and only those: P3 is R-Sibling's
+	projects = items(t, f.ok(t, "/api/reports/project-summary"))
+	if len(projects) != 3 {
+		t.Fatalf("the company has three projects: %v", projects)
+	}
+	r = f.env.Do(t, manager, "GET", "/api/reports/project-summary", nil)
+	want(t, r, 200)
+	scoped := items(t, r.Map(t))
+	if len(scoped) != 2 || byName(scoped, "project_name", "P3") != nil {
+		t.Fatalf("a department-scoped report listed another department's project: %v", scoped)
 	}
 }
 
@@ -488,7 +502,7 @@ func TestRolesThatShowTheMenuCanReadItsData(t *testing.T) {
 		{"project_manager", 200, 200}, // both menus
 		{"employee", 200, 403},        // dashboard only
 		{"administration", 200, 403},  // dashboard only: the menu showed but the data was refused before
-		{"finance", 200, 403},         // dashboard only: same
+		{"finance", 200, 200},         // both menus: the finance director reads the reports (000208)
 	}
 	for _, c := range cases {
 		who := env.CreateUser(t, "u-"+c.role, 0, c.role)

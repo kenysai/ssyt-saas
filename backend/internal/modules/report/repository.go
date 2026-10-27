@@ -49,6 +49,37 @@ func (r *Repository) EmployeeMetaByIDs(ctx context.Context, ids []int) (map[int]
 	return out, rows.Err()
 }
 
+// projectScope binds the request's data scope to args (see package datascope) and returns the condition a project
+// row has to meet under it, or "" when the request is not limited: a person-scoped one sees the projects it leads or
+// staffs, a department-scoped one the projects its own people lead, manage or staff. assignments is the alias to
+// probe in project_assignments. Only the project's own columns are read, so every figure of a listed row stays the
+// whole project's, as on the project pages.
+func projectScope(ctx context.Context, args *[]any, assignments string) string {
+	if selfEmpID, self := datascope.IsSelf(ctx); self {
+		*args = append(*args, selfEmpID)
+		return projectScopeCond(ctx, assignments, len(*args))
+	}
+	ids, scoped := datascope.From(ctx)
+	if !scoped {
+		return ""
+	}
+	*args = append(*args, ids)
+	return projectScopeCond(ctx, assignments, len(*args))
+}
+
+// projectScopeCond is the SQL behind projectScope, at the placeholder holding its argument.
+func projectScopeCond(ctx context.Context, assignments string, argIndex int) string {
+	if _, self := datascope.IsSelf(ctx); self {
+		return fmt.Sprintf(`(p.owner_id = $%[1]d OR p.project_manager_id = $%[1]d OR EXISTS (
+			SELECT 1 FROM project_assignments %[2]s
+			WHERE %[2]s.project_id = p.id AND %[2]s.employee_id = $%[1]d AND %[2]s.deleted_at IS NULL))`, argIndex, assignments)
+	}
+	people := fmt.Sprintf(`IN (SELECT sed.employee_id FROM employee_departments sed WHERE sed.department_id = ANY($%d))`, argIndex)
+	return fmt.Sprintf(`(p.owner_id %[1]s OR p.project_manager_id %[1]s OR EXISTS (
+		SELECT 1 FROM project_assignments %[2]s
+		WHERE %[2]s.project_id = p.id AND %[2]s.employee_id %[1]s AND %[2]s.deleted_at IS NULL))`, people, assignments)
+}
+
 func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFilter) ([]ProjectSummaryReport, error) {
 	query := `
 		SELECT p.id, p.name, p.code, c.name, p.status, p.phase, e.name,
@@ -74,15 +105,8 @@ func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFi
 		args = append(args, f.OwnerID)
 		conds = append(conds, fmt.Sprintf("(p.owner_id = $%d OR p.project_manager_id = $%d)", len(args), len(args)))
 	}
-	if selfEmpID, self := datascope.IsSelf(ctx); self {
-		args = append(args, selfEmpID)
-		idx := len(args)
-		conds = append(conds, fmt.Sprintf(`(
-			p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
-				SELECT 1 FROM project_assignments pa
-				WHERE pa.project_id = p.id AND pa.employee_id = $%d AND pa.deleted_at IS NULL
-			)
-		)`, idx, idx, idx))
+	if cond := projectScope(ctx, &args, "pa"); cond != "" {
+		conds = append(conds, cond)
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
@@ -365,15 +389,8 @@ func (r *Repository) ListProjectsForManmonth(ctx context.Context, clientID, proj
 		args = append(args, projectID)
 		conds = append(conds, fmt.Sprintf("p.id = $%d", len(args)))
 	}
-	if selfEmpID, self := datascope.IsSelf(ctx); self {
-		args = append(args, selfEmpID)
-		idx := len(args)
-		conds = append(conds, fmt.Sprintf(`(
-			p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
-				SELECT 1 FROM project_assignments pa
-				WHERE pa.project_id = p.id AND pa.employee_id = $%d AND pa.deleted_at IS NULL
-			)
-		)`, idx, idx, idx))
+	if cond := projectScope(ctx, &args, "pa"); cond != "" {
+		conds = append(conds, cond)
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
@@ -471,15 +488,8 @@ func (r *Repository) ListCertificationCoverage(ctx context.Context, f *Certifica
 		args = append(args, f.Status)
 		conds = append(conds, fmt.Sprintf("p.status = $%d", len(args)))
 	}
-	if selfEmpID, self := datascope.IsSelf(ctx); self {
-		args = append(args, selfEmpID)
-		idx := len(args)
-		conds = append(conds, fmt.Sprintf(`(
-			p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
-				SELECT 1 FROM project_assignments pa
-				WHERE pa.project_id = p.id AND pa.employee_id = $%d AND pa.deleted_at IS NULL
-			)
-		)`, idx, idx, idx))
+	if cond := projectScope(ctx, &args, "pa"); cond != "" {
+		conds = append(conds, cond)
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
@@ -614,15 +624,8 @@ func (r *Repository) ListProjectChurn(ctx context.Context, f *ProjectChurnFilter
 		args = append(args, f.Status)
 		projConds = append(projConds, fmt.Sprintf("p.status = $%d", len(args)))
 	}
-	if selfEmpID, self := datascope.IsSelf(ctx); self {
-		args = append(args, selfEmpID)
-		idx := len(args)
-		projConds = append(projConds, fmt.Sprintf(`(
-			p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
-				SELECT 1 FROM project_assignments pa2
-				WHERE pa2.project_id = p.id AND pa2.employee_id = $%d AND pa2.deleted_at IS NULL
-			)
-		)`, idx, idx, idx))
+	if cond := projectScope(ctx, &args, "pa2"); cond != "" {
+		projConds = append(projConds, cond)
 	}
 	projWhere := "p.deleted_at IS NULL"
 	if len(projConds) > 0 {

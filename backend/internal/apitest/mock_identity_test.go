@@ -33,12 +33,13 @@ func TestMockTokenActsAsARole(t *testing.T) {
 	want(t, env.Do(t, pm, "POST", "/api/invoice-sellers", sellerBody("By pm")), 403)
 	want(t, env.Do(t, pm, "GET", "/api/invoice-sellers", nil), 200)
 	want(t, env.Do(t, pm, "POST", "/api/invoices", invoiceBody(seller, "2026-08-07")), 201)
-	want(t, env.Do(t, finance, "GET", "/api/employees", nil), 403) // finance has no employee access
-	want(t, env.Do(t, finance, "GET", "/api/reports/dashboard", nil), 200)  // its menu shows the dashboard, so the page must load
+	want(t, env.Do(t, finance, "GET", "/api/employees", nil), 200)          // the finance director costs the payroll
+	want(t, env.Do(t, finance, "GET", "/api/reports/dashboard", nil), 200) // its menu shows the dashboard, so the page must load
 
-	// the menus follow the role: finance sees the dashboard, the projects it bills and the toolbox, nothing else
+	// the menus follow the role: the dashboard, the people and reports it costs, the projects it bills and the toolbox
 	fm := menusOf(t, env, finance)
-	if !contains(fm, "menu:tools") || !contains(fm, "menu:dashboard") || !contains(fm, "menu:projects") || contains(fm, "menu:employees") {
+	if !contains(fm, "menu:tools") || !contains(fm, "menu:dashboard") || !contains(fm, "menu:projects") ||
+		!contains(fm, "menu:employees") || !contains(fm, "menu:reports") || contains(fm, "menu:system-settings") {
 		t.Fatalf("finance menus: %v", fm)
 	}
 	if pmm := menusOf(t, env, pm); !contains(pmm, "menu:projects") || !contains(pmm, "menu:tools") || contains(pmm, "menu:system-settings") {
@@ -103,7 +104,7 @@ func TestMockRolesListIsPublicInDevelopment(t *testing.T) {
 	for _, role := range roles {
 		codes[role["code"]] = role["name"]
 	}
-	if codes["finance"] != "财务" || codes["project_manager"] != "项目经理" || codes["admin"] == "" {
+	if codes["finance"] != "财务总监" || codes["project_manager"] != "项目经理" || codes["admin"] == "" {
 		t.Fatalf("roles: %v", codes)
 	}
 }
