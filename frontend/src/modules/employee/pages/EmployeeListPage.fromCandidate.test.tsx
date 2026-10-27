@@ -30,7 +30,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1600)
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1600)
-  useAuthStore.setState({ permissions: ['employee:view', 'employee:create', 'employee:view-sensitive'], user: null })
+  useAuthStore.setState({ permissions: ['employee:view', 'employee:create', 'employee:view-sensitive', 'employee:view-salary'], user: null })
   vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [wang], total: 1, page: 1, pageSize: 20 }))
   vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok([]))
   vi.spyOn(employeeApi, 'get').mockResolvedValue(ok(wang))
@@ -79,7 +79,7 @@ describe('EmployeeListPage opened from a candidate', () => {
     useAuthStore.setState({ permissions: ['employee:view', 'employee:create'], user: null })
     const dialog = await showFromCandidate(draftOf({ salary: null }))
     expect(within(dialog).queryByRole('checkbox', { name: /写入 HR 资料/ })).not.toBeInTheDocument()
-    expect(within(dialog).getByText(/请由有「查看敏感信息」权限的人在员工详情里录入/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/请由有「查看薪资」权限的人在员工详情里录入/)).toBeInTheDocument()
   })
 
   it('cannot be saved while an employee with the same phone exists; the way out is to link to that employee', async () => {

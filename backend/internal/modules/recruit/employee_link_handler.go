@@ -14,7 +14,7 @@ func (h *Handler) WithEmployees(e EmployeeCreator) *Handler {
 	return h
 }
 
-const ctxEmployeeSensitive = "recruit.employee_sensitive"
+const ctxEmployeeSalary = "recruit.employee_salary"
 
 // registerEmployeeLinkRoutes registers the routes that turn a candidate into an employee (called at the end of
 // RegisterRoutes). They carry the recruitment owner scope (which candidates) and the employee data scope (which
@@ -28,11 +28,12 @@ func (h *Handler) registerEmployeeLinkRoutes(r *gin.RouterGroup, rbac *auth.RBAC
 	edit := rbac.RequireDBPermission("recruit:edit")
 	createEmployee := rbac.RequireDBPermission("employee:create")
 	viewEmployee := rbac.RequireDBPermission("employee:view")
-	sensitive := func(c *gin.Context) {
-		c.Set(ctxEmployeeSensitive, rbac.HasDBPermission(c, "employee:view-sensitive"))
+	// the pay of the draft is the pay of the employee record: employee:view-salary, not the personal fields
+	salary := func(c *gin.Context) {
+		c.Set(ctxEmployeeSalary, rbac.HasDBPermission(c, "employee:view-salary"))
 	}
 
-	cands := r.Group("/candidates", rbac.InjectRecruitScope(), rbac.InjectDataScope(), sensitive)
+	cands := r.Group("/candidates", rbac.InjectRecruitScope(), rbac.InjectDataScope(), salary)
 	cands.GET("/:id/employee-link", view, h.GetEmployeeLink)
 	cands.GET("/:id/employee-draft", edit, createEmployee, h.GetEmployeeDraft)
 	cands.POST("/:id/create-employee", edit, createEmployee, h.CreateEmployee)
@@ -46,7 +47,7 @@ func employeeScope(c *gin.Context) EmployeeScope {
 }
 
 func canWriteSalary(c *gin.Context) bool {
-	v, _ := c.Get(ctxEmployeeSensitive)
+	v, _ := c.Get(ctxEmployeeSalary)
 	ok, _ := v.(bool)
 	return ok
 }

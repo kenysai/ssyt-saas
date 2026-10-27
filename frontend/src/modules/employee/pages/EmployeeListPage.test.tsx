@@ -419,3 +419,47 @@ describe('EmployeeListPage: why a save failed', () => {
     expect(await screen.findByText(i18n.t('employee.toast.createError'))).toBeInTheDocument()
   })
 })
+
+// employee:view-sensitive (birth date, address, emergency contact) and employee:view-salary (the pay) are two
+// permissions: the recruiter onboards with the first and reads no payroll with the second.
+describe('EmployeeListPage: the personal fields and the pay', () => {
+  const withPersonal = { ...zhang, birth_date: '1990-05-01T00:00:00Z', emergency_contact: '张三丰' }
+
+  const openDetails = async () => {
+    vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [withPersonal, li, wang], total: 3, page: 1, pageSize: 20 }))
+    vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok(suggestions))
+    vi.spyOn(employeeApi, 'get').mockResolvedValue(ok(withPersonal))
+    vi.spyOn(employeeApi, 'getAuditLogs').mockResolvedValue(ok({ items: [], total: 0 }))
+    const hrProfile = vi.spyOn(employeeApi, 'getHrProfile').mockResolvedValue(ok({ employee_id: 1, salary: 25000, salary_frequency: 'monthly', effective_date: '2025-01-01', updated_at: '2025-01-01T00:00:00Z' }))
+    vi.spyOn(companyApi, 'list').mockResolvedValue(ok(companies))
+    vi.spyOn(workplaceApi, 'list').mockResolvedValue(ok(workplaces))
+    vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments: [] }) as never)
+    vi.spyOn(positionConfigApi, 'getActive').mockResolvedValue(ok([]) as never)
+    vi.spyOn(techStackConfigApi, 'listActive').mockResolvedValue(ok([]) as never)
+    vi.spyOn(projectApi, 'options').mockResolvedValue(ok([]) as never)
+    renderWithProviders(<EmployeeListPage />)
+    const row = await rowOf('张三')
+    await userEvent.click(within(row).getByText('张三'))
+    const drawer = await screen.findByRole('dialog', { name: '员工详情' })
+    await userEvent.click(within(drawer).getByText('人事信息'))
+    return { drawer, hrProfile }
+  }
+
+  it('shows the birth date but no pay to the recruiter', async () => {
+    useAuthStore.setState({ permissions: ['employee:view', 'employee:view-sensitive'], user: null })
+    const { drawer, hrProfile } = await openDetails()
+    expect(await within(drawer).findByText('出生日期')).toBeInTheDocument()
+    expect(within(drawer).getByText('张三丰')).toBeInTheDocument()
+    expect(within(drawer).queryByText('薪资')).not.toBeInTheDocument()
+    expect(hrProfile).not.toHaveBeenCalled()
+  })
+
+  it('shows the pay to whoever may read it, next to the personal fields', async () => {
+    useAuthStore.setState({ permissions: ['employee:view', 'employee:view-sensitive', 'employee:view-salary'], user: null })
+    const { drawer, hrProfile } = await openDetails()
+    expect(await within(drawer).findByText('薪资')).toBeInTheDocument()
+    expect(within(drawer).getByText('25000')).toBeInTheDocument()
+    expect(within(drawer).getByText('出生日期')).toBeInTheDocument()
+    expect(hrProfile).toHaveBeenCalledWith(1)
+  })
+})

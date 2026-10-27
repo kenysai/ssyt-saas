@@ -1165,7 +1165,7 @@ export interface DuplicateMatch {
 
 export interface EmployeeDraft {
   draft: Pick<CreateEmployeeRequest, 'name' | 'phone' | 'email' | 'position' | 'company_id' | 'workplace_id' | 'base_city' | 'hire_date' | 'project_id'>
-  salary: { value: number; frequency: string; effective_date: string | null } | null // only for employee:view-sensitive
+  salary: { value: number; frequency: string; effective_date: string | null } | null // only for employee:view-salary
   dropped: { field: string; reason: string }[]
   matches: DuplicateMatch[]
   offer_id: number

@@ -43,7 +43,8 @@ func (h *Handler) checkScopeAccess(c *gin.Context, employeeID int) bool {
 }
 
 // desensitize clears HR-sensitive fields unless the caller holds
-// employee:view-sensitive.
+// employee:view-sensitive. The pay is not one of them: it never travels in the
+// employee payload, only through the hr-profile endpoints (employee:view-salary).
 func (h *Handler) desensitize(c *gin.Context, emp *Employee) {
 	if h.rbacMiddleware == nil || h.rbacMiddleware.HasDBPermission(c, "employee:view-sensitive") {
 		return
@@ -429,7 +430,7 @@ func (h *Handler) UpdateHRProfile(c *gin.Context) {
 		response.Error(c, ErrEmployeeNotFound)
 		return
 	}
-	// Editing HR salary profile requires employee:edit in addition to employee:view-sensitive,
+	// Editing the salary history requires employee:edit in addition to employee:view-salary,
 	// and is restricted to global-scope HR/Admin roles (department managers and finance are read-only).
 	if h.rbacMiddleware != nil && (!h.rbacMiddleware.HasDBPermission(c, "employee:edit") || auth.GetDataScope(c) != "all") {
 		response.Error(c, apperrors.Forbidden)

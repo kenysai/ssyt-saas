@@ -29,7 +29,7 @@ describe('CandidateEmployeeBanner', () => {
   it('shows no salary switch without the permission, and says who can enter the pay', () => {
     show({ salary: null, salaryElsewhere: true })
     expect(screen.queryByRole('checkbox', { name: /月薪/ })).not.toBeInTheDocument()
-    expect(screen.getByText(/请由有「查看敏感信息」权限的人在员工详情里录入/)).toBeInTheDocument()
+    expect(screen.getByText(/请由有「查看薪资」权限的人在员工详情里录入/)).toBeInTheDocument()
   })
 
   it('offers the onboarded switch only to a candidate that is still waiting to onboard', () => {

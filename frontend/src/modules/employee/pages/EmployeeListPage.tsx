@@ -158,6 +158,7 @@ export function EmployeeListPage() {
   const { t } = useTranslation()
   // hasPermission is called inside the selector so these re-evaluate once permissions load
   const canViewSensitive = useAuthStore(s => s.hasPermission('employee:view-sensitive'))
+  const canViewSalary = useAuthStore(s => s.hasPermission('employee:view-salary'))
   const canSyncWecom = useAuthStore(s => s.hasPermission('wecom:sync-employees'))
   const canCreate = useAuthStore(s => s.hasPermission('employee:create'))
   const canEdit = useAuthStore(s => s.hasPermission('employee:edit'))
@@ -166,7 +167,7 @@ export function EmployeeListPage() {
     const roles = s.user?.roles ?? []
     return (roles.includes('manager') || roles.includes('bu_leader')) && !roles.includes('admin') && !roles.includes('hr_director') && !roles.includes('hr')
   })
-  const canEditHrProfile = canViewSensitive && canEdit && !isManagerOnly
+  const canEditHrProfile = canViewSalary && canEdit && !isManagerOnly
   const navigate = useNavigate()
 
   const [searchParams, setSearchParams] = useSearchParams()
@@ -231,11 +232,11 @@ export function EmployeeListPage() {
     return choices
   }
 
-  // HR-sensitive profile (salary etc.), only fetched with employee:view-sensitive
+  // Salary history, only fetched with employee:view-salary
   const { data: hrProfileData } = useQuery({
     queryKey: ['employees', selectedEmp?.id, 'hr-profile'],
     queryFn: () => employeeApi.getHrProfile(selectedEmp!.id),
-    enabled: !!selectedEmp && canViewSensitive,
+    enabled: !!selectedEmp && canViewSalary,
   })
 
   // Active employee assets in DetailDrawer or Offboarding dialog
@@ -492,7 +493,7 @@ export function EmployeeListPage() {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employee.toast.deleteError'))),
   })
 
-  // HR profile editing state (employee:view-sensitive only)
+  // Salary editing state (employee:view-salary only)
   const [hrEditOpen, setHrEditOpen] = useState(false)
   const [hrForm, setHrForm] = useState({ salary: '', salary_frequency: 'monthly', effective_date: '', notes: '' })
 
@@ -1250,7 +1251,7 @@ export function EmployeeListPage() {
                 salary={candidateDraft.salary?.value ?? null}
                 writeSalary={candidateOpts.writeSalary}
                 onWriteSalaryChange={(v) => setCandidateOpts({ ...candidateOpts, writeSalary: v })}
-                salaryElsewhere={!canViewSensitive}
+                salaryElsewhere={!canViewSalary}
                 onLink={(id) => candidateLinkMutation.mutate(id)}
                 linking={candidateLinkMutation.isPending}
               />
@@ -1603,14 +1604,14 @@ export function EmployeeListPage() {
               </DetailSection>
             </Box>
 
-            {/* 人事信息（薪资等敏感数据，仅 employee:view-sensitive 可见） */}
-            {canViewSensitive && (
+            {/* 人事信息：敏感个人字段（employee:view-sensitive）与薪资（employee:view-salary）分开授权 */}
+            {(canViewSensitive || canViewSalary) && (
               <Accordion defaultExpanded={false} variant="outlined" disableGutters sx={{ mt: 3, '&:before': { display: 'none' } }}>
                 <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                   <Typography variant="subtitle2">{t('employee.hr.title')}</Typography>
                 </AccordionSummary>
                 <AccordionDetails>
-                  {(() => {
+                  {canViewSalary && (() => {
                     const p: EmployeeHRProfile | null = hrProfileData?.success ? hrProfileData.data : null
                     if (!hrProfileData) {
                       return <Typography variant="body2" color="text.secondary">{t('common.message.loading')}</Typography>

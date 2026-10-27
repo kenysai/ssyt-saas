@@ -369,7 +369,7 @@ export interface AuditLog {
   remark?: string
 }
 
-// HR-sensitive profile (salary etc.), only visible with employee:view-sensitive
+// Salary history, only visible with employee:view-salary
 export interface EmployeeHRProfile {
   employee_id: number
   salary?: number

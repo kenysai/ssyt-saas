@@ -9,7 +9,7 @@ import (
 )
 
 // HRProfile holds HR-sensitive employee data, isolated in employee_hr_profiles.
-// Only reachable through the employee:view-sensitive permission.
+// Only reachable through the employee:view-salary permission.
 type HRProfile struct {
 	EmployeeID     int        `json:"employee_id"`
 	Salary         *float64   `json:"salary,omitempty"`

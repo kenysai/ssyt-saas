@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	recEmp     = testutil.User("t-rec-emp")      // recruit view+edit, employee view+create; no employee:view-sensitive
+	recEmp     = testutil.User("t-rec-emp")      // recruit view+edit, employee view+create; no employee:view-salary
 	empCreate  = testutil.User("t-emp-only")     // employee view+create only
 	recEmpDept = testutil.User("t-rec-emp-dept") // like recEmp, employee data scope department (no departments: sees no employee)
 )
@@ -551,7 +551,7 @@ func TestEmployeeLinkPermissions(t *testing.T) {
 		t.Fatal("nothing was created")
 	}
 
-	t.Run("pay needs employee:view-sensitive", func(t *testing.T) {
+	t.Run("pay needs employee:view-salary", func(t *testing.T) {
 		before := employeeCount(t, env)
 		wantErr(t, env.Do(t, recEmp, "POST", empCreatePath(cid), empFormBody(t, env, "权限", map[string]any{"write_salary": true})), 403, "RECRUIT_EMPLOYEE_SALARY_FORBIDDEN")
 		if employeeCount(t, env) != before {

@@ -478,7 +478,7 @@
       "sectionProject": "项目分配",
       "fromCandidateBanner": "根据候选人「{{name}}」的已接受 Offer 预填。部门、职级、性别等 Offer 里没有的信息，请补充。",
       "fromCandidateDropped": "以下内容没能从 Offer 带入，请手动选择：{{fields}}",
-      "salaryElsewhere": "Offer 月薪不在这里写入：请由有「查看敏感信息」权限的人在员工详情里录入。",
+      "salaryElsewhere": "Offer 月薪不在这里写入：请由有「查看薪资」权限的人在员工详情里录入。",
       "duplicateReason": {
         "phone": "手机号相同",
         "email": "邮箱相同",

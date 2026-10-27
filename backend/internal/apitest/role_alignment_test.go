@@ -11,7 +11,8 @@ import (
 )
 
 // 000207 lines the system roles up with what each of them is for, 000208 makes the finance role the finance
-// director it already was in the running deployments. Roles are not reset between tests, so this checks grants
+// director it already was in the running deployments, 000209 and 000210 take the pay away from the recruiter and
+// give it a permission of its own. Roles are not reset between tests, so this checks grants
 // only (never the absence of a role's other permissions).
 func TestSystemRoleAlignment(t *testing.T) {
 	env := testutil.New(t)
@@ -54,7 +55,7 @@ func TestSystemRoleAlignment(t *testing.T) {
 		}
 	}
 	// the business line keeps its salary visibility, the department manager does not
-	if !has("bu_leader", "employee:view-sensitive") || has("manager", "employee:view-sensitive") {
+	if !has("bu_leader", "employee:view-salary") || has("manager", "employee:view-salary") {
 		t.Error("salary visibility must stay with bu_leader only")
 	}
 
@@ -67,7 +68,7 @@ func TestSystemRoleAlignment(t *testing.T) {
 	}
 
 	// the finance director costs the payroll and reads the reports that tie it to its invoices, still read-only
-	if !has("finance", "employee:view") || !has("finance", "employee:view-sensitive") || !has("finance", "report:view") {
+	if !has("finance", "employee:view") || !has("finance", "employee:view-salary") || !has("finance", "report:view") {
 		t.Error("the finance director must read the employees, their pay and the reports")
 	}
 	for _, perm := range []string{"employee:create", "employee:edit", "department:edit"} {
@@ -100,11 +101,12 @@ func TestSystemRoleAlignment(t *testing.T) {
 	if has("hr", "department:edit") || has("hr", "wecom:sync-departments") {
 		t.Error("hr reads the organization; writing it is the director's")
 	}
-	// the pay is the director's and the finance director's, not the recruiter's (000209)
-	if has("hr", "employee:view-sensitive") {
-		t.Error("hr must not read the pay")
+	// the recruiter onboards people - birth date, address, emergency contact - but never reads what anybody earns
+	// (000209, split into its own permission by 000210)
+	if !has("hr", "employee:view-sensitive") || has("hr", "employee:view-salary") {
+		t.Error("hr reads the personal fields, not the pay")
 	}
-	if !has("hr_director", "employee:view-sensitive") {
+	if !has("hr_director", "employee:view-salary") {
 		t.Error("hr_director must read the pay")
 	}
 	for _, perm := range []string{"department:edit", "wecom:sync-departments", "recruit:archive", "recruit:settings", "recruit:purge"} {

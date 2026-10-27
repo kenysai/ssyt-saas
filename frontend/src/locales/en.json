@@ -478,7 +478,7 @@
       "sectionProject": "Project assignment",
       "fromCandidateBanner": "Filled in from the accepted offer of candidate \"{{name}}\". Please add what the offer does not have: departments, level, gender and so on.",
       "fromCandidateDropped": "These could not be taken from the offer, please choose them: {{fields}}",
-      "salaryElsewhere": "The offer's pay is not written here: someone with the \"view sensitive data\" permission can enter it in the employee's details.",
+      "salaryElsewhere": "The offer's pay is not written here: someone with the \"view salary\" permission can enter it in the employee's details.",
       "duplicateReason": {
         "phone": "same phone number",
         "email": "same email",
