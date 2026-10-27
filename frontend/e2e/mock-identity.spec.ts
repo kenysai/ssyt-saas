@@ -18,11 +18,13 @@ test.describe('mock identity switcher', () => {
     await expect(switcher).toContainText('系统管理员')
     await expect(page.getByRole('button', { name: t('nav.employees') })).toBeVisible()
 
-    // finance: the dashboard and the toolbox only; all three invoice tabs
+    // the finance director: the payroll, its reports and the toolbox (all three invoice tabs), no settings
     await switchTo(page, '财务')
     await expect(switcher).toContainText('财务')
     await expect(page.getByRole('button', { name: t('nav.tools') })).toBeVisible()
-    await expect(page.getByRole('button', { name: t('nav.employees') })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: t('nav.employees') })).toBeVisible()
+    await expect(page.getByRole('button', { name: t('nav.reports') })).toBeVisible()
+    await expect(page.getByRole('button', { name: t('nav.systemSettings') })).toHaveCount(0)
     await page.goto('/tools/invoice')
     for (const tab of ['generate', 'history', 'sellers']) {
       await expect(page.getByRole('tab', { name: t(`invoice.tab.${tab}`) })).toBeVisible()
