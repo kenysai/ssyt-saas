@@ -18,7 +18,7 @@ test.describe('role editor: menus and permissions', () => {
     await api.dispose()
   })
 
-  test('menus come from the sidebar list, a menu without its data permission is flagged, and the permission dialog has no menu tab', async ({ page }) => {
+  test('menus come from the sidebar list, and a menu without its data permission is flagged in the same dialog', async ({ page }) => {
     const code = uniq('e2erole').toLowerCase()
     const name = uniq('E2ERole')
     const role = await api.post<{ id: number }>('/api/roles', { code, name, menu_codes: ['menu:projects'], data_scope: 'all' })
@@ -36,26 +36,24 @@ test.describe('role editor: menus and permissions', () => {
 
     const dialog = page.getByRole('dialog')
     // the menus offered are the sidebar's, including the settings menu that could not be granted before
-    await expect(dialog.getByLabel(t('nav.systemSettings'))).toBeVisible()
-    await expect(dialog.getByLabel(t('nav.tools'))).toBeVisible()
-    await expect(dialog.getByLabel(t('nav.projects'))).toBeChecked()
-    // shown, but the role cannot read projects
-    await expect(dialog.getByText(t('role.warning.menuNeeds', { menu: t('nav.projects'), permissions: '查看项目' }))).toBeVisible()
-    await dialog.getByRole('button', { name: t('common.action.cancel') }).click()
+    // exact: a permission is named 招聘系统设置, which a loose match also finds
+    await expect(dialog.getByLabel(t('nav.systemSettings'), { exact: true })).toBeVisible()
+    await expect(dialog.getByLabel(t('nav.tools'), { exact: true })).toBeVisible()
+    await expect(dialog.getByLabel(t('nav.projects'), { exact: true })).toBeChecked()
+    // shown, but the role cannot read projects: the menus and the permissions share one dialog, with no tabs
+    const warning = dialog.getByText(t('role.warning.menuNeeds', { menu: t('nav.projects'), permissions: '查看项目' }))
+    await expect(warning).toBeVisible()
+    await expect(dialog.getByRole('tab')).toHaveCount(0)
 
-    // give it the permission: the warning goes away; the dialog lists permissions only, no menu tab
-    await row.getByRole('button', { name: t('role.action.permissions') }).click()
-    const perms = page.getByRole('dialog')
-    await expect(perms.getByRole('tab')).toHaveCount(0)
-    await expect(perms.getByText(t('role.warning.menuNeeds', { menu: t('nav.projects'), permissions: '查看项目' }))).toBeVisible()
-    await perms.getByLabel('查看项目').check()
-    await expect(perms.getByText(t('role.warning.menuNeeds', { menu: t('nav.projects'), permissions: '查看项目' }))).toHaveCount(0)
-    await perms.getByRole('button', { name: t('common.action.save') }).click()
+    // ticking the permission in the same place clears the warning, and the save keeps it
+    await dialog.getByLabel('查看项目', { exact: true }).check()
+    await expect(warning).toHaveCount(0)
+    await dialog.getByRole('button', { name: t('common.action.save') }).click()
 
     await expect.poll(async () => (await api.get<{ permission_codes: string[] }>(`/api/roles/${role.id}/permissions`)).permission_codes)
       .toEqual(['project:view'])
   })
-  test('department data scope is not offered for a new choice, and a role that has it is shown with what it limits', async ({ page }) => {
+  test('the department data scope is offered with what it limits, and a role that has it opens on it', async ({ page }) => {
     const name = uniq('E2EScoped')
     const role = await api.post<{ id: number }>('/api/roles', { code: uniq('e2escoped').toLowerCase(), name, menu_codes: [], data_scope: 'department' })
     roleIds.push(role.id)
@@ -64,14 +62,16 @@ test.describe('role editor: menus and permissions', () => {
     await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
     await showAllRoles(page)
 
-    // creating: only "all data"
+    // creating: the three scopes are offered, and picking the department one says what it limits
     await page.getByRole('button', { name: t('role.action.create') }).click()
     const create = page.getByRole('dialog')
     await expect(create.getByRole('radio', { name: t('role.dataScope.all') })).toBeVisible()
-    await expect(create.getByRole('radio', { name: t('role.dataScope.department') })).toHaveCount(0)
+    await expect(create.getByRole('radio', { name: t('role.dataScope.department') })).toBeVisible()
+    await create.getByRole('radio', { name: t('role.dataScope.department') }).check()
+    await expect(create.getByText(t('role.dataScope.departmentLimits'))).toBeVisible()
     await create.getByRole('button', { name: t('common.action.cancel') }).click()
 
-    // a role that already has it keeps it visible, with the warning
+    // a role that already has it opens with it chosen, with the same explanation
     await page.getByRole('grid').hover()
     await page.mouse.wheel(0, 5000)
     await gridRow(page, name).getByRole('button', { name: t('common.action.edit') }).click()

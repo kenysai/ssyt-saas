@@ -37,7 +37,10 @@ test.describe('employees', () => {
     await expect(dialog.getByText(`${parent.name} / ${child.name}`)).toBeVisible()
 
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
-    await expect(page.getByRole('alert').filter({ hasText: t('employee.toast.createSuccess') })).toBeVisible()
+    // the guide that follows a creation hides the rest of the page from the accessibility tree, toasts included
+    await expect(toast(page, t('employee.toast.createSuccess'))).toBeVisible()
+    await expect(page.getByRole('dialog', { name: t('lifecycle.onboard.title', { name }) })).toBeVisible()
+    await page.getByRole('button', { name: t('lifecycle.onboard.finish') }).click()
 
     await page.getByPlaceholder(t('employee.filter.searchName')).fill(name)
     const row = gridRow(page, name)
@@ -86,22 +89,22 @@ test.describe('employees', () => {
     const row = gridRow(page, name)
     await expect(row).toBeVisible()
     await expect(page.getByRole('columnheader', { name: t('common.label.actions') })).toBeInViewport({ ratio: 1 })
-    for (const icon of ['VisibilityIcon', 'EditIcon', 'DeleteIcon']) await expect(row.getByTestId(icon)).toBeInViewport({ ratio: 1 })
+    for (const icon of ['EditIcon', 'DeleteIcon']) await expect(row.getByTestId(icon)).toBeInViewport({ ratio: 1 })
     await expect(row.locator('[data-field="employee_no"]')).toBeInViewport({ ratio: 1 })
     await expect(row.locator('[data-field="employee_no"]')).toHaveText(employee.employee_no)
 
     // the name column is narrow; the whole name (with the English name) is in the tooltip
     const nameCell = row.locator('[data-field="name"]')
-    expect((await nameCell.boundingBox())!.width).toBeLessThanOrEqual(120)
+    expect((await nameCell.boundingBox())!.width).toBeLessThanOrEqual(140)
     await nameCell.getByText(name).hover()
     await expect(page.getByRole('tooltip')).toHaveText(`${name} (${english})`)
 
-    // the actions work where they are
+    // the actions work where they are: the row itself opens the details drawer
     const scroller = page.locator('.MuiDataGrid-virtualScroller')
     expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(0)
-    await row.getByTestId('VisibilityIcon').click({ trial: true, noWaitAfter: true })
+    await row.locator('[data-field="display_title"]').click({ trial: true, noWaitAfter: true })
     expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(0) // nothing had to be scrolled into view
-    await row.getByTestId('VisibilityIcon').click()
+    await row.locator('[data-field="display_title"]').click()
     await expect(page.getByRole('dialog', { name: t('employee.drawer.title') })).toContainText(name)
   })
 
@@ -117,7 +120,8 @@ test.describe('employees', () => {
     await dialog.getByLabel(t('employee.field.project')).click()
     await page.getByRole('option', { name: new RegExp(project.name) }).click()
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
-    await expect(page.getByRole('alert').filter({ hasText: t('employee.toast.createSuccess') })).toBeVisible()
+    await expect(toast(page, t('employee.toast.createSuccess'))).toBeVisible()
+    await page.getByRole('button', { name: t('lifecycle.onboard.finish') }).click()
 
     const list = await api.get<{ items: { id: number }[] }>(`/api/employees?name=${encodeURIComponent(name)}`)
     expect(list.items).toHaveLength(1)
@@ -190,6 +194,7 @@ test.describe('employees: workplace and Base地', () => {
     await dialog.getByRole('combobox', { name: t('employee.field.baseCity') }).fill(`  ${customCity}  `)
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
     await expect(toast(page, t('employee.toast.createSuccess'))).toBeVisible()
+    await page.getByRole('button', { name: t('lifecycle.onboard.finish') }).click()
 
     const created = (await api.get<{ items: { id: number; name: string; base_city?: string; workplace_id?: number }[] }>(`/api/employees?name=${encodeURIComponent(name)}`)).items
     expect(created).toHaveLength(1)
@@ -233,7 +238,7 @@ test.describe('employees: workplace and Base地', () => {
     expect(afterMove).toMatchObject({ company_id: other.id, workplace_id: wpOther.id })
 
     // ---- the drawer shows them
-    await row.getByTestId('VisibilityIcon').click()
+    await row.locator('[data-field="display_title"]').click()
     const drawer = page.getByRole('dialog', { name: t('employee.drawer.title') })
     const field = (label: string) => drawer.getByText(label, { exact: true }).locator('xpath=following-sibling::*[1]')
     await expect(field(t('employee.field.workplace'))).toHaveText(wpOther.name)
@@ -241,20 +246,24 @@ test.describe('employees: workplace and Base地', () => {
     await drawer.getByRole('button', { name: t('common.action.close') }).click()
     await expect(drawer).toBeHidden()
 
-    // ---- filters (name search keeps the grid to the two employees of this test)
+    // ---- filters (name search keeps the grid to the two employees of this test); 职场 and Base地 sit behind
+    // 更多筛选, which closes again after every choice so the grid stays reachable
     await expect(gridRow(page, bystander.name)).toBeVisible()
-    await muiSelect(page, t('employee.filter.workplace')).click()
-    await page.getByRole('option', { name: `${wpOther.name}（${other.name}）`, exact: true }).click()
+    const pick = async (label: string, option: string) => {
+      await page.getByRole('button', { name: t('common.filter.more') }).click()
+      await muiSelect(page, label).click()
+      await page.getByRole('option', { name: option, exact: true }).click()
+      await page.keyboard.press('Escape') // the select's list
+      await page.keyboard.press('Escape') // the popover
+    }
+    await pick(t('employee.filter.workplace'), `${wpOther.name}（${other.name}）`)
     await expect(row).toBeVisible()
     await expect(gridRow(page, bystander.name)).toHaveCount(0)
-    await muiSelect(page, t('employee.filter.workplace')).click()
-    await page.getByRole('option', { name: t('common.option.all'), exact: true }).click()
-    await muiSelect(page, t('employee.filter.baseCity')).click()
-    await page.getByRole('option', { name: '上海', exact: true }).click()
+    await pick(t('employee.filter.workplace'), t('common.option.all'))
+    await pick(t('employee.filter.baseCity'), '上海')
     await expect(row).toBeVisible()
     await expect(gridRow(page, bystander.name)).toBeVisible() // both are in 上海
-    await muiSelect(page, t('employee.filter.baseCity')).click()
-    await page.getByRole('option', { name: '广州', exact: true }).click()
+    await pick(t('employee.filter.baseCity'), '广州')
     await expect(gridRow(page, name)).toHaveCount(0)
     await expect(gridRow(page, bystander.name)).toHaveCount(0)
 

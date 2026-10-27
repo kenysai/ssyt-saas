@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Api, t, toast, uniq } from './helpers'
+import { Api, deptRowMenu, t, toast, uniq } from './helpers'
 
 // The organization page: the tree on the left (managed in place), the people of the chosen department on the right.
 test.describe('organization page', () => {
@@ -55,7 +55,7 @@ test.describe('organization page', () => {
     const topId = Number((await topRow.getAttribute('data-testid'))!.replace('dept-row-', ''))
     created.push(topId)
 
-    await topRow.getByTitle(t('deptSettings.action.addChild')).click()
+    await deptRowMenu(topRow, t('deptSettings.action.addChild'))
     dialog = page.getByRole('dialog').filter({ hasText: t('deptSettings.dialog.add') })
     await dialog.getByLabel(t('deptSettings.field.name'), { exact: false }).fill(sub)
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
@@ -66,7 +66,7 @@ test.describe('organization page', () => {
     const made = await api.get<{ parent_id?: number }>(`/api/departments/${subId}`)
     expect(made.parent_id).toBe(topId)
 
-    await subRow.getByTitle(t('common.action.edit')).click()
+    await deptRowMenu(subRow, t('common.action.edit'))
     dialog = page.getByRole('dialog').filter({ hasText: t('deptSettings.dialog.edit') })
     await dialog.getByLabel(t('deptSettings.field.name'), { exact: false }).fill(renamed)
     await dialog.getByRole('button', { name: t('common.action.update') }).click()

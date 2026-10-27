@@ -8,6 +8,7 @@ test.describe('dashboard', () => {
   const employeeIds: number[] = []
   const projectIds: number[] = []
   const clientIds: number[] = []
+  const roleIds: number[] = []
   test.beforeAll(async () => {
     api = await Api.create()
   })
@@ -15,6 +16,7 @@ test.describe('dashboard', () => {
     for (const id of projectIds) await api.del(`/api/projects/${id}`)
     for (const id of employeeIds) await api.del(`/api/employees/${id}`)
     for (const id of clientIds) await api.del(`/api/clients/${id}`)
+    for (const id of roleIds) await api.del(`/api/roles/${id}`)
     await api.dispose()
   })
 
@@ -66,12 +68,24 @@ test.describe('dashboard', () => {
     await expect(page.getByRole('button', { name: t('nav.reportsEmployeeAllocation') })).toBeVisible()
   })
 
-  test('finance, who has the dashboard and the toolbox only, is told there is nothing to show', async ({ page }) => {
+  test('a role with the dashboard menu and no data permission is told there is nothing to show', async ({ page }) => {
+    // the blocks come from the menus of the other modules, so a role that has only the dashboard has none of them
+    const roleName = uniq('DashNone')
+    const role = await api.post<{ id: number }>('/api/roles', {
+      code: roleName.toLowerCase(),
+      name: roleName,
+      menu_codes: ['menu:dashboard'],
+      data_scope: 'all',
+    })
+    roleIds.push(role.id)
+    // the figures are only served to someone who may read reports; without it the page fails instead of emptying
+    await api.put(`/api/roles/${role.id}/permissions`, { permission_codes: ['report:view'] })
+
     await page.goto('/')
     // choosing a role reloads the page; wait for that, or the next step runs into it
     await page.getByRole('button', { name: t('nav.mockIdentity') }).click()
     const reloaded = page.waitForEvent('load')
-    await page.getByRole('menuitem', { name: '财务' }).click()
+    await page.getByRole('menuitem', { name: roleName }).click()
     await reloaded
     await expect(page.getByText(t('report.dashboard.nothingForYou'))).toBeVisible()
     await expect(page.getByRole('button', { name: t('report.dashboard.activeEmployeesLabel') })).toHaveCount(0)

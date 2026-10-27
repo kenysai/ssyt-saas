@@ -122,6 +122,12 @@ export class Api {
   }
 }
 
+/** The ⋮ menu of a department tree row: the row keeps one button, the actions are behind it. */
+export async function deptRowMenu(row: Locator, item: string) {
+  await row.getByRole('button', { name: t('common.label.actions') }).click()
+  await row.page().getByRole('menuitem', { name: item }).click()
+}
+
 /** The DataGrid row whose text contains `text`. */
 export function gridRow(page: Page, text: string): Locator {
   return page.getByRole('row').filter({ hasText: text })

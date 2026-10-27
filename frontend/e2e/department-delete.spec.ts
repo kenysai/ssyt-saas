@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { Api, t, uniq } from './helpers'
+import { Api, deptRowMenu, t, uniq } from './helpers'
 
 interface Node {
   id: number
@@ -35,7 +35,7 @@ test.describe('deleting a department', () => {
     await page.goto('/departments')
     const row = page.getByTestId(`dept-row-${id}`)
     await expect(row).toBeVisible()
-    await row.getByRole('button', { name: t('common.action.delete') }).click()
+    await deptRowMenu(row, t('common.action.delete'))
     return page.getByRole('dialog').filter({ hasText: t('deptSettings.delete.title') })
   }
 
