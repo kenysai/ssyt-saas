@@ -234,6 +234,18 @@ func TestHRProfileScopeAndPermissionEnforcement(t *testing.T) {
 	sysMgrUser := env.CreateUser(t, "u-sys-mgr", empInDept, "manager")
 	want(t, env.Do(t, sysMgrUser, "GET", "/api/employees/"+itoa(empInDept)+"/hr-profile", nil), 403)
 
+	// The recruiter role reads the employee, not the pay (000209). The birth date rides the same permission, so it
+	// is hidden from hr as well.
+	env.Exec(t, `UPDATE employees SET birth_date='1990-05-01' WHERE id=$1`, empInDept)
+	hrUser := env.CreateUser(t, "u-sys-hr", 0, "hr")
+	want(t, env.Do(t, hrUser, "GET", "/api/employees/"+itoa(empInDept)+"/hr-profile", nil), 403)
+	if emp := env.Do(t, hrUser, "GET", "/api/employees/"+itoa(empInDept), nil).Map(t); emp["birth_date"] != nil {
+		t.Errorf("hr read a personal field: %v", emp["birth_date"])
+	}
+	if emp := env.Do(t, admin, "GET", "/api/employees/"+itoa(empInDept), nil).Map(t); emp["birth_date"] == nil {
+		t.Error("the administrator lost the personal fields")
+	}
+
 	// 2. System 'bu_leader' role (业务线负责人: data_scope = department, has employee:view-sensitive + employee:edit)
 	buLeaderUser := env.CreateUser(t, "u-bu-leader", empInDept, "bu_leader")
 

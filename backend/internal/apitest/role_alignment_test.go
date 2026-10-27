@@ -100,6 +100,13 @@ func TestSystemRoleAlignment(t *testing.T) {
 	if has("hr", "department:edit") || has("hr", "wecom:sync-departments") {
 		t.Error("hr reads the organization; writing it is the director's")
 	}
+	// the pay is the director's and the finance director's, not the recruiter's (000209)
+	if has("hr", "employee:view-sensitive") {
+		t.Error("hr must not read the pay")
+	}
+	if !has("hr_director", "employee:view-sensitive") {
+		t.Error("hr_director must read the pay")
+	}
 	for _, perm := range []string{"department:edit", "wecom:sync-departments", "recruit:archive", "recruit:settings", "recruit:purge"} {
 		if !has("hr_director", perm) {
 			t.Errorf("hr_director must hold %s", perm)

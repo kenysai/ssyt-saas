@@ -77,18 +77,22 @@ func TestDashboardSplitsTheAllocationIssues(t *testing.T) {
 func TestDashboardAttentionCountsProjectsEndingSoon(t *testing.T) {
 	env := testutil.New(t)
 	client := env.Client(t, "C")
-	mk := func(name, status, endExpr string) {
-		env.Exec(t, `INSERT INTO projects (client_id, name, status, start_date, estimated_end_date) VALUES ($1,$2,$3,'2024-01-01',`+endExpr+`)`, client, name, status)
+	// The dashboard reads the Beijing business day; the database container runs in UTC, where CURRENT_DATE is still
+	// yesterday between 00:00 and 08:00 Beijing time. The project dates are written from the business day too.
+	day := bizdate.Today(time.Now()).Format("2006-01-02")
+	mk := func(name, status string, inDays int) {
+		env.Exec(t, `INSERT INTO projects (client_id, name, status, start_date, estimated_end_date)
+			VALUES ($1,$2,$3,'2024-01-01',$4::date + $5::int)`, client, name, status, day, inDays)
 	}
-	mk("in-10-days", "active", "CURRENT_DATE + 10")
-	mk("in-30-days", "active", "CURRENT_DATE + 30")
-	mk("today", "active", "CURRENT_DATE")
-	mk("in-60-days", "active", "CURRENT_DATE + 60") // not yet
-	mk("yesterday", "active", "CURRENT_DATE - 1")   // already past: not "ending soon"
-	mk("no-date", "active", "NULL")                 // no estimate
-	mk("done", "completed", "CURRENT_DATE + 5")     // not running any more
+	mk("in-10-days", "active", 10)
+	mk("in-30-days", "active", 30)
+	mk("today", "active", 0)
+	mk("in-60-days", "active", 60) // not yet
+	mk("yesterday", "active", -1)  // already past: not "ending soon"
+	env.Exec(t, `INSERT INTO projects (client_id, name, status, start_date) VALUES ($1,'no-date','active','2024-01-01')`, client)
+	mk("done", "completed", 5) // not running any more
 	deleted := env.Project(t, client, "deleted", "")
-	env.Exec(t, `UPDATE projects SET estimated_end_date = CURRENT_DATE + 5, deleted_at = now() WHERE id=$1`, deleted)
+	env.Exec(t, `UPDATE projects SET estimated_end_date = $2::date + 5, deleted_at = now() WHERE id=$1`, deleted, day)
 
 	if got := getDashboard(t, env, testutil.Admin).Attention.ProjectsEndingSoon; got != 3 {
 		t.Fatalf("projects_ending_30d = %d, want 3 (in 10 days, in 30 days, today)", got)
