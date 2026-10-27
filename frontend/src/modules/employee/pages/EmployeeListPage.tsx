@@ -894,9 +894,10 @@ export function EmployeeListPage() {
         )
       },
     },
-    { field: 'company', headerName: t('employee.field.company'), width: 120, valueGetter: (_, row) => (row as Employee).company?.name || '-' },
+    { field: 'company', headerName: t('employee.field.company'), width: 120, valueGetter: (_, row) => (row as Employee).company?.display_name || (row as Employee).company?.name || '-' },
     { field: 'base_city', headerName: t('employee.field.baseCity'), width: 90, valueGetter: (_, row) => (row as Employee).base_city || '-' },
     { field: 'workplace', headerName: t('employee.field.workplace'), width: 120, valueGetter: (_, row) => (row as Employee).workplace?.name || '-' },
+    { field: 'hire_date', headerName: t('employee.field.hireDate'), width: 110, valueGetter: (_, row) => (row as Employee).hire_date ? (row as Employee).hire_date!.substring(0, 10) : '-' },
     { field: 'email', headerName: t('employee.field.email'), flex: 1.2, minWidth: 160 },
     { field: 'phone', headerName: t('employee.field.phone'), width: 120 },
     {
@@ -1531,10 +1532,11 @@ export function EmployeeListPage() {
             </Box>
 
             <DetailSection title={t('employee.drawer.basic')}>
-              <DetailField label={t('employee.field.company')}>{selectedEmp.company?.name}</DetailField>
+              <DetailField label={t('employee.field.company')}>{selectedEmp.company?.display_name || selectedEmp.company?.name}</DetailField>
               <DetailField label={t('common.label.department')}>{selectedEmp.departments?.map((d) => d.department?.name).join(', ')}</DetailField>
               <DetailField label={t('employee.field.workplace')}>{selectedEmp.workplace?.name}</DetailField>
               <DetailField label={t('employee.field.baseCity')}>{selectedEmp.base_city}</DetailField>
+              <DetailField label={t('employee.field.hireDate')}>{selectedEmp.hire_date ? selectedEmp.hire_date.substring(0, 10) : null}</DetailField>
               <DetailField label={t('employee.field.displayTitle')}>{(() => {
                 const levelLabel = t(`employee.baseLevel.${selectedEmp.base_level}`, { defaultValue: selectedEmp.base_level })
                 const position = selectedEmp.position || ''

@@ -117,7 +117,7 @@ export function CompanySettings() {
       field: 'name',
       headerName: t('company.column.name'),
       flex: 1,
-      minWidth: 200,
+      minWidth: 240,
       renderCell: (p) => (
         <Box sx={{ minWidth: 0, lineHeight: 1.4 }}>
           <Typography variant="body2" noWrap>{p.row.name}</Typography>

@@ -531,10 +531,21 @@ func (r *Repository) GetUserDepartmentIDs(ctx context.Context, userID string) ([
 		),
 		subdepts AS (
 			SELECT d.id FROM departments d
-			JOIN employee_departments ed ON ed.department_id = d.id
-			JOIN employees e ON e.id = ed.employee_id
-			JOIN linked_emp le ON le.emp_id = e.id
-			WHERE d.deleted_at IS NULL AND e.deleted_at IS NULL
+			JOIN linked_emp le ON le.emp_id IS NOT NULL
+			JOIN employees e ON e.id = le.emp_id AND e.deleted_at IS NULL
+			WHERE d.deleted_at IS NULL
+			  AND (
+				d.leader_id = e.id
+				OR (
+					e.wecom_userid IS NOT NULL AND e.wecom_userid <> ''
+					AND d.department_leader IS NOT NULL AND d.department_leader <> ''
+					AND e.wecom_userid = ANY(string_to_array(d.department_leader, ','))
+				)
+				OR EXISTS (
+					SELECT 1 FROM employee_departments ed
+					WHERE ed.department_id = d.id AND ed.employee_id = e.id
+				)
+			  )
 			UNION ALL
 			SELECT d2.id FROM departments d2
 			JOIN subdepts s ON d2.parent_id = s.id

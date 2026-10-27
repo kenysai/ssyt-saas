@@ -103,7 +103,7 @@ export function WorkplaceSettings() {
         <Chip size="small" variant="outlined" color={p.row.type === 'own' ? 'primary' : 'default'} label={t(`workplace.label.${p.row.type}`)} />
       ),
     },
-    { field: 'company_name', headerName: t('workplace.column.company'), width: 150 },
+    { field: 'company_name', headerName: t('workplace.column.company'), width: 220, minWidth: 180 },
     { field: 'address', headerName: t('workplace.column.address'), flex: 1.2, minWidth: 160, valueGetter: (_, row) => row.address || '-' },
     {
       field: 'is_active',

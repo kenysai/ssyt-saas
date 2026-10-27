@@ -30,9 +30,9 @@ const workplaces = [
 ]
 
 const emp = (id: number, name: string, extra: Partial<Employee> = {}) =>
-  ({ id, name, employee_no: `E${id}`, base_level: 'senior', status: 'active', company_id: 1, company: { id: 1, name: '我司' }, departments: [], ...extra }) as Employee
+  ({ id, name, employee_no: `E${id}`, base_level: 'senior', status: 'active', company_id: 1, company: { id: 1, name: '江苏盛世云图数字科技有限公司', display_name: '盛世云图' }, departments: [], ...extra }) as Employee
 const zhang = emp(1, '张三', {
-  base_city: '上海', workplace_id: 10, workplace: { id: 10, name: '陆家嘴' },
+  base_city: '上海', workplace_id: 10, workplace: { id: 10, name: '陆家嘴' }, hire_date: '2024-03-15T00:00:00Z',
 })
 const li = emp(2, '李四')
 const wang = emp(3, '王五', {
@@ -338,13 +338,17 @@ describe('EmployeeListPage: the narrow name column', () => {
 })
 
 describe('EmployeeListPage: details drawer', () => {
-  it('shows the workplace and the Base地 when clicking the row', async () => {
+  it('shows the workplace, Base地, company display_name and hire_date in the table and drawer', async () => {
     show()
     const row = await rowOf('张三')
+    expect(within(row).getByText('盛世云图')).toBeInTheDocument()
+    expect(within(row).getByText('2024-03-15')).toBeInTheDocument()
     await userEvent.click(within(row).getByText('张三'))
     const drawer = await screen.findByRole('dialog', { name: '员工详情' })
+    expect(within(drawer).getByText('公司').parentElement).toHaveTextContent('公司盛世云图')
     expect(within(drawer).getByText('Base地').parentElement).toHaveTextContent('Base地上海')
     expect(within(drawer).getByText('职场').parentElement).toHaveTextContent('职场陆家嘴')
+    expect(within(drawer).getByText('入职日期').parentElement).toHaveTextContent('入职日期2024-03-15')
   })
 })
 

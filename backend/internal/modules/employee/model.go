@@ -86,8 +86,9 @@ type EmployeeDepartment struct {
 
 // CompanyInfo is lightweight company info
 type CompanyInfo struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
 }
 
 // WorkplaceInfo is lightweight workplace info; it is filled even for a workplace deleted after it was picked.

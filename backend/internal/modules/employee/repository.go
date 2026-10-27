@@ -630,7 +630,7 @@ func (r *Repository) loadCompanies(ctx context.Context, emps ...*Employee) error
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := r.pool.Query(ctx, `SELECT id, name FROM companies WHERE id = ANY($1) AND deleted_at IS NULL`, ids)
+	rows, err := r.pool.Query(ctx, `SELECT id, name, COALESCE(NULLIF(display_name, ''), name) FROM companies WHERE id = ANY($1) AND deleted_at IS NULL`, ids)
 	if err != nil {
 		return fmt.Errorf("failed to load companies: %w", err)
 	}
@@ -638,7 +638,7 @@ func (r *Repository) loadCompanies(ctx context.Context, emps ...*Employee) error
 	byID := map[int]*CompanyInfo{}
 	for rows.Next() {
 		ci := &CompanyInfo{}
-		if err := rows.Scan(&ci.ID, &ci.Name); err != nil {
+		if err := rows.Scan(&ci.ID, &ci.Name, &ci.DisplayName); err != nil {
 			return err
 		}
 		byID[ci.ID] = ci

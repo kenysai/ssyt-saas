@@ -43,7 +43,7 @@ export interface Employee {
   updated_at: string
   departments?: EmployeeDepartment[]
   company_id?: number
-  company?: { id: number; name: string }
+  company?: { id: number; name: string; display_name?: string }
   workplace_id?: number
   workplace?: EmployeeWorkplace
   base_city?: string
