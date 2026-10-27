@@ -44,6 +44,10 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<number[]>([]) // expanded node id per level
 
+  // a single select may offer an "unassigned" row, and its label is the caller's to give
+  const showUnassigned = props.multiple === false && !!props.showUnassigned
+  const unassignedLabel = props.multiple === false ? props.unassignedLabel : undefined
+
   const pathMap = useMemo(() => {
     const map: Record<number, string> = {}
     const walk = (nodes: Department[], prefix: string) => {
@@ -54,11 +58,11 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
       }
     }
     walk(departments, '')
-    if (props.multiple === false && props.showUnassigned) {
-      map[-1] = props.unassignedLabel || t('common.option.noData', { defaultValue: '无数据' })
+    if (showUnassigned) {
+      map[-1] = unassignedLabel || t('common.option.noData', { defaultValue: '无数据' })
     }
     return map
-  }, [departments, props.multiple, props.multiple === false ? props.showUnassigned : false, props.multiple === false ? props.unassignedLabel : undefined, t])
+  }, [departments, showUnassigned, unassignedLabel, t])
 
   const nodeMap = useMemo(() => {
     const map: Record<number, Department> = {}

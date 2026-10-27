@@ -109,20 +109,30 @@ func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFi
 }
 
 func (r *Repository) ListDepartmentSummary(ctx context.Context) ([]deptRow, error) {
-	rows, err := r.pool.Query(ctx, `
+	// A scope-limited request counts only its own people, the departments themselves all staying listed (as in
+	// ListHeadcountStructure): the report's tree needs the nodes, but no figure may be another department's.
+	empCond := "TRUE"
+	var args []any
+	if ids, scoped := datascope.From(ctx); scoped {
+		args = append(args, ids)
+		empCond = datascope.ConditionFor(ctx, "e.id", len(args))
+	}
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		SELECT d.id, d.name, d.parent_id,
-		       COUNT(DISTINCT ed.employee_id) AS employee_count,
+		       COUNT(DISTINCT CASE WHEN %[1]s THEN ed.employee_id END) AS employee_count,
 		       COUNT(DISTINCT CASE WHEN p.status = 'active' THEN p.id END) AS active_project_count,
 		       COALESCE(SUM(a.allocation_pct), 0) AS total_allocation,
-		       (CASE WHEN COUNT(ed.employee_id) > 0 THEN COALESCE(SUM(a.allocation_pct), 0) / COUNT(ed.employee_id) ELSE 0 END)::float8 AS avg_allocation
+		       (CASE WHEN COUNT(DISTINCT CASE WHEN %[1]s THEN ed.employee_id END) > 0
+		             THEN COALESCE(SUM(a.allocation_pct), 0) / COUNT(DISTINCT CASE WHEN %[1]s THEN ed.employee_id END)
+		             ELSE 0 END)::float8 AS avg_allocation
 		FROM departments d
 		LEFT JOIN employee_departments ed ON ed.department_id = d.id AND ed.is_primary = TRUE
-		LEFT JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL AND e.status = 'active'
+		LEFT JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL AND e.status = 'active' AND (%[1]s)
 		LEFT JOIN project_assignments a ON a.employee_id = e.id AND a.status = 'active' AND a.deleted_at IS NULL
 		LEFT JOIN projects p ON a.project_id = p.id
 		WHERE d.deleted_at IS NULL
 		GROUP BY d.id, d.name, d.parent_id, d.sort_order
-		ORDER BY d.sort_order, d.name, d.id`)
+		ORDER BY d.sort_order, d.name, d.id`, empCond), args...)
 	if err != nil {
 		return nil, err
 	}

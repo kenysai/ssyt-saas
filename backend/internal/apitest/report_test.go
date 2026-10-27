@@ -373,6 +373,51 @@ func TestReportDepartmentSummary(t *testing.T) {
 	}
 }
 
+// The two summaries follow the request's data scope: a department-scoped manager counts only the people of its own
+// departments, and a person-scoped employee only sees the projects it is on.
+func TestReportSummariesFollowTheDataScope(t *testing.T) {
+	f := newReportFixture(t)
+	scopedRole := func(code, scope string) string {
+		f.env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope) VALUES ($1,$1,'',false,$2)
+			ON CONFLICT (code) DO UPDATE SET data_scope = EXCLUDED.data_scope`, code, scope)
+		f.env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id)
+			SELECT r.id, p.id FROM roles r, permissions p WHERE r.code=$1 AND p.code='report:view'
+			AND NOT EXISTS (SELECT 1 FROM role_permissions x WHERE x.role_id=r.id AND x.permission_id=p.id)`, code)
+		return code
+	}
+	// the manager sits in R-Root (with its sub-department Child): an unrelated department's person is not counted
+	sibling := f.env.Department(t, "R-Sibling", 0)
+	f.env.Employee(t, "Dave", sibling)
+	manager := f.env.CreateUser(t, "t-rep-dept", f.carol, scopedRole("t_rep_dept", "department"))
+	got := items(t, func() map[string]any {
+		r := f.env.Do(t, manager, "GET", "/api/reports/department-summary", nil)
+		want(t, r, 200)
+		return r.Map(t)
+	}())
+	if len(got) != 3 {
+		t.Fatalf("the tree keeps all departments: %v", got)
+	}
+	root, child, other := byName(got, "department_name", "R-Root"), byName(got, "department_name", "R-Child"), byName(got, "department_name", "R-Sibling")
+	if root["employee_count"].(float64) != 2 || root["total_allocation"].(float64) != 300 {
+		t.Fatalf("R-Root: %v", root)
+	}
+	if child["employee_count"].(float64) != 1 || child["total_allocation"].(float64) != 100 {
+		t.Fatalf("R-Child: %v", child)
+	}
+	if other["employee_count"].(float64) != 0 || other["total_allocation"].(float64) != 0 || other["avg_allocation"].(float64) != 0 {
+		t.Fatalf("another department's people were counted: %v", other)
+	}
+
+	// Carol (person-scoped) is on P1 only, and P2 is somebody else's
+	self := f.env.CreateUser(t, "t-rep-own", f.carol, scopedRole("t_rep_own", "own"))
+	r := f.env.Do(t, self, "GET", "/api/reports/project-summary", nil)
+	want(t, r, 200)
+	projects := items(t, r.Map(t))
+	if len(projects) != 1 || projects[0]["project_name"] != "P1" {
+		t.Fatalf("a person-scoped report listed other projects: %v", projects)
+	}
+}
+
 func TestReportMonthlyTrend(t *testing.T) {
 	f := newReportFixture(t)
 	trend := func(metric, start, end string) (vals []float64, m map[string]any) {

@@ -36,9 +36,9 @@ func TestMockTokenActsAsARole(t *testing.T) {
 	want(t, env.Do(t, finance, "GET", "/api/employees", nil), 403) // finance has no employee access
 	want(t, env.Do(t, finance, "GET", "/api/reports/dashboard", nil), 200)  // its menu shows the dashboard, so the page must load
 
-	// the menus follow the role: finance sees the dashboard and the toolbox, nothing else
+	// the menus follow the role: finance sees the dashboard, the projects it bills and the toolbox, nothing else
 	fm := menusOf(t, env, finance)
-	if !contains(fm, "menu:tools") || !contains(fm, "menu:dashboard") || contains(fm, "menu:employees") {
+	if !contains(fm, "menu:tools") || !contains(fm, "menu:dashboard") || !contains(fm, "menu:projects") || contains(fm, "menu:employees") {
 		t.Fatalf("finance menus: %v", fm)
 	}
 	if pmm := menusOf(t, env, pm); !contains(pmm, "menu:projects") || !contains(pmm, "menu:tools") || contains(pmm, "menu:system-settings") {

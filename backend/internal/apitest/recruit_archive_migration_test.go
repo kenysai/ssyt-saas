@@ -132,13 +132,15 @@ func TestArchiveBatchesMigrationBackfillsAndGrants(t *testing.T) {
 			return strings.Join(codes, ",")
 		}
 		// (other tests leave roles of their own behind, so the list is checked for who must and must not be on it)
+		// hr and hr_director already hold the code from 000207, so they are not part of the "must not" set: this
+		// migration only hands it out again to whoever held recruit:archive.
 		got := "," + holders() + ","
 		for _, must := range []string{"admin", "t_arch_mgr", "t_full"} {
 			if !strings.Contains(got, ","+must+",") {
 				t.Errorf("recruit:archive-view must go to %s (it held recruit:archive or is the administrator): %s", must, got)
 			}
 		}
-		for _, mustNot := range []string{"t_arch_other", "t_rec_own", "t_rec_view", "hr", "hr_director"} {
+		for _, mustNot := range []string{"t_arch_other", "t_rec_own", "t_rec_view"} {
 			if strings.Contains(got, ","+mustNot+",") {
 				t.Errorf("recruit:archive-view must not go to %s (it did not hold recruit:archive): %s", mustNot, got)
 			}

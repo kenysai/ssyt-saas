@@ -284,7 +284,8 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 	feedbackSeq := 0
 	interview := env.QueryInt(t, `INSERT INTO interviews (candidate_id, appointment_time, interviewer_name, recorded_by_user_id)
 		VALUES ($1, now(), '面试官', 'ovl-user') RETURNING id`, cand)
-	asg := newAssignment()
+	// asg is emp's own assignment: the tracking notes and the update below all name emp and this project
+	asg := env.Assignment(t, emp, project, 100, "2024-01-01", "")
 	trackNote := idOf(func() map[string]any {
 		r := env.Do(t, testutil.Admin, "POST", "/api/allocations/tracking-notes", map[string]any{
 			"employee_id": emp, "project_id": project, "assignment_id": asg, "category": "general", "content": "初始跟进"})

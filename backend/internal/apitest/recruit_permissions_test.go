@@ -58,12 +58,15 @@ func TestRecruitPermissionsMigration(t *testing.T) {
 	if got := rolePermissions(t, env, "admin"); !sameSet(got, all) {
 		t.Errorf("admin: %v", got)
 	}
-	// hr held hr:view + hr:edit: it keeps that reach, and gets none of the new admin-only codes
-	hr := []string{"recruit:view", "recruit:report", "recruit:edit", "recruit:offer", "recruit:manage-jobs"}
+	// hr held hr:view + hr:edit: it keeps that reach and, since 000207, exports candidates and looks them up in
+	// the historical library; the destructive and the settings codes stay with the director and the administrator.
+	hr := []string{"recruit:view", "recruit:report", "recruit:edit", "recruit:offer", "recruit:manage-jobs",
+		"recruit:export", "recruit:archive-view"}
 	if got := rolePermissions(t, env, "hr"); !sameSet(got, hr) {
 		t.Errorf("hr: %v, want %v", got, hr)
 	}
-	if got := rolePermissions(t, env, "hr_director"); !sameSet(got, append(hr, "recruit:report-hr")) {
+	// the director owns recruiting: everything the administrator holds
+	if got := rolePermissions(t, env, "hr_director"); !sameSet(got, all) {
 		t.Errorf("hr_director: %v", got)
 	}
 	for _, other := range []string{"manager", "bu_leader", "employee", "project_manager", "administration", "finance"} {

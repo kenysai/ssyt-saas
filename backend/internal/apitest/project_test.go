@@ -237,6 +237,14 @@ func TestProjectManagerFieldAndDataScope(t *testing.T) {
 	pmActor := testutil.Token("mock-dev-token:project_manager")
 	want(t, env.Do(t, pmActor, "GET", "/api/auth/me", nil), 200)
 	env.Exec(t, `UPDATE users SET employee_id = $1 WHERE username = 'mock_project_manager'`, pmEmp)
+	// the roles table outlives the test (the next test and the next run read it), so the scope goes back
+	var before string
+	if err := env.Pool.QueryRow(t.Context(), `SELECT data_scope FROM roles WHERE code = 'project_manager'`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		env.Exec(t, `UPDATE roles SET data_scope = $1 WHERE code = 'project_manager'`, before)
+	})
 	env.Exec(t, `UPDATE roles SET data_scope = 'own' WHERE code = 'project_manager'`)
 
 	// Unrelated project and department should not leak to the own-scoped PM

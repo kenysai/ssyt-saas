@@ -37,7 +37,7 @@ func TestPickersAreOpenToThePagesThatNeedThem(t *testing.T) {
 		"administration":  env.CreateUser(t, "u-adm", 0, "administration"), // asset:*
 		"hr":              env.CreateUser(t, "u-hr", 0, "hr"),              // employee:*, hr:*, no project:view
 	}
-	finance := env.CreateUser(t, "u-fin", 0, "finance") // invoices only
+	finance := env.CreateUser(t, "u-fin", 0, "finance") // project:view (000207) + invoices
 
 	for name, who := range roles {
 		if got := optionNames(optionList(t, env.Do(t, who, "GET", "/api/employees/options", nil))); len(got) != 1 || got[0] != "Alice" {
@@ -49,12 +49,20 @@ func TestPickersAreOpenToThePagesThatNeedThem(t *testing.T) {
 			t.Errorf("%s: project options %v", name, got)
 		}
 	}
+	// finance reads projects, and a project page picks its members, so both pickers open for it
+	if got := optionNames(optionList(t, env.Do(t, finance, "GET", "/api/projects/options", nil))); len(got) != 1 || got[0] != "Proj" {
+		t.Errorf("finance: project options %v", got)
+	}
+	if got := optionNames(optionList(t, env.Do(t, finance, "GET", "/api/employees/options", nil))); len(got) != 1 || got[0] != "Alice" {
+		t.Errorf("finance: employee options %v", got)
+	}
 	// nobody else
 	for _, path := range []string{"/api/employees/options", "/api/projects/options"} {
 		want(t, env.Do(t, testutil.Anonymous, "GET", path, nil), 401)
 		want(t, env.Do(t, testutil.User("t-none"), "GET", path, nil), 403)
-		want(t, env.Do(t, finance, "GET", path, nil), 403)
 	}
+	want(t, env.Do(t, roles["administration"], "GET", "/api/projects/options", nil), 403)
+
 	// and the records themselves stay closed to those who only pick: a project manager cannot read the employee list
 	want(t, env.Do(t, roles["project_manager"], "GET", "/api/employees", nil), 403)
 	want(t, env.Do(t, roles["employee"], "GET", "/api/projects", nil), 403)

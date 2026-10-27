@@ -415,7 +415,7 @@ func TestAllocationProfileFieldsAndTrackingNotes(t *testing.T) {
 	}
 
 	// 2b. Create a project certification and verify ListAssignments attaches project_certifications
-	r = f.env.Do(t, testutil.Admin, "POST", "/api/allocations/certifications", map[string]any{
+	r = f.env.Do(t, testutil.Admin, "POST", "/api/certifications", map[string]any{
 		"employee_id":  f.emp,
 		"project_id":   f.p1,
 		"level":        "L2",
