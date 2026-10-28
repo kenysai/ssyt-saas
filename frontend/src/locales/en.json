@@ -1229,7 +1229,10 @@
       "partyAddress": "Address",
       "partyNote": "Note",
       "useCount": "Times used",
-      "lastUsed": "Last used"
+      "lastUsed": "Last used",
+      "client": "Client",
+      "usedByProjects": "Projects using it",
+      "project": "Project"
     },
     "status": {
       "issued": "Issued",
@@ -1290,9 +1293,12 @@
       "defaultSellerHint": "The default seller cannot be deleted; make another seller the default first",
       "noInvoices": "No invoices yet",
       "noParties": "No saved customers yet. Tick \"Save as a saved customer\" when invoicing, or add one here.",
+    "partyInUse": "A project still invoices to this entity, so it cannot be deleted. Point that project elsewhere first.",
       "copyHint": "Filled in from invoice {{no}}. The number and invoice date are set by the system; check the months and amounts in the descriptions.",
       "copyVoidHint": "Invoice {{no}} is void; this one reissues it with corrections. Check the content.",
-      "copySellerGone": "The original seller no longer exists; the default seller is used."
+      "copySellerGone": "The original seller no longer exists; the default seller is used.",
+    "billToFromProject": "The Bill To entity comes from project \"{{name}}\": {{party}}. To change it, edit the project.",
+    "projectWithoutParty": "Project \"{{name}}\" has no invoicing entity yet. Invoice with the client details for now and set the entity in the project."
     }
   },
   "tools": {
@@ -1433,7 +1439,16 @@
       "estimatedEndDate": "Estimated End Date",
       "billingType": "Billing Type",
       "billingFrequency": "Billing Frequency",
-      "reason": "Reason"
+      "reason": "Reason",
+      "invoiceSection": "Invoicing",
+      "invoiceParty": "Invoicing entity",
+      "invoicePartyPlaceholder": "Pick a saved entity or create one",
+      "invoicePartyNew": "+ New entity…",
+      "invoicePartyNewHint": "The new entity is saved to the shared list, so other projects can pick it.",
+      "invoicePartyHint": "Invoices for this project are made out to it. Pick or create one here; to change its text, use the invoicing tool.",
+      "invoicePartyName": "Entity name",
+      "invoicePartyAddress": "Registered address",
+      "invoicePartyNoOption": "No entity yet — create one"
     },
     "detail": {
       "basicSection": "Basics",
@@ -1452,6 +1467,7 @@
       "contractAmount": "Contract Amount: ",
       "billingType": "Billing Type: ",
       "billingFreq": "Billing Frequency: ",
+      "invoiceParty": "Invoicing entity: ",
       "descriptionSection": "Description",
       "notes": "Notes",
       "statusHistory": "Status History",
@@ -4884,6 +4900,7 @@
     "INVOICE_NOT_FOUND": "The invoice does not exist.",
     "INVOICE_PARTY_NAME_REQUIRED": "The customer name is required.",
     "INVOICE_PARTY_NOT_FOUND": "The saved customer does not exist.",
+    "INVOICE_PARTY_IN_USE": "This entity is used by a project or an invoice and cannot be deleted.",
     "INVOICE_PARTY_TAKEN": "A saved customer with this name and address already exists.",
     "INVOICE_SELLER_INVALID": "The selected seller does not exist.",
     "INVOICE_SELLER_NAME_REQUIRED": "The seller name is required.",
@@ -4909,6 +4926,9 @@
     "PROJECT_IMPORT_CLIENT_NOT_FOUND": "Client \"{{client}}\" not found.",
     "PROJECT_IMPORT_CLIENT_REQUIRED": "The client name is required.",
     "PROJECT_IMPORT_OWNER_NOT_FOUND": "No owner with employee number \"{{employee_no}}\".",
+    "PROJECT_INVOICE_PARTY_FIELD_TOO_LONG": "{{field}} cannot be longer than {{max}} characters.",
+    "PROJECT_INVOICE_PARTY_NAME_REQUIRED": "The invoicing entity needs a name.",
+    "PROJECT_INVOICE_PARTY_NOT_FOUND": "The selected invoicing entity does not exist.",
     "PROJECT_NAME_REQUIRED": "The project name is required.",
     "PROJECT_NOT_FOUND": "The project does not exist.",
     "PROJECT_OWNER_NOT_FOUND": "The selected owner does not exist.",
@@ -5079,6 +5099,12 @@
       "industry": "Industry",
       "initiator_id": "Initiator",
       "invoice_date": "Invoice date",
+      "invoice_party": "Invoicing entity",
+      "invoice_party_address": "Entity address",
+      "invoice_party_id": "Invoicing entity",
+      "invoice_party_name": "Entity name",
+      "invoice_party_note": "Entity note",
+      "party_id": "Invoicing entity",
       "invoice_suffix": "Invoice number suffix",
       "is_active": "Active status",
       "is_default": "Default",
@@ -5395,7 +5421,8 @@
     "invoiceSection": "Invoicing & Commercial Linkage",
     "createInvoice": "Create Invoice for Project",
     "relatedInvoices": "Client Invoice History ({{count}})",
-    "noRelatedInvoices": "No invoices found for this client",
+    "noProjectInvoices": "No invoice has been issued for this project yet",
+    "noInvoiceParty": "This project has no invoicing entity yet: invoices will use the client details. Set one in the project.",
     "importFromProject": "Import from Project / Client",
     "importDialogTitle": "Import Invoice Items from Project & Allocations",
     "selectProject": "Select Project",

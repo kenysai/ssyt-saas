@@ -1,0 +1,68 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { screen, waitFor, waitForElementToBeRemoved, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/test/render'
+import { useAuthStore } from '@/store/authStore'
+import { invoiceApi, type InvoiceSeller } from '../api'
+import { projectApi } from '@/modules/project/api'
+import { allocationApi } from '@/modules/allocation/api'
+import { InvoiceForm } from './InvoiceForm'
+
+const seller: InvoiceSeller = {
+  id: 3, name: 'Floating Cube Studios', address: 'Hanoi', phone: '', fax: '', vat_number: '', bank_name: '',
+  bank_address: '', bank_account: '', account_name: '', swift_code: '', invoice_suffix: 'SH', is_default: true,
+}
+
+// A project invoiced to its own entity: the form must use it and not let it be retyped here.
+const project = {
+  id: 5, client_id: 1, name: 'Epos VN', code: 'EP-1', status: 'active' as const,
+  created_at: '2026-01-01', updated_at: '2026-01-01', contract_amount: 100,
+  client: { id: 1, name: 'Acme', status: 'active', created_at: '2026-01-01', updated_at: '2026-01-01' },
+  invoice_party: { id: 7, name: 'ACME Saigon', address: '1 Road', note: '', use_count: 1 },
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  useAuthStore.setState({ permissions: [], user: null })
+})
+
+it('makes the invoice out to the project\'s entity, locks it, and sends the project with it', async () => {
+  useAuthStore.setState({ permissions: ['invoice:create'], user: null })
+  vi.spyOn(invoiceApi, 'listSellers').mockResolvedValue({ success: true, data: [seller] })
+  vi.spyOn(invoiceApi, 'listParties').mockResolvedValue({ success: true, data: [] })
+  vi.spyOn(projectApi, 'list').mockResolvedValue({
+    success: true, data: { items: [project], total: 1, page: 1, pageSize: 200 },
+  })
+  vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue({
+    success: true, data: { items: [], total: 0, page: 1, pageSize: 100 },
+  })
+  const create = vi.spyOn(invoiceApi, 'create').mockResolvedValue({
+    success: true,
+    data: {
+      id: 1, invoice_no: '2026080701SH', invoice_date: '2026-08-07', currency: 'USD', bill_to_name: 'ACME Saigon',
+      subtotal: 100, tax_amount: 0, shipping: 0, total: 100, status: 'issued', created_by: 'u', void_reason: null,
+      created_by_name: 'U', created_at: '2026-08-07T10:00:00', project_id: 5, project_name: 'Epos VN', party_id: 7,
+    },
+  })
+  vi.spyOn(invoiceApi, 'pdf').mockResolvedValue(new Blob())
+  window.URL.createObjectURL = vi.fn(() => 'blob:invoice')
+  window.URL.revokeObjectURL = vi.fn()
+
+  // The project page hands the project over in the URL, which opens the import dialog on the project.
+  renderWithProviders(<InvoiceForm />, { route: '/invoices?project_id=5' })
+
+  const dialog = await screen.findByRole('dialog', { name: '从项目与人员分配导入开票明细' })
+  await userEvent.click(within(dialog).getByRole('button', { name: '仅带入客户抬头信息' }))
+  await waitFor(() => expect(screen.getByText(/取自项目「Epos VN」/)).toBeInTheDocument())
+  await waitForElementToBeRemoved(() => screen.queryByRole('dialog', { name: '从项目与人员分配导入开票明细' }))
+
+  // the Bill To is the entity, and it is read-only: it is one text, shared by every project invoicing to it
+  const billName = screen.getByDisplayValue('ACME Saigon') as HTMLInputElement
+  expect(billName.value).toBe('ACME Saigon')
+  expect(billName).toBeDisabled()
+  expect((screen.getByDisplayValue('1 Road') as HTMLTextAreaElement).readOnly).toBe(true)
+
+  await userEvent.click(screen.getByRole('button', { name: '生成发票' }))
+  await waitFor(() => expect(create).toHaveBeenCalled())
+  expect(create.mock.calls[0][0]).toMatchObject({ project_id: 5, bill_to: { name: 'ACME Saigon', address: '1 Road' } })
+})

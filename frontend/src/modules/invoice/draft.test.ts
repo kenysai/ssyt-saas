@@ -6,6 +6,7 @@ const detail = (over: Partial<InvoiceDetail> = {}, content: Partial<InvoiceDetai
   id: 1, invoice_no: '2026080701SH', invoice_date: '2026-08-07', seller_id: 3, currency: 'EUR', bill_to_name: 'Acme',
   subtotal: 100, tax_amount: 0, shipping: 12.5, total: 112.5, status: 'issued', void_reason: null,
   created_by: 'u', created_by_name: 'U', created_at: '2026-08-07T10:00:00',
+  project_id: null, project_name: '', party_id: null,
   content: {
     bill_to: { name: 'Acme', address: 'Hanoi' }, ship_to: { name: 'Acme', address: 'Hanoi' }, comments: 'note',
     salesperson: 'Stephen', po_number: 'PO-9', ship_date: '2026-08-09', ship_via: 'DHL', fob_point: 'HN', terms: 'Net 30',
@@ -44,7 +45,7 @@ describe('draftFromInvoice', () => {
 })
 
 const party = (id: number, name: string, address: string, note = ''): SavedParty =>
-  ({ id, name, address, note, use_count: 0, last_used_at: null })
+  ({ id, name, address, note, use_count: 0, last_used_at: null, used_by_projects: 0 })
 
 describe('saved customers', () => {
   const list = [party(1, 'CÔNG TY FLOATING CUBE', 'Hanoi\nTax 1'), party(2, 'Acme', 'Saigon', 'Vietnam entity'), party(3, 'Acme', 'Berlin')]

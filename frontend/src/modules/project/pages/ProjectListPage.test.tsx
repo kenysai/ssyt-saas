@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitForElementToBeRemoved, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
@@ -21,12 +21,23 @@ beforeEach(() => {
   vi.spyOn(projectApi, 'list').mockResolvedValue({ success: true, data: { items: sampleProjects, total: sampleProjects.length, page: 1, pageSize: 20 } })
   vi.spyOn(clientApi, 'list').mockResolvedValue({ success: true, data: { items: [{ id: 1, name: '测试客户', status: 'active', created_at: '2026-01-01', updated_at: '2026-01-01' }], total: 1, page: 1, pageSize: 1000 } })
   vi.spyOn(employeeApi, 'options').mockResolvedValue({ success: true, data: [] })
+  vi.spyOn(projectApi, 'invoiceParties').mockResolvedValue({
+    success: true,
+    data: [{ id: 7, name: 'ACME Saigon', address: '1 Road', note: '', use_count: 1 }],
+  })
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
   useAuthStore.setState({ permissions: [], user: null })
 })
+
+// The combobox of the field whose label reads exactly so ("客户", "开票抬头"), by its label element: the Select of
+// the client is not a labelled form control, and "开票抬头" is a prefix of "开票抬头名称".
+const controlOf = (scope: HTMLElement, label: string) => {
+  const el = [...scope.querySelectorAll('label')].find((l) => (l.textContent ?? '').replace(/\s*\*$/, '').trim() === label)
+  return el!.closest('.MuiFormControl-root')!.querySelector('[role="combobox"]') as HTMLElement
+}
 
 describe('ProjectListPage: project status display and menu', () => {
   it('renders clean status chips without embedded svg icons in the table', async () => {
@@ -78,5 +89,40 @@ describe('ProjectListPage: project status display and menu', () => {
     expect(within(editDialog).getByText('基本信息')).toBeInTheDocument()
     expect(within(editDialog).getByText('周期与结算')).toBeInTheDocument()
     expect(within(editDialog).getByDisplayValue('进行中项目')).toBeInTheDocument()
+  })
+
+  it('files the project under a saved invoicing entity, or a new one typed in the form', async () => {
+    const create = vi.spyOn(projectApi, 'create').mockResolvedValue({ success: true, data: sampleProjects[0] })
+    renderWithProviders(<ProjectListPage />)
+    await screen.findByText('待启动项目')
+
+    // picked from the saved entities: the project points at it
+    await userEvent.click(screen.getByRole('button', { name: '新建项目' }))
+    let dialog = await screen.findByRole('dialog', { name: '新建项目' })
+    expect(within(dialog).getByText('开票信息')).toBeInTheDocument()
+    await userEvent.type(within(dialog).getByLabelText(/项目名称/), '选取抬头的项目')
+    await userEvent.click(controlOf(dialog, '客户'))
+    await userEvent.click(await screen.findByRole('option', { name: '测试客户' }))
+    await userEvent.click(controlOf(dialog, '开票抬头'))
+    await userEvent.click(await screen.findByRole('option', { name: /ACME Saigon/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ invoice_party_id: 7 }))
+    expect(create.mock.calls[0][0]).not.toHaveProperty('invoice_party')
+
+    // typed in: the entity travels with the project, so the server can save it
+    await waitForElementToBeRemoved(() => screen.queryByRole('dialog', { name: '新建项目' }))
+    await userEvent.click(screen.getByRole('button', { name: '新建项目' }))
+    dialog = await screen.findByRole('dialog', { name: '新建项目' })
+    await userEvent.type(within(dialog).getByLabelText(/项目名称/), '新建抬头的项目')
+    await userEvent.click(controlOf(dialog, '客户'))
+    await userEvent.click(await screen.findByRole('option', { name: '测试客户' }))
+    await userEvent.click(controlOf(dialog, '开票抬头'))
+    await userEvent.click(await screen.findByRole('option', { name: /新建抬头/ }))
+    await userEvent.type(within(dialog).getByLabelText(/抬头名称/), 'ACME Hanoi')
+    await userEvent.type(within(dialog).getByLabelText('注册地址'), '2 Road')
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+    expect(create).toHaveBeenLastCalledWith(expect.objectContaining({
+      invoice_party: { name: 'ACME Hanoi', address: '2 Road', note: '' },
+    }))
   })
 })

@@ -1229,7 +1229,10 @@
       "partyAddress": "地址",
       "partyNote": "备注",
       "useCount": "使用次数",
-      "lastUsed": "最近使用"
+      "lastUsed": "最近使用",
+      "client": "所属客户",
+      "usedByProjects": "关联项目数",
+      "project": "关联项目"
     },
     "status": {
       "issued": "已开具",
@@ -1290,9 +1293,12 @@
       "defaultSellerHint": "默认主体不能删除，请先把别的主体设为默认",
       "noInvoices": "还没有开过发票",
       "noParties": "还没有常用抬头。开发票时勾选“保存为常用抬头”，或在这里新建。",
+    "partyInUse": "仍有项目按该抬头开票，不能删除；请先在项目里改用其他抬头。",
       "copyHint": "已按发票 {{no}} 填好。发票号和开票日期由系统生成，请核对描述里的月份、金额等。",
       "copyVoidHint": "发票 {{no}} 已作废，这张是按它改正后重开的，请核对内容。",
-      "copySellerGone": "原来的开票主体已不存在，已换成默认主体。"
+      "copySellerGone": "原来的开票主体已不存在，已换成默认主体。",
+    "billToFromProject": "开票抬头的客户主体取自项目「{{name}}」：{{party}}。如需修改，请到项目里调整。",
+    "projectWithoutParty": "项目「{{name}}」还没有设置开票抬头，请先按客户信息开具，并到项目中补上抬头。"
     }
   },
   "tools": {
@@ -1433,7 +1439,16 @@
       "estimatedEndDate": "预计结束日期",
       "billingType": "结算方式",
       "billingFrequency": "结算频率",
-      "reason": "原因说明"
+      "reason": "原因说明",
+      "invoiceSection": "开票信息",
+      "invoiceParty": "开票抬头",
+      "invoicePartyPlaceholder": "选择已有抬头，或新建",
+      "invoicePartyNew": "＋ 新建抬头…",
+      "invoicePartyNewHint": "新抬头会保存到常用抬头，其他项目可直接选用",
+      "invoicePartyHint": "开票时默认开给该主体；项目里只选择或新建，修改抬头文本请到开票工具",
+      "invoicePartyName": "抬头名称",
+      "invoicePartyAddress": "注册地址",
+      "invoicePartyNoOption": "暂无可用抬头，可新建"
     },
     "detail": {
       "basicSection": "基本信息",
@@ -1452,6 +1467,7 @@
       "contractAmount": "合同金额：",
       "billingType": "结算方式：",
       "billingFreq": "结算频率：",
+      "invoiceParty": "开票抬头：",
       "descriptionSection": "项目描述",
       "notes": "备注",
       "statusHistory": "状态变更历史",
@@ -4851,6 +4867,7 @@
     "INVOICE_NOT_FOUND": "发票不存在",
     "INVOICE_PARTY_NAME_REQUIRED": "客户名称不能为空",
     "INVOICE_PARTY_NOT_FOUND": "已保存的客户不存在",
+    "INVOICE_PARTY_IN_USE": "该抬头已被项目或发票使用，不能删除",
     "INVOICE_PARTY_TAKEN": "已存在同名同地址的客户",
     "INVOICE_SELLER_INVALID": "所选开票方不存在",
     "INVOICE_SELLER_NAME_REQUIRED": "开票方名称不能为空",
@@ -4876,6 +4893,9 @@
     "PROJECT_IMPORT_CLIENT_NOT_FOUND": "找不到客户“{{client}}”",
     "PROJECT_IMPORT_CLIENT_REQUIRED": "客户名称不能为空",
     "PROJECT_IMPORT_OWNER_NOT_FOUND": "找不到工号为“{{employee_no}}”的负责人",
+    "PROJECT_INVOICE_PARTY_FIELD_TOO_LONG": "{{field}}不能超过 {{max}} 个字符",
+    "PROJECT_INVOICE_PARTY_NAME_REQUIRED": "开票抬头名称不能为空",
+    "PROJECT_INVOICE_PARTY_NOT_FOUND": "所选开票抬头不存在",
     "PROJECT_NAME_REQUIRED": "项目名称不能为空",
     "PROJECT_NOT_FOUND": "项目不存在",
     "PROJECT_OWNER_NOT_FOUND": "所选负责人不存在",
@@ -5046,6 +5066,12 @@
       "industry": "行业",
       "initiator_id": "发起人",
       "invoice_date": "开票日期",
+      "invoice_party": "开票抬头",
+      "invoice_party_address": "开票抬头地址",
+      "invoice_party_id": "开票抬头",
+      "invoice_party_name": "开票抬头名称",
+      "invoice_party_note": "开票抬头备注",
+      "party_id": "开票抬头",
       "invoice_suffix": "发票号后缀",
       "is_active": "启用状态",
       "is_default": "默认",
@@ -5362,7 +5388,8 @@
     "invoiceSection": "开票与商务联动",
     "createInvoice": "按本项目去开票",
     "relatedInvoices": "关联客户历史发票（{{count}} 张）",
-    "noRelatedInvoices": "暂无该客户关联发票记录",
+    "noProjectInvoices": "本项目暂无发票记录",
+    "noInvoiceParty": "该项目尚未设置开票抬头，发票将按客户信息开具；建议先在项目中设置。",
     "importFromProject": "从项目/客户带入开票信息",
     "importDialogTitle": "从项目与人员分配导入开票明细",
     "selectProject": "选择项目",

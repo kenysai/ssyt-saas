@@ -48,6 +48,10 @@ export interface CreateInvoiceRequest {
   tax_rate: number
   shipping: number
   save_party?: boolean // keep the Bill To in the saved customers if it is not there yet
+  // The project the invoice is issued for: its own invoicing entity then decides the Bill To.
+  project_id?: number
+  // The saved customer entity to make the invoice out to, when it is not the project's own.
+  party_id?: number
 }
 
 // A customer entity kept to be picked on later invoices. Not tied to a client: one client can have several.
@@ -58,6 +62,10 @@ export interface SavedParty {
   note: string
   use_count: number
   last_used_at: string | null
+  // The client the entity is invoiced for, and how many projects invoice to it (list only).
+  client_id?: number | null
+  client_name?: string
+  used_by_projects: number
 }
 
 export type SavedPartyInput = Pick<SavedParty, 'name' | 'address' | 'note'>
@@ -79,6 +87,10 @@ export interface Invoice {
   created_by: string
   created_by_name: string
   created_at: string
+  // The project it was issued for (empty when it was not issued from one) and the entity it was made out to.
+  project_id: number | null
+  project_name: string
+  party_id: number | null
 }
 
 // What was printed on an invoice, as stored; a copy of an invoice starts from it.
@@ -135,7 +147,7 @@ export const invoiceApi = {
 
   get: (id: number) => apiClient.get(`/api/invoices/${id}`) as Promise<ApiResponse<InvoiceDetail>>,
   create: (data: CreateInvoiceRequest) => apiClient.post('/api/invoices', data) as Promise<ApiResponse<Invoice>>,
-  list: (params: { page: number; page_size: number; status?: string; keyword?: string }) =>
+  list: (params: { page: number; page_size: number; status?: string; keyword?: string; project_id?: number }) =>
     apiClient.get('/api/invoices', { params }) as Promise<ApiResponse<InvoiceListResponse>>,
   void: (id: number, reason: string) =>
     apiClient.post(`/api/invoices/${id}/void`, { reason }) as Promise<ApiResponse<Invoice>>,

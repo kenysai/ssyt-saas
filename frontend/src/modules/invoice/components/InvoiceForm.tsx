@@ -45,6 +45,8 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
   const [importProjectId, setImportProjectId] = useState<string>('')
   const [importMonth, setImportMonth] = useState(() => new Date().toISOString().slice(0, 7))
   const appliedUrlProject = useRef(false)
+  // The project this invoice is issued for: its own invoicing entity then decides the Bill To.
+  const [projectId, setProjectId] = useState<number | null>(urlProjectId)
 
   const { data: sellersData } = useQuery({ queryKey: ['invoices', 'sellers'], queryFn: invoiceApi.listSellers })
   const sellers = useMemo(() => (sellersData?.success ? sellersData.data : []), [sellersData])
@@ -62,6 +64,18 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
     () => projectList.find((p) => String(p.id) === importProjectId) ?? null,
     [projectList, importProjectId],
   )
+  const issuedForProject = useMemo(
+    () => projectList.find((p) => p.id === projectId) ?? null,
+    [projectList, projectId],
+  )
+  const projectParty = issuedForProject?.invoice_party ?? null
+
+  // A project's entity fills the Bill To and stays read-only: the entity is one text, shared by every project that
+  // invoices to it, so it is changed in the project (or the invoicing tool), not here.
+  useEffect(() => {
+    if (!projectParty || form.billName.trim() !== '') return
+    setForm((f) => ({ ...f, billName: projectParty.name, billAddress: projectParty.address }))
+  }, [projectParty, form.billName])
 
   const { data: importMembersData } = useQuery({
     queryKey: ['allocations', 'by-project', selectedImportProject?.id],
@@ -83,8 +97,11 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
 
   const applyProjectImport = (includeMembers: boolean) => {
     if (!selectedImportProject) return
+    setProjectId(selectedImportProject.id)
     const clientName = selectedImportProject.client?.name || selectedImportProject.name
-    const matchedParty = parties.find((p) => p.name === clientName)
+    // The project's own entity decides what the invoice is made out to; the client details are the fallback.
+    const party = selectedImportProject.invoice_party
+    const matchedParty = party ?? parties.find((p) => p.name === clientName)
     const fallbackAddress = [
       selectedImportProject.client?.address,
       selectedImportProject.client?.contact_person,
@@ -92,7 +109,7 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
       selectedImportProject.client?.contact_email,
     ].filter(Boolean).join(' / ')
     set({
-      billName: clientName,
+      billName: party?.name ?? clientName,
       billAddress: matchedParty?.address || fallbackAddress || form.billAddress,
       poNumber: selectedImportProject.code || form.poNumber,
       salesperson: selectedImportProject.owner?.name || form.salesperson,
@@ -192,6 +209,7 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
       tax_rate: Number(form.taxRate),
       shipping: Number(form.shipping),
       save_party: saveParty,
+      project_id: projectId ?? undefined,
     })
   }
 
@@ -259,9 +277,21 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
         </Grid>
 
         <SectionTitle>{t('invoice.label.sectionCustomer')}</SectionTitle>
+        {projectId !== null && !projectParty && (
+          <Grid size={{ xs: 12 }}>
+            <Alert severity="warning">{t('invoice.message.projectWithoutParty', { name: issuedForProject?.name ?? '' })}</Alert>
+          </Grid>
+        )}
+        {projectParty && (
+          <Grid size={{ xs: 12 }}>
+            <Alert severity="info">{t('invoice.message.billToFromProject', { name: issuedForProject?.name ?? '', party: projectParty.name })}</Alert>
+          </Grid>
+        )}
         <Grid size={{ xs: 12, sm: 6 }}>
-          {/* Typed freely or picked from the saved customers; a pick fills in the address too, and both stay editable. */}
+          {/* Typed freely or picked from the saved customers; a pick fills in the address too, and both stay editable.
+              A project's entity is not editable here: it is one text shared by every project invoicing to it. */}
           <Autocomplete
+            disabled={!!projectParty}
             freeSolo
             options={parties}
             filterOptions={(options, state) => filterParties(options, state.inputValue)}
@@ -289,7 +319,8 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
         </Grid>
         <Grid size={{ xs: 12, sm: 6 }}>
           <TextField label={`${t('invoice.label.billTo')} - ${t('invoice.field.address')}`} fullWidth multiline minRows={2} value={form.billAddress}
-            placeholder={t('invoice.placeholder.billAddress')} onChange={(e) => set({ billAddress: e.target.value })} />
+            placeholder={t('invoice.placeholder.billAddress')} slotProps={{ htmlInput: { readOnly: !!projectParty } }}
+            onChange={(e) => set({ billAddress: e.target.value })} />
         </Grid>
         {form.billName.trim() !== '' && !findParty(parties, form.billName, form.billAddress) && (
           <Grid size={{ xs: 12 }}>

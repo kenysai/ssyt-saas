@@ -53,7 +53,7 @@ import {
 } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
-import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow } from '../api'
+import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow, type InvoicePartyOption } from '../api'
 import { employeeApi } from '@/modules/employee/api'
 import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
 import { invoiceApi } from '@/modules/invoice/api'
@@ -108,7 +108,13 @@ interface ProjectFormData {
   estimated_end_date: string
   billing_type: string
   billing_frequency: string
+  // The entity invoices for this project are made out to; `invoice_party_new` is set instead while a new one is typed.
+  invoice_party: InvoicePartyOption | null
+  invoice_party_new: { name: string; address: string } | null
 }
+
+// The picker entry that starts a new entity instead of picking a saved one.
+const NEW_PARTY_ID = -1
 
 const emptyForm: ProjectFormData = {
   client_id: '',
@@ -125,6 +131,8 @@ const emptyForm: ProjectFormData = {
   estimated_end_date: '',
   billing_type: '',
   billing_frequency: '',
+  invoice_party: null,
+  invoice_party_new: null,
 }
 
 interface ProjectFormFieldsProps {
@@ -141,6 +149,22 @@ interface ProjectFormFieldsProps {
 function ProjectFormFields({ formData, onChange, clients, owners, editing, statusOptions, statusText }: ProjectFormFieldsProps) {
   const { t } = useTranslation()
   const set = (patch: Partial<ProjectFormData>) => onChange({ ...formData, ...patch })
+  // The entities already invoiced to somewhere the caller can see. The list ends with the entry that starts a new one.
+  const { data: partyOptionsData } = useQuery({
+    queryKey: ['projects', 'invoice-parties'],
+    queryFn: () => projectApi.invoiceParties({ limit: 500 }),
+  })
+  const newPartyOption = useMemo<InvoicePartyOption>(
+    () => ({ id: NEW_PARTY_ID, name: t('project.field.invoicePartyNew'), address: '', note: '', use_count: 0 }),
+    [t],
+  )
+  const partyOptions = useMemo(() => {
+    const list = partyOptionsData?.success ? partyOptionsData.data : []
+    // Keep the current entity selectable even when it is not in the list (e.g. it is no longer used by any project).
+    const current = formData.invoice_party
+    const withCurrent = current && !list.some((p) => p.id === current.id) ? [current, ...list] : list
+    return [...withCurrent, newPartyOption]
+  }, [partyOptionsData, formData.invoice_party, newPartyOption])
   return (
     <Box sx={{ pt: 0.5 }}>
       <Grid container spacing={1.5}>
@@ -310,6 +334,76 @@ function ProjectFormFields({ formData, onChange, clients, owners, editing, statu
           </FormControl>
         </Grid>
         <Grid size={{ xs: 12 }}>
+          <Typography variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: 0.5 }}>
+            {t('project.field.invoiceSection')}
+          </Typography>
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <Autocomplete
+            size="small"
+            options={partyOptions}
+            value={formData.invoice_party_new ? newPartyOption : formData.invoice_party}
+            onChange={(_, v) => {
+              if (!v) set({ invoice_party: null, invoice_party_new: null })
+              else if (v.id === NEW_PARTY_ID) set({ invoice_party: null, invoice_party_new: { name: '', address: '' } })
+              else set({ invoice_party: v, invoice_party_new: null })
+            }}
+            getOptionLabel={(o) => o.name}
+            isOptionEqualToValue={(a, b) => a.id === b.id}
+            noOptionsText={t('project.field.invoicePartyNoOption')}
+            renderOption={(props, p) => {
+              const { key, ...rest } = props
+              return (
+                <li key={key} {...rest}>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="body2" noWrap>
+                      {p.name}{p.note ? ` · ${p.note}` : ''}
+                    </Typography>
+                    {p.address && (
+                      <Typography variant="caption" color="text.secondary" noWrap component="div">
+                        {p.address.split('\n')[0]}
+                      </Typography>
+                    )}
+                  </Box>
+                </li>
+              )
+            }}
+            renderInput={(params) => (
+              <TextField {...params} size="small" label={t('project.field.invoiceParty')} placeholder={t('project.field.invoicePartyPlaceholder')} />
+            )}
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }} sx={{ display: 'flex', alignItems: 'center' }}>
+          <Typography variant="caption" color="text.secondary">
+            {formData.invoice_party_new ? t('project.field.invoicePartyNewHint') : t('project.field.invoicePartyHint')}
+          </Typography>
+        </Grid>
+        {formData.invoice_party_new && (
+          <>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField
+                size="small"
+                label={t('project.field.invoicePartyName')}
+                required
+                value={formData.invoice_party_new.name}
+                onChange={(e) => set({ invoice_party_new: { ...formData.invoice_party_new!, name: e.target.value } })}
+                fullWidth
+                slotProps={{ htmlInput: { maxLength: 255 } }}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField
+                size="small"
+                label={t('project.field.invoicePartyAddress')}
+                value={formData.invoice_party_new.address}
+                onChange={(e) => set({ invoice_party_new: { ...formData.invoice_party_new!, address: e.target.value } })}
+                fullWidth
+                slotProps={{ htmlInput: { maxLength: 2000 } }}
+              />
+            </Grid>
+          </>
+        )}
+        <Grid size={{ xs: 12 }}>
           <TextField
             size="small"
             label={t('project.field.description')}
@@ -430,13 +524,13 @@ export function ProjectListPage() {
   })
   const statusLogs: ProjectStatusLog[] = statusLogsData?.success ? statusLogsData.data : []
 
-  const clientNameForInvoices = selectedProject?.client?.name || ''
-  const { data: clientInvoicesData } = useQuery({
-    queryKey: ['invoices', 'by-client', clientNameForInvoices],
-    queryFn: () => invoiceApi.list({ keyword: clientNameForInvoices, page: 1, page_size: 10 }),
-    enabled: detailDrawerOpen && !!clientNameForInvoices && canInvoice,
+  // The invoices issued for this project (not the client's other projects: each is invoiced on its own).
+  const { data: projectInvoicesData } = useQuery({
+    queryKey: ['invoices', 'by-project', selectedProject?.id],
+    queryFn: () => invoiceApi.list({ project_id: selectedProject!.id, page: 1, page_size: 10 }),
+    enabled: detailDrawerOpen && !!selectedProject && canInvoice,
   })
-  const clientInvoices = clientInvoicesData?.success ? clientInvoicesData.data.items : []
+  const projectInvoices = projectInvoicesData?.success ? projectInvoicesData.data.items : []
 
   const { data: monthlyAllocData } = useQuery({
     queryKey: ['allocations', 'monthly', currentMonth, 'match'],
@@ -563,6 +657,15 @@ export function ProjectListPage() {
     }
   }
 
+  // A new entity typed in the form is created along with the project; otherwise the picked one is referenced.
+  const partyPayload = (data: ProjectFormData) => {
+    const created = data.invoice_party_new
+    if (created?.name.trim()) {
+      return { invoice_party: { name: created.name.trim(), address: created.address.trim(), note: '' } }
+    }
+    return { invoice_party_id: data.invoice_party?.id ?? 0 }
+  }
+
   const createMutation = useMutation({
     mutationFn: (data: ProjectFormData) => projectApi.create({
       client_id: Number(data.client_id),
@@ -578,6 +681,7 @@ export function ProjectListPage() {
       estimated_end_date: data.estimated_end_date || undefined,
       billing_type: data.billing_type || undefined,
       billing_frequency: data.billing_frequency || undefined,
+      ...partyPayload(data),
     }),
     onSuccess: () => {
       toast.success(t('project.toast.createSuccess'))
@@ -675,6 +779,8 @@ export function ProjectListPage() {
       estimated_end_date: dateOnly(project.estimated_end_date),
       billing_type: project.billing_type || '',
       billing_frequency: project.billing_frequency || '',
+      invoice_party: project.invoice_party ?? null,
+      invoice_party_new: null,
     })
     setEditModalVisible(true)
   }, [])
@@ -696,6 +802,8 @@ export function ProjectListPage() {
         estimated_end_date: data.estimated_end_date || undefined,
         billing_type: data.billing_type || undefined,
         billing_frequency: data.billing_frequency || undefined,
+        // The form is prefilled with the project's entity, so an empty picker means "no entity" here, not "unchanged".
+        ...partyPayload(data),
       })
       if (data.status && data.status !== project.status) {
         try {
@@ -1354,7 +1462,17 @@ export function ProjectListPage() {
             {/* Invoicing Linkage */}
             {canInvoice && (
               <DetailSection title={t('projectLink.invoiceSection')}>
-                <Box sx={{ mb: 1 }}>
+                <DetailField label={detailLabel('invoiceParty')}>
+                  {selectedProject.invoice_party
+                    ? `${selectedProject.invoice_party.name}${selectedProject.invoice_party.address ? ` · ${selectedProject.invoice_party.address.split('\n')[0]}` : ''}`
+                    : null}
+                </DetailField>
+                {!selectedProject.invoice_party && (
+                  <Typography variant="body2" color="warning.main" sx={{ mb: 1 }}>
+                    {t('projectLink.noInvoiceParty')}
+                  </Typography>
+                )}
+                <Box sx={{ mb: 1, mt: 1 }}>
                   <Button
                     size="small"
                     variant="contained"
@@ -1364,13 +1482,13 @@ export function ProjectListPage() {
                     {t('projectLink.createInvoice')}
                   </Button>
                 </Box>
-                {clientInvoices.length === 0 ? (
+                {projectInvoices.length === 0 ? (
                   <Typography variant="body2" color="text.secondary">
-                    {t('projectLink.noRelatedInvoices')}
+                    {t('projectLink.noProjectInvoices')}
                   </Typography>
                 ) : (
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                    {clientInvoices.slice(0, 5).map((inv) => (
+                    {projectInvoices.slice(0, 5).map((inv) => (
                       <Box
                         key={inv.id}
                         sx={{

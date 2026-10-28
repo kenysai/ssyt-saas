@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, TextField, Typography,
+  Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, TextField, Typography,
 } from '@mui/material'
 import { Block as VoidIcon, ContentCopy as CopyIcon, Download as DownloadIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
@@ -11,6 +11,7 @@ import { DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/apiError'
+import { projectApi } from '@/modules/project/api'
 import { downloadInvoicePdf, invoiceApi, type Invoice } from '../api'
 import { formatMoney } from '../calc'
 
@@ -24,20 +25,29 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
   const [keyword, setKeyword] = useState('')
   const debouncedKeyword = useDebouncedValue(keyword)
   const [status, setStatus] = useState('')
+  const [projectId, setProjectId] = useState<number | null>(null)
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const [voiding, setVoiding] = useState<Invoice | null>(null)
   const [reason, setReason] = useState('')
 
   const { data, isFetching } = useQuery({
-    queryKey: ['invoices', 'list', debouncedKeyword, status, paginationModel],
+    queryKey: ['invoices', 'list', debouncedKeyword, status, projectId, paginationModel],
     queryFn: () => invoiceApi.list({
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
       status: status || undefined,
       keyword: debouncedKeyword || undefined,
+      project_id: projectId ?? undefined,
     }),
     placeholderData: keepPreviousData,
   })
+  const { data: projectsData } = useQuery({
+    queryKey: ['projects', 'invoice-history'],
+    queryFn: () => projectApi.list({ page: 1, page_size: 200 }),
+  })
+  const projects = useMemo(() => (projectsData?.success ? projectsData.data.items : []), [projectsData])
+  const selectedProject = useMemo(() => projects.find((p) => p.id === projectId) ?? null, [projects, projectId])
+
   const rows = data?.success ? data.data.items : []
   const total = data?.success ? data.data.total : 0
 
@@ -59,6 +69,8 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
     { field: 'invoice_no', headerName: t('invoice.column.invoiceNo'), width: 135 },
     { field: 'invoice_date', headerName: t('invoice.column.date'), width: 105 },
     { field: 'bill_to_name', headerName: t('invoice.column.customer'), flex: 1, minWidth: 200 },
+    // Which project the invoice was issued for; empty for the ones issued without one.
+    { field: 'project_name', headerName: t('invoice.column.project'), width: 180 },
     { field: 'currency', headerName: t('invoice.column.currency'), width: 76 },
     {
       field: 'total', headerName: t('invoice.column.total'), width: 130, align: 'right', headerAlign: 'right',
@@ -119,6 +131,13 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
               <MenuItem value="issued">{t('invoice.status.issued')}</MenuItem>
               <MenuItem value="void">{t('invoice.status.void')}</MenuItem>
             </TextField>
+            {/* One invoice can only be issued for one project, so this narrows the list to that project's invoices. */}
+            <Autocomplete
+              size="small" sx={{ minWidth: 220 }} options={projects} value={selectedProject}
+              getOptionLabel={(p) => p.name} isOptionEqualToValue={(a, b) => a.id === b.id}
+              onChange={(_, p) => { setProjectId(p?.id ?? null); setPaginationModel((m) => ({ ...m, page: 0 })) }}
+              renderInput={(params) => <TextField {...params} label={t('invoice.column.project')} />}
+            />
           </>
         }
         actions={

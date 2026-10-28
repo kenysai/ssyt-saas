@@ -63,9 +63,12 @@ export function PartyManager() {
   }
 
   const columns: GridColDef<SavedParty>[] = useMemo(() => [
-    { field: 'name', headerName: t('invoice.column.partyName'), flex: 1, minWidth: 220 },
+    // The client the entity is invoiced for (a client can have several entities); filled in by the projects.
+    { field: 'client_name', headerName: t('invoice.column.client'), width: 160 },
+    { field: 'name', headerName: t('invoice.column.partyName'), flex: 1, minWidth: 200 },
     { field: 'address', headerName: t('invoice.column.partyAddress'), flex: 1.4, minWidth: 260, valueGetter: (_, row) => row.address.replace(/\n/g, ' · ') },
     { field: 'note', headerName: t('invoice.column.partyNote'), width: 160 },
+    { field: 'used_by_projects', headerName: t('invoice.column.usedByProjects'), width: 110, type: 'number' },
     { field: 'use_count', headerName: t('invoice.column.useCount'), width: 110, type: 'number' },
     {
       field: 'last_used_at', headerName: t('invoice.column.lastUsed'), width: 160,
@@ -78,8 +81,11 @@ export function PartyManager() {
           <IconButton size="small" title={t('invoice.action.editParty')} aria-label={t('invoice.action.editParty')} onClick={() => openEdit(params.row)}>
             <EditIcon fontSize="small" />
           </IconButton>
+          {/* A project that invoices to this entity still needs it: deleting is refused by the backend. */}
           {canDelete && (
-            <IconButton size="small" color="error" title={t('invoice.action.deleteParty')} aria-label={t('invoice.action.deleteParty')} onClick={() => setDeleting(params.row)}>
+            <IconButton size="small" color="error" disabled={params.row.used_by_projects > 0}
+              title={params.row.used_by_projects > 0 ? t('invoice.message.partyInUse') : t('invoice.action.deleteParty')}
+              aria-label={t('invoice.action.deleteParty')} onClick={() => setDeleting(params.row)}>
               <DeleteIcon fontSize="small" />
             </IconButton>
           )}

@@ -37,6 +37,8 @@ export interface Project {
   client_owner_name?: string
   client_owner_phone?: string
   member_count?: number
+  /** The saved customer entity this project is invoiced to; invoices it issues are made out to it by default. */
+  invoice_party?: InvoicePartyOption | null
   created_at: string
   updated_at: string
   client?: Client
@@ -50,6 +52,22 @@ export interface Project {
     name: string
     employee_no: string
   }
+}
+
+/** A saved customer entity (one name and one address), picked to be invoiced to. */
+export interface InvoicePartyOption {
+  id: number
+  name: string
+  address: string
+  note: string
+  use_count: number
+}
+
+/** A customer entity typed into the project form; saved to the shared list when the project is saved. */
+export interface InvoicePartyInput {
+  name: string
+  address: string
+  note: string
 }
 
 export interface ProjectStatusLog {
@@ -114,6 +132,10 @@ export interface CreateProjectRequest {
   notes?: string
   client_owner_name?: string
   client_owner_phone?: string
+  /** The saved entity to invoice to; takes precedence over invoice_party_id. */
+  invoice_party_id?: number
+  /** A new entity typed in the form; saved to the shared list first. */
+  invoice_party?: InvoicePartyInput
 }
 
 export interface UpdateProjectRequest {
@@ -135,6 +157,10 @@ export interface UpdateProjectRequest {
   /** Empty string clears; omitted leaves unchanged. */
   client_owner_name?: string
   client_owner_phone?: string
+  /** 0 clears; omitted leaves unchanged; takes effect only when invoice_party is not sent. */
+  invoice_party_id?: number
+  /** A new entity typed in the form; saved to the shared list first and replaces the current one. */
+  invoice_party?: InvoicePartyInput
 }
 
 export interface ChangeProjectStatusRequest {
@@ -252,6 +278,11 @@ export interface ProjectOption {
 export const projectApi = {
   options: async (params?: { name?: string; status?: string; limit?: number }): Promise<ApiResponse<ProjectOption[]>> => {
     return apiClient.get('/api/projects/options', { params }) as Promise<ApiResponse<ProjectOption[]>>
+  },
+
+  // The entities a project may be invoiced to: the saved customers already used by a project the caller can see.
+  invoiceParties: async (params?: { keyword?: string; limit?: number }): Promise<ApiResponse<InvoicePartyOption[]>> => {
+    return apiClient.get('/api/projects/invoice-parties', { params }) as Promise<ApiResponse<InvoicePartyOption[]>>
   },
 
   list: async (params?: {
