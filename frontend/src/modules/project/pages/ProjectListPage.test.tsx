@@ -5,6 +5,7 @@ import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
 import { clientApi, projectApi, type Project } from '../api'
 import { employeeApi } from '@/modules/employee/api'
+import { invoiceApi, type Invoice } from '@/modules/invoice/api'
 import { ProjectListPage } from './ProjectListPage'
 
 const sampleProjects: Project[] = [
@@ -124,5 +125,37 @@ describe('ProjectListPage: project status display and menu', () => {
     expect(create).toHaveBeenLastCalledWith(expect.objectContaining({
       invoice_party: { name: 'ACME Hanoi', address: '2 Road', note: '' },
     }))
+  })
+
+  it('attaches invoices that were issued without a project to the one opened in the drawer', async () => {
+    vi.spyOn(projectApi, 'get').mockResolvedValue({ success: true, data: sampleProjects[1] })
+    const issued: Invoice = {
+      id: 11, invoice_no: '2026080701SH', invoice_date: '2026-08-07', currency: 'USD',
+      bill_to_name: 'ACME Saigon', subtotal: 100, tax_amount: 0, shipping: 0, total: 100,
+      status: 'issued', void_reason: null, created_by: 'u-1', created_by_name: 'Admin',
+      created_at: '2026-08-07T00:00:00Z', project_id: null, project_name: '', party_id: 7,
+    }
+    // The drawer lists the invoices of this project; the picker searches every invoice the caller can read.
+    vi.spyOn(invoiceApi, 'list').mockImplementation(async (params) => ({
+      success: true,
+      data: params?.project_id
+        ? { items: [], total: 0, page: 1, page_size: 10 }
+        : { items: [issued], total: 1, page: 1, page_size: 50 },
+    }))
+    const setProject = vi.spyOn(invoiceApi, 'setProject').mockResolvedValue({ success: true, data: issued })
+    // The invoicing block of the drawer belongs to the tools menu.
+    useAuthStore.setState({ menus: ['menu:tools'] })
+
+    renderWithProviders(<ProjectListPage />)
+    await userEvent.click(await screen.findByText('进行中项目'))
+    await userEvent.click(await screen.findByRole('button', { name: '关联已有发票' }))
+
+    const dialog = await screen.findByRole('dialog', { name: /关联已有发票/ })
+    await userEvent.click(within(dialog).getByRole('combobox'))
+    await userEvent.click(await screen.findByRole('option', { name: /2026080701SH/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+
+    expect(setProject).toHaveBeenCalledWith(11, 2)
+    useAuthStore.setState({ menus: [] })
   })
 })

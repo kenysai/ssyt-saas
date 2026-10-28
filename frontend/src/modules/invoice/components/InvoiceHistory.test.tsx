@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
@@ -34,4 +34,27 @@ it('narrows the history to the invoices of one project', async () => {
   await userEvent.click(await screen.findByRole('option', { name: 'Epos VN' }))
 
   await waitFor(() => expect(invoiceApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ project_id: 5 })))
+})
+
+// An invoice issued without a project can be filed under one afterwards; the Bill To it was printed with stays.
+it('files an issued invoice under a project from the row action', async () => {
+  useAuthStore.setState({ permissions: ['invoice:create'], user: null })
+  const issued = {
+    id: 3, invoice_no: '2026080701SH', invoice_date: '2026-08-07', currency: 'USD',
+    bill_to_name: 'ACME Saigon', subtotal: 100, tax_amount: 0, shipping: 0, total: 100,
+    status: 'issued' as const, void_reason: null, created_by: 'u-1', created_by_name: 'Admin',
+    created_at: '2026-08-07T00:00:00Z', project_id: null, project_name: '', party_id: null,
+  }
+  vi.mocked(invoiceApi.list).mockResolvedValue({ success: true, data: { items: [issued], total: 1, page: 1, page_size: 20 } })
+  const setProject = vi.spyOn(invoiceApi, 'setProject').mockResolvedValue({ success: true, data: issued })
+
+  renderWithProviders(<InvoiceHistory />)
+  await userEvent.click(await screen.findByRole('button', { name: '关联项目' }))
+
+  const dialog = await screen.findByRole('dialog', { name: /关联项目/ })
+  await userEvent.click(screen.getByRole('combobox', { name: '项目' }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Epos VN' }))
+  await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+
+  await waitFor(() => expect(setProject).toHaveBeenCalledWith(3, 5))
 })

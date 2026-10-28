@@ -1203,7 +1203,9 @@
       "swiftCode": "Swift 代码",
       "isDefault": "设为默认主体",
       "saveParty": "保存为常用抬头",
-      "partyNote": "备注"
+      "partyNote": "备注",
+      "project": "项目",
+      "projectNoOption": "没有可选的项目"
     },
     "placeholder": {
       "suffix": "如 SH",
@@ -1253,7 +1255,8 @@
       "newParty": "新建常用抬头",
       "editParty": "编辑",
       "deleteParty": "删除",
-      "copy": "复制为新发票"
+      "copy": "复制为新发票",
+      "linkProject": "关联项目"
     },
     "dialog": {
       "issuedTitle": "发票已生成",
@@ -1267,7 +1270,9 @@
       "partyCreate": "新建常用抬头",
       "partyEdit": "编辑常用抬头",
       "partyDeleteTitle": "删除常用抬头",
-      "partyDeleteMessage": "确定要删除“{{name}}”吗？已开出的发票不受影响。"
+      "partyDeleteMessage": "确定要删除“{{name}}”吗？已开出的发票不受影响。",
+      "linkProjectTitle": "关联项目 — 发票 {{no}}",
+      "linkProjectHint": "所选项目会在项目详情与本工具里列出这张发票；发票抬头仍是开票时的内容，不会被改写。"
     },
     "toast": {
       "issueFailed": "生成发票失败",
@@ -1282,7 +1287,9 @@
       "partySaveFailed": "保存常用抬头失败",
       "partyDeleted": "常用抬头已删除",
       "partyDeleteFailed": "删除常用抬头失败",
-      "copyFailed": "读取这张发票失败"
+      "copyFailed": "读取这张发票失败",
+      "projectLinked": "发票所属项目已更新",
+      "linkProjectFailed": "关联项目失败"
     },
     "message": {
       "noSeller": "还没有开票主体，请先到“开票主体”页新建一个。",
@@ -1293,12 +1300,12 @@
       "defaultSellerHint": "默认主体不能删除，请先把别的主体设为默认",
       "noInvoices": "还没有开过发票",
       "noParties": "还没有常用抬头。开发票时勾选“保存为常用抬头”，或在这里新建。",
-    "partyInUse": "仍有项目按该抬头开票，不能删除；请先在项目里改用其他抬头。",
+      "partyInUse": "仍有项目按该抬头开票，不能删除；请先在项目里改用其他抬头。",
       "copyHint": "已按发票 {{no}} 填好。发票号和开票日期由系统生成，请核对描述里的月份、金额等。",
       "copyVoidHint": "发票 {{no}} 已作废，这张是按它改正后重开的，请核对内容。",
       "copySellerGone": "原来的开票主体已不存在，已换成默认主体。",
-    "billToFromProject": "开票抬头的客户主体取自项目「{{name}}」：{{party}}。如需修改，请到项目里调整。",
-    "projectWithoutParty": "项目「{{name}}」还没有设置开票抬头，请先按客户信息开具，并到项目中补上抬头。"
+      "billToFromProject": "开票抬头的客户主体取自项目「{{name}}」：{{party}}。如需修改，请到项目里调整。",
+      "projectWithoutParty": "项目「{{name}}」还没有设置开票抬头，请先按客户信息开具，并到项目中补上抬头。"
     }
   },
   "tools": {
@@ -5433,6 +5440,15 @@
     "offerEmailOpenClient": "唤起邮箱客户端发送",
     "offerEmailCopied": "已复制到剪贴板",
     "offerConfirmTrackPending": "等待候选人在线签署确认（通过专属链接核验手机号中间 4 位后电子签名）",
-    "offerConfirmTrackExpires": "，链接有效期至 {{time}}"
+    "offerConfirmTrackExpires": "，链接有效期至 {{time}}",
+    "linkInvoices": "关联已有发票",
+    "linkInvoicesTitle": "关联已有发票 — {{name}}",
+    "linkInvoicesHint": "选择已开出但还没归属本项目的发票；抬头不会改变，只把它们归到本项目。",
+    "linkInvoicesSearch": "发票号或客户名称",
+    "linkInvoicesEmpty": "没有可关联的发票",
+    "linkInvoicesLinked": "已关联 {{project}}",
+    "linkInvoicesDone": "已关联 {{count}} 张发票",
+    "linkInvoicesFailed": "关联发票失败",
+    "linkInvoicesMore": "共 {{total}} 张，仅显示前 {{shown}} 张，请输入关键字缩小范围"
   }
 }

@@ -5,7 +5,7 @@ import dayjs from 'dayjs'
 import {
   Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, TextField, Typography,
 } from '@mui/material'
-import { Block as VoidIcon, ContentCopy as CopyIcon, Download as DownloadIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
+import { Block as VoidIcon, ContentCopy as CopyIcon, Download as DownloadIcon, Link as LinkIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
@@ -21,6 +21,9 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
   const toast = useToast()
   const queryClient = useQueryClient()
   const canVoid = useAuthStore((s) => s.hasPermission('invoice:void'))
+  const canIssue = useAuthStore((s) => s.hasPermission('invoice:create'))
+  const canEditProjects = useAuthStore((s) => s.hasPermission('project:edit'))
+  const canLinkProject = canIssue || canEditProjects
 
   const [keyword, setKeyword] = useState('')
   const debouncedKeyword = useDebouncedValue(keyword)
@@ -29,6 +32,9 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const [voiding, setVoiding] = useState<Invoice | null>(null)
   const [reason, setReason] = useState('')
+  // An issued invoice can still be filed under its project afterwards (or taken back out); its Bill To never changes.
+  const [linking, setLinking] = useState<Invoice | null>(null)
+  const [linkProjectID, setLinkProjectID] = useState<number | null>(null)
 
   const { data, isFetching } = useQuery({
     queryKey: ['invoices', 'list', debouncedKeyword, status, projectId, paginationModel],
@@ -47,6 +53,14 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
   })
   const projects = useMemo(() => (projectsData?.success ? projectsData.data.items : []), [projectsData])
   const selectedProject = useMemo(() => projects.find((p) => p.id === projectId) ?? null, [projects, projectId])
+  // The picker offers the projects the caller can see; an invoice whose project is out of that list still shows its own.
+  const projectPicker = useMemo(() => {
+    const options = projects.map((p) => ({ id: p.id, name: p.name }))
+    if (linking?.project_id && !options.some((o) => o.id === linking.project_id)) {
+      options.push({ id: linking.project_id, name: linking.project_name })
+    }
+    return options
+  }, [projects, linking])
 
   const rows = data?.success ? data.data.items : []
   const total = data?.success ? data.data.total : 0
@@ -64,6 +78,21 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
 
   const download = (inv: Invoice) =>
     downloadInvoicePdf(inv.id, inv.invoice_no).catch(() => toast.error(t('invoice.toast.downloadFailed')))
+
+  const linkMutation = useMutation({
+    mutationFn: ({ id, projectID }: { id: number; projectID: number | null }) => invoiceApi.setProject(id, projectID),
+    onSuccess: () => {
+      toast.success(t('invoice.toast.projectLinked'))
+      queryClient.invalidateQueries({ queryKey: ['invoices'] })
+      setLinking(null)
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('invoice.toast.linkProjectFailed'))),
+  })
+
+  const openLink = (inv: Invoice) => {
+    setLinking(inv)
+    setLinkProjectID(inv.project_id ?? null)
+  }
 
   const columns: GridColDef<Invoice>[] = useMemo(() => [
     { field: 'invoice_no', headerName: t('invoice.column.invoiceNo'), width: 135 },
@@ -90,7 +119,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
       valueGetter: (_, row) => dayjs(row.created_at).format('YYYY-MM-DD HH:mm'),
     },
     {
-      field: 'actions', headerName: t('invoice.column.actions'), width: 108, sortable: false,
+      field: 'actions', headerName: t('invoice.column.actions'), width: 136, sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <IconButton size="small" title={t('invoice.action.download')} aria-label={t('invoice.action.download')} onClick={() => download(params.row)}>
@@ -106,11 +135,16 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
               <VoidIcon fontSize="small" />
             </IconButton>
           )}
+          {canLinkProject && (
+            <IconButton size="small" title={t('invoice.action.linkProject')} aria-label={t('invoice.action.linkProject')} onClick={() => openLink(params.row)}>
+              <LinkIcon fontSize="small" />
+            </IconButton>
+          )}
         </Box>
       ),
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [t, canVoid, onCopy])
+  ], [t, canVoid, canLinkProject, onCopy])
 
   return (
     <>
@@ -153,6 +187,34 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
           localeText={{ noRowsLabel: t('invoice.message.noInvoices') }}
         />
       </ListPageShell>
+
+      <Dialog open={!!linking} onClose={() => setLinking(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('invoice.dialog.linkProjectTitle', { no: linking?.invoice_no })}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 2 }} color="text.secondary">
+            {linking?.bill_to_name}
+          </Typography>
+          <Autocomplete
+            options={projectPicker}
+            value={projectPicker.find((o) => o.id === linkProjectID) ?? null}
+            getOptionLabel={(o) => o.name}
+            isOptionEqualToValue={(a, b) => a.id === b.id}
+            noOptionsText={t('invoice.field.projectNoOption')}
+            onChange={(_, v) => setLinkProjectID(v?.id ?? null)}
+            renderInput={(params) => <TextField {...params} size="small" label={t('invoice.field.project')} />}
+          />
+          <Alert severity="info" sx={{ mt: 2 }}>{t('invoice.dialog.linkProjectHint')}</Alert>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setLinking(null)}>{t('common.action.cancel')}</Button>
+          <Button
+            variant="contained" disabled={linkMutation.isPending}
+            onClick={() => linking && linkMutation.mutate({ id: linking.id, projectID: linkProjectID })}
+          >
+            {t('common.action.save')}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={!!voiding} onClose={() => setVoiding(null)} maxWidth="sm" fullWidth>
         <DialogTitle>{t('invoice.dialog.voidTitle', { no: voiding?.invoice_no })}</DialogTitle>

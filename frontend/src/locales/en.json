@@ -1203,7 +1203,9 @@
       "swiftCode": "Swift code",
       "isDefault": "Make this the default seller",
       "saveParty": "Save as a saved customer",
-      "partyNote": "Note"
+      "partyNote": "Note",
+      "project": "Project",
+      "projectNoOption": "No project to pick"
     },
     "placeholder": {
       "suffix": "e.g. SH",
@@ -1253,7 +1255,8 @@
       "newParty": "New saved customer",
       "editParty": "Edit",
       "deleteParty": "Delete",
-      "copy": "Copy as new invoice"
+      "copy": "Copy as new invoice",
+      "linkProject": "Link project"
     },
     "dialog": {
       "issuedTitle": "Invoice generated",
@@ -1267,7 +1270,9 @@
       "partyCreate": "New saved customer",
       "partyEdit": "Edit saved customer",
       "partyDeleteTitle": "Delete saved customer",
-      "partyDeleteMessage": "Delete \"{{name}}\"? Invoices already issued are not affected."
+      "partyDeleteMessage": "Delete \"{{name}}\"? Invoices already issued are not affected.",
+      "linkProjectTitle": "Link to a project — invoice {{no}}",
+      "linkProjectHint": "The project will list this invoice in its details and in this tool; the Bill To stays what it was issued with."
     },
     "toast": {
       "issueFailed": "Failed to generate the invoice",
@@ -1282,7 +1287,9 @@
       "partySaveFailed": "Failed to save the customer",
       "partyDeleted": "Saved customer deleted",
       "partyDeleteFailed": "Failed to delete the customer",
-      "copyFailed": "Failed to read this invoice"
+      "copyFailed": "Failed to read this invoice",
+      "projectLinked": "Invoice project updated",
+      "linkProjectFailed": "Failed to link the invoice"
     },
     "message": {
       "noSeller": "There is no seller yet. Create one on the Sellers tab first.",
@@ -1293,12 +1300,12 @@
       "defaultSellerHint": "The default seller cannot be deleted; make another seller the default first",
       "noInvoices": "No invoices yet",
       "noParties": "No saved customers yet. Tick \"Save as a saved customer\" when invoicing, or add one here.",
-    "partyInUse": "A project still invoices to this entity, so it cannot be deleted. Point that project elsewhere first.",
+      "partyInUse": "A project still invoices to this entity, so it cannot be deleted. Point that project elsewhere first.",
       "copyHint": "Filled in from invoice {{no}}. The number and invoice date are set by the system; check the months and amounts in the descriptions.",
       "copyVoidHint": "Invoice {{no}} is void; this one reissues it with corrections. Check the content.",
       "copySellerGone": "The original seller no longer exists; the default seller is used.",
-    "billToFromProject": "The Bill To entity comes from project \"{{name}}\": {{party}}. To change it, edit the project.",
-    "projectWithoutParty": "Project \"{{name}}\" has no invoicing entity yet. Invoice with the client details for now and set the entity in the project."
+      "billToFromProject": "The Bill To entity comes from project \"{{name}}\": {{party}}. To change it, edit the project.",
+      "projectWithoutParty": "Project \"{{name}}\" has no invoicing entity yet. Invoice with the client details for now and set the entity in the project."
     }
   },
   "tools": {
@@ -5466,6 +5473,15 @@
     "offerEmailOpenClient": "Send via Email Client",
     "offerEmailCopied": "Copied to clipboard",
     "offerConfirmTrackPending": "Waiting for candidate online signature confirmation (verify middle 4 phone digits via link)",
-    "offerConfirmTrackExpires": ", link valid until {{time}}"
+    "offerConfirmTrackExpires": ", link valid until {{time}}",
+    "linkInvoices": "Link an existing invoice",
+    "linkInvoicesTitle": "Link existing invoices — {{name}}",
+    "linkInvoicesHint": "Pick invoices already issued but not filed under this project; their Bill To stays as printed, only the link is added.",
+    "linkInvoicesSearch": "Invoice number or customer",
+    "linkInvoicesEmpty": "No invoice to link",
+    "linkInvoicesLinked": "Already under {{project}}",
+    "linkInvoicesDone": "{{count}} invoice(s) linked",
+    "linkInvoicesFailed": "Failed to link the invoices",
+    "linkInvoicesMore": "{{total}} found, {{shown}} shown: narrow the search"
   }
 }

@@ -151,6 +151,9 @@ export const invoiceApi = {
     apiClient.get('/api/invoices', { params }) as Promise<ApiResponse<InvoiceListResponse>>,
   void: (id: number, reason: string) =>
     apiClient.post(`/api/invoices/${id}/void`, { reason }) as Promise<ApiResponse<Invoice>>,
+  // Files an existing invoice under a project (null: under none). Only the link changes, never the Bill To.
+  setProject: (id: number, projectId: number | null) =>
+    apiClient.put(`/api/invoices/${id}/project`, { project_id: projectId }) as Promise<ApiResponse<Invoice>>,
   pdf: (id: number) => apiClient.get(`/api/invoices/${id}/pdf`, { responseType: 'blob' }) as Promise<Blob>,
 }
 

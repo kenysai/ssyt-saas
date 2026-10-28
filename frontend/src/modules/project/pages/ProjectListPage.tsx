@@ -48,6 +48,7 @@ import {
   SwapHoriz as SwapIcon,
   RemoveCircle as LeaveIcon,
   ReceiptLong as InvoiceIcon,
+  Link as LinkIcon,
   PersonSearch as MatchIcon,
   WorkOutlined as RecruitIcon,
 } from '@mui/icons-material'
@@ -56,7 +57,7 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tansta
 import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow, type InvoicePartyOption } from '../api'
 import { employeeApi } from '@/modules/employee/api'
 import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
-import { invoiceApi } from '@/modules/invoice/api'
+import { invoiceApi, type Invoice } from '@/modules/invoice/api'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
 import { AssignmentProfileDialog } from '@/modules/allocation/components/AssignmentProfileDialog'
 import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, DetailField } from '@/components'
@@ -463,10 +464,16 @@ export function ProjectListPage() {
   const canDelete = hasPermission('project:delete')
   const canAllocate = hasPermission('allocation:edit')
   const canInvoice = hasMenu('menu:tools')
+  // Filing an existing invoice under the project is the same bookkeeping edit the invoicing tool offers.
+  const canLinkInvoices = canEdit || hasPermission('invoice:create')
   const canRecruit = hasMenu('menu:hr')
   // Taking someone off a project: "it ended" needs allocation:edit, "assigned by mistake" allocation:withdraw
   const canRemoveMember = hasPermission('allocation:edit') || hasPermission('allocation:withdraw')
   const [matchDialogOpen, setMatchDialogOpen] = useState(false)
+  // Attaching invoices that were issued before the project link existed (or without one).
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false)
+  const [linkKeyword, setLinkKeyword] = useState('')
+  const [linkPicked, setLinkPicked] = useState<Invoice[]>([])
   const [matchTechFilter, setMatchTechFilter] = useState('')
   const [assigningEmpId, setAssigningEmpId] = useState<number | null>(null)
   const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), [])
@@ -531,6 +538,36 @@ export function ProjectListPage() {
     enabled: detailDrawerOpen && !!selectedProject && canInvoice,
   })
   const projectInvoices = projectInvoicesData?.success ? projectInvoicesData.data.items : []
+
+  const debouncedLinkKeyword = useDebouncedValue(linkKeyword)
+  const { data: linkCandidatesData, isFetching: linkCandidatesFetching } = useQuery({
+    queryKey: ['invoices', 'link-candidates', debouncedLinkKeyword],
+    queryFn: () => invoiceApi.list({ keyword: debouncedLinkKeyword || undefined, page: 1, page_size: 50 }),
+    enabled: linkDialogOpen,
+  })
+  // What can still be attached: everything the search finds that this project does not already list.
+  const linkCandidates = useMemo(() => {
+    const items = linkCandidatesData?.success ? linkCandidatesData.data.items : []
+    return items.filter((inv) => inv.project_id !== selectedProject?.id)
+  }, [linkCandidatesData, selectedProject?.id])
+  const linkCandidateTotal = linkCandidatesData?.success ? linkCandidatesData.data.total : 0
+
+  const linkInvoicesMutation = useMutation({
+    mutationFn: (ids: number[]) => Promise.all(ids.map((id) => invoiceApi.setProject(id, selectedProject!.id))),
+    onSuccess: (done) => {
+      toast.success(t('projectLink.linkInvoicesDone', { count: done.length }))
+      queryClient.invalidateQueries({ queryKey: ['invoices'] })
+      setLinkDialogOpen(false)
+      setLinkPicked([])
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('projectLink.linkInvoicesFailed'))),
+  })
+
+  const openLinkDialog = () => {
+    setLinkKeyword(selectedProject?.client?.name ?? '')
+    setLinkPicked([])
+    setLinkDialogOpen(true)
+  }
 
   const { data: monthlyAllocData } = useQuery({
     queryKey: ['allocations', 'monthly', currentMonth, 'match'],
@@ -1217,6 +1254,58 @@ export function ProjectListPage() {
       <RemoveAssignmentDialog assignment={removing} projectName={membersProject?.name} onClose={() => setRemoving(null)} onDone={() => setRemoving(null)} />
 
       {/* Internal Resource Match Dialog */}
+      <Dialog open={linkDialogOpen} onClose={() => setLinkDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('projectLink.linkInvoicesTitle', { name: selectedProject?.name })}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('projectLink.linkInvoicesHint')}</Typography>
+          <TextField
+            size="small" fullWidth placeholder={t('projectLink.linkInvoicesSearch')} value={linkKeyword}
+            onChange={(e) => setLinkKeyword(e.target.value)} sx={{ mb: 2 }}
+            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+          />
+          <Autocomplete
+            multiple
+            loading={linkCandidatesFetching}
+            options={linkCandidates}
+            value={linkPicked}
+            onChange={(_, v) => setLinkPicked(v)}
+            getOptionLabel={(inv) => inv.invoice_no}
+            isOptionEqualToValue={(a, b) => a.id === b.id}
+            noOptionsText={t('projectLink.linkInvoicesEmpty')}
+            renderOption={(props, inv) => {
+              const { key, ...rest } = props
+              return (
+                <li key={key} {...rest}>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="body2" noWrap>{inv.invoice_no} · {inv.bill_to_name}</Typography>
+                    <Typography variant="caption" color="text.secondary" noWrap component="div">
+                      {dateOnly(inv.invoice_date)} · {inv.currency} {inv.total}
+                      {inv.project_name ? ` · ${t('projectLink.linkInvoicesLinked', { project: inv.project_name })}` : ''}
+                    </Typography>
+                  </Box>
+                </li>
+              )
+            }}
+            renderInput={(params) => <TextField {...params} size="small" label={t('invoice.field.project')} placeholder={linkPicked.length ? '' : t('invoice.column.invoiceNo')} />}
+          />
+          {linkCandidateTotal > linkCandidates.length && (
+            <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+              {t('projectLink.linkInvoicesMore', { total: linkCandidateTotal, shown: linkCandidates.length })}
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setLinkDialogOpen(false)}>{t('common.action.cancel')}</Button>
+          <Button
+            variant="contained"
+            disabled={linkPicked.length === 0 || linkInvoicesMutation.isPending}
+            onClick={() => linkInvoicesMutation.mutate(linkPicked.map((inv) => inv.id))}
+          >
+            {t('common.action.save')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Dialog open={matchDialogOpen} onClose={() => setMatchDialogOpen(false)} maxWidth="md" fullWidth>
         <DialogTitle>
           {t('projectLink.matchDialogTitle', { name: (membersProject || selectedProject)?.name ?? '' })}
@@ -1472,7 +1561,7 @@ export function ProjectListPage() {
                     {t('projectLink.noInvoiceParty')}
                   </Typography>
                 )}
-                <Box sx={{ mb: 1, mt: 1 }}>
+                <Box sx={{ mb: 1, mt: 1, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                   <Button
                     size="small"
                     variant="contained"
@@ -1481,6 +1570,11 @@ export function ProjectListPage() {
                   >
                     {t('projectLink.createInvoice')}
                   </Button>
+                  {canLinkInvoices && (
+                    <Button size="small" variant="outlined" startIcon={<LinkIcon fontSize="small" />} onClick={openLinkDialog}>
+                      {t('projectLink.linkInvoices')}
+                    </Button>
+                  )}
                 </Box>
                 {projectInvoices.length === 0 ? (
                   <Typography variant="body2" color="text.secondary">
