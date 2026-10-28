@@ -9,12 +9,24 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-const partyColumns = `id, name, address, note, use_count, last_used_at, created_by, created_at`
+// partySelect reads a saved customer with the client it is invoiced for and the projects that invoice to it.
+const partySelect = `SELECT p.id, p.name, p.address, p.note, p.use_count, p.last_used_at, p.created_by, p.created_at,
+		p.client_id, COALESCE(c.name, ''),
+		(SELECT COALESCE(array_agg(pr.name ORDER BY pr.name), '{}') FROM projects pr
+			WHERE pr.invoice_party_id = p.id AND pr.deleted_at IS NULL)
+	FROM invoice_parties p LEFT JOIN clients c ON c.id = p.client_id`
 
 func scanParty(row pgx.Row) (*SavedParty, error) {
 	p := &SavedParty{}
-	err := row.Scan(&p.ID, &p.Name, &p.Address, &p.Note, &p.UseCount, &p.LastUsedAt, &p.CreatedBy, &p.CreatedAt)
-	return p, err
+	projectNames := make([]string, 0)
+	err := row.Scan(&p.ID, &p.Name, &p.Address, &p.Note, &p.UseCount, &p.LastUsedAt, &p.CreatedBy, &p.CreatedAt,
+		&p.ClientID, &p.ClientName, &projectNames)
+	if err != nil {
+		return nil, err
+	}
+	p.UsedByProjectNames = projectNames
+	p.UsedByProjects = len(projectNames)
+	return p, nil
 }
 
 func isUniqueViolation(err error) bool {
@@ -22,13 +34,10 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &pg) && pg.Code == "23505"
 }
 
-// ListParties returns the saved customers with the client they belong to and how many projects invoice to them,
-// the most recently used first, optionally those whose name, address or note contain keyword.
+// ListParties returns the saved customers with the client they belong to and the projects that invoice to them, the
+// most recently used first, optionally those whose name, address or note contain keyword.
 func (r *Repository) ListParties(ctx context.Context, keyword string, limit int) ([]*SavedParty, error) {
-	query := `SELECT p.id, p.name, p.address, p.note, p.use_count, p.last_used_at, p.created_by, p.created_at,
-			p.client_id, COALESCE(c.name, ''),
-			(SELECT count(*) FROM projects pr WHERE pr.invoice_party_id = p.id AND pr.deleted_at IS NULL)
-		FROM invoice_parties p LEFT JOIN clients c ON c.id = p.client_id WHERE p.deleted_at IS NULL`
+	query := partySelect + ` WHERE p.deleted_at IS NULL`
 	var args []any
 	if keyword != "" {
 		args = append(args, "%"+keyword+"%")
@@ -43,9 +52,8 @@ func (r *Repository) ListParties(ctx context.Context, keyword string, limit int)
 	defer rows.Close()
 	out := make([]*SavedParty, 0)
 	for rows.Next() {
-		p := &SavedParty{}
-		if err := rows.Scan(&p.ID, &p.Name, &p.Address, &p.Note, &p.UseCount, &p.LastUsedAt, &p.CreatedBy,
-			&p.CreatedAt, &p.ClientID, &p.ClientName, &p.UsedByProjects); err != nil {
+		p, err := scanParty(rows)
+		if err != nil {
 			return nil, fmt.Errorf("scan saved customer: %w", err)
 		}
 		out = append(out, p)
@@ -54,17 +62,27 @@ func (r *Repository) ListParties(ctx context.Context, keyword string, limit int)
 }
 
 func (r *Repository) GetParty(ctx context.Context, id int) (*SavedParty, error) {
-	p, err := scanParty(r.pool.QueryRow(ctx, `SELECT `+partyColumns+` FROM invoice_parties WHERE id = $1 AND deleted_at IS NULL`, id))
+	p, err := scanParty(r.pool.QueryRow(ctx, partySelect+` WHERE p.id = $1 AND p.deleted_at IS NULL`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	return p, err
 }
 
+// ClientExists says whether a client can be attached to a saved customer.
+func (r *Repository) ClientExists(ctx context.Context, id int) (bool, error) {
+	var ok bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM clients WHERE id = $1 AND deleted_at IS NULL)`, id).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("check the client: %w", err)
+	}
+	return ok, nil
+}
+
 func (r *Repository) CreateParty(ctx context.Context, p *SavedParty) error {
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO invoice_parties (name, address, note, created_by) VALUES ($1,$2,$3,$4)
-		RETURNING id, use_count, last_used_at, created_at`, p.Name, p.Address, p.Note, p.CreatedBy,
+		INSERT INTO invoice_parties (name, address, note, client_id, created_by) VALUES ($1,$2,$3,$4,$5)
+		RETURNING id, use_count, last_used_at, created_at`, p.Name, p.Address, p.Note, p.ClientID, p.CreatedBy,
 	).Scan(&p.ID, &p.UseCount, &p.LastUsedAt, &p.CreatedAt)
 	if isUniqueViolation(err) {
 		return ErrPartyExists
@@ -77,8 +95,9 @@ func (r *Repository) CreateParty(ctx context.Context, p *SavedParty) error {
 
 func (r *Repository) UpdateParty(ctx context.Context, p *SavedParty) error {
 	tag, err := r.pool.Exec(ctx, `
-		UPDATE invoice_parties SET name=$2, address=$3, note=$4, updated_at=NOW() WHERE id=$1 AND deleted_at IS NULL`,
-		p.ID, p.Name, p.Address, p.Note)
+		UPDATE invoice_parties SET name=$2, address=$3, note=$4, client_id=$5, updated_at=NOW()
+		WHERE id=$1 AND deleted_at IS NULL`,
+		p.ID, p.Name, p.Address, p.Note, p.ClientID)
 	if isUniqueViolation(err) {
 		return ErrPartyExists
 	}

@@ -57,6 +57,7 @@ var noStringInput = map[string]string{
 	"POST /api/allocations/adjustments/:id/approve": "no body",
 	"POST /api/allocations/rebalance":               "ids and percentages",
 	"POST /api/allocations/recalculate":             "no body",
+	"PUT /api/invoices/:id/project":                 "a project id",
 
 	"POST /api/candidates/:id/interviews/:iid/feedback-token": "a boolean",
 	"POST /api/candidates/:id/link-employee":                  "an employee id and a boolean",

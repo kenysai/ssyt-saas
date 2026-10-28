@@ -200,3 +200,49 @@ func TestFiledUnderAProjectPermissions(t *testing.T) {
 	want(t, env.Do(t, editor, "PUT", "/api/invoices/"+id+"/project", body), 200)
 	want(t, env.Do(t, issuer, "PUT", "/api/invoices/"+id+"/project", body), 200)
 }
+
+// A saved customer can be told which client it is invoiced for (so the toolbox groups them), and answers which
+// projects invoice to it by name.
+func TestInvoicePartyCarriesItsClientAndProjects(t *testing.T) {
+	env := testutil.New(t)
+	acme := env.Client(t, "ACME")
+	other := env.Client(t, "Other")
+	projectWithParty(t, env, acme, "P", map[string]any{"name": "ACME Saigon", "address": "1 Road"})
+
+	rows := listParties(t, env, testutil.Admin, "")
+	if len(rows) != 1 || rows[0]["client_id"] != float64(acme) || rows[0]["client_name"] != "ACME" {
+		t.Fatalf("client of the project's entity: %v", rows)
+	}
+	if names, ok := rows[0]["used_by_project_names"].([]any); !ok || len(names) != 1 || names[0] != "P" {
+		t.Fatalf("projects invoicing to it: %v", rows[0])
+	}
+
+	// a new entry can be created with its client, changed to another one, and cleared again
+	created := env.Do(t, testutil.Admin, "POST", "/api/invoice-parties",
+		map[string]any{"name": "Other entity", "address": "2 Road", "client_id": other})
+	want(t, created, 201)
+	fresh := created.Map(t)
+	if fresh["client_id"] != float64(other) || fresh["client_name"] != "Other" {
+		t.Fatalf("created entry: %v", fresh)
+	}
+	id := itoa(idOf(fresh))
+
+	updated := env.Do(t, testutil.Admin, "PUT", "/api/invoice-parties/"+id,
+		map[string]any{"name": "Other entity", "address": "2 Road", "client_id": acme})
+	want(t, updated, 200)
+	if updated.Map(t)["client_name"] != "ACME" {
+		t.Fatalf("changed client: %v", updated.Map(t))
+	}
+	cleared := env.Do(t, testutil.Admin, "PUT", "/api/invoice-parties/"+id,
+		map[string]any{"name": "Other entity", "address": "2 Road", "client_id": nil})
+	want(t, cleared, 200)
+	if cleared.Map(t)["client_id"] != nil || cleared.Map(t)["client_name"] != "" {
+		t.Fatalf("cleared client: %v", cleared.Map(t))
+	}
+
+	// a client that does not exist is refused rather than left dangling
+	wantErr(t, env.Do(t, testutil.Admin, "POST", "/api/invoice-parties",
+		map[string]any{"name": "Nowhere", "address": "", "client_id": 99999}), 404, "CLIENT_NOT_FOUND")
+	wantErr(t, env.Do(t, testutil.Admin, "PUT", "/api/invoice-parties/"+id,
+		map[string]any{"name": "Other entity", "client_id": 0}), 404, "CLIENT_NOT_FOUND")
+}

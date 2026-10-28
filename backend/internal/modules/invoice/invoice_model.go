@@ -153,15 +153,19 @@ type SavedParty struct {
 	CreatedBy  string     `json:"created_by"`
 	CreatedAt  time.Time  `json:"created_at"`
 	// ClientID and ClientName are the client this entity is invoiced for (a client can have several); they only group
-	// the list. UsedByProjects counts the projects that invoice to this entity; both are filled by the list query only.
-	ClientID       *int   `json:"client_id,omitempty"`
-	ClientName     string `json:"client_name,omitempty"`
-	UsedByProjects int    `json:"used_by_projects"`
+	// the list. UsedByProjects and UsedByProjectNames are the projects that invoice to this entity; all of them are
+	// filled by the read queries only.
+	ClientID           *int     `json:"client_id"`
+	ClientName         string   `json:"client_name"`
+	UsedByProjects     int      `json:"used_by_projects"`
+	UsedByProjectNames []string `json:"used_by_project_names"`
 }
 
-// SavedPartyRequest is the body for adding or changing a saved customer.
+// SavedPartyRequest is the body for adding or changing a saved customer. ClientID is the client it is invoiced for
+// (null: not set yet), which only groups the list.
 type SavedPartyRequest struct {
-	Name    string `json:"name"`
-	Address string `json:"address"`
-	Note    string `json:"note"`
+	Name     string `json:"name"`
+	Address  string `json:"address"`
+	Note     string `json:"note"`
+	ClientID *int   `json:"client_id"`
 }
