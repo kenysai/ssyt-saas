@@ -62,13 +62,15 @@ export interface SavedParty {
   note: string
   use_count: number
   last_used_at: string | null
-  // The client the entity is invoiced for, and how many projects invoice to it (list only).
-  client_id?: number | null
-  client_name?: string
+  // The client the entity is invoiced for, and the projects that invoice to it (read-only, filled by the backend).
+  client_id: number | null
+  client_name: string
   used_by_projects: number
+  used_by_project_names: string[]
 }
 
-export type SavedPartyInput = Pick<SavedParty, 'name' | 'address' | 'note'>
+// ClientID only groups the list: it never changes what the invoices made out to the entity say.
+export type SavedPartyInput = Pick<SavedParty, 'name' | 'address' | 'note' | 'client_id'>
 
 export type InvoiceStatus = 'issued' | 'void'
 

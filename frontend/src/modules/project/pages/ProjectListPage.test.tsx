@@ -151,6 +151,8 @@ describe('ProjectListPage: project status display and menu', () => {
     await userEvent.click(await screen.findByRole('button', { name: '关联已有发票' }))
 
     const dialog = await screen.findByRole('dialog', { name: /关联已有发票/ })
+    // The picker opens on the invoices themselves: a keyword taken from the project hid every one of them.
+    expect(invoiceApi.list).not.toHaveBeenCalledWith(expect.objectContaining({ keyword: expect.any(String) }))
     await userEvent.click(within(dialog).getByRole('combobox'))
     await userEvent.click(await screen.findByRole('option', { name: /2026080701SH/ }))
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))

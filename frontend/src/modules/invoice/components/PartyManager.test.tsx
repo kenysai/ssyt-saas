@@ -1,13 +1,22 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
+import { clientApi, type Client } from '@/modules/project/api'
 import { invoiceApi, type SavedParty } from '../api'
 import { PartyManager } from './PartyManager'
 
-const party = (id: number, name: string, usedByProjects: number, clientName: string): SavedParty => ({
-  id, name, address: '', note: '', use_count: 0, last_used_at: null, used_by_projects: usedByProjects, client_name: clientName,
+const party = (id: number, name: string, usedByProjects: string[], clientName: string, clientId: number | null = 1): SavedParty => ({
+  id, name, address: '', note: '', use_count: 0, last_used_at: null,
+  client_id: clientId, client_name: clientName,
+  used_by_projects: usedByProjects.length, used_by_project_names: usedByProjects,
 })
+
+const client = (id: number, name: string): Client => ({ id, name, status: 'active' } as Client)
+
+const rowOf = async (name: string) =>
+  within((await screen.findByText(name)).closest('[role="row"]') as HTMLElement)
 
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
@@ -17,7 +26,11 @@ beforeEach(() => {
   useAuthStore.setState({ permissions: ['invoice:manage-parties'], user: null })
   vi.spyOn(invoiceApi, 'listParties').mockResolvedValue({
     success: true,
-    data: [party(1, 'ACME Saigon', 2, 'Acme'), party(2, 'ACME Hanoi', 0, 'Acme')],
+    data: [party(1, 'ACME Saigon', ['Epos VN', 'BOSS'], 'Acme'), party(2, 'ACME Hanoi', [], 'Acme')],
+  })
+  vi.spyOn(clientApi, 'list').mockResolvedValue({
+    success: true,
+    data: { items: [client(1, 'Acme'), client(9, 'Globex')], total: 2, page: 1, pageSize: 20 },
   })
 })
 
@@ -29,10 +42,31 @@ afterEach(() => {
 it('shows the client and the projects using each entity, and refuses to delete a used one', async () => {
   renderWithProviders(<PartyManager />)
 
-  const used = within(await screen.findByText('ACME Saigon').then((el) => el.closest('[role="row"]') as HTMLElement))
+  const used = await rowOf('ACME Saigon')
   expect(used.getByText('Acme')).toBeInTheDocument() // the client the entity is invoiced for
+  expect(used.getByText('Epos VN、BOSS')).toBeInTheDocument() // which projects invoice to it
   expect(used.getByRole('button', { name: '删除' })).toBeDisabled()
 
-  const free = within(screen.getByText('ACME Hanoi').closest('[role="row"]') as HTMLElement)
+  const free = await rowOf('ACME Hanoi')
   expect(free.getByRole('button', { name: '删除' })).toBeEnabled()
+})
+
+// The entity says which client it is invoiced for, so the toolbox can group them; the name and address are untouched.
+it('changes the client an entity is invoiced for', async () => {
+  const update = vi.spyOn(invoiceApi, 'updateParty').mockResolvedValue({
+    success: true, data: party(1, 'ACME Saigon', ['Epos VN', 'BOSS'], 'Globex', 9),
+  })
+  renderWithProviders(<PartyManager />)
+
+  await userEvent.click((await rowOf('ACME Saigon')).getByRole('button', { name: '编辑' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  const combobox = dialog.getByRole('combobox')
+  expect(combobox).toHaveValue('Acme')
+
+  await userEvent.clear(combobox)
+  await userEvent.type(combobox, 'Glo')
+  await userEvent.click(await screen.findByRole('option', { name: 'Globex' }))
+  await userEvent.click(dialog.getByRole('button', { name: '保存' }))
+
+  await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ client_id: 9 })))
 })

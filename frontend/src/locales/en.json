@@ -1205,7 +1205,8 @@
       "saveParty": "Save as a saved customer",
       "partyNote": "Note",
       "project": "Project",
-      "projectNoOption": "No project to pick"
+      "projectNoOption": "No project to pick",
+      "client": "Client"
     },
     "placeholder": {
       "suffix": "e.g. SH",
@@ -1233,7 +1234,6 @@
       "useCount": "Times used",
       "lastUsed": "Last used",
       "client": "Client",
-      "usedByProjects": "Projects using it",
       "project": "Project"
     },
     "status": {
@@ -1300,6 +1300,8 @@
       "defaultSellerHint": "The default seller cannot be deleted; make another seller the default first",
       "noInvoices": "No invoices yet",
       "noParties": "No saved customers yet. Tick \"Save as a saved customer\" when invoicing, or add one here.",
+      "noClient": "No matching client",
+      "clientHint": "Only groups the entities in this toolbox; it never changes the name or address an invoice says.",
       "partyInUse": "A project still invoices to this entity, so it cannot be deleted. Point that project elsewhere first.",
       "copyHint": "Filled in from invoice {{no}}. The number and invoice date are set by the system; check the months and amounts in the descriptions.",
       "copyVoidHint": "Invoice {{no}} is void; this one reissues it with corrections. Check the content.",

@@ -545,10 +545,13 @@ export function ProjectListPage() {
     queryFn: () => invoiceApi.list({ keyword: debouncedLinkKeyword || undefined, page: 1, page_size: 50 }),
     enabled: linkDialogOpen,
   })
-  // What can still be attached: everything the search finds that this project does not already list.
+  // What can still be attached: everything the search finds that this project does not already list, the ones no
+  // project has claimed yet first (they are the ones usually looked for here).
   const linkCandidates = useMemo(() => {
     const items = linkCandidatesData?.success ? linkCandidatesData.data.items : []
-    return items.filter((inv) => inv.project_id !== selectedProject?.id)
+    return items
+      .filter((inv) => inv.project_id !== selectedProject?.id)
+      .sort((a, b) => Number(a.project_id !== null) - Number(b.project_id !== null))
   }, [linkCandidatesData, selectedProject?.id])
   const linkCandidateTotal = linkCandidatesData?.success ? linkCandidatesData.data.total : 0
 
@@ -564,7 +567,8 @@ export function ProjectListPage() {
   })
 
   const openLinkDialog = () => {
-    setLinkKeyword(selectedProject?.client?.name ?? '')
+    // Open on the unfiled invoices themselves: a keyword taken from the project would hide the list before it is read.
+    setLinkKeyword('')
     setLinkPicked([])
     setLinkDialogOpen(true)
   }

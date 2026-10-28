@@ -1205,7 +1205,8 @@
       "saveParty": "保存为常用抬头",
       "partyNote": "备注",
       "project": "项目",
-      "projectNoOption": "没有可选的项目"
+      "projectNoOption": "没有可选的项目",
+      "client": "所属客户"
     },
     "placeholder": {
       "suffix": "如 SH",
@@ -1233,7 +1234,6 @@
       "useCount": "使用次数",
       "lastUsed": "最近使用",
       "client": "所属客户",
-      "usedByProjects": "关联项目数",
       "project": "关联项目"
     },
     "status": {
@@ -1300,6 +1300,8 @@
       "defaultSellerHint": "默认主体不能删除，请先把别的主体设为默认",
       "noInvoices": "还没有开过发票",
       "noParties": "还没有常用抬头。开发票时勾选“保存为常用抬头”，或在这里新建。",
+      "noClient": "没有匹配的客户",
+      "clientHint": "只用于在工具箱里按客户归组，不改变发票抬头的名称与地址。",
       "partyInUse": "仍有项目按该抬头开票，不能删除；请先在项目里改用其他抬头。",
       "copyHint": "已按发票 {{no}} 填好。发票号和开票日期由系统生成，请核对描述里的月份、金额等。",
       "copyVoidHint": "发票 {{no}} 已作废，这张是按它改正后重开的，请核对内容。",
