@@ -27,6 +27,9 @@ var (
 	ErrInvalidBillingType      = apperrors.Def(http.StatusBadRequest, "PROJECT_BILLING_TYPE_INVALID", "计费方式不正确")
 	ErrInvalidBillingFrequency = apperrors.Def(http.StatusBadRequest, "PROJECT_BILLING_FREQUENCY_INVALID", "结算周期不正确")
 	ErrInvalidClientStatus     = apperrors.Def(http.StatusBadRequest, "PROJECT_CLIENT_STATUS_INVALID", "客户状态不正确")
+	ErrInvoicePartyNotFound    = apperrors.Def(http.StatusBadRequest, "PROJECT_INVOICE_PARTY_NOT_FOUND", "所选开票抬头不存在")
+	ErrInvoicePartyNameMissing = apperrors.Def(http.StatusBadRequest, "PROJECT_INVOICE_PARTY_NAME_REQUIRED", "开票抬头名称不能为空")
+	ErrInvoicePartyFieldLong   = apperrors.Def(http.StatusBadRequest, "PROJECT_INVOICE_PARTY_FIELD_TOO_LONG", "{{field}}不能超过 {{max}} 个字符") // {field}: the JSON name
 )
 
 // checkBilling accepts "" (not given) and the billing types and frequencies of the project form (BILLING_TYPES and
@@ -47,3 +50,8 @@ func checkBilling(billingType, frequency string) error {
 
 // invalidDate is PROJECT_DATE_INVALID for the JSON name of the date field.
 func invalidDate(field string) error { return ErrInvalidDate.With("field", field) }
+
+// invoicePartyFieldTooLong is PROJECT_INVOICE_PARTY_FIELD_TOO_LONG for the JSON name of the field and its limit.
+func invoicePartyFieldTooLong(field string, max int) error {
+	return ErrInvoicePartyFieldLong.With("field", field, "max", max)
+}

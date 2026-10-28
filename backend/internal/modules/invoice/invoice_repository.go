@@ -44,30 +44,48 @@ func (r *Repository) InsertInvoice(ctx context.Context, inv *Invoice, date time.
 
 	err = tx.QueryRow(ctx, `
 		INSERT INTO invoices (invoice_no, invoice_date, seq, seller_id, currency, subtotal, tax_amount, shipping,
-			total, content, status, created_by)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'issued',$11)
+			total, content, status, created_by, project_id, party_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'issued',$11,$12,$13)
 		RETURNING id, created_at`,
 		inv.InvoiceNo, date, seq, inv.SellerID, inv.Currency, inv.Subtotal, inv.TaxAmount, inv.Shipping,
-		inv.Total, raw, inv.CreatedBy).Scan(&inv.ID, &inv.CreatedAt)
+		inv.Total, raw, inv.CreatedBy, inv.ProjectID, inv.PartyID).Scan(&inv.ID, &inv.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("insert invoice: %w", err)
 	}
 	inv.Status = StatusIssued
-	if err := recordPartyUse(ctx, tx, content.BillTo.Name, content.BillTo.Address, saveParty, inv.CreatedBy); err != nil {
+	if err := recordPartyUse(ctx, tx, inv.PartyID, content.BillTo.Name, content.BillTo.Address, saveParty, inv.CreatedBy); err != nil {
 		return fmt.Errorf("record the customer's use: %w", err)
 	}
 	return tx.Commit(ctx)
 }
 
+// ProjectInvoiceParty returns the saved customer entity the project invoices to. found is false when the project does
+// not exist (or is deleted); partyID is nil when it has none.
+func (r *Repository) ProjectInvoiceParty(ctx context.Context, projectID int) (found bool, partyID *int, err error) {
+	err = r.pool.QueryRow(ctx, `SELECT invoice_party_id FROM projects WHERE id = $1 AND deleted_at IS NULL`,
+		projectID).Scan(&partyID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil, nil
+	}
+	if err != nil {
+		return false, nil, fmt.Errorf("get the project's invoice party: %w", err)
+	}
+	return true, partyID, nil
+}
+
 const invoiceColumns = `i.id, i.invoice_no, i.invoice_date::text, i.seller_id, i.currency,
 	COALESCE(i.content->'bill_to'->>'name', ''), i.subtotal::float8, i.tax_amount::float8, i.shipping::float8,
-	i.total::float8, i.status, i.void_reason, i.voided_at, i.created_by, COALESCE(u.name, i.created_by), i.created_at`
+	i.total::float8, i.status, i.void_reason, i.voided_at, i.created_by, COALESCE(u.name, i.created_by), i.created_at,
+	i.project_id, i.party_id, COALESCE(pr.name, '')`
+
+// invoiceJoins brings in the name of the person who issued the invoice and the name of its project.
+const invoiceJoins = ` LEFT JOIN users u ON u.id = i.created_by LEFT JOIN projects pr ON pr.id = i.project_id`
 
 func scanInvoice(row pgx.Row) (*Invoice, error) {
 	inv := &Invoice{}
 	err := row.Scan(&inv.ID, &inv.InvoiceNo, &inv.InvoiceDate, &inv.SellerID, &inv.Currency, &inv.BillToName,
 		&inv.Subtotal, &inv.TaxAmount, &inv.Shipping, &inv.Total, &inv.Status, &inv.VoidReason, &inv.VoidedAt,
-		&inv.CreatedBy, &inv.CreatedByName, &inv.CreatedAt)
+		&inv.CreatedBy, &inv.CreatedByName, &inv.CreatedAt, &inv.ProjectID, &inv.PartyID, &inv.ProjectName)
 	return inv, err
 }
 
@@ -75,11 +93,11 @@ func scanInvoice(row pgx.Row) (*Invoice, error) {
 func (r *Repository) GetInvoice(ctx context.Context, id int) (*Invoice, error) {
 	var raw []byte
 	row := r.pool.QueryRow(ctx, `SELECT `+invoiceColumns+`, i.content
-		FROM invoices i LEFT JOIN users u ON u.id = i.created_by WHERE i.id = $1`, id)
+		FROM invoices i`+invoiceJoins+` WHERE i.id = $1`, id)
 	inv := &Invoice{}
 	err := row.Scan(&inv.ID, &inv.InvoiceNo, &inv.InvoiceDate, &inv.SellerID, &inv.Currency, &inv.BillToName,
 		&inv.Subtotal, &inv.TaxAmount, &inv.Shipping, &inv.Total, &inv.Status, &inv.VoidReason, &inv.VoidedAt,
-		&inv.CreatedBy, &inv.CreatedByName, &inv.CreatedAt, &raw)
+		&inv.CreatedBy, &inv.CreatedByName, &inv.CreatedAt, &inv.ProjectID, &inv.PartyID, &inv.ProjectName, &raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -105,6 +123,10 @@ func (r *Repository) ListInvoices(ctx context.Context, f *InvoiceFilter) ([]*Inv
 		args = append(args, "%"+f.Keyword+"%")
 		conds = append(conds, fmt.Sprintf("(i.invoice_no ILIKE $%d OR i.content->'bill_to'->>'name' ILIKE $%d)", len(args), len(args)))
 	}
+	if f.ProjectID != nil {
+		args = append(args, *f.ProjectID)
+		conds = append(conds, fmt.Sprintf("i.project_id = $%d", len(args)))
+	}
 	where := strings.Join(conds, " AND ")
 
 	var total int
@@ -113,9 +135,9 @@ func (r *Repository) ListInvoices(ctx context.Context, f *InvoiceFilter) ([]*Inv
 	}
 
 	args = append(args, f.PageSize, (f.Page-1)*f.PageSize)
-	rows, err := r.pool.Query(ctx, fmt.Sprintf(`SELECT %s FROM invoices i LEFT JOIN users u ON u.id = i.created_by
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`SELECT %s FROM invoices i%s
 		WHERE %s ORDER BY i.invoice_date DESC, i.seq DESC LIMIT $%d OFFSET $%d`,
-		invoiceColumns, where, len(args)-1, len(args)), args...)
+		invoiceColumns, invoiceJoins, where, len(args)-1, len(args)), args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list invoices: %w", err)
 	}

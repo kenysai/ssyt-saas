@@ -36,6 +36,11 @@ func checkProjectTransition(from, to ProjectStatus) error {
 const (
 	maxClientOwnerName  = 100
 	maxClientOwnerPhone = 50
+	// The saved customer entity a project is invoiced to: the name and the note match the columns of invoice_parties.
+	maxInvoicePartyName    = 255
+	maxInvoicePartyNote    = 255
+	maxInvoicePartyAddress = 2000
+	maxInvoicePartyOptions = 1000
 )
 
 // normalizeOptionalText trims s and returns nil for empty text, or an error
@@ -49,6 +54,60 @@ func normalizeOptionalText(s string, max int) (*string, bool) {
 		return nil, false
 	}
 	return &s, true
+}
+
+// resolveInvoiceParty turns what the project form sent into the party id to store. An entity typed in the form is
+// saved to the shared list first (one entry per name and address, as the toolbox does it), a picked one must still
+// exist. nil means the project has no entity of its own.
+func (s *Service) resolveInvoiceParty(ctx context.Context, clientID int, inline *InvoicePartyInput, chosen *int, by string) (*int, error) {
+	if inline != nil {
+		if strings.TrimSpace(inline.Name) == "" {
+			return nil, ErrInvoicePartyNameMissing
+		}
+		party := &InvoicePartyInfo{
+			Name:    strings.TrimSpace(inline.Name),
+			Address: strings.TrimSpace(inline.Address),
+			Note:    strings.TrimSpace(inline.Note),
+		}
+		for _, l := range []struct {
+			field string
+			value string
+			max   int
+		}{
+			{"invoice_party_name", party.Name, maxInvoicePartyName},
+			{"invoice_party_address", party.Address, maxInvoicePartyAddress},
+			{"invoice_party_note", party.Note, maxInvoicePartyNote},
+		} {
+			if utf8.RuneCountInString(l.value) > l.max {
+				return nil, invoicePartyFieldTooLong(l.field, l.max)
+			}
+		}
+		id, err := s.repo.UpsertInvoiceParty(ctx, party, clientID, by)
+		if err != nil {
+			return nil, err
+		}
+		return &id, nil
+	}
+	if chosen != nil && *chosen > 0 {
+		party, err := s.repo.GetInvoiceParty(ctx, *chosen)
+		if err != nil {
+			return nil, err
+		}
+		if party == nil {
+			return nil, ErrInvoicePartyNotFound
+		}
+		return chosen, nil
+	}
+	return nil, nil
+}
+
+// ListInvoicePartyOptions returns the entities a project form may offer: the ones already used by a project the
+// caller can see.
+func (s *Service) ListInvoicePartyOptions(ctx context.Context, keyword string, limit int) ([]*InvoicePartyInfo, error) {
+	if limit <= 0 || limit > maxInvoicePartyOptions {
+		limit = maxInvoicePartyOptions
+	}
+	return s.repo.ListInvoicePartyOptions(ctx, strings.TrimSpace(keyword), limit)
 }
 
 // Service handles project business logic
@@ -371,6 +430,12 @@ func (s *Service) CreateProject(ctx context.Context, req *CreateProjectRequest, 
 		project.Notes = &req.Notes
 	}
 
+	partyID, err := s.resolveInvoiceParty(ctx, project.ClientID, req.InvoiceParty, req.InvoicePartyID, changedBy)
+	if err != nil {
+		return nil, err
+	}
+	project.InvoicePartyID = partyID
+
 	err = s.repo.CreateProject(ctx, project)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create project: %w", err)
@@ -385,7 +450,8 @@ func (s *Service) CreateProject(ctx context.Context, req *CreateProjectRequest, 
 	}
 	s.repo.CreateStatusLog(ctx, log)
 
-	return project, nil
+	// Answer with the saved row: the entity is joined from invoice_parties, as it is in the detail answer.
+	return s.GetProject(ctx, project.ID)
 }
 
 func (s *Service) GetProject(ctx context.Context, id int) (*Project, error) {
@@ -463,7 +529,7 @@ func (s *Service) ListProjects(ctx context.Context, filter *ProjectFilter) (*Pro
 	}, nil
 }
 
-func (s *Service) UpdateProject(ctx context.Context, id int, req *UpdateProjectRequest) (*Project, error) {
+func (s *Service) UpdateProject(ctx context.Context, id int, req *UpdateProjectRequest, changedBy string) (*Project, error) {
 	project, err := s.repo.GetProjectByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get project: %w", err)
@@ -561,6 +627,14 @@ func (s *Service) UpdateProject(ctx context.Context, id int, req *UpdateProjectR
 	}
 	if req.Notes != "" {
 		project.Notes = &req.Notes
+	}
+	// The party: an entity typed in the form replaces it, a chosen id sets it or (0) clears it, neither keeps it.
+	if req.InvoiceParty != nil || req.InvoicePartyID != nil {
+		partyID, err := s.resolveInvoiceParty(ctx, project.ClientID, req.InvoiceParty, req.InvoicePartyID, changedBy)
+		if err != nil {
+			return nil, err
+		}
+		project.InvoicePartyID = partyID
 	}
 
 	err = s.repo.UpdateProject(ctx, project)

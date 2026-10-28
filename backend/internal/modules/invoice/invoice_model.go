@@ -56,6 +56,12 @@ type CreateInvoiceRequest struct {
 	Items         []LineItemInput `json:"items"`
 	TaxRate       float64         `json:"tax_rate"` // percent, e.g. 6 or 6.25
 	Shipping      float64         `json:"shipping"` // shipping & handling
+	// ProjectID ties the invoice to the project it is issued for; the project's own party is then used unless
+	// PartyID names another one.
+	ProjectID *int `json:"project_id"`
+	// PartyID is the saved customer entity the invoice is made out to. When it is given, its name and address are
+	// what the invoice is printed to, whatever bill_to says.
+	PartyID *int `json:"party_id"`
 	// SaveParty keeps the Bill To (name and address) in the saved customers when it is not there yet. A Bill To that
 	// is already saved has its use counted either way.
 	SaveParty bool `json:"save_party"`
@@ -100,15 +106,21 @@ type Invoice struct {
 	CreatedBy     string     `json:"created_by"`
 	CreatedByName string     `json:"created_by_name"`
 	CreatedAt     time.Time  `json:"created_at"`
-	Content       *Content   `json:"content,omitempty"`
+	// The project the invoice was issued for, when it was issued from one, and the saved customer entity it was made
+	// out to. Both are there to read the history by project and to keep a party in use from being deleted.
+	ProjectID   *int     `json:"project_id"`
+	ProjectName string   `json:"project_name"`
+	PartyID     *int     `json:"party_id"`
+	Content     *Content `json:"content,omitempty"`
 }
 
 // InvoiceFilter narrows the history list.
 type InvoiceFilter struct {
-	Status   string
-	Keyword  string // invoice number or customer name
-	Page     int
-	PageSize int
+	Status    string
+	Keyword   string // invoice number or customer name
+	ProjectID *int   // only the invoices issued for this project
+	Page      int
+	PageSize  int
 }
 
 type InvoiceListResponse struct {
@@ -134,6 +146,11 @@ type SavedParty struct {
 	LastUsedAt *time.Time `json:"last_used_at"`
 	CreatedBy  string     `json:"created_by"`
 	CreatedAt  time.Time  `json:"created_at"`
+	// ClientID and ClientName are the client this entity is invoiced for (a client can have several); they only group
+	// the list. UsedByProjects counts the projects that invoice to this entity; both are filled by the list query only.
+	ClientID       *int   `json:"client_id,omitempty"`
+	ClientName     string `json:"client_name,omitempty"`
+	UsedByProjects int    `json:"used_by_projects"`
 }
 
 // SavedPartyRequest is the body for adding or changing a saved customer.

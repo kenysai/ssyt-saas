@@ -41,6 +41,9 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		// The headcount in the list follows the request's data scope (see package datascope).
 		projects.GET("", auth.ScopeContext(), view, h.ListProjects)
 		projects.GET("/options", auth.ScopeContext(), rbacMiddleware.RequireAnyDBPermission("project:view", "allocation:view", "employee:view"), h.ProjectOptions)
+		// The entities a project form may be invoiced to: the saved customers already used by a project the caller
+		// can see. Whoever may edit a project may pick one without holding any invoice:* permission.
+		projects.GET("/invoice-parties", auth.ScopeContext(), view, h.ListInvoicePartyOptions)
 		projects.POST("", create, h.CreateProject)
 		projects.POST("/import", create, h.ImportProjects)
 		projects.GET("/:id", view, h.GetProject)
@@ -268,6 +271,17 @@ func (h *Handler) ListProjects(c *gin.Context) {
 // maxProjectOptions bounds one picker response.
 const maxProjectOptions = 5000
 
+// ListInvoicePartyOptions handles GET /projects/invoice-parties (?keyword= searches, ?limit= narrows).
+func (h *Handler) ListInvoicePartyOptions(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	items, err := h.service.ListInvoicePartyOptions(c.Request.Context(), c.Query("keyword"), limit)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, items)
+}
+
 // ProjectOptions handles GET /projects/options: projects to choose from (?status= narrows, ?name= searches,
 // ?limit= bounds), open to whoever has a page that needs to choose one.
 func (h *Handler) ProjectOptions(c *gin.Context) {
@@ -307,7 +321,7 @@ func (h *Handler) UpdateProject(c *gin.Context) {
 		return
 	}
 
-	project, err := h.service.UpdateProject(c.Request.Context(), id, &req)
+	project, err := h.service.UpdateProject(c.Request.Context(), id, &req, getUserFromContext(c))
 	if err != nil {
 		response.Error(c, err)
 		return

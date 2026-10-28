@@ -53,23 +53,44 @@ type Project struct {
 	BillingFrequency *string       `json:"billing_frequency,omitempty"`
 	Notes            *string       `json:"notes,omitempty"`
 	// Level system fields
-	LevelSystemName  *string    `json:"level_system_name,omitempty"`  // 等级体系名称，如"W系列"
-	LevelValues      []string   `json:"level_values,omitempty"`       // 项目等级值列表
-	LevelLabels      *string    `json:"level_labels,omitempty"`       // 等级中文别名 JSON
-	CertLevels       []string   `json:"cert_levels,omitempty"`        // 认证等级列表
-	ClientOwnerName  *string    `json:"client_owner_name,omitempty"`  // 客户方负责人姓名
-	ClientOwnerPhone *string    `json:"client_owner_phone,omitempty"` // 客户方负责人电话
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	DeletedAt        *time.Time `json:"deleted_at,omitempty"`
+	LevelSystemName  *string  `json:"level_system_name,omitempty"`  // 等级体系名称，如"W系列"
+	LevelValues      []string `json:"level_values,omitempty"`       // 项目等级值列表
+	LevelLabels      *string  `json:"level_labels,omitempty"`       // 等级中文别名 JSON
+	CertLevels       []string `json:"cert_levels,omitempty"`        // 认证等级列表
+	ClientOwnerName  *string  `json:"client_owner_name,omitempty"`  // 客户方负责人姓名
+	ClientOwnerPhone *string  `json:"client_owner_phone,omitempty"` // 客户方负责人电话
+	// InvoicePartyID is the saved customer entity this project is invoiced to (see invoice_parties).
+	InvoicePartyID *int       `json:"invoice_party_id,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	DeletedAt      *time.Time `json:"deleted_at,omitempty"`
 
 	// MemberCount is the number of people currently on the project; filled by the list query only.
 	MemberCount int `json:"member_count"`
 
 	// Relations
-	Client         *Client       `json:"client,omitempty"`
-	Owner          *EmployeeInfo `json:"owner,omitempty"`
-	ProjectManager *EmployeeInfo `json:"project_manager,omitempty"`
+	Client         *Client           `json:"client,omitempty"`
+	Owner          *EmployeeInfo     `json:"owner,omitempty"`
+	ProjectManager *EmployeeInfo     `json:"project_manager,omitempty"`
+	InvoiceParty   *InvoicePartyInfo `json:"invoice_party,omitempty"`
+}
+
+// InvoicePartyInfo is the entity a project's invoices are made out to, as the project form picks it. The row itself
+// lives in invoice_parties, which the toolbox also reads: this is a copy for display only.
+type InvoicePartyInfo struct {
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	Address  string `json:"address"`   // one line per line, the tax code usually among them
+	Note     string `json:"note"`      // tells entries apart, e.g. "Vietnam entity"
+	UseCount int    `json:"use_count"` // invoices issued to it so far
+}
+
+// InvoicePartyInput is an entity typed into the project form: it is added to the saved customers (or the existing
+// entry with the same name and address is reused) and attached to the project.
+type InvoicePartyInput struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	Note    string `json:"note"`
 }
 
 // EmployeeInfo is lightweight employee info
@@ -146,6 +167,10 @@ type CreateProjectRequest struct {
 	Notes            string  `json:"notes"`
 	ClientOwnerName  string  `json:"client_owner_name"`
 	ClientOwnerPhone string  `json:"client_owner_phone"`
+	// InvoicePartyID picks a saved customer entity for this project's invoices; InvoiceParty creates one on the spot
+	// (it is added to the saved customers first, the way the toolbox does it). InvoiceParty wins when both are sent.
+	InvoicePartyID *int               `json:"invoice_party_id"`
+	InvoiceParty   *InvoicePartyInput `json:"invoice_party"`
 }
 
 type UpdateProjectRequest struct {
@@ -154,7 +179,7 @@ type UpdateProjectRequest struct {
 	Description string `json:"description"`
 	Phase       string `json:"phase" binding:"max=50"`
 	// OwnerID: omitted = unchanged, 0 = clear, >0 = set (must be an existing employee).
-	OwnerID          *int    `json:"owner_id"`
+	OwnerID *int `json:"owner_id"`
 	// ProjectManagerID: omitted = unchanged, 0 = clear, >0 = set (must be an existing employee).
 	ProjectManagerID *int    `json:"project_manager_id"`
 	StartDate        string  `json:"start_date"`
@@ -167,6 +192,10 @@ type UpdateProjectRequest struct {
 	// Client owner: omitted = unchanged, "" = clear.
 	ClientOwnerName  *string `json:"client_owner_name"`
 	ClientOwnerPhone *string `json:"client_owner_phone"`
+	// Invoice party: omitted = unchanged, 0 = none, >0 = a saved entity that must exist. InvoiceParty creates one
+	// on the spot and wins over InvoicePartyID.
+	InvoicePartyID *int               `json:"invoice_party_id"`
+	InvoiceParty   *InvoicePartyInput `json:"invoice_party"`
 }
 
 type ChangeProjectStatusRequest struct {
@@ -253,20 +282,20 @@ type ImportClientResult struct {
 // OwnerEmployeeNo is resolved to owner_id via employee_no (optional).
 // Code is the unique key when provided; otherwise (ClientName, Name) is used.
 type ImportProjectRow struct {
-	ClientName       string  `json:"client_name"`
-	Name             string  `json:"name"`
-	Code             string  `json:"code"`
-	Description      string  `json:"description"`
+	ClientName               string  `json:"client_name"`
+	Name                     string  `json:"name"`
+	Code                     string  `json:"code"`
+	Description              string  `json:"description"`
 	Phase                    string  `json:"phase"`
 	OwnerEmployeeNo          string  `json:"owner_employee_no"`
 	ProjectManagerEmployeeNo string  `json:"project_manager_employee_no"`
 	StartDate                string  `json:"start_date"`
-	EndDate          string  `json:"end_date"`
-	EstimatedEndDate string  `json:"estimated_end_date"`
-	ContractAmount   float64 `json:"contract_amount"`
-	BillingType      string  `json:"billing_type"`
-	BillingFrequency string  `json:"billing_frequency"`
-	Notes            string  `json:"notes"`
+	EndDate                  string  `json:"end_date"`
+	EstimatedEndDate         string  `json:"estimated_end_date"`
+	ContractAmount           float64 `json:"contract_amount"`
+	BillingType              string  `json:"billing_type"`
+	BillingFrequency         string  `json:"billing_frequency"`
+	Notes                    string  `json:"notes"`
 }
 
 // checkLengths refuses a value longer than its column (CreateProjectRequest checks the same through its binding tags).

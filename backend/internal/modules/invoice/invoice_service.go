@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"go.uber.org/zap"
 )
@@ -167,17 +168,57 @@ func (s *Service) CreateInvoice(ctx context.Context, req *CreateInvoiceRequest, 
 	if seller == nil {
 		return nil, ErrSellerInvalid
 	}
+	partyID, err := s.invoiceParty(ctx, req)
+	if err != nil {
+		return nil, err
+	}
 	inv, content, date, suffix, err := issue(req, seller)
 	if err != nil {
 		return nil, err
 	}
 	inv.CreatedBy = userID
+	inv.ProjectID, inv.PartyID = req.ProjectID, partyID
 	if err := s.repo.InsertInvoice(ctx, inv, date, suffix, content, req.SaveParty); err != nil {
 		return nil, err
 	}
 	zap.L().Info("invoice issued", zap.String("invoice_no", inv.InvoiceNo), zap.String("by", userID),
 		zap.String("currency", inv.Currency), zap.Float64("total", inv.Total))
 	return s.repo.GetInvoice(ctx, inv.ID)
+}
+
+// invoiceParty works out which saved customer entity the invoice is made out to and makes the Bill To say it: the one
+// the request names, else the project's own. An invoice issued from a project is therefore addressed to that
+// project's entity without the form having to repeat it, and a correction to the entity reaches every new invoice.
+func (s *Service) invoiceParty(ctx context.Context, req *CreateInvoiceRequest) (*int, error) {
+	partyID := req.PartyID
+	explicit := partyID != nil
+	if req.ProjectID != nil {
+		found, projectParty, err := s.repo.ProjectInvoiceParty(ctx, *req.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, apperrors.ProjectNotFound
+		}
+		if partyID == nil {
+			partyID = projectParty
+		}
+	}
+	if partyID == nil {
+		return nil, nil
+	}
+	party, err := s.repo.GetParty(ctx, *partyID)
+	if err != nil {
+		return nil, err
+	}
+	if party == nil {
+		if explicit {
+			return nil, ErrPartyNotFound
+		}
+		return nil, nil // the project's entity was removed: the invoice keeps the Bill To it was given
+	}
+	req.BillTo = Party{Name: party.Name, Address: party.Address}
+	return partyID, nil
 }
 
 func (s *Service) GetInvoice(ctx context.Context, id int) (*Invoice, error) {

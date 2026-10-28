@@ -32,6 +32,7 @@ var (
 	ErrUnsetDefaultSeller  = apperrors.Def(http.StatusConflict, "INVOICE_DEFAULT_SELLER_REQUIRED", "不能取消默认开票方，请把其他开票方设为默认")
 	ErrInvoiceAlreadyVoid  = apperrors.Def(http.StatusConflict, "INVOICE_ALREADY_VOID", "该发票已作废")
 	ErrPartyExists         = apperrors.Def(http.StatusConflict, "INVOICE_PARTY_TAKEN", "已存在同名同地址的客户")
+	ErrPartyInUse          = apperrors.Def(http.StatusConflict, "INVOICE_PARTY_IN_USE", "该抬头已被项目或发票使用，不能删除")
 )
 
 // fieldTooLong is INVOICE_FIELD_TOO_LONG for the field and its limit.

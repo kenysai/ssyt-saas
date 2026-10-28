@@ -124,8 +124,12 @@ func (h *Handler) CreateInvoice(c *gin.Context) {
 func (h *Handler) ListInvoices(c *gin.Context) {
 	page, _ := strconv.Atoi(c.Query("page"))
 	pageSize, _ := strconv.Atoi(c.Query("page_size"))
+	var projectID *int
+	if v, err := strconv.Atoi(c.Query("project_id")); err == nil && v > 0 {
+		projectID = &v
+	}
 	out, err := h.service.ListInvoices(c.Request.Context(), &InvoiceFilter{
-		Status: c.Query("status"), Keyword: c.Query("keyword"), Page: page, PageSize: pageSize,
+		Status: c.Query("status"), Keyword: c.Query("keyword"), ProjectID: projectID, Page: page, PageSize: pageSize,
 	})
 	if err != nil {
 		response.Error(c, err)

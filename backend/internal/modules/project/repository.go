@@ -204,8 +204,9 @@ func (r *Repository) CreateProject(ctx context.Context, project *Project) error 
 	query := `
 		INSERT INTO projects (client_id, name, code, description, status, phase, owner_id, project_manager_id,
 			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
-			level_system_name, level_values, level_labels, cert_levels, client_owner_name, client_owner_phone, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $22)
+			level_system_name, level_values, level_labels, cert_levels, client_owner_name, client_owner_phone,
+			invoice_party_id, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $23)
 		RETURNING id, created_at, updated_at
 	`
 
@@ -218,6 +219,7 @@ func (r *Repository) CreateProject(ctx context.Context, project *Project) error 
 		project.Notes,
 		project.LevelSystemName, project.LevelValues, project.LevelLabels, project.CertLevels,
 		project.ClientOwnerName, project.ClientOwnerPhone,
+		project.InvoicePartyID,
 		now,
 	).Scan(&project.ID, &project.CreatedAt, &project.UpdatedAt)
 
@@ -229,15 +231,19 @@ func (r *Repository) CreateProject(ctx context.Context, project *Project) error 
 
 func (r *Repository) GetProjectByID(ctx context.Context, id int) (*Project, error) {
 	query := `
-		SELECT id, client_id, name, code, description, status, phase, owner_id, project_manager_id,
-			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
-			level_system_name, level_values, level_labels, cert_levels,
-			client_owner_name, client_owner_phone,
-			created_at, updated_at, deleted_at
-		FROM projects WHERE id = $1 AND deleted_at IS NULL
+		SELECT p.id, p.client_id, p.name, p.code, p.description, p.status, p.phase, p.owner_id, p.project_manager_id,
+			p.start_date, p.end_date, p.estimated_end_date, p.contract_amount, p.billing_type, p.billing_frequency, p.notes,
+			p.level_system_name, p.level_values, p.level_labels, p.cert_levels,
+			p.client_owner_name, p.client_owner_phone,
+			p.created_at, p.updated_at, p.deleted_at,
+			ip.id, ip.name, ip.address, ip.note, ip.use_count
+		FROM projects p LEFT JOIN invoice_parties ip ON ip.id = p.invoice_party_id AND ip.deleted_at IS NULL
+		WHERE p.id = $1 AND p.deleted_at IS NULL
 	`
 
 	project := &Project{}
+	var partyID, partyUse *int
+	var partyName, partyAddress, partyNote *string
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&project.ID, &project.ClientID, &project.Name, &project.Code, &project.Description,
 		&project.Status, &project.Phase, &project.OwnerID, &project.ProjectManagerID,
@@ -246,6 +252,7 @@ func (r *Repository) GetProjectByID(ctx context.Context, id int) (*Project, erro
 		&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
 		&project.ClientOwnerName, &project.ClientOwnerPhone,
 		&project.CreatedAt, &project.UpdatedAt, &project.DeletedAt,
+		&partyID, &partyName, &partyAddress, &partyNote, &partyUse,
 	)
 
 	if err != nil {
@@ -254,7 +261,64 @@ func (r *Repository) GetProjectByID(ctx context.Context, id int) (*Project, erro
 		}
 		return nil, fmt.Errorf("failed to get project: %w", err)
 	}
+	project.InvoicePartyID, project.InvoiceParty = invoiceParty(partyID, partyName, partyAddress, partyNote, partyUse)
 	return project, nil
+}
+
+// invoiceParty builds the project's party out of the LEFT JOINed columns (nil when there is none). The id is set on
+// the project only when the entry is still there, so a project left pointing at a removed one reads as unset.
+func invoiceParty(id *int, name, address, note *string, useCount *int) (*int, *InvoicePartyInfo) {
+	if id == nil {
+		return nil, nil
+	}
+	party := &InvoicePartyInfo{ID: *id, Name: deref(name), Address: deref(address), Note: deref(note)}
+	if useCount != nil {
+		party.UseCount = *useCount
+	}
+	return id, party
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// projectScopeCondition narrows a query on projects (aliased p) to the projects the caller may see: their own, or
+// those of their departments. It returns "" when the whole company is in scope, and the arguments it used so the
+// caller can bind them at argIndex.
+func projectScopeCondition(ctx context.Context, argIndex int) (string, []any, int) {
+	if selfEmpID, self := datascope.IsSelf(ctx); self {
+		if selfEmpID > 0 {
+			return fmt.Sprintf(`(
+				p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
+					SELECT 1 FROM project_assignments pa
+					WHERE pa.project_id = p.id AND pa.employee_id = $%d AND pa.deleted_at IS NULL
+				)
+			)`, argIndex, argIndex, argIndex), []any{selfEmpID}, argIndex + 1
+		}
+		return "FALSE", nil, argIndex
+	}
+	deptIDs, scoped := datascope.From(ctx)
+	if !scoped || len(deptIDs) == 0 {
+		return "", nil, argIndex
+	}
+	deptParts := []string{
+		fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM employee_departments ed
+			WHERE ed.department_id = ANY($%d) AND (ed.employee_id = p.owner_id OR ed.employee_id = p.project_manager_id)
+		)`, argIndex),
+		fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM project_assignments pa
+			JOIN employee_departments ed ON ed.employee_id = pa.employee_id
+			WHERE pa.project_id = p.id AND pa.deleted_at IS NULL AND ed.department_id = ANY($%d)
+		)`, argIndex),
+	}
+	if empID := datascope.EmployeeID(ctx); empID > 0 {
+		deptParts = append(deptParts, fmt.Sprintf("p.owner_id = %d OR p.project_manager_id = %d", empID, empID))
+	}
+	return "(" + strings.Join(deptParts, " OR ") + ")", []any{deptIDs}, argIndex + 1
 }
 
 func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([]*Project, int, error) {
@@ -294,36 +358,10 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 		args = append(args, *filter.ProjectManagerID)
 		argIndex++
 	}
-	if selfEmpID, self := datascope.IsSelf(ctx); self {
-		if selfEmpID > 0 {
-			conditions = append(conditions, fmt.Sprintf(`(
-				p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
-					SELECT 1 FROM project_assignments pa
-					WHERE pa.project_id = p.id AND pa.employee_id = $%d AND pa.deleted_at IS NULL
-				)
-			)`, argIndex, argIndex, argIndex))
-			args = append(args, selfEmpID)
-			argIndex++
-		} else {
-			conditions = append(conditions, "FALSE")
-		}
-	} else if deptIDs, scoped := datascope.From(ctx); scoped && len(deptIDs) > 0 {
-		var deptParts []string
-		deptParts = append(deptParts, fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM employee_departments ed
-			WHERE ed.department_id = ANY($%d) AND (ed.employee_id = p.owner_id OR ed.employee_id = p.project_manager_id)
-		)`, argIndex))
-		deptParts = append(deptParts, fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM project_assignments pa
-			JOIN employee_departments ed ON ed.employee_id = pa.employee_id
-			WHERE pa.project_id = p.id AND pa.deleted_at IS NULL AND ed.department_id = ANY($%d)
-		)`, argIndex))
-		if empID := datascope.EmployeeID(ctx); empID > 0 {
-			deptParts = append(deptParts, fmt.Sprintf("p.owner_id = %d OR p.project_manager_id = %d", empID, empID))
-		}
-		conditions = append(conditions, "("+strings.Join(deptParts, " OR ")+")")
-		args = append(args, deptIDs)
-		argIndex++
+	if cond, scopeArgs, next := projectScopeCondition(ctx, argIndex); cond != "" {
+		conditions = append(conditions, cond)
+		args = append(args, scopeArgs...)
+		argIndex = next
 	}
 
 	whereClause := strings.Join(conditions, " AND ")
@@ -365,8 +403,10 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 			p.client_owner_name, p.client_owner_phone,
 			p.created_at, p.updated_at, p.deleted_at,
 			(SELECT COUNT(*) FROM project_assignments a
-			 WHERE a.project_id = p.id AND a.status = 'active' AND a.deleted_at IS NULL%s) AS member_count
-		FROM projects p WHERE %s ORDER BY p.name LIMIT $%d OFFSET $%d
+			 WHERE a.project_id = p.id AND a.status = 'active' AND a.deleted_at IS NULL%s) AS member_count,
+			ip.id, ip.name, ip.address, ip.note, ip.use_count
+		FROM projects p LEFT JOIN invoice_parties ip ON ip.id = p.invoice_party_id AND ip.deleted_at IS NULL
+		WHERE %s ORDER BY p.name LIMIT $%d OFFSET $%d
 	`, memberScope, whereClause, argIndex, argIndex+1)
 
 	rows, err := r.pool.Query(ctx, listQuery, args...)
@@ -378,6 +418,8 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 	projects := make([]*Project, 0)
 	for rows.Next() {
 		project := &Project{}
+		var partyID, partyUse *int
+		var partyName, partyAddress, partyNote *string
 		err := rows.Scan(
 			&project.ID, &project.ClientID, &project.Name, &project.Code, &project.Description,
 			&project.Status, &project.Phase, &project.OwnerID, &project.ProjectManagerID,
@@ -387,10 +429,12 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 			&project.ClientOwnerName, &project.ClientOwnerPhone,
 			&project.CreatedAt, &project.UpdatedAt, &project.DeletedAt,
 			&project.MemberCount,
+			&partyID, &partyName, &partyAddress, &partyNote, &partyUse,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan project: %w", err)
 		}
+		project.InvoicePartyID, project.InvoiceParty = invoiceParty(partyID, partyName, partyAddress, partyNote, partyUse)
 		projects = append(projects, project)
 	}
 	if err := rows.Err(); err != nil {
@@ -406,7 +450,7 @@ func (r *Repository) UpdateProject(ctx context.Context, project *Project) error 
 			start_date = $8, end_date = $9, estimated_end_date = $10, contract_amount = $11,
 			billing_type = $12, billing_frequency = $13, notes = $14,
 			level_system_name = $15, level_values = $16, level_labels = $17, cert_levels = $18,
-			client_owner_name = $19, client_owner_phone = $20, updated_at = $21
+			client_owner_name = $19, client_owner_phone = $20, invoice_party_id = $21, updated_at = $22
 		WHERE id = $1 AND deleted_at IS NULL
 	`
 
@@ -417,6 +461,7 @@ func (r *Repository) UpdateProject(ctx context.Context, project *Project) error 
 		project.BillingType, project.BillingFrequency, project.Notes,
 		project.LevelSystemName, project.LevelValues, project.LevelLabels, project.CertLevels,
 		project.ClientOwnerName, project.ClientOwnerPhone,
+		project.InvoicePartyID,
 		now,
 	)
 
@@ -622,6 +667,85 @@ func (r *Repository) GetProjectByClientAndName(ctx context.Context, clientID int
 		return nil, fmt.Errorf("failed to get project by client and name: %w", err)
 	}
 	return project, nil
+}
+
+// Invoice party operations
+
+// GetInvoiceParty returns the saved customer entity with this id, or nil when there is none.
+func (r *Repository) GetInvoiceParty(ctx context.Context, id int) (*InvoicePartyInfo, error) {
+	party := &InvoicePartyInfo{}
+	err := r.pool.QueryRow(ctx,
+		`SELECT id, name, address, note, use_count FROM invoice_parties WHERE id = $1 AND deleted_at IS NULL`, id,
+	).Scan(&party.ID, &party.Name, &party.Address, &party.Note, &party.UseCount)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get the invoice party: %w", err)
+	}
+	return party, nil
+}
+
+// UpsertInvoiceParty saves an entity typed into the project form and returns its id. The same name and address
+// (ignoring case and surrounding spaces) is the same entity, exactly as the toolbox sees it, so the project reuses
+// the entry instead of adding a second one; its client is filled in when it was empty.
+func (r *Repository) UpsertInvoiceParty(ctx context.Context, p *InvoicePartyInfo, clientID int, by string) (int, error) {
+	var id int
+	err := r.pool.QueryRow(ctx, `
+		INSERT INTO invoice_parties (name, address, note, created_by, client_id)
+		VALUES (btrim($1), btrim($2), btrim($3), $4, $5)
+		ON CONFLICT (lower(btrim(name)), btrim(address)) WHERE deleted_at IS NULL DO UPDATE
+		SET client_id = COALESCE(invoice_parties.client_id, EXCLUDED.client_id),
+			note = CASE WHEN invoice_parties.note = '' THEN EXCLUDED.note ELSE invoice_parties.note END,
+			updated_at = NOW()
+		RETURNING id`, p.Name, p.Address, p.Note, by, clientID,
+	).Scan(&id)
+	if err != nil {
+		return 0, fmt.Errorf("failed to save the invoice party: %w", err)
+	}
+	return id, nil
+}
+
+// ListInvoicePartyOptions returns the entities the caller may pick in a project form: the ones already used by a
+// project they can see, so the saved customers of other departments stay out of sight. keyword narrows them by
+// name, address or note.
+func (r *Repository) ListInvoicePartyOptions(ctx context.Context, keyword string, limit int) ([]*InvoicePartyInfo, error) {
+	query := `SELECT ip.id, ip.name, ip.address, ip.note, ip.use_count
+		FROM invoice_parties ip WHERE ip.deleted_at IS NULL`
+	var args []any
+	if keyword != "" {
+		args = append(args, "%"+keyword+"%")
+		query += fmt.Sprintf(` AND (ip.name ILIKE $%d OR ip.address ILIKE $%d OR ip.note ILIKE $%d)`, len(args), len(args), len(args))
+	}
+	scope, scopeArgs, _ := projectScopeCondition(ctx, len(args)+1)
+	args = append(args, scopeArgs...)
+	query += fmt.Sprintf(` AND EXISTS (
+		SELECT 1 FROM projects p WHERE p.invoice_party_id = ip.id AND p.deleted_at IS NULL%s
+	)`, andScope(scope))
+	args = append(args, limit)
+	query += fmt.Sprintf(` ORDER BY ip.last_used_at DESC NULLS LAST, ip.use_count DESC, ip.name LIMIT $%d`, len(args))
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the invoice parties: %w", err)
+	}
+	defer rows.Close()
+	out := make([]*InvoicePartyInfo, 0)
+	for rows.Next() {
+		party := &InvoicePartyInfo{}
+		if err := rows.Scan(&party.ID, &party.Name, &party.Address, &party.Note, &party.UseCount); err != nil {
+			return nil, fmt.Errorf("failed to scan the invoice party: %w", err)
+		}
+		out = append(out, party)
+	}
+	return out, rows.Err()
+}
+
+// andScope joins a scope condition onto a WHERE clause ("" when everything is in scope).
+func andScope(scope string) string {
+	if scope == "" {
+		return ""
+	}
+	return " AND " + scope
 }
 
 func (r *Repository) GetProjectOwner(ctx context.Context, ownerID int) (*EmployeeInfo, error) {
