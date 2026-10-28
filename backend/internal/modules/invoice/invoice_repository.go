@@ -81,6 +81,16 @@ const invoiceColumns = `i.id, i.invoice_no, i.invoice_date::text, i.seller_id, i
 // invoiceJoins brings in the name of the person who issued the invoice and the name of its project.
 const invoiceJoins = ` LEFT JOIN users u ON u.id = i.created_by LEFT JOIN projects pr ON pr.id = i.project_id`
 
+// SetInvoiceProject files an invoice under a project (nil: under none). found is false when the invoice does not exist.
+// Only the link changes: the bill-to keeps the text the invoice was issued with.
+func (r *Repository) SetInvoiceProject(ctx context.Context, id int, projectID *int) (bool, error) {
+	tag, err := r.pool.Exec(ctx, `UPDATE invoices SET project_id = $2 WHERE id = $1`, id, projectID)
+	if err != nil {
+		return false, fmt.Errorf("set the invoice's project: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 func scanInvoice(row pgx.Row) (*Invoice, error) {
 	inv := &Invoice{}
 	err := row.Scan(&inv.ID, &inv.InvoiceNo, &inv.InvoiceDate, &inv.SellerID, &inv.Currency, &inv.BillToName,

@@ -135,6 +135,12 @@ type VoidInvoiceRequest struct {
 	Reason string `json:"reason"`
 }
 
+// SetInvoiceProjectRequest moves an issued invoice under a project, or (null) under none. Only the link changes: what
+// the invoice is made out to is what it was printed with.
+type SetInvoiceProjectRequest struct {
+	ProjectID *int `json:"project_id"`
+}
+
 // SavedParty is a customer entity (a name and an address) kept to be picked on later invoices. It is not tied to a
 // client: one client can have several entities, each with its own name and address.
 type SavedParty struct {

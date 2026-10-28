@@ -129,3 +129,74 @@ func TestInvoicePartyListShowsClientAndProjectUse(t *testing.T) {
 		t.Fatalf("client/use: %v", rows[0])
 	}
 }
+
+// An invoice issued before the project link existed can still be filed under its project, from either side (the
+// invoicing tool or the project), and taken back out; its printed content never changes.
+func TestExistingInvoiceCanBeFiledUnderAProject(t *testing.T) {
+	env := testutil.New(t)
+	seller := env.InvoiceSeller(t, "Seller", true)
+	client := env.Client(t, "ACME")
+	project := projectWithParty(t, env, client, "P", map[string]any{"name": "ACME Saigon", "address": "1 Road"})
+	other := projectWithParty(t, env, client, "Q", map[string]any{"name": "ACME Hanoi", "address": "2 Road"})
+
+	// issued on its own: no project, so no project shows it
+	inv := issueInvoice(t, env, testutil.Admin, invoiceBody(seller, "2026-08-07"))
+	id := idOf(inv)
+	if inv["project_id"] != nil {
+		t.Fatalf("new invoice already carries a project: %v", inv)
+	}
+	if page := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/invoices?project_id="+itoa(idOf(project)), nil)); page.Total != 0 {
+		t.Fatalf("project lists an unfiled invoice: %d", page.Total)
+	}
+
+	filed := env.Do(t, testutil.Admin, "PUT", "/api/invoices/"+itoa(id)+"/project", map[string]any{"project_id": idOf(project)})
+	want(t, filed, 200)
+	filedRow := filed.Map(t)
+	if filedRow["project_id"] != float64(idOf(project)) || filedRow["project_name"] != "P" {
+		t.Fatalf("filed invoice: %v", filedRow)
+	}
+	if name, _ := storedBillTo(t, env, id); name != "CÔNG TY TNHH FLOATING CUBE" {
+		t.Fatalf("filing rewrote the Bill To: %q", name)
+	}
+	if page := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/invoices?project_id="+itoa(idOf(project)), nil)); page.Total != 1 {
+		t.Fatalf("project does not list the filed invoice: %d", page.Total)
+	}
+
+	// it can be moved to another project, and taken out again
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/invoices/"+itoa(id)+"/project", map[string]any{"project_id": idOf(other)}), 200)
+	if page := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/invoices?project_id="+itoa(idOf(project)), nil)); page.Total != 0 {
+		t.Fatalf("the old project still lists it: %d", page.Total)
+	}
+	cleared := env.Do(t, testutil.Admin, "PUT", "/api/invoices/"+itoa(id)+"/project", map[string]any{"project_id": nil})
+	want(t, cleared, 200)
+	if cleared.Map(t)["project_id"] != nil || cleared.Map(t)["project_name"] != "" {
+		t.Fatalf("cleared invoice: %v", cleared.Map(t))
+	}
+
+	// the project and the invoice must exist
+	wantErr(t, env.Do(t, testutil.Admin, "PUT", "/api/invoices/"+itoa(id)+"/project", map[string]any{"project_id": 99999}), 404, "PROJECT_NOT_FOUND")
+	wantErr(t, env.Do(t, testutil.Admin, "PUT", "/api/invoices/"+itoa(id)+"/project", map[string]any{"project_id": 0}), 404, "PROJECT_NOT_FOUND")
+	wantErr(t, env.Do(t, testutil.Admin, "PUT", "/api/invoices/99999/project", map[string]any{"project_id": idOf(project)}), 404, "INVOICE_NOT_FOUND")
+}
+
+// Filing is bookkeeping: it is open to whoever may issue an invoice or run a project, and to nobody else.
+func TestFiledUnderAProjectPermissions(t *testing.T) {
+	env := testutil.New(t)
+	seller := env.InvoiceSeller(t, "Seller", true)
+	client := env.Client(t, "ACME")
+	project := projectWithParty(t, env, client, "P", map[string]any{"name": "ACME Saigon", "address": "1 Road"})
+	id := itoa(idOf(issueInvoice(t, env, testutil.Admin, invoiceBody(seller, "2026-08-07"))))
+	body := map[string]any{"project_id": idOf(project)}
+
+	roleWithScope(t, env, "t_invoice_viewer", "all", "invoice:view")
+	viewer := env.CreateUser(t, "u-inv-viewer", 0, "t_invoice_viewer")
+	roleWithScope(t, env, "t_project_editor", "all", "project:edit")
+	editor := env.CreateUser(t, "u-proj-editor", 0, "t_project_editor")
+	issuer := env.CreateUser(t, "u-inv-issuer", 0, "project_manager") // may issue invoices, may run projects
+
+	want(t, env.Do(t, testutil.Anonymous, "PUT", "/api/invoices/"+id+"/project", body), 401)
+	want(t, env.Do(t, testutil.User("t-none"), "PUT", "/api/invoices/"+id+"/project", body), 403)
+	want(t, env.Do(t, viewer, "PUT", "/api/invoices/"+id+"/project", body), 403)
+	want(t, env.Do(t, editor, "PUT", "/api/invoices/"+id+"/project", body), 200)
+	want(t, env.Do(t, issuer, "PUT", "/api/invoices/"+id+"/project", body), 200)
+}

@@ -266,6 +266,34 @@ func (s *Service) VoidInvoice(ctx context.Context, id int, reason, userID string
 	return s.GetInvoice(ctx, id)
 }
 
+// SetInvoiceProject files an existing invoice under a project, or with nil under none. Only the link changes: the
+// bill-to on the invoice is the text it was printed with, so a project's entity never rewrites an issued invoice.
+func (s *Service) SetInvoiceProject(ctx context.Context, id int, projectID *int) (*Invoice, error) {
+	if projectID != nil {
+		if *projectID <= 0 {
+			return nil, apperrors.ProjectNotFound
+		}
+		found, _, err := s.repo.ProjectInvoiceParty(ctx, *projectID)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, apperrors.ProjectNotFound
+		}
+	}
+	found, err := s.repo.SetInvoiceProject(ctx, id, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, ErrInvoiceNotFound
+	}
+	if projectID != nil {
+		zap.L().Info("invoice filed under a project", zap.Int("invoice_id", id), zap.Int("project_id", *projectID))
+	}
+	return s.GetInvoice(ctx, id)
+}
+
 // RenderPDF draws an invoice from its saved record, so the same invoice always prints the same.
 func (s *Service) RenderPDF(ctx context.Context, id int) ([]byte, string, error) {
 	inv, err := s.GetInvoice(ctx, id)

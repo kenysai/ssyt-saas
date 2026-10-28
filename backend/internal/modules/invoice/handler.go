@@ -23,6 +23,8 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 	void := rbac.RequireDBPermission("invoice:void")
 	manageSellers := rbac.RequireDBPermission("invoice:manage-sellers")
 	manageParties := rbac.RequireDBPermission("invoice:manage-parties")
+	// Filing an existing invoice under a project is bookkeeping: whoever may issue an invoice or run a project does it.
+	fileUnderProject := rbac.RequireAnyDBPermission("invoice:create", "project:edit")
 
 	sellers := r.Group("/invoice-sellers")
 	{
@@ -49,6 +51,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 		invoices.GET("/:id", view, h.GetInvoice)
 		invoices.GET("/:id/pdf", view, h.DownloadPDF)
 		invoices.POST("/:id/void", void, h.VoidInvoice)
+		invoices.PUT("/:id/project", fileUnderProject, h.SetInvoiceProject)
 	}
 }
 
@@ -179,6 +182,25 @@ func (h *Handler) VoidInvoice(c *gin.Context) {
 		return
 	}
 	inv, err := h.service.VoidInvoice(c.Request.Context(), id, req.Reason, auth.GetUserID(c))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, inv)
+}
+
+func (h *Handler) SetInvoiceProject(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.Error(c, apperrors.Param("id"))
+		return
+	}
+	var req SetInvoiceProjectRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BindError(c, err)
+		return
+	}
+	inv, err := h.service.SetInvoiceProject(c.Request.Context(), id, req.ProjectID)
 	if err != nil {
 		response.Error(c, err)
 		return
