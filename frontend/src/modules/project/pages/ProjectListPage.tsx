@@ -857,6 +857,9 @@ export function ProjectListPage() {
     },
     onSuccess: ({ statusError }, { project }) => {
       invalidateProjects()
+      if (detailDrawerOpen && selectedProject?.id === project.id) {
+        handleViewDetail(project)
+      }
       if (statusError) {
         // Fields were saved but the status was rejected: keep the dialog open on the real status.
         toast.error(apiErrorMessage(statusError, t('project.toast.statusFailed')))

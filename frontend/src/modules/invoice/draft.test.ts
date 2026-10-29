@@ -47,7 +47,7 @@ describe('draftFromInvoice', () => {
 const party = (id: number, name: string, address: string, note = ''): SavedParty =>
   ({
     id, name, address, note, use_count: 0, last_used_at: null,
-    client_id: null, client_name: '', used_by_projects: 0, used_by_project_names: [],
+    client_id: null, client_name: '', used_by_projects: 0, used_by_project_names: [], in_use: false,
   })
 
 describe('saved customers', () => {

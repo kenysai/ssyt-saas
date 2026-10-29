@@ -65,4 +65,48 @@ it('makes the invoice out to the project\'s entity, locks it, and sends the proj
   await userEvent.click(screen.getByRole('button', { name: '生成发票' }))
   await waitFor(() => expect(create).toHaveBeenCalled())
   expect(create.mock.calls[0][0]).toMatchObject({ project_id: 5, bill_to: { name: 'ACME Saigon', address: '1 Road' } })
+
+  // closing the issued dialog resets the project so the next invoice starts clean and unlocked
+  const issuedDialog = await screen.findByRole('dialog', { name: '发票已生成' })
+  await userEvent.click(within(issuedDialog).getByRole('button', { name: '关闭' }))
+  await waitForElementToBeRemoved(() => screen.queryByRole('dialog', { name: '发票已生成' }))
+  expect(screen.queryByText(/取自项目「Epos VN」/)).toBeNull()
+})
+
+it('preserves the project when copying an invoice that was issued for one', async () => {
+  useAuthStore.setState({ permissions: ['invoice:create'], user: null })
+  vi.spyOn(invoiceApi, 'listSellers').mockResolvedValue({ success: true, data: [seller] })
+  vi.spyOn(invoiceApi, 'listParties').mockResolvedValue({ success: true, data: [] })
+  vi.spyOn(projectApi, 'list').mockResolvedValue({
+    success: true, data: { items: [project], total: 1, page: 1, pageSize: 200 },
+  })
+  const create = vi.spyOn(invoiceApi, 'create').mockResolvedValue({
+    success: true,
+    data: {
+      id: 2, invoice_no: '2026080702SH', invoice_date: '2026-08-07', currency: 'USD', bill_to_name: 'ACME Saigon',
+      subtotal: 100, tax_amount: 0, shipping: 0, total: 100, status: 'issued', created_by: 'u', void_reason: null,
+      created_by_name: 'U', created_at: '2026-08-07T10:00:00', project_id: 5, project_name: 'Epos VN', party_id: 7,
+    },
+  })
+  vi.spyOn(invoiceApi, 'pdf').mockResolvedValue(new Blob())
+
+  renderWithProviders(
+    <InvoiceForm
+      copyFrom={{
+        id: 1, invoice_no: '2026080701SH', invoice_date: '2026-08-07', seller_id: 3, currency: 'USD',
+        bill_to_name: 'ACME Saigon', subtotal: 100, tax_amount: 0, shipping: 0, total: 100, status: 'void',
+        void_reason: 'typo', created_by: 'u', created_by_name: 'U', created_at: '2026-08-07T10:00:00',
+        project_id: 5, project_name: 'Epos VN', party_id: 7,
+        content: {
+          bill_to: { name: 'ACME Saigon', address: '1 Road' }, ship_to: { name: 'ACME Saigon', address: '1 Road' },
+          comments: '', salesperson: '', po_number: '', ship_date: '', ship_via: '', fob_point: '', terms: '',
+          items: [{ quantity: 1, description: 'Service', unit_price: 100 }], tax_rate: 0,
+        },
+      }}
+    />,
+  )
+
+  await waitFor(() => expect(screen.getByText(/取自项目「Epos VN」/)).toBeInTheDocument())
+  await userEvent.click(screen.getByRole('button', { name: '生成发票' }))
+  await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ project_id: 5 })))
 })

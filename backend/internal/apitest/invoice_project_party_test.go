@@ -107,11 +107,17 @@ func TestInvoicePartyInUseCannotBeDeleted(t *testing.T) {
 	// the entity of an issued invoice counts too, even after the project stops using it
 	issueInvoice(t, env, testutil.Admin, invoiceBodyFor(seller, idOf(project), map[string]any{"name": "In use", "address": "1 Road"}))
 	want(t, env.Do(t, testutil.Admin, "PUT", "/api/projects/"+itoa(idOf(project)), map[string]any{"invoice_party_id": 0}), 200)
+	if rows := listParties(t, env, testutil.Admin, ""); len(rows) != 1 || rows[0]["in_use"] != true || rows[0]["used_by_projects"] != float64(0) {
+		t.Fatalf("in_use stays true while an issued invoice references it: %v", rows)
+	}
 	wantErr(t, env.Do(t, testutil.Admin, "DELETE", "/api/invoice-parties/"+partyID, nil), 409, "INVOICE_PARTY_IN_USE")
 
 	// an entity nothing relies on can be deleted
 	free := env.Do(t, testutil.Admin, "POST", "/api/invoice-parties", map[string]any{"name": "Free", "address": "2 Road"})
 	want(t, free, 201)
+	if free.Map(t)["in_use"] != false {
+		t.Fatalf("unused party reported in_use: %v", free.Map(t))
+	}
 	want(t, env.Do(t, testutil.Admin, "DELETE", "/api/invoice-parties/"+itoa(idOf(free.Map(t))), nil), 204)
 }
 
@@ -245,4 +251,17 @@ func TestInvoicePartyCarriesItsClientAndProjects(t *testing.T) {
 		map[string]any{"name": "Nowhere", "address": "", "client_id": 99999}), 404, "CLIENT_NOT_FOUND")
 	wantErr(t, env.Do(t, testutil.Admin, "PUT", "/api/invoice-parties/"+id,
 		map[string]any{"name": "Other entity", "client_id": 0}), 404, "CLIENT_NOT_FOUND")
+
+	// a soft-deleted client is no longer reported on the entity
+	want(t, env.Do(t, testutil.Admin, "DELETE", "/api/clients/"+itoa(other), nil), 204)
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/invoice-parties/"+id,
+		map[string]any{"name": "Other entity", "address": "2 Road", "client_id": acme}), 200)
+	env.Exec(t, `UPDATE clients SET deleted_at = NOW() WHERE id = $1`, acme)
+	afterDel := env.Do(t, testutil.Admin, "GET", "/api/invoice-parties?keyword=Other", nil)
+	want(t, afterDel, 200)
+	var afterRows []map[string]any
+	afterDel.Decode(t, &afterRows)
+	if len(afterRows) != 1 || afterRows[0]["client_id"] != nil || afterRows[0]["client_name"] != "" {
+		t.Fatalf("soft-deleted client still reported: %v", afterRows)
+	}
 }

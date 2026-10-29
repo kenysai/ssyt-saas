@@ -105,10 +105,10 @@ export function PartyManager() {
           <IconButton size="small" title={t('invoice.action.editParty')} aria-label={t('invoice.action.editParty')} onClick={() => openEdit(params.row)}>
             <EditIcon fontSize="small" />
           </IconButton>
-          {/* A project that invoices to this entity still needs it: deleting is refused by the backend. */}
+          {/* A project or an issued invoice that points at this entity still needs it: deleting is refused by the backend. */}
           {canDelete && (
-            <IconButton size="small" color="error" disabled={params.row.used_by_projects > 0}
-              title={params.row.used_by_projects > 0 ? t('invoice.message.partyInUse') : t('invoice.action.deleteParty')}
+            <IconButton size="small" color="error" disabled={params.row.in_use}
+              title={params.row.in_use ? t('invoice.message.partyInUse') : t('invoice.action.deleteParty')}
               aria-label={t('invoice.action.deleteParty')} onClick={() => setDeleting(params.row)}>
               <DeleteIcon fontSize="small" />
             </IconButton>

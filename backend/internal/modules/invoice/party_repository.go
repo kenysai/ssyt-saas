@@ -11,16 +11,18 @@ import (
 
 // partySelect reads a saved customer with the client it is invoiced for and the projects that invoice to it.
 const partySelect = `SELECT p.id, p.name, p.address, p.note, p.use_count, p.last_used_at, p.created_by, p.created_at,
-		p.client_id, COALESCE(c.name, ''),
+		c.id, COALESCE(c.name, ''),
 		(SELECT COALESCE(array_agg(pr.name ORDER BY pr.name), '{}') FROM projects pr
-			WHERE pr.invoice_party_id = p.id AND pr.deleted_at IS NULL)
-	FROM invoice_parties p LEFT JOIN clients c ON c.id = p.client_id`
+			WHERE pr.invoice_party_id = p.id AND pr.deleted_at IS NULL),
+		EXISTS (SELECT 1 FROM projects pr WHERE pr.invoice_party_id = p.id AND pr.deleted_at IS NULL)
+			OR EXISTS (SELECT 1 FROM invoices i WHERE i.party_id = p.id)
+	FROM invoice_parties p LEFT JOIN clients c ON c.id = p.client_id AND c.deleted_at IS NULL`
 
 func scanParty(row pgx.Row) (*SavedParty, error) {
 	p := &SavedParty{}
 	projectNames := make([]string, 0)
 	err := row.Scan(&p.ID, &p.Name, &p.Address, &p.Note, &p.UseCount, &p.LastUsedAt, &p.CreatedBy, &p.CreatedAt,
-		&p.ClientID, &p.ClientName, &projectNames)
+		&p.ClientID, &p.ClientName, &projectNames, &p.InUse)
 	if err != nil {
 		return nil, err
 	}

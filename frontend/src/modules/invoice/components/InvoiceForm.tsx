@@ -46,7 +46,7 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
   const [importMonth, setImportMonth] = useState(() => new Date().toISOString().slice(0, 7))
   const appliedUrlProject = useRef(false)
   // The project this invoice is issued for: its own invoicing entity then decides the Bill To.
-  const [projectId, setProjectId] = useState<number | null>(urlProjectId)
+  const [projectId, setProjectId] = useState<number | null>(urlProjectId ?? copyFrom?.project_id ?? null)
 
   const { data: sellersData } = useQuery({ queryKey: ['invoices', 'sellers'], queryFn: invoiceApi.listSellers })
   const sellers = useMemo(() => (sellersData?.success ? sellersData.data : []), [sellersData])
@@ -56,7 +56,7 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
   const { data: projectsData } = useQuery({
     queryKey: ['projects', 'invoice-import'],
     queryFn: () => projectApi.list({ page: 1, page_size: 200 }),
-    enabled: importDialogOpen || urlProjectId !== null,
+    enabled: importDialogOpen || projectId !== null,
   })
   const projectList = useMemo(() => (projectsData?.success ? projectsData.data.items : []), [projectsData])
 
@@ -215,6 +215,8 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
 
   const closeIssued = () => {
     setIssued(null)
+    setProjectId(null)
+    setImportProjectId('')
     // The next invoice starts clean but keeps the seller, currency and date.
     setForm((f) => ({ ...initialForm(), sellerId: f.sellerId, suffix: f.suffix, currency: f.currency, invoiceDate: f.invoiceDate }))
     setItems([newItem()])

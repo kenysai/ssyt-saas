@@ -134,7 +134,8 @@ func TestProjectInvoicePartyUpdateAndValidation(t *testing.T) {
 		"invoice_party": map[string]any{"name": "E", "address": strings.Repeat("A", 2001)}}), 400, "PROJECT_INVOICE_PARTY_FIELD_TOO_LONG")
 }
 
-// The page offers only the entities projects already use, within the projects the caller can see.
+// The page offers the entities not yet claimed by any project (e.g. prepared in the invoicing tool first), plus the
+// ones already used by a project the caller can see, while hiding entities used only by other people's projects.
 func TestProjectInvoicePartyOptionsFollowProjectScope(t *testing.T) {
 	env := testutil.New(t)
 	client := env.Client(t, "ACME")
@@ -148,6 +149,9 @@ func TestProjectInvoicePartyOptionsFollowProjectScope(t *testing.T) {
 	theirProject := projectWithParty(t, env, client, "Theirs", map[string]any{"name": "Their entity", "address": "2 Road"})
 	env.Exec(t, `UPDATE projects SET owner_id=$1 WHERE id=$2`, theirs, idOf(theirProject))
 
+	// an entity created in the invoicing tool before any project points at it can be picked in the project form
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/invoice-parties", map[string]any{"name": "Prepared entity", "address": "3 Road"}), 201)
+
 	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope) VALUES ('t_party_own','t_party_own','',false,'own')
 		ON CONFLICT (code) DO UPDATE SET data_scope='own'`)
 	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
@@ -157,12 +161,12 @@ func TestProjectInvoicePartyOptionsFollowProjectScope(t *testing.T) {
 	// without project:view the list stays shut
 	want(t, env.Do(t, testutil.User("t-none"), "GET", "/api/projects/invoice-parties", nil), 403)
 
-	if got := listPartyOptions(t, env, testutil.Admin, ""); len(got) != 2 {
-		t.Fatalf("admin sees both entities: %v", got)
+	if got := listPartyOptions(t, env, testutil.Admin, ""); len(got) != 3 {
+		t.Fatalf("admin sees all three entities (including the prepared one): %v", got)
 	}
 	got := listPartyOptions(t, env, scoped, "")
-	if len(got) != 1 || got[0]["name"] != "My entity" {
-		t.Fatalf("a project owner sees only what his projects use: %v", got)
+	if len(got) != 2 || got[0]["name"] != "My entity" || got[1]["name"] != "Prepared entity" {
+		t.Fatalf("a project owner sees his own project's entity and the unclaimed one, not other people's: %v", got)
 	}
 	if got := listPartyOptions(t, env, testutil.Admin, "?keyword=their"); len(got) != 1 || got[0]["name"] != "Their entity" {
 		t.Fatalf("keyword filter: %v", got)

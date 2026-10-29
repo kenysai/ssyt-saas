@@ -706,9 +706,9 @@ func (r *Repository) UpsertInvoiceParty(ctx context.Context, p *InvoicePartyInfo
 	return id, nil
 }
 
-// ListInvoicePartyOptions returns the entities the caller may pick in a project form: the ones already used by a
-// project they can see, so the saved customers of other departments stay out of sight. keyword narrows them by
-// name, address or note.
+// ListInvoicePartyOptions returns the entities the caller may pick in a project form: the ones not claimed by any
+// project yet (e.g. prepared in the invoicing tool first), or already used by a project the caller can see, so the
+// saved customers of other departments' projects stay out of sight. keyword narrows them by name, address or note.
 func (r *Repository) ListInvoicePartyOptions(ctx context.Context, keyword string, limit int) ([]*InvoicePartyInfo, error) {
 	query := `SELECT ip.id, ip.name, ip.address, ip.note, ip.use_count
 		FROM invoice_parties ip WHERE ip.deleted_at IS NULL`
@@ -718,10 +718,13 @@ func (r *Repository) ListInvoicePartyOptions(ctx context.Context, keyword string
 		query += fmt.Sprintf(` AND (ip.name ILIKE $%d OR ip.address ILIKE $%d OR ip.note ILIKE $%d)`, len(args), len(args), len(args))
 	}
 	scope, scopeArgs, _ := projectScopeCondition(ctx, len(args)+1)
-	args = append(args, scopeArgs...)
-	query += fmt.Sprintf(` AND EXISTS (
-		SELECT 1 FROM projects p WHERE p.invoice_party_id = ip.id AND p.deleted_at IS NULL%s
-	)`, andScope(scope))
+	if scope != "" {
+		args = append(args, scopeArgs...)
+		query += fmt.Sprintf(` AND (
+			NOT EXISTS (SELECT 1 FROM projects p WHERE p.invoice_party_id = ip.id AND p.deleted_at IS NULL)
+			OR EXISTS (SELECT 1 FROM projects p WHERE p.invoice_party_id = ip.id AND p.deleted_at IS NULL AND %s)
+		)`, scope)
+	}
 	args = append(args, limit)
 	query += fmt.Sprintf(` ORDER BY ip.last_used_at DESC NULLS LAST, ip.use_count DESC, ip.name LIMIT $%d`, len(args))
 	rows, err := r.pool.Query(ctx, query, args...)
@@ -738,14 +741,6 @@ func (r *Repository) ListInvoicePartyOptions(ctx context.Context, keyword string
 		out = append(out, party)
 	}
 	return out, rows.Err()
-}
-
-// andScope joins a scope condition onto a WHERE clause ("" when everything is in scope).
-func andScope(scope string) string {
-	if scope == "" {
-		return ""
-	}
-	return " AND " + scope
 }
 
 func (r *Repository) GetProjectOwner(ctx context.Context, ownerID int) (*EmployeeInfo, error) {

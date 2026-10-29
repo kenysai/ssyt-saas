@@ -76,10 +76,10 @@ func (r *Repository) ProjectInvoiceParty(ctx context.Context, projectID int) (fo
 const invoiceColumns = `i.id, i.invoice_no, i.invoice_date::text, i.seller_id, i.currency,
 	COALESCE(i.content->'bill_to'->>'name', ''), i.subtotal::float8, i.tax_amount::float8, i.shipping::float8,
 	i.total::float8, i.status, i.void_reason, i.voided_at, i.created_by, COALESCE(u.name, i.created_by), i.created_at,
-	i.project_id, i.party_id, COALESCE(pr.name, '')`
+	pr.id, i.party_id, COALESCE(pr.name, '')`
 
 // invoiceJoins brings in the name of the person who issued the invoice and the name of its project.
-const invoiceJoins = ` LEFT JOIN users u ON u.id = i.created_by LEFT JOIN projects pr ON pr.id = i.project_id`
+const invoiceJoins = ` LEFT JOIN users u ON u.id = i.created_by LEFT JOIN projects pr ON pr.id = i.project_id AND pr.deleted_at IS NULL`
 
 // SetInvoiceProject files an invoice under a project (nil: under none). found is false when the invoice does not exist.
 // Only the link changes: the bill-to keeps the text the invoice was issued with.

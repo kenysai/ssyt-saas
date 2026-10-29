@@ -7,10 +7,11 @@ import { clientApi, type Client } from '@/modules/project/api'
 import { invoiceApi, type SavedParty } from '../api'
 import { PartyManager } from './PartyManager'
 
-const party = (id: number, name: string, usedByProjects: string[], clientName: string, clientId: number | null = 1): SavedParty => ({
+const party = (id: number, name: string, usedByProjects: string[], clientName: string, clientId: number | null = 1, inUse = usedByProjects.length > 0): SavedParty => ({
   id, name, address: '', note: '', use_count: 0, last_used_at: null,
   client_id: clientId, client_name: clientName,
   used_by_projects: usedByProjects.length, used_by_project_names: usedByProjects,
+  in_use: inUse,
 })
 
 const client = (id: number, name: string): Client => ({ id, name, status: 'active' } as Client)
@@ -49,6 +50,17 @@ it('shows the client and the projects using each entity, and refuses to delete a
 
   const free = await rowOf('ACME Hanoi')
   expect(free.getByRole('button', { name: '删除' })).toBeEnabled()
+})
+
+it('disables deleting an entity that has no projects anymore but is still referenced by an issued invoice', async () => {
+  vi.spyOn(invoiceApi, 'listParties').mockResolvedValue({
+    success: true,
+    data: [party(3, 'Invoiced Once', [], 'Acme', 1, true)],
+  })
+  renderWithProviders(<PartyManager />)
+
+  const row = await rowOf('Invoiced Once')
+  expect(row.getByRole('button', { name: '删除' })).toBeDisabled()
 })
 
 // The entity says which client it is invoiced for, so the toolbox can group them; the name and address are untouched.
