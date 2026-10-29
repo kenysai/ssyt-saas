@@ -1627,7 +1627,7 @@ export function ProjectListPage() {
                         {index < statusLogs.length - 1 && <TimelineConnector />}
                       </TimelineSeparator>
                       <TimelineContent sx={{ py: 0.5 }}>
-                        <Typography variant="body2">
+                        <Typography variant="body2" component="div">
                           <Chip
                             label={log.old_status ? (projectStatusText[log.old_status] || log.old_status) : t('project.detail.initialStatus')}
                             size="small"

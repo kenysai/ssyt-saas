@@ -160,4 +160,21 @@ describe('ProjectListPage: project status display and menu', () => {
     expect(setProject).toHaveBeenCalledWith(11, 2)
     useAuthStore.setState({ menus: [] })
   })
+
+  it('renders status history timeline chips inside a block wrapper without DOM nesting warnings', async () => {
+    vi.spyOn(projectApi, 'get').mockResolvedValue({ success: true, data: sampleProjects[1] })
+    vi.spyOn(projectApi, 'getStatusLogs').mockResolvedValue({
+      success: true,
+      data: [{ id: 1, project_id: 2, old_status: 'pending', new_status: 'active', changed_at: '2026-01-02T00:00:00Z' }],
+    })
+    const consoleError = vi.spyOn(console, 'error')
+
+    renderWithProviders(<ProjectListPage />)
+    await userEvent.click(await screen.findByText('进行中项目'))
+
+    const timeline = await screen.findByRole('list')
+    const chip = within(timeline).getByText('待启动').closest('.MuiChip-root') as HTMLElement
+    expect(chip.closest('p')).toBeNull()
+    expect(consoleError.mock.calls.some((args) => args.some((a) => String(a).includes('validateDOMNesting')))).toBe(false)
+  })
 })
