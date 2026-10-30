@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import {
-  Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, TextField, Typography,
+  Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { Block as VoidIcon, ContentCopy as CopyIcon, Download as DownloadIcon, Link as LinkIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
@@ -211,9 +211,11 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
         }
         actions={
           <>
-            <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['invoices'] })}>
-              {t('common.action.refresh')}
-            </Button>
+            <Tooltip title={t('common.action.refresh')}>
+              <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['invoices'] })} aria-label={t('common.action.refresh')}>
+                <RefreshIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
             <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>
               {t('common.action.export')}
             </Button>

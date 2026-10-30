@@ -128,7 +128,11 @@ export function JobListPage() {
     <ListPageShell
       actions={
         <>
-          <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['jobs'] })}>{t('common.action.refresh')}</Button>
+          <Tooltip title={t('common.action.refresh')}>
+            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['jobs'] })} aria-label={t('common.action.refresh')}>
+              <RefreshIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           {canManage && <Button variant="contained" startIcon={<AddIcon />} onClick={startNew}>{t('recruit.action.createJob')}</Button>}
         </>
       }

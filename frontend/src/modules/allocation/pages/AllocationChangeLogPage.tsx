@@ -160,9 +160,11 @@ export function AllocationChangeLogPage() {
     <ListPageShell
       actions={
         <>
-          <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['allocations', 'changes'] })}>
-            {t('common.action.refresh')}
-          </Button>
+          <Tooltip title={t('common.action.refresh')}>
+            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['allocations', 'changes'] })} aria-label={t('common.action.refresh')}>
+              <RefreshIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           {canRemark && (
             <Button variant="contained" startIcon={<AddIcon />} onClick={() => openRemark(null)}>
               {t('allocation.action.addRemark')}

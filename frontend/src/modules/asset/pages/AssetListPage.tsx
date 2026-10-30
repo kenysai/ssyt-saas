@@ -3,7 +3,7 @@ import {
   Box, TextField, Select, MenuItem, FormControl, InputLabel,
   Button, Dialog, DialogTitle, DialogContent, DialogActions, Grid,
   Typography, Chip, IconButton, Stack, Menu, ListItemIcon, ListItemText,
-  Autocomplete, RadioGroup, FormControlLabel, Radio,
+  Autocomplete, RadioGroup, FormControlLabel, Radio, Tooltip,
 } from '@mui/material'
 import {
   Add as AddIcon,
@@ -463,7 +463,11 @@ export function AssetListPage() {
     <ListPageShell
       actions={
         <>
-          <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['assets'] })}>{t('common.action.refresh')}</Button>
+          <Tooltip title={t('common.action.refresh')}>
+            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['assets'] })} aria-label={t('common.action.refresh')}>
+              <RefreshIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
           {canCreate && <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>}
           {canCreate && <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('asset.action.add')}</Button>}

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Alert, Box, Button, CircularProgress, FormControl, InputLabel, MenuItem, Select } from '@mui/material'
+import { Alert, Box, Button, CircularProgress, FormControl, IconButton, InputLabel, MenuItem, Select, Tooltip } from '@mui/material'
 import { Download as DownloadIcon, Refresh as RefreshIcon } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
 import { CONTROL_HEIGHT, ListPageShell } from '@/components'
@@ -38,9 +38,11 @@ export function ReportLayout({
       actions={
         <>
           {onRefresh && (
-            <Button startIcon={<RefreshIcon />} onClick={onRefresh}>
-              {t('common.action.refresh')}
-            </Button>
+            <Tooltip title={t('common.action.refresh')}>
+              <IconButton size="small" onClick={onRefresh} aria-label={t('common.action.refresh')}>
+                <RefreshIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
           )}
           {onFormatChange && (
             <FormControl size="small" sx={{ minWidth: 100, '& .MuiOutlinedInput-root': { height: CONTROL_HEIGHT } }}>

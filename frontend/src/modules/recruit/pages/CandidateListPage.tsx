@@ -280,9 +280,11 @@ export function CandidateListPage() {
     <ListPageShell
       actions={
         <>
-          <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['candidates'] })}>
-            {t('common.action.refresh')}
-          </Button>
+          <Tooltip title={t('common.action.refresh')}>
+            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['candidates'] })} aria-label={t('common.action.refresh')}>
+              <RefreshIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           {canEdit && (
             <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => setDialog('batch')}>
               {t('recruit.action.batchImport')}

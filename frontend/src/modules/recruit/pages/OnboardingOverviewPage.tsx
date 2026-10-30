@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, IconButton, InputAdornment, InputLabel, Link, MenuItem,
-  Select, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  Select, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material'
 import { Close as CloseIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
 import type { GridColDef, GridSortModel } from '@mui/x-data-grid'
@@ -148,9 +148,11 @@ export function OnboardingOverviewPage() {
   return (
     <ListPageShell
       actions={
-        <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['onboarding-overview'] })}>
-          {t('common.action.refresh')}
-        </Button>
+        <Tooltip title={t('common.action.refresh')}>
+          <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['onboarding-overview'] })} aria-label={t('common.action.refresh')}>
+            <RefreshIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
       }
       filters={
         <>

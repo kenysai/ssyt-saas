@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Badge, Box, Button, Chip, MenuItem, Popover, TextField, Typography } from '@mui/material'
+import { Alert, Badge, Box, Button, Chip, IconButton, MenuItem, Popover, TextField, Tooltip, Typography } from '@mui/material'
 import { Download as DownloadIcon, FilterList as FilterIcon, Refresh as RefreshIcon } from '@mui/icons-material'
 import type { GridColDef } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -231,7 +231,13 @@ export function AuditLogPanel() {
         }
         actions={
           <>
-            <Button startIcon={<RefreshIcon />} onClick={refresh} disabled={isFetching}>{t('common.action.refresh')}</Button>
+            <Tooltip title={t('common.action.refresh')}>
+              <span>
+                <IconButton size="small" onClick={refresh} disabled={isFetching} aria-label={t('common.action.refresh')}>
+                  <RefreshIcon fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
             <Button variant="outlined" startIcon={<DownloadIcon />} onClick={() => exportMutation.mutate()} disabled={!!problem || exportMutation.isPending}>
               {t('audit.button.export')}
             </Button>

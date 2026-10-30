@@ -998,7 +998,11 @@ export function EmployeeListPage() {
               {t('employee.action.wecomSync')}
             </Button>
           )}
-          <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })}>{t('common.action.refresh')}</Button>
+          <Tooltip title={t('common.action.refresh')}>
+            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })} aria-label={t('common.action.refresh')}>
+              <RefreshIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>
             {t('common.action.export')}
           </Button>

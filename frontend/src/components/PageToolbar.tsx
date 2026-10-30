@@ -24,6 +24,7 @@ export function PageToolbar({ filters, actions }: PageToolbarProps) {
         whiteSpace: 'nowrap',
         '& .MuiOutlinedInput-root': { height: CONTROL_HEIGHT },
         '& .MuiButton-root': { height: CONTROL_HEIGHT, whiteSpace: 'nowrap', flexShrink: 0 },
+        '& .MuiIconButton-root': { width: CONTROL_HEIGHT, height: CONTROL_HEIGHT, flexShrink: 0 },
       }}
     >
       <Box

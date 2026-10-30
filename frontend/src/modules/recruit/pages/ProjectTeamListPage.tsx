@@ -105,7 +105,11 @@ export function ProjectTeamListPage() {
     <ListPageShell
       actions={
         <>
-          <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['project-teams'] })}>{t('common.action.refresh')}</Button>
+          <Tooltip title={t('common.action.refresh')}>
+            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['project-teams'] })} aria-label={t('common.action.refresh')}>
+              <RefreshIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           {canManage && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing('new')}>{t('recruit.action.createTeam')}</Button>}
         </>
       }

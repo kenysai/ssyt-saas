@@ -341,7 +341,13 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       }
       actions={
         <>
-          <Button startIcon={<RefreshIcon />} onClick={refresh} disabled={loading}>{t('common.action.refresh')}</Button>
+          <Tooltip title={t('common.action.refresh')}>
+            <span>
+              <IconButton size="small" onClick={refresh} disabled={loading} aria-label={t('common.action.refresh')}>
+                <RefreshIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
           {isAdmin && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>}
         </>
       }
@@ -374,7 +380,13 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
         <ListPageShell
           actions={
             <>
-              <Button startIcon={<RefreshIcon />} onClick={refresh} disabled={loading}>{t('common.action.refresh')}</Button>
+              <Tooltip title={t('common.action.refresh')}>
+                <span>
+                  <IconButton size="small" onClick={refresh} disabled={loading} aria-label={t('common.action.refresh')}>
+                    <RefreshIcon fontSize="small" />
+                  </IconButton>
+                </span>
+              </Tooltip>
               {isAdmin && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateDialogOpen(true)}>{t('user.action.create')}</Button>}
             </>
           }

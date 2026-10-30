@@ -51,14 +51,14 @@ describe('DepartmentsPage', () => {
 
   it('offers import and adding a root department with the edit right', async () => {
     await show()
-    expect(screen.getByRole('button', { name: '批量导入' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '导入' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '添加根部门' })).toBeInTheDocument()
   })
 
   it('offers only browsing and refreshing without it', async () => {
     useAuthStore.setState({ permissions: [], user: null })
     await show()
-    expect(screen.queryByRole('button', { name: '批量导入' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '导入' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '添加根部门' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /操作/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '刷新' })).toBeInTheDocument()

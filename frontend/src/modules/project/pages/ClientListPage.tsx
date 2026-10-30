@@ -12,6 +12,7 @@ import {
   DialogActions,
   InputAdornment,
   Grid,
+  Tooltip,
 } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Upload as UploadIcon, Download as DownloadIcon, Refresh as RefreshIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
@@ -254,7 +255,11 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
 
   const actions = (
     <>
-      <Button startIcon={<RefreshIcon />} onClick={invalidateClients}>{t('common.action.refresh')}</Button>
+      <Tooltip title={t('common.action.refresh')}>
+        <IconButton size="small" onClick={invalidateClients} aria-label={t('common.action.refresh')}>
+          <RefreshIcon fontSize="small" />
+        </IconButton>
+      </Tooltip>
       <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
       {canCreate && (
         <>

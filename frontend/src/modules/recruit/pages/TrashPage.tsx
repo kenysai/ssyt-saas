@@ -230,7 +230,11 @@ export function TrashPage() {
     <ListPageShell
       actions={
         <>
-          <Button startIcon={<RefreshIcon />} onClick={refresh}>{t('common.action.refresh')}</Button>
+          <Tooltip title={t('common.action.refresh')}>
+            <IconButton size="small" onClick={refresh} aria-label={t('common.action.refresh')}>
+              <RefreshIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           {canPurge && (
             <Button variant="outlined" color="error" disabled={busy || total === 0} onClick={() => setConfirm({ kind: 'empty' })}>
               {t('recruit.action.emptyTrash')}

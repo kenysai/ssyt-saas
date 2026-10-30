@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  Alert, Box, Select, MenuItem, FormControl, InputLabel, Button, Typography, Chip, Stack,
+  Alert, Box, Select, MenuItem, FormControl, InputLabel, Button, Typography, Chip, Stack, IconButton, Tooltip,
 } from '@mui/material'
 import {
   Check as ApproveIcon, Close as RejectIcon, DoneAll as ApproveAllIcon, Refresh as RefreshIcon,
@@ -380,7 +380,11 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
 
   const actions = (
     <>
-      <Button startIcon={<RefreshIcon />} onClick={invalidate}>{t('common.action.refresh')}</Button>
+      <Tooltip title={t('common.action.refresh')}>
+        <IconButton size="small" onClick={invalidate} aria-label={t('common.action.refresh')}>
+          <RefreshIcon fontSize="small" />
+        </IconButton>
+      </Tooltip>
       <Button variant="outlined" startIcon={<SyncIcon />}
         disabled={triggerMutation.isPending}
         onClick={() => triggerMutation.mutate()}>

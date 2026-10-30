@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Alert, Box, Button, CircularProgress } from '@mui/material'
+import { Alert, Box, Button, CircularProgress, IconButton, Tooltip } from '@mui/material'
 import { Add as AddIcon, Refresh as RefreshIcon, Upload as UploadIcon } from '@mui/icons-material'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -69,9 +69,11 @@ export function DepartmentsPage() {
     <ListPageShell
       actions={
         <>
-          <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['departments'] })}>
-            {t('common.action.refresh')}
-          </Button>
+          <Tooltip title={t('common.action.refresh')}>
+            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['departments'] })} aria-label={t('common.action.refresh')}>
+              <RefreshIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           {canEdit && (
             <>
               <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => setImportOpen(true)}>{t('deptSettings.action.import')}</Button>

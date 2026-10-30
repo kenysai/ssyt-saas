@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, TextField, Tooltip, Typography } from '@mui/material'
 import { CleaningServices as PurgeIcon, Refresh as RefreshIcon, Search as SearchIcon, UploadFile as UploadIcon } from '@mui/icons-material'
 import type { GridColDef } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -122,7 +122,11 @@ function ResumeArchiveContent() {
     <ListPageShell
       actions={
         <>
-          <Button startIcon={<RefreshIcon />} onClick={refresh}>{t('common.action.refresh')}</Button>
+          <Tooltip title={t('common.action.refresh')}>
+            <IconButton size="small" onClick={refresh} aria-label={t('common.action.refresh')}>
+              <RefreshIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           {canManage && expiredCount > 0 && (
             <Button variant="outlined" startIcon={<PurgeIcon />} onClick={() => setPurging(true)}>{t('recruit.archiveLib.purge.action', { count: expiredCount })}</Button>
           )}

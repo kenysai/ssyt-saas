@@ -65,7 +65,11 @@ export function InterviewCalendarPage() {
           <ToggleButtonGroup exclusive size="small" value={view} aria-label={t('recruit.label.calView')} onChange={(_, v: CalendarView | null) => v && setView(v)}>
             {VIEWS.map((v) => <ToggleButton key={v} value={v} sx={{ px: 2 }}>{t(`recruit.label.${VIEW_KEYS[v]}`)}</ToggleButton>)}
           </ToggleButtonGroup>
-          <Button startIcon={<RefreshIcon />} onClick={refresh}>{t('common.action.refresh')}</Button>
+          <Tooltip title={t('common.action.refresh')}>
+            <IconButton size="small" onClick={refresh} aria-label={t('common.action.refresh')}>
+              <RefreshIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
         </>
       }
     >

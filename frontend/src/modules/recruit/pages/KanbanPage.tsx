@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Alert, Box, Button, CircularProgress, InputAdornment, MenuItem, TextField } from '@mui/material'
+import { Alert, Box, Button, CircularProgress, IconButton, InputAdornment, MenuItem, TextField, Tooltip } from '@mui/material'
 import { Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, pointerWithin, rectIntersection, useSensor, useSensors, type Announcements, type CollisionDetection, type DragEndEvent, type DragStartEvent,
@@ -131,7 +131,13 @@ export function KanbanPage() {
           <Button size="small" variant="outlined" disabled={!filtered} onClick={() => setFilter(EMPTY_BOARD_FILTER)}>{t('recruit.action.clearFilter')}</Button>
         </>
       }
-      actions={<Button startIcon={<RefreshIcon />} onClick={refresh}>{t('common.action.refresh')}</Button>}
+      actions={
+        <Tooltip title={t('common.action.refresh')}>
+          <IconButton size="small" onClick={refresh} aria-label={t('common.action.refresh')}>
+            <RefreshIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      }
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
         {loadFailed && !isLoading && <LoadErrorAlert onRetry={refresh} />}

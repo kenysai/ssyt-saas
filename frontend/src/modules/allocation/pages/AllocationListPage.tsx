@@ -486,7 +486,11 @@ export function AllocationListPage() {
       <ListPageShell
         actions={
           <>
-            <Button startIcon={<RefreshIcon />} onClick={invalidateAllocations}>{t('common.action.refresh')}</Button>
+            <Tooltip title={t('common.action.refresh')}>
+              <IconButton size="small" onClick={invalidateAllocations} aria-label={t('common.action.refresh')}>
+                <RefreshIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
             <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
             {canEditAllocation && (
               <Button variant="outlined" startIcon={<CalculateIcon />} onClick={handleRecalculate} disabled={loading}>{t('allocation.action.recalculate')}</Button>
