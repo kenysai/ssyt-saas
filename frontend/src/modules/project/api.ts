@@ -27,6 +27,7 @@ export interface Project {
   phase?: string
   owner_id?: number
   project_manager_id?: number
+  bu_id?: number
   start_date?: string
   end_date?: string
   estimated_end_date?: string
@@ -127,6 +128,7 @@ export interface CreateProjectRequest {
   phase?: string
   owner_id?: number
   project_manager_id?: number
+  bu_id?: number
   start_date?: string
   end_date?: string
   estimated_end_date?: string
@@ -151,6 +153,8 @@ export interface UpdateProjectRequest {
   owner_id?: number
   /** 0 clears the project manager; omitted leaves it unchanged. */
   project_manager_id?: number
+  /** 0 clears the BU; omitted leaves it unchanged. */
+  bu_id?: number
   start_date?: string
   end_date?: string
   estimated_end_date?: string
@@ -206,6 +210,7 @@ export interface ImportProjectRow {
   phase?: string
   owner_employee_no?: string
   project_manager_employee_no?: string
+  bu_name?: string
   client_owner_name?: string
   client_owner_phone?: string
   start_date?: string

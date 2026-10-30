@@ -204,4 +204,75 @@ describe('ProjectListPage: project status display and menu', () => {
     expect(within(drawer).getByText('所属BU')).toBeInTheDocument()
     expect(within(drawer).getByText('BU1')).toBeInTheDocument()
   })
+
+  it('infers BU from multi-BU owner and PM intersection, shows candidate BU chips, and submits selected bu_id', async () => {
+    vi.spyOn(departmentApi, 'tree').mockResolvedValue({
+      success: true,
+      data: {
+        departments: [
+          {
+            id: 10,
+            name: 'BU1',
+            order_index: 1,
+            member_count: 5,
+            children: [{ id: 101, name: '研发一组', parent_id: 10, order_index: 1, member_count: 3, children: [], created_at: '2026-01-01', updated_at: '2026-01-01' }],
+            created_at: '2026-01-01',
+            updated_at: '2026-01-01',
+          },
+          {
+            id: 20,
+            name: 'BU2',
+            order_index: 2,
+            member_count: 4,
+            children: [{ id: 201, name: '交付二组', parent_id: 20, order_index: 1, member_count: 2, children: [], created_at: '2026-01-01', updated_at: '2026-01-01' }],
+            created_at: '2026-01-01',
+            updated_at: '2026-01-01',
+          },
+        ],
+      },
+    })
+    vi.spyOn(employeeApi, 'options').mockResolvedValue({
+      success: true,
+      data: [
+        { id: 1, employee_no: 'E001', name: '跨BU负责人', status: 'active', department_name: '一队', department_ids: [101, 201], position: '总监' },
+        { id: 2, employee_no: 'E002', name: '二部PM', status: 'active', department_name: '二队', department_ids: [201], position: 'PM' },
+      ],
+    })
+    const create = vi.spyOn(projectApi, 'create').mockResolvedValue({ success: true, data: sampleProjects[0] })
+
+    renderWithProviders(<ProjectListPage />)
+    await screen.findByText('待启动项目')
+
+    await userEvent.click(screen.getByRole('button', { name: '新建项目' }))
+    const dialog = await screen.findByRole('dialog', { name: '新建项目' })
+
+    await userEvent.type(within(dialog).getByLabelText(/项目名称/), '跨BU归属测试项目')
+    await userEvent.click(controlOf(dialog, '客户'))
+    await userEvent.click(await screen.findByRole('option', { name: '测试客户' }))
+
+    // Select multi-BU owner -> defaults to primary BU (BU1) and shows candidate BU chips
+    await userEvent.click(within(dialog).getByLabelText('内部负责人'))
+    await userEvent.click(await screen.findByRole('option', { name: /跨BU负责人/ }))
+    expect(within(dialog).getByText(/负责人横跨多个 BU/)).toBeInTheDocument()
+    expect(controlOf(dialog, '所属BU')).toHaveTextContent('BU1')
+
+    // Select PM in BU2 -> intersection with owner's BUs (BU1, BU2) automatically switches BU to BU2
+    await userEvent.click(within(dialog).getByLabelText('项目经理'))
+    await userEvent.click(await screen.findByRole('option', { name: /二部PM/ }))
+    expect(controlOf(dialog, '所属BU')).toHaveTextContent('BU2')
+
+    // Click candidate chip BU1 -> switches to BU1 and locks manual selection
+    const bu1Chip = within(dialog).getAllByText('BU1').find((el) => el.closest('.MuiChip-root'))!.closest('.MuiChip-root') as HTMLElement
+    await userEvent.click(bu1Chip)
+    expect(controlOf(dialog, '所属BU')).toHaveTextContent('BU1')
+
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      name: '跨BU归属测试项目',
+      owner_id: 1,
+      project_manager_id: 2,
+      bu_id: 10,
+    }))
+  })
 })
+

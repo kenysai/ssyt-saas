@@ -57,7 +57,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow, type InvoicePartyOption } from '../api'
 import { employeeApi } from '@/modules/employee/api'
-import { departmentApi } from '@/modules/organization/api'
+import { departmentApi, type Department } from '@/modules/organization/api'
 import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
 import { invoiceApi, type Invoice } from '@/modules/invoice/api'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
@@ -94,6 +94,7 @@ interface OwnerOption {
   id: number
   name: string
   employee_no: string
+  department_ids?: number[]
 }
 
 interface ProjectFormData {
@@ -103,6 +104,8 @@ interface ProjectFormData {
   description: string
   owner: OwnerOption | null
   project_manager: OwnerOption | null
+  bu_id: string
+  bu_manually_set?: boolean
   client_owner_name: string
   client_owner_phone: string
   status: string
@@ -126,6 +129,8 @@ const emptyForm: ProjectFormData = {
   description: '',
   owner: null,
   project_manager: null,
+  bu_id: '',
+  bu_manually_set: false,
   client_owner_name: '',
   client_owner_phone: '',
   status: '',
@@ -143,15 +148,48 @@ interface ProjectFormFieldsProps {
   onChange: (data: ProjectFormData) => void
   clients: Client[]
   owners: OwnerOption[]
+  buOptions: Department[]
+  deptToBuMap: Map<number, Department>
   // Edit mode: client is read-only and the status select is shown.
   editing: boolean
   statusOptions: string[]
   statusText: Record<string, string>
 }
 
-function ProjectFormFields({ formData, onChange, clients, owners, editing, statusOptions, statusText }: ProjectFormFieldsProps) {
+function resolveEmployeeBUs(person: OwnerOption | null, deptToBuMap: Map<number, Department>): Department[] {
+  if (!person?.department_ids?.length) return []
+  const seen = new Set<number>()
+  const out: Department[] = []
+  for (const deptId of person.department_ids) {
+    const bu = deptToBuMap.get(deptId)
+    if (bu && !seen.has(bu.id)) {
+      seen.add(bu.id)
+      out.push(bu)
+    }
+  }
+  return out
+}
+
+function inferBestBuId(
+  owner: OwnerOption | null,
+  pm: OwnerOption | null,
+  deptToBuMap: Map<number, Department>,
+): string {
+  const ownerBUs = resolveEmployeeBUs(owner, deptToBuMap)
+  const pmBUs = resolveEmployeeBUs(pm, deptToBuMap)
+  if (ownerBUs.length === 1) return String(ownerBUs[0].id)
+  if (ownerBUs.length > 1) {
+    const overlap = ownerBUs.find((obu) => pmBUs.some((pbu) => pbu.id === obu.id))
+    return String((overlap ?? ownerBUs[0]).id)
+  }
+  if (pmBUs.length >= 1) return String(pmBUs[0].id)
+  return ''
+}
+
+function ProjectFormFields({ formData, onChange, clients, owners, buOptions, deptToBuMap, editing, statusOptions, statusText }: ProjectFormFieldsProps) {
   const { t } = useTranslation()
   const set = (patch: Partial<ProjectFormData>) => onChange({ ...formData, ...patch })
+  const ownerBUs = useMemo(() => resolveEmployeeBUs(formData.owner, deptToBuMap), [formData.owner, deptToBuMap])
   // The entities already invoiced to somewhere the caller can see. The list ends with the entry that starts a new one.
   const { data: partyOptionsData } = useQuery({
     queryKey: ['projects', 'invoice-parties'],
@@ -216,7 +254,13 @@ function ProjectFormFields({ formData, onChange, clients, owners, editing, statu
             size="small"
             options={owners}
             value={formData.owner}
-            onChange={(_, v) => set({ owner: v })}
+            onChange={(_, v) => {
+              const patch: Partial<ProjectFormData> = { owner: v }
+              if (!formData.bu_manually_set) {
+                patch.bu_id = inferBestBuId(v, formData.project_manager, deptToBuMap)
+              }
+              set(patch)
+            }}
             getOptionLabel={(o) => `${o.name} (${o.employee_no})`}
             isOptionEqualToValue={(a, b) => a.id === b.id}
             noOptionsText={t('project.field.noOwnerOption')}
@@ -228,12 +272,54 @@ function ProjectFormFields({ formData, onChange, clients, owners, editing, statu
             size="small"
             options={owners}
             value={formData.project_manager}
-            onChange={(_, v) => set({ project_manager: v })}
+            onChange={(_, v) => {
+              const patch: Partial<ProjectFormData> = { project_manager: v }
+              if (!formData.bu_manually_set) {
+                patch.bu_id = inferBestBuId(formData.owner, v, deptToBuMap)
+              }
+              set(patch)
+            }}
             getOptionLabel={(o) => `${o.name} (${o.employee_no})`}
             isOptionEqualToValue={(a, b) => a.id === b.id}
             noOptionsText={t('project.field.noOwnerOption')}
             renderInput={(params) => <TextField {...params} size="small" label={t('project.field.projectManager')} />}
           />
+        </Grid>
+        <Grid size={{ xs: 12, sm: editing ? 4 : 6 }}>
+          <FormControl size="small" fullWidth>
+            <InputLabel>{t('project.field.bu')}</InputLabel>
+            <Select
+              value={formData.bu_id}
+              label={t('project.field.bu')}
+              onChange={(e) => set({ bu_id: e.target.value, bu_manually_set: true })}
+            >
+              <MenuItem value="">{t('common.option.none')}</MenuItem>
+              {buOptions.map((bu) => (
+                <MenuItem key={bu.id} value={String(bu.id)}>{bu.name}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          {ownerBUs.length > 1 && (
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
+              <Typography variant="caption" color="warning.main">
+                {t('project.field.multiBuHint')}
+              </Typography>
+              {ownerBUs.map((bu) => {
+                const selected = formData.bu_id === String(bu.id)
+                return (
+                  <Chip
+                    key={bu.id}
+                    size="small"
+                    label={bu.name}
+                    color={selected ? 'primary' : 'default'}
+                    variant={selected ? 'filled' : 'outlined'}
+                    onClick={() => set({ bu_id: String(bu.id), bu_manually_set: true })}
+                    sx={{ height: 20, fontSize: '0.7rem' }}
+                  />
+                )
+              })}
+            </Box>
+          )}
         </Grid>
         {editing && (
           <Grid size={{ xs: 12, sm: 4 }}>
@@ -251,7 +337,7 @@ function ProjectFormFields({ formData, onChange, clients, owners, editing, statu
             </FormControl>
           </Grid>
         )}
-        <Grid size={{ xs: 12, sm: editing ? 4 : 3 }}>
+        <Grid size={{ xs: 12, sm: 4 }}>
           <TextField
             size="small"
             label={t('project.field.clientOwnerName')}
@@ -261,7 +347,7 @@ function ProjectFormFields({ formData, onChange, clients, owners, editing, statu
             slotProps={{ htmlInput: { maxLength: 100 } }}
           />
         </Grid>
-        <Grid size={{ xs: 12, sm: editing ? 4 : 3 }}>
+        <Grid size={{ xs: 12, sm: 4 }}>
           <TextField
             size="small"
             label={t('project.field.clientOwnerPhone')}
@@ -513,7 +599,25 @@ export function ProjectListPage() {
     queryKey: ['departments', 'tree'],
     queryFn: () => departmentApi.tree(),
   })
-  const buOptions = deptTreeData?.success ? deptTreeData.data.departments : []
+  const buOptions = useMemo(
+    () => (deptTreeData?.success ? deptTreeData.data.departments : []),
+    [deptTreeData],
+  )
+  // Map every department id in the tree to its top-level BU so multi-BU owners can be detected client-side.
+  const deptToBuMap = useMemo(() => {
+    const map = new Map<number, Department>()
+    const walk = (nodes: Department[], rootBu: Department) => {
+      for (const n of nodes) {
+        map.set(n.id, rootBu)
+        if (n.children?.length) walk(n.children, rootBu)
+      }
+    }
+    for (const bu of buOptions) {
+      map.set(bu.id, bu)
+      if (bu.children?.length) walk(bu.children, bu)
+    }
+    return map
+  }, [buOptions])
 
   // Active employees for the internal-owner picker (same key as AllocationListPage). Only a picker's worth of
   // each person is loaded, so this works without the right to read employee records.
@@ -523,7 +627,7 @@ export function ProjectListPage() {
   })
   const owners: OwnerOption[] = useMemo(() => {
     const list = employeesData?.success
-      ? employeesData.data.map((e) => ({ id: e.id, name: e.name, employee_no: e.employee_no }))
+      ? employeesData.data.map((e) => ({ id: e.id, name: e.name, employee_no: e.employee_no, department_ids: e.department_ids }))
       : []
     // Keep the current owner / project manager selectable even if inactive / not in the loaded list.
     const extras: OwnerOption[] = []
@@ -699,6 +803,7 @@ export function ProjectListPage() {
   const PROJECT_FIELD_MAP: Record<keyof ImportProjectRow, string> = {
     client_name: 'client_name', name: 'name', code: 'code', description: 'description', phase: 'phase',
     owner_employee_no: 'owner_employee_no', project_manager_employee_no: 'project_manager_employee_no',
+    bu_name: 'bu_name',
     client_owner_name: 'client_owner_name', client_owner_phone: 'client_owner_phone',
     start_date: 'start_date', end_date: 'end_date',
     estimated_end_date: 'estimated_end_date', contract_amount: 'contract_amount',
@@ -767,6 +872,7 @@ export function ProjectListPage() {
       description: data.description || undefined,
       owner_id: data.owner?.id,
       project_manager_id: data.project_manager?.id,
+      bu_id: data.bu_id ? Number(data.bu_id) : undefined,
       client_owner_name: data.client_owner_name.trim() || undefined,
       client_owner_phone: data.client_owner_phone.trim() || undefined,
       start_date: data.start_date || undefined,
@@ -857,13 +963,22 @@ export function ProjectListPage() {
 
   const handleEdit = useCallback((project: Project) => {
     setSelectedProject(project)
+    const matchedOwner = project.owner
+      ? owners.find((o) => o.id === project.owner!.id) ?? { id: project.owner.id, name: project.owner.name, employee_no: project.owner.employee_no }
+      : null
+    const matchedPm = project.project_manager
+      ? owners.find((o) => o.id === project.project_manager!.id) ?? { id: project.project_manager.id, name: project.project_manager.name, employee_no: project.project_manager.employee_no }
+      : null
+    const resolvedBuId = project.bu_id ?? project.bu?.id
     setFormData({
       client_id: String(project.client_id),
       name: project.name,
       code: project.code || '',
       description: project.description || '',
-      owner: project.owner ? { id: project.owner.id, name: project.owner.name, employee_no: project.owner.employee_no } : null,
-      project_manager: project.project_manager ? { id: project.project_manager.id, name: project.project_manager.name, employee_no: project.project_manager.employee_no } : null,
+      owner: matchedOwner,
+      project_manager: matchedPm,
+      bu_id: resolvedBuId ? String(resolvedBuId) : '',
+      bu_manually_set: false,
       client_owner_name: project.client_owner_name || '',
       client_owner_phone: project.client_owner_phone || '',
       status: project.status,
@@ -876,7 +991,7 @@ export function ProjectListPage() {
       invoice_party_new: null,
     })
     setEditModalVisible(true)
-  }, [])
+  }, [owners])
 
   const updateMutation = useMutation({
     // Status changes go through the dedicated endpoint (transition rules + audit log),
@@ -888,6 +1003,7 @@ export function ProjectListPage() {
         description: data.description || undefined,
         owner_id: data.owner?.id ?? 0,
         project_manager_id: data.project_manager?.id ?? 0,
+        bu_id: data.bu_id ? Number(data.bu_id) : 0,
         client_owner_name: data.client_owner_name.trim(),
         client_owner_phone: data.client_owner_phone.trim(),
         start_date: data.start_date || undefined,
@@ -1130,6 +1246,8 @@ export function ProjectListPage() {
             onChange={setFormData}
             clients={clients}
             owners={owners}
+            buOptions={buOptions}
+            deptToBuMap={deptToBuMap}
             editing={false}
             statusOptions={[]}
             statusText={projectStatusText}
@@ -1164,6 +1282,8 @@ export function ProjectListPage() {
             onChange={setFormData}
             clients={clients}
             owners={owners}
+            buOptions={buOptions}
+            deptToBuMap={deptToBuMap}
             editing
             statusOptions={editStatusOptions}
             statusText={projectStatusText}
@@ -1772,6 +1892,7 @@ export function ProjectListPage() {
           { key: 'client_name', zh: '客户名称', en: 'Client Name' },
           { key: 'name', zh: '项目名称', en: 'Project Name' },
           { key: 'code', zh: '项目编码', en: 'Project Code' },
+          { key: 'bu_name', zh: '所属BU', en: 'BU' },
           { key: 'description', zh: '描述', en: 'Description' },
           { key: 'phase', zh: '阶段', en: 'Phase' },
           { key: 'owner_employee_no', zh: '负责人工号', en: 'Owner Employee No' },
@@ -1786,7 +1907,7 @@ export function ProjectListPage() {
           { key: 'billing_frequency', zh: '结算频率', en: 'Billing Frequency' },
           { key: 'notes', zh: '备注', en: 'Notes' },
         ]}
-        sampleExampleRow={['示例客户有限公司', '示例项目', 'PRJ001', '', 'in_progress', 'E0001', 'E0002', '张总监', '13900000000', '2026-01-01', '', '2026-12-31', '100000', '', '', '']}
+        sampleExampleRow={['示例客户有限公司', '示例项目', 'PRJ001', 'BU2', '', 'in_progress', 'E0001', 'E0002', '张总监', '13900000000', '2026-01-01', '', '2026-12-31', '100000', '', '', '']}
       />
     </ListPageShell>
   )
