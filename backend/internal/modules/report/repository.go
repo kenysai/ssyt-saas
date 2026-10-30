@@ -75,9 +75,9 @@ func projectScopeCond(ctx context.Context, assignments string, argIndex int) str
 			WHERE %[2]s.project_id = p.id AND %[2]s.employee_id = $%[1]d AND %[2]s.deleted_at IS NULL))`, argIndex, assignments)
 	}
 	people := fmt.Sprintf(`IN (SELECT sed.employee_id FROM employee_departments sed WHERE sed.department_id = ANY($%d))`, argIndex)
-	return fmt.Sprintf(`(p.owner_id %[1]s OR p.project_manager_id %[1]s OR EXISTS (
+	return fmt.Sprintf(`(p.bu_id = ANY($%[3]d) OR p.owner_id %[1]s OR p.project_manager_id %[1]s OR EXISTS (
 		SELECT 1 FROM project_assignments %[2]s
-		WHERE %[2]s.project_id = p.id AND %[2]s.employee_id %[1]s AND %[2]s.deleted_at IS NULL))`, people, assignments)
+		WHERE %[2]s.project_id = p.id AND %[2]s.employee_id %[1]s AND %[2]s.deleted_at IS NULL))`, people, assignments, argIndex)
 }
 
 func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFilter) ([]ProjectSummaryReport, error) {

@@ -603,6 +603,7 @@ func (r *Repository) DeleteMovingTo(ctx context.Context, id, targetID int) error
 		 WHERE d.department_id = $1 AND EXISTS (SELECT 1 FROM employee_departments t WHERE t.department_id = $2 AND t.employee_id = d.employee_id)`,
 		`UPDATE employee_departments SET department_id = $2 WHERE department_id = $1`,
 		`UPDATE wecom_department_map SET department_id = $2 WHERE department_id = $1`,
+		`UPDATE projects SET bu_id = $2 WHERE bu_id = $1`,
 	}
 	for _, q := range steps {
 		if _, err := tx.Exec(ctx, q, id, targetID); err != nil {

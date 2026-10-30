@@ -386,6 +386,20 @@ func (s *Service) CreateProject(ctx context.Context, req *CreateProjectRequest, 
 		}
 		project.ProjectManagerID = &req.ProjectManagerID
 	}
+	if req.BUID > 0 {
+		bu, err := s.repo.GetBUByID(ctx, req.BUID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to validate BU: %w", err)
+		}
+		if bu == nil {
+			return nil, ErrBUNotFound
+		}
+		project.BUID = &req.BUID
+	} else if project.OwnerID != nil {
+		if bu, err := s.repo.GetEmployeeBU(ctx, *project.OwnerID); err == nil && bu != nil {
+			project.BUID = &bu.ID
+		}
+	}
 	var ok bool
 	if project.ClientOwnerName, ok = normalizeOptionalText(req.ClientOwnerName, maxClientOwnerName); !ok {
 		return nil, ErrClientOwnerNameTooLong
@@ -475,6 +489,13 @@ func (s *Service) GetProject(ctx context.Context, id int) (*Project, error) {
 		if err == nil && owner != nil {
 			project.Owner = owner
 		}
+	}
+	if project.BUID != nil {
+		bu, err := s.repo.GetBUByID(ctx, *project.BUID)
+		if err == nil && bu != nil {
+			project.BU = bu
+		}
+	} else if project.OwnerID != nil {
 		bu, err := s.repo.GetEmployeeBU(ctx, *project.OwnerID)
 		if err == nil && bu != nil {
 			project.BU = bu
@@ -507,6 +528,13 @@ func (s *Service) ListProjects(ctx context.Context, filter *ProjectFilter) (*Pro
 			if err == nil && owner != nil {
 				p.Owner = owner
 			}
+		}
+		if p.BUID != nil {
+			bu, err := s.repo.GetBUByID(ctx, *p.BUID)
+			if err == nil && bu != nil {
+				p.BU = bu
+			}
+		} else if p.OwnerID != nil {
 			bu, err := s.repo.GetEmployeeBU(ctx, *p.OwnerID)
 			if err == nil && bu != nil {
 				p.BU = bu
@@ -584,6 +612,20 @@ func (s *Service) UpdateProject(ctx context.Context, id int, req *UpdateProjectR
 			project.ProjectManagerID = req.ProjectManagerID
 		} else {
 			project.ProjectManagerID = nil
+		}
+	}
+	if req.BUID != nil {
+		if *req.BUID > 0 {
+			bu, err := s.repo.GetBUByID(ctx, *req.BUID)
+			if err != nil {
+				return nil, fmt.Errorf("failed to validate BU: %w", err)
+			}
+			if bu == nil {
+				return nil, ErrBUNotFound
+			}
+			project.BUID = req.BUID
+		} else {
+			project.BUID = nil
 		}
 	}
 	if req.ClientOwnerName != nil {
@@ -770,6 +812,28 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 			pmID = &pm.ID
 		}
 
+		var buID *int
+		if strings.TrimSpace(row.BUName) != "" {
+			bu, err := s.repo.GetBUByName(ctx, strings.TrimSpace(row.BUName))
+			if err != nil {
+				r.fail(err)
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			if bu == nil {
+				r.fail(ErrImportBUNotFound.With("bu", strings.TrimSpace(row.BUName)))
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			buID = &bu.ID
+		} else if ownerID != nil {
+			if bu, err := s.repo.GetEmployeeBU(ctx, *ownerID); err == nil && bu != nil {
+				buID = &bu.ID
+			}
+		}
+
 		var existing *Project
 		if row.Code != "" {
 			existing, err = s.repo.GetProjectByCode(ctx, row.Code)
@@ -795,6 +859,7 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 			Name:             row.Name,
 			OwnerID:          ownerID,
 			ProjectManagerID: pmID,
+			BUID:             buID,
 		}
 		if row.Code != "" {
 			project.Code = &row.Code
@@ -877,6 +942,9 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 		if existing != nil {
 			project.ID = existing.ID
 			project.Status = existing.Status
+			if project.BUID == nil {
+				project.BUID = existing.BUID
+			}
 			if project.ClientOwnerName == nil {
 				project.ClientOwnerName = existing.ClientOwnerName
 			}

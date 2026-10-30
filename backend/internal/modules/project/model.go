@@ -45,6 +45,7 @@ type Project struct {
 	Phase            *string       `json:"phase,omitempty"`
 	OwnerID          *int          `json:"owner_id,omitempty"`
 	ProjectManagerID *int          `json:"project_manager_id,omitempty"`
+	BUID             *int          `json:"bu_id,omitempty"`
 	StartDate        *time.Time    `json:"start_date,omitempty"`
 	EndDate          *time.Time    `json:"end_date,omitempty"`
 	EstimatedEndDate *time.Time    `json:"estimated_end_date,omitempty"`
@@ -165,6 +166,7 @@ type CreateProjectRequest struct {
 	Phase            string  `json:"phase" binding:"max=50"`
 	OwnerID          int     `json:"owner_id"`
 	ProjectManagerID int     `json:"project_manager_id"`
+	BUID             int     `json:"bu_id"`
 	StartDate        string  `json:"start_date"`
 	EndDate          string  `json:"end_date"`
 	EstimatedEndDate string  `json:"estimated_end_date"`
@@ -188,7 +190,9 @@ type UpdateProjectRequest struct {
 	// OwnerID: omitted = unchanged, 0 = clear, >0 = set (must be an existing employee).
 	OwnerID *int `json:"owner_id"`
 	// ProjectManagerID: omitted = unchanged, 0 = clear, >0 = set (must be an existing employee).
-	ProjectManagerID *int    `json:"project_manager_id"`
+	ProjectManagerID *int `json:"project_manager_id"`
+	// BUID: omitted = unchanged, 0 = clear, >0 = set (must be an existing top-level department).
+	BUID             *int    `json:"bu_id"`
 	StartDate        string  `json:"start_date"`
 	EndDate          string  `json:"end_date"`
 	EstimatedEndDate string  `json:"estimated_end_date"`
@@ -296,6 +300,7 @@ type ImportProjectRow struct {
 	Phase                    string  `json:"phase"`
 	OwnerEmployeeNo          string  `json:"owner_employee_no"`
 	ProjectManagerEmployeeNo string  `json:"project_manager_employee_no"`
+	BUName                   string  `json:"bu_name"`
 	ClientOwnerName          string  `json:"client_owner_name"`
 	ClientOwnerPhone         string  `json:"client_owner_phone"`
 	StartDate                string  `json:"start_date"`

@@ -345,6 +345,44 @@ func TestProjectStatusSortingAndBUAttribution(t *testing.T) {
 	if noBuPage.Total != 2 || idOf(noBuPage.Items[0]) != pPending || idOf(noBuPage.Items[1]) != pOnHold {
 		t.Fatalf("expected bu_id=-1 to return [%d, %d], got %v", pPending, pOnHold, noBuPage.Items)
 	}
+
+	// 5. Explicit bu_id overrides multi-BU owner's primary department, and persists across updates
+	rExplicit := env.Do(t, testutil.Admin, "POST", "/api/projects", map[string]any{
+		"client_id": client,
+		"name":      "E-ExplicitBU2",
+		"owner_id":  empInSub, // primary dept is under BU1
+		"bu_id":     bu2,      // explicitly attributed to BU2
+	})
+	want(t, rExplicit, 201)
+	explicitProj := rExplicit.Map(t)
+	explicitID := idOf(explicitProj)
+	explicitBu, ok := explicitProj["bu"].(map[string]any)
+	if !ok || int(explicitBu["id"].(float64)) != bu2 {
+		t.Fatalf("expected explicit bu_id=%d on create, got %v", bu2, explicitProj["bu"])
+	}
+
+	// Update BU from BU2 to BU1
+	rUpdateBu := env.Do(t, testutil.Admin, "PUT", "/api/projects/"+itoa(explicitID), map[string]any{
+		"name":  "E-ExplicitBU2",
+		"bu_id": bu1,
+	})
+	want(t, rUpdateBu, 200)
+	updatedDetail := env.Do(t, testutil.Admin, "GET", "/api/projects/"+itoa(explicitID), nil).Map(t)
+	updatedBu, ok := updatedDetail["bu"].(map[string]any)
+	if !ok || int(updatedBu["id"].(float64)) != bu1 {
+		t.Fatalf("expected updated bu_id=%d, got %v", bu1, updatedDetail["bu"])
+	}
+
+	// Non-root department (teamA) is rejected as bu_id with PROJECT_BU_NOT_FOUND
+	rInvalidBu := env.Do(t, testutil.Admin, "POST", "/api/projects", map[string]any{
+		"client_id": client,
+		"name":      "InvalidBU",
+		"bu_id":     teamA,
+	})
+	want(t, rInvalidBu, 400)
+	if !strings.Contains(rInvalidBu.String(), "PROJECT_BU_NOT_FOUND") {
+		t.Fatalf("expected PROJECT_BU_NOT_FOUND, got %s", rInvalidBu)
+	}
 }
 
 func TestProjectImportPreservesInvoicePartyAndClientOwner(t *testing.T) {

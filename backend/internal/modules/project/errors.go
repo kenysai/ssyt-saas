@@ -15,6 +15,7 @@ var (
 	ErrProjectNameRequired     = apperrors.Def(http.StatusBadRequest, "PROJECT_NAME_REQUIRED", "项目名称不能为空")
 	ErrProjectClientNotFound   = apperrors.Def(http.StatusBadRequest, "PROJECT_CLIENT_NOT_FOUND", "所选客户不存在")
 	ErrOwnerNotFound           = apperrors.Def(http.StatusBadRequest, "PROJECT_OWNER_NOT_FOUND", "所选负责人不存在")
+	ErrBUNotFound              = apperrors.Def(http.StatusBadRequest, "PROJECT_BU_NOT_FOUND", "所选所属BU不存在")
 	ErrClientOwnerNameTooLong  = apperrors.Def(http.StatusBadRequest, "PROJECT_CLIENT_OWNER_NAME_TOO_LONG", "客户负责人姓名不能超过 100 个字符").With("max", maxClientOwnerName)
 	ErrClientOwnerPhoneTooLong = apperrors.Def(http.StatusBadRequest, "PROJECT_CLIENT_OWNER_PHONE_TOO_LONG", "客户负责人电话不能超过 50 个字符").With("max", maxClientOwnerPhone)
 	ErrInvalidDate             = apperrors.Def(http.StatusBadRequest, "PROJECT_DATE_INVALID", "{{field}}格式应为 YYYY-MM-DD") // {field}: the JSON name
@@ -24,6 +25,7 @@ var (
 	ErrImportClientRequired    = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_CLIENT_REQUIRED", "客户名称不能为空")
 	ErrImportClientNotFound    = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_CLIENT_NOT_FOUND", "找不到客户“{{client}}”")
 	ErrImportOwnerNotFound     = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_OWNER_NOT_FOUND", "找不到工号为“{{employee_no}}”的负责人")
+	ErrImportBUNotFound        = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_BU_NOT_FOUND", "找不到所属BU“{{bu}}”")
 	ErrInvalidBillingType      = apperrors.Def(http.StatusBadRequest, "PROJECT_BILLING_TYPE_INVALID", "计费方式不正确")
 	ErrInvalidBillingFrequency = apperrors.Def(http.StatusBadRequest, "PROJECT_BILLING_FREQUENCY_INVALID", "结算周期不正确")
 	ErrInvalidClientStatus     = apperrors.Def(http.StatusBadRequest, "PROJECT_CLIENT_STATUS_INVALID", "客户状态不正确")
