@@ -295,3 +295,60 @@ func TestEmployeeListFiltersDepartmentAndProjectAndUnassigned(t *testing.T) {
 		t.Fatalf("department_id=-1&project_id=-1 expected 1, got %d", p.Total)
 	}
 }
+
+func TestEmployeeImportSkipDuplicatesAndDepartmentScope(t *testing.T) {
+	env := testutil.New(t)
+	dept1 := env.Department(t, "BU1", 0)
+	dept2 := env.Department(t, "BU2", 0)
+
+	// Existing employee in dept1
+	createEmp(t, env, map[string]any{"name": "Existing", "employee_no": "E001", "department_ids": []int{dept1}})
+
+	// 1. overwrite=false: existing E001 is skipped, new E002 is created with english_name, tech_stack, primary_dept_id
+	r := env.Do(t, testutil.Admin, "POST", "/api/employees/import", map[string]any{
+		"overwrite": false,
+		"rows": []any{
+			map[string]any{"name": "UpdatedName", "employee_no": "E001", "department_ids": []int{dept1}},
+			map[string]any{
+				"name":            "NewEmp",
+				"english_name":    "Alice",
+				"employee_no":     "E002",
+				"tech_stack":      "Go",
+				"department_ids":  []int{dept1, dept2},
+				"primary_dept_id": dept2,
+			},
+		},
+	})
+	want(t, r, 200)
+	res := r.Map(t)
+	if int(res["created"].(float64)) != 1 || int(res["skipped"].(float64)) != 1 {
+		t.Fatalf("expected created=1 skipped=1, got %v", res)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE employee_no='E002' AND english_name='Alice' AND tech_stack='Go'`); n != 1 {
+		t.Fatalf("expected E002 with english_name=Alice and tech_stack=Go, got %d", n)
+	}
+	if n := env.QueryInt(t, `SELECT department_id FROM employee_departments e JOIN employees emp ON emp.id=e.employee_id WHERE emp.employee_no='E002' AND e.is_primary=true`); n != dept2 {
+		t.Fatalf("expected primary_dept_id=%d, got %d", dept2, n)
+	}
+
+	// 2. Department-scoped user can import into dept1, but fails with Forbidden when importing into dept2
+	me := env.Employee(t, "ScopedHR", dept1)
+	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope) VALUES ('t_emp_imp','t_emp_imp','',false,'department') ON CONFLICT (code) DO NOTHING`)
+	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id)
+		SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='t_emp_imp' AND p.code IN ('employee:view','employee:create','employee:edit')
+		AND NOT EXISTS (SELECT 1 FROM role_permissions x WHERE x.role_id=r.id AND x.permission_id=p.id)`)
+	scopedUser := env.CreateUser(t, "u-emp-imp", me, "t_emp_imp")
+
+	r2 := env.Do(t, scopedUser, "POST", "/api/employees/import", map[string]any{
+		"overwrite": false,
+		"rows": []any{
+			map[string]any{"name": "InScope", "employee_no": "E003", "department_ids": []int{dept1}},
+			map[string]any{"name": "OutScope", "employee_no": "E004", "department_ids": []int{dept2}},
+		},
+	})
+	want(t, r2, 200)
+	res2 := r2.Map(t)
+	if int(res2["created"].(float64)) != 1 || int(res2["errors"].(float64)) != 1 {
+		t.Fatalf("expected created=1 errors=1 for department-scoped import, got %v", res2)
+	}
+}

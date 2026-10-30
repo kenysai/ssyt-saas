@@ -853,12 +853,37 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 		if row.Notes != "" {
 			project.Notes = &row.Notes
 		}
+		if row.ClientOwnerName != "" {
+			v, ok := normalizeOptionalText(row.ClientOwnerName, maxClientOwnerName)
+			if !ok {
+				r.fail(ErrClientOwnerNameTooLong)
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			project.ClientOwnerName = v
+		}
+		if row.ClientOwnerPhone != "" {
+			v, ok := normalizeOptionalText(row.ClientOwnerPhone, maxClientOwnerPhone)
+			if !ok {
+				r.fail(ErrClientOwnerPhoneTooLong)
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			project.ClientOwnerPhone = v
+		}
 
 		if existing != nil {
 			project.ID = existing.ID
 			project.Status = existing.Status
-			project.ClientOwnerName = existing.ClientOwnerName
-			project.ClientOwnerPhone = existing.ClientOwnerPhone
+			if project.ClientOwnerName == nil {
+				project.ClientOwnerName = existing.ClientOwnerName
+			}
+			if project.ClientOwnerPhone == nil {
+				project.ClientOwnerPhone = existing.ClientOwnerPhone
+			}
+			project.InvoicePartyID = existing.InvoicePartyID
 			if err := s.repo.UpdateProject(ctx, project); err != nil {
 				r.fail(err)
 				result.Errors++

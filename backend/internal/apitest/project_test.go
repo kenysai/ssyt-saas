@@ -346,3 +346,53 @@ func TestProjectStatusSortingAndBUAttribution(t *testing.T) {
 		t.Fatalf("expected bu_id=-1 to return [%d, %d], got %v", pPending, pOnHold, noBuPage.Items)
 	}
 }
+
+func TestProjectImportPreservesInvoicePartyAndClientOwner(t *testing.T) {
+	env := testutil.New(t)
+	_ = env.Client(t, "C-Imp")
+
+	// 1. Import creates a project with client_owner_name and client_owner_phone
+	r := env.Do(t, testutil.Admin, "POST", "/api/projects/import", map[string]any{
+		"overwrite": false,
+		"data": []any{
+			map[string]any{
+				"name":               "P-Imp",
+				"code":               "PI-1",
+				"client_name":        "C-Imp",
+				"client_owner_name":  "Zhang",
+				"client_owner_phone": "13800001111",
+			},
+		},
+	})
+	want(t, r, 200)
+	var pid int
+	_ = env.Pool.QueryRow(t.Context(), `SELECT id FROM projects WHERE code='PI-1'`).Scan(&pid)
+	if pid == 0 {
+		t.Fatal("expected project PI-1 to be created")
+	}
+
+	// Bind an invoice party to this project
+	var partyID int
+	_ = env.Pool.QueryRow(t.Context(), `INSERT INTO invoice_parties (type, name) VALUES ('customer', 'Party-1') RETURNING id`).Scan(&partyID)
+	env.Exec(t, `UPDATE projects SET invoice_party_id = $1 WHERE id = $2`, partyID, pid)
+
+	// 2. Overwrite import without client_owner_name/phone preserves invoice_party_id and existing client_owner fields
+	r2 := env.Do(t, testutil.Admin, "POST", "/api/projects/import", map[string]any{
+		"overwrite": true,
+		"data": []any{
+			map[string]any{
+				"name":        "P-Imp",
+				"code":        "PI-1",
+				"client_name": "C-Imp",
+				"description": "Updated desc",
+			},
+		},
+	})
+	want(t, r2, 200)
+	var gotParty int
+	var gotOwnerName, gotOwnerPhone, gotDesc string
+	_ = env.Pool.QueryRow(t.Context(), `SELECT COALESCE(invoice_party_id, 0), COALESCE(client_owner_name, ''), COALESCE(client_owner_phone, ''), COALESCE(description, '') FROM projects WHERE id = $1`, pid).Scan(&gotParty, &gotOwnerName, &gotOwnerPhone, &gotDesc)
+	if gotParty != partyID || gotOwnerName != "Zhang" || gotOwnerPhone != "13800001111" || gotDesc != "Updated desc" {
+		t.Fatalf("expected party=%d owner=Zhang/13800001111 desc='Updated desc', got party=%d owner=%s/%s desc=%q", partyID, gotParty, gotOwnerName, gotOwnerPhone, gotDesc)
+	}
+}

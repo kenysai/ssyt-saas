@@ -98,6 +98,183 @@ func (s *Service) DeleteCategory(ctx context.Context, id int) error {
 	return s.repo.DeleteCategory(ctx, id)
 }
 
+func (s *Service) ImportAssets(ctx context.Context, req *ImportAssetRequest, createdBy string) (*ImportAssetResult, error) {
+	result := &ImportAssetResult{Total: len(req.Rows)}
+
+	for _, row := range req.Rows {
+		r := ImportAssetResultRow{
+			AssetNo:      row.AssetNo,
+			Name:         row.Name,
+			SerialNumber: row.SerialNumber,
+		}
+		if row.Name == "" {
+			r.fail(apperrors.Required("name"))
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+		assetType := row.AssetType
+		if assetType == "" {
+			assetType = AssetTypeOther
+		}
+		if err := checkAssetType(assetType); err != nil {
+			r.fail(err)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+		if err := row.checkLengths(); err != nil {
+			r.fail(err)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+		if err := apperrors.FirstErr(checkDate("purchase_date", row.PurchaseDate), checkDate("warranty_expiry", row.WarrantyExpiry)); err != nil {
+			r.fail(err)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		var existing *Asset
+		var err error
+		if row.AssetNo != "" {
+			existing, err = s.repo.GetByAssetNo(ctx, row.AssetNo)
+			if err != nil {
+				r.fail(err)
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+		}
+		if existing == nil && row.SerialNumber != "" {
+			existing, err = s.repo.GetBySerialNumber(ctx, row.SerialNumber)
+			if err != nil {
+				r.fail(err)
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+		}
+
+		if existing != nil && !req.Overwrite {
+			r.Action = "skipped"
+			result.Skipped++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
+		var categoryID *int
+		if row.CategoryName != "" {
+			cat, err := s.repo.GetCategoryByName(ctx, row.CategoryName)
+			if err != nil {
+				r.fail(err)
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			if cat == nil {
+				r.fail(ErrReferenceNotFound.With("field", "category_id"))
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			categoryID = &cat.ID
+		}
+
+		var deptID *int
+		if row.DepartmentName != "" {
+			deptID, err = s.repo.GetDepartmentIDByName(ctx, row.DepartmentName)
+			if err != nil {
+				r.fail(err)
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			if deptID == nil {
+				r.fail(ErrReferenceNotFound.With("field", "department_id"))
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+		}
+
+		var managerID *int
+		if row.ManagerNo != "" {
+			managerID, err = s.repo.GetEmployeeIDByEmployeeNo(ctx, row.ManagerNo)
+			if err != nil {
+				r.fail(err)
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			if managerID == nil {
+				r.fail(ErrReferenceNotFound.With("field", "manager_id"))
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+		}
+
+		if existing != nil {
+			upReq := &UpdateAssetRequest{
+				AssetNo:         row.AssetNo,
+				Name:            row.Name,
+				SerialNumber:    row.SerialNumber,
+				AssetType:       assetType,
+				CategoryID:      categoryID,
+				Brand:           row.Brand,
+				Model:           row.Model,
+				PurchaseDate:    row.PurchaseDate,
+				PurchasePrice:   row.PurchasePrice,
+				WarrantyExpiry:  row.WarrantyExpiry,
+				Unit:            row.Unit,
+				DepartmentID:    deptID,
+				ManagerID:       managerID,
+				PurchaseChannel: row.PurchaseChannel,
+				Location:        row.Location,
+				Notes:           row.Notes,
+			}
+			if _, err := s.Update(ctx, existing.ID, upReq); err != nil {
+				r.fail(err)
+				result.Errors++
+			} else {
+				r.Action = "updated"
+				result.Updated++
+			}
+		} else {
+			crReq := &CreateAssetRequest{
+				AssetNo:         row.AssetNo,
+				Name:            row.Name,
+				SerialNumber:    row.SerialNumber,
+				AssetType:       assetType,
+				CategoryID:      categoryID,
+				Brand:           row.Brand,
+				Model:           row.Model,
+				PurchaseDate:    row.PurchaseDate,
+				PurchasePrice:   row.PurchasePrice,
+				WarrantyExpiry:  row.WarrantyExpiry,
+				Unit:            row.Unit,
+				DepartmentID:    deptID,
+				ManagerID:       managerID,
+				PurchaseChannel: row.PurchaseChannel,
+				Location:        row.Location,
+				Notes:           row.Notes,
+			}
+			if _, err := s.Create(ctx, crReq, createdBy); err != nil {
+				r.fail(err)
+				result.Errors++
+			} else {
+				r.Action = "created"
+				result.Created++
+			}
+		}
+		result.Rows = append(result.Rows, r)
+	}
+
+	return result, nil
+}
+
 func (s *Service) List(ctx context.Context, f AssetFilter) (*AssetListResponse, error) {
 	items, total, err := s.repo.List(ctx, f)
 	if err != nil {

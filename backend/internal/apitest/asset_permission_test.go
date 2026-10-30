@@ -50,3 +50,70 @@ func TestAssetRoutesFollowThePermissions(t *testing.T) {
 	}
 	want(t, env.Do(t, admin, "DELETE", "/api/assets/"+itoa(id), nil), 204)
 }
+
+func TestAssetImportCreateSkipAndOverwrite(t *testing.T) {
+	env := testutil.New(t)
+	dept := env.Department(t, "BU-Asset", 0)
+	mgr := env.Employee(t, "Mgr", dept)
+	var mgrNo string
+	_ = env.Pool.QueryRow(t.Context(), `SELECT employee_no FROM employees WHERE id=$1`, mgr).Scan(&mgrNo)
+
+	// 1. Initial import creates two assets
+	r := env.Do(t, testutil.Admin, "POST", "/api/assets/import", map[string]any{
+		"overwrite": false,
+		"data": []any{
+			map[string]any{
+				"asset_no":            "FA-2026-001",
+				"name":                "MacBook Pro 14",
+				"asset_type":          "laptop",
+				"brand":               "Apple",
+				"model":               "M3 Pro",
+				"serial_number":       "SN-001",
+				"purchase_price":      14999,
+				"purchase_date":       "2026-01-15",
+				"department_name":     "BU-Asset",
+				"manager_employee_no": mgrNo,
+			},
+			map[string]any{
+				"asset_no":   "FA-2026-002",
+				"name":       "Dell Monitor",
+				"asset_type": "monitor",
+			},
+		},
+	})
+	want(t, r, 200)
+	res := r.Map(t)
+	if int(res["created"].(float64)) != 2 || int(res["errors"].(float64)) != 0 {
+		t.Fatalf("expected created=2 errors=0, got %v", res)
+	}
+
+	// 2. Import with overwrite=false skips FA-2026-001 and creates FA-2026-003
+	r2 := env.Do(t, testutil.Admin, "POST", "/api/assets/import", map[string]any{
+		"overwrite": false,
+		"data": []any{
+			map[string]any{"asset_no": "FA-2026-001", "name": "Changed Name", "asset_type": "laptop"},
+			map[string]any{"asset_no": "FA-2026-003", "name": "Keychron K2", "asset_type": "accessory"},
+		},
+	})
+	want(t, r2, 200)
+	res2 := r2.Map(t)
+	if int(res2["created"].(float64)) != 1 || int(res2["skipped"].(float64)) != 1 {
+		t.Fatalf("expected created=1 skipped=1, got %v", res2)
+	}
+
+	// 3. Import with overwrite=true updates FA-2026-001
+	r3 := env.Do(t, testutil.Admin, "POST", "/api/assets/import", map[string]any{
+		"overwrite": true,
+		"data": []any{
+			map[string]any{"asset_no": "FA-2026-001", "name": "MacBook Pro 16", "asset_type": "laptop"},
+		},
+	})
+	want(t, r3, 200)
+	res3 := r3.Map(t)
+	if int(res3["updated"].(float64)) != 1 {
+		t.Fatalf("expected updated=1, got %v", res3)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM assets WHERE asset_no='FA-2026-001' AND name='MacBook Pro 16' AND department_id=$1 AND manager_id=$2`, dept, mgr); n != 1 {
+		t.Fatalf("expected FA-2026-001 updated with kept dept/manager, got %d", n)
+	}
+}

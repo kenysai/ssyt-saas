@@ -67,6 +67,7 @@ func checkImportLengths(row *ImportEmployeeRow) error {
 		apperrors.CheckLen("email", row.Email, 255),
 		apperrors.CheckLen("phone", row.Phone, 50),
 		apperrors.CheckLen("telephone", row.Telephone, 50),
+		apperrors.CheckLen("english_name", row.EnglishName, 100),
 		apperrors.CheckLen("alias", row.Alias, 100),
 		apperrors.CheckLen("position", row.Position, 255),
 	)

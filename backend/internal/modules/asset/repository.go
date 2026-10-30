@@ -185,6 +185,52 @@ func (r *Repository) GetByID(ctx context.Context, id int) (*Asset, error) {
 	return a, err
 }
 
+func (r *Repository) GetByAssetNo(ctx context.Context, assetNo string) (*Asset, error) {
+	row := r.pool.QueryRow(ctx,
+		fmt.Sprintf(`SELECT %s %s WHERE a.asset_no = $1 AND a.deleted_at IS NULL`, assetSelectCols, assetJoins),
+		assetNo)
+	a, err := scanAsset(row)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	return a, err
+}
+
+func (r *Repository) GetBySerialNumber(ctx context.Context, serialNumber string) (*Asset, error) {
+	row := r.pool.QueryRow(ctx,
+		fmt.Sprintf(`SELECT %s %s WHERE a.serial_number = $1 AND a.deleted_at IS NULL`, assetSelectCols, assetJoins),
+		serialNumber)
+	a, err := scanAsset(row)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	return a, err
+}
+
+func (r *Repository) GetDepartmentIDByName(ctx context.Context, name string) (*int, error) {
+	var id int
+	err := r.pool.QueryRow(ctx, `SELECT id FROM departments WHERE name = $1 AND deleted_at IS NULL`, name).Scan(&id)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
+}
+
+func (r *Repository) GetEmployeeIDByEmployeeNo(ctx context.Context, empNo string) (*int, error) {
+	var id int
+	err := r.pool.QueryRow(ctx, `SELECT id FROM employees WHERE employee_no = $1 AND deleted_at IS NULL`, empNo).Scan(&id)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
+}
+
 func (r *Repository) Create(ctx context.Context, req *CreateAssetRequest) (*Asset, error) {
 	assetNo := optStr(req.AssetNo)
 	serialNumber := optStr(req.SerialNumber)

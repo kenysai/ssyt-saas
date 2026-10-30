@@ -34,6 +34,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 	{
 		assets.GET("", view, h.List)
 		assets.POST("", create, h.Create)
+		assets.POST("/import", create, h.ImportAssets)
 		assets.GET("/stats", view, h.Stats)
 		assets.GET("/snapshot", view, h.Snapshot)
 		assets.GET("/categories", view, h.ListCategories)
@@ -181,6 +182,24 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 	response.Created(c, a)
+}
+
+func (h *Handler) ImportAssets(c *gin.Context) {
+	var req ImportAssetRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BindError(c, err)
+		return
+	}
+	if len(req.Rows) == 0 {
+		response.Error(c, apperrors.ImportNoRows)
+		return
+	}
+	result, err := h.service.ImportAssets(c.Request.Context(), &req, auth.GetUserID(c))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, result)
 }
 
 func (h *Handler) Update(c *gin.Context) {

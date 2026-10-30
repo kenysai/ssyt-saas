@@ -296,6 +296,8 @@ type ImportProjectRow struct {
 	Phase                    string  `json:"phase"`
 	OwnerEmployeeNo          string  `json:"owner_employee_no"`
 	ProjectManagerEmployeeNo string  `json:"project_manager_employee_no"`
+	ClientOwnerName          string  `json:"client_owner_name"`
+	ClientOwnerPhone         string  `json:"client_owner_phone"`
 	StartDate                string  `json:"start_date"`
 	EndDate                  string  `json:"end_date"`
 	EstimatedEndDate         string  `json:"estimated_end_date"`

@@ -10,6 +10,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/pkg/bizdate"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
@@ -136,12 +137,12 @@ func (s *Service) CreateWith(ctx context.Context, req *CreateEmployeeRequest, ch
 	}
 
 	emp := &Employee{
-		Name:       req.Name,
-		EmployeeNo: req.EmployeeNo,
-		CompanyID:  &companyID,
+		Name:        req.Name,
+		EmployeeNo:  req.EmployeeNo,
+		CompanyID:   &companyID,
 		WorkplaceID: workplaceID,
 		BaseCity:    baseCity,
-		Status:     StatusActive,
+		Status:      StatusActive,
 	}
 
 	// Set base_level (default to junior if not specified)
@@ -402,9 +403,9 @@ func (s *Service) GetByID(ctx context.Context, id int) (*Employee, error) {
 		emp.Departments = []*EmployeeDepartment{}
 	}
 
-		// Compute display title
-		displayTitle := computeDisplayTitle(emp)
-		emp.DisplayTitle = &displayTitle
+	// Compute display title
+	displayTitle := computeDisplayTitle(emp)
+	emp.DisplayTitle = &displayTitle
 	return emp, nil
 }
 
@@ -690,36 +691,36 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 		return nil, err
 	}
 
-		// Update departments if provided (including empty array to remove all)
-		if req.DepartmentIDs != nil {
+	// Update departments if provided (including empty array to remove all)
+	if req.DepartmentIDs != nil {
 
-			existingDepts, err := s.repo.GetEmployeeDepartments(ctx, emp.ID)
-			if err != nil {
-				return nil, err
-			}
-			existingPrimary := 0
-			for _, ed := range existingDepts {
-				if ed.IsPrimary {
-					existingPrimary = ed.DepartmentID
-				}
-			}
-			// The requested primary wins; otherwise keep the current one if it is still
-			// assigned, otherwise fall back to the first department.
-			effectivePrimaryDeptID := pickPrimaryDept(req.PrimaryDeptID, existingPrimary, *req.DepartmentIDs)
-
-			// Replace all existing department assignments
-			for _, ed := range existingDepts {
-				if err := s.repo.RemoveDepartment(ctx, emp.ID, ed.DepartmentID); err != nil {
-					return nil, err
-				}
-			}
-			for _, deptID := range *req.DepartmentIDs {
-				isPrimary := deptID == effectivePrimaryDeptID
-				if err := s.repo.AssignDepartment(ctx, emp.ID, deptID, false, isPrimary); err != nil {
-					return nil, err
-				}
+		existingDepts, err := s.repo.GetEmployeeDepartments(ctx, emp.ID)
+		if err != nil {
+			return nil, err
+		}
+		existingPrimary := 0
+		for _, ed := range existingDepts {
+			if ed.IsPrimary {
+				existingPrimary = ed.DepartmentID
 			}
 		}
+		// The requested primary wins; otherwise keep the current one if it is still
+		// assigned, otherwise fall back to the first department.
+		effectivePrimaryDeptID := pickPrimaryDept(req.PrimaryDeptID, existingPrimary, *req.DepartmentIDs)
+
+		// Replace all existing department assignments
+		for _, ed := range existingDepts {
+			if err := s.repo.RemoveDepartment(ctx, emp.ID, ed.DepartmentID); err != nil {
+				return nil, err
+			}
+		}
+		for _, deptID := range *req.DepartmentIDs {
+			isPrimary := deptID == effectivePrimaryDeptID
+			if err := s.repo.AssignDepartment(ctx, emp.ID, deptID, false, isPrimary); err != nil {
+				return nil, err
+			}
+		}
+	}
 
 	// Write audit logs
 	now := time.Now()
@@ -887,9 +888,18 @@ func (s *Service) GetAuditLogs(ctx context.Context, employeeID int, limit int) (
 	}, nil
 }
 
-// Import bulk-imports employees. If overwrite=false and duplicates exist, returns them without importing.
+// Import bulk-imports employees. If overwrite=false, existing employee_nos are skipped while new rows are created.
 // If overwrite=true, existing records are updated.
-func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy string) (*ImportResult, error) {
+func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy string, scopes ...ImportScope) (*ImportResult, error) {
+	var scope ImportScope
+	if len(scopes) > 0 {
+		scope = scopes[0]
+	}
+	allowedDepts := make(map[int]bool, len(scope.DepartmentIDs))
+	for _, id := range scope.DepartmentIDs {
+		allowedDepts[id] = true
+	}
+
 	result := &ImportResult{Total: len(req.Rows)}
 
 	// Collect all employee_nos to check duplicates in one query
@@ -904,16 +914,12 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 		return nil, err
 	}
 
-	// If not overwriting, surface duplicates and stop
-	if !req.Overwrite {
-		dups := make([]string, 0)
+	if !req.Overwrite && len(existing) > 0 {
+		dups := make([]string, 0, len(existing))
 		for no := range existing {
 			dups = append(dups, no)
 		}
-		if len(dups) > 0 {
-			result.Duplicates = dups
-			return result, nil
-		}
+		result.Duplicates = dups
 	}
 
 	// Workplaces are read once for the whole import and matched by name inside the company each row lands in.
@@ -948,6 +954,32 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 		isUpdate := row.EmployeeNo != "" && exists && req.Overwrite
 		isSkip := row.EmployeeNo != "" && exists && !req.Overwrite
 
+		// Department data_scope enforcement: department-scoped callers may only assign departments in their scope,
+		// and may only overwrite employees who already belong to their scope.
+		if !isSkip && scope.DataScope == "department" {
+			outOfScope := false
+			for _, deptID := range row.DepartmentIDs {
+				if !allowedDepts[deptID] {
+					outOfScope = true
+					break
+				}
+			}
+			if !outOfScope && isUpdate && !s.IsEmployeeInDepartments(ctx, emp.ID, scope.DepartmentIDs) {
+				outOfScope = true
+			}
+			if outOfScope {
+				r.fail(apperrors.Forbidden)
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+		} else if !isSkip && scope.DataScope == "own" {
+			r.fail(apperrors.Forbidden)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+
 		// A new row lands in the default (WeCom-synced) company, an overwritten one stays in its own;
 		// the workplace is looked up there.
 		var workplaceID *int
@@ -976,16 +1008,19 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 		if isUpdate {
 			// Update
 			updateReq := &UpdateEmployeeRequest{
-				Name:        row.Name,
-				Gender:      row.Gender,
-				Email:       row.Email,
-				Phone:       row.Phone,
-				Telephone:   row.Telephone,
-				Alias:       row.Alias,
-				Position:    row.Position,
-				BaseLevel:   row.BaseLevel,
-				HireDate:    row.HireDate,
-				WorkplaceID: workplaceID, // nil (empty cell) leaves it unchanged
+				Name:          row.Name,
+				Gender:        row.Gender,
+				Email:         row.Email,
+				Phone:         row.Phone,
+				Telephone:     row.Telephone,
+				EnglishName:   row.EnglishName,
+				Alias:         row.Alias,
+				Position:      row.Position,
+				BaseLevel:     row.BaseLevel,
+				TechStack:     row.TechStack,
+				HireDate:      row.HireDate,
+				PrimaryDeptID: row.PrimaryDeptID,
+				WorkplaceID:   workplaceID, // nil (empty cell) leaves it unchanged
 				DepartmentIDs: func() *[]int {
 					if len(row.DepartmentIDs) > 0 {
 						return &row.DepartmentIDs
@@ -1025,11 +1060,14 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 				Email:         row.Email,
 				Phone:         row.Phone,
 				Telephone:     row.Telephone,
+				EnglishName:   row.EnglishName,
 				Alias:         row.Alias,
 				Position:      row.Position,
 				BaseLevel:     row.BaseLevel,
+				TechStack:     row.TechStack,
 				HireDate:      row.HireDate,
 				DepartmentIDs: knownDepts,
+				PrimaryDeptID: row.PrimaryDeptID,
 				WorkplaceID:   workplaceID,
 				BaseCity:      row.BaseCity,
 			}

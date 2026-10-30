@@ -40,3 +40,29 @@ func TestExportRequiresStoreAndValidFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSafeTablePrefixesFormulaCells(t *testing.T) {
+	in := Table{
+		Sheet:   "T",
+		Columns: []string{"Name", "Note"},
+		Rows: [][]any{
+			{"=cmd|' /C calc'!A0", "+123"},
+			{"-456", "@SUM(A1:A2)"},
+			{"\t=1+1", "normal"},
+			{42, nil},
+		},
+	}
+	out := safeTable(in)
+	if out.Rows[0][0] != "'=cmd|' /C calc'!A0" || out.Rows[0][1] != "'+123" {
+		t.Fatalf("row 0 not sanitized: %v", out.Rows[0])
+	}
+	if out.Rows[1][0] != "'-456" || out.Rows[1][1] != "'@SUM(A1:A2)" {
+		t.Fatalf("row 1 not sanitized: %v", out.Rows[1])
+	}
+	if out.Rows[2][0] != "'\t=1+1" || out.Rows[2][1] != "normal" {
+		t.Fatalf("row 2 unexpected: %v", out.Rows[2])
+	}
+	if out.Rows[3][0] != 42 || out.Rows[3][1] != nil {
+		t.Fatalf("row 3 non-string altered: %v", out.Rows[3])
+	}
+}

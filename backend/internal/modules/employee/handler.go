@@ -471,7 +471,11 @@ func (h *Handler) Import(c *gin.Context) {
 	}
 
 	userID := auth.GetUserID(c)
-	result, err := h.service.Import(c.Request.Context(), &req, userID)
+	scope := ImportScope{
+		DataScope:     auth.GetDataScope(c),
+		DepartmentIDs: auth.GetScopeDeptIDs(c),
+	}
+	result, err := h.service.Import(c.Request.Context(), &req, userID, scope)
 	if err != nil {
 		response.Error(c, err)
 		return

@@ -169,7 +169,7 @@ type UpdateAssetRequest struct {
 type AssignRequest struct {
 	EmployeeID    int    `json:"employee_id" binding:"required"`
 	Note          string `json:"note"`
-	AssignType    string `json:"assign_type"`  // "assign" or "borrow"
+	AssignType    string `json:"assign_type"`     // "assign" or "borrow"
 	BorrowDueDate string `json:"borrow_due_date"` // YYYY-MM-DD, for borrow
 }
 
@@ -186,8 +186,8 @@ type AssetFilter struct {
 	// DeptScoped marks a data_scope=department request: DepartmentIDs is then
 	// always applied, so an empty list matches nothing instead of everything.
 	DeptScoped bool
-	Page          int
-	PageSize      int
+	Page       int
+	PageSize   int
 }
 
 type AssetListResponse struct {
@@ -225,9 +225,71 @@ func (r *ImportCategoryResultRow) fail(err error) {
 
 // ImportCategoryResult is the full import response
 type ImportCategoryResult struct {
-	Total   int                        `json:"total"`
-	Created int                        `json:"created"`
-	Skipped int                        `json:"skipped"`
-	Errors  int                        `json:"errors"`
+	Total   int                       `json:"total"`
+	Created int                       `json:"created"`
+	Skipped int                       `json:"skipped"`
+	Errors  int                       `json:"errors"`
 	Rows    []ImportCategoryResultRow `json:"rows"`
+}
+
+// ImportAssetRow is one row in a bulk asset import request.
+type ImportAssetRow struct {
+	AssetNo         string    `json:"asset_no"`
+	Name            string    `json:"name"`
+	SerialNumber    string    `json:"serial_number"`
+	AssetType       AssetType `json:"asset_type"`
+	CategoryName    string    `json:"category_name"`
+	Brand           string    `json:"brand"`
+	Model           string    `json:"model"`
+	PurchaseDate    string    `json:"purchase_date"`
+	PurchasePrice   *float64  `json:"purchase_price"`
+	WarrantyExpiry  string    `json:"warranty_expiry"`
+	Unit            string    `json:"unit"`
+	DepartmentName  string    `json:"department_name"`
+	ManagerNo       string    `json:"manager_employee_no"`
+	PurchaseChannel string    `json:"purchase_channel"`
+	Location        string    `json:"location"`
+	Notes           string    `json:"notes"`
+}
+
+func (row *ImportAssetRow) checkLengths() error {
+	return apperrors.FirstErr(
+		apperrors.CheckLen("asset_no", row.AssetNo, 50),
+		apperrors.CheckLen("name", row.Name, 100),
+		apperrors.CheckLen("serial_number", row.SerialNumber, 100),
+		apperrors.CheckLen("brand", row.Brand, 100),
+		apperrors.CheckLen("model", row.Model, 100),
+		apperrors.CheckLen("unit", row.Unit, 20),
+		apperrors.CheckLen("purchase_channel", row.PurchaseChannel, 100),
+		apperrors.CheckLen("location", row.Location, 200),
+	)
+}
+
+type ImportAssetRequest struct {
+	Rows      []ImportAssetRow `json:"rows" binding:"required"`
+	Overwrite bool             `json:"overwrite"`
+}
+
+type ImportAssetResultRow struct {
+	AssetNo      string         `json:"asset_no"`
+	Name         string         `json:"name"`
+	SerialNumber string         `json:"serial_number"`
+	Action       string         `json:"action"` // "created" | "updated" | "skipped" | "error"
+	Error        string         `json:"error,omitempty"`
+	ErrorCode    string         `json:"error_code,omitempty"`
+	ErrorDetails map[string]any `json:"error_details,omitempty"`
+}
+
+func (r *ImportAssetResultRow) fail(err error) {
+	r.Action = "error"
+	r.ErrorCode, r.Error, r.ErrorDetails = apperrors.RowError(err)
+}
+
+type ImportAssetResult struct {
+	Total   int                    `json:"total"`
+	Created int                    `json:"created"`
+	Updated int                    `json:"updated"`
+	Skipped int                    `json:"skipped"`
+	Errors  int                    `json:"errors"`
+	Rows    []ImportAssetResultRow `json:"rows"`
 }

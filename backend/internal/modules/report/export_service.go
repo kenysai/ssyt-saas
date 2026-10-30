@@ -237,6 +237,7 @@ func (s *Service) Export(ctx context.Context, req *ExportRequest) (*ExportResult
 	if err != nil {
 		return nil, err
 	}
+	t = safeTable(t)
 	var data []byte
 	if req.Format == "xlsx" {
 		if !req.IncludeCharts {
