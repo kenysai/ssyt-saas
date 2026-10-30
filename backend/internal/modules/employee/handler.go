@@ -13,7 +13,7 @@ import (
 
 // Handler handles employee HTTP requests
 type Handler struct {
-	service       *Service
+	service        *Service
 	rbacMiddleware *auth.RBACMiddleware
 }
 
@@ -186,10 +186,14 @@ const maxEmployeeOptions = 5000
 // Options handles GET /employees/options: people to choose from, with the data scope applied. Active people by
 // default; ?status= overrides, ?name= searches, ?limit= bounds the answer.
 func (h *Handler) Options(c *gin.Context) {
-	// Active people by default, up to 1000 so pickers in companies with several hundred employees get the full list; ?status= overrides, ?name= searches, ?limit= bounds the answer.
+	// Active people by default, up to 1000 so pickers in companies with several hundred employees get the full list; ?status= (or ?status=all) overrides, ?name= searches, ?limit= bounds the answer.
 	filter := &EmployeeFilter{Name: c.Query("name"), Status: "active", Page: 1, PageSize: 1000}
 	if st, ok := c.GetQuery("status"); ok {
-		filter.Status = st
+		if st == "all" {
+			filter.Status = ""
+		} else {
+			filter.Status = st
+		}
 	}
 	if limit, err := strconv.Atoi(c.Query("limit")); err == nil && limit > 0 {
 		filter.PageSize = limit

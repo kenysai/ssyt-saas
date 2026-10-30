@@ -1,0 +1,63 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/test/render'
+import { useAuthStore } from '@/store/authStore'
+import { userApi } from '../api'
+import { employeeApi } from '@/modules/employee/api'
+import { UserListPage } from './UserListPage'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  useAuthStore.setState({ permissions: [], user: null })
+})
+
+it('loads all employees in the create-user dialog and submits the selected employee_id', async () => {
+  useAuthStore.setState({
+    permissions: [],
+    user: { user_id: 'admin', name: 'Admin', roles: ['admin'] },
+  })
+  vi.spyOn(userApi, 'listUsers').mockResolvedValue({
+    success: true, data: { items: [], total: 0, page: 1, pageSize: 20 },
+  })
+  vi.spyOn(userApi, 'listRoles').mockResolvedValue({
+    success: true, data: { items: [], total: 0 },
+  })
+  const optionsSpy = vi.spyOn(employeeApi, 'options').mockResolvedValue({
+    success: true,
+    data: [
+      { id: 42, name: '张三', employee_no: 'E042', status: 'active', position: '工程师', department_ids: [1], department_name: '研发部' },
+    ],
+  })
+  const createSpy = vi.spyOn(userApi, 'createUser').mockResolvedValue({
+    success: true,
+    data: {
+      id: 'local_zhangsan', username: 'zhangsan', name: '张三', employee_id: 42,
+      status: 'active', auth_type: 'local', created_at: '2026-10-30T00:00:00Z', updated_at: '2026-10-30T00:00:00Z', roles: [],
+    },
+  })
+  vi.spyOn(userApi, 'createInvitation').mockResolvedValue({
+    success: true,
+    data: { url: 'http://localhost:5173/activate/tok', path: '/activate/tok', expires_at: '2026-10-31T00:00:00Z' },
+  })
+
+  renderWithProviders(<UserListPage />)
+
+  await userEvent.click(await screen.findByRole('button', { name: '创建用户' }))
+  await waitFor(() => expect(optionsSpy).toHaveBeenCalledWith({ status: '', limit: 5000 }))
+
+  const dialog = await screen.findByRole('dialog', { name: '创建本地用户' })
+  await userEvent.type(within(dialog).getByLabelText(/用户名/), 'zhangsan')
+  await userEvent.click(within(dialog).getByLabelText('关联员工'))
+  await userEvent.click(await screen.findByRole('option', { name: /张三 \(E042\) · 研发部/ }))
+
+  // Selecting an employee also fills the name field when it was still empty.
+  expect((within(dialog).getByLabelText(/姓名/) as HTMLInputElement).value).toBe('张三')
+
+  await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+  await waitFor(() => expect(createSpy).toHaveBeenCalledWith({
+    username: 'zhangsan',
+    name: '张三',
+    employee_id: 42,
+  }))
+})

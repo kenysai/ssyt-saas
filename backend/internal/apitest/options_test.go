@@ -119,9 +119,14 @@ func TestEmployeeOptionsContentFilterAndScope(t *testing.T) {
 			}
 		}
 	}
-	// status overrides, name searches, limit bounds
+	// status overrides ("" or "all" includes every status), name searches, limit bounds
 	if got := optionNames(optionList(t, env.Do(t, testutil.Admin, "GET", "/api/employees/options?status=resigned", nil))); len(got) != 1 || got[0] != "gone" {
 		t.Fatalf("status=resigned: %v", got)
+	}
+	for _, st := range []string{"", "all"} {
+		if got := optionList(t, env.Do(t, testutil.Admin, "GET", "/api/employees/options?status="+st, nil)); len(got) != len(all)+1 {
+			t.Fatalf("status=%q should return active + resigned (%d), got %d", st, len(all)+1, len(got))
+		}
 	}
 	if got := optionNames(optionList(t, env.Do(t, testutil.Admin, "GET", "/api/employees/options?name=ALPH", nil))); len(got) != 1 || got[0] != "alpha" {
 		t.Fatalf("name search: %v", got)
