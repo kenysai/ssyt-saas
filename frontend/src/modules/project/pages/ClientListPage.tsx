@@ -270,20 +270,23 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
     </>
   )
 
+  const filterNode = (
+    <TextField
+      placeholder={t('project.client.filter.search')}
+      size="small"
+      value={search}
+      onChange={(e) => { setSearch(e.target.value); resetPage() }}
+      sx={{ width: 200 }}
+      slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+    />
+  )
+
   return (
     <>
       {embedded ? (
         <Box>
           <PageToolbar
-            filters={
-              <TextField
-                placeholder={t('project.client.filter.search')}
-                size="small"
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); resetPage() }}
-                slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
-              />
-            }
+            filters={filterNode}
             actions={actions}
           />
           <Card sx={{ border: 'none', boxShadow: 'none' }}>
@@ -301,7 +304,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
           </Card>
         </Box>
       ) : (
-        <ListPageShell actions={actions}>
+        <ListPageShell filters={filterNode} actions={actions}>
           <DataTable
             rows={clients}
             columns={columns}

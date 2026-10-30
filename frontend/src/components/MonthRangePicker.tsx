@@ -38,14 +38,16 @@ function RangeEnd({ label, value, active, muted }: { label: string; value: strin
   )
 }
 
-export function MonthRangePicker({ value, onChange, label, size = 'small', minWidth = 190, maxMonths = 12, disabled }: MonthRangePickerProps) {
+export function MonthRangePicker({ value, onChange, label, size = 'small', minWidth, maxMonths = 12, disabled }: MonthRangePickerProps) {
   const { t, i18n } = useTranslation()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [pendingStart, setPendingStart] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [year, setYear] = useState(() => Number(value.start.slice(0, 4)))
 
-  const text = value.start === value.end ? value.start : `${value.start} ~ ${value.end}`
+  const isSingleMonth = value.start === value.end
+  const text = isSingleMonth ? value.start : `${value.start} ~ ${value.end}`
+  const resolvedWidth = minWidth ?? (isSingleMonth ? 120 : 185)
   const monthName = (m: number) => new Date(2000, m, 1).toLocaleString(i18n.language?.startsWith('zh') ? 'zh-CN' : 'en-US', { month: 'short' })
 
   const open = (el: HTMLElement) => {
@@ -100,8 +102,8 @@ export function MonthRangePicker({ value, onChange, label, size = 'small', minWi
             if (!disabled) open(e.currentTarget)
           }
         }}
-        slotProps={{ input: { readOnly: true, sx: { cursor: 'pointer' } }, htmlInput: { sx: { cursor: 'pointer' } } }}
-        sx={{ minWidth }}
+        slotProps={{ input: { readOnly: true, sx: { cursor: 'pointer' } }, htmlInput: { sx: { cursor: 'pointer', minWidth: 0 } } }}
+        sx={{ width: resolvedWidth, minWidth: resolvedWidth }}
       />
       <Popover
         open={!!anchor}

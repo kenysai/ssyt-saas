@@ -87,7 +87,7 @@ export function ProjectSummaryReport() {
   return (
     <ReportLayout
       filters={
-        <FormControl size="small" sx={{ minWidth: 150 }}>
+        <FormControl size="small" sx={{ width: 120 }}>
           <InputLabel>{t('report.project.col.status')}</InputLabel>
           <Select value={status} label={t('report.project.col.status')} onChange={(e) => setStatus(e.target.value)}>
             {statusOptions.map((opt) => (

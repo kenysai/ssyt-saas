@@ -84,7 +84,7 @@ export function MonthlyTrendReport() {
     <ReportLayout
       filters={
         <>
-          <FormControl size="small" sx={{ minWidth: 150 }}>
+          <FormControl size="small" sx={{ width: 130 }}>
             <InputLabel>{t('report.trend.filter.metric')}</InputLabel>
             <Select value={metric} label={t('report.trend.filter.metric')} onChange={(e) => setMetric(e.target.value)}>
               {metricOptions.map((opt) => (

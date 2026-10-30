@@ -312,17 +312,17 @@ export function TalentPoolPage() {
             onChange={(e) => setKeyword(e.target.value)}
             onBlur={applyKeyword}
             onKeyDown={(e) => e.key === 'Enter' && applyKeyword()}
-            sx={{ minWidth: 280 }}
+            sx={{ width: 200 }}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
           />
-          <FormControl size="small" sx={{ minWidth: 130 }}>
+          <FormControl size="small" sx={{ width: 120 }}>
             <InputLabel id="pool-direction-label">{t('recruit.field.direction')}</InputLabel>
             <Select labelId="pool-direction-label" value={direction} label={t('recruit.field.direction')} onChange={(e) => { setDirection(e.target.value); resetPage() }}>
               <MenuItem value="">{t('recruit.pool.filter.allDirections')}</MenuItem>
               {RESERVE_DIRECTIONS.map((d) => <MenuItem key={d} value={d}>{directionLabel(t, d)}</MenuItem>)}
             </Select>
           </FormControl>
-          <FormControl size="small" sx={{ minWidth: 150 }}>
+          <FormControl size="small" sx={{ width: 130 }}>
             <InputLabel id="pool-reason-label">{t('recruit.field.reserveReason')}</InputLabel>
             <Select labelId="pool-reason-label" value={reason} label={t('recruit.field.reserveReason')} onChange={(e) => { setReason(e.target.value); resetPage() }}>
               <MenuItem value="">{t('recruit.pool.filter.allReasons')}</MenuItem>

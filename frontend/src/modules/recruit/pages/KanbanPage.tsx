@@ -107,7 +107,7 @@ export function KanbanPage() {
           <TextField
             select
             size="small"
-            sx={{ minWidth: 180 }}
+            sx={{ width: 150 }}
             label={t('recruit.filter.team')}
             value={filter.teamId}
             onChange={(e) => setFilter((f) => ({ ...f, teamId: e.target.value, jobId: '' }))}
@@ -115,13 +115,13 @@ export function KanbanPage() {
             <MenuItem value="">{t('recruit.filter.allTeams')}</MenuItem>
             {teams.map((team) => <MenuItem key={team.id} value={String(team.id)}>{team.name}</MenuItem>)}
           </TextField>
-          <TextField select size="small" sx={{ minWidth: 180 }} label={t('recruit.filter.job')} value={filter.jobId} onChange={(e) => setFilter((f) => ({ ...f, jobId: e.target.value }))}>
+          <TextField select size="small" sx={{ width: 150 }} label={t('recruit.filter.job')} value={filter.jobId} onChange={(e) => setFilter((f) => ({ ...f, jobId: e.target.value }))}>
             <MenuItem value="">{t('recruit.filter.allJobs')}</MenuItem>
             {jobs.map((j) => <MenuItem key={j.id} value={String(j.id)}>{j.title}</MenuItem>)}
           </TextField>
           <TextField
             size="small"
-            sx={{ minWidth: 220 }}
+            sx={{ width: 190 }}
             placeholder={t('recruit.filter.searchKeyword')}
             value={filter.keyword}
             onChange={(e) => setFilter((f) => ({ ...f, keyword: e.target.value }))}

@@ -299,7 +299,7 @@ export function CandidateListPage() {
       }
       filters={
         <>
-          <FormControl size="small" sx={{ minWidth: 140 }}>
+          <FormControl size="small" sx={{ width: 120 }}>
             <InputLabel>{t('recruit.filter.status')}</InputLabel>
             <Select value={filters.status} label={t('recruit.filter.status')} onChange={(e) => updateFilters({ status: e.target.value })}>
               <MenuItem value="">{t('recruit.filter.allStatuses')}</MenuItem>
@@ -313,7 +313,7 @@ export function CandidateListPage() {
             onChange={(e) => setKeyword(e.target.value)}
             onBlur={applyKeyword}
             onKeyDown={(e) => e.key === 'Enter' && applyKeyword()}
-            sx={{ minWidth: 240 }}
+            sx={{ width: 200 }}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
           />
           <Badge color="primary" variant="dot" invisible={activeFilterCount === 0}>

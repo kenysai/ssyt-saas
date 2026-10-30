@@ -163,7 +163,7 @@ export function OnboardingOverviewPage() {
             onChange={(e) => setKeyword(e.target.value)}
             onBlur={applyKeyword}
             onKeyDown={(e) => e.key === 'Enter' && applyKeyword()}
-            sx={{ minWidth: 240 }}
+            sx={{ width: 200 }}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
           />
           <ToggleButtonGroup
@@ -177,7 +177,7 @@ export function OnboardingOverviewPage() {
               <ToggleButton key={days} value={days} sx={{ px: 1.5 }}>{t(`recruit.filter.onboardingPreset${days}`)}</ToggleButton>
             ))}
           </ToggleButtonGroup>
-          <FormControl size="small" sx={{ minWidth: 140 }}>
+          <FormControl size="small" sx={{ width: 120 }}>
             <InputLabel id="onboarding-risk-label">{t('recruit.filter.onboardingRisk')}</InputLabel>
             <Select labelId="onboarding-risk-label" value={risk} label={t('recruit.filter.onboardingRisk')} onChange={(e) => { setRisk(e.target.value as OnboardingRisk | 'all'); resetPage() }}>
               <MenuItem value="all">{t('recruit.filter.onboardingRiskAll')}</MenuItem>

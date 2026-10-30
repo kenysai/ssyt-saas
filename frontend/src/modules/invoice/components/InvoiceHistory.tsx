@@ -189,10 +189,11 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
             <TextField
               size="small" placeholder={t('invoice.field.keyword')} value={keyword}
               onChange={(e) => { setKeyword(e.target.value); setPaginationModel((m) => ({ ...m, page: 0 })) }}
+              sx={{ width: 180 }}
               slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
             />
             <TextField
-              select size="small" label={t('invoice.column.status')} value={status} sx={{ minWidth: 150 }}
+              select size="small" label={t('invoice.column.status')} value={status} sx={{ width: 120 }}
               onChange={(e) => { setStatus(e.target.value); setPaginationModel((m) => ({ ...m, page: 0 })) }}
               slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
             >
@@ -202,7 +203,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
             </TextField>
             {/* One invoice can only be issued for one project, so this narrows the list to that project's invoices. */}
             <Autocomplete
-              size="small" sx={{ minWidth: 220 }} options={projects} value={selectedProject}
+              size="small" sx={{ width: 180 }} options={projects} value={selectedProject}
               getOptionLabel={(p) => p.name} isOptionEqualToValue={(a, b) => a.id === b.id}
               onChange={(_, p) => { setProjectId(p?.id ?? null); setPaginationModel((m) => ({ ...m, page: 0 })) }}
               renderInput={(params) => <TextField {...params} label={t('invoice.column.project')} />}

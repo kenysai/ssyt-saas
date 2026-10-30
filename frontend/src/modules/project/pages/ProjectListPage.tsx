@@ -1185,6 +1185,7 @@ export function ProjectListPage() {
             size="small"
             value={searchName}
             onChange={(e) => { setSearchName(e.target.value); resetPage() }}
+            sx={{ width: 180 }}
             slotProps={{
               input: {
                 startAdornment: (
@@ -1195,7 +1196,7 @@ export function ProjectListPage() {
               },
             }}
           />
-          <FormControl size="small" sx={{ minWidth: 150 }}>
+          <FormControl size="small" sx={{ width: 140 }}>
             <InputLabel>{t('project.field.client')}</InputLabel>
             <Select value={filterClientId} label={t('project.field.client')} onChange={(e) => { setFilterClientId(e.target.value); resetPage() }}>
               <MenuItem value="">{t('common.option.all')}</MenuItem>
@@ -1204,7 +1205,7 @@ export function ProjectListPage() {
               ))}
             </Select>
           </FormControl>
-          <FormControl size="small" sx={{ minWidth: 130 }}>
+          <FormControl size="small" sx={{ width: 120 }}>
             <InputLabel>{t('project.field.bu')}</InputLabel>
             <Select value={filterBuId} label={t('project.field.bu')} onChange={(e) => { setFilterBuId(e.target.value); resetPage() }}>
               <MenuItem value="">{t('common.option.all')}</MenuItem>
@@ -1214,7 +1215,7 @@ export function ProjectListPage() {
               <MenuItem value="-1">{t('project.filter.unassignedBU')}</MenuItem>
             </Select>
           </FormControl>
-          <FormControl size="small" sx={{ minWidth: 120 }}>
+          <FormControl size="small" sx={{ width: 110 }}>
             <InputLabel>{t('common.label.status')}</InputLabel>
             <Select value={filterStatus} label={t('common.label.status')} onChange={(e) => { setFilterStatus(e.target.value); resetPage() }}>
               <MenuItem value="">{t('common.option.all')}</MenuItem>

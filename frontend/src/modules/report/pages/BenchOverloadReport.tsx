@@ -150,7 +150,7 @@ export function BenchOverloadReport() {
             value={range}
             onChange={setRange}
           />
-          <FormControl size="small" sx={{ minWidth: 160 }}>
+          <FormControl size="small" sx={{ width: 130 }}>
             <InputLabel>{t('report.benchOverload.filter.category')}</InputLabel>
             <Select
               value={category}

@@ -117,7 +117,7 @@ export function EmployeeListPage() {
   const [resignLoading, setResignLoading] = useState(false)
   const [onboardGuideEmp, setOnboardGuideEmp] = useState<{ emp: Employee; hasProject: boolean } | null>(null)
   const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)
-  const moreFilterCount = [search.gender, search.company_id, search.workplace_id, search.base_city].filter(Boolean).length
+  const moreFilterCount = [search.gender, search.workplace_id, search.base_city].filter(Boolean).length
 
   const [batchOpen, setBatchOpen] = useState(false)
   const [batchLoading, setBatchLoading] = useState(false)
@@ -1036,7 +1036,7 @@ export function EmployeeListPage() {
               },
             }}
           />
-          <FormControl size="small" sx={{ minWidth: 120 }}>
+          <FormControl size="small" sx={{ width: 100 }}>
             <InputLabel>{t('common.label.status')}</InputLabel>
             <Select value={search.status} label={t('common.label.status')} onChange={(e) => updateSearch({ status: e.target.value })}>
               <MenuItem value="">{t('common.option.all')}</MenuItem>
@@ -1046,10 +1046,19 @@ export function EmployeeListPage() {
               <MenuItem value="pending">{t('employee.status.pending')}</MenuItem>
             </Select>
           </FormControl>
+          <FormControl size="small" sx={{ width: 130 }}>
+            <InputLabel>{t('employee.filter.company')}</InputLabel>
+            <Select value={search.company_id} label={t('employee.filter.company')} onChange={(e) => updateSearch({ company_id: e.target.value, workplace_id: '' })}>
+              <MenuItem value="">{t('common.option.all')}</MenuItem>
+              {companies.map((c) => (
+                <MenuItem key={c.id} value={String(c.id)}>{c.display_name || c.name}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
           <DepartmentCascader
             multiple={false}
             size="small"
-            minWidth={150}
+            minWidth={130}
             showUnassigned
             unassignedLabel={t('common.option.noData', { defaultValue: '无数据' })}
             departments={deptData?.success ? deptData.data.departments : []}
@@ -1057,7 +1066,7 @@ export function EmployeeListPage() {
             value={search.department_id ? Number(search.department_id) : null}
             onChange={(id) => updateSearch({ department_id: id == null ? '' : String(id) })}
           />
-          <FormControl size="small" sx={{ minWidth: 160 }}>
+          <FormControl size="small" sx={{ width: 140 }}>
             <InputLabel>{t('employee.filter.project', { defaultValue: '项目' })}</InputLabel>
             <Select
               value={search.project_id}
@@ -1099,15 +1108,6 @@ export function EmployeeListPage() {
                 </Select>
               </FormControl>
               <FormControl size="small" fullWidth>
-                <InputLabel>{t('employee.filter.company')}</InputLabel>
-                <Select value={search.company_id} label={t('employee.filter.company')} onChange={(e) => updateSearch({ company_id: e.target.value, workplace_id: '' })}>
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  {companies.map((c) => (
-                    <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-              <FormControl size="small" fullWidth>
                 <InputLabel>{t('employee.filter.workplace')}</InputLabel>
                 <Select value={search.workplace_id} label={t('employee.filter.workplace')} onChange={(e) => updateSearch({ workplace_id: e.target.value })}>
                   <MenuItem value="">{t('common.option.all')}</MenuItem>
@@ -1128,7 +1128,7 @@ export function EmployeeListPage() {
                 </Select>
               </FormControl>
               {moreFilterCount > 0 && (
-                <Button size="small" onClick={() => updateSearch({ gender: '', company_id: '', workplace_id: '', base_city: '' })}>
+                <Button size="small" onClick={() => updateSearch({ gender: '', workplace_id: '', base_city: '' })}>
                   {t('common.filter.clearMore')}
                 </Button>
               )}

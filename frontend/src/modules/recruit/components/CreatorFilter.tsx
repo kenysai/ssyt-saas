@@ -18,7 +18,7 @@ export function CreatorFilter({ value, onChange }: CreatorFilterProps) {
     <Autocomplete
       multiple
       size="small"
-      sx={{ minWidth: 240 }}
+      sx={{ minWidth: 170 }}
       options={options}
       getOptionLabel={(o) => o.name}
       isOptionEqualToValue={(a, b) => a.id === b.id}

@@ -270,7 +270,7 @@ export function TrashPage() {
               setPaginationModel((m) => ({ ...m, page: 0 }))
               setSelection({ type: 'include', ids: new Set() })
             }}
-            sx={{ minWidth: 240 }}
+            sx={{ width: 200 }}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
           />
           <FormControlLabel

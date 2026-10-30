@@ -150,7 +150,7 @@ export function ClientManmonthReport() {
             value={range}
             onChange={setRange}
           />
-          <FormControl size="small" sx={{ minWidth: 150 }}>
+          <FormControl size="small" sx={{ width: 120 }}>
             <InputLabel>{t('common.column.status')}</InputLabel>
             <Select value={status} label={t('common.column.status')} onChange={(e) => setStatus(e.target.value)}>
               <MenuItem value="">{t('report.project.statusOption.all')}</MenuItem>

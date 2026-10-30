@@ -126,7 +126,7 @@ export function ProjectChurnReport() {
             value={range}
             onChange={setRange}
           />
-          <FormControl size="small" sx={{ minWidth: 150 }}>
+          <FormControl size="small" sx={{ width: 120 }}>
             <InputLabel>{t('report.projectChurn.filter.status')}</InputLabel>
             <Select value={status} label={t('report.projectChurn.filter.status')} onChange={(e) => setStatus(e.target.value)}>
               <MenuItem value="">{t('report.project.statusOption.all')}</MenuItem>

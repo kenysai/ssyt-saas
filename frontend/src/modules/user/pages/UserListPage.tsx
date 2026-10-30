@@ -327,8 +327,9 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
           <TextField
             size="small" placeholder={t('user.filter.search')} value={search}
             onChange={(e) => { setSearch(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}
+            sx={{ width: 180 }}
           />
-          <FormControl size="small" sx={{ minWidth: 120 }}>
+          <FormControl size="small" sx={{ width: 110 }}>
             <InputLabel>{t('common.label.status')}</InputLabel>
             <Select value={statusFilter} label={t('common.label.status')} onChange={(e) => { setStatusFilter(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}>
               <MenuItem value="">{t('common.option.all')}</MenuItem>
@@ -395,8 +396,9 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
               <TextField
                 size="small" placeholder={t('user.filter.search')} value={search}
                 onChange={(e) => { setSearch(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}
+                sx={{ width: 180 }}
               />
-              <FormControl size="small" sx={{ minWidth: 120 }}>
+              <FormControl size="small" sx={{ width: 110 }}>
                 <InputLabel>{t('common.label.status')}</InputLabel>
                 <Select value={statusFilter} label={t('common.label.status')} onChange={(e) => { setStatusFilter(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}>
                   <MenuItem value="">{t('common.option.all')}</MenuItem>

@@ -44,6 +44,7 @@ export function ListPageShell({ filters, actions, selectionBar, children }: List
                 flexWrap: 'nowrap',
                 alignItems: 'center',
                 overflowX: 'auto',
+                '& > *': { flexShrink: 0 },
                 pt: '9px',
                 mt: '-9px',
                 pb: '3px',

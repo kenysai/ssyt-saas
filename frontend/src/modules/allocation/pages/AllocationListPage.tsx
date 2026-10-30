@@ -504,13 +504,14 @@ export function AllocationListPage() {
               placeholder={t('allocation.filter.searchName')}
               value={searchName}
               onChange={(e) => setSearchName(e.target.value)}
+              sx={{ width: 180 }}
               slotProps={{ input: { startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) } }}
             />
-            <MonthRangePicker label={t('common.monthRange.label')} minWidth={190} value={range} onChange={setRange} />
+            <MonthRangePicker label={t('common.monthRange.label')} value={range} onChange={setRange} />
             <DepartmentCascader
               multiple={false}
               size="small"
-              minWidth={150}
+              minWidth={130}
               departments={departments}
               label={t('common.label.department')}
               value={filterDepartmentId ? Number(filterDepartmentId) : null}
@@ -519,7 +520,7 @@ export function AllocationListPage() {
             <TextField
               select
               size="small"
-              sx={{ minWidth: 150 }}
+              sx={{ width: 130 }}
               label={t('allocation.filter.state')}
               value={stateFilter}
               onChange={(e) => setStateFilter(e.target.value as AllocationState | '')}

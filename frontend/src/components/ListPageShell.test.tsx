@@ -51,6 +51,7 @@ describe('ListPageShell', () => {
     const shellStyle = getComputedStyle(shellStrip)
     expect(parseFloat(shellStyle.paddingTop)).toBeGreaterThanOrEqual(9)
     expect(parseFloat(shellStyle.marginTop)).toBe(-parseFloat(shellStyle.paddingTop))
+    expect(getComputedStyle(screen.getByLabelText('月份范围').closest('.MuiFormControl-root') as HTMLElement).flexShrink).toBe('0')
     unmount()
 
     renderWithProviders(
@@ -60,6 +61,7 @@ describe('ListPageShell', () => {
     const toolbarStyle = getComputedStyle(toolbarStrip)
     expect(parseFloat(toolbarStyle.paddingTop)).toBeGreaterThanOrEqual(9)
     expect(parseFloat(toolbarStyle.marginTop)).toBe(-parseFloat(toolbarStyle.paddingTop))
+    expect(getComputedStyle(screen.getByLabelText('月份范围').closest('.MuiFormControl-root') as HTMLElement).flexShrink).toBe('0')
   })
 
   it('renders the selectionBar only when count > 0 and triggers onClear', async () => {

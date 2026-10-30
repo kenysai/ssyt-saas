@@ -116,20 +116,27 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
   const hasValue = single ? props.value != null : props.value.length > 0
   // Chips always sit above the border in multi mode; in single mode the label floats like a Select's.
   const shrink = !single || hasValue || open
+  const singleText = single && props.value != null ? pathMap[props.value] ?? '' : ''
+  const controlSx = single && !fullWidth
+    ? { width: minWidth ?? 130, minWidth: minWidth ?? 110 }
+    : minWidth
+      ? { minWidth }
+      : undefined
 
   return (
-    <FormControl fullWidth={fullWidth} error={error} disabled={disabled} size={size} sx={minWidth ? { minWidth } : undefined}>
+    <FormControl fullWidth={fullWidth} error={error} disabled={disabled} size={size} sx={controlSx}>
       <InputLabel shrink={shrink}>{label}</InputLabel>
       <OutlinedInput
         ref={anchorRef}
         notched={shrink}
         label={label}
         readOnly
+        title={singleText || undefined}
         onClick={openPopover}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPopover() } }}
-        inputProps={{ 'aria-haspopup': 'true', 'aria-expanded': open, style: { cursor: disabled ? 'default' : 'pointer', textOverflow: 'ellipsis' } }}
+        inputProps={{ 'aria-haspopup': 'true', 'aria-expanded': open, style: { cursor: disabled ? 'default' : 'pointer', textOverflow: 'ellipsis', minWidth: 0 } }}
         sx={single ? { cursor: disabled ? 'default' : 'pointer' } : { flexWrap: 'wrap', gap: 0.5, cursor: disabled ? 'default' : 'pointer' }}
-        value={single ? (props.value != null ? pathMap[props.value] ?? '' : '') : undefined}
+        value={single ? singleText : undefined}
         startAdornment={
           !single && props.value.length > 0 ? (
             <>

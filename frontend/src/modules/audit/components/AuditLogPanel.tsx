@@ -165,16 +165,16 @@ export function AuditLogPanel() {
                 const next = e.target.value as RangePreset
                 changeRange(next)
               }}
-              sx={{ minWidth: 140 }}
+              sx={{ width: 120 }}
             >
               {RANGE_PRESETS.map((r) => <MenuItem key={r} value={r}>{t(`audit.range.${r}`)}</MenuItem>)}
             </TextField>
-            <TextField size="small" label={t('audit.filter.user')} value={filters.user} onChange={(e) => change({ user: e.target.value })} sx={{ width: 170 }} />
-            <TextField select size="small" label={t('audit.filter.category')} value={filters.category} onChange={(e) => change({ category: e.target.value as AuditFilterState['category'] })} sx={{ minWidth: 130 }}>
+            <TextField size="small" label={t('audit.filter.user')} value={filters.user} onChange={(e) => change({ user: e.target.value })} sx={{ width: 150 }} />
+            <TextField select size="small" label={t('audit.filter.category')} value={filters.category} onChange={(e) => change({ category: e.target.value as AuditFilterState['category'] })} sx={{ width: 120 }}>
               <MenuItem value="">{t('common.option.all')}</MenuItem>
               {AUDIT_CATEGORIES.map((c) => <MenuItem key={c} value={c}>{labels.category(c)}</MenuItem>)}
             </TextField>
-            <TextField size="small" label={t('audit.filter.keyword')} value={filters.q} onChange={(e) => change({ q: e.target.value })} sx={{ width: 190 }} />
+            <TextField size="small" label={t('audit.filter.keyword')} value={filters.q} onChange={(e) => change({ q: e.target.value })} sx={{ width: 170 }} />
             <Badge badgeContent={moreFilterCount} color="primary">
               <Button
                 variant={moreFilterCount > 0 ? 'contained' : 'outlined'}

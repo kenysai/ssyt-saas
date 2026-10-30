@@ -20,7 +20,7 @@ export function DateField({ label, value, onChange, error, helperText }: DateFie
       helperText={helperText}
       onChange={(e) => onChange(e.target.value)}
       slotProps={{ inputLabel: { shrink: true } }}
-      sx={{ width: 170 }}
+      sx={{ width: 150 }}
     />
   )
 }

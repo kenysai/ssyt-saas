@@ -142,7 +142,7 @@ function ResumeArchiveContent() {
             onChange={(e) => setQuery(e.target.value)}
             onBlur={applyQuery}
             onKeyDown={(e) => e.key === 'Enter' && applyQuery()}
-            sx={{ minWidth: 260 }}
+            sx={{ width: 220 }}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
           />
           {batchId && (

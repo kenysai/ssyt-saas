@@ -174,9 +174,9 @@ export function AllocationChangeLogPage() {
       }
       filters={
         <>
-          <TextField size="small" label={t('allocation.filter.project')} value={project} onChange={(e) => { setProject(e.target.value); resetPage() }} sx={{ width: 160 }} />
-          <TextField size="small" label={t('allocation.filter.employee')} value={employee} onChange={(e) => { setEmployee(e.target.value); resetPage() }} sx={{ width: 160 }} />
-          <FormControl size="small" sx={{ minWidth: 160 }}>
+          <TextField size="small" label={t('allocation.filter.project')} value={project} onChange={(e) => { setProject(e.target.value); resetPage() }} sx={{ width: 150 }} />
+          <TextField size="small" label={t('allocation.filter.employee')} value={employee} onChange={(e) => { setEmployee(e.target.value); resetPage() }} sx={{ width: 150 }} />
+          <FormControl size="small" sx={{ width: 140 }}>
             <InputLabel id="change-action-label">{t('allocation.filter.action')}</InputLabel>
             <Select
               labelId="change-action-label"

@@ -138,14 +138,14 @@ export function JobListPage() {
       }
       filters={
         <>
-          <FormControl size="small" sx={{ minWidth: 180 }}>
+          <FormControl size="small" sx={{ width: 150 }}>
             <InputLabel>{t('recruit.filter.team')}</InputLabel>
             <Select value={filter.teamId} label={t('recruit.filter.team')} onChange={(e) => setFilter((f) => ({ ...f, teamId: e.target.value }))}>
               <MenuItem value="">{t('recruit.filter.allTeams')}</MenuItem>
               {teams.map((tm) => <MenuItem key={tm.id} value={String(tm.id)}>{tm.name}</MenuItem>)}
             </Select>
           </FormControl>
-          <FormControl size="small" sx={{ minWidth: 140 }}>
+          <FormControl size="small" sx={{ width: 120 }}>
             <InputLabel>{t('recruit.filter.status')}</InputLabel>
             <Select value={filter.status} label={t('recruit.filter.status')} onChange={(e) => setFilter((f) => ({ ...f, status: e.target.value }))}>
               <MenuItem value="">{t('recruit.filter.allStatuses')}</MenuItem>

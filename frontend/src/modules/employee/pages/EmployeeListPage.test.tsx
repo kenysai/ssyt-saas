@@ -137,8 +137,10 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
     expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）'])
     await choose(selectOf(screen, '职场'), '陆家嘴（我司）')
+    await userEvent.keyboard('{Escape}')
     await choose(selectOf(screen, '公司'), '子公司')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ company_id: 2, workplace_id: undefined })))
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
     expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '杭州办公室'])
   })
 
