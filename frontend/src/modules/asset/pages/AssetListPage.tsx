@@ -16,19 +16,23 @@ import {
   ExitToApp as OutboundIcon,
   Refresh as RefreshIcon,
   MoreVert as MoreVertIcon,
+  Upload as UploadIcon,
+  Download as DownloadIcon,
 } from '@mui/icons-material'
 import { GridColDef, type GridRowSelectionModel } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, SelectionBar } from '@/components'
+import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, SelectionBar, ImportDialog } from '@/components'
 import {
   assetApi, Asset, AssetType, AssetStatus, LifecycleEvent,
   EVENT_TYPE_LABELS,
   AssignType, OutboundReason,
+  type ImportAssetRow, type ImportAssetResult, type ImportAssetResultRow,
 } from '../api'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
+import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 
 const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'error' | 'info'> = {
@@ -41,6 +45,25 @@ const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'er
 const ASSET_TYPES: AssetType[] = ['laptop', 'desktop', 'monitor', 'phone', 'tablet', 'peripheral', 'server', 'other']
 const ASSET_STATUSES: AssetStatus[] = ['in_stock', 'assigned', 'under_repair', 'retired']
 const OUTBOUND_REASONS: OutboundReason[] = ['retired', 'sold', 'donated', 'lost', 'transferred', 'other']
+
+const ASSET_SAMPLE_COLUMNS: SampleColumn[] = [
+  { key: 'asset_no', zh: '资产编号', en: 'Asset No' },
+  { key: 'name', zh: '设备名称', en: 'Device Name' },
+  { key: 'serial_number', zh: '序列号', en: 'Serial Number' },
+  { key: 'asset_type', zh: '设备类型', en: 'Asset Type' },
+  { key: 'category_name', zh: '用途分类', en: 'Category' },
+  { key: 'brand', zh: '品牌', en: 'Brand' },
+  { key: 'model', zh: '型号', en: 'Model' },
+  { key: 'purchase_date', zh: '购入日期', en: 'Purchase Date' },
+  { key: 'purchase_price', zh: '购入价格', en: 'Purchase Price' },
+  { key: 'warranty_expiry', zh: '保修到期', en: 'Warranty Expiry' },
+  { key: 'unit', zh: '计量单位', en: 'Unit' },
+  { key: 'department_name', zh: '所属部门', en: 'Department' },
+  { key: 'manager_employee_no', zh: '管理人工号', en: 'Manager Emp No' },
+  { key: 'purchase_channel', zh: '采购渠道', en: 'Purchase Channel' },
+  { key: 'location', zh: '存放位置', en: 'Location' },
+  { key: 'notes', zh: '备注', en: 'Notes' },
+]
 
 function ActionDialog({
   open, title, onClose, onConfirm, loading, children,
@@ -94,6 +117,112 @@ export function AssetListPage() {
   const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
   const [batchAction, setBatchAction] = useState<'assign' | 'unassign' | null>(null)
   const [batchLoading, setBatchLoading] = useState(false)
+
+  // Import dialog state
+  const [importOpen, setImportOpen] = useState(false)
+  const [importRows, setImportRows] = useState<ImportAssetRow[]>([])
+  const [importFileName, setImportFileName] = useState('')
+  const [importResult, setImportResult] = useState<ImportAssetResult | null>(null)
+  const [importLoading, setImportLoading] = useState(false)
+  const [importOverwrite, setImportOverwrite] = useState(false)
+  const [exporting, setExporting] = useState(false)
+
+  const openImport = () => {
+    setImportRows([]); setImportFileName(''); setImportResult(null); setImportOverwrite(false); setImportOpen(true)
+  }
+
+  const ASSET_FIELD_MAP: Record<keyof ImportAssetRow, string> = {
+    asset_no: 'asset_no', name: 'name', serial_number: 'serial_number', asset_type: 'asset_type',
+    category_name: 'category_name', brand: 'brand', model: 'model', purchase_date: 'purchase_date',
+    purchase_price: 'purchase_price', warranty_expiry: 'warranty_expiry', unit: 'unit',
+    department_name: 'department_name', manager_employee_no: 'manager_employee_no',
+    purchase_channel: 'purchase_channel', location: 'location', notes: 'notes',
+  }
+
+  const handleImportFile = async (file: File) => {
+    setImportFileName(file.name)
+    setImportResult(null)
+    try {
+      const { headers, rows: rawRows } = await parseTableFile(file)
+      if (!headers.length || !rawRows.length) { toast.error(t('importDialog.toast.emptyFile')); return }
+      const rows: ImportAssetRow[] = rawRows
+        .map((r) => {
+          const row: ImportAssetRow = { name: '' }
+          for (const key of Object.keys(ASSET_FIELD_MAP) as (keyof ImportAssetRow)[]) {
+            const idx = headers.indexOf(ASSET_FIELD_MAP[key])
+            if (idx >= 0 && r[idx]) {
+              const val = cleanText(r[idx])
+              if (key === 'purchase_price') (row as unknown as Record<string, unknown>)[key] = Number(val) || undefined
+              else (row as unknown as Record<string, unknown>)[key] = val
+            }
+          }
+          return row
+        })
+        .filter((r) => r.name)
+      if (!rows.length) { toast.error(t('importDialog.toast.noData')); return }
+      setImportRows(rows)
+    } catch {
+      toast.error(t('importDialog.toast.parseFailed'))
+    }
+  }
+
+  const handleImportSubmit = async () => {
+    if (!importRows.length) return
+    setImportLoading(true)
+    try {
+      const res = await assetApi.importAssets(importRows, importOverwrite)
+      if (res.success && res.data) {
+        setImportResult(res.data)
+        queryClient.invalidateQueries({ queryKey: ['assets'] })
+      } else {
+        toast.error(t('importDialog.toast.failed'))
+      }
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('importDialog.toast.requestFailed')))
+    } finally {
+      setImportLoading(false)
+    }
+  }
+
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const res = await assetApi.list({
+        keyword: debouncedKeyword || undefined,
+        asset_type: assetTypeFilter || undefined,
+        status: statusFilter || undefined,
+        page: 1,
+        page_size: 1000,
+      })
+      const list = res.success ? res.data.items : []
+      await exportToExcel(
+        `assets_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        [
+          { header: t('asset.field.assetNo'), value: (r) => r.asset_no ?? '' },
+          { header: t('asset.field.name'), value: (r) => r.name },
+          { header: t('asset.field.serialNumber'), value: (r) => r.serial_number ?? '' },
+          { header: t('asset.field.type'), value: (r) => t(`asset.type.${r.asset_type}`, { defaultValue: r.asset_type }) },
+          { header: t('asset.field.category'), value: (r) => r.category_name ?? '' },
+          { header: t('asset.field.brand'), value: (r) => r.brand ?? '' },
+          { header: t('asset.field.model'), value: (r) => r.model ?? '' },
+          { header: t('common.label.status'), value: (r) => t(`asset.status.${r.status}`, { defaultValue: r.status }) },
+          { header: t('asset.field.assignee'), value: (r) => r.assignee_name ?? '' },
+          { header: t('common.label.department'), value: (r) => r.department_name ?? '' },
+          { header: t('asset.field.location'), value: (r) => r.location ?? '' },
+          { header: t('asset.field.purchaseDate'), value: (r) => r.purchase_date ?? '' },
+          { header: t('asset.field.purchasePrice'), value: (r) => r.purchase_price ?? '' },
+          { header: t('asset.field.warrantyExpiry'), value: (r) => r.warranty_expiry ?? '' },
+          { header: t('asset.field.purchaseChannel'), value: (r) => r.purchase_channel ?? '' },
+          { header: t('asset.field.notes'), value: (r) => r.notes ?? '' },
+        ],
+        list,
+      )
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('common.toast.actionFailed')))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   // Assign dialog state
   const [assignEmployee, setAssignEmployee] = useState<EmployeeOption | null>(null)
@@ -335,6 +464,8 @@ export function AssetListPage() {
       actions={
         <>
           <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['assets'] })}>{t('common.action.refresh')}</Button>
+          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
+          {canCreate && <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>}
           {canCreate && <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('asset.action.add')}</Button>}
         </>
       }
@@ -681,6 +812,36 @@ export function AssetListPage() {
           )}
         </DetailSection>
       </DetailDrawer>
+
+      <ImportDialog<ImportAssetRow, ImportAssetResultRow>
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title={t('asset.import.title')}
+        hint={t('asset.import.hint')}
+        fileName={importFileName}
+        onSelectFile={handleImportFile}
+        rows={importRows}
+        previewColumns={[
+          { header: t('asset.field.assetNo'), render: (r) => r.asset_no || '-' },
+          { header: t('asset.field.name'), render: (r) => r.name },
+          { header: t('asset.field.type'), render: (r) => r.asset_type || 'other' },
+          { header: t('asset.field.serialNumber'), render: (r) => r.serial_number || '-' },
+        ]}
+        overwrite={importOverwrite}
+        onOverwriteChange={setImportOverwrite}
+        overwriteLabel={t('asset.import.overwrite')}
+        result={importResult}
+        resultColumns={[
+          { header: t('asset.field.assetNo'), render: (r) => r.asset_no || '-' },
+          { header: t('asset.field.name'), render: (r) => r.name },
+          { header: t('asset.field.serialNumber'), render: (r) => r.serial_number || '-' },
+        ]}
+        loading={importLoading}
+        onSubmit={handleImportSubmit}
+        sampleFileName="assets_sample.xlsx"
+        sampleColumns={ASSET_SAMPLE_COLUMNS}
+        sampleExampleRow={['AST-001', 'MacBook Pro 14', 'SN12345678', 'laptop', '', 'Apple', 'M3 Pro', '2026-01-15', '14999', '2029-01-15', '台', '', '', '官网采购', '北京-总部', '']}
+      />
     </ListPageShell>
   )
 }

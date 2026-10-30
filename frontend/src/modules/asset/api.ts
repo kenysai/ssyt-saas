@@ -73,6 +73,42 @@ export interface ImportAssetCategoryResult {
   rows: ImportAssetCategoryResultRow[]
 }
 
+export interface ImportAssetRow {
+  asset_no?: string
+  name: string
+  serial_number?: string
+  asset_type?: AssetType
+  category_name?: string
+  brand?: string
+  model?: string
+  purchase_date?: string
+  purchase_price?: number
+  warranty_expiry?: string
+  unit?: string
+  department_name?: string
+  manager_employee_no?: string
+  purchase_channel?: string
+  location?: string
+  notes?: string
+}
+
+export interface ImportAssetResultRow {
+  asset_no?: string
+  name: string
+  serial_number?: string
+  action: 'created' | 'updated' | 'skipped' | 'error'
+  error?: string
+}
+
+export interface ImportAssetResult {
+  total: number
+  created: number
+  updated: number
+  skipped: number
+  errors: number
+  rows: ImportAssetResultRow[]
+}
+
 export interface Asset {
   id: number
   asset_no: string | null
@@ -171,6 +207,9 @@ export const assetApi = {
 
   importCategories: (rows: ImportAssetCategoryRow[], overwrite: boolean) =>
     apiClient.post('/api/assets/categories/import', { rows, overwrite }) as Promise<ApiResponse<ImportAssetCategoryResult>>,
+
+  importAssets: (rows: ImportAssetRow[], overwrite: boolean) =>
+    apiClient.post('/api/assets/import', { rows, overwrite }) as Promise<ApiResponse<ImportAssetResult>>,
 
   list: (params: {
     keyword?: string

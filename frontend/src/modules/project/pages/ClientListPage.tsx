@@ -13,14 +13,14 @@ import {
   InputAdornment,
   Grid,
 } from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Upload as UploadIcon, Refresh as RefreshIcon } from '@mui/icons-material'
+import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Upload as UploadIcon, Download as DownloadIcon, Refresh as RefreshIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { clientApi, type Client, type CreateClientRequest, type ImportClientRow, type ImportClientResult, type ImportClientResultRow } from '../api'
 import { useToast, ConfirmDialog, ImportDialog, PageToolbar, DataTable, ListPageShell } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
-import { parseTableFile, cleanText } from '@/utils/importFile'
+import { parseTableFile, cleanText, exportToExcel } from '@/utils/importFile'
 import { apiErrorMessage } from '@/utils/apiError'
 
 const EMPTY_CLIENT_FORM = {
@@ -65,6 +65,37 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   const total = clientsData?.success ? clientsData.data.total : 0
 
   const invalidateClients = () => queryClient.invalidateQueries({ queryKey: ['clients'] })
+  const [exporting, setExporting] = useState(false)
+
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const res = await clientApi.list({
+        name: debouncedSearch || undefined,
+        page: 1,
+        page_size: 1000,
+      })
+      const list = res.success ? res.data.items : []
+      await exportToExcel(
+        `clients_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        [
+          { header: t('project.client.column.name'), value: (r) => r.name },
+          { header: t('project.client.column.shortName'), value: (r) => r.short_name || '' },
+          { header: t('project.client.column.industry'), value: (r) => r.industry || '' },
+          { header: t('project.client.column.contact'), value: (r) => r.contact_person || '' },
+          { header: t('project.client.column.email'), value: (r) => r.contact_email || '' },
+          { header: t('project.client.column.phone'), value: (r) => r.contact_phone || '' },
+          { header: t('project.client.column.address'), value: (r) => r.address || '' },
+          { header: t('project.client.field.notes'), value: (r) => r.notes || '' },
+        ],
+        list,
+      )
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('common.toast.actionFailed')))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const createMutation = useMutation({
     mutationFn: (data: CreateClientRequest) => clientApi.create(data),
@@ -224,6 +255,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   const actions = (
     <>
       <Button startIcon={<RefreshIcon />} onClick={invalidateClients}>{t('common.action.refresh')}</Button>
+      <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
       {canCreate && (
         <>
           <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('project.client.action.import')}</Button>

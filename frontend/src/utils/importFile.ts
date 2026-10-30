@@ -3,6 +3,36 @@
 // Header cells may be bilingual, e.g. "name/名称(Name)" — only the part before the
 // first "/" is used for matching, so sample files downloaded via downloadSampleFile()
 // can be filled in and re-uploaded as-is.
+export function parseCsvLine(line: string): string[] {
+  const out: string[] = []
+  let cur = ''
+  let inQuotes = false
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (inQuotes) {
+      if (ch === '"') {
+        if (i + 1 < line.length && line[i + 1] === '"') {
+          cur += '"'
+          i++
+        } else {
+          inQuotes = false
+        }
+      } else {
+        cur += ch
+      }
+    } else if (ch === '"') {
+      inQuotes = true
+    } else if (ch === ',') {
+      out.push(cur)
+      cur = ''
+    } else {
+      cur += ch
+    }
+  }
+  out.push(cur)
+  return out
+}
+
 export async function parseTableFile(file: File): Promise<{ headers: string[]; rows: string[][] }> {
   const buf = await file.arrayBuffer()
   let headers: string[]
@@ -17,10 +47,11 @@ export async function parseTableFile(file: File): Promise<{ headers: string[]; r
     rows = all.filter((r) => r.some((v) => v.trim()))
   } else {
     let text = new TextDecoder('utf-8').decode(buf)
-    if (text.includes('�')) text = new TextDecoder('gbk').decode(buf)
+    if (text.includes('\uFFFD')) text = new TextDecoder('gbk').decode(buf)
     const lines = text.split(/\r?\n/).filter((l) => l.trim())
-    headers = (lines.shift()?.split(',') ?? []).map((h) => h.trim().toLowerCase().split('/')[0])
-    rows = lines.map((l) => l.split(','))
+    const headerCells = lines.length ? parseCsvLine(lines.shift()!) : []
+    headers = headerCells.map((h) => h.trim().toLowerCase().split('/')[0])
+    rows = lines.map((l) => parseCsvLine(l))
   }
   return { headers, rows }
 }
@@ -55,3 +86,43 @@ export async function downloadSampleFile(fileName: string, columns: SampleColumn
   a.click()
   URL.revokeObjectURL(url)
 }
+
+const FORMULA_TRIGGER_CHARS = new Set(['=', '+', '-', '@', '\t', '\r'])
+
+export function safeSpreadsheetCell(val: unknown): string | number {
+  if (val === null || val === undefined) return ''
+  if (typeof val === 'number') return Number.isFinite(val) ? val : ''
+  const str = String(val)
+  if (str.length > 0 && FORMULA_TRIGGER_CHARS.has(str[0])) {
+    return `'${str}`
+  }
+  return str
+}
+
+export interface ExportColumn<Row> {
+  header: string
+  value: (row: Row) => unknown
+}
+
+export async function exportToExcel<Row>(
+  fileName: string,
+  columns: ExportColumn<Row>[],
+  rows: Row[],
+  sheetName = 'Sheet1',
+): Promise<void> {
+  const XLSX = await import('xlsx')
+  const header = columns.map((c) => safeSpreadsheetCell(c.header))
+  const body = rows.map((r) => columns.map((c) => safeSpreadsheetCell(c.value(r))))
+  const ws = XLSX.utils.aoa_to_sheet([header, ...body])
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, sheetName)
+  const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
+  const blob = new Blob([buf], { type: 'application/octet-stream' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fileName.endsWith('.xlsx') ? fileName : `${fileName}.xlsx`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+

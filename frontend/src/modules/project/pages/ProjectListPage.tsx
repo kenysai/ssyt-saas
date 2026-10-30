@@ -45,6 +45,7 @@ import {
   Refresh as RefreshIcon,
   Edit as EditIcon,
   Upload as UploadIcon,
+  Download as DownloadIcon,
   SwapHoriz as SwapIcon,
   RemoveCircle as LeaveIcon,
   ReceiptLong as InvoiceIcon,
@@ -65,7 +66,7 @@ import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, Detail
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/apiError'
-import { parseTableFile, cleanText } from '@/utils/importFile'
+import { parseTableFile, cleanText, exportToExcel } from '@/utils/importFile'
 import { dateOnly, formatDate, formatDateTime } from '@/utils/date'
 
 const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
@@ -642,6 +643,46 @@ export function ProjectListPage() {
   }
 
   const invalidateProjects = () => queryClient.invalidateQueries({ queryKey: ['projects'] })
+  const [exporting, setExporting] = useState(false)
+
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const res = await projectApi.list({
+        name: debouncedSearchName || undefined,
+        status: filterStatus || undefined,
+        client_id: filterClientId ? Number(filterClientId) : undefined,
+        bu_id: filterBuId ? Number(filterBuId) : undefined,
+        page: 1,
+        page_size: 1000,
+      })
+      const list = res.success ? res.data.items : []
+      await exportToExcel(
+        `projects_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        [
+          { header: t('project.column.code'), value: (r) => r.code || '' },
+          { header: t('project.column.name'), value: (r) => r.name },
+          { header: t('project.column.client'), value: (r) => r.client?.name || '' },
+          { header: t('project.column.bu'), value: (r) => r.bu?.name || '' },
+          { header: t('common.label.status'), value: (r) => projectStatusText[r.status] || r.status },
+          { header: t('project.column.owner'), value: (r) => r.owner?.name || '' },
+          { header: t('project.column.projectManager'), value: (r) => r.project_manager?.name || '' },
+          { header: t('project.column.clientOwner'), value: (r) => r.client_owner_name || '' },
+          { header: t('project.field.clientOwnerPhone'), value: (r) => r.client_owner_phone || '' },
+          { header: t('project.column.members'), value: (r) => r.member_count ?? 0 },
+          { header: t('project.column.startDate'), value: (r) => dateOnly(r.start_date) || '' },
+          { header: t('project.column.endDate'), value: (r) => dateOnly(r.end_date) || '' },
+          { header: t('project.field.billingType'), value: (r) => r.billing_type ? t(`project.billingType.${r.billing_type}`, { defaultValue: r.billing_type }) : '' },
+          { header: t('project.field.billingFrequency'), value: (r) => r.billing_frequency ? t(`project.billingFrequency.${r.billing_frequency}`, { defaultValue: r.billing_frequency }) : '' },
+        ],
+        list,
+      )
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('common.toast.actionFailed')))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   // Batch import
   const [importOpen, setImportOpen] = useState(false)
@@ -658,6 +699,7 @@ export function ProjectListPage() {
   const PROJECT_FIELD_MAP: Record<keyof ImportProjectRow, string> = {
     client_name: 'client_name', name: 'name', code: 'code', description: 'description', phase: 'phase',
     owner_employee_no: 'owner_employee_no', project_manager_employee_no: 'project_manager_employee_no',
+    client_owner_name: 'client_owner_name', client_owner_phone: 'client_owner_phone',
     start_date: 'start_date', end_date: 'end_date',
     estimated_end_date: 'estimated_end_date', contract_amount: 'contract_amount',
     billing_type: 'billing_type', billing_frequency: 'billing_frequency', notes: 'notes',
@@ -1007,6 +1049,7 @@ export function ProjectListPage() {
       actions={
         <>
           <Button startIcon={<RefreshIcon />} onClick={invalidateProjects}>{t('common.action.refresh')}</Button>
+          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
           {canCreate && (
             <>
               <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('project.action.import')}</Button>
@@ -1728,6 +1771,9 @@ export function ProjectListPage() {
           { key: 'description', zh: '描述', en: 'Description' },
           { key: 'phase', zh: '阶段', en: 'Phase' },
           { key: 'owner_employee_no', zh: '负责人工号', en: 'Owner Employee No' },
+          { key: 'project_manager_employee_no', zh: '项目经理工号', en: 'PM Employee No' },
+          { key: 'client_owner_name', zh: '甲方负责人', en: 'Client Owner' },
+          { key: 'client_owner_phone', zh: '甲方负责人电话', en: 'Client Owner Phone' },
           { key: 'start_date', zh: '开始日期', en: 'Start Date' },
           { key: 'end_date', zh: '结束日期', en: 'End Date' },
           { key: 'estimated_end_date', zh: '预计结束日期', en: 'Estimated End Date' },
@@ -1736,7 +1782,7 @@ export function ProjectListPage() {
           { key: 'billing_frequency', zh: '结算频率', en: 'Billing Frequency' },
           { key: 'notes', zh: '备注', en: 'Notes' },
         ]}
-        sampleExampleRow={['示例客户有限公司', '示例项目', 'PRJ001', '', 'in_progress', 'E0001', '2026-01-01', '', '2026-12-31', '100000', '', '', '']}
+        sampleExampleRow={['示例客户有限公司', '示例项目', 'PRJ001', '', 'in_progress', 'E0001', 'E0002', '张总监', '13900000000', '2026-01-01', '', '2026-12-31', '100000', '', '', '']}
       />
     </ListPageShell>
   )

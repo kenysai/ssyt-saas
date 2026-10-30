@@ -29,7 +29,7 @@ import {
   Tooltip,
   Alert,
 } from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, ExpandMore as ExpandMoreIcon, Upload as UploadIcon, WarningAmber as WarningIcon, Refresh as RefreshIcon, Sync as SyncViewIcon, FilterList as FilterIcon, ExitToApp as ResignIcon, CheckCircleOutlined as CheckIcon, WorkOutlined as WorkIcon, Devices as DevicesIcon } from '@mui/icons-material'
+import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, ExpandMore as ExpandMoreIcon, Upload as UploadIcon, Download as DownloadIcon, WarningAmber as WarningIcon, Refresh as RefreshIcon, Sync as SyncViewIcon, FilterList as FilterIcon, ExitToApp as ResignIcon, CheckCircleOutlined as CheckIcon, WorkOutlined as WorkIcon, Devices as DevicesIcon } from '@mui/icons-material'
 import { GridColDef, type GridRowSelectionModel } from '@mui/x-data-grid'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
@@ -50,13 +50,14 @@ import { positionConfigApi } from '@/modules/position_config/api'
 import { projectApi } from '@/modules/project/api'
 import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell, SelectionBar, DepartmentCascader, DetailDrawer, DetailSection, DetailField } from '@/components'
 import { useAuthStore } from '@/store/authStore'
-import type { SampleColumn } from '@/utils/importFile'
+import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
 
 const IMPORT_PAGE_SIZE = 50
 
 const EMPLOYEE_SAMPLE_COLUMNS: SampleColumn[] = [
   { key: 'name', zh: '姓名', en: 'Name' },
+  { key: 'english_name', zh: '英文名', en: 'English Name' },
   { key: 'employee_no', zh: '工号', en: 'Employee No' },
   { key: 'wecom_userid', zh: '账号', en: 'WeCom Account' },
   { key: 'gender', zh: '性别', en: 'Gender' },
@@ -66,8 +67,10 @@ const EMPLOYEE_SAMPLE_COLUMNS: SampleColumn[] = [
   { key: 'alias', zh: '别名', en: 'Alias' },
   { key: 'position', zh: '岗位', en: 'Position' },
   { key: 'base_level', zh: '等级', en: 'Base Level' },
+  { key: 'tech_stack', zh: '技术栈', en: 'Tech Stack' },
   { key: 'hire_date', zh: '入职日期', en: 'Hire Date' },
   { key: 'department_ids', zh: '部门id', en: 'Department IDs' },
+  { key: 'primary_dept_id', zh: '主部门id', en: 'Primary Dept ID' },
   { key: 'base_city', zh: 'Base地', en: 'Base City' },
   { key: 'workplace', zh: '职场', en: 'Workplace' },
 ]
@@ -732,24 +735,7 @@ export function EmployeeListPage() {
     setImportFileName(file.name)
     setImportResult(null)
     try {
-      const buf = await file.arrayBuffer()
-      let headers: string[]
-      let rawRows: string[][]
-      if (/\.xlsx?$/i.test(file.name)) {
-        const XLSX = await import('xlsx')
-        const wb = XLSX.read(buf, { type: 'array' })
-        const sheet = wb.Sheets[wb.SheetNames[0]]
-        const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false, defval: '', raw: false })
-        const all = matrix.map(r => r.map(v => String(v ?? '')))
-        headers = (all.shift() ?? []).map(h => h.trim().toLowerCase())
-        rawRows = all.filter(r => r.some(v => v.trim()))
-      } else {
-        let text = new TextDecoder('utf-8').decode(buf)
-        if (text.includes('�')) text = new TextDecoder('gbk').decode(buf)
-        const lines = text.split(/\r?\n/).filter(l => l.trim())
-        headers = (lines.shift()?.split(',') ?? []).map(h => h.trim().toLowerCase())
-        rawRows = lines.map(l => l.split(','))
-      }
+      const { headers, rows: rawRows } = await parseTableFile(file)
       if (!headers.length || !rawRows.length) { toast.error(t('employee.import.toast.emptyFile')); return }
       const baseLevelMap: Record<string, string> = {
         '实习': 'intern', '初级': 'junior', '中级': 'mid',
@@ -762,22 +748,25 @@ export function EmployeeListPage() {
         const m = d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
         return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : d
       }
-      const cleanText = (s: string) => s.replace(/[\u00A0\uFEFF\u200B\u3000]/g, ' ').trim()
-
       const rows: ImportEmployeeRow[] = []
       for (const rawRow of rawRows) {
         const vals = rawRow.map(v => cleanText(v))
         const get = (key: string) => vals[headers.indexOf(key)] || ''
         const deptRaw = get('department_ids') || get('部门id')
+        const primaryDeptRaw = get('primary_dept_id') || get('主部门id')
+        const techRaw = get('tech_stack') || get('技术栈')
         const genderRaw = get('gender') || get('性别')
         const gender = genderRaw === '男' ? 'male' : genderRaw === '女' ? 'female' : genderRaw
         const baseLevelRaw = get('base_level') || get('等级')
         const base_level = baseLevelMap[baseLevelRaw] || baseLevelRaw
         const hire_date = normalizeDate(get('hire_date') || get('入职日期'))
-        const deptIds = deptRaw ? deptRaw.split('|').map(Number).filter(Boolean) : []
+        const deptIds = deptRaw ? deptRaw.split(/[|,，、]/).map(Number).filter(Boolean) : []
+        const primaryDeptId = Number(primaryDeptRaw) || undefined
+        const techStack = techRaw ? techRaw.split(/[|,，、]/).map((s) => s.trim()).filter(Boolean) : undefined
 
         const row: ImportEmployeeRow = {
           name: cleanText(get('name') || get('姓名')),
+          english_name: get('english_name') || get('英文名') || undefined,
           employee_no: cleanText(get('employee_no') || get('工号')),
           wecom_userid: get('wecom_userid') || get('账号') || undefined,
           gender,
@@ -787,8 +776,10 @@ export function EmployeeListPage() {
           alias: get('alias') || get('别名') || undefined,
           position: get('position') || get('岗位') || get('职务'),
           base_level,
+          tech_stack: techStack,
           hire_date,
           department_ids: deptIds,
+          primary_dept_id: primaryDeptId,
           base_city: get('base_city') || get('base地') || get('base_地') || get('base') || undefined,
           workplace: get('workplace') || get('职场') || undefined,
         }
@@ -836,6 +827,48 @@ export function EmployeeListPage() {
   const deptOptions = deptSelectList
 
   const employees = data?.success ? data.data.items : []
+  const [exporting, setExporting] = useState(false)
+
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const res = await employeeApi.list({
+        ...search,
+        department_id: search.department_id ? Number(search.department_id) : undefined,
+        project_id: search.project_id ? Number(search.project_id) : undefined,
+        company_id: search.company_id ? Number(search.company_id) : undefined,
+        workplace_id: search.workplace_id ? Number(search.workplace_id) : undefined,
+        page: 1,
+        page_size: 1000,
+      })
+      const list = res.success ? res.data.items : []
+      await exportToExcel(
+        `employees_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        [
+          { header: t('employee.field.employeeNo'), value: (r) => r.employee_no },
+          { header: t('employee.field.name'), value: (r) => r.name },
+          { header: t('employee.field.englishName'), value: (r) => r.english_name || '' },
+          { header: t('common.label.gender'), value: (r) => r.gender === 'male' ? t('common.gender.male') : r.gender === 'female' ? t('common.gender.female') : '' },
+          { header: t('employee.field.position'), value: (r) => r.position || '' },
+          { header: t('employee.field.baseLevel'), value: (r) => t(`employee.baseLevel.${r.base_level}`, { defaultValue: r.base_level }) },
+          { header: t('employee.field.techStack'), value: (r) => r.tech_stack?.join(', ') || '' },
+          { header: t('common.label.department'), value: (r) => r.departments?.map((d) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '' },
+          { header: t('employee.field.company'), value: (r) => r.company?.display_name || r.company?.name || '' },
+          { header: t('employee.field.baseCity'), value: (r) => r.base_city || '' },
+          { header: t('employee.field.workplace'), value: (r) => r.workplace?.name || '' },
+          { header: t('employee.field.hireDate'), value: (r) => r.hire_date ? r.hire_date.substring(0, 10) : '' },
+          { header: t('employee.field.email'), value: (r) => r.email || '' },
+          { header: t('employee.field.phone'), value: (r) => r.phone || '' },
+          { header: t('common.label.status'), value: (r) => t(`employee.status.${r.status}`, { defaultValue: r.status }) },
+        ],
+        list,
+      )
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('common.toast.actionFailed')))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const columns: GridColDef[] = [
     { field: 'employee_no', headerName: t('employee.field.employeeNo'), width: 100 },
@@ -966,6 +999,9 @@ export function EmployeeListPage() {
             </Button>
           )}
           <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })}>{t('common.action.refresh')}</Button>
+          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>
+            {t('common.action.export')}
+          </Button>
           {canEdit && (
             <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportFileName(''); setImportOverwrite(false); setImportDialogOpen(true) }}>
               {t('employee.action.import')}
@@ -2011,7 +2047,7 @@ export function EmployeeListPage() {
         onSubmit={handleImport}
         sampleFileName="employee_import_template.xlsx"
         sampleColumns={EMPLOYEE_SAMPLE_COLUMNS}
-        sampleExampleRow={['张三', 'E0001', 'zhangsan', 'male', 'zhangsan@example.com', '13800000000', '', '', '前端工程师', 'senior', '2024-01-15', '1|2', '上海', '']}
+        sampleExampleRow={['张三', 'Sam', 'E0001', 'zhangsan', 'male', 'zhangsan@example.com', '13800000000', '', '', '前端工程师', 'senior', 'React|TypeScript', '2024-01-15', '1|2', '1', '上海', '']}
       />
     </ListPageShell>
   )

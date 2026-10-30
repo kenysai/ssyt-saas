@@ -34,6 +34,7 @@
       "enable": "启用",
       "disable": "停用",
       "import": "批量导入",
+      "export": "导出 Excel",
       "copy": "复制"
     },
     "label": {
@@ -933,6 +934,11 @@
       "employee": "员工",
       "returnDate": "归还日期",
       "operator": "操作人"
+    },
+    "import": {
+      "title": "批量导入固定资产",
+      "hint": "支持 .xlsx / .csv 文件。必填列：name（设备名称），选填：asset_no、serial_number、asset_type（laptop/desktop/monitor/phone/tablet/peripheral/server/other）、category_name、brand、model、purchase_date（YYYY-MM-DD）、purchase_price、warranty_expiry（YYYY-MM-DD）、unit、department_name、manager_employee_no、purchase_channel、location、notes。",
+      "overwrite": "覆盖已有设备（按资产编号或序列号匹配）"
     }
   },
   "allocation": {
@@ -5016,6 +5022,7 @@
       "business_type": "业务类型",
       "category": "类别",
       "category_id": "分类",
+      "category_name": "分类名称",
       "certified_at": "认证日期",
       "challenge": "验证挑战",
       "changes": "变更列表",
@@ -5039,6 +5046,7 @@
       "department_id": "部门",
       "department_ids": "部门",
       "department_leader": "部门负责人",
+      "department_name": "所属部门",
       "description": "描述",
       "direction": "方向",
       "effective_date": "生效日期",
@@ -5100,6 +5108,7 @@
       "level": "级别",
       "location": "地点",
       "main_department_id": "主部门",
+      "manager_employee_no": "管理人工号",
       "manager_id": "管理人",
       "menu_codes": "菜单",
       "model": "型号",

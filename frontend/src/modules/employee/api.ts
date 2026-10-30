@@ -331,11 +331,14 @@ export interface ImportEmployeeRow {
   email?: string
   phone?: string
   telephone?: string      // 座机
+  english_name?: string   // 英文名
   alias?: string          // 别名
   position?: string
   base_level?: string
+  tech_stack?: string[]   // 技术栈
   hire_date?: string
   department_ids?: number[]
+  primary_dept_id?: number
   base_city?: string      // Base地
   workplace?: string      // 职场名称（在该行所属公司内匹配）
 }

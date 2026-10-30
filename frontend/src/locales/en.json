@@ -34,6 +34,7 @@
       "enable": "Enable",
       "disable": "Disable",
       "import": "Batch Import",
+      "export": "Export Excel",
       "copy": "Copy"
     },
     "label": {
@@ -933,6 +934,11 @@
       "employee": "Employee",
       "returnDate": "Return date",
       "operator": "Operator"
+    },
+    "import": {
+      "title": "Batch Import Fixed Assets",
+      "hint": "Supports .xlsx / .csv files. Required: name. Optional: asset_no, serial_number, asset_type (laptop/desktop/monitor/phone/tablet/peripheral/server/other), category_name, brand, model, purchase_date (YYYY-MM-DD), purchase_price, warranty_expiry (YYYY-MM-DD), unit, department_name, manager_employee_no, purchase_channel, location, notes.",
+      "overwrite": "Overwrite existing devices (matched by asset no. or serial number)"
     }
   },
   "allocation": {
@@ -5049,6 +5055,7 @@
       "business_type": "Business type",
       "category": "Category",
       "category_id": "Category",
+      "category_name": "Category name",
       "certified_at": "Certification date",
       "challenge": "Challenge",
       "changes": "Changes",
@@ -5072,6 +5079,7 @@
       "department_id": "Department",
       "department_ids": "Departments",
       "department_leader": "Department leaders",
+      "department_name": "Department name",
       "description": "Description",
       "direction": "Direction",
       "effective_date": "Effective date",
@@ -5133,6 +5141,7 @@
       "level": "Level",
       "location": "Location",
       "main_department_id": "Main department",
+      "manager_employee_no": "Manager employee number",
       "manager_id": "Manager",
       "menu_codes": "Menus",
       "model": "Model",

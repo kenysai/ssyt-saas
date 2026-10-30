@@ -206,6 +206,8 @@ export interface ImportProjectRow {
   phase?: string
   owner_employee_no?: string
   project_manager_employee_no?: string
+  client_owner_name?: string
+  client_owner_phone?: string
   start_date?: string
   end_date?: string
   estimated_end_date?: string

@@ -11,6 +11,7 @@ import { DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/apiError'
+import { exportToExcel } from '@/utils/importFile'
 import { projectApi } from '@/modules/project/api'
 import { downloadInvoicePdf, invoiceApi, type Invoice } from '../api'
 import { formatMoney } from '../calc'
@@ -64,6 +65,40 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
 
   const rows = data?.success ? data.data.items : []
   const total = data?.success ? data.data.total : 0
+  const [exporting, setExporting] = useState(false)
+
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const res = await invoiceApi.list({
+        page: 1,
+        page_size: 100,
+        status: status || undefined,
+        keyword: debouncedKeyword || undefined,
+        project_id: projectId ?? undefined,
+      })
+      const list = res.success ? res.data.items : []
+      await exportToExcel(
+        `invoices_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        [
+          { header: t('invoice.column.invoiceNo'), value: (r) => r.invoice_no },
+          { header: t('invoice.column.date'), value: (r) => r.invoice_date },
+          { header: t('invoice.column.customer'), value: (r) => r.bill_to_name },
+          { header: t('invoice.column.project'), value: (r) => r.project_name || '' },
+          { header: t('invoice.column.currency'), value: (r) => r.currency },
+          { header: t('invoice.column.total'), value: (r) => formatMoney(r.currency, Math.round(r.total * 100)) },
+          { header: t('invoice.column.status'), value: (r) => t(`invoice.status.${r.status}`, { defaultValue: r.status }) },
+          { header: t('invoice.column.createdBy'), value: (r) => r.created_by_name || '' },
+          { header: t('invoice.column.createdAt'), value: (r) => dayjs(r.created_at).format('YYYY-MM-DD HH:mm') },
+        ],
+        list,
+      )
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('common.toast.actionFailed')))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const voidMutation = useMutation({
     mutationFn: ({ id, reason }: { id: number; reason: string }) => invoiceApi.void(id, reason),
@@ -175,9 +210,14 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
           </>
         }
         actions={
-          <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['invoices'] })}>
-            {t('common.action.refresh')}
-          </Button>
+          <>
+            <Button startIcon={<RefreshIcon />} onClick={() => queryClient.invalidateQueries({ queryKey: ['invoices'] })}>
+              {t('common.action.refresh')}
+            </Button>
+            <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>
+              {t('common.action.export')}
+            </Button>
+          </>
         }
       >
         <DataTable

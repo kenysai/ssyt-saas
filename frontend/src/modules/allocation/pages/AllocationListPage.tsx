@@ -22,11 +22,12 @@ import {
   IconButton,
   Tooltip,
 } from '@mui/material'
-import { Add as AddIcon, Calculate as CalculateIcon, Edit as EditIcon, Refresh as RefreshIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, Search as SearchIcon } from '@mui/icons-material'
+import { Add as AddIcon, Calculate as CalculateIcon, Edit as EditIcon, Refresh as RefreshIcon, Download as DownloadIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, Search as SearchIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { dateOnly, formatDate } from '@/utils/date'
+import { exportToExcel } from '@/utils/importFile'
 import { ALLOCATION_STATES, allocationStateOf, parseAllocationState, type AllocationState } from '../allocationState'
 import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type CreateAssignmentRequest, type AllocationValidationResult, type RebalanceRequest } from '../api'
 import { ShareEditor } from '../components/ShareEditor'
@@ -437,6 +438,48 @@ export function AllocationListPage() {
   }
   const isSingleProject = currentEmployeeAssignments.length === 1
   const historyActiveCount = historyAssignments.filter(a => a.status === 'active').length
+  const [exporting, setExporting] = useState(false)
+
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const rangeStr = isPeriod ? `${range.start}_${range.end}` : range.start
+      if (activeTab === 0) {
+        await exportToExcel(
+          `allocations_${rangeStr}.xlsx`,
+          [
+            { header: t('allocation.column.employee'), value: (r) => r.employee_name },
+            { header: isPeriod ? t('allocation.column.totalPctAvg') : t('allocation.column.totalPct'), value: (r) => `${r.total_pct}%` },
+            { header: t('common.label.status'), value: (r) => r.is_valid ? t('allocation.status.normal') : t('allocation.status.abnormal') },
+            {
+              header: t('allocation.column.projectAllocation'),
+              value: (r) => r.projects.map((p) => `${p.project_name} ${p.percentage}%${p.role ? ` (${p.role})` : ''}`).join(', '),
+            },
+          ],
+          allocations,
+        )
+      } else {
+        await exportToExcel(
+          `allocation_issues_${rangeStr}.xlsx`,
+          [
+            { header: t('allocation.column.employee'), value: (r) => r.employee_name },
+            { header: t('allocation.column.totalPct'), value: (r) => `${r.total_pct}%` },
+            { header: t('allocation.column.issueType'), value: (r) => r.issue_type },
+            ...(isPeriod ? [{
+              header: t('allocation.column.abnormalMonths'),
+              value: (r: AllocationValidationResult['issues'][number]) => (r.months ?? []).map((m) => `${m.month}: ${m.total_pct}%`).join('; '),
+            }] : []),
+            { header: t('allocation.column.description'), value: (r) => r.message },
+          ],
+          validationResult?.issues ?? [],
+        )
+      }
+    } catch (e) {
+      toast.error(apiErrorMessage(e, t('common.toast.actionFailed')))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <>
@@ -444,6 +487,7 @@ export function AllocationListPage() {
         actions={
           <>
             <Button startIcon={<RefreshIcon />} onClick={invalidateAllocations}>{t('common.action.refresh')}</Button>
+            <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
             {canEditAllocation && (
               <Button variant="outlined" startIcon={<CalculateIcon />} onClick={handleRecalculate} disabled={loading}>{t('allocation.action.recalculate')}</Button>
             )}
