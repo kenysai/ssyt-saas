@@ -52,6 +52,10 @@ export interface Project {
     name: string
     employee_no: string
   }
+  bu?: {
+    id: number
+    name: string
+  }
 }
 
 /** A saved customer entity (one name and one address), picked to be invoiced to. */
@@ -291,6 +295,7 @@ export const projectApi = {
     status?: string
     owner_id?: number
     project_manager_id?: number
+    bu_id?: number
     page?: number
     page_size?: number
   }): Promise<ApiResponse<PaginatedResponse<Project>>> => {
@@ -300,6 +305,7 @@ export const projectApi = {
     if (params?.status) query.set('status', params.status)
     if (params?.owner_id) query.set('owner_id', String(params.owner_id))
     if (params?.project_manager_id) query.set('project_manager_id', String(params.project_manager_id))
+    if (params?.bu_id) query.set('bu_id', String(params.bu_id))
     if (params?.page) query.set('page', String(params.page))
     if (params?.page_size) query.set('page_size', String(params.page_size))
     return apiClient.get(`/api/projects?${query}`) as Promise<ApiResponse<PaginatedResponse<Project>>>

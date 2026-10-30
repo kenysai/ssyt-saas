@@ -282,3 +282,67 @@ func TestProjectManagerFieldAndDataScope(t *testing.T) {
 	want(t, joinResp, 201)
 }
 
+func TestProjectStatusSortingAndBUAttribution(t *testing.T) {
+	env := testutil.New(t)
+	client := env.Client(t, "C-SortBU")
+
+	// Set up BU hierarchy: BU1 (root) -> TeamA (child), BU2 (root)
+	bu1 := env.Department(t, "BU1", 0)
+	teamA := env.Department(t, "TeamA", bu1)
+	bu2 := env.Department(t, "BU2", 0)
+
+	empInSub := env.Employee(t, "owner-sub", teamA)
+	empInRoot := env.Employee(t, "owner-root", bu2)
+	empNoDept := env.Employee(t, "owner-nodept")
+
+	createWithStatus := func(name string, ownerID int, status string) int {
+		t.Helper()
+		body := map[string]any{"client_id": client, "name": name}
+		if ownerID > 0 {
+			body["owner_id"] = ownerID
+		}
+		r := env.Do(t, testutil.Admin, "POST", "/api/projects", body)
+		want(t, r, 201)
+		id := idOf(r.Map(t))
+		env.Exec(t, `UPDATE projects SET status = $2 WHERE id = $1`, id, status)
+		return id
+	}
+
+	pCompleted := createWithStatus("A-Completed", empInSub, "completed")
+	pCancelled := createWithStatus("B-Cancelled", empInRoot, "cancelled")
+	pOnHold := createWithStatus("C-OnHold", empNoDept, "on_hold")
+	pPending := createWithStatus("D-Pending", 0, "pending")
+	pActiveZ := createWithStatus("Z-Active", empInSub, "active")
+	pActiveA := createWithStatus("A-Active", empInRoot, "active")
+
+	// 1. Default ordering: active (A-Active, Z-Active) -> pending -> on_hold -> completed -> cancelled
+	page := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/projects?page_size=50", nil))
+	wantOrder := []int{pActiveA, pActiveZ, pPending, pOnHold, pCompleted, pCancelled}
+	if len(page.Items) != len(wantOrder) {
+		t.Fatalf("expected %d projects, got %d", len(wantOrder), len(page.Items))
+	}
+	for i, wantID := range wantOrder {
+		if gotID := idOf(page.Items[i]); gotID != wantID {
+			t.Fatalf("at index %d: want project %d, got %d (status=%v, name=%v)", i, wantID, gotID, page.Items[i]["status"], page.Items[i]["name"])
+		}
+	}
+
+	// 2. BU attribution resolves child department (TeamA) up to root BU (BU1)
+	detailSub := env.Do(t, testutil.Admin, "GET", "/api/projects/"+itoa(pActiveZ), nil).Map(t)
+	buMap, ok := detailSub["bu"].(map[string]any)
+	if !ok || int(buMap["id"].(float64)) != bu1 || buMap["name"] != "BU1" {
+		t.Fatalf("expected pActiveZ BU to be BU1 (%d), got %v", bu1, detailSub["bu"])
+	}
+
+	// 3. Filtering by bu_id=bu1 returns projects owned by empInSub (pActiveZ, pCompleted) in status order
+	bu1Page := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/projects?bu_id="+itoa(bu1), nil))
+	if bu1Page.Total != 2 || idOf(bu1Page.Items[0]) != pActiveZ || idOf(bu1Page.Items[1]) != pCompleted {
+		t.Fatalf("expected bu_id=%d to return [%d, %d], got %v", bu1, pActiveZ, pCompleted, bu1Page.Items)
+	}
+
+	// 4. Filtering by bu_id=-1 returns projects with no owner or whose owner has no department (pPending, pOnHold)
+	noBuPage := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/projects?bu_id=-1", nil))
+	if noBuPage.Total != 2 || idOf(noBuPage.Items[0]) != pPending || idOf(noBuPage.Items[1]) != pOnHold {
+		t.Fatalf("expected bu_id=-1 to return [%d, %d], got %v", pPending, pOnHold, noBuPage.Items)
+	}
+}

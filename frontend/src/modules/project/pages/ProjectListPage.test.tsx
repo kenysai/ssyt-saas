@@ -5,12 +5,13 @@ import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
 import { clientApi, projectApi, type Project } from '../api'
 import { employeeApi } from '@/modules/employee/api'
+import { departmentApi } from '@/modules/organization/api'
 import { invoiceApi, type Invoice } from '@/modules/invoice/api'
 import { ProjectListPage } from './ProjectListPage'
 
 const sampleProjects: Project[] = [
   { id: 1, client_id: 1, name: '待启动项目', status: 'pending', created_at: '2026-01-01', updated_at: '2026-01-01' },
-  { id: 2, client_id: 1, name: '进行中项目', status: 'active', created_at: '2026-01-01', updated_at: '2026-01-01' },
+  { id: 2, client_id: 1, name: '进行中项目', status: 'active', bu: { id: 10, name: 'BU1' }, created_at: '2026-01-01', updated_at: '2026-01-01' },
 ]
 
 beforeEach(() => {
@@ -21,6 +22,12 @@ beforeEach(() => {
   useAuthStore.setState({ permissions: ['project:view', 'project:create', 'project:edit', 'project:delete'], user: null })
   vi.spyOn(projectApi, 'list').mockResolvedValue({ success: true, data: { items: sampleProjects, total: sampleProjects.length, page: 1, pageSize: 20 } })
   vi.spyOn(clientApi, 'list').mockResolvedValue({ success: true, data: { items: [{ id: 1, name: '测试客户', status: 'active', created_at: '2026-01-01', updated_at: '2026-01-01' }], total: 1, page: 1, pageSize: 1000 } })
+  vi.spyOn(departmentApi, 'tree').mockResolvedValue({
+    success: true,
+    data: {
+      departments: [{ id: 10, name: 'BU1', order_index: 1, member_count: 5, children: [], created_at: '2026-01-01', updated_at: '2026-01-01' }],
+    },
+  })
   vi.spyOn(employeeApi, 'options').mockResolvedValue({ success: true, data: [] })
   vi.spyOn(projectApi, 'invoiceParties').mockResolvedValue({
     success: true,
@@ -176,5 +183,25 @@ describe('ProjectListPage: project status display and menu', () => {
     const chip = within(timeline).getByText('待启动').closest('.MuiChip-root') as HTMLElement
     expect(chip.closest('p')).toBeNull()
     expect(consoleError.mock.calls.some((args) => args.some((a) => String(a).includes('validateDOMNesting')))).toBe(false)
+  })
+
+  it('displays project BU in the table and detail drawer and filters projects by BU', async () => {
+    vi.spyOn(projectApi, 'get').mockResolvedValue({ success: true, data: sampleProjects[1] })
+    vi.spyOn(projectApi, 'getStatusLogs').mockResolvedValue({ success: true, data: [] })
+
+    renderWithProviders(<ProjectListPage />)
+    const activeRow = (await screen.findByText('进行中项目')).closest('[role="row"]') as HTMLElement
+    expect(within(activeRow).getByText('BU1')).toBeInTheDocument()
+
+    // Filter by BU1
+    await userEvent.click(controlOf(document.body, '所属BU'))
+    await userEvent.click(await screen.findByRole('option', { name: 'BU1' }))
+    expect(projectApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ bu_id: 10 }))
+
+    // Open detail drawer and verify BU field
+    await userEvent.click(screen.getByText('进行中项目'))
+    const drawer = await screen.findByRole('dialog')
+    expect(within(drawer).getByText('所属BU')).toBeInTheDocument()
+    expect(within(drawer).getByText('BU1')).toBeInTheDocument()
   })
 })

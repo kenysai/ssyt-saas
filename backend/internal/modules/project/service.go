@@ -469,11 +469,15 @@ func (s *Service) GetProject(ctx context.Context, id int) (*Project, error) {
 		project.Client = client
 	}
 
-	// Load owner info
+	// Load owner info and BU attribution
 	if project.OwnerID != nil {
 		owner, err := s.repo.GetProjectOwner(ctx, *project.OwnerID)
 		if err == nil && owner != nil {
 			project.Owner = owner
+		}
+		bu, err := s.repo.GetEmployeeBU(ctx, *project.OwnerID)
+		if err == nil && bu != nil {
+			project.BU = bu
 		}
 	}
 	if project.ProjectManagerID != nil {
@@ -502,6 +506,10 @@ func (s *Service) ListProjects(ctx context.Context, filter *ProjectFilter) (*Pro
 			owner, err := s.repo.GetProjectOwner(ctx, *p.OwnerID)
 			if err == nil && owner != nil {
 				p.Owner = owner
+			}
+			bu, err := s.repo.GetEmployeeBU(ctx, *p.OwnerID)
+			if err == nil && bu != nil {
+				p.BU = bu
 			}
 		}
 		if p.ProjectManagerID != nil {

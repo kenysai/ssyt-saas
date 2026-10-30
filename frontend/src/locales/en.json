@@ -1418,6 +1418,7 @@
       "code": "Project Code",
       "name": "Project Name",
       "client": "Client",
+      "bu": "BU",
       "owner": "Owner",
       "projectManager": "Project Manager",
       "clientOwner": "Client Contact",
@@ -1431,10 +1432,12 @@
       "import": "Batch Import"
     },
     "filter": {
-      "searchName": "Search project name"
+      "searchName": "Search project name",
+      "unassignedBU": "Unassigned BU"
     },
     "field": {
       "client": "Client",
+      "bu": "BU",
       "projectName": "Project Name",
       "projectCode": "Project Code",
       "description": "Description",
@@ -1465,6 +1468,7 @@
       "title": "Project Detail - {{name}}",
       "code": "Code: ",
       "client": "Client: ",
+      "bu": "BU: ",
       "status": "Status: ",
       "owner": "Owner: ",
       "projectManager": "Project Manager: ",
@@ -5359,7 +5363,8 @@
       "stage": "Funnel stage",
       "stale_days": "Days without progress",
       "idx": "List index",
-      "tables": "Tables"
+      "tables": "Tables",
+      "bu_id": "BU"
     },
     "ADMIN_EXPORT_UNKNOWN_DOMAIN": "The export request contains unknown data domains or tables: {{domains}}",
     "ADMIN_IMPORT_INVALID_MODE": "Invalid import mode: {{mode}} (expected skip, upsert, or truncate)",

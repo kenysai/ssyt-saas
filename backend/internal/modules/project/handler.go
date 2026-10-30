@@ -258,6 +258,11 @@ func (h *Handler) ListProjects(c *gin.Context) {
 			filter.ProjectManagerID = &id
 		}
 	}
+	if buID := c.Query("bu_id"); buID != "" {
+		if id, err := strconv.Atoi(buID); err == nil {
+			filter.BUID = &id
+		}
+	}
 
 	resp, err := h.service.ListProjects(c.Request.Context(), filter)
 	if err != nil {

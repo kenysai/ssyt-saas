@@ -72,7 +72,14 @@ type Project struct {
 	Client         *Client           `json:"client,omitempty"`
 	Owner          *EmployeeInfo     `json:"owner,omitempty"`
 	ProjectManager *EmployeeInfo     `json:"project_manager,omitempty"`
+	BU             *BUInfo           `json:"bu,omitempty"`
 	InvoiceParty   *InvoicePartyInfo `json:"invoice_party,omitempty"`
+}
+
+// BUInfo is the top-level department (Business Unit) the project belongs to through its owner.
+type BUInfo struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
 }
 
 // InvoicePartyInfo is the entity a project's invoices are made out to, as the project form picks it. The row itself
@@ -350,6 +357,7 @@ type ProjectFilter struct {
 	Status           string `json:"status"`
 	OwnerID          *int   `json:"owner_id"`
 	ProjectManagerID *int   `json:"project_manager_id"`
+	BUID             *int   `json:"bu_id"`
 	Page             int    `json:"page"`
 	PageSize         int    `json:"page_size"`
 }

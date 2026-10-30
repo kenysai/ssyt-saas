@@ -56,6 +56,7 @@ import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow, type InvoicePartyOption } from '../api'
 import { employeeApi } from '@/modules/employee/api'
+import { departmentApi } from '@/modules/organization/api'
 import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
 import { invoiceApi, type Invoice } from '@/modules/invoice/api'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
@@ -435,6 +436,7 @@ export function ProjectListPage() {
   const [searchName, setSearchName] = useState('')
   const [filterStatus, setFilterStatus] = useState<string>('')
   const [filterClientId, setFilterClientId] = useState<string>('')
+  const [filterBuId, setFilterBuId] = useState<string>('')
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
   const debouncedSearchName = useDebouncedValue(searchName)
   const [createModalVisible, setCreateModalVisible] = useState(false)
@@ -481,11 +483,12 @@ export function ProjectListPage() {
   const resetPage = () => setPaginationModel(m => ({ ...m, page: 0 }))
 
   const { data: projectsData, isFetching: loading, isError: listError } = useQuery({
-    queryKey: ['projects', { name: debouncedSearchName, status: filterStatus, client_id: filterClientId }, paginationModel],
+    queryKey: ['projects', { name: debouncedSearchName, status: filterStatus, client_id: filterClientId, bu_id: filterBuId }, paginationModel],
     queryFn: () => projectApi.list({
       name: debouncedSearchName || undefined,
       status: filterStatus || undefined,
       client_id: filterClientId ? Number(filterClientId) : undefined,
+      bu_id: filterBuId ? Number(filterBuId) : undefined,
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
     }),
@@ -503,6 +506,13 @@ export function ProjectListPage() {
     queryFn: () => clientApi.list({ page_size: 1000 }),
   })
   const clients = clientsData?.success ? clientsData.data.items : []
+
+  // Top-level departments (Business Units) for the BU filter select.
+  const { data: deptTreeData } = useQuery({
+    queryKey: ['departments', 'tree'],
+    queryFn: () => departmentApi.tree(),
+  })
+  const buOptions = deptTreeData?.success ? deptTreeData.data.departments : []
 
   // Active employees for the internal-owner picker (same key as AllocationListPage). Only a picker's worth of
   // each person is loaded, so this works without the right to read employee records.
@@ -901,6 +911,12 @@ export function ProjectListPage() {
       valueGetter: (_, row) => row.client?.name || '-',
     },
     {
+      field: 'bu',
+      headerName: t('project.column.bu'),
+      width: 110,
+      valueGetter: (_, row) => row.bu?.name || '-',
+    },
+    {
       field: 'status',
       headerName: t('common.label.status'),
       width: 96,
@@ -1023,6 +1039,16 @@ export function ProjectListPage() {
               {clients.map((c) => (
                 <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>
               ))}
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 130 }}>
+            <InputLabel>{t('project.field.bu')}</InputLabel>
+            <Select value={filterBuId} label={t('project.field.bu')} onChange={(e) => { setFilterBuId(e.target.value); resetPage() }}>
+              <MenuItem value="">{t('common.option.all')}</MenuItem>
+              {buOptions.map((bu) => (
+                <MenuItem key={bu.id} value={String(bu.id)}>{bu.name}</MenuItem>
+              ))}
+              <MenuItem value="-1">{t('project.filter.unassignedBU')}</MenuItem>
             </Select>
           </FormControl>
           <FormControl size="small" sx={{ minWidth: 120 }}>
@@ -1487,6 +1513,7 @@ export function ProjectListPage() {
             <DetailSection title={t('project.detail.basicSection')}>
               <DetailField label={detailLabel('code')}>{selectedProject.code}</DetailField>
               <DetailField label={detailLabel('client')}>{selectedProject.client?.name}</DetailField>
+              <DetailField label={detailLabel('bu')}>{selectedProject.bu?.name}</DetailField>
               <DetailField label={detailLabel('status')}>
                 <Chip
                   label={projectStatusText[selectedProject.status] || selectedProject.status}
