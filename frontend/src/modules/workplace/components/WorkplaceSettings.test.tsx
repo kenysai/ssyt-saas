@@ -4,17 +4,23 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
 import { companyApi, type Company } from '@/modules/company/api'
+import { clientApi, type Client } from '@/modules/project/api'
 import { workplaceApi, type Workplace } from '../api'
 import { WorkplaceSettings } from './WorkplaceSettings'
 
 const companies = [{ id: 1, name: '我司' }, { id: 2, name: '子公司' }] as Company[]
+const clients = [{ id: 7, name: '滴滴' }, { id: 8, name: '蚂蚁' }] as Client[]
 const hq = {
-  id: 10, company_id: 1, company_name: '我司', name: '上海总部', type: 'own', address: '浦东新区世纪大道 1 号',
+  id: 10, company_id: 1, company_name: '我司', client_id: null, client_name: '', name: '上海总部', type: 'own', address: '浦东新区世纪大道 1 号',
   is_active: true, employee_count: 3,
 } as Workplace
 const annex = {
-  id: 11, company_id: 2, company_name: '子公司', name: '杭州办公室', type: 'isv', address: '',
+  id: 11, company_id: 2, company_name: '子公司', client_id: null, client_name: '', name: '杭州办公室', type: 'isv', address: '',
   is_active: false, employee_count: 0,
+} as Workplace
+const site = {
+  id: 12, company_id: null, company_name: '', client_id: 7, client_name: '滴滴', name: '杭州驻场', type: 'onsite', address: '',
+  is_active: true, employee_count: 0,
 } as Workplace
 
 const ok = <T,>(data: T) => ({ success: true as const, data })
@@ -35,6 +41,7 @@ afterEach(() => {
 
 const show = (list: Workplace[] = [hq, annex]) => {
   vi.spyOn(companyApi, 'list').mockResolvedValue(ok(companies))
+  vi.spyOn(clientApi, 'list').mockResolvedValue(ok({ items: clients, total: clients.length, page: 1, pageSize: 1000 }))
   const listSpy = vi.spyOn(workplaceApi, 'list').mockResolvedValue(ok(list))
   renderWithProviders(<WorkplaceSettings />)
   return listSpy
@@ -56,6 +63,13 @@ describe('WorkplaceSettings', () => {
     expect(within(other).getByText('ISV')).toBeInTheDocument()
     expect(within(other).getByText('停用')).toBeInTheDocument()
     expect(within(other).getAllByText('-')).toHaveLength(1)
+  })
+
+  it('shows the client instead of the company for an on-site workplace', async () => {
+    show([site])
+    const row = await rowOf('杭州驻场')
+    expect(within(row).getByText('驻场')).toBeInTheDocument()
+    expect(within(row).getByText('滴滴')).toBeInTheDocument()
   })
 
   it('narrows the list by company and by the search text on the server', async () => {
@@ -116,16 +130,31 @@ describe('WorkplaceSettings', () => {
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: '客户现场', type: 'isv' })))
   })
 
-  it('creates an on-site workplace', async () => {
+  it('creates an on-site workplace under a client, with no company', async () => {
     show([])
-    const create = vi.spyOn(workplaceApi, 'create').mockResolvedValue(ok(annex))
+    const create = vi.spyOn(workplaceApi, 'create').mockResolvedValue(ok(site))
     await userEvent.click(await screen.findByRole('button', { name: '新建职场' }))
     const dialog = await screen.findByRole('dialog')
-    await pick(dialog, '所属公司', '我司')
     await userEvent.type(within(dialog).getByLabelText(/职场名称/), '杭州 Didi 驻场')
     await pick(dialog, '职场类型', '驻场')
+    // an on-site workplace belongs to a client, so the company field gives way to the client one
+    expect(within(dialog).queryByRole('combobox', { name: /所属公司/ })).not.toBeInTheDocument()
+    await pick(dialog, '所属客户', '滴滴')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
-    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: '杭州 Didi 驻场', type: 'onsite' })))
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: '杭州 Didi 驻场', type: 'onsite', client_id: 7 })))
+    expect(create.mock.calls[0][0]).toMatchObject({ company_id: undefined })
+  })
+
+  it('asks for the client instead of the company when the type is 驻场', async () => {
+    show([])
+    const create = vi.spyOn(workplaceApi, 'create')
+    await userEvent.click(await screen.findByRole('button', { name: '新建职场' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText(/职场名称/), '驻场点')
+    await pick(dialog, '职场类型', '驻场')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('请选择所属客户')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
   })
 
   it('asks for the company and the name before anything is sent', async () => {
@@ -141,22 +170,33 @@ describe('WorkplaceSettings', () => {
     expect(create).not.toHaveBeenCalled()
   })
 
-  it('edits a workplace: the company is shown but cannot be changed', async () => {
+  it('edits a workplace, moving it to another company when HR does', async () => {
     show()
     const update = vi.spyOn(workplaceApi, 'update').mockResolvedValue(ok(hq))
     const row = await rowOf('上海总部')
     await userEvent.click(within(row).getByRole('button', { name: '编辑' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('combobox', { name: /所属公司/ })).toHaveAttribute('aria-disabled', 'true')
-    expect(within(dialog).getByText('所属公司创建后不能更改')).toBeInTheDocument()
+    expect(within(dialog).getByRole('combobox', { name: /所属公司/ })).toHaveTextContent('我司')
     expect(within(dialog).getByLabelText(/职场名称/)).toHaveValue('上海总部')
     expect(within(dialog).getByRole('combobox', { name: /职场类型/ })).toHaveTextContent('我司')
+    await pick(dialog, '所属公司', '子公司')
     await userEvent.clear(within(dialog).getByLabelText('职场地址'))
     await userEvent.click(within(dialog).getByRole('switch', { name: '启用' }))
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith(10, {
-      company_id: 1, name: '上海总部', type: 'own', address: '', offer_salary_structure: '', offer_social_insurance_note: '', is_active: false,
+      company_id: 2, client_id: undefined, name: '上海总部', type: 'own', address: '', offer_salary_structure: '', offer_social_insurance_note: '', is_active: false,
     }))
+  })
+
+  it('shows the client when editing an on-site workplace', async () => {
+    show([site])
+    const update = vi.spyOn(workplaceApi, 'update').mockResolvedValue(ok(site))
+    await userEvent.click(within(await rowOf('杭州驻场')).getByRole('button', { name: '编辑' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('combobox', { name: /所属客户/ })).toHaveTextContent('滴滴')
+    await pick(dialog, '所属客户', '蚂蚁')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(12, expect.objectContaining({ client_id: 8, company_id: undefined })))
   })
 
   it('edits the type of an ISV workplace to 我司', async () => {
@@ -171,7 +211,7 @@ describe('WorkplaceSettings', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith(11, expect.objectContaining({ type: 'own' })))
   })
 
-  it('says so when the name is already taken in the company (409)', async () => {
+  it('says so when the name is already taken (409)', async () => {
     show([])
     vi.spyOn(workplaceApi, 'create').mockImplementation(() => httpError(409))
     await userEvent.click(await screen.findByRole('button', { name: '新建职场' }))
@@ -179,7 +219,7 @@ describe('WorkplaceSettings', () => {
     await pick(dialog, '所属公司', '我司')
     await userEvent.type(within(dialog).getByLabelText(/职场名称/), '上海总部')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
-    expect(await screen.findByText('该公司下已有同名职场')).toBeInTheDocument()
+    expect(await screen.findByText('已有同名职场')).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 

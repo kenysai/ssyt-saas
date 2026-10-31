@@ -102,7 +102,6 @@ func TestOfferCreateRefusals(t *testing.T) {
 		{"disabled company", map[string]any{"company_id": off}, 409, "RECRUIT_OFFER_COMPANY_INACTIVE", ""},
 		{"deleted company", map[string]any{"company_id": gone}, 409, "RECRUIT_OFFER_COMPANY_INACTIVE", ""},
 		{"unknown company", map[string]any{"company_id": 999999}, 409, "RECRUIT_OFFER_COMPANY_INACTIVE", ""},
-		{"workplace of another company", with("workplace_id", wpOther), 400, "RECRUIT_OFFER_WORKPLACE_INVALID", ""},
 		{"disabled workplace", with("workplace_id", wpOff), 400, "RECRUIT_OFFER_WORKPLACE_INVALID", ""},
 		{"deleted workplace", with("workplace_id", wpGone), 400, "RECRUIT_OFFER_WORKPLACE_INVALID", ""},
 		{"unknown workplace", with("workplace_id", 999999), 400, "RECRUIT_OFFER_WORKPLACE_INVALID", ""},
@@ -137,6 +136,11 @@ func TestOfferCreateRefusals(t *testing.T) {
 				t.Fatalf("a refused request stored %d offers", n)
 			}
 		})
+	}
+
+	// 000213: 任意在职职场均可用于 Offer，不再要求与 Offer 的公司一致
+	if r := env.Do(t, recA, "POST", offersPath(cand), with("workplace_id", wpOther)); r.Status != 201 {
+		t.Fatalf("an offer could not use another company's workplace: %s", r)
 	}
 
 	// the exact limits are accepted
@@ -293,20 +297,28 @@ func TestOfferUpdateCompanyAndWorkplace(t *testing.T) {
 	env.Exec(t, `UPDATE companies SET is_active = FALSE WHERE id = $1`, off)
 
 	oid := draftOffer(t, env, recA, cand, map[string]any{"workplace_id": wpDef})
-	// changing the company while keeping the old company's workplace: refused
-	wantErr(t, env.Do(t, recA, "PUT", opath(cand, oid, ""), map[string]any{"company_id": other}), 400, "RECRUIT_OFFER_WORKPLACE_INVALID")
-	// a workplace of the wrong company
-	wantErr(t, env.Do(t, recA, "PUT", opath(cand, oid, ""), map[string]any{"workplace_id": wpOther}), 400, "RECRUIT_OFFER_WORKPLACE_INVALID")
+	// 000213: 职场与公司已解耦 —— 改公司时保留原职场是允许的
+	r := env.Do(t, recA, "PUT", opath(cand, oid, ""), map[string]any{"company_id": other})
+	want(t, r, 200)
+	if o := r.Map(t); o["company_id"] != float64(other) || o["workplace_name"] != "Default place" {
+		t.Fatalf("a company change dropped the workplace: %v", o)
+	}
+	// 任意在职职场均可选，不再限定必须属于 Offer 的公司
+	r = env.Do(t, recA, "PUT", opath(cand, oid, ""), map[string]any{"workplace_id": wpOther})
+	want(t, r, 200)
+	if o := r.Map(t); o["workplace_name"] != "Second place" {
+		t.Fatalf("workplace not applied: %v", o)
+	}
 	// a disabled company
 	wantErr(t, env.Do(t, recA, "PUT", opath(cand, oid, ""), map[string]any{"company_id": off, "workplace_id": nil}), 409, "RECRUIT_OFFER_COMPANY_INACTIVE_EDIT")
 	wantErr(t, env.Do(t, recA, "PUT", opath(cand, oid, ""), map[string]any{"company_id": nil}), 400, "RECRUIT_OFFER_COMPANY_REQUIRED")
-	if offerStr(t, env, oid, "company_id") != itoa(def) || offerStr(t, env, oid, "workplace_id") != itoa(wpDef) {
+	if offerStr(t, env, oid, "company_id") != itoa(other) || offerStr(t, env, oid, "workplace_id") != itoa(wpOther) {
 		t.Fatal("a refused update changed the offer")
 	}
 	// moving both at once works, and the offer's company name follows
-	r := env.Do(t, recA, "PUT", opath(cand, oid, ""), map[string]any{"company_id": other, "workplace_id": wpOther})
+	r = env.Do(t, recA, "PUT", opath(cand, oid, ""), map[string]any{"company_id": def, "workplace_id": wpDef})
 	want(t, r, 200)
-	if o := r.Map(t); o["company_id"] != float64(other) || o["company_name"] != "Second Brand" || o["workplace_name"] != "Second place" {
+	if o := r.Map(t); o["company_id"] != float64(def) || o["workplace_name"] != "Default place" {
 		t.Fatalf("moved: %v", o)
 	}
 	// clearing the workplace

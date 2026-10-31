@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
+	"github.com/dgt-saas/backend/internal/pkg/textkey"
 )
 
 func intp(n int) *int { return &n }
@@ -82,27 +83,23 @@ func TestSameInt(t *testing.T) {
 }
 
 func TestCheckWorkplace(t *testing.T) {
-	active := &workplaceRef{ID: 1, CompanyID: 10, Name: "A", IsActive: true}
-	inactive := &workplaceRef{ID: 2, CompanyID: 10, Name: "B", IsActive: false}
+	active := &workplaceRef{ID: 1, Name: "A", IsActive: true}
+	inactive := &workplaceRef{ID: 2, Name: "B", IsActive: false}
 	cases := []struct {
 		name        string
 		ref         *workplaceRef
-		companyID   *int
 		newlyChosen bool
 		want        error
 	}{
-		{"not found", nil, intp(10), true, ErrWorkplaceNotFound},
-		{"not found even when kept", nil, intp(10), false, ErrWorkplaceNotFound},
-		{"same company, active, new", active, intp(10), true, nil},
-		{"other company", active, intp(11), true, ErrWorkplaceCompanyMismatch},
-		{"other company even when kept (company changed)", active, intp(11), false, ErrWorkplaceCompanyMismatch},
-		{"employee without a company", active, nil, true, ErrWorkplaceCompanyMismatch},
-		{"inactive cannot be newly chosen", inactive, intp(10), true, ErrWorkplaceInactive},
-		{"inactive stays valid for whoever already has it", inactive, intp(10), false, nil},
-		{"company mismatch is reported before inactivity", inactive, intp(11), true, ErrWorkplaceCompanyMismatch},
+		{"not found", nil, true, ErrWorkplaceNotFound},
+		{"not found even when kept", nil, false, ErrWorkplaceNotFound},
+		{"active, new", active, true, nil},
+		{"active, kept", active, false, nil},
+		{"inactive cannot be newly chosen", inactive, true, ErrWorkplaceInactive},
+		{"inactive stays valid for whoever already has it", inactive, false, nil},
 	}
 	for _, c := range cases {
-		if got := checkWorkplace(c.ref, c.companyID, c.newlyChosen); !errors.Is(got, c.want) || (got == nil) != (c.want == nil) {
+		if got := checkWorkplace(c.ref, c.newlyChosen); !errors.Is(got, c.want) || (got == nil) != (c.want == nil) {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}
@@ -164,28 +161,23 @@ func TestMergeBaseCitySuggestions(t *testing.T) {
 }
 
 func TestImportWorkplacesFind(t *testing.T) {
-	m := importWorkplaces{
-		1: {name: "我司", workplaces: []importWorkplace{{id: 10, name: "上海总部"}, {id: 11, name: "Tech Park"}}},
-		2: {name: "Beta", workplaces: []importWorkplace{{id: 20, name: "上海总部"}}},
-	}
+	// keyed by text_key(name), which is unique across all live workplaces
+	m := importWorkplaces{textkey.Key("上海总部"): 10, textkey.Key("Tech Park"): 11}
 	cases := []struct {
-		name      string
-		companyID *int
-		text      string
-		wantID    int
-		wantCode  string
-		wantMsg   string
+		name     string
+		text     string
+		wantID   int
+		wantCode string
+		wantMsg  string
 	}{
-		{"by name", intp(1), "上海总部", 10, "", ""},
-		{"padding, inner spaces and case are ignored", intp(1), "  techpark ", 11, "", ""},
-		{"a full-width space is a space", intp(1), "上海" + string(rune(0x3000)) + "总部", 10, "", ""},
-		{"the same name in another company", intp(2), "上海总部", 20, "", ""},
-		{"not in the company", intp(2), "Tech Park", 0, "EMPLOYEE_IMPORT_WORKPLACE_NOT_FOUND", "公司「Beta」没有名为「Tech Park」的职场"},
-		{"a company without workplaces", intp(3), " 上海总部 ", 0, "EMPLOYEE_IMPORT_COMPANY_NO_WORKPLACES", "该员工所属公司还没有职场，找不到「上海总部」"},
-		{"no company", nil, "上海总部", 0, "EMPLOYEE_IMPORT_WORKPLACE_NO_COMPANY", "职场「上海总部」无法设置：该员工没有所属公司"},
+		{"by name", "上海总部", 10, "", ""},
+		{"padding, inner spaces and case are ignored", "  techpark ", 11, "", ""},
+		{"a full-width space is a space", "上海" + string(rune(0x3000)) + "总部", 10, "", ""},
+		{"unknown name", "Tech Park 2", 0, "EMPLOYEE_IMPORT_WORKPLACE_NOT_FOUND", "找不到名为「Tech Park 2」的职场"},
+		{"blank is unknown", "   ", 0, "EMPLOYEE_IMPORT_WORKPLACE_NOT_FOUND", "找不到名为「」的职场"},
 	}
 	for _, c := range cases {
-		id, err := m.find(c.companyID, c.text)
+		id, err := m.find(c.text)
 		code, msg := "", ""
 		if err != nil {
 			code, msg, _ = apperrors.RowError(err)
@@ -205,7 +197,7 @@ func TestImportRowError(t *testing.T) {
 	}{
 		{ErrWorkplaceInactive, "EMPLOYEE_IMPORT_WORKPLACE_INACTIVE", "职场「老楼」已停用，不能再分配给员工"},
 		{ErrWorkplaceNotFound, "EMPLOYEE_IMPORT_WORKPLACE_DELETED", "职场「老楼」不存在或已删除"},
-		{ErrWorkplaceCompanyMismatch, "EMPLOYEE_IMPORT_WORKPLACE_COMPANY_MISMATCH", "职场「老楼」不属于该员工所属的公司"},
+
 		{ErrBaseCityTooLong, "EMPLOYEE_BASE_CITY_TOO_LONG", "Base地不能超过 50 个字符"},
 		// an internal error is never shown to the user as it is
 		{internal, "IMPORT_ROW_FAILED", "该行导入失败"},

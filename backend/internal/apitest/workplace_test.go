@@ -59,14 +59,22 @@ func TestWorkplaceCRUD(t *testing.T) {
 	if isv.Map(t)["type"] != "isv" {
 		t.Fatalf("type not taken: %v", isv.Map(t))
 	}
-	onsite := env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{"company_id": cid, "name": "客户驻场", "type": "onsite"})
+	// an on-site workplace belongs to a client, not a company: the company is cleared and the client stored
+	clientID := env.Client(t, "Some Client")
+	onsite := env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{
+		"company_id": cid, "client_id": clientID, "name": "客户驻场", "type": "onsite",
+	})
 	want(t, onsite, 201)
-	if onsite.Map(t)["type"] != "onsite" {
-		t.Fatalf("type not taken: %v", onsite.Map(t))
+	if got := onsite.Map(t); got["type"] != "onsite" || got["client_id"] != float64(clientID) || got["client_name"] != "Some Client" ||
+		got["company_id"] != nil || got["company_name"] != "" {
+		t.Fatalf("unexpected on-site workplace: %v", got)
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE name='客户驻场' AND type='onsite'`); n != 1 {
+	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE name='客户驻场' AND type='onsite' AND client_id=$1 AND company_id IS NULL`, clientID); n != 1 {
 		t.Fatal("the on-site workplace was not stored")
 	}
+	// the owner the type does not use is required to be absent: no client means 400 for onsite, no company for own
+	wantErr(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{"company_id": cid, "name": "无客户", "type": "onsite"}), 400, "WORKPLACE_CLIENT_REQUIRED")
+	wantErr(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{"client_id": clientID, "name": "无公司", "type": "own"}), 400, "WORKPLACE_COMPANY_REQUIRED")
 	bad := env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{"company_id": cid, "name": "别的类型", "type": "other"})
 	want(t, bad, 400)
 	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE name='别的类型'`); n != 0 {
@@ -150,6 +158,7 @@ func TestWorkplaceValidation400(t *testing.T) {
 		"address too long":  func(m map[string]any) { m["address"] = strings.Repeat("址", 256) },
 		"company missing":   func(m map[string]any) { delete(m, "company_id") },
 		"company not found": func(m map[string]any) { m["company_id"] = 999999 },
+		"client not found":  func(m map[string]any) { m["type"], m["client_id"] = "onsite", 999999 },
 	}
 	for name, f := range mut {
 		t.Run(name, func(t *testing.T) {
@@ -190,14 +199,28 @@ func TestWorkplaceValidation400(t *testing.T) {
 	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE id=$1 AND name='Upd' AND type='own' AND is_active`, idOf(w)); n != 1 {
 		t.Fatal("a rejected update changed the workplace")
 	}
-	// the company cannot be moved
+	// the owner may be moved to another company
 	other := env.Company(t, "Other", "O", 3, 1)
-	want(t, env.Do(t, testutil.Admin, "PUT", path, wpBody(other, "Upd")), 400)
-	if env.QueryInt(t, `SELECT company_id FROM workplaces WHERE id=$1`, idOf(w)) != cid {
-		t.Fatal("company must not change")
+	want(t, env.Do(t, testutil.Admin, "PUT", path, wpBody(other, "Upd")), 200)
+	if env.QueryInt(t, `SELECT company_id FROM workplaces WHERE id=$1`, idOf(w)) != other {
+		t.Fatal("the company did not change")
 	}
 	// the same company in the body is fine
 	want(t, env.Do(t, testutil.Admin, "PUT", path, wpBody(cid, "Upd")), 200)
+	// switching the type to onsite moves the owner to a client, and needs one
+	wantErr(t, env.Do(t, testutil.Admin, "PUT", path, map[string]any{"name": "Upd", "type": "onsite", "is_active": true}), 400, "WORKPLACE_CLIENT_REQUIRED")
+	clientID := env.Client(t, "Switch Client")
+	r := env.Do(t, testutil.Admin, "PUT", path, map[string]any{"name": "Upd", "type": "onsite", "client_id": clientID, "is_active": true})
+	want(t, r, 200)
+	if got := r.Map(t); got["type"] != "onsite" || got["client_id"] != float64(clientID) || got["company_id"] != nil {
+		t.Fatalf("on-site switch not stored: %v", got)
+	}
+	// back to own: the client goes, the company is needed again
+	wantErr(t, env.Do(t, testutil.Admin, "PUT", path, map[string]any{"name": "Upd", "type": "own", "is_active": true}), 400, "WORKPLACE_COMPANY_REQUIRED")
+	want(t, env.Do(t, testutil.Admin, "PUT", path, map[string]any{"name": "Upd", "type": "own", "company_id": cid, "is_active": true}), 200)
+	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE id=$1 AND type='own' AND company_id=$2 AND client_id IS NULL`, idOf(w), cid); n != 1 {
+		t.Fatal("the switch back to own was not stored")
+	}
 }
 
 func TestWorkplacePermissions(t *testing.T) {
@@ -243,15 +266,19 @@ func TestWorkplaceNameConflicts409(t *testing.T) {
 	isv := wpBody(cid, "上海 Office")
 	isv["type"] = "isv"
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", isv), 409)
-	// the same name in another company is fine
-	want(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", wpBody(other, "上海 Office")), 201)
+	// the name is unique across all workplaces now, not only within the company
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", wpBody(other, "上海 Office")), 409)
+	// an on-site workplace holds its name too
+	clientID := env.Client(t, "Name Client")
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{"client_id": clientID, "name": "上海 Office", "type": "onsite"}), 409)
 
 	b := createWorkplace(t, env, cid, "深圳")
 	want(t, env.Do(t, testutil.Admin, "PUT", "/api/workplaces/"+itoa(idOf(b)), wpBody(cid, "上海 office")), 409)
-	// renaming to itself is not a conflict
+	// renaming to itself is not a conflict, and the company may change while renaming
 	want(t, env.Do(t, testutil.Admin, "PUT", "/api/workplaces/"+itoa(idOf(a)), wpBody(cid, "上海 Office")), 200)
-	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces WHERE company_id=$1`, cid); n != 2 {
-		t.Fatalf("want 2 workplaces in the company, got %d", n)
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/workplaces/"+itoa(idOf(a)), wpBody(other, "上海 Office")), 200)
+	if n := env.QueryInt(t, `SELECT count(*) FROM workplaces`); n != 2 {
+		t.Fatalf("want 2 workplaces, got %d", n)
 	}
 }
 
@@ -401,20 +428,15 @@ func TestWorkplaceListOrderOwnFirstThenPinyin(t *testing.T) {
 	mk(cid, "杭州", "own")
 	mk(other, "成都", "isv")
 	mk(cid, "Zeta", "own")
-	mk(other, "上海", "own")
+	mk(other, "南京", "own")
 
 	var got []string
 	for _, w := range listWorkplaces(t, env, testutil.Admin, "") {
 		got = append(got, w["name"].(string)+"/"+w["type"].(string))
 	}
-	exp := "北京/own|杭州/own|上海/own|上海/own|Zeta/own|阿里园区/isv|成都/isv"
+	exp := "北京/own|杭州/own|南京/own|上海/own|Zeta/own|阿里园区/isv|成都/isv"
 	if strings.Join(got, "|") != exp {
 		t.Fatalf("order = %s\nwant    %s", strings.Join(got, "|"), exp)
-	}
-	// the two 上海 of different companies keep their creation order
-	ws := listWorkplaces(t, env, testutil.Admin, "")
-	if ws[2]["company_id"] != float64(cid) || ws[3]["company_id"] != float64(other) {
-		t.Fatalf("tie not broken by id: %v / %v", ws[2], ws[3])
 	}
 	var own []string
 	for _, w := range listWorkplaces(t, env, testutil.Admin, "?company_id="+itoa(cid)) {

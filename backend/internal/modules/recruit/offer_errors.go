@@ -18,7 +18,7 @@ var (
 	ErrOfferCompanyInactive      = errors.New("所选公司已停用或不存在，无法创建 Offer")
 	ErrOfferCompanyInactiveEdit  = errors.New("只能选择启用的公司")
 	ErrOfferCompanyInactiveSend  = errors.New("签发公司已停用或不存在，无法发送 Offer")
-	ErrOfferWorkplaceInvalid     = errors.New("办公基地不属于所选公司或已停用")
+	ErrOfferWorkplaceInvalid     = errors.New("所选办公基地已停用或不存在")
 	ErrOfferNotDraftEdit         = errors.New("只能编辑草稿状态的 Offer")
 	ErrOfferNotDraftDelete       = errors.New("只有草稿可以删除")
 	ErrOfferSendConflict         = errors.New("Offer 已被发送或状态已变化，请刷新后重试")

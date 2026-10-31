@@ -128,11 +128,12 @@ func (r *Repository) LockIssuer(ctx context.Context, tx pgx.Tx, companyID int) (
 	return c, err
 }
 
-// WorkplaceUsable reports whether the workplace is live, enabled and belongs to the company.
-func (r *Repository) WorkplaceUsable(ctx context.Context, tx pgx.Tx, workplaceID, companyID int) (bool, error) {
+// WorkplaceUsable reports whether the workplace is live and enabled. It belongs to a company or a client, either
+// way any offer may be placed there.
+func (r *Repository) WorkplaceUsable(ctx context.Context, tx pgx.Tx, workplaceID int) (bool, error) {
 	var one int
-	err := tx.QueryRow(ctx, `SELECT 1 FROM workplaces WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL AND is_active`,
-		workplaceID, companyID).Scan(&one)
+	err := tx.QueryRow(ctx, `SELECT 1 FROM workplaces WHERE id = $1 AND deleted_at IS NULL AND is_active`,
+		workplaceID).Scan(&one)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

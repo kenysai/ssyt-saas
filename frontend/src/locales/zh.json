@@ -622,8 +622,8 @@
       "projectHint": "可不选。选择后会自动把该员工分配到这个项目，占比 100%，从入职日期（未填则为今天）开始。",
       "noProject": "不分配项目",
       "employeeNoAuto": "保存后按公司规则自动生成",
-      "workplaceHint": "只能选所属公司的职场；更换公司后需要重新选择",
-      "workplaceNoOptions": "该公司还没有职场，可在“系统设置 → 职场”中添加",
+      "workplaceHint": "可选任意在职职场，与员工所属公司无关",
+      "workplaceNoOptions": "还没有可选的职场，可在“系统设置 → 职场”中添加",
       "workplaceInactive": "{{name}}（已停用）",
       "baseCityHint": "可从清单选择，也可直接输入其他城市（最多 50 个字）"
     }
@@ -4371,7 +4371,7 @@
     "column": {
       "name": "职场名称",
       "type": "类型",
-      "company": "所属公司",
+      "owner": "归属",
       "address": "职场地址",
       "status": "状态",
       "count": "员工数"
@@ -4380,11 +4380,11 @@
       "offerSalaryStructure": "Offer 默认薪资结构",
       "offerSocialInsuranceNote": "Offer 默认社保公积金说明",
       "company": "所属公司",
+      "client": "所属客户",
       "name": "职场名称",
       "type": "职场类型",
       "address": "职场地址",
-      "active": "启用",
-      "companyLocked": "所属公司创建后不能更改"
+      "active": "启用"
     },
     "filter": {
       "company": "公司",
@@ -4412,7 +4412,8 @@
       "deleteError": "删除失败",
       "nameRequired": "请填写职场名称",
       "companyRequired": "请选择所属公司",
-      "duplicate": "该公司下已有同名职场",
+      "clientRequired": "请选择所属客户",
+      "duplicate": "已有同名职场",
       "inUse": "仍有员工在使用这个职场，不能删除，请改为停用"
     },
     "label": {
@@ -4851,12 +4852,9 @@
     "EMPLOYEE_DEPARTMENT_NOT_FOUND": "所选部门不存在",
     "EMPLOYEE_EFFECTIVE_DATE_INVALID": "生效日期格式应为 YYYY-MM-DD",
     "EMPLOYEE_GENDER_INVALID": "性别只能是男或女",
-    "EMPLOYEE_IMPORT_COMPANY_NO_WORKPLACES": "该员工所属公司还没有职场，找不到「{{workplace}}」",
-    "EMPLOYEE_IMPORT_WORKPLACE_COMPANY_MISMATCH": "职场「{{workplace}}」不属于该员工所属的公司",
     "EMPLOYEE_IMPORT_WORKPLACE_DELETED": "职场「{{workplace}}」不存在或已删除",
     "EMPLOYEE_IMPORT_WORKPLACE_INACTIVE": "职场「{{workplace}}」已停用，不能再分配给员工",
-    "EMPLOYEE_IMPORT_WORKPLACE_NOT_FOUND": "公司「{{company}}」没有名为「{{workplace}}」的职场",
-    "EMPLOYEE_IMPORT_WORKPLACE_NO_COMPANY": "职场「{{workplace}}」无法设置：该员工没有所属公司",
+    "EMPLOYEE_IMPORT_WORKPLACE_NOT_FOUND": "找不到名为「{{workplace}}」的职场",
     "EMPLOYEE_NAME_REQUIRED": "员工姓名不能为空",
     "EMPLOYEE_NOT_FOUND": "员工不存在",
     "EMPLOYEE_NO_TAKEN": "工号已存在",
@@ -4864,7 +4862,6 @@
     "EMPLOYEE_RESIGN_DATE_INVALID": "离职日期格式应为 YYYY-MM-DD",
     "EMPLOYEE_SALARY_FREQUENCY_INVALID": "薪资周期只能是月薪、年薪或时薪",
     "EMPLOYEE_WECOM_USERID_TAKEN": "该企业微信账号已被其他员工使用",
-    "EMPLOYEE_WORKPLACE_COMPANY_MISMATCH": "职场不属于该员工所在公司",
     "EMPLOYEE_WORKPLACE_INACTIVE": "所选职场已停用",
     "EMPLOYEE_WORKPLACE_NOT_FOUND": "所选职场不存在",
     "FORBIDDEN": "没有权限执行此操作",
@@ -4983,12 +4980,13 @@
     "WECOM_SYNC_TARGET_DELETED": "目标记录已被删除",
     "WECOM_SYNC_TARGET_TAKEN": "目标记录已关联其他企业微信记录",
     "WORKPLACE_ADDRESS_TOO_LONG": "职场地址不能超过 255 个字符",
-    "WORKPLACE_COMPANY_IMMUTABLE": "职场的所属公司不能修改",
+    "WORKPLACE_CLIENT_NOT_FOUND": "所选客户不存在",
+    "WORKPLACE_CLIENT_REQUIRED": "驻场职场需要选择所属客户",
     "WORKPLACE_COMPANY_NOT_FOUND": "所选公司不存在",
     "WORKPLACE_COMPANY_REQUIRED": "请选择所属公司",
     "WORKPLACE_HAS_EMPLOYEES": "职场下还有员工，不能删除，可以改为停用",
     "WORKPLACE_NAME_REQUIRED": "职场名称不能为空",
-    "WORKPLACE_NAME_TAKEN": "该公司下已有同名职场",
+    "WORKPLACE_NAME_TAKEN": "已有同名职场",
     "WORKPLACE_NAME_TOO_LONG": "职场名称不能超过 100 个字符",
     "WORKPLACE_NOT_FOUND": "职场不存在",
     "WORKPLACE_TYPE_INVALID": "职场类型只能是“我司”、“ISV”或“驻场”",

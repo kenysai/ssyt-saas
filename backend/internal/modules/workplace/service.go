@@ -11,17 +11,18 @@ import (
 )
 
 var (
-	ErrNotFound         = apperrors.WorkplaceNotFound
-	ErrCompanyRequired  = apperrors.Def(http.StatusBadRequest, "WORKPLACE_COMPANY_REQUIRED", "请选择所属公司")
-	ErrCompanyNotFound  = apperrors.Def(http.StatusBadRequest, "WORKPLACE_COMPANY_NOT_FOUND", "所选公司不存在")
-	ErrCompanyImmutable = apperrors.Def(http.StatusBadRequest, "WORKPLACE_COMPANY_IMMUTABLE", "职场的所属公司不能修改")
-	ErrNameRequired     = apperrors.Def(http.StatusBadRequest, "WORKPLACE_NAME_REQUIRED", "职场名称不能为空")
-	ErrNameTooLong      = apperrors.Def(http.StatusBadRequest, "WORKPLACE_NAME_TOO_LONG", "职场名称不能超过 100 个字符").With("max", maxNameLen)
-	ErrInvalidType      = apperrors.Def(http.StatusBadRequest, "WORKPLACE_TYPE_INVALID", "职场类型只能是“我司”、“ISV”或“驻场”")
-	ErrAddressTooLong   = apperrors.Def(http.StatusBadRequest, "WORKPLACE_ADDRESS_TOO_LONG", "职场地址不能超过 255 个字符").With("max", maxAddressLen)
-	ErrActiveRequired   = apperrors.Required("is_active")
-	ErrDuplicateName    = apperrors.Def(http.StatusConflict, "WORKPLACE_NAME_TAKEN", "该公司下已有同名职场")
-	ErrHasEmployees     = apperrors.Def(http.StatusConflict, "WORKPLACE_HAS_EMPLOYEES", "职场下还有员工，不能删除，可以改为停用")
+	ErrNotFound        = apperrors.WorkplaceNotFound
+	ErrCompanyRequired = apperrors.Def(http.StatusBadRequest, "WORKPLACE_COMPANY_REQUIRED", "请选择所属公司")
+	ErrCompanyNotFound = apperrors.Def(http.StatusBadRequest, "WORKPLACE_COMPANY_NOT_FOUND", "所选公司不存在")
+	ErrClientRequired  = apperrors.Def(http.StatusBadRequest, "WORKPLACE_CLIENT_REQUIRED", "驻场职场需要选择所属客户")
+	ErrClientNotFound  = apperrors.Def(http.StatusBadRequest, "WORKPLACE_CLIENT_NOT_FOUND", "所选客户不存在")
+	ErrNameRequired    = apperrors.Def(http.StatusBadRequest, "WORKPLACE_NAME_REQUIRED", "职场名称不能为空")
+	ErrNameTooLong     = apperrors.Def(http.StatusBadRequest, "WORKPLACE_NAME_TOO_LONG", "职场名称不能超过 100 个字符").With("max", maxNameLen)
+	ErrInvalidType     = apperrors.Def(http.StatusBadRequest, "WORKPLACE_TYPE_INVALID", "职场类型只能是“我司”、“ISV”或“驻场”")
+	ErrAddressTooLong  = apperrors.Def(http.StatusBadRequest, "WORKPLACE_ADDRESS_TOO_LONG", "职场地址不能超过 255 个字符").With("max", maxAddressLen)
+	ErrActiveRequired  = apperrors.Required("is_active")
+	ErrDuplicateName   = apperrors.Def(http.StatusConflict, "WORKPLACE_NAME_TAKEN", "已有同名职场")
+	ErrHasEmployees    = apperrors.Def(http.StatusConflict, "WORKPLACE_HAS_EMPLOYEES", "职场下还有员工，不能删除，可以改为停用")
 )
 
 // What an offer takes over from a workplace.
@@ -86,21 +87,40 @@ func (s *Service) List(ctx context.Context, f Filter) ([]*Workplace, error) {
 	return s.repo.List(ctx, f)
 }
 
+// ownerOf picks the owner a workplace of type typ must have: a company for own and isv, a client for onsite. The one
+// the type does not use is ignored and cleared, so the shape of the row always matches its type.
+func ownerOf(typ string, companyID, clientID *int) (*int, *int, error) {
+	if typ == TypeOnsite {
+		if clientID == nil || *clientID <= 0 {
+			return nil, nil, ErrClientRequired
+		}
+		id := *clientID
+		return nil, &id, nil
+	}
+	if companyID == nil || *companyID <= 0 {
+		return nil, nil, ErrCompanyRequired
+	}
+	id := *companyID
+	return &id, nil, nil
+}
+
 func (s *Service) Create(ctx context.Context, req *SaveWorkplaceRequest) (*Workplace, error) {
 	n, err := normalize(req)
 	if err != nil {
 		return nil, err
 	}
-	if req.CompanyID == nil || *req.CompanyID <= 0 {
-		return nil, ErrCompanyRequired
+	typ := TypeOwn
+	if n.Type != nil {
+		typ = *n.Type
+	}
+	n.Type = &typ
+	companyID, clientID, err := ownerOf(typ, req.CompanyID, req.ClientID)
+	if err != nil {
+		return nil, err
 	}
 	active := true
 	if n.IsActive != nil {
 		active = *n.IsActive
-	}
-	if n.Type == nil {
-		own := TypeOwn
-		n.Type = &own
 	}
 	if n.Address == nil {
 		none := ""
@@ -114,7 +134,7 @@ func (s *Service) Create(ctx context.Context, req *SaveWorkplaceRequest) (*Workp
 		none := ""
 		n.OfferSocialInsuranceNote = &none
 	}
-	return s.repo.Create(ctx, *req.CompanyID, n, active)
+	return s.repo.Create(ctx, companyID, clientID, n, active)
 }
 
 func (s *Service) Update(ctx context.Context, id int, req *SaveWorkplaceRequest) (*Workplace, error) {
@@ -129,10 +149,24 @@ func (s *Service) Update(ctx context.Context, id int, req *SaveWorkplaceRequest)
 	if err != nil {
 		return nil, err
 	}
-	if req.CompanyID != nil && *req.CompanyID != cur.CompanyID {
-		return nil, ErrCompanyImmutable
+	// The type decides the owner: an omitted one keeps the current type, an omitted owner keeps the current one of
+	// that type. Switching to onsite therefore needs a client_id, and back to own/isv a company_id.
+	typ := cur.Type
+	if n.Type != nil {
+		typ = *n.Type
 	}
-	return s.repo.Update(ctx, id, n, *n.IsActive)
+	n.Type = &typ
+	companyID, clientID := req.CompanyID, req.ClientID
+	if companyID == nil {
+		companyID = cur.CompanyID
+	}
+	if clientID == nil {
+		clientID = cur.ClientID
+	}
+	if companyID, clientID, err = ownerOf(typ, companyID, clientID); err != nil {
+		return nil, err
+	}
+	return s.repo.Update(ctx, id, companyID, clientID, n, *n.IsActive)
 }
 
 func (s *Service) Delete(ctx context.Context, id int) error { return s.repo.Delete(ctx, id) }

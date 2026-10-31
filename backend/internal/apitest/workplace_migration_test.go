@@ -36,6 +36,11 @@ func TestWorkplaceMigrationMergesTheAliasIntoTheName(t *testing.T) {
 			t.Fatalf("%.80s: %v", q, err)
 		}
 	}
+	// 000213 replaced the per-company name index with a global one, and 000053's down migration drops it by name:
+	// put the old index back so the replay starts from the schema 000053 was written against (the transaction is
+	// rolled back, so this does not touch the test database).
+	exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_workplaces_company_name_unique ON workplaces (company_id, lower(name)) WHERE deleted_at IS NULL`)
+	exec(`DROP INDEX IF EXISTS uq_workplaces_name_key`) // 000213 made names unique across companies; this scenario predates it
 	exec(down)
 	old := func(company int, name, alias string, deleted bool) int {
 		t.Helper()
@@ -139,6 +144,11 @@ func TestWorkplaceMigrationReportsLiveRowsOnlyAndPicksAFreeSuffix(t *testing.T) 
 			t.Fatalf("%.80s: %v", q, err)
 		}
 	}
+	// 000213 replaced the per-company name index with a global one, and 000053's down migration drops it by name:
+	// put the old index back so the replay starts from the schema 000053 was written against (the transaction is
+	// rolled back, so this does not touch the test database).
+	exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_workplaces_company_name_unique ON workplaces (company_id, lower(name)) WHERE deleted_at IS NULL`)
+	exec(`DROP INDEX IF EXISTS uq_workplaces_name_key`) // 000213 made names unique across companies; this scenario predates it
 	exec(down)
 	old := func(name, alias string, deleted bool) int {
 		t.Helper()

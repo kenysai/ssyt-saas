@@ -2,13 +2,16 @@ package workplace
 
 import "time"
 
-// Workplace is a physical place of work (an office) of one company. Employees pick one of their own
-// company's workplaces. The name is unique within the company (ignoring case and whitespace); lists show the
-// 我司 workplaces first, then everything by name in pinyin order (sort_key).
+// Workplace is a physical place of work. An own or isv workplace belongs to a company; an onsite one is a place at
+// a client's site and belongs to that client. Employees may pick any active workplace, whatever their own company.
+// The name is unique across all workplaces (ignoring case and whitespace); lists show the 我司 workplaces first, then
+// everything by name in pinyin order (sort_key).
 type Workplace struct {
 	ID            int       `json:"id"`
-	CompanyID     int       `json:"company_id"`
+	CompanyID     *int      `json:"company_id"` // set for own and isv, null for onsite
 	CompanyName   string    `json:"company_name"`
+	ClientID      *int      `json:"client_id"` // set for onsite, null for own and isv
+	ClientName    string    `json:"client_name"`
 	Name          string    `json:"name"`
 	Type          string    `json:"type"`    // TypeOwn (我司), TypeISV or TypeOnsite (驻场)
 	Address       string    `json:"address"` // optional, "" when none
@@ -24,16 +27,18 @@ type Workplace struct {
 
 // Workplace types: stored values, shown as 我司, ISV and 驻场 (a place at a client's site).
 const (
-	TypeOwn = "own"
-	TypeISV = "isv"
+	TypeOwn    = "own"
+	TypeISV    = "isv"
 	TypeOnsite = "onsite"
 )
 
-// SaveWorkplaceRequest is the body for POST and PUT. name is always required. On POST company_id is required,
-// type defaults to TypeOwn, address to "" and is_active to true. On PUT is_active is required, an omitted (or
-// null) type or address keeps the current value, and company_id, when sent, must equal the current one.
+// SaveWorkplaceRequest is the body for POST and PUT. name is always required. The owner follows the type: company_id
+// for own and isv, client_id for onsite; the one the type does not use is ignored and cleared. On POST the type
+// defaults to TypeOwn, address to "" and is_active to true. On PUT is_active is required and an omitted (or null)
+// type, address or owner keeps the current value.
 type SaveWorkplaceRequest struct {
 	CompanyID *int    `json:"company_id"`
+	ClientID  *int    `json:"client_id"`
 	Name      string  `json:"name"`
 	Type      *string `json:"type"`
 	Address   *string `json:"address"`

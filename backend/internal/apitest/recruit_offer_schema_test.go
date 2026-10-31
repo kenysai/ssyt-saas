@@ -18,6 +18,7 @@ func TestOfferSchemaConstraints(t *testing.T) {
 	other := env.Company(t, "Other Co", "OC", 3, 1)
 	wpOther := env.Workplace(t, other, "Other place")
 	wpOwn := env.Workplace(t, company, "Own place")
+	wpOnsite := env.OnsiteWorkplace(t, env.Client(t, "Some Client"), "On-site place")
 
 	// a valid sent offer to start from
 	sent := offerRow(t, env, cand, "已发出")
@@ -27,7 +28,7 @@ func TestOfferSchemaConstraints(t *testing.T) {
 		name, sql, constraint string
 		args                  []any
 	}{
-		{"a workplace of another company", `UPDATE offers SET workplace_id = $2 WHERE id = $1`, "fk_offers_workplace_company", []any{sent, wpOther}},
+		{"a workplace that does not exist", `UPDATE offers SET workplace_id = $2 WHERE id = $1`, "fk_offers_workplace", []any{sent, 999999}},
 		{"a token without an expiry", `UPDATE offers SET offer_token_hash = $2::bytea WHERE id = $1`, "chk_offers_token_pair", []any{sent, hash}},
 		{"an expiry without a token", `UPDATE offers SET offer_token_expiry = now() WHERE id = $1`, "chk_offers_token_pair", []any{sent}},
 		{"a token hash of the wrong length", `UPDATE offers SET offer_token_hash = $2::bytea, offer_token_expiry = now() WHERE id = $1`, "chk_offers_token_hash_len", []any{sent, "short"}},
@@ -52,8 +53,11 @@ func TestOfferSchemaConstraints(t *testing.T) {
 	}
 
 	// the same columns, set the way the code sets them, are accepted
-	if err := execErr(env, `UPDATE offers SET workplace_id = $2 WHERE id = $1`, sent, wpOwn); err != nil {
-		t.Fatalf("a workplace of the offer's company: %v", err)
+	// a workplace belongs to a company or a client, and an offer may be placed in any of them
+	for name, id := range map[string]int{"own": wpOwn, "another company": wpOther, "on-site (client)": wpOnsite} {
+		if err := execErr(env, `UPDATE offers SET workplace_id = $2 WHERE id = $1`, sent, id); err != nil {
+			t.Fatalf("a workplace of %s: %v", name, err)
+		}
 	}
 	if err := execErr(env, `UPDATE offers SET offer_token_hash = $2::bytea, offer_token_expiry = now() WHERE id = $1`, sent, hash); err != nil {
 		t.Fatalf("a token on a sent offer: %v", err)

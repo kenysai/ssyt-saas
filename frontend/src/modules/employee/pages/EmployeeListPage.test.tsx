@@ -20,8 +20,8 @@ const companies = [
   { id: 2, name: '子公司', is_wecom_synced: false },
 ] as Company[]
 
-const wp = (id: number, company_id: number, name: string, extra: Partial<Workplace> = {}) =>
-  ({ id, company_id, company_name: company_id === 1 ? '我司' : '子公司', name, type: 'own', is_active: true, ...extra }) as Workplace
+const wp = (id: number, company_id: number | null, name: string, extra: Partial<Workplace> = {}) =>
+  ({ id, company_id, company_name: company_id === 1 ? '我司' : '子公司', client_id: null, client_name: '', name, type: 'own', is_active: true, ...extra }) as Workplace
 const workplaces = [
   wp(10, 1, '陆家嘴'),
   wp(11, 1, '北京办公室', { is_active: false }),
@@ -131,7 +131,7 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     expect(await optionNames(selectOf(screen, 'Base地'))).toEqual(['全部', '北京', '上海', '绍兴'])
   })
 
-  it('narrows the workplace filter to the chosen company and clears a workplace of another company', async () => {
+  it('lists every workplace in the filter, whatever its company, and keeps the workplace when the company changes', async () => {
     const list = show()
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
@@ -139,9 +139,9 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     await choose(selectOf(screen, '职场'), '陆家嘴（我司）')
     await userEvent.keyboard('{Escape}')
     await choose(selectOf(screen, '公司'), '子公司')
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ company_id: 2, workplace_id: undefined })))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ company_id: 2, workplace_id: 10 })))
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '杭州办公室'])
+    expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）'])
   })
 
   it('filters by project and supports "无数据" (-1) on both project and department filters', async () => {
@@ -172,18 +172,18 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
 })
 
 describe('EmployeeListPage: workplace and Base地 in the form', () => {
-  it('offers only the active workplaces of the chosen company, and clears the choice when the company changes', async () => {
+  it('offers every active workplace whatever the company, and keeps the choice when the company changes', async () => {
     show()
     const dialog = await openAdd()
     expect(selectOf(dialog, '公司')).toHaveTextContent('我司')
     const workplace = selectOf(dialog, '职场')
-    expect(await optionNames(workplace)).toEqual(['不设置', '陆家嘴我司', '广州办公室我司']) // the name and the 我司 tag
+    expect(await optionNames(workplace)).toEqual(['不设置', '陆家嘴我司', '杭州办公室我司', '广州办公室我司']) // name and type tag
     await choose(workplace, '广州办公室 我司')
     expect(workplace).toHaveTextContent('广州办公室')
 
     await choose(selectOf(dialog, '公司'), '子公司')
-    expect(selectOf(dialog, '职场')).not.toHaveTextContent('广州办公室')
-    expect(await optionNames(selectOf(dialog, '职场'))).toEqual(['不设置', '杭州办公室我司'])
+    expect(selectOf(dialog, '职场')).toHaveTextContent('广州办公室')
+    expect(await optionNames(selectOf(dialog, '职场'))).toEqual(['不设置', '陆家嘴我司', '杭州办公室我司', '广州办公室我司'])
   })
 
   it('shows each workplace by its name with a 我司/ISV tag, in the order of the server, and only the name once picked', async () => {
@@ -198,10 +198,10 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     expect(workplace).toHaveTextContent(/^阿里驻场$/)
   })
 
-  it('says so when the company has no workplace', async () => {
+  it('says so when there is no active workplace', async () => {
     show([])
     const dialog = await openAdd()
-    expect(await within(dialog).findByText(/该公司还没有职场/)).toBeInTheDocument()
+    expect(await within(dialog).findByText(/还没有可选的职场/)).toBeInTheDocument()
   })
 
   it('suggests the Base地 list and also takes any other text', async () => {
@@ -302,14 +302,14 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ workplace_id: 0, base_city: '' })))
   })
 
-  it('clears the workplace when the company is changed in an edit', async () => {
+  it('keeps the workplace when the company is changed in an edit', async () => {
     show()
     const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(zhang))
     const dialog = await openEdit('张三')
     await choose(selectOf(dialog, '公司'), '子公司')
-    expect(selectOf(dialog, '职场')).not.toHaveTextContent('陆家嘴')
+    expect(selectOf(dialog, '职场')).toHaveTextContent('陆家嘴')
     await save(dialog)
-    await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ company_id: 2, workplace_id: 0, base_city: '上海' })))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ company_id: 2, workplace_id: 10, base_city: '上海' })))
   })
 
   it('keeps the workplace when the same company is chosen again', async () => {

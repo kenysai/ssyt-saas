@@ -10,7 +10,7 @@ interface OfferFormProps {
   form: OfferFormState
   onChange: (form: OfferFormState) => void
   companies: Company[] // the companies that may issue offers
-  workplaces: Workplace[] // the active workplaces; the form offers those of the chosen company
+  workplaces: Workplace[] // the active workplaces; any of them may be the offer's base
   isNew: boolean // a new offer is checked and previewed first; an existing draft is saved as it is
   busy?: boolean
   onSubmit: () => void
@@ -25,17 +25,13 @@ export function OfferForm({ form, onChange, companies, workplaces, isNew, busy, 
   const [oddSalary, setOddSalary] = useState<'low' | 'high' | null>(null)
 
   const set = (patch: Partial<OfferFormState>) => onChange({ ...form, ...patch })
-  const companyWorkplaces = workplaces.filter((w) => String(w.company_id) === form.companyId)
 
-  // A new company: the workplace goes, and with it what the workplace brought (base, address, salary structure,
-  // social insurance note), which describes another company's site. Nothing is cleared when no workplace was picked.
-  const pickCompany = (companyId: string) => {
-    const brought = form.workplaceId ? { base: '', workLocation: '', salaryStructure: '', socialInsuranceNote: '' } : {}
-    onChange({ ...form, ...brought, companyId, workplaceId: '' })
-  }
+  // A new company no longer drops the workplace: a workplace belongs to a company or a client, not to the company
+  // issuing the offer, so it stays valid.
+  const pickCompany = (companyId: string) => set({ companyId })
 
   const pickWorkplace = (id: string) => {
-    const w = companyWorkplaces.find((x) => String(x.id) === id)
+    const w = workplaces.find((x) => String(x.id) === id)
     if (w) onChange(applyWorkplace(form, w))
     else set({ workplaceId: '' })
   }
@@ -76,7 +72,7 @@ export function OfferForm({ form, onChange, companies, workplaces, isNew, busy, 
           <MenuItem key={c.id} value={String(c.id)}>{c.display_name === c.name ? c.name : `${c.display_name} · ${c.name}`}</MenuItem>
         ))}
       </TextField>
-      {companyWorkplaces.length > 0 && (
+      {workplaces.length > 0 && (
         <TextField
           select
           size="small"
@@ -87,7 +83,7 @@ export function OfferForm({ form, onChange, companies, workplaces, isNew, busy, 
           onChange={(e) => pickWorkplace(e.target.value)}
         >
           <MenuItem value="">{t('recruit.label.offer.noWorkplace')}</MenuItem>
-          {companyWorkplaces.map((w) => <MenuItem key={w.id} value={String(w.id)}>{w.name}</MenuItem>)}
+          {workplaces.map((w) => <MenuItem key={w.id} value={String(w.id)}>{w.name}</MenuItem>)}
         </TextField>
       )}
       {text('position', t('recruit.field.offer.position'), { slotProps: { htmlInput: { maxLength: 128 } } })}

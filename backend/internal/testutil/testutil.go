@@ -631,8 +631,15 @@ func (e *Env) Company(t testing.TB, name, prefix string, width, next int) int {
 // its id.
 func (e *Env) Workplace(t testing.TB, companyID int, name string) int {
 	t.Helper()
-	return e.QueryInt(t, `INSERT INTO workplaces (company_id, name, sort_key) VALUES ($1,$2,$3) RETURNING id`,
+	return e.QueryInt(t, `INSERT INTO workplaces (company_id, name, sort_key, type) VALUES ($1,$2,$3,'own') RETURNING id`,
 		companyID, name, pinyinsort.Key(name))
+}
+
+// OnsiteWorkplace inserts an active on-site workplace of the client and returns its id.
+func (e *Env) OnsiteWorkplace(t testing.TB, clientID int, name string) int {
+	t.Helper()
+	return e.QueryInt(t, `INSERT INTO workplaces (client_id, name, sort_key, type) VALUES ($1,$2,$3,'onsite') RETURNING id`,
+		clientID, name, pinyinsort.Key(name))
 }
 
 var empSeq int

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dgt-saas/backend/internal/modules/workplace"
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -709,8 +708,8 @@ func constraintError(err error) error {
 		return nil
 	}
 	switch {
-	case pgErr.Code == "23503" && pgErr.ConstraintName == "fk_employees_workplace_company":
-		return ErrWorkplaceCompanyMismatch
+	case pgErr.Code == "23503" && pgErr.ConstraintName == "fk_employees_workplace":
+		return ErrWorkplaceNotFound
 	case pgErr.Code == "23503" && pgErr.ConstraintName == "employees_company_id_fkey":
 		return ErrCompanyNotFound
 	case pgErr.Code == "23505" && pgErr.ConstraintName == "employees_employee_no_key":
@@ -752,17 +751,16 @@ func (r *Repository) missingDepartment(ctx context.Context, ids []int) (int, err
 
 // workplaceRef is what validating an employee's workplace needs.
 type workplaceRef struct {
-	ID        int
-	CompanyID int
-	Name      string
-	IsActive  bool
+	ID       int
+	Name     string
+	IsActive bool
 }
 
 // workplaceRef reads a non-deleted workplace; nil when there is none.
 func (r *Repository) workplaceRef(ctx context.Context, id int) (*workplaceRef, error) {
 	w := &workplaceRef{}
-	err := r.pool.QueryRow(ctx, `SELECT id, company_id, name, is_active FROM workplaces WHERE id = $1 AND deleted_at IS NULL`, id).
-		Scan(&w.ID, &w.CompanyID, &w.Name, &w.IsActive)
+	err := r.pool.QueryRow(ctx, `SELECT id, name, is_active FROM workplaces WHERE id = $1 AND deleted_at IS NULL`, id).
+		Scan(&w.ID, &w.Name, &w.IsActive)
 	if err == pgx.ErrNoRows {
 		return nil, nil
 	}
@@ -881,65 +879,36 @@ func (r *Repository) listedBaseCities(ctx context.Context) ([]string, error) {
 	return out, rows.Err()
 }
 
-// importWorkplaces maps a company to the names of its non-deleted workplaces.
-type importWorkplaces map[int]*importCompany
+// importWorkplaces maps the key of a workplace name to its id: names are unique across all workplaces, so a row
+// resolves the same way whatever company it lands in.
+type importWorkplaces map[string]int
 
-type importCompany struct {
-	name       string
-	workplaces []importWorkplace
-}
-
-type importWorkplace struct {
-	id   int
-	name string
-}
-
-// find resolves the text of an import cell to a workplace of the company by name, ignoring case and whitespace
-// like the unique index does (so there is at most one). Inactive workplaces are found too; whether they may be
-// chosen is the employee rules' call.
-func (m importWorkplaces) find(companyID *int, text string) (int, error) {
+// find resolves the text of an import cell to a workplace by name, ignoring case and whitespace like the unique
+// index does (so there is at most one). Inactive workplaces are found too; whether they may be chosen is the
+// employee rules' call.
+func (m importWorkplaces) find(text string) (int, error) {
 	text = strings.TrimSpace(text)
-	if companyID == nil {
-		return 0, importWorkplaceError(text, "", true)
+	if id, ok := m[textkey.Key(text)]; ok {
+		return id, nil
 	}
-	c := m[*companyID]
-	if c == nil {
-		return 0, importWorkplaceError(text, "", false)
-	}
-	key := textkey.Key(text)
-	for _, w := range c.workplaces {
-		if textkey.Key(w.name) == key {
-			return w.id, nil
-		}
-	}
-	return 0, importWorkplaceError(text, c.name, false)
+	return 0, ErrImportWorkplaceNotFound.With("workplace", text)
 }
 
-// importWorkplaces reads every company's live workplaces in one query.
+// importWorkplaces reads every live workplace in one query.
 func (r *Repository) importWorkplaces(ctx context.Context) (importWorkplaces, error) {
-	rows, err := r.pool.Query(ctx, `
-		SELECT w.company_id, c.name, w.id, w.name
-		FROM workplaces w JOIN companies c ON c.id = w.company_id
-		WHERE w.deleted_at IS NULL AND c.deleted_at IS NULL
-		ORDER BY w.company_id, `+workplace.OrderBy("w"))
+	rows, err := r.pool.Query(ctx, `SELECT id, name FROM workplaces WHERE deleted_at IS NULL`)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load workplaces: %w", err)
 	}
 	defer rows.Close()
 	out := importWorkplaces{}
 	for rows.Next() {
-		var companyID int
-		var companyName string
-		var w importWorkplace
-		if err := rows.Scan(&companyID, &companyName, &w.id, &w.name); err != nil {
+		var id int
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
 			return nil, err
 		}
-		c := out[companyID]
-		if c == nil {
-			c = &importCompany{name: companyName}
-			out[companyID] = c
-		}
-		c.workplaces = append(c.workplaces, w)
+		out[textkey.Key(name)] = id
 	}
 	return out, rows.Err()
 }

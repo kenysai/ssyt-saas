@@ -98,6 +98,7 @@ func TestWorkplaceErrorCodes(t *testing.T) {
 	other := env.Company(t, "Beta", "B", 4, 1)
 	wp := env.Workplace(t, cid, "上海")
 	used := env.Workplace(t, cid, "北京")
+	env.Workplace(t, other, "广州") // names are global: another company's workplace holds its name too
 	env.Exec(t, `UPDATE employees SET workplace_id = $1 WHERE id = $2`, used, env.Employee(t, "员工"))
 	body := func(change func(m map[string]any)) map[string]any {
 		m := map[string]any{"company_id": cid, "name": "深圳", "is_active": true}
@@ -131,9 +132,14 @@ func TestWorkplaceErrorCodes(t *testing.T) {
 			status: 409, code: "WORKPLACE_NAME_TAKEN"},
 		{name: "update without is_active", method: "PUT", path: path, body: body(func(m map[string]any) { delete(m, "is_active") }),
 			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "is_active"}},
-		{name: "move to another company", method: "PUT", path: path, body: body(func(m map[string]any) { m["company_id"] = other }),
-			status: 400, code: "WORKPLACE_COMPANY_IMMUTABLE"},
+		{name: "on-site without a client", method: "PUT", path: path, body: body(func(m map[string]any) { m["type"] = "onsite" }),
+			status: 400, code: "WORKPLACE_CLIENT_REQUIRED"},
+		{name: "on-site with an unknown client", method: "PUT", path: path, body: body(func(m map[string]any) {
+			m["type"], m["client_id"] = "onsite", 999999
+		}), status: 400, code: "WORKPLACE_CLIENT_NOT_FOUND"},
 		{name: "rename onto another", method: "PUT", path: path, body: body(func(m map[string]any) { m["name"] = "北京" }),
+			status: 409, code: "WORKPLACE_NAME_TAKEN"},
+		{name: "rename onto another company's", method: "PUT", path: path, body: body(func(m map[string]any) { m["name"] = "广州" }),
 			status: 409, code: "WORKPLACE_NAME_TAKEN"},
 		{name: "id not a number", method: "PUT", path: "/api/workplaces/abc", body: body(nil), status: 400, code: "REQUEST_PARAM_INVALID",
 			details: map[string]any{"param": "id"}},

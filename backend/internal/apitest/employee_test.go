@@ -313,7 +313,7 @@ func TestEmployeeImportSkipDuplicatesAndDepartmentScope(t *testing.T) {
 				"name":            "NewEmp",
 				"english_name":    "Alice",
 				"employee_no":     "E002",
-				"tech_stack":      "Go",
+				"tech_stack":      []string{"Go"},
 				"department_ids":  []int{dept1, dept2},
 				"primary_dept_id": dept2,
 			},
@@ -324,8 +324,8 @@ func TestEmployeeImportSkipDuplicatesAndDepartmentScope(t *testing.T) {
 	if int(res["created"].(float64)) != 1 || int(res["skipped"].(float64)) != 1 {
 		t.Fatalf("expected created=1 skipped=1, got %v", res)
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE employee_no='E002' AND english_name='Alice' AND tech_stack='Go'`); n != 1 {
-		t.Fatalf("expected E002 with english_name=Alice and tech_stack=Go, got %d", n)
+	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE employee_no='E002' AND english_name='Alice' AND tech_stack='{Go}'`); n != 1 {
+		t.Fatalf("expected E002 with english_name=Alice and tech_stack={Go}, got %d", n)
 	}
 	if n := env.QueryInt(t, `SELECT department_id FROM employee_departments e JOIN employees emp ON emp.id=e.employee_id WHERE emp.employee_no='E002' AND e.is_primary=true`); n != dept2 {
 		t.Fatalf("expected primary_dept_id=%d, got %d", dept2, n)

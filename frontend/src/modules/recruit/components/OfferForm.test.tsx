@@ -10,19 +10,20 @@ import { OfferForm } from './OfferForm'
 
 const company = (id: number, name: string, extra: Partial<Company> = {}) => ({ id, name, display_name: name, is_default: false, ...extra }) as Company
 const companies = [company(1, '甲公司'), company(2, '乙公司', { display_name: '乙品牌', is_default: true })]
-const workplace = (id: number, company_id: number, name: string, extra: Partial<Workplace> = {}) =>
-  ({ id, company_id, name, address: '', offer_salary_structure: '', offer_social_insurance_note: '', ...extra }) as Workplace
+const workplace = (id: number, company_id: number | null, name: string, extra: Partial<Workplace> = {}) =>
+  ({ id, company_id, client_id: null, client_name: '', type: 'own', name, address: '', offer_salary_structure: '', offer_social_insurance_note: '', is_active: true, ...extra }) as Workplace
 const workplaces = [
   workplace(10, 1, '甲园区', { address: '甲路 1 号', offer_salary_structure: '甲结构', offer_social_insurance_note: '甲社保' }),
   workplace(11, 1, '空园区'),
   workplace(20, 2, '乙园区', { address: '乙路 2 号' }),
 ]
+const onsite = workplace(30, null, '驻场园区', { type: 'onsite', client_id: 7, client_name: '滴滴' })
 
 // The form is controlled: this holds its state the way OfferTab does.
-function Harness({ initial, onSubmit, isNew = true, spy }: { initial?: Partial<OfferFormState>; onSubmit: () => void; isNew?: boolean; spy?: (f: OfferFormState) => void }) {
+function Harness({ initial, onSubmit, isNew = true, spy, offered = workplaces }: { initial?: Partial<OfferFormState>; onSubmit: () => void; isNew?: boolean; spy?: (f: OfferFormState) => void; offered?: Workplace[] }) {
   const [form, setForm] = useState<OfferFormState>({ ...emptyOfferForm('后端工程师'), ...initial })
   spy?.(form)
-  return <OfferForm form={form} onChange={setForm} companies={companies} workplaces={workplaces} isNew={isNew} onSubmit={onSubmit} onCancel={() => {}} />
+  return <OfferForm form={form} onChange={setForm} companies={companies} workplaces={offered} isNew={isNew} onSubmit={onSubmit} onCancel={() => {}} />
 }
 
 const show = (props: Parameters<typeof Harness>[0]) => {
@@ -40,7 +41,8 @@ describe('OfferForm', () => {
   it('starts with no company, no workplace, empty texts and the three default numbers', () => {
     show({ onSubmit: vi.fn() })
     expect(screen.getByRole('combobox', { name: /签发公司/ })).not.toHaveTextContent(/[^\s\u200b]/)
-    expect(screen.queryByRole('combobox', { name: /办公基地/ })).not.toBeInTheDocument()
+    // Every workplace is offered from the start: none of them needs a company to be picked first.
+    expect(screen.getByRole('combobox', { name: /办公基地/ })).not.toHaveTextContent(/[^\s\u200b]/)
     expect(screen.getByLabelText('聘用岗位')).toHaveValue('后端工程师')
     for (const label of ['薪资结构', '上班时间', '报到地址', '社保公积金说明', '其他福利', 'HR 备注（内部）', '报到时间段']) expect(screen.getByLabelText(label), label).toHaveValue('')
     expect(screen.getByLabelText('劳动合同期限（年）')).toHaveValue(3)
@@ -95,11 +97,11 @@ describe('OfferForm', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1)
   })
 
-  it('offers the workplaces of the chosen company only, and fills the address and defaults the workplace has', async () => {
-    const state = show({ onSubmit: vi.fn(), initial: { salaryStructure: '手填结构', workLocation: '手填地址' } })
+  it('offers every active workplace, whatever company or client it belongs to, and fills the address and defaults the workplace has', async () => {
+    const state = show({ onSubmit: vi.fn(), initial: { salaryStructure: '手填结构', workLocation: '手填地址' }, offered: [...workplaces, onsite] })
     await pick(/签发公司/, '甲公司')
     await userEvent.click(screen.getByRole('combobox', { name: /办公基地/ }))
-    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['不选择', '甲园区', '空园区'])
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['不选择', '甲园区', '空园区', '乙园区', '驻场园区'])
     await userEvent.click(screen.getByRole('option', { name: '甲园区' }))
     expect(state.form).toMatchObject({ workplaceId: '10', base: '甲园区', workLocation: '甲路 1 号', salaryStructure: '甲结构', socialInsuranceNote: '甲社保' })
     expect(screen.getByLabelText('报到地址')).toHaveValue('甲路 1 号')
@@ -111,14 +113,14 @@ describe('OfferForm', () => {
     expect(state.form).toMatchObject({ workplaceId: '11', base: '空园区', workLocation: '手填地址', salaryStructure: '手填结构' })
   })
 
-  it('offers the workplaces of the new company only when the company changes', async () => {
+  it('keeps the same workplaces when the company changes', async () => {
     show({ onSubmit: vi.fn(), initial: { companyId: '1', workplaceId: '10' } })
     await pick(/签发公司/, '乙品牌 · 乙公司')
     await userEvent.click(screen.getByRole('combobox', { name: /办公基地/ }))
-    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['不选择', '乙园区'])
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['不选择', '甲园区', '空园区', '乙园区'])
   })
 
-  it('takes what the old workplace brought out of the form when the company changes, so it cannot leak into another company\'s offer', async () => {
+  it('keeps the workplace and what it brought when the company changes, since a workplace is not that company\'s', async () => {
     const state = show({
       onSubmit: vi.fn(),
       initial: {
@@ -127,8 +129,10 @@ describe('OfferForm', () => {
       },
     })
     await pick(/签发公司/, '乙品牌 · 乙公司')
-    expect(state.form).toMatchObject({ companyId: '2', workplaceId: '', base: '', workLocation: '', salaryStructure: '', socialInsuranceNote: '' })
-    expect(state.form).toMatchObject({ position: '工程师', benefits: '年假' }) // what has nothing to do with the workplace stays
+    expect(state.form).toMatchObject({
+      companyId: '2', workplaceId: '10', base: '甲园区', workLocation: '甲路 1 号', salaryStructure: '甲结构', socialInsuranceNote: '甲社保',
+      position: '工程师', benefits: '年假',
+    })
   })
 
   it('keeps hand-typed texts when the company changes and no workplace was picked', async () => {

@@ -100,7 +100,7 @@ func (s *Service) CreateWith(ctx context.Context, req *CreateEmployeeRequest, ch
 		if err != nil {
 			return nil, err
 		}
-		if err := checkWorkplace(ref, &companyID, true); err != nil {
+		if err := checkWorkplace(ref, true); err != nil {
 			return nil, err
 		}
 		workplaceID = &ref.ID
@@ -640,9 +640,9 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 		emp.CompanyID = req.CompanyID
 	}
 
-	// Workplace: nil = unchanged, 0 = clear. Whenever the company or the workplace changes, the resulting
-	// workplace must belong to the resulting company (so a company change needs a new workplace or a clear).
-	if newWorkplaceID := resolveWorkplace(emp.WorkplaceID, req.WorkplaceID); req.WorkplaceID != nil || companyChanged {
+	// Workplace: nil = unchanged, 0 = clear. Any live workplace may be chosen: it no longer has to belong to the
+	// employee's company.
+	if newWorkplaceID := resolveWorkplace(emp.WorkplaceID, req.WorkplaceID); req.WorkplaceID != nil {
 		workplaceChanged := !sameInt(newWorkplaceID, emp.WorkplaceID)
 		var newName string
 		if newWorkplaceID != nil {
@@ -650,7 +650,7 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 			if err != nil {
 				return nil, err
 			}
-			if err := checkWorkplace(ref, emp.CompanyID, workplaceChanged); err != nil {
+			if err := checkWorkplace(ref, workplaceChanged); err != nil {
 				return nil, err
 			}
 			newName = ref.Name
@@ -922,7 +922,7 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 		result.Duplicates = dups
 	}
 
-	// Workplaces are read once for the whole import and matched by name inside the company each row lands in.
+	// Workplaces are read once for the whole import and matched by name: names are unique across all of them.
 	var workplaces importWorkplaces
 	for _, row := range req.Rows {
 		if strings.TrimSpace(row.Workplace) != "" {
@@ -932,7 +932,6 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 			break
 		}
 	}
-	var defaultCompanyID int // resolved on first use: where new rows land
 
 	for _, row := range req.Rows {
 		r := ImportResultRow{EmployeeNo: row.EmployeeNo, Name: row.Name}
@@ -980,22 +979,11 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 			continue
 		}
 
-		// A new row lands in the default (WeCom-synced) company, an overwritten one stays in its own;
-		// the workplace is looked up there.
+		// A workplace cell is matched by name across all workplaces: it no longer has to belong to the employee's
+		// (or a new row's default) company.
 		var workplaceID *int
 		if text := strings.TrimSpace(row.Workplace); text != "" && !isSkip {
-			var companyID *int
-			if isUpdate {
-				companyID = emp.CompanyID
-			} else {
-				if defaultCompanyID == 0 {
-					if defaultCompanyID, err = company.SyncedCompanyID(ctx, s.dbPool); err != nil {
-						return nil, err
-					}
-				}
-				companyID = &defaultCompanyID
-			}
-			id, err := workplaces.find(companyID, text)
+			id, err := workplaces.find(text)
 			if err != nil {
 				r.fail(err)
 				result.Errors++

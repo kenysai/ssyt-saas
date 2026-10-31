@@ -52,8 +52,6 @@ func TestEmployeeErrorCodes(t *testing.T) {
 			status: 400, code: "EMPLOYEE_WORKPLACE_NOT_FOUND"},
 		{name: "inactive workplace", method: "POST", path: "/api/employees", body: create(func(m map[string]any) { m["workplace_id"] = off }),
 			status: 400, code: "EMPLOYEE_WORKPLACE_INACTIVE"},
-		{name: "another company's workplace", method: "POST", path: "/api/employees", body: create(func(m map[string]any) { m["workplace_id"] = otherWp }),
-			status: 400, code: "EMPLOYEE_WORKPLACE_COMPANY_MISMATCH"},
 		{name: "base city too long", method: "POST", path: "/api/employees", body: create(func(m map[string]any) { m["base_city"] = strings.Repeat("城", 51) }),
 			status: 400, code: "EMPLOYEE_BASE_CITY_TOO_LONG", details: map[string]any{"max": float64(50)}},
 		{name: "employee number taken", method: "POST", path: "/api/employees", body: create(func(m map[string]any) { m["employee_no"] = "LIVE-1" }),
@@ -75,8 +73,6 @@ func TestEmployeeErrorCodes(t *testing.T) {
 		{name: "update to an unknown company", method: "PUT", path: path, body: map[string]any{"company_id": 999999}, status: 400, code: "EMPLOYEE_COMPANY_NOT_FOUND"},
 		{name: "update to an unknown department", method: "PUT", path: path, body: map[string]any{"department_ids": []int{999999}},
 			status: 400, code: "EMPLOYEE_DEPARTMENT_NOT_FOUND", details: map[string]any{"id": float64(999999)}},
-		{name: "update to another company's workplace", method: "PUT", path: path, body: map[string]any{"workplace_id": otherWp},
-			status: 400, code: "EMPLOYEE_WORKPLACE_COMPANY_MISMATCH"},
 		{name: "delete unknown", method: "DELETE", path: "/api/employees/999999", status: 404, code: "EMPLOYEE_NOT_FOUND"},
 
 		{name: "assign without a department", method: "POST", path: path + "/departments", body: map[string]any{},
@@ -117,6 +113,19 @@ func TestEmployeeErrorCodes(t *testing.T) {
 	if n := env.QueryInt(t, `SELECT count(*) FROM employee_hr_profiles WHERE employee_id = $1`, emp); n != 0 {
 		t.Error("a refused HR profile was written")
 	}
+
+	// 000213 decoupled the workplace from the employee's own company: another company's active workplace is valid.
+	created := env.Do(t, testutil.Admin, "POST", "/api/employees", create(func(m map[string]any) { m["workplace_id"] = otherWp }))
+	if created.Status != 201 {
+		t.Fatalf("an employee could not take another company's workplace: %s", created.String())
+	}
+	moved := env.Do(t, testutil.Admin, "PUT", path, map[string]any{"workplace_id": otherWp})
+	if moved.Status != 200 {
+		t.Errorf("an employee could not be moved to another company's workplace: %s", moved.String())
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE workplace_id = $1 AND deleted_at IS NULL`, otherWp); n != 2 {
+		t.Errorf("employees in the other company's workplace: %d, want 2", n)
+	}
 	_, _ = pid, wp
 }
 
@@ -150,8 +159,8 @@ func TestEmployeeImportRowErrorCodes(t *testing.T) {
 		byNo[r["employee_no"].(string)] = r
 	}
 	wantRowError(t, byNo["R-0"], "EMPLOYEE_NAME_REQUIRED", "员工姓名不能为空")
-	wantRowError(t, byNo["R-1"], "EMPLOYEE_IMPORT_WORKPLACE_NOT_FOUND", "公司「我司」没有名为「不存在」的职场")
-	if d, _ := byNo["R-1"]["error_details"].(map[string]any); d["company"] != "我司" || d["workplace"] != "不存在" {
+	wantRowError(t, byNo["R-1"], "EMPLOYEE_IMPORT_WORKPLACE_NOT_FOUND", "找不到名为「不存在」的职场")
+	if d, _ := byNo["R-1"]["error_details"].(map[string]any); d["workplace"] != "不存在" {
 		t.Errorf("R-1 details: %v", byNo["R-1"]["error_details"])
 	}
 	wantRowError(t, byNo["R-2"], "EMPLOYEE_IMPORT_WORKPLACE_INACTIVE", "职场「停用职场」已停用，不能再分配给员工")

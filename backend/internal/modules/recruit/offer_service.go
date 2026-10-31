@@ -40,12 +40,13 @@ func (s *Service) useIssuer(ctx context.Context, tx pgx.Tx, companyID int, errIn
 	return c, nil
 }
 
-// checkWorkplace refuses a workplace that is not an enabled workplace of the company.
+// checkWorkplace refuses a workplace that is missing or not enabled. Any workplace may be chosen, whatever its
+// company or client: an offer to a 我司 company can name a workplace at a client's site.
 func (s *Service) checkWorkplace(ctx context.Context, tx pgx.Tx, f offerFields) error {
 	if f.WorkplaceID == nil {
 		return nil
 	}
-	ok, err := s.repo.WorkplaceUsable(ctx, tx, *f.WorkplaceID, f.CompanyID)
+	ok, err := s.repo.WorkplaceUsable(ctx, tx, *f.WorkplaceID)
 	if err != nil {
 		return err
 	}

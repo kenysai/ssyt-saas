@@ -43,15 +43,13 @@ func sameInt(a, b *int) bool {
 }
 
 // checkWorkplace validates the workplace an employee ends up with. ref is the non-deleted workplace row
-// (nil = not found), companyID the employee's company after the change. The workplace must belong to that
-// company; it must also be active, but only when the employee is newly given it (an inactive workplace
-// someone already works at stays valid, it just cannot be picked again).
-func checkWorkplace(ref *workplaceRef, companyID *int, newlyChosen bool) error {
+// (nil = not found). Any workplace may be chosen, whatever its company or client: it must only be active, and only
+// when it is newly given (an inactive workplace someone already works at stays valid, it just cannot be picked
+// again).
+func checkWorkplace(ref *workplaceRef, newlyChosen bool) error {
 	switch {
 	case ref == nil:
 		return ErrWorkplaceNotFound
-	case companyID == nil || ref.CompanyID != *companyID:
-		return ErrWorkplaceCompanyMismatch
 	case newlyChosen && !ref.IsActive:
 		return ErrWorkplaceInactive
 	}

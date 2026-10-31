@@ -156,8 +156,8 @@ func (r *Repository) companyUsable(ctx context.Context, q Querier, id int) (bool
 	return r.exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM companies WHERE id = $1 AND deleted_at IS NULL)`, id)
 }
 
-func (r *Repository) workplaceUsable(ctx context.Context, q Querier, id, companyID int) (bool, error) {
-	return r.exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM workplaces WHERE id = $1 AND company_id = $2 AND is_active AND deleted_at IS NULL)`, id, companyID)
+func (r *Repository) workplaceUsable(ctx context.Context, q Querier, id int) (bool, error) {
+	return r.exists(ctx, q, `SELECT EXISTS (SELECT 1 FROM workplaces WHERE id = $1 AND is_active AND deleted_at IS NULL)`, id)
 }
 
 func (r *Repository) projectUsable(ctx context.Context, q Querier, id int) (bool, error) {

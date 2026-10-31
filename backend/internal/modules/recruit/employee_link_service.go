@@ -192,7 +192,7 @@ func (s *Service) EmployeeDraft(ctx context.Context, id int, scope EmployeeScope
 		return nil, err
 	}
 	if offer.WorkplaceID != nil && u.Company {
-		if u.Workplace, err = s.repo.workplaceUsable(ctx, q, *offer.WorkplaceID, offer.CompanyID); err != nil {
+		if u.Workplace, err = s.repo.workplaceUsable(ctx, q, *offer.WorkplaceID); err != nil {
 			return nil, err
 		}
 	}

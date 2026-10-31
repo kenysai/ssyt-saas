@@ -622,8 +622,8 @@
       "projectHint": "Optional. The employee is assigned to this project at 100% from the hire date (today if empty).",
       "noProject": "No project",
       "employeeNoAuto": "Generated automatically on save",
-      "workplaceHint": "Only workplaces of the employee's company can be chosen; choose again after changing the company",
-      "workplaceNoOptions": "This company has no workplace yet. Add one under System settings > Workplaces",
+      "workplaceHint": "Any active workplace can be chosen, whatever the employee's company",
+      "workplaceNoOptions": "No workplace to choose yet. Add one under System settings > Workplaces",
       "workplaceInactive": "{{name}} (inactive)",
       "baseCityHint": "Pick from the list or type another city (up to 50 characters)"
     }
@@ -4404,7 +4404,7 @@
     "column": {
       "name": "Workplace name",
       "type": "Type",
-      "company": "Company",
+      "owner": "Belongs to",
       "address": "Address",
       "status": "Status",
       "count": "Employees"
@@ -4413,11 +4413,11 @@
       "offerSalaryStructure": "Default salary structure for offers",
       "offerSocialInsuranceNote": "Default social insurance note for offers",
       "company": "Company",
+      "client": "Client",
       "name": "Workplace name",
       "type": "Workplace type",
       "address": "Address",
-      "active": "Active",
-      "companyLocked": "The company cannot be changed after the workplace is created"
+      "active": "Active"
     },
     "filter": {
       "company": "Company",
@@ -4445,7 +4445,8 @@
       "deleteError": "Failed to delete",
       "nameRequired": "Enter the workplace name",
       "companyRequired": "Choose the company",
-      "duplicate": "This company already has a workplace with that name",
+      "clientRequired": "Choose the client",
+      "duplicate": "A workplace with that name already exists",
       "inUse": "Employees still use this workplace, so it cannot be deleted. Deactivate it instead"
     },
     "label": {
@@ -4884,12 +4885,9 @@
     "EMPLOYEE_DEPARTMENT_NOT_FOUND": "The selected department does not exist.",
     "EMPLOYEE_EFFECTIVE_DATE_INVALID": "The effective date must be YYYY-MM-DD.",
     "EMPLOYEE_GENDER_INVALID": "Gender must be male or female",
-    "EMPLOYEE_IMPORT_COMPANY_NO_WORKPLACES": "The employee's company has no workplaces yet, so \"{{workplace}}\" was not found.",
-    "EMPLOYEE_IMPORT_WORKPLACE_COMPANY_MISMATCH": "Workplace \"{{workplace}}\" does not belong to the employee's company.",
     "EMPLOYEE_IMPORT_WORKPLACE_DELETED": "Workplace \"{{workplace}}\" does not exist or has been deleted.",
     "EMPLOYEE_IMPORT_WORKPLACE_INACTIVE": "Workplace \"{{workplace}}\" is inactive and cannot be given to employees.",
-    "EMPLOYEE_IMPORT_WORKPLACE_NOT_FOUND": "Company \"{{company}}\" has no workplace named \"{{workplace}}\".",
-    "EMPLOYEE_IMPORT_WORKPLACE_NO_COMPANY": "Workplace \"{{workplace}}\" cannot be set: the employee has no company.",
+    "EMPLOYEE_IMPORT_WORKPLACE_NOT_FOUND": "No workplace named \"{{workplace}}\" was found.",
     "EMPLOYEE_NAME_REQUIRED": "The employee name is required.",
     "EMPLOYEE_NOT_FOUND": "The employee does not exist.",
     "EMPLOYEE_NO_TAKEN": "This employee number already exists.",
@@ -4897,7 +4895,6 @@
     "EMPLOYEE_RESIGN_DATE_INVALID": "The resign date must be YYYY-MM-DD.",
     "EMPLOYEE_SALARY_FREQUENCY_INVALID": "The pay period must be monthly, annual or hourly",
     "EMPLOYEE_WECOM_USERID_TAKEN": "This WeCom account is used by another employee.",
-    "EMPLOYEE_WORKPLACE_COMPANY_MISMATCH": "The workplace does not belong to the employee's company.",
     "EMPLOYEE_WORKPLACE_INACTIVE": "The selected workplace is inactive.",
     "EMPLOYEE_WORKPLACE_NOT_FOUND": "The selected workplace does not exist.",
     "FORBIDDEN": "You do not have permission to do this.",
@@ -5016,12 +5013,13 @@
     "WECOM_SYNC_TARGET_DELETED": "The target record has been deleted.",
     "WECOM_SYNC_TARGET_TAKEN": "The target record is already linked to another WeCom record.",
     "WORKPLACE_ADDRESS_TOO_LONG": "The workplace address cannot exceed 255 characters.",
-    "WORKPLACE_COMPANY_IMMUTABLE": "The company of a workplace cannot be changed.",
+    "WORKPLACE_CLIENT_NOT_FOUND": "The selected client does not exist.",
+    "WORKPLACE_CLIENT_REQUIRED": "Choose a client for an on-site workplace.",
     "WORKPLACE_COMPANY_NOT_FOUND": "The selected company does not exist.",
     "WORKPLACE_COMPANY_REQUIRED": "Choose a company.",
     "WORKPLACE_HAS_EMPLOYEES": "The workplace still has employees and cannot be deleted. Deactivate it instead.",
     "WORKPLACE_NAME_REQUIRED": "The workplace name is required.",
-    "WORKPLACE_NAME_TAKEN": "The company already has a workplace with this name.",
+    "WORKPLACE_NAME_TAKEN": "A workplace with this name already exists.",
     "WORKPLACE_NAME_TOO_LONG": "The workplace name cannot exceed 100 characters.",
     "WORKPLACE_NOT_FOUND": "The workplace does not exist.",
     "WORKPLACE_TYPE_INVALID": "The workplace type must be \"Ours\", \"ISV\" or \"On-site\".",

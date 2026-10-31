@@ -18,16 +18,17 @@ type Repository struct{ pool *pgxpool.Pool }
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
 const selectWorkplace = `
-	SELECT w.id, w.company_id, c.name, w.name, w.type, w.address, w.is_active,
+	SELECT w.id, w.company_id, COALESCE(c.name, ''), w.client_id, COALESCE(cl.name, ''), w.name, w.type, w.address, w.is_active,
 		w.offer_salary_structure, w.offer_social_insurance_note,
 		(SELECT COUNT(*) FROM employees e WHERE e.workplace_id = w.id AND e.deleted_at IS NULL),
 		w.created_at, w.updated_at
 	FROM workplaces w
-	JOIN companies c ON c.id = w.company_id`
+	LEFT JOIN companies c ON c.id = w.company_id
+	LEFT JOIN clients cl ON cl.id = w.client_id`
 
 func scanWorkplace(row pgx.Row) (*Workplace, error) {
 	w := &Workplace{}
-	err := row.Scan(&w.ID, &w.CompanyID, &w.CompanyName, &w.Name, &w.Type, &w.Address,
+	err := row.Scan(&w.ID, &w.CompanyID, &w.CompanyName, &w.ClientID, &w.ClientName, &w.Name, &w.Type, &w.Address,
 		&w.IsActive, &w.OfferSalaryStructure, &w.OfferSocialInsuranceNote, &w.EmployeeCount, &w.CreatedAt, &w.UpdatedAt)
 	return w, err
 }
@@ -140,20 +141,36 @@ func pgCode(err error) (code, constraint string) {
 	return "", ""
 }
 
-func (r *Repository) Create(ctx context.Context, companyID int, n *normalized, active bool) (*Workplace, error) {
-	// The company must be live: the foreign key alone would accept a soft-deleted one.
+// checkOwner refuses an owner that is missing or soft-deleted: the foreign key alone would accept a deleted one.
+func (r *Repository) checkOwner(ctx context.Context, companyID, clientID *int) error {
 	var one int
-	if err := r.pool.QueryRow(ctx, `SELECT 1 FROM companies WHERE id = $1 AND deleted_at IS NULL`, companyID).Scan(&one); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrCompanyNotFound
+	if companyID != nil {
+		if err := r.pool.QueryRow(ctx, `SELECT 1 FROM companies WHERE id = $1 AND deleted_at IS NULL`, *companyID).Scan(&one); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrCompanyNotFound
+			}
+			return err
 		}
+		return nil
+	}
+	if err := r.pool.QueryRow(ctx, `SELECT 1 FROM clients WHERE id = $1 AND deleted_at IS NULL`, *clientID).Scan(&one); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrClientNotFound
+		}
+		return err
+	}
+	return nil
+}
+
+func (r *Repository) Create(ctx context.Context, companyID, clientID *int, n *normalized, active bool) (*Workplace, error) {
+	if err := r.checkOwner(ctx, companyID, clientID); err != nil {
 		return nil, err
 	}
 	var id int
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO workplaces (company_id, name, sort_key, type, address, is_active, offer_salary_structure, offer_social_insurance_note)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-		companyID, n.Name, pinyinsort.Key(n.Name), *n.Type, *n.Address, active, *n.OfferSalaryStructure, *n.OfferSocialInsuranceNote).Scan(&id)
+		INSERT INTO workplaces (company_id, client_id, name, sort_key, type, address, is_active, offer_salary_structure, offer_social_insurance_note)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+		companyID, clientID, n.Name, pinyinsort.Key(n.Name), *n.Type, *n.Address, active, *n.OfferSalaryStructure, *n.OfferSocialInsuranceNote).Scan(&id)
 	if err != nil {
 		switch code, _ := pgCode(err); code {
 		case "23505":
@@ -166,13 +183,16 @@ func (r *Repository) Create(ctx context.Context, companyID int, n *normalized, a
 	return r.get(ctx, r.pool, id)
 }
 
-func (r *Repository) Update(ctx context.Context, id int, n *normalized, active bool) (*Workplace, error) {
+func (r *Repository) Update(ctx context.Context, id int, companyID, clientID *int, n *normalized, active bool) (*Workplace, error) {
+	if err := r.checkOwner(ctx, companyID, clientID); err != nil {
+		return nil, err
+	}
 	tag, err := r.pool.Exec(ctx, `
-		UPDATE workplaces SET name = $2, sort_key = $6, type = COALESCE($3, type), address = COALESCE($4, address), is_active = $5,
+		UPDATE workplaces SET company_id = $9, client_id = $10, name = $2, sort_key = $6, type = COALESCE($3, type), address = COALESCE($4, address), is_active = $5,
 			offer_salary_structure = COALESCE($7, offer_salary_structure),
 			offer_social_insurance_note = COALESCE($8, offer_social_insurance_note), updated_at = NOW()
 		WHERE id = $1 AND deleted_at IS NULL`,
-		id, n.Name, n.Type, n.Address, active, pinyinsort.Key(n.Name), n.OfferSalaryStructure, n.OfferSocialInsuranceNote)
+		id, n.Name, n.Type, n.Address, active, pinyinsort.Key(n.Name), n.OfferSalaryStructure, n.OfferSocialInsuranceNote, companyID, clientID)
 	if err != nil {
 		if code, _ := pgCode(err); code == "23505" {
 			return nil, ErrDuplicateName

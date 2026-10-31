@@ -62,20 +62,32 @@ func TestEmployeeCreateWithWorkplaceAndBaseCity(t *testing.T) {
 	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE id=$1 AND workplace_id IS NULL AND base_city IS NULL`, idOf(none)); n != 1 {
 		t.Fatal("none must be stored as NULL")
 	}
-	// a workplace of the explicitly given company is fine
+	// the workplace no longer has to belong to the employee's company: any active one is fine
 	b := createEmp(t, env, map[string]any{"name": "丙", "company_id": other, "workplace_id": otherWp})
 	if w, _ := empWorkplace(t, env, idOf(b)); w != otherWp {
 		t.Fatal("workplace of the given company not stored")
 	}
+	crossed := createEmp(t, env, map[string]any{"name": "戊", "workplace_id": otherWp})
+	if w, _ := empWorkplace(t, env, idOf(crossed)); w != otherWp {
+		t.Fatal("a workplace of another company not stored")
+	}
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/employees", map[string]any{"name": "己", "company_id": cid, "workplace_id": otherWp}), 201)
+	// an on-site workplace belongs to a client, not a company: it can be picked too
+	onsite := env.OnsiteWorkplace(t, env.Client(t, "AClient"), "客户现场")
+	on := createEmp(t, env, map[string]any{"name": "驻场", "workplace_id": onsite})
+	if w, _ := empWorkplace(t, env, idOf(on)); w != onsite {
+		t.Fatal("an on-site workplace not stored")
+	}
+	if w := on["workplace"].(map[string]any); w["name"] != "客户现场" {
+		t.Fatalf("workplace info = %v", w)
+	}
 
 	before := env.QueryInt(t, `SELECT count(*) FROM employees`)
 	for name, body := range map[string]map[string]any{
-		"workplace of another company":          {"name": "x", "workplace_id": otherWp},
-		"workplace of another explicit company": {"name": "x", "company_id": cid, "workplace_id": otherWp},
-		"inactive workplace":                    {"name": "x", "workplace_id": inactive},
-		"unknown workplace":                     {"name": "x", "workplace_id": 999999},
-		"deleted workplace":                     {"name": "x", "workplace_id": gone},
-		"base city too long":                    {"name": "x", "base_city": strings.Repeat("城", 51)},
+		"inactive workplace": {"name": "x", "workplace_id": inactive},
+		"unknown workplace":  {"name": "x", "workplace_id": 999999},
+		"deleted workplace":  {"name": "x", "workplace_id": gone},
+		"base city too long": {"name": "x", "base_city": strings.Repeat("城", 51)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			want(t, env.Do(t, testutil.Admin, "POST", "/api/employees", body), 400)
@@ -142,11 +154,10 @@ func TestEmployeeUpdateWorkplaceAndBaseCityOmittedVersusCleared(t *testing.T) {
 	inactive := env.Workplace(t, cid, "停用")
 	env.Exec(t, `UPDATE workplaces SET is_active = FALSE WHERE id = $1`, inactive)
 	for name, body := range map[string]map[string]any{
-		"workplace of another company": {"workplace_id": otherWp},
-		"inactive workplace":           {"workplace_id": inactive},
-		"unknown workplace":            {"workplace_id": 999999},
-		"base city too long":           {"base_city": strings.Repeat("城", 51)},
-		"valid city with a bad place":  {"base_city": "广州", "workplace_id": otherWp},
+		"inactive workplace":          {"workplace_id": inactive},
+		"unknown workplace":           {"workplace_id": 999999},
+		"base city too long":          {"base_city": strings.Repeat("城", 51)},
+		"valid city with a bad place": {"base_city": "广州", "workplace_id": 999999},
 	} {
 		t.Run(name, func(t *testing.T) {
 			want(t, putEmp(t, env, id, body), 400)
@@ -154,6 +165,11 @@ func TestEmployeeUpdateWorkplaceAndBaseCityOmittedVersusCleared(t *testing.T) {
 				t.Fatalf("a rejected update changed workplace=%d city=%q", w, c)
 			}
 		})
+	}
+	// a workplace of another company is fine now
+	want(t, putEmp(t, env, id, map[string]any{"workplace_id": otherWp}), 200)
+	if w, c := empWorkplace(t, env, id); w != otherWp || c != "上海" {
+		t.Fatalf("a workplace of another company was refused: workplace=%d city=%q", w, c)
 	}
 	want(t, putEmp(t, env, 999999, map[string]any{"workplace_id": wpA}), 404)
 }
@@ -188,7 +204,8 @@ func TestEmployeeKeepsAnInactiveWorkplace(t *testing.T) {
 	}
 }
 
-// Moving an employee to another company needs a workplace of that company or a clear, never a stale one.
+// A workplace belongs to a company or a client, but an employee may work at any of them: changing the company keeps
+// the workplace (it is no longer "stale").
 func TestEmployeeCompanyChangeAndWorkplace(t *testing.T) {
 	env := testutil.New(t)
 	cid := env.DefaultCompanyID(t)
@@ -200,39 +217,29 @@ func TestEmployeeCompanyChangeAndWorkplace(t *testing.T) {
 
 	companyOf := func() int { return env.QueryInt(t, `SELECT company_id FROM employees WHERE id=$1`, id) }
 
-	// the company alone: the old workplace would belong to the wrong company
-	want(t, putEmp(t, env, id, map[string]any{"company_id": other}), 400)
-	if companyOf() != cid {
-		t.Fatal("the company changed although the update was refused")
+	// the company alone keeps the workplace, whatever company the workplace belongs to
+	want(t, putEmp(t, env, id, map[string]any{"company_id": other}), 200)
+	if w, _ := empWorkplace(t, env, id); w != wp || companyOf() != other {
+		t.Fatal("the company change dropped the workplace")
 	}
-	// the company with the old company's workplace
-	want(t, putEmp(t, env, id, map[string]any{"company_id": other, "workplace_id": wp}), 400)
-	// the new company's workplace while keeping the old company
-	want(t, putEmp(t, env, id, map[string]any{"workplace_id": otherWp}), 400)
-	if w, _ := empWorkplace(t, env, id); w != wp || companyOf() != cid {
-		t.Fatal("a refused update changed the employee")
+	// another company's workplace and a clear, both with the company change
+	want(t, putEmp(t, env, id, map[string]any{"company_id": cid, "workplace_id": otherWp}), 200)
+	if w, _ := empWorkplace(t, env, id); w != otherWp || companyOf() != cid {
+		t.Fatal("a workplace of another company not stored")
 	}
-	// the company with a clear
 	want(t, putEmp(t, env, id, map[string]any{"company_id": other, "workplace_id": 0}), 200)
 	if w, _ := empWorkplace(t, env, id); w != 0 || companyOf() != other {
 		t.Fatal("company change with a clear not stored")
 	}
-	// back, with a workplace of the target company
-	want(t, putEmp(t, env, id, map[string]any{"company_id": cid, "workplace_id": wp}), 200)
-	if w, _ := empWorkplace(t, env, id); w != wp || companyOf() != cid {
-		t.Fatal("company change with a workplace not stored")
-	}
 	// an employee without a workplace may change company freely
 	free := env.Employee(t, "自由")
 	want(t, putEmp(t, env, free, map[string]any{"company_id": other}), 200)
-	// the same company in the body is not a change
-	want(t, putEmp(t, env, id, map[string]any{"company_id": cid}), 200)
-	if w, _ := empWorkplace(t, env, id); w != wp {
-		t.Fatal("restating the company dropped the workplace")
+	// the database refuses a workplace that does not exist, and nothing else
+	if _, err := env.Pool.Exec(t.Context(), `UPDATE employees SET workplace_id = 999999 WHERE id = $1`, id); err == nil {
+		t.Fatal("fk_employees_workplace did not hold")
 	}
-	// the database itself refuses a workplace of another company
-	if _, err := env.Pool.Exec(t.Context(), `UPDATE employees SET workplace_id = $1 WHERE id = $2`, otherWp, id); err == nil {
-		t.Fatal("fk_employees_workplace_company did not hold")
+	if _, err := env.Pool.Exec(t.Context(), `UPDATE employees SET workplace_id = $1 WHERE id = $2`, otherWp, id); err != nil {
+		t.Fatalf("fk_employees_workplace refused another company's workplace: %v", err)
 	}
 }
 
@@ -370,9 +377,7 @@ func TestEmployeeImportWorkplaceAndBaseCity(t *testing.T) {
 	cid := env.DefaultCompanyID(t)
 	other := env.Company(t, "Beta", "B", 3, 1)
 	hq := env.Workplace(t, cid, "上海总部")
-	env.Workplace(t, other, "Beta HQ")
-	betaShared := env.Workplace(t, other, "共用名")
-	ownShared := env.Workplace(t, cid, "共用名")
+	betaHQ := env.Workplace(t, other, "Beta HQ")
 	off := env.Workplace(t, cid, "停用职场")
 	env.Exec(t, `UPDATE workplaces SET is_active = FALSE WHERE id = $1`, off)
 
@@ -385,14 +390,13 @@ func TestEmployeeImportWorkplaceAndBaseCity(t *testing.T) {
 	rows := []map[string]any{
 		{"name": "新人甲", "employee_no": "N-1", "workplace": " 上海总部 ", "base_city": " 南京 "},
 		{"name": "新人乙", "employee_no": "N-2", "workplace": "上海总部"},
-		{"name": "新人丙", "employee_no": "N-3", "workplace": "共用名"},    // the default company's one
-		{"name": "新人丁", "employee_no": "N-4", "workplace": "上海 总部"},  // case and spaces are ignored, like the unique name
-		{"name": "错一", "employee_no": "E-1", "workplace": "Beta HQ"}, // another company's
-		{"name": "错二", "employee_no": "E-2", "workplace": "不存在"},
+		{"name": "新人丙", "employee_no": "N-3", "workplace": "Beta HQ"}, // another company's workplace
+		{"name": "新人丁", "employee_no": "N-4", "workplace": "上海 总部"},   // case and spaces are ignored
+		{"name": "错一", "employee_no": "E-1", "workplace": "不存在"},
 		{"name": "错三", "employee_no": "E-3", "workplace": "停用职场"}, // inactive
 		{"name": "错四", "employee_no": "E-4", "base_city": strings.Repeat("城", 51)},
-		{"name": "Beta 员工", "employee_no": "B-1", "workplace": "共用名"}, // overwrite: the employee's own company
-		{"name": "保持", "employee_no": "K-1"},                          // overwrite with empty cells: unchanged
+		{"name": "Beta 员工", "employee_no": "B-1", "workplace": "上海总部"}, // overwrite: any workplace
+		{"name": "保持", "employee_no": "K-1"},                           // overwrite with empty cells: unchanged
 	}
 	r := env.Do(t, testutil.Admin, "POST", "/api/employees/import", map[string]any{"rows": rows, "overwrite": true})
 	want(t, r, 200)
@@ -405,7 +409,7 @@ func TestEmployeeImportWorkplaceAndBaseCity(t *testing.T) {
 		}
 	}
 	r.Decode(t, &res)
-	if res.Created != 4 || res.Updated != 2 || res.Errors != 4 {
+	if res.Created != 4 || res.Updated != 2 || res.Errors != 3 {
 		t.Fatalf("import result %+v", res)
 	}
 	for _, row := range res.Rows {
@@ -420,8 +424,7 @@ func TestEmployeeImportWorkplaceAndBaseCity(t *testing.T) {
 		errs[row.EmployeeNo] = row.Error
 	}
 	for no, exp := range map[string]string{
-		"E-1": "公司「我司」没有名为「Beta HQ」的职场",
-		"E-2": "公司「我司」没有名为「不存在」的职场",
+		"E-1": "找不到名为「不存在」的职场",
 		"E-3": "职场「停用职场」已停用，不能再分配给员工",
 		"E-4": "Base地不能超过 50 个字符", // the message of EMPLOYEE_BASE_CITY_TOO_LONG
 	} {
@@ -443,11 +446,12 @@ func TestEmployeeImportWorkplaceAndBaseCity(t *testing.T) {
 	if w, _ := byNo("N-4"); w != hq {
 		t.Errorf("N-4 resolved to %d, want %d", w, hq)
 	}
-	if w, _ := byNo("N-3"); w != ownShared {
-		t.Errorf("N-3 resolved to %d, want the default company's %d", w, ownShared)
+	// the workplace is found by name across all workplaces, not only the row's own company's
+	if w, _ := byNo("N-3"); w != betaHQ {
+		t.Errorf("N-3 resolved to %d, want %d", w, betaHQ)
 	}
-	if w, c := byNo("B-1"); w != betaShared || c != "杭州" {
-		t.Errorf("B-1: workplace=%d (want %d) city=%q", w, betaShared, c)
+	if w, c := byNo("B-1"); w != hq || c != "杭州" {
+		t.Errorf("B-1: workplace=%d (want %d) city=%q", w, hq, c)
 	}
 	if w, c := byNo("K-1"); w != hq || c != "苏州" {
 		t.Errorf("K-1 changed by empty cells: workplace=%d city=%q", w, c)
@@ -484,10 +488,10 @@ func TestWeComSyncLeavesWorkplaceAndBaseCityAlone(t *testing.T) {
 	}
 }
 
-// An overwritten employee without a company cannot be given a workplace; the row says so in Chinese.
+// An employee without a company can still be given a workplace: the workplace no longer depends on the company.
 func TestEmployeeImportWorkplaceForAnEmployeeWithoutCompany(t *testing.T) {
 	env := testutil.New(t)
-	env.Workplace(t, env.DefaultCompanyID(t), "上海总部")
+	hq := env.Workplace(t, env.DefaultCompanyID(t), "上海总部")
 	id := env.Employee(t, "无公司")
 	env.Exec(t, `UPDATE employees SET employee_no = 'X-1', company_id = NULL WHERE id = $1`, id)
 	r := env.Do(t, testutil.Admin, "POST", "/api/employees/import", map[string]any{
@@ -495,14 +499,15 @@ func TestEmployeeImportWorkplaceForAnEmployeeWithoutCompany(t *testing.T) {
 	})
 	want(t, r, 200)
 	var res struct {
-		Errors int
-		Rows   []struct{ Error string }
+		Updated int
+		Errors  int
+		Rows    []struct{ Error string }
 	}
 	r.Decode(t, &res)
-	if res.Errors != 1 || res.Rows[0].Error != "职场「上海总部」无法设置：该员工没有所属公司" {
+	if res.Errors != 0 || res.Updated != 1 {
 		t.Fatalf("result %+v", res)
 	}
-	if w, _ := empWorkplace(t, env, id); w != 0 {
-		t.Fatal("the workplace was set")
+	if w, _ := empWorkplace(t, env, id); w != hq {
+		t.Fatalf("workplace = %d, want %d", w, hq)
 	}
 }

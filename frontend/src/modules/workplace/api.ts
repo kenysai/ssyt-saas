@@ -6,9 +6,11 @@ export type WorkplaceType = 'own' | 'isv' | 'onsite'
 
 export interface Workplace {
   id: number
-  company_id: number
+  company_id: number | null // set for own and isv, null for onsite
   company_name: string
-  name: string // unique in the company, ignoring case and spaces
+  client_id: number | null // set for onsite, null for own and isv
+  client_name: string
+  name: string // unique across all workplaces, ignoring case and spaces
   type: WorkplaceType
   address: string // '' when none
   // What an offer taking this workplace as its base starts with; '' = nothing is filled in
@@ -21,7 +23,8 @@ export interface Workplace {
 }
 
 export interface SaveWorkplaceRequest {
-  company_id?: number // required on create; on update it must equal the current company
+  company_id?: number // own and isv; ignored and cleared for onsite
+  client_id?: number // onsite; ignored and cleared for own and isv
   name: string
   type?: WorkplaceType // create: defaults to 'own'; update: omitted = unchanged
   address?: string // update: omitted = unchanged

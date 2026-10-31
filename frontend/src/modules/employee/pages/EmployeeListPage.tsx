@@ -222,14 +222,15 @@ export function EmployeeListPage() {
   })
   const baseCityOptions = baseCityData?.success ? baseCityData.data.map(c => c.value) : []
 
-  // The workplaces a company's employee may be given, in the server's order (我司 first, then pinyin): its active
-  // ones, plus the one the employee already has (even when inactive, or deleted since: then its type is unknown).
-  const workplaceChoices = (companyId: string) => {
+  // Any active workplace may be given to an employee, whatever its company or client, in the server's order (我司
+  // first, then pinyin), plus the one the employee already has (even when inactive, or deleted since: then its type
+  // is unknown).
+  const workplaceChoices = () => {
     const choices: { id: string; label: string; type?: WorkplaceType }[] = allWorkplaces
-      .filter(w => String(w.company_id) === companyId && w.is_active)
+      .filter(w => w.is_active)
       .map(w => ({ id: String(w.id), label: w.name, type: w.type }))
     const current = editingEmp?.workplace
-    if (current && String(editingEmp?.company_id) === companyId && formData.workplace_id === String(current.id) && !choices.some(c => c.id === String(current.id))) {
+    if (current && formData.workplace_id === String(current.id) && !choices.some(c => c.id === String(current.id))) {
       choices.push({ id: String(current.id), label: t('employee.message.workplaceInactive', { name: current.name }), type: allWorkplaces.find(w => w.id === current.id)?.type })
     }
     return choices
@@ -1048,7 +1049,7 @@ export function EmployeeListPage() {
           </FormControl>
           <FormControl size="small" sx={{ width: 130 }}>
             <InputLabel>{t('employee.filter.company')}</InputLabel>
-            <Select value={search.company_id} label={t('employee.filter.company')} onChange={(e) => updateSearch({ company_id: e.target.value, workplace_id: '' })}>
+            <Select value={search.company_id} label={t('employee.filter.company')} onChange={(e) => updateSearch({ company_id: e.target.value })}>
               <MenuItem value="">{t('common.option.all')}</MenuItem>
               {companies.map((c) => (
                 <MenuItem key={c.id} value={String(c.id)}>{c.display_name || c.name}</MenuItem>
@@ -1112,9 +1113,8 @@ export function EmployeeListPage() {
                 <Select value={search.workplace_id} label={t('employee.filter.workplace')} onChange={(e) => updateSearch({ workplace_id: e.target.value })}>
                   <MenuItem value="">{t('common.option.all')}</MenuItem>
                   {allWorkplaces
-                    .filter((w) => !search.company_id || String(w.company_id) === search.company_id)
                     .map((w) => (
-                      <MenuItem key={w.id} value={String(w.id)}>{search.company_id ? w.name : `${w.name}（${w.company_name}）`}</MenuItem>
+                      <MenuItem key={w.id} value={String(w.id)}>{`${w.name}（${w.type === 'onsite' ? w.client_name : w.company_name}）`}</MenuItem>
                     ))}
                 </Select>
               </FormControl>
@@ -1350,12 +1350,7 @@ export function EmployeeListPage() {
                   <Select
                     value={formData.company_id}
                     label={t('employee.field.company')}
-                    onChange={(e) => setFormData({
-                      ...formData,
-                      company_id: e.target.value,
-                      // a workplace belongs to one company, so it does not carry over to another
-                      workplace_id: e.target.value === formData.company_id ? formData.workplace_id : '',
-                    })}
+                    onChange={(e) => setFormData({ ...formData, company_id: e.target.value })}
                   >
                     {companies.map((c) => (
                       <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>
@@ -1370,10 +1365,10 @@ export function EmployeeListPage() {
                     value={formData.workplace_id}
                     label={t('employee.field.workplace')}
                     onChange={(e) => setFormData({ ...formData, workplace_id: e.target.value })}
-                    renderValue={(id) => workplaceChoices(formData.company_id).find((w) => w.id === id)?.label ?? ''}
+                    renderValue={(id) => workplaceChoices().find((w) => w.id === id)?.label ?? ''}
                   >
                     <MenuItem value="">{t('employee.placeholder.workplaceNone')}</MenuItem>
-                    {workplaceChoices(formData.company_id).map((w) => (
+                    {workplaceChoices().map((w) => (
                       <MenuItem key={w.id} value={w.id} sx={{ gap: 1 }}>
                         {w.label}
                         {w.type && <Chip size="small" variant="outlined" color={w.type === 'own' ? 'primary' : 'default'} label={t(`workplace.label.${w.type}`)} sx={{ ml: 'auto' }} />}
@@ -1381,7 +1376,7 @@ export function EmployeeListPage() {
                     ))}
                   </Select>
                   <FormHelperText>
-                    {workplaceChoices(formData.company_id).length === 0 ? t('employee.message.workplaceNoOptions') : t('employee.message.workplaceHint')}
+                    {workplaceChoices().length === 0 ? t('employee.message.workplaceNoOptions') : t('employee.message.workplaceHint')}
                   </FormHelperText>
                 </FormControl>
               </Grid>

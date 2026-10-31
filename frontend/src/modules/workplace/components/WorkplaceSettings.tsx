@@ -6,13 +6,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, useToast } from '@/components'
 import { companyApi } from '@/modules/company/api'
+import { clientApi } from '@/modules/project/api'
 import { useAuthStore } from '@/store/authStore'
 import { httpStatus } from '@/utils/httpStatus'
 import { apiErrorMessage } from '@/utils/apiError'
 import { workplaceApi, type SaveWorkplaceRequest, type Workplace, type WorkplaceType } from '../api'
 
 const WORKPLACE_TYPES: WorkplaceType[] = ['own', 'isv', 'onsite']
-const EMPTY_FORM = { company_id: '', name: '', type: 'own' as WorkplaceType, address: '', salaryStructure: '', socialInsuranceNote: '', is_active: true }
+const EMPTY_FORM = { company_id: '', client_id: '', name: '', type: 'own' as WorkplaceType, address: '', salaryStructure: '', socialInsuranceNote: '', is_active: true }
 
 export function WorkplaceSettings() {
   const toast = useToast()
@@ -29,6 +30,10 @@ export function WorkplaceSettings() {
 
   const { data: companyData } = useQuery({ queryKey: ['companies'], queryFn: companyApi.list })
   const companies = companyData?.success ? companyData.data : []
+
+  // The clients an on-site workplace can belong to
+  const { data: clientData } = useQuery({ queryKey: ['clients', 'options'], queryFn: () => clientApi.list({ page_size: 1000 }) })
+  const clients = clientData?.success ? clientData.data.items : []
 
   const { data } = useQuery({
     queryKey: ['workplaces', companyFilter, search],
@@ -72,18 +77,27 @@ export function WorkplaceSettings() {
     setEditing(w)
     setForm(w
       ? {
-          company_id: String(w.company_id), name: w.name, type: w.type, address: w.address,
+          company_id: w.company_id == null ? '' : String(w.company_id),
+          client_id: w.client_id == null ? '' : String(w.client_id),
+          name: w.name, type: w.type, address: w.address,
           salaryStructure: w.offer_salary_structure ?? '', socialInsuranceNote: w.offer_social_insurance_note ?? '', is_active: w.is_active,
         }
       : { ...EMPTY_FORM, company_id: companyFilter })
     setDialogOpen(true)
   }
 
+  // The type decides the owner: an on-site workplace belongs to a client, the others to a company.
+  const onsite = form.type === 'onsite'
+
   const handleSave = () => {
-    if (!form.company_id) { toast.error(t('workplace.toast.companyRequired')); return }
+    if (onsite ? !form.client_id : !form.company_id) {
+      toast.error(onsite ? t('workplace.toast.clientRequired') : t('workplace.toast.companyRequired'))
+      return
+    }
     if (!form.name.trim()) { toast.error(t('workplace.toast.nameRequired')); return }
     saveMutation.mutate({
-      company_id: Number(form.company_id),
+      company_id: onsite ? undefined : Number(form.company_id),
+      client_id: onsite ? Number(form.client_id) : undefined,
       name: form.name.trim(),
       type: form.type,
       address: form.address.trim(),
@@ -103,7 +117,7 @@ export function WorkplaceSettings() {
         <Chip size="small" variant="outlined" color={p.row.type === 'own' ? 'primary' : 'default'} label={t(`workplace.label.${p.row.type}`)} />
       ),
     },
-    { field: 'company_name', headerName: t('workplace.column.company'), width: 220, minWidth: 180 },
+    { field: 'company_name', headerName: t('workplace.column.owner'), width: 220, minWidth: 180, valueGetter: (_, row) => (row.type === 'onsite' ? row.client_name : row.company_name) },
     { field: 'address', headerName: t('workplace.column.address'), flex: 1.2, minWidth: 160, valueGetter: (_, row) => row.address || '-' },
     {
       field: 'is_active',
@@ -187,25 +201,36 @@ export function WorkplaceSettings() {
               select
               required
               fullWidth
-              label={t('workplace.field.company')}
-              value={form.company_id}
-              disabled={!!editing}
-              helperText={editing ? t('workplace.field.companyLocked') : undefined}
-              onChange={(e) => setForm({ ...form, company_id: e.target.value })}
-            >
-              {companies.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
-            </TextField>
-            <TextField required fullWidth label={t('workplace.field.name')} value={form.name} slotProps={{ htmlInput: { maxLength: 100 } }} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <TextField
-              select
-              required
-              fullWidth
               label={t('workplace.field.type')}
               value={form.type}
               onChange={(e) => setForm({ ...form, type: e.target.value as WorkplaceType })}
             >
               {WORKPLACE_TYPES.map((type) => <MenuItem key={type} value={type}>{t(`workplace.label.${type}`)}</MenuItem>)}
             </TextField>
+            {onsite ? (
+              <TextField
+                select
+                required
+                fullWidth
+                label={t('workplace.field.client')}
+                value={form.client_id}
+                onChange={(e) => setForm({ ...form, client_id: e.target.value })}
+              >
+                {clients.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
+              </TextField>
+            ) : (
+              <TextField
+                select
+                required
+                fullWidth
+                label={t('workplace.field.company')}
+                value={form.company_id}
+                onChange={(e) => setForm({ ...form, company_id: e.target.value })}
+              >
+                {companies.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
+              </TextField>
+            )}
+            <TextField required fullWidth label={t('workplace.field.name')} value={form.name} slotProps={{ htmlInput: { maxLength: 100 } }} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             <TextField fullWidth label={t('workplace.field.address')} value={form.address} slotProps={{ htmlInput: { maxLength: 255 } }} onChange={(e) => setForm({ ...form, address: e.target.value })} />
             <Divider />
             <Box>
