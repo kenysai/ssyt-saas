@@ -210,7 +210,7 @@ Copy `.env.example` to `.env`. Then change the values for your environment. The 
 
 In development, you can sign in as an administrator with the token `mock-dev-token`. This token works only when `APP_ENV=development`. The platform turns it off in production.
 
-For WeCom details, read [`docs/WECOM_CONFIG.md`](docs/WECOM_CONFIG.md).
+For WeCom details, read [`backend/docs/WECOM_CONFIG.md`](backend/docs/WECOM_CONFIG.md).
 
 ### Deployment notes
 
@@ -248,7 +248,7 @@ Error response:
 
 ## Related documents
 
-- [`docs/WECOM_CONFIG.md`](docs/WECOM_CONFIG.md): WeCom configuration.
+- [`backend/docs/WECOM_CONFIG.md`](backend/docs/WECOM_CONFIG.md): WeCom configuration.
 - [`doc/frontend-guidelines.md`](doc/frontend-guidelines.md): frontend rules.
 - [`doc/deployment-plan.md`](doc/deployment-plan.md): deployment plan.
 - [`employee_import_template_README.md`](employee_import_template_README.md): employee import template.

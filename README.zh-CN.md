@@ -189,7 +189,7 @@ make test-env-down
 
 开发环境可以使用 `mock-dev-token` 进行管理员模拟登录；该能力仅在 `APP_ENV=development` 时生效，生产环境会自动关闭。
 
-企业微信配置细节请参阅 [`docs/WECOM_CONFIG.md`](docs/WECOM_CONFIG.md)。
+企业微信配置细节请参阅 [`backend/docs/WECOM_CONFIG.md`](backend/docs/WECOM_CONFIG.md)。
 
 ## API
 
@@ -221,7 +221,7 @@ make test-env-down
 
 ## 相关文档
 
-- [`docs/WECOM_CONFIG.md`](docs/WECOM_CONFIG.md)：企业微信配置
+- [`backend/docs/WECOM_CONFIG.md`](backend/docs/WECOM_CONFIG.md)：企业微信配置
 - [`doc/frontend-guidelines.md`](doc/frontend-guidelines.md)：前端开发规范
 - [`doc/deployment-plan.md`](doc/deployment-plan.md)：部署计划
 - [`employee_import_template_README.md`](employee_import_template_README.md)：员工导入模板说明
