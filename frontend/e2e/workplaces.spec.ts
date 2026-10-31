@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { Api, gridRow, t, toast, uniq } from './helpers'
 
-interface WorkplaceRow { id: number; name: string; type: string; address: string; is_active: boolean; employee_count: number }
+interface WorkplaceRow { id: number; name: string; type: string; company_id: number | null; client_id: number | null; address: string; is_active: boolean; employee_count: number }
 interface CityRow { id: number; name: string; is_active: boolean }
 
 // 系统设置 → 组织与数据 → 职场 / Base地
@@ -10,11 +10,13 @@ test.describe('workplaces (system settings)', () => {
   const workplaceIds: number[] = []
   const employeeIds: number[] = []
   const companyIds: number[] = []
+  const clientIds: number[] = []
   test.beforeAll(async () => { api = await Api.create() })
   test.afterAll(async () => {
     for (const id of employeeIds) await api.del(`/api/employees/${id}`)
     for (const id of workplaceIds) await api.del(`/api/workplaces/${id}`)
     for (const id of companyIds) await api.del(`/api/companies/${id}`)
+    for (const id of clientIds) await api.del(`/api/clients/${id}`)
     await api.dispose()
   })
 
@@ -35,7 +37,7 @@ test.describe('workplaces (system settings)', () => {
     await page.getByRole('option', { name: companyName, exact: true }).click()
   }
 
-  test('create with an address, edit (the company is locked), refuse a duplicate name, and a workplace in use cannot be deleted', async ({ page }) => {
+  test('create with an address, edit (moving it to another company), refuse a duplicate name, and a workplace in use cannot be deleted', async ({ page }) => {
     const company = await makeCompany('WpCo')
     const name = uniq('Wp')
     await openWorkplaces(page, company.name)
@@ -57,11 +59,10 @@ test.describe('workplaces (system settings)', () => {
     workplaceIds.push(created.id)
     expect(created).toMatchObject({ name, type: 'own', address: '浦东新区世纪大道 1 号', is_active: true })
 
-    // edit: the company cannot be changed
+    // edit: the owner may move to another company
     await row.getByRole('button', { name: t('workplace.action.edit') }).click()
     dialog = page.getByRole('dialog')
-    await expect(dialog.getByRole('combobox', { name: t('workplace.field.company') })).toHaveAttribute('aria-disabled', 'true')
-    await expect(dialog.getByText(t('workplace.field.companyLocked'))).toBeVisible()
+    await expect(dialog.getByRole('combobox', { name: t('workplace.field.company') })).toHaveText(company.name)
     await dialog.getByLabel(t('workplace.field.address')).fill('浦东新区世纪大道 2 号')
     await dialog.getByRole('switch', { name: t('workplace.field.active') }).click()
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
@@ -102,6 +103,33 @@ test.describe('workplaces (system settings)', () => {
     await expect(toast(page, t('workplace.toast.deleteSuccess'))).toBeVisible()
     await expect(row).toHaveCount(0)
     expect(await api.get<WorkplaceRow[]>(`/api/workplaces?company_id=${company.id}`)).toHaveLength(0)
+  })
+
+  test('an on-site workplace belongs to a client, so the form asks for a client instead of a company', async ({ page }) => {
+    const client = await api.createClient(uniq('WpClient'))
+    clientIds.push(client.id)
+    const name = uniq('WpSite')
+
+    await page.goto('/system-settings')
+    await page.getByText(t('settings.nav.workplace'), { exact: true }).first().click()
+    await expect(page.getByText(t('workplace.title'), { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: t('workplace.action.add') }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel(t('workplace.field.name')).fill(name)
+    await dialog.getByRole('combobox', { name: t('workplace.field.type') }).click()
+    await page.getByRole('option', { name: t('workplace.label.onsite'), exact: true }).click()
+    await expect(dialog.getByRole('combobox', { name: t('workplace.field.company') })).toHaveCount(0)
+    await dialog.getByRole('combobox', { name: t('workplace.field.client') }).click()
+    await page.getByRole('option', { name: client.name, exact: true }).click()
+    await dialog.getByRole('button', { name: t('common.action.save') }).click()
+    await expect(toast(page, t('workplace.toast.createSuccess'))).toBeVisible()
+
+    const created = (await api.get<WorkplaceRow[]>('/api/workplaces')).find((w) => w.name === name)!
+    workplaceIds.push(created.id)
+    expect(created).toMatchObject({ type: 'onsite', client_id: client.id, company_id: null })
+    const row = gridRow(page, name)
+    await expect(row).toContainText(t('workplace.label.onsite'))
+    await expect(row).toContainText(client.name)
   })
 
   test('the type: an ISV workplace is created and edited, the list puts 我司 first then pinyin, and the type filter narrows it', async ({ page }) => {

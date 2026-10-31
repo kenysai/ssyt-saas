@@ -175,7 +175,7 @@ test.describe('employees: workplace and Base地', () => {
 
     await page.goto('/employees')
 
-    // ---- create: workplace of the company only (active ones), a Base地 typed freely
+    // ---- create: any active workplace (whatever the company), a Base地 typed freely
     await page.getByRole('button', { name: t('employee.action.add') }).click()
     let dialog = page.getByRole('dialog')
     await dialog.getByLabel(t('employee.field.name'), { exact: false }).first().fill(name)
@@ -188,7 +188,7 @@ test.describe('employees: workplace and Base地', () => {
     await expect(option(wpMain.name)).toHaveText(`${wpMain.name}${t('workplace.label.own')}`)
     await expect(option(wpSecond.name)).toHaveText(`${wpSecond.name}${t('workplace.label.isv')}`)
     await expect(option(wpOff.name)).toHaveCount(0) // inactive: not offered
-    await expect(option(wpOther.name)).toHaveCount(0) // another company's
+    await expect(option(wpOther.name)).toHaveCount(1) // another company's: still allowed
     await option(wpMain.name).click()
     await expect(muiSelect(dialog, t('employee.field.workplace'))).toHaveText(wpMain.name)
     await dialog.getByRole('combobox', { name: t('employee.field.baseCity') }).fill(`  ${customCity}  `)
@@ -221,15 +221,15 @@ test.describe('employees: workplace and Base地', () => {
     await expect(row.locator('[data-field="workplace"]')).toHaveText(wpSecond.name)
     await expect(row.locator('[data-field="base_city"]')).toHaveText('上海')
 
-    // ---- a company change empties the workplace choice, and the new company's workplaces are offered
+    // ---- a company change keeps the workplace, and every company's workplaces stay offered
     await row.getByTestId('EditIcon').click()
     dialog = page.getByRole('dialog')
     await muiSelect(dialog, t('employee.field.company')).click()
     await page.getByRole('option', { name: other.name, exact: true }).click()
-    await expect(muiSelect(dialog, t('employee.field.workplace'))).not.toContainText(wpSecond.name) // emptied
+    await expect(muiSelect(dialog, t('employee.field.workplace'))).toHaveText(wpSecond.name) // kept
     await muiSelect(dialog, t('employee.field.workplace')).click()
     await expect(option(wpOther.name)).toBeVisible()
-    await expect(option(wpSecond.name)).toHaveCount(0)
+    await expect(option(wpSecond.name)).toBeVisible()
     await option(wpOther.name).click()
     await dialog.getByRole('button', { name: t('common.action.update') }).click()
     await expect(toast(page, t('employee.toast.updateSuccess'))).toBeVisible()
