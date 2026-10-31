@@ -98,26 +98,11 @@ make frontend
 make migrate-up
 ```
 
-### Docker 全量启动
-
-Docker 模式下，前端和后端分别使用容器端口：
-
-```bash
-cp .env.example .env
-make dev
-```
-
-- 前端：http://localhost:5173
-- 后端 API：http://localhost:8080
-- 健康检查：http://localhost:8080/health
-
-停止服务：
+停止 PostgreSQL 和 Redis：
 
 ```bash
 make down
 ```
-
-> `make start`/本地混合模式与 `make dev` 使用不同端口，请勿同时启动，以免端口冲突。
 
 ## 常用命令
 
@@ -128,8 +113,7 @@ make infra             # 启动 PostgreSQL 和 Redis
 make start             # 启动本地开发全栈
 make backend           # 本地启动 Go 后端
 make frontend          # 本地启动 Vite 前端
-make dev               # Docker 启动全套服务
-make down              # 停止 Docker 服务
+make down              # 停止 PostgreSQL 和 Redis
 
 # 数据库
 make migrate-up       # 执行全部迁移

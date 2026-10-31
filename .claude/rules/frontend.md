@@ -14,7 +14,7 @@ MUI 主题/组件用法见 `doc/frontend-guidelines.md`；本文件补充命名�
 ## 组件命名
 
 - 文件名 PascalCase，与导出的组件名一致。
-- **统一用具名导出** `export function ComponentName(...)`，一个文件一个组件；`App.tsx` 是唯一的 default export 例外。
+- **统一用具名导出** `export function ComponentName(...)`，一个文件一个组件，不要用 default export。
 - 共享组件通过 `src/components/index.ts` 做 barrel re-export。
 - 大页面组件（如 `EmployeeListPage.tsx`）把弹窗、抽屉、表格列定义都写在同一个文件里是本仓库现有风格，不必主动拆分成多个小文件。
 
