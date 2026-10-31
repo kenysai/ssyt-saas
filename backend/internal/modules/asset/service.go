@@ -217,6 +217,16 @@ func (s *Service) ImportAssets(ctx context.Context, req *ImportAssetRequest, cre
 		}
 
 		if existing != nil {
+			// A blank import cell means "not provided": keep what the asset already has.
+			if categoryID == nil {
+				categoryID = existing.CategoryID
+			}
+			if deptID == nil {
+				deptID = existing.DepartmentID
+			}
+			if managerID == nil {
+				managerID = existing.ManagerID
+			}
 			upReq := &UpdateAssetRequest{
 				AssetNo:         row.AssetNo,
 				Name:            row.Name,
