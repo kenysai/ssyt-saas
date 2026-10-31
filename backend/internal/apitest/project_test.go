@@ -392,7 +392,7 @@ func TestProjectImportPreservesInvoicePartyAndClientOwner(t *testing.T) {
 	// 1. Import creates a project with client_owner_name and client_owner_phone
 	r := env.Do(t, testutil.Admin, "POST", "/api/projects/import", map[string]any{
 		"overwrite": false,
-		"data": []any{
+		"rows": []any{
 			map[string]any{
 				"name":               "P-Imp",
 				"code":               "PI-1",
@@ -410,14 +410,13 @@ func TestProjectImportPreservesInvoicePartyAndClientOwner(t *testing.T) {
 	}
 
 	// Bind an invoice party to this project
-	var partyID int
-	_ = env.Pool.QueryRow(t.Context(), `INSERT INTO invoice_parties (type, name) VALUES ('customer', 'Party-1') RETURNING id`).Scan(&partyID)
+	partyID := env.QueryInt(t, `INSERT INTO invoice_parties (name, created_by) VALUES ('Party-1', 'admin') RETURNING id`)
 	env.Exec(t, `UPDATE projects SET invoice_party_id = $1 WHERE id = $2`, partyID, pid)
 
 	// 2. Overwrite import without client_owner_name/phone preserves invoice_party_id and existing client_owner fields
 	r2 := env.Do(t, testutil.Admin, "POST", "/api/projects/import", map[string]any{
 		"overwrite": true,
-		"data": []any{
+		"rows": []any{
 			map[string]any{
 				"name":        "P-Imp",
 				"code":        "PI-1",

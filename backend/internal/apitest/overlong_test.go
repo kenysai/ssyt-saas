@@ -364,6 +364,12 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 		{route: "PUT /api/assets/categories/:cid", path: fixed("/api/assets/categories/" + itoa(category)), ok: 200, body: map[string]any{"name": "test-类别#N#"}},
 		{route: "POST /api/assets/categories/import", path: fixed("/api/assets/categories/import"), ok: 200,
 			body: map[string]any{"rows": []any{map[string]any{"name": "test-导入类别#N#"}}}},
+		{route: "POST /api/assets/import", path: fixed("/api/assets/import"), ok: 200, body: map[string]any{
+			"rows": []any{map[string]any{
+				"asset_no": "IMP#N#", "name": "导入电脑", "serial_number": "SN#N#", "asset_type": "laptop",
+				"category_name": "", "brand": "品牌", "model": "型号", "purchase_date": "2024-01-01",
+				"purchase_price": 100, "warranty_expiry": "2027-01-01", "unit": "台", "department_name": "",
+				"manager_employee_no": "", "purchase_channel": "京东", "location": "上海", "notes": "备注"}}}},
 		{route: "POST /api/assets", path: fixed("/api/assets"), ok: 201, body: map[string]any{
 			"asset_no": "A#N#", "name": "电脑", "serial_number": "SN#N#", "asset_type": "laptop", "brand": "品牌", "model": "型号",
 			"purchase_date": "2024-01-01", "warranty_expiry": "2027-01-01", "notes": "备注", "unit": "台", "purchase_channel": "京东",

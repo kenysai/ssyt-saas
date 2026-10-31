@@ -61,7 +61,7 @@ func TestAssetImportCreateSkipAndOverwrite(t *testing.T) {
 	// 1. Initial import creates two assets
 	r := env.Do(t, testutil.Admin, "POST", "/api/assets/import", map[string]any{
 		"overwrite": false,
-		"data": []any{
+		"rows": []any{
 			map[string]any{
 				"asset_no":            "FA-2026-001",
 				"name":                "MacBook Pro 14",
@@ -90,9 +90,9 @@ func TestAssetImportCreateSkipAndOverwrite(t *testing.T) {
 	// 2. Import with overwrite=false skips FA-2026-001 and creates FA-2026-003
 	r2 := env.Do(t, testutil.Admin, "POST", "/api/assets/import", map[string]any{
 		"overwrite": false,
-		"data": []any{
+		"rows": []any{
 			map[string]any{"asset_no": "FA-2026-001", "name": "Changed Name", "asset_type": "laptop"},
-			map[string]any{"asset_no": "FA-2026-003", "name": "Keychron K2", "asset_type": "accessory"},
+			map[string]any{"asset_no": "FA-2026-003", "name": "Keychron K2", "asset_type": "peripheral"},
 		},
 	})
 	want(t, r2, 200)
@@ -104,7 +104,7 @@ func TestAssetImportCreateSkipAndOverwrite(t *testing.T) {
 	// 3. Import with overwrite=true updates FA-2026-001
 	r3 := env.Do(t, testutil.Admin, "POST", "/api/assets/import", map[string]any{
 		"overwrite": true,
-		"data": []any{
+		"rows": []any{
 			map[string]any{"asset_no": "FA-2026-001", "name": "MacBook Pro 16", "asset_type": "laptop"},
 		},
 	})
