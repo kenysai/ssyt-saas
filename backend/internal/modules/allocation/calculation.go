@@ -337,18 +337,3 @@ func IsAssignmentActiveInMonth(a *ProjectAssignment, month time.Time) bool {
 
 	return true
 }
-
-// CalculateTotalAllocation sums up allocation percentages
-func CalculateTotalAllocation(allocations []ProjectAllocation) int {
-	total := 0
-	for _, a := range allocations {
-		total += a.Percentage
-	}
-	return total
-}
-
-// ValidateAllocation checks if total allocation equals 100%
-func ValidateAllocation(allocations []ProjectAllocation) (int, bool) {
-	total := CalculateTotalAllocation(allocations)
-	return total, total == 100
-}

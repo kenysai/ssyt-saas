@@ -18,7 +18,7 @@
 ## 数据库访问
 
 - 驱动：`pgx v5` + `pgxpool`，全局唯一 `*pgxpool.Pool` 注入各 Repository。禁止引入 gorm/sqlx/ent 等其他 ORM。
-- **事务模式**：`internal/infra/db/transaction.go` 里的 `TxManager.WithTransaction` 是死代码（无调用点），不要以为它是标准写法。真正使用的模式是手动 `Begin`/`defer tx.Rollback(ctx)`/`tx.Commit(ctx)`：
+- **事务模式**：统一手动 `Begin`/`defer tx.Rollback(ctx)`/`tx.Commit(ctx)`：
 
 ```go
 tx, err := r.pool.Begin(ctx)
