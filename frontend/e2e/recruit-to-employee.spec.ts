@@ -68,8 +68,8 @@ test.describe('candidate to employee: the record is made from the candidate and 
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
     await expect(toast(page, /已创建员工档案，工号/)).toBeVisible()
 
-    // back at the candidates, whose record now names the employee
-    await expect(page).toHaveURL(/\/hr\/candidates/)
+    // the form stays on the employee page; open the candidate again to see the new record
+    await expect(page).toHaveURL(/\/employees$/)
     const again = await openDrawer(page, c)
     await expect(again.getByText(/^员工档案 /)).toBeVisible()
     await expect(again.getByRole('button', { name: t('recruit.action.createEmployee') })).toHaveCount(0)
@@ -99,6 +99,7 @@ test.describe('candidate to employee: the record is made from the candidate and 
     await dialog.getByRole('button', { name: t('employee.action.linkToEmployee') }).click()
     await expect(toast(page, new RegExp(`已关联到员工 ${existing.employee_no}`))).toBeVisible()
 
+    // linking returns to the candidate it came from
     await expect(page).toHaveURL(/\/hr\/candidates/)
     const again = await openDrawer(page, c)
     await expect(again.getByText(`员工档案 ${existing.employee_no}`)).toBeVisible()

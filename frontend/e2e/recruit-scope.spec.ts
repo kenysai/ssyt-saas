@@ -56,10 +56,11 @@ test.describe('recruitment data scope', () => {
     // the recycle bin: HR sees its own candidate and may restore it, but there is no permanent delete anywhere,
     // and the administrator's candidate is not offered at all
     await page.goto('/hr/trash')
-    // wait for the page first: an absence checked before it has rendered proves nothing
-    await expect(page.getByRole('button', { name: t('recruit.action.restoreBatch') })).toBeVisible()
     await page.getByPlaceholder(t('recruit.filter.searchTrash')).fill(mine.name)
     await expect(gridRow(page, mine.name)).toBeVisible()
+    // batch actions sit in the selection bar, which appears once a row is picked
+    await gridRow(page, mine.name).getByRole('checkbox').check()
+    await expect(page.getByRole('button', { name: t('recruit.action.restoreBatch') })).toBeVisible()
     await expect(page.getByRole('button', { name: `${t('recruit.action.restore')} ${mine.name}` })).toBeVisible()
     await expect(page.getByRole('button', { name: `${t('recruit.action.purge')} ${mine.name}` })).toHaveCount(0)
     await expect(page.getByRole('button', { name: t('recruit.action.emptyTrash') })).toHaveCount(0)
@@ -86,6 +87,8 @@ test.describe('recruitment recycle bin for the administrator', () => {
     await page.getByPlaceholder(t('recruit.filter.searchTrash')).fill(c.name)
     await expect(gridRow(page, c.name)).toBeVisible()
     await expect(page.getByRole('button', { name: `${t('recruit.action.purge')} ${c.name}` })).toBeVisible()
+    // the batch purge is in the selection bar
+    await gridRow(page, c.name).getByRole('checkbox').check()
     await expect(page.getByRole('button', { name: t('recruit.action.purgeBatch') })).toBeVisible()
     await expect(page.getByRole('button', { name: t('recruit.action.emptyTrash') })).toBeVisible()
   })

@@ -14,6 +14,16 @@ async function openAuditLog(page: Page) {
 async function pickOption(page: Page, label: string, option: string) {
   await page.getByRole('combobox', { name: label }).click()
   await page.getByRole('option', { name: option, exact: true }).click()
+  await page.keyboard.press('Escape')
+}
+
+/** Action, resource, outcome and IP sit behind the toolbar's "more filters" button. */
+async function pickMoreOption(page: Page, label: string, option: string) {
+  const combo = page.getByRole('combobox', { name: label })
+  if (!(await combo.isVisible())) await page.getByRole('button', { name: t('common.filter.more') }).click()
+  await combo.click()
+  await page.getByRole('option', { name: option, exact: true }).click()
+  await page.keyboard.press('Escape')
 }
 
 /** The row whose action cell is exactly `action` (a plain text match would also catch the category 登录认证 and 登录失败). */
@@ -55,7 +65,7 @@ test.describe('audit log viewer', () => {
     await expect(logoutRow).toContainText(t('audit.outcome.success'))
 
     // the refused sign-in has no user, and the detail names the way it was tried and the id the server answered with
-    await pickOption(page, t('audit.filter.action'), t('audit.action.login_failed'))
+    await pickMoreOption(page, t('audit.filter.action'), t('audit.action.login_failed'))
     const failedRow = rowWithAction(page, t('audit.action.login_failed')).first()
     await untilVisible(page, failedRow)
     await expect(failedRow).toContainText(t('audit.anonymous'))
@@ -85,7 +95,7 @@ test.describe('audit log viewer', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
     // a filter that excludes it: the list says so instead of staying blank
-    await pickOption(page, t('audit.filter.outcome'), t('audit.outcome.denied'))
+    await pickMoreOption(page, t('audit.filter.outcome'), t('audit.outcome.denied'))
     await expect(page.getByText(t('audit.empty'))).toBeVisible()
     await expect(row).toHaveCount(0)
   })
@@ -131,12 +141,16 @@ test.describe('audit log viewer', () => {
     roleIds.push(role.id)
     for (let i = 0; i < 30; i++) await api.put(`/api/roles/${role.id}/permissions`, { permission_codes: [] })
     // the pages as the server sent them: ids of the rows on each, in order of arrival
-    const pages: { cursor: string | null; ids: number[] }[] = []
+    const pages: { cursor: string | null; ids: number[]; times: string[] }[] = []
     page.on('response', async (res) => {
       const url = new URL(res.url())
       if (url.pathname !== '/api/audit/events' || url.searchParams.get('page_size') !== '25') return
       const body = await res.json()
-      pages.push({ cursor: url.searchParams.get('cursor'), ids: body.data.items.map((e: { id: number }) => e.id) })
+      pages.push({
+        cursor: url.searchParams.get('cursor'),
+        ids: body.data.items.map((e: { id: number }) => e.id),
+        times: body.data.items.map((e: { occurred_at: string }) => e.occurred_at),
+      })
     })
     await openAuditLog(page)
     await pickOption(page, t('audit.pageSize'), '25')
@@ -152,14 +166,18 @@ test.describe('audit log viewer', () => {
     expect(second.cursor).not.toBeNull()
     expect(second.ids.length).toBeGreaterThan(0)
     expect(second.ids.filter((id) => first.ids.includes(id))).toEqual([]) // no row twice
-    expect(Math.max(...second.ids)).toBeLessThan(Math.min(...first.ids)) // newest first, so the second page is older
+    // newest first, so the second page's first row is no newer than the first page's last (ids are not the sort key)
+    expect(new Date(second.times[0]).getTime()).toBeLessThanOrEqual(new Date(first.times[first.times.length - 1]).getTime())
     expect(pages[2].cursor).toBeNull() // back on the first page: asked for without a cursor again
     expect(pages[2].ids.slice(0, 1)).toEqual(first.ids.slice(0, 1))
 
-    // a custom range over 92 days: said so, nothing is asked
+    // a custom range over 92 days: said so, nothing is asked (from/to sit behind more filters)
     await pickOption(page, t('audit.filter.range'), t('audit.range.custom'))
+    await page.getByRole('button', { name: t('common.filter.more') }).click()
     await page.getByLabel(t('audit.filter.from')).fill('2020-01-01T00:00')
     await expect(page.getByText(t('audit.error.rangeTooLong'))).toBeVisible()
+    // the popover hides the toolbar from the accessibility tree
+    await page.keyboard.press('Escape')
     await expect(page.getByRole('button', { name: t('audit.button.export') })).toBeDisabled()
   })
 })
@@ -172,6 +190,17 @@ test.describe('who may open the audit log', () => {
     for (const id of roleIds) await api.del(`/api/roles/${id}`)
     await api.dispose()
   })
+
+  /** The role list is paginated and ordered by id: the one just created is on the last page. */
+  async function findRoleRow(page: Page, name: string) {
+    const row = gridRow(page, name)
+    const next = page.getByRole('button', { name: 'Go to next page' })
+    for (let i = 0; i < 20 && (await row.count()) === 0; i++) {
+      if (await next.isDisabled()) break
+      await next.click()
+    }
+    return row
+  }
 
   async function makeRole(prefix: string) {
     const code = uniq(prefix).toLowerCase()
@@ -223,11 +252,12 @@ test.describe('who may open the audit log', () => {
     await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
     await page.getByRole('combobox', { name: /Rows per page/ }).click()
     await page.getByRole('option', { name: '50', exact: true }).click()
-    await page.getByRole('grid').hover()
-    await page.mouse.wheel(0, 5000)
-    await gridRow(page, role.name).getByRole('button', { name: t('role.action.permissions') }).click()
+    const roleRow = await findRoleRow(page, role.name)
+    await expect(roleRow).toBeVisible()
+    // a row opens the edit dialog, where menus and permissions are edited
+    await roleRow.click()
     const perms = page.getByRole('dialog')
-    await expect(perms.getByText(t('role.resource.audit'), { exact: true })).toBeVisible()
+    await expect(perms.getByLabel('查看审计日志')).toBeVisible()
     await perms.getByLabel('查看审计日志').check()
     await perms.getByRole('button', { name: t('common.action.save') }).click()
     await expect.poll(async () => (await api.get<{ permission_codes: string[] }>(`/api/roles/${role.id}/permissions`)).permission_codes)

@@ -1,4 +1,4 @@
-import { expect, request, test, type Browser, type Page } from '@playwright/test'
+import { expect, request, test, type Browser } from '@playwright/test'
 import * as XLSX from 'xlsx'
 import { WEB_ORIGIN } from './env'
 import { fakeAI } from './fake-ai'
@@ -118,7 +118,8 @@ test.describe('historical resume library', () => {
     await page.getByPlaceholder(t('recruit.archiveLib.filter.search')).fill(tel)
     await page.getByPlaceholder(t('recruit.archiveLib.filter.search')).press('Enter')
     await expect(gridRow(page, name)).toBeVisible()
-    await page.getByRole('button', { name: `${t('common.action.viewDetail')} ${name}` }).click()
+    // the whole row opens the record, with every column
+    await gridRow(page, name).click()
     await expect(page.getByRole('dialog').getByText(SECRET)).toBeVisible()
     await page.getByRole('dialog').getByRole('button', { name: t('common.action.close') }).click()
 
@@ -188,14 +189,33 @@ test.describe('historical resume library', () => {
 })
 
 test.describe('historical resume library without the permission', () => {
-  test.use({ storageState: HR_STATE })
-  let hrApi: Api
-  test.beforeAll(async () => {
-    hrApi = new Api(await request.newContext({ baseURL: BACKEND_URL, extraHTTPHeaders: { Authorization: `Bearer ${HR_TOKEN}` } }))
-  })
-  test.afterAll(async () => { await hrApi.dispose() })
+  let admin: Api
+  test.beforeAll(async () => { admin = await Api.create() })
+  test.afterAll(async () => { await admin.dispose() })
 
-  test('the menu does not list the library, the page turns the user away, and the server refuses every route', async ({ page }: { page: Page }) => {
+  test('the menu does not list the library, the page turns the user away, and the server refuses every route', async ({ browser }) => {
+    // the system HR role holds recruit:archive-view (000207), so use a role of its own that does not
+    const code = uniq('archnone').toLowerCase()
+    const role = await admin.post<{ id: number }>('/api/roles', { code, name: uniq('ArchNone'), menu_codes: ['menu:hr'], data_scope: 'all' })
+    await admin.put(`/api/roles/${role.id}/permissions`, { permission_codes: ['recruit:view'] })
+    const context = await browser.newContext({
+      locale: 'zh-CN',
+      storageState: {
+        cookies: [],
+        origins: [{
+          origin: WEB_ORIGIN,
+          localStorage: [
+            { name: 'access_token', value: `mock-dev-token:${code}` },
+            { name: 'refresh_token', value: 'mock-refresh-token' },
+            { name: 'user', value: JSON.stringify({ user_id: `mock_${code}`, name: `Mock ${code}`, roles: [code] }) },
+            { name: 'language', value: 'zh' },
+          ],
+        }],
+      },
+    })
+    const page = await context.newPage()
+    const hrApi = new Api(await request.newContext({ baseURL: BACKEND_URL, extraHTTPHeaders: { Authorization: `Bearer mock-dev-token:${code}` } }))
+
     // both entries sit in the talent group: open it, or the absence of the library proves nothing
     await page.goto('/hr/pool')
     await expect(page.getByRole('button', { name: t('nav.hrPool') })).toBeVisible()
@@ -211,5 +231,9 @@ test.describe('historical resume library without the permission', () => {
     expect((await raw.post('/api/resume-archive/purge-expired')).status()).toBe(403)
     expect((await raw.post('/api/resume-archive/import', { multipart: { file: sheetFile('x.xlsx', phone(), 'x') } })).status()).toBe(403)
     expect((await raw.delete('/api/resume-archive/batches/none')).status()).toBe(403)
+
+    await hrApi.dispose()
+    await context.close()
+    await admin.del(`/api/roles/${role.id}`)
   })
 })

@@ -82,7 +82,10 @@ test.describe('allocation change history', () => {
 
     await page.getByLabel(t('allocation.filter.employee')).fill(emp.name)
     await expect(gridRow(page, emp.name)).toHaveCount(2) // join + remark
+    // the dates, the operator and the remark switch are behind "more filters"
+    await page.getByRole('button', { name: t('common.filter.more') }).click()
     await page.getByRole('switch', { name: t('allocation.filter.onlyRemark') }).check()
+    await page.keyboard.press('Escape')
     await expect(gridRow(page, emp.name)).toHaveCount(1)
     await expect(gridRow(page, emp.name)).toContainText(remark)
     await expect(gridRow(page, emp.name)).toContainText(`${emp.name} / ${proj.name}：添加了备注`)
