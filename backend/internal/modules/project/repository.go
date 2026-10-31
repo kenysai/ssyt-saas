@@ -662,7 +662,7 @@ func (r *Repository) GetProjectByCode(ctx context.Context, code string) (*Projec
 		SELECT id, client_id, name, code, description, status, phase, owner_id, project_manager_id, bu_id,
 			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
 			level_system_name, level_values, level_labels, cert_levels,
-			client_owner_name, client_owner_phone,
+			client_owner_name, client_owner_phone, invoice_party_id,
 			created_at, updated_at, deleted_at
 		FROM projects WHERE code = $1 AND deleted_at IS NULL
 	`
@@ -674,7 +674,7 @@ func (r *Repository) GetProjectByCode(ctx context.Context, code string) (*Projec
 		&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
 		&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
 		&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
-		&project.ClientOwnerName, &project.ClientOwnerPhone,
+		&project.ClientOwnerName, &project.ClientOwnerPhone, &project.InvoicePartyID,
 		&project.CreatedAt, &project.UpdatedAt, &project.DeletedAt,
 	)
 
@@ -692,7 +692,7 @@ func (r *Repository) GetProjectByClientAndName(ctx context.Context, clientID int
 		SELECT id, client_id, name, code, description, status, phase, owner_id, project_manager_id, bu_id,
 			start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes,
 			level_system_name, level_values, level_labels, cert_levels,
-			client_owner_name, client_owner_phone,
+			client_owner_name, client_owner_phone, invoice_party_id,
 			created_at, updated_at, deleted_at
 		FROM projects WHERE client_id = $1 AND name = $2 AND deleted_at IS NULL
 	`
@@ -704,7 +704,7 @@ func (r *Repository) GetProjectByClientAndName(ctx context.Context, clientID int
 		&project.StartDate, &project.EndDate, &project.EstimatedEndDate,
 		&project.ContractAmount, &project.BillingType, &project.BillingFrequency, &project.Notes,
 		&project.LevelSystemName, &project.LevelValues, &project.LevelLabels, &project.CertLevels,
-		&project.ClientOwnerName, &project.ClientOwnerPhone,
+		&project.ClientOwnerName, &project.ClientOwnerPhone, &project.InvoicePartyID,
 		&project.CreatedAt, &project.UpdatedAt, &project.DeletedAt,
 	)
 
