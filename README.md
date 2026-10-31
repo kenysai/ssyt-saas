@@ -107,26 +107,11 @@ Local development uses the values in `.env.example`. Run the migrations on first
 make migrate-up
 ```
 
-### Full Docker mode
-
-In Docker mode, the frontend and the backend use the container ports:
-
-```bash
-cp .env.example .env
-make dev
-```
-
-- Frontend: http://localhost:5173
-- Backend API: http://localhost:8080
-- Health check: http://localhost:8080/health
-
-To stop the services:
+To stop PostgreSQL and Redis:
 
 ```bash
 make down
 ```
-
-> `make start` and `make dev` use different ports. Do not run them at the same time. A port conflict occurs.
 
 ## Commands
 
@@ -137,8 +122,7 @@ make infra             # Start PostgreSQL and Redis
 make start             # Start the full local development stack
 make backend           # Start the Go backend on your machine
 make frontend          # Start the Vite frontend on your machine
-make dev               # Start all services in Docker
-make down              # Stop the Docker services
+make down              # Stop PostgreSQL and Redis
 
 # Database
 make migrate-up        # Run all migrations
@@ -210,7 +194,7 @@ Copy `.env.example` to `.env`. Then change the values for your environment. The 
 
 In development, you can sign in as an administrator with the token `mock-dev-token`. This token works only when `APP_ENV=development`. The platform turns it off in production.
 
-For WeCom details, read [`docs/WECOM_CONFIG.md`](docs/WECOM_CONFIG.md).
+For WeCom details, read [`backend/docs/WECOM_CONFIG.md`](backend/docs/WECOM_CONFIG.md).
 
 ### Deployment notes
 
@@ -248,7 +232,7 @@ Error response:
 
 ## Related documents
 
-- [`docs/WECOM_CONFIG.md`](docs/WECOM_CONFIG.md): WeCom configuration.
+- [`backend/docs/WECOM_CONFIG.md`](backend/docs/WECOM_CONFIG.md): WeCom configuration.
 - [`doc/frontend-guidelines.md`](doc/frontend-guidelines.md): frontend rules.
 - [`doc/deployment-plan.md`](doc/deployment-plan.md): deployment plan.
 - [`employee_import_template_README.md`](employee_import_template_README.md): employee import template.

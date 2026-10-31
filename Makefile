@@ -11,9 +11,8 @@ help:
 	@echo "    make backend      Start backend locally"
 	@echo "    make frontend     Start frontend locally"
 	@echo ""
-	@echo "  Docker (all services):"
-	@echo "    make dev          Start all services in Docker"
-	@echo "    make down         Stop all Docker services"
+	@echo "  Docker:"
+	@echo "    make down         Stop PostgreSQL + Redis"
 	@echo ""
 	@echo "  Database:"
 	@echo "    make migrate-up   Run migrations"
@@ -149,24 +148,6 @@ backend:
 frontend:
 	@echo "Starting frontend..."
 	cd frontend && npm install && npm run dev
-
-# ============================================
-# Docker Development (All in Docker)
-# ============================================
-
-dev:
-	docker compose up -d
-
-dev-logs:
-	docker compose logs -f
-
-dev-backend:
-	docker compose up -d postgres redis
-	docker compose up backend
-
-dev-frontend:
-	docker compose up -d
-	docker compose up frontend
 
 # ============================================
 # Database Migrations

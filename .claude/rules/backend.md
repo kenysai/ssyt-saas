@@ -13,12 +13,12 @@
 
 路由注册两种写法并存（`RegisterRoutes(router, handler)` 独立函数 或 `(h *Handler) RegisterRoutes(rg)` 方法），新模块任选一种即可，不必强改老模块。
 
-**IMPORTANT**：业务逻辑必须留在 service 层，handler 保持"薄"（只做参数解析与响应映射），这是仓库既有约定（见 `doc/ai/guide/global-context.md`）。
+**IMPORTANT**：业务逻辑必须留在 service 层，handler 保持"薄"（只做参数解析与响应映射），这是仓库既有约定（见 `.claude/rules/domain.md`）。
 
 ## 数据库访问
 
 - 驱动：`pgx v5` + `pgxpool`，全局唯一 `*pgxpool.Pool` 注入各 Repository。禁止引入 gorm/sqlx/ent 等其他 ORM。
-- **事务模式**：`internal/infra/db/transaction.go` 里的 `TxManager.WithTransaction` 是死代码（无调用点），不要以为它是标准写法。真正使用的模式是手动 `Begin`/`defer tx.Rollback(ctx)`/`tx.Commit(ctx)`：
+- **事务模式**：统一手动 `Begin`/`defer tx.Rollback(ctx)`/`tx.Commit(ctx)`：
 
 ```go
 tx, err := r.pool.Begin(ctx)
@@ -55,13 +55,13 @@ HTTP 响应统一走 `internal/pkg/response` 的 helper（`OK`/`Created`/`NotFou
 
 ## 迁移
 
-使用 `golang-migrate`，文件放在顶层 `migrations/`（不在 `internal/` 下），命名 `NNNNNN_description.up.sql` / `.down.sql`（6 位数字前缀 + snake_case 描述）。**IMPORTANT / 禁令**：数据库 schema 变更必须通过新增迁移文件完成，禁止手动改线上表结构或跳过迁移工具。
+使用 `golang-migrate`，文件放在 `backend/migrations/`（不在 `internal/` 下），命名 `NNNNNN_description.up.sql` / `.down.sql`（6 位数字前缀 + snake_case 描述）。**IMPORTANT / 禁令**：数据库 schema 变更必须通过新增迁移文件完成，禁止手动改线上表结构或跳过迁移工具。
 
 ## 鉴权
 
 - gin `AuthMiddleware.RequireAuth()` 校验 `Authorization: Bearer <token>`（或 query/cookie），JWT 用 `golang-jwt/jwt/v5`。
 - **开发模式特例**：`isDevMode` 且 token 前缀为 `mock-dev-token` 时会注入 `admin` 角色的假 claims，跳过真实校验——这只应存在于本地开发环境，任何生产相关配置改动都要确认 `isDevMode` 为 false。
-- `RequireRole`/`RequirePermission`/`RequireResourceAction` 做角色与权限校验；`InjectDataScope()` 只负责把 `data_scope`（`all`/`department`）注入 context，具体过滤逻辑要在 handler 里手动应用（如 `if auth.GetDataScope(c) == "department" { filter.DepartmentIDs = auth.GetScopeDeptIDs(c) }`），不是自动生效的，新增按部门过滤的接口时别忘了加这一步。
+- `RBACMiddleware.RequireRole`/`RequireDBPermission` 做角色与权限校验，handler 内判断单个权限用 `HasDBPermission`；`InjectDataScope()` 只负责把 `data_scope`（`all`/`department`）注入 context，具体过滤逻辑要在 handler 里手动应用（如 `if auth.GetDataScope(c) == "department" { filter.DepartmentIDs = auth.GetScopeDeptIDs(c) }`），不是自动生效的，新增按部门过滤的接口时别忘了加这一步。
 
 ## 日志
 

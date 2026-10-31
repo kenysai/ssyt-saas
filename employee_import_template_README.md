@@ -133,7 +133,7 @@
 
 ## 示例数据
 
-参考 `employee_import_template.csv` 文件中的示例数据。
+导入弹窗里的「下载模板」会生成最新的 xlsx 示例（17 列，含 `english_name`、`tech_stack`、`primary_dept_id`、`base_city`、`workplace`）。
 
 ## 常见问题
 
