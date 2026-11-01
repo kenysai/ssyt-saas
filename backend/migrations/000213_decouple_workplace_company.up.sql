@@ -34,6 +34,19 @@ ALTER TABLE workplaces
     FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE RESTRICT;
 
 -- ============================================================================
+-- 1b. 先解耦员工 / Offer 的职场外键
+--    原来 (workplace_id, company_id) 复合外键要求「职场必须属于员工所在公司」。
+--    ⚠️ 必须先删，再动数据：第 6 段把员工改道到同名职场、第 9 段按清单改职场归属，
+--    两者都会让「员工公司 ≠ 职场公司」而撞上复合外键（生产 635 名在职员工、459 人已挂职场，
+--    实测触发；本地库员工 workplace_id 全为 NULL，测不出来）。
+-- ============================================================================
+
+ALTER TABLE employees DROP CONSTRAINT fk_employees_workplace_company;
+ALTER TABLE employees DROP CONSTRAINT chk_employees_workplace_has_company;
+ALTER TABLE offers DROP CONSTRAINT fk_offers_workplace_company;
+ALTER TABLE workplaces DROP CONSTRAINT uq_workplaces_id_company;
+
+-- ============================================================================
 -- 2. 运行环境判定
 --    本迁移的数据部分只对「真实数据环境」生效：清单里那 3 家公司都在。
 --    全新的数据库（测试库 / 空库）一家都没有，整段数据收敛跳过 —— 否则 make test-db 会失败。
@@ -233,25 +246,16 @@ WHERE w.deleted_at IS NULL
     OR w.address    IS DISTINCT FROM c.address);
 
 -- ============================================================================
--- 10. 解耦员工 / Offer 的职场外键
---    原来 (workplace_id, company_id) 复合外键要求「职场必须属于员工所在公司」，
---    现改为只校验职场存在。
+-- 10. 建解耦后的职场外键（旧约束已在第 1b 段删掉，这里只校验职场存在）
 -- ============================================================================
-
-ALTER TABLE employees DROP CONSTRAINT fk_employees_workplace_company;
-ALTER TABLE employees DROP CONSTRAINT chk_employees_workplace_has_company;
 
 ALTER TABLE employees
     ADD CONSTRAINT fk_employees_workplace
     FOREIGN KEY (workplace_id) REFERENCES workplaces(id);
 
-ALTER TABLE offers DROP CONSTRAINT fk_offers_workplace_company;
-
 ALTER TABLE offers
     ADD CONSTRAINT fk_offers_workplace
     FOREIGN KEY (workplace_id) REFERENCES workplaces(id);
-
-ALTER TABLE workplaces DROP CONSTRAINT uq_workplaces_id_company;
 
 -- ============================================================================
 -- 11. 归属约束 + 全局唯一名称
