@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import * as XLSX from 'xlsx'
+import zh from '../locales/zh.json'
 import { parseCsvLine, parseTableFile, safeSpreadsheetCell } from './importFile'
 
 describe('importFile utilities', () => {
@@ -30,5 +32,41 @@ describe('importFile utilities', () => {
     expect(safeSpreadsheetCell(1234.5)).toBe(1234.5)
     expect(safeSpreadsheetCell(null)).toBe('')
     expect(safeSpreadsheetCell(undefined)).toBe('')
+  })
+
+  it('parseTableFile reads the bilingual headers of a downloaded xlsx template', async () => {
+    const header = [
+      'department_ids/部门id(Department IDs)',
+      'primary_dept_id/主部门id(Primary Dept ID)',
+      'Name/姓名(Name)',
+    ]
+    const ws = XLSX.utils.aoa_to_sheet([header, ['1|2', '1', '张三']])
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, 'Sheet1')
+    const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
+    const file = new File([buf], 'employee_import_template.xlsx')
+    const { headers, rows } = await parseTableFile(file)
+    expect(headers).toEqual(['department_ids', 'primary_dept_id', 'name'])
+    expect(rows).toEqual([['1|2', '1', '张三']])
+  })
+
+  // The hints tell users which headers to write; every column the import accepts must be listed.
+  it('import hints list every column of the matching template', () => {
+    const employee = [
+      'name', 'english_name', 'employee_no', 'wecom_userid', 'gender', 'email', 'phone', 'telephone', 'alias',
+      'position', 'base_level', 'tech_stack', 'hire_date', 'department_ids', 'primary_dept_id', 'base_city', 'workplace',
+    ]
+    const project = [
+      'client_name', 'name', 'code', 'bu_name', 'description', 'phase', 'owner_employee_no', 'project_manager_employee_no',
+      'client_owner_name', 'client_owner_phone', 'start_date', 'end_date', 'estimated_end_date', 'contract_amount',
+      'billing_type', 'billing_frequency', 'notes',
+    ]
+    const hint = (path: string) => {
+      let node: unknown = zh
+      for (const k of path.split('.')) node = (node as Record<string, unknown>)[k]
+      return node as string
+    }
+    for (const key of employee) expect(hint('employee.import.csvHint')).toContain(key)
+    for (const key of project) expect(hint('project.import.hint')).toContain(key)
   })
 })

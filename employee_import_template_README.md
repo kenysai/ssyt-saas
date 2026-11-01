@@ -2,9 +2,10 @@
 
 ## 文件格式要求
 
-- **编码**: UTF-8（避免中文乱码）
-- **格式**: CSV（逗号分隔）
-- **首行**: 必须包含字段名（表头）
+- **推荐**: 在导入弹窗点「下载模板」，得到 17 列的 xlsx，填好后直接上传
+- **格式**: xlsx，或 CSV（逗号分隔）
+- **编码**: CSV 优先按 UTF-8 读取，出现乱码会自动回退 GBK
+- **首行**: 必须包含字段名（表头）；下载模板的表头形如 `department_ids/部门id(Department IDs)`，系统只认斜杠前面的部分
 
 ## 字段说明
 
@@ -12,6 +13,7 @@
 |--------|------|------|------|------|
 | `name` | ✅ | 文本 | 员工姓名 | 张三 |
 | `employee_no` | ✅ | 文本 | 员工工号（唯一标识） | EMP001 |
+| `english_name` | ❌ | 文本 | 英文名 | Sam |
 | `wecom_userid` | ❌ | 文本 | 企业微信账号（对应企微"账号"列） | ZhangSan |
 | `gender` | ❌ | 文本 | 性别 | male / female |
 | `email` | ❌ | 邮箱 | 邮箱地址 | zhangsan@company.com |
@@ -20,12 +22,14 @@
 | `alias` | ❌ | 文本 | 别名/昵称（对应企微"别名"列） | 三哥 |
 | `position` | ❌ | 文本 | 职位名称 | 高级前端工程师 |
 | `base_level` | ❌ | 枚举 | 员工等级 | 见下方"员工等级枚举" |
-| `hire_date` | ❌ | 日期 | 入职日期（YYYY-MM-DD） | 2024-01-15 |
-| `department_ids` | ❌ | 数字 | 部门ID列表，多个用逗号分隔，**需用双引号包裹** | "1,3" |
+| `tech_stack` | ❌ | 文本 | 技术栈，多个用 `\|`、逗号或顿号分隔 | React\|TypeScript |
+| `hire_date` | ❌ | 日期 | 入职日期（YYYY-MM-DD；`2024-1-5` 会补零） | 2024-01-15 |
+| `department_ids` | ❌ | 数字或名称 | 部门 ID，或部门名称 / 路径（如 `数字盛世/BU5`），多个用 `\|` 分隔；CSV 中用逗号时需用双引号包裹 | 1\|3 |
+| `primary_dept_id` | ❌ | 数字 | 主部门ID，须在 `department_ids` 中；不填则取第一个 | 1 |
 | `base_city` | ❌ | 文本 | Base地（员工常驻城市），自由文本，最多 50 个字，前后空格会被去掉。可填任何城市，不必在「Base地清单」里 | 上海 |
 | `workplace` | ❌ | 文本 | 职场名称，须是「该行所属公司」已配置的职场（见下方"Base地与职场"） | 上海总部 |
 
-表头也可以用中文：`Base地`（或 `base`）对应 `base_city`，`职场` 对应 `workplace`。
+表头也可以用中文：`姓名`、`英文名`、`工号`、`账号`、`性别`、`邮箱`（或 `企业邮箱`）、`手机`、`座机`、`别名`、`岗位`（或 `职务`）、`等级`、`技术栈`、`入职日期`、`部门id`、`主部门id`、`Base地`（或 `base`）、`职场`。部门列的表头可以写 `部门id`、`部门` 或 `department`，内容可以是 ID，也可以是部门名称。
 
 ## 员工等级枚举（base_level）
 
@@ -83,7 +87,7 @@
 ### 注意事项
 
 1. **工号为必填**：企微导出中工号列可能为空，需在 CSV 中为每个员工手动填写工号
-2. **部门需要 ID**：企微导出的部门是名称路径，系统导入需要部门 ID（整数）。先在系统「组织架构」页查询各部门 ID，再填写
+2. **部门可直接用企微的名称**：「部门」列的名称或路径会按系统「组织架构」自动匹配，不需要先查 ID。路径从系统里的根部门开始写，或只写末级名称；同名部门（如多处都有 BU5）、系统里找不到的名称，预览里会提示，请在预览中选择部门后再导入
 3. **性别格式**：企微用"男/女"，系统用 `male`/`female`，导入前需批量替换
 4. **base_level 和 hire_date**：企微无这两个字段，导入后可在系统中逐一补充，或在 CSV 中预先填写
 
@@ -96,7 +100,11 @@
 
 转换为系统 CSV：
 ```
-张三,SS10001,ZhangSan,male,zhangsan@company.com,13800138000,,,高级产品经理,,2024-01-15,13
+对照下载模板的 17 列表头填写，例如：
+```
+name,english_name,employee_no,wecom_userid,gender,email,phone,telephone,alias,position,base_level,tech_stack,hire_date,department_ids,primary_dept_id,base_city,workplace
+张三,,SS10001,ZhangSan,male,zhangsan@company.com,13800138000,,,高级产品经理,senior,,2024-01-15,13,13,,
+```
 ```
 （其中 `13` 是 BU5 在系统中的部门 ID）
 
@@ -122,18 +130,18 @@
 
 1. **工号唯一性**: `employee_no` 在系统中必须唯一
 2. **必填字段**: `name` 和 `employee_no` 必须填写，否则该行会导入失败
-3. **日期格式**: `hire_date` 必须使用 `YYYY-MM-DD` 格式（如 2024-01-15）
-4. **部门ID**: 多个部门用英文逗号分隔，整体用双引号包裹（如 `"1,3,5"`）
+3. **日期格式**: `hire_date` 使用 `YYYY-MM-DD` 格式（如 2024-01-15）
+4. **部门**: 可填 ID 或名称，多个用 `|` 分隔（如 `1|3|5`、`数字盛世/BU5|子公司`）；CSV 里用逗号时整体用双引号包裹（如 `"1,3,5"`）
 5. **Excel 编辑**:
-   - 如果用 Excel 编辑后保存，确保选择「UTF-8 CSV」格式
-   - Mac Excel 默认保存为 GB2312 编码，会导致中文乱码
+   - 优先使用下载的 xlsx 模板，不涉及编码问题
+   - 存为 CSV 时，UTF-8 与 GBK 都能读取
 6. **数据校验**:
    - 邮箱格式会自动校验
    - 部门ID必须在系统中存在，否则会导入失败
 
 ## 示例数据
 
-导入弹窗里的「下载模板」会生成最新的 xlsx 示例（17 列，含 `english_name`、`tech_stack`、`primary_dept_id`、`base_city`、`workplace`）。
+导入弹窗里的「下载模板」会生成最新的 xlsx 示例，列顺序如下（17 列）：`name, english_name, employee_no, wecom_userid, gender, email, phone, telephone, alias, position, base_level, tech_stack, hire_date, department_ids, primary_dept_id, base_city, workplace`。
 
 ## 常见问题
 
@@ -154,5 +162,5 @@
 
 ---
 
-**版本**: 1.2
-**更新日期**: 2026-10-17
+**版本**: 1.3
+**更新日期**: 2026-11-01

@@ -556,7 +556,7 @@
     },
     "import": {
       "dialogTitle": "导入员工",
-      "csvHint": "支持 CSV / Excel 文件。表头（支持中英文）：name/姓名、employee_no/工号、wecom_userid/账号、gender/性别、email/邮箱、phone/手机、telephone/座机、alias/别名、position/岗位、base_level/等级、hire_date/入职日期、department_ids/部门、base_city/Base地、workplace/职场（职场名称，须是该行所属公司的职场）",
+      "csvHint": "支持 CSV / Excel 文件。表头（支持中英文）：name/姓名、english_name/英文名、employee_no/工号、wecom_userid/账号、gender/性别、email/邮箱、phone/手机、telephone/座机、alias/别名、position/岗位、base_level/等级、tech_stack/技术栈（多个用 | 分隔）、hire_date/入职日期、department_ids/部门id 或 部门（部门 ID，或部门名称 / 路径如 公司/技术部；多个用 | 分隔）、primary_dept_id/主部门id、base_city/Base地、workplace/职场（职场名称，须是该行所属公司的职场）。建议直接下载模板填写",
       "selectFile": "选择文件",
       "fileSelected": "已选择：{{name}}，解析到 {{count}} 条记录",
       "hasWarnings": "部分行存在问题（橙/红框），请在表格中直接填写后再提交",
@@ -937,7 +937,7 @@
     },
     "import": {
       "title": "批量导入固定资产",
-      "hint": "支持 .xlsx / .csv 文件。必填列：name（设备名称），选填：asset_no、serial_number、asset_type（laptop/desktop/monitor/phone/tablet/peripheral/server/other）、category_name、brand、model、purchase_date（YYYY-MM-DD）、purchase_price、warranty_expiry（YYYY-MM-DD）、unit、department_name、manager_employee_no、purchase_channel、location、notes。",
+      "hint": "支持 .xlsx / .csv 文件。必填列：name（设备名称），选填：asset_no、serial_number、asset_type（laptop/desktop/monitor/phone/tablet/peripheral/server/other）、category_name、brand、model、purchase_date（YYYY-MM-DD）、purchase_price、warranty_expiry（YYYY-MM-DD）、unit、department_name、manager_employee_no、purchase_channel、location、notes。表头须使用英文键名，建议直接下载模板填写。",
       "overwrite": "覆盖已有设备（按资产编号或序列号匹配）"
     }
   },
@@ -1517,7 +1517,7 @@
     },
     "import": {
       "title": "批量导入项目",
-      "hint": "支持 CSV / Excel 文件。表头：client_name/客户名称（需已存在）、name/项目名称、code/项目编码、description/描述、phase/阶段、owner_employee_no/负责人工号（需已存在）、start_date/开始日期、end_date/结束日期、estimated_end_date/预计结束日期、contract_amount/合同金额、billing_type/结算方式、billing_frequency/结算频率、notes/备注。请先导入客户，再导入项目。"
+      "hint": "支持 CSV / Excel 文件。表头：client_name/客户名称（需已存在）、name/项目名称、code/项目编码、description/描述、phase/阶段、owner_employee_no/负责人工号（需已存在）、project_manager_employee_no/项目经理工号、bu_name/所属BU、client_owner_name/甲方负责人、client_owner_phone/甲方负责人电话、start_date/开始日期、end_date/结束日期、estimated_end_date/预计结束日期、contract_amount/合同金额、billing_type/结算方式、billing_frequency/结算频率、notes/备注。请先导入客户，再导入项目。表头须使用英文键名（斜杠前的部分），建议直接下载模板填写。"
     },
     "client": {
       "column": {
@@ -1564,7 +1564,7 @@
       },
       "import": {
         "title": "批量导入客户",
-        "hint": "支持 CSV / Excel 文件。表头：name/名称、short_name/简称、industry/行业、contact_person/联系人、contact_email/邮箱、contact_phone/电话、address/地址、notes/备注"
+        "hint": "支持 CSV / Excel 文件。表头：name/名称、short_name/简称、industry/行业、contact_person/联系人、contact_email/邮箱、contact_phone/电话、address/地址、notes/备注。表头须使用英文键名（斜杠前的部分），建议直接下载模板填写"
       }
     }
   },
@@ -4072,7 +4072,7 @@
     },
     "import": {
       "title": "批量导入部门",
-      "hint": "支持 CSV / Excel 文件。表头：name/名称、parent_path/上级部门路径（用 / 分隔，如\"公司/技术部\"，留空表示根部门）、order_index/排序、hide_dept/是否隐藏",
+      "hint": "支持 CSV / Excel 文件。表头：name/名称、parent_path/上级部门路径（用 / 分隔，如\"公司/技术部\"，留空表示根部门）、order_index/排序、hide_dept/是否隐藏。表头须使用英文键名（斜杠前的部分），建议直接下载模板填写",
       "parentPath": "上级部门路径"
     },
     "dragHint": "拖动左侧手柄调整：放到某个部门中间，成为它的下级；放到上沿或下沿，排在它的前面或后面（可以跨层级）。",

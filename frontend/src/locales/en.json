@@ -556,7 +556,7 @@
     },
     "import": {
       "dialogTitle": "Import Employees",
-      "csvHint": "Supports CSV / Excel files. Headers (zh/en supported): name/姓名, employee_no/工号, wecom_userid/账号, gender/性别, email/邮箱, phone/手机, telephone/座机, alias/别名, position/岗位, base_level/等级, hire_date/入职日期, department_ids/部门, base_city/Base地, workplace/职场 (workplace name; must be a workplace of the row's company)",
+      "csvHint": "Supports CSV / Excel files. Headers (zh/en supported): name/姓名, english_name/英文名, employee_no/工号, wecom_userid/账号, gender/性别, email/邮箱, phone/手机, telephone/座机, alias/别名, position/岗位, base_level/等级, tech_stack/技术栈 (separate several with |), hire_date/入职日期, department_ids/部门id or 部门 (department IDs, or names / paths such as Company/Tech; separate several with |), primary_dept_id/主部门id, base_city/Base地, workplace/职场 (workplace name; must be a workplace of the row's company). Downloading the template and filling it in is recommended.",
       "selectFile": "Select File",
       "fileSelected": "Selected: {{name}}, {{count}} records parsed",
       "hasWarnings": "Some rows have issues (orange/red border). Fill them in the table before submitting.",
@@ -937,7 +937,7 @@
     },
     "import": {
       "title": "Batch Import Fixed Assets",
-      "hint": "Supports .xlsx / .csv files. Required: name. Optional: asset_no, serial_number, asset_type (laptop/desktop/monitor/phone/tablet/peripheral/server/other), category_name, brand, model, purchase_date (YYYY-MM-DD), purchase_price, warranty_expiry (YYYY-MM-DD), unit, department_name, manager_employee_no, purchase_channel, location, notes.",
+      "hint": "Supports .xlsx / .csv files. Required: name. Optional: asset_no, serial_number, asset_type (laptop/desktop/monitor/phone/tablet/peripheral/server/other), category_name, brand, model, purchase_date (YYYY-MM-DD), purchase_price, warranty_expiry (YYYY-MM-DD), unit, department_name, manager_employee_no, purchase_channel, location, notes. Headers must be the English keys; downloading the template is recommended.",
       "overwrite": "Overwrite existing devices (matched by asset no. or serial number)"
     }
   },
@@ -1517,7 +1517,7 @@
     },
     "import": {
       "title": "Batch Import Projects",
-      "hint": "Supports CSV / Excel. Columns: client_name (must exist), name, code, description, phase, owner_employee_no (must exist if provided), start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes. Import clients first, then projects."
+      "hint": "Supports CSV / Excel. Columns: client_name (must exist), name, code, description, phase, owner_employee_no (must exist if provided), project_manager_employee_no, bu_name, client_owner_name, client_owner_phone, start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes. Import clients first, then projects. Headers must be the English keys; downloading the template is recommended."
     },
     "client": {
       "column": {
@@ -1564,7 +1564,7 @@
       },
       "import": {
         "title": "Batch Import Clients",
-        "hint": "Supports CSV / Excel. Columns: name, short_name, industry, contact_person, contact_email, contact_phone, address, notes"
+        "hint": "Supports CSV / Excel. Columns: name, short_name, industry, contact_person, contact_email, contact_phone, address, notes. Headers must be the English keys; downloading the template is recommended."
       }
     }
   },
@@ -4105,7 +4105,7 @@
     },
     "import": {
       "title": "Batch Import Departments",
-      "hint": "Supports CSV / Excel. Columns: name, parent_path (ancestor names joined by '/', e.g. \"Company/Tech\"; empty means root level), order_index, hide_dept",
+      "hint": "Supports CSV / Excel. Columns: name, parent_path (ancestor names joined by '/', e.g. \"Company/Tech\"; empty means root level), order_index, hide_dept. Headers must be the English keys; downloading the template is recommended.",
       "parentPath": "Parent Path"
     },
     "dragHint": "Drag by the handle: drop in the middle of a department to make it a sub-department, or on the top or bottom edge to put it before or after (across levels too).",
