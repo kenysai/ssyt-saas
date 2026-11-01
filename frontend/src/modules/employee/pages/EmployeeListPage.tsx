@@ -52,13 +52,14 @@ import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, Dat
 import { useAuthStore } from '@/store/authStore'
 import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
+import { resolveDepartmentCell } from '../importDepartments'
 
 const IMPORT_PAGE_SIZE = 50
 
-const EMPLOYEE_SAMPLE_COLUMNS: SampleColumn[] = [
 // Option value of "无数据" in the Base地 filter. A city is free text, so the server gets a flag, not a text.
 const NO_BASE_CITY = '__no_base_city__'
 
+const EMPLOYEE_SAMPLE_COLUMNS: SampleColumn[] = [
   { key: 'name', zh: '姓名', en: 'Name' },
   { key: 'english_name', zh: '英文名', en: 'English Name' },
   { key: 'employee_no', zh: '工号', en: 'Employee No' },
@@ -78,11 +79,11 @@ const NO_BASE_CITY = '__no_base_city__'
   { key: 'workplace', zh: '职场', en: 'Workplace' },
 ]
 
-function computeRowWarnings(
 function baseCityParams(value: string) {
   return value === NO_BASE_CITY ? { base_city: undefined, no_base_city: true } : { base_city: value }
 }
 
+function computeRowWarnings(
   row: ImportEmployeeRow,
   deptOptions: { id: number; name: string; depth: number }[]
 ): string[] {
@@ -95,6 +96,7 @@ function baseCityParams(value: string) {
     warns.push('hireDateFormat')
   const invalidDepts = (row.department_ids ?? []).filter(id => !deptOptions.find(d => d.id === id))
   if (invalidDepts.length) warns.push(`deptNotFound:${invalidDepts.join('、')}`)
+  if (row.department_unmatched?.length) warns.push(`deptNameUnmatched:${row.department_unmatched.join('、')}`)
   return warns
 }
 
@@ -196,9 +198,9 @@ export function EmployeeListPage() {
       project_id: search.project_id ? Number(search.project_id) : undefined,
       company_id: search.company_id ? Number(search.company_id) : undefined,
       workplace_id: search.workplace_id ? Number(search.workplace_id) : undefined,
+      ...baseCityParams(search.base_city),
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
-      ...baseCityParams(search.base_city),
     }),
     placeholderData: keepPreviousData,
   })
@@ -726,7 +728,13 @@ export function EmployeeListPage() {
     if (!importRows.length) return
     setImportLoading(true)
     try {
-      const res = await employeeApi.import(importRows, importOverwrite)
+      // `department_unmatched` is only for the preview warnings; the server does not know it.
+      const payload = importRows.map((row) => {
+        const copy = { ...row }
+        delete copy.department_unmatched
+        return copy
+      })
+      const res = await employeeApi.import(payload, importOverwrite)
       if (res.success && res.data) {
         setImportResult(res.data)
         queryClient.invalidateQueries({ queryKey: ['employees'] })
@@ -761,7 +769,7 @@ export function EmployeeListPage() {
       for (const rawRow of rawRows) {
         const vals = rawRow.map(v => cleanText(v))
         const get = (key: string) => vals[headers.indexOf(key)] || ''
-        const deptRaw = get('department_ids') || get('部门id')
+        const deptRaw = get('department_ids') || get('部门id') || get('部门') || get('department')
         const primaryDeptRaw = get('primary_dept_id') || get('主部门id')
         const techRaw = get('tech_stack') || get('技术栈')
         const genderRaw = get('gender') || get('性别')
@@ -769,7 +777,7 @@ export function EmployeeListPage() {
         const baseLevelRaw = get('base_level') || get('等级')
         const base_level = baseLevelMap[baseLevelRaw] || baseLevelRaw
         const hire_date = normalizeDate(get('hire_date') || get('入职日期'))
-        const deptIds = deptRaw ? deptRaw.split(/[|,，、]/).map(Number).filter(Boolean) : []
+        const { ids: deptIds, unmatched: deptUnmatched } = resolveDepartmentCell(deptRaw, deptPathMap)
         const primaryDeptId = Number(primaryDeptRaw) || undefined
         const techStack = techRaw ? techRaw.split(/[|,，、]/).map((s) => s.trim()).filter(Boolean) : undefined
 
@@ -788,6 +796,7 @@ export function EmployeeListPage() {
           tech_stack: techStack,
           hire_date,
           department_ids: deptIds,
+          department_unmatched: deptUnmatched.length ? deptUnmatched : undefined,
           primary_dept_id: primaryDeptId,
           base_city: get('base_city') || get('base地') || get('base_地') || get('base') || undefined,
           workplace: get('workplace') || get('职场') || undefined,
@@ -806,7 +815,7 @@ export function EmployeeListPage() {
   const updateImportRow = (index: number, field: keyof ImportEmployeeRow, value: unknown) => {
     setImportRows(prev => {
       const next = [...prev]
-      next[index] = { ...next[index], [field]: value }
+      next[index] = { ...next[index], [field]: value, ...(field === 'department_ids' ? { department_unmatched: undefined } : {}) }
       return next
     })
   }
@@ -817,6 +826,7 @@ export function EmployeeListPage() {
     if (w.startsWith('levelUnknown:')) return t('employee.import.warn.levelUnknown', { value: w.split(':')[1] })
     if (w.startsWith('levelMismatch:')) return t('employee.import.warn.levelMismatch', { level: w.split(':')[1] })
     if (w.startsWith('deptNotFound:')) return t('employee.import.warn.deptNotFound', { ids: w.split(':')[1] })
+    if (w.startsWith('deptNameUnmatched:')) return t('employee.import.warn.deptNameUnmatched', { names: w.split(':')[1] })
     return w
   }
 
@@ -847,6 +857,7 @@ export function EmployeeListPage() {
         project_id: search.project_id ? Number(search.project_id) : undefined,
         company_id: search.company_id ? Number(search.company_id) : undefined,
         workplace_id: search.workplace_id ? Number(search.workplace_id) : undefined,
+        ...baseCityParams(search.base_city),
         page: 1,
         page_size: 1000,
       })
@@ -857,7 +868,6 @@ export function EmployeeListPage() {
           { header: t('employee.field.employeeNo'), value: (r) => r.employee_no },
           { header: t('employee.field.name'), value: (r) => r.name },
           { header: t('employee.field.englishName'), value: (r) => r.english_name || '' },
-        ...baseCityParams(search.base_city),
           { header: t('common.label.gender'), value: (r) => r.gender === 'male' ? t('common.gender.male') : r.gender === 'female' ? t('common.gender.female') : '' },
           { header: t('employee.field.position'), value: (r) => r.position || '' },
           { header: t('employee.field.baseLevel'), value: (r) => t(`employee.baseLevel.${r.base_level}`, { defaultValue: r.base_level }) },
@@ -1125,6 +1135,9 @@ export function EmployeeListPage() {
                     .map((w) => (
                       <MenuItem key={w.id} value={String(w.id)}>{`${w.name}（${w.type === 'onsite' ? w.client_name : w.company_name}）`}</MenuItem>
                     ))}
+                  <MenuItem value={"-1"} sx={{ borderTop: '1px solid', borderColor: 'divider', color: 'text.secondary' }}>
+                    {t('common.option.noData', { defaultValue: '无数据' })}
+                  </MenuItem>
                 </Select>
               </FormControl>
               <FormControl size="small" fullWidth>
@@ -1134,10 +1147,10 @@ export function EmployeeListPage() {
                   {baseCityOptions.map((city) => (
                     <MenuItem key={city} value={city}>{city}</MenuItem>
                   ))}
-                </Select>
-                  <MenuItem value={"-1"} sx={{ borderTop: '1px solid', borderColor: 'divider', color: 'text.secondary' }}>
+                  <MenuItem value={NO_BASE_CITY} sx={{ borderTop: '1px solid', borderColor: 'divider', color: 'text.secondary' }}>
                     {t('common.option.noData', { defaultValue: '无数据' })}
                   </MenuItem>
+                </Select>
               </FormControl>
               {moreFilterCount > 0 && (
                 <Button size="small" onClick={() => updateSearch({ gender: '', workplace_id: '', base_city: '' })}>
@@ -1147,9 +1160,6 @@ export function EmployeeListPage() {
             </Box>
           </Popover>
         </>
-                  <MenuItem value={NO_BASE_CITY} sx={{ borderTop: '1px solid', borderColor: 'divider', color: 'text.secondary' }}>
-                    {t('common.option.noData', { defaultValue: '无数据' })}
-                  </MenuItem>
       }
       selectionBar={
         canEdit ? (

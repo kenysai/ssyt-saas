@@ -58,13 +58,13 @@ afterEach(() => {
   useAuthStore.setState({ permissions: [], user: null })
 })
 
-const show = (workplaceList: Workplace[] = workplaces) => {
+const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = []) => {
   const list = vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [zhang, li, wang], total: 3, page: 1, pageSize: 20 }))
   vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok(suggestions))
   vi.spyOn(employeeApi, 'get').mockImplementation(async (id: number) => ok([zhang, li, wang].find((e) => e.id === id)!))
   vi.spyOn(companyApi, 'list').mockResolvedValue(ok(companies))
   vi.spyOn(workplaceApi, 'list').mockResolvedValue(ok(workplaceList))
-  vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments: [] }) as never)
+  vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments }) as never)
   vi.spyOn(positionConfigApi, 'getActive').mockResolvedValue(ok([]) as never)
   vi.spyOn(techStackConfigApi, 'listActive').mockResolvedValue(ok([]) as never)
   vi.spyOn(projectApi, 'options').mockResolvedValue(ok([]) as never)
@@ -410,6 +410,30 @@ describe('EmployeeListPage: import', () => {
     await userEvent.click(await screen.findByRole('button', { name: '导入 1 条' }))
     await waitFor(() => expect(imp).toHaveBeenCalled())
     expect(imp.mock.calls[0][0][0]).toMatchObject({ name: '王小明', employee_no: 'E100', base_city: '成都', workplace: '天府软件园' })
+  })
+
+  it('turns department names and paths (the WeCom 部门 column) into IDs, and sends no client-only field', async () => {
+    show(workplaces, [
+      { id: 1, name: '数字盛世', children: [{ id: 2, name: 'BU5', children: [] }] },
+      { id: 3, name: '子公司', children: [] },
+    ])
+    const imp = vi.spyOn(employeeApi, 'import').mockResolvedValue(ok({ total: 1, created: 1, updated: 0, skipped: 0, errors: 0, rows: [] }))
+    await upload('姓名,工号,部门\n王小明,E100,数字盛世/BU5\n')
+    await userEvent.click(await screen.findByRole('button', { name: '导入 1 条' }))
+    await waitFor(() => expect(imp).toHaveBeenCalled())
+    expect(imp.mock.calls[0][0][0]).toMatchObject({ name: '王小明', employee_no: 'E100', department_ids: [2] })
+    expect(imp.mock.calls[0][0][0]).not.toHaveProperty('department_unmatched')
+  })
+
+  it('warns about a 部门 name it cannot place, and the warning goes away once the department is picked', async () => {
+    show(workplaces, [{ id: 3, name: '子公司', children: [] }])
+    await upload('姓名,工号,部门\n王小明,E100,江苏盛世云图数字科技有限公司/BU5\n')
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText(/找不到唯一对应的部门/)).toBeInTheDocument()
+    const row = within(dialog).getByText('王小明').closest('tr') as HTMLElement
+    await userEvent.click(within(row).getAllByRole('combobox').at(-1)!)
+    await userEvent.click(await screen.findByRole('option', { name: '子公司' }))
+    await waitFor(() => expect(within(dialog).queryByText(/找不到唯一对应的部门/)).not.toBeInTheDocument())
   })
 })
 

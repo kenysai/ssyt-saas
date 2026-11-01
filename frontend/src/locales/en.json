@@ -582,7 +582,8 @@
         "levelMismatch": "Level \"{{level}}\" not in position config",
         "levelUnknown": "Unrecognized level \"{{value}}\"",
         "hireDateFormat": "Invalid hire date format",
-        "deptNotFound": "Department ID not found: {{ids}}"
+        "deptNotFound": "Department ID not found: {{ids}}",
+        "deptNameUnmatched": "No single department matches: {{names}}. Pick the department in the preview."
       },
       "toast": {
         "failed": "Import failed",
@@ -5338,8 +5339,8 @@
       "metric": "Metric",
       "move_to": "Department to move to",
       "msg_signature": "Message signature",
-      "nonce": "Nonce",
       "no_base_city": "Without Base city only",
+      "nonce": "Nonce",
       "occurred_at": "Occurred at",
       "offer_status": "Offer status",
       "order": "Sort order",

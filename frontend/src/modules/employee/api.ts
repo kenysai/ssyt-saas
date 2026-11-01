@@ -338,6 +338,7 @@ export interface ImportEmployeeRow {
   tech_stack?: string[]   // 技术栈
   hire_date?: string
   department_ids?: number[]
+  department_unmatched?: string[] // client only (stripped before sending): department names in the file that matched no single department
   primary_dept_id?: number
   base_city?: string      // Base地
   workplace?: string      // 职场名称（在该行所属公司内匹配）
@@ -409,8 +410,8 @@ export const employeeApi = {
     company_id?: number
     workplace_id?: number // -1 = without a workplace
     base_city?: string
-    status?: string
     no_base_city?: boolean // true = without a Base地
+    status?: string
     gender?: string
     page?: number
     page_size?: number

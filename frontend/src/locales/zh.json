@@ -582,7 +582,8 @@
         "levelMismatch": "等级\"{{level}}\"未在岗位配置中",
         "levelUnknown": "等级\"{{value}}\"无法识别",
         "hireDateFormat": "入职日期格式有误",
-        "deptNotFound": "部门ID不存在：{{ids}}"
+        "deptNotFound": "部门ID不存在：{{ids}}",
+        "deptNameUnmatched": "找不到唯一对应的部门：{{names}}，请在下方选择部门"
       },
       "toast": {
         "failed": "导入失败",
@@ -5305,8 +5306,8 @@
       "metric": "指标",
       "move_to": "转移到的部门",
       "msg_signature": "消息签名",
-      "nonce": "随机串",
       "no_base_city": "只看无 Base 城市",
+      "nonce": "随机串",
       "occurred_at": "发生时间",
       "offer_status": "Offer 状态",
       "order": "排序方向",
