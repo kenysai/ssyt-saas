@@ -277,6 +277,12 @@ func TestEmployeeListFilterByWorkplaceAndBaseCity(t *testing.T) {
 		"workplace_id=999999":                              "",
 		"base_city=":                                       "a-ny,a-ny2,b-bj,b-ny,none", // empty = no filter
 		"base_city=%20":                                    "a-ny,a-ny2,b-bj,b-ny,none",
+		"workplace_id=-1":                                  "none", // no workplace
+		"no_base_city=true":                                "none", // no Base地
+		"workplace_id=-1&no_base_city=true":                "none",
+		"workplace_id=" + itoa(wpA) + "&no_base_city=true": "",
+		"no_base_city=true&base_city=New+York":             "none", // the flag wins over a city text
+		"no_base_city=false":                               "a-ny,a-ny2,b-bj,b-ny,none",
 	}
 	for q, exp := range cases {
 		if got := get(q); got != exp {
@@ -296,6 +302,11 @@ func TestEmployeeListRejectsAnInvalidWorkplaceFilter(t *testing.T) {
 		if !strings.Contains(string(r.Body), "workplace_id") {
 			t.Errorf("?workplace_id=%s: the error does not name the field: %s", v, r)
 		}
+	}
+	r := env.Do(t, testutil.Admin, "GET", "/api/employees?no_base_city=maybe", nil)
+	want(t, r, 400)
+	if !strings.Contains(string(r.Body), "no_base_city") {
+		t.Errorf("?no_base_city=maybe: the error does not name the field: %s", r)
 	}
 }
 

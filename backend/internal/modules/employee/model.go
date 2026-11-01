@@ -195,8 +195,9 @@ type EmployeeFilter struct {
 	Gender         string `json:"gender"`
 	WeComUserID    string `json:"wecom_userid"`
 	CompanyID      *int   `json:"company_id"`
-	WorkplaceID    *int   `json:"workplace_id"`
-	BaseCity       string `json:"base_city"` // same city as this text, ignoring case and spaces
+	WorkplaceID    *int   `json:"workplace_id"` // -1 = employees without a workplace
+	BaseCity       string `json:"base_city"`    // same city as this text, ignoring case and spaces
+	NoBaseCity     bool   `json:"no_base_city"` // true = employees without a Base地 (BaseCity is then ignored)
 	Page           int    `json:"page"`
 	PageSize       int    `json:"page_size"`
 }

@@ -289,12 +289,18 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 	}
 
 	if filter.WorkplaceID != nil {
-		conditions = append(conditions, fmt.Sprintf("e.workplace_id = $%d", argIndex))
-		args = append(args, *filter.WorkplaceID)
-		argIndex++
+		if *filter.WorkplaceID == -1 {
+			conditions = append(conditions, "e.workplace_id IS NULL")
+		} else {
+			conditions = append(conditions, fmt.Sprintf("e.workplace_id = $%d", argIndex))
+			args = append(args, *filter.WorkplaceID)
+			argIndex++
+		}
 	}
 
-	if city := textkey.Clean(filter.BaseCity); city != "" {
+	if filter.NoBaseCity {
+		conditions = append(conditions, "e.base_city IS NULL")
+	} else if city := textkey.Clean(filter.BaseCity); city != "" {
 		conditions = append(conditions, fmt.Sprintf("%s = %s", textkey.SQL("e.base_city"), textkey.SQL(fmt.Sprintf("$%d::text", argIndex))))
 		args = append(args, city)
 		argIndex++

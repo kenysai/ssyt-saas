@@ -118,14 +118,14 @@ func (h *Handler) List(c *gin.Context) {
 	}
 	filter.Page, filter.PageSize = pagination.Normalize(filter.Page, filter.PageSize)
 	// An id filter that is not an id is refused: ignoring it would answer with everybody as if it had matched.
-	// department_id and project_id also accept -1 to mean "unassigned / no data".
+	// department_id, project_id and workplace_id also accept -1 to mean "unassigned / no data".
 	for _, f := range []struct {
 		param           string
 		dst             **int
 		allowUnassigned bool
 	}{
 		{"company_id", &filter.CompanyID, false},
-		{"workplace_id", &filter.WorkplaceID, false},
+		{"workplace_id", &filter.WorkplaceID, true},
 		{"department_id", &filter.DepartmentID, true},
 		{"project_id", &filter.ProjectID, true},
 	} {
@@ -139,6 +139,14 @@ func (h *Handler) List(c *gin.Context) {
 		}
 	}
 	filter.BaseCity = c.Query("base_city")
+	if v := c.Query("no_base_city"); v != "" {
+		noBaseCity, err := strconv.ParseBool(v)
+		if err != nil {
+			response.Error(c, apperrors.Param("no_base_city"))
+			return
+		}
+		filter.NoBaseCity = noBaseCity
+	}
 
 	// Apply data_scope: restrict to user's departments or self if scoped
 	switch auth.GetDataScope(c) {

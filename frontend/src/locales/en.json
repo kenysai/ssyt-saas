@@ -5339,6 +5339,7 @@
       "move_to": "Department to move to",
       "msg_signature": "Message signature",
       "nonce": "Nonce",
+      "no_base_city": "Without Base city only",
       "occurred_at": "Occurred at",
       "offer_status": "Offer status",
       "order": "Sort order",

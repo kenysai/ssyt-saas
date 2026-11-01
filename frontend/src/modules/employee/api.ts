@@ -407,9 +407,10 @@ export const employeeApi = {
     department_id?: number
     project_id?: number
     company_id?: number
-    workplace_id?: number
+    workplace_id?: number // -1 = without a workplace
     base_city?: string
     status?: string
+    no_base_city?: boolean // true = without a Base地
     gender?: string
     page?: number
     page_size?: number
@@ -421,7 +422,8 @@ export const employeeApi = {
     if (params?.project_id !== undefined && params.project_id !== 0) query.set('project_id', String(params.project_id))
     if (params?.company_id) query.set('company_id', String(params.company_id))
     if (params?.workplace_id) query.set('workplace_id', String(params.workplace_id))
-    if (params?.base_city) query.set('base_city', params.base_city)
+    if (params?.no_base_city) query.set('no_base_city', 'true')
+    else if (params?.base_city) query.set('base_city', params.base_city)
     if (params?.status) query.set('status', params.status)
     if (params?.gender) query.set('gender', params.gender)
     if (params?.page) query.set('page', String(params.page))

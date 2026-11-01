@@ -128,20 +128,41 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     show()
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    expect(await optionNames(selectOf(screen, 'Base地'))).toEqual(['全部', '北京', '上海', '绍兴'])
+    expect(await optionNames(selectOf(screen, 'Base地'))).toEqual(['全部', '北京', '上海', '绍兴', '无数据'])
+  })
+
+  it('filters by employees without a workplace and without a Base地, and by project', async () => {
+    const list = show()
+    await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
+
+    expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
+    await choose(selectOf(screen, '职场'), '无数据')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ workplace_id: -1 })))
+
+    // 无数据 on Base地 is a flag, not a city text: a city could be called anything.
+    await choose(selectOf(screen, 'Base地'), '无数据')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({
+      workplace_id: -1, base_city: undefined, no_base_city: true,
+    })))
+
+    // Back to a real city: the flag goes away.
+    await choose(selectOf(screen, 'Base地'), '绍兴')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ base_city: '绍兴' })))
+    expect(list.mock.calls.at(-1)![0]).not.toHaveProperty('no_base_city')
   })
 
   it('lists every workplace in the filter, whatever its company, and keeps the workplace when the company changes', async () => {
     const list = show()
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）'])
+    expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
     await choose(selectOf(screen, '职场'), '陆家嘴（我司）')
     await userEvent.keyboard('{Escape}')
     await choose(selectOf(screen, '公司'), '子公司')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ company_id: 2, workplace_id: 10 })))
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）'])
+    expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
   })
 
   it('filters by project and supports "无数据" (-1) on both project and department filters', async () => {

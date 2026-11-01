@@ -56,6 +56,9 @@ import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
 const IMPORT_PAGE_SIZE = 50
 
 const EMPLOYEE_SAMPLE_COLUMNS: SampleColumn[] = [
+// Option value of "无数据" in the Base地 filter. A city is free text, so the server gets a flag, not a text.
+const NO_BASE_CITY = '__no_base_city__'
+
   { key: 'name', zh: '姓名', en: 'Name' },
   { key: 'english_name', zh: '英文名', en: 'English Name' },
   { key: 'employee_no', zh: '工号', en: 'Employee No' },
@@ -76,6 +79,10 @@ const EMPLOYEE_SAMPLE_COLUMNS: SampleColumn[] = [
 ]
 
 function computeRowWarnings(
+function baseCityParams(value: string) {
+  return value === NO_BASE_CITY ? { base_city: undefined, no_base_city: true } : { base_city: value }
+}
+
   row: ImportEmployeeRow,
   deptOptions: { id: number; name: string; depth: number }[]
 ): string[] {
@@ -191,6 +198,7 @@ export function EmployeeListPage() {
       workplace_id: search.workplace_id ? Number(search.workplace_id) : undefined,
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
+      ...baseCityParams(search.base_city),
     }),
     placeholderData: keepPreviousData,
   })
@@ -849,6 +857,7 @@ export function EmployeeListPage() {
           { header: t('employee.field.employeeNo'), value: (r) => r.employee_no },
           { header: t('employee.field.name'), value: (r) => r.name },
           { header: t('employee.field.englishName'), value: (r) => r.english_name || '' },
+        ...baseCityParams(search.base_city),
           { header: t('common.label.gender'), value: (r) => r.gender === 'male' ? t('common.gender.male') : r.gender === 'female' ? t('common.gender.female') : '' },
           { header: t('employee.field.position'), value: (r) => r.position || '' },
           { header: t('employee.field.baseLevel'), value: (r) => t(`employee.baseLevel.${r.base_level}`, { defaultValue: r.base_level }) },
@@ -1126,6 +1135,9 @@ export function EmployeeListPage() {
                     <MenuItem key={city} value={city}>{city}</MenuItem>
                   ))}
                 </Select>
+                  <MenuItem value={"-1"} sx={{ borderTop: '1px solid', borderColor: 'divider', color: 'text.secondary' }}>
+                    {t('common.option.noData', { defaultValue: '无数据' })}
+                  </MenuItem>
               </FormControl>
               {moreFilterCount > 0 && (
                 <Button size="small" onClick={() => updateSearch({ gender: '', workplace_id: '', base_city: '' })}>
@@ -1135,6 +1147,9 @@ export function EmployeeListPage() {
             </Box>
           </Popover>
         </>
+                  <MenuItem value={NO_BASE_CITY} sx={{ borderTop: '1px solid', borderColor: 'divider', color: 'text.secondary' }}>
+                    {t('common.option.noData', { defaultValue: '无数据' })}
+                  </MenuItem>
       }
       selectionBar={
         canEdit ? (

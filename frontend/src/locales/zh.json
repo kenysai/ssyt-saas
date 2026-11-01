@@ -5306,6 +5306,7 @@
       "move_to": "转移到的部门",
       "msg_signature": "消息签名",
       "nonce": "随机串",
+      "no_base_city": "只看无 Base 城市",
       "occurred_at": "发生时间",
       "offer_status": "Offer 状态",
       "order": "排序方向",
