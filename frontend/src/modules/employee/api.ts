@@ -47,6 +47,18 @@ export interface Employee {
   workplace_id?: number
   workplace?: EmployeeWorkplace
   base_city?: string
+  // Running project assignments; the list endpoint fills these, other endpoints leave them out.
+  projects?: EmployeeProject[]
+}
+
+export interface EmployeeProject {
+  id: number
+  name: string
+  code?: string
+  assignment_id: number
+  allocation_pct: number
+  role?: string
+  join_date: string
 }
 
 // The workplace as an employee row carries it; still filled when the workplace was deleted after it was picked.

@@ -513,3 +513,64 @@ describe('EmployeeListPage: the personal fields and the pay', () => {
     expect(hrProfile).toHaveBeenCalledWith(1)
   })
 })
+
+describe('EmployeeListPage: projects in the list', () => {
+  const busy = emp(4, '赵六', {
+    projects: [
+      { id: 7, name: '甲项目', code: 'P-7', assignment_id: 70, allocation_pct: 60, join_date: '2024-01-01' },
+      { id: 8, name: '乙项目', assignment_id: 80, allocation_pct: 40, join_date: '2024-02-01' },
+    ],
+    email: 'zhao@example.com',
+    phone: '13800000000',
+  })
+  const idle = emp(5, '钱七')
+
+  const showProjects = () => {
+    vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [busy, idle], total: 2, page: 1, pageSize: 20 }))
+    vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok([]))
+    vi.spyOn(companyApi, 'list').mockResolvedValue(ok(companies))
+    vi.spyOn(workplaceApi, 'list').mockResolvedValue(ok([]))
+    vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments: [] }) as never)
+    vi.spyOn(positionConfigApi, 'getActive').mockResolvedValue(ok([]) as never)
+    vi.spyOn(techStackConfigApi, 'listActive').mockResolvedValue(ok([]) as never)
+    vi.spyOn(projectApi, 'options').mockResolvedValue(ok([]) as never)
+    renderWithProviders(<EmployeeListPage />)
+  }
+
+  it('shows each running project with its share, "-" when there is none, and no email or phone column', async () => {
+    showProjects()
+    const row = await rowOf('赵六')
+    expect(within(row).getByText('甲项目 60%')).toBeInTheDocument()
+    expect(within(row).getByText('乙项目 40%')).toBeInTheDocument()
+    expect(within(row).queryByText('zhao@example.com')).not.toBeInTheDocument()
+    expect(within(row).queryByText('13800000000')).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: '邮箱' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: '手机' })).not.toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: '项目' })).toBeInTheDocument()
+    expect(within(await rowOf('钱七')).getAllByText('-').length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('offers joining a project and leaving each one the person is on', async () => {
+    showProjects()
+    const row = await rowOf('赵六')
+    await userEvent.click(within(row).getByRole('button', { name: '项目操作' }))
+    expect(await screen.findByRole('menuitem', { name: '加入项目' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '转出 / 退出：甲项目' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '转出 / 退出：乙项目' })).toBeInTheDocument()
+  })
+
+  it('only offers joining for a person with no project', async () => {
+    showProjects()
+    const row = await rowOf('钱七')
+    await userEvent.click(within(row).getByRole('button', { name: '项目操作' }))
+    expect(await screen.findByRole('menuitem', { name: '加入项目' })).toBeInTheDocument()
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1)
+  })
+
+  it('hides the project actions from someone who cannot edit', async () => {
+    useAuthStore.setState({ permissions: ['employee:view'], user: null })
+    showProjects()
+    const row = await rowOf('赵六')
+    expect(within(row).queryByRole('button', { name: '项目操作' })).not.toBeInTheDocument()
+  })
+})

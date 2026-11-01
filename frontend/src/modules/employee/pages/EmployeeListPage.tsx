@@ -12,6 +12,7 @@ import {
   InputLabel,
   Select,
   MenuItem,
+  Menu,
   IconButton,
   Typography,
   Avatar,
@@ -35,7 +36,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { employeeApi, type Employee, type CreateEmployeeRequest, type UpdateEmployeeRequest, type EmployeeDepartment, BASE_LEVEL_LABELS, type BaseLevel, type ImportEmployeeRow, type ImportResult, type ImportResultRow, type EmployeeHRProfile } from '../api'
-import { allocationApi } from '@/modules/allocation/api'
+import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
+import { JoinProjectDialog } from '@/modules/allocation/components/JoinProjectDialog'
+import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
 import { assetApi } from '@/modules/asset/api'
 import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { EmployeeProjectInfo } from '../components/EmployeeProjectInfo'
@@ -117,6 +120,9 @@ export function EmployeeListPage() {
   const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<Employee | null>(null)
   const [resignEmp, setResignEmp] = useState<Employee | null>(null)
+  const [joinEmp, setJoinEmp] = useState<Employee | null>(null)
+  const [projectMenu, setProjectMenu] = useState<{ emp: Employee; anchor: HTMLElement } | null>(null)
+  const [removeAssignment, setRemoveAssignment] = useState<ProjectAssignment | null>(null)
   const [resignForm, setResignForm] = useState({
     resignDate: new Date().toISOString().slice(0, 10),
     reason: '',
@@ -952,8 +958,27 @@ export function EmployeeListPage() {
     { field: 'base_city', headerName: t('employee.field.baseCity'), width: 90, valueGetter: (_, row) => (row as Employee).base_city || '-' },
     { field: 'workplace', headerName: t('employee.field.workplace'), width: 120, valueGetter: (_, row) => (row as Employee).workplace?.name || '-' },
     { field: 'hire_date', headerName: t('employee.field.hireDate'), width: 110, valueGetter: (_, row) => (row as Employee).hire_date ? (row as Employee).hire_date!.substring(0, 10) : '-' },
-    { field: 'email', headerName: t('employee.field.email'), flex: 1.2, minWidth: 160 },
-    { field: 'phone', headerName: t('employee.field.phone'), width: 120 },
+    {
+      field: 'projects',
+      headerName: t('employee.field.project'),
+      flex: 1.2,
+      minWidth: 150,
+      sortable: false,
+      valueGetter: (_, row) => (row as Employee).projects?.map((p) => p.name).join(' | ') || '-',
+      renderCell: (params) => {
+        const projects = (params.row as Employee).projects ?? []
+        if (projects.length === 0) return <span>-</span>
+        return (
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, py: 0.5 }}>
+            {projects.map((p) => (
+              <Tooltip key={p.assignment_id} title={p.code ? `${p.name} (${p.code})` : p.name}>
+                <Chip size="small" label={p.allocation_pct > 0 ? `${p.name} ${p.allocation_pct}%` : p.name} />
+              </Tooltip>
+            ))}
+          </Box>
+        )
+      },
+    },
     {
       field: 'departments',
       headerName: t('common.label.department'),
@@ -976,7 +1001,7 @@ export function EmployeeListPage() {
     ...((canEdit || canDelete) ? [{
       field: 'actions',
       headerName: t('common.label.actions'),
-      width: canEdit && canDelete ? 108 : canEdit ? 80 : 56,
+      width: (canEdit && canDelete ? 108 : canEdit ? 80 : 56) + (canEdit ? 36 : 0),
       sortable: false,
       renderCell: (params) => {
         const row = params.row as Employee
@@ -985,6 +1010,16 @@ export function EmployeeListPage() {
             {canEdit && (
               <IconButton size="small" onClick={() => handleOpenModal(row)} title={t('common.action.edit')}>
                 <EditIcon fontSize="small" />
+              </IconButton>
+            )}
+            {canEdit && (
+              <IconButton
+                size="small"
+                onClick={(e) => setProjectMenu({ emp: row, anchor: e.currentTarget })}
+                title={t('employee.action.manageProjects')}
+                aria-label={t('employee.action.manageProjects')}
+              >
+                <WorkIcon fontSize="small" />
               </IconButton>
             )}
             {canEdit && row.status === 'active' && (
@@ -1771,6 +1806,51 @@ export function EmployeeListPage() {
         confirmColor="error"
         confirmText={t('common.action.delete')}
         loading={deleteMutation.isPending}
+      />
+
+      {/* Project quick actions: join a project, or move on from one the person is on */}
+      <Menu anchorEl={projectMenu?.anchor} open={!!projectMenu} onClose={() => setProjectMenu(null)}>
+        <MenuItem
+          onClick={() => {
+            setJoinEmp(projectMenu!.emp)
+            setProjectMenu(null)
+          }}
+        >
+          {t('employee.action.joinProject')}
+        </MenuItem>
+        {(projectMenu?.emp.projects ?? []).map((p) => (
+          <MenuItem
+            key={p.assignment_id}
+            onClick={() => {
+              const emp = projectMenu!.emp
+              setRemoveAssignment({
+                id: p.assignment_id,
+                employee_id: emp.id,
+                project_id: p.id,
+                role: p.role,
+                status: 'active',
+                join_date: p.join_date,
+                allocation_pct: p.allocation_pct,
+                created_at: '',
+                updated_at: '',
+                employee: { id: emp.id, name: emp.name, employee_no: emp.employee_no },
+                project: { id: p.id, name: p.name, code: p.code },
+              })
+              setProjectMenu(null)
+            }}
+          >
+            {t('employee.action.leaveProject', { name: p.name })}
+          </MenuItem>
+        ))}
+      </Menu>
+      <JoinProjectDialog employee={joinEmp} onClose={() => setJoinEmp(null)} onDone={() => setJoinEmp(null)} />
+      <RemoveAssignmentDialog
+        assignment={removeAssignment}
+        onClose={() => setRemoveAssignment(null)}
+        onDone={() => {
+          setRemoveAssignment(null)
+          queryClient.invalidateQueries({ queryKey: ['employees'] })
+        }}
       />
 
       {/* Offboarding / Resignation Cross-Module Check Dialog */}

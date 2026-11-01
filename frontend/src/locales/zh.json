@@ -443,6 +443,9 @@
     "action": {
       "import": "导入",
       "add": "添加员工",
+      "manageProjects": "项目操作",
+      "joinProject": "加入项目",
+      "leaveProject": "转出 / 退出：{{name}}",
       "wecomSync": "企业微信同步",
       "linkToEmployee": "关联到该员工",
       "batchUpdate": "批量调整属性"

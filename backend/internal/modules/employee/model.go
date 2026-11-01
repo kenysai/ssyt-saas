@@ -69,6 +69,8 @@ type Employee struct {
 
 	// Relations
 	Departments []*EmployeeDepartment `json:"departments"`
+	// Projects are the active project assignments; filled by the list endpoint only.
+	Projects []*ProjectInfo `json:"projects,omitempty"`
 
 	// Computed fields
 	DisplayTitle *string `json:"display_title,omitempty"` // 组合显示：等级+岗位（如"高级产品经理")
@@ -92,6 +94,17 @@ type CompanyInfo struct {
 }
 
 // WorkplaceInfo is lightweight workplace info; it is filled even for a workplace deleted after it was picked.
+// ProjectInfo is one active project assignment of an employee, as shown in the list.
+type ProjectInfo struct {
+	ID            int    `json:"id"`
+	Name          string `json:"name"`
+	Code          string `json:"code,omitempty"`
+	AssignmentID  int    `json:"assignment_id"`
+	AllocationPct int    `json:"allocation_pct"`
+	Role          string `json:"role,omitempty"`
+	JoinDate      string `json:"join_date"` // YYYY-MM-DD
+}
+
 type WorkplaceInfo struct {
 	ID   int    `json:"id"`
 	Name string `json:"name"`

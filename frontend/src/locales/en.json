@@ -443,6 +443,9 @@
     "action": {
       "import": "Import",
       "add": "Add Employee",
+      "manageProjects": "Project actions",
+      "joinProject": "Join a project",
+      "leaveProject": "Move or leave: {{name}}",
       "wecomSync": "WeCom Sync",
       "linkToEmployee": "Link to this employee",
       "batchUpdate": "Batch Update"

@@ -351,7 +351,13 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 				e.created_at, e.updated_at, e.deleted_at
 		FROM employees e
 		WHERE %s
-		ORDER BY e.name
+		ORDER BY CASE e.status
+				WHEN 'active' THEN 0
+				WHEN 'pending' THEN 1
+				WHEN 'resigned' THEN 2
+				WHEN 'inactive' THEN 3
+				ELSE 4
+			END, e.name, e.id
 		LIMIT $%d OFFSET $%d
 	`, whereClause, argIndex, argIndex+1)
 
@@ -837,6 +843,42 @@ func (r *Repository) loadWorkplaces(ctx context.Context, emps ...*Employee) erro
 		}
 	}
 	return nil
+}
+
+// loadProjects fills emp.Projects with each employee's active assignments, using one query. Projects that
+// were deleted are left out.
+func (r *Repository) loadProjects(ctx context.Context, emps ...*Employee) error {
+	byEmp := make(map[int]*Employee, len(emps))
+	ids := make([]int, 0, len(emps))
+	for _, e := range emps {
+		byEmp[e.ID] = e
+		ids = append(ids, e.ID)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT pa.employee_id, pa.id, p.id, p.name, COALESCE(p.code, ''), COALESCE(pa.allocation_pct, 0),
+			COALESCE(pa.role, ''), to_char(pa.join_date, 'YYYY-MM-DD')
+		FROM project_assignments pa
+		JOIN projects p ON p.id = pa.project_id AND p.deleted_at IS NULL
+		WHERE pa.employee_id = ANY($1) AND pa.deleted_at IS NULL AND pa.status = 'active'
+		ORDER BY pa.employee_id, pa.join_date, pa.id`, ids)
+	if err != nil {
+		return fmt.Errorf("failed to load employee projects: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var empID int
+		pi := &ProjectInfo{}
+		if err := rows.Scan(&empID, &pi.AssignmentID, &pi.ID, &pi.Name, &pi.Code, &pi.AllocationPct, &pi.Role, &pi.JoinDate); err != nil {
+			return err
+		}
+		if e := byEmp[empID]; e != nil {
+			e.Projects = append(e.Projects, pi)
+		}
+	}
+	return rows.Err()
 }
 
 // baseCityUsage returns the distinct base_city texts of non-deleted employees with how many use each,

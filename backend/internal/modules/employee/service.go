@@ -435,6 +435,9 @@ func (s *Service) List(ctx context.Context, filter *EmployeeFilter) (*EmployeeLi
 	if err := s.repo.loadWorkplaces(ctx, items...); err != nil {
 		return nil, err
 	}
+	if err := s.repo.loadProjects(ctx, items...); err != nil {
+		return nil, err
+	}
 
 	return &EmployeeListResponse{
 		Items:    items,
