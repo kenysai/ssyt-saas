@@ -92,6 +92,22 @@ func TestDashboardIdleLeavesOutNonProjectStaff(t *testing.T) {
 	}
 }
 
+// A project someone joins later is not an allocation yet: until its join date they have nothing to work on, and the
+// allocation page's monthly view shows them at 0%.
+func TestDashboardCountsAFutureJoinAsIdle(t *testing.T) {
+	env := testutil.New(t)
+	client := env.Client(t, "C")
+	p := env.Project(t, client, "P", "P")
+	later := env.Employee(t, "later")
+	starts := bizdate.Today(time.Now()).AddDate(0, 3, 0).Format("2006-01-02")
+	env.Assignment(t, later, p, 100, starts, "")
+
+	s := getDashboard(t, env, testutil.Admin).Stats
+	if s.AllocationIdle != 1 || s.AllocationUnder != 0 {
+		t.Fatalf("idle/under = %d/%d, want 1/0 (a join date three months out is not an allocation yet)", s.AllocationIdle, s.AllocationUnder)
+	}
+}
+
 func TestDashboardAttentionCountsProjectsEndingSoon(t *testing.T) {
 	env := testutil.New(t)
 	client := env.Client(t, "C")

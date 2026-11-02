@@ -28,7 +28,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { dateOnly, formatDate } from '@/utils/date'
 import { exportToExcel } from '@/utils/importFile'
-import { ALLOCATION_STATES, allocationStateOf, parseAllocationState, type AllocationState } from '../allocationState'
+import { ALLOCATION_STATES, allocationStateOf, isHeldOn, parseAllocationState, type AllocationState } from '../allocationState'
 import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type CreateAssignmentRequest, type AllocationValidationResult, type RebalanceRequest } from '../api'
 import { ShareEditor } from '../components/ShareEditor'
 import { evenSplit, sharesValid, type ShareRow } from '../components/shares'
@@ -183,10 +183,15 @@ export function AllocationListPage() {
     if (historyError) toast.error(t('allocation.toast.historyFailed'))
   }, [historyError, toast, t])
 
-  // The total of each person's current assignments, as the dashboard counts them.
+  // The total of each person's current assignments, as the dashboard counts them: a project they join later does not
+  // count yet, so someone whose only assignment starts next year is idle now.
   const currentTotals = useMemo(() => {
     const totals = new Map<number, number>()
-    for (const a of assignments) totals.set(a.employee_id, (totals.get(a.employee_id) ?? 0) + a.allocation_pct)
+    const today = dayjs().format('YYYY-MM-DD')
+    for (const a of assignments) {
+      if (!isHeldOn(a.join_date, today)) continue
+      totals.set(a.employee_id, (totals.get(a.employee_id) ?? 0) + a.allocation_pct)
+    }
     return totals
   }, [assignments])
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allocationStateOf, parseAllocationState } from './allocationState'
+import { allocationStateOf, isHeldOn, parseAllocationState } from './allocationState'
 
 describe('allocationStateOf', () => {
   it.each([
@@ -11,6 +11,18 @@ describe('allocationStateOf', () => {
     [200, 'over'],
   ])('puts a total of %s in %s', (total, state) => {
     expect(allocationStateOf(total)).toBe(state)
+  })
+})
+
+describe('isHeldOn', () => {
+  it.each([
+    ['2024-01-01', true],
+    ['2026-11-02', true],
+    ['2027-04-01', false], // joins later: nothing to work on yet
+    ['2026-11-02T09:00:00', true],
+    ['', true],
+  ])('counts a join date of %s against today 2026-11-02: %s', (joinDate, held) => {
+    expect(isHeldOn(joinDate, '2026-11-02')).toBe(held)
   })
 })
 

@@ -236,10 +236,13 @@ func (r *Repository) DashboardStats(ctx context.Context) (DashboardStats, error)
 		return s, err
 	}
 
-	// The total allocation of each active project resource, then how many are over, idle or under. The allocation page
-	// is where each count opens (?state=), and it lists project resources only: counting the people who do not staff
-	// projects at all (HR, finance) would open a list that never shows them.
-	if err := r.pool.QueryRow(ctx, `
+	// The total allocation each active project resource holds today, then how many are over, idle or under. The
+	// allocation page is where each count opens (?state=) and lists project resources only; and a project someone joins
+	// later is not an allocation yet, so a person whose only join date is in the future is idle now.
+	today := bizdate.Today(time.Now()).Format("2006-01-02")
+	joinArg := len(args) + 1
+	args = append(args, today)
+	if err := r.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT COUNT(*) FILTER (WHERE total > 100),
 		       COUNT(*) FILTER (WHERE total = 0),
 		       COUNT(*) FILTER (WHERE total > 0 AND total < 100)
@@ -247,8 +250,9 @@ func (r *Repository) DashboardStats(ctx context.Context) (DashboardStats, error)
 		  SELECT COALESCE(SUM(a.allocation_pct), 0) AS total
 		  FROM employees e
 		  LEFT JOIN project_assignments a ON a.employee_id = e.id AND a.status = 'active' AND a.deleted_at IS NULL
-		  WHERE e.deleted_at IS NULL AND e.status = 'active' AND e.is_project_resource = TRUE`+peopleScope+`
-		  GROUP BY e.id) x`, args...).Scan(&s.AllocationOver, &s.AllocationIdle, &s.AllocationUnder); err != nil {
+		    AND a.join_date <= $%d::date
+		  WHERE e.deleted_at IS NULL AND e.status = 'active' AND e.is_project_resource = TRUE%s
+		  GROUP BY e.id) x`, joinArg, peopleScope), args...).Scan(&s.AllocationOver, &s.AllocationIdle, &s.AllocationUnder); err != nil {
 		return s, err
 	}
 	s.AllocationIssues = s.AllocationOver + s.AllocationIdle + s.AllocationUnder
