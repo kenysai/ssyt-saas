@@ -4576,6 +4576,7 @@
       "token_refresh": "Session refresh",
       "activate": "Account activated",
       "activate_failed": "Account activation failed",
+      "wecom": "Activated with WeCom",
       "view": "View record",
       "list": "View list",
       "create": "Create",
@@ -4748,7 +4749,26 @@
     "cancelled": "You cancelled. The link is still valid; you can try again.",
     "failed": "Could not create the Passkey. The link is still valid; try again, and contact an administrator if it keeps failing.",
     "invalid": "This activation link is invalid or has expired. Ask an administrator to send a new one.",
-    "unsupported": "This browser does not support Passkeys. Open the link in your system browser (Safari, Chrome, …).",
+    "unsupported": "This device cannot create a Passkey (the system or browser does not support them).",
+    "unsupportedNext": "What you can do:",
+    "device": {
+      "title": "Open the link on another device",
+      "detail": "The link is not tied to this device. Usually works: Windows 10 (1903 or later) or Windows 11, macOS 13 or later, iPhone (iOS 16 or later), an Android phone with Google services (in Chrome). Usually does not work: Windows 7/8.1, some Huawei and HarmonyOS devices, and some in-app browsers."
+    },
+    "wecom": {
+      "title": "Activate with WeCom, no Passkey needed",
+      "detail": "Choose “Activate with WeCom” above and confirm with your own WeCom account; this device then signs in with WeCom. If the phone is in your hand (a Huawei, say), send this page's link to yourself in WeCom and open it there."
+    },
+    "admin": {
+      "title": "Ask an administrator",
+      "detail": "Tell them the device model and system version; they can send a new link or bind WeCom for you."
+    },
+    "wecomActivate": "Activate with WeCom instead",
+    "wecomActivating": "Activating with WeCom…",
+    "wecomHint": "This device cannot hold a Passkey? WeCom works too: once bound, sign in here with WeCom.",
+    "wecomFailed": "WeCom activation did not finish. The link is still valid; try again.",
+    "linkPortable": "The link is valid for 72 hours and can be used once; opening it on another device does not invalidate it.",
+    "originMismatch": "The browser refused the request. This is usually not your device — contact an administrator (the server's Passkey domain configuration may be wrong).",
     "hint": "Afterwards, add a second device in your personal settings so losing one does not lock you out."
   },
   "errors": {

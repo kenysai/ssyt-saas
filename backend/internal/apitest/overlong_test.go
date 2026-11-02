@@ -68,6 +68,7 @@ var notFuzzed = map[string]string{
 	"POST /api/wecom/callback":               "encrypted XML from WeCom: audit_wecom_callback_test.go, wecom tests",
 	"POST /api/auth/activate/:token/begin":   "WebAuthn ceremony (no free text stored): activation_test.go",
 	"POST /api/auth/activate/:token/finish":  "WebAuthn ceremony; its name: TestAPasskeyNameLongerThanItsColumnIsRefusedAndTheLinkStillWorks",
+	"POST /api/auth/activate/:token/wecom":   "a WeCom code, checked by WeCom: activation_test.go",
 	"POST /api/auth/passkey/login/begin":     "WebAuthn ceremony",
 	"POST /api/auth/passkey/login/finish":    "WebAuthn ceremony",
 	"POST /api/auth/passkey/register/begin":  "WebAuthn ceremony",

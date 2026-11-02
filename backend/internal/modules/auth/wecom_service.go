@@ -215,6 +215,47 @@ func (s *WeComAuthService) GetWeComUserIDByCode(ctx context.Context, code string
 	return info.UserID, nil
 }
 
+// WeComIDFromCode resolves the enterprise userid behind a login code for the activation page,
+// which must bind an identity without a session. typ is "oauth" (inside the WeCom client) or
+// anything else (QR scan); the two flows use different endpoints and field names. Failures are
+// classified the way the sign-in endpoints classify them, so the page can tell a rejected code
+// (scan again) from an outage (try later).
+func (s *WeComAuthService) WeComIDFromCode(ctx context.Context, code, typ string) (string, error) {
+	if typ == "oauth" {
+		info, err := s.wecomClient.GetUserByOAuthCode(ctx, code)
+		if err != nil || info.ErrCode != 0 {
+			var errCode int
+			var errMsg string
+			if info != nil {
+				errCode, errMsg = info.ErrCode, info.ErrMsg
+			}
+			return "", codeExchangeError(err, errCode, errMsg)
+		}
+		if info.UserID == "" {
+			return "", ErrWeComUserNotInOrg
+		}
+		return info.UserID, nil
+	}
+
+	info, err := s.wecomClient.GetUserByCode(ctx, code)
+	if err != nil || info.ErrCode != 0 {
+		var errCode int
+		var errMsg string
+		if info != nil {
+			errCode, errMsg = info.ErrCode, info.ErrMsg
+		}
+		return "", codeExchangeError(err, errCode, errMsg)
+	}
+	wecomID := info.UserID
+	if wecomID == "" {
+		wecomID = info.UserInfo.UserID
+	}
+	if wecomID == "" {
+		return "", ErrWeComUserNotInOrg
+	}
+	return wecomID, nil
+}
+
 // GetQRURL builds the WeCom QR-scan login URL for the given redirect URI.
 func (s *WeComAuthService) GetQRURL(redirectURI string) string {
 	return fmt.Sprintf(

@@ -36,6 +36,9 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, passkeyHandler *P
 			act.GET("", activation.Preview)
 			act.POST("/begin", activation.Begin)
 			act.POST("/finish", activation.Finish)
+			// The way in for a device that cannot hold a Passkey: the link is spent on binding a
+			// WeCom identity instead, which then signs in from any browser.
+			act.POST("/wecom", activation.FinishWeCom)
 		}
 
 		// Passkey public routes (login ceremony — no JWT required)

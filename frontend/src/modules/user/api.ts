@@ -227,4 +227,9 @@ export const activationApi = {
 
   finish: (token: string, credential: unknown, name: string): Promise<ApiResponse<{ access_token: string; refresh_token: string; user: { user_id: string; name: string; roles?: string[] } }>> =>
     apiClient.post(`/api/auth/activate/${encodeURIComponent(token)}/finish`, { credential, name }) as Promise<ApiResponse<{ access_token: string; refresh_token: string; user: { user_id: string; name: string; roles?: string[] } }>>,
+
+  // For a device that cannot hold a Passkey: the link is spent binding the holder's WeCom identity, and
+  // the answer is the same signed-in body the other paths return.
+  wecom: (token: string, code: string, type: 'qr' | 'oauth'): Promise<ApiResponse<{ access_token: string; refresh_token: string; user: { user_id: string; name: string; roles?: string[] } }>> =>
+    apiClient.post(`/api/auth/activate/${encodeURIComponent(token)}/wecom`, { code, type }) as Promise<ApiResponse<{ access_token: string; refresh_token: string; user: { user_id: string; name: string; roles?: string[] } }>>,
 }

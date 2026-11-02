@@ -490,3 +490,89 @@ func TestAPasskeyNameLongerThanItsColumnIsRefusedAndTheLinkStillWorks(t *testing
 	wantErr(t, env.Do(t, user, "POST", "/api/auth/passkey/register/finish",
 		map[string]any{"name": strings.Repeat("长", 101), "credential": map[string]any{}}), 400, "REQUEST_FIELD_TOO_LONG")
 }
+
+// A device that cannot hold a Passkey (Windows 7/8.1, a Huawei phone without Google services, an
+// old embedded browser) still activates: the link is spent binding the holder's WeCom identity,
+// and from then on WeCom is how that account signs in, from any browser.
+func TestActivatingWithWeComBindsTheAccountAndSignsIn(t *testing.T) {
+	env := testutil.New(t)
+	id := newPasswordlessAccount(t, env, "nomac")
+	env.Exec(t, `INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE code = 'hr'`, id)
+	token := tokenOf(invite(t, env, id).Path)
+	env.WeComLoginCode("code-nomac", "wx-nomac")
+
+	resp := env.Do(t, testutil.Anonymous, "POST", "/api/auth/activate/"+token+"/wecom",
+		map[string]any{"code": "code-nomac", "type": "qr"})
+	if resp.Status != 200 {
+		t.Fatalf("activate with WeCom = %s, want 200", resp)
+	}
+	var d loginData
+	resp.Decode(t, &d)
+	if d.User.UserID != id || !contains(d.User.Roles, "hr") {
+		t.Errorf("signed in as %+v, want %s with the hr role", d.User, id)
+	}
+	if me := env.DoWithToken(t, d.AccessToken, "GET", "/api/auth/me"); me.Status != 200 {
+		t.Errorf("the issued token does not work: %s", me)
+	}
+
+	// The identity is bound instead of a Passkey being made, and the link is used up.
+	if n := env.QueryInt(t, `SELECT count(*) FROM users WHERE id = $1 AND wecom_user_id = 'wx-nomac'`, id); n != 1 {
+		t.Errorf("the WeCom identity was not bound to the account")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM user_passkeys WHERE user_id = $1`, id); n != 0 {
+		t.Errorf("activating with WeCom must not register a Passkey")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM user_invitations WHERE user_id = $1 AND used_at IS NOT NULL`, id); n != 1 {
+		t.Errorf("the link should be marked used")
+	}
+	if again := env.Do(t, testutil.Anonymous, "GET", "/api/auth/activate/"+token, nil); again.Status != 404 {
+		t.Errorf("a used link still previews: %s", again)
+	}
+
+	// From now on the person signs in with WeCom on any device, without a Passkey.
+	if r := wecomLogin(t, env, "qr", "code-nomac"); r.Status != 200 {
+		t.Errorf("WeCom sign-in after activation = %s, want 200", r)
+	}
+}
+
+// Everything that cannot be bound leaves the link usable: a code WeCom rejects, a person outside
+// the enterprise, and an identity already bound to someone else. The holder can then retry with
+// the right account, or register a Passkey after all.
+func TestAFailedWeComActivationLeavesTheLinkUsable(t *testing.T) {
+	env := testutil.New(t)
+	id := newPasswordlessAccount(t, env, "retry-wecom")
+	token := tokenOf(invite(t, env, id).Path)
+	activateWeCom := func(code string) *testutil.Resp {
+		return env.Do(t, testutil.Anonymous, "POST", "/api/auth/activate/"+token+"/wecom",
+			map[string]any{"code": code, "type": "qr"})
+	}
+
+	// a code WeCom does not know (expired, already used, mistyped)
+	wantErr(t, activateWeCom("code-nonsense"), 401, "AUTH_WECOM_CODE_INVALID")
+
+	// a valid code for someone who is not in the enterprise
+	env.WeComLoginCode("code-outside", "")
+	wantErr(t, activateWeCom("code-outside"), 400, "AUTH_WECOM_USER_NOT_IN_ORG")
+
+	// an identity that already belongs to another active account
+	other := newPasswordlessAccount(t, env, "has-identity")
+	env.Exec(t, `UPDATE users SET wecom_user_id = 'wx-taken' WHERE id = $1`, other)
+	env.WeComLoginCode("code-taken", "wx-taken")
+	wantErr(t, activateWeCom("code-taken"), 409, "AUTH_WECOM_ALREADY_BOUND")
+
+	if n := env.QueryInt(t, `SELECT count(*) FROM users WHERE id = $1 AND wecom_user_id IS NULL`, id); n != 1 {
+		t.Errorf("a failed attempt bound an identity")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM user_invitations WHERE user_id = $1 AND used_at IS NOT NULL`, id); n != 0 {
+		t.Errorf("a failed attempt spent the link")
+	}
+	if r := env.Do(t, testutil.Anonymous, "GET", "/api/auth/activate/"+token, nil); r.Status != 200 {
+		t.Errorf("the link stopped previewing after a failed attempt: %s", r)
+	}
+
+	// The same link still works with the holder's own identity.
+	env.WeComLoginCode("code-mine", "wx-mine")
+	if r := activateWeCom("code-mine"); r.Status != 200 {
+		t.Errorf("retry with the same link = %s, want 200", r)
+	}
+}

@@ -146,7 +146,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 			log.Warn("Passkey service init failed, passkey routes will be unavailable", zap.Error(err))
 		} else {
 			passkeyHandler = auth.NewPasskeyHandler(pkSvc, jwtMgr, sessionMgr)
-			activationHandler = auth.NewActivationHandler(invitationService, pkSvc, authRepo, jwtMgr, sessionMgr)
+			activationHandler = auth.NewActivationHandler(invitationService, pkSvc, wecomAuthService, authRepo, jwtMgr, sessionMgr)
 			log.Info("Passkey service initialized", zap.String("rp_id", cfg.WebAuthn.RPID))
 		}
 	} else {

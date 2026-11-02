@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router-dom'
 import { renderWithProviders } from '@/test/render'
 import { activationApi } from '@/modules/user/api'
+import { authApi } from '@/api/client'
 import { ActivatePage } from './ActivatePage'
 
 // The browser's Passkey prompt is not under test: options and the credential pass through untouched.
@@ -35,6 +37,12 @@ const submit = async () => {
   renderWithProviders(<ActivatePage />)
   await userEvent.click(await screen.findByRole('button', { name: SUBMIT }))
 }
+
+// The link is in the address bar (and comes back from WeCom in the query string), so these need the real route.
+const renderAt = (route: string) => renderWithProviders(
+  <Routes><Route path="/activate/:token" element={<ActivatePage />} /></Routes>,
+  { route },
+)
 
 describe('ActivatePage', () => {
   it('stops offering a retry when finishing finds the link invalid or expired', async () => {
@@ -96,6 +104,34 @@ describe('ActivatePage', () => {
     expect(screen.getByRole('button', { name: SUBMIT })).toBeEnabled()
   })
 
+  // A device that cannot hold a Passkey is not a failed attempt: the page must not keep offering a
+  // retry that cannot work, and must leave the link usable.
+  it('offers the ways out when the browser has no Passkey API', async () => {
+    vi.stubGlobal('PublicKeyCredential', undefined)
+    renderWithProviders(<ActivatePage />)
+    expect(await screen.findByText(/这台设备无法创建 Passkey/)).toBeInTheDocument()
+    expect(screen.getByText(/换一台设备打开这个链接/)).toBeInTheDocument()
+    expect(screen.getByText(/用企业微信激活，不需要 Passkey/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: SUBMIT })).not.toBeInTheDocument()
+    expect(activationApi.preview).not.toHaveBeenCalled()
+  })
+
+  it('treats a device that refuses the Passkey as unsupported instead of retrying', async () => {
+    createCredential.mockRejectedValue(Object.assign(new Error('x'), { name: 'NotSupportedError' }))
+    const finish = vi.spyOn(activationApi, 'finish')
+    await submit()
+    expect(await screen.findByText(/这台设备无法创建 Passkey/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: SUBMIT })).not.toBeInTheDocument()
+    expect(finish).not.toHaveBeenCalled()
+  })
+
+  it('says the browser refused the request when the Passkey domain does not match', async () => {
+    createCredential.mockRejectedValue(Object.assign(new Error('x'), { name: 'SecurityError' }))
+    await submit()
+    expect(await screen.findByText(/浏览器拒绝了这次请求/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: SUBMIT })).toBeEnabled()
+  })
+
   it('does not call a link invalid when looking it up failed for another reason', async () => {
     vi.spyOn(activationApi, 'preview').mockImplementation(() => apiError(429, 'TOO_MANY_REQUESTS'))
     renderWithProviders(<ActivatePage />)
@@ -107,5 +143,34 @@ describe('ActivatePage', () => {
     vi.spyOn(activationApi, 'preview').mockImplementation(() => apiError(404, 'AUTH_INVITATION_INVALID'))
     renderWithProviders(<ActivatePage />)
     expect(await screen.findByText(INVALID)).toBeInTheDocument()
+  })
+
+  // The way in for a Huawei phone or Windows 7: the link is spent binding WeCom instead of a Passkey,
+  // and WeCom opens on any browser. The button must be on the page that says the device cannot do it.
+  it('offers WeCom where the device cannot hold a Passkey', async () => {
+    vi.stubGlobal('PublicKeyCredential', undefined)
+    const qr = vi.spyOn(authApi, 'getWeComQRUrl').mockResolvedValue(ok({ url: '#wecom' }))
+    renderAt('/activate/TOKEN1')
+    await userEvent.click(await screen.findByRole('button', { name: '改用企业微信激活' }))
+    await waitFor(() => expect(qr).toHaveBeenCalledWith(`${window.location.origin}/activate/TOKEN1`))
+    expect(activationApi.preview).not.toHaveBeenCalled()
+  })
+
+  it('finishes the activation when WeCom hands the code back to the page', async () => {
+    const wecom = vi.spyOn(activationApi, 'wecom').mockResolvedValue(ok({
+      access_token: 'a', refresh_token: 'r', user: { user_id: 'u1', name: '张三' },
+    }))
+    renderAt('/activate/TOKEN1?code=CODE1')
+    await waitFor(() => expect(wecom).toHaveBeenCalledWith('TOKEN1', 'CODE1', 'qr'))
+    expect(createCredential).not.toHaveBeenCalled()
+  })
+
+  // An identity that belongs to someone else is refused before the link is spent, so the page keeps
+  // both ways in: scan with the right WeCom account, or create a Passkey after all.
+  it('shows why WeCom activation failed and leaves the Passkey option', async () => {
+    vi.spyOn(activationApi, 'wecom').mockImplementation(() => apiError(409, 'AUTH_WECOM_ALREADY_BOUND'))
+    renderAt('/activate/TOKEN1?code=CODE1')
+    expect(await screen.findByText('该企业微信账号已绑定其他用户')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: SUBMIT })).toBeEnabled()
   })
 })

@@ -4543,6 +4543,7 @@
       "token_refresh": "刷新登录状态",
       "activate": "激活账号",
       "activate_failed": "激活账号失败",
+      "wecom": "企业微信激活",
       "view": "查看详情",
       "list": "查看列表",
       "create": "新建",
@@ -4715,7 +4716,26 @@
     "cancelled": "你取消了操作。链接仍然有效，可以再试一次。",
     "failed": "创建 Passkey 失败。链接仍然有效，请重试；如果多次失败，请联系管理员。",
     "invalid": "此激活链接无效或已过期，请联系管理员重新发送。",
-    "unsupported": "当前浏览器不支持 Passkey，请用系统浏览器（Safari、Chrome 等）打开这个链接。",
+    "unsupported": "这台设备无法创建 Passkey（系统或浏览器不支持）。",
+    "unsupportedNext": "接下来可以这样做：",
+    "device": {
+      "title": "换一台设备打开这个链接",
+      "detail": "链接不是只能在这台设备上用。通常可以：Windows 10（1903 及以上）或 Windows 11、macOS 13 及以上、iPhone（iOS 16 及以上）、带 Google 服务的 Android 手机（用 Chrome）。通常不行：Windows 7 / 8.1、部分华为和鸿蒙设备、部分 App 的内置浏览器。"
+    },
+    "wecom": {
+      "title": "用企业微信激活，不需要 Passkey",
+      "detail": "点上面的“改用企业微信激活”，用你自己的企业微信确认；之后这台设备用“企业微信登录”。手机就在手上（例如华为）时，把这个页面的链接发到企业微信里打开，会直接完成激活。"
+    },
+    "admin": {
+      "title": "联系管理员",
+      "detail": "说明设备型号和系统版本，管理员可以重新发送链接，或帮你绑定企业微信。"
+    },
+    "wecomActivate": "改用企业微信激活",
+    "wecomActivating": "正在用企业微信激活…",
+    "wecomHint": "这台设备存不了 Passkey？用企业微信也可以：绑定后在这台设备上用“企业微信登录”。",
+    "wecomFailed": "企业微信激活没有完成。链接仍然有效，可以再试一次。",
+    "linkPortable": "链接 72 小时内有效、只能用一次；换设备打开不会让它失效。",
+    "originMismatch": "浏览器拒绝了这次请求。通常不是你的设备问题，请联系管理员（可能是服务器的 Passkey 域名配置有误）。",
     "hint": "建议之后在个人设置里再添加一台设备，避免设备丢失后无法登录。"
   },
   "errors": {
