@@ -12,15 +12,18 @@ var validTransitions = map[AssetStatus][]EventType{
 	AssetStatusInStock:     {EventTypeAssign, EventTypeRepairStart, EventTypeOutbound},
 	AssetStatusAssigned:    {EventTypeUnassign, EventTypeRepairStart},
 	AssetStatusUnderRepair: {EventTypeRepairEnd},
-	AssetStatusRetired:     {},
+	// waiting for the write-off; it can still be cancelled (unassign) or taken out (outbound)
+	AssetStatusPendingRetire: {EventTypeUnassign, EventTypeOutbound},
+	AssetStatusRetired:       {},
 }
 
 var nextStatus = map[EventType]AssetStatus{
-	EventTypeAssign:      AssetStatusAssigned,
-	EventTypeUnassign:    AssetStatusInStock,
-	EventTypeRepairStart: AssetStatusUnderRepair,
-	EventTypeRepairEnd:   AssetStatusInStock,
-	EventTypeOutbound:    AssetStatusRetired,
+	EventTypeAssign:        AssetStatusAssigned,
+	EventTypeUnassign:      AssetStatusInStock,
+	EventTypeRepairStart:   AssetStatusUnderRepair,
+	EventTypeRepairEnd:     AssetStatusInStock,
+	EventTypeRetireRequest: AssetStatusPendingRetire,
+	EventTypeOutbound:      AssetStatusRetired,
 }
 
 type Service struct {
@@ -129,6 +132,23 @@ func (s *Service) ImportAssets(ctx context.Context, req *ImportAssetRequest, cre
 			result.Rows = append(result.Rows, r)
 			continue
 		}
+		ownership := AssetOwnership(row.Ownership)
+		if ownership == "" {
+			ownership = OwnershipCompany
+		}
+		if row.Quantity < 0 || row.Quantity > 9999 {
+			r.fail(apperrors.ValueOutOfRange)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
+		st, err := s.importState(ctx, &row)
+		if err != nil {
+			r.fail(err)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
 		if err := apperrors.FirstErr(checkDate("purchase_date", row.PurchaseDate), checkDate("warranty_expiry", row.WarrantyExpiry)); err != nil {
 			r.fail(err)
 			result.Errors++
@@ -137,7 +157,6 @@ func (s *Service) ImportAssets(ctx context.Context, req *ImportAssetRequest, cre
 		}
 
 		var existing *Asset
-		var err error
 		if row.AssetNo != "" {
 			existing, err = s.repo.GetByAssetNo(ctx, row.AssetNo)
 			if err != nil {
@@ -227,6 +246,11 @@ func (s *Service) ImportAssets(ctx context.Context, req *ImportAssetRequest, cre
 			if managerID == nil {
 				managerID = existing.ManagerID
 			}
+			// The holder is part of the state this row manages; a row that does not name a status keeps it.
+			holderName := row.HolderName
+			if st.Status == "" && existing.HolderName != nil {
+				holderName = *existing.HolderName
+			}
 			upReq := &UpdateAssetRequest{
 				AssetNo:         row.AssetNo,
 				Name:            row.Name,
@@ -244,8 +268,13 @@ func (s *Service) ImportAssets(ctx context.Context, req *ImportAssetRequest, cre
 				PurchaseChannel: row.PurchaseChannel,
 				Location:        row.Location,
 				Notes:           row.Notes,
+				Ownership:       row.Ownership,
+				HolderName:      holderName,
 			}
-			if _, err := s.Update(ctx, existing.ID, upReq); err != nil {
+			if a, err := s.Update(ctx, existing.ID, upReq); err != nil {
+				r.fail(err)
+				result.Errors++
+			} else if err := s.applyImportState(ctx, a, st, createdBy); err != nil {
 				r.fail(err)
 				result.Errors++
 			} else {
@@ -265,13 +294,21 @@ func (s *Service) ImportAssets(ctx context.Context, req *ImportAssetRequest, cre
 				PurchasePrice:   row.PurchasePrice,
 				WarrantyExpiry:  row.WarrantyExpiry,
 				Unit:            row.Unit,
+				Quantity:        row.Quantity,
 				DepartmentID:    deptID,
 				ManagerID:       managerID,
 				PurchaseChannel: row.PurchaseChannel,
 				Location:        row.Location,
 				Notes:           row.Notes,
+				Ownership:       string(ownership),
 			}
-			if _, err := s.Create(ctx, crReq, createdBy); err != nil {
+			if a, err := s.Create(ctx, crReq, createdBy); err != nil {
+				r.fail(err)
+				result.Errors++
+			} else if st.Status == "" || st.Status == AssetStatusInStock {
+				r.Action = "created"
+				result.Created++
+			} else if err := s.applyImportState(ctx, a, st, createdBy); err != nil {
 				r.fail(err)
 				result.Errors++
 			} else {
@@ -312,7 +349,7 @@ func (s *Service) GetByID(ctx context.Context, id int) (*Asset, error) {
 }
 
 func (s *Service) Create(ctx context.Context, req *CreateAssetRequest, createdBy string) (*Asset, error) {
-	if err := apperrors.FirstErr(checkAssetType(req.AssetType),
+	if err := apperrors.FirstErr(checkAssetType(req.AssetType), checkOwnership(AssetOwnership(req.Ownership)),
 		checkDate("purchase_date", req.PurchaseDate), checkDate("warranty_expiry", req.WarrantyExpiry)); err != nil {
 		return nil, err
 	}
@@ -344,7 +381,8 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateAssetRequest) (
 			return nil, err
 		}
 	}
-	if err := apperrors.FirstErr(checkDate("purchase_date", req.PurchaseDate), checkDate("warranty_expiry", req.WarrantyExpiry)); err != nil {
+	if err := apperrors.FirstErr(checkOwnership(AssetOwnership(req.Ownership)),
+		checkDate("purchase_date", req.PurchaseDate), checkDate("warranty_expiry", req.WarrantyExpiry)); err != nil {
 		return nil, err
 	}
 	if req.Name == "" {
@@ -477,8 +515,134 @@ func (s *Service) ListEvents(ctx context.Context, assetID int) ([]*LifecycleEven
 	return s.repo.ListEvents(ctx, assetID)
 }
 
-func (s *Service) Stats(ctx context.Context) (*AssetStats, error) {
-	return s.repo.Stats(ctx)
+// importState is the status and the holder an import row asks for. Status is empty when the row does not manage
+// the asset's state (an overwrite that only corrects a name or a price).
+type importState struct {
+	Status     AssetStatus
+	AssigneeID *int
+	HolderName *string
+}
+
+// importState reads and checks the status/assignee/holder cells of a row.
+func (s *Service) importState(ctx context.Context, row *ImportAssetRow) (*importState, error) {
+	st := &importState{Status: AssetStatus(row.Status)}
+	if err := apperrors.FirstErr(checkStatus(st.Status), checkOwnership(AssetOwnership(row.Ownership))); err != nil {
+		return nil, err
+	}
+
+	named := row.AssigneeNo != "" || row.AssigneeName != "" || row.HolderName != ""
+	if st.Status == "" && named {
+		st.Status = AssetStatusAssigned
+	}
+	if st.Status != AssetStatusAssigned {
+		if named {
+			return nil, ErrHolderNeedsAssigned
+		}
+		return st, nil
+	}
+
+	employeeID, err := s.importAssignee(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	st.AssigneeID = employeeID
+	// an employee holding the asset leaves no room for an external holder
+	if employeeID == nil && row.HolderName != "" {
+		st.HolderName = &row.HolderName
+	}
+	if employeeID == nil && st.HolderName == nil {
+		return nil, ErrAssigneeRequired
+	}
+	return st, nil
+}
+
+// importAssignee resolves the employee of a row: the employee number wins, the name is the fallback.
+func (s *Service) importAssignee(ctx context.Context, row *ImportAssetRow) (*int, error) {
+	field, key := "assignee_name", row.AssigneeName
+	if row.AssigneeNo != "" {
+		field, key = "assignee_employee_no", row.AssigneeNo
+		id, err := s.repo.GetEmployeeIDByEmployeeNo(ctx, key)
+		if err != nil {
+			return nil, err
+		}
+		if id == nil {
+			return nil, ErrReferenceNotFound.With("field", field)
+		}
+		return id, nil
+	}
+	if key == "" {
+		return nil, nil
+	}
+	id, err := s.repo.GetEmployeeIDByName(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	if id == nil {
+		return nil, ErrReferenceNotFound.With("field", field)
+	}
+	return id, nil
+}
+
+// applyImportState writes the state of a row and records the matching lifecycle event. It is the one place that
+// skips the transition table: a spreadsheet row describes the asset as it is, not how it got there.
+func (s *Service) applyImportState(ctx context.Context, a *Asset, st *importState, createdBy string) error {
+	if st.Status == "" {
+		return nil
+	}
+	ev := &LifecycleEvent{AssetID: a.ID, OccurredAt: time.Now(), CreatedBy: &createdBy}
+	switch st.Status {
+	case AssetStatusAssigned:
+		ev.EventType = EventTypeAssign
+		ev.EmployeeID = st.AssigneeID
+		if st.HolderName != nil {
+			note := "外部持有人：" + *st.HolderName
+			ev.Note = &note
+		}
+	case AssetStatusInStock:
+		ev.EventType = EventTypeUnassign
+	case AssetStatusUnderRepair:
+		ev.EventType = EventTypeRepairStart
+	case AssetStatusPendingRetire:
+		ev.EventType = EventTypeRetireRequest
+	case AssetStatusRetired:
+		ev.EventType = EventTypeOutbound
+		reason := "other"
+		if a.Ownership == OwnershipCompany {
+			reason = "retired"
+		}
+		ev.OutboundReason = &reason
+	default:
+		return ErrInvalidStatus
+	}
+
+	if a.Status == st.Status && sameInt(a.AssignedTo, st.AssigneeID) && sameString(a.HolderName, st.HolderName) {
+		return nil // a re-import of the same file changes nothing and adds no event
+	}
+	if err := s.repo.SetState(ctx, a.ID, st.Status, st.AssigneeID, st.HolderName); err != nil {
+		return err
+	}
+	return s.repo.AddEvent(ctx, ev)
+}
+
+func sameInt(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+func sameString(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+func (s *Service) Stats(ctx context.Context, ownership AssetOwnership) (*AssetStats, error) {
+	if err := checkOwnership(ownership); err != nil {
+		return nil, err
+	}
+	return s.repo.Stats(ctx, ownership)
 }
 
 func (s *Service) Snapshot(ctx context.Context, dateStr string) ([]*SnapshotAsset, error) {

@@ -85,7 +85,7 @@ const assetSelectCols = `
 	a.id, a.asset_no, a.name, a.serial_number, a.asset_type,
 	a.category_id, ac.name,
 	a.brand, a.model, a.purchase_date, a.purchase_price, a.warranty_expiry,
-	a.status, a.assigned_to, ae.name,
+	a.status, a.ownership, a.assigned_to, ae.name, a.holder_name,
 	a.notes, a.unit, a.quantity,
 	a.department_id, d.name,
 	a.manager_id, me.name,
@@ -118,8 +118,9 @@ var assetSortFields = map[string]string{
 		WHEN 'in_stock' THEN 0
 		WHEN 'assigned' THEN 1
 		WHEN 'under_repair' THEN 2
-		WHEN 'retired' THEN 3
-		ELSE 4
+		WHEN 'pending_retire' THEN 3
+		WHEN 'retired' THEN 4
+		ELSE 5
 	END`,
 	"location":        "a.location",
 	"purchase_date":   "a.purchase_date",
@@ -156,6 +157,11 @@ func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, er
 	if f.Status != "" {
 		conditions = append(conditions, fmt.Sprintf("a.status = $%d", i))
 		args = append(args, f.Status)
+		i++
+	}
+	if f.Ownership != "" {
+		conditions = append(conditions, fmt.Sprintf("a.ownership = $%d", i))
+		args = append(args, f.Ownership)
 		i++
 	}
 	if f.DeptScoped || len(f.DepartmentIDs) > 0 {
@@ -243,15 +249,42 @@ func (r *Repository) GetBySerialNumber(ctx context.Context, serialNumber string)
 }
 
 func (r *Repository) GetDepartmentIDByName(ctx context.Context, name string) (*int, error) {
+	// A BU is a root department. Leaf names repeat across the tree ("Team-后端" exists under two BUs), so the
+	// import must never resolve to a leaf by name alone.
 	var id int
-	err := r.pool.QueryRow(ctx, `SELECT id FROM departments WHERE name = $1 AND deleted_at IS NULL`, name).Scan(&id)
-	if err == pgx.ErrNoRows {
-		return nil, nil
+	err := r.pool.QueryRow(ctx,
+		`SELECT id FROM departments WHERE name = $1 AND parent_id IS NULL AND deleted_at IS NULL ORDER BY id LIMIT 1`,
+		name).Scan(&id)
+	if err == nil {
+		return &id, nil
 	}
+	if err != pgx.ErrNoRows {
+		return nil, err
+	}
+
+	rows, err := r.pool.Query(ctx,
+		`SELECT id FROM departments WHERE name = $1 AND deleted_at IS NULL ORDER BY id LIMIT 2`, name)
 	if err != nil {
 		return nil, err
 	}
-	return &id, nil
+	defer rows.Close()
+	var ids []int
+	for rows.Next() {
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	switch len(ids) {
+	case 0:
+		return nil, nil
+	case 1:
+		return &ids[0], nil
+	}
+	return nil, ErrDepartmentAmbiguous.With("name", name)
 }
 
 func (r *Repository) GetEmployeeIDByEmployeeNo(ctx context.Context, empNo string) (*int, error) {
@@ -266,6 +299,35 @@ func (r *Repository) GetEmployeeIDByEmployeeNo(ctx context.Context, empNo string
 	return &id, nil
 }
 
+// GetEmployeeIDByName finds the employee of a name. Two live employees with the same name are ambiguous: the
+// import must not guess which one holds the asset, so it reports ErrAssigneeAmbiguous instead.
+func (r *Repository) GetEmployeeIDByName(ctx context.Context, name string) (*int, error) {
+	rows, err := r.pool.Query(ctx,
+		`SELECT id FROM employees WHERE name = $1 AND deleted_at IS NULL ORDER BY id LIMIT 2`, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	switch len(ids) {
+	case 0:
+		return nil, nil
+	case 1:
+		return &ids[0], nil
+	}
+	return nil, ErrAssigneeAmbiguous.With("name", name)
+}
+
 func (r *Repository) Create(ctx context.Context, req *CreateAssetRequest) (*Asset, error) {
 	assetNo := optStr(req.AssetNo)
 	serialNumber := optStr(req.SerialNumber)
@@ -278,19 +340,29 @@ func (r *Repository) Create(ctx context.Context, req *CreateAssetRequest) (*Asse
 	if unit == "" {
 		unit = "台"
 	}
+	quantity := req.Quantity
+	if quantity < 1 {
+		quantity = 1
+	}
 	purchaseChannel := optStr(req.PurchaseChannel)
 	location := optStr(req.Location)
+	ownership := req.Ownership
+	if ownership == "" {
+		ownership = string(OwnershipCompany)
+	}
 
 	var id int
 	err := r.pool.QueryRow(ctx, `
 		INSERT INTO assets (asset_no, name, serial_number, asset_type, category_id, brand, model,
 		                    purchase_date, purchase_price, warranty_expiry, notes,
-		                    unit, quantity, department_id, manager_id, purchase_channel, location)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+		                    unit, quantity, department_id, manager_id, purchase_channel, location,
+		                    ownership, holder_name)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
 		RETURNING id`,
 		assetNo, req.Name, serialNumber, req.AssetType, req.CategoryID, brand, model,
 		purchaseDate, req.PurchasePrice, warrantyExpiry, notes,
-		unit, 1, req.DepartmentID, req.ManagerID, purchaseChannel, location,
+		unit, quantity, req.DepartmentID, req.ManagerID, purchaseChannel, location,
+		ownership, optStr(req.HolderName),
 	).Scan(&id)
 	if err != nil {
 		return nil, takenError(err)
@@ -318,12 +390,14 @@ func (r *Repository) Update(ctx context.Context, id int, req *UpdateAssetRequest
 			asset_no=$1, name=$2, serial_number=$3, asset_type=$4, category_id=$5,
 			brand=$6, model=$7, purchase_date=$8, purchase_price=$9, warranty_expiry=$10,
 			notes=$11, unit=$12, department_id=$13, manager_id=$14,
-			purchase_channel=$15, location=$16, updated_at=NOW()
+			purchase_channel=$15, location=$16,
+			ownership=COALESCE(NULLIF($18,''), ownership), holder_name=$19, updated_at=NOW()
 		WHERE id=$17 AND deleted_at IS NULL`,
 		assetNo, req.Name, serialNumber, req.AssetType, req.CategoryID,
 		brand, model, purchaseDate, req.PurchasePrice, warrantyExpiry,
 		notes, unit, req.DepartmentID, req.ManagerID,
 		purchaseChannel, location, id,
+		req.Ownership, optStr(req.HolderName),
 	)
 	if err != nil {
 		return takenError(err)
@@ -336,8 +410,28 @@ func (r *Repository) Update(ctx context.Context, id int, req *UpdateAssetRequest
 
 func (r *Repository) UpdateStatus(ctx context.Context, id int, status AssetStatus, assignedTo *int) error {
 	result, err := r.pool.Exec(ctx,
-		`UPDATE assets SET status=$1, assigned_to=$2, updated_at=NOW() WHERE id=$3 AND deleted_at IS NULL`,
+		// An asset assigned to an employee no longer has an external holder.
+		`UPDATE assets SET status=$1, assigned_to=$2,
+		        holder_name=CASE WHEN $2::int IS NULL THEN holder_name ELSE NULL END,
+		        updated_at=NOW()
+		 WHERE id=$3 AND deleted_at IS NULL`,
 		status, assignedTo, id,
+	)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		return ErrAssetNotFound
+	}
+	return nil
+}
+
+// SetState writes the status, assigned employee and external holder of an imported asset in one go.
+func (r *Repository) SetState(ctx context.Context, id int, status AssetStatus, assignedTo *int, holderName *string) error {
+	result, err := r.pool.Exec(ctx,
+		`UPDATE assets SET status=$1, assigned_to=$2, holder_name=$3, updated_at=NOW()
+		 WHERE id=$4 AND deleted_at IS NULL`,
+		status, assignedTo, holderName, id,
 	)
 	if err != nil {
 		return err
@@ -425,11 +519,14 @@ func (r *Repository) ListEvents(ctx context.Context, assetID int) ([]*LifecycleE
 	return items, rows.Err()
 }
 
-func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
+func (r *Repository) Stats(ctx context.Context, ownership AssetOwnership) (*AssetStats, error) {
 	stats := &AssetStats{}
+	// "" counts every asset; the report asks for company assets only.
+	owner := string(ownership)
 
 	rows, err := r.pool.Query(ctx,
-		`SELECT status, COUNT(*) FROM assets WHERE deleted_at IS NULL GROUP BY status`)
+		`SELECT status, COUNT(*) FROM assets
+		  WHERE deleted_at IS NULL AND ($1 = '' OR ownership = $1) GROUP BY status`, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -447,6 +544,8 @@ func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
 			stats.Assigned = count
 		case AssetStatusUnderRepair:
 			stats.UnderRepair = count
+		case AssetStatusPendingRetire:
+			stats.PendingRetire = count
 		case AssetStatusRetired:
 			stats.Retired = count
 		}
@@ -457,7 +556,9 @@ func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
 	rows.Close()
 
 	typeRows, err := r.pool.Query(ctx,
-		`SELECT asset_type, COUNT(*) FROM assets WHERE deleted_at IS NULL AND status != 'retired' GROUP BY asset_type ORDER BY COUNT(*) DESC`)
+		`SELECT asset_type, COUNT(*) FROM assets
+		  WHERE deleted_at IS NULL AND status != 'retired' AND ($1 = '' OR ownership = $1)
+		  GROUP BY asset_type ORDER BY COUNT(*) DESC`, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -481,7 +582,8 @@ func (r *Repository) Stats(ctx context.Context) (*AssetStats, error) {
 		FROM assets a
 		JOIN employees e ON e.id = a.assigned_to
 		WHERE a.deleted_at IS NULL AND a.status = 'assigned' AND e.deleted_at IS NULL
-		ORDER BY e.name, a.name`)
+		  AND ($1 = '' OR a.ownership = $1)
+		ORDER BY e.name, a.name`, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -527,6 +629,7 @@ func (r *Repository) Snapshot(ctx context.Context, date time.Time) ([]*SnapshotA
 		        WHEN 'unassign'     THEN 'in_stock'
 		        WHEN 'repair_start' THEN 'under_repair'
 		        WHEN 'repair_end'   THEN 'in_stock'
+		        WHEN 'retire_request' THEN 'pending_retire'
 		        WHEN 'outbound'     THEN 'retired'
 		        ELSE 'in_stock'
 		    END AS status,
@@ -573,7 +676,7 @@ func scanAsset(row assetScanner) (*Asset, error) {
 		&a.ID, &a.AssetNo, &a.Name, &a.SerialNumber, &a.AssetType,
 		&a.CategoryID, &a.CategoryName,
 		&a.Brand, &a.Model, &purchaseDate, &a.PurchasePrice, &warrantyExpiry,
-		&a.Status, &a.AssignedTo, &a.AssigneeName,
+		&a.Status, &a.Ownership, &a.AssignedTo, &a.AssigneeName, &a.HolderName,
 		&a.Notes, &a.Unit, &a.Quantity,
 		&a.DepartmentID, &a.DepartmentName,
 		&a.ManagerID, &a.ManagerName,

@@ -22,21 +22,33 @@ const (
 type AssetStatus string
 
 const (
-	AssetStatusInStock     AssetStatus = "in_stock"
-	AssetStatusAssigned    AssetStatus = "assigned"
-	AssetStatusUnderRepair AssetStatus = "under_repair"
-	AssetStatusRetired     AssetStatus = "retired"
+	AssetStatusInStock       AssetStatus = "in_stock"
+	AssetStatusAssigned      AssetStatus = "assigned"
+	AssetStatusUnderRepair   AssetStatus = "under_repair"
+	AssetStatusPendingRetire AssetStatus = "pending_retire"
+	AssetStatusRetired       AssetStatus = "retired"
+)
+
+// Ownership tells whose asset it is. Only company assets count in the reports.
+type AssetOwnership string
+
+const (
+	OwnershipCompany  AssetOwnership = "company"
+	OwnershipDidi     AssetOwnership = "didi"
+	OwnershipClient   AssetOwnership = "client"
+	OwnershipSupplier AssetOwnership = "supplier"
 )
 
 type EventType string
 
 const (
-	EventTypeInbound     EventType = "inbound"
-	EventTypeAssign      EventType = "assign"
-	EventTypeUnassign    EventType = "unassign"
-	EventTypeRepairStart EventType = "repair_start"
-	EventTypeRepairEnd   EventType = "repair_end"
-	EventTypeOutbound    EventType = "outbound"
+	EventTypeInbound       EventType = "inbound"
+	EventTypeAssign        EventType = "assign"
+	EventTypeUnassign      EventType = "unassign"
+	EventTypeRepairStart   EventType = "repair_start"
+	EventTypeRepairEnd     EventType = "repair_end"
+	EventTypeRetireRequest EventType = "retire_request"
+	EventTypeOutbound      EventType = "outbound"
 )
 
 type AssetCategory struct {
@@ -46,32 +58,34 @@ type AssetCategory struct {
 }
 
 type Asset struct {
-	ID              int         `json:"id"`
-	AssetNo         *string     `json:"asset_no"`
-	Name            string      `json:"name"`
-	SerialNumber    *string     `json:"serial_number"`
-	AssetType       AssetType   `json:"asset_type"`
-	CategoryID      *int        `json:"category_id"`
-	CategoryName    *string     `json:"category_name"`
-	Brand           *string     `json:"brand"`
-	Model           *string     `json:"model"`
-	PurchaseDate    *string     `json:"purchase_date"`
-	PurchasePrice   *float64    `json:"purchase_price"`
-	WarrantyExpiry  *string     `json:"warranty_expiry"`
-	Status          AssetStatus `json:"status"`
-	AssignedTo      *int        `json:"assigned_to"`
-	AssigneeName    *string     `json:"assignee_name"`
-	Notes           *string     `json:"notes"`
-	Unit            string      `json:"unit"`
-	Quantity        int         `json:"quantity"`
-	DepartmentID    *int        `json:"department_id"`
-	DepartmentName  *string     `json:"department_name"`
-	ManagerID       *int        `json:"manager_id"`
-	ManagerName     *string     `json:"manager_name"`
-	PurchaseChannel *string     `json:"purchase_channel"`
-	Location        *string     `json:"location"`
-	CreatedAt       time.Time   `json:"created_at"`
-	UpdatedAt       time.Time   `json:"updated_at"`
+	ID              int            `json:"id"`
+	AssetNo         *string        `json:"asset_no"`
+	Name            string         `json:"name"`
+	SerialNumber    *string        `json:"serial_number"`
+	AssetType       AssetType      `json:"asset_type"`
+	CategoryID      *int           `json:"category_id"`
+	CategoryName    *string        `json:"category_name"`
+	Brand           *string        `json:"brand"`
+	Model           *string        `json:"model"`
+	PurchaseDate    *string        `json:"purchase_date"`
+	PurchasePrice   *float64       `json:"purchase_price"`
+	WarrantyExpiry  *string        `json:"warranty_expiry"`
+	Status          AssetStatus    `json:"status"`
+	Ownership       AssetOwnership `json:"ownership"`
+	AssignedTo      *int           `json:"assigned_to"`
+	AssigneeName    *string        `json:"assignee_name"`
+	HolderName      *string        `json:"holder_name"`
+	Notes           *string        `json:"notes"`
+	Unit            string         `json:"unit"`
+	Quantity        int            `json:"quantity"`
+	DepartmentID    *int           `json:"department_id"`
+	DepartmentName  *string        `json:"department_name"`
+	ManagerID       *int           `json:"manager_id"`
+	ManagerName     *string        `json:"manager_name"`
+	PurchaseChannel *string        `json:"purchase_channel"`
+	Location        *string        `json:"location"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
 }
 
 type LifecycleEvent struct {
@@ -102,12 +116,13 @@ type SnapshotAsset struct {
 }
 
 type AssetStats struct {
-	InStock     int              `json:"in_stock"`
-	Assigned    int              `json:"assigned"`
-	UnderRepair int              `json:"under_repair"`
-	Retired     int              `json:"retired"`
-	ByType      []TypeCount      `json:"by_type"`
-	ByEmployee  []EmployeeAssets `json:"by_employee"`
+	InStock       int              `json:"in_stock"`
+	Assigned      int              `json:"assigned"`
+	UnderRepair   int              `json:"under_repair"`
+	PendingRetire int              `json:"pending_retire"`
+	Retired       int              `json:"retired"`
+	ByType        []TypeCount      `json:"by_type"`
+	ByEmployee    []EmployeeAssets `json:"by_employee"`
 }
 
 type TypeCount struct {
@@ -140,10 +155,13 @@ type CreateAssetRequest struct {
 	WarrantyExpiry  string    `json:"warranty_expiry"`
 	Notes           string    `json:"notes"`
 	Unit            string    `json:"unit" binding:"max=20"`
+	Quantity        int       `json:"quantity" binding:"max=9999"`
 	DepartmentID    *int      `json:"department_id"`
 	ManagerID       *int      `json:"manager_id"`
 	PurchaseChannel string    `json:"purchase_channel" binding:"max=100"`
 	Location        string    `json:"location" binding:"max=200"`
+	Ownership       string    `json:"ownership"`
+	HolderName      string    `json:"holder_name" binding:"max=100"`
 	InboundNote     string    `json:"inbound_note"`
 }
 
@@ -164,6 +182,8 @@ type UpdateAssetRequest struct {
 	ManagerID       *int      `json:"manager_id"`
 	PurchaseChannel string    `json:"purchase_channel" binding:"max=100"`
 	Location        string    `json:"location" binding:"max=200"`
+	Ownership       string    `json:"ownership"`
+	HolderName      string    `json:"holder_name" binding:"max=100"`
 }
 
 type AssignRequest struct {
@@ -182,6 +202,7 @@ type AssetFilter struct {
 	Keyword       string
 	AssetType     string
 	Status        string
+	Ownership     string
 	DepartmentIDs []int // for data_scope filtering
 	// DeptScoped marks a data_scope=department request: DepartmentIDs is then
 	// always applied, so an empty list matches nothing instead of everything.
@@ -235,6 +256,10 @@ type ImportCategoryResult struct {
 }
 
 // ImportAssetRow is one row in a bulk asset import request.
+//
+// AssigneeNo / AssigneeName / HolderName describe who holds the asset: an employee from the employee table
+// (assigned_to), or someone outside it (holder_name). Status defaults to in_stock for a new row and is kept
+// for an existing one; a row that names a holder but no status is imported as assigned.
 type ImportAssetRow struct {
 	AssetNo         string    `json:"asset_no"`
 	Name            string    `json:"name"`
@@ -247,11 +272,17 @@ type ImportAssetRow struct {
 	PurchasePrice   *float64  `json:"purchase_price"`
 	WarrantyExpiry  string    `json:"warranty_expiry"`
 	Unit            string    `json:"unit"`
+	Quantity        int       `json:"quantity"`
 	DepartmentName  string    `json:"department_name"`
 	ManagerNo       string    `json:"manager_employee_no"`
 	PurchaseChannel string    `json:"purchase_channel"`
 	Location        string    `json:"location"`
 	Notes           string    `json:"notes"`
+	AssigneeNo      string    `json:"assignee_employee_no"`
+	AssigneeName    string    `json:"assignee_name"`
+	HolderName      string    `json:"holder_name"`
+	Status          string    `json:"status"`
+	Ownership       string    `json:"ownership"`
 }
 
 func (row *ImportAssetRow) checkLengths() error {
@@ -264,6 +295,8 @@ func (row *ImportAssetRow) checkLengths() error {
 		apperrors.CheckLen("unit", row.Unit, 20),
 		apperrors.CheckLen("purchase_channel", row.PurchaseChannel, 100),
 		apperrors.CheckLen("location", row.Location, 200),
+		apperrors.CheckLen("assignee_name", row.AssigneeName, 100),
+		apperrors.CheckLen("holder_name", row.HolderName, 100),
 	)
 }
 

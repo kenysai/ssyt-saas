@@ -136,6 +136,7 @@ func (h *Handler) List(c *gin.Context) {
 		Keyword:   c.Query("keyword"),
 		AssetType: c.Query("asset_type"),
 		Status:    c.Query("status"),
+		Ownership: c.Query("ownership"),
 		Sort:      c.Query("sort"),
 		Order:     c.Query("order"),
 	}
@@ -337,7 +338,12 @@ func (h *Handler) ListEvents(c *gin.Context) {
 }
 
 func (h *Handler) Stats(c *gin.Context) {
-	stats, err := h.service.Stats(c.Request.Context())
+	// the report counts our own assets; ?ownership=all adds Didi, client and supplier devices
+	ownership := AssetOwnership(c.DefaultQuery("ownership", string(OwnershipCompany)))
+	if c.Query("ownership") == "all" {
+		ownership = ""
+	}
+	stats, err := h.service.Stats(c.Request.Context(), ownership)
 	if err != nil {
 		response.Error(c, err)
 		return
