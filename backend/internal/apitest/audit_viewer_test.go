@@ -180,7 +180,7 @@ func TestAuditViewerRejectsBadParameters(t *testing.T) {
 		"from not a time":       "?from=yesterday",
 		"to not a time":         "?to=2026-13-45",
 		"page_size 0":           "?page_size=0",
-		"page_size 101":         "?page_size=101",
+		"page_size 501":         "?page_size=501",
 		"page_size text":        "?page_size=abc",
 		"page_size negative":    "?page_size=-5",
 		"broken cursor":         "?cursor=not-a-cursor",

@@ -29,7 +29,7 @@ func NewService(repo *Repository) *Service { return &Service{repo: repo} }
 
 const (
 	maxCandidateListPage = 500
-	maxTrashListPage     = 100
+	maxTrashListPage     = 200
 	maxNameLen           = 64
 	maxEmailLen          = 128
 	maxCityLen           = 64

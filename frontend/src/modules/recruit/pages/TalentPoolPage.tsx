@@ -8,7 +8,7 @@ import {
 import type { GridColDef, GridRowSelectionModel, GridSortModel } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, ListPageShell, PageStats, SelectionBar, useToast } from '@/components'
+import { ConfirmDialog, DataTable, ListPageShell, PageStats, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { RESERVE_DIRECTIONS, RESERVE_REASONS, candidateApi, jobApi, poolApi, type Job, type PoolCandidate, type PoolSort } from '../api'
 import { BatchImportDialog } from '../components/BatchImportDialog'
@@ -47,7 +47,7 @@ export function TalentPoolPage() {
   const [more, setMore] = useState(EMPTY_MORE)
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null)
   const [sortModel, setSortModel] = useState<GridSortModel>([])
-  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [drawerId, setDrawerId] = useState<number | null>(null)
   const [dialog, setDialog] = useState<'upload' | 'batch' | null>(null)
   const [removeTarget, setRemoveTarget] = useState<PoolCandidate | null>(null)

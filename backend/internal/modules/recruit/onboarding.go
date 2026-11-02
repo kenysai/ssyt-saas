@@ -19,7 +19,7 @@ const (
 	RiskWithin7  = "within7"
 	RiskLater    = "later"
 	RiskAll      = "all"
-	maxOnboardPS = 100
+	maxOnboardPS = 200
 )
 
 var onboardingRisks = map[string]bool{RiskAll: true, RiskNoDate: true, RiskOverdue: true, RiskWithin7: true, RiskLater: true}

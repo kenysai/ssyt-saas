@@ -28,7 +28,7 @@ import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon } from '@mui/ico
 import { GridColDef } from '@mui/x-data-grid'
 import { userApi, type Role, type Permission, type MenuDef } from '../api'
 import { missingNeeds } from '../menuNeeds'
-import { InfoHint, useToast, DataTable } from '@/components'
+import { InfoHint, useToast, DataTable, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components'
 import { apiErrorMessage, envelopeErrorMessage } from '@/utils/apiError'
 
 // Mapping from menu code to the permission resource(s) managed under that menu module.
@@ -384,8 +384,8 @@ export function RoleManagement() {
           columns={columns}
           getRowId={(row) => row.id}
           onRowClick={(params) => handleOpenEdit(params.row)}
-          initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
-          pageSizeOptions={[10, 20, 50]}
+          initialState={{ pagination: { paginationModel: { pageSize: DEFAULT_PAGE_SIZE } } }}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
           sx={{ '& .MuiDataGrid-row': { cursor: 'pointer' } }}
         />
       </Box>

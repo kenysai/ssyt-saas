@@ -3,10 +3,10 @@ import { Api, gridRow, t, uniq } from './helpers'
 
 // Menu access (which entries a role sees) and data access (what it may read inside them) are set separately in
 // the role editor, which warns when a shown menu would open to a page the role cannot read.
-// The role table pages by 20 and the seeded roles alone nearly fill a page: show a page big enough for all of them.
+// This table starts on 100 rows; the helper is kept so a page big enough for every role is explicit.
 async function showAllRoles(page: Page) {
   await page.getByRole('combobox', { name: /Rows per page/ }).click()
-  await page.getByRole('option', { name: '50', exact: true }).click()
+  await page.getByRole('option', { name: '100', exact: true }).click()
 }
 
 test.describe('role editor: menus and permissions', () => {

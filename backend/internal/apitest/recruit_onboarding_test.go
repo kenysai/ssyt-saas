@@ -185,8 +185,8 @@ func TestOnboardingOverviewPaging(t *testing.T) {
 	if p := getOverview(t, env, recView, "?page_size=3&page=9"); len(p.Items) != 0 || p.Total != 7 {
 		t.Fatalf("past the end: %+v", p)
 	}
-	if p := getOverview(t, env, recView, "?page_size=1000"); p.PageSize != 100 {
-		t.Fatalf("page size is capped at 100: %d", p.PageSize)
+	if p := getOverview(t, env, recView, "?page_size=1000"); p.PageSize != 200 {
+		t.Fatalf("page size is capped at 200: %d", p.PageSize)
 	}
 	if p := getOverview(t, env, recView, "?page_size=0"); p.PageSize != 20 {
 		t.Fatalf("page size defaults to 20: %d", p.PageSize)

@@ -3,7 +3,7 @@ import type { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DataTable, PageStats, MonthRangePicker, type MonthRange } from '@/components'
+import { DataTable, PageStats, MonthRangePicker, type MonthRange, DEFAULT_PAGE_SIZE } from '@/components'
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
@@ -160,7 +160,7 @@ export function ProjectChurnReport() {
         rows={items}
         loading={isFetching}
         getRowId={(row) => row.project_id}
-        initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+        initialState={{ pagination: { paginationModel: { pageSize: DEFAULT_PAGE_SIZE } } }}
       />
     </ReportLayout>
   )

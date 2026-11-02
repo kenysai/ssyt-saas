@@ -146,9 +146,9 @@ describe('BaseCitySettings', () => {
 
   it('paginates a long list instead of cutting it off at the grid\'s 100 rows', async () => {
     show(Array.from({ length: 120 }, (_, i) => city(i + 1, `城市${i + 1}`)))
-    expect(await screen.findByText(/1–50 of 120/)).toBeInTheDocument()
-    expect(screen.getByText('城市50')).toBeInTheDocument()
-    expect(screen.queryByText('城市51')).not.toBeInTheDocument()
+    expect(await screen.findByText(/1–100 of 120/)).toBeInTheDocument()
+    expect(screen.getByText('城市100')).toBeInTheDocument()
+    expect(screen.queryByText('城市101')).not.toBeInTheDocument()
   })
 
   it('shows the empty state', async () => {

@@ -4,7 +4,7 @@ import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, ArrowUpward as 
 import type { GridColDef } from '@mui/x-data-grid'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, InfoHint, useToast } from '@/components'
+import { ConfirmDialog, DataTable, InfoHint, useToast, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { httpStatus } from '@/utils/httpStatus'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -136,7 +136,7 @@ export function BaseCitySettings() {
           rows={cities}
           columns={columns}
           disableColumnMenu
-          initialState={{ pagination: { paginationModel: { pageSize: 50 } } }}
+          initialState={{ pagination: { paginationModel: { pageSize: DEFAULT_PAGE_SIZE } } }}
           localeText={{ noRowsLabel: t('baseCity.message.empty') }}
         />
       </Box>

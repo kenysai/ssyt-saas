@@ -9,7 +9,7 @@ import {
 import type { GridColDef, GridRowSelectionModel, GridSortModel } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast } from '@/components'
+import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE, HEAVY_PAGE_SIZE_OPTIONS } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { candidateApi, type BatchFailure, type CandidateListItem } from '../api'
 import { CandidateStatusChip } from '../components/CandidateStatusChip'
@@ -40,7 +40,7 @@ export function TrashPage() {
 
   const [keyword, setKeyword] = useState('')
   const [dupOnly, setDupOnly] = useState(false)
-  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [sortModel, setSortModel] = useState<GridSortModel>([])
   const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
   const [confirm, setConfirm] = useState<Confirm | null>(null)
@@ -307,6 +307,7 @@ export function TrashPage() {
             sortingMode="server"
             sortModel={sortModel}
             onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
+            pageSizeOptions={HEAVY_PAGE_SIZE_OPTIONS}
             checkboxSelection={canEdit || canPurge}
             rowSelectionModel={selection}
             onRowSelectionModelChange={setSelection}

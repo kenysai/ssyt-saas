@@ -25,7 +25,7 @@ func TestAuditViewerErrorCodes(t *testing.T) {
 		{name: "no permission", id: testutil.User("t-none"), method: "GET", path: "/api/audit/events", status: 403, code: "FORBIDDEN"},
 		param("from", "from=yesterday"),
 		param("to", "to=2026-13-45"),
-		param("page_size", "page_size=101"),
+		param("page_size", "page_size=501"),
 		param("cursor", "cursor=not-a-cursor"),
 		param("category", "category=bogus"),
 		param("outcome", "outcome=bogus"),

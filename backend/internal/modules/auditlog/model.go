@@ -21,7 +21,7 @@ var (
 
 const (
 	DefaultPageSize = 50
-	MaxPageSize     = 100
+	MaxPageSize     = 500
 	DefaultRange    = 7 * 24 * time.Hour
 	MaxRange        = 92 * 24 * time.Hour
 	// MaxExportRows caps one CSV export.

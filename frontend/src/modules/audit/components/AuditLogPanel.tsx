@@ -17,7 +17,7 @@ import {
 } from '../utils'
 import { AuditEventDrawer } from './AuditEventDrawer'
 
-const PAGE_SIZES = [25, 50, 100]
+const PAGE_SIZES = [100, 200, 500]
 const EXPORT_MAX_ROWS = 50000 // the server cuts a CSV here and says so in a header
 
 // 系统设置 → 审计日志: who did what and when. Read-only. Pages are keyset pages (previous / next, no total); the
@@ -29,7 +29,7 @@ export function AuditLogPanel() {
   const labels = useAuditLabels()
 
   const [filters, setFilters] = useState<AuditFilterState>(EMPTY_FILTERS)
-  const [pageSize, setPageSize] = useState(50)
+  const [pageSize, setPageSize] = useState(100)
   const [cursors, setCursors] = useState<string[]>([]) // cursors[i] opens page i + 2; none for page 1
   const [selected, setSelected] = useState<AuditEvent | null>(null)
   const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)

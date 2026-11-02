@@ -7,7 +7,7 @@ import {
 } from '@mui/material'
 import { Block as VoidIcon, ContentCopy as CopyIcon, Download as DownloadIcon, Link as LinkIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
 import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
-import { DataTable, InfoHint, ListPageShell, useToast } from '@/components'
+import { DataTable, InfoHint, ListPageShell, useToast, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -31,7 +31,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
   const debouncedKeyword = useDebouncedValue(keyword)
   const [status, setStatus] = useState('')
   const [projectId, setProjectId] = useState<number | null>(null)
-  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [sortModel, setSortModel] = useState<GridSortModel>([])
   const [voiding, setVoiding] = useState<Invoice | null>(null)
   const [reason, setReason] = useState('')

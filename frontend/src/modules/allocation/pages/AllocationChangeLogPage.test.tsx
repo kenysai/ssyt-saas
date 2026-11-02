@@ -89,7 +89,7 @@ describe('AllocationChangeLogPage', () => {
     show()
     await waitFor(() => expect(spy).toHaveBeenCalled())
     expect(spy).toHaveBeenLastCalledWith({
-      project: '', employee: '', operator: '', action: [], start_date: '', end_date: '', has_remark: false, order: 'desc', page: 1, page_size: 20,
+      project: '', employee: '', operator: '', action: [], start_date: '', end_date: '', has_remark: false, order: 'desc', page: 1, page_size: 100,
     })
   })
 
@@ -115,7 +115,7 @@ describe('AllocationChangeLogPage', () => {
 
   it('goes back to the first page when a filter changes', async () => {
     as(['allocation:view'])
-    const spy = vi.spyOn(allocationApi, 'listChanges').mockResolvedValue(pageOf([row({})], 45))
+    const spy = vi.spyOn(allocationApi, 'listChanges').mockResolvedValue(pageOf([row({})], 145))
     show()
     await screen.findByText('张三 加入 A，占比 40%，自 2026-03-01')
     await userEvent.click(screen.getByRole('button', { name: 'Go to next page' }))

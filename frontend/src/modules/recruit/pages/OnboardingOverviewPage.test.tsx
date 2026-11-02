@@ -13,7 +13,7 @@ const item = (id: number, extra: Partial<OnboardingItem> = {}): OnboardingItem =
   risk: 'later', offer_sent_date: '2026-10-22', owner_name: 'HR 小李', updated_at: '2026-10-22T08:00:00Z', ...extra,
 })
 const overview = (items: OnboardingItem[], extra: Partial<OnboardingOverview> = {}): OnboardingOverview => ({
-  items, total: items.length, page: 1, page_size: 20, total_count: 9, overdue_count: 2, within7_count: 3, pending_date_count: 4, job_options: [], project_team_options: [], ...extra,
+  items, total: items.length, page: 1, page_size: 100, total_count: 9, overdue_count: 2, within7_count: 3, pending_date_count: 4, job_options: [], project_team_options: [], ...extra,
 })
 
 beforeEach(() => {
@@ -37,7 +37,7 @@ describe('OnboardingOverviewPage', () => {
   it('asks for the first page with the defaults: nearest start first, no filter', async () => {
     const spy = show()
     await screen.findByText('候选人1')
-    expect(spy).toHaveBeenCalledWith({ keyword: '', risk: 'all', sort: 'date_asc', date_to: undefined, page: 1, page_size: 20 })
+    expect(spy).toHaveBeenCalledWith({ keyword: '', risk: 'all', sort: 'date_asc', date_to: undefined, page: 1, page_size: 100 })
   })
 
   it('shows the four figures of the whole, which the filters do not change', async () => {

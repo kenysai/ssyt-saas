@@ -22,7 +22,7 @@ import {
 import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, SelectionBar, ImportDialog } from '@/components'
+import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, SelectionBar, ImportDialog, DEFAULT_PAGE_SIZE, HEAVY_PAGE_SIZE_OPTIONS } from '@/components'
 import {
   assetApi, Asset, AssetType, AssetStatus, LifecycleEvent,
   EVENT_TYPE_LABELS,
@@ -101,7 +101,7 @@ export function AssetListPage() {
   const canEdit = hasPermission('asset:edit')
   const canDelete = hasPermission('asset:delete')
 
-  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [sortModel, setSortModel] = useState<GridSortModel>([])
   const [keyword, setKeyword] = useState('')
   const debouncedKeyword = useDebouncedValue(keyword)
@@ -535,6 +535,7 @@ export function AssetListPage() {
         sortingMode="server"
         sortModel={sortModel}
         onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
+        pageSizeOptions={HEAVY_PAGE_SIZE_OPTIONS}
       />
 
       <Menu

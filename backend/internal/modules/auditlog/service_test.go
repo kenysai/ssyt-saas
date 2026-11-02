@@ -55,7 +55,7 @@ func TestParseFilterRangeRules(t *testing.T) {
 
 func TestParseFilterValues(t *testing.T) {
 	s := svc()
-	for _, raw := range []RawFilter{{PageSize: "0"}, {PageSize: "101"}, {PageSize: "x"}, {Category: "nope"}, {Outcome: "nope"}, {IP: "1.2.3"},
+	for _, raw := range []RawFilter{{PageSize: "0"}, {PageSize: "501"}, {PageSize: "x"}, {Category: "nope"}, {Outcome: "nope"}, {IP: "1.2.3"},
 		{User: strings.Repeat("u", 101)}, {Q: strings.Repeat("q", 101)}, {Cursor: "%%%"}, {Cursor: "YWJj"}} {
 		if _, err := s.ParseFilter(raw); !errors.Is(err, ErrInvalidParam) {
 			t.Errorf("%+v: want ErrInvalidParam, got %v", raw, err)

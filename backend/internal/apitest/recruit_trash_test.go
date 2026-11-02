@@ -79,8 +79,8 @@ func TestRecruitTrashList(t *testing.T) {
 	if p := trash(recA, "?page=2&page_size=2"); p.Total != 3 || len(p.Items) != 1 || p.Items[0]["name"] != "Alice Old" {
 		t.Fatalf("page 2: %+v", p)
 	}
-	if p := trash(recA, "?page_size=1000"); p.PageSize != 100 {
-		t.Fatalf("bin page size is capped at 100, got %d", p.PageSize)
+	if p := trash(recA, "?page_size=1000"); p.PageSize != 200 {
+		t.Fatalf("bin page size is capped at 200, got %d", p.PageSize)
 	}
 	if got := names(trash(testutil.Admin, "")); len(got) != 4 {
 		t.Fatalf("an all-scope user sees every bin entry: %v", got)

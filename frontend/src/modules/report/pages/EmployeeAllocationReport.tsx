@@ -3,7 +3,7 @@ import type { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DataTable, PageStats, MonthRangePicker, type MonthRange } from '@/components'
+import { DataTable, PageStats, MonthRangePicker, type MonthRange, DEFAULT_PAGE_SIZE } from '@/components'
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
@@ -123,7 +123,7 @@ export function EmployeeAllocationReport() {
         />
       }
     >
-      <DataTable rows={items} columns={columns} getRowId={(row) => row.employee_id} loading={isFetching} initialState={{ pagination: { paginationModel: { pageSize: 20 } } }} />
+      <DataTable rows={items} columns={columns} getRowId={(row) => row.employee_id} loading={isFetching} initialState={{ pagination: { paginationModel: { pageSize: DEFAULT_PAGE_SIZE } } }} />
     </ReportLayout>
   )
 }

@@ -39,7 +39,7 @@ import {
 import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
 import { userApi, type User, type Role } from '../api'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
-import { useToast, PageToolbar, DataTable, ListPageShell, InfoHint } from '@/components'
+import { useToast, PageToolbar, DataTable, ListPageShell, InfoHint, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -55,7 +55,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search)
   const [statusFilter, setStatusFilter] = useState('')
-  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [sortModel, setSortModel] = useState<GridSortModel>([])
 
   // Role assignment dialog
@@ -378,7 +378,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
                 sortingMode="server"
                 sortModel={sortModel}
                 onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
-                pageSizeOptions={[10, 20, 50]}
+                pageSizeOptions={PAGE_SIZE_OPTIONS}
                 loading={loading}
               />
             </Box>
@@ -429,7 +429,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
             sortingMode="server"
             sortModel={sortModel}
             onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
-            pageSizeOptions={[10, 20, 50]}
+            pageSizeOptions={PAGE_SIZE_OPTIONS}
             loading={loading}
           />
         </ListPageShell>

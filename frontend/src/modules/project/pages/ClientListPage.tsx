@@ -18,7 +18,7 @@ import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as Searc
 import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { clientApi, type Client, type CreateClientRequest, type ImportClientRow, type ImportClientResult, type ImportClientResultRow } from '../api'
-import { useToast, ConfirmDialog, ImportDialog, PageToolbar, DataTable, ListPageShell } from '@/components'
+import { useToast, ConfirmDialog, ImportDialog, PageToolbar, DataTable, ListPageShell, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { parseTableFile, cleanText, exportToExcel } from '@/utils/importFile'
@@ -39,7 +39,7 @@ const EMPTY_CLIENT_FORM = {
 export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
-  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [sortModel, setSortModel] = useState<GridSortModel>([])
   const debouncedSearch = useDebouncedValue(search)
   const [modalOpen, setModalOpen] = useState(false)

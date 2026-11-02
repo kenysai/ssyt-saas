@@ -25,7 +25,7 @@ const asUser = (...permissions: string[]) => useAuthStore.setState({ permissions
 
 beforeEach(() => {
   asUser('recruit:view', 'recruit:archive-view', 'recruit:archive')
-  vi.spyOn(archiveApi, 'list').mockResolvedValue(ok({ items: [item()], total: 1, page: 1, page_size: 50 }))
+  vi.spyOn(archiveApi, 'list').mockResolvedValue(ok({ items: [item()], total: 1, page: 1, page_size: 100 }))
   vi.spyOn(archiveApi, 'stats').mockResolvedValue(ok({ total: 160, by_sheet: [{ source_sheet: '内部简历', count: 100 }, { source_sheet: '附表', count: 60 }], batches: [batch(), expired] }))
 })
 afterEach(() => vi.restoreAllMocks())
@@ -79,7 +79,7 @@ describe('ResumeArchivePage', () => {
     renderWithProviders(<ResumeArchivePage />)
     await screen.findByText('赵六')
     await userEvent.type(screen.getByPlaceholderText('姓名或手机号'), '13800000009{Enter}')
-    await waitFor(() => expect(lastList()).toMatchObject({ q: '13800000009', page: 1, page_size: 50 }))
+    await waitFor(() => expect(lastList()).toMatchObject({ q: '13800000009', page: 1, page_size: 100 }))
   })
 
   it('browses one batch, and lets go of it again', async () => {
@@ -107,7 +107,7 @@ describe('ResumeArchivePage', () => {
   })
 
   it('shows the empty library, and a failure with a retry when the list or the figures cannot be read', async () => {
-    vi.mocked(archiveApi.list).mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 50 }))
+    vi.mocked(archiveApi.list).mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 100 }))
     renderWithProviders(<ResumeArchivePage />)
     expect(await screen.findByText('历史库里还没有记录')).toBeInTheDocument()
   })

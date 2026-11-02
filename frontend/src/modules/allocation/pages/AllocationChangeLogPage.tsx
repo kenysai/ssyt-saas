@@ -6,7 +6,7 @@ import {
 } from '@mui/material'
 import { Add as AddIcon, FilterList as FilterIcon, Refresh as RefreshIcon, StickyNote2 as RemarkIcon } from '@mui/icons-material'
 import type { GridColDef, GridSortModel } from '@mui/x-data-grid'
-import { DataTable, ListPageShell } from '@/components'
+import { DataTable, ListPageShell, DEFAULT_PAGE_SIZE } from '@/components'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useAuthStore } from '@/store/authStore'
 import { formatDateTime } from '@/utils/date'
@@ -29,7 +29,7 @@ export function AllocationChangeLogPage() {
   const [endDate, setEndDate] = useState('')
   const [onlyRemark, setOnlyRemark] = useState(false)
   const [sortModel, setSortModel] = useState<GridSortModel>([{ field: 'occurred_at', sort: 'desc' }])
-  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [remarkFor, setRemarkFor] = useState<RemarkPreset | null>(null)
   const [remarkOpen, setRemarkOpen] = useState(false)
   const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)

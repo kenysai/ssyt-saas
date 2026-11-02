@@ -9,7 +9,7 @@ import {
 import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast, DataTable, ListPageShell, PageToolbar, SelectionBar } from '@/components'
+import { useToast, DataTable, ListPageShell, PageToolbar, SelectionBar, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { wecomApi, PendingChange, PendingChangeStatus, SyncRecord } from '../api'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -139,7 +139,7 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   const { t } = useTranslation()
   const canSync = useAuthStore(s => s.hasPermission(SYNC_PERMISSION[entityType]))
 
-  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [sortModel, setSortModel] = useState<GridSortModel>([])
   const [statusFilter, setStatusFilter] = useState<'' | PendingChangeStatus>('pending')
   const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })

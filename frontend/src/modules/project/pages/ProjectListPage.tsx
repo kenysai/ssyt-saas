@@ -62,7 +62,7 @@ import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
 import { invoiceApi, type Invoice } from '@/modules/invoice/api'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
 import { AssignmentProfileDialog } from '@/modules/allocation/components/AssignmentProfileDialog'
-import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, DetailField } from '@/components'
+import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, DetailField, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -525,7 +525,7 @@ export function ProjectListPage() {
   const [filterStatus, setFilterStatus] = useState<string>('')
   const [filterClientId, setFilterClientId] = useState<string>('')
   const [filterBuId, setFilterBuId] = useState<string>('')
-  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [sortModel, setSortModel] = useState<GridSortModel>([])
   const debouncedSearchName = useDebouncedValue(searchName)
   const [createModalVisible, setCreateModalVisible] = useState(false)

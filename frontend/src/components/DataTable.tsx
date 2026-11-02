@@ -1,6 +1,7 @@
 import { DataGrid, useGridRootProps, type DataGridProps, type GridColDef, type GridRowParams, type GridValidRowModel } from '@mui/x-data-grid'
 import { Box, Typography, type SxProps, type Theme } from '@mui/material'
 import { useTranslation } from 'react-i18next'
+import { PAGE_SIZE_OPTIONS } from './pageSize'
 
 function EmptyRowsOverlay() {
   const { t } = useTranslation()
@@ -144,7 +145,7 @@ export function DataTable<R extends GridValidRowModel>(props: DataGridProps<R>) 
       disableVirtualization={disableVirtualization ?? true}
       disableRowSelectionOnClick={disableRowSelectionOnClick ?? true}
       disableRowSelectionExcludeModel={disableRowSelectionExcludeModel ?? true}
-      pageSizeOptions={pageSizeOptions ?? [20, 50, 100]}
+      pageSizeOptions={pageSizeOptions ?? PAGE_SIZE_OPTIONS}
       columns={ensureFlexBeforeActions(columns)}
       onRowClick={handleRowClick}
       slots={{ noRowsOverlay: EmptyRowsOverlay, noResultsOverlay: EmptyRowsOverlay, ...slots }}

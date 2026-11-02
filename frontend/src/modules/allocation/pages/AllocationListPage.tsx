@@ -35,7 +35,7 @@ import { evenSplit, sharesValid, type ShareRow } from '../components/shares'
 import { employeeApi } from '@/modules/employee/api'
 import { projectApi } from '@/modules/project/api'
 import { departmentApi, type Department } from '@/modules/organization/api'
-import { useToast, DataTable, ListPageShell, PageStats, DepartmentCascader, MonthRangePicker, DetailDrawer, DetailSection, type MonthRange } from '@/components'
+import { useToast, DataTable, ListPageShell, PageStats, DepartmentCascader, MonthRangePicker, DetailDrawer, DetailSection, type MonthRange, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { RemoveAssignmentDialog } from '../components/RemoveAssignmentDialog'
 import { AssignmentProfileDialog } from '../components/AssignmentProfileDialog'
@@ -571,7 +571,7 @@ export function AllocationListPage() {
                 columns={columns}
                 getRowId={(row) => row.employee_id}
                 onRowClick={({ row }) => handleViewHistory(row.employee_id, row.employee_name)}
-                initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+                initialState={{ pagination: { paginationModel: { pageSize: DEFAULT_PAGE_SIZE } } }}
                 loading={loading}
               />
             ) : (
@@ -579,7 +579,7 @@ export function AllocationListPage() {
                 rows={validationResult?.issues || []}
                 columns={issueColumns}
                 getRowId={(row: AllocationValidationResult['issues'][number]) => row.employee_id}
-                initialState={{ pagination: { paginationModel: { pageSize: 20 } } }}
+                initialState={{ pagination: { paginationModel: { pageSize: DEFAULT_PAGE_SIZE } } }}
                 loading={loading}
               />
             )}

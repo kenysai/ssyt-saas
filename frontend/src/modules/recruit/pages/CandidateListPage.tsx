@@ -9,7 +9,7 @@ import {
 import type { GridColDef, GridRowSelectionModel, GridSortModel } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast } from '@/components'
+import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE, HEAVY_PAGE_SIZE_OPTIONS } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { CANDIDATE_STATUSES, EXAM_RECOMMENDATIONS, OFFER_STATUSES, RESERVE_DIRECTIONS, RESERVE_REASONS, candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateSort, type Job, type ProjectTeam } from '../api'
 import { AIScoreHoverCard } from '../components/AIScoreHoverCard'
@@ -51,7 +51,7 @@ export function CandidateListPage() {
   const [appliedKeyword, setAppliedKeyword] = useState('') // what was applied (Enter or leaving the box)
   const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)
   const [sortModel, setSortModel] = useState<GridSortModel>([])
-  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [drawerId, setDrawerId] = useState<number | null>(null)
   const [dialog, setDialog] = useState<'upload' | 'manual' | 'batch' | null>(null)
   const [poolTarget, setPoolTarget] = useState<CandidateListItem | null>(null)
@@ -414,6 +414,7 @@ export function CandidateListPage() {
             sortingMode="server"
             sortModel={sortModel}
             onSortModelChange={(m) => { setSortModel(m); resetPage() }}
+            pageSizeOptions={HEAVY_PAGE_SIZE_OPTIONS}
             rowHeight={60}
             localeText={{ noRowsLabel: t('recruit.message.noCandidates') }}
           />

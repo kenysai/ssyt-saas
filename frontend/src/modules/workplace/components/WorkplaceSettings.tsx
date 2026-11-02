@@ -4,7 +4,7 @@ import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as Searc
 import type { GridColDef } from '@mui/x-data-grid'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, useToast } from '@/components'
+import { ConfirmDialog, DataTable, useToast, DEFAULT_PAGE_SIZE } from '@/components'
 import { companyApi } from '@/modules/company/api'
 import { clientApi } from '@/modules/project/api'
 import { useAuthStore } from '@/store/authStore'
@@ -188,7 +188,7 @@ export function WorkplaceSettings() {
         <DataTable
           rows={workplaces}
           columns={columns}
-          initialState={{ pagination: { paginationModel: { pageSize: 50 } } }}
+          initialState={{ pagination: { paginationModel: { pageSize: DEFAULT_PAGE_SIZE } } }}
           localeText={{ noRowsLabel: t('workplace.message.empty') }}
         />
       </Box>
