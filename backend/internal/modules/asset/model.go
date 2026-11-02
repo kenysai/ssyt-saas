@@ -83,7 +83,8 @@ type Asset struct {
 	ManagerID       *int           `json:"manager_id"`
 	ManagerName     *string        `json:"manager_name"`
 	PurchaseChannel *string        `json:"purchase_channel"`
-	Location        *string        `json:"location"`
+	WorkplaceID     *int           `json:"workplace_id"`
+	WorkplaceName   *string        `json:"workplace_name"`
 	CreatedAt       time.Time      `json:"created_at"`
 	UpdatedAt       time.Time      `json:"updated_at"`
 }
@@ -159,10 +160,9 @@ type CreateAssetRequest struct {
 	DepartmentID    *int      `json:"department_id"`
 	ManagerID       *int      `json:"manager_id"`
 	PurchaseChannel string    `json:"purchase_channel" binding:"max=100"`
-	Location        string    `json:"location" binding:"max=200"`
+	WorkplaceID     *int      `json:"workplace_id"`
 	Ownership       string    `json:"ownership"`
 	HolderName      string    `json:"holder_name" binding:"max=100"`
-	InboundNote     string    `json:"inbound_note"`
 }
 
 type UpdateAssetRequest struct {
@@ -181,7 +181,7 @@ type UpdateAssetRequest struct {
 	DepartmentID    *int      `json:"department_id"`
 	ManagerID       *int      `json:"manager_id"`
 	PurchaseChannel string    `json:"purchase_channel" binding:"max=100"`
-	Location        string    `json:"location" binding:"max=200"`
+	WorkplaceID     *int      `json:"workplace_id"`
 	Ownership       string    `json:"ownership"`
 	HolderName      string    `json:"holder_name" binding:"max=100"`
 }
@@ -276,7 +276,7 @@ type ImportAssetRow struct {
 	DepartmentName  string    `json:"department_name"`
 	ManagerNo       string    `json:"manager_employee_no"`
 	PurchaseChannel string    `json:"purchase_channel"`
-	Location        string    `json:"location"`
+	WorkplaceName   string    `json:"workplace_name"`
 	Notes           string    `json:"notes"`
 	AssigneeNo      string    `json:"assignee_employee_no"`
 	AssigneeName    string    `json:"assignee_name"`
@@ -294,7 +294,7 @@ func (row *ImportAssetRow) checkLengths() error {
 		apperrors.CheckLen("model", row.Model, 100),
 		apperrors.CheckLen("unit", row.Unit, 20),
 		apperrors.CheckLen("purchase_channel", row.PurchaseChannel, 100),
-		apperrors.CheckLen("location", row.Location, 200),
+		apperrors.CheckLen("workplace_name", row.WorkplaceName, 100),
 		apperrors.CheckLen("assignee_name", row.AssigneeName, 100),
 		apperrors.CheckLen("holder_name", row.HolderName, 100),
 	)

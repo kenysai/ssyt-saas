@@ -30,6 +30,7 @@ import {
   type ImportAssetRow, type ImportAssetResult, type ImportAssetResultRow,
 } from '../api'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
+import { workplaceApi, type Workplace } from '@/modules/workplace/api'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
@@ -63,7 +64,7 @@ const ASSET_SAMPLE_COLUMNS: SampleColumn[] = [
   { key: 'department_name', zh: '所属部门', en: 'Department' },
   { key: 'manager_employee_no', zh: '管理人工号', en: 'Manager Emp No' },
   { key: 'purchase_channel', zh: '采购渠道', en: 'Purchase Channel' },
-  { key: 'location', zh: '存放位置', en: 'Location' },
+  { key: 'workplace_name', zh: '职场', en: 'Workplace' },
   { key: 'notes', zh: '备注', en: 'Notes' },
 ]
 
@@ -89,6 +90,14 @@ function ActionDialog({
         <Button variant="contained" onClick={handleConfirm} disabled={loading}>{t('common.action.confirm')}</Button>
       </DialogActions>
     </Dialog>
+  )
+}
+
+function FormSection({ title }: { title: string }) {
+  return (
+    <Grid size={12}>
+      <Typography variant="subtitle2" color="text.secondary">{title}</Typography>
+    </Grid>
   )
 }
 
@@ -139,7 +148,7 @@ export function AssetListPage() {
     category_name: 'category_name', brand: 'brand', model: 'model', purchase_date: 'purchase_date',
     purchase_price: 'purchase_price', warranty_expiry: 'warranty_expiry', unit: 'unit',
     department_name: 'department_name', manager_employee_no: 'manager_employee_no',
-    purchase_channel: 'purchase_channel', location: 'location', notes: 'notes',
+    purchase_channel: 'purchase_channel', workplace_name: 'workplace_name', notes: 'notes',
   }
 
   const handleImportFile = async (file: File) => {
@@ -211,7 +220,7 @@ export function AssetListPage() {
           { header: t('common.label.status'), value: (r) => t(`asset.status.${r.status}`, { defaultValue: r.status }) },
           { header: t('asset.field.assignee'), value: (r) => r.assignee_name ?? '' },
           { header: t('common.label.department'), value: (r) => r.department_name ?? '' },
-          { header: t('asset.field.location'), value: (r) => r.location ?? '' },
+          { header: t('asset.field.workplace'), value: (r) => r.workplace_name ?? '' },
           { header: t('asset.field.purchaseDate'), value: (r) => r.purchase_date ?? '' },
           { header: t('asset.field.purchasePrice'), value: (r) => r.purchase_price ?? '' },
           { header: t('asset.field.warrantyExpiry'), value: (r) => r.warranty_expiry ?? '' },
@@ -246,7 +255,7 @@ export function AssetListPage() {
     asset_no: '', name: '', serial_number: '', asset_type: 'laptop' as AssetType,
     category_id: '' as string | number, brand: '', model: '',
     purchase_date: '', purchase_price: '', warranty_expiry: '',
-    notes: '', unit: '', purchase_channel: '', location: '', inbound_note: '',
+    notes: '', unit: '', purchase_channel: '', workplace_id: '' as string | number,
   })
 
   const { data, isLoading } = useQuery({
@@ -270,6 +279,11 @@ export function AssetListPage() {
     queryFn: () => assetApi.listCategories(),
   })
 
+  const { data: workplacesData } = useQuery({
+    queryKey: ['workplaces', 'active'],
+    queryFn: () => workplaceApi.list({ active: true }),
+  })
+
   const { data: empSearchData } = useQuery({
     queryKey: ['employees', 'search', empSearchKeyword],
     queryFn: () => employeeApi.options({ name: empSearchKeyword, limit: 10 }),
@@ -277,6 +291,7 @@ export function AssetListPage() {
   })
 
   const categories = categoriesData?.success ? categoriesData.data : []
+  const workplaces: Workplace[] = workplacesData?.success ? workplacesData.data : []
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['assets'] })
 
@@ -287,6 +302,7 @@ export function AssetListPage() {
       asset_type: d.asset_type,
       category_id: d.category_id ? Number(d.category_id) : null,
       purchase_price: d.purchase_price ? Number(d.purchase_price) : null,
+      workplace_id: d.workplace_id ? Number(d.workplace_id) : null,
     }),
     onSuccess: () => { toast.success(t('asset.toast.createSuccess')); invalidate(); setEditOpen(false) },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('asset.toast.createFailed'))),
@@ -299,6 +315,7 @@ export function AssetListPage() {
       asset_type: d.asset_type,
       category_id: d.category_id ? Number(d.category_id) : null,
       purchase_price: d.purchase_price ? Number(d.purchase_price) : null,
+      workplace_id: d.workplace_id ? Number(d.workplace_id) : null,
     }),
     onSuccess: () => { toast.success(t('asset.toast.updateSuccess')); invalidate(); setEditOpen(false) },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('asset.toast.updateFailed'))),
@@ -340,7 +357,7 @@ export function AssetListPage() {
     setEditingAsset(null)
     setForm({ asset_no: '', name: '', serial_number: '', asset_type: 'laptop', category_id: '',
       brand: '', model: '', purchase_date: '', purchase_price: '', warranty_expiry: '',
-      notes: '', unit: t('asset.field.unitDefault'), purchase_channel: '', location: '', inbound_note: '' })
+      notes: '', unit: t('asset.field.unitDefault'), purchase_channel: '', workplace_id: '' })
     setEditOpen(true)
   }
 
@@ -353,7 +370,7 @@ export function AssetListPage() {
       purchase_date: a.purchase_date ?? '', purchase_price: a.purchase_price?.toString() ?? '',
       warranty_expiry: a.warranty_expiry ?? '', notes: a.notes ?? '',
       unit: a.unit ?? t('asset.field.unitDefault'), purchase_channel: a.purchase_channel ?? '',
-      location: a.location ?? '', inbound_note: '',
+      workplace_id: a.workplace_id ?? '',
     })
     setEditOpen(true)
   }, [t])
@@ -429,7 +446,7 @@ export function AssetListPage() {
       ),
     },
     { field: 'assignee_name', headerName: t('asset.field.assignee'), width: 100, sortable: false, valueGetter: (_: unknown, row: Asset) => row.assignee_name ?? '-' },
-    { field: 'location', headerName: t('asset.field.location'), width: 110, valueGetter: (_: unknown, row: Asset) => row.location ?? '-' },
+    { field: 'workplace_name', headerName: t('asset.field.workplace'), width: 130, valueGetter: (_: unknown, row: Asset) => row.workplace_name ?? '-' },
     { field: 'warranty_expiry', headerName: t('asset.field.warrantyExpiry'), width: 105, valueGetter: (_: unknown, row: Asset) => row.warranty_expiry ?? '-' },
     ...((canEdit || canDelete) ? [{
       field: 'actions', headerName: t('common.label.actions'), width: canEdit ? 80 : 56, sortable: false,
@@ -584,18 +601,19 @@ export function AssetListPage() {
       {/* Create / Edit Dialog */}
       <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="md" fullWidth>
         <DialogTitle>{editingAsset ? t('asset.action.edit') : t('asset.action.add')}</DialogTitle>
-        <DialogContent>
-          <Grid container spacing={2} sx={{ pt: 1 }}>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label={t('asset.field.assetNo')} value={form.asset_no}
-                onChange={e => setForm({ ...form, asset_no: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth required label={t('asset.field.name')} value={form.name}
+        <DialogContent sx={{ pt: 1 }}>
+          <Grid container spacing={1.5}>
+            <FormSection title={t('asset.form.basic')} />
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <TextField size="small" fullWidth required label={t('asset.field.name')} value={form.name}
                 onChange={e => setForm({ ...form, name: e.target.value })} />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <FormControl fullWidth required>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <TextField size="small" fullWidth label={t('asset.field.assetNo')} value={form.asset_no}
+                onChange={e => setForm({ ...form, asset_no: e.target.value })} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <FormControl size="small" fullWidth required>
                 <InputLabel>{t('asset.field.type')}</InputLabel>
                 <Select value={form.asset_type} label={t('asset.field.type')}
                   onChange={e => setForm({ ...form, asset_type: e.target.value as AssetType })}>
@@ -603,8 +621,8 @@ export function AssetListPage() {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <FormControl fullWidth>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <FormControl size="small" fullWidth>
                 <InputLabel>{t('asset.field.category')}</InputLabel>
                 <Select value={form.category_id} label={t('asset.field.category')}
                   onChange={e => setForm({ ...form, category_id: e.target.value })}>
@@ -613,54 +631,60 @@ export function AssetListPage() {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label={t('asset.field.serialNumber')} value={form.serial_number}
+
+            <FormSection title={t('asset.form.hardware')} />
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <TextField size="small" fullWidth label={t('asset.field.serialNumber')} value={form.serial_number}
                 onChange={e => setForm({ ...form, serial_number: e.target.value })} />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label={t('asset.field.brand')} value={form.brand}
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <TextField size="small" fullWidth label={t('asset.field.brand')} value={form.brand}
                 onChange={e => setForm({ ...form, brand: e.target.value })} />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label={t('asset.field.model')} value={form.model}
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <TextField size="small" fullWidth label={t('asset.field.model')} value={form.model}
                 onChange={e => setForm({ ...form, model: e.target.value })} />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label={t('asset.field.unit')} value={form.unit}
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <TextField size="small" fullWidth label={t('asset.field.unit')} value={form.unit}
                 onChange={e => setForm({ ...form, unit: e.target.value })} />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label={t('asset.field.purchaseChannel')} value={form.purchase_channel}
+
+            <FormSection title={t('asset.form.purchase')} />
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <TextField size="small" fullWidth label={t('asset.field.purchaseChannel')} value={form.purchase_channel}
                 onChange={e => setForm({ ...form, purchase_channel: e.target.value })} />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label={t('asset.field.location')} value={form.location}
-                onChange={e => setForm({ ...form, location: e.target.value })} />
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <TextField size="small" fullWidth label={t('asset.field.purchasePrice')} type="number" value={form.purchase_price}
+                onChange={e => setForm({ ...form, purchase_price: e.target.value })} />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label={t('asset.field.purchaseDate')} type="date" value={form.purchase_date}
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <TextField size="small" fullWidth label={t('asset.field.purchaseDate')} type="date" value={form.purchase_date}
                 onChange={e => setForm({ ...form, purchase_date: e.target.value })}
                 slotProps={{ inputLabel: { shrink: true } }} />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label={t('asset.field.purchasePrice')} type="number" value={form.purchase_price}
-                onChange={e => setForm({ ...form, purchase_price: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField fullWidth label={t('asset.field.warrantyExpiryFull')} type="date" value={form.warranty_expiry}
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <TextField size="small" fullWidth label={t('asset.field.warrantyExpiryFull')} type="date" value={form.warranty_expiry}
                 onChange={e => setForm({ ...form, warranty_expiry: e.target.value })}
                 slotProps={{ inputLabel: { shrink: true } }} />
             </Grid>
-            <Grid size={{ xs: 12 }}>
-              <TextField fullWidth multiline rows={2} label={t('asset.field.notes')} value={form.notes}
+
+            <FormSection title={t('asset.form.other')} />
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <FormControl size="small" fullWidth>
+                <InputLabel>{t('asset.field.workplace')}</InputLabel>
+                <Select value={form.workplace_id} label={t('asset.field.workplace')}
+                  onChange={e => setForm({ ...form, workplace_id: e.target.value })}>
+                  <MenuItem value="">{t('common.option.none')}</MenuItem>
+                  {workplaces.map(w => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid size={{ xs: 12, md: 9 }}>
+              <TextField size="small" fullWidth multiline rows={2} label={t('asset.field.notes')} value={form.notes}
                 onChange={e => setForm({ ...form, notes: e.target.value })} />
             </Grid>
-            {!editingAsset && (
-              <Grid size={{ xs: 12 }}>
-                <TextField fullWidth label={t('asset.field.inboundNote')} value={form.inbound_note}
-                  onChange={e => setForm({ ...form, inbound_note: e.target.value })} />
-              </Grid>
-            )}
           </Grid>
         </DialogContent>
         <DialogActions>

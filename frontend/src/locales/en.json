@@ -903,6 +903,12 @@
       "unassignSuccess": "Unassigned {{count}} devices",
       "partial": "Completed {{done}}/{{total}} devices, {{failed}} failed"
     },
+    "form": {
+      "basic": "Basic info",
+      "hardware": "Device info",
+      "purchase": "Purchase & warranty",
+      "other": "Workplace & notes"
+    },
     "field": {
       "assetNo": "Asset No.",
       "name": "Device Name",
@@ -910,18 +916,17 @@
       "type": "Device Type",
       "brandModel": "Brand/Model",
       "assignee": "Assignee",
-      "location": "Location",
       "warrantyExpiry": "Warranty Expiry",
       "serialNumber": "Serial Number",
       "brand": "Brand",
       "model": "Model",
       "unit": "Unit",
       "purchaseChannel": "Purchase Channel",
+      "workplace": "Workplace",
       "purchaseDate": "Purchase Date",
       "purchasePrice": "Purchase Price",
       "warrantyExpiryFull": "Warranty Expiry Date",
       "notes": "Notes",
-      "inboundNote": "Inbound Note",
       "unitDefault": "unit"
     },
     "toast": {
@@ -5172,7 +5177,6 @@
       "identity_number": "ID number",
       "ids": "IDs",
       "is_project_resource": "Include in project input",
-      "inbound_note": "Inbound note",
       "include_charts": "Include charts",
       "index": "Position in the list",
       "industry": "Industry",
@@ -5299,6 +5303,7 @@
       "wecom_userid": "WeCom account",
       "workplace": "Workplace",
       "workplace_id": "Workplace",
+      "workplace_name": "Workplace name",
       "wx_dept_id": "WeCom department ID",
       "years_of_experience": "Years of experience",
       "advance_to": "Next step",

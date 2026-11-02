@@ -62,7 +62,7 @@ func TestOverlongFieldsAreRefusedWithTheFieldAndItsLimit(t *testing.T) {
 		{"POST", "/api/position-configs", map[string]any{"name": "test-" + long(96)}, "name", 100, `SELECT count(*) FROM position_configs WHERE length(name) > 100`},
 		{"POST", "/api/tech-stack-configs", map[string]any{"name": long(101)}, "name", 100, `SELECT count(*) FROM tech_stack_configs WHERE length(name) > 100`},
 		{"POST", "/api/assets/categories", map[string]any{"name": long(101)}, "name", 100, `SELECT count(*) FROM asset_categories WHERE length(name) > 100`},
-		{"POST", "/api/assets", map[string]any{"name": "电脑", "asset_type": "laptop", "location": long(201)}, "location", 200, `SELECT count(*) FROM assets`},
+		{"POST", "/api/assets", map[string]any{"name": "电脑", "asset_type": "laptop", "purchase_channel": long(101)}, "purchase_channel", 100, `SELECT count(*) FROM assets`},
 		{"POST", "/api/wecom/calendar/events", map[string]any{"title": long(256), "organizer_id": emp,
 			"start_time": "2026-01-01T09:00:00Z", "end_time": "2026-01-01T10:00:00Z"}, "title", 255, `SELECT count(*) FROM calendar_events`},
 		{"PUT", "/api/allocations/assignments/" + itoa(asg), map[string]any{"role": long(101)}, "role", 100,
@@ -114,6 +114,8 @@ func TestImportRowsSayWhichCellIsTooLong(t *testing.T) {
 			`SELECT count(*) FROM departments`},
 		{"/api/projects/import", []map[string]any{{"client_name": "客户", "name": "项目甲", "phase": long(51)}, {"client_name": "客户", "name": "项目乙"}},
 			"phase", 50, `SELECT count(*) FROM projects`},
+		{"/api/assets/import", []map[string]any{{"name": "测试超长职场甲", "asset_type": "laptop", "workplace_name": long(101)}, {"name": "测试超长职场乙", "asset_type": "laptop"}},
+			"workplace_name", 100, `SELECT count(*) FROM assets WHERE name LIKE '测试超长职场%'`},
 	}
 	for _, c := range cases {
 		r := env.Do(t, testutil.Admin, "POST", c.path, map[string]any{"rows": c.rows})

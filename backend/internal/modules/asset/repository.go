@@ -89,7 +89,7 @@ const assetSelectCols = `
 	a.notes, a.unit, a.quantity,
 	a.department_id, d.name,
 	a.manager_id, me.name,
-	a.purchase_channel, a.location,
+	a.purchase_channel, a.workplace_id, w.name,
 	a.created_at, a.updated_at`
 
 const assetJoins = `
@@ -97,10 +97,12 @@ const assetJoins = `
 	LEFT JOIN asset_categories ac ON ac.id = a.category_id
 	LEFT JOIN employees ae ON ae.id = a.assigned_to AND ae.deleted_at IS NULL
 	LEFT JOIN departments d ON d.id = a.department_id
-	LEFT JOIN employees me ON me.id = a.manager_id AND me.deleted_at IS NULL`
+	LEFT JOIN employees me ON me.id = a.manager_id AND me.deleted_at IS NULL
+	LEFT JOIN workplaces w ON w.id = a.workplace_id`
 
-// The direct columns of an asset a list request may sort by. Category, assignee, manager and department names
-// come from joins and the brand/model cell is assembled from two columns, so none of them is sortable here.
+// The columns of an asset a list request may sort by; the workplace sorts by the joined name. Category,
+// assignee, manager and department names come from joins too and are not sortable, and the brand/model cell is
+// assembled from two columns.
 var assetSortFields = map[string]string{
 	"asset_no": "a.asset_no",
 	"name":     "a.name",
@@ -122,7 +124,7 @@ var assetSortFields = map[string]string{
 		WHEN 'retired' THEN 4
 		ELSE 5
 	END`,
-	"location":        "a.location",
+	"workplace_name":  "w.name",
 	"purchase_date":   "a.purchase_date",
 	"warranty_expiry": "a.warranty_expiry",
 }
@@ -287,6 +289,18 @@ func (r *Repository) GetDepartmentIDByName(ctx context.Context, name string) (*i
 	return nil, ErrDepartmentAmbiguous.With("name", name)
 }
 
+func (r *Repository) GetWorkplaceIDByName(ctx context.Context, name string) (*int, error) {
+	var id int
+	err := r.pool.QueryRow(ctx, `SELECT id FROM workplaces WHERE name = $1 ORDER BY id LIMIT 1`, name).Scan(&id)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
+}
+
 func (r *Repository) GetEmployeeIDByEmployeeNo(ctx context.Context, empNo string) (*int, error) {
 	var id int
 	err := r.pool.QueryRow(ctx, `SELECT id FROM employees WHERE employee_no = $1 AND deleted_at IS NULL`, empNo).Scan(&id)
@@ -345,7 +359,6 @@ func (r *Repository) Create(ctx context.Context, req *CreateAssetRequest) (*Asse
 		quantity = 1
 	}
 	purchaseChannel := optStr(req.PurchaseChannel)
-	location := optStr(req.Location)
 	ownership := req.Ownership
 	if ownership == "" {
 		ownership = string(OwnershipCompany)
@@ -355,13 +368,13 @@ func (r *Repository) Create(ctx context.Context, req *CreateAssetRequest) (*Asse
 	err := r.pool.QueryRow(ctx, `
 		INSERT INTO assets (asset_no, name, serial_number, asset_type, category_id, brand, model,
 		                    purchase_date, purchase_price, warranty_expiry, notes,
-		                    unit, quantity, department_id, manager_id, purchase_channel, location,
+		                    unit, quantity, department_id, manager_id, purchase_channel, workplace_id,
 		                    ownership, holder_name)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
 		RETURNING id`,
 		assetNo, req.Name, serialNumber, req.AssetType, req.CategoryID, brand, model,
 		purchaseDate, req.PurchasePrice, warrantyExpiry, notes,
-		unit, quantity, req.DepartmentID, req.ManagerID, purchaseChannel, location,
+		unit, quantity, req.DepartmentID, req.ManagerID, purchaseChannel, req.WorkplaceID,
 		ownership, optStr(req.HolderName),
 	).Scan(&id)
 	if err != nil {
@@ -383,20 +396,19 @@ func (r *Repository) Update(ctx context.Context, id int, req *UpdateAssetRequest
 		unit = "台"
 	}
 	purchaseChannel := optStr(req.PurchaseChannel)
-	location := optStr(req.Location)
 
 	result, err := r.pool.Exec(ctx, `
 		UPDATE assets SET
 			asset_no=$1, name=$2, serial_number=$3, asset_type=$4, category_id=$5,
 			brand=$6, model=$7, purchase_date=$8, purchase_price=$9, warranty_expiry=$10,
 			notes=$11, unit=$12, department_id=$13, manager_id=$14,
-			purchase_channel=$15, location=$16,
+			purchase_channel=$15, workplace_id=$16,
 			ownership=COALESCE(NULLIF($18,''), ownership), holder_name=$19, updated_at=NOW()
 		WHERE id=$17 AND deleted_at IS NULL`,
 		assetNo, req.Name, serialNumber, req.AssetType, req.CategoryID,
 		brand, model, purchaseDate, req.PurchasePrice, warrantyExpiry,
 		notes, unit, req.DepartmentID, req.ManagerID,
-		purchaseChannel, location, id,
+		purchaseChannel, req.WorkplaceID, id,
 		req.Ownership, optStr(req.HolderName),
 	)
 	if err != nil {
@@ -440,6 +452,18 @@ func (r *Repository) SetState(ctx context.Context, id int, status AssetStatus, a
 		return ErrAssetNotFound
 	}
 	return nil
+}
+
+// SetWorkplaceFromEmployee moves the asset to the workplace of the employee who just took it. An employee without
+// a workplace leaves the asset where it is: a blank in the employee table is not a statement about the asset.
+func (r *Repository) SetWorkplaceFromEmployee(ctx context.Context, id, employeeID int) error {
+	_, err := r.pool.Exec(ctx,
+		`UPDATE assets a SET workplace_id = e.workplace_id, updated_at=NOW()
+		   FROM employees e
+		 WHERE a.id=$1 AND e.id=$2 AND e.workplace_id IS NOT NULL AND a.deleted_at IS NULL`,
+		id, employeeID,
+	)
+	return err
 }
 
 // employeeExists reports whether the employee exists and is not deleted.
@@ -680,7 +704,7 @@ func scanAsset(row assetScanner) (*Asset, error) {
 		&a.Notes, &a.Unit, &a.Quantity,
 		&a.DepartmentID, &a.DepartmentName,
 		&a.ManagerID, &a.ManagerName,
-		&a.PurchaseChannel, &a.Location,
+		&a.PurchaseChannel, &a.WorkplaceID, &a.WorkplaceName,
 		&a.CreatedAt, &a.UpdatedAt,
 	)
 	if err != nil {

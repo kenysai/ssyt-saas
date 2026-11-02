@@ -91,7 +91,7 @@ export interface ImportAssetRow {
   department_name?: string
   manager_employee_no?: string
   purchase_channel?: string
-  location?: string
+  workplace_name?: string
   notes?: string
 }
 
@@ -138,7 +138,8 @@ export interface Asset {
   manager_id: number | null
   manager_name: string | null
   purchase_channel: string | null
-  location: string | null
+  workplace_id: number | null
+  workplace_name: string | null
   created_at: string
   updated_at: string
 }
@@ -258,8 +259,7 @@ export const assetApi = {
     department_id?: number | null
     manager_id?: number | null
     purchase_channel?: string
-    location?: string
-    inbound_note?: string
+    workplace_id?: number | null
   }) => apiClient.post('/api/assets', data) as Promise<ApiResponse<Asset>>,
 
   update: (id: number, data: Partial<{
@@ -278,7 +278,7 @@ export const assetApi = {
     department_id: number | null
     manager_id: number | null
     purchase_channel: string
-    location: string
+    workplace_id: number | null
   }>) => apiClient.put(`/api/assets/${id}`, data) as Promise<ApiResponse<Asset>>,
 
   delete: (id: number) =>

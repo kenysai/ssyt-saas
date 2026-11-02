@@ -370,15 +370,15 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 				"asset_no": "IMP#N#", "name": "导入电脑", "serial_number": "SN#N#", "asset_type": "laptop",
 				"category_name": "", "brand": "品牌", "model": "型号", "purchase_date": "2024-01-01",
 				"purchase_price": 100, "warranty_expiry": "2027-01-01", "unit": "台", "department_name": "",
-				"manager_employee_no": "", "purchase_channel": "京东", "location": "上海", "notes": "备注"}}}},
+				"manager_employee_no": "", "purchase_channel": "京东", "workplace_name": "超长职场", "notes": "备注"}}}},
 		{route: "POST /api/assets", path: fixed("/api/assets"), ok: 201, body: map[string]any{
 			"asset_no": "A#N#", "name": "电脑", "serial_number": "SN#N#", "asset_type": "laptop", "brand": "品牌", "model": "型号",
 			"purchase_date": "2024-01-01", "warranty_expiry": "2027-01-01", "notes": "备注", "unit": "台", "purchase_channel": "京东",
-			"location": "上海", "inbound_note": "入库", "category_id": category}},
+			"workplace_id": workplace, "category_id": category}},
 		{route: "PUT /api/assets/:id", path: func() string { return "/api/assets/" + itoa(asset()) }, ok: 200, body: map[string]any{
 			"asset_no": "B#N#", "name": "电脑", "serial_number": "SN#N#", "asset_type": "laptop", "brand": "品牌", "model": "型号",
 			"purchase_date": "2024-01-01", "warranty_expiry": "2027-01-01", "notes": "备注", "unit": "台", "purchase_channel": "京东",
-			"location": "上海"}},
+			"workplace_id": workplace}},
 		{route: "POST /api/assets/:id/assign", path: func() string { return "/api/assets/" + itoa(asset()) + "/assign" }, ok: 200,
 			body: map[string]any{"employee_id": emp, "note": "领用", "assign_type": "assign", "borrow_due_date": ""}},
 		{route: "POST /api/assets/:id/unassign", path: func() string { return "/api/assets/" + itoa(assignedAsset()) + "/unassign" }, ok: 200,

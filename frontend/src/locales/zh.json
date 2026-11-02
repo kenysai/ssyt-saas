@@ -903,6 +903,12 @@
       "unassignSuccess": "已批量取消分配 {{count}} 台设备",
       "partial": "已完成 {{done}}/{{total}} 台，{{failed}} 台失败"
     },
+    "form": {
+      "basic": "基本信息",
+      "hardware": "设备信息",
+      "purchase": "采购与保修",
+      "other": "职场与备注"
+    },
     "field": {
       "assetNo": "资产编号",
       "name": "设备名称",
@@ -910,18 +916,17 @@
       "type": "设备类型",
       "brandModel": "品牌/型号",
       "assignee": "持有人",
-      "location": "存放位置",
       "warrantyExpiry": "保修到期",
       "serialNumber": "序列号",
       "brand": "品牌",
       "model": "型号",
       "unit": "计量单位",
       "purchaseChannel": "采购渠道",
+      "workplace": "职场",
       "purchaseDate": "购入日期",
       "purchasePrice": "购入价格",
       "warrantyExpiryFull": "保修到期日",
       "notes": "备注",
-      "inboundNote": "入库说明",
       "unitDefault": "台"
     },
     "toast": {
@@ -5139,7 +5144,6 @@
       "identity_number": "身份证号",
       "ids": "编号列表",
       "is_project_resource": "纳入项目投入",
-      "inbound_note": "入库备注",
       "include_charts": "包含图表",
       "index": "排序位置",
       "industry": "行业",
@@ -5266,6 +5270,7 @@
       "wecom_userid": "企业微信账号",
       "workplace": "职场",
       "workplace_id": "职场",
+      "workplace_name": "职场名称",
       "wx_dept_id": "企业微信部门 ID",
       "years_of_experience": "工作年限",
       "advance_to": "下一步去向",

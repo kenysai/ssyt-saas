@@ -3,6 +3,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
+import { workplaceApi } from '@/modules/workplace/api'
 import { assetApi } from '../api'
 import { AssetListPage } from './AssetListPage'
 
@@ -14,6 +15,7 @@ beforeEach(() => {
   useAuthStore.setState({ permissions: ['asset:view', 'asset:create', 'asset:edit'], user: null })
   vi.spyOn(assetApi, 'list').mockResolvedValue({ success: true, data: { items: [], total: 0, page: 1, page_size: 20 } } as never)
   vi.spyOn(assetApi, 'listCategories').mockResolvedValue({ success: true, data: [] } as never)
+  vi.spyOn(workplaceApi, 'list').mockResolvedValue({ success: true, data: [{ id: 7, name: '无锡-恒隆' }] } as never)
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -29,6 +31,22 @@ async function createAsset() {
 }
 
 describe('AssetListPage: saving an asset', () => {
+  it('sends the chosen workplace and the single note of the form', async () => {
+    const create = vi.spyOn(assetApi, 'create').mockResolvedValue({ success: true, data: {} } as never)
+    renderWithProviders(<AssetListPage />)
+    await userEvent.click(screen.getByRole('button', { name: '新增设备' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText(/设备名称/), 'MacBook')
+    const workplaceLabel = within(dialog).getAllByText('职场').find((el) => el.tagName === 'LABEL')!
+    const workplaceField = workplaceLabel.closest('.MuiFormControl-root') as HTMLElement
+    await userEvent.click(within(workplaceField).getByRole('combobox'))
+    await userEvent.click(await screen.findByRole('option', { name: '无锡-恒隆' }))
+    await userEvent.type(within(dialog).getByLabelText('备注'), '贴了资产标签')
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ workplace_id: 7, notes: '贴了资产标签' }))
+    expect(create.mock.calls[0][0]).not.toHaveProperty('inbound_note')
+  })
+
   it('says the asset number is taken when the server answers 409', async () => {
     vi.spyOn(assetApi, 'create').mockRejectedValue(httpError(409, { code: 'ASSET_NO_TAKEN', message: '资产编号已存在' }))
     await createAsset()

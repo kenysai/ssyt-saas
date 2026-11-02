@@ -218,6 +218,23 @@ func (s *Service) ImportAssets(ctx context.Context, req *ImportAssetRequest, cre
 			}
 		}
 
+		var workplaceID *int
+		if row.WorkplaceName != "" {
+			workplaceID, err = s.repo.GetWorkplaceIDByName(ctx, row.WorkplaceName)
+			if err != nil {
+				r.fail(err)
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+			if workplaceID == nil {
+				r.fail(ErrReferenceNotFound.With("field", "workplace_id"))
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+		}
+
 		var managerID *int
 		if row.ManagerNo != "" {
 			managerID, err = s.repo.GetEmployeeIDByEmployeeNo(ctx, row.ManagerNo)
@@ -246,6 +263,9 @@ func (s *Service) ImportAssets(ctx context.Context, req *ImportAssetRequest, cre
 			if managerID == nil {
 				managerID = existing.ManagerID
 			}
+			if workplaceID == nil {
+				workplaceID = existing.WorkplaceID
+			}
 			// The holder is part of the state this row manages; a row that does not name a status keeps it.
 			holderName := row.HolderName
 			if st.Status == "" && existing.HolderName != nil {
@@ -266,7 +286,7 @@ func (s *Service) ImportAssets(ctx context.Context, req *ImportAssetRequest, cre
 				DepartmentID:    deptID,
 				ManagerID:       managerID,
 				PurchaseChannel: row.PurchaseChannel,
-				Location:        row.Location,
+				WorkplaceID:     workplaceID,
 				Notes:           row.Notes,
 				Ownership:       row.Ownership,
 				HolderName:      holderName,
@@ -298,7 +318,7 @@ func (s *Service) ImportAssets(ctx context.Context, req *ImportAssetRequest, cre
 				DepartmentID:    deptID,
 				ManagerID:       managerID,
 				PurchaseChannel: row.PurchaseChannel,
-				Location:        row.Location,
+				WorkplaceID:     workplaceID,
 				Notes:           row.Notes,
 				Ownership:       string(ownership),
 			}
@@ -358,7 +378,8 @@ func (s *Service) Create(ctx context.Context, req *CreateAssetRequest, createdBy
 		return nil, referenceError(err)
 	}
 
-	note := req.InboundNote
+	// The inbound event keeps the note the asset was created with; there is no second, separate note to type.
+	note := req.Notes
 	evt := &LifecycleEvent{
 		AssetID:    a.ID,
 		EventType:  EventTypeInbound,
@@ -489,6 +510,11 @@ func (s *Service) transition(
 
 	if err := s.repo.UpdateStatus(ctx, id, newStatus, newAssignedTo); err != nil {
 		return nil, err
+	}
+	if evtType == EventTypeAssign && employeeID != nil {
+		if err := s.repo.SetWorkplaceFromEmployee(ctx, id, *employeeID); err != nil {
+			return nil, err
+		}
 	}
 
 	evt := &LifecycleEvent{
