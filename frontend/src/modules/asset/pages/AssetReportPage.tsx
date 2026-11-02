@@ -13,6 +13,7 @@ const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'er
   in_stock: 'success',
   assigned: 'info',
   under_repair: 'warning',
+  pending_retire: 'error',
   retired: 'default',
 }
 
@@ -99,6 +100,9 @@ export function AssetReportPage() {
               </Grid>
               <Grid size={{ xs: 6, sm: 3 }}>
                 <StatCard label={t('assetReport.status.retired')} value={stats.retired} color="text.secondary" />
+              </Grid>
+              <Grid size={{ xs: 6, sm: 3 }}>
+                <StatCard label={t('assetReport.status.pending_retire')} value={stats.pending_retire} color="error.main" />
               </Grid>
             </Grid>
           ) : null}

@@ -2,8 +2,9 @@ import { apiClient } from '@/api/client'
 import type { ApiResponse } from '@/api/types'
 
 export type AssetType = 'laptop' | 'desktop' | 'monitor' | 'phone' | 'tablet' | 'peripheral' | 'server' | 'other'
-export type AssetStatus = 'in_stock' | 'assigned' | 'under_repair' | 'retired'
-export type EventType = 'inbound' | 'assign' | 'unassign' | 'repair_start' | 'repair_end' | 'outbound'
+export type AssetStatus = 'in_stock' | 'assigned' | 'under_repair' | 'pending_retire' | 'retired'
+export type AssetOwnership = 'company' | 'didi' | 'client' | 'supplier'
+export type EventType = 'inbound' | 'assign' | 'unassign' | 'repair_start' | 'repair_end' | 'retire_request' | 'outbound'
 export type AssignType = 'assign' | 'borrow'
 export type OutboundReason = 'retired' | 'sold' | 'donated' | 'lost' | 'transferred' | 'other'
 
@@ -22,6 +23,7 @@ export const ASSET_STATUS_LABELS: Record<AssetStatus, string> = {
   in_stock: '在库',
   assigned: '已分配',
   under_repair: '维修中',
+  pending_retire: '待报废',
   retired: '已出库',
 }
 
@@ -31,6 +33,7 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   unassign: '取消分配',
   repair_start: '送修',
   repair_end: '修复',
+  retire_request: '申请报废',
   outbound: '出库',
 }
 
@@ -123,8 +126,10 @@ export interface Asset {
   purchase_price: number | null
   warranty_expiry: string | null
   status: AssetStatus
+  ownership: AssetOwnership
   assigned_to: number | null
   assignee_name: string | null
+  holder_name: string | null
   notes: string | null
   unit: string
   quantity: number
@@ -161,8 +166,10 @@ export interface SnapshotAsset {
   brand: string | null
   model: string | null
   status: AssetStatus
+  ownership: AssetOwnership
   assigned_to: number | null
   assignee_name: string | null
+  holder_name: string | null
 }
 
 export interface TypeCount {
@@ -180,6 +187,7 @@ export interface AssetStats {
   in_stock: number
   assigned: number
   under_repair: number
+  pending_retire: number
   retired: number
   by_type: TypeCount[]
   by_employee: EmployeeAssets[]

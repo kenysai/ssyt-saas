@@ -40,11 +40,12 @@ const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'er
   in_stock: 'success',
   assigned: 'info',
   under_repair: 'warning',
+  pending_retire: 'error',
   retired: 'default',
 }
 
 const ASSET_TYPES: AssetType[] = ['laptop', 'desktop', 'monitor', 'phone', 'tablet', 'peripheral', 'server', 'other']
-const ASSET_STATUSES: AssetStatus[] = ['in_stock', 'assigned', 'under_repair', 'retired']
+const ASSET_STATUSES: AssetStatus[] = ['in_stock', 'assigned', 'under_repair', 'pending_retire', 'retired']
 const OUTBOUND_REASONS: OutboundReason[] = ['retired', 'sold', 'donated', 'lost', 'transferred', 'other']
 
 const ASSET_SAMPLE_COLUMNS: SampleColumn[] = [

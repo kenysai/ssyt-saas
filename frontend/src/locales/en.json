@@ -860,7 +860,8 @@
       "in_stock": "In Stock",
       "assigned": "Assigned",
       "under_repair": "Under Repair",
-      "retired": "Retired"
+      "retired": "Retired",
+      "pending_retire": "Pending Write-off"
     },
     "event": {
       "inbound": "Inbound",
@@ -868,6 +869,7 @@
       "unassign": "Unassign",
       "repair_start": "Send for Repair",
       "repair_end": "Repair Done",
+      "retire_request": "Request Write-off",
       "outbound": "Outbound"
     },
     "assignType": {
@@ -4200,7 +4202,8 @@
       "in_stock": "In Stock",
       "assigned": "Assigned",
       "under_repair": "Under Repair",
-      "retired": "Retired"
+      "retired": "Retired",
+      "pending_retire": "Pending Write-off"
     },
     "noData": "No data",
     "noAssigned": "No assigned devices",
@@ -4843,16 +4846,22 @@
     "ALLOCATION_USE_REBALANCE": "This assignment runs in parallel with others; change it with \"Rebalance\".",
     "ALLOCATION_WITHDRAW_REASON_REQUIRED": "A reason is required to withdraw an assignment.",
     "ASSET_ASSIGN_TYPE_INVALID": "The handover type must be assign or borrow",
+    "ASSET_ASSIGNEE_AMBIGUOUS": "The assignee \"{{name}}\" matches more than one employee; use the employee number",
+    "ASSET_ASSIGNEE_REQUIRED": "An assigned asset needs an assignee or an external holder",
     "ASSET_CATEGORY_NAME_REQUIRED": "The category name is required.",
     "ASSET_CATEGORY_NOT_FOUND": "The asset category does not exist.",
     "ASSET_DATE_INVALID": "{{field}} must be a date like YYYY-MM-DD",
+    "ASSET_DEPARTMENT_AMBIGUOUS": "Department \"{{name}}\" matches more than one department; use the BU name",
     "ASSET_EMPLOYEE_NOT_FOUND": "The selected employee does not exist",
+    "ASSET_HOLDER_NEEDS_ASSIGNED": "Only an assigned asset can name an assignee or an external holder",
     "ASSET_INVALID_TRANSITION": "This action is not allowed in the asset's current status.",
     "ASSET_NOT_FOUND": "The asset does not exist.",
     "ASSET_NO_TAKEN": "This asset number already exists.",
     "ASSET_OUTBOUND_REASON_INVALID": "The outbound reason is not valid",
+    "ASSET_OWNERSHIP_INVALID": "Ownership must be company, didi, client or supplier",
     "ASSET_REFERENCE_NOT_FOUND": "The selected {{field}} does not exist",
     "ASSET_SERIAL_TAKEN": "This serial number already exists.",
+    "ASSET_STATUS_INVALID": "Invalid asset status",
     "ASSET_TYPE_INVALID": "The asset type is not valid",
     "ASSIGNMENT_NOT_FOUND": "The assignment does not exist.",
     "AUDIT_EVENT_NOT_FOUND": "The audit event does not exist.",
@@ -5124,6 +5133,10 @@
       "department_ids": "Departments",
       "department_leader": "Department leaders",
       "department_name": "Department name",
+      "ownership": "Ownership",
+      "holder_name": "External Holder",
+      "assignee_name": "Assignee",
+      "assignee_employee_no": "Assignee No",
       "description": "Description",
       "direction": "Direction",
       "effective_date": "Effective date",

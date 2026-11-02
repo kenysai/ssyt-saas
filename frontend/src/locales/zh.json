@@ -860,7 +860,8 @@
       "in_stock": "在库",
       "assigned": "已分配",
       "under_repair": "维修中",
-      "retired": "已出库"
+      "retired": "已出库",
+      "pending_retire": "待报废"
     },
     "event": {
       "inbound": "入库",
@@ -868,6 +869,7 @@
       "unassign": "取消分配",
       "repair_start": "送修",
       "repair_end": "修复",
+      "retire_request": "申请报废",
       "outbound": "出库"
     },
     "assignType": {
@@ -4167,7 +4169,8 @@
       "in_stock": "在库",
       "assigned": "已分配",
       "under_repair": "维修中",
-      "retired": "已出库"
+      "retired": "已出库",
+      "pending_retire": "待报废"
     },
     "noData": "暂无数据",
     "noAssigned": "暂无已分配设备",
@@ -4810,16 +4813,22 @@
     "ALLOCATION_USE_REBALANCE": "该分配与其他分配并行，请通过“调整占比”修改",
     "ALLOCATION_WITHDRAW_REASON_REQUIRED": "撤回分配必须填写原因",
     "ASSET_ASSIGN_TYPE_INVALID": "领用方式只能是领用或借用",
+    "ASSET_ASSIGNEE_AMBIGUOUS": "使用人「{{name}}」对应多名员工，请改用员工编号",
+    "ASSET_ASSIGNEE_REQUIRED": "在用资产需要填写使用人或外部持有人",
     "ASSET_CATEGORY_NAME_REQUIRED": "分类名称不能为空",
     "ASSET_CATEGORY_NOT_FOUND": "资产分类不存在",
     "ASSET_DATE_INVALID": "{{field}}格式应为 YYYY-MM-DD",
+    "ASSET_DEPARTMENT_AMBIGUOUS": "部门名称「{{name}}」对应多个部门，请填写 BU 名称",
     "ASSET_EMPLOYEE_NOT_FOUND": "所选员工不存在",
+    "ASSET_HOLDER_NEEDS_ASSIGNED": "只有在用资产可以填写使用人或外部持有人",
     "ASSET_INVALID_TRANSITION": "资产当前状态不能执行此操作",
     "ASSET_NOT_FOUND": "资产不存在",
     "ASSET_NO_TAKEN": "资产编号已存在",
     "ASSET_OUTBOUND_REASON_INVALID": "出库原因不正确",
+    "ASSET_OWNERSHIP_INVALID": "归属只能是 company、didi、client 或 supplier",
     "ASSET_REFERENCE_NOT_FOUND": "所选的{{field}}不存在",
     "ASSET_SERIAL_TAKEN": "序列号已存在",
+    "ASSET_STATUS_INVALID": "资产状态不正确",
     "ASSET_TYPE_INVALID": "资产类型不正确",
     "ASSIGNMENT_NOT_FOUND": "分配记录不存在",
     "AUDIT_EVENT_NOT_FOUND": "审计记录不存在",
@@ -5091,6 +5100,10 @@
       "department_ids": "部门",
       "department_leader": "部门负责人",
       "department_name": "所属部门",
+      "ownership": "资产归属",
+      "holder_name": "外部持有人",
+      "assignee_name": "使用人",
+      "assignee_employee_no": "使用人工号",
       "description": "描述",
       "direction": "方向",
       "effective_date": "生效日期",
