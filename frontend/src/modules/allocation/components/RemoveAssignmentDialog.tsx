@@ -9,6 +9,7 @@ import { apiErrorMessage } from '@/utils/apiError'
 import { dateOnly, formatDate } from '@/utils/date'
 import { projectApi, type ProjectOption } from '@/modules/project/api'
 import { allocationApi, type ProjectAssignment } from '../api'
+import { invalidateAssignmentQueries } from '../mutations'
 
 type Mode = 'leave' | 'transfer' | 'withdraw'
 
@@ -60,10 +61,7 @@ export function RemoveAssignmentDialog({ assignment, projectName, onClose, onDon
     (p) => p.id !== assignment?.project_id && p.status !== 'completed' && p.status !== 'cancelled',
   )
 
-  const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: ['allocations'] })
-    queryClient.invalidateQueries({ queryKey: ['projects'] })
-  }
+  const refresh = () => invalidateAssignmentQueries(queryClient)
   const leaveMutation = useMutation({
     mutationFn: () => allocationApi.leaveProject(assignment!.id, { leave_date: leaveDate, reason: reason.trim() || undefined }),
     onSuccess: () => {

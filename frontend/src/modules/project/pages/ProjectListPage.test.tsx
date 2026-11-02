@@ -233,6 +233,60 @@ describe('ProjectListPage: project status display and menu', () => {
     expect(within(dialog).getByText('没有匹配的人员')).toBeInTheDocument()
   })
 
+  describe('quick assign from the free-resource match', () => {
+    const open = async () => {
+      useAuthStore.setState({ permissions: ['project:view', 'allocation:edit'], user: null })
+      vi.spyOn(projectApi, 'list').mockResolvedValue({
+        success: true,
+        data: { items: [{ ...sampleProjects[1], member_count: 0 }], total: 1, page: 1, pageSize: 20 },
+      })
+      vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue({ success: true, data: { items: [], total: 0, page: 1, pageSize: 100 } })
+      vi.spyOn(allocationApi, 'getMonthlyAllocations').mockResolvedValue({
+        success: true,
+        data: [{ employee_id: 1, employee_name: '张三', month: '2026-11-01', total_pct: 60, is_valid: false, projects: [] }],
+      })
+      vi.spyOn(employeeApi, 'list').mockResolvedValue({
+        success: true,
+        data: { items: [{ id: 1, name: '张三', employee_no: 'E001', status: 'active' }], total: 1, page: 1, pageSize: 200 },
+      } as never)
+      renderWithProviders(<ProjectListPage />)
+      const row = (await screen.findByText('进行中项目')).closest('[role="row"]') as HTMLElement
+      await userEvent.click(within(row).getByText('0'))
+      await userEvent.click(await screen.findByRole('button', { name: '内部空闲资源匹配' }))
+      const match = (await screen.findAllByRole('dialog')).find((d) => within(d).queryByText('张三'))!
+      return within(match)
+    }
+
+    it('labels every column and the tech-stack filter, with no raw translation key left on screen', async () => {
+      const dialog = await open()
+      for (const name of ['姓名', '岗位', '技术栈', '投入占比', '操作']) {
+        expect(dialog.getByRole('columnheader', { name })).toBeInTheDocument()
+      }
+      expect(dialog.getByPlaceholderText('技术栈')).toBeInTheDocument()
+      expect(dialog.queryByText(/employee\.column\./)).not.toBeInTheDocument()
+    })
+
+    it('puts the person on the project for what they have free, and refreshes the employee screens too', async () => {
+      const create = vi.spyOn(allocationApi, 'createAssignment').mockResolvedValue({ success: true, data: {} } as never)
+      const dialog = await open()
+      const employeesRefetched = vi.spyOn(employeeApi, 'list')
+      const before = employeesRefetched.mock.calls.length
+      await userEvent.click(dialog.getByRole('button', { name: '加入项目' }))
+      await vi.waitFor(() => expect(create).toHaveBeenCalled())
+      expect(create.mock.calls[0][0]).toMatchObject({ employee_id: 1, project_id: 2, allocation_pct: 40 })
+      expect(await screen.findByText(/已将 张三 分配至项目 进行中项目（占比 40%）/)).toBeInTheDocument()
+      await vi.waitFor(() => expect(employeesRefetched.mock.calls.length).toBeGreaterThan(before))
+    })
+
+    it('names the ended assignment the new period clashes with', async () => {
+      const clash = { response: { data: { error: { details: { reason: 'overlaps_ended_assignment', project: '乙项目', join_date: '2026-01-01', end_date: '2026-06-30' } } } } }
+      vi.spyOn(allocationApi, 'createAssignment').mockRejectedValue(clash)
+      const dialog = await open()
+      await userEvent.click(dialog.getByRole('button', { name: '加入项目' }))
+      expect(await screen.findByText(/乙项目/)).toBeInTheDocument()
+    })
+  })
+
   it('displays project BU in the table and detail drawer and filters projects by BU', async () => {
     vi.spyOn(projectApi, 'get').mockResolvedValue({ success: true, data: sampleProjects[1] })
     vi.spyOn(projectApi, 'getStatusLogs').mockResolvedValue({ success: true, data: [] })

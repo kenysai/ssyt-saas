@@ -59,6 +59,7 @@ import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog
 import { employeeApi } from '@/modules/employee/api'
 import { departmentApi, type Department } from '@/modules/organization/api'
 import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
+import { invalidateAssignmentQueries, joinErrorMessage } from '@/modules/allocation/mutations'
 import { invoiceApi, type Invoice } from '@/modules/invoice/api'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
 import { AssignmentProfileDialog } from '@/modules/allocation/components/AssignmentProfileDialog'
@@ -741,10 +742,9 @@ export function ProjectListPage() {
         allocation_pct: pct,
       })
       toast.success(t('projectLink.assignSuccess', { name: empName, project: targetProj.name, pct }))
-      queryClient.invalidateQueries({ queryKey: ['allocations'] })
-      queryClient.invalidateQueries({ queryKey: ['projects'] })
+      invalidateAssignmentQueries(queryClient)
     } catch (e: unknown) {
-      toast.error(apiErrorMessage(e, t('common.toast.operationFailed')))
+      toast.error(joinErrorMessage(e, t))
     } finally {
       setAssigningEmpId(null)
     }
@@ -1550,7 +1550,7 @@ export function ProjectListPage() {
           <Box sx={{ display: 'flex', gap: 1, mb: 2, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
             <TextField
               size="small"
-              placeholder={t('employee.column.techStack')}
+              placeholder={t('employee.field.techStack')}
               value={matchTechFilter}
               onChange={(e) => setMatchTechFilter(e.target.value)}
               sx={{ minWidth: 260 }}
@@ -1582,8 +1582,8 @@ export function ProjectListPage() {
               <TableHead>
                 <TableRow>
                   <TableCell>{t('project.members.employee')}</TableCell>
-                  <TableCell>{t('employee.column.position')}</TableCell>
-                  <TableCell>{t('employee.column.techStack')}</TableCell>
+                  <TableCell>{t('employee.field.position')}</TableCell>
+                  <TableCell>{t('employee.field.techStack')}</TableCell>
                   <TableCell align="right">{t('project.members.pct')}</TableCell>
                   {canAllocate && <TableCell align="right">{t('common.label.actions')}</TableCell>}
                 </TableRow>

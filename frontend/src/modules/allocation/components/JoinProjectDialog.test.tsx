@@ -79,6 +79,16 @@ describe('JoinProjectDialog', () => {
     expect(body.rebalance).toEqual([{ assignment_id: 70, allocation_pct: 50 }])
   })
 
+  it('names the ended assignment when the new period clashes with it', async () => {
+    as(['allocation:edit'])
+    const clash = { response: { data: { error: { details: { reason: 'overlaps_ended_assignment', project: '乙项目', join_date: '2024-01-01', end_date: '2024-06-30' } } } } }
+    vi.spyOn(allocationApi, 'createAssignment').mockRejectedValue(clash)
+    show()
+    await pick('甲项目 (P-1)')
+    await userEvent.click(screen.getByRole('button', { name: '确认' }))
+    expect(await screen.findByText(/乙项目/)).toBeInTheDocument()
+  })
+
   it('cannot be submitted before a project is chosen', async () => {
     as(['allocation:edit'])
     show()

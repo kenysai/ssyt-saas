@@ -4,10 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material'
 import { useToast } from '@/components'
-import { apiErrorMessage } from '@/utils/apiError'
-import { dateOnly, formatDate } from '@/utils/date'
+import { dateOnly } from '@/utils/date'
 import { projectApi, type ProjectOption } from '@/modules/project/api'
 import { allocationApi, type ProjectAssignment } from '../api'
+import { invalidateAssignmentQueries, joinErrorMessage } from '../mutations'
 import { ShareEditor } from './ShareEditor'
 import { evenSplit, sharesValid, type ShareRow } from './shares'
 
@@ -80,19 +80,10 @@ export function JoinProjectDialog({ employee, onClose, onDone }: Props) {
     },
     onSuccess: () => {
       toast.success(t('allocation.toast.joinSuccess'))
-      queryClient.invalidateQueries({ queryKey: ['allocations'] })
-      queryClient.invalidateQueries({ queryKey: ['employees'] })
-      queryClient.invalidateQueries({ queryKey: ['projects'] })
+      invalidateAssignmentQueries(queryClient)
       onDone()
     },
-    onError: (e: unknown) => {
-      const details = (e as { response?: { data?: { error?: { details?: Record<string, string> } } } })?.response?.data?.error?.details
-      if (details?.reason === 'overlaps_ended_assignment') {
-        toast.error(t('allocation.remove.overlapsEnded', { project: details.project, from: formatDate(details.join_date), to: formatDate(details.end_date) }))
-      } else {
-        toast.error(apiErrorMessage(e, t('allocation.toast.joinFailed')))
-      }
-    },
+    onError: (e: unknown) => toast.error(joinErrorMessage(e, t)),
   })
 
   if (!employee) return null

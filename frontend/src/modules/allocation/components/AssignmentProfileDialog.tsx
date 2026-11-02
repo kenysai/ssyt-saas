@@ -35,6 +35,7 @@ import {
 import { ConfirmDialog, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
+import { invalidateAssignmentQueries } from '../mutations'
 import { dateOnly, formatDate, formatDateTime } from '@/utils/date'
 import { certificationApi, clientCertificationApi } from '@/modules/employee/api'
 import { ChangeSummary } from './ChangeSummary'
@@ -163,8 +164,7 @@ export function AssignmentProfileDialog({
     : assignment?.client_certifications || []
 
   const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: ['allocations'] })
-    queryClient.invalidateQueries({ queryKey: ['projects'] })
+    invalidateAssignmentQueries(queryClient)
     if (employeeId > 0) {
       queryClient.invalidateQueries({ queryKey: ['certifications', 'all', employeeId] })
     }
@@ -479,7 +479,7 @@ export function AssignmentProfileDialog({
                         size="small"
                         color="secondary"
                         variant="outlined"
-                        label={`${t('employee.cert.type.project')}: ${c.level}${c.certified_at ? ` (${formatDate(c.certified_at)})` : ''}`}
+                        label={`${t('org.cert.type.project')}: ${c.level}${c.certified_at ? ` (${formatDate(c.certified_at)})` : ''}`}
                         onDelete={canEdit ? () => deleteProjectCertMutation.mutate(c.id) : undefined}
                       />
                     ))}
@@ -489,7 +489,7 @@ export function AssignmentProfileDialog({
                         size="small"
                         color="primary"
                         variant="outlined"
-                        label={`${t('employee.cert.type.client')}: ${c.level}${c.certified_at ? ` (${formatDate(c.certified_at)})` : ''}`}
+                        label={`${t('org.cert.type.client')}: ${c.level}${c.certified_at ? ` (${formatDate(c.certified_at)})` : ''}`}
                         onDelete={canEdit ? () => deleteClientCertMutation.mutate(c.id) : undefined}
                       />
                     ))}

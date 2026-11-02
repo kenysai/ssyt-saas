@@ -15,9 +15,6 @@ import {
   Tab,
   Chip,
   Alert,
-  FormControl,
-  InputLabel,
-  Select,
   MenuItem,
   IconButton,
   Tooltip,
@@ -29,11 +26,11 @@ import dayjs from 'dayjs'
 import { dateOnly, formatDate } from '@/utils/date'
 import { exportToExcel } from '@/utils/importFile'
 import { ALLOCATION_STATES, allocationStateOf, isHeldOn, parseAllocationState, type AllocationState } from '../allocationState'
-import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type CreateAssignmentRequest, type AllocationValidationResult, type RebalanceRequest } from '../api'
+import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type AllocationValidationResult, type RebalanceRequest } from '../api'
+import { JoinProjectDialog } from '../components/JoinProjectDialog'
 import { ShareEditor } from '../components/ShareEditor'
-import { evenSplit, sharesValid, type ShareRow } from '../components/shares'
+import { sharesValid, type ShareRow } from '../components/shares'
 import { employeeApi } from '@/modules/employee/api'
-import { projectApi } from '@/modules/project/api'
 import { departmentApi, type Department } from '@/modules/organization/api'
 import { useToast, DataTable, ListPageShell, PageStats, DepartmentCascader, MonthRangePicker, DetailDrawer, DetailSection, type MonthRange, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
@@ -62,15 +59,6 @@ function collectDepartmentIds(tree: Department[], rootId: number): Set<number> {
   const root = find(tree)
   if (root) add(root)
   return ids
-}
-
-// existing assignments whose time range overlaps [joinDate, ∞) (half-open; touching ends don't overlap)
-function overlappingAssignments(existing: ProjectAssignment[], joinDate: string): ProjectAssignment[] {
-  if (!joinDate) return []
-  return existing.filter(a => {
-    const end = a.planned_leave || a.leave_date
-    return !end || joinDate < dateOnly(end)
-  })
 }
 
 // editable shares keyed to the set they were derived from, so defaults reset when the set changes
@@ -105,16 +93,9 @@ export function AllocationListPage() {
   const [historyEmployee, setHistoryEmployee] = useState<{ id: number; name: string } | null>(null)
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false)
 
-  const [joinShares, setJoinShares] = useState<SharesState | null>(null)
   const [rebalanceVisible, setRebalanceVisible] = useState(false)
   const [rebalanceShares, setRebalanceShares] = useState<SharesState | null>(null)
 
-  const [formData, setFormData] = useState({
-    project_id: '',
-    role: '',
-    join_date: '',
-    allocation_pct: 100,
-  })
   const toast = useToast()
   const queryClient = useQueryClient()
   const canEditAllocation = useAuthStore(s => s.hasPermission)('allocation:edit')
@@ -153,12 +134,6 @@ export function AllocationListPage() {
     queryKey: ['employees', 'options', 'active'],
     queryFn: () => employeeApi.options({ status: 'active', limit: 5000 }),
   })
-
-  const { data: projectsData } = useQuery({
-    queryKey: ['projects', 'options', 'active'],
-    queryFn: () => projectApi.options({ status: 'active', limit: 5000 }),
-  })
-  const projects = projectsData?.success ? projectsData.data : []
 
   const { data: departmentsData } = useQuery({
     queryKey: ['departments', 'tree'],
@@ -237,53 +212,7 @@ export function AllocationListPage() {
     setOperationDrawerOpen(true)
   }, [])
 
-  const handleOpenJoinModal = () => {
-    setFormData({ project_id: '', role: '', join_date: dayjs().format('YYYY-MM-DD'), allocation_pct: 100 })
-    setJoinShares(null)
-    setJoinModalVisible(true)
-  }
-
-  const joinMutation = useMutation({
-    mutationFn: (data: CreateAssignmentRequest) => allocationApi.createAssignment(data),
-    onSuccess: () => {
-      toast.success(t('allocation.toast.joinSuccess'))
-      setJoinModalVisible(false)
-      setFormData({ project_id: '', role: '', join_date: '', allocation_pct: 100 })
-      invalidateAllocations()
-    },
-    onError: (e: unknown) => {
-      // The server says which earlier, ended assignment the new period clashes with; say it in the user's language.
-      const details = (e as { response?: { data?: { error?: { details?: Record<string, string> } } } })?.response?.data?.error?.details
-      if (details?.reason === 'overlaps_ended_assignment') {
-        toast.error(t('allocation.remove.overlapsEnded', { project: details.project, from: formatDate(details.join_date), to: formatDate(details.end_date) }))
-      } else {
-        toast.error(apiErrorMessage(e, t('allocation.toast.joinFailed')))
-      }
-    },
-  })
-
-  const handleJoinProject = () => {
-    if (!selectedEmployee || !formData.project_id || !formData.join_date) {
-      toast.error(t('common.toast.requiredFields'))
-      return
-    }
-    const base = {
-      employee_id: selectedEmployee.id,
-      project_id: Number(formData.project_id),
-      join_date: formData.join_date,
-      role: formData.role || undefined,
-    }
-    if (joinOverlap.length === 0) {
-      joinMutation.mutate({ ...base, allocation_pct: 100 })
-      return
-    }
-    if (!sharesValid(joinRows)) return
-    joinMutation.mutate({
-      ...base,
-      allocation_pct: joinRows[0].pct,
-      rebalance: joinRows.slice(1).map(r => ({ assignment_id: r.key, allocation_pct: r.pct })),
-    })
-  }
+  const handleOpenJoinModal = () => setJoinModalVisible(true)
 
   const rebalanceMutation = useMutation({
     mutationFn: (data: RebalanceRequest) => allocationApi.rebalance(data),
@@ -416,19 +345,6 @@ export function AllocationListPage() {
   const currentEmployeeAssignments = selectedEmployee ? getEmployeeAssignments(selectedEmployee.id) : []
 
   const projectLabel = (a: ProjectAssignment) => a.project?.name ?? `#${a.project_id}`
-
-  // join dialog: new project is always row 0, followed by the overlapping existing assignments
-  const joinOverlap = overlappingAssignments(currentEmployeeAssignments, formData.join_date)
-  const joinKey = joinOverlap.map(a => a.id).join(',')
-  const joinValues = joinShares && joinShares.key === joinKey ? joinShares.values : evenSplit(joinOverlap.length + 1)
-  const newProjectName = projects.find(p => String(p.id) === formData.project_id)?.name ?? t('allocation.shares.newProject')
-  const joinRows: ShareRow[] = [
-    { key: 0, label: newProjectName, pct: joinValues[0] },
-    ...joinOverlap.map((a, i) => ({ key: a.id, label: projectLabel(a), pct: joinValues[i + 1] })),
-  ]
-  const handleJoinShareChange = (key: number, pct: number) => {
-    setJoinShares({ key: joinKey, values: joinRows.map(r => (r.key === key ? pct : r.pct)) })
-  }
 
   // rebalance dialog: all current assignments that are not already scheduled to end
   const today = dayjs().format('YYYY-MM-DD')
@@ -669,53 +585,11 @@ export function AllocationListPage() {
         </DetailSection>
       </DetailDrawer>
 
-      {/* Join Project Dialog */}
-      <Dialog open={joinModalVisible} onClose={() => setJoinModalVisible(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('allocation.dialog.joinProject')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="info">{t('allocation.dialog.employee', { name: selectedEmployee?.name })}</Alert>
-            <FormControl fullWidth required>
-              <InputLabel>{t('allocation.dialog.project')}</InputLabel>
-              <Select
-                value={formData.project_id}
-                label={t('allocation.dialog.project')}
-                onChange={(e) => setFormData({ ...formData, project_id: e.target.value })}
-              >
-                {projects.map((proj) => (
-                  <MenuItem key={proj.id} value={String(proj.id)}>
-                    {proj.name} {proj.code ? `(${proj.code})` : ''}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <TextField
-              label={t('allocation.dialog.role')}
-              value={formData.role}
-              onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-              fullWidth
-            />
-            <TextField
-              label={t('allocation.dialog.joinDate')}
-              required
-              type="date"
-              value={formData.join_date}
-              onChange={(e) => setFormData({ ...formData, join_date: e.target.value })}
-              fullWidth
-              slotProps={{ inputLabel: { shrink: true } }}
-            />
-            {joinOverlap.length === 0 ? (
-              <Typography variant="body2" color="text.secondary">{t('allocation.dialog.singleProjectHint')}</Typography>
-            ) : (
-              <ShareEditor rows={joinRows} onChange={handleJoinShareChange} />
-            )}
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setJoinModalVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleJoinProject} disabled={joinMutation.isPending || (joinOverlap.length > 0 && !sharesValid(joinRows))}>{t('common.action.confirm')}</Button>
-        </DialogActions>
-      </Dialog>
+      <JoinProjectDialog
+        employee={joinModalVisible ? selectedEmployee : null}
+        onClose={() => setJoinModalVisible(false)}
+        onDone={() => setJoinModalVisible(false)}
+      />
 
       {/* Rebalance Dialog */}
       <Dialog open={rebalanceVisible} onClose={() => setRebalanceVisible(false)} maxWidth="sm" fullWidth>
