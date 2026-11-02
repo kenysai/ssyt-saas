@@ -74,6 +74,24 @@ func TestDashboardSplitsTheAllocationIssues(t *testing.T) {
 	}
 }
 
+// The dashboard links "idle" to the allocation page with ?state=idle, and that page lists project resources only. Counting
+// the people who are not staffing projects at all (HR, finance) would promise a list that never shows them.
+func TestDashboardIdleLeavesOutNonProjectStaff(t *testing.T) {
+	env := testutil.New(t)
+	client := env.Client(t, "C")
+	p := env.Project(t, client, "P", "P")
+	busy := env.Employee(t, "busy")
+	env.Assignment(t, busy, p, 100, "2024-01-01", "")
+	env.Employee(t, "idle-project") // a project resource with nothing assigned: the one the page can show
+	office := env.Employee(t, "office")
+	env.Exec(t, `UPDATE employees SET is_project_resource=FALSE WHERE id=$1`, office)
+
+	s := getDashboard(t, env, testutil.Admin).Stats
+	if s.AllocationIdle != 1 {
+		t.Fatalf("allocation_idle = %d, want 1 (only the project resource; the office staffer is not an idle consultant)", s.AllocationIdle)
+	}
+}
+
 func TestDashboardAttentionCountsProjectsEndingSoon(t *testing.T) {
 	env := testutil.New(t)
 	client := env.Client(t, "C")
