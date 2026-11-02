@@ -186,6 +186,8 @@ type AssetFilter struct {
 	// DeptScoped marks a data_scope=department request: DepartmentIDs is then
 	// always applied, so an empty list matches nothing instead of everything.
 	DeptScoped bool
+	Sort       string
+	Order      string
 	Page       int
 	PageSize   int
 }

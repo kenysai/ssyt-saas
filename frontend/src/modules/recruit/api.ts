@@ -190,6 +190,8 @@ export interface CandidateListParams {
 export interface TrashParams {
   keyword?: string
   dup_only?: boolean
+  sort?: string
+  order?: 'asc' | 'desc'
   page?: number
   page_size?: number
 }

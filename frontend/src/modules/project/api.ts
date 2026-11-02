@@ -243,12 +243,16 @@ export const clientApi = {
   list: async (params?: {
     name?: string
     status?: string
+    sort?: string
+    order?: 'asc' | 'desc'
     page?: number
     page_size?: number
   }): Promise<ApiResponse<PaginatedResponse<Client>>> => {
     const query = new URLSearchParams()
     if (params?.name) query.set('name', params.name)
     if (params?.status) query.set('status', params.status)
+    if (params?.sort) query.set('sort', params.sort)
+    if (params?.order) query.set('order', params.order)
     if (params?.page) query.set('page', String(params.page))
     if (params?.page_size) query.set('page_size', String(params.page_size))
     return apiClient.get(`/api/clients?${query}`) as Promise<ApiResponse<PaginatedResponse<Client>>>
@@ -303,6 +307,8 @@ export const projectApi = {
     owner_id?: number
     project_manager_id?: number
     bu_id?: number
+    sort?: string
+    order?: 'asc' | 'desc'
     page?: number
     page_size?: number
   }): Promise<ApiResponse<PaginatedResponse<Project>>> => {
@@ -313,6 +319,8 @@ export const projectApi = {
     if (params?.owner_id) query.set('owner_id', String(params.owner_id))
     if (params?.project_manager_id) query.set('project_manager_id', String(params.project_manager_id))
     if (params?.bu_id) query.set('bu_id', String(params.bu_id))
+    if (params?.sort) query.set('sort', params.sort)
+    if (params?.order) query.set('order', params.order)
     if (params?.page) query.set('page', String(params.page))
     if (params?.page_size) query.set('page_size', String(params.page_size))
     return apiClient.get(`/api/projects?${query}`) as Promise<ApiResponse<PaginatedResponse<Project>>>

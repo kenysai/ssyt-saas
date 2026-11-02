@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dgt-saas/backend/internal/pkg/datascope"
+	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -89,6 +90,21 @@ func (r *Repository) GetClientByName(ctx context.Context, name string) (*Client,
 	return client, nil
 }
 
+// The direct columns of a client a list request may sort by.
+var clientSortFields = map[string]string{
+	"name":           "name",
+	"short_name":     "short_name",
+	"industry":       "industry",
+	"contact_person": "contact_person",
+	"contact_email":  "contact_email",
+	"contact_phone":  "contact_phone",
+	"address":        "address",
+	"status":         "status",
+	"created_at":     "created_at",
+}
+
+const clientDefaultOrder = "name, id"
+
 func (r *Repository) ListClients(ctx context.Context, filter *ClientFilter) ([]*Client, int, error) {
 	var conditions []string
 	var args []any
@@ -109,10 +125,15 @@ func (r *Repository) ListClients(ctx context.Context, filter *ClientFilter) ([]*
 
 	whereClause := strings.Join(conditions, " AND ")
 
+	orderBy, err := sorting.OrderBy(filter.Sort, filter.Order, clientSortFields, clientDefaultOrder, "id")
+	if err != nil {
+		return nil, 0, err
+	}
+
 	// Count
 	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM clients WHERE %s", whereClause)
 	var total int
-	err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
+	err = r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to count clients: %w", err)
 	}
@@ -131,8 +152,8 @@ func (r *Repository) ListClients(ctx context.Context, filter *ClientFilter) ([]*
 
 	listQuery := fmt.Sprintf(`
 		SELECT id, name, short_name, industry, contact_person, contact_email, contact_phone, address, notes, status, created_at, updated_at, deleted_at
-		FROM clients WHERE %s ORDER BY name LIMIT $%d OFFSET $%d
-	`, whereClause, argIndex, argIndex+1)
+		FROM clients WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d
+	`, whereClause, orderBy, argIndex, argIndex+1)
 
 	rows, err := r.pool.Query(ctx, listQuery, args...)
 	if err != nil {
@@ -322,6 +343,34 @@ func projectScopeCondition(ctx context.Context, argIndex int) (string, []any, in
 	return "(" + strings.Join(deptParts, " OR ") + ")", []any{deptIDs}, argIndex + 1
 }
 
+// The direct columns of a project a list request may sort by. Client, BU, owner, member count and the other
+// joined or counted columns are loaded after the page is read, so they are not sortable here.
+var projectSortFields = map[string]string{
+	"code": "p.code",
+	"name": "p.name",
+	"status": `CASE p.status
+		WHEN 'active' THEN 1
+		WHEN 'pending' THEN 2
+		WHEN 'on_hold' THEN 3
+		WHEN 'completed' THEN 4
+		WHEN 'cancelled' THEN 5
+		ELSE 6
+	END`,
+	"client_owner":      "p.client_owner_name",
+	"client_owner_name": "p.client_owner_name",
+	"start_date":        "p.start_date",
+	"end_date":          "p.end_date",
+}
+
+const projectDefaultOrder = `CASE p.status
+		WHEN 'active' THEN 1
+		WHEN 'pending' THEN 2
+		WHEN 'on_hold' THEN 3
+		WHEN 'completed' THEN 4
+		WHEN 'cancelled' THEN 5
+		ELSE 6
+	END, p.name, p.id`
+
 func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([]*Project, int, error) {
 	var conditions []string
 	var args []any
@@ -403,10 +452,15 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 
 	whereClause := strings.Join(conditions, " AND ")
 
+	orderBy, err := sorting.OrderBy(filter.Sort, filter.Order, projectSortFields, projectDefaultOrder, "p.id")
+	if err != nil {
+		return nil, 0, err
+	}
+
 	// Count
 	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM projects p WHERE %s", whereClause)
 	var total int
-	err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
+	err = r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to count projects: %w", err)
 	}
@@ -444,18 +498,9 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 			ip.id, ip.name, ip.address, ip.note, ip.use_count
 		FROM projects p LEFT JOIN invoice_parties ip ON ip.id = p.invoice_party_id AND ip.deleted_at IS NULL
 		WHERE %s
-		ORDER BY
-			CASE p.status
-				WHEN 'active' THEN 1
-				WHEN 'pending' THEN 2
-				WHEN 'on_hold' THEN 3
-				WHEN 'completed' THEN 4
-				WHEN 'cancelled' THEN 5
-				ELSE 6
-			END,
-			p.name
+		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, memberScope, whereClause, argIndex, argIndex+1)
+	`, memberScope, whereClause, orderBy, argIndex, argIndex+1)
 
 	rows, err := r.pool.Query(ctx, listQuery, args...)
 	if err != nil {

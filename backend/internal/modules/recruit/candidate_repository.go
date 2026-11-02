@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -263,6 +264,16 @@ func (r *Repository) queryList(ctx context.Context, sql string, args []any) ([]C
 	return items, rows.Err()
 }
 
+// The direct candidate columns the recycle bin may sort by. The job title comes from a join and the
+// status is free text, so neither is offered.
+var trashSortFields = map[string]string{
+	"name":           "c.name",
+	"ai_match_score": "c.ai_match_score",
+	"deleted_at":     "c.deleted_at",
+}
+
+const trashDefaultOrder = "c.deleted_at DESC, c.id DESC"
+
 // ListTrash is the recycle bin: deleted candidates within the request's owner scope, newest deletion first.
 func (r *Repository) ListTrash(ctx context.Context, f *TrashFilter) (*Page[CandidateListItem], error) {
 	var a sqlArgs
@@ -275,13 +286,17 @@ func (r *Repository) ListTrash(ctx context.Context, f *TrashFilter) (*Page[Candi
 		conds = append(conds, activeDuplicate(ctx, &a))
 	}
 	w := where(conds...)
+	orderBy, err := sorting.OrderBy(f.Sort, f.Order, trashSortFields, trashDefaultOrder, "c.id")
+	if err != nil {
+		return nil, err
+	}
 	var total int
 	if err := r.pool.QueryRow(ctx, "SELECT count(*) "+candidateFrom+w, a.vals...).Scan(&total); err != nil {
 		return nil, fmt.Errorf("count trash: %w", err)
 	}
 	limit, offset := a.Add(f.PageSize), a.Add((f.Page-1)*f.PageSize)
 	cols := listColumnsSQL(ctx, &a, false) // binds an argument: build it before a.vals is read
-	items, err := r.queryList(ctx, "SELECT "+cols+candidateFrom+w+" ORDER BY c.deleted_at DESC, c.id DESC LIMIT "+limit+" OFFSET "+offset, a.vals)
+	items, err := r.queryList(ctx, "SELECT "+cols+candidateFrom+w+" ORDER BY "+orderBy+" LIMIT "+limit+" OFFSET "+offset, a.vals)
 	if err != nil {
 		return nil, err
 	}

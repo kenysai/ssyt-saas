@@ -6,13 +6,14 @@ import {
   Check as ApproveIcon, Close as RejectIcon, DoneAll as ApproveAllIcon, Refresh as RefreshIcon,
   CloudDownload as SyncIcon,
 } from '@mui/icons-material'
-import { GridColDef, type GridRowSelectionModel } from '@mui/x-data-grid'
+import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast, DataTable, ListPageShell, PageToolbar, SelectionBar } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { wecomApi, PendingChange, PendingChangeStatus, SyncRecord } from '../api'
 import { apiErrorMessage } from '@/utils/apiError'
+import { sortParams } from '@/utils/tableSort'
 
 export type SyncEntityType = 'department' | 'employee'
 
@@ -139,6 +140,7 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   const canSync = useAuthStore(s => s.hasPermission(SYNC_PERMISSION[entityType]))
 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [sortModel, setSortModel] = useState<GridSortModel>([])
   const [statusFilter, setStatusFilter] = useState<'' | PendingChangeStatus>('pending')
   const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
   const selectedIds = Array.from(selection.ids, Number)
@@ -151,10 +153,11 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   }
 
   const { data, isLoading } = useQuery({
-    queryKey: ['wecom', 'sync', 'pending', entityType, statusFilter, paginationModel],
+    queryKey: ['wecom', 'sync', 'pending', entityType, statusFilter, paginationModel, sortModel],
     queryFn: () => wecomApi.sync.listPending({
       status: statusFilter || undefined,
       entity_type: entityType,
+      ...sortParams(sortModel),
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
     }),
@@ -274,6 +277,7 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
         ? t('wecom.sync.review.departmentName', { defaultValue: '部门名称 / 路径' })
         : t('wecom.sync.review.employeeName', { defaultValue: '员工姓名' }),
       width: entityType === 'department' ? 240 : 180,
+      sortable: false,
       renderCell: ({ row }: { row: PendingChange }) => {
         const p = row.proposed_data ?? {}
         const c = row.current_data ?? {}
@@ -316,7 +320,7 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
       ),
     },
     {
-      field: 'summary', headerName: t('wecom.sync.review.differences'), flex: 1, minWidth: 300,
+      field: 'summary', headerName: t('wecom.sync.review.differences'), flex: 1, minWidth: 300, sortable: false,
       renderCell: ({ row }: { row: PendingChange }) => {
         if (row.change_type === 'create') {
           const text = renderCreateSummary(row, wxDeptNames, localDeptNames, t)
@@ -451,6 +455,9 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
           onRowSelectionModelChange={setSelection}
           rowCount={total} paginationMode="server"
           paginationModel={paginationModel} onPaginationModelChange={setPaginationModel}
+          sortingMode="server"
+          sortModel={sortModel}
+          onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
         />
       </Box>
 

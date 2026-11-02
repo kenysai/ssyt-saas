@@ -211,6 +211,8 @@ type EmployeeFilter struct {
 	WorkplaceID    *int   `json:"workplace_id"` // -1 = employees without a workplace
 	BaseCity       string `json:"base_city"`    // same city as this text, ignoring case and spaces
 	NoBaseCity     bool   `json:"no_base_city"` // true = employees without a Base地 (BaseCity is then ignored)
+	Sort           string `json:"sort"`         // a field of the list's sort whitelist; empty = the default order
+	Order          string `json:"order"`        // asc or desc (empty = asc)
 	Page           int    `json:"page"`
 	PageSize       int    `json:"page_size"`
 }

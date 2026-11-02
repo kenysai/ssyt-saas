@@ -151,7 +151,7 @@ export const invoiceApi = {
 
   get: (id: number) => apiClient.get(`/api/invoices/${id}`) as Promise<ApiResponse<InvoiceDetail>>,
   create: (data: CreateInvoiceRequest) => apiClient.post('/api/invoices', data) as Promise<ApiResponse<Invoice>>,
-  list: (params: { page: number; page_size: number; status?: string; keyword?: string; project_id?: number }) =>
+  list: (params: { page: number; page_size: number; status?: string; keyword?: string; project_id?: number; sort?: string; order?: 'asc' | 'desc' }) =>
     apiClient.get('/api/invoices', { params }) as Promise<ApiResponse<InvoiceListResponse>>,
   void: (id: number, reason: string) =>
     apiClient.post(`/api/invoices/${id}/void`, { reason }) as Promise<ApiResponse<Invoice>>,

@@ -15,7 +15,7 @@ import {
   Tooltip,
 } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Upload as UploadIcon, Download as DownloadIcon, Refresh as RefreshIcon } from '@mui/icons-material'
-import { GridColDef } from '@mui/x-data-grid'
+import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { clientApi, type Client, type CreateClientRequest, type ImportClientRow, type ImportClientResult, type ImportClientResultRow } from '../api'
 import { useToast, ConfirmDialog, ImportDialog, PageToolbar, DataTable, ListPageShell } from '@/components'
@@ -23,6 +23,7 @@ import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { parseTableFile, cleanText, exportToExcel } from '@/utils/importFile'
 import { apiErrorMessage } from '@/utils/apiError'
+import { sortParams } from '@/utils/tableSort'
 
 const EMPTY_CLIENT_FORM = {
   name: '',
@@ -39,6 +40,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [sortModel, setSortModel] = useState<GridSortModel>([])
   const debouncedSearch = useDebouncedValue(search)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingClient, setEditingClient] = useState<Client | null>(null)
@@ -54,9 +56,10 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   const resetPage = () => setPaginationModel(m => ({ ...m, page: 0 }))
 
   const { data: clientsData, isFetching: loading } = useQuery({
-    queryKey: ['clients', debouncedSearch, paginationModel],
+    queryKey: ['clients', debouncedSearch, paginationModel, sortModel],
     queryFn: () => clientApi.list({
       name: debouncedSearch || undefined,
+      ...sortParams(sortModel),
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
     }),
@@ -298,6 +301,9 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
                 paginationMode="server"
                 paginationModel={paginationModel}
                 onPaginationModelChange={setPaginationModel}
+                sortingMode="server"
+                sortModel={sortModel}
+                onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
                 loading={loading}
               />
             </Box>
@@ -312,6 +318,9 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
             paginationMode="server"
             paginationModel={paginationModel}
             onPaginationModelChange={setPaginationModel}
+            sortingMode="server"
+            sortModel={sortModel}
+            onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
             loading={loading}
           />
         </ListPageShell>

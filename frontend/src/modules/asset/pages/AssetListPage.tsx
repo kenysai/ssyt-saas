@@ -19,7 +19,7 @@ import {
   Upload as UploadIcon,
   Download as DownloadIcon,
 } from '@mui/icons-material'
-import { GridColDef, type GridRowSelectionModel } from '@mui/x-data-grid'
+import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, SelectionBar, ImportDialog } from '@/components'
@@ -34,6 +34,7 @@ import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { sortParams } from '@/utils/tableSort'
 
 const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'error' | 'info'> = {
   in_stock: 'success',
@@ -100,6 +101,7 @@ export function AssetListPage() {
   const canDelete = hasPermission('asset:delete')
 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [sortModel, setSortModel] = useState<GridSortModel>([])
   const [keyword, setKeyword] = useState('')
   const debouncedKeyword = useDebouncedValue(keyword)
   const [assetTypeFilter, setAssetTypeFilter] = useState('')
@@ -247,9 +249,10 @@ export function AssetListPage() {
   })
 
   const { data, isLoading } = useQuery({
-    queryKey: ['assets', debouncedKeyword, assetTypeFilter, statusFilter, paginationModel],
+    queryKey: ['assets', debouncedKeyword, assetTypeFilter, statusFilter, paginationModel, sortModel],
     queryFn: () => assetApi.list({
       keyword: debouncedKeyword, asset_type: assetTypeFilter, status: statusFilter,
+      ...sortParams(sortModel),
       page: paginationModel.page + 1, page_size: paginationModel.pageSize,
     }),
     placeholderData: keepPreviousData,
@@ -415,16 +418,16 @@ export function AssetListPage() {
   const columns: GridColDef[] = useMemo(() => [
     { field: 'asset_no', headerName: t('asset.field.assetNo'), width: 125, valueGetter: (_: unknown, row: Asset) => row.asset_no ?? '-' },
     { field: 'name', headerName: t('asset.field.name'), flex: 1.3, minWidth: 150 },
-    { field: 'category_name', headerName: t('asset.field.category'), width: 110, valueGetter: (_: unknown, row: Asset) => row.category_name ?? '-' },
+    { field: 'category_name', headerName: t('asset.field.category'), width: 110, sortable: false, valueGetter: (_: unknown, row: Asset) => row.category_name ?? '-' },
     { field: 'asset_type', headerName: t('asset.field.type'), width: 96, valueGetter: (_: unknown, row: Asset) => t(`asset.type.${row.asset_type}`, { defaultValue: row.asset_type }) },
-    { field: 'brand_model', headerName: t('asset.field.brandModel'), flex: 1, minWidth: 130, valueGetter: (_: unknown, row: Asset) => [row.brand, row.model].filter(Boolean).join(' ') || '-' },
+    { field: 'brand_model', headerName: t('asset.field.brandModel'), flex: 1, minWidth: 130, sortable: false, valueGetter: (_: unknown, row: Asset) => [row.brand, row.model].filter(Boolean).join(' ') || '-' },
     {
       field: 'status', headerName: t('common.label.status'), width: 96,
       renderCell: ({ row }: { row: Asset }) => (
         <Chip size="small" label={t(`asset.status.${row.status}`, { defaultValue: row.status })} color={STATUS_COLORS[row.status]} />
       ),
     },
-    { field: 'assignee_name', headerName: t('asset.field.assignee'), width: 100, valueGetter: (_: unknown, row: Asset) => row.assignee_name ?? '-' },
+    { field: 'assignee_name', headerName: t('asset.field.assignee'), width: 100, sortable: false, valueGetter: (_: unknown, row: Asset) => row.assignee_name ?? '-' },
     { field: 'location', headerName: t('asset.field.location'), width: 110, valueGetter: (_: unknown, row: Asset) => row.location ?? '-' },
     { field: 'warranty_expiry', headerName: t('asset.field.warrantyExpiry'), width: 105, valueGetter: (_: unknown, row: Asset) => row.warranty_expiry ?? '-' },
     ...((canEdit || canDelete) ? [{
@@ -528,6 +531,9 @@ export function AssetListPage() {
         onRowClick={({ row }) => setEventsAsset(row)}
         rowCount={total} paginationMode="server"
         paginationModel={paginationModel} onPaginationModelChange={setPaginationModel}
+        sortingMode="server"
+        sortModel={sortModel}
+        onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
       />
 
       <Menu

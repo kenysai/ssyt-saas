@@ -62,11 +62,13 @@ type Permission struct {
 // Request/Response types
 
 type UserListRequest struct {
-	Status     string `form:"status"`
-	RoleCode   string `form:"role_code"`
-	Search     string `form:"search"`
-	Page       int    `form:"page"`
-	PageSize   int    `form:"page_size"`
+	Status   string `form:"status"`
+	RoleCode string `form:"role_code"`
+	Search   string `form:"search"`
+	Sort     string `form:"sort"`
+	Order    string `form:"order"`
+	Page     int    `form:"page"`
+	PageSize int    `form:"page_size"`
 }
 
 type UserListResponse struct {

@@ -119,6 +119,8 @@ type InvoiceFilter struct {
 	Status    string
 	Keyword   string // invoice number or customer name
 	ProjectID *int   // only the invoices issued for this project
+	Sort      string
+	Order     string
 	Page      int
 	PageSize  int
 }

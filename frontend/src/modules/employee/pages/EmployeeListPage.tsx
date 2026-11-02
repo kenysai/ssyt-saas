@@ -31,7 +31,7 @@ import {
   Alert,
 } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, ExpandMore as ExpandMoreIcon, Upload as UploadIcon, Download as DownloadIcon, WarningAmber as WarningIcon, Refresh as RefreshIcon, Sync as SyncViewIcon, FilterList as FilterIcon, ExitToApp as ResignIcon, CheckCircleOutlined as CheckIcon, WorkOutlined as WorkIcon, Devices as DevicesIcon } from '@mui/icons-material'
-import { GridColDef, type GridRowSelectionModel } from '@mui/x-data-grid'
+import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -56,6 +56,7 @@ import { useAuthStore } from '@/store/authStore'
 import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
 import { resolveDepartmentCell } from '../importDepartments'
+import { sortParams } from '@/utils/tableSort'
 
 const IMPORT_PAGE_SIZE = 50
 
@@ -106,6 +107,7 @@ function computeRowWarnings(
 export function EmployeeListPage() {
   const [search, setSearch] = useState({ name: '', status: '', gender: '', department_id: '', project_id: '', company_id: '', workplace_id: '', base_city: '' })
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [sortModel, setSortModel] = useState<GridSortModel>([])
   const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
   const selectedIds = Array.from(selection.ids, Number)
   const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
@@ -197,9 +199,10 @@ export function EmployeeListPage() {
   const draftAppliedFor = useRef<number | null>(null)
 
   const { data } = useQuery({
-    queryKey: ['employees', search, paginationModel],
+    queryKey: ['employees', search, paginationModel, sortModel],
     queryFn: () => employeeApi.list({
       ...search,
+      ...sortParams(sortModel),
       department_id: search.department_id ? Number(search.department_id) : undefined,
       project_id: search.project_id ? Number(search.project_id) : undefined,
       company_id: search.company_id ? Number(search.company_id) : undefined,
@@ -922,6 +925,7 @@ export function EmployeeListPage() {
       field: 'gender',
       headerName: t('common.label.gender'),
       width: 68,
+      sortable: false,
       valueGetter: (_, row) => row.gender === 'male' ? t('common.gender.male') : row.gender === 'female' ? t('common.gender.female') : '-',
     },
     {
@@ -929,6 +933,7 @@ export function EmployeeListPage() {
       headerName: t('employee.field.displayTitle'),
       flex: 1,
       minWidth: 140,
+      sortable: false,
       renderCell: (params) => {
         const row = params.row as Employee
         const levelLabel = t(`employee.baseLevel.${row.base_level}`, { defaultValue: row.base_level })
@@ -954,9 +959,9 @@ export function EmployeeListPage() {
         )
       },
     },
-    { field: 'company', headerName: t('employee.field.company'), width: 120, valueGetter: (_, row) => (row as Employee).company?.display_name || (row as Employee).company?.name || '-' },
+    { field: 'company', headerName: t('employee.field.company'), width: 120, sortable: false, valueGetter: (_, row) => (row as Employee).company?.display_name || (row as Employee).company?.name || '-' },
     { field: 'base_city', headerName: t('employee.field.baseCity'), width: 90, valueGetter: (_, row) => (row as Employee).base_city || '-' },
-    { field: 'workplace', headerName: t('employee.field.workplace'), width: 120, valueGetter: (_, row) => (row as Employee).workplace?.name || '-' },
+    { field: 'workplace', headerName: t('employee.field.workplace'), width: 120, sortable: false, valueGetter: (_, row) => (row as Employee).workplace?.name || '-' },
     { field: 'hire_date', headerName: t('employee.field.hireDate'), width: 110, valueGetter: (_, row) => (row as Employee).hire_date ? (row as Employee).hire_date!.substring(0, 10) : '-' },
     {
       field: 'projects',
@@ -984,6 +989,7 @@ export function EmployeeListPage() {
       headerName: t('common.label.department'),
       flex: 1.5,
       minWidth: 160,
+      sortable: false,
       valueGetter: (_, row) => row.departments?.map((d: EmployeeDepartment) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '-',
     },
     {
@@ -996,6 +1002,7 @@ export function EmployeeListPage() {
       field: 'wecom_status',
       headerName: 'WeCom',
       width: 90,
+      sortable: false,
       renderCell: (params) => (params.value ? <WeComStatusChip status={params.value} /> : '-'),
     },
     ...((canEdit || canDelete) ? [{
@@ -1217,6 +1224,9 @@ export function EmployeeListPage() {
         paginationMode="server"
         paginationModel={paginationModel}
         onPaginationModelChange={setPaginationModel}
+        sortingMode="server"
+        sortModel={sortModel}
+        onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
       />
 
       {/* Batch Update Dialog */}

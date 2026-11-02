@@ -6,11 +6,12 @@ import {
   Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { Block as VoidIcon, ContentCopy as CopyIcon, Download as DownloadIcon, Link as LinkIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
-import { GridColDef } from '@mui/x-data-grid'
+import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
 import { DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/apiError'
+import { sortParams } from '@/utils/tableSort'
 import { exportToExcel } from '@/utils/importFile'
 import { projectApi } from '@/modules/project/api'
 import { downloadInvoicePdf, invoiceApi, type Invoice } from '../api'
@@ -31,6 +32,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
   const [status, setStatus] = useState('')
   const [projectId, setProjectId] = useState<number | null>(null)
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [sortModel, setSortModel] = useState<GridSortModel>([])
   const [voiding, setVoiding] = useState<Invoice | null>(null)
   const [reason, setReason] = useState('')
   // An issued invoice can still be filed under its project afterwards (or taken back out); its Bill To never changes.
@@ -38,8 +40,9 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
   const [linkProjectID, setLinkProjectID] = useState<number | null>(null)
 
   const { data, isFetching } = useQuery({
-    queryKey: ['invoices', 'list', debouncedKeyword, status, projectId, paginationModel],
+    queryKey: ['invoices', 'list', debouncedKeyword, status, projectId, paginationModel, sortModel],
     queryFn: () => invoiceApi.list({
+      ...sortParams(sortModel),
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
       status: status || undefined,
@@ -132,9 +135,9 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
   const columns: GridColDef<Invoice>[] = useMemo(() => [
     { field: 'invoice_no', headerName: t('invoice.column.invoiceNo'), width: 135 },
     { field: 'invoice_date', headerName: t('invoice.column.date'), width: 105 },
-    { field: 'bill_to_name', headerName: t('invoice.column.customer'), flex: 1, minWidth: 200 },
+    { field: 'bill_to_name', headerName: t('invoice.column.customer'), flex: 1, minWidth: 200, sortable: false },
     // Which project the invoice was issued for; empty for the ones issued without one.
-    { field: 'project_name', headerName: t('invoice.column.project'), width: 180 },
+    { field: 'project_name', headerName: t('invoice.column.project'), width: 180, sortable: false },
     { field: 'currency', headerName: t('invoice.column.currency'), width: 76 },
     {
       field: 'total', headerName: t('invoice.column.total'), width: 130, align: 'right', headerAlign: 'right',
@@ -148,7 +151,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
         </Box>
       ),
     },
-    { field: 'created_by_name', headerName: t('invoice.column.createdBy'), width: 110 },
+    { field: 'created_by_name', headerName: t('invoice.column.createdBy'), width: 110, sortable: false },
     {
       field: 'created_at', headerName: t('invoice.column.createdAt'), width: 148,
       valueGetter: (_, row) => dayjs(row.created_at).format('YYYY-MM-DD HH:mm'),
@@ -227,6 +230,9 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
           rows={rows} columns={columns} loading={isFetching}
           rowCount={total} paginationMode="server"
           paginationModel={paginationModel} onPaginationModelChange={setPaginationModel}
+          sortingMode="server"
+          sortModel={sortModel}
+          onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
           localeText={{ noRowsLabel: t('invoice.message.noInvoices') }}
         />
       </ListPageShell>

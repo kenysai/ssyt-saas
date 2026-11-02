@@ -230,7 +230,10 @@ func (h *Handler) DeleteCandidate(c *gin.Context) {
 
 // ListTrash handles GET /api/candidates/trash.
 func (h *Handler) ListTrash(c *gin.Context) {
-	f := &TrashFilter{Page: 1, Keyword: c.Query("keyword"), DupOnly: c.Query("dup_only") == "true"}
+	f := &TrashFilter{
+		Page: 1, Keyword: c.Query("keyword"), DupOnly: c.Query("dup_only") == "true",
+		Sort: c.Query("sort"), Order: c.Query("order"),
+	}
 	var ok bool
 	var n int
 	var set bool

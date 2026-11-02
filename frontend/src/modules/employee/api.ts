@@ -425,6 +425,8 @@ export const employeeApi = {
     no_base_city?: boolean // true = without a Base地
     status?: string
     gender?: string
+    sort?: string
+    order?: 'asc' | 'desc'
     page?: number
     page_size?: number
   }): Promise<ApiResponse<PaginatedResponse<Employee>>> => {
@@ -439,6 +441,8 @@ export const employeeApi = {
     else if (params?.base_city) query.set('base_city', params.base_city)
     if (params?.status) query.set('status', params.status)
     if (params?.gender) query.set('gender', params.gender)
+    if (params?.sort) query.set('sort', params.sort)
+    if (params?.order) query.set('order', params.order)
     if (params?.page) query.set('page', String(params.page))
     if (params?.page_size) query.set('page_size', String(params.page_size))
     return apiClient.get(`/api/employees?${query}`) as Promise<ApiResponse<PaginatedResponse<Employee>>>

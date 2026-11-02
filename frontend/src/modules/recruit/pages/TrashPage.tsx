@@ -6,7 +6,7 @@ import {
 import {
   DeleteForever as PurgeIcon, Refresh as RefreshIcon, Restore as RestoreIcon, RestoreFromTrash as BatchRestoreIcon, Search as SearchIcon, WarningAmber as WarningIcon,
 } from '@mui/icons-material'
-import type { GridColDef, GridRowSelectionModel } from '@mui/x-data-grid'
+import type { GridColDef, GridRowSelectionModel, GridSortModel } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast } from '@/components'
@@ -15,6 +15,7 @@ import { candidateApi, type BatchFailure, type CandidateListItem } from '../api'
 import { CandidateStatusChip } from '../components/CandidateStatusChip'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
 import { errorMessage, formatDateTime, hasErrorCode, isBrokenResponse, pageOf, relativeTime, scoreTone, toApiPage } from '../utils'
+import { sortParams } from '@/utils/tableSort'
 
 interface Conflict {
   title: string
@@ -40,13 +41,17 @@ export function TrashPage() {
   const [keyword, setKeyword] = useState('')
   const [dupOnly, setDupOnly] = useState(false)
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [sortModel, setSortModel] = useState<GridSortModel>([])
   const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [conflict, setConflict] = useState<Conflict | null>(null)
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['candidates', 'trash', keyword, dupOnly, paginationModel],
-    queryFn: () => candidateApi.trash({ keyword: keyword.trim(), dup_only: dupOnly, page: toApiPage(paginationModel.page), page_size: paginationModel.pageSize }),
+    queryKey: ['candidates', 'trash', keyword, dupOnly, paginationModel, sortModel],
+    queryFn: () => candidateApi.trash({
+      keyword: keyword.trim(), dup_only: dupOnly, ...sortParams(sortModel),
+      page: toApiPage(paginationModel.page), page_size: paginationModel.pageSize,
+    }),
     placeholderData: keepPreviousData,
   })
   const { items: rows, total } = pageOf<CandidateListItem>(data)
@@ -132,7 +137,6 @@ export function TrashPage() {
       field: 'name',
       headerName: t('recruit.column.candidate'),
       width: 200,
-      sortable: false,
       renderCell: ({ row }) => (
         <Box sx={{ lineHeight: 1.4 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -152,7 +156,6 @@ export function TrashPage() {
       field: 'ai_match_score',
       headerName: t('recruit.column.aiScore'),
       width: 90,
-      sortable: false,
       renderCell: ({ row }) =>
         row.analysis_status === 'done' ? <Chip size="small" variant="outlined" color={scoreTone(row.ai_match_score)} label={row.ai_match_score} /> : '-',
     },
@@ -169,7 +172,6 @@ export function TrashPage() {
       field: 'deleted_at',
       headerName: t('recruit.column.deletedAt'),
       width: 150,
-      sortable: false,
       renderCell: ({ row }) => (
         <Box sx={{ lineHeight: 1.4 }}>
           <Typography variant="body2">{formatDateTime(row.deleted_at)}</Typography>
@@ -302,6 +304,9 @@ export function TrashPage() {
             paginationMode="server"
             paginationModel={paginationModel}
             onPaginationModelChange={setPaginationModel}
+            sortingMode="server"
+            sortModel={sortModel}
+            onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
             checkboxSelection={canEdit || canPurge}
             rowSelectionModel={selection}
             onRowSelectionModelChange={setSelection}

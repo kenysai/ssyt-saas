@@ -132,7 +132,8 @@ func (h *Handler) ListInvoices(c *gin.Context) {
 		projectID = &v
 	}
 	out, err := h.service.ListInvoices(c.Request.Context(), &InvoiceFilter{
-		Status: c.Query("status"), Keyword: c.Query("keyword"), ProjectID: projectID, Page: page, PageSize: pageSize,
+		Status: c.Query("status"), Keyword: c.Query("keyword"), ProjectID: projectID,
+		Sort: c.Query("sort"), Order: c.Query("order"), Page: page, PageSize: pageSize,
 	})
 	if err != nil {
 		response.Error(c, err)

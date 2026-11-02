@@ -12,6 +12,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/modules/wecom/client"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
+	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
@@ -328,6 +329,19 @@ func (s *OrgSyncService) HandleEmployeeCallback(ctx context.Context, wxUserID st
 	return nil
 }
 
+// The direct pending-change columns the review list may sort by. The entity name and the diff summary
+// are computed after the query, so they are not sortable.
+var pendingChangeSortFields = map[string]string{
+	"wecom_id":    "wecom_id",
+	"entity_type": "entity_type",
+	"change_type": "change_type",
+	"status":      "status",
+	"reviewed_at": "reviewed_at",
+	"created_at":  "created_at",
+}
+
+const pendingChangeDefaultOrder = "created_at DESC, id DESC"
+
 // ListPendingChanges lists the staged review queue with optional filters.
 func (s *OrgSyncService) ListPendingChanges(ctx context.Context, filter *PendingChangeFilter) (*PendingChangeListResponse, error) {
 	if filter == nil {
@@ -370,6 +384,11 @@ func (s *OrgSyncService) ListPendingChanges(ctx context.Context, filter *Pending
 		whereClause = " WHERE " + strings.Join(conditions, " AND ")
 	}
 
+	orderBy, err := sorting.OrderBy(filter.Sort, filter.Order, pendingChangeSortFields, pendingChangeDefaultOrder, "id")
+	if err != nil {
+		return nil, err
+	}
+
 	var total int
 	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM wecom_sync_pending_changes%s`, whereClause)
 	if err := s.pool.QueryRow(ctx, countQuery, args...).Scan(&total); err != nil {
@@ -382,9 +401,9 @@ func (s *OrgSyncService) ListPendingChanges(ctx context.Context, filter *Pending
 		SELECT id, sync_record_id, entity_type, wecom_id, local_entity_id, change_type,
 		       proposed_data, current_data, diff_fields, status, reviewed_by, reviewed_at, created_at
 		FROM wecom_sync_pending_changes%s
-		ORDER BY created_at DESC
+		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, whereClause, argIndex, argIndex+1)
+	`, whereClause, orderBy, argIndex, argIndex+1)
 
 	rows, err := s.pool.Query(ctx, listQuery, args...)
 	if err != nil {

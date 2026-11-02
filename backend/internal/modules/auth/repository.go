@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -229,6 +230,19 @@ func (r *Repository) DeleteUser(ctx context.Context, id string) error {
 	return err
 }
 
+// The direct user columns the list may sort by. Roles, passkeys and the linked employee are extra
+// lookups per row, so they are not sortable.
+var userSortFields = map[string]string{
+	"username":      "u.username",
+	"name":          "u.name",
+	"status":        "u.status",
+	"auth_type":     "u.auth_type",
+	"created_at":    "u.created_at",
+	"last_login_at": "u.last_login_at",
+}
+
+const userDefaultOrder = "u.created_at DESC, u.id DESC"
+
 func (r *Repository) ListUsers(ctx context.Context, req *UserListRequest) ([]*User, int, error) {
 	// Build query
 	conditions := []string{"u.deleted_at IS NULL"}
@@ -253,10 +267,15 @@ func (r *Repository) ListUsers(ctx context.Context, req *UserListRequest) ([]*Us
 
 	whereClause := strings.Join(conditions, " AND ")
 
+	orderBy, err := sorting.OrderBy(req.Sort, req.Order, userSortFields, userDefaultOrder, "u.id")
+	if err != nil {
+		return nil, 0, err
+	}
+
 	// Count total
 	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM users u WHERE %s", whereClause)
 	var total int
-	err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
+	err = r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -289,9 +308,9 @@ func (r *Repository) ListUsers(ctx context.Context, req *UserListRequest) ([]*Us
 		       (SELECT count(*) FROM user_passkeys p WHERE p.user_id = u.id)
 		FROM users u
 		WHERE %s
-		ORDER BY u.created_at DESC
+		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, whereClause, argIdx, argIdx+1)
+	`, whereClause, orderBy, argIdx, argIdx+1)
 	args = append(args, pageSize, offset)
 
 	rows, err := r.pool.Query(ctx, query, args...)

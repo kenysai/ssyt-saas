@@ -546,6 +546,8 @@ func (h *Handler) ListPendingChanges(c *gin.Context) {
 	filter := &PendingChangeFilter{
 		Status:     c.Query("status"),
 		EntityType: c.Query("entity_type"),
+		Sort:       c.Query("sort"),
+		Order:      c.Query("order"),
 		Page:       parseIntParam(c, "page", 1),
 		PageSize:   parseIntParam(c, "page_size", 20),
 	}

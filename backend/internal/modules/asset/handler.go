@@ -136,6 +136,8 @@ func (h *Handler) List(c *gin.Context) {
 		Keyword:   c.Query("keyword"),
 		AssetType: c.Query("asset_type"),
 		Status:    c.Query("status"),
+		Sort:      c.Query("sort"),
+		Order:     c.Query("order"),
 	}
 	if p, err := strconv.Atoi(c.DefaultQuery("page", "1")); err == nil {
 		f.Page = p

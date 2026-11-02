@@ -101,6 +101,8 @@ func (h *Handler) ListClients(c *gin.Context) {
 	filter := &ClientFilter{
 		Name:     c.Query("name"),
 		Status:   c.Query("status"),
+		Sort:     c.Query("sort"),
+		Order:    c.Query("order"),
 		Page:     parseIntParam(c, "page", 1),
 		PageSize: parseIntParam(c, "page_size", 20),
 	}
@@ -238,6 +240,8 @@ func (h *Handler) ListProjects(c *gin.Context) {
 		Name:     c.Query("name"),
 		Code:     c.Query("code"),
 		Status:   c.Query("status"),
+		Sort:     c.Query("sort"),
+		Order:    c.Query("order"),
 		Page:     parseIntParam(c, "page", 1),
 		PageSize: parseIntParam(c, "page_size", 20),
 	}

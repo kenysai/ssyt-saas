@@ -322,7 +322,7 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 			body: map[string]any{"name": "候选人#N#", "phone": "1380000#N#", "email": "c#N#@example.com", "base_city": "上海",
 				"resume_text": "简历", "expected_salary": "20k", "source": "BOSS直聘", "stability_assessment": "稳定", "job_id": job}},
 		{route: "PUT /api/candidates/:id", path: fixed("/api/candidates/" + itoa(cand)), ok: 200,
-			body: map[string]any{"name": "候选人#N#", "phone": "1390000#N#", "email": "u#N#@example.com", "base_city": "上海",
+			body: map[string]any{"name": "候选人#N#", "phone": "1880000#N#", "email": "u#N#@example.com", "base_city": "上海",
 				"expected_salary": "20k", "source": "BOSS直聘", "stability_assessment": "稳定"}},
 		{route: "POST /api/candidates/:id/status", path: func() string { return cpath(newCandidate(), "/status") }, ok: 200,
 			body: map[string]any{"status": "淘汰", "reason": "能力不匹配", "note": "备注"}},

@@ -125,6 +125,8 @@ type CandidateFilter struct {
 type TrashFilter struct {
 	Keyword  string
 	DupOnly  bool
+	Sort     string
+	Order    string
 	Page     int
 	PageSize int
 }

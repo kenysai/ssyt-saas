@@ -165,6 +165,8 @@ export interface PendingChangeFilter {
   sync_record_id?: number
   status?: PendingChangeStatus
   entity_type?: 'department' | 'employee'
+  sort?: string
+  order?: 'asc' | 'desc'
   page?: number
   page_size?: number
 }
@@ -373,6 +375,8 @@ export const wecomApi = {
       if (params?.sync_record_id) query.set('sync_record_id', String(params.sync_record_id))
       if (params?.status) query.set('status', params.status)
       if (params?.entity_type) query.set('entity_type', params.entity_type)
+      if (params?.sort) query.set('sort', params.sort)
+      if (params?.order) query.set('order', params.order)
       if (params?.page) query.set('page', String(params.page))
       if (params?.page_size) query.set('page_size', String(params.page_size))
       return apiClient.get(`/api/wecom/sync/pending?${query}`) as Promise<ApiResponse<PendingChangeListResponse>>

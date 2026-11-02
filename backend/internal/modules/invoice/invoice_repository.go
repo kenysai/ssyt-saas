@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -122,6 +123,19 @@ func (r *Repository) GetInvoice(ctx context.Context, id int) (*Invoice, error) {
 }
 
 // ListInvoices returns one page of invoices, newest first, without their content.
+// The direct invoice columns the list may sort by. The Bill To name lives inside the JSONB content and the
+// project / issuer names come from joins, so they are not sortable here.
+var invoiceSortFields = map[string]string{
+	"invoice_no":   "i.invoice_no",
+	"invoice_date": "i.invoice_date",
+	"currency":     "i.currency",
+	"total":        "i.total",
+	"status":       "i.status",
+	"created_at":   "i.created_at",
+}
+
+const invoiceDefaultOrder = "i.invoice_date DESC, i.seq DESC, i.id DESC"
+
 func (r *Repository) ListInvoices(ctx context.Context, f *InvoiceFilter) ([]*Invoice, int, error) {
 	conds := []string{"TRUE"}
 	var args []any
@@ -139,6 +153,11 @@ func (r *Repository) ListInvoices(ctx context.Context, f *InvoiceFilter) ([]*Inv
 	}
 	where := strings.Join(conds, " AND ")
 
+	orderBy, err := sorting.OrderBy(f.Sort, f.Order, invoiceSortFields, invoiceDefaultOrder, "i.id")
+	if err != nil {
+		return nil, 0, err
+	}
+
 	var total int
 	if err := r.pool.QueryRow(ctx, `SELECT count(*) FROM invoices i WHERE `+where, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count invoices: %w", err)
@@ -146,8 +165,8 @@ func (r *Repository) ListInvoices(ctx context.Context, f *InvoiceFilter) ([]*Inv
 
 	args = append(args, f.PageSize, (f.Page-1)*f.PageSize)
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`SELECT %s FROM invoices i%s
-		WHERE %s ORDER BY i.invoice_date DESC, i.seq DESC LIMIT $%d OFFSET $%d`,
-		invoiceColumns, invoiceJoins, where, len(args)-1, len(args)), args...)
+		WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`,
+		invoiceColumns, invoiceJoins, where, orderBy, len(args)-1, len(args)), args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list invoices: %w", err)
 	}

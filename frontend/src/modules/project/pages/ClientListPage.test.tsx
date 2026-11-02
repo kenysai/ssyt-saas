@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
@@ -32,6 +32,24 @@ async function deleteAcme() {
   await userEvent.click(within(row).getByTestId('DeleteIcon').closest('button')!)
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '删除' }))
 }
+
+describe('ClientListPage: server sorting', () => {
+  it('sorts every client on the server and resets to the first page', async () => {
+    renderWithProviders(<ClientListPage />)
+    await screen.findByText('甲公司')
+
+    const nameHeader = screen.getByRole('columnheader', { name: /名称/ })
+    await userEvent.click(nameHeader)
+    await waitFor(() => expect(clientApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'name', order: 'asc', page: 1 })))
+
+    await userEvent.click(nameHeader)
+    await waitFor(() => expect(clientApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'name', order: 'desc', page: 1 })))
+
+    // The third click clears the sort, so the server's default order comes back.
+    await userEvent.click(nameHeader)
+    await waitFor(() => expect(clientApi.list).toHaveBeenLastCalledWith(expect.not.objectContaining({ sort: expect.anything() })))
+  })
+})
 
 describe('ClientListPage: deleting a client', () => {
   it('says the client still has active projects when the server answers 409', async () => {

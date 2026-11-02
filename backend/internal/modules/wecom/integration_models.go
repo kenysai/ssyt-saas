@@ -166,8 +166,10 @@ type PendingChangeFilter struct {
 	// no limit is applied by the service (callers always set it from the user's
 	// permissions); an empty non-nil slice matches nothing.
 	AllowedEntityTypes []string
-	Page         int
-	PageSize     int
+	Sort               string
+	Order              string
+	Page               int
+	PageSize           int
 }
 
 // PendingChangeListResponse is the paginated response for ListPendingChanges.

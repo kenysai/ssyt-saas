@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -190,6 +191,30 @@ func (r *Repository) GetByWeComUserID(ctx context.Context, wecomUserID string) (
 	return emp, nil
 }
 
+// The columns the employee list may be sorted by. Department, company, workplace, title and project columns are
+// resolved after the page is read, so they are not sortable here.
+var employeeSortFields = map[string]string{
+	"employee_no": "e.employee_no",
+	"name":        "e.name",
+	"base_city":   "e.base_city",
+	"hire_date":   "e.hire_date",
+	"status": `CASE e.status
+		WHEN 'active' THEN 0
+		WHEN 'pending' THEN 1
+		WHEN 'resigned' THEN 2
+		WHEN 'inactive' THEN 3
+		ELSE 4
+	END`,
+}
+
+const employeeDefaultOrder = `CASE e.status
+		WHEN 'active' THEN 0
+		WHEN 'pending' THEN 1
+		WHEN 'resigned' THEN 2
+		WHEN 'inactive' THEN 3
+		ELSE 4
+	END, e.name, e.id`
+
 // List lists employees with filtering
 func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Employee, int, error) {
 	var conditions []string
@@ -314,10 +339,15 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 
 	whereClause := strings.Join(conditions, " AND ")
 
+	orderBy, err := sorting.OrderBy(filter.Sort, filter.Order, employeeSortFields, employeeDefaultOrder, "e.id")
+	if err != nil {
+		return nil, 0, err
+	}
+
 	// Get total count
 	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM employees e WHERE %s", whereClause)
 	var total int
-	err := r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
+	err = r.pool.QueryRow(ctx, countQuery, args...).Scan(&total)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to count employees: %w", err)
 	}
@@ -351,15 +381,9 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 				e.created_at, e.updated_at, e.deleted_at
 		FROM employees e
 		WHERE %s
-		ORDER BY CASE e.status
-				WHEN 'active' THEN 0
-				WHEN 'pending' THEN 1
-				WHEN 'resigned' THEN 2
-				WHEN 'inactive' THEN 3
-				ELSE 4
-			END, e.name, e.id
+		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, whereClause, argIndex, argIndex+1)
+	`, whereClause, orderBy, argIndex, argIndex+1)
 
 	rows, err := r.pool.Query(ctx, listQuery, args...)
 	if err != nil {

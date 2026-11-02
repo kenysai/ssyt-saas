@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -98,6 +99,35 @@ const assetJoins = `
 	LEFT JOIN departments d ON d.id = a.department_id
 	LEFT JOIN employees me ON me.id = a.manager_id AND me.deleted_at IS NULL`
 
+// The direct columns of an asset a list request may sort by. Category, assignee, manager and department names
+// come from joins and the brand/model cell is assembled from two columns, so none of them is sortable here.
+var assetSortFields = map[string]string{
+	"asset_no": "a.asset_no",
+	"name":     "a.name",
+	"asset_type": `CASE a.asset_type
+		WHEN 'laptop' THEN 0
+		WHEN 'desktop' THEN 1
+		WHEN 'monitor' THEN 2
+		WHEN 'phone' THEN 3
+		WHEN 'tablet' THEN 4
+		WHEN 'peripheral' THEN 5
+		WHEN 'server' THEN 6
+		ELSE 7
+	END`,
+	"status": `CASE a.status
+		WHEN 'in_stock' THEN 0
+		WHEN 'assigned' THEN 1
+		WHEN 'under_repair' THEN 2
+		WHEN 'retired' THEN 3
+		ELSE 4
+	END`,
+	"location":        "a.location",
+	"purchase_date":   "a.purchase_date",
+	"warranty_expiry": "a.warranty_expiry",
+}
+
+const assetDefaultOrder = "a.id DESC"
+
 func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, error) {
 	if f.Page < 1 {
 		f.Page = 1
@@ -140,16 +170,21 @@ func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, er
 
 	where := strings.Join(conditions, " AND ")
 
+	orderBy, err := sorting.OrderBy(f.Sort, f.Order, assetSortFields, assetDefaultOrder, "a.id")
+	if err != nil {
+		return nil, 0, err
+	}
+
 	var total int
-	err := r.pool.QueryRow(ctx, fmt.Sprintf("SELECT COUNT(*) FROM assets a WHERE %s", where), args...).Scan(&total)
+	err = r.pool.QueryRow(ctx, fmt.Sprintf("SELECT COUNT(*) FROM assets a WHERE %s", where), args...).Scan(&total)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	offset := (f.Page - 1) * f.PageSize
 	args = append(args, f.PageSize, offset)
-	query := fmt.Sprintf(`SELECT %s %s WHERE %s ORDER BY a.id DESC LIMIT $%d OFFSET $%d`,
-		assetSelectCols, assetJoins, where, i, i+1)
+	query := fmt.Sprintf(`SELECT %s %s WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`,
+		assetSelectCols, assetJoins, where, orderBy, i, i+1)
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {

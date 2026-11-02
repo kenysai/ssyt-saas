@@ -58,6 +58,8 @@ export const userApi = {
     status?: string
     role_code?: string
     search?: string
+    sort?: string
+    order?: 'asc' | 'desc'
     page?: number
     page_size?: number
   }): Promise<ApiResponse<PaginatedResponse<User>>> => {
@@ -65,6 +67,8 @@ export const userApi = {
     if (params?.status) query.set('status', params.status)
     if (params?.role_code) query.set('role_code', params.role_code)
     if (params?.search) query.set('search', params.search)
+    if (params?.sort) query.set('sort', params.sort)
+    if (params?.order) query.set('order', params.order)
     if (params?.page) query.set('page', String(params.page))
     if (params?.page_size) query.set('page_size', String(params.page_size))
     return apiClient.get(`/api/users?${query}`) as Promise<ApiResponse<PaginatedResponse<User>>>

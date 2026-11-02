@@ -53,7 +53,7 @@ import {
   PersonSearch as MatchIcon,
   WorkOutlined as RecruitIcon,
 } from '@mui/icons-material'
-import { GridColDef } from '@mui/x-data-grid'
+import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow, type InvoicePartyOption } from '../api'
 import { employeeApi } from '@/modules/employee/api'
@@ -68,6 +68,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/apiError'
 import { parseTableFile, cleanText, exportToExcel } from '@/utils/importFile'
 import { dateOnly, formatDate, formatDateTime } from '@/utils/date'
+import { sortParams } from '@/utils/tableSort'
 
 const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
   pending: 'default',
@@ -525,6 +526,7 @@ export function ProjectListPage() {
   const [filterClientId, setFilterClientId] = useState<string>('')
   const [filterBuId, setFilterBuId] = useState<string>('')
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [sortModel, setSortModel] = useState<GridSortModel>([])
   const debouncedSearchName = useDebouncedValue(searchName)
   const [createModalVisible, setCreateModalVisible] = useState(false)
   const [editModalVisible, setEditModalVisible] = useState(false)
@@ -570,9 +572,10 @@ export function ProjectListPage() {
   const resetPage = () => setPaginationModel(m => ({ ...m, page: 0 }))
 
   const { data: projectsData, isFetching: loading, isError: listError } = useQuery({
-    queryKey: ['projects', { name: debouncedSearchName, status: filterStatus, client_id: filterClientId, bu_id: filterBuId }, paginationModel],
+    queryKey: ['projects', { name: debouncedSearchName, status: filterStatus, client_id: filterClientId, bu_id: filterBuId }, paginationModel, sortModel],
     queryFn: () => projectApi.list({
       name: debouncedSearchName || undefined,
+      ...sortParams(sortModel),
       status: filterStatus || undefined,
       client_id: filterClientId ? Number(filterClientId) : undefined,
       bu_id: filterBuId ? Number(filterBuId) : undefined,
@@ -1066,12 +1069,14 @@ export function ProjectListPage() {
       headerName: t('project.column.client'),
       flex: 1,
       minWidth: 120,
+      sortable: false,
       valueGetter: (_, row) => row.client?.name || '-',
     },
     {
       field: 'bu',
       headerName: t('project.column.bu'),
       width: 110,
+      sortable: false,
       valueGetter: (_, row) => row.bu?.name || '-',
     },
     {
@@ -1092,12 +1097,14 @@ export function ProjectListPage() {
       field: 'owner',
       headerName: t('project.column.owner'),
       width: 96,
+      sortable: false,
       valueGetter: (_, row) => row.owner?.name || '-',
     },
     {
       field: 'project_manager',
       headerName: t('project.column.projectManager'),
       width: 96,
+      sortable: false,
       valueGetter: (_, row) => row.project_manager?.name || '-',
     },
     {
@@ -1117,6 +1124,7 @@ export function ProjectListPage() {
       field: 'member_count',
       headerName: t('project.column.members'),
       width: 72,
+      sortable: false,
       align: 'center',
       headerAlign: 'center',
       renderCell: (params) => (
@@ -1235,6 +1243,9 @@ export function ProjectListPage() {
         paginationMode="server"
         paginationModel={paginationModel}
         onPaginationModelChange={setPaginationModel}
+        sortingMode="server"
+        sortModel={sortModel}
+        onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
         loading={loading}
       />
 

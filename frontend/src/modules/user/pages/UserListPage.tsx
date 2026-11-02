@@ -36,13 +36,14 @@ import {
   Link as LinkIcon,
   ContentCopy as CopyIcon,
 } from '@mui/icons-material'
-import { GridColDef } from '@mui/x-data-grid'
+import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
 import { userApi, type User, type Role } from '../api'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
 import { useToast, PageToolbar, DataTable, ListPageShell } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { sortParams } from '@/utils/tableSort'
 
 // The server answers with a full link when it knows the public address and with the
 // path otherwise; either way the admin gets something that opens in a browser.
@@ -55,6 +56,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   const debouncedSearch = useDebouncedValue(search)
   const [statusFilter, setStatusFilter] = useState('')
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 })
+  const [sortModel, setSortModel] = useState<GridSortModel>([])
 
   // Role assignment dialog
   const [roleDialogOpen, setRoleDialogOpen] = useState(false)
@@ -92,10 +94,11 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   const isAdmin = useAuthStore(s => !!s.user?.roles?.includes('admin'))
 
   const { data: usersData, isLoading: loading } = useQuery({
-    queryKey: ['users', debouncedSearch, statusFilter, paginationModel],
+    queryKey: ['users', debouncedSearch, statusFilter, paginationModel, sortModel],
     queryFn: () => userApi.listUsers({
       status: statusFilter || undefined,
       search: debouncedSearch || undefined,
+      ...sortParams(sortModel),
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
     }),
@@ -256,7 +259,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
     {
       // 0 = not activated yet (or only on WeCom); 1 = works, but one lost device locks
       // the person out; 2+ = has a spare.
-      field: 'passkey_count', headerName: t('user.field.passkeys'), width: 110,
+      field: 'passkey_count', headerName: t('user.field.passkeys'), width: 110, sortable: false,
       renderCell: (params) => {
         const n = (params.value as number | undefined) ?? 0
         return (
@@ -269,7 +272,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       },
     },
     {
-      field: 'roles', headerName: t('user.field.roles'), flex: 1.5, minWidth: 160,
+      field: 'roles', headerName: t('user.field.roles'), flex: 1.5, minWidth: 160, sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', height: '100%', gap: 0.5, py: 0.5 }}>
           {params.value?.map((r: Role) => <Chip key={r.id} label={r.name} size="small" color="primary" variant="outlined" />)}
@@ -293,6 +296,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       headerName: t('user.field.linkedEmployee'),
       flex: 1,
       minWidth: 120,
+      sortable: false,
       valueGetter: (_, row) => row.employee?.name || row.employee_name || '-',
     },
     {
@@ -371,6 +375,9 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
                 paginationMode="server"
                 paginationModel={paginationModel}
                 onPaginationModelChange={(pm) => setPaginationModel(pm)}
+                sortingMode="server"
+                sortModel={sortModel}
+                onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
                 pageSizeOptions={[10, 20, 50]}
                 loading={loading}
               />
@@ -419,6 +426,9 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
             paginationMode="server"
             paginationModel={paginationModel}
             onPaginationModelChange={(pm) => setPaginationModel(pm)}
+            sortingMode="server"
+            sortModel={sortModel}
+            onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
             pageSizeOptions={[10, 20, 50]}
             loading={loading}
           />

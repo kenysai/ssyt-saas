@@ -215,6 +215,8 @@ export const assetApi = {
     keyword?: string
     asset_type?: string
     status?: string
+    sort?: string
+    order?: 'asc' | 'desc'
     page?: number
     page_size?: number
   }) => {
@@ -222,6 +224,8 @@ export const assetApi = {
     if (params.keyword) q.set('keyword', params.keyword)
     if (params.asset_type) q.set('asset_type', params.asset_type)
     if (params.status) q.set('status', params.status)
+    if (params.sort) q.set('sort', params.sort)
+    if (params.order) q.set('order', params.order)
     if (params.page) q.set('page', String(params.page))
     if (params.page_size) q.set('page_size', String(params.page_size))
     return apiClient.get(`/api/assets?${q}`) as Promise<ApiResponse<AssetListResponse>>

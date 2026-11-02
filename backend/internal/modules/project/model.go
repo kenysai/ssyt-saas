@@ -353,6 +353,8 @@ type ImportProjectResult struct {
 type ClientFilter struct {
 	Name     string `json:"name"`
 	Status   string `json:"status"`
+	Sort     string `json:"sort"`
+	Order    string `json:"order"`
 	Page     int    `json:"page"`
 	PageSize int    `json:"page_size"`
 }
@@ -365,6 +367,8 @@ type ProjectFilter struct {
 	OwnerID          *int   `json:"owner_id"`
 	ProjectManagerID *int   `json:"project_manager_id"`
 	BUID             *int   `json:"bu_id"`
+	Sort             string `json:"sort"`
+	Order            string `json:"order"`
 	Page             int    `json:"page"`
 	PageSize         int    `json:"page_size"`
 }
