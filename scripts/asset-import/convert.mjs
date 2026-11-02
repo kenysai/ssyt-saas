@@ -2,6 +2,9 @@
 // 固资盘点表（.xls）→ 资产导入 staging 清单
 // 用法：node scripts/asset-import/convert.mjs <源文件.xls> <员工导出.tsv> <输出目录>
 //
+// 盘点范围（2026-11-02 确认）：只取四张表 —— 固定资产汇总表-公司内部-无锡、电子设备登记表、
+// 新采固资明细（无锡）、待报废明细；滴滴设备与供应商员工资产盘点表整体不导入。
+//
 // 员工导出：
 //   docker exec -i dgt-postgres psql -U dgt -d dgt_saas -At -F $'\t' -c "
 //     WITH RECURSIVE tree AS (
@@ -30,11 +33,9 @@ if (!src || !empPath || !outDir) {
 }
 
 const SHEET = {
-  S1: '在册员工资产盘点表（含滴滴资产）-无锡',
   S2: '固定资产汇总表-公司内部-无锡',
   S3: '新采固资明细（无锡）',
   S4: '待报废明细',
-  S5: '供应商员工资产盘点表（含滴滴资产）',
   S6: '电子设备登记表',
 }
 
@@ -65,12 +66,6 @@ function matchPerson(name) {
 }
 
 // ---------- 字段推断 ----------
-function suggestCode(code, person) {
-  const tail = code.slice(-4)
-  const hit = [...s2ByCode.values()].find((t) => t.asset_no.slice(-4) === tail && t.holder && cleanName(t.holder) === person)
-  return hit ? hit.asset_no : ''
-}
-
 const personLike = (s) => !!s && !/客户提供|滴滴|蚂蚁|已回寄|已归还|^徐州$|^西安$|^杭州$|^北京$|^上海$|待定|无$/.test(s)
 
 function assetType(name, model = '') {
@@ -216,7 +211,6 @@ const at = (r, i) => (r && r[i] != null ? r[i] : '')
 const s2 = read(SHEET.S2)
 const s2Rows = []
 const s2ByCode = new Map()
-const s2Uncoded = []
 const s2AmountDate = new Set()
 
 for (let i = 3; i < s2.length; i++) {
@@ -289,7 +283,6 @@ for (let i = 3; i < s2.length; i++) {
 
   s2Rows.push(row)
   if (assetNo) s2ByCode.set(assetNo, row)
-  else s2Uncoded.push(row)
   pushAsset({ ...row, source_sheet: SHEET.S2, source_row: i + 1 })
 }
 
@@ -390,12 +383,11 @@ for (const { i, r, type, model, holder, serial } of s6Rows) {
   const prev = norm(at(r, 10))
   const source = norm(at(r, 11))
   const rawSerial = serial
+  // 滴滴设备已移出盘点范围（2026-11-02 确认：只保留 4 张公司/客户表），整行跳过
+  if (/滴滴/.test(rawSerial) || /滴滴/.test(prev)) continue
   let ownership = 'company'
   let serialNumber = rawSerial
-  if (/滴滴/.test(rawSerial) || /滴滴/.test(prev)) {
-    ownership = 'didi'
-    serialNumber = ''
-  } else if (/蚂蚁/.test(rawSerial)) {
+  if (/蚂蚁/.test(rawSerial)) {
     ownership = 'client'
     serialNumber = ''
   } else if (/客户提供/.test(prev)) {
@@ -444,141 +436,6 @@ for (const { i, r, type, model, holder, serial } of s6Rows) {
   })
 }
 
-// ================= S1：在册员工（滴滴设备 + 交叉校验） =================
-// 2026-11-02 已确认：重复编号以汇总表（S2）为准，S1 的这些行作废
-const CODE_OWNER_FIXED = { 'SSYT-BU1-PC-0037': '申鑫', 'SSYT-BU1-LCD-0039': '陈颖' }
-
-const s1 = read(SHEET.S1)
-const s1Seen = new Map()
-for (let i = 2; i < s1.length; i++) {
-  const r = s1[i]
-  const person = cleanName(at(r, 2))
-  if (!person) continue
-  const bu = normBU(at(r, 1))
-  const base = norm(at(r, 3))
-  const slots = []
-  for (let k = 0; k < 4; k++) slots.push({ name: norm(at(r, 4 + k * 2)), code: norm(at(r, 5 + k * 2)) })
-
-  const label = slots.filter((s) => s.name || s.code).map((s) => s.name || s.code).join(' / ')
-  const pr = matchPerson(person)
-  if (pr.match !== 'unique') addHolder(person, SHEET.S1, bu, label)
-
-  for (const s of slots) {
-    if (!s.name && !s.code) continue
-    if (s.code.startsWith('SSYT')) {
-      if (s1Seen.has(s.code) && s1Seen.get(s.code) !== person) {
-        const fixed = CODE_OWNER_FIXED[s.code]
-        addIssue(
-          fixed ? 'info' : 'blocker',
-          '盘点表编号重复',
-          SHEET.S1, i + 1, s.code, person,
-          `同一编号也出现在 ${s1Seen.get(s.code)} 名下`,
-          fixed ? `已确认以汇总表为准：${fixed}，盘点表这一行作废` : '两人对质后保留一行'
-        )
-      }
-      s1Seen.set(s.code, person)
-      const target = s2ByCode.get(s.code)
-      if (!target) {
-        const guess = suggestCode(s.code, person)
-        const hint = guess ? `同使用人在汇总表使用的是 ${guess}，可能是编号写错` : /-\d{4,}$/.test(s.code) ? '编号位数异常（可能多打了数字）' : '确认编号是否正确/是否为新增资产'
-        addIssue('warn', '编号在汇总表不存在', SHEET.S1, i + 1, s.code, person, `盘点表编号 ${s.code} 在汇总表中找不到`, hint)
-      } else if (target.holder && cleanName(target.holder) !== person) {
-        const fixed = CODE_OWNER_FIXED[s.code]
-        addIssue(
-          fixed ? 'info' : 'warn',
-          '使用人冲突',
-          SHEET.S1, i + 1, s.code, person,
-          `盘点表使用人 ${person}，汇总表使用人 ${target.holder}`,
-          fixed ? `已确认以汇总表为准：${fixed}` : '以汇总表为准，确认是否换过人'
-        )
-      }
-      continue
-    }
-    if (s.code && !s.code.startsWith('SSYT')) {
-      addIssue('warn', '编号列不是编号', SHEET.S1, i + 1, s.name, person, `编号列内容：「${s.code}」`, '补编号或忽略')
-    }
-    // 无编号：滴滴设备直接建；公司设备尝试与汇总表无编号行匹配
-    const isDidi = /滴滴/.test(s.name)
-    if (isDidi) {
-      const idr = resolveHolder(person, SHEET.S1, i + 1, bu, `${s.name}（滴滴）`)
-      pushAsset({
-        source_sheet: SHEET.S1,
-        source_row: i + 1,
-        name: '笔记本电脑',
-        asset_type: 'laptop',
-        brand: '滴滴',
-        model: s.name,
-        status: 'assigned',
-        ownership: 'didi',
-        location: base,
-        ...idr,
-        department: idr.department || bu,
-        notes: '滴滴提供设备，盘点表未登记编号',
-      })
-    } else if (s.name) {
-      const family = assetType(s.name, '')
-      const candidates = s2Uncoded.filter((x) => cleanName(x.holder) === person && x.asset_type === family)
-      if (candidates.length) {
-        addIssue('info', '无编号公司资产已在汇总表', SHEET.S1, i + 1, '', person, `${s.name} 对应汇总表无编号行（第 ${candidates[0].row} 行）`, '不重复导入')
-      } else {
-        addIssue('warn', '无编号公司资产未匹配', SHEET.S1, i + 1, '', person, `${s.name}（${base || '无 BASE 地'}）在汇总表找不到对应记录`, '确认是否新资产，补进汇总表后导入')
-      }
-    }
-  }
-}
-
-// ================= S5：供应商员工 =================
-const s5 = read(SHEET.S5)
-for (let i = 2; i < s5.length; i++) {
-  const r = s5[i]
-  const person = cleanName(at(r, 2))
-  if (!person) continue
-  const bu = normBU(at(r, 1))
-  const slots = []
-  for (let k = 0; k < 3; k++) slots.push({ name: norm(at(r, 3 + k * 2)), code: norm(at(r, 4 + k * 2)) })
-
-  const pr = matchPerson(person)
-  if (pr.match !== 'unique') addHolder(person, SHEET.S5, bu, slots.map((s) => s.name).filter(Boolean).join(' / '))
-
-  for (const s of slots) {
-    if (!s.name) continue
-    if (s.code.startsWith('SSYT')) {
-      const target = s2ByCode.get(s.code)
-      if (!target) addIssue('warn', '编号在汇总表不存在', SHEET.S5, i + 1, s.code, person, '供应商盘点表编号不在汇总表', '确认')
-      else if (target.holder && cleanName(target.holder) !== person) {
-        addIssue('warn', '使用人冲突', SHEET.S5, i + 1, s.code, person, `供应商表使用人 ${person}，汇总表 ${target.holder}`, '确认')
-      }
-      continue // 公司显示器：已在汇总表，不重复建
-    }
-    const isDidi = /滴滴/.test(s.name)
-    const supplierDevice = /XSQ/.test(s.name)
-    if (!isDidi && !supplierDevice) {
-      // AOC/DELL 显示器没有编号：多半是汇总表里的无编号公司资产
-      const cand = /显示器/.test(s.name) && s2Uncoded.find((x) => cleanName(x.holder) === person && x.asset_type === 'monitor')
-      if (cand) {
-        addIssue('info', '无编号公司资产已在汇总表', SHEET.S5, i + 1, '', person, `${s.name} 对应汇总表无编号行（第 ${cand.row} 行）`, '不重复导入')
-      } else {
-        addIssue('warn', '无编号公司资产未匹配', SHEET.S5, i + 1, '', person, `${s.name} 在汇总表找不到对应记录`, '确认是否新资产')
-      }
-      continue
-    }
-    const idr = resolveHolder(person, SHEET.S5, i + 1, bu, `${s.name}（${isDidi ? '滴滴' : '供应商'}）`)
-    pushAsset({
-      source_sheet: SHEET.S5,
-      source_row: i + 1,
-      name: isDidi ? '笔记本电脑' : '显示器',
-      asset_type: isDidi ? 'laptop' : 'monitor',
-      brand: isDidi ? '滴滴' : /PHILIPS/i.test(s.code) ? 'PHILIPS' : '',
-      model: s.name,
-      status: 'assigned',
-      ownership: isDidi ? 'didi' : 'supplier',
-      department: bu,
-      ...idr,
-      notes: `${isDidi ? '滴滴提供' : '供应商提供'}设备，供应商员工持有`,
-    })
-  }
-}
-
 // ================= 输出 =================
 fs.mkdirSync(outDir, { recursive: true })
 const BOM = '\ufeff'
@@ -608,10 +465,8 @@ fs.writeFileSync(
 )
 
 // 未匹配持有人
-const supplierNames = new Set([...holders.keys()].filter((n) => holders.get(n).sheets.has(SHEET.S5)))
 const holderRows = [...holders.values()].map((h) => {
   if (h.classification === '组合写法') h.classification = '组合写法（需拆分）'
-  else if (supplierNames.has(h.name)) h.classification = '供应商员工'
   else if (NON_PERSON.test(h.name)) h.classification = '非人名/备注'
   else if (employees.has(h.name)) h.classification = '员工重名'
   else h.classification = '未入系统（徐州/异地/已离职）'
@@ -623,8 +478,7 @@ const holderRows = [...holders.values()].map((h) => {
     asset_count: String(h.assets.length),
     assets: [...new Set(h.assets)].join('；'),
     suggested_action:
-      h.classification === '供应商员工' ? '作为外部持有人（holder_name），不建员工'
-      : h.classification === '非人名/备注' ? '按备注处理，不建持有人'
+      h.classification === '非人名/备注' ? '按备注处理，不建持有人'
       : h.classification === '员工重名' ? '按 employee_no 指定具体员工'
       : h.classification === '组合写法（需拆分）' ? '拆成两条使用人记录'
       : '确认是否补录员工库，补录后按 employee_no 关联',
@@ -650,9 +504,7 @@ md.push('')
 md.push('| 归属 | 数量 |')
 md.push('|---|---:|')
 md.push(`| 公司自有 | ${company.length} |`)
-md.push(`| 滴滴 | ${external.filter((a) => a.ownership === 'didi').length} |`)
 md.push(`| 客户（蚂蚁/客户提供） | ${external.filter((a) => a.ownership === 'client').length} |`)
-md.push(`| 供应商 | ${external.filter((a) => a.ownership === 'supplier').length} |`)
 md.push(`| **合计** | **${staging.length}** |`)
 md.push('')
 md.push('## 按来源表')
