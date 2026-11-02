@@ -31,6 +31,9 @@ const opt = (name, fallback) => {
 const dryRun = !!flag('dry-run')
 const overwrite = !!flag('overwrite')
 const batchSize = Number(opt('batch', 100))
+// --file=doc/.../pending_decisions.csv pushes one table instead of the two staging files (a re-import of the form
+// "fill the gap columns, keep the rest" — it needs --overwrite so the asset_no matches update in place).
+const file = opt('file', null)
 const base = String(opt('url', process.env.ASSET_API || 'http://localhost:8080')).replace(/\/$/, '')
 const token = process.env.ASSET_TOKEN || 'mock-dev-token'
 
@@ -86,12 +89,14 @@ function readCsv(file) {
   })
 }
 
-const rows = ['staging_company.csv', 'staging_external.csv']
-  .map((f) => path.join(REPO, 'doc/asset-import', period, f))
-  .flatMap(readCsv)
+const rows = file
+  ? readCsv(path.resolve(REPO, String(file)))
+  : ['staging_company.csv', 'staging_external.csv']
+      .map((f) => path.join(REPO, 'doc/asset-import', period, f))
+      .flatMap(readCsv)
 
 const units = rows.reduce((n, r) => n + (r.quantity ?? 1), 0)
-console.log(`${period}: ${rows.length} rows (${units} units), ${rows.filter((r) => !r.asset_no).length} without asset_no`)
+console.log(`${file ?? period}: ${rows.length} rows (${units} units), ${rows.filter((r) => !r.asset_no).length} without asset_no`)
 
 if (dryRun) {
   console.log(JSON.stringify(rows.slice(0, 3), null, 2))
