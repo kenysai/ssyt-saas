@@ -53,13 +53,14 @@ test.describe('employees', () => {
 
   test('sorts the whole employee list on the server, not only the rows of the current page', async ({ page }) => {
     const prefix = uniq('SortEmp')
-    const names = Array.from({ length: 21 }, (_, i) => `${prefix}${String(i).padStart(2, '0')}`)
+    // One more than a default page of 100, so the largest name falls on page 2.
+    const names = Array.from({ length: 101 }, (_, i) => `${prefix}${String(i).padStart(2, '0')}`)
     const last = `${prefix}ZZ`
     for (const name of [...names, last]) employeeIds.push((await api.createEmployee(name)).id)
 
     await page.goto('/employees')
     await page.getByPlaceholder(t('employee.filter.searchName')).fill(prefix)
-    // The default (name ascending) first page holds the 20 smallest names; the largest is on page 2.
+    // The default (name ascending) first page holds the 100 smallest names; the largest is on page 2.
     await expect(gridRow(page, names[0])).toBeVisible()
     await expect(gridRow(page, last)).toHaveCount(0)
 
@@ -67,8 +68,8 @@ test.describe('employees', () => {
     await nameHeader.click() // ascending
     await nameHeader.click() // descending
 
-    // A client-side sort could only reorder the 20 rows it has, so the largest name would never appear and the
-    // smallest would stay in view. The server sorts all 22, so page 1 now starts with the largest.
+    // A client-side sort could only reorder the 100 rows it has, so the largest name would never appear and the
+    // smallest would stay in view. The server sorts all 102, so page 1 now starts with the largest.
     await expect(gridRow(page, last)).toBeVisible()
     await expect(gridRow(page, names[0])).toHaveCount(0)
   })
