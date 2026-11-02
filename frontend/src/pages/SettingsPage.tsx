@@ -1639,7 +1639,7 @@ function WeComBindSettings() {
       </Typography>
 
       {isLoading ? (
-        <Typography color="text.secondary">{t('common.loading')}</Typography>
+        <Typography color="text.secondary">{t('common.message.loading')}</Typography>
       ) : isBound ? (
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -1739,7 +1739,7 @@ function PasskeySettings() {
       )}
       {/* With a single Passkey, losing that device locks the account out. */}
       {isLoading ? (
-        <Typography variant="body2" color="text.secondary">{t('common.status.loading')}</Typography>
+        <Typography variant="body2" color="text.secondary">{t('common.message.loading')}</Typography>
       ) : passkeys.length === 0 ? (
         <Typography variant="body2" color="text.secondary">{t('settings.passkey.empty')}</Typography>
       ) : (
@@ -1749,7 +1749,7 @@ function PasskeySettings() {
               <TableCell>{t('settings.passkey.name')}</TableCell>
               <TableCell>{t('settings.passkey.addedAt')}</TableCell>
               <TableCell>{t('settings.passkey.lastUsed')}</TableCell>
-              <TableCell align="right">{t('common.field.actions')}</TableCell>
+              <TableCell align="right">{t('common.label.actions')}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>

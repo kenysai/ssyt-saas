@@ -20,6 +20,7 @@
     },
     "action": {
       "cancel": "取消",
+      "saving": "保存中...",
       "save": "保存",
       "create": "创建",
       "delete": "删除",

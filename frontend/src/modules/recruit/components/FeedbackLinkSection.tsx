@@ -130,7 +130,7 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
       toast.success(t('projectLink.wecomSendSuccess'))
       setWecomDialogOpen(false)
     } catch (e: unknown) {
-      toast.error(apiErrorMessage(e, t('common.toast.operationFailed')))
+      toast.error(apiErrorMessage(e, t('common.toast.actionFailed')))
     } finally {
       setWecomSending(false)
     }
@@ -243,7 +243,7 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
             {wecomMatching && (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <CircularProgress size={16} />
-                <Typography variant="caption" color="text.secondary">{t('common.status.loading')}</Typography>
+                <Typography variant="caption" color="text.secondary">{t('common.message.loading')}</Typography>
               </Box>
             )}
             {!wecomMatching && wecomMatchState === 'matched' && (

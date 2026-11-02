@@ -20,6 +20,7 @@
     },
     "action": {
       "cancel": "Cancel",
+      "saving": "Saving...",
       "save": "Save",
       "create": "Create",
       "delete": "Delete",
