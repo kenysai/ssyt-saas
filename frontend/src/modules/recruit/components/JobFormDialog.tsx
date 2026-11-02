@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Grid, MenuItem, TextField, Typography } from '@mui/material'
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Grid, MenuItem, TextField, Typography } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast } from '@/components'
+import { InfoHint, useToast } from '@/components'
 import { JOB_STATUSES, jobApi, teamApi, type Job, type JobStatus, type ProjectTeam } from '../api'
 import { errorMessage, jobStatusLabel, listOf } from '../utils'
 
@@ -129,7 +129,21 @@ export function JobFormDialog({ job, defaultTeamId, defaultTitle, onClose }: Job
             </Grid>
             <Grid size={{ xs: 12 }}>
               <TextField
-                label={t('recruit.field.job_description')}
+                label={
+                  <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>
+                    {t('recruit.field.job_description')}
+                    <InfoHint
+                      title={
+                        <Box>
+                          <Typography variant="subtitle2">{t('recruit.dialog.jdGuideTitle')}</Typography>
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <Typography key={n} variant="caption" component="div">{t(`recruit.dialog.jdGuide${n}`)}</Typography>
+                          ))}
+                        </Box>
+                      }
+                    />
+                  </Box>
+                }
                 multiline
                 minRows={10}
                 maxRows={16}
@@ -139,12 +153,6 @@ export function JobFormDialog({ job, defaultTeamId, defaultTitle, onClose }: Job
                 onChange={(e) => set({ job_description: e.target.value })}
                 slotProps={{ input: { sx: { fontFamily: 'monospace', fontSize: 13 } } }}
               />
-              <Alert severity="info" sx={{ mt: 1 }}>
-                <Typography variant="subtitle2">{t('recruit.dialog.jdGuideTitle')}</Typography>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <Typography key={n} variant="caption" component="div">{t(`recruit.dialog.jdGuide${n}`)}</Typography>
-                ))}
-              </Alert>
             </Grid>
           </Grid>
         </Box>

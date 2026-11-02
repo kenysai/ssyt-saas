@@ -8,7 +8,7 @@ import { Close as CloseIcon, Refresh as RefreshIcon, Search as SearchIcon } from
 import type { GridColDef, GridSortModel } from '@mui/x-data-grid'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { DataTable, ListPageShell, PageStats } from '@/components'
+import { DataTable, InfoHint, ListPageShell, PageStats } from '@/components'
 import { formatDate } from '@/utils/date'
 import { onboardingApi, type OnboardingItem, type OnboardingOverview, type OnboardingRisk, type OnboardingSort } from '../api'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
@@ -156,6 +156,7 @@ export function OnboardingOverviewPage() {
       }
       filters={
         <>
+          <InfoHint title={t('recruit.message.onboardingScope')} />
           <TextField
             size="small"
             placeholder={t('recruit.filter.onboardingKeyword')}
@@ -200,7 +201,6 @@ export function OnboardingOverviewPage() {
             ]}
           />
         </Box>
-        <Alert severity="info" sx={{ flexShrink: 0 }}>{t('recruit.message.onboardingScope')}</Alert>
         {preset && (
           <Alert severity="warning" sx={{ flexShrink: 0 }}>
             {t('recruit.message.onboardingPresetHides', { pending: num(overview?.pending_date_count) })}{' '}

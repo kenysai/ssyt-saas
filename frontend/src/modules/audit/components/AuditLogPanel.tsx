@@ -5,7 +5,7 @@ import type { GridColDef } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { useTranslation } from 'react-i18next'
-import { DataTable, PageStats, PageToolbar, useToast } from '@/components'
+import { DataTable, InfoHint, PageStats, PageToolbar, useToast } from '@/components'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { httpStatus } from '@/utils/httpStatus'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -148,8 +148,10 @@ export function AuditLogPanel() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
-      <Typography variant="h6" sx={{ mb: 1, flexShrink: 0 }}>{t('audit.title')}</Typography>
-      <Alert severity="info" sx={{ mb: 2, flexShrink: 0 }}>{t('audit.intro')}</Alert>
+      <Typography variant="h6" sx={{ mb: 1, flexShrink: 0, display: 'flex', alignItems: 'center' }}>
+        {t('audit.title')}
+        <InfoHint title={t('audit.intro')} />
+      </Typography>
       {status && !status.enabled && <Alert severity="warning" sx={{ mb: 2, flexShrink: 0 }}>{t('audit.status.disabled')}</Alert>}
       {status && status.enabled && !status.log_reads && <Alert severity="info" sx={{ mb: 2, flexShrink: 0 }}>{t('audit.status.readsOff')}</Alert>}
 

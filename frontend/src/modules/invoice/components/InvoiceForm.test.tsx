@@ -53,6 +53,7 @@ it('makes the invoice out to the project\'s entity, locks it, and sends the proj
 
   const dialog = await screen.findByRole('dialog', { name: '从项目与人员分配导入开票明细' })
   await userEvent.click(within(dialog).getByRole('button', { name: '仅带入客户抬头信息' }))
+  await userEvent.hover(await screen.findByTestId('info-hint'))
   await waitFor(() => expect(screen.getByText(/取自项目「Epos VN」/)).toBeInTheDocument())
   await waitForElementToBeRemoved(() => screen.queryByRole('dialog', { name: '从项目与人员分配导入开票明细' }))
 
@@ -70,7 +71,7 @@ it('makes the invoice out to the project\'s entity, locks it, and sends the proj
   const issuedDialog = await screen.findByRole('dialog', { name: '发票已生成' })
   await userEvent.click(within(issuedDialog).getByRole('button', { name: '关闭' }))
   await waitForElementToBeRemoved(() => screen.queryByRole('dialog', { name: '发票已生成' }))
-  expect(screen.queryByText(/取自项目「Epos VN」/)).toBeNull()
+  expect(screen.queryByTestId('info-hint')).toBeNull()
 })
 
 it('preserves the project when copying an invoice that was issued for one', async () => {
@@ -106,6 +107,7 @@ it('preserves the project when copying an invoice that was issued for one', asyn
     />,
   )
 
+  await userEvent.hover(await screen.findByTestId('info-hint'))
   await waitFor(() => expect(screen.getByText(/取自项目「Epos VN」/)).toBeInTheDocument())
   await userEvent.click(screen.getByRole('button', { name: '生成发票' }))
   await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ project_id: 5 })))

@@ -40,8 +40,8 @@ func (r *Repository) createWith(ctx context.Context, q rowQuerier, emp *Employee
 			name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
 			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
 			base_level, tech_stack, status, hire_date, birth_date, identity_number, address,
-			emergency_contact, emergency_phone, company_id, workplace_id, base_city, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $29)
+			emergency_contact, emergency_phone, company_id, workplace_id, base_city, is_project_resource, created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $30)
 		RETURNING id, created_at, updated_at
 	`
 
@@ -75,6 +75,7 @@ func (r *Repository) createWith(ctx context.Context, q rowQuerier, emp *Employee
 		emp.CompanyID,
 		emp.WorkplaceID,
 		emp.BaseCity,
+		emp.IsProjectResource,
 		now,
 	).Scan(&emp.ID, &emp.CreatedAt, &emp.UpdatedAt)
 
@@ -101,7 +102,7 @@ func (r *Repository) GetByID(ctx context.Context, id int) (*Employee, error) {
 			e.email, e.phone, e.telephone, e.avatar, e.thumb_avatar, e.qrcode,
 			e.gender, e.english_name, e.alias, e.position, e.external_position, e.main_department_id, e.hide_mobile,
 			e.base_level, e.tech_stack, e.status, e.hire_date, e.resign_date, e.birth_date, e.identity_number, e.address,
-			e.emergency_contact, e.emergency_phone, e.wecom_status, e.company_id, e.workplace_id, e.base_city,
+			e.emergency_contact, e.emergency_phone, e.wecom_status, e.company_id, e.workplace_id, e.base_city, e.is_project_resource,
 			e.created_at, e.updated_at, e.deleted_at
 		FROM employees e
 		WHERE e.id = $1 AND e.deleted_at IS NULL
@@ -114,7 +115,7 @@ func (r *Repository) GetByID(ctx context.Context, id int) (*Employee, error) {
 		&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile,
 		&emp.BaseLevel, &emp.TechStack, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
 		&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus, &emp.CompanyID,
-		&emp.WorkplaceID, &emp.BaseCity, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
+		&emp.WorkplaceID, &emp.BaseCity, &emp.IsProjectResource, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
 	)
 
 	if err != nil {
@@ -133,7 +134,7 @@ func (r *Repository) GetByEmployeeNo(ctx context.Context, employeeNo string) (*E
 		SELECT id, name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
 			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
 			base_level, tech_stack, status, hire_date, resign_date, birth_date, identity_number, address,
-			emergency_contact, emergency_phone, wecom_status, company_id, workplace_id, base_city,
+			emergency_contact, emergency_phone, wecom_status, company_id, workplace_id, base_city, is_project_resource,
 			created_at, updated_at, deleted_at
 		FROM employees
 		WHERE employee_no = $1 AND deleted_at IS NULL
@@ -146,7 +147,7 @@ func (r *Repository) GetByEmployeeNo(ctx context.Context, employeeNo string) (*E
 		&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile,
 		&emp.BaseLevel, &emp.TechStack, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
 		&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus, &emp.CompanyID,
-		&emp.WorkplaceID, &emp.BaseCity, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
+		&emp.WorkplaceID, &emp.BaseCity, &emp.IsProjectResource, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
 	)
 
 	if err != nil {
@@ -165,7 +166,7 @@ func (r *Repository) GetByWeComUserID(ctx context.Context, wecomUserID string) (
 		SELECT id, name, employee_no, wecom_userid, email, phone, telephone, avatar, thumb_avatar, qrcode,
 			gender, english_name, alias, position, external_position, main_department_id, hide_mobile,
 			base_level, tech_stack, status, hire_date, resign_date, birth_date, identity_number, address,
-			emergency_contact, emergency_phone, wecom_status, company_id, workplace_id, base_city,
+			emergency_contact, emergency_phone, wecom_status, company_id, workplace_id, base_city, is_project_resource,
 			created_at, updated_at, deleted_at
 		FROM employees
 		WHERE wecom_userid = $1 AND deleted_at IS NULL
@@ -178,7 +179,7 @@ func (r *Repository) GetByWeComUserID(ctx context.Context, wecomUserID string) (
 		&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile,
 		&emp.BaseLevel, &emp.TechStack, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
 		&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus, &emp.CompanyID,
-		&emp.WorkplaceID, &emp.BaseCity, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
+		&emp.WorkplaceID, &emp.BaseCity, &emp.IsProjectResource, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
 	)
 
 	if err != nil {
@@ -337,6 +338,18 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 		argIndex++
 	}
 
+	if position := textkey.Clean(filter.Position); position != "" {
+		conditions = append(conditions, fmt.Sprintf("%s = %s", textkey.SQL("e.position"), textkey.SQL(fmt.Sprintf("$%d::text", argIndex))))
+		args = append(args, position)
+		argIndex++
+	}
+
+	if filter.BaseLevel != "" {
+		conditions = append(conditions, fmt.Sprintf("e.base_level = $%d", argIndex))
+		args = append(args, filter.BaseLevel)
+		argIndex++
+	}
+
 	whereClause := strings.Join(conditions, " AND ")
 
 	orderBy, err := sorting.OrderBy(filter.Sort, filter.Order, employeeSortFields, employeeDefaultOrder, "e.id")
@@ -377,7 +390,7 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 			e.avatar, e.thumb_avatar, e.qrcode, e.gender, e.english_name, e.alias,
 			e.position, e.external_position, e.main_department_id, e.hide_mobile, e.base_level,
 			e.tech_stack, e.status, e.hire_date, e.resign_date, e.birth_date, e.identity_number, e.address,
-			e.emergency_contact, e.emergency_phone, e.wecom_status, e.company_id, e.workplace_id, e.base_city,
+			e.emergency_contact, e.emergency_phone, e.wecom_status, e.company_id, e.workplace_id, e.base_city, e.is_project_resource,
 				e.created_at, e.updated_at, e.deleted_at
 		FROM employees e
 		WHERE %s
@@ -400,7 +413,7 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 			&emp.Position, &emp.ExternalPosition, &emp.MainDepartmentID, &emp.HideMobile, &emp.BaseLevel,
 			&emp.TechStack, &emp.Status, &emp.HireDate, &emp.ResignDate, &emp.BirthDate, &emp.IdentityNumber,
 			&emp.Address, &emp.EmergencyContact, &emp.EmergencyPhone, &emp.WeComStatus, &emp.CompanyID,
-			&emp.WorkplaceID, &emp.BaseCity, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
+			&emp.WorkplaceID, &emp.BaseCity, &emp.IsProjectResource, &emp.CreatedAt, &emp.UpdatedAt, &emp.DeletedAt,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan employee: %w", err)
@@ -423,7 +436,7 @@ func (r *Repository) Update(ctx context.Context, emp *Employee) error {
 			external_position = $13, main_department_id = $14, hide_mobile = $15, base_level = $16,
 			tech_stack = $17, hire_date = $18, birth_date = $19, identity_number = $20, address = $21,
 			emergency_contact = $22, emergency_phone = $23, status = $24, resign_date = $25,
-			company_id = $27, workplace_id = $28, base_city = $29, updated_at = $26
+			company_id = $27, workplace_id = $28, base_city = $29, is_project_resource = $30, updated_at = $26
 		WHERE id = $1 AND deleted_at IS NULL
 	`
 
@@ -433,7 +446,7 @@ func (r *Repository) Update(ctx context.Context, emp *Employee) error {
 		emp.QRCode, emp.Gender, emp.EnglishName, emp.Alias, emp.Position, emp.ExternalPosition,
 		emp.MainDepartmentID, emp.HideMobile, emp.BaseLevel, emp.TechStack, emp.HireDate, emp.BirthDate, emp.IdentityNumber,
 		emp.Address, emp.EmergencyContact, emp.EmergencyPhone, emp.Status, emp.ResignDate, now, emp.CompanyID,
-		emp.WorkplaceID, emp.BaseCity,
+		emp.WorkplaceID, emp.BaseCity, emp.IsProjectResource,
 	)
 
 	if err != nil {
@@ -654,6 +667,7 @@ func (r *Repository) GetByEmployeeNos(ctx context.Context, nos []string) (map[st
 	}
 	return result, nil
 }
+
 // loadCompanies fills emp.Company for the given employees with one query.
 func (r *Repository) loadCompanies(ctx context.Context, emps ...*Employee) error {
 	ids := make([]int, 0, len(emps))

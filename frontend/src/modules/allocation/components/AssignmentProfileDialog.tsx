@@ -28,6 +28,7 @@ import {
   Add as AddIcon,
   Delete as DeleteIcon,
   Edit as EditIcon,
+  InfoOutlined as InfoOutlinedIcon,
   PushPin as PinIcon,
   PushPinOutlined as PinOutlinedIcon,
 } from '@mui/icons-material'
@@ -36,6 +37,7 @@ import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { dateOnly, formatDate, formatDateTime } from '@/utils/date'
 import { certificationApi, clientCertificationApi } from '@/modules/employee/api'
+import { ChangeSummary } from './ChangeSummary'
 import {
   allocationApi,
   type AssignmentTrackingNote,
@@ -46,12 +48,24 @@ import {
 
 const TRACKING_CATEGORIES: TrackingNoteCategory[] = ['general', 'cert', 'billing', 'transfer', 'onboarding']
 
+// A tab label with an ⓘ that explains the tab on hover, instead of a permanent Alert above the content.
+function TabLabel({ label, hint }: { label: string; hint: string }) {
+  return (
+    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+      {label}
+      <Tooltip title={hint}>
+        <InfoOutlinedIcon data-testid="tab-hint" sx={{ fontSize: 16, color: 'text.secondary' }} />
+      </Tooltip>
+    </Box>
+  )
+}
+
 interface Props {
   assignment: ProjectAssignment | null
   projectName?: string
   employeeName?: string
   employeeNo?: string
-  initialTab?: 0 | 1
+  initialTab?: 0 | 1 | 2
   onClose: () => void
 }
 
@@ -68,7 +82,7 @@ export function AssignmentProfileDialog({
   const queryClient = useQueryClient()
   const canEdit = useAuthStore((s) => s.hasPermission('allocation:edit'))
 
-  const [tab, setTab] = useState<0 | 1>(initialTab)
+  const [tab, setTab] = useState<0 | 1 | 2>(initialTab)
   const [role, setRole] = useState('')
   const [projectLevel, setProjectLevel] = useState('')
   const [plannedLeave, setPlannedLeave] = useState('')
@@ -126,6 +140,13 @@ export function AssignmentProfileDialog({
     enabled: !!id,
   })
   const trackingNotes = notesRes?.success ? notesRes.data : []
+
+  const { data: changesRes, isLoading: changesLoading } = useQuery({
+    queryKey: ['allocations', 'changes', 'assignment-audit', employeeId, projectId],
+    queryFn: () => allocationApi.listChanges({ employee_id: employeeId, project_id: projectId, page_size: 100 }),
+    enabled: !!id,
+  })
+  const auditRows = changesRes?.success ? changesRes.data.items : []
 
   const { data: allCertsRes } = useQuery({
     queryKey: ['certifications', 'all', employeeId],
@@ -327,7 +348,22 @@ export function AssignmentProfileDialog({
         <Box sx={{ px: 3, borderBottom: 1, borderColor: 'divider' }}>
           <Tabs value={tab} onChange={(_, v) => setTab(v)}>
             <Tab label={t('project.members.editDialog.tabProfile')} />
-            <Tab label={t('project.members.editDialog.tabTracking', { count: trackingNotes.length })} />
+            <Tab
+              label={
+                <TabLabel
+                  label={t('project.members.editDialog.tabTracking', { count: trackingNotes.length })}
+                  hint={t('project.members.tracking.hint')}
+                />
+              }
+            />
+            <Tab
+              label={
+                <TabLabel
+                  label={t('project.members.editDialog.tabAudit', { count: auditRows.length })}
+                  hint={t('project.members.audit.hint')}
+                />
+              }
+            />
           </Tabs>
         </Box>
 
@@ -529,7 +565,7 @@ export function AssignmentProfileDialog({
                 </Box>
               </Box>
             </Box>
-          ) : (
+          ) : tab === 1 ? (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
               {canEdit && (
                 <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
@@ -583,7 +619,6 @@ export function AssignmentProfileDialog({
                         size="small"
                         fullWidth
                         label={t('project.members.tracking.content')}
-                        placeholder={t('project.members.tracking.contentPlaceholder')}
                         value={noteContent}
                         onChange={(e) => setNoteContent(e.target.value)}
                       />
@@ -672,6 +707,44 @@ export function AssignmentProfileDialog({
                     </Paper>
                   ))}
                 </Box>
+              )}
+            </Box>
+          ) : null}
+          {tab === 2 && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              {assignment?.notes && (
+                <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2 }}>
+                  <Typography variant="caption" color="text.secondary">
+                    {t('project.members.audit.assignmentNotes')}
+                  </Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                    {assignment.notes}
+                  </Typography>
+                </Paper>
+              )}
+              {!changesLoading && auditRows.length === 0 ? (
+                <Alert severity="info">{t('project.members.audit.empty')}</Alert>
+              ) : (
+                auditRows.map((row) => (
+                  <Paper key={row.id} variant="outlined" sx={{ p: 1.5, borderRadius: 2 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 0.75 }}>
+                      <Chip size="small" label={t(`allocation.label.changeAction.${row.action}`, { defaultValue: row.action })} />
+                      <Typography variant="caption" color="text.secondary">
+                        {formatDateTime(row.occurred_at)}
+                      </Typography>
+                      {row.source === 'backfill' && (
+                        <Chip size="small" variant="outlined" label={t('project.members.audit.backfill')} />
+                      )}
+                    </Box>
+                    <Typography variant="body2">
+                      <ChangeSummary row={row} />
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {t('allocation.column.operator')}: {row.operator_name ?? t('allocation.label.unknownOperator')}
+                      {row.remark ? ` · ${row.remark}` : ''}
+                    </Typography>
+                  </Paper>
+                ))
               )}
             </Box>
           )}

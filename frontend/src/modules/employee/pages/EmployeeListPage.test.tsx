@@ -30,7 +30,7 @@ const workplaces = [
 ]
 
 const emp = (id: number, name: string, extra: Partial<Employee> = {}) =>
-  ({ id, name, employee_no: `E${id}`, base_level: 'senior', status: 'active', company_id: 1, company: { id: 1, name: '江苏盛世云图数字科技有限公司', display_name: '盛世云图' }, departments: [], ...extra }) as Employee
+  ({ id, name, employee_no: `E${id}`, base_level: 'senior', status: 'active', is_project_resource: true, company_id: 1, company: { id: 1, name: '江苏盛世云图数字科技有限公司', display_name: '盛世云图' }, departments: [], ...extra }) as Employee
 const zhang = emp(1, '张三', {
   base_city: '上海', workplace_id: 10, workplace: { id: 10, name: '陆家嘴' }, hire_date: '2024-03-15T00:00:00Z',
 })
@@ -58,14 +58,14 @@ afterEach(() => {
   useAuthStore.setState({ permissions: [], user: null })
 })
 
-const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = []) => {
+const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = [], positions: string[] = []) => {
   const list = vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [zhang, li, wang], total: 3, page: 1, pageSize: 20 }))
   vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok(suggestions))
   vi.spyOn(employeeApi, 'get').mockImplementation(async (id: number) => ok([zhang, li, wang].find((e) => e.id === id)!))
   vi.spyOn(companyApi, 'list').mockResolvedValue(ok(companies))
   vi.spyOn(workplaceApi, 'list').mockResolvedValue(ok(workplaceList))
   vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments }) as never)
-  vi.spyOn(positionConfigApi, 'getActive').mockResolvedValue(ok([]) as never)
+  vi.spyOn(positionConfigApi, 'getActive').mockResolvedValue(ok(positions.map((name, i) => ({ id: i + 1, name, category: 'tech', sort_order: i, is_active: true, created_at: '', updated_at: '' }))) as never)
   vi.spyOn(techStackConfigApi, 'listActive').mockResolvedValue(ok([]) as never)
   vi.spyOn(projectApi, 'options').mockResolvedValue(ok([]) as never)
   renderWithProviders(<EmployeeListPage />)
@@ -190,6 +190,32 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     await userEvent.click(await screen.findByText('无数据', { selector: 'span' }))
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ department_id: -1 })))
   })
+
+  it('filters by position, and the level follows the chosen position and can be 全部', async () => {
+    const list = show(workplaces, [], ['研发工程师', '产品经理'])
+    await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
+
+    const level = selectOf(screen, '岗位层级')
+    expect(level).toHaveAttribute('aria-disabled', 'true')
+
+    await choose(selectOf(screen, '岗位'), '研发工程师')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ position: '研发工程师' })))
+    expect(level).not.toHaveAttribute('aria-disabled', 'true')
+    expect(await optionNames(level)).toEqual(['全部', '实习', '初级', '中级', '高级', '资深', '专家'])
+
+    await choose(level, '中级')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ position: '研发工程师', base_level: 'mid' })))
+
+    await choose(level, '全部')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ position: '研发工程师', base_level: '' })))
+
+    // A new position starts from 全部 again.
+    await choose(level, '高级')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ base_level: 'senior' })))
+    await choose(selectOf(screen, '岗位'), '产品经理')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ position: '产品经理', base_level: '' })))
+  })
 })
 
 describe('EmployeeListPage: workplace and Base地 in the form', () => {
@@ -269,6 +295,34 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     const body = create.mock.calls[0][0]
     expect(body.workplace_id).toBeUndefined()
     expect(body.base_city).toBeUndefined()
+  })
+
+  it('marks a new employee as internal when the box is unchecked', async () => {
+    show()
+    const create = vi.spyOn(employeeApi, 'create').mockResolvedValue(ok(li))
+    const dialog = await openAdd()
+    await userEvent.type(within(dialog).getByLabelText(/^姓名/), '内部人员')
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: '项目人员' }))
+    await save(dialog)
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: '内部人员', is_project_resource: false })))
+  })
+
+  it('loads the internal flag on an edit without tagging the name', async () => {
+    show()
+    const internal = emp(4, '内部员工', { is_project_resource: false })
+    vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [internal], total: 1, page: 1, pageSize: 20 }))
+    vi.spyOn(employeeApi, 'get').mockResolvedValue(ok(internal))
+    await userEvent.click(screen.getByRole('button', { name: '刷新' }))
+    const row = await rowOf('内部员工')
+    expect(within(row).queryByText('内部')).not.toBeInTheDocument()
+    expect(within(row).queryByText('非项目人员')).not.toBeInTheDocument()
+    const dialog = await openEdit('内部员工')
+    expect(within(dialog).getByText('工号 E4 · 在职')).toBeInTheDocument()
+    expect(within(dialog).getByText(/非项目人员/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('checkbox', { name: '项目人员' })).not.toBeChecked()
+    const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(internal))
+    await save(dialog)
+    await waitFor(() => expect(update).toHaveBeenCalledWith(4, expect.objectContaining({ is_project_resource: false })))
   })
 
   it('starts an edit with what the employee has, and an untouched save sends the same values back', async () => {
@@ -401,6 +455,20 @@ describe('EmployeeListPage: import', () => {
     expect(within(row).getByText('天府软件园')).toBeInTheDocument()
     const empty = within(dialog).getByText('李小红').closest('tr') as HTMLElement
     expect(within(empty).getAllByText('-').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('keeps the department optional: a blank cell reads 留空 and is sent without departments', async () => {
+    show()
+    const imp = vi.spyOn(employeeApi, 'import').mockResolvedValue(ok({ total: 1, created: 0, updated: 1, skipped: 0, errors: 0, rows: [] }))
+    await upload('姓名,工号,等级\n王小明,E100,高级\n')
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('部门（留空不修改）')).toBeInTheDocument()
+    const row = within(dialog).getByText('王小明').closest('tr') as HTMLElement
+    expect(within(row).getByText('留空')).toBeInTheDocument()
+    expect(within(dialog).queryByText('部分行存在问题（橙/红框），请在表格中直接填写后再提交')).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: '导入 1 条' }))
+    await waitFor(() => expect(imp).toHaveBeenCalled())
+    expect(imp.mock.calls[0][0][0]).toMatchObject({ name: '王小明', employee_no: 'E100', base_level: 'senior', department_ids: [] })
   })
 
   it('sends the two columns with the rows (also from the Chinese headers 姓名/Base地/职场)', async () => {

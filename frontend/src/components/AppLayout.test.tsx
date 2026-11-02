@@ -80,6 +80,25 @@ describe('AppLayout', () => {
     })
   })
 
+  describe('the order of the menu groups', () => {
+    it('puts the human resources group after projects and business', () => {
+      renderWithProviders(
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route path="*" element={<div>page</div>} />
+          </Route>
+        </Routes>,
+        { route: '/' },
+      )
+      const sideNav = screen.getAllByRole('navigation')[1]
+      const headings = within(sideNav)
+        .getAllByText(/^(组织与人员|项目与业务|人力资源)$/)
+        .map((el) => el.textContent)
+      expect(headings).toEqual(['组织与人员', '项目与业务', '人力资源'])
+      expect(within(sideNav).getByRole('button', { name: '招聘管理' })).toBeInTheDocument()
+    })
+  })
+
   describe('the allocation sub-menu', () => {
     const at = (route: string) =>
       renderWithProviders(

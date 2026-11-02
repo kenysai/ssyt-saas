@@ -45,7 +45,8 @@
       "actions": "Actions",
       "keyword": "Keyword",
       "gender": "Gender",
-      "index": "#"
+      "index": "#",
+      "hint": "Hint"
     },
     "option": {
       "all": "All",
@@ -466,7 +467,9 @@
       "project": "Project",
       "company": "Company",
       "workplace": "Workplace",
-      "baseCity": "Base city"
+      "baseCity": "Base city",
+      "position": "Position",
+      "level": "Job level"
     },
     "status": {
       "active": "Active",
@@ -477,8 +480,7 @@
     "label": {
       "sectionBasic": "Basic info",
       "sectionOrg": "Organization & role",
-      "sectionContact": "Contact",
-      "sectionSkill": "Skills",
+      "sectionContact": "Contact & skills",
       "sectionProject": "Project assignment",
       "fromCandidateBanner": "Filled in from the accepted offer of candidate \"{{name}}\". Please add what the offer does not have: departments, level, gender and so on.",
       "fromCandidateDropped": "These could not be taken from the offer, please choose them: {{fields}}",
@@ -498,8 +500,11 @@
       "email": "Email",
       "phone": "Phone",
       "position": "Position",
+      "department": "Department",
       "techStack": "Tech Stack",
       "baseLevel": "Level",
+      "projectResource": "Project resource",
+      "projectResourceHint": "When unchecked, the employee is treated as a non-project employee and left out of project input, idle and workload reports.",
       "displayTitle": "Title",
       "hireDate": "Hire Date",
       "primaryDept": "Primary Dept",
@@ -559,11 +564,13 @@
     },
     "import": {
       "dialogTitle": "Import Employees",
-      "csvHint": "Supports CSV / Excel files. Headers (zh/en supported): name/姓名, english_name/英文名, employee_no/工号, wecom_userid/账号, gender/性别, email/邮箱, phone/手机, telephone/座机, alias/别名, position/岗位, base_level/等级, tech_stack/技术栈 (separate several with |), hire_date/入职日期, department_ids/部门id or 部门 (department IDs, or names / paths such as Company/Tech; separate several with |), primary_dept_id/主部门id, base_city/Base地, workplace/职场 (workplace name; must be a workplace of the row's company). Downloading the template and filling it in is recommended.",
+      "csvHint": "Supports CSV / Excel files. Headers (zh/en supported): name/姓名, english_name/英文名, employee_no/工号, wecom_userid/账号, gender/性别, email/邮箱, phone/手机, telephone/座机, alias/别名, position/岗位, base_level/等级, tech_stack/技术栈 (separate several with |), hire_date/入职日期, department_ids/部门id or 部门 (department IDs, or names / paths such as Company/Tech; separate several with |), primary_dept_id/主部门id, base_city/Base地, workplace/职场 (workplace name; must be a workplace of the row's company). Downloading the template and filling it in is recommended. Blank cells leave existing data unchanged; a blank department keeps the current departments.",
       "selectFile": "Select File",
       "fileSelected": "Selected: {{name}}, {{count}} records parsed",
       "hasWarnings": "Some rows have issues (orange/red border). Fill them in the table before submitting.",
       "issueColumn": "Issues",
+      "departmentColumn": "Department (leave blank to keep)",
+      "leaveBlank": "Blank",
       "missingNoCount": "{{count}} rows missing employee number",
       "importing": "Importing...",
       "submitButton": "Import {{count}} records",
@@ -629,7 +636,8 @@
       "workplaceHint": "Any active workplace can be chosen, whatever the employee's company",
       "workplaceNoOptions": "No workplace to choose yet. Add one under System settings > Workplaces",
       "workplaceInactive": "{{name}} (inactive)",
-      "baseCityHint": "Pick from the list or type another city (up to 50 characters)"
+      "baseCityHint": "Pick from the list or type another city (up to 50 characters)",
+      "primaryDeptNoDept": "Select a department first"
     }
   },
   "org": {
@@ -1342,6 +1350,8 @@
     },
     "members": {
       "title": "Project members - {{name}}",
+      "searchPlaceholder": "Search by name or employee no.",
+      "noMatch": "No matching member",
       "empty": "Nobody is on this project right now",
       "employee": "Name",
       "employeeNo": "Employee No.",
@@ -1369,6 +1379,7 @@
         "subtitle": "Project: {{project}} (No.: {{employeeNo}})",
         "tabProfile": "Onsite Profile",
         "tabTracking": "Tracking Notes ({{count}})",
+        "tabAudit": "Audit Log ({{count}})",
         "sectionAssignment": "Role & Level",
         "sectionClient": "Client & Mentor Info",
         "sectionCert": "Client & Project Certifications",
@@ -1392,7 +1403,7 @@
         "category": "Category",
         "eventDate": "Event Date",
         "content": "Content",
-        "contentPlaceholder": "Record certification defense, billing changes, transfer plans, onboarding enablement, or daily follow-ups (editable & deletable)",
+        "hint": "Record certification defense, billing changes, transfer plans, onboarding enablement, or daily follow-ups (editable & deletable)",
         "isPinned": "Pin this note",
         "pin": "Pin",
         "unpin": "Unpin",
@@ -1412,6 +1423,12 @@
           "transfer": "Transfer / Release",
           "onboarding": "Onboarding"
         }
+      },
+      "audit": {
+        "hint": "System operations such as joining, adjusting, leaving and batch assignment",
+        "assignmentNotes": "Assignment note",
+        "empty": "No audit log yet",
+        "backfill": "Backfilled history"
       }
     },
     "billingType": {
@@ -5141,6 +5158,7 @@
       "id": "ID",
       "identity_number": "ID number",
       "ids": "IDs",
+      "is_project_resource": "Include in project input",
       "inbound_note": "Inbound note",
       "include_charts": "Include charts",
       "index": "Position in the list",

@@ -16,7 +16,7 @@ import { AuditLogPanel } from '@/modules/audit/components/AuditLogPanel'
 import { RoleManagement } from '@/modules/user/components/RoleManagement'
 import { UserListPage } from '@/modules/user/pages/UserListPage'
 import { positionConfigApi, type PositionConfig, type ReorderItem, type ImportPositionRow, type ImportPositionResult, type ImportPositionResultRow } from '@/modules/position_config/api'
-import { useToast, ConfirmDialog, ImportDialog } from '@/components'
+import { useToast, ConfirmDialog, ImportDialog, InfoHint } from '@/components'
 import { parseTableFile, cleanText } from '@/utils/importFile'
 import {
   DndContext,
@@ -1724,7 +1724,10 @@ function PasskeySettings() {
   return (
     <Box sx={{ maxWidth: 600 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-        <Typography variant="h6">{t('settings.passkey.title')}</Typography>
+        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center' }}>
+          {t('settings.passkey.title')}
+          {!isLoading && passkeys.length === 1 && <InfoHint title={t('settings.passkey.addSecondDevice')} />}
+        </Typography>
         <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd} disabled={!window.PublicKeyCredential}>
           {t('settings.passkey.add')}
         </Button>
@@ -1735,9 +1738,6 @@ function PasskeySettings() {
         </Typography>
       )}
       {/* With a single Passkey, losing that device locks the account out. */}
-      {!isLoading && passkeys.length === 1 && (
-        <Alert severity="info" sx={{ mb: 2 }}>{t('settings.passkey.addSecondDevice')}</Alert>
-      )}
       {isLoading ? (
         <Typography variant="body2" color="text.secondary">{t('common.status.loading')}</Typography>
       ) : passkeys.length === 0 ? (

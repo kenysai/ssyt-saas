@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, Switch, TextField, Typography } from '@mui/material'
+import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, Switch, TextField, Typography } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, ArrowUpward as UpIcon, ArrowDownward as DownIcon } from '@mui/icons-material'
 import type { GridColDef } from '@mui/x-data-grid'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, useToast } from '@/components'
+import { ConfirmDialog, DataTable, InfoHint, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { httpStatus } from '@/utils/httpStatus'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -122,12 +122,14 @@ export function BaseCitySettings() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
-        <Typography variant="h6">{t('baseCity.title')}</Typography>
+        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center' }}>
+          {t('baseCity.title')}
+          <InfoHint title={t('baseCity.intro')} />
+        </Typography>
         {canEdit && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => openDialog(null)}>{t('baseCity.action.add')}</Button>
         )}
       </Box>
-      <Alert severity="info" sx={{ mb: 2, flexShrink: 0 }}>{t('baseCity.intro')}</Alert>
       <Box sx={{ flex: 1, minHeight: 320, display: 'flex', flexDirection: 'column' }}>
         {/* paginated: the grid shows at most 100 rows at a time and the list is meant to keep growing */}
         <DataTable

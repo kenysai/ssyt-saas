@@ -5,7 +5,7 @@ import {
 import { Close as CloseIcon, UploadFile as UploadIcon } from '@mui/icons-material'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, useToast } from '@/components'
+import { ConfirmDialog, InfoHint, useToast } from '@/components'
 import {
   RESERVE_DIRECTIONS, RESERVE_REASONS, SOURCES, candidateApi, jobApi, type ArchiveRecord, type IntakeEvent, type Job, type TrashDuplicate,
 } from '../api'
@@ -198,13 +198,15 @@ export function ResumeUploadDialog({ onClose, onManual, onOpenCandidate, default
   return (
     <Dialog open onClose={running ? undefined : onClose} maxWidth="md" fullWidth>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        {title}
+        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+          {title}
+          <InfoHint title={t('recruit.intake.upload.hint')} />
+        </Box>
         <IconButton size="small" aria-label={t('common.action.close')} disabled={running} onClick={onClose}><CloseIcon /></IconButton>
       </DialogTitle>
       <DialogContent>
         {phase === 'form' ? (
           <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="info">{t('recruit.intake.upload.hint')}</Alert>
             <Paper variant="outlined" sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2, borderStyle: 'dashed' }}>
               <UploadIcon color="primary" />
               <Box sx={{ flex: 1, minWidth: 0 }}>

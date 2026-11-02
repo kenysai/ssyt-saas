@@ -258,6 +258,8 @@ export interface AssignmentChangeLogPage {
 export interface ChangeLogFilter {
   project?: string
   employee?: string
+  project_id?: number
+  employee_id?: number
   operator?: string
   action?: ChangeAction[]
   start_date?: string // Beijing day, YYYY-MM-DD

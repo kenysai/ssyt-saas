@@ -7,7 +7,7 @@ import {
 } from '@mui/material'
 import { Block as VoidIcon, ContentCopy as CopyIcon, Download as DownloadIcon, Link as LinkIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
 import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
-import { DataTable, ListPageShell, useToast } from '@/components'
+import { DataTable, InfoHint, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -238,7 +238,10 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
       </ListPageShell>
 
       <Dialog open={!!linking} onClose={() => setLinking(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('invoice.dialog.linkProjectTitle', { no: linking?.invoice_no })}</DialogTitle>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center' }}>
+          {t('invoice.dialog.linkProjectTitle', { no: linking?.invoice_no })}
+          <InfoHint title={t('invoice.dialog.linkProjectHint')} />
+        </DialogTitle>
         <DialogContent>
           <Typography variant="body2" sx={{ mb: 2 }} color="text.secondary">
             {linking?.bill_to_name}
@@ -252,7 +255,6 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
             onChange={(_, v) => setLinkProjectID(v?.id ?? null)}
             renderInput={(params) => <TextField {...params} size="small" label={t('invoice.field.project')} />}
           />
-          <Alert severity="info" sx={{ mt: 2 }}>{t('invoice.dialog.linkProjectHint')}</Alert>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setLinking(null)}>{t('common.action.cancel')}</Button>

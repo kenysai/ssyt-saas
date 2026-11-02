@@ -8,7 +8,7 @@ import {
 } from '@mui/icons-material'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, useToast } from '@/components'
+import { ConfirmDialog, InfoHint, useToast } from '@/components'
 import { companyApi, type Company } from '@/modules/company/api'
 import { workplaceApi, type Workplace } from '@/modules/workplace/api'
 import {
@@ -476,10 +476,12 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
       <Dialog open={emailDialog !== null} onClose={() => setEmailDialog(null)} maxWidth="md" fullWidth>
         {emailDialog && (
           <>
-            <DialogTitle>{t('projectLink.offerEmailDialogTitle')}</DialogTitle>
+            <DialogTitle sx={{ display: 'flex', alignItems: 'center' }}>
+              {t('projectLink.offerEmailDialogTitle')}
+              <InfoHint title={t('projectLink.offerEmailDialogHint')} />
+            </DialogTitle>
             <DialogContent>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-                <Alert severity="info">{t('projectLink.offerEmailDialogHint')}</Alert>
                 {!emailDialog.to.trim() && (
                   <Alert severity="warning">{t('projectLink.offerEmailMissingWarn')}</Alert>
                 )}

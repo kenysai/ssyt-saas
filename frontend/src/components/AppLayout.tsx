@@ -92,6 +92,32 @@ const menuGroups: MenuGroupDef[] = [
     ],
   },
   {
+    key: 'work',
+    labelKey: 'nav.groupWork',
+    items: [
+      {
+        key: '/projects',
+        icon: <FolderIcon />,
+        labelKey: 'nav.projects',
+        menuCode: 'menu:projects',
+        children: [
+          { key: '/projects', labelKey: 'nav.projectsList', exact: true },
+          { key: '/projects/clients', labelKey: 'nav.projectsClients' },
+        ],
+      },
+      {
+        key: '/allocation',
+        icon: <AccountTreeIcon />,
+        labelKey: 'nav.allocation',
+        menuCode: 'menu:allocation',
+        children: [
+          { key: '/allocation', labelKey: 'nav.allocationOverview', exact: true },
+          { key: '/allocation/changes', labelKey: 'nav.allocationChanges' },
+        ],
+      },
+    ],
+  },
+  {
     // Human resources. Recruitment ends when someone becomes an employee, so it is its own
     // function and not part of the organization data; other HR capabilities (onboarding,
     // probation, offboarding, ...) are expected to be added here.
@@ -134,32 +160,6 @@ const menuGroups: MenuGroupDef[] = [
           { key: '/hr/teams', labelKey: 'nav.hrTeams' },
           { key: '/hr/trash', labelKey: 'nav.hrTrash' },
           { key: '/hr/settings', labelKey: 'nav.hrSettings', permission: 'recruit:settings' },
-        ],
-      },
-    ],
-  },
-  {
-    key: 'work',
-    labelKey: 'nav.groupWork',
-    items: [
-      {
-        key: '/projects',
-        icon: <FolderIcon />,
-        labelKey: 'nav.projects',
-        menuCode: 'menu:projects',
-        children: [
-          { key: '/projects', labelKey: 'nav.projectsList', exact: true },
-          { key: '/projects/clients', labelKey: 'nav.projectsClients' },
-        ],
-      },
-      {
-        key: '/allocation',
-        icon: <AccountTreeIcon />,
-        labelKey: 'nav.allocation',
-        menuCode: 'menu:allocation',
-        children: [
-          { key: '/allocation', labelKey: 'nav.allocationOverview', exact: true },
-          { key: '/allocation/changes', labelKey: 'nav.allocationChanges' },
         ],
       },
     ],

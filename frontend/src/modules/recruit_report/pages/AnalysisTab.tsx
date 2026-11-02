@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Box, ToggleButton, ToggleButtonGroup } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { ReportLayout } from '@/modules/report/components/ReportLayout'
+import { InfoHint } from '@/components'
 import { DateField } from '../components/DateField'
 import { REPORT_KEY, useFreshRefresh, useRecruitExport } from '../hooks'
 import { presetOf, presetRange, RANGE_PRESETS, rangeProblem, todayBeijing, type RangePreset } from '../utils'
@@ -35,6 +36,7 @@ export function AnalysisTab() {
     <ReportLayout
       filters={
         <>
+          <InfoHint title={t('recruitReport.analysis.note')} />
           <DateField label={t('recruitReport.filter.dateFrom')} value={from} onChange={setFrom} error={problem !== null} />
           <DateField label={t('recruitReport.filter.dateTo')} value={to} onChange={setTo} error={problem !== null} />
           <ToggleButtonGroup size="small" exclusive value={presetOf(from, to, today)} onChange={(_, v: RangePreset | null) => choose(v)} aria-label={t('recruitReport.filter.preset')}>
@@ -50,7 +52,6 @@ export function AnalysisTab() {
         <Alert severity="error">{t(`recruitReport.message.range_${problem}`)}</Alert>
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pb: 1 }}>
-          <Alert severity="info" sx={{ py: 0 }}>{t('recruitReport.analysis.note')}</Alert>
           <TimeToHireBlock {...block} />
           <InterviewsBlock {...block} />
           <OffersBlock {...block} />

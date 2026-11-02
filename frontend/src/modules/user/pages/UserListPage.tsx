@@ -39,7 +39,7 @@ import {
 import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
 import { userApi, type User, type Role } from '../api'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
-import { useToast, PageToolbar, DataTable, ListPageShell } from '@/components'
+import { useToast, PageToolbar, DataTable, ListPageShell, InfoHint } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -436,7 +436,10 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
       )}
 
       <Dialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('user.dialog.createTitle')}</DialogTitle>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center' }}>
+          {t('user.dialog.createTitle')}
+          <InfoHint title={t('user.dialog.passwordlessHint')} />
+        </DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField label={`${t('user.field.username')} *`} value={newUserForm.username} onChange={(e) => setNewUserForm({ ...newUserForm, username: e.target.value })} fullWidth helperText={t('user.field.usernameHelper')} />
@@ -448,7 +451,6 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
               onChange={(_, val) => setNewUserForm({ ...newUserForm, employee_id: val?.id, name: newUserForm.name || val?.name || '' })}
               renderInput={(params) => <TextField {...params} label={t('user.field.linkedEmployee')} />}
             />
-            <Alert severity="info">{t('user.dialog.passwordlessHint')}</Alert>
           </Box>
         </DialogContent>
         <DialogActions>

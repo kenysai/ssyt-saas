@@ -318,5 +318,35 @@ test.describe('projects', () => {
     // Verify member table reflects tracking note summary
     await expect(memberRow).toContainText('20261026 已通过 L1 认证，下月调整商务档位')
   })
+  test('the member dialog searches members, and system changes live in the audit tab', async ({ page }) => {
+    const proj = await api.createActiveProject(uniq('ProjSearch'), clientId)
+    projectIds.push(proj.id)
+    const one = await api.createEmployee(uniq('SearchOne'), { hire_date: '2024-02-01' })
+    const two = await api.createEmployee(uniq('SearchTwo'), { hire_date: '2024-02-01' })
+    employeeIds.push(one.id, two.id)
+    await api.post('/api/allocations/assignments', { employee_id: one.id, project_id: proj.id, join_date: '2024-02-01', allocation_pct: 100 })
+    await api.post('/api/allocations/assignments', { employee_id: two.id, project_id: proj.id, join_date: '2024-02-01', allocation_pct: 100 })
+
+    await page.goto('/projects')
+    await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
+    await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
+    const members = page.getByRole('dialog').filter({ hasText: t('project.members.title', { name: proj.name }) })
+    const rowOf = (name: string) => members.getByRole('row').filter({ hasText: name })
+
+    const search = members.getByPlaceholder(t('project.members.searchPlaceholder'))
+    await search.fill(one.name)
+    await expect(rowOf(one.name)).toBeVisible()
+    await expect(rowOf(two.name)).toHaveCount(0)
+    await search.fill('')
+    await expect(rowOf(two.name)).toBeVisible()
+
+    await members.getByRole('button', { name: `${t('project.members.editAndTrack')} ${two.name}` }).click()
+    const profile = page.getByRole('dialog').filter({ hasText: t('project.members.editDialog.title', { name: two.name }) })
+    await profile.getByRole('tab', { name: t('project.members.editDialog.tabAudit', { count: 1 }) }).click()
+    await expect(profile.getByText(t('allocation.label.changeAction.join'), { exact: true })).toBeVisible()
+    await profile.getByRole('tab', { name: t('project.members.editDialog.tabAudit', { count: 1 }) }).getByTestId('tab-hint').hover()
+    await expect(page.getByRole('tooltip')).toContainText(t('project.members.audit.hint'))
+  })
+
 })
 

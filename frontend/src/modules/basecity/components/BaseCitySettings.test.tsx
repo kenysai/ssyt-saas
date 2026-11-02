@@ -40,7 +40,8 @@ describe('BaseCitySettings', () => {
     expect(within(first).getByText('启用')).toBeInTheDocument()
     expect(within(first).getByText('4')).toBeInTheDocument()
     expect(within(await rowOf('深圳')).getByText('停用')).toBeInTheDocument()
-    expect(screen.getByText(/不与这份清单绑定/)).toBeInTheDocument()
+    await userEvent.hover(screen.getByTestId('info-hint'))
+    expect(await screen.findByText(/不与这份清单绑定/)).toBeInTheDocument()
   })
 
   it('moves a city down by sending every id in the new order', async () => {

@@ -45,7 +45,8 @@
       "actions": "操作",
       "keyword": "关键词",
       "gender": "性别",
-      "index": "#"
+      "index": "#",
+      "hint": "提示"
     },
     "option": {
       "all": "全部",
@@ -466,7 +467,9 @@
       "project": "项目",
       "company": "公司",
       "workplace": "职场",
-      "baseCity": "Base地"
+      "baseCity": "Base地",
+      "position": "岗位",
+      "level": "岗位层级"
     },
     "status": {
       "active": "在职",
@@ -477,8 +480,7 @@
     "label": {
       "sectionBasic": "基本信息",
       "sectionOrg": "组织与岗位",
-      "sectionContact": "联系方式",
-      "sectionSkill": "技能",
+      "sectionContact": "联系方式与技能",
       "sectionProject": "项目分配",
       "fromCandidateBanner": "根据候选人「{{name}}」的已接受 Offer 预填。部门、职级、性别等 Offer 里没有的信息，请补充。",
       "fromCandidateDropped": "以下内容没能从 Offer 带入，请手动选择：{{fields}}",
@@ -498,8 +500,11 @@
       "email": "邮箱",
       "phone": "手机",
       "position": "岗位",
+      "department": "部门",
       "techStack": "技术栈",
       "baseLevel": "员工等级",
+      "projectResource": "项目人员",
+      "projectResourceHint": "取消勾选后，该员工视为非项目人员，不纳入项目投入、闲置与负荷评估。",
       "displayTitle": "岗位等级",
       "hireDate": "入职日期",
       "primaryDept": "主部门",
@@ -559,11 +564,13 @@
     },
     "import": {
       "dialogTitle": "导入员工",
-      "csvHint": "支持 CSV / Excel 文件。表头（支持中英文）：name/姓名、english_name/英文名、employee_no/工号、wecom_userid/账号、gender/性别、email/邮箱、phone/手机、telephone/座机、alias/别名、position/岗位、base_level/等级、tech_stack/技术栈（多个用 | 分隔）、hire_date/入职日期、department_ids/部门id 或 部门（部门 ID，或部门名称 / 路径如 公司/技术部；多个用 | 分隔）、primary_dept_id/主部门id、base_city/Base地、workplace/职场（职场名称，须是该行所属公司的职场）。建议直接下载模板填写",
+      "csvHint": "支持 CSV / Excel 文件。表头（支持中英文）：name/姓名、english_name/英文名、employee_no/工号、wecom_userid/账号、gender/性别、email/邮箱、phone/手机、telephone/座机、alias/别名、position/岗位、base_level/等级、tech_stack/技术栈（多个用 | 分隔）、hire_date/入职日期、department_ids/部门id 或 部门（部门 ID，或部门名称 / 路径如 公司/技术部；多个用 | 分隔）、primary_dept_id/主部门id、base_city/Base地、workplace/职场（职场名称，须是该行所属公司的职场）。建议直接下载模板填写。留空字段不修改现有数据；部门留空即保持原部门。",
       "selectFile": "选择文件",
       "fileSelected": "已选择：{{name}}，解析到 {{count}} 条记录",
       "hasWarnings": "部分行存在问题（橙/红框），请在表格中直接填写后再提交",
       "issueColumn": "问题",
+      "departmentColumn": "部门（留空不修改）",
+      "leaveBlank": "留空",
       "missingNoCount": "{{count}} 条缺少工号",
       "importing": "导入中...",
       "submitButton": "导入 {{count}} 条",
@@ -629,7 +636,8 @@
       "workplaceHint": "可选任意在职职场，与员工所属公司无关",
       "workplaceNoOptions": "还没有可选的职场，可在“系统设置 → 职场”中添加",
       "workplaceInactive": "{{name}}（已停用）",
-      "baseCityHint": "可从清单选择，也可直接输入其他城市（最多 50 个字）"
+      "baseCityHint": "可从清单选择，也可直接输入其他城市（最多 50 个字）",
+      "primaryDeptNoDept": "请先选择部门"
     }
   },
   "org": {
@@ -1342,6 +1350,8 @@
     },
     "members": {
       "title": "项目人员 - {{name}}",
+      "searchPlaceholder": "搜索姓名或工号",
+      "noMatch": "没有匹配的人员",
       "empty": "当前没有人员在这个项目里",
       "employee": "姓名",
       "employeeNo": "工号",
@@ -1369,6 +1379,7 @@
         "subtitle": "项目：{{project}}（工号：{{employeeNo}}）",
         "tabProfile": "项目驻场信息",
         "tabTracking": "跟进记录 ({{count}})",
+        "tabAudit": "审计记录 ({{count}})",
         "sectionAssignment": "岗位与定级",
         "sectionClient": "客户侧与导师信息",
         "sectionCert": "客户与项目认证",
@@ -1392,7 +1403,7 @@
         "category": "分类",
         "eventDate": "记录日期",
         "content": "跟进内容",
-        "contentPlaceholder": "记录答辩定级、计费调整、调岗计划、四同赋能或日常跟进事项（支持随时修改或删除）",
+        "hint": "记录答辩定级、计费调整、调岗计划、四同赋能或日常跟进事项（支持随时修改或删除）",
         "isPinned": "置顶此条记录",
         "pin": "置顶",
         "unpin": "取消置顶",
@@ -1412,6 +1423,12 @@
           "transfer": "调岗 / 释放",
           "onboarding": "入项 / 赋能"
         }
+      },
+      "audit": {
+        "hint": "加入、调整、移出、批量分配等系统操作记录",
+        "assignmentNotes": "分配备注",
+        "empty": "暂无审计记录",
+        "backfill": "历史数据补录"
       }
     },
     "billingType": {
@@ -5108,6 +5125,7 @@
       "id": "编号",
       "identity_number": "身份证号",
       "ids": "编号列表",
+      "is_project_resource": "纳入项目投入",
       "inbound_note": "入库备注",
       "include_charts": "包含图表",
       "index": "排序位置",

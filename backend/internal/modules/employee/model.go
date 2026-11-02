@@ -67,6 +67,9 @@ type Employee struct {
 	UpdatedAt        time.Time      `json:"updated_at"`
 	DeletedAt        *time.Time     `json:"deleted_at,omitempty"`
 
+	// IsProjectResource keeps internal staff (admin/HR/finance, management) out of project input reports.
+	IsProjectResource bool `json:"is_project_resource"`
+
 	// Relations
 	Departments []*EmployeeDepartment `json:"departments"`
 	// Projects are the active project assignments; filled by the list endpoint only.
@@ -147,6 +150,10 @@ type CreateEmployeeRequest struct {
 	CompanyID        *int     `json:"company_id"`   // defaults to the WeCom-synced company
 	WorkplaceID      *int     `json:"workplace_id"` // must belong to the employee's company; nil or 0 = none
 	BaseCity         string   `json:"base_city"`    // free text, trimmed, at most 50 characters
+
+	// IsProjectResource nil = 默认为 true
+	IsProjectResource *bool `json:"is_project_resource"`
+
 	// ProjectID optionally puts the new employee on a project at 100%, from the hire date
 	// (today when there is none), in the same transaction as the employee row.
 	ProjectID *int `json:"project_id"`
@@ -179,6 +186,9 @@ type UpdateEmployeeRequest struct {
 	DepartmentIDs    *[]int   `json:"department_ids"`
 	PrimaryDeptID    int      `json:"primary_dept_id"`
 	CompanyID        *int     `json:"company_id"` // nil = unchanged
+
+	// IsProjectResource nil = 不变
+	IsProjectResource *bool `json:"is_project_resource"`
 	// WorkplaceID: nil = unchanged, 0 = clear, otherwise the new workplace (of the employee's company).
 	WorkplaceID *int `json:"workplace_id"`
 	// BaseCity: nil = unchanged, "" = clear, otherwise the new text (trimmed, at most 50 characters).
@@ -206,6 +216,8 @@ type EmployeeFilter struct {
 	SelfEmployeeID *int   `json:"-"` // Non-nil when data_scope=own
 	Status         string `json:"status"`
 	Gender         string `json:"gender"`
+	Position       string `json:"position"`   // same position as this text, ignoring case and spaces
+	BaseLevel      string `json:"base_level"` // the employee's level, exactly
 	WeComUserID    string `json:"wecom_userid"`
 	CompanyID      *int   `json:"company_id"`
 	WorkplaceID    *int   `json:"workplace_id"` // -1 = employees without a workplace

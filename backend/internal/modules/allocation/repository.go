@@ -857,7 +857,7 @@ func (r *Repository) GetClientInfo(ctx context.Context, clientID int) (*ClientIn
 }
 
 func (r *Repository) ListActiveEmployees(ctx context.Context) ([]*EmployeeInfo, error) {
-	query := `SELECT id, name, employee_no, hire_date FROM employees WHERE status = 'active' AND deleted_at IS NULL`
+	query := `SELECT id, name, employee_no, hire_date FROM employees WHERE status = 'active' AND deleted_at IS NULL AND is_project_resource = TRUE`
 	var args []any
 	// Every figure built from this list (the monthly view, the anomalies, who is unallocated) covers only the
 	// people a department- or own-scoped request may see (including members of projects managed by the caller).

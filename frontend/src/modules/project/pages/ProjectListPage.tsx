@@ -534,6 +534,7 @@ export function ProjectListPage() {
   const [detailDrawerOpen, setDetailDrawerOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const [membersProject, setMembersProject] = useState<Project | null>(null)
+  const [memberSearch, setMemberSearch] = useState('')
   // The member being taken off the project (to put right a wrong assignment)
   const [removing, setRemoving] = useState<ProjectAssignment | null>(null)
   const [editingMember, setEditingMember] = useState<{ assignment: ProjectAssignment; tab: 0 | 1 } | null>(null)
@@ -1058,6 +1059,13 @@ export function ProjectListPage() {
     enabled: !!membersProject,
   })
   const members = membersData?.success ? membersData.data.items : []
+  const memberQuery = memberSearch.trim().toLowerCase()
+  const visibleMembers = memberQuery
+    ? members.filter((m) =>
+        [m.employee?.name, m.employee?.employee_no, m.external_employee_no]
+          .some((v) => v?.toLowerCase().includes(memberQuery)),
+      )
+    : members
 
   const editStatusOptions = selectedProject ? [selectedProject.status, ...(statusTransitions[selectedProject.status] || [])] : []
 
@@ -1129,7 +1137,7 @@ export function ProjectListPage() {
       headerAlign: 'center',
       renderCell: (params) => (
         <Tooltip title={t('project.members.view')}>
-          <Link component="button" underline="hover" onClick={() => setMembersProject(params.row as Project)}>
+          <Link component="button" underline="hover" onClick={() => { setMemberSearch(''); setMembersProject(params.row as Project) }}>
             {params.value ?? 0}
           </Link>
         </Tooltip>
@@ -1329,9 +1337,21 @@ export function ProjectListPage() {
             <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>{t('project.members.empty')}</Typography>
           ) : (
             <>
+              <TextField
+                size="small"
+                fullWidth
+                placeholder={t('project.members.searchPlaceholder')}
+                value={memberSearch}
+                onChange={(e) => setMemberSearch(e.target.value)}
+                slotProps={{ input: { startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} /> } }}
+                sx={{ mb: 1.5 }}
+              />
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                {t('project.members.total', { count: members.length, fte: (members.reduce((n, m) => n + m.allocation_pct, 0) / 100).toFixed(1) })}
+                {t('project.members.total', { count: visibleMembers.length, fte: (visibleMembers.reduce((n, m) => n + m.allocation_pct, 0) / 100).toFixed(1) })}
               </Typography>
+              {!membersLoading && visibleMembers.length === 0 ? (
+                <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>{t('project.members.noMatch')}</Typography>
+              ) : (
               <Table size="small">
                 <TableHead>
                   <TableRow>
@@ -1348,8 +1368,8 @@ export function ProjectListPage() {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {members.map((m) => {
-                    const noteSummary = m.latest_tracking_note || m.notes || ''
+                  {visibleMembers.map((m) => {
+                    const noteSummary = m.latest_tracking_note || ''
                     const noteCount = m.tracking_note_count ?? 0
                     return (
                       <TableRow key={m.id} hover>
@@ -1448,6 +1468,7 @@ export function ProjectListPage() {
                   })}
                 </TableBody>
               </Table>
+              )}
             </>
           )}
         </DialogContent>

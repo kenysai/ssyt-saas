@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, TextField, Tooltip, Typography } from '@mui/material'
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, TextField, Tooltip, Typography } from '@mui/material'
 import { Add as AddIcon, ArrowDownward as DownIcon, ArrowUpward as UpIcon, AutoAwesome as SampleIcon, Delete as DeleteIcon } from '@mui/icons-material'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, useToast } from '@/components'
+import { ConfirmDialog, InfoHint, useToast } from '@/components'
 import { SAMPLE_STABILITY_TEMPLATE, teamApi, type ProjectTeam } from '../api'
 import { errorMessage } from '../utils'
 
@@ -56,11 +56,11 @@ export function StabilityTemplateDialog({ team, onClose }: StabilityTemplateDial
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>
         {t('recruit.dialog.stabilityTemplate')}
+        <InfoHint title={t('recruit.dialog.stabilityTemplateHint')} />
         <Typography variant="body2" color="text.secondary">{t('recruit.label.teamIs', { name: team.name })}</Typography>
       </DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-          <Alert severity="info">{t('recruit.dialog.stabilityTemplateHint')}</Alert>
           {questions.length === 0 && (
             <Typography variant="body2" color="text.secondary" align="center" sx={{ py: 2 }}>{t('recruit.message.noQuestions')}</Typography>
           )}

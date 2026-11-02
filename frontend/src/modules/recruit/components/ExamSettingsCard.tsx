@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Box, Button, Card, CardContent, Chip, Collapse, MenuItem, TextField, Typography } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, useToast } from '@/components'
+import { ConfirmDialog, InfoHint, useToast } from '@/components'
 import { recruitSettingsApi } from '../api'
 import { examSettingsApi, type ExamSettingKey, type ExamSettings } from '../examApi'
 import { errorMessage } from '../utils'
@@ -173,12 +173,14 @@ function ExamSettingsBody({ data }: { data: ExamSettings }) {
   return (
     <Card variant="outlined" data-testid="exam-settings-card">
       <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <Typography variant="h6">{t('recruit.exam.settings.title')}</Typography>
+        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center' }}>
+          {t('recruit.exam.settings.title')}
+          <InfoHint title={t('recruit.exam.settings.thresholdNote')} />
+        </Typography>
         <Typography variant="body2" color="text.secondary">{t('recruit.exam.settings.hint')}</Typography>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
           {PARAMS.map((p) => <ParamField key={p.key} def={p} data={data} api={api} />)}
         </Box>
-        <Alert severity="info">{t('recruit.exam.settings.thresholdNote')}</Alert>
         <Box sx={{ maxWidth: 480 }}>
           <GraderMode data={data} api={api} />
         </Box>

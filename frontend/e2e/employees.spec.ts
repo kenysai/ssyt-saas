@@ -12,7 +12,7 @@ test.describe('employees', () => {
     await api.dispose()
   })
 
-  test('create without employee_no: read-only number, department via cascader, default company, auto number', async ({ page }) => {
+  test('create without employee_no: header shows auto number, department via cascader, default company', async ({ page }) => {
     const parent = await api.createDepartment(uniq('DeptP'))
     const child = await api.createDepartment(uniq('DeptC'), parent.id)
     deptIds.push(parent.id, child.id)
@@ -24,9 +24,7 @@ test.describe('employees', () => {
     await page.getByRole('button', { name: t('employee.action.add') }).click()
     const dialog = page.getByRole('dialog')
 
-    const noField = dialog.getByLabel(t('employee.field.employeeNo'))
-    await expect(noField).toBeDisabled()
-    await expect(noField).toHaveAttribute('placeholder', t('employee.message.employeeNoAuto'))
+    await expect(dialog.getByText(t('employee.message.employeeNoAuto'))).toBeVisible()
     await expect(muiSelect(dialog, t('employee.field.company'))).toHaveText(defaultCompany)
 
     await dialog.getByLabel(t('employee.field.name'), { exact: false }).first().fill(name)
@@ -139,7 +137,7 @@ test.describe('employees', () => {
     await page.getByRole('button', { name: t('employee.action.add') }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel(t('employee.field.name'), { exact: false }).first().fill(name)
-    await dialog.getByLabel(t('employee.field.project')).click()
+    await dialog.getByLabel(t('employee.field.project'), { exact: true }).click()
     await page.getByRole('option', { name: new RegExp(project.name) }).click()
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
     await expect(toast(page, t('employee.toast.createSuccess'))).toBeVisible()
@@ -165,12 +163,14 @@ test.describe('employees: workplace and Base地', () => {
   const workplaceIds: number[] = []
   const companyIds: number[] = []
   const deptIds: number[] = []
+  const positionIds: number[] = []
   test.beforeAll(async () => { api = await Api.create() })
   test.afterAll(async () => {
     for (const id of employeeIds) await api.del(`/api/employees/${id}`)
     for (const id of workplaceIds) await api.del(`/api/workplaces/${id}`)
     for (const id of companyIds) await api.del(`/api/companies/${id}`)
     for (const id of deptIds) await api.del(`/api/departments/${id}`)
+    for (const id of positionIds) await api.del(`/api/position-configs/${id}`)
     await api.dispose()
   })
 
@@ -295,5 +295,41 @@ test.describe('employees: workplace and Base地', () => {
     const member = gridRow(page, name)
     await expect(member).toContainText(wpOther.name)
     await expect(member).toContainText('上海')
+  })
+
+  test('filters by position and by level, the level only after a position is chosen', async ({ page }) => {
+    const prefix = uniq('E2EPos')
+    const position = prefix
+    const config = await api.post<{ id: number }>('/api/position-configs', { name: position })
+    positionIds.push(config.id)
+    const senior = await api.createEmployee(`${prefix}Senior`, { position, base_level: 'senior', hire_date: '2024-01-01' })
+    const junior = await api.createEmployee(`${prefix}Junior`, { position, base_level: 'junior', hire_date: '2024-01-01' })
+    employeeIds.push(senior.id, junior.id)
+
+    await page.goto('/employees')
+    await page.getByPlaceholder(t('employee.filter.searchName')).fill(prefix)
+    const pick = async (label: string, option: string) => {
+      await page.getByRole('button', { name: t('common.filter.more') }).click()
+      await muiSelect(page, label).click()
+      await page.getByRole('option', { name: option, exact: true }).click()
+      await page.keyboard.press('Escape') // the select's list
+      await page.keyboard.press('Escape') // the popover
+    }
+
+    await page.getByRole('button', { name: t('common.filter.more') }).click()
+    await expect(muiSelect(page, t('employee.filter.level'))).toHaveAttribute('aria-disabled', 'true')
+    await page.keyboard.press('Escape')
+
+    await pick(t('employee.filter.position'), position)
+    await expect(gridRow(page, senior.name)).toBeVisible()
+    await expect(gridRow(page, junior.name)).toBeVisible()
+
+    await pick(t('employee.filter.level'), t('employee.baseLevel.junior'))
+    await expect(gridRow(page, junior.name)).toBeVisible()
+    await expect(gridRow(page, senior.name)).toHaveCount(0)
+
+    await pick(t('employee.filter.level'), t('common.option.all'))
+    await expect(gridRow(page, senior.name)).toBeVisible()
+    await expect(gridRow(page, junior.name)).toBeVisible()
   })
 })

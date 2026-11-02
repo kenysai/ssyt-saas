@@ -30,7 +30,8 @@ describe('ExamSettingsCard', () => {
     expect(screen.getByLabelText('“推荐进面”得分率阈值（%）')).toHaveValue(70)
     expect(screen.getByLabelText('“谨慎”得分率阈值（%）')).toHaveValue(50)
     expect(screen.getByText(/默认模型（env-model），出题和判卷都用它/)).toBeInTheDocument()
-    expect(screen.getByText(/推荐阈值只是初始值/)).toBeInTheDocument()
+    await userEvent.hover(screen.getByTestId('info-hint'))
+    expect(await screen.findByText(/推荐阈值只是初始值/)).toBeInTheDocument()
   })
 
   it('shows nothing until the settings are there (the page shows their loading and their failure)', () => {

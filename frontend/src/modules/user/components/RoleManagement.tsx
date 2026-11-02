@@ -28,7 +28,7 @@ import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon } from '@mui/ico
 import { GridColDef } from '@mui/x-data-grid'
 import { userApi, type Role, type Permission, type MenuDef } from '../api'
 import { missingNeeds } from '../menuNeeds'
-import { useToast, DataTable } from '@/components'
+import { InfoHint, useToast, DataTable } from '@/components'
 import { apiErrorMessage, envelopeErrorMessage } from '@/utils/apiError'
 
 // Mapping from menu code to the permission resource(s) managed under that menu module.
@@ -174,14 +174,16 @@ export function RoleManagement() {
 
   const DataScopeSelector = ({ value, onChange }: { value: string, onChange: (v: string) => void }) => (
     <FormControl fullWidth>
-      <FormLabel sx={{ fontSize: '0.8125rem', fontWeight: 600 }}>{t('role.field.dataScope')}</FormLabel>
+      <FormLabel sx={{ fontSize: '0.8125rem', fontWeight: 600, display: 'flex', alignItems: 'center' }}>
+        {t('role.field.dataScope')}
+        {value === 'own' && <InfoHint title={t('role.dataScope.ownLimits')} />}
+      </FormLabel>
       <RadioGroup row value={value} onChange={e => onChange(e.target.value)}>
         <FormControlLabel value="all" control={<Radio size="small" />} label={t('role.dataScope.all')} />
         <FormControlLabel value="department" control={<Radio size="small" />} label={t('role.dataScope.department')} />
         <FormControlLabel value="own" control={<Radio size="small" />} label={t('role.dataScope.own')} />
       </RadioGroup>
       {value === 'department' && <Alert severity="warning" sx={{ mt: 0.5, py: 0.5 }}>{t('role.dataScope.departmentLimits')}</Alert>}
-      {value === 'own' && <Alert severity="info" sx={{ mt: 0.5, py: 0.5 }}>{t('role.dataScope.ownLimits')}</Alert>}
     </FormControl>
   )
 

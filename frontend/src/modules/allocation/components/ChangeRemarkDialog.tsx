@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from '@mui/material'
-import { useToast } from '@/components'
+import { Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from '@mui/material'
+import { InfoHint, useToast } from '@/components'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
 import { projectApi, type ProjectOption } from '@/modules/project/api'
@@ -81,10 +81,12 @@ function RemarkForm({ preset, onClose }: Omit<Props, 'open'>) {
 
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{t('allocation.dialog.addRemark')}</DialogTitle>
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center' }}>
+        {t('allocation.dialog.addRemark')}
+        <InfoHint title={t('allocation.dialog.remarkHint')} />
+      </DialogTitle>
       <DialogContent>
         <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Alert severity="info">{t('allocation.dialog.remarkHint')}</Alert>
           {presetEmployee ? (
             <TextField
               label={t('allocation.dialog.remarkEmployee')}

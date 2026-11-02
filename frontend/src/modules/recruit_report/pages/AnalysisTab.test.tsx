@@ -70,7 +70,8 @@ describe('AnalysisTab', () => {
     expect(spies.offers).toHaveBeenCalledWith({ ...last30(), group_by: 'none' }, false)
     expect(spies.sources).toHaveBeenCalledWith(last30(), false)
     expect(spies.jobs).toHaveBeenCalledWith({ ...last30(), status: '招聘中', stale_days: 14 }, false)
-    expect(screen.getByText(/分析页签是在原有报表之外增加的/)).toBeInTheDocument()
+    await userEvent.hover(screen.getByTestId('info-hint'))
+    expect(await screen.findByText(/分析页签是在原有报表之外增加的/)).toBeInTheDocument()
   })
 
   it('shows the hiring cycle by stretch, with the sample behind each, and a dash for a stretch nobody went through', async () => {

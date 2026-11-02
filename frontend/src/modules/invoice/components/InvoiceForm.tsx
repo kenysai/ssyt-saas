@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -7,7 +7,7 @@ import {
   Grid, IconButton, InputLabel, MenuItem, Select, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon, FolderOpen as ProjectImportIcon } from '@mui/icons-material'
-import { useToast } from '@/components'
+import { InfoHint, useToast } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
 import { CURRENCIES, MAX_INVOICE_ITEMS, downloadInvoicePdf, invoiceApi, type CreateInvoiceRequest, type Invoice, type InvoiceDetail } from '../api'
 import { projectApi } from '@/modules/project/api'
@@ -17,7 +17,7 @@ import type { ItemDraft } from '../draft'
 import { computeTotals, formatMoney, parseHundredths } from '../calc'
 import { draftFromInvoice, filterParties, findParty, initialForm, newItem } from '../draft'
 
-function SectionTitle({ children, first }: { children: string; first?: boolean }) {
+function SectionTitle({ children, first }: { children: ReactNode; first?: boolean }) {
   return (
     <Grid size={{ xs: 12 }}>
       <Typography variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: first ? 0 : 1 }}>
@@ -278,15 +278,15 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
           </FormControl>
         </Grid>
 
-        <SectionTitle>{t('invoice.label.sectionCustomer')}</SectionTitle>
+        <SectionTitle>
+          {t('invoice.label.sectionCustomer')}
+          {projectParty && (
+            <InfoHint title={t('invoice.message.billToFromProject', { name: issuedForProject?.name ?? '', party: projectParty.name })} />
+          )}
+        </SectionTitle>
         {projectId !== null && !projectParty && (
           <Grid size={{ xs: 12 }}>
             <Alert severity="warning">{t('invoice.message.projectWithoutParty', { name: issuedForProject?.name ?? '' })}</Alert>
-          </Grid>
-        )}
-        {projectParty && (
-          <Grid size={{ xs: 12 }}>
-            <Alert severity="info">{t('invoice.message.billToFromProject', { name: issuedForProject?.name ?? '', party: projectParty.name })}</Alert>
           </Grid>
         )}
         <Grid size={{ xs: 12, sm: 6 }}>

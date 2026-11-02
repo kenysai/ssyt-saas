@@ -105,6 +105,8 @@ func (h *Handler) List(c *gin.Context) {
 		EmployeeNo:  c.Query("employee_no"),
 		Status:      c.Query("status"),
 		Gender:      c.Query("gender"),
+		Position:    c.Query("position"),
+		BaseLevel:   c.Query("base_level"),
 		WeComUserID: c.Query("wecom_userid"),
 		Sort:        c.Query("sort"),
 		Order:       c.Query("order"),

@@ -29,6 +29,7 @@ export interface Employee {
   external_position?: string
   main_department_id?: number
   hide_mobile?: boolean
+  is_project_resource: boolean
   base_level: BaseLevel
   tech_stack?: string[]
   status: 'active' | 'inactive' | 'resigned' | 'pending'
@@ -116,6 +117,7 @@ export interface CreateEmployeeRequest {
   external_position?: string
   main_department_id?: number
   hide_mobile?: boolean
+  is_project_resource?: boolean
   base_level?: BaseLevel
   tech_stack?: string[]
   hire_date?: string
@@ -145,6 +147,7 @@ export interface UpdateEmployeeRequest {
   external_position?: string
   main_department_id?: number
   hide_mobile?: boolean
+  is_project_resource?: boolean
   base_level?: BaseLevel
   tech_stack?: string[]
   hire_date?: string
@@ -425,6 +428,8 @@ export const employeeApi = {
     no_base_city?: boolean // true = without a Base地
     status?: string
     gender?: string
+    position?: string
+    base_level?: string
     sort?: string
     order?: 'asc' | 'desc'
     page?: number
@@ -441,6 +446,8 @@ export const employeeApi = {
     else if (params?.base_city) query.set('base_city', params.base_city)
     if (params?.status) query.set('status', params.status)
     if (params?.gender) query.set('gender', params.gender)
+    if (params?.position) query.set('position', params.position)
+    if (params?.base_level) query.set('base_level', params.base_level)
     if (params?.sort) query.set('sort', params.sort)
     if (params?.order) query.set('order', params.order)
     if (params?.page) query.set('page', String(params.page))

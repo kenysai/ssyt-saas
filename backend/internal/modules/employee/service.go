@@ -137,12 +137,16 @@ func (s *Service) CreateWith(ctx context.Context, req *CreateEmployeeRequest, ch
 	}
 
 	emp := &Employee{
-		Name:        req.Name,
-		EmployeeNo:  req.EmployeeNo,
-		CompanyID:   &companyID,
-		WorkplaceID: workplaceID,
-		BaseCity:    baseCity,
-		Status:      StatusActive,
+		Name:              req.Name,
+		EmployeeNo:        req.EmployeeNo,
+		CompanyID:         &companyID,
+		WorkplaceID:       workplaceID,
+		BaseCity:          baseCity,
+		Status:            StatusActive,
+		IsProjectResource: true,
+	}
+	if req.IsProjectResource != nil {
+		emp.IsProjectResource = *req.IsProjectResource
 	}
 
 	// Set base_level (default to junior if not specified)
@@ -586,6 +590,16 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 
 	// Update hide_mobile (always update since it's a boolean)
 	emp.HideMobile = req.HideMobile
+
+	// Internal staff can be kept out of the project input reports; nil = unchanged.
+	if req.IsProjectResource != nil && emp.IsProjectResource != *req.IsProjectResource {
+		changes = append(changes, AuditLog{
+			FieldName: "is_project_resource",
+			OldValue:  fmt.Sprint(emp.IsProjectResource),
+			NewValue:  fmt.Sprint(*req.IsProjectResource),
+		})
+		emp.IsProjectResource = *req.IsProjectResource
+	}
 
 	// Update hire_date
 	if hireDate != nil {

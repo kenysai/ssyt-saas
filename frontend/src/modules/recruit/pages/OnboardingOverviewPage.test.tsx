@@ -51,6 +51,8 @@ describe('OnboardingOverviewPage', () => {
 
   it('says what the scope of the list is', async () => {
     show()
+    await screen.findByText('候选人1')
+    await userEvent.hover(screen.getByTestId('info-hint'))
     expect(await screen.findByText(/当前存量口径/)).toBeInTheDocument()
   })
 

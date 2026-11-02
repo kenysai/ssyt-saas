@@ -25,9 +25,10 @@ describe('ChangeRemarkDialog', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('warns that a remark cannot be changed afterwards', () => {
+  it('warns that a remark cannot be changed afterwards', async () => {
     show(preset)
-    expect(screen.getByText(/不能修改或删除/)).toBeInTheDocument()
+    await userEvent.hover(screen.getByTestId('info-hint'))
+    expect(await screen.findByText(/不能修改或删除/)).toBeInTheDocument()
   })
 
   it('cannot save without an employee, without text, or with text of blanks only', async () => {

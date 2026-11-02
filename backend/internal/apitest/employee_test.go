@@ -3,6 +3,8 @@
 package apitest
 
 import (
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -350,5 +352,37 @@ func TestEmployeeImportSkipDuplicatesAndDepartmentScope(t *testing.T) {
 	res2 := r2.Map(t)
 	if int(res2["created"].(float64)) != 1 || int(res2["errors"].(float64)) != 1 {
 		t.Fatalf("expected created=1 errors=1 for department-scoped import, got %v", res2)
+	}
+}
+
+// The list narrows by position and level; the two combine, and the position match ignores spacing and case.
+func TestEmployeeListFiltersByPositionAndLevel(t *testing.T) {
+	env := testutil.New(t)
+	set := func(name, position, level string) {
+		id := env.Employee(t, name)
+		env.Exec(t, `UPDATE employees SET position = $1, base_level = $2 WHERE id = $3`, position, level, id)
+	}
+	set("a-java-senior", "Java 开发", "senior")
+	set("b-java-junior", "Java 开发", "junior")
+	set("c-pm-senior", "产品经理", "senior")
+	set("d-no-position", "", "junior")
+
+	get := func(q string) []string {
+		return names(listPage(t, env.Do(t, testutil.Admin, "GET", "/api/employees?"+q+"&page_size=100", nil)))
+	}
+	if got := strings.Join(get("position="+url.QueryEscape("Java 开发")), ","); got != "a-java-senior,b-java-junior" {
+		t.Fatalf("position filter = %s", got)
+	}
+	if got := strings.Join(get("position="+url.QueryEscape(" java开发 ")), ","); got != "a-java-senior,b-java-junior" {
+		t.Fatalf("position filter should ignore spacing and case, got %s", got)
+	}
+	if got := strings.Join(get("base_level=junior"), ","); got != "b-java-junior,d-no-position" {
+		t.Fatalf("level filter = %s", got)
+	}
+	if got := strings.Join(get("position="+url.QueryEscape("Java 开发")+"&base_level=senior"), ","); got != "a-java-senior" {
+		t.Fatalf("combined filter = %s", got)
+	}
+	if got := get("base_level=expert"); len(got) != 0 {
+		t.Fatalf("no employee is expert, got %v", got)
 	}
 }

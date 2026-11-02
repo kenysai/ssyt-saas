@@ -217,7 +217,8 @@ test.describe('base cities (system settings)', () => {
   test('the seeded list is there and says it is not linked to employees', async ({ page }) => {
     expect(original.length).toBeGreaterThanOrEqual(90)
     await openCities(page)
-    await expect(page.getByText(t('baseCity.intro'))).toBeVisible()
+    await page.getByTestId('info-hint').hover()
+    await expect(page.getByRole('tooltip')).toContainText(t('baseCity.intro'))
     const [top] = await api.get<CityRow[]>('/api/base-cities')
     await expect(gridRow(page, top.name).first()).toBeVisible()
   })

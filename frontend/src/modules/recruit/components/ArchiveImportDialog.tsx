@@ -5,7 +5,7 @@ import {
 import { Close as CloseIcon, UploadFile as UploadIcon } from '@mui/icons-material'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast } from '@/components'
+import { useToast, InfoHint } from '@/components'
 import { ARCHIVE_MAX_BYTES, archiveApi, type ArchiveImportResult } from '../api'
 import { DEFAULT_RETENTION, RETENTION_OPTIONS, archiveFileTooBig, isArchiveFile, retentionDays, type RetentionKey } from '../archiveUtils'
 import { errorMessage } from '../utils'
@@ -60,13 +60,15 @@ export function ArchiveImportDialog({ onClose }: ArchiveImportDialogProps) {
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth="md" fullWidth>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        {t(result ? 'recruit.archiveLib.import.resultTitle' : 'recruit.archiveLib.import.title')}
+        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+          {t(result ? 'recruit.archiveLib.import.resultTitle' : 'recruit.archiveLib.import.title')}
+          <InfoHint title={t('recruit.archiveLib.import.hint', { max_mb: ARCHIVE_MAX_BYTES >> 20 })} />
+        </Box>
         <IconButton size="small" aria-label={t('common.action.close')} disabled={busy} onClick={onClose}><CloseIcon /></IconButton>
       </DialogTitle>
       <DialogContent>
         {!result ? (
           <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="info">{t('recruit.archiveLib.import.hint', { max_mb: ARCHIVE_MAX_BYTES >> 20 })}</Alert>
             <Paper variant="outlined" sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2, borderStyle: 'dashed' }}>
               <UploadIcon color="primary" />
               <Box sx={{ flex: 1, minWidth: 0 }}>

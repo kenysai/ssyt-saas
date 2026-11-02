@@ -4,7 +4,7 @@ import { CleaningServices as PurgeIcon, Refresh as RefreshIcon, Search as Search
 import type { GridColDef } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, ListPageShell, PageStats, useToast } from '@/components'
+import { ConfirmDialog, DataTable, InfoHint, ListPageShell, PageStats, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { archiveApi, type ArchiveBatch, type ArchiveItem } from '../api'
 import { toArchiveRecord } from '../archiveUtils'
@@ -135,6 +135,7 @@ function ResumeArchiveContent() {
       }
       filters={
         <>
+          <InfoHint title={t('recruit.archiveLib.note')} />
           <TextField
             size="small"
             placeholder={t('recruit.archiveLib.filter.search')}
@@ -152,7 +153,6 @@ function ResumeArchiveContent() {
       }
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1.5, overflow: 'auto' }}>
-        <Alert severity="info" sx={{ flexShrink: 0 }}>{t('recruit.archiveLib.note')}</Alert>
         {statsFailed && <LoadErrorAlert onRetry={refresh} />}
         <Box sx={{ flexShrink: 0 }}>
           <PageStats

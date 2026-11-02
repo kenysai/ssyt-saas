@@ -5,6 +5,7 @@ import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
 import { clientApi, projectApi, type Project } from '../api'
 import { employeeApi } from '@/modules/employee/api'
+import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
 import { departmentApi } from '@/modules/organization/api'
 import { invoiceApi, type Invoice } from '@/modules/invoice/api'
 import { ProjectListPage } from './ProjectListPage'
@@ -183,6 +184,53 @@ describe('ProjectListPage: project status display and menu', () => {
     const chip = within(timeline).getByText('待启动').closest('.MuiChip-root') as HTMLElement
     expect(chip.closest('p')).toBeNull()
     expect(consoleError.mock.calls.some((args) => args.some((a) => String(a).includes('validateDOMNesting')))).toBe(false)
+  })
+
+  it('searches the project members by name or employee no., and keeps batch-allocation notes out of 跟进记录', async () => {
+    vi.spyOn(projectApi, 'list').mockResolvedValue({
+      success: true,
+      data: { items: [{ ...sampleProjects[1], member_count: 2 }], total: 1, page: 1, pageSize: 20 },
+    })
+    const members = [
+      {
+        id: 11, employee_id: 1, project_id: 2, status: 'active', join_date: '2026-01-01', allocation_pct: 50,
+        notes: '批量分配 2026-10-12：按部门关联的项目', created_at: '2026-01-01', updated_at: '2026-01-01',
+        employee: { id: 1, name: '张三', employee_no: 'E001' },
+      },
+      {
+        id: 12, employee_id: 2, project_id: 2, status: 'active', join_date: '2026-02-01', allocation_pct: 50,
+        tracking_note_count: 1, latest_tracking_note: '已完成 L1 答辩', created_at: '2026-01-01', updated_at: '2026-01-01',
+        employee: { id: 2, name: '李四', employee_no: 'E002' },
+      },
+    ] as ProjectAssignment[]
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue({
+      success: true,
+      data: { items: members, total: 2, page: 1, pageSize: 100 },
+    })
+
+    renderWithProviders(<ProjectListPage />)
+    const activeRow = (await screen.findByText('进行中项目')).closest('[role="row"]') as HTMLElement
+    await userEvent.click(within(activeRow).getByText('2'))
+    const dialog = await screen.findByRole('dialog')
+
+    const zhangRow = within(dialog).getByText('张三').closest('tr') as HTMLElement
+    const liRow = within(dialog).getByText('李四').closest('tr') as HTMLElement
+    expect(zhangRow).not.toHaveTextContent('批量分配')
+    expect(liRow).toHaveTextContent('已完成 L1 答辩')
+
+    const search = within(dialog).getByPlaceholderText('搜索姓名或工号')
+    await userEvent.type(search, '李')
+    expect(within(dialog).queryByText('张三')).not.toBeInTheDocument()
+    expect(within(dialog).getByText('李四')).toBeInTheDocument()
+
+    await userEvent.clear(search)
+    await userEvent.type(search, 'E001')
+    expect(within(dialog).getByText('张三')).toBeInTheDocument()
+    expect(within(dialog).queryByText('李四')).not.toBeInTheDocument()
+
+    await userEvent.clear(search)
+    await userEvent.type(search, '没有这个人')
+    expect(within(dialog).getByText('没有匹配的人员')).toBeInTheDocument()
   })
 
   it('displays project BU in the table and detail drawer and filters projects by BU', async () => {
