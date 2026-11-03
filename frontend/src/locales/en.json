@@ -5611,7 +5611,6 @@
     "availablePct": "{{pct}}% available",
     "currentPct": "{{pct}}% allocated",
     "quickAssign": "Assign",
-    "assignSuccess": "Assigned {{name}} to {{project}} ({{pct}}%)",
     "noMatchingEmployees": "No matching available employees found",
     "createRecruitJob": "Create Recruitment Job",
     "wecomPush": "Push via WeCom",

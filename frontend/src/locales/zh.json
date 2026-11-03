@@ -5578,7 +5578,6 @@
     "availablePct": "可用 {{pct}}%",
     "currentPct": "当前已分配 {{pct}}%",
     "quickAssign": "加入项目",
-    "assignSuccess": "已将 {{name}} 分配至项目 {{project}}（占比 {{pct}}%）",
     "noMatchingEmployees": "未找到符合条件的内部空闲员工",
     "createRecruitJob": "转招聘需求（新建职位）",
     "wecomPush": "企微推送面试官",

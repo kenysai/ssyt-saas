@@ -40,6 +40,23 @@ const pick = async (name: string) => {
 }
 
 describe('JoinProjectDialog', () => {
+  it('keeps a project given by the caller fixed and splits with the one already held', async () => {
+    as(['allocation:edit'])
+    const create = vi.spyOn(allocationApi, 'createAssignment').mockResolvedValue(ok({}) as never)
+    const options = vi.spyOn(projectApi, 'options').mockResolvedValue(ok(projects) as never)
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [current(70, 2, '乙项目', 100)], total: 1, page: 1, page_size: 100 }) as never)
+    renderWithProviders(<JoinProjectDialog employee={{ id: 1, name: '程祥' }} project={projects[2]} onClose={() => {}} onDone={() => {}} />)
+    const field = screen.getByRole('combobox', { name: /项目/ })
+    expect(field).toHaveValue('丙项目')
+    expect(field).toBeDisabled()
+    expect(options).not.toHaveBeenCalled()
+    const confirm = screen.getByRole('button', { name: '确认' })
+    await waitFor(() => expect(confirm).toBeEnabled())
+    await userEvent.click(confirm)
+    await waitFor(() => expect(create).toHaveBeenCalled())
+    expect(create.mock.calls[0][0]).toMatchObject({ employee_id: 1, project_id: 3, allocation_pct: 50, rebalance: [{ assignment_id: 70, allocation_pct: 50 }] })
+  })
+
   it('joins at 100% when the person has no other project, offering only open ones', async () => {
     as(['allocation:edit'])
     const create = vi.spyOn(allocationApi, 'createAssignment').mockResolvedValue(ok({}) as never)

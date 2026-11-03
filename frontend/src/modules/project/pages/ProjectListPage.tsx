@@ -55,13 +55,13 @@ import {
 } from '@mui/icons-material'
 import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
-import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow, type InvoicePartyOption } from '../api'
+import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow, type InvoicePartyOption, type ProjectOption } from '../api'
 import { employeeApi } from '@/modules/employee/api'
 import { departmentApi, type Department } from '@/modules/organization/api'
 import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
-import { invalidateAssignmentQueries, joinErrorMessage } from '@/modules/allocation/mutations'
 import { invoiceApi, type Invoice } from '@/modules/invoice/api'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
+import { JoinProjectDialog } from '@/modules/allocation/components/JoinProjectDialog'
 import { AssignmentProfileDialog } from '@/modules/allocation/components/AssignmentProfileDialog'
 import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, DetailField, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
@@ -568,7 +568,6 @@ export function ProjectListPage() {
   const [linkKeyword, setLinkKeyword] = useState('')
   const [linkPicked, setLinkPicked] = useState<Invoice[]>([])
   const [matchTechFilter, setMatchTechFilter] = useState('')
-  const [assigningEmpId, setAssigningEmpId] = useState<number | null>(null)
   const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), [])
 
   const resetPage = () => setPaginationModel(m => ({ ...m, page: 0 }))
@@ -729,26 +728,13 @@ export function ProjectListPage() {
       .sort((a, b) => b.availPct - a.availPct)
   }, [monthlyAllocData, activeEmpsListData, matchTechFilter])
 
-  const handleQuickAssign = async (empName: string, employeeId: number, availPct: number) => {
-    const targetProj = membersProject || selectedProject
-    if (!targetProj) return
-    const pct = Math.min(100, availPct)
-    setAssigningEmpId(employeeId)
-    try {
-      await allocationApi.createAssignment({
-        employee_id: employeeId,
-        project_id: targetProj.id,
-        join_date: new Date().toISOString().slice(0, 10),
-        allocation_pct: pct,
-      })
-      toast.success(t('projectLink.assignSuccess', { name: empName, project: targetProj.name, pct }))
-      invalidateAssignmentQueries(queryClient)
-    } catch (e: unknown) {
-      toast.error(joinErrorMessage(e, t))
-    } finally {
-      setAssigningEmpId(null)
-    }
-  }
+  // Quick assign opens the join dialog on this project: someone already on another project has to split their time.
+  const [joining, setJoining] = useState<{ id: number; name: string } | null>(null)
+  const matchProject = membersProject || selectedProject
+  const joiningProject = useMemo<ProjectOption | undefined>(
+    () => (matchProject ? { id: matchProject.id, name: matchProject.name, code: matchProject.code, status: matchProject.status, client_id: matchProject.client_id, client_name: matchProject.client?.name ?? '' } : undefined),
+    [matchProject],
+  )
 
   const invalidateProjects = () => queryClient.invalidateQueries({ queryKey: ['projects'] })
   const [exporting, setExporting] = useState(false)
@@ -1485,6 +1471,7 @@ export function ProjectListPage() {
       />
 
       <RemoveAssignmentDialog assignment={removing} projectName={membersProject?.name} onClose={() => setRemoving(null)} onDone={() => setRemoving(null)} />
+      <JoinProjectDialog employee={joining} project={joiningProject} onClose={() => setJoining(null)} onDone={() => setJoining(null)} />
 
       {/* Internal Resource Match Dialog */}
       <Dialog open={linkDialogOpen} onClose={() => setLinkDialogOpen(false)} maxWidth="sm" fullWidth>
@@ -1618,8 +1605,7 @@ export function ProjectListPage() {
                         <Button
                           size="small"
                           variant="contained"
-                          disabled={assigningEmpId === emp.id}
-                          onClick={() => handleQuickAssign(emp.name, emp.id, availPct)}
+                          onClick={() => setJoining({ id: emp.id, name: emp.name })}
                         >
                           {t('projectLink.quickAssign')}
                         </Button>

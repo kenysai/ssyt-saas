@@ -13,6 +13,7 @@ import { evenSplit, sharesValid, type ShareRow } from './shares'
 
 interface Props {
   employee: { id: number; name: string } | null // open while there is one
+  project?: ProjectOption // when given, the dialog joins this project and the choice is fixed
   onClose: () => void
   onDone: () => void
 }
@@ -28,7 +29,7 @@ function overlapping(existing: ProjectAssignment[], joinDate: string): ProjectAs
 
 // Puts a person on a project from a date. When they are already on other projects over those days the
 // shares of all of them are set here, because the server only accepts a split that adds up to 100%.
-export function JoinProjectDialog({ employee, onClose, onDone }: Props) {
+export function JoinProjectDialog({ employee, project: fixedProject, onClose, onDone }: Props) {
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -39,16 +40,16 @@ export function JoinProjectDialog({ employee, onClose, onDone }: Props) {
   const [joinDate, setJoinDate] = useState('')
   const [shares, setShares] = useState<{ key: string; values: number[] } | null>(null)
   useEffect(() => {
-    setProject(null)
+    setProject(fixedProject ?? null)
     setRole('')
     setJoinDate(dayjs().format('YYYY-MM-DD'))
     setShares(null)
-  }, [employeeId])
+  }, [employeeId, fixedProject])
 
   const { data: projectData } = useQuery({
     queryKey: ['projects', 'options', 'assignable'],
     queryFn: () => projectApi.options({ limit: 500 }),
-    enabled: employeeId !== undefined,
+    enabled: employeeId !== undefined && !fixedProject,
   })
   const { data: currentData } = useQuery({
     queryKey: ['allocations', 'assignments', { employee: employeeId, status: 'active' }],
@@ -56,7 +57,7 @@ export function JoinProjectDialog({ employee, onClose, onDone }: Props) {
     enabled: employeeId !== undefined,
   })
   const current = currentData?.success ? currentData.data.items : []
-  const options = (projectData?.success ? projectData.data : []).filter(
+  const options = fixedProject ? [fixedProject] : (projectData?.success ? projectData.data : []).filter(
     (p) => p.status !== 'completed' && p.status !== 'cancelled' && !current.some((a) => a.project_id === p.id),
   )
 
@@ -100,6 +101,7 @@ export function JoinProjectDialog({ employee, onClose, onDone }: Props) {
             isOptionEqualToValue={(a, b) => a.id === b.id}
             value={project}
             onChange={(_e, value) => setProject(value)}
+            disabled={!!fixedProject}
             renderInput={(params) => <TextField {...params} label={t('allocation.dialog.project')} required />}
           />
           <TextField label={t('allocation.dialog.role')} value={role} onChange={(e) => setRole(e.target.value)} fullWidth />

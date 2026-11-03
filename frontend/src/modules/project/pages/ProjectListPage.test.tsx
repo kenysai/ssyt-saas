@@ -234,13 +234,21 @@ describe('ProjectListPage: project status display and menu', () => {
   })
 
   describe('quick assign from the free-resource match', () => {
-    const open = async () => {
+    const open = async (current: ProjectAssignment[] = []) => {
       useAuthStore.setState({ permissions: ['project:view', 'allocation:edit'], user: null })
       vi.spyOn(projectApi, 'list').mockResolvedValue({
         success: true,
         data: { items: [{ ...sampleProjects[1], member_count: 0 }], total: 1, page: 1, pageSize: 20 },
       })
-      vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue({ success: true, data: { items: [], total: 0, page: 1, pageSize: 100 } })
+      vi.spyOn(allocationApi, 'listAssignments').mockImplementation(async (params) =>
+        ({ success: true, data: params?.employee_id ? { items: current, total: current.length, page: 1, pageSize: 100 } : { items: [], total: 0, page: 1, pageSize: 100 } }) as never)
+      vi.spyOn(projectApi, 'options').mockResolvedValue({
+        success: true,
+        data: [
+          { id: 2, name: '进行中项目', status: 'active', client_id: 1, client_name: '测试客户' },
+          { id: 5, name: '乙项目', status: 'active', client_id: 1, client_name: '测试客户' },
+        ],
+      })
       vi.spyOn(allocationApi, 'getMonthlyAllocations').mockResolvedValue({
         success: true,
         data: [{ employee_id: 1, employee_name: '张三', month: '2026-11-01', total_pct: 60, is_valid: false, projects: [] }],
@@ -272,10 +280,27 @@ describe('ProjectListPage: project status display and menu', () => {
       const employeesRefetched = vi.spyOn(employeeApi, 'list')
       const before = employeesRefetched.mock.calls.length
       await userEvent.click(dialog.getByRole('button', { name: '加入项目' }))
+      // the join dialog opens with this project already chosen; the person has no other project, so it is 100%
+      const join = await screen.findByRole('dialog', { name: '加入项目' })
+      expect(within(join).getByRole('combobox', { name: /项目/ })).toHaveValue('进行中项目')
+      await userEvent.click(within(join).getByRole('button', { name: '确认' }))
       await vi.waitFor(() => expect(create).toHaveBeenCalled())
-      expect(create.mock.calls[0][0]).toMatchObject({ employee_id: 1, project_id: 2, allocation_pct: 40 })
-      expect(await screen.findByText(/已将 张三 分配至项目 进行中项目（占比 40%）/)).toBeInTheDocument()
+      expect(create.mock.calls[0][0]).toMatchObject({ employee_id: 1, project_id: 2, allocation_pct: 100 })
       await vi.waitFor(() => expect(employeesRefetched.mock.calls.length).toBeGreaterThan(before))
+    })
+
+    // Regression: quick assign used to send the free share without a split, which the server always refuses
+    // for someone who is already on another project over the same days.
+    it('splits the time with the project the person is already on, so the server accepts it', async () => {
+      const create = vi.spyOn(allocationApi, 'createAssignment').mockResolvedValue({ success: true, data: {} } as never)
+      const dialog = await open([{ id: 70, employee_id: 1, project_id: 5, status: 'active', join_date: '2026-01-01', allocation_pct: 100, project: { id: 5, name: '乙项目' } } as ProjectAssignment])
+      await userEvent.click(dialog.getByRole('button', { name: '加入项目' }))
+      const join = await screen.findByRole('dialog', { name: '加入项目' })
+      const confirm = within(join).getByRole('button', { name: '确认' })
+      await vi.waitFor(() => expect(confirm).toBeEnabled())
+      await userEvent.click(confirm)
+      await vi.waitFor(() => expect(create).toHaveBeenCalled())
+      expect(create.mock.calls[0][0]).toMatchObject({ employee_id: 1, project_id: 2, allocation_pct: 50, rebalance: [{ assignment_id: 70, allocation_pct: 50 }] })
     })
 
     it('names the ended assignment the new period clashes with', async () => {
@@ -283,6 +308,8 @@ describe('ProjectListPage: project status display and menu', () => {
       vi.spyOn(allocationApi, 'createAssignment').mockRejectedValue(clash)
       const dialog = await open()
       await userEvent.click(dialog.getByRole('button', { name: '加入项目' }))
+      const join = await screen.findByRole('dialog', { name: '加入项目' })
+      await userEvent.click(within(join).getByRole('button', { name: '确认' }))
       expect(await screen.findByText(/乙项目/)).toBeInTheDocument()
     })
   })

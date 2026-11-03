@@ -348,5 +348,48 @@ test.describe('projects', () => {
     await expect(page.getByRole('tooltip')).toContainText(t('project.members.audit.hint'))
   })
 
+  // Regression: quick assign from the free-resource match sent the free share with no split, so anyone already on a
+  // project over the same days was always refused. It now opens the join dialog on this project and asks for the split.
+  test('quick assign from the free-resource match splits the time with the project the person is already on', async ({ page }) => {
+    const current = await api.createActiveProject(uniq('ProjCurrent'), clientId)
+    const target = await api.createActiveProject(uniq('ProjMatch'), clientId)
+    projectIds.push(current.id, target.id)
+    const emp = await api.createEmployee(uniq('MatchEmp'), { hire_date: '2024-02-01' })
+    employeeIds.push(emp.id)
+    // starts next month: this month the person is all free, yet the open-ended period overlaps a join from today
+    const now = new Date()
+    const nextMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 1)).toISOString().slice(0, 10)
+    const existing = await api.post<{ id: number }>('/api/allocations/assignments', { employee_id: emp.id, project_id: current.id, join_date: nextMonth, allocation_pct: 100 })
+
+    const assignRequests: number[] = []
+    page.on('response', (r) => {
+      if (r.request().method() === 'POST' && r.url().endsWith('/api/allocations/assignments')) assignRequests.push(r.status())
+    })
+
+    await page.goto('/projects')
+    await page.getByPlaceholder(t('project.filter.searchName')).fill(target.name)
+    await gridRow(page, target.name).getByRole('button', { name: t('project.members.view') }).click()
+    await page.getByRole('button', { name: t('projectLink.matchInternal') }).click()
+    const match = page.getByRole('dialog').filter({ hasText: t('projectLink.matchDialogTitle', { name: target.name }) })
+    await match.getByPlaceholder(t('employee.field.techStack')).fill(emp.name)
+    await match.getByRole('row').filter({ hasText: emp.name }).getByRole('button', { name: t('projectLink.quickAssign') }).click()
+
+    const join = page.getByRole('dialog').filter({ hasText: t('allocation.dialog.employee', { name: emp.name }) })
+    await expect(join.getByRole('combobox', { name: new RegExp(t('allocation.dialog.project')) })).toHaveValue(target.name)
+    const shares = join.getByRole('spinbutton')
+    await expect(shares).toHaveCount(2)
+    await shares.nth(0).fill('30')
+    await shares.nth(1).fill('70')
+    await join.getByRole('button', { name: t('common.action.confirm') }).click()
+    await expect(join).toBeHidden()
+    // the old code posted the free share straight away and the server refused it (400)
+    expect(assignRequests).toEqual([201])
+
+    const joined = await api.get<{ items: { allocation_pct: number }[] }>(`/api/allocations/assignments?project_id=${target.id}&employee_id=${emp.id}`)
+    expect(joined.items).toHaveLength(1)
+    expect(joined.items[0].allocation_pct).toBe(30)
+    const kept = await api.get<{ allocation_pct: number }>(`/api/allocations/assignments/${existing.id}`)
+    expect(kept.allocation_pct).toBe(70)
+  })
 })
 
