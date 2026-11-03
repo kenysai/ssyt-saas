@@ -147,7 +147,8 @@ func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, er
 
 	if f.Keyword != "" {
 		conditions = append(conditions, fmt.Sprintf(
-			"(a.name ILIKE $%d OR a.serial_number ILIKE $%d OR a.asset_no ILIKE $%d)", i, i, i))
+			"(a.name ILIKE $%d OR a.serial_number ILIKE $%d OR a.asset_no ILIKE $%d"+
+			" OR EXISTS (SELECT 1 FROM employees ke WHERE ke.id = a.assigned_to AND ke.deleted_at IS NULL AND ke.name ILIKE $%d))", i, i, i, i))
 		args = append(args, "%"+f.Keyword+"%")
 		i++
 	}

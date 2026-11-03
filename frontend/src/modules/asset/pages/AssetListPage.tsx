@@ -496,8 +496,8 @@ export function AssetListPage() {
       }
       filters={
         <>
-          <TextField size="small" label={t('common.label.keyword')} value={keyword}
-            onChange={e => updateSearch(() => setKeyword(e.target.value))} sx={{ width: 200 }} />
+          <TextField size="small" label={t('asset.searchLabel')} value={keyword}
+            onChange={e => updateSearch(() => setKeyword(e.target.value))} sx={{ width: 280 }} />
           <FormControl size="small" sx={{ width: 140 }}>
             <InputLabel>{t('asset.field.type')}</InputLabel>
             <Select value={assetTypeFilter} label={t('asset.field.type')}

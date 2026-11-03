@@ -847,6 +847,7 @@
     }
   },
   "asset": {
+    "searchLabel": "Asset no. / name / serial / holder",
     "type": {
       "laptop": "Laptop",
       "desktop": "Desktop",
@@ -4186,6 +4187,11 @@
     }
   },
   "assetReport": {
+    "total": "Total assets",
+    "more": "+{{count}}",
+    "searchEmployee": "Search employee by name",
+    "noMatch": "No matching employees",
+    "snapshotCount": "{{count}} assets",
     "viewOverview": "Real-time Overview",
     "viewSnapshot": "Historical Snapshot",
     "statusOverview": "Device Status Overview",

@@ -847,6 +847,7 @@
     }
   },
   "asset": {
+    "searchLabel": "编号 / 名称 / 序列号 / 持有人",
     "type": {
       "laptop": "笔记本",
       "desktop": "台式机",
@@ -4153,6 +4154,11 @@
     }
   },
   "assetReport": {
+    "total": "设备总数",
+    "more": "+{{count}}",
+    "searchEmployee": "按姓名搜索员工",
+    "noMatch": "没有匹配的员工",
+    "snapshotCount": "共 {{count}} 台设备",
     "viewOverview": "实时概览",
     "viewSnapshot": "历史时间点快照",
     "statusOverview": "设备状态概览",
