@@ -124,12 +124,42 @@ type DashboardStats struct {
 type DashboardAttention struct {
 	ProjectsEndingSoon  int `json:"projects_ending_30d"`   // running projects whose estimated end date is within the next 30 days
 	AssetsBorrowOverdue int `json:"assets_borrow_overdue"` // assets out on a loan that is past its due date
+	// the same projects as ProjectsEndingSoon, soonest first (at most EndingProjectsLimit); long partnerships end
+	// rarely, so they are listed rather than charted
+	EndingProjects []EndingProject `json:"ending_projects"`
+	// running projects with no estimated end date: without it nothing above can warn about them
+	ProjectsMissingEnd int `json:"projects_missing_end_date"`
 }
 
-type AllocationSummaryItem struct {
-	Name          string  `json:"name"`
-	EmployeeCount int     `json:"employee_count"`
-	AvgAllocation float64 `json:"avg_allocation"`
+// EndingProjectsLimit caps the list of projects ending soon on the dashboard.
+const EndingProjectsLimit = 10
+
+type EndingProject struct {
+	ID               int    `json:"id"`
+	Name             string `json:"name"`
+	EstimatedEndDate string `json:"estimated_end_date"` // YYYY-MM-DD
+}
+
+// LabelCount is one slice of a structure of the active staff. An empty Label means "not filled in".
+type LabelCount struct {
+	Label string `json:"label"`
+	Count int    `json:"count"`
+}
+
+// UnitStructureItem is the active headcount of one top-level department (business unit), split by what they do now.
+// Name is empty for people with no department.
+type UnitStructureItem struct {
+	Name  string `json:"name"`
+	Busy  int    `json:"busy"`  // project resources with an active assignment today
+	Idle  int    `json:"idle"`  // project resources with none
+	Other int    `json:"other"` // not project resources (support staff)
+}
+
+// ClientShareItem is the effort one client takes: the allocation of everyone working on its projects, in full-time
+// equivalents (100% = 1).
+type ClientShareItem struct {
+	Name string  `json:"name"`
+	FTE  float64 `json:"fte"`
 }
 
 type StatusCount struct {
@@ -140,12 +170,14 @@ type StatusCount struct {
 type DashboardResponse struct {
 	// Scoped: the request is limited to some departments. Only what belongs to people can be limited to them, so
 	// the figures of projects, clients, assets and recruitment are left out (zero or empty), not shown company-wide.
-	Scoped                    bool                    `json:"scoped"`
-	Stats                     DashboardStats          `json:"stats"`
-	Attention                 DashboardAttention      `json:"attention"`
-	AllocationSummary         []AllocationSummaryItem `json:"allocation_summary"`
-	ProjectStatusDistribution []StatusCount           `json:"project_status_distribution"`
-	RecruitmentPipeline       []StatusCount           `json:"recruitment_pipeline"`
+	Scoped              bool                `json:"scoped"`
+	Stats               DashboardStats      `json:"stats"`
+	Attention           DashboardAttention  `json:"attention"`
+	PositionStructure   []LabelCount        `json:"position_structure"` // active staff by position, largest first
+	LevelStructure      []LabelCount        `json:"level_structure"`    // active staff by company level, junior to expert
+	UnitStructure       []UnitStructureItem `json:"unit_structure"`     // active staff by business unit, largest first
+	ClientShare         []ClientShareItem   `json:"client_share"`       // effort by client, largest first
+	RecruitmentPipeline []StatusCount       `json:"recruitment_pipeline"`
 }
 
 // deptRow is the raw department-summary row before ordering.

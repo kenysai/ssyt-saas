@@ -157,7 +157,7 @@ func TestReportPermissionMatrix(t *testing.T) {
 func TestReportDashboard(t *testing.T) {
 	f := newReportFixture(t)
 	d := f.ok(t, "/api/reports/dashboard")
-	hasKeys(t, d, "stats", "allocation_summary", "project_status_distribution", "recruitment_pipeline")
+	hasKeys(t, d, "stats", "position_structure", "level_structure", "unit_structure", "client_share", "recruitment_pipeline")
 	stats := d["stats"].(map[string]any)
 	hasKeys(t, stats, "total_employees", "active_employees", "total_projects", "active_projects",
 		"total_clients", "open_positions", "pending_approvals", "allocation_issues")
@@ -168,25 +168,13 @@ func TestReportDashboard(t *testing.T) {
 			t.Errorf("stats.%s = %v, want %v", k, stats[k], v)
 		}
 	}
-	summary := d["allocation_summary"].([]any)
-	if len(summary) == 0 {
-		t.Fatal("allocation_summary empty")
+	units := d["unit_structure"].([]any)
+	if len(units) == 0 {
+		t.Fatal("unit_structure empty")
 	}
-	hasKeys(t, summary[0].(map[string]any), "name", "employee_count", "avg_allocation")
+	hasKeys(t, units[0].(map[string]any), "name", "busy", "idle", "other")
+	hasKeys(t, d["client_share"].([]any)[0].(map[string]any), "name", "fte")
 
-	count := func(key, status string) float64 {
-		for _, x := range d[key].([]any) {
-			m := x.(map[string]any)
-			hasKeys(t, m, "status", "count")
-			if m["status"] == status {
-				return m["count"].(float64)
-			}
-		}
-		return -1
-	}
-	if count("project_status_distribution", "active") != 1 || count("project_status_distribution", "completed") != 1 {
-		t.Errorf("project distribution wrong: %v", d["project_status_distribution"])
-	}
 	// a stock figure: the recycle bin and the talent pool are not counted, so 待审 is 2 (not 4), and the
 	// stages come in the pipeline's order, not alphabetically
 	wantCounts := map[string]float64{"待审": 2, "待约面": 2, "面试中": 2, "待录用": 1, "已入职": 1, "淘汰": 1}

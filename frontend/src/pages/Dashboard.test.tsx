@@ -18,9 +18,11 @@ const dashboard = (over: Partial<DashboardData['stats']> = {}, extra: Partial<Da
     total_employees: 50, active_employees: 42, total_projects: 12, active_projects: 7, total_clients: 5, open_positions: 3, pending_approvals: 0,
     allocation_issues: 4, allocation_over: 2, allocation_idle: 1, allocation_under: 1, ...over,
   },
-  attention: { projects_ending_30d: 2, assets_borrow_overdue: 1 },
-  allocation_summary: [],
-  project_status_distribution: [],
+  attention: {
+    projects_ending_30d: 2, assets_borrow_overdue: 1, projects_missing_end_date: 0,
+    ending_projects: [{ id: 1, name: '蚂蚁钱包', estimated_end_date: '2026-11-10' }, { id: 2, name: '滴滴金融', estimated_end_date: '2026-11-20' }],
+  },
+  position_structure: [], level_structure: [], unit_structure: [], client_share: [],
   recruitment_pipeline: [],
   ...extra,
 })
@@ -103,12 +105,42 @@ describe('Dashboard', () => {
     expect(await screen.findByText('候选人页?offer_status=已发出')).toBeInTheDocument()
   })
 
-  it('lists the projects ending soon and the overdue loans of assets, for who has those menus', async () => {
+  it('lists the overdue loans of assets, for who has the assets menu', async () => {
     setup(['menu:projects', 'menu:assets'])
     const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
-    expect(within(list).getByText('30 天内到期的项目').closest('[role="button"]')).toHaveTextContent('2')
     await userEvent.click(within(list).getByText('借用已逾期的资产'))
     expect(await screen.findByText('资产页')).toBeInTheDocument()
+  })
+
+  it('lists each project ending soon by name and date, not as a chart, and opens the projects page', async () => {
+    setup(['menu:projects'])
+    const card = (await screen.findByText('30 天内到期的项目')).closest('.MuiCard-root') as HTMLElement
+    expect(within(card).getByText('蚂蚁钱包')).toBeInTheDocument()
+    expect(within(card).getByText('2026-11-20')).toBeInTheDocument()
+    await userEvent.click(within(card).getByText('滴滴金融'))
+    expect(await screen.findByText('项目页')).toBeInTheDocument()
+  })
+
+  it('shows no list of ending projects when none ends soon, and nudges to fill the missing end dates', async () => {
+    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({}, { attention: { projects_ending_30d: 0, assets_borrow_overdue: 0, projects_missing_end_date: 35, ending_projects: [] } }))
+    setup(['menu:projects'])
+    const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
+    expect(within(list).getByText('进行中但没填预计结束日期的项目').closest('[role="button"]')).toHaveTextContent('35')
+    expect(screen.queryByText('30 天内到期的项目')).not.toBeInTheDocument()
+  })
+
+  it('draws the four structures of the staff, the client one only for who has the projects menu', async () => {
+    setup(['menu:employees'])
+    for (const title of ['事业部人力', '岗位结构', '等级结构']) expect(await screen.findByText(title)).toBeInTheDocument()
+    expect(screen.queryByText('客户人力占比')).not.toBeInTheDocument()
+    expect(screen.queryByText('招聘管道')).not.toBeInTheDocument()
+    expect(screen.queryByText('项目状态分布')).not.toBeInTheDocument()
+  })
+
+  it('says how much of the effort rests on the two biggest clients', async () => {
+    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({}, { client_share: [{ name: 'A', fte: 60 }, { name: 'B', fte: 30 }, { name: 'C', fte: 10 }] }))
+    setup(['menu:employees', 'menu:projects'])
+    expect(await screen.findByText('前 2 名客户占 90%（按全职当量折算）')).toBeInTheDocument()
   })
 
   it('shows a department-scoped user only the figures of people: nothing of projects, assets or recruitment', async () => {
@@ -120,12 +152,14 @@ describe('Dashboard', () => {
     expect(screen.getByText('超配的员工（总分配率高于 100%）')).toBeInTheDocument()
     expect(screen.queryByText('30 天内到期的项目')).not.toBeInTheDocument()
     expect(screen.queryByText('借用已逾期的资产')).not.toBeInTheDocument()
+    expect(screen.queryByText('客户人力占比')).not.toBeInTheDocument()
+    expect(screen.getByText('事业部人力')).toBeInTheDocument()
     expect(recruitReportApi.overview).not.toHaveBeenCalled()
     expect(reportApi.monthlyTrend).not.toHaveBeenCalledWith(expect.objectContaining({ metric: 'active_projects' }))
   })
 
   it('leaves out an item with nothing to do, and says so when there is none', async () => {
-    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({ allocation_issues: 0, allocation_over: 0, allocation_idle: 0, allocation_under: 0 }, { attention: { projects_ending_30d: 0, assets_borrow_overdue: 0 } }))
+    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({ allocation_issues: 0, allocation_over: 0, allocation_idle: 0, allocation_under: 0 }, { attention: { projects_ending_30d: 0, assets_borrow_overdue: 0, projects_missing_end_date: 0, ending_projects: [] } }))
     vi.mocked(recruitReportApi.overview).mockResolvedValue(overview() as never)
     setup(['menu:allocation', 'menu:hr'], ['recruit:report'])
     expect(await screen.findByText('目前没有需要处理的事项')).toBeInTheDocument()

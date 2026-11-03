@@ -50,6 +50,30 @@ test.describe('dashboard', () => {
     await expect(gridRow(page, full.name)).toBeVisible()
   })
 
+  test('lists a project ending soon by name, and draws the structures of the staff', async ({ page }) => {
+    const client = await api.createClient(uniq('EndClient'))
+    clientIds.push(client.id)
+    const project = await api.createActiveProject(uniq('EndingProj'), client.id)
+    projectIds.push(project.id)
+    const end = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10)
+    await api.put(`/api/projects/${project.id}`, { estimated_end_date: end })
+
+    await page.goto('/')
+    // an event is a list, not a chart: the project is named, with its date
+    const ending = page.getByText(t('report.dashboard.attention.projectsEnding')).locator('xpath=ancestor::*[contains(@class,"MuiCard-root")][1]')
+    await expect(ending.getByText(project.name)).toBeVisible()
+    await expect(ending.getByText(end)).toBeVisible()
+    await ending.getByText(project.name).click()
+    await expect(page).toHaveURL(/\/projects$/)
+
+    // the structures are charts; the ones that were not worth watching are gone
+    await page.goto('/')
+    for (const key of ['unitStructure', 'clientShare', 'positionStructure', 'levelStructure']) {
+      await expect(page.getByText(t(`report.chart.${key}`))).toBeVisible()
+    }
+    await expect(page.getByText('招聘管道')).toHaveCount(0)
+  })
+
   test('the headline figures open their lists', async ({ page }) => {
     await page.goto('/')
     await page.getByRole('button', { name: t('report.dashboard.activeEmployeesLabel') }).click()

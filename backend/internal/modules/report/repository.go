@@ -286,50 +286,30 @@ func (r *Repository) DashboardAttention(ctx context.Context, today time.Time) (D
 		           WHERE ev.asset_id = s.id AND ev.event_type = 'assign'
 		           ORDER BY ev.occurred_at DESC, ev.id DESC LIMIT 1))`, today).
 		Scan(&a.ProjectsEndingSoon, &a.AssetsBorrowOverdue)
-	return a, err
-}
-
-func (r *Repository) AllocationSummary(ctx context.Context) ([]AllocationSummaryItem, error) {
-	// a department-scoped request lists only the departments of its scope
-	where := ""
-	var args []any
-	if scope, scoped := datascope.From(ctx); scoped {
-		if _, self := datascope.IsSelf(ctx); self {
-			where = " AND d.id IN (SELECT ed2.department_id FROM employee_departments ed2 WHERE ed2.employee_id = ANY($1))"
-		} else {
-			where = " AND d.id = ANY($1)"
-		}
-		args = []any{scope}
+	if err != nil {
+		return a, err
+	}
+	if err = r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM projects WHERE deleted_at IS NULL AND status = 'active' AND estimated_end_date IS NULL`).
+		Scan(&a.ProjectsMissingEnd); err != nil {
+		return a, err
 	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT d.name, COUNT(DISTINCT ed.employee_id) AS employee_count, COALESCE(SUM(a.allocation_pct), 0)::float8
-		FROM departments d
-		LEFT JOIN employee_departments ed ON ed.department_id = d.id AND ed.is_primary = TRUE
-		LEFT JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL AND e.status = 'active'
-		LEFT JOIN project_assignments a ON a.employee_id = e.id AND a.status = 'active' AND a.deleted_at IS NULL
-		WHERE d.deleted_at IS NULL`+where+`
-		GROUP BY d.id, d.name
-		ORDER BY employee_count DESC, d.id
-		LIMIT 10`, args...)
+		SELECT id, name, to_char(estimated_end_date, 'YYYY-MM-DD') FROM projects
+		WHERE deleted_at IS NULL AND status = 'active' AND estimated_end_date BETWEEN $1::date AND $1::date + 30
+		ORDER BY estimated_end_date, id LIMIT $2`, today, EndingProjectsLimit)
 	if err != nil {
-		return nil, err
+		return a, err
 	}
 	defer rows.Close()
-	out := []AllocationSummaryItem{}
+	a.EndingProjects = []EndingProject{}
 	for rows.Next() {
-		var it AllocationSummaryItem
-		var total float64
-		if err := rows.Scan(&it.Name, &it.EmployeeCount, &total); err != nil {
-			return nil, err
+		var p EndingProject
+		if err := rows.Scan(&p.ID, &p.Name, &p.EstimatedEndDate); err != nil {
+			return a, err
 		}
-		n := it.EmployeeCount
-		if n < 1 {
-			n = 1
-		}
-		it.AvgAllocation = round2(total / float64(n))
-		out = append(out, it)
+		a.EndingProjects = append(a.EndingProjects, p)
 	}
-	return out, rows.Err()
+	return a, rows.Err()
 }
 
 func (r *Repository) statusCounts(ctx context.Context, query string) ([]StatusCount, error) {
@@ -353,8 +333,116 @@ func (r *Repository) statusCounts(ctx context.Context, query string) ([]StatusCo
 	return out, rows.Err()
 }
 
-func (r *Repository) ProjectStatusDistribution(ctx context.Context) ([]StatusCount, error) {
-	return r.statusCounts(ctx, `SELECT status, COUNT(*) FROM projects WHERE deleted_at IS NULL GROUP BY status ORDER BY status`)
+// activePeople is the condition that limits the employees e of a structure query to the caller's departments (empty
+// when not scoped) and the arguments it binds, which start at $1.
+func activePeople(ctx context.Context) (string, []any) {
+	if scope, scoped := datascope.From(ctx); scoped {
+		return " AND " + datascope.ConditionFor(ctx, "e.id", 1), []any{scope}
+	}
+	return "", nil
+}
+
+func (r *Repository) labelCounts(ctx context.Context, query string, args ...any) ([]LabelCount, error) {
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []LabelCount{}
+	for rows.Next() {
+		var it LabelCount
+		if err := rows.Scan(&it.Label, &it.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// PositionStructure counts the active staff by position, largest first; an empty position is one group.
+func (r *Repository) PositionStructure(ctx context.Context) ([]LabelCount, error) {
+	cond, args := activePeople(ctx)
+	return r.labelCounts(ctx, `
+		SELECT COALESCE(e.position, ''), COUNT(*) FROM employees e
+		WHERE e.deleted_at IS NULL AND e.status = 'active'`+cond+`
+		GROUP BY 1 ORDER BY 2 DESC, 1`, args...)
+}
+
+// LevelStructure counts the active staff by company level, from junior up.
+func (r *Repository) LevelStructure(ctx context.Context) ([]LabelCount, error) {
+	cond, args := activePeople(ctx)
+	return r.labelCounts(ctx, `
+		SELECT COALESCE(e.base_level, ''), COUNT(*) FROM employees e
+		WHERE e.deleted_at IS NULL AND e.status = 'active'`+cond+`
+		GROUP BY 1 ORDER BY COALESCE(array_position(ARRAY['intern','junior','mid','senior','staff','expert'], COALESCE(e.base_level, '')), 99), 1`, args...)
+}
+
+// UnitStructure counts the active staff by the top-level department of their primary department, split into those
+// working on a project today, project resources with none (idle, as in DashboardStats), and the rest.
+func (r *Repository) UnitStructure(ctx context.Context, today time.Time) ([]UnitStructureItem, error) {
+	cond, args := activePeople(ctx)
+	args = append(args, today.Format("2006-01-02"))
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+		WITH RECURSIVE tree AS (
+		  SELECT id, id AS root FROM departments WHERE deleted_at IS NULL AND (parent_id IS NULL OR parent_id = 0)
+		  UNION ALL
+		  SELECT d.id, tree.root FROM departments d JOIN tree ON d.parent_id = tree.id WHERE d.deleted_at IS NULL
+		), staff AS (
+		  SELECT e.id, e.is_project_resource, tree.root,
+		         EXISTS (SELECT 1 FROM project_assignments a WHERE a.employee_id = e.id AND a.status = 'active'
+		                 AND a.deleted_at IS NULL AND a.join_date <= $%d::date) AS busy
+		  FROM employees e
+		  LEFT JOIN employee_departments ed ON ed.employee_id = e.id AND ed.is_primary = TRUE
+		  LEFT JOIN tree ON tree.id = ed.department_id
+		  WHERE e.deleted_at IS NULL AND e.status = 'active'%s
+		)
+		SELECT COALESCE(d.name, ''),
+		       COUNT(*) FILTER (WHERE s.is_project_resource AND s.busy),
+		       COUNT(*) FILTER (WHERE s.is_project_resource AND NOT s.busy),
+		       COUNT(*) FILTER (WHERE NOT s.is_project_resource)
+		FROM staff s LEFT JOIN departments d ON d.id = s.root
+		GROUP BY d.id, d.name
+		ORDER BY COUNT(*) DESC, d.id`, len(args), cond), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []UnitStructureItem{}
+	for rows.Next() {
+		var it UnitStructureItem
+		if err := rows.Scan(&it.Name, &it.Busy, &it.Idle, &it.Other); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// ClientShare adds up, per client, the allocation of the active staff on its running assignments today.
+func (r *Repository) ClientShare(ctx context.Context, today time.Time) ([]ClientShareItem, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT c.name, COALESCE(SUM(a.allocation_pct), 0)::float8 / 100
+		FROM project_assignments a
+		JOIN employees e ON e.id = a.employee_id AND e.deleted_at IS NULL AND e.status = 'active'
+		JOIN projects p ON p.id = a.project_id AND p.deleted_at IS NULL
+		JOIN clients c ON c.id = p.client_id AND c.deleted_at IS NULL
+		WHERE a.status = 'active' AND a.deleted_at IS NULL AND a.join_date <= $1::date
+		GROUP BY c.id, c.name
+		ORDER BY 2 DESC, c.id`, today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ClientShareItem{}
+	for rows.Next() {
+		var it ClientShareItem
+		if err := rows.Scan(&it.Name, &it.FTE); err != nil {
+			return nil, err
+		}
+		it.FTE = round2(it.FTE)
+		out = append(out, it)
+	}
+	return out, rows.Err()
 }
 
 // RecruitmentPipeline is a stock figure: who stands at which stage now, in the hiring pipeline only.

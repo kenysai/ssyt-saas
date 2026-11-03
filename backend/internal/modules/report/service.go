@@ -220,35 +220,38 @@ func (s *Service) GetMonthlyTrend(ctx context.Context, metric, startMonth, endMo
 
 func (s *Service) GetDashboard(ctx context.Context) (*DashboardResponse, error) {
 	_, scoped := datascope.From(ctx)
+	today := bizdate.Today(time.Now())
 	stats, err := s.repo.DashboardStats(ctx)
 	if err != nil {
 		return nil, err
 	}
-	summary, err := s.repo.AllocationSummary(ctx)
-	if err != nil {
+	res := &DashboardResponse{Scoped: scoped, Stats: stats, RecruitmentPipeline: []StatusCount{}, ClientShare: []ClientShareItem{},
+		Attention: DashboardAttention{EndingProjects: []EndingProject{}}}
+	if res.PositionStructure, err = s.repo.PositionStructure(ctx); err != nil {
+		return nil, err
+	}
+	if res.LevelStructure, err = s.repo.LevelStructure(ctx); err != nil {
+		return nil, err
+	}
+	if res.UnitStructure, err = s.repo.UnitStructure(ctx, today); err != nil {
 		return nil, err
 	}
 	if scoped {
 		// what belongs to no department cannot be limited to one: it is left out
-		return &DashboardResponse{Scoped: true, Stats: stats, AllocationSummary: summary,
-			ProjectStatusDistribution: []StatusCount{}, RecruitmentPipeline: []StatusCount{}}, nil
+		return res, nil
 	}
-	attention, err := s.repo.DashboardAttention(ctx, bizdate.Today(time.Now()))
-	if err != nil {
+	if res.Attention, err = s.repo.DashboardAttention(ctx, today); err != nil {
 		return nil, err
 	}
-	projects, err := s.repo.ProjectStatusDistribution(ctx)
-	if err != nil {
+	if res.ClientShare, err = s.repo.ClientShare(ctx, today); err != nil {
 		return nil, err
 	}
-	pipeline, err := s.repo.RecruitmentPipeline(ctx)
-	if err != nil {
+	if res.RecruitmentPipeline, err = s.repo.RecruitmentPipeline(ctx); err != nil {
 		return nil, err
 	}
-	return &DashboardResponse{Stats: stats, Attention: attention, AllocationSummary: summary, ProjectStatusDistribution: projects, RecruitmentPipeline: pipeline}, nil
+	return res, nil
 }
 
-// GetBenchOverload returns employees whose allocation is abnormal (idle 0%, under 1-99%, over >100%) in the period.
 func (s *Service) GetBenchOverload(ctx context.Context, f *BenchOverloadFilter) (*Paged[BenchOverloadReport], error) {
 	months, err := allocation.ParseMonthRange(f.Month, f.StartMonth, f.EndMonth)
 	if err != nil {

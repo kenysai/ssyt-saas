@@ -40,9 +40,9 @@ export function CategoryBarChart({ data, height = 260, horizontal = false, color
       height={height}
       layout={horizontal ? 'horizontal' : 'vertical'}
       series={values}
-      xAxis={horizontal ? undefined : [categoryAxis]}
-      yAxis={horizontal ? [categoryAxis] : undefined}
-      margin={{ top: 16, right: 16, bottom: 24, left: horizontal ? 80 : 40 }}
+      xAxis={horizontal ? [{ tickMinStep: 1 }] : [categoryAxis]}
+      yAxis={horizontal ? [categoryAxis] : [{ tickMinStep: 1 }]}
+      margin={{ top: 16, right: 16, bottom: 24, left: horizontal ? 110 : 40 }}
       grid={horizontal ? { vertical: true } : { horizontal: true }}
       borderRadius={6}
       sx={{

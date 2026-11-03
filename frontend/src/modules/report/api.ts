@@ -22,6 +22,8 @@ export interface DashboardStats {
 export interface DashboardAttention {
   projects_ending_30d: number
   assets_borrow_overdue: number
+  ending_projects: { id: number; name: string; estimated_end_date: string }[] // soonest first, at most 10
+  projects_missing_end_date: number // running projects with no estimated end date
 }
 
 export interface DashboardData {
@@ -30,8 +32,11 @@ export interface DashboardData {
   scoped: boolean
   stats: DashboardStats
   attention: DashboardAttention
-  allocation_summary: { name: string; employee_count: number; avg_allocation: number }[]
-  project_status_distribution: { status: string; count: number }[]
+  // Structures of the active staff. An empty label / name means "not filled in" / "no department".
+  position_structure: { label: string; count: number }[]
+  level_structure: { label: string; count: number }[]
+  unit_structure: { name: string; busy: number; idle: number; other: number }[]
+  client_share: { name: string; fte: number }[] // allocation of the people on a client's projects, 100% = 1
   recruitment_pipeline: { status: string; count: number }[]
 }
 

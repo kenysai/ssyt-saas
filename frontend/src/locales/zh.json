@@ -3561,6 +3561,7 @@
         "allocationIdle": "空闲的员工（没有分配项目）",
         "allocationUnder": "分配不满的员工（低于 100%）",
         "projectsEnding": "30 天内到期的项目",
+        "projectsMissingEnd": "进行中但没填预计结束日期的项目",
         "assetsOverdue": "借用已逾期的资产",
         "onboardingOverdue": "已逾期未入职的候选人",
         "onboardingSoon": "7 天内待入职的候选人",
@@ -3697,10 +3698,17 @@
       "exportSuccess": "报表导出成功"
     },
     "chart": {
-      "employeeTrend": "在职员工趋势",
-      "projectStatus": "项目状态分布",
-      "deptHeadcount": "部门人数",
-      "recruitmentPipeline": "招聘管道"
+      "positionStructure": "岗位结构",
+      "levelStructure": "等级结构",
+      "unitStructure": "事业部人力",
+      "clientShare": "客户人力占比",
+      "clientShareTop": "前 {{n}} 名客户占 {{pct}}%（按全职当量折算）",
+      "busy": "在岗",
+      "idle": "空闲",
+      "other": "非项目人员",
+      "other_group": "其他",
+      "notFilled": "未填写",
+      "noUnit": "未归属部门"
     },
     "benchOverload": {
       "col": {

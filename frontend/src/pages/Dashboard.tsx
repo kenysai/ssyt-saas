@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Grid, Typography, useTheme } from '@mui/material'
+import { Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Grid, List, ListItemButton, ListItemText, Typography, useTheme } from '@mui/material'
 import {
   Business as ClientIcon,
   Devices as DevicesIcon,
@@ -13,12 +13,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { CategoryBarChart } from '@/modules/report/components/charts/CategoryBarChart'
-import { TrendLineChart } from '@/modules/report/components/charts/TrendLineChart'
+import { StackedBarChart } from '@/modules/report/components/charts/StackedBarChart'
 import { DashboardAttention, type AttentionItem } from '@/modules/report/components/DashboardAttention'
 import { DashboardKpiCard } from '@/modules/report/components/DashboardKpiCard'
 import { reportApi } from '@/modules/report/api'
 import { assetApi } from '@/modules/asset/api'
-import { statusLabel } from '@/modules/recruit/utils'
 import { dataOf } from '@/modules/recruit_report/hooks'
 import { recruitReportApi } from '@/modules/recruit_report/api'
 import { useAuthStore } from '@/store/authStore'
@@ -34,6 +33,17 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
       </CardContent>
     </Card>
   )
+}
+
+const POSITION_TOP = 6
+const CLIENT_TOP = 5
+const LEAD_CLIENTS = 2 // the two biggest clients: how much of the effort rests on them
+
+// The largest `top` entries, and everything after them added up as one more (not when it is only one more).
+function topWithOther(items: { name: string; value: number }[], top: number, otherLabel: string) {
+  if (items.length <= top + 1) return items
+  const rest = items.slice(top).reduce((n, d) => n + d.value, 0)
+  return [...items.slice(0, top), { name: otherLabel, value: Math.round(rest * 100) / 100 }]
 }
 
 const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
@@ -123,20 +133,33 @@ export function Dashboard() {
     { key: 'assetsOverdue', label: t('report.dashboard.attention.assetsOverdue'), count: showAssets ? dashboard.attention.assets_borrow_overdue : 0, severity: 'urgent', onOpen: () => navigate('/assets/list') },
     { key: 'onboardingOverdue', label: t('report.dashboard.attention.onboardingOverdue'), count: recruit?.onboarding.overdue ?? 0, severity: 'urgent', onOpen: () => navigate('/hr/onboarding?risk=overdue') },
     { key: 'idle', label: t('report.dashboard.attention.allocationIdle'), count: showAllocation ? stats.allocation_idle : 0, severity: 'warning', onOpen: () => navigate('/allocation?state=idle') },
-    { key: 'projectsEnding', label: t('report.dashboard.attention.projectsEnding'), count: showProjects ? dashboard.attention.projects_ending_30d : 0, severity: 'warning', onOpen: () => navigate('/projects') },
     { key: 'onboardingSoon', label: t('report.dashboard.attention.onboardingSoon'), count: recruit?.onboarding.within7 ?? 0, severity: 'warning', onOpen: () => navigate('/hr/onboarding?risk=within7') },
+    { key: 'missingEnd', label: t('report.dashboard.attention.projectsMissingEnd'), count: showProjects ? dashboard.attention.projects_missing_end_date : 0, severity: 'info', onOpen: () => navigate('/projects') },
     { key: 'under', label: t('report.dashboard.attention.allocationUnder'), count: showAllocation ? stats.allocation_under : 0, severity: 'info', onOpen: () => navigate('/allocation?state=under') },
     { key: 'offers', label: t('report.dashboard.attention.offers'), count: recruit?.offers_awaiting_decision ?? 0, severity: 'info', onOpen: () => navigate('/hr/candidates?offer_status=已发出') },
     { key: 'interviews', label: t('report.dashboard.attention.interviews'), count: recruit?.pending_interview_slots ?? 0, severity: 'info', onOpen: () => navigate('/hr/calendar') },
   ]
   const hasAttention = showAllocation || showProjects || showAssets || showRecruitFigures
 
-  const projectStatusData = (dashboard.project_status_distribution ?? []).map((d) => ({
-    name: t(`project.status.${d.status === 'on_hold' ? 'onHold' : d.status}`, { defaultValue: d.status }),
+  const notFilled = t('report.chart.notFilled')
+  const positionData = topWithOther(
+    (dashboard.position_structure ?? []).map((d) => ({ name: d.label || notFilled, value: d.count })),
+    POSITION_TOP,
+    t('report.chart.other_group'),
+  )
+  const levelData = (dashboard.level_structure ?? []).map((d) => ({
+    name: d.label ? t(`employee.baseLevel.${d.label}`, { defaultValue: d.label }) : notFilled,
     value: d.count,
   }))
-  const pipelineData = (dashboard.recruitment_pipeline ?? []).map((d) => ({ name: statusLabel(t, d.status), value: d.count }))
-  const deptData = (dashboard.allocation_summary ?? []).map((d) => ({ name: d.name, value: d.employee_count }))
+  const units = dashboard.unit_structure ?? []
+  const clientData = topWithOther(
+    (dashboard.client_share ?? []).map((d) => ({ name: d.name, value: d.fte })),
+    CLIENT_TOP,
+    t('report.chart.other_group'),
+  )
+  const clientTotal = (dashboard.client_share ?? []).reduce((n, d) => n + d.fte, 0)
+  const clientLead = (dashboard.client_share ?? []).slice(0, LEAD_CLIENTS).reduce((n, d) => n + d.fte, 0)
+  const endingProjects = showProjects ? dashboard.attention.ending_projects ?? [] : []
 
   const kpis = [
     showEmployees && { key: 'employees', label: t('report.dashboard.activeEmployeesLabel'), value: stats.active_employees, icon: <PeopleIcon fontSize="small" />, delta: lastChange(trendData), to: '/employees' },
@@ -268,36 +291,60 @@ export function Dashboard() {
         </Card>
       )}
 
-      <Grid container spacing={2}>
-        {showEmployees && (
-          <Grid size={{ xs: 12, md: showProjects ? 7 : 12 }}>
-            <ChartCard title={t('report.chart.employeeTrend')}>
-              <TrendLineChart data={trendData} />
+      {endingProjects.length > 0 && (
+        <Card sx={{ mb: 2 }}>
+          <CardContent>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>{t('report.dashboard.attention.projectsEnding')}</Typography>
+            <List disablePadding>
+              {endingProjects.map((p) => (
+                <ListItemButton key={p.id} onClick={() => navigate('/projects')} sx={{ borderRadius: 2, px: 1 }}>
+                  <ListItemText primary={p.name} />
+                  <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>{p.estimated_end_date}</Typography>
+                </ListItemButton>
+              ))}
+            </List>
+          </CardContent>
+        </Card>
+      )}
+
+      {showEmployees && (
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <ChartCard title={t('report.chart.unitStructure')}>
+              <StackedBarChart
+                categories={units.map((u) => u.name || t('report.chart.noUnit'))}
+                series={[
+                  { label: t('report.chart.busy'), values: units.map((u) => u.busy), color: theme.palette.primary.main },
+                  { label: t('report.chart.idle'), values: units.map((u) => u.idle), color: theme.palette.warning.main },
+                  { label: t('report.chart.other'), values: units.map((u) => u.other), color: theme.palette.grey[400] },
+                ]}
+              />
             </ChartCard>
           </Grid>
-        )}
-        {showProjects && (
-          <Grid size={{ xs: 12, md: showEmployees ? 5 : 12 }}>
-            <ChartCard title={t('report.chart.projectStatus')}>
-              <CategoryBarChart data={projectStatusData} horizontal />
+          {showProjects && (
+            <Grid size={{ xs: 12, md: 6 }}>
+              <ChartCard title={t('report.chart.clientShare')}>
+                {clientTotal > 0 && (
+                  <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
+                    {t('report.chart.clientShareTop', { n: LEAD_CLIENTS, pct: Math.round((clientLead / clientTotal) * 100) })}
+                  </Typography>
+                )}
+                <CategoryBarChart data={clientData} horizontal color={theme.palette.secondary.main} />
+              </ChartCard>
+            </Grid>
+          )}
+          <Grid size={{ xs: 12, md: 6 }}>
+            <ChartCard title={t('report.chart.positionStructure')}>
+              <CategoryBarChart data={positionData} horizontal />
             </ChartCard>
           </Grid>
-        )}
-        {showEmployees && (
-          <Grid size={{ xs: 12, md: showHr ? 6 : 12 }}>
-            <ChartCard title={t('report.chart.deptHeadcount')}>
-              <CategoryBarChart data={deptData} />
+          <Grid size={{ xs: 12, md: 6 }}>
+            <ChartCard title={t('report.chart.levelStructure')}>
+              <CategoryBarChart data={levelData} horizontal />
             </ChartCard>
           </Grid>
-        )}
-        {showHr && (
-          <Grid size={{ xs: 12, md: showEmployees ? 6 : 12 }}>
-            <ChartCard title={t('report.chart.recruitmentPipeline')}>
-              <CategoryBarChart data={pipelineData} horizontal color={theme.palette.secondary.main} />
-            </ChartCard>
-          </Grid>
-        )}
-      </Grid>
+        </Grid>
+      )}
     </Box>
   )
 }

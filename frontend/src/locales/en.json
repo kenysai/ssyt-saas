@@ -3594,6 +3594,7 @@
         "allocationIdle": "Employees with no project",
         "allocationUnder": "Employees under 100% allocated",
         "projectsEnding": "Projects ending within 30 days",
+        "projectsMissingEnd": "Running projects with no estimated end date",
         "assetsOverdue": "Borrowed assets past their due date",
         "onboardingOverdue": "Candidates past their start date, not yet onboarded",
         "onboardingSoon": "Candidates starting within 7 days",
@@ -3730,10 +3731,17 @@
       "exportSuccess": "Report exported successfully"
     },
     "chart": {
-      "employeeTrend": "Active Employee Trend",
-      "projectStatus": "Project Status",
-      "deptHeadcount": "Department Headcount",
-      "recruitmentPipeline": "Recruitment Pipeline"
+      "positionStructure": "Staff by Position",
+      "levelStructure": "Staff by Level",
+      "unitStructure": "Headcount by Business Unit",
+      "clientShare": "Effort by Client",
+      "clientShareTop": "Top {{n}} clients take {{pct}}% (full-time equivalents)",
+      "busy": "On a project",
+      "idle": "Idle",
+      "other": "Not project staff",
+      "other_group": "Other",
+      "notFilled": "Not filled in",
+      "noUnit": "No department"
     },
     "benchOverload": {
       "col": {

@@ -3,6 +3,7 @@
 package apitest
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -25,10 +26,29 @@ type dashboardBody struct {
 	Attention struct {
 		ProjectsEndingSoon  int `json:"projects_ending_30d"`
 		AssetsBorrowOverdue int `json:"assets_borrow_overdue"`
+		EndingProjects      []struct {
+			Name             string `json:"name"`
+			EstimatedEndDate string `json:"estimated_end_date"`
+		} `json:"ending_projects"`
+		ProjectsMissingEnd int `json:"projects_missing_end_date"`
 	} `json:"attention"`
-	AllocationSummary         []struct{ Name string }   `json:"allocation_summary"`
-	ProjectStatusDistribution []struct{ Status string } `json:"project_status_distribution"`
-	RecruitmentPipeline       []struct{ Status string } `json:"recruitment_pipeline"`
+	PositionStructure []struct {
+		Label string
+		Count int
+	} `json:"position_structure"`
+	LevelStructure []struct {
+		Label string
+		Count int
+	} `json:"level_structure"`
+	UnitStructure []struct {
+		Name              string
+		Busy, Idle, Other int
+	} `json:"unit_structure"`
+	ClientShare []struct {
+		Name string
+		FTE  float64
+	} `json:"client_share"`
+	RecruitmentPipeline []struct{ Status string } `json:"recruitment_pipeline"`
 }
 
 func getDashboard(t *testing.T, env *testutil.Env, who testutil.Identity) dashboardBody {
@@ -186,13 +206,23 @@ func TestDashboardForADepartmentScopedUserShowsOnlyTheirPeople(t *testing.T) {
 	// what has no department cannot be limited to one: it is left out, not shown company-wide
 	if b.Stats.TotalProjects != 0 || b.Stats.ActiveProjects != 0 || b.Stats.TotalClients != 0 ||
 		b.Attention.ProjectsEndingSoon != 0 || b.Attention.AssetsBorrowOverdue != 0 ||
-		len(b.ProjectStatusDistribution) != 0 || len(b.RecruitmentPipeline) != 0 {
+		len(b.ClientShare) != 0 || len(b.Attention.EndingProjects) != 0 || b.Attention.ProjectsMissingEnd != 0 || len(b.RecruitmentPipeline) != 0 {
 		t.Fatalf("company-wide figures leaked to a scoped user: %+v", b)
 	}
-	for _, d := range b.AllocationSummary {
-		if d.Name == "T-Root" {
-			t.Fatalf("the department summary shows a department outside the scope: %v", b.AllocationSummary)
-		}
+	// the structures of people are limited to the department: its two people, both under the one root unit
+	n := 0
+	for _, u := range b.UnitStructure {
+		n += u.Busy + u.Idle + u.Other
+	}
+	if n != 2 {
+		t.Fatalf("the unit structure counts %d people, want the 2 of the scope: %+v", n, b.UnitStructure)
+	}
+	pos := 0
+	for _, p := range b.PositionStructure {
+		pos += p.Count
+	}
+	if pos != 2 {
+		t.Fatalf("the position structure counts %d people, want 2: %+v", pos, b.PositionStructure)
 	}
 
 	all := getDashboard(t, env, testutil.Admin)
@@ -223,5 +253,96 @@ func TestMonthlyTrendForADepartmentScopedUser(t *testing.T) {
 	// the company-wide measures cannot be limited to a department
 	for _, metric := range []string{"active_projects", "new_candidates", "hired_count", "allocation_issues"} {
 		want(t, env.Do(t, scoped, "GET", "/api/reports/monthly-trend?metric="+metric+"&start_month="+month+"&end_month="+month, nil), 403)
+	}
+}
+
+func TestDashboardListsTheProjectsEndingSoonAndCountsThoseWithoutAnEndDate(t *testing.T) {
+	env := testutil.New(t)
+	client := env.Client(t, "C")
+	day := time.Now().In(bizdate.Zone).Format("2006-01-02")
+	mk := func(name, status string, offset int) {
+		id := env.Project(t, client, name, "")
+		env.Exec(t, `UPDATE projects SET status=$2, estimated_end_date = $3::date + $4::int WHERE id=$1`, id, status, day, offset)
+	}
+	mk("later", "active", 20)
+	mk("sooner", "active", 3)
+	mk("far", "active", 90)                  // not within 30 days
+	mk("done", "completed", 5)               // not running
+	env.Project(t, client, "open-ended", "") // running, no end date
+	env.Project(t, client, "open-ended-2", "")
+	gone := env.Project(t, client, "deleted-open-ended", "")
+	env.Exec(t, `UPDATE projects SET deleted_at = now() WHERE id=$1`, gone)
+
+	a := getDashboard(t, env, testutil.Admin).Attention
+	if len(a.EndingProjects) != 2 || a.EndingProjects[0].Name != "sooner" || a.EndingProjects[1].Name != "later" {
+		t.Fatalf("ending_projects = %+v, want sooner then later", a.EndingProjects)
+	}
+	if a.EndingProjects[0].EstimatedEndDate != time.Now().In(bizdate.Zone).AddDate(0, 0, 3).Format("2006-01-02") {
+		t.Fatalf("the end date is not YYYY-MM-DD: %+v", a.EndingProjects[0])
+	}
+	if a.ProjectsEndingSoon != 2 || a.ProjectsMissingEnd != 2 {
+		t.Fatalf("ending %d, missing %d; want 2 and 2 (the deleted one is not counted)", a.ProjectsEndingSoon, a.ProjectsMissingEnd)
+	}
+}
+
+func TestDashboardStructuresOfTheActiveStaff(t *testing.T) {
+	env := testutil.New(t)
+	unitA := env.Department(t, "BU-A", 0)
+	teamA := env.Department(t, "BU-A/Team", unitA)
+	unitB := env.Department(t, "BU-B", 0)
+	clientX, clientY := env.Client(t, "X"), env.Client(t, "Y")
+	px, py := env.Project(t, clientX, "PX", ""), env.Project(t, clientY, "PY", "")
+
+	set := func(id int, position, level string) {
+		env.Exec(t, `UPDATE employees SET position=$2, base_level=$3 WHERE id=$1`, id, position, level)
+	}
+	busy1 := env.Employee(t, "busy1", teamA) // a team under unit A counts for unit A
+	busy2 := env.Employee(t, "busy2", unitA)
+	idle := env.Employee(t, "idle", unitB)
+	support := env.Employee(t, "support", unitB)
+	env.Exec(t, `UPDATE employees SET is_project_resource=false WHERE id=$1`, support)
+	nobody := env.Employee(t, "no-department")
+	left := env.Employee(t, "left", unitA)
+	env.Exec(t, `UPDATE employees SET status='resigned' WHERE id=$1`, left)
+	set(busy1, "研发工程师", "senior")
+	set(busy2, "研发工程师", "junior")
+	set(idle, "测试工程师", "junior")
+	set(support, "行政人事", "mid")
+	set(nobody, "", "expert")
+	set(left, "研发工程师", "senior") // not active: in no structure
+
+	env.Assignment(t, busy1, px, 100, "2024-01-01", "")
+	env.Assignment(t, busy2, px, 60, "2024-01-01", "")
+	env.Assignment(t, busy2, py, 40, "2024-01-01", "")
+	env.Assignment(t, idle, py, 100, "2999-01-01", "") // joins in the future: idle today
+	env.Assignment(t, left, px, 100, "2024-01-01", "") // not active: no share
+
+	b := getDashboard(t, env, testutil.Admin)
+
+	// positions: largest first, an empty position is its own group
+	if len(b.PositionStructure) != 4 || b.PositionStructure[0].Label != "研发工程师" || b.PositionStructure[0].Count != 2 {
+		t.Fatalf("position_structure = %+v", b.PositionStructure)
+	}
+	// levels: from junior up, not by size
+	var levels []string
+	for _, l := range b.LevelStructure {
+		levels = append(levels, l.Label)
+	}
+	if got := fmt.Sprint(levels); got != "[junior mid senior expert]" {
+		t.Fatalf("level_structure order = %s, want junior, mid, senior, expert: %+v", got, b.LevelStructure)
+	}
+	// units: roll the teams up to their top-level department; people with none are a group named ""
+	units := map[string][3]int{}
+	for _, u := range b.UnitStructure {
+		units[u.Name] = [3]int{u.Busy, u.Idle, u.Other}
+	}
+	want3 := map[string][3]int{"BU-A": {2, 0, 0}, "BU-B": {0, 1, 1}, "": {0, 1, 0}}
+	if fmt.Sprint(units) != fmt.Sprint(want3) {
+		t.Fatalf("unit_structure = %v, want %v", units, want3)
+	}
+	// clients: allocation in full-time equivalents, the largest first; the resigned person is left out
+	if len(b.ClientShare) != 2 || b.ClientShare[0].Name != "X" || b.ClientShare[0].FTE != 1.6 ||
+		b.ClientShare[1].Name != "Y" || b.ClientShare[1].FTE != 0.4 {
+		t.Fatalf("client_share = %+v, want X 1.6 then Y 0.4", b.ClientShare)
 	}
 }
