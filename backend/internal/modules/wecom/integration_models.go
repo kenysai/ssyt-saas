@@ -1,6 +1,7 @@
 package wecom
 
 import (
+	"encoding/json"
 	"time"
 )
 
@@ -155,6 +156,21 @@ type PendingChange struct {
 	ReviewedBy    *string              `json:"reviewed_by,omitempty"`
 	ReviewedAt    *time.Time           `json:"reviewed_at,omitempty"`
 	CreatedAt     time.Time            `json:"created_at"`
+}
+
+// MarshalJSON sends proposed_data and current_data as JSON objects. They are held as JSON text, which would
+// otherwise reach the client as a quoted string, so the review page could not read the member's name from it.
+func (c PendingChange) MarshalJSON() ([]byte, error) {
+	type plain PendingChange
+	var current json.RawMessage
+	if c.CurrentData != nil {
+		current = json.RawMessage(*c.CurrentData)
+	}
+	return json.Marshal(struct {
+		plain
+		ProposedData json.RawMessage `json:"proposed_data"`
+		CurrentData  json.RawMessage `json:"current_data,omitempty"`
+	}{plain(c), json.RawMessage(c.ProposedData), current})
 }
 
 // PendingChangeFilter filters the pending-change review queue.

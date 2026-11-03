@@ -568,3 +568,28 @@ func TestWeComSyncStagesAMultiDepartmentMemberOnce(t *testing.T) {
 		t.Errorf("proposals for the multi-department member = %d, want 1", n)
 	}
 }
+
+// Regression: proposed_data and current_data reached the client as quoted JSON strings, so the review page could not
+// read the member's name from them and showed the WeCom userid (letters) for every new member.
+func TestWeComPendingChangesReturnDataAsObjects(t *testing.T) {
+	env := testutil.New(t)
+	reviewer(t, env)
+	svc := newSyncService(t, env,
+		`[{"id":1,"name":"Root","parentid":0}]`,
+		map[string]string{"1": `[{"UserId":"ZhaoXuan","name":"赵旋","department":[1],"main_department":1,"status":1}]`})
+	if _, err := svc.SyncEmployees(t.Context(), "tester"); err != nil {
+		t.Fatalf("SyncEmployees: %v", err)
+	}
+
+	p := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/wecom/sync/pending?entity_type=employee", nil))
+	if len(p.Items) != 1 {
+		t.Fatalf("want one staged member, got %d", len(p.Items))
+	}
+	proposed, ok := p.Items[0]["proposed_data"].(map[string]any)
+	if !ok {
+		t.Fatalf("proposed_data = %#v, want a JSON object", p.Items[0]["proposed_data"])
+	}
+	if proposed["name"] != "赵旋" {
+		t.Errorf("proposed_data.name = %v, want 赵旋", proposed["name"])
+	}
+}
