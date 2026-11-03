@@ -18,9 +18,6 @@ import {
   Avatar,
   InputAdornment,
   Grid,
-  Accordion,
-  AccordionSummary,
-  AccordionDetails,
   Autocomplete,
   Badge,
   Checkbox,
@@ -29,8 +26,10 @@ import {
   Popover,
   Tooltip,
   Alert,
+  Tabs,
+  Tab,
 } from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, ExpandMore as ExpandMoreIcon, Upload as UploadIcon, Download as DownloadIcon, WarningAmber as WarningIcon, Refresh as RefreshIcon, Sync as SyncViewIcon, FilterList as FilterIcon, ExitToApp as ResignIcon, CheckCircleOutlined as CheckIcon, WorkOutlined as WorkIcon, Devices as DevicesIcon, Close as CloseIcon } from '@mui/icons-material'
+import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Upload as UploadIcon, Download as DownloadIcon, WarningAmber as WarningIcon, Refresh as RefreshIcon, Sync as SyncViewIcon, FilterList as FilterIcon, ExitToApp as ResignIcon, CheckCircleOutlined as CheckIcon, WorkOutlined as WorkIcon, Devices as DevicesIcon, Close as CloseIcon } from '@mui/icons-material'
 import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
@@ -135,6 +134,7 @@ export function EmployeeListPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [drawerTab, setDrawerTab] = useState<'overview' | 'projects' | 'hr' | 'audit'>('overview')
   const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<Employee | null>(null)
   const [resignEmp, setResignEmp] = useState<Employee | null>(null)
@@ -203,6 +203,7 @@ export function EmployeeListPage() {
   const canEditSalary = useAuthStore(s => s.hasPermission('employee:edit-salary'))
   const canViewDiscipline = useAuthStore(s => s.hasPermission('employee:view-discipline'))
   const canEditDiscipline = useAuthStore(s => s.hasPermission('employee:edit-discipline'))
+  const showHrTab = canViewSensitive || canViewSalary || canViewDiscipline
   const navigate = useNavigate()
 
   const [searchParams, setSearchParams] = useSearchParams()
@@ -271,6 +272,9 @@ export function EmployeeListPage() {
   }
 
   // Active employee assets in DetailDrawer or Offboarding dialog
+  // a new person starts on the overview
+  useEffect(() => { setDrawerTab('overview') }, [selectedEmp?.id])
+
   const activeEmpForAssets = resignEmp?.id ?? (drawerOpen ? selectedEmp?.id : undefined)
   const { data: empAssetsData } = useQuery({
     queryKey: ['assets', 'by-assignee', activeEmpForAssets],
@@ -1656,6 +1660,21 @@ export function EmployeeListPage() {
               </Box>
             </Box>
 
+            <Tabs
+              value={drawerTab === 'hr' && !showHrTab ? 'overview' : drawerTab}
+              onChange={(_, v) => setDrawerTab(v)}
+              variant="scrollable"
+              scrollButtons={false}
+              sx={{ mb: 2.5, borderBottom: '1px solid', borderColor: 'divider', minHeight: 40, '& .MuiTab-root': { minHeight: 40, py: 0 } }}
+            >
+              <Tab value="overview" label={t('employee.drawer.tabOverview')} />
+              <Tab value="projects" label={t('employee.drawer.tabProjects')} />
+              {showHrTab && <Tab value="hr" label={t('employee.drawer.tabHr')} />}
+              <Tab value="audit" label={t('employee.drawer.tabAudit')} />
+            </Tabs>
+
+            {drawerTab === 'overview' && (
+              <>
             <DetailSection title={t('employee.drawer.basic')}>
               <DetailField label={t('employee.field.company')}>{selectedEmp.company?.display_name || selectedEmp.company?.name}</DetailField>
               <DetailField label={t('common.label.department')}>{selectedEmp.departments?.map((d) => d.department?.name).join(', ')}</DetailField>
@@ -1686,7 +1705,11 @@ export function EmployeeListPage() {
                 <DetailField label={t('employee.field.wecomStatus')}><WeComStatusChip status={selectedEmp.wecom_status} /></DetailField>
               )}
             </DetailSection>
+              </>
+            )}
 
+            {drawerTab === 'projects' && (
+              <>
             {/* 项目等级和认证 */}
             <EmployeeProjectInfo employeeId={selectedEmp.id} employeeName={selectedEmp.name} />
 
@@ -1727,42 +1750,39 @@ export function EmployeeListPage() {
                 )}
               </DetailSection>
             </Box>
-
-            {/* 奖惩记录：employee:view-discipline，与薪资分开授权 */}
-            {canViewDiscipline && (
-              <Accordion defaultExpanded={false} variant="outlined" disableGutters slotProps={{ transition: { unmountOnExit: true } }} sx={{ mt: 3, '&:before': { display: 'none' } }}>
-                <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                  <Typography variant="subtitle2">{t('employee.discipline.title')}</Typography>
-                </AccordionSummary>
-                <AccordionDetails>
-                  <EmployeeDisciplineSection employeeId={selectedEmp.id} canEdit={canEditDiscipline} />
-                </AccordionDetails>
-              </Accordion>
+              </>
             )}
 
-            {/* 人事信息：敏感个人字段（employee:view-sensitive）与薪资（employee:view-salary）分开授权 */}
-            {(canViewSensitive || canViewSalary) && (
-              <Accordion defaultExpanded={false} variant="outlined" disableGutters sx={{ mt: 3, '&:before': { display: 'none' } }}>
-                <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                  <Typography variant="subtitle2">{t('employee.hr.title')}</Typography>
-                </AccordionSummary>
-                <AccordionDetails>
-                  {canViewSalary && <EmployeeSalarySection employeeId={selectedEmp.id} canEdit={canEditSalary} />}
+            {/* 人事：薪资（employee:view-salary）、敏感个人字段（employee:view-sensitive）、奖惩（employee:view-discipline）分开授权 */}
+            {drawerTab === 'hr' && showHrTab && (
+              <>
+                {canViewSalary && (
+                  <DetailSection title={t('employee.drawer.salary')}>
+                    <EmployeeSalarySection employeeId={selectedEmp.id} canEdit={canEditSalary} />
+                  </DetailSection>
+                )}
+                {canViewSensitive && (selectedEmp.birth_date || selectedEmp.address || selectedEmp.emergency_contact || selectedEmp.emergency_phone) && (
+                  <DetailSection title={t('employee.drawer.personal')}>
                   {/* 敏感个人字段（后端已按权限脱敏，有权限时才有值） */}
                   {(selectedEmp.birth_date || selectedEmp.address || selectedEmp.emergency_contact || selectedEmp.emergency_phone) && (
-                    <Box sx={{ mt: 2, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+                    <Box>
                       {selectedEmp.birth_date && <DetailField label={t('employee.field.birthDate')}>{selectedEmp.birth_date?.substring(0, 10)}</DetailField>}
                       {selectedEmp.address && <DetailField label={t('employee.field.address')}>{selectedEmp.address}</DetailField>}
                       {selectedEmp.emergency_contact && <DetailField label={t('employee.field.emergencyContact')}>{selectedEmp.emergency_contact}</DetailField>}
                       {selectedEmp.emergency_phone && <DetailField label={t('employee.field.emergencyPhone')}>{selectedEmp.emergency_phone}</DetailField>}
                     </Box>
                   )}
-                </AccordionDetails>
-              </Accordion>
+                  </DetailSection>
+                )}
+                {canViewDiscipline && (
+                  <DetailSection title={t('employee.discipline.title')}>
+                    <EmployeeDisciplineSection employeeId={selectedEmp.id} canEdit={canEditDiscipline} />
+                  </DetailSection>
+                )}
+              </>
             )}
 
-            {/* 审计历史 - 折叠显示 */}
-            <Box sx={{ mt: 2 }}><EmployeeAuditHistory employeeId={selectedEmp.id} /></Box>
+            {drawerTab === 'audit' && <EmployeeAuditHistory employeeId={selectedEmp.id} />}
           </>
         )}
       </DetailDrawer>

@@ -543,7 +543,7 @@ describe('EmployeeListPage: why a save failed', () => {
 describe('EmployeeListPage: the personal fields and the pay', () => {
   const withPersonal = { ...zhang, birth_date: '1990-05-01T00:00:00Z', emergency_contact: '张三丰' }
 
-  const openDetails = async () => {
+  const openDetails = async (goToHr = true) => {
     vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [withPersonal, li, wang], total: 3, page: 1, pageSize: 20 }))
     vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok(suggestions))
     vi.spyOn(employeeApi, 'get').mockResolvedValue(ok(withPersonal))
@@ -559,7 +559,7 @@ describe('EmployeeListPage: the personal fields and the pay', () => {
     const row = await rowOf('张三')
     await userEvent.click(within(row).getByText('张三'))
     const drawer = await screen.findByRole('dialog', { name: '员工详情' })
-    await userEvent.click(within(drawer).getByText('人事信息'))
+    if (goToHr) await userEvent.click(within(drawer).getByRole('tab', { name: '人事' }))
     return { drawer, hrProfile }
   }
 
@@ -579,6 +579,28 @@ describe('EmployeeListPage: the personal fields and the pay', () => {
     expect((await within(drawer).findAllByText(/25,000/)).length).toBeGreaterThan(0)
     expect(within(drawer).getByText('出生日期')).toBeInTheDocument()
     expect(hrProfile).toHaveBeenCalledWith(1)
+  })
+
+  it('has no HR tab for someone with none of the three HR permissions', async () => {
+    useAuthStore.setState({ permissions: ['employee:view'], user: null })
+    const { drawer } = await openDetails(false)
+    expect(within(drawer).getByRole('tab', { name: '概览' })).toBeInTheDocument()
+    expect(within(drawer).getByRole('tab', { name: '项目与资产' })).toBeInTheDocument()
+    expect(within(drawer).getByRole('tab', { name: '变更记录' })).toBeInTheDocument()
+    expect(within(drawer).queryByRole('tab', { name: '人事' })).not.toBeInTheDocument()
+  })
+
+  it('opens on the overview and loads the pay only once the HR tab is opened', async () => {
+    useAuthStore.setState({ permissions: ['employee:view', 'employee:view-salary'], user: null })
+    const { drawer, hrProfile } = await openDetails(false)
+    expect(within(drawer).getByText('基本信息')).toBeInTheDocument()
+    expect(within(drawer).queryByText('当前薪资')).not.toBeInTheDocument()
+    expect(hrProfile).not.toHaveBeenCalled()
+    await userEvent.click(within(drawer).getByRole('tab', { name: '人事' }))
+    expect(await within(drawer).findByText('当前薪资')).toBeInTheDocument()
+    expect(within(drawer).queryByText('基本信息')).not.toBeInTheDocument()
+    await userEvent.click(within(drawer).getByRole('tab', { name: '概览' }))
+    expect(within(drawer).getByText('基本信息')).toBeInTheDocument()
   })
 })
 

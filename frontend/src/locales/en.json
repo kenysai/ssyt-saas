@@ -556,7 +556,13 @@
     "drawer": {
       "title": "Employee Detail",
       "basic": "Basic info",
-      "contact": "Contact"
+      "contact": "Contact",
+      "tabOverview": "Overview",
+      "tabProjects": "Projects & assets",
+      "tabHr": "HR",
+      "tabAudit": "Changes",
+      "salary": "Pay",
+      "personal": "Personal details"
     },
     "audit": {
       "title": "Audit History ({{count}} records)",

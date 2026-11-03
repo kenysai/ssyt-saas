@@ -40,7 +40,7 @@ test.describe('employee drawer: the personal fields and the pay', () => {
     await gridRow(page, name).click()
     const drawer = page.getByRole('dialog', { name: t('employee.drawer.title') })
     await expect(drawer).toBeVisible()
-    await drawer.getByRole('button', { name: t('employee.hr.title'), exact: true }).click()
+    await drawer.getByRole('tab', { name: t('employee.drawer.tabHr') }).click()
     return drawer
   }
 

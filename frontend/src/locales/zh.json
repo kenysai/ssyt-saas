@@ -556,7 +556,13 @@
     "drawer": {
       "title": "员工详情",
       "basic": "基本信息",
-      "contact": "联系方式"
+      "contact": "联系方式",
+      "tabOverview": "概览",
+      "tabProjects": "项目与资产",
+      "tabHr": "人事",
+      "tabAudit": "变更记录",
+      "salary": "薪资",
+      "personal": "个人信息"
     },
     "audit": {
       "title": "审计历史 ({{count}}条记录)",

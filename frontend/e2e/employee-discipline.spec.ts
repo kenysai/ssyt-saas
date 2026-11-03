@@ -38,7 +38,7 @@ test.describe('employee drawer: rewards and penalties', () => {
   test('hr enters a penalty with a file, reads it back, downloads the file and deletes the record', async ({ page }) => {
     await switchTo(page, 'HR人员')
     const drawer = await openDrawer(page)
-    await drawer.getByRole('button', { name: t('employee.discipline.title'), exact: true }).click()
+    await drawer.getByRole('tab', { name: t('employee.drawer.tabHr') }).click()
     await drawer.getByRole('button', { name: t('employee.discipline.add') }).click()
 
     const dialog = page.getByRole('dialog', { name: t('employee.discipline.add') })
@@ -67,14 +67,19 @@ test.describe('employee drawer: rewards and penalties', () => {
     await expect(drawer.getByText('E2E 迟到')).toHaveCount(0)
   })
 
-  test('hr sees no pay, finance sees the pay and no rewards and penalties', async ({ page }) => {
+  test('the HR tab shows rewards and penalties to hr and the pay to finance, never the other way round', async ({ page }) => {
     await switchTo(page, 'HR人员')
     let drawer = await openDrawer(page)
-    await expect(drawer.getByRole('button', { name: t('employee.discipline.title'), exact: true })).toBeVisible()
+    await expect(drawer.getByText(t('employee.field.company'))).toBeVisible()
+    await drawer.getByRole('tab', { name: t('employee.drawer.tabHr') }).click()
+    await expect(drawer.getByRole('button', { name: t('employee.discipline.add') })).toBeVisible()
+    await expect(drawer.getByText(t('employee.hr.currentSalary'))).toHaveCount(0)
+    await expect(drawer.getByText(t('employee.field.company'))).toHaveCount(0)
 
     await switchTo(page, '财务')
     drawer = await openDrawer(page)
-    await expect(drawer.getByRole('button', { name: t('employee.hr.title'), exact: true })).toBeVisible()
-    await expect(drawer.getByRole('button', { name: t('employee.discipline.title'), exact: true })).toHaveCount(0)
+    await drawer.getByRole('tab', { name: t('employee.drawer.tabHr') }).click()
+    await expect(drawer.getByText(t('employee.hr.currentSalary'))).toBeVisible()
+    await expect(drawer.getByText(t('employee.discipline.title'), { exact: true })).toHaveCount(0)
   })
 })

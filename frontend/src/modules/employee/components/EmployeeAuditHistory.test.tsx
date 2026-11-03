@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { employeeApi, type AuditLog } from '../api'
 import { EmployeeAuditHistory } from './EmployeeAuditHistory'
@@ -18,10 +17,9 @@ describe('EmployeeAuditHistory', () => {
     expect(get).toHaveBeenCalledWith(7, 20)
   })
 
-  it('lists what changed once it is opened', async () => {
+  it('lists what changed', async () => {
     vi.spyOn(employeeApi, 'getAuditLogs').mockResolvedValue(ok({ items: [log], total: 1 }) as never)
     renderWithProviders(<EmployeeAuditHistory employeeId={7} />)
-    await userEvent.click(await screen.findByRole('button'))
     expect(await screen.findByText('phone', { exact: false })).toBeInTheDocument()
     expect(screen.getByText(/111/)).toBeInTheDocument()
     expect(screen.getByText(/222/)).toBeInTheDocument()
@@ -30,7 +28,6 @@ describe('EmployeeAuditHistory', () => {
   it('says there are no records when nothing changed', async () => {
     vi.spyOn(employeeApi, 'getAuditLogs').mockResolvedValue(ok({ items: [], total: 0 }) as never)
     renderWithProviders(<EmployeeAuditHistory employeeId={7} />)
-    await userEvent.click(await screen.findByRole('button'))
     expect(await screen.findByText('无记录')).toBeInTheDocument()
   })
 })
