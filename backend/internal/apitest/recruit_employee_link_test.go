@@ -133,7 +133,7 @@ func TestCreateEmployeeFromCandidate(t *testing.T) {
 		eid, "Employee created from recruit candidate #"+itoa(cid)); n != 1 {
 		t.Fatal("the employee's own audit log names where it came from")
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM employee_hr_profiles WHERE employee_id = $1`, eid); n != 0 {
+	if n := env.QueryInt(t, `SELECT count(*) FROM employee_salary_records WHERE employee_id = $1`, eid); n != 0 {
 		t.Fatal("no pay without asking")
 	}
 
@@ -177,17 +177,17 @@ func TestCreateEmployeeSwitches(t *testing.T) {
 			t.Fatalf("status events: %d", n)
 		}
 	})
-	t.Run("write_salary stores the offer's monthly pay in the HR profile", func(t *testing.T) {
+	t.Run("write_salary stores the offer's monthly pay as the onboarding salary", func(t *testing.T) {
 		cid := hireCandidate(t, env, "写薪资")
 		env.Exec(t, `UPDATE offers SET salary_value = 18000 WHERE candidate_id = $1`, cid)
 		r := env.Do(t, full, "POST", empCreatePath(cid), empFormBody(t, env, "写薪资", map[string]any{"write_salary": true}))
 		want(t, r, 201)
 		eid := idOf(r.Map(t)["employee"].(map[string]any))
-		if n := env.QueryInt(t, `SELECT count(*) FROM employee_hr_profiles WHERE employee_id = $1 AND salary = 18000
+		if n := env.QueryInt(t, `SELECT count(*) FROM employee_salary_records WHERE employee_id = $1 AND salary = 18000 AND kind = 'onboarding'
 			AND salary_frequency = 'monthly' AND effective_date = $2::date`, eid, bj(7)); n != 1 {
-			t.Fatal("HR profile")
+			t.Fatal("onboarding salary record")
 		}
-		if n := env.QueryInt(t, `SELECT count(*) FROM employee_audit_logs WHERE employee_id = $1 AND field_name = 'hr_profile'`, eid); n != 1 {
+		if n := env.QueryInt(t, `SELECT count(*) FROM employee_audit_logs WHERE employee_id = $1 AND field_name = 'salary_record'`, eid); n != 1 {
 			t.Fatal("the pay write is in the employee audit log")
 		}
 	})

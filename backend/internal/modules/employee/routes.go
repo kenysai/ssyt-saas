@@ -31,10 +31,11 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, rbacMiddleware *a
 		// Audit logs
 		employees.GET("/:id/audit-logs", rbacMiddleware.RequireDBPermission("employee:view"), handler.GetAuditLogs)
 
-		// Salary history (employee:view-salary; employee:view-sensitive guards the personal fields in the employee
-		// payload instead)
-		employees.GET("/:id/hr-profile", rbacMiddleware.RequireDBPermission("employee:view-salary"), handler.GetHRProfile)
-		employees.PUT("/:id/hr-profile", rbacMiddleware.RequireDBPermission("employee:view-salary"), handler.UpdateHRProfile)
+		// Pay history: employee:view-salary reads it, employee:edit-salary writes it (both inside the data scope).
+		// employee:view-sensitive guards the personal fields in the employee payload instead.
+		employees.GET("/:id/salary-records", rbacMiddleware.RequireDBPermission("employee:view-salary"), handler.ListSalaryRecords)
+		employees.POST("/:id/salary-records", rbacMiddleware.RequireDBPermission("employee:edit-salary"), handler.CreateSalaryRecord)
+		employees.DELETE("/:id/salary-records/:record_id", rbacMiddleware.RequireDBPermission("employee:edit-salary"), handler.DeleteSalaryRecord)
 
 		// Bulk import
 		employees.POST("/import", rbacMiddleware.RequireDBPermission("employee:edit"), handler.Import)

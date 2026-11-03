@@ -663,7 +663,7 @@ const FALLBACK_DOMAINS: AdminDomainOverview[] = [
   {
     code: 'org_hr',
     category: 'app_data',
-    tables: ['departments', 'employees', 'employee_departments', 'employee_hr_profiles'],
+    tables: ['departments', 'employees', 'employee_departments', 'employee_hr_profiles', 'employee_salary_records'],
     depends_on: ['org_dict'],
     table_rows: {},
     total_rows: 0,

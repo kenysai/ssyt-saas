@@ -59,26 +59,6 @@ func TestEmployeeRefusesBadDatesAndChoices(t *testing.T) {
 	}
 }
 
-// The HR profile's pay period is one of the form's choices; its effective date must be a date.
-func TestHRProfileRefusesABadPayPeriod(t *testing.T) {
-	env := testutil.New(t)
-	emp := env.Employee(t, "员工")
-	path := "/api/employees/" + itoa(emp) + "/hr-profile"
-	wantErr(t, env.Do(t, testutil.Admin, "PUT", path, map[string]any{"salary": 100, "salary_frequency": "weekly"}), 400,
-		"EMPLOYEE_SALARY_FREQUENCY_INVALID")
-	wantErr(t, env.Do(t, testutil.Admin, "PUT", path, map[string]any{"salary": 100, "effective_date": "bad"}), 400,
-		"EMPLOYEE_EFFECTIVE_DATE_INVALID")
-	if n := env.QueryInt(t, `SELECT count(*) FROM employee_hr_profiles WHERE employee_id=$1`, emp); n != 0 {
-		t.Fatal("a refused profile was stored")
-	}
-	for _, f := range []string{"monthly", "annual", "hourly"} {
-		want(t, env.Do(t, testutil.Admin, "PUT", path, map[string]any{"salary": 100, "salary_frequency": f}), 200)
-	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM employee_hr_profiles WHERE employee_id=$1 AND salary_frequency='hourly'`, emp); n != 1 {
-		t.Fatal("the profile was not stored")
-	}
-}
-
 // Import rows are checked like the form: a bad date, gender or base level, or a cell longer than its column, fails its
 // row with the reason; the other rows are imported.
 func TestEmployeeImportRowsAreCheckedLikeTheForm(t *testing.T) {

@@ -35,8 +35,9 @@ import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { employeeApi, type Employee, type CreateEmployeeRequest, type UpdateEmployeeRequest, type EmployeeDepartment, BASE_LEVEL_LABELS, type BaseLevel, type ImportEmployeeRow, type ImportResult, type ImportResultRow, type EmployeeHRProfile } from '../api'
+import { employeeApi, type Employee, type CreateEmployeeRequest, type UpdateEmployeeRequest, type EmployeeDepartment, BASE_LEVEL_LABELS, type BaseLevel, type ImportEmployeeRow, type ImportResult, type ImportResultRow } from '../api'
 import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
+import { EmployeeSalarySection } from '../components/EmployeeSalarySection'
 import { JoinProjectDialog } from '@/modules/allocation/components/JoinProjectDialog'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
 import { assetApi } from '@/modules/asset/api'
@@ -198,11 +199,7 @@ export function EmployeeListPage() {
   const canCreate = useAuthStore(s => s.hasPermission('employee:create'))
   const canEdit = useAuthStore(s => s.hasPermission('employee:edit'))
   const canDelete = useAuthStore(s => s.hasPermission('employee:delete'))
-  const isManagerOnly = useAuthStore(s => {
-    const roles = s.user?.roles ?? []
-    return (roles.includes('manager') || roles.includes('bu_leader')) && !roles.includes('admin') && !roles.includes('hr_director') && !roles.includes('hr')
-  })
-  const canEditHrProfile = canViewSalary && canEdit && !isManagerOnly
+  const canEditSalary = useAuthStore(s => s.hasPermission('employee:edit-salary'))
   const navigate = useNavigate()
 
   const [searchParams, setSearchParams] = useSearchParams()
@@ -269,13 +266,6 @@ export function EmployeeListPage() {
     }
     return choices
   }
-
-  // Salary history, only fetched with employee:view-salary
-  const { data: hrProfileData } = useQuery({
-    queryKey: ['employees', selectedEmp?.id, 'hr-profile'],
-    queryFn: () => employeeApi.getHrProfile(selectedEmp!.id),
-    enabled: !!selectedEmp && canViewSalary,
-  })
 
   // Active employee assets in DetailDrawer or Offboarding dialog
   const activeEmpForAssets = resignEmp?.id ?? (drawerOpen ? selectedEmp?.id : undefined)
@@ -530,45 +520,6 @@ export function EmployeeListPage() {
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employee.toast.deleteError'))),
   })
-
-  // Salary editing state (employee:view-salary only)
-  const [hrEditOpen, setHrEditOpen] = useState(false)
-  const [hrForm, setHrForm] = useState({ salary: '', salary_frequency: 'monthly', effective_date: '', notes: '' })
-
-  const openHrEdit = () => {
-    const p: EmployeeHRProfile | null = hrProfileData?.success ? hrProfileData.data : null
-    setHrForm({
-      salary: p?.salary != null ? String(p.salary) : '',
-      salary_frequency: p?.salary_frequency || 'monthly',
-      effective_date: p?.effective_date ? p.effective_date.substring(0, 10) : '',
-      notes: p?.notes || '',
-    })
-    setHrEditOpen(true)
-  }
-
-  const hrUpdateMutation = useMutation({
-    mutationFn: (data: { id: number; data: Parameters<typeof employeeApi.updateHrProfile>[1] }) =>
-      employeeApi.updateHrProfile(data.id, data.data),
-    onSuccess: (_res, vars) => {
-      toast.success(t('employee.toast.hrSaveSuccess'))
-      queryClient.invalidateQueries({ queryKey: ['employees', vars.id, 'hr-profile'] })
-      setHrEditOpen(false)
-    },
-    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('employee.toast.hrSaveError'))),
-  })
-
-  const handleHrSubmit = () => {
-    if (!selectedEmp) return
-    hrUpdateMutation.mutate({
-      id: selectedEmp.id,
-      data: {
-        salary: hrForm.salary ? Number(hrForm.salary) : undefined,
-        salary_frequency: hrForm.salary_frequency || undefined,
-        effective_date: hrForm.effective_date || undefined,
-        notes: hrForm.notes || undefined,
-      },
-    })
-  }
 
   const resetForm = () => {
     setFormData({
@@ -1781,29 +1732,7 @@ export function EmployeeListPage() {
                   <Typography variant="subtitle2">{t('employee.hr.title')}</Typography>
                 </AccordionSummary>
                 <AccordionDetails>
-                  {canViewSalary && (() => {
-                    const p: EmployeeHRProfile | null = hrProfileData?.success ? hrProfileData.data : null
-                    if (!hrProfileData) {
-                      return <Typography variant="body2" color="text.secondary">{t('common.message.loading')}</Typography>
-                    }
-                    if (!p) {
-                      return (
-                        <Box>
-                          <Typography variant="body2" color="text.secondary">{t('employee.hr.none')}</Typography>
-                          {canEditHrProfile && <Button size="small" sx={{ mt: 1 }} onClick={openHrEdit}>{t('employee.hr.edit')}</Button>}
-                        </Box>
-                      )
-                    }
-                    return (
-                      <Box>
-                        <DetailField label={t('employee.field.salary')}>{p.salary != null ? p.salary : null}</DetailField>
-                        <DetailField label={t('employee.field.salaryFrequency')}>{p.salary_frequency}</DetailField>
-                        <DetailField label={t('employee.field.effectiveDate')}>{p.effective_date ? p.effective_date.substring(0, 10) : null}</DetailField>
-                        {p.notes && <DetailField label={t('employee.field.notes')}>{p.notes}</DetailField>}
-                        {canEditHrProfile && <Button size="small" sx={{ mt: 1 }} onClick={openHrEdit}>{t('employee.hr.edit')}</Button>}
-                      </Box>
-                    )
-                  })()}
+                  {canViewSalary && <EmployeeSalarySection employeeId={selectedEmp.id} canEdit={canEditSalary} />}
                   {/* 敏感个人字段（后端已按权限脱敏，有权限时才有值） */}
                   {(selectedEmp.birth_date || selectedEmp.address || selectedEmp.emergency_contact || selectedEmp.emergency_phone) && (
                     <Box sx={{ mt: 2, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
@@ -1822,54 +1751,6 @@ export function EmployeeListPage() {
           </>
         )}
       </DetailDrawer>
-
-      {/* HR Profile Edit Dialog */}
-      <Dialog open={hrEditOpen} onClose={() => setHrEditOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('employee.hr.edit')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-            <TextField
-              label={t('employee.field.salary')}
-              type="number"
-              value={hrForm.salary}
-              placeholder={t('employee.hr.salaryPlaceholder')}
-              onChange={(e) => setHrForm({ ...hrForm, salary: e.target.value })}
-            />
-            <FormControl>
-              <InputLabel>{t('employee.field.salaryFrequency')}</InputLabel>
-              <Select
-                value={hrForm.salary_frequency}
-                label={t('employee.field.salaryFrequency')}
-                onChange={(e) => setHrForm({ ...hrForm, salary_frequency: e.target.value })}
-              >
-                <MenuItem value="monthly">{t('employee.hr.frequencyMonthly')}</MenuItem>
-                <MenuItem value="annual">{t('employee.hr.frequencyAnnual')}</MenuItem>
-                <MenuItem value="hourly">{t('employee.hr.frequencyHourly')}</MenuItem>
-              </Select>
-            </FormControl>
-            <TextField
-              label={t('employee.field.effectiveDate')}
-              type="date"
-              value={hrForm.effective_date}
-              slotProps={{ inputLabel: { shrink: true } }}
-              onChange={(e) => setHrForm({ ...hrForm, effective_date: e.target.value })}
-            />
-            <TextField
-              label={t('employee.field.notes')}
-              value={hrForm.notes}
-              multiline
-              minRows={2}
-              onChange={(e) => setHrForm({ ...hrForm, notes: e.target.value })}
-            />
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setHrEditOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleHrSubmit} disabled={hrUpdateMutation.isPending}>
-            {t('employee.hr.save')}
-          </Button>
-        </DialogActions>
-      </Dialog>
 
       {/* Delete Confirm Dialog */}
       <ConfirmDialog

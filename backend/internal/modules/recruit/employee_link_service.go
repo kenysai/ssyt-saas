@@ -22,7 +22,7 @@ const (
 type EmployeeCreator interface {
 	CreateWith(ctx context.Context, req *employee.CreateEmployeeRequest, changedBy string, opt employee.CreateOptions) (*employee.Employee, error)
 	IsEmployeeInDepartments(ctx context.Context, employeeID int, deptIDs []int) bool
-	LogHRProfileWritten(ctx context.Context, employeeID int, changedBy, remark string)
+	LogSalaryRecordWritten(ctx context.Context, employeeID int, changedBy, remark string)
 }
 
 // SetEmployees gives the service the employee module (see Handler.WithEmployees).
@@ -327,11 +327,15 @@ func (s *Service) CreateEmployee(ctx context.Context, actor Actor, id int, in *C
 				}
 			}
 			if in.WriteSalary && offer.SalaryValue != nil {
-				salary, freq := float64(*offer.SalaryValue), defaultSalaryFrequency
-				if err := employee.UpsertHRProfileTx(ctx, tx, &employee.HRProfile{
-					EmployeeID: emp.ID, Salary: &salary, SalaryFrequency: &freq, EffectiveDate: offer.OnboardDate,
+				onboard := time.Now()
+				if offer.OnboardDate != nil {
+					onboard = *offer.OnboardDate
+				}
+				if err := employee.InsertSalaryRecordTx(ctx, tx, &employee.SalaryRecord{
+					EmployeeID: emp.ID, Salary: float64(*offer.SalaryValue), SalaryFrequency: defaultSalaryFrequency,
+					EffectiveDate: onboard, Reason: fmt.Sprintf("来自招聘候选人 #%d 的 offer", id), CreatedBy: actor.ID,
 				}); err != nil {
-					return fmt.Errorf("write the offer's pay to the HR profile: %w", err)
+					return fmt.Errorf("write the offer's pay as the onboarding salary: %w", err)
 				}
 				wrote = true
 			}
@@ -343,7 +347,7 @@ func (s *Service) CreateEmployee(ctx context.Context, actor Actor, id int, in *C
 		return nil, err
 	}
 	if wrote {
-		s.employees.LogHRProfileWritten(ctx, emp.ID, actor.ID, fmt.Sprintf("HR profile written from recruit candidate #%d", id))
+		s.employees.LogSalaryRecordWritten(ctx, emp.ID, actor.ID, fmt.Sprintf("新增入职薪资记录（来自招聘候选人 #%d）", id))
 	}
 	return &CreateEmployeeResult{Employee: emp, CandidateStatus: status, Linked: true}, nil
 }

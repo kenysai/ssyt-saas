@@ -27,6 +27,8 @@ var (
 	ErrInvalidGender           = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_GENDER_INVALID", "性别只能是男或女")
 	ErrInvalidBaseLevel        = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_BASE_LEVEL_INVALID", "职级不正确")
 	ErrInvalidSalaryFrequency  = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_SALARY_FREQUENCY_INVALID", "薪资周期只能是月薪、年薪或时薪")
+	ErrSalaryDateTaken         = apperrors.Def(http.StatusConflict, "EMPLOYEE_SALARY_DATE_TAKEN", "该生效日期已有一条薪资记录")
+	ErrSalaryRecordNotFound    = apperrors.Def(http.StatusNotFound, "EMPLOYEE_SALARY_RECORD_NOT_FOUND", "薪资记录不存在")
 
 	ErrWorkplaceNotFound = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_WORKPLACE_NOT_FOUND", "所选职场不存在")
 	ErrWorkplaceInactive = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_WORKPLACE_INACTIVE", "所选职场已停用")

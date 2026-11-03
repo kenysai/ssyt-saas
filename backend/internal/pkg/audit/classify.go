@@ -66,7 +66,7 @@ func derive(method, fullPath string) Rule {
 	r := Rule{}
 	switch method {
 	case "GET", "HEAD":
-		// Anything addressed through an :id is a view of that record (including /employees/:id/hr-profile),
+		// Anything addressed through an :id is a view of that record (including /employees/:id/salary-records),
 		// a collection without a parameter is a list.
 		r.Action = "list"
 		if first >= 0 {

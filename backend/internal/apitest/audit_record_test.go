@@ -175,11 +175,11 @@ func TestAuditSearchesAreKeptWithPhoneNumbersMasked(t *testing.T) {
 	}
 }
 
-func TestAuditHrProfileAccessIsAView(t *testing.T) {
+func TestAuditSalaryRecordsAccessIsAView(t *testing.T) {
 	env := testutil.New(t)
 	emp := env.Employee(t, "Someone")
-	want(t, env.Do(t, testutil.Admin, "GET", "/api/employees/"+strconv.Itoa(emp)+"/hr-profile", nil), 200)
-	r := auditOne(t, env, "route = '/api/employees/:id/hr-profile'")
+	want(t, env.Do(t, testutil.Admin, "GET", "/api/employees/"+strconv.Itoa(emp)+"/salary-records", nil), 200)
+	r := auditOne(t, env, "route = '/api/employees/:id/salary-records'")
 	if r.Action != "view" || r.Resource != "employees" || s(r.ResourceID) != strconv.Itoa(emp) || r.Category != "read" {
 		t.Errorf("%+v", r)
 	}

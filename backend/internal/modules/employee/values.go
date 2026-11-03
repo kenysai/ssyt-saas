@@ -45,7 +45,7 @@ func checkBaseLevel(l string) error {
 	return ErrInvalidBaseLevel
 }
 
-// checkSalaryFrequency accepts the pay periods of the HR profile form (nil or "" = not given).
+// checkSalaryFrequency accepts the pay periods of a salary record (nil or "" = not given).
 func checkSalaryFrequency(f *string) error {
 	if f == nil {
 		return nil

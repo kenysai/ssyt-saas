@@ -44,7 +44,7 @@ func (h *Handler) checkScopeAccess(c *gin.Context, employeeID int) bool {
 
 // desensitize clears HR-sensitive fields unless the caller holds
 // employee:view-sensitive. The pay is not one of them: it never travels in the
-// employee payload, only through the hr-profile endpoints (employee:view-salary).
+// employee payload, only through the salary-records endpoints (employee:view-salary).
 func (h *Handler) desensitize(c *gin.Context, emp *Employee) {
 	if h.rbacMiddleware == nil || h.rbacMiddleware.HasDBPermission(c, "employee:view-sensitive") {
 		return
@@ -403,71 +403,70 @@ func (h *Handler) GetAuditLogs(c *gin.Context) {
 	response.OK(c, result)
 }
 
-// GetHRProfile handles GET /employees/:id/hr-profile
-func (h *Handler) GetHRProfile(c *gin.Context) {
+// salaryScope resolves the employee of a salary route: it must be inside the caller's data scope, and an own-scoped
+// caller never reads or writes anybody's pay.
+func (h *Handler) salaryScope(c *gin.Context) (int, bool) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		response.Error(c, apperrors.Param("id"))
-		return
+		return 0, false
 	}
-
-	if !h.checkScopeAccess(c, id) {
+	if auth.GetDataScope(c) == "own" || !h.checkScopeAccess(c, id) {
 		response.Error(c, ErrEmployeeNotFound)
-		return
+		return 0, false
 	}
-	// Own-scoped users (e.g. project_manager, employee) cannot view employee salary data.
-	if auth.GetDataScope(c) == "own" {
-		response.Error(c, ErrEmployeeNotFound)
-		return
-	}
+	return id, true
+}
 
-	profile, err := h.service.GetHRProfile(c.Request.Context(), id)
+// ListSalaryRecords handles GET /employees/:id/salary-records
+func (h *Handler) ListSalaryRecords(c *gin.Context) {
+	id, ok := h.salaryScope(c)
+	if !ok {
+		return
+	}
+	records, err := h.service.ListSalaryRecords(c.Request.Context(), id)
 	if err != nil {
 		response.Error(c, err)
 		return
 	}
-
-	response.OK(c, profile)
+	response.OK(c, records)
 }
 
-// UpdateHRProfile handles PUT /employees/:id/hr-profile
-func (h *Handler) UpdateHRProfile(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		response.Error(c, apperrors.Param("id"))
+// CreateSalaryRecord handles POST /employees/:id/salary-records
+func (h *Handler) CreateSalaryRecord(c *gin.Context) {
+	id, ok := h.salaryScope(c)
+	if !ok {
 		return
 	}
-
-	if !h.checkScopeAccess(c, id) {
-		response.Error(c, ErrEmployeeNotFound)
-		return
-	}
-	if auth.GetDataScope(c) == "own" {
-		response.Error(c, ErrEmployeeNotFound)
-		return
-	}
-	// Editing the salary history requires employee:edit in addition to employee:view-salary,
-	// and is restricted to global-scope HR/Admin roles (department managers and finance are read-only).
-	if h.rbacMiddleware != nil && (!h.rbacMiddleware.HasDBPermission(c, "employee:edit") || auth.GetDataScope(c) != "all") {
-		response.Error(c, apperrors.Forbidden)
-		return
-	}
-
-	var req UpdateHRProfileRequest
+	var req CreateSalaryRecordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BindError(c, err)
 		return
 	}
-
-	userID := auth.GetUserID(c)
-
-	profile, err := h.service.UpdateHRProfile(c.Request.Context(), id, &req, userID)
+	rec, err := h.service.CreateSalaryRecord(c.Request.Context(), id, &req, auth.GetUserID(c))
 	if err != nil {
 		response.Error(c, err)
 		return
 	}
+	response.Created(c, rec)
+}
 
-	response.OK(c, profile)
+// DeleteSalaryRecord handles DELETE /employees/:id/salary-records/:record_id
+func (h *Handler) DeleteSalaryRecord(c *gin.Context) {
+	id, ok := h.salaryScope(c)
+	if !ok {
+		return
+	}
+	recordID, err := strconv.Atoi(c.Param("record_id"))
+	if err != nil {
+		response.Error(c, apperrors.Param("record_id"))
+		return
+	}
+	if err := h.service.DeleteSalaryRecord(c.Request.Context(), id, recordID, auth.GetUserID(c)); err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, nil)
 }
 
 // Import handles POST /employees/import

@@ -8,7 +8,7 @@ func TestClassify(t *testing.T) {
 	}{
 		{"GET", "/api/employees", CategoryRead, "list", "employees"},
 		{"GET", "/api/employees/:id", CategoryRead, "view", "employees"},
-		{"GET", "/api/employees/:id/hr-profile", CategoryRead, "view", "employees"},
+		{"GET", "/api/employees/:id/salary-records", CategoryRead, "view", "employees"},
 		{"GET", "/api/candidates/trash", CategoryRead, "list", "candidates/trash"},
 		{"GET", "/api/wecom/sync/pending/:id", CategoryRead, "view", "wecom/sync/pending"},
 		{"POST", "/api/employees", CategoryWrite, "create", "employees"},
@@ -69,7 +69,7 @@ func TestClassifyFlags(t *testing.T) {
 		t.Errorf("GET wecom callback: %+v", r)
 	}
 	// sensitive reads are never skipped
-	for _, route := range []string{"/api/employees/:id", "/api/employees/:id/hr-profile", "/api/reports/employee-allocation", "/api/audit/events"} {
+	for _, route := range []string{"/api/employees/:id", "/api/employees/:id/salary-records", "/api/reports/employee-allocation", "/api/audit/events"} {
 		if Classify("GET", route).Skip {
 			t.Errorf("GET %s must not be skipped", route)
 		}

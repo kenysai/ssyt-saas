@@ -72,7 +72,7 @@ func TestAuditSensitiveReadsAreNeverSkipped(t *testing.T) {
 		if !rule.Skip {
 			continue
 		}
-		for _, sensitive := range []string{":id", "hr-profile", "/reports/", "/audit/", "export", "download"} {
+		for _, sensitive := range []string{":id", "salary-records", "discipline-records", "/reports/", "/audit/", "export", "download"} {
 			if strings.Contains(r.Path, sensitive) && !strings.HasPrefix(r.Path, "/api/auth/activate/:token") {
 				t.Errorf("GET %s is skipped but looks sensitive (%s)", r.Path, sensitive)
 			}

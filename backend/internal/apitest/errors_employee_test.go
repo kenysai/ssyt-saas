@@ -93,8 +93,8 @@ func TestEmployeeErrorCodes(t *testing.T) {
 		{name: "resign unknown", method: "POST", path: "/api/employees/999999/resign", body: map[string]any{"resign_date": "2026-01-02"},
 			status: 404, code: "EMPLOYEE_NOT_FOUND"},
 
-		{name: "HR profile of an unknown employee", method: "GET", path: "/api/employees/999999/hr-profile", status: 404, code: "EMPLOYEE_NOT_FOUND"},
-		{name: "HR profile with a bad date", method: "PUT", path: path + "/hr-profile", body: map[string]any{"effective_date": "01-02-2026"},
+		{name: "salary records of an unknown employee", method: "GET", path: "/api/employees/999999/salary-records", status: 404, code: "EMPLOYEE_NOT_FOUND"},
+		{name: "salary record with a bad date", method: "POST", path: path + "/salary-records", body: map[string]any{"salary": 100, "effective_date": "01-02-2026"},
 			status: 400, code: "EMPLOYEE_EFFECTIVE_DATE_INVALID"},
 
 		{name: "import without rows", method: "POST", path: "/api/employees/import", body: map[string]any{"rows": []any{}}, status: 400, code: "IMPORT_NO_ROWS"},
@@ -110,8 +110,8 @@ func TestEmployeeErrorCodes(t *testing.T) {
 	if n := env.QueryInt(t, `SELECT count(*) FROM employees WHERE id = $1 AND status = 'active' AND company_id = $2 AND workplace_id IS NULL`, emp, cid); n != 1 {
 		t.Error("a refused update changed the employee")
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM employee_hr_profiles WHERE employee_id = $1`, emp); n != 0 {
-		t.Error("a refused HR profile was written")
+	if n := env.QueryInt(t, `SELECT count(*) FROM employee_salary_records WHERE employee_id = $1`, emp); n != 0 {
+		t.Error("a refused salary record was written")
 	}
 
 	// 000213 decoupled the workplace from the employee's own company: another company's active workplace is valid.

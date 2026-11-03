@@ -388,21 +388,26 @@ export interface AuditLog {
   remark?: string
 }
 
-// Salary history, only visible with employee:view-salary
-export interface EmployeeHRProfile {
+// Pay history (employee:view-salary reads, employee:edit-salary writes). The first record of an employee is the
+// onboarding pay, the next ones are adjustments; status says which one is in force today.
+export interface EmployeeSalaryRecord {
+  id: number
   employee_id: number
-  salary?: number
-  salary_frequency?: string
-  effective_date?: string
-  notes?: string
-  updated_at: string
+  kind: 'onboarding' | 'adjustment'
+  salary: number
+  salary_frequency: 'monthly' | 'annual' | 'hourly'
+  effective_date: string
+  reason: string
+  created_by: string
+  created_at: string
+  status: 'current' | 'pending' | 'past'
 }
 
-export interface UpdateEmployeeHRProfileRequest {
-  salary?: number
-  salary_frequency?: string
-  effective_date?: string // YYYY-MM-DD
-  notes?: string
+export interface CreateSalaryRecordRequest {
+  salary: number
+  salary_frequency: string
+  effective_date: string // YYYY-MM-DD
+  reason?: string
 }
 
 // API
@@ -492,11 +497,15 @@ export const employeeApi = {
     return apiClient.post('/api/employees/import', { rows, overwrite }) as Promise<ApiResponse<ImportResult>>
   },
 
-  getHrProfile: async (id: number): Promise<ApiResponse<EmployeeHRProfile | null>> => {
-    return apiClient.get(`/api/employees/${id}/hr-profile`) as Promise<ApiResponse<EmployeeHRProfile | null>>
+  listSalaryRecords: async (id: number): Promise<ApiResponse<EmployeeSalaryRecord[]>> => {
+    return apiClient.get(`/api/employees/${id}/salary-records`) as Promise<ApiResponse<EmployeeSalaryRecord[]>>
   },
 
-  updateHrProfile: async (id: number, data: UpdateEmployeeHRProfileRequest): Promise<ApiResponse<EmployeeHRProfile>> => {
-    return apiClient.put(`/api/employees/${id}/hr-profile`, data) as Promise<ApiResponse<EmployeeHRProfile>>
+  createSalaryRecord: async (id: number, data: CreateSalaryRecordRequest): Promise<ApiResponse<EmployeeSalaryRecord>> => {
+    return apiClient.post(`/api/employees/${id}/salary-records`, data) as Promise<ApiResponse<EmployeeSalaryRecord>>
+  },
+
+  deleteSalaryRecord: async (id: number, recordId: number): Promise<ApiResponse<null>> => {
+    return apiClient.delete(`/api/employees/${id}/salary-records/${recordId}`) as Promise<ApiResponse<null>>
   },
 }

@@ -215,29 +215,16 @@ func TestDepartmentScopeAlsoLimitsTheEmployeeAllocationReport(t *testing.T) {
 	}
 }
 
-func TestHRProfileScopeAndPermissionEnforcement(t *testing.T) {
+// The recruiter role onboards people - the birth date comes with it - but reads no pay (000209, 000210); a role
+// without employee:view-sensitive reads no personal field. The pay itself is covered by salary_records_test.go.
+func TestPersonalFieldsFollowViewSensitive(t *testing.T) {
 	env := testutil.New(t)
-	root, child, _ := env.DeptTree(t)
+	_, child, _ := env.DeptTree(t)
 	empInDept := env.Employee(t, "emp-in-dept", child)
-	empOutside := env.Employee(t, "emp-outside", root)
 
-	admin := env.CreateUser(t, "u-admin-hr", 0, "admin")
-	// Admin sets salary for both employees
-	want(t, env.Do(t, admin, "PUT", "/api/employees/"+itoa(empInDept)+"/hr-profile", map[string]any{
-		"salary": 25000, "salary_frequency": "monthly", "effective_date": "2025-01-01",
-	}), 200)
-	want(t, env.Do(t, admin, "PUT", "/api/employees/"+itoa(empOutside)+"/hr-profile", map[string]any{
-		"salary": 30000, "salary_frequency": "monthly", "effective_date": "2025-01-01",
-	}), 200)
-
-	// 1. System 'manager' role (data_scope = department, NO employee:view-salary) cannot view salary
-	sysMgrUser := env.CreateUser(t, "u-sys-mgr", empInDept, "manager")
-	want(t, env.Do(t, sysMgrUser, "GET", "/api/employees/"+itoa(empInDept)+"/hr-profile", nil), 403)
-
-	// The recruiter role onboards people - the birth date comes with it - but reads no pay (000209, 000210).
 	env.Exec(t, `UPDATE employees SET birth_date='1990-05-01' WHERE id=$1`, empInDept)
 	hrUser := env.CreateUser(t, "u-sys-hr", 0, "hr")
-	want(t, env.Do(t, hrUser, "GET", "/api/employees/"+itoa(empInDept)+"/hr-profile", nil), 403)
+	want(t, env.Do(t, hrUser, "GET", "/api/employees/"+itoa(empInDept)+"/salary-records", nil), 403)
 	if emp := env.Do(t, hrUser, "GET", "/api/employees/"+itoa(empInDept), nil).Map(t); emp["birth_date"] == nil {
 		t.Error("hr lost the personal fields it onboards with")
 	}
@@ -246,43 +233,5 @@ func TestHRProfileScopeAndPermissionEnforcement(t *testing.T) {
 	if emp := env.Do(t, fieldsUser, "GET", "/api/employees/"+itoa(empInDept), nil).Map(t); emp["birth_date"] != nil {
 		t.Errorf("a role without employee:view-sensitive read a personal field: %v", emp["birth_date"])
 	}
-
-	// 2. System 'bu_leader' role (业务线负责人: data_scope = department, has employee:view-salary + employee:edit)
-	buLeaderUser := env.CreateUser(t, "u-bu-leader", empInDept, "bu_leader")
-
-	// Business line leader can view own department/subtree employee's salary
-	want(t, env.Do(t, buLeaderUser, "GET", "/api/employees/"+itoa(empInDept)+"/hr-profile", nil), 200)
-	// Business line leader cannot view outside department employee's salary (404 due to checkScopeAccess)
-	want(t, env.Do(t, buLeaderUser, "GET", "/api/employees/"+itoa(empOutside)+"/hr-profile", nil), 404)
-	// Business line leader cannot edit salary even though they hold employee:edit (403 FORBIDDEN because data_scope != 'all')
-	want(t, env.Do(t, buLeaderUser, "PUT", "/api/employees/"+itoa(empInDept)+"/hr-profile", map[string]any{
-		"salary": 28000, "salary_frequency": "monthly",
-	}), 403)
-
-	// 2. Finance director (data_scope = all, has employee:view + employee:view-salary, no employee:edit)
-	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope) VALUES ('t_fin_hr','t_fin_hr','',false,'all')
-		ON CONFLICT (code) DO UPDATE SET data_scope='all'`)
-	env.Exec(t, `DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code='t_fin_hr')`)
-	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
-		WHERE r.code='t_fin_hr' AND p.code IN ('employee:view','employee:view-salary')`)
-	finUser := env.CreateUser(t, "u-fin-hr", 0, "t_fin_hr")
-
-	// Finance director can view all employees' salaries
-	want(t, env.Do(t, finUser, "GET", "/api/employees/"+itoa(empInDept)+"/hr-profile", nil), 200)
-	want(t, env.Do(t, finUser, "GET", "/api/employees/"+itoa(empOutside)+"/hr-profile", nil), 200)
-	// Finance director cannot edit salary (403 FORBIDDEN)
-	want(t, env.Do(t, finUser, "PUT", "/api/employees/"+itoa(empInDept)+"/hr-profile", map[string]any{
-		"salary": 28000, "salary_frequency": "monthly",
-	}), 403)
-
-	// 3. Project manager with own scope (even if accidentally given employee:view-salary, own scope is rejected)
-	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope) VALUES ('t_pm_hr','t_pm_hr','',false,'own')
-		ON CONFLICT (code) DO UPDATE SET data_scope='own'`)
-	env.Exec(t, `DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code='t_pm_hr')`)
-	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
-		WHERE r.code='t_pm_hr' AND p.code IN ('employee:view','employee:view-salary')`)
-	pmUser := env.CreateUser(t, "u-pm-hr", empInDept, "t_pm_hr")
-
-	want(t, env.Do(t, pmUser, "GET", "/api/employees/"+itoa(empInDept)+"/hr-profile", nil), 404)
 }
 
