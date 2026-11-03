@@ -570,8 +570,9 @@
       "newValue": "新值: "
     },
     "import": {
+      "roleColumn": "角色",
       "dialogTitle": "导入员工",
-      "csvHint": "支持 CSV / Excel 文件。表头（支持中英文）：name/姓名、english_name/英文名、employee_no/工号、wecom_userid/账号、gender/性别、email/邮箱、phone/手机、telephone/座机、alias/别名、position/岗位、base_level/等级、tech_stack/技术栈（多个用 | 分隔）、hire_date/入职日期、department_ids/部门id 或 部门（部门 ID，或部门名称 / 路径如 公司/技术部；多个用 | 分隔）、primary_dept_id/主部门id、base_city/Base地、workplace/职场（职场名称，须是该行所属公司的职场）。建议直接下载模板填写。留空字段不修改现有数据；部门留空即保持原部门。",
+      "csvHint": "支持 CSV / Excel 文件。表头（支持中英文）：name/姓名、english_name/英文名、employee_no/工号、wecom_userid/账号、gender/性别、email/邮箱、phone/手机、telephone/座机、alias/别名、position/岗位、base_level/等级、tech_stack/技术栈（多个用 | 分隔）、hire_date/入职日期、department_ids/部门id 或 部门（部门 ID，或部门名称 / 路径如 公司/技术部；多个用 | 分隔）、primary_dept_id/主部门id、base_city/Base地、workplace/职场（职场名称，须是该行所属公司的职场）、role/角色（填了角色的行不会新增或修改员工，只按姓名找到已有员工，把角色对应的技术栈合并进去；重名或找不到则报错）。建议直接下载模板填写。留空字段不修改现有数据；部门留空即保持原部门。",
       "selectFile": "选择文件",
       "fileSelected": "已选择：{{name}}，解析到 {{count}} 条记录",
       "hasWarnings": "部分行存在问题（橙/红框），请在表格中直接填写后再提交",
@@ -4996,6 +4997,8 @@
     "EMPLOYEE_SALARY_DATE_TAKEN": "该生效日期已有一条薪资记录",
     "EMPLOYEE_SALARY_FREQUENCY_INVALID": "薪资周期只能是月薪、年薪或时薪",
     "EMPLOYEE_SALARY_RECORD_NOT_FOUND": "薪资记录不存在",
+    "EMPLOYEE_IMPORT_EMPLOYEE_NOT_FOUND": "找不到姓名对应的员工",
+    "EMPLOYEE_IMPORT_NAME_AMBIGUOUS": "有多名员工叫「{{name}}」，无法按姓名匹配",
     "EMPLOYEE_WECOM_USERID_TAKEN": "该企业微信账号已被其他员工使用",
     "EMPLOYEE_WORKPLACE_INACTIVE": "所选职场已停用",
     "EMPLOYEE_WORKPLACE_NOT_FOUND": "所选职场不存在",

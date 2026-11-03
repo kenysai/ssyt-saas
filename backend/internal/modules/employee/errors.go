@@ -14,6 +14,8 @@ const maxBaseCityLen = 50
 var (
 	ErrEmployeeNotFound        = apperrors.EmployeeNotFound
 	ErrEmployeeNameRequired    = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_NAME_REQUIRED", "员工姓名不能为空")
+	ErrImportEmployeeNotFound  = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_IMPORT_EMPLOYEE_NOT_FOUND", "找不到姓名对应的员工")
+	ErrImportNameAmbiguous     = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_IMPORT_NAME_AMBIGUOUS", "有多名员工叫「{{name}}」，无法按姓名匹配")
 	ErrCompanyRequired         = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_COMPANY_REQUIRED", "请选择所属公司")
 	ErrCompanyNotFound         = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_COMPANY_NOT_FOUND", "所选公司不存在")
 	ErrProjectNotFound         = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_PROJECT_NOT_FOUND", "所选项目不存在")

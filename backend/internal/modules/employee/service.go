@@ -919,10 +919,25 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 
 	result := &ImportResult{Total: len(req.Rows)}
 
+	// Rows with a role only merge a tech stack into an existing employee; they are matched by name.
+	var roleNames []string
+	for _, row := range req.Rows {
+		if strings.TrimSpace(row.Role) != "" {
+			roleNames = append(roleNames, NormalizeRoleName(row.Name))
+		}
+	}
+	var roleTargets map[string][]*techStackTarget
+	if len(roleNames) > 0 {
+		var err error
+		if roleTargets, err = s.repo.techStackTargets(ctx, roleNames); err != nil {
+			return nil, err
+		}
+	}
+
 	// Collect all employee_nos to check duplicates in one query
 	nos := make([]string, 0, len(req.Rows))
 	for _, row := range req.Rows {
-		if row.EmployeeNo != "" {
+		if row.EmployeeNo != "" && strings.TrimSpace(row.Role) == "" {
 			nos = append(nos, row.EmployeeNo)
 		}
 	}
@@ -951,6 +966,10 @@ func (s *Service) Import(ctx context.Context, req *ImportRequest, changedBy stri
 	}
 
 	for _, row := range req.Rows {
+		if strings.TrimSpace(row.Role) != "" {
+			s.importRoleRow(ctx, &row, roleTargets, scope, changedBy, result)
+			continue
+		}
 		r := ImportResultRow{EmployeeNo: row.EmployeeNo, Name: row.Name}
 		if row.Name == "" {
 			r.fail(ErrEmployeeNameRequired)

@@ -357,6 +357,7 @@ export interface ImportEmployeeRow {
   primary_dept_id?: number
   base_city?: string      // Base地
   workplace?: string      // 职场名称（在该行所属公司内匹配）
+  role?: string           // 人员管控表的「角色」，仅在按角色更新技术栈时使用
 }
 
 export interface ImportResultRow {

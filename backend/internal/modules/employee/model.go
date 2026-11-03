@@ -248,6 +248,7 @@ type ImportEmployeeRow struct {
 	PrimaryDeptID int      `json:"primary_dept_id"`
 	BaseCity      string   `json:"base_city"` // Base地; empty = none (new) / unchanged (overwrite)
 	Workplace     string   `json:"workplace"` // workplace name within the row's company (case/space-insensitive); empty = none / unchanged
+	Role          string   `json:"role"`      // 角色: a row with one only merges the tech stack it maps to into the employee of that name
 }
 
 // ImportScope carries the caller's data scope for bulk import.

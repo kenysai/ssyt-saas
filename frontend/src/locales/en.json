@@ -570,8 +570,9 @@
       "newValue": "New: "
     },
     "import": {
+      "roleColumn": "Role",
       "dialogTitle": "Import Employees",
-      "csvHint": "Supports CSV / Excel files. Headers (zh/en supported): name/姓名, english_name/英文名, employee_no/工号, wecom_userid/账号, gender/性别, email/邮箱, phone/手机, telephone/座机, alias/别名, position/岗位, base_level/等级, tech_stack/技术栈 (separate several with |), hire_date/入职日期, department_ids/部门id or 部门 (department IDs, or names / paths such as Company/Tech; separate several with |), primary_dept_id/主部门id, base_city/Base地, workplace/职场 (workplace name; must be a workplace of the row's company). Downloading the template and filling it in is recommended. Blank cells leave existing data unchanged; a blank department keeps the current departments.",
+      "csvHint": "Supports CSV / Excel files. Headers (zh/en supported): name/姓名, english_name/英文名, employee_no/工号, wecom_userid/账号, gender/性别, email/邮箱, phone/手机, telephone/座机, alias/别名, position/岗位, base_level/等级, tech_stack/技术栈 (separate several with |), hire_date/入职日期, department_ids/部门id or 部门 (department IDs, or names / paths such as Company/Tech; separate several with |), primary_dept_id/主部门id, base_city/Base地, workplace/职场 (workplace name; must be a workplace of the row's company), role/角色 (a row with a role never creates or edits an employee: it finds the existing employee by name and merges the tech stack the role maps to; a duplicate name or a missing employee is an error). Downloading the template and filling it in is recommended. Blank cells leave existing data unchanged; a blank department keeps the current departments.",
       "selectFile": "Select File",
       "fileSelected": "Selected: {{name}}, {{count}} records parsed",
       "hasWarnings": "Some rows have issues (orange/red border). Fill them in the table before submitting.",
@@ -5029,6 +5030,8 @@
     "EMPLOYEE_SALARY_DATE_TAKEN": "A salary record already exists for that effective date.",
     "EMPLOYEE_SALARY_FREQUENCY_INVALID": "The pay period must be monthly, annual or hourly",
     "EMPLOYEE_SALARY_RECORD_NOT_FOUND": "The salary record does not exist.",
+    "EMPLOYEE_IMPORT_EMPLOYEE_NOT_FOUND": "No employee matches the name.",
+    "EMPLOYEE_IMPORT_NAME_AMBIGUOUS": "More than one employee is named {{name}}, so it cannot be matched by name.",
     "EMPLOYEE_WECOM_USERID_TAKEN": "This WeCom account is used by another employee.",
     "EMPLOYEE_WORKPLACE_INACTIVE": "The selected workplace is inactive.",
     "EMPLOYEE_WORKPLACE_NOT_FOUND": "The selected workplace does not exist.",

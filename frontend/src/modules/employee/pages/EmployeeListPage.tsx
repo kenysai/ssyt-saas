@@ -786,6 +786,7 @@ export function EmployeeListPage() {
           primary_dept_id: primaryDeptId,
           base_city: get('base_city') || get('base地') || get('base_地') || get('base') || undefined,
           workplace: get('workplace') || get('职场') || undefined,
+          role: get('角色') || get('role') || undefined,
         }
         if (!row.name) continue
 
@@ -2055,6 +2056,7 @@ export function EmployeeListPage() {
             ),
           },
           { header: t('employee.field.wecomUserid'), width: 90, render: (row) => row.wecom_userid || '-' },
+          ...(importRows.some((r) => r.role) ? [{ header: t('employee.import.roleColumn'), width: 140, render: (row: ImportEmployeeRow) => row.role || '-' }] : []),
           { header: t('employee.field.position'), width: 90, render: (row) => row.position || '-' },
           { header: t('employee.field.baseCity'), width: 80, render: (row) => row.base_city || '-' },
           { header: t('employee.field.workplace'), width: 100, render: (row) => row.workplace || '-' },
