@@ -98,8 +98,15 @@ func TestNormalizeSignatureRefusals(t *testing.T) {
 	// transparent pixels that carry different colours still count as one (nothing visible)
 	ghost := image.NewNRGBA(image.Rect(0, 0, 10, 10))
 	ghost.Set(3, 3, color.NRGBA{200, 10, 10, 0})
-	// a huge canvas that compresses to almost nothing: a decompression bomb
-	bomb := image.NewGray(image.Rect(0, 0, 8000, 8000))
+	// a huge canvas that compresses to almost nothing: a decompression bomb. Encoded at the best level so it stays
+	// under the size limit and reaches the dimension check (the default level of Go 1.27 makes it over 400 KB).
+	var bombPNG bytes.Buffer
+	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&bombPNG, image.NewGray(image.Rect(0, 0, 8000, 8000))); err != nil {
+		t.Fatal(err)
+	}
+	if bombPNG.Len() > maxSignatureBytes {
+		t.Fatalf("the bomb fixture is %d bytes, over the size limit: it would not reach the dimension check", bombPNG.Len())
+	}
 	// one past the limits of the pad
 	wide := stroke(maxSignatureWidth+1, 10)
 	tall := stroke(10, maxSignatureHeight+1)
@@ -118,7 +125,7 @@ func TestNormalizeSignatureRefusals(t *testing.T) {
 		{"fully transparent", dataURL(pngBytes(t, image.NewNRGBA(image.Rect(0, 0, 100, 40)))), ErrOfferSignatureInvalid},
 		{"transparent with hidden colours", dataURL(pngBytes(t, ghost)), ErrOfferSignatureInvalid},
 		{"one colour all over", dataURL(pngBytes(t, white)), ErrOfferSignatureInvalid},
-		{"a decompression bomb", dataURL(pngBytes(t, bomb)), ErrOfferSignatureInvalid},
+		{"a decompression bomb", dataURL(bombPNG.Bytes()), ErrOfferSignatureInvalid},
 		{"too wide", dataURL(pngBytes(t, wide)), ErrOfferSignatureInvalid},
 		{"too tall", dataURL(pngBytes(t, tall)), ErrOfferSignatureInvalid},
 	}
