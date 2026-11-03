@@ -23,7 +23,7 @@ DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code I
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r, permissions p
 WHERE r.code = 't_full' AND p.code IN (
-  'employee:view','employee:create','employee:edit','employee:delete','employee:view-sensitive','employee:view-salary','employee:edit-salary',
+  'employee:view','employee:create','employee:edit','employee:delete','employee:view-sensitive','employee:view-salary','employee:edit-salary','employee:view-discipline','employee:edit-discipline',
   'project:view','project:create','project:edit','project:delete',
   'allocation:view','allocation:edit',
   'recruit:view','recruit:edit','recruit:offer','recruit:manage-jobs','recruit:export','recruit:purge','recruit:archive',

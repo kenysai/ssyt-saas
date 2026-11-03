@@ -403,6 +403,47 @@ export interface EmployeeSalaryRecord {
   status: 'current' | 'pending' | 'past'
 }
 
+export type DisciplineKind = 'reward' | 'penalty'
+
+// Rewards and penalties (employee:view-discipline reads, employee:edit-discipline writes).
+export interface EmployeeDisciplineRecord {
+  id: number
+  employee_id: number
+  kind: DisciplineKind
+  category: string
+  amount: number | null
+  occurred_on: string
+  reason: string
+  created_by: string
+  created_at: string
+  attachment_count: number
+}
+
+export interface CreateDisciplineRecordRequest {
+  kind: DisciplineKind
+  category: string
+  amount?: number
+  occurred_on: string
+  reason: string
+}
+
+export interface DisciplineAttachment {
+  id: number
+  record_id: number
+  file_name: string
+  content_type: string
+  size: number
+  uploaded_by: string
+  uploaded_at: string
+}
+
+export const DISCIPLINE_CATEGORIES: Record<DisciplineKind, string[]> = {
+  reward: ['commendation', 'bonus', 'honor'],
+  penalty: ['notice', 'warning', 'demerit', 'fine', 'other'],
+}
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+export const MAX_ATTACHMENTS = 5
+
 export interface CreateSalaryRecordRequest {
   salary: number
   salary_frequency: string
@@ -508,4 +549,35 @@ export const employeeApi = {
   deleteSalaryRecord: async (id: number, recordId: number): Promise<ApiResponse<null>> => {
     return apiClient.delete(`/api/employees/${id}/salary-records/${recordId}`) as Promise<ApiResponse<null>>
   },
+  listDisciplineRecords: async (id: number): Promise<ApiResponse<EmployeeDisciplineRecord[]>> => {
+    return apiClient.get(`/api/employees/${id}/discipline-records`) as Promise<ApiResponse<EmployeeDisciplineRecord[]>>
+  },
+
+  createDisciplineRecord: async (id: number, data: CreateDisciplineRecordRequest): Promise<ApiResponse<EmployeeDisciplineRecord>> => {
+    return apiClient.post(`/api/employees/${id}/discipline-records`, data) as Promise<ApiResponse<EmployeeDisciplineRecord>>
+  },
+
+  deleteDisciplineRecord: async (id: number, recordId: number): Promise<ApiResponse<null>> => {
+    return apiClient.delete(`/api/employees/${id}/discipline-records/${recordId}`) as Promise<ApiResponse<null>>
+  },
+
+  listDisciplineAttachments: async (id: number, recordId: number): Promise<ApiResponse<DisciplineAttachment[]>> => {
+    return apiClient.get(`/api/employees/${id}/discipline-records/${recordId}/attachments`) as Promise<ApiResponse<DisciplineAttachment[]>>
+  },
+
+  uploadDisciplineAttachment: async (id: number, recordId: number, file: File): Promise<ApiResponse<DisciplineAttachment>> => {
+    const form = new FormData()
+    form.append('file', file)
+    // naming multipart/form-data keeps the FormData a form (the default JSON header turns it into a JSON object)
+    return apiClient.post(`/api/employees/${id}/discipline-records/${recordId}/attachments`, form, { timeout: 120_000, headers: { 'Content-Type': 'multipart/form-data' } }) as Promise<ApiResponse<DisciplineAttachment>>
+  },
+
+  downloadDisciplineAttachment: async (id: number, recordId: number, attachmentId: number): Promise<Blob> => {
+    return apiClient.get(`/api/employees/${id}/discipline-records/${recordId}/attachments/${attachmentId}`, { responseType: 'blob', timeout: 120_000 }) as Promise<Blob>
+  },
+
+  deleteDisciplineAttachment: async (id: number, recordId: number, attachmentId: number): Promise<ApiResponse<null>> => {
+    return apiClient.delete(`/api/employees/${id}/discipline-records/${recordId}/attachments/${attachmentId}`) as Promise<ApiResponse<null>>
+  },
+
 }

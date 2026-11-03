@@ -1,6 +1,10 @@
 package employee
 
 import (
+	"errors"
+	"io"
+	"mime"
+	"net/http"
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
@@ -403,9 +407,9 @@ func (h *Handler) GetAuditLogs(c *gin.Context) {
 	response.OK(c, result)
 }
 
-// salaryScope resolves the employee of a salary route: it must be inside the caller's data scope, and an own-scoped
+// scopedEmployee resolves the employee of a salary or discipline route: it must be inside the caller's data scope, and an own-scoped
 // caller never reads or writes anybody's pay.
-func (h *Handler) salaryScope(c *gin.Context) (int, bool) {
+func (h *Handler) scopedEmployee(c *gin.Context) (int, bool) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		response.Error(c, apperrors.Param("id"))
@@ -420,7 +424,7 @@ func (h *Handler) salaryScope(c *gin.Context) (int, bool) {
 
 // ListSalaryRecords handles GET /employees/:id/salary-records
 func (h *Handler) ListSalaryRecords(c *gin.Context) {
-	id, ok := h.salaryScope(c)
+	id, ok := h.scopedEmployee(c)
 	if !ok {
 		return
 	}
@@ -434,7 +438,7 @@ func (h *Handler) ListSalaryRecords(c *gin.Context) {
 
 // CreateSalaryRecord handles POST /employees/:id/salary-records
 func (h *Handler) CreateSalaryRecord(c *gin.Context) {
-	id, ok := h.salaryScope(c)
+	id, ok := h.scopedEmployee(c)
 	if !ok {
 		return
 	}
@@ -453,7 +457,7 @@ func (h *Handler) CreateSalaryRecord(c *gin.Context) {
 
 // DeleteSalaryRecord handles DELETE /employees/:id/salary-records/:record_id
 func (h *Handler) DeleteSalaryRecord(c *gin.Context) {
-	id, ok := h.salaryScope(c)
+	id, ok := h.scopedEmployee(c)
 	if !ok {
 		return
 	}
@@ -493,4 +497,158 @@ func (h *Handler) Import(c *gin.Context) {
 	}
 
 	response.OK(c, result)
+}
+
+// ListDisciplineRecords handles GET /employees/:id/discipline-records
+func (h *Handler) ListDisciplineRecords(c *gin.Context) {
+	id, ok := h.scopedEmployee(c)
+	if !ok {
+		return
+	}
+	records, err := h.service.ListDisciplineRecords(c.Request.Context(), id)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, records)
+}
+
+// CreateDisciplineRecord handles POST /employees/:id/discipline-records
+func (h *Handler) CreateDisciplineRecord(c *gin.Context) {
+	id, ok := h.scopedEmployee(c)
+	if !ok {
+		return
+	}
+	var req CreateDisciplineRecordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BindError(c, err)
+		return
+	}
+	d, err := h.service.CreateDisciplineRecord(c.Request.Context(), id, &req, auth.GetUserID(c))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.Created(c, d)
+}
+
+// disciplineIDs resolves the employee (inside the data scope) and the record of the path.
+func (h *Handler) disciplineIDs(c *gin.Context) (employeeID, recordID int, ok bool) {
+	employeeID, ok = h.scopedEmployee(c)
+	if !ok {
+		return
+	}
+	recordID, err := strconv.Atoi(c.Param("record_id"))
+	if err != nil {
+		response.Error(c, apperrors.Param("record_id"))
+		return 0, 0, false
+	}
+	return employeeID, recordID, true
+}
+
+// DeleteDisciplineRecord handles DELETE /employees/:id/discipline-records/:record_id
+func (h *Handler) DeleteDisciplineRecord(c *gin.Context) {
+	id, rid, ok := h.disciplineIDs(c)
+	if !ok {
+		return
+	}
+	if err := h.service.DeleteDisciplineRecord(c.Request.Context(), id, rid, auth.GetUserID(c)); err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, nil)
+}
+
+// ListDisciplineAttachments handles GET .../discipline-records/:record_id/attachments
+func (h *Handler) ListDisciplineAttachments(c *gin.Context) {
+	id, rid, ok := h.disciplineIDs(c)
+	if !ok {
+		return
+	}
+	list, err := h.service.ListDisciplineAttachments(c.Request.Context(), id, rid)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, list)
+}
+
+// UploadDisciplineAttachment handles POST .../discipline-records/:record_id/attachments (multipart, field "file")
+func (h *Handler) UploadDisciplineAttachment(c *gin.Context) {
+	id, rid, ok := h.disciplineIDs(c)
+	if !ok {
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxAttachmentBytes+(1<<20))
+	fh, err := c.FormFile("file")
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			response.Error(c, ErrAttachmentTooLarge)
+		} else {
+			response.Error(c, ErrAttachmentRequired)
+		}
+		return
+	}
+	if fh.Size > maxAttachmentBytes {
+		response.Error(c, ErrAttachmentTooLarge)
+		return
+	}
+	f, err := fh.Open()
+	if err != nil {
+		response.Error(c, ErrAttachmentRequired)
+		return
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxAttachmentBytes+1))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	a, err := h.service.AddDisciplineAttachment(c.Request.Context(), id, rid, fh.Filename, data, auth.GetUserID(c))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.Created(c, a)
+}
+
+// DownloadDisciplineAttachment handles GET .../attachments/:attachment_id: the bytes, only after the permission
+// and data-scope checks, as a download (never rendered inside the app's origin).
+func (h *Handler) DownloadDisciplineAttachment(c *gin.Context) {
+	id, rid, ok := h.disciplineIDs(c)
+	if !ok {
+		return
+	}
+	aid, err := strconv.Atoi(c.Param("attachment_id"))
+	if err != nil {
+		response.Error(c, apperrors.Param("attachment_id"))
+		return
+	}
+	a, data, err := h.service.GetDisciplineAttachment(c.Request.Context(), id, rid, aid)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": a.FileName}))
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Data(http.StatusOK, a.ContentType, data)
+}
+
+// DeleteDisciplineAttachment handles DELETE .../attachments/:attachment_id
+func (h *Handler) DeleteDisciplineAttachment(c *gin.Context) {
+	id, rid, ok := h.disciplineIDs(c)
+	if !ok {
+		return
+	}
+	aid, err := strconv.Atoi(c.Param("attachment_id"))
+	if err != nil {
+		response.Error(c, apperrors.Param("attachment_id"))
+		return
+	}
+	if err := h.service.DeleteDisciplineAttachment(c.Request.Context(), id, rid, aid, auth.GetUserID(c)); err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, nil)
 }

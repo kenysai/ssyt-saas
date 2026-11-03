@@ -106,6 +106,7 @@ var domainSpecs = []DomainSpec{
 			"employee_departments",
 			"employee_hr_profiles",
 			"employee_salary_records",
+			"employee_discipline_records",
 		},
 		DependsOn: []string{"org_dict"},
 	},
@@ -180,6 +181,7 @@ var exportableTables = []string{
 	"employee_departments",
 	"employee_hr_profiles",
 	"employee_salary_records",
+	"employee_discipline_records",
 	// App data: Clients & Project Delivery
 	"clients",
 	"projects",

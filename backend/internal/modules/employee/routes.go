@@ -37,6 +37,15 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, rbacMiddleware *a
 		employees.POST("/:id/salary-records", rbacMiddleware.RequireDBPermission("employee:edit-salary"), handler.CreateSalaryRecord)
 		employees.DELETE("/:id/salary-records/:record_id", rbacMiddleware.RequireDBPermission("employee:edit-salary"), handler.DeleteSalaryRecord)
 
+		// Rewards and penalties: employee:view-discipline reads, employee:edit-discipline writes (both inside the data scope).
+		employees.GET("/:id/discipline-records", rbacMiddleware.RequireDBPermission("employee:view-discipline"), handler.ListDisciplineRecords)
+		employees.POST("/:id/discipline-records", rbacMiddleware.RequireDBPermission("employee:edit-discipline"), handler.CreateDisciplineRecord)
+		employees.DELETE("/:id/discipline-records/:record_id", rbacMiddleware.RequireDBPermission("employee:edit-discipline"), handler.DeleteDisciplineRecord)
+		employees.GET("/:id/discipline-records/:record_id/attachments", rbacMiddleware.RequireDBPermission("employee:view-discipline"), handler.ListDisciplineAttachments)
+		employees.POST("/:id/discipline-records/:record_id/attachments", rbacMiddleware.RequireDBPermission("employee:edit-discipline"), handler.UploadDisciplineAttachment)
+		employees.GET("/:id/discipline-records/:record_id/attachments/:attachment_id", rbacMiddleware.RequireDBPermission("employee:view-discipline"), handler.DownloadDisciplineAttachment)
+		employees.DELETE("/:id/discipline-records/:record_id/attachments/:attachment_id", rbacMiddleware.RequireDBPermission("employee:edit-discipline"), handler.DeleteDisciplineAttachment)
+
 		// Bulk import
 		employees.POST("/import", rbacMiddleware.RequireDBPermission("employee:edit"), handler.Import)
 	}

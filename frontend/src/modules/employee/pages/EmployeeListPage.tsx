@@ -38,6 +38,7 @@ import { useTranslation } from 'react-i18next'
 import { employeeApi, type Employee, type CreateEmployeeRequest, type UpdateEmployeeRequest, type EmployeeDepartment, BASE_LEVEL_LABELS, type BaseLevel, type ImportEmployeeRow, type ImportResult, type ImportResultRow } from '../api'
 import { allocationApi, type ProjectAssignment } from '@/modules/allocation/api'
 import { EmployeeSalarySection } from '../components/EmployeeSalarySection'
+import { EmployeeDisciplineSection } from '../components/EmployeeDisciplineSection'
 import { JoinProjectDialog } from '@/modules/allocation/components/JoinProjectDialog'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
 import { assetApi } from '@/modules/asset/api'
@@ -200,6 +201,8 @@ export function EmployeeListPage() {
   const canEdit = useAuthStore(s => s.hasPermission('employee:edit'))
   const canDelete = useAuthStore(s => s.hasPermission('employee:delete'))
   const canEditSalary = useAuthStore(s => s.hasPermission('employee:edit-salary'))
+  const canViewDiscipline = useAuthStore(s => s.hasPermission('employee:view-discipline'))
+  const canEditDiscipline = useAuthStore(s => s.hasPermission('employee:edit-discipline'))
   const navigate = useNavigate()
 
   const [searchParams, setSearchParams] = useSearchParams()
@@ -1724,6 +1727,18 @@ export function EmployeeListPage() {
                 )}
               </DetailSection>
             </Box>
+
+            {/* 奖惩记录：employee:view-discipline，与薪资分开授权 */}
+            {canViewDiscipline && (
+              <Accordion defaultExpanded={false} variant="outlined" disableGutters slotProps={{ transition: { unmountOnExit: true } }} sx={{ mt: 3, '&:before': { display: 'none' } }}>
+                <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                  <Typography variant="subtitle2">{t('employee.discipline.title')}</Typography>
+                </AccordionSummary>
+                <AccordionDetails>
+                  <EmployeeDisciplineSection employeeId={selectedEmp.id} canEdit={canEditDiscipline} />
+                </AccordionDetails>
+              </Accordion>
+            )}
 
             {/* 人事信息：敏感个人字段（employee:view-sensitive）与薪资（employee:view-salary）分开授权 */}
             {(canViewSensitive || canViewSalary) && (

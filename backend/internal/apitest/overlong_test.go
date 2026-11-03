@@ -65,6 +65,7 @@ var noStringInput = map[string]string{
 
 // notFuzzed are the write routes this test cannot drive, and where they are covered instead.
 var notFuzzed = map[string]string{
+	"POST /api/employees/:id/discipline-records/:record_id/attachments": "a multipart file, its name is shortened to the column: TestDisciplineAttachmentWithAnOverlongNameIsStored",
 	"POST /api/wecom/callback":               "encrypted XML from WeCom: audit_wecom_callback_test.go, wecom tests",
 	"POST /api/auth/activate/:token/begin":   "WebAuthn ceremony (no free text stored): activation_test.go",
 	"POST /api/auth/activate/:token/finish":  "WebAuthn ceremony; its name: TestAPasskeyNameLongerThanItsColumnIsRefusedAndTheLinkStillWorks",
@@ -498,6 +499,8 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 			body: map[string]any{"resign_date": "2026-01-31", "reason": "个人原因"}},
 		{route: "POST /api/employees/:id/salary-records", path: fixed("/api/employees/" + itoa(emp) + "/salary-records"), ok: 201,
 			body: map[string]any{"salary": 10000, "salary_frequency": "monthly", "effective_date": "2024-01-01", "reason": "备注"}},
+		{route: "POST /api/employees/:id/discipline-records", path: fixed("/api/employees/" + itoa(emp) + "/discipline-records"), ok: 201,
+			body: map[string]any{"kind": "penalty", "category": "warning", "occurred_on": "2024-01-01", "reason": "事由"}},
 		{route: "POST /api/employees/import", path: fixed("/api/employees/import"), ok: 200, body: map[string]any{"rows": []any{map[string]any{
 			"name": "导入员工", "employee_no": "IMP#N#", "wecom_userid": "", "gender": "male", "email": "i@example.com", "phone": "13800000000",
 			"telephone": "021-1234", "alias": "别名", "position": "开发", "base_level": "", "hire_date": "2024-01-01", "base_city": "上海",
