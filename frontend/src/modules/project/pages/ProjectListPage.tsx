@@ -968,7 +968,8 @@ export function ProjectListPage() {
       owner: matchedOwner,
       project_manager: matchedPm,
       bu_id: resolvedBuId ? String(resolvedBuId) : '',
-      bu_manually_set: false,
+      // A BU the project already has is a decision someone made; changing the owner must not infer a new one.
+      bu_manually_set: !!resolvedBuId,
       client_owner_name: project.client_owner_name || '',
       client_owner_phone: project.client_owner_phone || '',
       status: project.status,

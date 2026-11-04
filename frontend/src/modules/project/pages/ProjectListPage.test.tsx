@@ -334,6 +334,53 @@ describe('ProjectListPage: project status display and menu', () => {
     expect(within(drawer).getByText('BU1')).toBeInTheDocument()
   })
 
+  it('keeps the BU a project already has when the owner is changed, instead of inferring it again', async () => {
+    vi.spyOn(projectApi, 'list').mockResolvedValue({
+      success: true,
+      data: {
+        items: [
+          {
+            id: 2, client_id: 1, name: '进行中项目', status: 'active',
+            owner: { id: 1, name: '一队负责人', employee_no: 'E001' },
+            bu: { id: 10, name: 'BU1' },
+            created_at: '2026-01-01', updated_at: '2026-01-01',
+          },
+        ],
+        total: 1, page: 1, pageSize: 20,
+      },
+    })
+    vi.spyOn(departmentApi, 'tree').mockResolvedValue({
+      success: true,
+      data: {
+        departments: [
+          { id: 10, name: 'BU1', order_index: 1, member_count: 5, children: [{ id: 101, name: '研发一组', parent_id: 10, order_index: 1, member_count: 3, children: [], created_at: '2026-01-01', updated_at: '2026-01-01' }], created_at: '2026-01-01', updated_at: '2026-01-01' },
+          { id: 20, name: 'BU2', order_index: 2, member_count: 4, children: [{ id: 201, name: '交付二组', parent_id: 20, order_index: 1, member_count: 2, children: [], created_at: '2026-01-01', updated_at: '2026-01-01' }], created_at: '2026-01-01', updated_at: '2026-01-01' },
+        ],
+      },
+    })
+    vi.spyOn(employeeApi, 'options').mockResolvedValue({
+      success: true,
+      data: [
+        { id: 1, employee_no: 'E001', name: '一队负责人', status: 'active', department_name: '研发一组', department_ids: [101], position: '总监' },
+        { id: 2, employee_no: 'E002', name: '二队负责人', status: 'active', department_name: '交付二组', department_ids: [201], position: '总监' },
+      ],
+    })
+    const update = vi.spyOn(projectApi, 'update').mockResolvedValue({ success: true, data: {} as Project })
+
+    renderWithProviders(<ProjectListPage />)
+    const row = (await screen.findByText('进行中项目')).closest('[role="row"]') as HTMLElement
+    await userEvent.click(within(row).getByTitle('编辑'))
+    const dialog = await screen.findByRole('dialog', { name: '编辑项目' })
+    expect(controlOf(dialog, '所属BU')).toHaveTextContent('BU1')
+
+    await userEvent.click(within(dialog).getByLabelText('内部负责人'))
+    await userEvent.click(await screen.findByRole('option', { name: /二队负责人/ }))
+    expect(controlOf(dialog, '所属BU')).toHaveTextContent('BU1')
+
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(update).toHaveBeenCalledWith(2, expect.objectContaining({ owner_id: 2, bu_id: 10 }))
+  })
+
   it('infers BU from multi-BU owner and PM intersection, shows candidate BU chips, and submits selected bu_id', async () => {
     vi.spyOn(departmentApi, 'tree').mockResolvedValue({
       success: true,
