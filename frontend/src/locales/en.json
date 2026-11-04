@@ -1531,8 +1531,7 @@
       "import": "Import"
     },
     "filter": {
-      "searchName": "Search project name",
-      "unassignedBU": "Unassigned BU"
+      "searchName": "Search project name"
     },
     "field": {
       "client": "Client",
@@ -1610,7 +1609,7 @@
     },
     "import": {
       "title": "Batch Import Projects",
-      "hint": "Supports CSV / Excel. Columns: client_name (must exist), name, code, description, phase, owner_employee_no (must exist if provided), project_manager_employee_no, bu_name, client_owner_name, client_owner_phone, start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes. Import clients first, then projects. Headers must be the English keys; downloading the template is recommended."
+      "hint": "Supports CSV / Excel. Columns: client_name (must exist), name, code, description, phase, owner_employee_no (must exist if provided), project_manager_employee_no, bu_name (required, must be a top-level department), client_owner_name, client_owner_phone, start_date, end_date, estimated_end_date, contract_amount, billing_type, billing_frequency, notes. Import clients first, then projects. Headers must be the English keys; downloading the template is recommended."
     },
     "client": {
       "column": {
@@ -5089,6 +5088,7 @@
     "PROJECT_CLIENT_STATUS_INVALID": "The client status is not valid",
     "PROJECT_DATE_INVALID": "{{field}} must be YYYY-MM-DD.",
     "PROJECT_IMPORT_BU_NOT_FOUND": "BU \"{{bu}}\" not found.",
+    "PROJECT_IMPORT_BU_REQUIRED": "A BU is required.",
     "PROJECT_IMPORT_CLIENT_NOT_FOUND": "Client \"{{client}}\" not found.",
     "PROJECT_IMPORT_CLIENT_REQUIRED": "The client name is required.",
     "PROJECT_IMPORT_OWNER_NOT_FOUND": "No owner with employee number \"{{employee_no}}\".",

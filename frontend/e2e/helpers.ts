@@ -82,9 +82,15 @@ export class Api {
   async createClient(name: string) {
     return this.post<{ id: number; name: string }>('/api/clients', { name })
   }
+  private bu?: number
+  /** The BU the fixture projects are filed under: a project always has one, so the suite makes its own. */
+  async projectBU() {
+    if (!this.bu) this.bu = (await this.createDepartment('E2E-BU')).id
+    return this.bu
+  }
   /** Creates a client + an ACTIVE project (only active projects are selectable when joining). */
   async createActiveProject(name: string, clientId: number) {
-    const p = await this.post<{ id: number; name: string; status: string }>('/api/projects', { client_id: clientId, name })
+    const p = await this.post<{ id: number; name: string; status: string }>('/api/projects', { client_id: clientId, name, bu_id: await this.projectBU() })
     if (p.status !== 'active') {
       if (p.status === 'pending') await this.put(`/api/projects/${p.id}/status`, { status: 'active' })
     }

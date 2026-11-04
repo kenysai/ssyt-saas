@@ -19,7 +19,7 @@ func projectParty(t *testing.T, m map[string]any) map[string]any {
 func projectWithParty(t *testing.T, env *testutil.Env, clientID int, name string, party map[string]any) map[string]any {
 	t.Helper()
 	r := env.Do(t, testutil.Admin, "POST", "/api/projects", map[string]any{
-		"client_id": clientID, "name": name, "invoice_party": party})
+		"client_id": clientID, "name": name, "bu_id": env.BU(t), "invoice_party": party})
 	want(t, r, 201)
 	return r.Map(t)
 }
@@ -73,7 +73,7 @@ func TestProjectInvoicePartyIsSavedAndReused(t *testing.T) {
 
 	// a project can pick a saved entity instead of spelling it out
 	fourth := env.Do(t, testutil.Admin, "POST", "/api/projects", map[string]any{
-		"client_id": client, "name": "P4", "invoice_party_id": partyID})
+		"client_id": client, "name": "P4", "bu_id": env.BU(t), "invoice_party_id": partyID})
 	want(t, fourth, 201)
 	if got := projectParty(t, fourth.Map(t))["name"]; got != "ACME Saigon" {
 		t.Fatalf("picked entity not answered: %v", got)

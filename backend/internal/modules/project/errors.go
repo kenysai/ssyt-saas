@@ -26,6 +26,7 @@ var (
 	ErrImportClientNotFound    = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_CLIENT_NOT_FOUND", "找不到客户“{{client}}”")
 	ErrImportOwnerNotFound     = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_OWNER_NOT_FOUND", "找不到工号为“{{employee_no}}”的负责人")
 	ErrImportBUNotFound        = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_BU_NOT_FOUND", "找不到所属BU“{{bu}}”")
+	ErrImportBURequired        = apperrors.Def(http.StatusBadRequest, "PROJECT_IMPORT_BU_REQUIRED", "所属BU不能为空")
 	ErrInvalidBillingType      = apperrors.Def(http.StatusBadRequest, "PROJECT_BILLING_TYPE_INVALID", "计费方式不正确")
 	ErrInvalidBillingFrequency = apperrors.Def(http.StatusBadRequest, "PROJECT_BILLING_FREQUENCY_INVALID", "结算周期不正确")
 	ErrInvalidClientStatus     = apperrors.Def(http.StatusBadRequest, "PROJECT_CLIENT_STATUS_INVALID", "客户状态不正确")

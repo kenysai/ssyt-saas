@@ -14,4 +14,4 @@ UPDATE companies SET employee_no_next = 4 WHERE name='我司';
 UPDATE users SET employee_id = 1 WHERE id = 't-dept';
 
 INSERT INTO clients (name, short_name, status) VALUES ('示例客户','示例','active');
-INSERT INTO projects (client_id, name, code, status, owner_id, start_date) VALUES (1,'示例项目','P-E2E-001','active',1,'2024-01-01');
+INSERT INTO projects (client_id, name, code, status, owner_id, start_date, bu_id) VALUES (1,'示例项目','P-E2E-001','active',1,'2024-01-01',1); -- bu_id 1 = 公司总部

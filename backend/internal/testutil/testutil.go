@@ -8,6 +8,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime/multipart"
 	"net/http"
@@ -32,6 +33,7 @@ import (
 	"github.com/dgt-saas/backend/internal/testutil/fakeai"
 	"github.com/dgt-saas/backend/internal/testutil/faketypesafe"
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
@@ -672,15 +674,38 @@ func (e *Env) InvoiceSeller(t testing.TB, name string, isDefault bool) int {
 		'000111222', $1, 'TESTCNXX', 'SH', $2) RETURNING id`, name, isDefault)
 }
 
-// Project inserts an active project; code "" stores NULL.
+// BU returns the id of a top-level department (a BU) that the test can file projects under: an existing one, so a
+// fixture does not add a department the test counts on, or a new "T-BU" when the test has none.
+func (e *Env) BU(t testing.TB) int {
+	t.Helper()
+	var id int
+	err := e.Pool.QueryRow(context.Background(),
+		`SELECT id FROM departments WHERE parent_id IS NULL AND deleted_at IS NULL ORDER BY id LIMIT 1`).Scan(&id)
+	if err == nil {
+		return id
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("find the test BU: %v", err)
+	}
+	return e.Department(t, "T-BU", 0)
+}
+
+// Project inserts an active project in a shared test BU (created on first use; the fixtures are wiped per test);
+// code "" stores NULL.
 func (e *Env) Project(t testing.TB, clientID int, name, code string) int {
 	t.Helper()
 	var c any
 	if code != "" {
 		c = code
 	}
-	return e.QueryInt(t, `INSERT INTO projects (client_id, name, code, status, start_date)
-		VALUES ($1,$2,$3,'active','2024-01-01') RETURNING id`, clientID, name, c)
+	return e.QueryInt(t, `WITH bu AS (
+			SELECT id FROM departments WHERE parent_id IS NULL AND deleted_at IS NULL ORDER BY id LIMIT 1
+		), new_bu AS (
+			INSERT INTO departments (name) SELECT 'T-BU' WHERE NOT EXISTS (SELECT 1 FROM bu) RETURNING id
+		)
+		INSERT INTO projects (client_id, name, code, status, start_date, bu_id)
+		VALUES ($1, $2, $3, 'active', '2024-01-01', COALESCE((SELECT id FROM bu), (SELECT id FROM new_bu)))
+		RETURNING id`, clientID, name, c)
 }
 
 // Assignment inserts an active assignment (join/leave as YYYY-MM-DD; leave "" = open-ended).

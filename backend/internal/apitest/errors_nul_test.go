@@ -65,7 +65,7 @@ func TestTextWithANULInOtherModulesIsA400(t *testing.T) {
 		{"PUT", "/api/employees/" + itoa(emp), map[string]any{"name": "员工", "address": nul}},
 		{"POST", "/api/clients", map[string]any{"name": nul}},
 		{"PUT", "/api/clients/" + itoa(client), map[string]any{"name": "客户", "contact_phone": nul}},
-		{"POST", "/api/projects", map[string]any{"client_id": client, "name": nul}},
+		{"POST", "/api/projects", map[string]any{"client_id": client, "name": nul, "bu_id": env.BU(t)}},
 		{"POST", "/api/departments", map[string]any{"name": nul}},
 	} {
 		r := env.Do(t, testutil.Admin, c.method, c.path, c.body)

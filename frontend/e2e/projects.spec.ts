@@ -20,7 +20,7 @@ test.describe('projects', () => {
   test('edit dialog: internal owner, client owner, allowed status transitions only, persists', async ({ page }) => {
     const owner = await api.createEmployee(uniq('Owner'))
     employeeIds.push(owner.id)
-    const proj = await api.post<{ id: number; name: string }>('/api/projects', { client_id: clientId, name: uniq('Proj') })
+    const proj = await api.post<{ id: number; name: string }>('/api/projects', { client_id: clientId, name: uniq('Proj'), bu_id: await api.projectBU() })
     projectIds.push(proj.id) // new projects start as 'pending' => allowed: active, cancelled
 
     await page.goto('/projects')
@@ -54,7 +54,7 @@ test.describe('projects', () => {
   })
 
   test('status menu offers only the transitions allowed from the current status', async ({ page }) => {
-    const proj = await api.post<{ id: number; name: string }>('/api/projects', { client_id: clientId, name: uniq('ProjSt') })
+    const proj = await api.post<{ id: number; name: string }>('/api/projects', { client_id: clientId, name: uniq('ProjSt'), bu_id: await api.projectBU() })
     projectIds.push(proj.id)
     await page.goto('/projects')
     await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
@@ -82,7 +82,7 @@ test.describe('projects', () => {
   })
   test('editing a project with dates fills the date fields back and saves; billing fields are editable', async ({ page }) => {
     const proj = await api.post<{ id: number; name: string }>('/api/projects', {
-      client_id: clientId, name: uniq('ProjDates'), start_date: '2024-02-01', end_date: '2024-12-31', estimated_end_date: '2024-11-30',
+      client_id: clientId, name: uniq('ProjDates'), bu_id: await api.projectBU(), start_date: '2024-02-01', end_date: '2024-12-31', estimated_end_date: '2024-11-30',
       billing_type: 'monthly', billing_frequency: 'quarterly',
     })
     projectIds.push(proj.id)
@@ -112,12 +112,15 @@ test.describe('projects', () => {
 
   test('creating a project can set estimated end date and billing', async ({ page }) => {
     const name = uniq('ProjBill')
+    await api.projectBU() // every project names a BU, and the form offers the ones that exist
     await page.goto('/projects')
     await page.getByRole('button', { name: t('project.action.create') }).click()
     const dialog = page.getByRole('dialog')
     await muiSelect(dialog, t('project.field.client')).click()
     await page.getByRole('option').first().click()
     await dialog.getByLabel(t('project.field.projectName'), { exact: false }).first().fill(name)
+    await muiSelect(dialog, t('project.field.bu')).click()
+    await page.getByRole('option', { name: 'E2E-BU' }).first().click() // the earlier runs left their own
     await dialog.getByLabel(t('project.field.estimatedEndDate')).fill('2026-06-30')
     await muiSelect(dialog, t('project.field.billingType')).click()
     await page.getByRole('option', { name: t('project.billingType.time_materials') }).click()

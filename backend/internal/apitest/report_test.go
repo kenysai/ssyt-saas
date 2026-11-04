@@ -378,6 +378,7 @@ func TestReportSummariesFollowTheDataScope(t *testing.T) {
 	sibling := f.env.Department(t, "R-Sibling", 0)
 	dave := f.env.Employee(t, "Dave", sibling)
 	p3 := f.env.Project(t, f.env.QueryInt(t, `SELECT client_id FROM projects WHERE id = $1`, f.p1), "P3", "P3")
+	f.env.Exec(t, `UPDATE projects SET bu_id = $2 WHERE id = $1`, p3, sibling) // P3 is R-Sibling's, not R-Root's
 	f.env.Assignment(t, dave, p3, 100, "2025-01-01", "")
 	manager := f.env.CreateUser(t, "t-rep-dept", f.carol, scopedRole("t_rep_dept", "department"))
 	got := items(t, func() map[string]any {

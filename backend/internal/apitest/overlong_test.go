@@ -245,6 +245,7 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 	otherCompany := env.Company(t, "超长其他公司", "O", 4, 1)
 	emp := env.Employee(t, "超长员工", dept)
 	client := env.Client(t, "超长客户")
+	env.Department(t, "T-BU", 0) // the BU the import row names
 	project := env.Project(t, client, "超长项目", "OVL-1")
 	project2 := env.Project(t, client, "超长项目二", "OVL-2")
 	workplace := env.Workplace(t, cid, "超长职场")
@@ -444,7 +445,7 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 			"name": "导入客户#N#", "short_name": "简称", "industry": "金融", "contact_person": "联系人", "contact_email": "c@example.com",
 			"contact_phone": "13800000000", "address": "地址", "notes": "备注"}}}},
 		{route: "POST /api/projects", path: fixed("/api/projects"), ok: 201, body: map[string]any{
-			"client_id": client, "name": "项目#N#", "code": "P#N#", "description": "说明", "phase": "实施", "start_date": "2024-01-01",
+			"client_id": client, "name": "项目#N#", "code": "P#N#", "description": "说明", "phase": "实施", "bu_id": env.BU(t), "start_date": "2024-01-01",
 			"end_date": "", "estimated_end_date": "2026-12-31", "billing_type": "time_materials", "billing_frequency": "monthly",
 			"notes": "备注", "client_owner_name": "客户负责人", "client_owner_phone": "13800000000"}},
 		{route: "PUT /api/projects/:id", path: fixed("/api/projects/" + itoa(project2)), ok: 200, body: map[string]any{
@@ -453,6 +454,7 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 			"notes": "备注", "client_owner_name": "客户负责人", "client_owner_phone": "13800000000"}},
 		{route: "POST /api/projects/import", path: fixed("/api/projects/import"), ok: 200, body: map[string]any{"rows": []any{map[string]any{
 			"client_name": "超长导入客户", "name": "导入项目#N#", "code": "I#N#", "description": "说明", "phase": "实施", "owner_employee_no": "",
+			"bu_name": "T-BU",
 			"start_date": "2024-01-01", "end_date": "", "estimated_end_date": "", "billing_type": "", "billing_frequency": "", "notes": "备注"}}}},
 		{route: "PUT /api/projects/:id/status", path: func() string { return "/api/projects/" + itoa(env.Project(t, client, "状态项目", "")) + "/status" }, ok: 204,
 			body: map[string]any{"status": "completed", "reason": "结项"}},

@@ -13,12 +13,12 @@ func TestClientAndProjectErrorCodes(t *testing.T) {
 	env := testutil.New(t)
 	client := env.Client(t, "客户")
 	busy := env.Client(t, "有项目的客户")
-	env.Exec(t, `INSERT INTO projects (client_id, name, status) VALUES ($1, '进行中', 'active')`, busy)
+	env.Exec(t, `INSERT INTO projects (client_id, name, status, bu_id) VALUES ($1, '进行中', 'active', $2)`, busy, env.BU(t))
 	p := env.Project(t, client, "项目", "P-1")
 	env.Exec(t, `UPDATE projects SET status = 'completed' WHERE id = $1`, p)
 	path := "/api/projects/" + itoa(p)
 	project := func(change func(m map[string]any)) map[string]any {
-		m := map[string]any{"client_id": client, "name": "新项目"}
+		m := map[string]any{"client_id": client, "name": "新项目", "bu_id": env.BU(t)}
 		if change != nil {
 			change(m)
 		}
@@ -113,6 +113,7 @@ func TestClientAndProjectImportRowErrorCodes(t *testing.T) {
 		{"name": "D", "client_name": "已有客户", "start_date": "soon"},
 		{"name": "E", "client_name": "已有客户", "end_date": "2024/01/01"},
 		{"name": "F", "client_name": "已有客户", "estimated_end_date": "x"},
+		{"name": "G", "client_name": "已有客户"},
 	}})
 	want(t, r, 200)
 	rows = r.Map(t)["rows"].([]any)
@@ -123,6 +124,7 @@ func TestClientAndProjectImportRowErrorCodes(t *testing.T) {
 	wantRow(t, rows[4], "PROJECT_DATE_INVALID", "start_date格式应为 YYYY-MM-DD", map[string]any{"field": "start_date"})
 	wantRow(t, rows[5], "PROJECT_DATE_INVALID", "end_date格式应为 YYYY-MM-DD", map[string]any{"field": "end_date"})
 	wantRow(t, rows[6], "PROJECT_DATE_INVALID", "estimated_end_date格式应为 YYYY-MM-DD", map[string]any{"field": "estimated_end_date"})
+	wantRow(t, rows[7], "PROJECT_IMPORT_BU_REQUIRED", "所属BU不能为空", nil)
 	if n := env.QueryInt(t, `SELECT count(*) FROM projects`); n != 0 {
 		t.Errorf("failed rows stored %d projects", n)
 	}
@@ -132,6 +134,7 @@ func TestClientAndProjectImportRowErrorCodes(t *testing.T) {
 func TestProjectImportRowInternalErrorDoesNotLeak(t *testing.T) {
 	env := testutil.New(t)
 	env.Client(t, "已有客户")
+	env.Department(t, "T-BU", 0)
 	const secret = "secret-internal-detail-4410"
 	failNextWrite(t, env, "projects", secret)
 	failNextWrite(t, env, "clients", secret)
@@ -139,7 +142,7 @@ func TestProjectImportRowInternalErrorDoesNotLeak(t *testing.T) {
 		path string
 		row  map[string]any
 	}{
-		{"/api/projects/import", map[string]any{"name": "A", "client_name": "已有客户"}},
+		{"/api/projects/import", map[string]any{"name": "A", "client_name": "已有客户", "bu_name": "T-BU"}},
 		{"/api/clients/import", map[string]any{"name": "新客户"}},
 	} {
 		r := env.Do(t, testutil.Admin, "POST", c.path, map[string]any{"rows": []map[string]any{c.row}})

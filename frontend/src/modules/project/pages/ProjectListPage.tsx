@@ -295,7 +295,6 @@ function ProjectFormFields({ formData, onChange, clients, owners, buOptions, dep
               label={t('project.field.bu')}
               onChange={(e) => set({ bu_id: e.target.value, bu_manually_set: true })}
             >
-              <MenuItem value="">{t('common.option.none')}</MenuItem>
               {buOptions.map((bu) => (
                 <MenuItem key={bu.id} value={String(bu.id)}>{bu.name}</MenuItem>
               ))}
@@ -882,7 +881,7 @@ export function ProjectListPage() {
   })
 
   const handleCreate = () => {
-    if (!formData.client_id || !formData.name) {
+    if (!formData.client_id || !formData.name || !formData.bu_id) {
       toast.error(t('common.toast.requiredFields'))
       return
     }
@@ -994,7 +993,7 @@ export function ProjectListPage() {
         description: data.description || undefined,
         owner_id: data.owner?.id ?? 0,
         project_manager_id: data.project_manager?.id ?? 0,
-        bu_id: data.bu_id ? Number(data.bu_id) : 0,
+        bu_id: data.bu_id ? Number(data.bu_id) : undefined,
         client_owner_name: data.client_owner_name.trim(),
         client_owner_phone: data.client_owner_phone.trim(),
         start_date: data.start_date || undefined,
@@ -1033,7 +1032,7 @@ export function ProjectListPage() {
   })
 
   const handleUpdate = () => {
-    if (!selectedProject || !formData.name) {
+    if (!selectedProject || !formData.name || !formData.bu_id) {
       toast.error(t('common.toast.requiredFields'))
       return
     }
@@ -1215,7 +1214,6 @@ export function ProjectListPage() {
               {buOptions.map((bu) => (
                 <MenuItem key={bu.id} value={String(bu.id)}>{bu.name}</MenuItem>
               ))}
-              <MenuItem value="-1">{t('project.filter.unassignedBU')}</MenuItem>
             </Select>
           </FormControl>
           <FormControl size="small" sx={{ width: 110 }}>

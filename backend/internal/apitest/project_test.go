@@ -30,7 +30,7 @@ func TestProjectOwnerAndClientOwner(t *testing.T) {
 
 	// create with valid owner + trimmed client owner
 	r := env.Do(t, testutil.Admin, "POST", "/api/projects", map[string]any{
-		"client_id": client, "name": "P", "code": "P-1", "owner_id": emp,
+		"client_id": client, "name": "P", "code": "P-1", "owner_id": emp, "bu_id": env.BU(t),
 		"client_owner_name": "  王经理  ", "client_owner_phone": " 13800000000 "})
 	want(t, r, 201)
 	id := idOf(r.Map(t))
@@ -169,7 +169,7 @@ func TestProjectDatesAndBilling(t *testing.T) {
 	client := env.Client(t, "C1")
 
 	r := env.Do(t, testutil.Admin, "POST", "/api/projects", map[string]any{
-		"client_id": client, "name": "P", "start_date": "2024-02-01", "end_date": "2024-12-31",
+		"client_id": client, "name": "P", "bu_id": env.BU(t), "start_date": "2024-02-01", "end_date": "2024-12-31",
 		"estimated_end_date": "2024-11-30", "billing_type": "fixed_price", "billing_frequency": "milestone", "contract_amount": 1000})
 	want(t, r, 201)
 	id := idOf(r.Map(t))
@@ -198,7 +198,7 @@ func TestProjectDatesAndBilling(t *testing.T) {
 	// a wrongly formatted date is the caller's mistake: 400, nothing changes (it used to be a 500)
 	for _, field := range []string{"start_date", "end_date", "estimated_end_date"} {
 		want(t, env.Do(t, testutil.Admin, "PUT", "/api/projects/"+itoa(id), map[string]any{field: "2024-02-01T00:00:00Z"}), 400)
-		want(t, env.Do(t, testutil.Admin, "POST", "/api/projects", map[string]any{"client_id": client, "name": "Q-" + field, field: "next week"}), 400)
+		want(t, env.Do(t, testutil.Admin, "POST", "/api/projects", map[string]any{"client_id": client, "name": "Q-" + field, "bu_id": env.BU(t), field: "next week"}), 400)
 	}
 	if s, e, est, _, _ := stored(); s != "2024-02-01" || e != "2024-12-31" || est != "2025-01-31" {
 		t.Fatalf("a rejected update changed the dates: %s %s %s", s, e, est)
@@ -217,6 +217,7 @@ func TestProjectManagerFieldAndDataScope(t *testing.T) {
 		"name":               "P-Managed",
 		"owner_id":           ownerEmp,
 		"project_manager_id": pmEmp,
+		"bu_id":              env.BU(t),
 	})
 	want(t, r, 201)
 	projID := idOf(r.Map(t))
@@ -282,7 +283,7 @@ func TestProjectManagerFieldAndDataScope(t *testing.T) {
 	want(t, joinResp, 201)
 }
 
-func TestProjectStatusSortingAndBUAttribution(t *testing.T) {
+func TestProjectStatusSortingAndBU(t *testing.T) {
 	env := testutil.New(t)
 	client := env.Client(t, "C-SortBU")
 
@@ -293,11 +294,10 @@ func TestProjectStatusSortingAndBUAttribution(t *testing.T) {
 
 	empInSub := env.Employee(t, "owner-sub", teamA)
 	empInRoot := env.Employee(t, "owner-root", bu2)
-	empNoDept := env.Employee(t, "owner-nodept")
 
-	createWithStatus := func(name string, ownerID int, status string) int {
+	createWithStatus := func(name string, ownerID, buID int, status string) int {
 		t.Helper()
-		body := map[string]any{"client_id": client, "name": name}
+		body := map[string]any{"client_id": client, "name": name, "bu_id": buID}
 		if ownerID > 0 {
 			body["owner_id"] = ownerID
 		}
@@ -308,12 +308,12 @@ func TestProjectStatusSortingAndBUAttribution(t *testing.T) {
 		return id
 	}
 
-	pCompleted := createWithStatus("A-Completed", empInSub, "completed")
-	pCancelled := createWithStatus("B-Cancelled", empInRoot, "cancelled")
-	pOnHold := createWithStatus("C-OnHold", empNoDept, "on_hold")
-	pPending := createWithStatus("D-Pending", 0, "pending")
-	pActiveZ := createWithStatus("Z-Active", empInSub, "active")
-	pActiveA := createWithStatus("A-Active", empInRoot, "active")
+	pCompleted := createWithStatus("A-Completed", 0, bu1, "completed")
+	pCancelled := createWithStatus("B-Cancelled", 0, bu2, "cancelled")
+	pOnHold := createWithStatus("C-OnHold", 0, bu2, "on_hold")
+	pPending := createWithStatus("D-Pending", 0, bu1, "pending")
+	pActiveZ := createWithStatus("Z-Active", 0, bu1, "active")
+	pActiveA := createWithStatus("A-Active", 0, bu2, "active")
 
 	// 1. Default ordering: active (A-Active, Z-Active) -> pending -> on_hold -> completed -> cancelled
 	page := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/projects?page_size=50", nil))
@@ -327,31 +327,25 @@ func TestProjectStatusSortingAndBUAttribution(t *testing.T) {
 		}
 	}
 
-	// 2. BU attribution resolves child department (TeamA) up to root BU (BU1)
+	// 2. The BU is the one the project was created with.
 	detailSub := env.Do(t, testutil.Admin, "GET", "/api/projects/"+itoa(pActiveZ), nil).Map(t)
 	buMap, ok := detailSub["bu"].(map[string]any)
 	if !ok || int(buMap["id"].(float64)) != bu1 || buMap["name"] != "BU1" {
 		t.Fatalf("expected pActiveZ BU to be BU1 (%d), got %v", bu1, detailSub["bu"])
 	}
 
-	// 3. Filtering by bu_id=bu1 returns projects owned by empInSub (pActiveZ, pCompleted) in status order
+	// 3. Filtering by bu_id returns exactly the projects attributed to it, in status order
 	bu1Page := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/projects?bu_id="+itoa(bu1), nil))
-	if bu1Page.Total != 2 || idOf(bu1Page.Items[0]) != pActiveZ || idOf(bu1Page.Items[1]) != pCompleted {
-		t.Fatalf("expected bu_id=%d to return [%d, %d], got %v", bu1, pActiveZ, pCompleted, bu1Page.Items)
+	if bu1Page.Total != 3 || idOf(bu1Page.Items[0]) != pActiveZ || idOf(bu1Page.Items[1]) != pPending || idOf(bu1Page.Items[2]) != pCompleted {
+		t.Fatalf("expected bu_id=%d to return [%d, %d, %d], got %v", bu1, pActiveZ, pPending, pCompleted, bu1Page.Items)
 	}
 
-	// 4. Filtering by bu_id=-1 returns projects with no owner or whose owner has no department (pPending, pOnHold)
-	noBuPage := listPage(t, env.Do(t, testutil.Admin, "GET", "/api/projects?bu_id=-1", nil))
-	if noBuPage.Total != 2 || idOf(noBuPage.Items[0]) != pPending || idOf(noBuPage.Items[1]) != pOnHold {
-		t.Fatalf("expected bu_id=-1 to return [%d, %d], got %v", pPending, pOnHold, noBuPage.Items)
-	}
-
-	// 5. Explicit bu_id overrides multi-BU owner's primary department, and persists across updates
+	// 4. The owner's department no longer decides the BU: an owner in TeamA (under BU1) keeps a project in BU2.
 	rExplicit := env.Do(t, testutil.Admin, "POST", "/api/projects", map[string]any{
 		"client_id": client,
 		"name":      "E-ExplicitBU2",
 		"owner_id":  empInSub, // primary dept is under BU1
-		"bu_id":     bu2,      // explicitly attributed to BU2
+		"bu_id":     bu2,      // attributed to BU2
 	})
 	want(t, rExplicit, 201)
 	explicitProj := rExplicit.Map(t)
@@ -359,6 +353,14 @@ func TestProjectStatusSortingAndBUAttribution(t *testing.T) {
 	explicitBu, ok := explicitProj["bu"].(map[string]any)
 	if !ok || int(explicitBu["id"].(float64)) != bu2 {
 		t.Fatalf("expected explicit bu_id=%d on create, got %v", bu2, explicitProj["bu"])
+	}
+
+	// Changing the owner does not move the project either
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/projects/"+itoa(explicitID), map[string]any{
+		"name": "E-ExplicitBU2", "owner_id": empInRoot,
+	}), 200)
+	if bu := env.Do(t, testutil.Admin, "GET", "/api/projects/"+itoa(explicitID), nil).Map(t)["bu"].(map[string]any); int(bu["id"].(float64)) != bu2 {
+		t.Fatalf("changing the owner moved the project to BU %v", bu)
 	}
 
 	// Update BU from BU2 to BU1
@@ -371,6 +373,18 @@ func TestProjectStatusSortingAndBUAttribution(t *testing.T) {
 	updatedBu, ok := updatedDetail["bu"].(map[string]any)
 	if !ok || int(updatedBu["id"].(float64)) != bu1 {
 		t.Fatalf("expected updated bu_id=%d, got %v", bu1, updatedDetail["bu"])
+	}
+
+	// A project is created with a BU and cannot lose it
+	rNoBu := env.Do(t, testutil.Admin, "POST", "/api/projects", map[string]any{"client_id": client, "name": "NoBU"})
+	want(t, rNoBu, 400)
+	if !strings.Contains(rNoBu.String(), "REQUEST_FIELD_REQUIRED") || !strings.Contains(rNoBu.String(), "bu_id") {
+		t.Fatalf("expected a missing bu_id to be a required-field error, got %s", rNoBu)
+	}
+	rClearBu := env.Do(t, testutil.Admin, "PUT", "/api/projects/"+itoa(explicitID), map[string]any{"name": "E-ExplicitBU2", "bu_id": 0})
+	want(t, rClearBu, 400)
+	if !strings.Contains(rClearBu.String(), "REQUEST_FIELD_REQUIRED") {
+		t.Fatalf("expected clearing the bu_id to be refused, got %s", rClearBu)
 	}
 
 	// Non-root department (teamA) is rejected as bu_id with PROJECT_BU_NOT_FOUND
@@ -388,6 +402,7 @@ func TestProjectStatusSortingAndBUAttribution(t *testing.T) {
 func TestProjectImportPreservesInvoicePartyAndClientOwner(t *testing.T) {
 	env := testutil.New(t)
 	_ = env.Client(t, "C-Imp")
+	_ = env.Department(t, "BU-Imp", 0)
 
 	// 1. Import creates a project with client_owner_name and client_owner_phone
 	r := env.Do(t, testutil.Admin, "POST", "/api/projects/import", map[string]any{
@@ -397,6 +412,7 @@ func TestProjectImportPreservesInvoicePartyAndClientOwner(t *testing.T) {
 				"name":               "P-Imp",
 				"code":               "PI-1",
 				"client_name":        "C-Imp",
+				"bu_name":            "BU-Imp",
 				"client_owner_name":  "Zhang",
 				"client_owner_phone": "13800001111",
 			},
@@ -421,6 +437,7 @@ func TestProjectImportPreservesInvoicePartyAndClientOwner(t *testing.T) {
 				"name":        "P-Imp",
 				"code":        "PI-1",
 				"client_name": "C-Imp",
+				"bu_name":     "BU-Imp",
 				"description": "Updated desc",
 			},
 		},

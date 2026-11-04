@@ -134,16 +134,17 @@ func TestDashboardAttentionCountsProjectsEndingSoon(t *testing.T) {
 	// The dashboard reads the Beijing business day; the database container runs in UTC, where CURRENT_DATE is still
 	// yesterday between 00:00 and 08:00 Beijing time. The project dates are written from the business day too.
 	day := bizdate.Today(time.Now()).Format("2006-01-02")
+	bu := env.BU(t)
 	mk := func(name, status string, inDays int) {
-		env.Exec(t, `INSERT INTO projects (client_id, name, status, start_date, estimated_end_date)
-			VALUES ($1,$2,$3,'2024-01-01',$4::date + $5::int)`, client, name, status, day, inDays)
+		env.Exec(t, `INSERT INTO projects (client_id, name, status, start_date, estimated_end_date, bu_id)
+			VALUES ($1,$2,$3,'2024-01-01',$4::date + $5::int,$6)`, client, name, status, day, inDays, bu)
 	}
 	mk("in-10-days", "active", 10)
 	mk("in-30-days", "active", 30)
 	mk("today", "active", 0)
 	mk("in-60-days", "active", 60) // not yet
 	mk("yesterday", "active", -1)  // already past: not "ending soon"
-	env.Exec(t, `INSERT INTO projects (client_id, name, status, start_date) VALUES ($1,'no-date','active','2024-01-01')`, client)
+	env.Exec(t, `INSERT INTO projects (client_id, name, status, start_date, bu_id) VALUES ($1,'no-date','active','2024-01-01',$2)`, client, env.BU(t))
 	mk("done", "completed", 5) // not running any more
 	deleted := env.Project(t, client, "deleted", "")
 	env.Exec(t, `UPDATE projects SET estimated_end_date = $2::date + 5, deleted_at = now() WHERE id=$1`, deleted, day)

@@ -112,7 +112,8 @@ func TestImportRowsSayWhichCellIsTooLong(t *testing.T) {
 			`SELECT count(*) FROM asset_categories WHERE name LIKE 'test-%'`},
 		{"/api/departments/import", []map[string]any{{"name": long(256)}, {"name": "部门乙"}}, "name", 255,
 			`SELECT count(*) FROM departments`},
-		{"/api/projects/import", []map[string]any{{"client_name": "客户", "name": "项目甲", "phase": long(51)}, {"client_name": "客户", "name": "项目乙"}},
+		// the project rows name the BU the departments case above creates, so the case adds no department of its own
+		{"/api/projects/import", []map[string]any{{"client_name": "客户", "name": "项目甲", "bu_name": "部门乙", "phase": long(51)}, {"client_name": "客户", "name": "项目乙", "bu_name": "部门乙"}},
 			"phase", 50, `SELECT count(*) FROM projects`},
 		{"/api/assets/import", []map[string]any{{"name": "测试超长职场甲", "asset_type": "laptop", "workplace_name": long(101)}, {"name": "测试超长职场乙", "asset_type": "laptop"}},
 			"workplace_name", 100, `SELECT count(*) FROM assets WHERE name LIKE '测试超长职场%'`},

@@ -409,40 +409,9 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 		argIndex++
 	}
 	if filter.BUID != nil {
-		if *filter.BUID == -1 {
-			conditions = append(conditions, `(
-				p.bu_id IS NULL AND (
-					p.owner_id IS NULL OR NOT EXISTS (
-						SELECT 1 FROM employee_departments ed
-						JOIN departments d ON d.id = ed.department_id AND d.deleted_at IS NULL
-						WHERE ed.employee_id = p.owner_id
-					)
-				)
-			)`)
-		} else {
-			conditions = append(conditions, fmt.Sprintf(`COALESCE(
-				p.bu_id,
-				(
-					WITH RECURSIVE anc AS (
-						SELECT d.id, d.parent_id, ed.is_primary, d.id AS start_id, 0 AS depth
-						FROM employee_departments ed
-						JOIN departments d ON d.id = ed.department_id AND d.deleted_at IS NULL
-						WHERE ed.employee_id = p.owner_id
-						UNION ALL
-						SELECT parent.id, parent.parent_id, anc.is_primary, anc.start_id, anc.depth + 1
-						FROM departments parent
-						JOIN anc ON anc.parent_id = parent.id
-						WHERE parent.deleted_at IS NULL AND anc.depth < 20
-					)
-					SELECT id FROM anc
-					WHERE parent_id IS NULL
-					ORDER BY is_primary DESC, depth DESC, start_id ASC
-					LIMIT 1
-				)
-			) = $%d`, argIndex))
-			args = append(args, *filter.BUID)
-			argIndex++
-		}
+		conditions = append(conditions, fmt.Sprintf("p.bu_id = $%d", argIndex))
+		args = append(args, *filter.BUID)
+		argIndex++
 	}
 	if cond, scopeArgs, next := projectScopeCondition(ctx, argIndex); cond != "" {
 		conditions = append(conditions, cond)
@@ -848,36 +817,6 @@ func (r *Repository) GetProjectOwner(ctx context.Context, ownerID int) (*Employe
 		return nil, fmt.Errorf("failed to get project owner: %w", err)
 	}
 	return info, nil
-}
-
-// GetEmployeeBU resolves the top-level department (Business Unit) for an employee by walking up from their
-// primary (or first) department to the root department (parent_id IS NULL).
-func (r *Repository) GetEmployeeBU(ctx context.Context, employeeID int) (*BUInfo, error) {
-	query := `
-		WITH RECURSIVE anc AS (
-			SELECT d.id, d.name, d.parent_id, ed.is_primary, d.id AS start_id, 0 AS depth
-			FROM employee_departments ed
-			JOIN departments d ON d.id = ed.department_id AND d.deleted_at IS NULL
-			WHERE ed.employee_id = $1
-			UNION ALL
-			SELECT parent.id, parent.name, parent.parent_id, anc.is_primary, anc.start_id, anc.depth + 1
-			FROM departments parent
-			JOIN anc ON anc.parent_id = parent.id
-			WHERE parent.deleted_at IS NULL AND anc.depth < 20
-		)
-		SELECT id, name FROM anc
-		WHERE parent_id IS NULL
-		ORDER BY is_primary DESC, depth DESC, start_id ASC
-		LIMIT 1
-	`
-	bu := &BUInfo{}
-	if err := r.pool.QueryRow(ctx, query, employeeID).Scan(&bu.ID, &bu.Name); err != nil {
-		if err == pgx.ErrNoRows {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("failed to get employee BU: %w", err)
-	}
-	return bu, nil
 }
 
 // GetBUByID returns a top-level department (parent_id IS NULL) by ID, or nil if not found / not top-level.
