@@ -531,6 +531,9 @@ func (r *Repository) SetRolePermissions(ctx context.Context, roleID int, permCod
 }
 
 // GetUserDepartmentIDs returns all department IDs the user's employee belongs to (including sub-departments for data_scope=department)
+// and the ones whose leader they are. Being a leader is decided by departments.leader_id alone: the WeCom
+// department_leader text column is what the WeCom side says, shown as a suggestion in the approval screen, and it
+// grants nothing until someone confirms it into leader_id.
 func (r *Repository) GetUserDepartmentIDs(ctx context.Context, userID string) ([]int, error) {
 	query := `
 		WITH RECURSIVE linked_emp AS (
@@ -555,11 +558,6 @@ func (r *Repository) GetUserDepartmentIDs(ctx context.Context, userID string) ([
 			WHERE d.deleted_at IS NULL
 			  AND (
 				d.leader_id = e.id
-				OR (
-					e.wecom_userid IS NOT NULL AND e.wecom_userid <> ''
-					AND d.department_leader IS NOT NULL AND d.department_leader <> ''
-					AND e.wecom_userid = ANY(string_to_array(d.department_leader, ','))
-				)
 				OR EXISTS (
 					SELECT 1 FROM employee_departments ed
 					WHERE ed.department_id = d.id AND ed.employee_id = e.id

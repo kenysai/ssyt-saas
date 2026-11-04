@@ -177,12 +177,11 @@ func TestEmployeeDataScopeDepartment(t *testing.T) {
 		t.Fatalf("scoped leader should see own dept + led dept + sub-departments (4), got %v", gotWithLed)
 	}
 
-	// also works when only WeCom department_leader (comma-separated wecom_userid) is set without leader_id
+	// the WeCom text column is a suggestion for the approval screen, not a grant: only leader_id carries the scope
 	env.Exec(t, `UPDATE departments SET leader_id = NULL, department_leader = 'wx_other,wx_me' WHERE id = $1`, other)
 	env.Exec(t, `UPDATE employees SET wecom_userid = 'wx_me' WHERE id = $1`, me)
-	gotWithWxLed := names(listPage(t, env.Do(t, scoped, "GET", "/api/employees", nil)))
-	if len(gotWithWxLed) != 4 {
-		t.Fatalf("scoped WeCom department_leader should see own dept + led dept + sub-departments (4), got %v", gotWithWxLed)
+	if got := names(listPage(t, env.Do(t, scoped, "GET", "/api/employees", nil))); len(got) != 2 {
+		t.Fatalf("a department_leader not confirmed into leader_id must grant nothing, got %v", got)
 	}
 }
 
