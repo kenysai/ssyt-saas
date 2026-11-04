@@ -64,7 +64,7 @@
 
 ### 3.3 部门类型
 
-`departments.kind`：`bu` / `delivery` / `function`。
+`departments.kind`：`bu` / `delivery` / `function`。（已按下面这条落地，见第七节第 5 项）
 - BU 改为显式标记，不再靠"顶级部门"约定；`projects.bu_id` 校验改为 `kind='bu'`。迁移时把现有顶级部门标为 `bu`。
 - `is_project_resource` 默认值由部门类型推出（`function` → false），个人仍可覆盖；现有值保留不动。
 
@@ -171,6 +171,12 @@
 
 **P1：统一口径（内部结算的前提）**
 5. 迁移：`employee_postings` 加基线；`departments.kind`；负责人收敛到 `leader_id`，企业微信审批改为"建议值 → 确认写入"。
+   - ~~`departments.kind`~~（已完成）：迁移 `000222` 加列（`CHECK (kind IN ('bu','delivery','function'))`）并把现有顶级部门标为 `bu`。`projects.bu_id` 的校验（`GetBUByID` / `GetBUByName`）与部门侧「有项目的 BU 不能合并、不能移到别的部门之下」的判定都改成 `kind = 'bu'`，不再读层级。
+   - 谁来决定 `kind`：还没有界面，所以按旧行为等价推出——新建、导入、企业微信同步的部门，顶级为 `bu`、其余为 `delivery`；移动把部门拖到顶层即 `bu`、拖到别的部门下即 `delivery`；请求里显式给 `kind` 优先，其余值 400 `REQUEST_FIELD_INVALID`（`field: kind`）。界面上了以后 `kind` 改为显式设置，`Move` 与企业微信同步不再改写它。
+   - 由此带来的现状：企业微信同步会覆盖同步部门上手工设的 `kind`（同步拥有这些行）；这个限制随界面一起消失。
+   - `employee_postings` 的基线与 `postings.Change`（第 6 项）**一起上线**：先建表、过几天再接写入入口，这期间的变更会丢，基线也就不准了。
+   - ~~负责人收敛~~（已完成）：`GetUserDepartmentIDs` 只认 `leader_id` + 成员关系，删掉了 `department_leader` 文本分支。生产库 74 个部门里 22 个有 `leader_id`、0 个填了文本列，那行文本在生产上是死代码，删掉不改变任何人的可见范围；企业微信同步照旧把文本列写成建议值，确认之后才进 `leader_id`。
+   - `employee_departments.is_leader` 暂时保留：没有任何权限判定在读它，写入时仍会被整体替换重置；等 `employee_postings` 落地上线，按 `leader_id` 派生或废弃。
 6. 所有部门写入入口改走 `postings.Change`。
 7. `MonthlyFacts` 加入任职断点；报表、仪表盘、分配页全部切换过来，包含离职人员。
 
