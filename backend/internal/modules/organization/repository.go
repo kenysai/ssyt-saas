@@ -24,8 +24,8 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 // Create creates a new department
 func (r *Repository) Create(ctx context.Context, dept *Department) error {
 	query := `
-		INSERT INTO departments (name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+		INSERT INTO departments (name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, kind, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
 		RETURNING id, created_at, updated_at
 	`
 
@@ -39,6 +39,7 @@ func (r *Repository) Create(ctx context.Context, dept *Department) error {
 		dept.OrderIndex,
 		dept.DepartmentLeader,
 		dept.HideDept,
+		dept.Kind,
 		now,
 	).Scan(&dept.ID, &dept.CreatedAt, &dept.UpdatedAt)
 
@@ -52,7 +53,7 @@ func (r *Repository) Create(ctx context.Context, dept *Department) error {
 // GetByID gets a department by ID
 func (r *Repository) GetByID(ctx context.Context, id int) (*Department, error) {
 	query := `
-		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
+		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, kind, created_at, updated_at, deleted_at
 		FROM departments
 		WHERE id = $1 AND deleted_at IS NULL
 	`
@@ -68,6 +69,7 @@ func (r *Repository) GetByID(ctx context.Context, id int) (*Department, error) {
 		&dept.OrderIndex,
 		&dept.DepartmentLeader,
 		&dept.HideDept,
+		&dept.Kind,
 		&dept.CreatedAt,
 		&dept.UpdatedAt,
 		&dept.DeletedAt,
@@ -89,14 +91,14 @@ func (r *Repository) GetByNameAndParentID(ctx context.Context, name string, pare
 	var row pgx.Row
 	if parentID == nil {
 		query = `
-			SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
+			SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, kind, created_at, updated_at, deleted_at
 			FROM departments
 			WHERE name = $1 AND parent_id IS NULL AND deleted_at IS NULL
 		`
 		row = r.pool.QueryRow(ctx, query, name)
 	} else {
 		query = `
-			SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
+			SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, kind, created_at, updated_at, deleted_at
 			FROM departments
 			WHERE name = $1 AND parent_id = $2 AND deleted_at IS NULL
 		`
@@ -114,6 +116,7 @@ func (r *Repository) GetByNameAndParentID(ctx context.Context, name string, pare
 		&dept.OrderIndex,
 		&dept.DepartmentLeader,
 		&dept.HideDept,
+		&dept.Kind,
 		&dept.CreatedAt,
 		&dept.UpdatedAt,
 		&dept.DeletedAt,
@@ -132,7 +135,7 @@ func (r *Repository) GetByNameAndParentID(ctx context.Context, name string, pare
 // GetByWeComID gets a department by WeCom ID
 func (r *Repository) GetByWeComID(ctx context.Context, wecomID int) (*Department, error) {
 	query := `
-		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
+		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, kind, created_at, updated_at, deleted_at
 		FROM departments
 		WHERE wx_dept_id = $1 AND deleted_at IS NULL
 	`
@@ -148,6 +151,7 @@ func (r *Repository) GetByWeComID(ctx context.Context, wecomID int) (*Department
 		&dept.OrderIndex,
 		&dept.DepartmentLeader,
 		&dept.HideDept,
+		&dept.Kind,
 		&dept.CreatedAt,
 		&dept.UpdatedAt,
 		&dept.DeletedAt,
@@ -218,7 +222,7 @@ func (r *Repository) List(ctx context.Context, filter *DepartmentFilter) ([]*Dep
 	args = append(args, pageSize, offset)
 
 	listQuery := fmt.Sprintf(`
-		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
+		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, kind, created_at, updated_at, deleted_at
 		FROM departments
 		WHERE %s
 		ORDER BY sort_order, name
@@ -244,6 +248,7 @@ func (r *Repository) List(ctx context.Context, filter *DepartmentFilter) ([]*Dep
 			&dept.OrderIndex,
 			&dept.DepartmentLeader,
 			&dept.HideDept,
+			&dept.Kind,
 			&dept.CreatedAt,
 			&dept.UpdatedAt,
 			&dept.DeletedAt,
@@ -293,7 +298,7 @@ func (r *Repository) GetTree(ctx context.Context) ([]*Department, error) {
 	}
 
 	query := fmt.Sprintf(`
-		SELECT d.id, d.name, d.parent_id, d.leader_id, d.wx_dept_id, d.wx_parent_id, d.sort_order, d.department_leader, d.hide_dept,
+		SELECT d.id, d.name, d.parent_id, d.leader_id, d.wx_dept_id, d.wx_parent_id, d.sort_order, d.department_leader, d.hide_dept, d.kind,
 		       d.created_at, d.updated_at, d.deleted_at,
 		       (SELECT count(*) FROM employee_departments ed JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL
 		         WHERE ed.department_id = d.id)
@@ -324,6 +329,7 @@ func (r *Repository) GetTree(ctx context.Context) ([]*Department, error) {
 			&dept.OrderIndex,
 			&dept.DepartmentLeader,
 			&dept.HideDept,
+			&dept.Kind,
 			&dept.CreatedAt,
 			&dept.UpdatedAt,
 			&dept.DeletedAt,
@@ -362,7 +368,7 @@ func (r *Repository) GetTree(ctx context.Context) ([]*Department, error) {
 func (r *Repository) Update(ctx context.Context, dept *Department) error {
 	query := `
 		UPDATE departments
-		SET name = $2, parent_id = $3, leader_id = $4, sort_order = $5, department_leader = $6, hide_dept = $7, updated_at = $8
+		SET name = $2, parent_id = $3, leader_id = $4, sort_order = $5, department_leader = $6, hide_dept = $7, kind = $8, updated_at = $9
 		WHERE id = $1 AND deleted_at IS NULL
 	`
 
@@ -375,6 +381,7 @@ func (r *Repository) Update(ctx context.Context, dept *Department) error {
 		dept.OrderIndex,
 		dept.DepartmentLeader,
 		dept.HideDept,
+		dept.Kind,
 		now,
 	)
 
@@ -415,7 +422,7 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 // GetChildren gets child departments
 func (r *Repository) GetChildren(ctx context.Context, parentID int) ([]*Department, error) {
 	query := `
-		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, created_at, updated_at, deleted_at
+		SELECT id, name, parent_id, leader_id, wx_dept_id, wx_parent_id, sort_order, department_leader, hide_dept, kind, created_at, updated_at, deleted_at
 		FROM departments
 		WHERE parent_id = $1 AND deleted_at IS NULL
 		ORDER BY sort_order, name
@@ -440,6 +447,7 @@ func (r *Repository) GetChildren(ctx context.Context, parentID int) ([]*Departme
 			&dept.OrderIndex,
 			&dept.DepartmentLeader,
 			&dept.HideDept,
+			&dept.Kind,
 			&dept.CreatedAt,
 			&dept.UpdatedAt,
 			&dept.DeletedAt,
@@ -509,7 +517,7 @@ func (r *Repository) GetDepartmentLeader(ctx context.Context, leaderID int) (*Em
 
 // MoveDepartment sets a department's parent and places it among its new siblings (index nil or out of range = last),
 // renumbering their order, all in one transaction.
-func (r *Repository) MoveDepartment(ctx context.Context, id int, parentID *int, index *int) error {
+func (r *Repository) MoveDepartment(ctx context.Context, id int, parentID *int, index *int, kind string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -547,7 +555,7 @@ func (r *Repository) MoveDepartment(ctx context.Context, id int, parentID *int, 
 	ordered = append(ordered, id)
 	ordered = append(ordered, siblings[pos:]...)
 
-	res, err := tx.Exec(ctx, `UPDATE departments SET parent_id = $2, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`, id, parentID)
+	res, err := tx.Exec(ctx, `UPDATE departments SET parent_id = $2, kind = $3, updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`, id, parentID, kind)
 	if err != nil {
 		return fmt.Errorf("failed to set the parent: %w", err)
 	}

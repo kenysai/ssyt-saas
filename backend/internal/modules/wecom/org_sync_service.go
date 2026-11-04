@@ -1601,7 +1601,8 @@ func (s *OrgSyncService) listEmployeeWxUserIDs(ctx context.Context) []string {
 }
 
 // ResolveParentIDs fills parent_id from wx_parent_id once a batch of
-// departments has been written.
+// departments has been written, and gives the synced departments the kind their place in the tree implies (a root is a
+// BU). Sync owns those rows: a kind set by hand on a synced department is written over by the next sync.
 func (s *OrgSyncService) ResolveParentIDs(ctx context.Context) error {
 	query := `
 		UPDATE departments d1 SET parent_id = (
@@ -1609,7 +1610,14 @@ func (s *OrgSyncService) ResolveParentIDs(ctx context.Context) error {
 		)
 		WHERE d1.wx_parent_id > 0 AND d1.parent_id IS NULL
 	`
-	_, err := s.pool.Exec(ctx, query)
+	if _, err := s.pool.Exec(ctx, query); err != nil {
+		return err
+	}
+	_, err := s.pool.Exec(ctx, `
+		UPDATE departments SET kind = CASE WHEN parent_id IS NULL THEN 'bu' ELSE 'delivery' END
+		WHERE wx_dept_id IS NOT NULL AND deleted_at IS NULL
+		  AND kind IS DISTINCT FROM CASE WHEN parent_id IS NULL THEN 'bu' ELSE 'delivery' END
+	`)
 	return err
 }
 

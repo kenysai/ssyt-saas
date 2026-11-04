@@ -604,7 +604,9 @@ func (e *Env) Department(t testing.TB, name string, parentID int) int {
 	if parentID > 0 {
 		p = parentID
 	}
-	return e.QueryInt(t, `INSERT INTO departments (name, parent_id) VALUES ($1,$2) RETURNING id`, name, p)
+	// kind follows the tree, as the API derives it: a top-level department is a BU.
+	return e.QueryInt(t, `INSERT INTO departments (name, parent_id, kind)
+		VALUES ($1, $2, CASE WHEN $2::int IS NULL THEN 'bu' ELSE 'delivery' END) RETURNING id`, name, p)
 }
 
 // DeptTree builds a 3-level tree root > child > grandchild and returns the ids.
@@ -701,7 +703,7 @@ func (e *Env) Project(t testing.TB, clientID int, name, code string) int {
 	return e.QueryInt(t, `WITH bu AS (
 			SELECT id FROM departments WHERE parent_id IS NULL AND deleted_at IS NULL ORDER BY id LIMIT 1
 		), new_bu AS (
-			INSERT INTO departments (name) SELECT 'T-BU' WHERE NOT EXISTS (SELECT 1 FROM bu) RETURNING id
+			INSERT INTO departments (name, kind) SELECT 'T-BU', 'bu' WHERE NOT EXISTS (SELECT 1 FROM bu) RETURNING id
 		)
 		INSERT INTO projects (client_id, name, code, status, start_date, bu_id)
 		VALUES ($1, $2, $3, 'active', '2024-01-01', COALESCE((SELECT id FROM bu), (SELECT id FROM new_bu)))

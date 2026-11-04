@@ -819,11 +819,11 @@ func (r *Repository) GetProjectOwner(ctx context.Context, ownerID int) (*Employe
 	return info, nil
 }
 
-// GetBUByID returns a top-level department (parent_id IS NULL) by ID, or nil if not found / not top-level.
+// GetBUByID returns a department that is a BU (kind = 'bu') by ID, or nil if not found / not a BU.
 func (r *Repository) GetBUByID(ctx context.Context, buID int) (*BUInfo, error) {
 	bu := &BUInfo{}
 	err := r.pool.QueryRow(ctx,
-		`SELECT id, name FROM departments WHERE id = $1 AND parent_id IS NULL AND deleted_at IS NULL`, buID,
+		`SELECT id, name FROM departments WHERE id = $1 AND kind = 'bu' AND deleted_at IS NULL`, buID,
 	).Scan(&bu.ID, &bu.Name)
 	if err == pgx.ErrNoRows {
 		return nil, nil
@@ -834,11 +834,11 @@ func (r *Repository) GetBUByID(ctx context.Context, buID int) (*BUInfo, error) {
 	return bu, nil
 }
 
-// GetBUByName returns a top-level department (parent_id IS NULL) by name (case-insensitive), or nil if not found.
+// GetBUByName returns a BU (kind = 'bu') by name (case-insensitive), or nil if not found.
 func (r *Repository) GetBUByName(ctx context.Context, name string) (*BUInfo, error) {
 	bu := &BUInfo{}
 	err := r.pool.QueryRow(ctx,
-		`SELECT id, name FROM departments WHERE LOWER(name) = LOWER($1) AND parent_id IS NULL AND deleted_at IS NULL LIMIT 1`, name,
+		`SELECT id, name FROM departments WHERE LOWER(name) = LOWER($1) AND kind = 'bu' AND deleted_at IS NULL LIMIT 1`, name,
 	).Scan(&bu.ID, &bu.Name)
 	if err == pgx.ErrNoRows {
 		return nil, nil

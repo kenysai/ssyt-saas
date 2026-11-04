@@ -235,7 +235,7 @@ func (s *OrgSyncService) ApplyDepartmentDiff(ctx context.Context, by string, req
 				continue
 			}
 		}
-		if err := orgRepo.MoveDepartment(ctx, id, it.WantedParentID, nil); err != nil {
+		if err := orgRepo.MoveDepartment(ctx, id, it.WantedParentID, nil, organization.KindFor(it.WantedParentID)); err != nil {
 			zap.L().Warn("move department to follow WeCom failed", zap.Int("department_id", id), zap.Error(err))
 			res.Failed = append(res.Failed, DiffFailure{DepartmentID: id, Kind: "move", Reason: "failed"})
 			continue

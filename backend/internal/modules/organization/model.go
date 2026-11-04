@@ -17,6 +17,9 @@ type Department struct {
 	OrderIndex       int        `json:"order_index"`                  // 排序
 	DepartmentLeader *string    `json:"department_leader,omitempty"`  // 部门负责人UserID列表，逗号分隔
 	HideDept         bool       `json:"hide_dept"`                    // 是否隐藏该部门
+	// Kind is what the department is for: a BU carries projects, a delivery department does the work, a function
+	// department serves the company. It used to be read off the tree (top level = BU).
+	Kind      string     `json:"kind"`
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
 	DeletedAt        *time.Time `json:"deleted_at,omitempty"`
@@ -48,6 +51,7 @@ type CreateDepartmentRequest struct {
 	OrderIndex       int     `json:"order_index"`
 	DepartmentLeader *string `json:"department_leader"` // 部门负责人UserID列表
 	HideDept         bool    `json:"hide_dept"`
+	Kind             string  `json:"kind"` // omitted = bu at the top level, delivery below it
 }
 
 // UpdateDepartmentRequest is the request for updating a department
@@ -58,6 +62,7 @@ type UpdateDepartmentRequest struct {
 	OrderIndex       *int    `json:"order_index"`       // omitted = unchanged
 	DepartmentLeader *string `json:"department_leader"` // omitted = unchanged
 	HideDept         *bool   `json:"hide_dept"`         // omitted = unchanged
+	Kind             *string `json:"kind"`              // omitted = unchanged
 }
 
 // DepartmentUsage is what still points at a department: it cannot simply be deleted while people are in it or a

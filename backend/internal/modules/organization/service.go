@@ -30,6 +30,52 @@ var (
 	ErrDepartmentHasProjects = apperrors.Def(http.StatusConflict, "DEPARTMENT_HAS_PROJECTS", "仍有 {{count}} 个项目属于这个BU，请先修改这些项目的所属BU")
 )
 
+// What a department is for. A BU sells and carries projects, a delivery department does the work, a function
+// department (HR, finance) serves the company. Until the pages let someone set it, the kind follows the rule that was
+// implicit until now: a top-level department is a BU, everything below it delivers.
+const (
+	KindBU       = "bu"
+	KindDelivery = "delivery"
+	KindFunction = "function"
+)
+
+// KindFor is the kind a department has at its place in the tree: a top-level department is a BU, everything below it
+// delivers.
+func KindFor(parentID *int) string {
+	if parentID == nil {
+		return KindBU
+	}
+	return KindDelivery
+}
+
+// kindFrom is the kind the request asks for, or the one its place in the tree gives it. An empty kind means "decide
+// by the tree".
+func kindFrom(wanted string, parentID *int) (string, error) {
+	switch wanted {
+	case "":
+		return KindFor(parentID), nil
+	case KindBU, KindDelivery, KindFunction:
+		return wanted, nil
+	}
+	return "", apperrors.Invalid("kind")
+}
+
+// refuseNestedBU refuses a change that takes a BU under another department while projects still name it: they are
+// attributed to a BU by id and it would stop being one under them. Whoever writes the change asks the same question.
+func (s *Service) refuseNestedBU(ctx context.Context, id int, kindBefore string, parentAfter *int) error {
+	if parentAfter == nil || kindBefore != KindBU {
+		return nil
+	}
+	usage, err := s.repo.Usage(ctx, id)
+	if err != nil {
+		return err
+	}
+	if usage.Projects > 0 {
+		return ErrDepartmentHasProjects.With("count", strconv.Itoa(usage.Projects))
+	}
+	return nil
+}
+
 // departmentInUse is ErrDepartmentInUse with the counts the screen shows (as strings, as the frontend reads them).
 func departmentInUse(u DepartmentUsage) error {
 	return ErrDepartmentInUse.With(
@@ -74,6 +120,12 @@ func (s *Service) Create(ctx context.Context, req *CreateDepartmentRequest) (*De
 		DepartmentLeader: req.DepartmentLeader,
 		HideDept:         req.HideDept,
 	}
+
+	kind, err := kindFrom(req.Kind, req.ParentID)
+	if err != nil {
+		return nil, err
+	}
+	dept.Kind = kind
 
 	if req.WeComID != 0 {
 		dept.WeComID = &req.WeComID
@@ -209,6 +261,21 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateDepartmentReque
 		dept.HideDept = *req.HideDept
 	}
 
+	if err := s.refuseNestedBU(ctx, id, previous.Kind, dept.ParentID); err != nil {
+		return nil, nil, err
+	}
+
+	// The kind follows the level a department is put at unless the request says which one it is.
+	if req.Kind != nil {
+		kind, err := kindFrom(*req.Kind, dept.ParentID)
+		if err != nil {
+			return nil, nil, err
+		}
+		dept.Kind = kind
+	} else if req.ParentID != nil {
+		dept.Kind = KindFor(dept.ParentID)
+	}
+
 	if err := s.repo.Update(ctx, dept); err != nil {
 		return nil, nil, err
 	}
@@ -256,18 +323,12 @@ func (s *Service) Move(ctx context.Context, id int, req *MoveDepartmentRequest) 
 		}
 		parent = req.ParentID
 	}
-	// A BU is a top-level department and projects are attributed to it by id: taken under another department it stops
-	// being a BU while the projects keep pointing at it. They are moved to another BU first, as for a deletion.
-	if parent != nil && dept.ParentID == nil {
-		usage, err := s.repo.Usage(ctx, id)
-		if err != nil {
-			return nil, nil, err
-		}
-		if usage.Projects > 0 {
-			return nil, nil, ErrDepartmentHasProjects.With("count", strconv.Itoa(usage.Projects))
-		}
+	// Projects are attributed to a BU by id: taken under another department a BU stops being a BU while the projects
+	// keep pointing at it. They are moved to another BU first, as for a deletion.
+	if err := s.refuseNestedBU(ctx, id, dept.Kind, parent); err != nil {
+		return nil, nil, err
 	}
-	if err := s.repo.MoveDepartment(ctx, id, parent, req.Index); err != nil {
+	if err := s.repo.MoveDepartment(ctx, id, parent, req.Index, KindFor(parent)); err != nil {
 		return nil, nil, err
 	}
 	moved, err := s.repo.GetByID(ctx, id)
@@ -382,6 +443,7 @@ func (s *Service) UpsertByWeComID(ctx context.Context, wecomID int, name string,
 		existing.OrderIndex = orderIndex
 		existing.DepartmentLeader = deptLeaderPtr
 		existing.HideDept = hideDept
+		existing.Kind = KindFor(parentID)
 		if err := s.repo.Update(ctx, existing); err != nil {
 			return nil, err
 		}
@@ -396,6 +458,7 @@ func (s *Service) UpsertByWeComID(ctx context.Context, wecomID int, name string,
 		OrderIndex:       orderIndex,
 		DepartmentLeader: deptLeaderPtr,
 		HideDept:         hideDept,
+		Kind:             KindFor(parentID),
 	}
 	if err := s.repo.Create(ctx, dept); err != nil {
 		return nil, err
@@ -499,6 +562,7 @@ func (s *Service) Import(ctx context.Context, req *ImportDepartmentRequest, over
 				ParentID:   parentID,
 				OrderIndex: row.OrderIndex,
 				HideDept:   row.HideDept,
+				Kind:       KindFor(parentID),
 			}
 			if err := s.repo.Create(ctx, dept); err != nil {
 				r.fail(err)

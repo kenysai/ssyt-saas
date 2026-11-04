@@ -30,6 +30,9 @@ var (
 // Required is REQUEST_FIELD_REQUIRED for the JSON field name.
 func Required(field string) *AppError { return FieldRequired.With("field", field) }
 
+// Invalid is REQUEST_FIELD_INVALID for the JSON field name: a value the field does not accept.
+func Invalid(field string) *AppError { return FieldInvalid.With("field", field) }
+
 // TooLong is REQUEST_FIELD_TOO_LONG for the JSON field name and its limit in characters.
 func TooLong(field string, max int) *AppError { return FieldTooLong.With("field", field, "max", max) }
 

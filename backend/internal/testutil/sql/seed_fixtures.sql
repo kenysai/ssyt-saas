@@ -1,5 +1,5 @@
 -- Deterministic org fixtures for E2E (applied by scripts/test-db.sh seed after reset + seed_rbac).
-INSERT INTO departments (name, parent_id) VALUES ('公司总部', NULL);            -- 1
+INSERT INTO departments (name, parent_id, kind) VALUES ('公司总部', NULL, 'bu'); -- 1
 INSERT INTO departments (name, parent_id) VALUES ('研发中心', 1), ('产品中心', 1); -- 2,3
 INSERT INTO departments (name, parent_id) VALUES ('平台组', 2);                 -- 4
 
