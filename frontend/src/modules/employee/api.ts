@@ -336,7 +336,11 @@ export interface AssignDepartmentRequest {
 export interface ResignRequest {
   resign_date: string
   reason?: string
+  // also return the assets the employee holds; the assignments always end on the resign date
+  return_assets?: boolean
 }
+
+export type ResignResponse = Employee & { ended_assignments: number; returned_assets: number }
 
 export interface ImportEmployeeRow {
   name: string
@@ -526,8 +530,8 @@ export const employeeApi = {
     return apiClient.delete(`/api/employees/${id}/departments/${deptId}`) as Promise<ApiResponse<null>>
   },
 
-  resign: async (id: number, data: ResignRequest): Promise<ApiResponse<Employee>> => {
-    return apiClient.post(`/api/employees/${id}/resign`, data) as Promise<ApiResponse<Employee>>
+  resign: async (id: number, data: ResignRequest): Promise<ApiResponse<ResignResponse>> => {
+    return apiClient.post(`/api/employees/${id}/resign`, data) as Promise<ApiResponse<ResignResponse>>
   },
 
   getAuditLogs: async (id: number, limit?: number): Promise<ApiResponse<{ items: AuditLog[]; total: number }>> => {

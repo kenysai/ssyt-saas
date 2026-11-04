@@ -144,7 +144,6 @@ export function EmployeeListPage() {
   const [resignForm, setResignForm] = useState({
     resignDate: new Date().toISOString().slice(0, 10),
     reason: '',
-    autoReleaseAllocations: true,
     autoReturnAssets: true,
   })
   const [resignLoading, setResignLoading] = useState(false)
@@ -300,7 +299,6 @@ export function EmployeeListPage() {
     setResignForm({
       resignDate: new Date().toISOString().slice(0, 10),
       reason: '',
-      autoReleaseAllocations: true,
       autoReturnAssets: true,
     })
   }
@@ -313,30 +311,11 @@ export function EmployeeListPage() {
     }
     setResignLoading(true)
     try {
-      let allocCount = 0
-      let assetCount = 0
-      if (resignForm.autoReleaseAllocations && resignActiveAllocations.length > 0) {
-        const allocResults = await Promise.allSettled(
-          resignActiveAllocations.map((a) =>
-            allocationApi.leaveProject(a.id, {
-              leave_date: resignForm.resignDate,
-              reason: resignForm.reason || t('lifecycle.resign.action'),
-            }),
-          ),
-        )
-        allocCount = allocResults.filter((r) => r.status === 'fulfilled' && r.value.success).length
-      }
-      if (resignForm.autoReturnAssets && empAssignedAssets.length > 0) {
-        const assetResults = await Promise.allSettled(
-          empAssignedAssets.map((asset) =>
-            assetApi.unassign(asset.id, resignForm.reason || t('lifecycle.resign.action')),
-          ),
-        )
-        assetCount = assetResults.filter((r) => r.status === 'fulfilled' && r.value.success).length
-      }
-      await employeeApi.resign(resignEmp.id, {
+      // One request: the server ends every assignment on the resign date and returns the assets in one transaction.
+      const res = await employeeApi.resign(resignEmp.id, {
         resign_date: resignForm.resignDate,
         reason: resignForm.reason || undefined,
+        return_assets: resignForm.autoReturnAssets,
       })
       for (const key of ['employees', 'allocations', 'assets']) {
         queryClient.invalidateQueries({ queryKey: [key] })
@@ -344,8 +323,8 @@ export function EmployeeListPage() {
       toast.success(
         t('lifecycle.resign.success', {
           name: resignEmp.name,
-          allocCount,
-          assetCount,
+          allocCount: res.data.ended_assignments,
+          assetCount: res.data.returned_assets,
         }),
       )
       if (selectedEmp?.id === resignEmp.id) {
@@ -1893,16 +1872,7 @@ export function EmployeeListPage() {
                       </Box>
                     ))}
                   </Box>
-                  <FormControlLabel
-                    control={
-                      <Checkbox
-                        size="small"
-                        checked={resignForm.autoReleaseAllocations}
-                        onChange={(e) => setResignForm((f) => ({ ...f, autoReleaseAllocations: e.target.checked }))}
-                      />
-                    }
-                    label={<Typography variant="body2">{t('lifecycle.resign.autoReleaseAllocations')}</Typography>}
-                  />
+                  <Typography variant="body2" color="text.secondary">{t('lifecycle.resign.allocationsEnd')}</Typography>
                 </>
               )}
             </Box>

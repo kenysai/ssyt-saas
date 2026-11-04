@@ -306,6 +306,15 @@ type RemoveDepartmentRequest struct {
 type ResignRequest struct {
 	ResignDate string `json:"resign_date" binding:"required"` // YYYY-MM-DD
 	Reason     string `json:"reason"`
+	// ReturnAssets also returns the assets the employee holds to stock. The assignments always end.
+	ReturnAssets bool `json:"return_assets"`
+}
+
+// ResignResponse is the resigned employee with what the resignation ended and returned.
+type ResignResponse struct {
+	*Employee
+	EndedAssignments int `json:"ended_assignments"`
+	ReturnedAssets   int `json:"returned_assets"`
 }
 
 // AuditLog represents employee audit log

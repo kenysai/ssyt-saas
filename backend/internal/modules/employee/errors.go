@@ -24,6 +24,7 @@ var (
 	ErrDuplicateWeComUserID    = apperrors.Def(http.StatusConflict, "EMPLOYEE_WECOM_USERID_TAKEN", "该企业微信账号已被其他员工使用")
 	ErrEmployeeAlreadyResigned = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_ALREADY_RESIGNED", "该员工已离职")
 	ErrInvalidResignDate       = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_RESIGN_DATE_INVALID", "离职日期格式应为 YYYY-MM-DD")
+	ErrResignFutureAssignment  = apperrors.Def(http.StatusConflict, "EMPLOYEE_RESIGN_FUTURE_ASSIGNMENT", "该员工有 {{count}} 项投入在离职日期之后才开始，请先在项目中移除") // details: {count}
 	ErrInvalidEffectiveDate    = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_EFFECTIVE_DATE_INVALID", "生效日期格式应为 YYYY-MM-DD")
 	ErrInvalidDate             = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_DATE_INVALID", "{{field}}格式应为 YYYY-MM-DD") // {field}: the JSON name
 	ErrInvalidGender           = apperrors.Def(http.StatusBadRequest, "EMPLOYEE_GENDER_INVALID", "性别只能是男或女")

@@ -10,6 +10,8 @@ import { positionConfigApi } from '@/modules/position_config/api'
 import { projectApi } from '@/modules/project/api'
 import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { workplaceApi, type Workplace } from '@/modules/workplace/api'
+import { allocationApi } from '@/modules/allocation/api'
+import { assetApi } from '@/modules/asset/api'
 import { employeeApi, type Employee } from '../api'
 import { EmployeeListPage } from './EmployeeListPage'
 
@@ -662,5 +664,54 @@ describe('EmployeeListPage: projects in the list', () => {
     showProjects()
     const row = await rowOf('赵六')
     expect(within(row).queryByRole('button', { name: '项目操作' })).not.toBeInTheDocument()
+  })
+})
+
+// Resigning is one request: the server ends the assignments and returns the assets in the same transaction, so the
+// page never leaves an employee half offboarded when one of several calls fails.
+describe('EmployeeListPage: resign', () => {
+  const assignment = { id: 70, employee_id: 1, project_id: 7, project: { id: 7, name: '甲项目' }, role: '开发', allocation_pct: 60, status: 'active' }
+  const laptop = { id: 9, name: '笔记本', asset_no: 'A-9', asset_type: 'laptop', status: 'assigned', assigned_to: 1 }
+
+  const openResign = async () => {
+    show()
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [assignment], total: 1, page: 1, page_size: 100 }) as never)
+    vi.spyOn(assetApi, 'list').mockResolvedValue(ok({ items: [laptop], total: 1, page: 1, page_size: 200 }) as never)
+    const leave = vi.spyOn(allocationApi, 'leaveProject')
+    const unassign = vi.spyOn(assetApi, 'unassign')
+    await userEvent.click(within(await rowOf('张三')).getByRole('button', { name: '办理离职' }))
+    const dialog = await screen.findByRole('dialog', { name: /张三/ })
+    expect(await within(dialog).findByText('甲项目 (开发)')).toBeInTheDocument()
+    expect(await within(dialog).findByText('笔记本 (A-9)')).toBeInTheDocument()
+    return { dialog, leave, unassign }
+  }
+
+  it('sends one resign request and reports what the server ended and returned', async () => {
+    const { dialog, leave, unassign } = await openResign()
+    const resign = vi.spyOn(employeeApi, 'resign').mockResolvedValue(ok({ ...zhang, status: 'resigned', ended_assignments: 1, returned_assets: 1 }) as never)
+    expect(within(dialog).queryByRole('checkbox', { name: /投入|分配/ })).not.toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: '确认办理离职' }))
+    await waitFor(() => expect(resign).toHaveBeenCalledTimes(1))
+    expect(resign).toHaveBeenCalledWith(1, expect.objectContaining({ return_assets: true }))
+    expect(leave).not.toHaveBeenCalled()
+    expect(unassign).not.toHaveBeenCalled()
+    expect(await screen.findByText(i18n.t('lifecycle.resign.success', { name: '张三', allocCount: 1, assetCount: 1 }))).toBeInTheDocument()
+  })
+
+  it('keeps the assets when the return box is cleared', async () => {
+    const { dialog } = await openResign()
+    const resign = vi.spyOn(employeeApi, 'resign').mockResolvedValue(ok({ ...zhang, status: 'resigned', ended_assignments: 1, returned_assets: 0 }) as never)
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: i18n.t('lifecycle.resign.autoReturnAssets') }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '确认办理离职' }))
+    await waitFor(() => expect(resign).toHaveBeenCalledWith(1, expect.objectContaining({ return_assets: false })))
+  })
+
+  it('shows why the server refused and keeps the dialog open', async () => {
+    const { dialog } = await openResign()
+    const message = '该员工有 1 项投入在离职日期之后才开始，请先在项目中移除'
+    vi.spyOn(employeeApi, 'resign').mockRejectedValue(httpError(409, { code: 'EMPLOYEE_RESIGN_FUTURE_ASSIGNMENT', message, details: { count: 1 } }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '确认办理离职' }))
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(dialog).toBeInTheDocument()
   })
 })

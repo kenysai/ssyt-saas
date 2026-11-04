@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/company"
@@ -850,7 +851,7 @@ func (s *Service) RemoveDepartment(ctx context.Context, employeeID, departmentID
 }
 
 // Resign handles employee resignation
-func (s *Service) Resign(ctx context.Context, id int, req *ResignRequest, changedBy string) (*Employee, error) {
+func (s *Service) Resign(ctx context.Context, id int, req *ResignRequest, changedBy string) (*ResignResponse, error) {
 	emp, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -869,27 +870,23 @@ func (s *Service) Resign(ctx context.Context, id int, req *ResignRequest, change
 		return nil, ErrInvalidResignDate
 	}
 
-	emp.Status = StatusResigned
-	emp.ResignDate = &resignDate
-
-	if err := s.repo.Update(ctx, emp); err != nil {
-		return nil, err
+	reason := strings.TrimSpace(req.Reason)
+	if utf8.RuneCountInString(reason) > assignmentlog.MaxRemarkLength {
+		return nil, apperrors.TooLong("reason", assignmentlog.MaxRemarkLength)
 	}
 
-	// Create audit log
-	s.repo.CreateAuditLog(ctx, &AuditLog{
-		EmployeeID: id,
-		Action:     "resign",
-		ChangedBy:  changedBy,
-		ChangedAt:  time.Now(),
-		Remark:     fmt.Sprintf("Employee resigned. Reason: %s", req.Reason),
-	})
+	res, err := s.repo.resign(ctx, id, resignDate, reason, req.ReturnAssets, changedBy)
+	if err != nil {
+		return nil, err
+	}
+	emp.Status = StatusResigned
+	emp.ResignDate = &resignDate
 
 	// Reload departments for the response. The write has already succeeded, so
 	// a failure here is logged rather than turned into an error response.
 	s.loadDepartmentsBestEffort(ctx, emp)
 
-	return emp, nil
+	return &ResignResponse{Employee: emp, EndedAssignments: res.EndedAssignments, ReturnedAssets: res.ReturnedAssets}, nil
 }
 
 // GetAuditLogs gets audit logs for an employee
