@@ -175,11 +175,14 @@ test.describe('employees: workplace and Base地', () => {
     await api.dispose()
   })
 
-  test('create and edit with both fields; they show in the list, the filters and the department member list', async ({ page }) => {
+  // The world these two tests need: a company of ours with three workplaces (one ISV, one switched off), a second
+  // company with a workplace of its own, and a department. Each test builds it again: the whole journey through it
+  // is longer than one test's 30s budget on a slow machine, so it is two tests, not one.
+  const world = async (prefix: string) => {
     const companies = await api.companies()
     const main = companies.find((c) => c.is_wecom_synced) ?? companies[0]
     const other = await api.post<{ id: number; name: string }>('/api/companies', {
-      name: uniq('WpCoB'), employee_no_prefix: 'WB', employee_no_width: 3, employee_no_next: 1, is_wecom_synced: false,
+      name: uniq('WpCoB'), employee_no_prefix: prefix, employee_no_width: 3, employee_no_next: 1, is_wecom_synced: false,
     })
     companyIds.push(other.id)
     const wpMain = await api.post<{ id: number; name: string }>('/api/workplaces', { company_id: main.id, name: uniq('WpMain') })
@@ -189,8 +192,11 @@ test.describe('employees: workplace and Base地', () => {
     workplaceIds.push(wpMain.id, wpSecond.id, wpOff.id, wpOther.id)
     const dept = await api.createDepartment(uniq('WpDept'))
     deptIds.push(dept.id)
+    return { other, wpMain, wpSecond, wpOff, wpOther, dept, tag: uniq('WpEmp') }
+  }
 
-    const tag = uniq('WpEmp')
+  test('create and edit with both fields; the list and the drawer show them', async ({ page }) => {
+    const { other, wpMain, wpSecond, wpOff, wpOther, dept, tag } = await world('WB')
     const name = `${tag}A`
     const bystander = await api.createEmployee(`${tag}B`, { base_city: '上海' })
     employeeIds.push(bystander.id)
@@ -268,10 +274,24 @@ test.describe('employees: workplace and Base地', () => {
     await expect(field(t('employee.field.baseCity'))).toHaveText('上海')
     await drawer.getByRole('button', { name: t('common.action.close') }).click()
     await expect(drawer).toBeHidden()
+  })
 
-    // ---- filters (name search keeps the grid to the two employees of this test); 职场 and Base地 sit behind
-    // 更多筛选, which closes again after every choice so the grid stays reachable
-    await expect(gridRow(page, bystander.name)).toBeVisible()
+  test('the filters and the department member list find people by both fields', async ({ page }) => {
+    const { other, wpOther, dept, tag } = await world('WC')
+    const name = `${tag}A`
+    const created = await api.createEmployee(name, {
+      company_id: other.id, workplace_id: wpOther.id, base_city: '上海', department_ids: [dept.id], main_department_id: dept.id,
+    })
+    employeeIds.push(created.id)
+    const bystander = await api.createEmployee(`${tag}B`, { base_city: '上海' })
+    employeeIds.push(bystander.id)
+
+    // name search keeps the grid to the two employees of this test; 职场 and Base地 sit behind 更多筛选, which closes
+    // again after every choice so the grid stays reachable
+    await page.goto('/employees')
+    await page.getByPlaceholder(t('employee.filter.searchName')).fill(tag)
+    const row = gridRow(page, name)
+    await expect(row).toBeVisible()
     const pick = async (label: string, option: string) => {
       await page.getByRole('button', { name: t('common.filter.more') }).click()
       await muiSelect(page, label).click()
