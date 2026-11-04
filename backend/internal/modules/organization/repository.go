@@ -588,25 +588,36 @@ func (r *Repository) Usage(ctx context.Context, id int) (*DepartmentUsage, error
 // DeleteMovingTo hands everything that pointed at a department over to another one and soft-deletes it, in one
 // transaction: its people (someone already in the target is not added twice, and keeps being in it as their main
 // department if it was the old one's), and the WeCom departments that stood for it.
-func (r *Repository) DeleteMovingTo(ctx context.Context, id, targetID int) error {
+func (r *Repository) DeleteMovingTo(ctx context.Context, id, targetID int, changedBy string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
 
-	steps := []string{
+	steps := []struct {
+		q    string
+		args []any
+	}{
 		// someone in both: the target's row takes over the main-department and leader marks of the old one
-		`UPDATE employee_departments t SET is_primary = t.is_primary OR d.is_primary, is_leader = COALESCE(t.is_leader, false) OR COALESCE(d.is_leader, false)
-		 FROM employee_departments d
-		 WHERE d.department_id = $1 AND t.department_id = $2 AND t.employee_id = d.employee_id`,
-		`DELETE FROM employee_departments d
-		 WHERE d.department_id = $1 AND EXISTS (SELECT 1 FROM employee_departments t WHERE t.department_id = $2 AND t.employee_id = d.employee_id)`,
-		`UPDATE employee_departments SET department_id = $2 WHERE department_id = $1`,
-		`UPDATE wecom_department_map SET department_id = $2 WHERE department_id = $1`,
+		{`UPDATE employee_departments t SET is_primary = t.is_primary OR d.is_primary, is_leader = COALESCE(t.is_leader, false) OR COALESCE(d.is_leader, false)
+		  FROM employee_departments d
+		  WHERE d.department_id = $1 AND t.department_id = $2 AND t.employee_id = d.employee_id`, []any{id, targetID}},
+		{`DELETE FROM employee_departments d
+		  WHERE d.department_id = $1 AND EXISTS (SELECT 1 FROM employee_departments t WHERE t.department_id = $2 AND t.employee_id = d.employee_id)`, []any{id, targetID}},
+		// Everyone left in the old department is moved below, without touching their record: each of them gets the
+		// change in their own history, by name, while both departments can still be read.
+		{`INSERT INTO employee_audit_logs (employee_id, action, field_name, old_value, new_value, changed_by, changed_at, remark)
+		  SELECT d.employee_id, 'update', 'department', src.name, dst.name, $3, NOW(), '部门合并'
+		    FROM employee_departments d
+		    JOIN departments src ON src.id = $1
+		    JOIN departments dst ON dst.id = $2
+		   WHERE d.department_id = $1`, []any{id, targetID, changedBy}},
+		{`UPDATE employee_departments SET department_id = $2 WHERE department_id = $1`, []any{id, targetID}},
+		{`UPDATE wecom_department_map SET department_id = $2 WHERE department_id = $1`, []any{id, targetID}},
 	}
-	for _, q := range steps {
-		if _, err := tx.Exec(ctx, q, id, targetID); err != nil {
+	for _, step := range steps {
+		if _, err := tx.Exec(ctx, step.q, step.args...); err != nil {
 			return fmt.Errorf("failed to hand the department's people over: %w", err)
 		}
 	}

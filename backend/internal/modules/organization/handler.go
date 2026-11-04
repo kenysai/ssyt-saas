@@ -3,6 +3,8 @@ package organization
 import (
 	"strconv"
 
+	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/audit"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
@@ -33,6 +35,7 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 
+	auditDepartment(c, "新建部门", nil, dept)
 	response.Created(c, dept)
 }
 
@@ -113,12 +116,13 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 
-	dept, err := h.service.Update(c.Request.Context(), id, &req)
+	dept, before, err := h.service.Update(c.Request.Context(), id, &req)
 	if err != nil {
 		response.Error(c, err)
 		return
 	}
 
+	auditDepartment(c, "修改部门", before, dept)
 	response.OK(c, dept)
 }
 
@@ -134,11 +138,12 @@ func (h *Handler) Move(c *gin.Context) {
 		response.BindError(c, err)
 		return
 	}
-	dept, err := h.service.Move(c.Request.Context(), id, &req)
+	dept, before, err := h.service.Move(c.Request.Context(), id, &req)
 	if err != nil {
 		response.Error(c, err)
 		return
 	}
+	auditDepartment(c, "移动部门", before, dept)
 	response.OK(c, dept)
 }
 
@@ -161,12 +166,17 @@ func (h *Handler) Delete(c *gin.Context) {
 		moveTo = &v
 	}
 
-	if err := h.service.Delete(c.Request.Context(), id, moveTo); err != nil {
+	before, err := h.service.Delete(c.Request.Context(), id, moveTo, auth.GetUserID(c))
+	if err != nil {
 		// DEPARTMENT_IN_USE is a 409 with the facts, so the screen can ask where to move them
 		response.Error(c, err)
 		return
 	}
 
+	auditDepartment(c, "删除部门", before, nil)
+	if moveTo != nil {
+		audit.Detail(c, "move_to", *moveTo)
+	}
 	response.NoContent(c)
 }
 
@@ -225,4 +235,51 @@ func (h *Handler) Import(c *gin.Context) {
 	}
 
 	response.OK(c, result)
+}
+
+// auditDepartment annotates the request's audit event with the department's name and what the write changed. The
+// trail keeps the department's own name, not just its id: the row can be renamed or deleted before anyone reads it.
+// Leader names are employees and stay out of it; only their ids are recorded.
+func auditDepartment(c *gin.Context, verb string, before, after *Department) {
+	dept := after
+	if dept == nil {
+		dept = before
+	}
+	if dept == nil {
+		return
+	}
+	audit.SetSummary(c, verb+"："+dept.Name)
+	if before == nil || after == nil {
+		return
+	}
+	if before.Name != after.Name {
+		audit.Detail(c, "name_before", before.Name)
+	}
+	if !sameID(before.ParentID, after.ParentID) {
+		audit.Detail(c, "parent_id_before", idOrZero(before.ParentID))
+		audit.Detail(c, "parent_id_after", idOrZero(after.ParentID))
+	}
+	if !sameID(before.LeaderID, after.LeaderID) {
+		audit.Detail(c, "leader_id_before", idOrZero(before.LeaderID))
+		audit.Detail(c, "leader_id_after", idOrZero(after.LeaderID))
+	}
+	if before.HideDept != after.HideDept {
+		audit.Detail(c, "hidden", after.HideDept)
+	}
+}
+
+// sameID compares two optional ids; nil and 0 are different: "no parent" is not a parent with id 0.
+func sameID(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+// idOrZero reads an optional id as a number for the audit details, where nothing can be null.
+func idOrZero(id *int) int {
+	if id == nil {
+		return 0
+	}
+	return *id
 }

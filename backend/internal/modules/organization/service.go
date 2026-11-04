@@ -146,15 +146,17 @@ func (s *Service) List(ctx context.Context, filter *DepartmentFilter) (*Departme
 	}, nil
 }
 
-// Update updates a department
-func (s *Service) Update(ctx context.Context, id int, req *UpdateDepartmentRequest) (*Department, error) {
+// Update changes a department. It also returns the department as it was before the change: the audit trail says what
+// changed, and the old name is gone from the row once the new one is written.
+func (s *Service) Update(ctx context.Context, id int, req *UpdateDepartmentRequest) (after, before *Department, err error) {
 	dept, err := s.repo.GetByID(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if dept == nil {
-		return nil, ErrDepartmentNotFound
+		return nil, nil, ErrDepartmentNotFound
 	}
+	previous := *dept
 
 	// Validate name
 	if req.Name != "" {
@@ -167,19 +169,19 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateDepartmentReque
 			// Check for cycle
 			hasCycle, err := s.repo.HasCycle(ctx, id, *req.ParentID)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if hasCycle {
-				return nil, ErrDepartmentCycle
+				return nil, nil, ErrDepartmentCycle
 			}
 
 			// Check parent exists
 			parent, err := s.repo.GetByID(ctx, *req.ParentID)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if parent == nil {
-				return nil, ErrParentNotFound
+				return nil, nil, ErrParentNotFound
 			}
 			dept.ParentID = req.ParentID
 		} else {
@@ -208,7 +210,7 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateDepartmentReque
 	}
 
 	if err := s.repo.Update(ctx, dept); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	// Load leader info. The update has already succeeded, so a failure here
@@ -221,35 +223,36 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateDepartmentReque
 		dept.Leader = leader
 	}
 
-	return dept, nil
+	return dept, &previous, nil
 }
 
 // Move puts a department under another parent (or at the top level) at a position among its new siblings, in one
 // step: the parent and the order of the new siblings change together. The department's people are tied to the
 // department itself, so they and everything below it go with it.
-func (s *Service) Move(ctx context.Context, id int, req *MoveDepartmentRequest) (*Department, error) {
+func (s *Service) Move(ctx context.Context, id int, req *MoveDepartmentRequest) (after, before *Department, err error) {
 	dept, err := s.repo.GetByID(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if dept == nil {
-		return nil, ErrDepartmentNotFound
+		return nil, nil, ErrDepartmentNotFound
 	}
+	previous := *dept
 	var parent *int
 	if req.ParentID != nil && *req.ParentID != 0 {
 		p, err := s.repo.GetByID(ctx, *req.ParentID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if p == nil {
-			return nil, ErrParentNotFound
+			return nil, nil, ErrParentNotFound
 		}
 		cycle, err := s.repo.HasCycle(ctx, id, *req.ParentID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if cycle {
-			return nil, ErrDepartmentCycle
+			return nil, nil, ErrDepartmentCycle
 		}
 		parent = req.ParentID
 	}
@@ -258,16 +261,20 @@ func (s *Service) Move(ctx context.Context, id int, req *MoveDepartmentRequest) 
 	if parent != nil && dept.ParentID == nil {
 		usage, err := s.repo.Usage(ctx, id)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if usage.Projects > 0 {
-			return nil, ErrDepartmentHasProjects.With("count", strconv.Itoa(usage.Projects))
+			return nil, nil, ErrDepartmentHasProjects.With("count", strconv.Itoa(usage.Projects))
 		}
 	}
 	if err := s.repo.MoveDepartment(ctx, id, parent, req.Index); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.repo.GetByID(ctx, id)
+	moved, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	return moved, &previous, nil
 }
 
 // Usage says what still points at a department.
@@ -283,52 +290,54 @@ func (s *Service) Usage(ctx context.Context, id int) (*DepartmentUsage, error) {
 }
 
 // Delete deletes a department (soft delete). While people are in it or a WeCom department stands for it, a department
-// to hand them over to (moveTo) is required: they move there and the department goes, in one step.
-func (s *Service) Delete(ctx context.Context, id int, moveTo *int) error {
+// to hand them over to (moveTo) is required: they move there and the department goes, in one step. changedBy goes into
+// the history of every person who is moved. The deleted department is returned for the audit trail: its name is no
+// longer in any list afterwards.
+func (s *Service) Delete(ctx context.Context, id int, moveTo *int, changedBy string) (*Department, error) {
 	dept, err := s.repo.GetByID(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if dept == nil {
-		return ErrDepartmentNotFound
+		return nil, ErrDepartmentNotFound
 	}
 	// Check if department has children
 	children, err := s.repo.GetChildren(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(children) > 0 {
-		return ErrDepartmentHasChildren
+		return nil, ErrDepartmentHasChildren
 	}
 
 	usage, err := s.repo.Usage(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// Projects stay where they are when people are handed over, so a BU that still carries projects cannot be
 	// deleted or merged away: the DB would refuse it (projects.bu_id) and the projects would lose their side.
 	if usage.Projects > 0 {
-		return ErrDepartmentHasProjects.With("count", strconv.Itoa(usage.Projects))
+		return nil, ErrDepartmentHasProjects.With("count", strconv.Itoa(usage.Projects))
 	}
 
 	if moveTo != nil {
 		if *moveTo == id {
-			return ErrBadMergeTarget
+			return nil, ErrBadMergeTarget
 		}
 		target, err := s.repo.GetByID(ctx, *moveTo)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if target == nil {
-			return ErrMoveTargetNotFound
+			return nil, ErrMoveTargetNotFound
 		}
-		return s.repo.DeleteMovingTo(ctx, id, *moveTo)
+		return dept, s.repo.DeleteMovingTo(ctx, id, *moveTo, changedBy)
 	}
 
 	if usage.Members > 0 || usage.Mappings > 0 {
-		return departmentInUse(*usage)
+		return nil, departmentInUse(*usage)
 	}
-	return s.repo.Delete(ctx, id)
+	return dept, s.repo.Delete(ctx, id)
 }
 
 // GetByWeComID gets a department by WeCom ID
