@@ -82,3 +82,43 @@ func s(p *string) string {
 	}
 	return *p
 }
+
+// employeeAuditRow is one employee_audit_logs row as the tests read it back.
+type employeeAuditRow struct {
+	Action, Field, Old, New, Remark *string
+}
+
+// employeeAuditRows reads an employee's change history, oldest first.
+func employeeAuditRows(t *testing.T, env *testutil.Env, employeeID int) []employeeAuditRow {
+	t.Helper()
+	rows, err := env.Pool.Query(context.Background(),
+		`SELECT action, field_name, old_value, new_value, remark
+		   FROM employee_audit_logs WHERE employee_id = $1 ORDER BY changed_at, id`, employeeID)
+	if err != nil {
+		t.Fatalf("read employee_audit_logs: %v", err)
+	}
+	defer rows.Close()
+	var out []employeeAuditRow
+	for rows.Next() {
+		var r employeeAuditRow
+		if err := rows.Scan(&r.Action, &r.Field, &r.Old, &r.New, &r.Remark); err != nil {
+			t.Fatalf("scan employee_audit_logs: %v", err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// departmentChanges keeps the rows that say a department assignment changed.
+func departmentChanges(rows []employeeAuditRow) []employeeAuditRow {
+	var out []employeeAuditRow
+	for _, r := range rows {
+		if s(r.Field) == "department" || s(r.Field) == "primary_department" {
+			out = append(out, r)
+		}
+	}
+	return out
+}

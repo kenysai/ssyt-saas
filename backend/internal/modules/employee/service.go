@@ -726,6 +726,41 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 		// assigned, otherwise fall back to the first department.
 		effectivePrimaryDeptID := pickPrimaryDept(req.PrimaryDeptID, existingPrimary, *req.DepartmentIDs)
 
+		// The history says which department left and which one joined, by name, and whether the main department
+		// moved: the rows are replaced wholesale, so without this the change is invisible afterwards.
+		ids := make([]int, 0, len(existingDepts)+len(*req.DepartmentIDs))
+		for _, ed := range existingDepts {
+			ids = append(ids, ed.DepartmentID)
+		}
+		ids = append(ids, *req.DepartmentIDs...)
+		names, err := s.repo.departmentNames(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		wanted := make(map[int]bool, len(*req.DepartmentIDs))
+		for _, id := range *req.DepartmentIDs {
+			wanted[id] = true
+		}
+		assigned := make(map[int]bool, len(existingDepts))
+		for _, ed := range existingDepts {
+			assigned[ed.DepartmentID] = true
+			if !wanted[ed.DepartmentID] {
+				changes = append(changes, AuditLog{FieldName: "department", OldValue: names[ed.DepartmentID]})
+			}
+		}
+		for _, id := range *req.DepartmentIDs {
+			if !assigned[id] {
+				changes = append(changes, AuditLog{FieldName: "department", NewValue: names[id]})
+			}
+		}
+		if effectivePrimaryDeptID != existingPrimary {
+			changes = append(changes, AuditLog{
+				FieldName: "primary_department",
+				OldValue:  names[existingPrimary],
+				NewValue:  names[effectivePrimaryDeptID],
+			})
+		}
+
 		// Replace all existing department assignments
 		for _, ed := range existingDepts {
 			if err := s.repo.RemoveDepartment(ctx, emp.ID, ed.DepartmentID); err != nil {
@@ -804,6 +839,11 @@ func (s *Service) AssignDepartment(ctx context.Context, employeeID int, req *Ass
 		return err
 	}
 
+	names, err := s.repo.departmentNames(ctx, []int{req.DepartmentID})
+	if err != nil {
+		return err
+	}
+
 	if err := s.repo.AssignDepartment(ctx, employeeID, req.DepartmentID, req.IsLeader, req.IsPrimary); err != nil {
 		return err
 	}
@@ -812,9 +852,10 @@ func (s *Service) AssignDepartment(ctx context.Context, employeeID int, req *Ass
 	s.repo.CreateAuditLog(ctx, &AuditLog{
 		EmployeeID: employeeID,
 		Action:     "assign_department",
+		FieldName:  "department",
+		NewValue:   names[req.DepartmentID],
 		ChangedBy:  changedBy,
 		ChangedAt:  time.Now(),
-		Remark:     fmt.Sprintf("Assigned to department %d", req.DepartmentID),
 	})
 
 	return nil
@@ -834,6 +875,11 @@ func (s *Service) checkDepartments(ctx context.Context, ids []int) error {
 
 // RemoveDepartment removes employee from a department
 func (s *Service) RemoveDepartment(ctx context.Context, employeeID, departmentID int, changedBy string) error {
+	names, err := s.repo.departmentNames(ctx, []int{departmentID})
+	if err != nil {
+		return err
+	}
+
 	if err := s.repo.RemoveDepartment(ctx, employeeID, departmentID); err != nil {
 		return err
 	}
@@ -842,9 +888,10 @@ func (s *Service) RemoveDepartment(ctx context.Context, employeeID, departmentID
 	s.repo.CreateAuditLog(ctx, &AuditLog{
 		EmployeeID: employeeID,
 		Action:     "remove_department",
+		FieldName:  "department",
+		OldValue:   names[departmentID],
 		ChangedBy:  changedBy,
 		ChangedAt:  time.Now(),
-		Remark:     fmt.Sprintf("Removed from department %d", departmentID),
 	})
 
 	return nil

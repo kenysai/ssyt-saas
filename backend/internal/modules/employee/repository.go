@@ -799,6 +799,32 @@ func (r *Repository) missingDepartment(ctx context.Context, ids []int) (int, err
 	return 0, nil
 }
 
+// departmentNames returns the names of the given departments, deleted ones included: the change history keeps
+// names, so a later rename or deletion does not turn an old row into an id no one can look up.
+func (r *Repository) departmentNames(ctx context.Context, ids []int) (map[int]string, error) {
+	names := make(map[int]string, len(ids))
+	if len(ids) == 0 {
+		return names, nil
+	}
+	rows, err := r.pool.Query(ctx, `SELECT id, name FROM departments WHERE id = ANY($1)`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read department names: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, fmt.Errorf("failed to scan department name: %w", err)
+		}
+		names[id] = name
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate department names: %w", err)
+	}
+	return names, nil
+}
+
 // workplaceRef is what validating an employee's workplace needs.
 type workplaceRef struct {
 	ID       int
