@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/posting"
+	"github.com/dgt-saas/backend/internal/pkg/bizdate"
 	"github.com/dgt-saas/backend/internal/pkg/datascope"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -603,31 +605,85 @@ func (r *Repository) DeleteMovingTo(ctx context.Context, id, targetID int, chang
 	}
 	defer tx.Rollback(ctx)
 
-	steps := []struct {
-		q    string
-		args []any
-	}{
-		// someone in both: the target's row takes over the main-department and leader marks of the old one
-		{`UPDATE employee_departments t SET is_primary = t.is_primary OR d.is_primary, is_leader = COALESCE(t.is_leader, false) OR COALESCE(d.is_leader, false)
-		  FROM employee_departments d
-		  WHERE d.department_id = $1 AND t.department_id = $2 AND t.employee_id = d.employee_id`, []any{id, targetID}},
-		{`DELETE FROM employee_departments d
-		  WHERE d.department_id = $1 AND EXISTS (SELECT 1 FROM employee_departments t WHERE t.department_id = $2 AND t.employee_id = d.employee_id)`, []any{id, targetID}},
-		// Everyone left in the old department is moved below, without touching their record: each of them gets the
-		// change in their own history, by name, while both departments can still be read.
-		{`INSERT INTO employee_audit_logs (employee_id, action, field_name, old_value, new_value, changed_by, changed_at, remark)
+	// Everyone in the old department gets the change in their own record, by name, while both departments can still
+	// be read. Someone already in the target did not move and gets no row.
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO employee_audit_logs (employee_id, action, field_name, old_value, new_value, changed_by, changed_at, remark)
 		  SELECT d.employee_id, 'update', 'department', src.name, dst.name, $3, NOW(), '部门合并'
 		    FROM employee_departments d
 		    JOIN departments src ON src.id = $1
 		    JOIN departments dst ON dst.id = $2
-		   WHERE d.department_id = $1`, []any{id, targetID, changedBy}},
-		{`UPDATE employee_departments SET department_id = $2 WHERE department_id = $1`, []any{id, targetID}},
-		{`UPDATE wecom_department_map SET department_id = $2 WHERE department_id = $1`, []any{id, targetID}},
+		   WHERE d.department_id = $1
+		     AND NOT EXISTS (SELECT 1 FROM employee_departments t
+		                      WHERE t.department_id = $2 AND t.employee_id = d.employee_id)`, id, targetID, changedBy); err != nil {
+		return fmt.Errorf("failed to write the merge into the employees' history: %w", err)
 	}
-	for _, step := range steps {
-		if _, err := tx.Exec(ctx, step.q, step.args...); err != nil {
-			return fmt.Errorf("failed to hand the department's people over: %w", err)
+
+	rows, err := tx.Query(ctx, `SELECT employee_id FROM employee_departments WHERE department_id = $1 ORDER BY employee_id`, id)
+	if err != nil {
+		return fmt.Errorf("failed to read the department's people: %w", err)
+	}
+	var employeeIDs []int
+	for rows.Next() {
+		var employeeID int
+		if err := rows.Scan(&employeeID); err != nil {
+			rows.Close()
+			return fmt.Errorf("failed to read the department's people: %w", err)
 		}
+		employeeIDs = append(employeeIDs, employeeID)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("failed to read the department's people: %w", err)
+	}
+
+	// Then, one person at a time: they are in the target from today on, and keep the main-department and leader
+	// marks they had; someone already in the target keeps both (the OR of the two rows).
+	today := bizdate.Today(time.Now())
+	for _, employeeID := range employeeIDs {
+		current, primary, err := posting.Current(ctx, tx, employeeID)
+		if err != nil {
+			return fmt.Errorf("failed to read the employee's departments: %w", err)
+		}
+		wasLeader := false
+		moved := make([]posting.Dept, 0, len(current))
+		inTarget := false
+		for _, d := range current {
+			if d.DepartmentID == id {
+				wasLeader = d.IsLeader
+				continue
+			}
+			if d.DepartmentID == targetID {
+				inTarget = true
+			}
+			moved = append(moved, d)
+		}
+		if !inTarget {
+			moved = append(moved, posting.Dept{DepartmentID: targetID})
+		}
+		for i := range moved {
+			if moved[i].DepartmentID == targetID {
+				moved[i].IsLeader = moved[i].IsLeader || wasLeader
+			}
+		}
+		if primary == id {
+			primary = targetID
+		}
+		if err := posting.Apply(ctx, tx, posting.Change{
+			EmployeeID:    employeeID,
+			Departments:   moved,
+			PrimaryID:     primary,
+			EffectiveDate: today,
+			Source:        posting.SourceManual,
+			Reason:        "部门合并",
+			ChangedBy:     changedBy,
+		}); err != nil {
+			return fmt.Errorf("failed to move the department's people: %w", err)
+		}
+	}
+
+	if _, err := tx.Exec(ctx, `UPDATE wecom_department_map SET department_id = $2 WHERE department_id = $1`, id, targetID); err != nil {
+		return fmt.Errorf("failed to hand the department's people over: %w", err)
 	}
 	res, err := tx.Exec(ctx, `UPDATE departments SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL`, id, time.Now())
 	if err != nil {

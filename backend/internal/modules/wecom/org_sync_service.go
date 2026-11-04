@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/dgt-saas/backend/internal/modules/company"
+	"github.com/dgt-saas/backend/internal/modules/posting"
 	"github.com/dgt-saas/backend/internal/modules/wecom/client"
+	"github.com/dgt-saas/backend/internal/pkg/bizdate"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/jackc/pgx/v5"
@@ -1668,19 +1670,26 @@ func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, tx pgx.Tx,
 	return writeEmployeeDepartments(ctx, tx, employeeID, local, leader, primaryDepartmentIndex(wxIDs, mainDeptWxID))
 }
 
-// writeEmployeeDepartments replaces an employee's departments with local (the one at primaryIdx primary).
+// writeEmployeeDepartments makes local an employee's departments (the one at primaryIdx primary), through the one
+// write path of a person's departments: the record of the move and the current view stay in step, and a sync that
+// changes nothing writes nothing.
 func writeEmployeeDepartments(ctx context.Context, tx pgx.Tx, employeeID int, local []int, leader map[int]bool, primaryIdx int) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM employee_departments WHERE employee_id = $1`, employeeID); err != nil {
-		return err
+	depts := make([]posting.Dept, 0, len(local))
+	for _, dept := range local {
+		depts = append(depts, posting.Dept{DepartmentID: dept, IsLeader: leader[dept]})
 	}
-	for i, dept := range local {
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO employee_departments (employee_id, department_id, is_leader, is_primary, created_at)
-			VALUES ($1, $2, $3, $4, $5)`, employeeID, dept, leader[dept], i == primaryIdx, time.Now()); err != nil {
-			return err
-		}
+	primary := 0
+	if primaryIdx >= 0 && primaryIdx < len(local) {
+		primary = local[primaryIdx]
 	}
-	return nil
+	return posting.Apply(ctx, tx, posting.Change{
+		EmployeeID:    employeeID,
+		Departments:   depts,
+		PrimaryID:     primary,
+		EffectiveDate: bizdate.Today(time.Now()),
+		Source:        posting.SourceWeCom,
+		Reason:        "企业微信通讯录同步",
+	})
 }
 
 // primaryDepartmentIndex returns the index of the WeCom main department in

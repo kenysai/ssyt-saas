@@ -10,6 +10,7 @@ INSERT INTO employees (name, employee_no, status, position, company_id, hire_dat
   ('李四','SS00002','active','产品经理',  (SELECT id FROM companies WHERE name='我司'),'2024-01-01'),
   ('王五','SS00003','active','开发工程师',(SELECT id FROM companies WHERE name='我司'),'2024-01-01');
 INSERT INTO employee_departments (employee_id, department_id, is_primary) VALUES (1,2,TRUE),(2,3,TRUE),(3,4,TRUE);
+INSERT INTO employee_postings (employee_id, department_id, is_primary, valid_from, source) VALUES (1,2,TRUE,'2024-01-01','baseline'),(2,3,TRUE,'2024-01-01','baseline'),(3,4,TRUE,'2024-01-01','baseline');
 UPDATE companies SET employee_no_next = 4 WHERE name='我司';
 UPDATE users SET employee_id = 1 WHERE id = 't-dept';
 

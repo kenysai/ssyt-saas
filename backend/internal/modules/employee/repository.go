@@ -482,42 +482,6 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 	return nil
 }
 
-// AssignDepartment assigns employee to a department
-func (r *Repository) AssignDepartment(ctx context.Context, employeeID, departmentID int, isLeader, isPrimary bool) error {
-	// If isPrimary, first remove primary flag from other departments
-	if isPrimary {
-		if _, err := r.pool.Exec(ctx, `UPDATE employee_departments SET is_primary = FALSE WHERE employee_id = $1`, employeeID); err != nil {
-			return fmt.Errorf("failed to reset primary department: %w", err)
-		}
-	}
-
-	query := `
-		INSERT INTO employee_departments (employee_id, department_id, is_leader, is_primary, created_at)
-		VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (employee_id, department_id)
-		DO UPDATE SET is_leader = $3, is_primary = $4
-	`
-
-	_, err := r.pool.Exec(ctx, query, employeeID, departmentID, isLeader, isPrimary, time.Now())
-	if err != nil {
-		return fmt.Errorf("failed to assign department: %w", err)
-	}
-
-	return nil
-}
-
-// RemoveDepartment removes employee from a department
-func (r *Repository) RemoveDepartment(ctx context.Context, employeeID, departmentID int) error {
-	query := `DELETE FROM employee_departments WHERE employee_id = $1 AND department_id = $2`
-
-	_, err := r.pool.Exec(ctx, query, employeeID, departmentID)
-	if err != nil {
-		return fmt.Errorf("failed to remove department: %w", err)
-	}
-
-	return nil
-}
-
 // listEmployeeDepartmentIDs returns just the department IDs for an employee
 // (lightweight, used for data_scope checks).
 func (r *Repository) listEmployeeDepartmentIDs(ctx context.Context, employeeID int) []int {

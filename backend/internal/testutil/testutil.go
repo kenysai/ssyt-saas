@@ -657,6 +657,9 @@ func (e *Env) Employee(t testing.TB, name string, deptIDs ...int) int {
 		VALUES ($1,$2,'active',$3,'2024-01-01') RETURNING id`, name, fmt.Sprintf("TST%05d", empSeq), e.DefaultCompanyID(t))
 	for i, d := range deptIDs {
 		e.Exec(t, `INSERT INTO employee_departments (employee_id, department_id, is_primary) VALUES ($1,$2,$3)`, id, d, i == 0)
+		// and the record of it, as every write of a person's departments leaves one
+		e.Exec(t, `INSERT INTO employee_postings (employee_id, department_id, is_primary, valid_from, source)
+			VALUES ($1,$2,$3,'2024-01-01','baseline')`, id, d, i == 0)
 	}
 	return id
 }

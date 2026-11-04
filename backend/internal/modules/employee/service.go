@@ -10,6 +10,7 @@ import (
 
 	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/company"
+	"github.com/dgt-saas/backend/internal/modules/posting"
 	"github.com/dgt-saas/backend/internal/pkg/bizdate"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/jackc/pgx/v5"
@@ -269,6 +270,29 @@ func (s *Service) CreateWith(ctx context.Context, req *CreateEmployeeRequest, ch
 			return nil, fmt.Errorf("log the new employee's assignment: %w", err)
 		}
 	}
+	// The departments belong to the person from the hiring date on, and are written with the person: without an
+	// explicit main department, the first one is the main one.
+	if len(req.DepartmentIDs) > 0 {
+		depts := make([]posting.Dept, 0, len(req.DepartmentIDs))
+		for _, deptID := range req.DepartmentIDs {
+			depts = append(depts, posting.Dept{DepartmentID: deptID})
+		}
+		from := bizdate.Today(time.Now())
+		if emp.HireDate != nil {
+			from = *emp.HireDate
+		}
+		if err := posting.Apply(ctx, tx, posting.Change{
+			EmployeeID:    emp.ID,
+			Departments:   depts,
+			PrimaryID:     pickPrimaryDept(req.PrimaryDeptID, 0, req.DepartmentIDs),
+			EffectiveDate: from,
+			Source:        posting.SourceManual,
+			Reason:        "新建员工",
+			ChangedBy:     changedBy,
+		}); err != nil {
+			return nil, err
+		}
+	}
 	if opt.AfterInsert != nil {
 		if err := opt.AfterInsert(ctx, tx, emp); err != nil {
 			return nil, err
@@ -276,17 +300,6 @@ func (s *Service) CreateWith(ctx context.Context, req *CreateEmployeeRequest, ch
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
-	}
-
-	// Assign departments; without an explicit primary, the first one becomes primary.
-	primaryDeptID := pickPrimaryDept(req.PrimaryDeptID, 0, req.DepartmentIDs)
-	for _, deptID := range req.DepartmentIDs {
-		isPrimary := deptID == primaryDeptID
-		if err := s.repo.AssignDepartment(ctx, emp.ID, deptID, false, isPrimary); err != nil {
-			// The employee row is already created; don't fail the request.
-			zap.L().Warn("failed to assign department to new employee",
-				zap.Int("employee_id", emp.ID), zap.Int("department_id", deptID), zap.Error(err))
-		}
 	}
 
 	// Create audit log
@@ -761,17 +774,16 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 			})
 		}
 
-		// Replace all existing department assignments
-		for _, ed := range existingDepts {
-			if err := s.repo.RemoveDepartment(ctx, emp.ID, ed.DepartmentID); err != nil {
-				return nil, err
+		// Replace all existing department assignments. The edit has no leader marks of its own: who leads a
+		// department is departments.leader_id.
+		if err := s.changeDepartments(ctx, emp.ID, changedBy, "编辑员工资料", func([]posting.Dept, int) ([]posting.Dept, int) {
+			depts := make([]posting.Dept, 0, len(*req.DepartmentIDs))
+			for _, deptID := range *req.DepartmentIDs {
+				depts = append(depts, posting.Dept{DepartmentID: deptID})
 			}
-		}
-		for _, deptID := range *req.DepartmentIDs {
-			isPrimary := deptID == effectivePrimaryDeptID
-			if err := s.repo.AssignDepartment(ctx, emp.ID, deptID, false, isPrimary); err != nil {
-				return nil, err
-			}
+			return depts, effectivePrimaryDeptID
+		}); err != nil {
+			return nil, err
 		}
 	}
 
@@ -844,7 +856,27 @@ func (s *Service) AssignDepartment(ctx context.Context, employeeID int, req *Ass
 		return err
 	}
 
-	if err := s.repo.AssignDepartment(ctx, employeeID, req.DepartmentID, req.IsLeader, req.IsPrimary); err != nil {
+	// The set to keep is today's set plus this department, and the main department stays as it is unless this one is
+	// asked to be it: joining a second department does not move the main one.
+	err = s.changeDepartments(ctx, employeeID, changedBy, "加入部门", func(current []posting.Dept, primary int) ([]posting.Dept, int) {
+		depts := make([]posting.Dept, 0, len(current)+1)
+		seen := false
+		for _, d := range current {
+			if d.DepartmentID == req.DepartmentID {
+				d.IsLeader = d.IsLeader || req.IsLeader
+				seen = true
+			}
+			depts = append(depts, d)
+		}
+		if !seen {
+			depts = append(depts, posting.Dept{DepartmentID: req.DepartmentID, IsLeader: req.IsLeader})
+		}
+		if req.IsPrimary {
+			primary = req.DepartmentID
+		}
+		return depts, primary
+	})
+	if err != nil {
 		return err
 	}
 
@@ -859,6 +891,37 @@ func (s *Service) AssignDepartment(ctx context.Context, employeeID int, req *Ass
 	})
 
 	return nil
+}
+
+// changeDepartments changes a person's departments as of today, in a transaction of its own: the current set is read
+// there and the change written there, so the record and the current view are written together and two callers cannot
+// overwrite each other's departments. build is given today's set and main department and returns the set to keep.
+func (s *Service) changeDepartments(ctx context.Context, employeeID int, changedBy, reason string,
+	build func(current []posting.Dept, primary int) ([]posting.Dept, int)) error {
+	tx, err := s.dbPool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	current, primary, err := posting.Current(ctx, tx, employeeID)
+	if err != nil {
+		return err
+	}
+	depts, primaryAfter := build(current, primary)
+
+	if err := posting.Apply(ctx, tx, posting.Change{
+		EmployeeID:    employeeID,
+		Departments:   depts,
+		PrimaryID:     primaryAfter,
+		EffectiveDate: bizdate.Today(time.Now()),
+		Source:        posting.SourceManual,
+		Reason:        reason,
+		ChangedBy:     changedBy,
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // checkDepartments returns ErrDepartmentNotFound (with the id) for the first id that is not a live department.
@@ -880,7 +943,19 @@ func (s *Service) RemoveDepartment(ctx context.Context, employeeID, departmentID
 		return err
 	}
 
-	if err := s.repo.RemoveDepartment(ctx, employeeID, departmentID); err != nil {
+	err = s.changeDepartments(ctx, employeeID, changedBy, "移出部门", func(current []posting.Dept, primary int) ([]posting.Dept, int) {
+		depts := make([]posting.Dept, 0, len(current))
+		for _, d := range current {
+			if d.DepartmentID != departmentID {
+				depts = append(depts, d)
+			}
+		}
+		if primary == departmentID {
+			primary = 0 // the main department left: nobody is the main one, as before
+		}
+		return depts, primary
+	})
+	if err != nil {
 		return err
 	}
 
