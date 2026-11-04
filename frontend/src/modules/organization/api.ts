@@ -50,6 +50,7 @@ export interface DepartmentUsage {
   member_count: number
   mapping_count: number
   child_count: number
+  project_count: number         // projects attributed to it as their BU
 }
 
 export interface ImportDepartmentRow {

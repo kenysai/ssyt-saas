@@ -33,6 +33,8 @@ export function DepartmentDeleteDialog({ department, departments, onClose, onDel
   })
   const usage = usageData?.success ? usageData.data : null
   const inUse = !!usage && (usage.member_count > 0 || usage.mapping_count > 0)
+  // Projects are not handed over with the people: while the department is their BU, it cannot go at all.
+  const hasProjects = !!usage && usage.project_count > 0
 
   const close = () => {
     setMoveTo(null)
@@ -57,6 +59,8 @@ export function DepartmentDeleteDialog({ department, departments, onClose, onDel
       <DialogContent>
         {usageLoading || !usage ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><CircularProgress size={24} /></Box>
+        ) : hasProjects ? (
+          <Alert severity="warning">{t('deptSettings.delete.hasProjects', { name: department?.name, count: usage.project_count })}</Alert>
         ) : usage.child_count > 0 ? (
           <Alert severity="warning">{t('deptSettings.delete.hasChildren', { name: department?.name })}</Alert>
         ) : inUse ? (
@@ -82,10 +86,10 @@ export function DepartmentDeleteDialog({ department, departments, onClose, onDel
         <Button
           variant="contained"
           color="error"
-          disabled={!usage || usage.child_count > 0 || deleteMutation.isPending || (inUse && !moveTo)}
+          disabled={!usage || hasProjects || usage.child_count > 0 || deleteMutation.isPending || (inUse && !moveTo)}
           onClick={() => department && deleteMutation.mutate({ id: department.id, to: moveTo?.id })}
         >
-          {inUse ? t('deptSettings.delete.confirmMove') : t('common.action.delete')}
+          {inUse && !hasProjects ? t('deptSettings.delete.confirmMove') : t('common.action.delete')}
         </Button>
       </DialogActions>
     </Dialog>

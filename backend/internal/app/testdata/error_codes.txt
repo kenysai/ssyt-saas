@@ -138,6 +138,7 @@ COMPANY_VERSION_CONFLICT	409	公司资料已被其他操作更新，请刷新后
 DEPARTMENT_CHANGED	409	部门在移动过程中被修改，请刷新后重试
 DEPARTMENT_CYCLE	400	不能把部门移到它自己或它的下级部门下
 DEPARTMENT_HAS_CHILDREN	400	部门下还有子部门，不能删除
+DEPARTMENT_HAS_PROJECTS	409	仍有 {{count}} 个项目属于这个BU，请先修改这些项目的所属BU
 DEPARTMENT_IMPORT_PARENT_NOT_FOUND	400	找不到上级部门“{{path}}”
 DEPARTMENT_IN_USE	409	部门下还有人员或企业微信映射，请选择转移到的部门
 DEPARTMENT_MERGE_INTO_SELF	400	部门不能合并到自己

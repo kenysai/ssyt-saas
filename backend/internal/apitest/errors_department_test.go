@@ -33,6 +33,9 @@ func TestDepartmentErrorCodes(t *testing.T) {
 	leaf := env.Department(t, "Leaf", 0)
 	busy := env.Department(t, "Busy", 0)
 	env.Employee(t, "在部门", busy)
+	buWithProject := env.Department(t, "BU-WithProject", 0)
+	env.Exec(t, `INSERT INTO projects (client_id, name, status, bu_id) VALUES ($1, 'BU 下的项目', 'active', $2)`,
+		env.Client(t, "C-BU"), buWithProject)
 	gone := env.Department(t, "Gone", 0)
 	env.Exec(t, `UPDATE departments SET deleted_at = NOW() WHERE id = $1`, gone)
 	before := env.QueryInt(t, `SELECT count(*) FROM departments WHERE deleted_at IS NULL`)
@@ -66,6 +69,12 @@ func TestDepartmentErrorCodes(t *testing.T) {
 		{name: "delete with children", method: "DELETE", path: "/api/departments/" + itoa(root), status: 400, code: "DEPARTMENT_HAS_CHILDREN"},
 		{name: "delete in use", method: "DELETE", path: "/api/departments/" + itoa(busy), status: 409, code: "DEPARTMENT_IN_USE",
 			details: map[string]any{"reason": "department_in_use", "member_count": "1", "mapping_count": "0"}},
+		// Projects are not handed over with the people: a BU that still carries them is not deleted or merged away.
+		{name: "delete a BU with projects", method: "DELETE", path: "/api/departments/" + itoa(buWithProject), status: 409, code: "DEPARTMENT_HAS_PROJECTS",
+			details: map[string]any{"count": "1"}},
+		{name: "merge a BU with projects", method: "DELETE", path: "/api/departments/" + itoa(buWithProject) + "?move_to=" + itoa(leaf), status: 409, code: "DEPARTMENT_HAS_PROJECTS"},
+		{name: "move a BU with projects under a department", method: "PUT", path: "/api/departments/" + itoa(buWithProject) + "/move",
+			body: map[string]any{"parent_id": root}, status: 409, code: "DEPARTMENT_HAS_PROJECTS", details: map[string]any{"count": "1"}},
 		{name: "merge into itself", method: "DELETE", path: "/api/departments/" + itoa(busy) + "?move_to=" + itoa(busy), status: 400, code: "DEPARTMENT_MERGE_INTO_SELF"},
 		{name: "move_to not a number", method: "DELETE", path: "/api/departments/" + itoa(busy) + "?move_to=abc", status: 400, code: "REQUEST_PARAM_INVALID",
 			details: map[string]any{"param": "move_to"}},
@@ -79,6 +88,12 @@ func TestDepartmentErrorCodes(t *testing.T) {
 			status: 404, code: "DEPARTMENT_NOT_FOUND"},
 		{name: "import empty", method: "POST", path: "/api/departments/import", body: map[string]any{"rows": []any{}}, status: 400, code: "IMPORT_NO_ROWS"},
 	})
+
+	// Reordering among the top-level departments keeps it a BU, so that move is still allowed.
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/departments/"+itoa(buWithProject)+"/move", map[string]any{"parent_id": 0, "index": 0}), 200)
+	if n := env.QueryInt(t, `SELECT count(*) FROM departments WHERE parent_id IS NULL AND id = $1`, buWithProject); n != 1 {
+		t.Error("reordering a BU moved it out of the top level")
+	}
 
 	if n := env.QueryInt(t, `SELECT count(*) FROM departments WHERE deleted_at IS NULL`); n != before {
 		t.Errorf("refused requests changed the departments: %d live, want %d", n, before)

@@ -25,6 +25,9 @@ var (
 	// them over to was given. Deleting it anyway would leave them pointing at a department that no longer exists.
 	// Its details say what is in the way (see departmentInUse).
 	ErrDepartmentInUse = apperrors.Def(http.StatusConflict, "DEPARTMENT_IN_USE", "部门下还有人员或企业微信映射，请选择转移到的部门")
+	// ErrDepartmentHasProjects: projects are attributed to this department as their BU. There is nowhere to hand
+	// them over to, so the projects are moved to another BU first.
+	ErrDepartmentHasProjects = apperrors.Def(http.StatusConflict, "DEPARTMENT_HAS_PROJECTS", "仍有 {{count}} 个项目属于这个BU，请先修改这些项目的所属BU")
 )
 
 // departmentInUse is ErrDepartmentInUse with the counts the screen shows (as strings, as the frontend reads them).
@@ -250,6 +253,17 @@ func (s *Service) Move(ctx context.Context, id int, req *MoveDepartmentRequest) 
 		}
 		parent = req.ParentID
 	}
+	// A BU is a top-level department and projects are attributed to it by id: taken under another department it stops
+	// being a BU while the projects keep pointing at it. They are moved to another BU first, as for a deletion.
+	if parent != nil && dept.ParentID == nil {
+		usage, err := s.repo.Usage(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if usage.Projects > 0 {
+			return nil, ErrDepartmentHasProjects.With("count", strconv.Itoa(usage.Projects))
+		}
+	}
 	if err := s.repo.MoveDepartment(ctx, id, parent, req.Index); err != nil {
 		return nil, err
 	}
@@ -287,6 +301,16 @@ func (s *Service) Delete(ctx context.Context, id int, moveTo *int) error {
 		return ErrDepartmentHasChildren
 	}
 
+	usage, err := s.repo.Usage(ctx, id)
+	if err != nil {
+		return err
+	}
+	// Projects stay where they are when people are handed over, so a BU that still carries projects cannot be
+	// deleted or merged away: the DB would refuse it (projects.bu_id) and the projects would lose their side.
+	if usage.Projects > 0 {
+		return ErrDepartmentHasProjects.With("count", strconv.Itoa(usage.Projects))
+	}
+
 	if moveTo != nil {
 		if *moveTo == id {
 			return ErrBadMergeTarget
@@ -301,10 +325,6 @@ func (s *Service) Delete(ctx context.Context, id int, moveTo *int) error {
 		return s.repo.DeleteMovingTo(ctx, id, *moveTo)
 	}
 
-	usage, err := s.repo.Usage(ctx, id)
-	if err != nil {
-		return err
-	}
 	if usage.Members > 0 || usage.Mappings > 0 {
 		return departmentInUse(*usage)
 	}

@@ -4185,6 +4185,7 @@
       "inUse": "\"{{name}}\" still has {{members}} employee(s) and {{mappings}} WeCom mapping(s). Choose the department to hand them to: they are moved and the department is deleted in one step.",
       "moveTo": "Move them to",
       "confirmMove": "Move and delete",
+      "hasProjects": "\"{{name}}\" is still the BU of {{count}} project(s). Move them to another BU first.",
       "hasChildren": "\"{{name}}\" still has sub-departments. Move or delete them first."
     },
     "toast": {
@@ -5001,6 +5002,7 @@
     "DEPARTMENT_CHANGED": "The department changed while it was being moved. Refresh and try again.",
     "DEPARTMENT_CYCLE": "A department cannot be placed under itself or one of its sub-departments.",
     "DEPARTMENT_HAS_CHILDREN": "The department has sub-departments and cannot be deleted.",
+    "DEPARTMENT_HAS_PROJECTS": "{{count}} project(s) still belong to this BU. Move them to another BU first.",
     "DEPARTMENT_IMPORT_PARENT_NOT_FOUND": "Parent department \"{{path}}\" not found.",
     "DEPARTMENT_IN_USE": "The department still has people or WeCom mappings. Choose where to move them.",
     "DEPARTMENT_MERGE_INTO_SELF": "A department cannot be merged into itself.",

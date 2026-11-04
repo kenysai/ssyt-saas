@@ -66,6 +66,7 @@ type DepartmentUsage struct {
 	Members  int `json:"member_count"`  // employees (not deleted) in it
 	Mappings int `json:"mapping_count"` // WeCom departments that stand for it
 	Children int `json:"child_count"`   // sub-departments
+	Projects int `json:"project_count"` // projects attributed to it as their BU
 }
 
 // MoveDepartmentRequest puts a department under another parent (or at the top level) at a position among its new
