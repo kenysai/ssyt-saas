@@ -106,6 +106,7 @@
 - 金额 = 人月 × 该员工职级在当月的**标准单价**。**项目 BU（借入方）向人员 BU（借出方）支付**：借出方记内部收入，借入方记内部成本。
 - 人员没有任职部门、或项目没有 BU 的行列为异常，**有异常的月份不能关账**。
 - 首个结算月 = 上线当月，不追溯以前的月份。
+  已落地：`settlement.LaunchMonth`（默认 `2026-11`，迁移与页面都在这个月上线）。早于它的月份照样能看见草稿金额——那个月本来会花多少钱是诚实的数字——但视图给出 `blocked_reason: before_launch`，关账返回 409 `SETTLEMENT_BEFORE_LAUNCH`（带 `month` 与最早可关的 `first`），一行都不写。测试套件要结算比上线更早的月份（那是唯一没有被别的用例数据碰过的月份），所以 `SETTLEMENT_LAUNCH_MONTH` 可以把它前移：E2E 用 `2023-01`（`scripts/test-backend.sh`），API 套件的 `TestMain` 直接改这个变量。生产不设这个变量，拿到的是严格的那个默认值。
 
 ### 4.2 数据
 
@@ -137,6 +138,7 @@
 - 顶部选月份（`type="month"`，默认当月），旁边是状态（草稿 / 已关账 + 关账人与时间），再往右是格式选择、导出、刷新、关账。
 - 按 BU 对 BU 汇总的矩阵：行是借出方、列是借入方，同一对只出现一次，带行/列/总计；空单元格显示 `-`。
 - 明细（人、项目、人月、单价、金额）与调整明细分开列表，调整行标出原月份。
+- 早于内部结算开始月份的那一月显示一条说明（`blocked_reason: before_launch`），关账按钮禁用：那个月不参与结算。
 - 异常列表，每条带去修正的链接（`no_department`/`no_supply_bu` → 员工、`project_missing`/`project_without_bu` → 项目、`no_level`/`no_rate` → 系统设置 → 职级单价）。有异常时关账按钮禁用，并说明有几条要处理；看不到全部异常的 BU 负责人看到的是"本月有异常，处理完才能关账"，不会显示成"0 条"。
 - 关账按钮只给 `settlement:manage`，点击后二次确认（标题带月份），成功后列表就地刷新成已关账。
 
@@ -218,6 +220,8 @@
 
 **P3：入口与清理**
 11. 项目团队页签、员工时间线、资源调度页、菜单调整。
+    - ~~员工时间线 + 补录调岗生效日~~（已完成）：抽屉里新增只读页签「任职与投入」，两段都读记录本身——`employee_postings`（部门、是否主部门、`[from, to)`）与 `project_assignments`（项目、状态、占比、加入/离场/计划离场，`planned_leave` 单独显示，计划不是历史），`GET /api/employees/:id/timeline`。编辑员工的表单加「生效日期」（默认今天），`PUT /api/employees/:id` 收 `effective_date` 并把它交给 `posting`：有记录之后拒绝未来日期、早于记录第一天就夹紧到第一天、严格落在中间则 400（`REQUEST_FIELD_INVALID`，`field: effective_date`）。`POST/DELETE /api/employees/:id/departments` 不开放这个字段——它们代表"现在"，补录只走整体编辑。
+    - 仍未做：项目团队页签、资源调度页改造、菜单调整。
 12. 数据权限拆成两个维度。
 13. 清理：`allocation_adjustments` 由结算调整取代，前端没有页面在用，下线；删除 `monthly_allocation_snapshots`、`allocation_validation_runs`、`/recalculate`；拆出驻场档案（员工 × 客户：外部工号、对接人、导师、客户认证）。
 
