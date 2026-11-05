@@ -1,9 +1,14 @@
 package settlement
 
 import (
-	"github.com/dgt-saas/backend/internal/modules/auth"
-	"github.com/dgt-saas/backend/internal/pkg/response"
+	"fmt"
+	"time"
+
 	"github.com/gin-gonic/gin"
+
+	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/pkg/bizdate"
+	"github.com/dgt-saas/backend/internal/pkg/response"
 )
 
 type Handler struct {
@@ -25,6 +30,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		g.POST("/rates", manage, h.CreateRate)
 		g.GET("/months/:month", view, h.GetMonth)
 		g.POST("/months/:month/close", manage, h.CloseMonth)
+		g.GET("/months/:month/export", view, h.ExportMonth)
 	}
 }
 
@@ -61,6 +67,36 @@ func (h *Handler) CloseMonth(c *gin.Context) {
 		return
 	}
 	response.OK(c, view)
+}
+
+// ExportMonth handles GET /settlement/months/:month/export?format=xlsx|csv: the month as a file, holding what the
+// caller may read of it.
+func (h *Handler) ExportMonth(c *gin.Context) {
+	month, err := parseMonth(c.Param("month"))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	reach, err := h.reach(c)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	view, err := h.service.Month(c.Request.Context(), month, reach)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	data, contentType, ext, err := ExportFile(view, c.DefaultQuery("format", "xlsx"))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	name := fmt.Sprintf("settlement-%s-%s.%s", month.Format("200601"), bizdate.Today(time.Now()).Format("20060102"), ext)
+	c.Header("Content-Disposition", `attachment; filename="`+name+`"`)
+	c.Header("Cache-Control", "no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Data(200, contentType, data)
 }
 
 // reach is what the caller may read: everything for whoever closes the months, only the pairs of their own BUs for

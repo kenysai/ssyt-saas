@@ -59,6 +59,10 @@ func safeCell(s string) string {
 	return s
 }
 
+// SafeTable makes a table safe to open in a spreadsheet (every text cell and the headers), for the exports that
+// live in other modules and build their own table.
+func SafeTable(t Table) Table { return safeTable(t) }
+
 // safeTable makes every text cell (and the headers) of the table safe.
 func safeTable(t Table) Table {
 	for i, c := range t.Columns {
