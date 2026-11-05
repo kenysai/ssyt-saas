@@ -42,12 +42,6 @@ test.describe('written exam: from the paper to the grading', () => {
     await drawer.getByRole('tab', { name: t('recruit.drawer.exam') }).click()
     return drawer
   }
-  /** What the HR page shows after something happened elsewhere: the tab read again. */
-  async function reread(drawer: ReturnType<Page['getByRole']>) {
-    await drawer.getByRole('tab', { name: t('recruit.drawer.offer') }).click()
-    await drawer.getByRole('tab', { name: t('recruit.drawer.exam') }).click()
-  }
-
   /** A browser with no login at all: what the candidate has, on a phone-sized screen. */
   async function candidateBrowser(browser: Browser) {
     const context = await browser.newContext({ baseURL: WEB_ORIGIN, locale: 'zh-CN', viewport: { width: 420, height: 900 }, storageState: { cookies: [], origins: [] } })
@@ -64,7 +58,22 @@ test.describe('written exam: from the paper to the grading', () => {
     return { exam, link: link.link }
   }
 
-  test('HR writes a paper, the candidate answers it by the link without logging in, HR grades it, adds a follow-up to the interview questions, and reviews a score', async ({ page, browser, context }) => {
+  /** An exam handed in through its link (started, answered, submitted): the way a journey that is about the grading gets there. */
+  async function handedInExam(candidateId: number) {
+    const { exam, link } = await sentExam(candidateId) // a path: /public/exam/<token>
+    const token = link.split('/').pop()!
+    const anon = await request.newContext({ baseURL: BACKEND_URL })
+    try {
+      expect((await anon.post(`/api/exam-link/${token}/start`)).ok()).toBe(true)
+      const sub = await anon.post(`/api/exam-link/${token}/submit`, { data: { answers: { 1: 'A', 2: 'B', 3: '我会先拆解订单状态，再设计对账流程。', 4: 'def f(x):\n  return x + 1' }, auto_submitted: false } })
+      expect(sub.ok()).toBe(true)
+    } finally {
+      await anon.dispose()
+    }
+    return exam
+  }
+
+  test('HR writes a paper, and the candidate answers it by the link without logging in', async ({ page, browser, context }) => {
     const cand = await makeCandidate('Cand')
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
 
@@ -162,9 +171,17 @@ test.describe('written exam: from the paper to the grading', () => {
     expect(handed).toMatchObject({ status: 'submitted', display_state: 'submitted', submit_kind: 'candidate' })
     expect(handed.answers).toMatchObject({ 1: 'A', 2: 'B' })
     expect(handed.objective_score).toBeGreaterThan(0)
+  })
+
+  test('HR grades the handed-in paper, adds a follow-up to the interview questions, and reviews a score', async ({ page, browser }) => {
+    // a paper handed in through its link, so that this journey starts where the grading does
+    const cand = await makeCandidate('Cand')
+    await handedInExam(cand.id)
+    const drawer = await openDrawer(page, cand)
+    const card = drawer.getByTestId('exam-card')
 
     // 5. HR sees it waiting to be graded, with the objective score
-    await reread(drawer)
+    const [handed] = await examsOf(cand.id)
     await expect(card.getByTestId('exam-state')).toHaveText(t('recruit.exam.state.submitted'))
     await expect(card).toContainText(t('recruit.exam.card.objectiveOnly', { got: handed.objective_score!, full: handed.questions.questions.filter((q) => q.type === 'single_choice').reduce((s, q) => s + q.score, 0) }))
 
