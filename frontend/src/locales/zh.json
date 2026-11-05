@@ -218,6 +218,44 @@
       "unknown": "未知"
     }
   },
+  "settlement": {
+    "nav": {
+      "rateCard": "职级单价"
+    },
+    "rateCard": {
+      "title": "职级单价",
+      "intro": "内部结算 = 人月 × 该员工职级当月的标准单价。单价只增不改：新增一条即从生效日期起生效，已经关账的月份仍用关账时的价格。",
+      "action": {
+        "add": "新增单价"
+      },
+      "column": {
+        "level": "职级",
+        "rate": "单价（元/月）",
+        "validFrom": "生效日期",
+        "createdBy": "录入人",
+        "createdAt": "录入时间",
+        "current": "当前"
+      },
+      "dialog": {
+        "create": "新增职级单价",
+        "note": "生效日期必须晚于该职级最近一条，否则请选择更晚的日期"
+      },
+      "field": {
+        "level": "职级",
+        "rate": "单价（元/月）",
+        "validFrom": "生效日期"
+      },
+      "toast": {
+        "createSuccess": "单价已新增",
+        "createError": "新增单价失败",
+        "rateRequired": "请填写大于 0 的单价",
+        "dateRequired": "请选择生效日期"
+      },
+      "message": {
+        "empty": "还没有单价，新增一条后内部结算才能算出金额"
+      }
+    }
+  },
   "settings": {
     "nav": {
       "deptMap": "部门对应",
@@ -239,7 +277,8 @@
       "orgDataGroup": "组织与数据",
       "systemGroup": "系统",
       "wecomGroup": "企业微信",
-      "wecomSync": "部门同步"
+      "wecomSync": "部门同步",
+      "rateCard": "职级单价"
     },
     "general": {
       "title": "语言",
@@ -5069,6 +5108,10 @@
     "PROJECT_OWNER_NOT_FOUND": "所选负责人不存在",
     "PROJECT_STATUS_INVALID": "无效的项目状态",
     "PROJECT_STATUS_TRANSITION_INVALID": "当前状态下不能执行这个状态变更",
+    "RATE_CARD_BACKDATED": "只能追加比 {{latest}} 更晚生效的单价",
+    "RATE_CARD_EXISTS": "该职级在这一天已有单价",
+    "RATE_CARD_LEVEL_INVALID": "职级不正确",
+    "RATE_CARD_RATE_INVALID": "单价必须大于 0",
     "REORDER_NO_ITEMS": "没有需要排序的项目",
     "REPORT_FILE_NOT_FOUND": "文件不存在或已过期",
     "REPORT_FORMAT_UNSUPPORTED": "不支持的导出格式",
@@ -5272,6 +5315,7 @@
       "menu_codes": "菜单",
       "model": "型号",
       "month": "月份",
+      "monthly_rate": "单价",
       "moves": "按企业微信移动的部门",
       "name": "名称",
       "names": "采用企业微信名称的部门",
@@ -5361,6 +5405,7 @@
       "unit_price": "单价",
       "username": "用户名",
       "value": "设置值",
+      "valid_from": "生效日期",
       "vat_number": "VAT / 税号",
       "warranty_expiry": "保修到期日",
       "wecom_id": "企业微信部门 ID",

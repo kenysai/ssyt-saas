@@ -12,6 +12,7 @@ import { DepartmentMapPage } from '@/modules/wecom/pages/DepartmentMapPage'
 import { CompanySettings } from '@/modules/company/components/CompanySettings'
 import { WorkplaceSettings } from '@/modules/workplace/components/WorkplaceSettings'
 import { BaseCitySettings } from '@/modules/basecity/components/BaseCitySettings'
+import { RateCardSettings } from '@/modules/settlement/components/RateCardSettings'
 import { AuditLogPanel } from '@/modules/audit/components/AuditLogPanel'
 import { RoleManagement } from '@/modules/user/components/RoleManagement'
 import { UserListPage } from '@/modules/user/pages/UserListPage'
@@ -137,8 +138,8 @@ export function SystemSettingsPage() {
     {
       header: t('settings.nav.usersGroup'),
       items: [
-        { key: 'users', label: t('settings.nav.userList') },
-        { key: 'roles', label: t('settings.nav.roleList') },
+        { key: 'users', label: t('settings.nav.userList'), adminOnly: true },
+        { key: 'roles', label: t('settings.nav.roleList'), adminOnly: true },
       ],
     },
     {
@@ -150,6 +151,8 @@ export function SystemSettingsPage() {
         { key: 'positions', label: t('settings.nav.position') },
         { key: 'asset-categories', label: t('settings.nav.assetCategory') },
         { key: 'tech-stacks', label: t('settings.nav.techStack') },
+        // Settlement prices: finance keeps them, and the finance role has this page only for them.
+        { key: 'rate-cards', label: t('settings.nav.rateCard'), permission: 'settlement:manage' },
       ],
     },
     {
@@ -184,6 +187,7 @@ export function SystemSettingsPage() {
       case 'positions': return <PositionConfigSettings />
       case 'asset-categories': return <AssetCategorySettings />
       case 'tech-stacks': return <TechStackSettings />
+      case 'rate-cards': return <RateCardSettings />
       default: return null
     }
   }

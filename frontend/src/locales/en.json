@@ -218,6 +218,44 @@
       "unknown": "Unknown"
     }
   },
+  "settlement": {
+    "nav": {
+      "rateCard": "Level rates"
+    },
+    "rateCard": {
+      "title": "Level rates",
+      "intro": "Internal settlement is man-months times the monthly rate of the person's level. Rates are only ever added: a new one applies from its date on, and a closed month keeps the rate it was closed with.",
+      "action": {
+        "add": "Add rate"
+      },
+      "column": {
+        "level": "Level",
+        "rate": "Rate (per month)",
+        "validFrom": "Effective from",
+        "createdBy": "Entered by",
+        "createdAt": "Entered at",
+        "current": "Current"
+      },
+      "dialog": {
+        "create": "Add a level rate",
+        "note": "The date must be later than the newest rate of that level"
+      },
+      "field": {
+        "level": "Level",
+        "rate": "Rate (per month)",
+        "validFrom": "Effective from"
+      },
+      "toast": {
+        "createSuccess": "The rate was added",
+        "createError": "Could not add the rate",
+        "rateRequired": "Enter a rate greater than 0",
+        "dateRequired": "Choose the date the rate starts"
+      },
+      "message": {
+        "empty": "No rate yet - internal settlement cannot price a month until one is added"
+      }
+    }
+  },
   "settings": {
     "nav": {
       "deptMap": "Department mapping",
@@ -239,7 +277,8 @@
       "orgDataGroup": "Organization data",
       "systemGroup": "System",
       "wecomGroup": "WeCom",
-      "wecomSync": "Department sync"
+      "wecomSync": "Department sync",
+      "rateCard": "Level rates"
     },
     "general": {
       "title": "Language",
@@ -5102,6 +5141,10 @@
     "PROJECT_OWNER_NOT_FOUND": "The selected owner does not exist.",
     "PROJECT_STATUS_INVALID": "Invalid project status.",
     "PROJECT_STATUS_TRANSITION_INVALID": "This status change is not allowed from the current status.",
+    "RATE_CARD_BACKDATED": "A price can only be added from a later date than {{latest}}.",
+    "RATE_CARD_EXISTS": "This level already has a price from that date.",
+    "RATE_CARD_LEVEL_INVALID": "The level is not valid.",
+    "RATE_CARD_RATE_INVALID": "The monthly rate must be greater than 0.",
     "REORDER_NO_ITEMS": "There is nothing to reorder.",
     "REPORT_FILE_NOT_FOUND": "The file does not exist or has expired.",
     "REPORT_FORMAT_UNSUPPORTED": "Unsupported export format.",
@@ -5305,6 +5348,7 @@
       "menu_codes": "Menus",
       "model": "Model",
       "month": "Month",
+      "monthly_rate": "Monthly rate",
       "moves": "Departments moved as in WeCom",
       "name": "Name",
       "names": "Departments taking the WeCom name",
@@ -5394,6 +5438,7 @@
       "unit_price": "Unit price",
       "username": "Username",
       "value": "Value",
+      "valid_from": "Effective from",
       "vat_number": "VAT number",
       "warranty_expiry": "Warranty expiry",
       "wecom_id": "WeCom department ID",

@@ -26,8 +26,17 @@ describe('system settings: the audit log entry', () => {
   it('is not offered to someone without audit:view', () => {
     useAuthStore.setState({ permissions: ['config:edit'], user: { user_id: 'u', name: 'U', roles: ['hr'] } })
     renderWithProviders(<SystemSettingsPage />)
-    expect(screen.getByRole('button', { name: '角色管理' })).toBeInTheDocument() // the page itself is there
+    expect(screen.getByRole('button', { name: '公司' })).toBeInTheDocument() // the page itself is there
     expect(screen.queryByRole('button', { name: '审计日志' })).not.toBeInTheDocument()
+  })
+
+  // Users and roles are the administrator's: the finance role opens this page for the level rates alone.
+  it('keeps the users and the roles to the administrator, and offers finance the rate cards', () => {
+    useAuthStore.setState({ permissions: ['settlement:manage'], user: { user_id: 'u-fin', name: 'Fin', roles: ['finance'] } })
+    renderWithProviders(<SystemSettingsPage />)
+    expect(screen.getByRole('button', { name: '职级单价' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '用户列表' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '角色管理' })).not.toBeInTheDocument()
   })
 
   it('opens the audit log for someone with audit:view', async () => {

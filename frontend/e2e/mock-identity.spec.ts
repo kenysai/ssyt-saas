@@ -18,13 +18,19 @@ test.describe('mock identity switcher', () => {
     await expect(switcher).toContainText('系统管理员')
     await expect(page.getByRole('button', { name: t('nav.employees') })).toBeVisible()
 
-    // the finance director: the payroll, its reports and the toolbox (all three invoice tabs), no settings
+    // the finance director: the payroll, its reports, the toolbox (all three invoice tabs), and the settings page
+    // where it keeps the level rates alone - the users and the roles stay the administrator's
     await switchTo(page, '财务')
     await expect(switcher).toContainText('财务')
     await expect(page.getByRole('button', { name: t('nav.tools') })).toBeVisible()
     await expect(page.getByRole('button', { name: t('nav.employees') })).toBeVisible()
     await expect(page.getByRole('button', { name: t('nav.reports') })).toBeVisible()
-    await expect(page.getByRole('button', { name: t('nav.systemSettings') })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: t('nav.systemSettings') })).toBeVisible()
+    await page.goto('/system-settings')
+    await expect(page.getByRole('button', { name: t('settings.nav.rateCard') })).toBeVisible()
+    await expect(page.getByRole('button', { name: t('settings.nav.userList') })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: t('settings.nav.roleList') })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: t('settings.nav.data') })).toHaveCount(0)
     await page.goto('/tools/invoice')
     for (const tab of ['generate', 'history', 'sellers']) {
       await expect(page.getByRole('tab', { name: t(`invoice.tab.${tab}`) })).toBeVisible()
