@@ -499,6 +499,7 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 			b := employeeBody(cid, workplace)
 			delete(b, "employee_no")
 			delete(b, "wecom_userid")
+			b["effective_date"] = "2024-01-01"
 			return b
 		}()},
 		{route: "POST /api/employees/:id/resign", path: func() string { return "/api/employees/" + itoa(newEmployee()) + "/resign" }, ok: 200,

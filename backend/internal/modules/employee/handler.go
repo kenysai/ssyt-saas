@@ -382,6 +382,26 @@ func (h *Handler) Resign(c *gin.Context) {
 	response.OK(c, emp)
 }
 
+// Timeline handles GET /employees/:id/timeline: where the person was posted and what they worked on, the record as it
+// was written rather than today's answer.
+func (h *Handler) Timeline(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.Error(c, apperrors.Param("id"))
+		return
+	}
+	if !h.checkScopeAccess(c, id) {
+		response.Error(c, ErrEmployeeNotFound)
+		return
+	}
+	tl, err := h.service.Timeline(c.Request.Context(), id)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, tl)
+}
+
 // GetAuditLogs handles GET /employees/:id/audit-logs
 func (h *Handler) GetAuditLogs(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))

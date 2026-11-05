@@ -185,7 +185,10 @@ type UpdateEmployeeRequest struct {
 	EmergencyPhone   string   `json:"emergency_phone" binding:"max=50"`
 	DepartmentIDs    *[]int   `json:"department_ids"`
 	PrimaryDeptID    int      `json:"primary_dept_id"`
-	CompanyID        *int     `json:"company_id"` // nil = unchanged
+	// EffectiveDate is the day the new departments apply from (YYYY-MM-DD, "" = today). It is what makes a transfer
+	// that happened last week reach the record: the month it landed in can then be recalculated and corrected.
+	EffectiveDate string `json:"effective_date"`
+	CompanyID     *int   `json:"company_id"` // nil = unchanged
 
 	// IsProjectResource nil = 不变
 	IsProjectResource *bool `json:"is_project_resource"`

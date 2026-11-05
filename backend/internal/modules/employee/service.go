@@ -489,6 +489,16 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 	if err != nil {
 		return nil, err
 	}
+	// The day the departments of this edit apply from. A day the record cannot tell apart from the ones it already
+	// holds is refused there (posting.effectiveDate) rather than clamped or guessed at here.
+	deptDate := bizdate.Today(time.Now())
+	if req.EffectiveDate != "" {
+		day, err := parseDate("effective_date", req.EffectiveDate)
+		if err != nil {
+			return nil, err
+		}
+		deptDate = *day
+	}
 
 	// Every department must exist before anything is written: the departments are replaced after the employee row
 	// is saved, so an unknown one found then would leave the employee saved without their departments.
@@ -776,7 +786,7 @@ func (s *Service) Update(ctx context.Context, id int, req *UpdateEmployeeRequest
 
 		// Replace all existing department assignments. The edit has no leader marks of its own: who leads a
 		// department is departments.leader_id.
-		if err := s.changeDepartments(ctx, emp.ID, changedBy, "编辑员工资料", func([]posting.Dept, int) ([]posting.Dept, int) {
+		if err := s.changeDepartments(ctx, emp.ID, changedBy, deptDate, "编辑员工资料", func([]posting.Dept, int) ([]posting.Dept, int) {
 			depts := make([]posting.Dept, 0, len(*req.DepartmentIDs))
 			for _, deptID := range *req.DepartmentIDs {
 				depts = append(depts, posting.Dept{DepartmentID: deptID})
@@ -858,7 +868,7 @@ func (s *Service) AssignDepartment(ctx context.Context, employeeID int, req *Ass
 
 	// The set to keep is today's set plus this department, and the main department stays as it is unless this one is
 	// asked to be it: joining a second department does not move the main one.
-	err = s.changeDepartments(ctx, employeeID, changedBy, "加入部门", func(current []posting.Dept, primary int) ([]posting.Dept, int) {
+	err = s.changeDepartments(ctx, employeeID, changedBy, bizdate.Today(time.Now()), "加入部门", func(current []posting.Dept, primary int) ([]posting.Dept, int) {
 		depts := make([]posting.Dept, 0, len(current)+1)
 		seen := false
 		for _, d := range current {
@@ -893,10 +903,10 @@ func (s *Service) AssignDepartment(ctx context.Context, employeeID int, req *Ass
 	return nil
 }
 
-// changeDepartments changes a person's departments as of today, in a transaction of its own: the current set is read
+// changeDepartments changes a person's departments as of date, in a transaction of its own: the current set is read
 // there and the change written there, so the record and the current view are written together and two callers cannot
 // overwrite each other's departments. build is given today's set and main department and returns the set to keep.
-func (s *Service) changeDepartments(ctx context.Context, employeeID int, changedBy, reason string,
+func (s *Service) changeDepartments(ctx context.Context, employeeID int, changedBy string, date time.Time, reason string,
 	build func(current []posting.Dept, primary int) ([]posting.Dept, int)) error {
 	tx, err := s.dbPool.Begin(ctx)
 	if err != nil {
@@ -914,7 +924,7 @@ func (s *Service) changeDepartments(ctx context.Context, employeeID int, changed
 		EmployeeID:    employeeID,
 		Departments:   depts,
 		PrimaryID:     primaryAfter,
-		EffectiveDate: bizdate.Today(time.Now()),
+		EffectiveDate: date,
 		Source:        posting.SourceManual,
 		Reason:        reason,
 		ChangedBy:     changedBy,
@@ -943,7 +953,7 @@ func (s *Service) RemoveDepartment(ctx context.Context, employeeID, departmentID
 		return err
 	}
 
-	err = s.changeDepartments(ctx, employeeID, changedBy, "移出部门", func(current []posting.Dept, primary int) ([]posting.Dept, int) {
+	err = s.changeDepartments(ctx, employeeID, changedBy, bizdate.Today(time.Now()), "移出部门", func(current []posting.Dept, primary int) ([]posting.Dept, int) {
 		depts := make([]posting.Dept, 0, len(current))
 		for _, d := range current {
 			if d.DepartmentID != departmentID {

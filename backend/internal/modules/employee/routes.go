@@ -28,6 +28,9 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, rbacMiddleware *a
 		// Resignation
 		employees.POST("/:id/resign", rbacMiddleware.RequireDBPermission("employee:delete"), handler.Resign)
 
+		// The history of the person: postings and project stays, read only.
+		employees.GET("/:id/timeline", rbacMiddleware.RequireDBPermission("employee:view"), handler.Timeline)
+
 		// Audit logs
 		employees.GET("/:id/audit-logs", rbacMiddleware.RequireDBPermission("employee:view"), handler.GetAuditLogs)
 
