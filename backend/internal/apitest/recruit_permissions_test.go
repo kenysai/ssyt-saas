@@ -74,14 +74,14 @@ func TestRecruitPermissionsMigration(t *testing.T) {
 			t.Errorf("%s must not get recruitment permissions: %v", other, got)
 		}
 	}
-	// hr sees what it entered; the director sees everything
+	// 招聘是团队工作：任何带招聘角色的账号看同一个候选人池，hr 也一样（000224 把 000045 的 own 改了回来）
 	var hrScope, dirScope, adminScope string
 	for role, dst := range map[string]*string{"hr": &hrScope, "hr_director": &dirScope, "admin": &adminScope} {
 		if err := env.Pool.QueryRow(t.Context(), `SELECT recruit_data_scope FROM roles WHERE code = $1`, role).Scan(dst); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if hrScope != "own" || dirScope != "all" || adminScope != "all" {
+	if hrScope != "all" || dirScope != "all" || adminScope != "all" {
 		t.Errorf("scopes hr=%s director=%s admin=%s", hrScope, dirScope, adminScope)
 	}
 	// the director is a system role with the same non-recruitment grants and menus as hr

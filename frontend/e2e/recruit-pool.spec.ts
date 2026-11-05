@@ -220,9 +220,9 @@ test.describe('talent pool', () => {
   })
 })
 
-// The HR role sees the pool people it put away itself and not the administrator's.
+// 招聘是团队工作：系统 HR 角色看到管理员放进池子里的人，两人的列表是同一批人（000224）。
 const HR_TOKEN = 'mock-dev-token:hr'
-test.describe('talent pool data scope', () => {
+test.describe('talent pool shared by every recruiter', () => {
   test.use({
     storageState: {
       cookies: [],
@@ -251,7 +251,7 @@ test.describe('talent pool data scope', () => {
     await hr.dispose()
   })
 
-  test('HR sees its own pool people, not the administrator\'s, and the figures follow', async ({ page }) => {
+  test('HR sees the pool people the administrator put away, on the list and in the figures', async ({ page }) => {
     const mine = await hr.createCandidate(uniq('HrPool'))
     const theirs = await admin.createCandidate(uniq('AdminPool'))
     ids.push(mine.id, theirs.id)
@@ -262,10 +262,21 @@ test.describe('talent pool data scope', () => {
     await page.getByPlaceholder(t('recruit.pool.filter.keyword')).fill('E2E')
     await page.getByPlaceholder(t('recruit.pool.filter.keyword')).press('Enter')
     await expect(gridRow(page, mine.name)).toBeVisible()
-    await expect(gridRow(page, theirs.name)).toHaveCount(0)
-    const own = await hr.get<Stats>('/api/candidates/pool-stats')
-    const all = await admin.get<Stats>('/api/candidates/pool-stats')
-    expect(own.total).toBeLessThan(all.total)
-    await expect(page.getByText(t('recruit.pool.stat.total'))).toContainText(`${own.total}`)
+    await expect(gridRow(page, theirs.name)).toBeVisible()
+
+    // 同一个池子：两个人的接口回答里都有这两个人（关键词 E2E 只命中本用例造的数据）
+    const poolNames = async (who: Api) => (await who.get<{ items: { name: string }[] }>('/api/candidates?scope=pool&keyword=E2E&page_size=100')).items.map((i) => i.name)
+    for (const who of [hr, admin]) {
+      expect(await poolNames(who)).toEqual(expect.arrayContaining([mine.name, theirs.name]))
+    }
+    // 数字也是同一个：共享之后没有"谁的池子"之分。两次读数之间若有别的用例往池子里放人，
+    // 只差先后，等它稳定下来再比，而不是把断言放宽。
+    await expect
+      .poll(async () => {
+        const own = await hr.get<Stats>('/api/candidates/pool-stats')
+        const all = await admin.get<Stats>('/api/candidates/pool-stats')
+        return own.total - all.total
+      })
+      .toBe(0)
   })
 })

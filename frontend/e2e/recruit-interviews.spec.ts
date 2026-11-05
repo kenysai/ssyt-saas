@@ -1,7 +1,7 @@
 import { expect, request, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { expireFeedbackLink } from './db'
 import { WEB_ORIGIN } from './env'
-import { Api, BACKEND_URL, t, toast, uniq } from './helpers'
+import { Api, BACKEND_URL, gridRow, t, toast, uniq } from './helpers'
 
 interface ApiInterview {
   id: number
@@ -497,9 +497,10 @@ test.describe('interview screens against a server that does not answer as they e
   })
 })
 
-// The system HR role sees only what it entered itself, on the calendar and on the board as in the list.
+// 招聘是团队工作：持有 recruit:view 的人（这里就是系统 HR 角色）看同一份面试日历、同一块看板、同一个候选人列表，
+// 不按"谁录入"划分（000224）。
 const HR_TOKEN = 'mock-dev-token:hr'
-test.describe('interviews and the data scope of HR', () => {
+test.describe('interviews and candidates are shared by every recruiter', () => {
   test.use({
     storageState: {
       cookies: [],
@@ -530,7 +531,7 @@ test.describe('interviews and the data scope of HR', () => {
     await hr.dispose()
   })
 
-  test('HR sees its own interviews on the calendar and its own cards on the board, and not the administrator\'s', async ({ page }) => {
+  test('HR sees the administrator\'s interview on the calendar, their card on the board and their row in the list', async ({ page }) => {
     const mine = await hr.createCandidate(uniq('Mine'))
     const theirs = await admin.createCandidate(uniq('Theirs'))
     ids.push(mine.id, theirs.id)
@@ -540,11 +541,16 @@ test.describe('interviews and the data scope of HR', () => {
 
     await page.goto('/hr/calendar')
     await expect(page.getByTestId('calendar-event').filter({ hasText: mine.name })).toBeVisible()
-    await expect(page.getByTestId('calendar-event').filter({ hasText: theirs.name })).toHaveCount(0)
+    await expect(page.getByTestId('calendar-event').filter({ hasText: theirs.name })).toBeVisible()
 
     await page.goto('/hr/kanban')
     await page.getByRole('textbox', { name: t('recruit.filter.searchKeyword') }).fill('E2E')
     await expect(page.getByTestId('kanban-card').filter({ hasText: mine.name })).toBeVisible()
-    await expect(page.getByTestId('kanban-card').filter({ hasText: theirs.name })).toHaveCount(0)
+    await expect(page.getByTestId('kanban-card').filter({ hasText: theirs.name })).toBeVisible()
+
+    await page.goto('/hr/candidates')
+    await page.getByPlaceholder(t('recruit.filter.searchKeyword')).fill(theirs.name)
+    await page.getByPlaceholder(t('recruit.filter.searchKeyword')).press('Enter')
+    await expect(gridRow(page, theirs.name)).toBeVisible()
   })
 })

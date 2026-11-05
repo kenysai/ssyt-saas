@@ -2,7 +2,7 @@ import { expect, request, test } from '@playwright/test'
 import { WEB_ORIGIN } from './env'
 import { Api, BACKEND_URL, gridRow, t, toast, uniq } from './helpers'
 
-// The system HR role sees only the candidates it entered itself, and may not delete for good.
+// 招聘是团队工作：系统 HR 角色看到管理员录入的候选人，但不能彻底删除（回收站里只能还原）。
 const HR_TOKEN = 'mock-dev-token:hr'
 
 test.describe('recruitment data scope', () => {
@@ -36,7 +36,7 @@ test.describe('recruitment data scope', () => {
     await hr.dispose()
   })
 
-  test('HR sees the candidates it entered and not the administrator\'s, and has no permanent delete', async ({ page }) => {
+  test('HR sees the administrator\'s candidates too, and has no permanent delete', async ({ page }) => {
     const mine = await hr.createCandidate(uniq('Mine'))
     const theirs = await admin.createCandidate(uniq('Theirs'))
     ids.push(mine.id, theirs.id)
@@ -45,16 +45,15 @@ test.describe('recruitment data scope', () => {
     await page.getByPlaceholder(t('recruit.filter.searchKeyword')).fill('E2E')
     await page.getByPlaceholder(t('recruit.filter.searchKeyword')).press('Enter')
     await expect(gridRow(page, mine.name)).toBeVisible()
-    await expect(gridRow(page, theirs.name)).toHaveCount(0)
+    await expect(gridRow(page, theirs.name)).toBeVisible()
 
-    // HR deletes the candidate it entered: it goes to the recycle bin
+    // HR deletes a candidate (its own): it goes to the recycle bin
     await page.getByRole('button', { name: `${t('common.action.delete')} ${mine.name}` }).click()
     await page.getByRole('dialog').getByRole('button', { name: t('common.action.delete') }).click()
     await expect(toast(page, t('recruit.toast.deleteSuccess'))).toBeVisible()
     await expect(gridRow(page, mine.name)).toHaveCount(0)
 
-    // the recycle bin: HR sees its own candidate and may restore it, but there is no permanent delete anywhere,
-    // and the administrator's candidate is not offered at all
+    // the recycle bin: HR sees the candidate and may restore it, but there is no permanent delete anywhere
     await page.goto('/hr/trash')
     await page.getByPlaceholder(t('recruit.filter.searchTrash')).fill(mine.name)
     await expect(gridRow(page, mine.name)).toBeVisible()
