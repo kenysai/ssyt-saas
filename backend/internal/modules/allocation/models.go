@@ -128,8 +128,10 @@ type EmployeeInfo struct {
 	ID         int    `json:"id"`
 	Name       string `json:"name"`
 	EmployeeNo string `json:"employee_no"`
-	// HireDate is only populated by ListActiveEmployees; NULL means every month counts.
-	HireDate *time.Time `json:"-"`
+	// HireDate and ResignDate bound the months the employee is counted in: [HireDate, ResignDate), a NULL end being
+	// "never". Only ListEmployeesForMonths fills them.
+	HireDate   *time.Time `json:"-"`
+	ResignDate *time.Time `json:"-"`
 }
 
 // ProjectInfo for related data

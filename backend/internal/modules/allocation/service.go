@@ -778,15 +778,20 @@ func (s *Service) spansFor(ctx context.Context, employeeIDs []int, months ...tim
 	return spans, nil
 }
 
-// monthEndOf is the last day of the month the time falls in.
-func monthEndOf(month time.Time) time.Time {
-	return time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1, -1)
+// monthStartOf is the first day of the month the time falls in.
+func monthStartOf(month time.Time) time.Time {
+	return time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, time.UTC)
 }
 
-// perEmployeeMonths loads each active employee's assignments once and computes every
-// month in memory, calling fn with the ascending per-month results.
+// monthEndOf is the last day of the month the time falls in.
+func monthEndOf(month time.Time) time.Time {
+	return monthStartOf(month).AddDate(0, 1, -1)
+}
+
+// perEmployeeMonths loads each employee of the months' assignments once and computes every month they were employed
+// in memory, calling fn with the ascending per-month results.
 func (s *Service) perEmployeeMonths(ctx context.Context, months []time.Time, fn func(emp *EmployeeInfo, perMonth []*MonthlyAllocation)) (int, error) {
-	employees, err := s.repo.ListActiveEmployees(ctx)
+	employees, err := s.repo.ListEmployeesForMonths(ctx, months)
 	if err != nil {
 		return 0, fmt.Errorf("failed to list employees: %w", err)
 	}
@@ -801,9 +806,14 @@ func (s *Service) perEmployeeMonths(ctx context.Context, months []time.Time, fn 
 	lk := lookups{project: s.projectLookup(ctx), department: s.departmentLookup(ctx)}
 	counted := 0
 	for _, emp := range employees {
-		empMonths := countedMonths(months, emp.HireDate)
+		empMonths := make([]time.Time, 0, len(months))
+		for _, m := range months {
+			if employedIn(emp, m) {
+				empMonths = append(empMonths, m)
+			}
+		}
 		if len(empMonths) == 0 {
-			continue // hired after the whole range: omitted entirely
+			continue // employed nowhere in the range: omitted entirely
 		}
 		counted++
 		assignments, err := s.repo.ListAssignmentsByEmployee(ctx, emp.ID, true)
@@ -902,7 +912,7 @@ func (s *Service) GetUnallocatedEmployees(ctx context.Context, monthStr string) 
 		return nil, ErrMonthFormat
 	}
 
-	employees, err := s.repo.ListActiveEmployees(ctx)
+	employees, err := s.repo.ListEmployeesForMonths(ctx, []time.Time{month})
 	if err != nil {
 		return nil, fmt.Errorf("failed to list employees: %w", err)
 	}

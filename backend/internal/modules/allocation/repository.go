@@ -868,35 +868,46 @@ func (r *Repository) GetClientInfo(ctx context.Context, clientID int) (*ClientIn
 	return info, nil
 }
 
-func (r *Repository) ListActiveEmployees(ctx context.Context) ([]*EmployeeInfo, error) {
-	query := `SELECT id, name, employee_no, hire_date FROM employees WHERE status = 'active' AND deleted_at IS NULL AND is_project_resource = TRUE`
-	var args []any
+// ListEmployeesForMonths returns the project resources who worked during at least one of the given months, with the
+// window each month is counted by. Someone who has left is still here for the months they worked: those months'
+// allocations do not stop existing because the person moved on. A resigned person without a resign date cannot be put
+// in any month, so they are left out rather than counted in all of them.
+func (r *Repository) ListEmployeesForMonths(ctx context.Context, months []time.Time) ([]*EmployeeInfo, error) {
+	if len(months) == 0 {
+		return []*EmployeeInfo{}, nil
+	}
+	query := `SELECT id, name, employee_no, hire_date, resign_date FROM employees
+		WHERE deleted_at IS NULL AND is_project_resource = TRUE
+		  AND (status = 'active' OR (status = 'resigned' AND resign_date IS NOT NULL))
+		  AND (hire_date IS NULL OR hire_date <= $1)
+		  AND (resign_date IS NULL OR resign_date > $2)`
+	args := []any{monthEndOf(months[len(months)-1]), monthStartOf(months[0])}
 	// Every figure built from this list (the monthly view, the anomalies, who is unallocated) covers only the
 	// people a department- or own-scoped request may see (including members of projects managed by the caller).
 	if selfID, self := datascope.IsSelf(ctx); self {
-		query += ` AND (id = $1 OR EXISTS (
+		query += ` AND (id = $3 OR EXISTS (
 			SELECT 1 FROM project_assignments pa
 			JOIN projects p ON p.id = pa.project_id AND p.deleted_at IS NULL
 			WHERE pa.employee_id = employees.id AND pa.deleted_at IS NULL
-			  AND (p.owner_id = $1 OR p.project_manager_id = $1)
+			  AND (p.owner_id = $3 OR p.project_manager_id = $3)
 		))`
 		args = append(args, selfID)
 	} else if ids, scoped := datascope.From(ctx); scoped {
-		query += " AND " + datascope.ConditionFor(ctx, "id", 1)
+		query += " AND " + datascope.ConditionFor(ctx, "id", 3)
 		args = append(args, ids)
 	}
 	query += " ORDER BY name"
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("failed to list active employees: %w", err)
+		return nil, fmt.Errorf("failed to list the employees of the months: %w", err)
 	}
 	defer rows.Close()
 
 	employees := make([]*EmployeeInfo, 0)
 	for rows.Next() {
 		e := &EmployeeInfo{}
-		err := rows.Scan(&e.ID, &e.Name, &e.EmployeeNo, &e.HireDate)
+		err := rows.Scan(&e.ID, &e.Name, &e.EmployeeNo, &e.HireDate, &e.ResignDate)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan employee: %w", err)
 		}

@@ -155,19 +155,16 @@ func aggregateIssue(perMonth []*MonthlyAllocation) *AllocationIssue {
 	return issue
 }
 
-// countedMonths drops the months that end before the employee's hire date (the hire
-// month itself is kept). A nil hireDate keeps every month. months are month starts.
-func countedMonths(months []time.Time, hireDate *time.Time) []time.Time {
-	if hireDate == nil {
-		return months
+// employedIn reports whether the employee worked during the month (month start): hired on or before its last day, and
+// not gone before its first one. ResignDate, like an assignment's leave date, is the first day they were not employed,
+// so the month they left in still counts. The employee list is already limited to people employed somewhere in the
+// range; this is what narrows them to one month. A nil date is unknown, not absent: every month counts.
+func employedIn(emp *EmployeeInfo, month time.Time) bool {
+	if emp.HireDate != nil && emp.HireDate.After(monthEndOf(month)) {
+		return false
 	}
-	h := time.Date(hireDate.Year(), hireDate.Month(), hireDate.Day(), 0, 0, 0, 0, time.UTC)
-	out := make([]time.Time, 0, len(months))
-	for _, m := range months {
-		last := time.Date(m.Year(), m.Month()+1, 0, 0, 0, 0, 0, time.UTC)
-		if !last.Before(h) {
-			out = append(out, m)
-		}
+	if emp.ResignDate != nil && !emp.ResignDate.After(monthStartOf(month)) {
+		return false
 	}
-	return out
+	return true
 }
