@@ -4,13 +4,21 @@ import (
 	"context"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/employee"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
-type Service struct{ repo *Repository }
+// Service prices a month of work one BU does for another. The facts come from the allocation module: a man-month is
+// the same number the allocation pages report, so the settlement cannot count a month differently from them.
+type Service struct {
+	repo       *Repository
+	allocation *allocation.Service
+}
 
-func NewService(repo *Repository) *Service { return &Service{repo: repo} }
+func NewService(repo *Repository, alloc *allocation.Service) *Service {
+	return &Service{repo: repo, allocation: alloc}
+}
 
 // List returns every price with its history; the screen groups them by level.
 func (s *Service) List(ctx context.Context) ([]*RateCard, error) { return s.repo.List(ctx) }
@@ -39,6 +47,18 @@ func knownLevel(l string) bool {
 		return true
 	}
 	return false
+}
+
+// parseMonth reads the YYYY-MM of a settlement month: a day or a name is not an answer, the settlement is monthly.
+func parseMonth(v string) (time.Time, error) {
+	if v == "" {
+		return time.Time{}, apperrors.Required("month")
+	}
+	month, err := time.Parse("2006-01", v)
+	if err != nil {
+		return time.Time{}, ErrMonthInvalid
+	}
+	return month, nil
 }
 
 // parseValidFrom reads the YYYY-MM-DD day a price starts on: it has no default, because "from when" is the whole

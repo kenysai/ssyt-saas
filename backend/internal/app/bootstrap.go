@@ -261,8 +261,8 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	cancelSortKeys()
 	baseCityHandler := basecity.NewHandler(basecity.NewService(basecity.NewRepository(database.Pool)))
 
-	// Initialize the settlement module (the rate cards for now)
-	settlementHandler := settlement.NewHandler(settlement.NewService(settlement.NewRepository(database.Pool)))
+	// Initialize the settlement module: the rate cards, and the months priced from the allocation module's facts
+	settlementHandler := settlement.NewHandler(settlement.NewService(settlement.NewRepository(database.Pool), allocationService))
 
 	// Initialize position_config module
 	positionConfigRepo := position_config.NewRepository(database.Pool)

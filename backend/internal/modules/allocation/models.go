@@ -136,6 +136,9 @@ type EmployeeInfo struct {
 	// "never". Only ListEmployeesForMonths fills them.
 	HireDate   *time.Time `json:"-"`
 	ResignDate *time.Time `json:"-"`
+	// BaseLevel is the employee's level, which the internal settlement prices the month at. Only ListEmployedInMonth
+	// fills it: the pages do not show it here.
+	BaseLevel string `json:"base_level,omitempty"`
 }
 
 // ProjectInfo for related data

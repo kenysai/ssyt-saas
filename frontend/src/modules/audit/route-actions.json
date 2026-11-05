@@ -11,6 +11,7 @@
   "begin",
   "bind",
   "callback",
+  "close",
   "create",
   "create_employee",
   "decline",

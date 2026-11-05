@@ -83,6 +83,7 @@ export const AUDIT_ACTIONS = [
   'audit.purge', 'invitation.created', 'first_admin.created', 'passkeys.revoked',
   'ai_summary',
   'generate', 'grade', 'start_exam', 'submit_exam',
+  'close', // closing a settlement month
 ] as const
 
 // The first path segment of every resource, i.e. what the resource filter offers (it also finds the sub-resources).

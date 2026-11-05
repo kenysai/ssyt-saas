@@ -12,4 +12,9 @@ var (
 	// ErrBackdated carries the newest date of the level: a price only ever starts later than the last one.
 	ErrBackdated = apperrors.Def(http.StatusConflict, "RATE_CARD_BACKDATED", "只能追加比 {{latest}} 更晚生效的单价")
 	ErrExists    = apperrors.Def(http.StatusConflict, "RATE_CARD_EXISTS", "该职级在这一天已有单价")
+
+	ErrMonthInvalid  = apperrors.Def(http.StatusBadRequest, "SETTLEMENT_MONTH_INVALID", "月份格式应为 YYYY-MM")
+	ErrAlreadyClosed = apperrors.Def(http.StatusConflict, "SETTLEMENT_ALREADY_CLOSED", "{{month}} 已关账，不能再次关账")
+	ErrOutOfOrder    = apperrors.Def(http.StatusConflict, "SETTLEMENT_OUT_OF_ORDER", "只能按月份顺序关账，下一个可关账的月份是 {{month}}")
+	ErrCannotClose   = apperrors.Def(http.StatusConflict, "SETTLEMENT_CANNOT_CLOSE", "{{month}} 还有 {{count}} 条异常，处理后才能关账")
 )

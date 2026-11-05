@@ -920,6 +920,74 @@ func (r *Repository) ListEmployeesForMonths(ctx context.Context, months []time.T
 	return employees, nil
 }
 
+// ListEmployedInMonth reads everyone the month counts, of every kind: a month's settlement charges each person who
+// was here, so is_project_resource does not filter anyone out, and the figure is the company's own, so the data
+// scope does not either. The bounds are the ones employedIn applies - [hire date, resign date) against the month.
+func (r *Repository) ListEmployedInMonth(ctx context.Context, month time.Time) ([]*EmployeeInfo, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT id, name, employee_no, hire_date, resign_date, COALESCE(base_level, '')
+		FROM employees
+		WHERE deleted_at IS NULL
+		  AND (hire_date IS NULL OR hire_date <= $1)
+		  AND (resign_date IS NULL OR resign_date > $2)
+		ORDER BY name, id`, monthEndOf(month), monthStartOf(month))
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the employees of the month: %w", err)
+	}
+	defer rows.Close()
+
+	employees := make([]*EmployeeInfo, 0)
+	for rows.Next() {
+		e := &EmployeeInfo{}
+		if err := rows.Scan(&e.ID, &e.Name, &e.EmployeeNo, &e.HireDate, &e.ResignDate, &e.BaseLevel); err != nil {
+			return nil, fmt.Errorf("failed to scan employee: %w", err)
+		}
+		employees = append(employees, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return employees, nil
+}
+
+// ListAssignmentsOfEmployees reads every assignment of the people in one round trip, soft-deleted ones excluded: a
+// month's settlement asks for the whole company, and again for every month already closed when it recomputes them.
+func (r *Repository) ListAssignmentsOfEmployees(ctx context.Context, employeeIDs []int) (map[int][]*ProjectAssignment, error) {
+	out := make(map[int][]*ProjectAssignment, len(employeeIDs))
+	if len(employeeIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT id, employee_id, project_id, role, status, join_date, leave_date, planned_leave,
+			allocation_pct, project_level, external_employee_no, business_domain,
+			client_contact, mentor_name, notes, created_at, updated_at, deleted_at
+		FROM project_assignments
+		WHERE employee_id = ANY($1::int[]) AND deleted_at IS NULL
+		ORDER BY employee_id, join_date DESC`, employeeIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the assignments of the employees: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		a := &ProjectAssignment{}
+		err := rows.Scan(
+			&a.ID, &a.EmployeeID, &a.ProjectID, &a.Role, &a.Status,
+			&a.JoinDate, &a.LeaveDate, &a.PlannedLeave, &a.AllocationPct, &a.ProjectLevel,
+			&a.ExternalEmployeeNo, &a.BusinessDomain, &a.ClientContact, &a.MentorName,
+			&a.Notes, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan assignment: %w", err)
+		}
+		out[a.EmployeeID] = append(out[a.EmployeeID], a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ListStatusOn returns every employee the day counts, within the request's data scope, with the raw total of the
 // assignments they hold on it. The two halves of the definition are HeldOn and EmployedOn, so a figure built from this
 // list and one built by a report's SQL (which reads the same two conditions) cannot count differently.
