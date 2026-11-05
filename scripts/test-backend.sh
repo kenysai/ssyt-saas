@@ -15,6 +15,8 @@
 #   (TEST_FAKE_TS_PORT; slot N: 38170+N), with a made-up key: scriptable from E2E specs through e2e/fake-typesafe.ts.
 #   The AI provider (AI_BASE_URL) is the fake AI program (backend/cmd/fakeai) that `up` starts beside it on
 #   http://127.0.0.1:38190 (TEST_FAKE_AI_PORT; slot N: 38190+N): scriptable from E2E specs through e2e/fake-ai.ts.
+#   Settlement: SETTLEMENT_LAUNCH_MONTH=2023-01 - the E2E settles a month of 2023, the only year no other spec's data
+#   reaches (see settlement.spec.ts); production refuses closing months before 2026-11.
 #   Files: .local/test-backend.pid, .local/test-backend.log, .local/test-backend-bin, .local/test-uploads,
 #          .local/test-exports (report exports; the default <tmp>/dgt-report-exports is the dev backend's),
 #          .local/test-fakeai.pid, .local/test-fakeai.log, .local/test-fakeai-bin,
@@ -88,6 +90,7 @@ up() {
     JWT_SECRET_KEY="test-jwt-secret" CORS_ALLOWED_ORIGINS="*" \
     WECOM_CORP_ID=test-corp WECOM_SECRET=test-secret WECOM_AGENT_ID=1 WECOM_TOKEN= WECOM_ENCODING_AES_KEY= \
     AI_API_KEY=fake-ai-key AI_BASE_URL="http://127.0.0.1:$AI_PORT" AI_MODEL=fake-model TYPESAFE_API_KEY=fake-ts-key TYPESAFE_BASE_URL="http://127.0.0.1:$TS_PORT/v1" TYPESAFE_MODEL=fake-model STORAGE_BASE_DIR="$LOCAL/test-uploads" REPORT_EXPORT_DIR="$LOCAL/test-exports" \
+    SETTLEMENT_LAUNCH_MONTH=2023-01 \
     nohup "$LOCAL/test-backend-bin" >"$LOG" 2>&1 &
   echo $! >"$PIDFILE"
   for _ in $(seq 1 60); do

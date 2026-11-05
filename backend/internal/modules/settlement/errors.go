@@ -17,4 +17,7 @@ var (
 	ErrAlreadyClosed = apperrors.Def(http.StatusConflict, "SETTLEMENT_ALREADY_CLOSED", "{{month}} 已关账，不能再次关账")
 	ErrOutOfOrder    = apperrors.Def(http.StatusConflict, "SETTLEMENT_OUT_OF_ORDER", "只能按月份顺序关账，下一个可关账的月份是 {{month}}")
 	ErrCannotClose   = apperrors.Def(http.StatusConflict, "SETTLEMENT_CANNOT_CLOSE", "{{month}} 还有 {{count}} 条异常，处理后才能关账")
+	// ErrBeforeLaunch refuses a month older than the feature: it was never priced, and closing it would write a debt
+	// nobody owed. first is the earliest month a close may write.
+	ErrBeforeLaunch = apperrors.Def(http.StatusConflict, "SETTLEMENT_BEFORE_LAUNCH", "{{month}} 早于内部结算开始月份，最早可从 {{first}} 关账")
 )

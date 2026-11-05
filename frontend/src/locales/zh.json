@@ -289,7 +289,8 @@
       },
       "blocked": {
         "order": "关账要按月份顺序：已关账到 {{month}}，请先关它之后的那一个月",
-        "anomalies": "有 {{count}} 条异常，处理完才能关账", "anomaliesHidden": "本月有异常，处理完才能关账"
+        "anomalies": "有 {{count}} 条异常，处理完才能关账", "anomaliesHidden": "本月有异常，处理完才能关账",
+        "beforeLaunch": "这个月早于内部结算开始月份，不参与结算"
       },
       "message": {
         "empty": "本月没有跨 BU 的投入",
@@ -5231,6 +5232,7 @@
     "REQUEST_VALUE_OUT_OF_RANGE": "数值超出允许范围",
     "ROUTE_NOT_FOUND": "请求的接口不存在",
     "SETTLEMENT_ALREADY_CLOSED": "{{month}} 已关账，不能再次关账",
+    "SETTLEMENT_BEFORE_LAUNCH": "{{month}} 早于内部结算开始月份，最早可从 {{first}} 关账",
     "SETTLEMENT_CANNOT_CLOSE": "{{month}} 还有 {{count}} 条异常，处理后才能关账",
     "SETTLEMENT_MONTH_INVALID": "月份格式应为 YYYY-MM",
     "SETTLEMENT_OUT_OF_ORDER": "只能按月份顺序关账，下一个可关账的月份是 {{month}}",

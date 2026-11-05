@@ -290,7 +290,8 @@
       "blocked": {
         "order": "Months close in order: closed through {{month}}, close the month after it first",
         "anomalies": "{{count}} things to fix before this month can be closed",
-        "anomaliesHidden": "This month has anomalies to fix before it can close"
+        "anomaliesHidden": "This month has anomalies to fix before it can close",
+        "beforeLaunch": "This month is older than internal settlement started, so there is nothing to settle"
       },
       "message": {
         "empty": "No work across BUs this month",
@@ -5265,6 +5266,7 @@
     "REQUEST_VALUE_OUT_OF_RANGE": "A number is outside the allowed range.",
     "ROUTE_NOT_FOUND": "This API endpoint does not exist.",
     "SETTLEMENT_ALREADY_CLOSED": "{{month}} is already closed and cannot be closed again.",
+    "SETTLEMENT_BEFORE_LAUNCH": "{{month}} is before internal settlement started. The earliest month to close is {{first}}.",
     "SETTLEMENT_CANNOT_CLOSE": "{{month}} still has {{count}} anomalies. Resolve them before closing.",
     "SETTLEMENT_MONTH_INVALID": "The month must be in YYYY-MM format.",
     "SETTLEMENT_OUT_OF_ORDER": "Months must be closed in order. The next closable month is {{month}}.",

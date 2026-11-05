@@ -269,6 +269,7 @@ REQUEST_VALUE_OUT_OF_RANGE	400	数值超出允许范围
 ROUTE_NOT_FOUND	404	请求的接口不存在
 SESSION_EXPIRED	401	会话已失效，请重新登录
 SETTLEMENT_ALREADY_CLOSED	409	{{month}} 已关账，不能再次关账
+SETTLEMENT_BEFORE_LAUNCH	409	{{month}} 早于内部结算开始月份，最早可从 {{first}} 关账
 SETTLEMENT_CANNOT_CLOSE	409	{{month}} 还有 {{count}} 条异常，处理后才能关账
 SETTLEMENT_MONTH_INVALID	400	月份格式应为 YYYY-MM
 SETTLEMENT_OUT_OF_ORDER	409	只能按月份顺序关账，下一个可关账的月份是 {{month}}

@@ -85,7 +85,9 @@ func (s *Service) Month(ctx context.Context, month time.Time, reach Reach) (*Mon
 		}
 	}
 
-	if _, inOrder := nextCloseable(periods, month); !inOrder {
+	if month.Before(LaunchMonth) {
+		view.BlockedReason = BlockedLaunch
+	} else if _, inOrder := nextCloseable(periods, month); !inOrder {
 		view.BlockedReason = BlockedOrder
 	} else if len(anomalies) > 0 {
 		view.BlockedReason = BlockedAnomalies
@@ -100,6 +102,11 @@ func (s *Service) Month(ctx context.Context, month time.Time, reach Reach) (*Mon
 // corrected by the next close, which writes an adjustment naming the month it adjusts.
 func (s *Service) Close(ctx context.Context, month time.Time, closedBy string) (*MonthView, error) {
 	label := month.Format("2006-01")
+
+	// Before the feature went live nothing was priced, and a close there would write a debt that never existed.
+	if month.Before(LaunchMonth) {
+		return nil, ErrBeforeLaunch.With("month", label).With("first", LaunchMonth.Format("2006-01"))
+	}
 
 	// The money is computed before the transaction: what gets frozen is what the closer was shown. The transaction
 	// below decides who writes, and the period rows it re-reads are the state at the moment of writing.

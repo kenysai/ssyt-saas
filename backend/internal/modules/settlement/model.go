@@ -76,6 +76,8 @@ const (
 const (
 	BlockedAnomalies = "anomalies"
 	BlockedOrder     = "order"
+	// BlockedLaunch is a month before the feature went live: it was never priced and is not going to be.
+	BlockedLaunch = "before_launch"
 )
 
 // MonthView is one month of internal settlement: closed, read back from the lines the close wrote, or still a draft,
