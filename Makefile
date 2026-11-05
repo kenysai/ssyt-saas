@@ -1,5 +1,10 @@
 .PHONY: start check infra up down backend frontend migrate-up migrate-down migrate-create test lint clean help
 
+# The backend builds on go1.24.1 (backend/go.mod) and ships as golang:1.24 (backend/Dockerfile). A newer local Go
+# changes how encoding/json names struct fields, which fails three recruit API tests that the deployed binary passes,
+# so every Go command in this file runs on the pinned toolchain whatever the machine has installed (Go fetches it once).
+export GOTOOLCHAIN := go1.24.1
+
 # Default target
 help:
 	@echo "DGT-SaaS Development Commands:"
