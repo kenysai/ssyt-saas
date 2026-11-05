@@ -44,6 +44,7 @@ import { assetApi } from '@/modules/asset/api'
 import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { EmployeeProjectInfo } from '../components/EmployeeProjectInfo'
 import { EmployeeAuditHistory } from '../components/EmployeeAuditHistory'
+import { EmployeeTimeline } from '../components/EmployeeTimeline'
 import { CandidateEmployeeBanner } from '../components/CandidateEmployeeBanner'
 import { candidateEmployeeApi, type DuplicateMatch, type EmployeeDraft } from '@/modules/recruit/api'
 import { errorMessage as recruitErrorMessage } from '@/modules/recruit/utils'
@@ -134,7 +135,7 @@ export function EmployeeListPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [drawerTab, setDrawerTab] = useState<'overview' | 'projects' | 'hr' | 'audit'>('overview')
+  const [drawerTab, setDrawerTab] = useState<'overview' | 'projects' | 'history' | 'hr' | 'audit'>('overview')
   const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<Employee | null>(null)
   const [resignEmp, setResignEmp] = useState<Employee | null>(null)
@@ -188,6 +189,8 @@ export function EmployeeListPage() {
     department_ids: [] as number[],
     primary_dept_id: '' as string,
     project_id: '' as string,
+    // the day a department change applies from; only an edit uses it (a new person joins on their hire date)
+    effective_date: '',
   })
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -526,6 +529,7 @@ export function EmployeeListPage() {
       department_ids: [],
       primary_dept_id: '',
       project_id: '',
+      effective_date: '',
     })
   }
 
@@ -554,6 +558,7 @@ export function EmployeeListPage() {
             department_ids: data.departments?.map((d) => d.department_id) || [],
             primary_dept_id: String(data.departments?.find((d) => d.is_primary)?.department_id || data.departments?.[0]?.department_id || ''),
             project_id: '',
+            effective_date: new Date().toISOString().slice(0, 10),
           })
         }
       } catch {
@@ -595,6 +600,7 @@ export function EmployeeListPage() {
           hire_date: formData.hire_date || undefined,
           department_ids: formData.department_ids,
           primary_dept_id: primaryDeptId,
+          effective_date: formData.effective_date || undefined,
         },
       })
     } else {
@@ -1443,6 +1449,19 @@ export function EmployeeListPage() {
                   )}
                 </FormControl>
               </Grid>
+              {editingEmp && (
+                <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+                  <TextField
+                    label={t('employee.field.effectiveDate')}
+                    type="date"
+                    value={formData.effective_date}
+                    onChange={(e) => setFormData({ ...formData, effective_date: e.target.value })}
+                    helperText={t('employee.message.effectiveDateHint')}
+                    fullWidth
+                    slotProps={{ inputLabel: { shrink: true } }}
+                  />
+                </Grid>
+              )}
               <Grid size={{ xs: 12, sm: 6, md: 4 }}>
                 <FormControl fullWidth>
                   <InputLabel>{t('employee.field.workplace')}</InputLabel>
@@ -1649,6 +1668,7 @@ export function EmployeeListPage() {
             >
               <Tab value="overview" label={t('employee.drawer.tabOverview')} />
               <Tab value="projects" label={t('employee.drawer.tabProjects')} />
+              <Tab value="history" label={t('employee.drawer.tabHistory')} />
               {showHrTab && <Tab value="hr" label={t('employee.drawer.tabHr')} />}
               <Tab value="audit" label={t('employee.drawer.tabAudit')} />
             </Tabs>
@@ -1732,6 +1752,8 @@ export function EmployeeListPage() {
             </Box>
               </>
             )}
+
+            {drawerTab === 'history' && <EmployeeTimeline employeeId={selectedEmp.id} />}
 
             {/* 人事：薪资（employee:view-salary）、敏感个人字段（employee:view-sensitive）、奖惩（employee:view-discipline）分开授权 */}
             {drawerTab === 'hr' && showHrTab && (

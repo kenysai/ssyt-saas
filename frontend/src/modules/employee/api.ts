@@ -76,6 +76,34 @@ export interface BaseCitySuggestion {
   listed: boolean
 }
 
+// Where the person was posted, oldest first: a transfer ends one stretch the day it opens the next, so
+// [from, to) are the days that belong to it. to = null means it still runs.
+export interface TimelinePosting {
+  department_id: number
+  department_name: string
+  is_primary: boolean
+  from: string
+  to: string | null
+}
+
+// One stay on one project: the percentage that was agreed when they joined, not what a month worked out to.
+export interface TimelineAssignment {
+  id: number
+  project_id: number
+  project_name: string
+  status: string
+  percentage: number
+  join_date: string
+  leave_date: string | null
+  planned_leave: string | null
+}
+
+// The history of one person as it was written, which today's departments and assignments cannot say.
+export interface EmployeeTimeline {
+  postings: TimelinePosting[]
+  assignments: TimelineAssignment[]
+}
+
 export interface EmployeeDepartment {
   id: number
   employee_id: number
@@ -158,6 +186,9 @@ export interface UpdateEmployeeRequest {
   emergency_phone?: string
   department_ids?: number[]
   primary_dept_id?: number
+  // The day the departments of this edit apply from (YYYY-MM-DD); omitted = today. It is what records a transfer
+  // that was decided after the fact, so the month it belongs to can be corrected.
+  effective_date?: string
 }
 
 // Project Assignment with level
@@ -520,6 +551,11 @@ export const employeeApi = {
 
   delete: async (id: number): Promise<ApiResponse<null>> => {
     return apiClient.delete(`/api/employees/${id}`) as Promise<ApiResponse<null>>
+  },
+
+  // Where the person was posted and what they worked on, as the record has it
+  timeline: async (id: number): Promise<ApiResponse<EmployeeTimeline>> => {
+    return apiClient.get(`/api/employees/${id}/timeline`) as Promise<ApiResponse<EmployeeTimeline>>
   },
 
   assignDepartment: async (id: number, data: AssignDepartmentRequest): Promise<ApiResponse<null>> => {

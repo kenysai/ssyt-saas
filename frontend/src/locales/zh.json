@@ -663,7 +663,8 @@
       "duplicateBlock": "系统里已有手机号或邮箱相同的员工，不能再创建一个。请关联到该员工。",
       "duplicateConfirm": "系统里已有可能是同一个人的员工，请核对。",
       "duplicateHidden": "系统里可能已有此人（该员工不在你的数据范围内，看不到详情）",
-      "positionFromOffer": "职位「{{name}}」不在职位配置里，已临时加入选项；建议先到职位配置里添加。"
+      "positionFromOffer": "职位「{{name}}」不在职位配置里，已临时加入选项；建议先到职位配置里添加。",
+      "effectiveDateHint": "部门调整的生效日：不能晚于今天；早于第一条任职记录时按第一条记录算。"
     },
     "dialog": {
       "editTitle": "编辑员工",
@@ -679,8 +680,20 @@
       "tabProjects": "项目与资产",
       "tabHr": "人事",
       "tabAudit": "变更记录",
+      "tabHistory": "任职与投入",
       "salary": "薪资",
       "personal": "个人信息"
+    },
+    "timeline": {
+      "postings": "任职历史",
+      "assignments": "项目投入",
+      "ongoing": "至今",
+      "primary": "主部门",
+      "percentage": "占比 {{pct}}%",
+      "plannedLeave": "计划离场 {{date}}",
+      "noPostings": "暂无任职记录",
+      "noAssignments": "暂无项目投入",
+      "loadError": "无法读取该员工的任职与投入记录"
     },
     "audit": {
       "title": "审计历史 ({{count}}条记录)",

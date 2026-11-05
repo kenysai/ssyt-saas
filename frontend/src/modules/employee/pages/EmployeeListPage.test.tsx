@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18n from 'i18next'
 import { renderWithProviders } from '@/test/render'
@@ -713,5 +713,55 @@ describe('EmployeeListPage: resign', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: '确认办理离职' }))
     expect(await screen.findByText(message)).toBeInTheDocument()
     expect(dialog).toBeInTheDocument()
+  })
+})
+
+describe('EmployeeListPage: the history tab', () => {
+  const history = {
+    postings: [
+      { department_id: 2, department_name: '研发中心', is_primary: true, from: '2024-03-15', to: '2025-01-01' },
+      { department_id: 3, department_name: '产品中心', is_primary: true, from: '2025-01-01', to: null },
+    ],
+    assignments: [
+      { id: 5, project_id: 6, project_name: '示例项目', status: 'active', percentage: 80, join_date: '2024-04-01', leave_date: null, planned_leave: null },
+    ],
+  }
+
+  const openHistory = async () => {
+    show()
+    const timeline = vi.spyOn(employeeApi, 'timeline').mockResolvedValue(ok(history))
+    const row = await rowOf('张三')
+    await userEvent.click(within(row).getByText('张三'))
+    const drawer = await screen.findByRole('dialog', { name: '员工详情' })
+    return { drawer, timeline }
+  }
+
+  it('reads the record only when the tab is opened, and shows both halves of it', async () => {
+    const { drawer, timeline } = await openHistory()
+    expect(timeline).not.toHaveBeenCalled()
+    await userEvent.click(within(drawer).getByRole('tab', { name: '任职与投入' }))
+    const postings = await within(drawer).findByTestId('employee-timeline-postings')
+    expect(within(postings).getAllByRole('listitem')).toHaveLength(2)
+    expect(within(postings).getByText('2025-01-01 — 至今')).toBeInTheDocument()
+    const stays = within(drawer).getByTestId('employee-timeline-assignments')
+    expect(within(stays).getByText('示例项目')).toBeInTheDocument()
+    expect(timeline).toHaveBeenCalledWith(1)
+  })
+})
+
+describe('EmployeeListPage: the day a department change applies from', () => {
+  it('offers the day on an edit only, and sends it with the departments', async () => {
+    show()
+    const add = await openAdd()
+    expect(within(add).queryByLabelText('生效日期')).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+
+    const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(zhang))
+    const dialog = await openEdit('张三')
+    const field = within(dialog).getByLabelText('生效日期')
+    expect(field).toHaveValue(new Date().toISOString().slice(0, 10))
+    fireEvent.change(field, { target: { value: '2024-09-01' } })
+    await save(dialog)
+    await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ effective_date: '2024-09-01' })))
   })
 })

@@ -664,7 +664,8 @@
       "duplicateBlock": "An employee with the same phone or email already exists, so another cannot be created. Link to that employee.",
       "duplicateConfirm": "An employee who may be the same person already exists. Please check.",
       "duplicateHidden": "This person may already be in the system (the employee is outside your data scope, so no details are shown)",
-      "positionFromOffer": "The position \"{{name}}\" is not in the position settings and was added as an option for now; add it in the position settings."
+      "positionFromOffer": "The position \"{{name}}\" is not in the position settings and was added as an option for now; add it in the position settings.",
+      "effectiveDateHint": "The day the department change applies from: not in the future, and a day before the first record counts as the first record."
     },
     "dialog": {
       "editTitle": "Edit Employee",
@@ -680,8 +681,20 @@
       "tabProjects": "Projects & assets",
       "tabHr": "HR",
       "tabAudit": "Changes",
+      "tabHistory": "Postings & projects",
       "salary": "Pay",
       "personal": "Personal details"
+    },
+    "timeline": {
+      "postings": "Department history",
+      "assignments": "Project stays",
+      "ongoing": "present",
+      "primary": "Main",
+      "percentage": "{{pct}}%",
+      "plannedLeave": "planned leave {{date}}",
+      "noPostings": "No department history yet",
+      "noAssignments": "No project stays yet",
+      "loadError": "Could not read this employee's history"
     },
     "audit": {
       "title": "Audit History ({{count}} records)",
