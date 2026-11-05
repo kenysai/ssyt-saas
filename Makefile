@@ -193,7 +193,8 @@ test-slot:
 # --- API tests ---
 # test-db: create + migrate + seed the separate dgt_saas_test database (never touches dgt_saas)
 # test-api: Go integration tests (build tag `integration`) against it; needs Postgres :5433 + Redis :6379 (DB 14)
-#           (slot N: dgt_saas_test_N, Redis DB 14-N)
+#           (slot N: dgt_saas_test_N, Redis DB 14-N). Covers the HTTP-level apitest suite and the module-level ones
+#           (posting) that talk to the same test database; -p 1 keeps the packages one at a time because each resets it.
 .PHONY: test-db test-api test-backend-up test-backend-down
 test-db:
 	./scripts/test-db.sh create
@@ -203,7 +204,7 @@ test-db:
 test-api: test-slot
 	cd backend && TEST_DATABASE_URL=$${TEST_DATABASE_URL:-$$(../scripts/test-db.sh url | sed -n 's/^TEST_DATABASE_URL=//p')} \
 		TEST_REDIS_URL=$$(../scripts/test-slot.sh | sed -n 's/^TEST_REDIS_URL=//p') \
-		go test -tags integration -p 1 -count=1 ./internal/apitest/...
+		go test -tags integration -p 1 -count=1 ./internal/apitest/... ./internal/modules/posting/...
 
 test-backend-up:
 	./scripts/test-backend.sh up

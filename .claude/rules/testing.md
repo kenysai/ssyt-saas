@@ -25,7 +25,7 @@
 | 层 | 工具 | 位置 | 是否需要数据库 | 命令 |
 |---|---|---|---|---|
 | 后端单元 | `go test` | `backend/internal/**/*_test.go` | 否 | `make test` |
-| 后端接口集成 | `go test -tags integration` | `backend/internal/apitest/*_test.go` | 是（`dgt_saas_test`） | `make test-api` |
+| 后端接口集成 | `go test -tags integration` | `backend/internal/apitest/*_test.go`、带 `//go:build integration` 的模块测试（如 `backend/internal/modules/posting/`） | 是（`dgt_saas_test`） | `make test-api` |
 | 前端单元/组件 | Vitest + React Testing Library | `frontend/src/**/*.test.ts(x)` | 否 | `make test-web` |
 | 端到端 E2E | Playwright Test | `frontend/e2e/*.spec.ts` | 是（测试库 + 真实后端） | `make test-e2e` |
 | 全部（上线门禁） | — | — | 是 | `make test-all` |
