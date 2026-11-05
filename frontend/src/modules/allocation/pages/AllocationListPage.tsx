@@ -30,7 +30,6 @@ import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type All
 import { JoinProjectDialog } from '../components/JoinProjectDialog'
 import { ShareEditor } from '../components/ShareEditor'
 import { sharesValid, type ShareRow } from '../components/shares'
-import { employeeApi } from '@/modules/employee/api'
 import { departmentApi, type Department } from '@/modules/organization/api'
 import { useToast, DataTable, ListPageShell, PageStats, DepartmentCascader, MonthRangePicker, DetailDrawer, DetailSection, type MonthRange, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
@@ -128,13 +127,7 @@ export function AllocationListPage() {
   })
   const assignments = useMemo(() => (assignmentsData?.success ? assignmentsData.data.items : []), [assignmentsData])
 
-  // People and projects as pickers need them: this page works for roles that may see allocations but not read
-  // employee or project records.
-  const { data: employeesData } = useQuery({
-    queryKey: ['employees', 'options', 'active'],
-    queryFn: () => employeeApi.options({ status: 'active', limit: 5000 }),
-  })
-
+  // The departments the filter expands a parent with. Reading them needs allocation:view only, not employee records.
   const { data: departmentsData } = useQuery({
     queryKey: ['departments', 'tree'],
     queryFn: departmentApi.tree,
@@ -176,16 +169,11 @@ export function AllocationListPage() {
       .filter(a => !keyword || a.employee_name.toLowerCase().includes(keyword))
       .filter(a => !stateFilter || allocationStateOf(currentTotals.get(a.employee_id) ?? 0) === stateFilter)
     if (!filterDepartmentId) return data
-    // A parent department matches everyone in its sub-departments too.
+    // A parent department matches everyone in its sub-departments too, on the department each month ended in — not on
+    // where the person sits today.
     const scopeIds = collectDepartmentIds(departments, Number(filterDepartmentId))
-    const employees = employeesData?.success ? employeesData.data : []
-    const deptEmployeeIds = new Set(
-      employees
-        .filter(e => e.department_ids.some(id => scopeIds.has(id)))
-        .map(e => e.id)
-    )
-    return data.filter(a => deptEmployeeIds.has(a.employee_id))
-  }, [monthlyData, employeesData, departments, filterDepartmentId, searchName, stateFilter, currentTotals])
+    return data.filter(a => a.department_id != null && scopeIds.has(a.department_id))
+  }, [monthlyData, departments, filterDepartmentId, searchName, stateFilter, currentTotals])
 
   // The assignments are loaded with FULL_PAGE_SIZE: warn if the backend cap cut them short.
   const truncation = assignmentsData?.success && assignmentsData.data.total > assignmentsData.data.items.length

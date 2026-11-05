@@ -22,17 +22,16 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
-// EmployeeMetaByIDs returns employee_no, base_level and primary department for the given employees.
+// EmployeeMetaByIDs returns employee_no and base_level for the given employees. Where someone was in a month comes
+// from the allocation rows themselves, not from today's departments.
 func (r *Repository) EmployeeMetaByIDs(ctx context.Context, ids []int) (map[int]EmployeeMeta, error) {
 	out := make(map[int]EmployeeMeta, len(ids))
 	if len(ids) == 0 {
 		return out, nil
 	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT e.id, e.employee_no, e.base_level, ed.department_id, d.name
+		SELECT e.id, e.employee_no, e.base_level
 		FROM employees e
-		LEFT JOIN employee_departments ed ON ed.employee_id = e.id AND ed.is_primary = TRUE
-		LEFT JOIN departments d ON ed.department_id = d.id
 		WHERE e.id = ANY($1) AND e.deleted_at IS NULL`, ids)
 	if err != nil {
 		return nil, err
@@ -41,7 +40,7 @@ func (r *Repository) EmployeeMetaByIDs(ctx context.Context, ids []int) (map[int]
 	for rows.Next() {
 		var id int
 		var m EmployeeMeta
-		if err := rows.Scan(&id, &m.EmployeeNo, &m.BaseLevel, &m.DepartmentID, &m.DepartmentName); err != nil {
+		if err := rows.Scan(&id, &m.EmployeeNo, &m.BaseLevel); err != nil {
 			return nil, err
 		}
 		out[id] = m

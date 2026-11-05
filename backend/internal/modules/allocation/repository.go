@@ -842,6 +842,18 @@ func (r *Repository) GetProjectInfo(ctx context.Context, projectID int) (*Projec
 	return info, nil
 }
 
+func (r *Repository) GetDepartmentName(ctx context.Context, departmentID int) (string, error) {
+	var name string
+	err := r.pool.QueryRow(ctx, `SELECT name FROM departments WHERE id = $1`, departmentID).Scan(&name)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return "", nil
+		}
+		return "", fmt.Errorf("failed to get department name: %w", err)
+	}
+	return name, nil
+}
+
 func (r *Repository) GetClientInfo(ctx context.Context, clientID int) (*ClientInfo, error) {
 	query := `SELECT id, name FROM clients WHERE id = $1 AND deleted_at IS NULL`
 

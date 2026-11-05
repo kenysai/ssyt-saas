@@ -185,3 +185,63 @@ func TestAChangeIsRefusedInTheFuture(t *testing.T) {
 		t.Errorf("the department they were moved out of before starting: %v, want nothing", got)
 	}
 }
+
+// TestSpansInReadsTheMonthOfEveryoneAtOnce: a month of allocations asks for the records of the whole page in one
+// query and gets the ones that overlap it, oldest first, kept apart by person.
+func TestSpansInReadsTheMonthOfEveryoneAtOnce(t *testing.T) {
+	env := testutil.New(t)
+	home := env.Department(t, "四月前半", 0)
+	next := env.Department(t, "四月后半", 0)
+	elsewhere := env.Department(t, "没动过的人", 0)
+	moved := env.Employee(t, "四月调岗的人", home)
+	stayed := env.Employee(t, "没调过的人", elsewhere)
+
+	if err := apply(t, env, posting.Change{
+		EmployeeID: moved, Departments: []posting.Dept{{DepartmentID: next}}, PrimaryID: next,
+		EffectiveDate: date(2026, time.April, 16), Source: posting.SourceManual,
+	}); err != nil {
+		t.Fatalf("the April move: %v", err)
+	}
+
+	format := func(s posting.Span) string {
+		to := ""
+		if s.To != nil {
+			to = day(t, *s.To)
+		}
+		return s.From.Format("2006-01-02") + ".." + to
+	}
+	read := func(from, to time.Time) map[int][]posting.Span {
+		t.Helper()
+		got, err := posting.SpansIn(context.Background(), env.Pool, []int{moved, stayed}, from, to)
+		if err != nil {
+			t.Fatalf("read the month: %v", err)
+		}
+		return got
+	}
+
+	// April: the move splits it, and both people are in the answer
+	april := read(date(2026, time.April, 1), date(2026, time.May, 1))
+	if len(april[moved]) != 2 || format(april[moved][0]) != "2024-01-01..2026-04-16" ||
+		format(april[moved][1]) != "2026-04-16.." {
+		t.Fatalf("the person who moved in April: %v, want the record split on the day of the move", april[moved])
+	}
+	if len(april[stayed]) != 1 || format(april[stayed][0]) != "2024-01-01.." {
+		t.Fatalf("the person who did not move: %v, want one open record", april[stayed])
+	}
+
+	// March: the move had not happened yet, so it is not in the answer
+	march := read(date(2026, time.March, 1), date(2026, time.April, 1))
+	if len(march[moved]) != 1 || format(march[moved][0]) != "2024-01-01..2026-04-16" {
+		t.Fatalf("the person who moved in March: %v, want only the department of that month", march[moved])
+	}
+
+	// a month after the move: the old department is closed and no longer read
+	after := read(date(2026, time.May, 1), date(2026, time.June, 1))
+	if len(after[moved]) != 1 || format(after[moved][0]) != "2026-04-16.." {
+		t.Fatalf("the person after the move: %v, want the new department only", after[moved])
+	}
+
+	if got, err := posting.SpansIn(context.Background(), env.Pool, nil, date(2026, time.April, 1), date(2026, time.May, 1)); err != nil || len(got) != 0 {
+		t.Fatalf("nobody asked for: %v, %v", got, err)
+	}
+}

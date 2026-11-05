@@ -86,12 +86,16 @@ type ProjectAllocation struct {
 
 // MonthlyAllocation represents computed allocation for a specific month
 type MonthlyAllocation struct {
-	EmployeeID   int              `json:"employee_id"`
-	EmployeeName string           `json:"employee_name"`
-	Month        time.Time        `json:"month"`
-	TotalPct     int              `json:"total_pct"`
-	IsValid      bool             `json:"is_valid"`
+	EmployeeID   int                       `json:"employee_id"`
+	EmployeeName string                    `json:"employee_name"`
+	Month        time.Time                 `json:"month"`
+	TotalPct     int                       `json:"total_pct"`
+	IsValid      bool                      `json:"is_valid"`
 	Projects     []ProjectAllocationDetail `json:"projects"`
+	// DepartmentID and DepartmentName are where the month is reported against: the main department on its last day,
+	// not today's. 0 when the month is not covered by a recorded department.
+	DepartmentID   int    `json:"department_id,omitempty"`
+	DepartmentName string `json:"department_name,omitempty"`
 	// Period queries only: months whose total != 100, and how many months were aggregated.
 	AbnormalMonths []AbnormalMonth `json:"abnormal_months,omitempty"`
 	Months         int             `json:"months,omitempty"`

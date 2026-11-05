@@ -189,10 +189,8 @@ type deptRow struct {
 
 // EmployeeMeta is the extra employee data the allocation report needs.
 type EmployeeMeta struct {
-	EmployeeNo     string
-	BaseLevel      *string
-	DepartmentID   *int
-	DepartmentName *string
+	EmployeeNo string
+	BaseLevel  *string
 }
 
 // BenchOverloadReport is one employee row in the Bench & Overload warning report.

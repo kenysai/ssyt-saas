@@ -78,6 +78,9 @@ func aggregateMonthly(perMonth []*MonthlyAllocation) *MonthlyAllocation {
 		EmployeeName: perMonth[0].EmployeeName,
 		Month:        perMonth[0].Month,
 		Months:       n,
+		// the last month's department: a period is reported against where it ended
+		DepartmentID:   perMonth[n-1].DepartmentID,
+		DepartmentName: perMonth[n-1].DepartmentName,
 	}
 	sums := map[int]int{}
 	details := map[int]ProjectAllocationDetail{}

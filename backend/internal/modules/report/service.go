@@ -33,6 +33,15 @@ func NewService(repo *Repository, alloc *allocation.Service, log *zap.Logger) *S
 
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
+// optional turns an empty text into the null the report models use for "none": a month with no department is
+// reported as no department, not as an empty name.
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
 func newPaged[T any](all []T, page, pageSize int) *Paged[T] {
 	page, pageSize = pagination.Normalize(page, pageSize)
 	total := len(all)
@@ -77,7 +86,8 @@ func (s *Service) GetEmployeeAllocation(ctx context.Context, f *EmployeeAllocati
 		if f.EmployeeID > 0 && r.EmployeeID != f.EmployeeID {
 			continue
 		}
-		if f.DepartmentID > 0 && (m.DepartmentID == nil || *m.DepartmentID != f.DepartmentID) {
+		// The month's own department, not today's: the report is about that month
+		if f.DepartmentID > 0 && r.DepartmentID != f.DepartmentID {
 			continue
 		}
 		projects := make([]ProjectRef, 0, len(r.Projects))
@@ -95,7 +105,7 @@ func (s *Service) GetEmployeeAllocation(ctx context.Context, f *EmployeeAllocati
 			EmployeeID:      r.EmployeeID,
 			EmployeeName:    r.EmployeeName,
 			EmployeeNo:      m.EmployeeNo,
-			DepartmentName:  m.DepartmentName,
+			DepartmentName:  optional(r.DepartmentName),
 			TotalAllocation: r.TotalPct,
 			ProjectCount:    len(projects),
 			Projects:        projects,
@@ -278,7 +288,8 @@ func (s *Service) GetBenchOverload(ctx context.Context, f *BenchOverloadFilter) 
 			continue
 		}
 		m := meta[r.EmployeeID]
-		if f.DepartmentID > 0 && (m.DepartmentID == nil || *m.DepartmentID != f.DepartmentID) {
+		// The month's own department, not today's: the report is about that month
+		if f.DepartmentID > 0 && r.DepartmentID != f.DepartmentID {
 			continue
 		}
 		category := "under"
@@ -307,7 +318,7 @@ func (s *Service) GetBenchOverload(ctx context.Context, f *BenchOverloadFilter) 
 			EmployeeName:    r.EmployeeName,
 			EmployeeNo:      m.EmployeeNo,
 			BaseLevel:       m.BaseLevel,
-			DepartmentName:  m.DepartmentName,
+			DepartmentName:  optional(r.DepartmentName),
 			TotalAllocation: r.TotalPct,
 			Category:        category,
 			ProjectCount:    len(projects),

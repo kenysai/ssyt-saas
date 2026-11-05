@@ -59,6 +59,9 @@ export interface MonthlyAllocation {
   month: string
   total_pct: number
   is_valid: boolean
+  // the department the month ended in (for a period, the one it ended in); absent when no record covers it
+  department_id?: number
+  department_name?: string
   // period queries only
   abnormal_months?: { month: string; total_pct: number }[]
   months?: number

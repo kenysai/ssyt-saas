@@ -199,6 +199,46 @@ func Current(ctx context.Context, q Querier, employeeID int) ([]Dept, int, error
 	return depts, primary, nil
 }
 
+// Span is one stretch of days a person was in one department: From is the first day, To the first day they were
+// not (nil while they still are). Read a month's spans and the month can be told apart from the one before it.
+type Span struct {
+	EmployeeID   int
+	DepartmentID int
+	IsPrimary    bool
+	From         time.Time
+	To           *time.Time
+}
+
+// SpansIn returns the postings of the given people that overlap [from, to), grouped by person and oldest first. It is
+// one query for the whole page: a month of allocations is reported for every employee at once, not one at a time.
+func SpansIn(ctx context.Context, q Querier, employeeIDs []int, from, to time.Time) (map[int][]Span, error) {
+	out := make(map[int][]Span, len(employeeIDs))
+	if len(employeeIDs) == 0 {
+		return out, nil
+	}
+	rows, err := q.Query(ctx, `
+		SELECT employee_id, department_id, is_primary, valid_from, valid_to
+		  FROM employee_postings
+		 WHERE employee_id = ANY($1::int[]) AND valid_from < $3 AND (valid_to IS NULL OR valid_to > $2)
+		 ORDER BY employee_id, valid_from, department_id`, employeeIDs, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("read the postings: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var sp Span
+		if err := rows.Scan(&sp.EmployeeID, &sp.DepartmentID, &sp.IsPrimary, &sp.From, &sp.To); err != nil {
+			return nil, fmt.Errorf("read the postings: %w", err)
+		}
+		out[sp.EmployeeID] = append(out[sp.EmployeeID], sp)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the postings: %w", err)
+	}
+	return out, nil
+}
+
 // closePosting ends the open record of a department on date. A record that starts on date never existed — it is what
 // this change makes, or it was made earlier the same day — so it is removed instead of being left empty.
 func closePosting(ctx context.Context, tx pgx.Tx, employeeID, departmentID int, date time.Time) error {

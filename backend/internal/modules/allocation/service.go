@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/dgt-saas/backend/internal/modules/posting"
 	"github.com/dgt-saas/backend/internal/pkg/bizdate"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
@@ -640,8 +641,12 @@ func (s *Service) GetEmployeeAllocations(ctx context.Context, employeeID int, mo
 		return nil, fmt.Errorf("failed to get assignments: %w", err)
 	}
 
-	// Calculate allocations for the month
-	allocations := s.CalculateMonthlyAllocation(assignments, month)
+	// Calculate allocations for the month, in the departments the person was in at the time
+	spans, err := s.spansFor(ctx, []int{employeeID}, month)
+	if err != nil {
+		return nil, err
+	}
+	allocations, _ := s.calculateMonthly(assignments, spans[employeeID], month)
 
 	result := &MonthlyAllocation{
 		EmployeeID:   employeeID,
@@ -649,6 +654,10 @@ func (s *Service) GetEmployeeAllocations(ctx context.Context, employeeID int, mo
 		Month:        month,
 		TotalPct:     0,
 		Projects:     make([]ProjectAllocationDetail, 0),
+	}
+	if deptID := primaryDepartmentOn(spans[employeeID], monthEndOf(month)); deptID != 0 {
+		result.DepartmentID = deptID
+		result.DepartmentName, _ = s.repo.GetDepartmentName(ctx, deptID)
 	}
 
 	for _, alloc := range allocations {
@@ -675,9 +684,15 @@ func (s *Service) GetEmployeeAllocations(ctx context.Context, employeeID int, mo
 // computeMonth builds one employee's MonthlyAllocation for a month from already-loaded
 // assignments. Projects are merged by id, largest share first (ties by project id); the
 // real total is kept (over-allocation is an anomaly to surface, not to trim).
-func (s *Service) computeMonth(emp *EmployeeInfo, assignments []*ProjectAssignment, month time.Time, lookup func(int) *ProjectInfo) *MonthlyAllocation {
+func (s *Service) computeMonth(emp *EmployeeInfo, assignments []*ProjectAssignment, spans []posting.Span, month time.Time, lk lookups) *MonthlyAllocation {
 	res := &MonthlyAllocation{EmployeeID: emp.ID, EmployeeName: emp.Name, Month: month, Projects: []ProjectAllocationDetail{}}
-	allocations := s.CalculateMonthlyAllocation(assignments, month)
+	// The month is reported against the department it ended in: someone who moved in the middle of it is shown
+	// where they were at the end.
+	if deptID := primaryDepartmentOn(spans, monthEndOf(month)); deptID != 0 {
+		res.DepartmentID = deptID
+		res.DepartmentName = lk.department(deptID)
+	}
+	allocations, _ := s.calculateMonthly(assignments, spans, month)
 	if len(allocations) == 0 {
 		return res
 	}
@@ -690,7 +705,7 @@ func (s *Service) computeMonth(emp *EmployeeInfo, assignments []*ProjectAssignme
 			continue
 		}
 		detail := ProjectAllocationDetail{ProjectID: alloc.ProjectID, Percentage: alloc.Percentage}
-		if project := lookup(alloc.ProjectID); project != nil {
+		if project := lk.project(alloc.ProjectID); project != nil {
 			detail.ProjectName = project.Name
 			detail.ProjectCode = project.Code
 		}
@@ -719,6 +734,12 @@ func (s *Service) computeMonth(emp *EmployeeInfo, assignments []*ProjectAssignme
 	return res
 }
 
+// lookups are the per-request name caches a month of allocations reads: a project's name and a department's.
+type lookups struct {
+	project    func(int) *ProjectInfo
+	department func(int) string
+}
+
 // projectLookup returns a per-request cached project info lookup.
 func (s *Service) projectLookup(ctx context.Context) func(int) *ProjectInfo {
 	cache := map[int]*ProjectInfo{}
@@ -732,6 +753,36 @@ func (s *Service) projectLookup(ctx context.Context) func(int) *ProjectInfo {
 	}
 }
 
+// departmentLookup returns a per-request cached department name lookup.
+func (s *Service) departmentLookup(ctx context.Context) func(int) string {
+	cache := map[int]string{}
+	return func(id int) string {
+		if name, ok := cache[id]; ok {
+			return name
+		}
+		name, _ := s.repo.GetDepartmentName(ctx, id)
+		cache[id] = name
+		return name
+	}
+}
+
+// spansFor reads the records of where the people were, for the month a caller is reporting. One query for the page.
+func (s *Service) spansFor(ctx context.Context, employeeIDs []int, months ...time.Time) (map[int][]posting.Span, error) {
+	if len(months) == 0 {
+		return map[int][]posting.Span{}, nil
+	}
+	spans, err := posting.SpansIn(ctx, s.repo.pool, employeeIDs, months[0], months[len(months)-1].AddDate(0, 1, 0))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the postings: %w", err)
+	}
+	return spans, nil
+}
+
+// monthEndOf is the last day of the month the time falls in.
+func monthEndOf(month time.Time) time.Time {
+	return time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1, -1)
+}
+
 // perEmployeeMonths loads each active employee's assignments once and computes every
 // month in memory, calling fn with the ascending per-month results.
 func (s *Service) perEmployeeMonths(ctx context.Context, months []time.Time, fn func(emp *EmployeeInfo, perMonth []*MonthlyAllocation)) (int, error) {
@@ -739,7 +790,15 @@ func (s *Service) perEmployeeMonths(ctx context.Context, months []time.Time, fn 
 	if err != nil {
 		return 0, fmt.Errorf("failed to list employees: %w", err)
 	}
-	lookup := s.projectLookup(ctx)
+	ids := make([]int, 0, len(employees))
+	for _, emp := range employees {
+		ids = append(ids, emp.ID)
+	}
+	spans, err := s.spansFor(ctx, ids, months...)
+	if err != nil {
+		return 0, err
+	}
+	lk := lookups{project: s.projectLookup(ctx), department: s.departmentLookup(ctx)}
 	counted := 0
 	for _, emp := range employees {
 		empMonths := countedMonths(months, emp.HireDate)
@@ -753,7 +812,7 @@ func (s *Service) perEmployeeMonths(ctx context.Context, months []time.Time, fn 
 		}
 		perMonth := make([]*MonthlyAllocation, 0, len(empMonths))
 		for _, m := range empMonths {
-			perMonth = append(perMonth, s.computeMonth(emp, assignments, m, lookup))
+			perMonth = append(perMonth, s.computeMonth(emp, assignments, spans[emp.ID], m, lk))
 		}
 		fn(emp, perMonth)
 	}

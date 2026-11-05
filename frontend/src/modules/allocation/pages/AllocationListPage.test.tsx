@@ -3,7 +3,6 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
-import { employeeApi } from '@/modules/employee/api'
 import { departmentApi } from '@/modules/organization/api'
 import { projectApi } from '@/modules/project/api'
 import { allocationApi, type MonthlyAllocation } from '../api'
@@ -27,12 +26,45 @@ afterEach(() => {
   useAuthStore.setState({ permissions: [], user: null })
 })
 
+describe('AllocationListPage: the department of the month', () => {
+  it('filters by the department on the row, and a parent covers its sub-departments', async () => {
+    const user = userEvent.setup()
+    const rows = [
+      { ...row, employee_id: 1, employee_name: '研发的人', department_id: 2, department_name: '前端组' },
+      { ...row, employee_id: 2, employee_name: '市场的人', department_id: 5, department_name: '市场部' },
+      // no department for that month: nothing to match it against
+      { ...row, employee_id: 3, employee_name: '没记录的人' },
+    ]
+    vi.spyOn(allocationApi, 'getMonthlyAllocations').mockResolvedValue(ok(rows) as never)
+    vi.spyOn(allocationApi, 'getAllocationAnomalies').mockResolvedValue(ok({ month: '2026-11', issues: [] }) as never)
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 100 }) as never)
+    vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({
+      departments: [
+        { id: 1, name: '研发中心', children: [{ id: 2, name: '前端组', children: [] }] },
+        { id: 5, name: '市场部', children: [] },
+      ],
+    }) as never)
+
+    renderWithProviders(<AllocationListPage />)
+    expect(await screen.findByText('研发的人')).toBeInTheDocument()
+    expect(await screen.findByText('市场的人')).toBeInTheDocument()
+    expect(await screen.findByText('没记录的人')).toBeInTheDocument()
+
+    await user.click(document.querySelector('input[aria-haspopup="true"]')!)
+    await user.click(await screen.findByText('研发中心'))
+
+    await waitFor(() => expect(screen.queryByText('市场的人')).not.toBeInTheDocument())
+    expect(screen.queryByText('没记录的人')).not.toBeInTheDocument()
+    // the person is in 前端组 that month, which the parent department covers
+    expect(screen.getByText('研发的人')).toBeInTheDocument()
+  })
+})
+
 describe('AllocationListPage: joining a project', () => {
   it('puts the chosen person on the chosen project and reloads the list', async () => {
     const monthly = vi.spyOn(allocationApi, 'getMonthlyAllocations').mockResolvedValue(ok([row]) as never)
     vi.spyOn(allocationApi, 'getAllocationAnomalies').mockResolvedValue(ok({ month: '2026-11', issues: [] }) as never)
     vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 100 }) as never)
-    vi.spyOn(employeeApi, 'options').mockResolvedValue(ok([]) as never)
     vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments: [] }) as never)
     vi.spyOn(projectApi, 'options').mockResolvedValue(ok(projects) as never)
     const create = vi.spyOn(allocationApi, 'createAssignment').mockResolvedValue(ok({}) as never)
