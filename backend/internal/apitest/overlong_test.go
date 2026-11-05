@@ -425,6 +425,9 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 		{route: "PUT /api/companies/:id", path: fixed("/api/companies/" + itoa(otherCompany)), ok: 200,
 			body: map[string]any{"name": "公司#N#", "employee_no_prefix": "W", "employee_no_width": 4, "employee_no_next": 1}},
 		{route: "POST /api/base-cities", path: fixed("/api/base-cities"), ok: 201, body: map[string]any{"name": "城市#N#"}},
+		// the level rates: append-only, so the body as it is adds the one row the over-long ones are compared with
+		{route: "POST /api/settlement/rates", path: fixed("/api/settlement/rates"), ok: 201,
+			body: map[string]any{"base_level": "mid", "monthly_rate": 1000, "valid_from": "2026-01-01"}},
 		{route: "PUT /api/base-cities/:id", path: fixed("/api/base-cities/" + itoa(city)), ok: 200, body: map[string]any{"name": "城市#N#", "is_active": true}},
 		{route: "POST /api/position-configs", path: fixed("/api/position-configs"), ok: 201, body: map[string]any{"name": "test-职位#N#", "category": "tech"}},
 		{route: "PUT /api/position-configs/:id", path: fixed("/api/position-configs/" + itoa(position)), ok: 200, body: map[string]any{"name": "test-职位#N#", "category": "tech"}},

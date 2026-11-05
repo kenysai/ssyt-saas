@@ -17,6 +17,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/project"
 	"github.com/dgt-saas/backend/internal/modules/recruit"
 	"github.com/dgt-saas/backend/internal/modules/report"
+	"github.com/dgt-saas/backend/internal/modules/settlement"
 	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
 	"github.com/dgt-saas/backend/internal/modules/workplace"
@@ -57,6 +58,7 @@ func NewRouter(
 	companyHandler *company.Handler,
 	workplaceHandler *workplace.Handler,
 	baseCityHandler *basecity.Handler,
+	settlementHandler *settlement.Handler,
 	reportHandler *report.Handler,
 	invoiceHandler *invoice.Handler,
 	recruitHandler *recruit.Handler,
@@ -181,6 +183,11 @@ func NewRouter(
 			}
 			if baseCityHandler != nil {
 				baseCityHandler.RegisterRoutes(protected, rbacMiddleware)
+			}
+
+			// Internal settlement routes
+			if settlementHandler != nil {
+				settlementHandler.RegisterRoutes(protected, rbacMiddleware)
 			}
 
 			// Position config routes

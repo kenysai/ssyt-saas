@@ -27,6 +27,7 @@ import (
 	"github.com/dgt-saas/backend/internal/modules/organization"
 	"github.com/dgt-saas/backend/internal/modules/position_config"
 	"github.com/dgt-saas/backend/internal/modules/project"
+	"github.com/dgt-saas/backend/internal/modules/settlement"
 	"github.com/dgt-saas/backend/internal/modules/recruit"
 	"github.com/dgt-saas/backend/internal/modules/report"
 	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
@@ -260,6 +261,9 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	cancelSortKeys()
 	baseCityHandler := basecity.NewHandler(basecity.NewService(basecity.NewRepository(database.Pool)))
 
+	// Initialize the settlement module (the rate cards for now)
+	settlementHandler := settlement.NewHandler(settlement.NewService(settlement.NewRepository(database.Pool)))
+
 	// Initialize position_config module
 	positionConfigRepo := position_config.NewRepository(database.Pool)
 	positionConfigService := position_config.NewService(positionConfigRepo)
@@ -334,7 +338,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 		auditlog.Settings{Enabled: !cfg.Audit.Disabled, LogReads: !cfg.Audit.SkipReads, RetentionDays: retention}))
 
 	// Initialize router
-	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, changeLogHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, workplaceHandler, baseCityHandler, reportHandler, invoiceHandler, recruitHandler,
+	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, changeLogHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, workplaceHandler, baseCityHandler, settlementHandler, reportHandler, invoiceHandler, recruitHandler,
 		auditRec, audit.Options{SkipReads: cfg.Audit.SkipReads}, auditHandler)
 
 	if cfg.Recruit.WorkerDisabled {

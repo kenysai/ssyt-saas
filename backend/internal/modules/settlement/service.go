@@ -1,0 +1,55 @@
+package settlement
+
+import (
+	"context"
+	"time"
+
+	"github.com/dgt-saas/backend/internal/modules/employee"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
+)
+
+type Service struct{ repo *Repository }
+
+func NewService(repo *Repository) *Service { return &Service{repo: repo} }
+
+// List returns every price with its history; the screen groups them by level.
+func (s *Service) List(ctx context.Context) ([]*RateCard, error) { return s.repo.List(ctx) }
+
+// Create appends a price from a date on. A price that was already in effect cannot be entered later: the months it
+// would cover are behind us and a closed month must keep the rate it was closed with.
+func (s *Service) Create(ctx context.Context, req *CreateRateCardRequest, createdBy string) (*RateCard, error) {
+	if !knownLevel(req.BaseLevel) {
+		return nil, ErrLevelInvalid
+	}
+	if req.MonthlyRate <= 0 {
+		return nil, ErrRateInvalid
+	}
+	validFrom, err := parseValidFrom(req.ValidFrom)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.Create(ctx, req.BaseLevel, req.MonthlyRate, validFrom, createdBy)
+}
+
+// knownLevel: the six levels of the employee module, whose strings are the ones employees.base_level holds.
+func knownLevel(l string) bool {
+	switch employee.BaseLevel(l) {
+	case employee.LevelIntern, employee.LevelJunior, employee.LevelMid,
+		employee.LevelSenior, employee.LevelStaff, employee.LevelExpert:
+		return true
+	}
+	return false
+}
+
+// parseValidFrom reads the YYYY-MM-DD day a price starts on: it has no default, because "from when" is the whole
+// meaning of the row.
+func parseValidFrom(v string) (time.Time, error) {
+	if v == "" {
+		return time.Time{}, apperrors.Required("valid_from")
+	}
+	day, err := time.Parse("2006-01-02", v)
+	if err != nil {
+		return time.Time{}, apperrors.Invalid("valid_from")
+	}
+	return day, nil
+}
