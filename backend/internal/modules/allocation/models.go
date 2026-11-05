@@ -96,6 +96,10 @@ type MonthlyAllocation struct {
 	// not today's. 0 when the month is not covered by a recorded department.
 	DepartmentID   int    `json:"department_id,omitempty"`
 	DepartmentName string `json:"department_name,omitempty"`
+	// TodayState is where the person stands today (over, idle or under), on a range that includes today: the state the
+	// dashboard counts, so its ?state= link lists exactly the rows it counted. Empty for anyone it did not count — a
+	// person who is not employed today, or someone at exactly 100%.
+	TodayState AllocationState `json:"today_state,omitempty"`
 	// Period queries only: months whose total != 100, and how many months were aggregated.
 	AbnormalMonths []AbnormalMonth `json:"abnormal_months,omitempty"`
 	Months         int             `json:"months,omitempty"`

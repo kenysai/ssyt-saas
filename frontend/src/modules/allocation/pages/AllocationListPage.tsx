@@ -25,7 +25,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { dateOnly, formatDate } from '@/utils/date'
 import { exportToExcel } from '@/utils/importFile'
-import { ALLOCATION_STATES, allocationStateOf, isHeldOn, parseAllocationState, type AllocationState } from '../allocationState'
+import { ALLOCATION_STATES, parseAllocationState, type AllocationState } from '../allocationState'
 import { allocationApi, type MonthlyAllocation, type ProjectAssignment, type AllocationValidationResult, type RebalanceRequest } from '../api'
 import { JoinProjectDialog } from '../components/JoinProjectDialog'
 import { ShareEditor } from '../components/ShareEditor'
@@ -151,29 +151,18 @@ export function AllocationListPage() {
     if (historyError) toast.error(t('allocation.toast.historyFailed'))
   }, [historyError, toast, t])
 
-  // The total of each person's current assignments, as the dashboard counts them: a project they join later does not
-  // count yet, so someone whose only assignment starts next year is idle now.
-  const currentTotals = useMemo(() => {
-    const totals = new Map<number, number>()
-    const today = dayjs().format('YYYY-MM-DD')
-    for (const a of assignments) {
-      if (!isHeldOn(a.join_date, today)) continue
-      totals.set(a.employee_id, (totals.get(a.employee_id) ?? 0) + a.allocation_pct)
-    }
-    return totals
-  }, [assignments])
-
   const allocations = useMemo(() => {
     const keyword = searchName.trim().toLowerCase()
     const data = (monthlyData ?? [])
       .filter(a => !keyword || a.employee_name.toLowerCase().includes(keyword))
-      .filter(a => !stateFilter || allocationStateOf(currentTotals.get(a.employee_id) ?? 0) === stateFilter)
+      // The state is the server's, for today: the dashboard counted the same one it links here with.
+      .filter(a => !stateFilter || a.today_state === stateFilter)
     if (!filterDepartmentId) return data
     // A parent department matches everyone in its sub-departments too, on the department each month ended in — not on
     // where the person sits today.
     const scopeIds = collectDepartmentIds(departments, Number(filterDepartmentId))
     return data.filter(a => a.department_id != null && scopeIds.has(a.department_id))
-  }, [monthlyData, departments, filterDepartmentId, searchName, stateFilter, currentTotals])
+  }, [monthlyData, departments, filterDepartmentId, searchName, stateFilter])
 
   // The assignments are loaded with FULL_PAGE_SIZE: warn if the backend cap cut them short.
   const truncation = assignmentsData?.success && assignmentsData.data.total > assignmentsData.data.items.length

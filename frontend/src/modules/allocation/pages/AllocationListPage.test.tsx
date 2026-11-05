@@ -60,6 +60,26 @@ describe('AllocationListPage: the department of the month', () => {
   })
 })
 
+describe('AllocationListPage: the state the dashboard links with', () => {
+  it('lists the rows the server says are in that state today, and only those', async () => {
+    const rows = [
+      { ...row, employee_id: 1, employee_name: '闲着的人', today_state: 'idle' as const },
+      { ...row, employee_id: 2, employee_name: '超载的人', total_pct: 120, today_state: 'over' as const },
+      // a month that does not include today carries no state: the row belongs to no list
+      { ...row, employee_id: 3, employee_name: '没有状态的人' },
+    ]
+    vi.spyOn(allocationApi, 'getMonthlyAllocations').mockResolvedValue(ok(rows) as never)
+    vi.spyOn(allocationApi, 'getAllocationAnomalies').mockResolvedValue(ok({ month: '2026-11', issues: [] }) as never)
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 100 }) as never)
+    vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments: [] }) as never)
+
+    renderWithProviders(<AllocationListPage />, { route: '/allocation?state=idle' })
+    expect(await screen.findByText('闲着的人')).toBeInTheDocument()
+    expect(screen.queryByText('超载的人')).not.toBeInTheDocument()
+    expect(screen.queryByText('没有状态的人')).not.toBeInTheDocument()
+  })
+})
+
 describe('AllocationListPage: joining a project', () => {
   it('puts the chosen person on the chosen project and reloads the list', async () => {
     const monthly = vi.spyOn(allocationApi, 'getMonthlyAllocations').mockResolvedValue(ok([row]) as never)

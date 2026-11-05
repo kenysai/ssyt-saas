@@ -36,6 +36,8 @@ test.describe('dashboard', () => {
     const attention = page.getByText(t('report.dashboard.attention.title')).locator('xpath=ancestor::*[contains(@class,"MuiCard-root")][1]')
     const row = attention.getByRole('button', { name: new RegExp(t('report.dashboard.attention.allocationIdle').slice(0, 5)) })
     await expect(row).toBeVisible()
+    const counted = Number((await row.innerText()).match(/\d+/)?.[0])
+    expect(counted).toBeGreaterThan(0)
     await row.click()
 
     // the page opens on the idle people: the one without a project is listed, the fully assigned one is not
@@ -43,6 +45,9 @@ test.describe('dashboard', () => {
     await expect(gridRow(page, idle.name)).toBeVisible()
     await expect(gridRow(page, full.name)).toHaveCount(0)
     await expect(page.getByLabel(t('allocation.filter.state'))).toHaveText(t('allocation.filter.stateOption.idle'))
+    // and it lists exactly the people the button counted: the count and the rows read one day status, on the server
+    const listed = Number((await page.locator('.MuiTablePagination-displayedRows').innerText()).match(/\d+(?=\D*$)/)?.[0])
+    expect(listed).toBe(counted)
 
     // taking the filter off lists everybody again
     await page.getByLabel(t('allocation.filter.state')).click()

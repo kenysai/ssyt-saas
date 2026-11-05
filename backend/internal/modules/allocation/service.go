@@ -829,6 +829,35 @@ func (s *Service) perEmployeeMonths(ctx context.Context, months []time.Time, fn 
 	return counted, nil
 }
 
+// GetStatusOn is what each employee holds on one day (see HeldOn and EmployedOn): the raw total, not normalised. The
+// dashboard's three states and the allocation page's ?state= filter both count from this list.
+func (s *Service) GetStatusOn(ctx context.Context, day time.Time) ([]EmployeeStatus, error) {
+	statuses, err := s.repo.ListStatusOn(ctx, day)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get the status of the day: %w", err)
+	}
+	return statuses, nil
+}
+
+// todayStates is where each employee stands today, for a range that includes today; nil when it does not, since the
+// page only filters rows by a state that is true of the day it is showing. Its rows are project resources, exactly the
+// people the dashboard counts, so a state here always names a counted person.
+func (s *Service) todayStates(ctx context.Context, months []time.Time) (map[int]AllocationState, error) {
+	today := bizdate.Today(time.Now())
+	if len(months) == 0 || today.Before(monthStartOf(months[0])) || today.After(monthEndOf(months[len(months)-1])) {
+		return nil, nil
+	}
+	statuses, err := s.GetStatusOn(ctx, today)
+	if err != nil {
+		return nil, err
+	}
+	states := make(map[int]AllocationState, len(statuses))
+	for _, st := range statuses {
+		states[st.EmployeeID] = st.State()
+	}
+	return states, nil
+}
+
 // GetMonthlyAllocations gets all employees' allocations for a month or a period
 // (aggregated per employee, see aggregateMonthly).
 func (s *Service) GetMonthlyAllocations(ctx context.Context, months []time.Time) ([]*MonthlyAllocation, error) {
@@ -838,6 +867,15 @@ func (s *Service) GetMonthlyAllocations(ctx context.Context, months []time.Time)
 	})
 	if err != nil {
 		return nil, err
+	}
+	// The dashboard links here with ?state=, so each row carries the state the dashboard counted; a person who is not
+	// employed today has none and is in no state's list.
+	states, err := s.todayStates(ctx, months)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range result {
+		row.TodayState = states[row.EmployeeID]
 	}
 	return result, nil
 }

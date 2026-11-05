@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/recruit"
 	"github.com/dgt-saas/backend/internal/pkg/bizdate"
 	"github.com/dgt-saas/backend/internal/pkg/datascope"
@@ -79,8 +80,10 @@ func projectScopeCond(ctx context.Context, assignments string, argIndex int) str
 		WHERE %[2]s.project_id = p.id AND %[2]s.employee_id %[1]s AND %[2]s.deleted_at IS NULL))`, people, assignments, argIndex)
 }
 
-func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFilter) ([]ProjectSummaryReport, error) {
-	query := `
+func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFilter, today time.Time) ([]ProjectSummaryReport, error) {
+	// $1 is the day the staff figures are about: who holds an assignment on the project that day.
+	args := []any{today.Format("2006-01-02")}
+	query := fmt.Sprintf(`
 		SELECT p.id, p.name, p.code, c.name, p.status, p.phase, e.name,
 		       to_char(p.start_date, 'YYYY-MM-DD'), to_char(p.end_date, 'YYYY-MM-DD'),
 		       NULLIF(p.contract_amount, 0)::float8,
@@ -88,10 +91,9 @@ func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFi
 		FROM projects p
 		LEFT JOIN clients c ON p.client_id = c.id
 		LEFT JOIN employees e ON p.owner_id = e.id
-		LEFT JOIN project_assignments a ON a.project_id = p.id AND a.status = 'active' AND a.deleted_at IS NULL
-		WHERE p.deleted_at IS NULL`
+		LEFT JOIN project_assignments a ON a.project_id = p.id AND %s
+		WHERE p.deleted_at IS NULL`, allocation.HeldOn("a", "$1::date"))
 	var conds []string
-	var args []any
 	if f.Status != "" {
 		args = append(args, f.Status)
 		conds = append(conds, fmt.Sprintf("p.status = $%d", len(args)))
@@ -131,14 +133,16 @@ func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFi
 	return out, rows.Err()
 }
 
-func (r *Repository) ListDepartmentSummary(ctx context.Context) ([]deptRow, error) {
+// ListDepartmentSummary counts, per department, the people employed today as its primary department, the projects
+// they hold an assignment on that day, and what those add up to.
+func (r *Repository) ListDepartmentSummary(ctx context.Context, today time.Time) ([]deptRow, error) {
 	// A scope-limited request counts only its own people, the departments themselves all staying listed (as in
 	// ListHeadcountStructure): the report's tree needs the nodes, but no figure may be another department's.
-	empCond := "TRUE"
-	var args []any
+	args := []any{today.Format("2006-01-02")}
+	empScope := "TRUE"
 	if ids, scoped := datascope.From(ctx); scoped {
 		args = append(args, ids)
-		empCond = datascope.ConditionFor(ctx, "e.id", len(args))
+		empScope = datascope.ConditionFor(ctx, "e.id", 2)
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		SELECT d.id, d.name, d.parent_id,
@@ -150,12 +154,12 @@ func (r *Repository) ListDepartmentSummary(ctx context.Context) ([]deptRow, erro
 		             ELSE 0 END)::float8 AS avg_allocation
 		FROM departments d
 		LEFT JOIN employee_departments ed ON ed.department_id = d.id AND ed.is_primary = TRUE
-		LEFT JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL AND e.status = 'active' AND (%[1]s)
-		LEFT JOIN project_assignments a ON a.employee_id = e.id AND a.status = 'active' AND a.deleted_at IS NULL
+		LEFT JOIN employees e ON e.id = ed.employee_id AND %[2]s AND (%[1]s)
+		LEFT JOIN project_assignments a ON a.employee_id = e.id AND %[3]s
 		LEFT JOIN projects p ON a.project_id = p.id
 		WHERE d.deleted_at IS NULL
 		GROUP BY d.id, d.name, d.parent_id, d.sort_order
-		ORDER BY d.sort_order, d.name, d.id`, empCond), args...)
+		ORDER BY d.sort_order, d.name, d.id`, empScope, allocation.EmployedOn("e", "$1::date"), allocation.HeldOn("a", "$1::date")), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -218,7 +222,8 @@ func recruitMonth(monthStart time.Time) (time.Time, time.Time) {
 }
 
 // DashboardStats counts people and what they work on. A department-scoped request (see package datascope) counts only
-// the people of its departments, and leaves out what has no department: projects, clients, vacancies, approvals.
+// the people of its departments, and leaves out what has no department: projects, clients, vacancies, approvals. The
+// three allocation states are not counted here: they are GetStatusOn's, filled in by the service.
 func (r *Repository) DashboardStats(ctx context.Context) (DashboardStats, error) {
 	var s DashboardStats
 	scope, scoped := datascope.From(ctx)
@@ -235,26 +240,6 @@ func (r *Repository) DashboardStats(ctx context.Context) (DashboardStats, error)
 		return s, err
 	}
 
-	// The total allocation each active project resource holds today, then how many are over, idle or under. The
-	// allocation page is where each count opens (?state=) and lists project resources only; and a project someone joins
-	// later is not an allocation yet, so a person whose only join date is in the future is idle now.
-	today := bizdate.Today(time.Now()).Format("2006-01-02")
-	joinArg := len(args) + 1
-	args = append(args, today)
-	if err := r.pool.QueryRow(ctx, fmt.Sprintf(`
-		SELECT COUNT(*) FILTER (WHERE total > 100),
-		       COUNT(*) FILTER (WHERE total = 0),
-		       COUNT(*) FILTER (WHERE total > 0 AND total < 100)
-		FROM (
-		  SELECT COALESCE(SUM(a.allocation_pct), 0) AS total
-		  FROM employees e
-		  LEFT JOIN project_assignments a ON a.employee_id = e.id AND a.status = 'active' AND a.deleted_at IS NULL
-		    AND a.join_date <= $%d::date
-		  WHERE e.deleted_at IS NULL AND e.status = 'active' AND e.is_project_resource = TRUE%s
-		  GROUP BY e.id) x`, joinArg, peopleScope), args...).Scan(&s.AllocationOver, &s.AllocationIdle, &s.AllocationUnder); err != nil {
-		return s, err
-	}
-	s.AllocationIssues = s.AllocationOver + s.AllocationIdle + s.AllocationUnder
 	if scoped {
 		return s, nil
 	}
@@ -376,11 +361,15 @@ func (r *Repository) LevelStructure(ctx context.Context) ([]LabelCount, error) {
 		GROUP BY 1 ORDER BY COALESCE(array_position(ARRAY['intern','junior','mid','senior','staff','expert'], COALESCE(e.base_level, '')), 99), 1`, args...)
 }
 
-// UnitStructure counts the active staff by the top-level department of their primary department, split into those
-// working on a project today, project resources with none (idle, as in DashboardStats), and the rest.
+// UnitStructure counts the staff by the top-level department of their primary department, split into those working on a
+// project today, project resources with none (idle, as in DashboardStats), and the rest.
 func (r *Repository) UnitStructure(ctx context.Context, today time.Time) ([]UnitStructureItem, error) {
-	cond, args := activePeople(ctx)
-	args = append(args, today.Format("2006-01-02"))
+	args := []any{today.Format("2006-01-02")}
+	scope := ""
+	if ids, scoped := datascope.From(ctx); scoped {
+		args = append(args, ids)
+		scope = " AND " + datascope.ConditionFor(ctx, "e.id", 2)
+	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		WITH RECURSIVE tree AS (
 		  SELECT id, id AS root FROM departments WHERE deleted_at IS NULL AND (parent_id IS NULL OR parent_id = 0)
@@ -388,12 +377,11 @@ func (r *Repository) UnitStructure(ctx context.Context, today time.Time) ([]Unit
 		  SELECT d.id, tree.root FROM departments d JOIN tree ON d.parent_id = tree.id WHERE d.deleted_at IS NULL
 		), staff AS (
 		  SELECT e.id, e.is_project_resource, tree.root,
-		         EXISTS (SELECT 1 FROM project_assignments a WHERE a.employee_id = e.id AND a.status = 'active'
-		                 AND a.deleted_at IS NULL AND a.join_date <= $%d::date) AS busy
+		         EXISTS (SELECT 1 FROM project_assignments a WHERE a.employee_id = e.id AND %[1]s) AS busy
 		  FROM employees e
 		  LEFT JOIN employee_departments ed ON ed.employee_id = e.id AND ed.is_primary = TRUE
 		  LEFT JOIN tree ON tree.id = ed.department_id
-		  WHERE e.deleted_at IS NULL AND e.status = 'active'%s
+		  WHERE %[2]s%[3]s
 		)
 		SELECT COALESCE(d.name, ''),
 		       COUNT(*) FILTER (WHERE s.is_project_resource AND s.busy),
@@ -401,7 +389,7 @@ func (r *Repository) UnitStructure(ctx context.Context, today time.Time) ([]Unit
 		       COUNT(*) FILTER (WHERE NOT s.is_project_resource)
 		FROM staff s LEFT JOIN departments d ON d.id = s.root
 		GROUP BY d.id, d.name
-		ORDER BY COUNT(*) DESC, d.id`, len(args), cond), args...)
+		ORDER BY COUNT(*) DESC, d.id`, allocation.HeldOn("a", "$1::date"), allocation.EmployedOn("e", "$1::date"), scope), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -417,17 +405,18 @@ func (r *Repository) UnitStructure(ctx context.Context, today time.Time) ([]Unit
 	return out, rows.Err()
 }
 
-// ClientShare adds up, per client, the allocation of the active staff on its running assignments today.
+// ClientShare adds up, per client, the allocation of the staff employed today on its running assignments today.
 func (r *Repository) ClientShare(ctx context.Context, today time.Time) ([]ClientShareItem, error) {
-	rows, err := r.pool.Query(ctx, `
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		SELECT c.name, COALESCE(SUM(a.allocation_pct), 0)::float8 / 100
 		FROM project_assignments a
-		JOIN employees e ON e.id = a.employee_id AND e.deleted_at IS NULL AND e.status = 'active'
+		JOIN employees e ON e.id = a.employee_id AND %[2]s
 		JOIN projects p ON p.id = a.project_id AND p.deleted_at IS NULL
 		JOIN clients c ON c.id = p.client_id AND c.deleted_at IS NULL
-		WHERE a.status = 'active' AND a.deleted_at IS NULL AND a.join_date <= $1::date
+		WHERE %[1]s
 		GROUP BY c.id, c.name
-		ORDER BY 2 DESC, c.id`, today)
+		ORDER BY 2 DESC, c.id`, allocation.HeldOn("a", "$1::date"), allocation.EmployedOn("e", "$1::date")),
+		today.Format("2006-01-02"))
 	if err != nil {
 		return nil, err
 	}

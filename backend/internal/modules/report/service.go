@@ -127,7 +127,7 @@ func (s *Service) GetEmployeeAllocation(ctx context.Context, f *EmployeeAllocati
 }
 
 func (s *Service) GetProjectSummary(ctx context.Context, f *ProjectSummaryFilter) (*Paged[ProjectSummaryReport], error) {
-	rows, err := s.repo.ListProjectSummary(ctx, f)
+	rows, err := s.repo.ListProjectSummary(ctx, f, bizdate.Today(time.Now()))
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (s *Service) GetProjectSummary(ctx context.Context, f *ProjectSummaryFilter
 
 // GetDepartmentSummary returns departments in tree order (parent before children) with depth.
 func (s *Service) GetDepartmentSummary(ctx context.Context, page, pageSize int) (*Paged[DepartmentSummaryReport], error) {
-	rows, err := s.repo.ListDepartmentSummary(ctx)
+	rows, err := s.repo.ListDepartmentSummary(ctx, bizdate.Today(time.Now()))
 	if err != nil {
 		return nil, err
 	}
@@ -235,6 +235,9 @@ func (s *Service) GetDashboard(ctx context.Context) (*DashboardResponse, error) 
 	if err != nil {
 		return nil, err
 	}
+	if err := s.countAllocationStates(ctx, today, &stats); err != nil {
+		return nil, err
+	}
 	res := &DashboardResponse{Scoped: scoped, Stats: stats, RecruitmentPipeline: []StatusCount{}, ClientShare: []ClientShareItem{},
 		Attention: DashboardAttention{EndingProjects: []EndingProject{}}}
 	if res.PositionStructure, err = s.repo.PositionStructure(ctx); err != nil {
@@ -260,6 +263,31 @@ func (s *Service) GetDashboard(ctx context.Context) (*DashboardResponse, error) 
 		return nil, err
 	}
 	return res, nil
+}
+
+// countAllocationStates fills the dashboard's three allocation states. They are the day's status of the project
+// resources, the same list the allocation page filters by ?state=, so a count and the rows it opens cannot disagree —
+// and a project someone joins later is not an allocation yet, so they are idle rather than missing.
+func (s *Service) countAllocationStates(ctx context.Context, today time.Time, stats *DashboardStats) error {
+	statuses, err := s.alloc.GetStatusOn(ctx, today)
+	if err != nil {
+		return err
+	}
+	for _, st := range statuses {
+		if !st.IsProjectResource {
+			continue // office staff are not an idle consultant, and the page does not list them
+		}
+		switch st.State() {
+		case allocation.StateOver:
+			stats.AllocationOver++
+		case allocation.StateIdle:
+			stats.AllocationIdle++
+		case allocation.StateUnder:
+			stats.AllocationUnder++
+		}
+	}
+	stats.AllocationIssues = stats.AllocationOver + stats.AllocationIdle + stats.AllocationUnder
+	return nil
 }
 
 func (s *Service) GetBenchOverload(ctx context.Context, f *BenchOverloadFilter) (*Paged[BenchOverloadReport], error) {

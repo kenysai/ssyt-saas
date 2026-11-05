@@ -919,6 +919,44 @@ func (r *Repository) ListEmployeesForMonths(ctx context.Context, months []time.T
 
 	return employees, nil
 }
+
+// ListStatusOn returns every employee the day counts, within the request's data scope, with the raw total of the
+// assignments they hold on it. The two halves of the definition are HeldOn and EmployedOn, so a figure built from this
+// list and one built by a report's SQL (which reads the same two conditions) cannot count differently.
+func (r *Repository) ListStatusOn(ctx context.Context, day time.Time) ([]EmployeeStatus, error) {
+	args := []any{day.Format("2006-01-02")}
+	scope := ""
+	if ids, scoped := datascope.From(ctx); scoped {
+		args = append(args, ids)
+		scope = " AND " + datascope.ConditionFor(ctx, "e.id", 2)
+	}
+
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+		SELECT e.id, e.is_project_resource, COALESCE(SUM(a.allocation_pct), 0)::int
+		FROM employees e
+		LEFT JOIN project_assignments a ON a.employee_id = e.id AND %s
+		WHERE %s%s
+		GROUP BY e.id, e.is_project_resource
+		ORDER BY e.id`, HeldOn("a", "$1::date"), EmployedOn("e", "$1::date"), scope), args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the status of the day: %w", err)
+	}
+	defer rows.Close()
+
+	statuses := make([]EmployeeStatus, 0)
+	for rows.Next() {
+		var st EmployeeStatus
+		if err := rows.Scan(&st.EmployeeID, &st.IsProjectResource, &st.TotalPct); err != nil {
+			return nil, fmt.Errorf("failed to scan the status of the day: %w", err)
+		}
+		statuses = append(statuses, st)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return statuses, nil
+}
+
 func (r *Repository) ListAssignmentsByProject(ctx context.Context, projectID int, includeLeft bool) ([]*ProjectAssignment, error) {
 	query := `
 		SELECT id, employee_id, project_id, role, status, join_date, leave_date, planned_leave,

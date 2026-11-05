@@ -62,6 +62,9 @@ export interface MonthlyAllocation {
   // the department the month ended in (for a period, the one it ended in); absent when no record covers it
   department_id?: number
   department_name?: string
+  // where the person stands today (over, idle or under), only when the range includes today: the state the dashboard
+  // counted and links here with ?state=. Absent for someone it did not count
+  today_state?: 'over' | 'idle' | 'under'
   // period queries only
   abnormal_months?: { month: string; total_pct: number }[]
   months?: number
