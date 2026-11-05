@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { screen, waitFor, waitForElementToBeRemoved, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
@@ -55,7 +55,9 @@ it('makes the invoice out to the project\'s entity, locks it, and sends the proj
   await userEvent.click(within(dialog).getByRole('button', { name: '仅带入客户抬头信息' }))
   await userEvent.hover(await screen.findByTestId('info-hint'))
   await waitFor(() => expect(screen.getByText(/取自项目「Epos VN」/)).toBeInTheDocument())
-  await waitForElementToBeRemoved(() => screen.queryByRole('dialog', { name: '从项目与人员分配导入开票明细' }))
+  // The dialog may already be gone by the time the click returns, so wait for the absence rather than for a removal
+  // that has happened: waitForElementToBeRemoved throws when there is nothing left to remove.
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '从项目与人员分配导入开票明细' })).toBeNull())
 
   // the Bill To is the entity, and it is read-only: it is one text, shared by every project invoicing to it
   const billName = screen.getByDisplayValue('ACME Saigon') as HTMLInputElement
@@ -70,7 +72,7 @@ it('makes the invoice out to the project\'s entity, locks it, and sends the proj
   // closing the issued dialog resets the project so the next invoice starts clean and unlocked
   const issuedDialog = await screen.findByRole('dialog', { name: '发票已生成' })
   await userEvent.click(within(issuedDialog).getByRole('button', { name: '关闭' }))
-  await waitForElementToBeRemoved(() => screen.queryByRole('dialog', { name: '发票已生成' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '发票已生成' })).toBeNull())
   expect(screen.queryByTestId('info-hint')).toBeNull()
 })
 
