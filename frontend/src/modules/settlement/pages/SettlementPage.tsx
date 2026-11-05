@@ -198,6 +198,11 @@ export function SettlementPage() {
     >
       <Box sx={{ height: '100%', overflow: 'auto' }}>
         {isError && <Alert severity="error" sx={{ mb: 2 }}>{t('settlement.month.message.fetchFailed')}</Alert>}
+        {blocked === 'before_launch' && (
+          <Alert severity="info" sx={{ mb: 2 }} data-testid="settlement-blocked-launch">
+            {t('settlement.month.blocked.beforeLaunch')}
+          </Alert>
+        )}
         {blocked === 'order' && view?.closed_through && (
           <Alert severity="warning" sx={{ mb: 2 }} data-testid="settlement-blocked-order">
             {t('settlement.month.blocked.order', { month: view.closed_through })}

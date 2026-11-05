@@ -160,6 +160,17 @@ test('prices the month per pair of BUs, then closes it for good', async ({ page 
   expect(frozen.can_close).toBe(false)
 })
 
+// The month the feature went live is the first one it settles: before it nothing was ever priced, so there is nothing
+// to close. The test backend moves that month to 2023-01 (scripts/test-backend.sh), which is what makes 2022 readable
+// as "before settlement".
+test('a month older than internal settlement is shown, and cannot be closed', async ({ page }) => {
+  await page.goto('/reports/settlement')
+  await page.getByLabel(t('settlement.month.filter.month')).fill('2022-06')
+
+  await expect(page.getByTestId('settlement-blocked-launch')).toBeVisible()
+  await expect(page.getByTestId('settlement-close')).toBeDisabled()
+})
+
 test.describe('the month as a BU leader', () => {
   test.use({ storageState: identity(BU_LEADER_TOKEN, { user_id: 'mock_bu_leader', name: 'Mock BU', roles: ['bu_leader'] }) })
 

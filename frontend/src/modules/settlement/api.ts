@@ -70,7 +70,7 @@ export interface SettlementMonth {
   closed_at?: string
   closed_through?: string // the latest closed month, YYYY-MM
   can_close: boolean
-  blocked_reason?: 'anomalies' | 'order'
+  blocked_reason?: 'anomalies' | 'order' | 'before_launch'
   total: number
   lines: SettlementLine[]
   anomalies: SettlementAnomaly[]

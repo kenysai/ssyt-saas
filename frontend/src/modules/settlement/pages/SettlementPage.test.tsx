@@ -114,6 +114,14 @@ describe('SettlementPage', () => {
     expect(screen.getByTestId('settlement-close')).toBeDisabled()
   })
 
+  it('says a month older than settlement itself is not settled, and offers no close', async () => {
+    show(month({ can_close: false, blocked_reason: 'before_launch' }))
+    renderWithProviders(<SettlementPage />)
+
+    expect(await screen.findByTestId('settlement-blocked-launch')).toHaveTextContent('这个月早于内部结算开始月份')
+    expect(screen.getByTestId('settlement-close')).toBeDisabled()
+  })
+
   it('says the month is blocked when the things to fix are outside what the reader may see', async () => {
     // a BU leader is told the month cannot close, not how many anomalies the other BUs have
     show(month({ can_close: false, blocked_reason: 'anomalies', anomalies: [] }))
