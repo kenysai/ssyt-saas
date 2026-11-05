@@ -201,6 +201,7 @@ const menuGroups: MenuGroupDef[] = [
           { key: '/reports/department-summary', labelKey: 'nav.reportsDepartmentSummary' },
           { key: '/reports/headcount-structure', labelKey: 'nav.reportsHeadcountStructure' },
           { key: '/reports/monthly-trend', labelKey: 'nav.reportsMonthlyTrend' },
+          { key: '/reports/settlement', labelKey: 'nav.reportsSettlement', permission: 'settlement:view' },
         ],
       },
     ],

@@ -44,6 +44,7 @@ const CertificationCoverageReport = lazy(() => import('@/modules/report/pages/Ce
 const DepartmentSummaryReport = lazy(() => import('@/modules/report/pages/DepartmentSummaryReport').then((m) => ({ default: m.DepartmentSummaryReport })))
 const HeadcountStructureReport = lazy(() => import('@/modules/report/pages/HeadcountStructureReport').then((m) => ({ default: m.HeadcountStructureReport })))
 const MonthlyTrendReport = lazy(() => import('@/modules/report/pages/MonthlyTrendReport').then((m) => ({ default: m.MonthlyTrendReport })))
+const SettlementPage = lazy(() => import('@/modules/settlement/pages/SettlementPage').then((m) => ({ default: m.SettlementPage })))
 const UserListPage = lazy(() => import('@/modules/user/pages/UserListPage').then((m) => ({ default: m.UserListPage })))
 const AssetListPage = lazy(() => import('@/modules/asset/pages/AssetListPage').then((m) => ({ default: m.AssetListPage })))
 const AssetReportPage = lazy(() => import('@/modules/asset/pages/AssetReportPage').then((m) => ({ default: m.AssetReportPage })))
@@ -119,6 +120,22 @@ function RecruitSettingsGuard() {
     )
   }
   return <RecruitSettingsPage />
+}
+
+// The settlement page (settlement:view): the menu entry is only listed for who holds it, this keeps the address from
+// opening for the others.
+function SettlementGuard() {
+  const { t } = useTranslation()
+  const allowed = useAuthStore((s) => s.hasPermission('settlement:view'))
+  if (!allowed) {
+    return (
+      <Box sx={{ p: 4, textAlign: 'center' }}>
+        <Typography variant="h5" color="error">{t('common.error.noAccess')}</Typography>
+        <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Typography>
+      </Box>
+    )
+  }
+  return <SettlementPage />
 }
 
 export function AppRouter() {
@@ -204,6 +221,8 @@ export function AppRouter() {
               <Route path="department-summary" element={<DepartmentSummaryReport />} />
               <Route path="headcount-structure" element={<HeadcountStructureReport />} />
               <Route path="monthly-trend" element={<MonthlyTrendReport />} />
+              {/* The settlement is a report of its own but only for whoever holds settlement:view. */}
+              <Route path="settlement" element={<SettlementGuard />} />
             </Route>
             <Route path="users" element={<MenuGuard><UserListPage /></MenuGuard>} />
             <Route path="settings" element={<PersonalSettingsPage />} />

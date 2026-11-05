@@ -170,6 +170,7 @@
     "reportsDepartmentSummary": "Department Summary",
     "reportsHeadcountStructure": "Headcount & Levels",
     "reportsMonthlyTrend": "Monthly Trend",
+    "reportsSettlement": "Internal Settlement",
     "settings": "Personal Settings",
     "systemSettings": "System Settings",
     "home": "Home",
@@ -221,6 +222,85 @@
   "settlement": {
     "nav": {
       "rateCard": "Level rates"
+    },
+    "month": {
+      "filter": {
+        "month": "Month"
+      },
+      "status": {
+        "draft": "Draft",
+        "closed": "Closed"
+      },
+      "closedBy": "Closed by {{name}} on {{time}}",
+      "action": {
+        "close": "Close month"
+      },
+      "dialog": {
+        "closeTitle": "Close {{month}}",
+        "closeBody": "Closing freezes this month's lines and writes what the already closed months are owed today as adjustments of this month. A close cannot be undone: a mistake is corrected by the next close."
+      },
+      "stat": {
+        "total": "Total (CNY)",
+        "lines": "Lines",
+        "adjustments": "Adjustments",
+        "anomalies": "Anomalies"
+      },
+      "matrix": {
+        "title": "BU to BU",
+        "hint": "Rows: the lending BU; columns: the paying BU; in CNY",
+        "corner": "Lending / paying",
+        "total": "Total"
+      },
+      "section": {
+        "lines": "Lines",
+        "adjustments": "Adjustments",
+        "adjustmentsHint": "Corrections of earlier months this month carries, as the difference",
+        "anomalies": "Anomalies",
+        "anomaliesHint": "The month cannot be closed until they are fixed"
+      },
+      "col": {
+        "employee": "Employee",
+        "employeeNo": "No.",
+        "project": "Project",
+        "supplyBU": "Lending BU",
+        "demandBU": "Paying BU",
+        "level": "Level",
+        "manmonths": "Man-months",
+        "rate": "Rate (CNY/mo)",
+        "amount": "Amount (CNY)",
+        "adjustsMonth": "Corrects",
+        "month": "Month",
+        "department": "Department",
+        "reason": "Reason",
+        "action": "Action"
+      },
+      "reason": {
+        "no_department": "No department that month",
+        "no_supply_bu": "The department is not under a BU",
+        "project_missing": "The project is gone",
+        "project_without_bu": "The project has no BU",
+        "no_level": "The employee has no level",
+        "no_rate": "The level has no price that month"
+      },
+      "anomaly": {
+        "fixEmployee": "Fix",
+        "fixProject": "Fix",
+        "fixRate": "System settings → Level rates"
+      },
+      "blocked": {
+        "order": "Months close in order: closed through {{month}}, close the month after it first",
+        "anomalies": "{{count}} things to fix before this month can be closed",
+        "anomaliesHidden": "This month has anomalies to fix before it can close"
+      },
+      "message": {
+        "empty": "No work across BUs this month",
+        "fetchFailed": "Could not load the month, try again"
+      },
+      "toast": {
+        "closeSuccess": "{{month}} is closed",
+        "closeError": "Could not close the month",
+        "exportError": "Could not export the month"
+      }
     },
     "rateCard": {
       "title": "Level rates",

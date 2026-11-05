@@ -170,6 +170,7 @@
     "reportsDepartmentSummary": "部门汇总",
     "reportsHeadcountStructure": "流动与职级结构",
     "reportsMonthlyTrend": "月度趋势",
+    "reportsSettlement": "内部结算",
     "settings": "个人设置",
     "systemSettings": "系统设置",
     "home": "首页",
@@ -221,6 +222,84 @@
   "settlement": {
     "nav": {
       "rateCard": "职级单价"
+    },
+    "month": {
+      "filter": {
+        "month": "结算月份"
+      },
+      "status": {
+        "draft": "草稿",
+        "closed": "已关账"
+      },
+      "closedBy": "{{name}} 于 {{time}} 关账",
+      "action": {
+        "close": "关账"
+      },
+      "dialog": {
+        "closeTitle": "关账 {{month}}",
+        "closeBody": "关账后本月明细定稿，之前已关账月份的差异会写成本月的调整。关账不能撤销：错误由下一次关账写调整来修正。"
+      },
+      "stat": {
+        "total": "本期合计（元）",
+        "lines": "本期明细",
+        "adjustments": "调整",
+        "anomalies": "异常"
+      },
+      "matrix": {
+        "title": "BU 对 BU 汇总",
+        "hint": "行：借出方；列：借入方；单位：元",
+        "corner": "借出方 / 借入方",
+        "total": "合计"
+      },
+      "section": {
+        "lines": "本期明细",
+        "adjustments": "调整明细",
+        "adjustmentsHint": "本月对之前月份的修正，金额为差额",
+        "anomalies": "异常",
+        "anomaliesHint": "异常处理完才能关账"
+      },
+      "col": {
+        "employee": "员工",
+        "employeeNo": "工号",
+        "project": "项目",
+        "supplyBU": "借出方",
+        "demandBU": "借入方",
+        "level": "职级",
+        "manmonths": "人月",
+        "rate": "单价（元/月）",
+        "amount": "金额（元）",
+        "adjustsMonth": "原月份",
+        "month": "月份",
+        "department": "部门",
+        "reason": "原因",
+        "action": "操作"
+      },
+      "reason": {
+        "no_department": "当月没有部门",
+        "no_supply_bu": "所在部门不在 BU 下",
+        "project_missing": "项目不存在",
+        "project_without_bu": "项目没有 BU",
+        "no_level": "员工没有职级",
+        "no_rate": "该职级当月没有单价"
+      },
+      "anomaly": {
+        "fixEmployee": "去处理",
+        "fixProject": "去处理",
+        "fixRate": "系统设置 → 职级单价"
+      },
+      "blocked": {
+        "order": "关账要按月份顺序：已关账到 {{month}}，请先关它之后的那一个月",
+        "anomalies": "有 {{count}} 条异常，处理完才能关账", "anomaliesHidden": "本月有异常，处理完才能关账"
+      },
+      "message": {
+        "empty": "本月没有跨 BU 的投入",
+        "fetchFailed": "加载失败，请重试"
+      },
+      "toast": {
+        "closeSuccess": "{{month}} 已关账",
+        "closeError": "关账失败",
+        "exportError": "导出失败"
+      }
     },
     "rateCard": {
       "title": "职级单价",
