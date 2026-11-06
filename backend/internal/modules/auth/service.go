@@ -351,6 +351,9 @@ func (s *Service) CreateRole(ctx context.Context, req *CreateRoleRequest, actorI
 	if err := validateRecruitDataScope(req.RecruitDataScope); err != nil {
 		return nil, err
 	}
+	if err := validateProjectDataScope(req.ProjectDataScope); err != nil {
+		return nil, err
+	}
 	if err := validateMenuCodes(req.MenuCodes); err != nil {
 		return nil, err
 	}
@@ -371,6 +374,7 @@ func (s *Service) CreateRole(ctx context.Context, req *CreateRoleRequest, actorI
 		DataScope:   req.DataScope,
 
 		RecruitDataScope: req.RecruitDataScope,
+		ProjectDataScope: req.ProjectDataScope,
 	}
 
 	if err := s.repo.CreateRole(ctx, role); err != nil {
@@ -406,6 +410,12 @@ func (s *Service) UpdateRole(ctx context.Context, id int, req *UpdateRoleRequest
 			return nil, err
 		}
 		role.RecruitDataScope = req.RecruitDataScope
+	}
+	if req.ProjectDataScope != "" {
+		if err := validateProjectDataScope(req.ProjectDataScope); err != nil {
+			return nil, err
+		}
+		role.ProjectDataScope = req.ProjectDataScope
 	}
 
 	oldName := role.Name
@@ -473,6 +483,15 @@ func validateRecruitDataScope(scope string) error {
 		return nil
 	}
 	return ErrInvalidRecruitDataScope
+}
+
+// validateProjectDataScope accepts only the two answers the project dimension has. "" is allowed because
+// the request may leave the field out; the repository turns it into "own".
+func validateProjectDataScope(scope string) error {
+	if scope == "" || scope == "bu" || scope == "own" {
+		return nil
+	}
+	return ErrInvalidProjectDataScope
 }
 
 // Permission operations

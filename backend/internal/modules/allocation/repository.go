@@ -157,12 +157,16 @@ func (r *Repository) ListAssignments(ctx context.Context, filter *AssignmentFilt
 		args = append(args, filter.Status)
 		argIndex++
 	}
-	// A department- or own-scoped request sees only the assignments of the people in its scope,
-	// plus any assignments belonging to projects where the caller is owner or project manager.
-	if ids, scoped := datascope.From(ctx); scoped {
-		conditions = append(conditions, datascope.ConditionWithManagedProjects(ctx, "a.employee_id", "a.project_id", argIndex))
-		args = append(args, ids)
-		argIndex++
+	// Two views share this list, and they are filtered differently (see doc/data-scope-design.md §3.3).
+	// Asked by project, the caller is on that project's page and gets every member of it, borrowed or not — the
+	// service has already refused a project outside the caller's reach. Asked without a project, it is the
+	// resource page: one row per assignment of the people in reach, never a borrowed row nobody may act on.
+	if filter.ProjectID == nil {
+		if ids, scoped := datascope.From(ctx); scoped {
+			conditions = append(conditions, datascope.ConditionFor(ctx, "a.employee_id", argIndex))
+			args = append(args, ids)
+			argIndex++
+		}
 	}
 
 	whereClause := strings.Join(conditions, " AND ")
@@ -582,9 +586,10 @@ func (r *Repository) LeaveAssignment(ctx context.Context, id int, leaveDate time
 	return tx.Commit(ctx)
 }
 
-// EmployeeInScope reports whether the request may see or manage the employee: always, unless it is limited to the
-// people of some departments or self (see package datascope). Under self/own scope, a user who owns or manages any
-// project may also inspect and assign employees to their projects, or manage members already on their projects.
+// EmployeeInScope reports whether the request may see or act on the employee: always, unless the request is
+// limited to the people of some departments or to itself (see package datascope). Under self scope, the caller
+// also reaches the people already staffed on a project they own or manage — those rows are theirs to settle —
+// but nobody else: owning one project is not a licence to read the whole company.
 func (r *Repository) EmployeeInScope(ctx context.Context, employeeID int) (bool, error) {
 	if selfID, self := datascope.IsSelf(ctx); self {
 		if selfID <= 0 {
@@ -595,11 +600,12 @@ func (r *Repository) EmployeeInScope(ctx context.Context, employeeID int) (bool,
 		}
 		var one int
 		err := r.pool.QueryRow(ctx, `
-			SELECT 1 FROM projects p
-			WHERE p.deleted_at IS NULL
+			SELECT 1 FROM project_assignments pa
+			JOIN projects p ON p.id = pa.project_id AND p.deleted_at IS NULL
+			WHERE pa.employee_id = $2 AND pa.deleted_at IS NULL
 			  AND (p.owner_id = $1 OR p.project_manager_id = $1)
 			LIMIT 1
-		`, selfID).Scan(&one)
+		`, selfID, employeeID).Scan(&one)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil
 		}
@@ -612,6 +618,22 @@ func (r *Repository) EmployeeInScope(ctx context.Context, employeeID int) (bool,
 	var one int
 	err := r.pool.QueryRow(ctx,
 		"SELECT 1 FROM employee_departments ed WHERE ed.employee_id = $1 AND ed.department_id = ANY($2) LIMIT 1", employeeID, ids).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// ProjectInScope reports whether the request may open the project page: the project exists and meets the
+// request's project scope (see datascope). A project outside it answers false, and the caller says "not found".
+func (r *Repository) ProjectInScope(ctx context.Context, projectID int) (bool, error) {
+	cond, scopeArgs := datascope.ProjectCondition(ctx, "p", 2)
+	query := "SELECT 1 FROM projects p WHERE p.id = $1 AND p.deleted_at IS NULL"
+	if cond != "" {
+		query += " AND " + cond
+	}
+	var one int
+	err := r.pool.QueryRow(ctx, query, append([]any{projectID}, scopeArgs...)...).Scan(&one)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -729,14 +751,10 @@ func (r *Repository) ListEmployeesForMonths(ctx context.Context, months []time.T
 		  AND (resign_date IS NULL OR resign_date > $2)`
 	args := []any{monthEndOf(months[len(months)-1]), monthStartOf(months[0])}
 	// Every figure built from this list (the monthly view, the anomalies, who is unallocated) covers only the
-	// people a department- or own-scoped request may see (including members of projects managed by the caller).
+	// people the request may see. People are the people dimension only: a project manager does not pull their
+	// borrowed team into the resource page, where every row would be one they cannot act on.
 	if selfID, self := datascope.IsSelf(ctx); self {
-		query += ` AND (id = $3 OR EXISTS (
-			SELECT 1 FROM project_assignments pa
-			JOIN projects p ON p.id = pa.project_id AND p.deleted_at IS NULL
-			WHERE pa.employee_id = employees.id AND pa.deleted_at IS NULL
-			  AND (p.owner_id = $3 OR p.project_manager_id = $3)
-		))`
+		query += " AND id = $3"
 		args = append(args, selfID)
 	} else if ids, scoped := datascope.From(ctx); scoped {
 		query += " AND " + datascope.ConditionFor(ctx, "id", 3)
@@ -879,11 +897,10 @@ func (r *Repository) ListAssignmentsByProject(ctx context.Context, projectID int
 		FROM project_assignments
 		WHERE project_id = $1 AND deleted_at IS NULL
 	`
+	// No row filter: the caller is on the project's page, and a project brings all of its members, including
+	// the ones borrowed from another department or BU. Who may open the page at all is decided before this,
+	// by the project scope (see Service.GetProjectAllocations).
 	args := []any{projectID}
-	if ids, scoped := datascope.From(ctx); scoped {
-		query += " AND " + datascope.ConditionWithManagedProjects(ctx, "employee_id", "project_id", 2)
-		args = append(args, ids)
-	}
 
 	if !includeLeft {
 		query += " AND status != 'left'"
@@ -1223,10 +1240,10 @@ func (r *Repository) ListTrackingNotes(ctx context.Context, filter *TrackingNote
 		args = append(args, filter.Category)
 		argIdx++
 	}
-	if ids, scoped := datascope.From(ctx); scoped {
-		conditions = append(conditions, datascope.ConditionWithManagedProjects(ctx, "t.employee_id", "t.project_id", argIdx))
-		args = append(args, ids)
-		argIdx++
+	if cond, scopeArgs := datascope.AssignmentCondition(ctx, "t.employee_id", "t.project_id", argIdx); cond != "" {
+		conditions = append(conditions, cond)
+		args = append(args, scopeArgs...)
+		argIdx += len(scopeArgs)
 	}
 
 	query := fmt.Sprintf(`

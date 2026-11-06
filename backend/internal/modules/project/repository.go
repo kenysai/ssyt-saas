@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -306,41 +307,22 @@ func deref(s *string) string {
 	return *s
 }
 
-// projectScopeCondition narrows a query on projects (aliased p) to the projects the caller may see: their own, or
-// those of their departments. It returns "" when the whole company is in scope, and the arguments it used so the
-// caller can bind them at argIndex.
-func projectScopeCondition(ctx context.Context, argIndex int) (string, []any, int) {
-	if selfEmpID, self := datascope.IsSelf(ctx); self {
-		if selfEmpID > 0 {
-			return fmt.Sprintf(`(
-				p.owner_id = $%d OR p.project_manager_id = $%d OR EXISTS (
-					SELECT 1 FROM project_assignments pa
-					WHERE pa.project_id = p.id AND pa.employee_id = $%d AND pa.deleted_at IS NULL
-				)
-			)`, argIndex, argIndex, argIndex), []any{selfEmpID}, argIndex + 1
-		}
-		return "FALSE", nil, argIndex
+// ProjectInScope reports whether the request may open the project: it exists, it is not deleted, and it meets
+// the request's project scope (see datascope). An unrestricted request may open any live project. A project
+// outside the reach of a limited request answers false, and the caller says "not found" — an id from another
+// BU leaks nothing, the way the employee module answers.
+func (r *Repository) ProjectInScope(ctx context.Context, projectID int) (bool, error) {
+	cond, scopeArgs := datascope.ProjectCondition(ctx, "p", 2)
+	query := "SELECT 1 FROM projects p WHERE p.id = $1 AND p.deleted_at IS NULL"
+	if cond != "" {
+		query += " AND " + cond
 	}
-	deptIDs, scoped := datascope.From(ctx)
-	if !scoped || len(deptIDs) == 0 {
-		return "", nil, argIndex
+	var one int
+	err := r.pool.QueryRow(ctx, query, append([]any{projectID}, scopeArgs...)...).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
 	}
-	deptParts := []string{
-		fmt.Sprintf("p.bu_id = ANY($%d)", argIndex),
-		fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM employee_departments ed
-			WHERE ed.department_id = ANY($%d) AND (ed.employee_id = p.owner_id OR ed.employee_id = p.project_manager_id)
-		)`, argIndex),
-		fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM project_assignments pa
-			JOIN employee_departments ed ON ed.employee_id = pa.employee_id
-			WHERE pa.project_id = p.id AND pa.deleted_at IS NULL AND ed.department_id = ANY($%d)
-		)`, argIndex),
-	}
-	if empID := datascope.EmployeeID(ctx); empID > 0 {
-		deptParts = append(deptParts, fmt.Sprintf("p.owner_id = %d OR p.project_manager_id = %d", empID, empID))
-	}
-	return "(" + strings.Join(deptParts, " OR ") + ")", []any{deptIDs}, argIndex + 1
+	return err == nil, err
 }
 
 // The direct columns of a project a list request may sort by. Client, BU, owner, member count and the other
@@ -413,10 +395,10 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 		args = append(args, *filter.BUID)
 		argIndex++
 	}
-	if cond, scopeArgs, next := projectScopeCondition(ctx, argIndex); cond != "" {
+	if cond, scopeArgs := datascope.ProjectCondition(ctx, "p", argIndex); cond != "" {
 		conditions = append(conditions, cond)
 		args = append(args, scopeArgs...)
-		argIndex = next
+		argIndex += len(scopeArgs)
 	}
 
 	whereClause := strings.Join(conditions, " AND ")
@@ -445,15 +427,6 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 	}
 	offset := (page - 1) * pageSize
 
-	// The headcount counts the people the request may see (a department-scoped request counts only its own
-	// department's people, plus all members of projects where the caller is owner or project manager), so it
-	// agrees with the member list the same request gets.
-	memberScope := ""
-	if ids, scoped := datascope.From(ctx); scoped {
-		memberScope = " AND " + datascope.ConditionWithManagedProjects(ctx, "a.employee_id", "a.project_id", argIndex)
-		args = append(args, ids)
-		argIndex++
-	}
 	args = append(args, pageSize, offset)
 
 	listQuery := fmt.Sprintf(`
@@ -463,13 +436,13 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 			p.client_owner_name, p.client_owner_phone,
 			p.created_at, p.updated_at, p.deleted_at,
 			(SELECT COUNT(*) FROM project_assignments a
-			 WHERE a.project_id = p.id AND a.status = 'active' AND a.deleted_at IS NULL%s) AS member_count,
+			 WHERE a.project_id = p.id AND a.status = 'active' AND a.deleted_at IS NULL) AS member_count,
 			ip.id, ip.name, ip.address, ip.note, ip.use_count
 		FROM projects p LEFT JOIN invoice_parties ip ON ip.id = p.invoice_party_id AND ip.deleted_at IS NULL
 		WHERE %s
 		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, memberScope, whereClause, orderBy, argIndex, argIndex+1)
+	`, whereClause, orderBy, argIndex, argIndex+1)
 
 	rows, err := r.pool.Query(ctx, listQuery, args...)
 	if err != nil {
@@ -779,7 +752,7 @@ func (r *Repository) ListInvoicePartyOptions(ctx context.Context, keyword string
 		args = append(args, "%"+keyword+"%")
 		query += fmt.Sprintf(` AND (ip.name ILIKE $%d OR ip.address ILIKE $%d OR ip.note ILIKE $%d)`, len(args), len(args), len(args))
 	}
-	scope, scopeArgs, _ := projectScopeCondition(ctx, len(args)+1)
+	scope, scopeArgs := datascope.ProjectCondition(ctx, "p", len(args)+1)
 	if scope != "" {
 		args = append(args, scopeArgs...)
 		query += fmt.Sprintf(` AND (

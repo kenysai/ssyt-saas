@@ -348,8 +348,10 @@ func TestChangeDepartmentScope(t *testing.T) {
 	}
 	nodept := s.env.CreateUser(t, "u-nodept", 0, "t_alloc_dept")
 
-	if p := f.changes(t, s.scoped, ""); p.Total != 2 || !sameKeySet(rowKeys(p), "me/join", "sub/join") {
-		t.Fatalf("a scoped account sees its own department and below: %v total=%d", rowKeys(p), p.Total)
+	// the people of its departments, plus the history of the projects in its reach: P1 is in the BU, so the two
+	// people of another department on it come with it (doc/data-scope-design.md §3.3)
+	if p := f.changes(t, s.scoped, ""); p.Total != 4 || !sameKeySet(rowKeys(p), "me/join", "sub/join", "root/join", "sibling/join") {
+		t.Fatalf("a scoped account sees its own department and below, and its projects: %v total=%d", rowKeys(p), p.Total)
 	}
 	if p := f.changes(t, s.everyone, ""); p.Total != 4 {
 		t.Fatalf("an account with scope all sees everybody: %d", p.Total)
@@ -357,11 +359,20 @@ func TestChangeDepartmentScope(t *testing.T) {
 	if p := f.changes(t, nodept, ""); p.Total != 0 || len(p.Items) != 0 {
 		t.Fatalf("an account without a department sees nobody: %v", p)
 	}
-	// asking for someone outside the scope by id, name or project finds nothing, and does not say they exist
-	for _, q := range []string{"employee_id=" + itoa(s.outsideRoot), "employee=root", "employee=sibling", "project=p1&employee_id=" + itoa(s.outsideSibling)} {
+	// a person of another department on another BU's project is outside both dimensions: no filter finds them
+	otherBU := s.env.Department(t, "T-OtherBU", 0)
+	ghost := s.env.Employee(t, "ghost", otherBU)
+	otherProj := s.env.Project(t, s.env.Client(t, "C2"), "P2", "P2")
+	s.env.Exec(t, `UPDATE projects SET bu_id = $1 WHERE id = $2`, otherBU, otherProj)
+	f.seed(t, seedRow{action: "join", employee: "ghost", employeeID: ghost, projectID: otherProj, project: "P2", occurred: "2024-03-01 10:00+08", effective: "2024-03-01"})
+	for _, q := range []string{"employee_id=" + itoa(ghost), "employee=ghost", "project=P2"} {
 		if p := f.changes(t, s.scoped, q); p.Total != 0 {
 			t.Fatalf("%s: %v", q, rowKeys(p))
 		}
+	}
+	// while the history of a project in reach is theirs, lent people included
+	if p := f.changes(t, s.scoped, "employee_id="+itoa(s.outsideSibling)); p.Total != 1 || !sameKeySet(rowKeys(p), "sibling/join") {
+		t.Fatalf("the history of a project in reach: %v", rowKeys(p))
 	}
 
 	post := func(emp int) *testutil.Resp {

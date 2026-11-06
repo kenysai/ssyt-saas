@@ -469,6 +469,16 @@ func (s *Service) CreateProject(ctx context.Context, req *CreateProjectRequest, 
 	return s.GetProject(ctx, project.ID)
 }
 
+// ProjectInScope reports whether the request may see the project (see package datascope). The /projects/:id
+// routes call it before their handler, so a project outside the caller's reach reads as "not found".
+func (s *Service) ProjectInScope(ctx context.Context, id int) (bool, error) {
+	ok, err := s.repo.ProjectInScope(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("failed to check the project scope: %w", err)
+	}
+	return ok, nil
+}
+
 func (s *Service) GetProject(ctx context.Context, id int) (*Project, error) {
 	project, err := s.repo.GetProjectByID(ctx, id)
 	if err != nil {

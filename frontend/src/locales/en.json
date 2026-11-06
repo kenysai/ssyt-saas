@@ -960,7 +960,8 @@
       "recruitDataScope": "Recruitment data scope",
       "accessibleMenus": "Accessible Menus",
       "isSystem": "System Role",
-      "codeLockedHelper": "Role code cannot be changed after creation"
+      "codeLockedHelper": "Role code cannot be changed after creation",
+      "projectDataScope": "Project data scope"
     },
     "dataScope": {
       "departmentLimits": "Department scope: only your department and sub-departments' org tree, employees (including department employee salaries if granted sensitive view), assets, related projects, allocations and reports. The account's employee must belong to a department, or nothing is shown.",
@@ -1041,6 +1042,14 @@
       "reports": "Reports",
       "settings": "System Settings",
       "users": "User Management"
+    },
+    "projectDataScope": {
+      "fieldHint": "Independent of the data scope above: this one only says which projects the project pages show.",
+      "bu": "Projects of my business unit",
+      "buShort": "Business unit",
+      "buHint": "Business unit: the projects of the business unit this person answers for (the first BU above their main department, plus the BUs they lead), and the projects they own or manage. A project page shows every member of the project, including people borrowed from another department.",
+      "own": "Only the projects I own or manage",
+      "ownShort": "My projects"
     }
   },
   "asset": {
@@ -5091,6 +5100,7 @@
     "AUTH_ASSIGNED_ROLE_NOT_FOUND": "The selected role does not exist.",
     "AUTH_CANNOT_DELETE_SELF": "You cannot delete your own account.",
     "AUTH_INVALID_DATA_SCOPE": "The data scope must be \"All\" or \"Department\".",
+    "AUTH_INVALID_PROJECT_DATA_SCOPE": "The project data scope must be \"Business unit\" or \"Own projects only\".",
     "AUTH_INVALID_RECRUIT_DATA_SCOPE": "The recruitment data scope must be \"All\", \"Department\" or \"Own\".",
     "AUTH_INVALID_USER_STATUS": "Invalid user status.",
     "AUTH_INVITATIONS_UNAVAILABLE": "Activation links are not available.",
@@ -5484,6 +5494,7 @@
       "reason": "Reason",
       "rebalance": "Share adjustments",
       "recruit_data_scope": "Recruitment data scope",
+      "project_data_scope": "Project data scope",
       "public_fields": "Public columns",
       "retention_days": "Retention days",
       "refresh_token": "Refresh token",

@@ -237,16 +237,20 @@ func TestProjectManagerFieldAndDataScope(t *testing.T) {
 	// Trigger mock_project_manager creation, then link it to pmEmp
 	pmActor := testutil.Token("mock-dev-token:project_manager")
 	want(t, env.Do(t, pmActor, "GET", "/api/auth/me", nil), 200)
-	env.Exec(t, `UPDATE users SET employee_id = $1 WHERE username = 'mock_project_manager'`, pmEmp)
-	// the roles table outlives the test (the next test and the next run read it), so the scope goes back
-	var before string
-	if err := env.Pool.QueryRow(t.Context(), `SELECT data_scope FROM roles WHERE code = 'project_manager'`).Scan(&before); err != nil {
+	// the mock login's user is keyed by id, and it links an employee of its own choosing on first use
+	env.Exec(t, `UPDATE users SET employee_id = $1 WHERE id = 'mock_project_manager'`, pmEmp)
+	// the roles table outlives the test (the next test and the next run read it), so the scopes go back
+	var beforePeople, beforeProjects string
+	if err := env.Pool.QueryRow(t.Context(), `SELECT data_scope, project_data_scope FROM roles WHERE code = 'project_manager'`).
+		Scan(&beforePeople, &beforeProjects); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		env.Exec(t, `UPDATE roles SET data_scope = $1 WHERE code = 'project_manager'`, before)
+		env.Exec(t, `UPDATE roles SET data_scope = $1, project_data_scope = $2 WHERE code = 'project_manager'`, beforePeople, beforeProjects)
 	})
-	env.Exec(t, `UPDATE roles SET data_scope = 'own' WHERE code = 'project_manager'`)
+	// The project dimension is what keeps a PM on their own projects; the people dimension stays the department's,
+	// which is what lets them staff. Both are separate on purpose (doc/data-scope-design.md).
+	env.Exec(t, `UPDATE roles SET data_scope = 'department', project_data_scope = 'own' WHERE code = 'project_manager'`)
 
 	// Unrelated project and department should not leak to the own-scoped PM
 	otherProj := env.Project(t, client, "P-Other", "PO")
@@ -272,8 +276,8 @@ func TestProjectManagerFieldAndDataScope(t *testing.T) {
 		}
 	}
 
-	// PM can add another employee to their managed project via POST /api/allocations/assignments
-	newMember := env.Employee(t, "new-member")
+	// PM can add an employee of their own department to their managed project
+	newMember := env.Employee(t, "new-member", pmDept)
 	joinResp := env.Do(t, pmActor, "POST", "/api/allocations/assignments", map[string]any{
 		"employee_id":    newMember,
 		"project_id":     projID,
@@ -281,6 +285,14 @@ func TestProjectManagerFieldAndDataScope(t *testing.T) {
 		"join_date":      "2024-02-01",
 	})
 	want(t, joinResp, 201)
+	// and not one of another department: adding is a write on the person, so the person dimension decides
+	stranger := env.Employee(t, "stranger", otherDept)
+	want(t, env.Do(t, pmActor, "POST", "/api/allocations/assignments", map[string]any{
+		"employee_id":    stranger,
+		"project_id":     projID,
+		"allocation_pct": 50,
+		"join_date":      "2024-02-01",
+	}), 404)
 }
 
 func TestProjectStatusSortingAndBU(t *testing.T) {

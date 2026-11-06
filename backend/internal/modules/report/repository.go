@@ -49,35 +49,14 @@ func (r *Repository) EmployeeMetaByIDs(ctx context.Context, ids []int) (map[int]
 	return out, rows.Err()
 }
 
-// projectScope binds the request's data scope to args (see package datascope) and returns the condition a project
-// row has to meet under it, or "" when the request is not limited: a person-scoped one sees the projects it leads or
-// staffs, a department-scoped one the projects its own people lead, manage or staff. assignments is the alias to
-// probe in project_assignments. Only the project's own columns are read, so every figure of a listed row stays the
-// whole project's, as on the project pages.
-func projectScope(ctx context.Context, args *[]any, assignments string) string {
-	if selfEmpID, self := datascope.IsSelf(ctx); self {
-		*args = append(*args, selfEmpID)
-		return projectScopeCond(ctx, assignments, len(*args))
-	}
-	ids, scoped := datascope.From(ctx)
-	if !scoped {
-		return ""
-	}
-	*args = append(*args, ids)
-	return projectScopeCond(ctx, assignments, len(*args))
-}
-
-// projectScopeCond is the SQL behind projectScope, at the placeholder holding its argument.
-func projectScopeCond(ctx context.Context, assignments string, argIndex int) string {
-	if _, self := datascope.IsSelf(ctx); self {
-		return fmt.Sprintf(`(p.owner_id = $%[1]d OR p.project_manager_id = $%[1]d OR EXISTS (
-			SELECT 1 FROM project_assignments %[2]s
-			WHERE %[2]s.project_id = p.id AND %[2]s.employee_id = $%[1]d AND %[2]s.deleted_at IS NULL))`, argIndex, assignments)
-	}
-	people := fmt.Sprintf(`IN (SELECT sed.employee_id FROM employee_departments sed WHERE sed.department_id = ANY($%d))`, argIndex)
-	return fmt.Sprintf(`(p.bu_id = ANY($%[3]d) OR p.owner_id %[1]s OR p.project_manager_id %[1]s OR EXISTS (
-		SELECT 1 FROM project_assignments %[2]s
-		WHERE %[2]s.project_id = p.id AND %[2]s.employee_id %[1]s AND %[2]s.deleted_at IS NULL))`, people, assignments, argIndex)
+// projectScope binds the request's project scope to args (see package datascope) and returns the condition a
+// project row (aliased p) has to meet under it, or "" when the request is not limited. It is the project
+// dimension alone: the BUs the caller answers for plus the projects they own or manage, or just the latter.
+// Every figure of a listed row stays the whole project's, as on the project pages.
+func projectScope(ctx context.Context, args *[]any) string {
+	cond, scopeArgs := datascope.ProjectCondition(ctx, "p", len(*args)+1)
+	*args = append(*args, scopeArgs...)
+	return cond
 }
 
 func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFilter, today time.Time) ([]ProjectSummaryReport, error) {
@@ -106,7 +85,7 @@ func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFi
 		args = append(args, f.OwnerID)
 		conds = append(conds, fmt.Sprintf("(p.owner_id = $%d OR p.project_manager_id = $%d)", len(args), len(args)))
 	}
-	if cond := projectScope(ctx, &args, "pa"); cond != "" {
+	if cond := projectScope(ctx, &args); cond != "" {
 		conds = append(conds, cond)
 	}
 	if len(conds) > 0 {
@@ -471,7 +450,7 @@ func (r *Repository) ListProjectsForManmonth(ctx context.Context, clientID, proj
 		args = append(args, projectID)
 		conds = append(conds, fmt.Sprintf("p.id = $%d", len(args)))
 	}
-	if cond := projectScope(ctx, &args, "pa"); cond != "" {
+	if cond := projectScope(ctx, &args); cond != "" {
 		conds = append(conds, cond)
 	}
 	if len(conds) > 0 {
@@ -570,7 +549,7 @@ func (r *Repository) ListCertificationCoverage(ctx context.Context, f *Certifica
 		args = append(args, f.Status)
 		conds = append(conds, fmt.Sprintf("p.status = $%d", len(args)))
 	}
-	if cond := projectScope(ctx, &args, "pa"); cond != "" {
+	if cond := projectScope(ctx, &args); cond != "" {
 		conds = append(conds, cond)
 	}
 	if len(conds) > 0 {
@@ -706,7 +685,7 @@ func (r *Repository) ListProjectChurn(ctx context.Context, f *ProjectChurnFilter
 		args = append(args, f.Status)
 		projConds = append(projConds, fmt.Sprintf("p.status = $%d", len(args)))
 	}
-	if cond := projectScope(ctx, &args, "pa2"); cond != "" {
+	if cond := projectScope(ctx, &args); cond != "" {
 		projConds = append(projConds, cond)
 	}
 	projWhere := "p.deleted_at IS NULL"

@@ -14,6 +14,8 @@ import (
 type rbacRepo interface {
 	GetUserDataScope(ctx context.Context, userID string) (string, error)
 	GetUserDepartmentIDs(ctx context.Context, userID string) ([]int, error)
+	GetUserProjectScope(ctx context.Context, userID string) (string, error)
+	GetEmployeeBusinessUnitIDs(ctx context.Context, employeeID int) ([]int, error)
 	GetUserRecruitScope(ctx context.Context, userID string) (string, error)
 	GetUserPermissions(ctx context.Context, userID string) ([]string, error)
 }
@@ -36,10 +38,11 @@ func NewRBACMiddleware(repo *Repository) *RBACMiddleware {
 	return rm
 }
 
-// InjectDataScope reads the user's data_scope from DB and stores it in context.
-// It fails closed: a DB error aborts the request with 500 instead of silently
-// widening the scope to "all". For department scope, scope_dept_ids is always
-// a non-nil slice (possibly empty, meaning the user can see no departments).
+// InjectDataScope reads the user's data scope from DB and stores it in context: whose people the request
+// may see (data_scope: all | department | own) and which projects (project_data_scope: bu | own). It fails
+// closed: a DB error aborts the request with 500 instead of silently widening the scope to "all".
+// scope_dept_ids is always a non-nil slice for a department scope (possibly empty, meaning no departments).
+// scope_bu_ids is filled only when the project scope is 'bu' (empty then means no BUs, not all of them).
 func (rm *RBACMiddleware) InjectDataScope() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userID := GetUserID(c)
@@ -56,8 +59,45 @@ func (rm *RBACMiddleware) InjectDataScope() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		switch scope {
-		case "department":
+		if scope != "department" && scope != "own" {
+			c.Set("data_scope", "all")
+			c.Next()
+			return
+		}
+
+		projectScope, err := rm.repo.GetUserProjectScope(ctx, userID)
+		if err != nil {
+			zap.L().Error("load user project scope", zap.String("user_id", userID), zap.Error(err))
+			response.Error(c, apperrors.Internal) // logged just above
+			c.Abort()
+			return
+		}
+		empID := GetEmployeeID(c)
+		if empID <= 0 {
+			if empRepo, ok := rm.repo.(rbacEmployeeIDRepo); ok {
+				if resolved, err := empRepo.GetUserEmployeeID(ctx, userID); err == nil && resolved != nil {
+					empID = *resolved
+				}
+			}
+		}
+		buIDs := []int{}
+		if projectScope == "bu" {
+			buIDs, err = rm.repo.GetEmployeeBusinessUnitIDs(ctx, empID)
+			if err != nil {
+				zap.L().Error("load user business unit ids", zap.String("user_id", userID), zap.Error(err))
+				response.Error(c, apperrors.Internal) // logged just above
+				c.Abort()
+				return
+			}
+			if buIDs == nil {
+				buIDs = []int{}
+			}
+		}
+		c.Set("data_scope", scope)
+		c.Set("project_data_scope", projectScope)
+		c.Set("scope_employee_id", empID)
+		c.Set("scope_bu_ids", buIDs)
+		if scope == "department" {
 			deptIDs, err := rm.repo.GetUserDepartmentIDs(ctx, userID)
 			if err != nil {
 				zap.L().Error("load user department ids", zap.String("user_id", userID), zap.Error(err))
@@ -68,30 +108,7 @@ func (rm *RBACMiddleware) InjectDataScope() gin.HandlerFunc {
 			if deptIDs == nil {
 				deptIDs = []int{}
 			}
-			empID := GetEmployeeID(c)
-			if empID <= 0 {
-				if empRepo, ok := rm.repo.(rbacEmployeeIDRepo); ok {
-					if resolved, err := empRepo.GetUserEmployeeID(ctx, userID); err == nil && resolved != nil {
-						empID = *resolved
-					}
-				}
-			}
-			c.Set("data_scope", "department")
 			c.Set("scope_dept_ids", deptIDs)
-			c.Set("scope_employee_id", empID)
-		case "own":
-			empID := GetEmployeeID(c)
-			if empID <= 0 {
-				if empRepo, ok := rm.repo.(rbacEmployeeIDRepo); ok {
-					if resolved, err := empRepo.GetUserEmployeeID(ctx, userID); err == nil && resolved != nil {
-						empID = *resolved
-					}
-				}
-			}
-			c.Set("data_scope", "own")
-			c.Set("scope_employee_id", empID)
-		default:
-			c.Set("data_scope", "all")
 		}
 		c.Next()
 	}
@@ -140,17 +157,45 @@ func (rm *RBACMiddleware) InjectRecruitScope() gin.HandlerFunc {
 }
 
 // ScopeContext puts a department- or own-scoped request's scope into the request context (see package
-// datascope), for the routes whose queries honour it. Requests that are not limited pass untouched.
+// datascope): whose people, and which projects. Requests that are not limited pass untouched.
 func ScopeContext() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		scope := datascope.Scope{
+			EmpID:     GetScopeEmployeeID(c),
+			BUIDs:     GetScopeBUIDS(c),
+			ProjectBU: GetProjectDataScope(c) == "bu",
+		}
 		switch GetDataScope(c) {
 		case "department":
-			c.Request = c.Request.WithContext(datascope.WithDeptAndEmployee(c.Request.Context(), GetScopeDeptIDs(c), GetScopeEmployeeID(c)))
+			scope.DeptIDs = GetScopeDeptIDs(c)
+			c.Request = c.Request.WithContext(datascope.WithScope(c.Request.Context(), scope))
 		case "own":
-			c.Request = c.Request.WithContext(datascope.WithSelf(c.Request.Context(), GetScopeEmployeeID(c)))
+			scope.Self = true
+			c.Request = c.Request.WithContext(datascope.WithScope(c.Request.Context(), scope))
 		}
 		c.Next()
 	}
+}
+
+// GetProjectDataScope retrieves project_data_scope (bu | own) for limited requests; unscoped requests read
+// as "all" and never reach the queries that ask.
+func GetProjectDataScope(c *gin.Context) string {
+	if v, exists := c.Get("project_data_scope"); exists {
+		if s, ok := v.(string); ok {
+			return s
+		}
+	}
+	return "own"
+}
+
+// GetScopeBUIDS retrieves the BUs a limited request may see projects of (empty when the project scope is own).
+func GetScopeBUIDS(c *gin.Context) []int {
+	if v, exists := c.Get("scope_bu_ids"); exists {
+		if ids, ok := v.([]int); ok {
+			return ids
+		}
+	}
+	return nil
 }
 
 // GetScopeEmployeeID retrieves the employee ID for own-scoped requests

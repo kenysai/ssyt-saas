@@ -36,8 +36,9 @@ func newScopeFixture(t *testing.T) *scopeFixture {
 	f.aSib = env.Assignment(t, f.outsideSibling, f.project, 100, "2024-01-01", "")
 
 	// a role that may view, edit and withdraw allocations, limited to its department
-	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope) VALUES ('t_alloc_dept','t_alloc_dept','',false,'department')
-		ON CONFLICT (code) DO UPDATE SET data_scope='department'`)
+	env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope, project_data_scope)
+		VALUES ('t_alloc_dept','t_alloc_dept','',false,'department','bu')
+		ON CONFLICT (code) DO UPDATE SET data_scope='department', project_data_scope='bu'`)
 	env.Exec(t, `DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE code='t_alloc_dept')`)
 	env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p
 		WHERE r.code='t_alloc_dept' AND p.code IN ('allocation:view','allocation:edit','allocation:withdraw','project:view','report:view')`)
@@ -71,6 +72,11 @@ func TestDepartmentScopeLimitsWhoseAllocationsAreSeen(t *testing.T) {
 	list := listPage(t, env.Do(t, f.scoped, "GET", "/api/allocations/assignments?page_size=100", nil))
 	if got := employeeIDs(list.Items); list.Total != 2 || !got[f.me] || !got[f.sub] || got[f.outsideRoot] || got[f.outsideSibling] {
 		t.Fatalf("scoped assignments: total=%d %v", list.Total, got)
+	}
+	// asked by project, the same list is the project view and brings every member of it
+	byProject := listPage(t, env.Do(t, f.scoped, "GET", "/api/allocations/assignments?project_id="+itoa(f.project)+"&page_size=100", nil))
+	if byProject.Total != 4 {
+		t.Fatalf("members of a project in reach: %d, want 4", byProject.Total)
 	}
 	if all := listPage(t, env.Do(t, f.everyone, "GET", "/api/allocations/assignments?page_size=100", nil)); all.Total != 4 {
 		t.Fatalf("a role with scope all sees everyone, total=%d", all.Total)
@@ -125,8 +131,9 @@ func TestDepartmentScopeLimitsWhoseAllocationsAreSeen(t *testing.T) {
 	want(t, pr, 200)
 	var members []map[string]any
 	pr.Decode(t, &members)
-	if got := employeeIDs(members); len(got) != 2 || got[f.outsideRoot] || got[f.outsideSibling] {
-		t.Fatalf("project members in the scope: %v", got)
+	// the project is in reach, and a project brings every member, including the ones from outside the department
+	if got := employeeIDs(members); len(got) != 4 || !got[f.outsideRoot] || !got[f.outsideSibling] {
+		t.Fatalf("project members: %v", got)
 	}
 }
 
@@ -157,6 +164,7 @@ func TestDepartmentScopeHidesOtherDepartmentsAssignmentsFromChanges(t *testing.T
 func TestDepartmentScopeHeadcountAndAnAccountWithoutADepartment(t *testing.T) {
 	f := newScopeFixture(t)
 	env := f.env
+	// -1: the project itself is out of reach, so the list does not carry it at all
 	count := func(who testutil.Identity) int {
 		r := env.Do(t, who, "GET", "/api/projects", nil)
 		want(t, r, 200)
@@ -165,12 +173,11 @@ func TestDepartmentScopeHeadcountAndAnAccountWithoutADepartment(t *testing.T) {
 				return int(p["member_count"].(float64))
 			}
 		}
-		t.Fatal("project P1 missing")
 		return -1
 	}
 	// the headcount agrees with the member list the same request gets
-	if n := count(f.scoped); n != 2 {
-		t.Fatalf("scoped headcount: %d, want 2", n)
+	if n := count(f.scoped); n != 4 {
+		t.Fatalf("scoped headcount: %d, want 4", n)
 	}
 	if n := count(f.everyone); n != 4 {
 		t.Fatalf("headcount for everyone: %d, want 4", n)
@@ -187,8 +194,8 @@ func TestDepartmentScopeHeadcountAndAnAccountWithoutADepartment(t *testing.T) {
 		if got := f.monthlyEmployees(t, who); len(got) != 0 {
 			t.Errorf("%s: monthly view %v, want none", name, got)
 		}
-		if n := count(who); n != 0 {
-			t.Errorf("%s: headcount %d, want 0", name, n)
+		if n := count(who); n != -1 {
+			t.Errorf("%s: headcount %d, want the project to be out of reach", name, n)
 		}
 	}
 }

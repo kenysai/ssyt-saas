@@ -46,6 +46,19 @@ func (s *Service) requireAssignmentInScope(ctx context.Context, a *ProjectAssign
 	return nil
 }
 
+// requireProjectInScope hides a project outside the request's project scope as "not found". Adding someone to
+// a project needs both: the person must be in reach (the person gate above), and so must the project.
+func (s *Service) requireProjectInScope(ctx context.Context, projectID int) error {
+	ok, err := s.repo.ProjectInScope(ctx, projectID)
+	if err != nil {
+		return fmt.Errorf("failed to check the project scope: %w", err)
+	}
+	if !ok {
+		return apperrors.ProjectNotFound
+	}
+	return nil
+}
+
 // JoinProject assigns an employee to a project
 func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest, createdBy string) (*ProjectAssignment, error) {
 	if err := s.requireEmployeeInScope(ctx, req.EmployeeID); err != nil {
@@ -60,7 +73,10 @@ func (s *Service) JoinProject(ctx context.Context, req *CreateAssignmentRequest,
 		return nil, apperrors.EmployeeNotFound
 	}
 
-	// Validate project exists
+	// Validate project exists and is one the request may see
+	if err := s.requireProjectInScope(ctx, req.ProjectID); err != nil {
+		return nil, err
+	}
 	project, err := s.repo.GetProjectInfo(ctx, req.ProjectID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to validate project: %w", err)
@@ -238,6 +254,12 @@ func (s *Service) GetAssignment(ctx context.Context, id int) (*ProjectAssignment
 
 // ListAssignments lists assignments with filtering
 func (s *Service) ListAssignments(ctx context.Context, filter *AssignmentFilter) (*AssignmentListResponse, error) {
+	// Filtered by project, the list is the project view and must say no to a project outside the caller's reach.
+	if filter.ProjectID != nil {
+		if err := s.requireProjectInScope(ctx, *filter.ProjectID); err != nil {
+			return nil, err
+		}
+	}
 	assignments, total, err := s.repo.ListAssignments(ctx, filter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list assignments: %w", err)
@@ -810,6 +832,9 @@ func (s *Service) GetProjectAllocations(ctx context.Context, projectID int, mont
 	month, err := time.Parse("2006-01", monthStr)
 	if err != nil {
 		return nil, ErrMonthFormat
+	}
+	if err := s.requireProjectInScope(ctx, projectID); err != nil {
+		return nil, err
 	}
 
 	assignments, err := s.repo.ListAssignmentsByProject(ctx, projectID, true)

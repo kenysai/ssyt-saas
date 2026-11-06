@@ -32,8 +32,8 @@ func scanItem(row pgx.Row) (Item, error) {
 	return it, err
 }
 
-// List returns one page and the total. A department-scoped request sees only the history of the people of its
-// departments (as they are now), the same rule as the assignments themselves.
+// List returns one page and the total. A limited request sees the history of the people in its reach and the
+// history of the projects in it (as they are now), the same two dimensions as the assignments themselves.
 func (r *Repository) List(ctx context.Context, f *Filter) ([]Item, int, error) {
 	var conds []string
 	var args []any
@@ -43,9 +43,9 @@ func (r *Repository) List(ctx context.Context, f *Filter) ([]Item, int, error) {
 	}
 	like := func(s string) string { return "%" + escapeLike(s) + "%" }
 
-	if ids, scoped := datascope.From(ctx); scoped {
-		args = append(args, ids)
-		conds = append(conds, datascope.ConditionFor(ctx, "l.employee_id", len(args)))
+	if cond, scopeArgs := datascope.AssignmentCondition(ctx, "l.employee_id", "l.project_id", len(args)+1); cond != "" {
+		args = append(args, scopeArgs...)
+		conds = append(conds, cond)
 	}
 	if f.Project != "" {
 		add(`(l.project_name ILIKE ? ESCAPE '\' OR l.to_project_name ILIKE ? ESCAPE '\')`, like(f.Project))

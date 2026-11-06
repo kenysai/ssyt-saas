@@ -49,6 +49,7 @@ var (
 	ErrRoleCodeExists          = apperrors.Def(http.StatusConflict, "AUTH_ROLE_CODE_TAKEN", "角色编码已存在")
 	ErrInvalidDataScope        = apperrors.Def(http.StatusBadRequest, "AUTH_INVALID_DATA_SCOPE", "数据范围只能是“全部”或“本部门”")
 	ErrInvalidRecruitDataScope = apperrors.Def(http.StatusBadRequest, "AUTH_INVALID_RECRUIT_DATA_SCOPE", "招聘数据范围只能是“全部”“本部门”或“本人”")
+	ErrInvalidProjectDataScope = apperrors.Def(http.StatusBadRequest, "AUTH_INVALID_PROJECT_DATA_SCOPE", "项目数据范围只能是“本业务单元”或“仅本人项目”")
 	ErrRoleIsSystem            = apperrors.Def(http.StatusForbidden, "AUTH_SYSTEM_ROLE", "系统内置角色不能删除")
 	ErrUnknownMenu             = apperrors.Def(http.StatusBadRequest, "AUTH_UNKNOWN_MENU", "包含未知的菜单") // details: {menu}
 )

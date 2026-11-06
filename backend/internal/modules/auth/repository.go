@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/orgscope"
 	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -364,10 +365,10 @@ func (r *Repository) ListUsers(ctx context.Context, req *UserListRequest) ([]*Us
 // Role operations
 
 func (r *Repository) GetRoleByID(ctx context.Context, id int) (*Role, error) {
-	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope, recruit_data_scope FROM roles WHERE id = $1`
+	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope, recruit_data_scope, project_data_scope FROM roles WHERE id = $1`
 	role := &Role{}
 	err := r.pool.QueryRow(ctx, query, id).Scan(
-		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope,
+		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope, &role.ProjectDataScope,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -379,10 +380,10 @@ func (r *Repository) GetRoleByID(ctx context.Context, id int) (*Role, error) {
 }
 
 func (r *Repository) GetRoleByCode(ctx context.Context, code string) (*Role, error) {
-	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope, recruit_data_scope FROM roles WHERE code = $1`
+	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope, recruit_data_scope, project_data_scope FROM roles WHERE code = $1`
 	role := &Role{}
 	err := r.pool.QueryRow(ctx, query, code).Scan(
-		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope,
+		&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope, &role.ProjectDataScope,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -394,7 +395,7 @@ func (r *Repository) GetRoleByCode(ctx context.Context, code string) (*Role, err
 }
 
 func (r *Repository) ListRoles(ctx context.Context) ([]*Role, error) {
-	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope, recruit_data_scope FROM roles ORDER BY id`
+	query := `SELECT id, code, name, description, menu_codes, is_system, data_scope, recruit_data_scope, project_data_scope FROM roles ORDER BY id`
 	rows, err := r.pool.Query(ctx, query)
 	if err != nil {
 		return nil, err
@@ -405,7 +406,7 @@ func (r *Repository) ListRoles(ctx context.Context) ([]*Role, error) {
 	for rows.Next() {
 		role := &Role{}
 		err := rows.Scan(
-			&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope,
+			&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope, &role.ProjectDataScope,
 		)
 		if err != nil {
 			return nil, err
@@ -422,27 +423,31 @@ func (r *Repository) CreateRole(ctx context.Context, role *Role) error {
 	if role.RecruitDataScope == "" {
 		role.RecruitDataScope = "all"
 	}
+	if role.ProjectDataScope == "" {
+		role.ProjectDataScope = "own"
+	}
 	if role.MenuCodes == nil {
 		role.MenuCodes = []string{} // the column is NOT NULL: a role created without menus has none
 	}
 	query := `
-		INSERT INTO roles (code, name, description, menu_codes, is_system, data_scope, recruit_data_scope)
-		VALUES ($1, $2, $3, $4, false, $5, $6)
+		INSERT INTO roles (code, name, description, menu_codes, is_system, data_scope, recruit_data_scope, project_data_scope)
+		VALUES ($1, $2, $3, $4, false, $5, $6, $7)
 		RETURNING id
 	`
 	err := r.pool.QueryRow(ctx, query,
-		role.Code, role.Name, role.Description, role.MenuCodes, role.DataScope, role.RecruitDataScope,
+		role.Code, role.Name, role.Description, role.MenuCodes, role.DataScope, role.RecruitDataScope, role.ProjectDataScope,
 	).Scan(&role.ID)
 	return err
 }
 
 func (r *Repository) UpdateRole(ctx context.Context, role *Role) error {
 	query := `
-		UPDATE roles SET name = $2, description = $3, menu_codes = $4, data_scope = $5, recruit_data_scope = $6
+		UPDATE roles SET name = $2, description = $3, menu_codes = $4, data_scope = $5, recruit_data_scope = $6,
+			project_data_scope = $7
 		WHERE id = $1
 	`
 	result, err := r.pool.Exec(ctx, query,
-		role.ID, role.Name, role.Description, role.MenuCodes, role.DataScope, role.RecruitDataScope,
+		role.ID, role.Name, role.Description, role.MenuCodes, role.DataScope, role.RecruitDataScope, role.ProjectDataScope,
 	)
 	if err != nil {
 		return err
@@ -660,6 +665,34 @@ func (r *Repository) GetUserRecruitScope(ctx context.Context, userID string) (st
 	return scope, nil
 }
 
+// GetUserProjectScope returns the widest project_data_scope (bu > own) among the user's roles, the way
+// GetUserDataScope takes the widest of the people scope. Every role counts, whatever it grants: the column's
+// only values are 'bu' and 'own', so a role can never widen the reach beyond what an admin ticked on it, and the
+// reports that read projects are one permission code (report:view) that no project role need carry. A user with
+// no role at all gets 'own' (fail closed). This answers the project dimension only; GetUserDataScope answers the
+// people dimension.
+func (r *Repository) GetUserProjectScope(ctx context.Context, userID string) (string, error) {
+	query := `
+		SELECT COALESCE(
+			CASE WHEN bool_or(ro.project_data_scope = 'bu') THEN 'bu'
+			     ELSE 'own' END,
+			'own')
+		FROM roles ro
+		JOIN user_roles ur ON ur.role_id = ro.id
+		WHERE ur.user_id = $1
+	`
+	var scope string
+	if err := r.pool.QueryRow(ctx, query, userID).Scan(&scope); err != nil {
+		return "", err
+	}
+	return scope, nil
+}
+
+// GetEmployeeBusinessUnitIDs is orgscope.BusinessUnitIDs for an employee: the BUs the person answers for.
+func (r *Repository) GetEmployeeBusinessUnitIDs(ctx context.Context, employeeID int) ([]int, error) {
+	return orgscope.BusinessUnitIDs(ctx, r.pool, employeeID)
+}
+
 // GetRoleIDs returns which of the given role IDs exist in the database
 func (r *Repository) GetRoleIDs(ctx context.Context, ids []int) (map[int]bool, error) {
 	rows, err := r.pool.Query(ctx, "SELECT id FROM roles WHERE id = ANY($1)", ids)
@@ -682,7 +715,7 @@ func (r *Repository) GetRoleIDs(ctx context.Context, ids []int) (map[int]bool, e
 // GetUserRoles gets roles assigned to a user
 func (r *Repository) GetUserRoles(ctx context.Context, userID string) ([]Role, error) {
 	query := `
-		SELECT r.id, r.code, r.name, r.description, r.menu_codes, r.is_system, r.data_scope, r.recruit_data_scope
+		SELECT r.id, r.code, r.name, r.description, r.menu_codes, r.is_system, r.data_scope, r.recruit_data_scope, r.project_data_scope
 		FROM roles r
 		JOIN user_roles ur ON r.id = ur.role_id
 		WHERE ur.user_id = $1
@@ -698,7 +731,7 @@ func (r *Repository) GetUserRoles(ctx context.Context, userID string) ([]Role, e
 	for rows.Next() {
 		role := Role{}
 		err := rows.Scan(
-			&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope,
+			&role.ID, &role.Code, &role.Name, &role.Description, &role.MenuCodes, &role.IsSystem, &role.DataScope, &role.RecruitDataScope, &role.ProjectDataScope,
 		)
 		if err != nil {
 			return nil, err

@@ -46,15 +46,46 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		projects.GET("/invoice-parties", auth.ScopeContext(), view, h.ListInvoicePartyOptions)
 		projects.POST("", create, h.CreateProject)
 		projects.POST("/import", create, h.ImportProjects)
-		projects.GET("/:id", view, h.GetProject)
-		projects.PUT("/:id", edit, h.UpdateProject)
-		projects.DELETE("/:id", del, h.DeleteProject)
-		projects.PUT("/:id/status", edit, h.ChangeProjectStatus)
-		projects.GET("/:id/logs", view, h.GetProjectStatusLogs)
-		projects.GET("/:id/status-logs", view, h.GetProjectStatusLogs)
-		projects.GET("/:id/attachments", view, h.GetAttachments)
-		projects.POST("/:id/attachments", edit, h.CreateAttachment)
-		projects.DELETE("/:id/attachments/:attachment_id", edit, h.DeleteAttachment)
+		// Everything about one project goes through the object-level check: a project outside the request's
+		// project scope answers 404, reads and writes alike.
+		one := projects.Group("/:id", auth.ScopeContext(), h.RequireVisibleProject())
+		{
+			one.GET("", view, h.GetProject)
+			one.PUT("", edit, h.UpdateProject)
+			one.DELETE("", del, h.DeleteProject)
+			one.PUT("/status", edit, h.ChangeProjectStatus)
+			one.GET("/logs", view, h.GetProjectStatusLogs)
+			one.GET("/status-logs", view, h.GetProjectStatusLogs)
+			one.GET("/attachments", view, h.GetAttachments)
+			one.POST("/attachments", edit, h.CreateAttachment)
+			one.DELETE("/attachments/:attachment_id", edit, h.DeleteAttachment)
+		}
+	}
+}
+
+// RequireVisibleProject answers 404 for a project the request may not see (see package datascope). It runs
+// before the permission check of the route, so an account that may view projects at all gets the same answer
+// for someone else's project as for one that does not exist.
+func (h *Handler) RequireVisibleProject() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, err := strconv.Atoi(c.Param("id"))
+		if err != nil || id <= 0 {
+			response.Error(c, apperrors.Param("id"))
+			c.Abort()
+			return
+		}
+		ok, err := h.service.ProjectInScope(c.Request.Context(), id)
+		if err != nil {
+			response.Error(c, err)
+			c.Abort()
+			return
+		}
+		if !ok {
+			response.Error(c, ErrProjectNotFound)
+			c.Abort()
+			return
+		}
+		c.Next()
 	}
 }
 

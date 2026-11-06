@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/dgt-saas/backend/internal/pkg/orgscope"
 )
 
 type Repository struct{ pool *pgxpool.Pool }
@@ -386,39 +388,8 @@ func (r *Repository) pricingData(ctx context.Context, month time.Time) (map[int]
 }
 
 // busOf reads the BUs a person answers for: the BU their main department sits under, and every BU they lead. It is
-// the reach of a BU leader - they read the pairs their own BU is one side of, and nothing else.
+// the reach of a BU leader - they read the pairs their own BU is one side of, and nothing else. The definition is
+// shared with the permission layer (orgscope), so a leader sees the projects of exactly the BUs they settle.
 func (r *Repository) busOf(ctx context.Context, employeeID int) ([]int, error) {
-	if employeeID == 0 {
-		return []int{}, nil
-	}
-	rows, err := r.pool.Query(ctx, `
-		WITH RECURSIVE up AS (
-			SELECT d.id, COALESCE(d.parent_id, 0) AS parent_id, d.kind
-			FROM employee_departments ed
-			JOIN departments d ON d.id = ed.department_id AND d.deleted_at IS NULL
-			WHERE ed.employee_id = $1 AND ed.is_primary
-			UNION ALL
-			SELECT d.id, COALESCE(d.parent_id, 0), d.kind
-			FROM departments d
-			JOIN up ON d.id = up.parent_id
-			WHERE d.deleted_at IS NULL
-		)
-		SELECT id FROM up WHERE kind = 'bu'
-		UNION
-		SELECT id FROM departments WHERE deleted_at IS NULL AND kind = 'bu' AND leader_id = $1
-		ORDER BY 1`, employeeID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read the person's BUs: %w", err)
-	}
-	defer rows.Close()
-
-	ids := make([]int, 0)
-	for rows.Next() {
-		var id int
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("failed to scan a BU: %w", err)
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+	return orgscope.BusinessUnitIDs(ctx, r.pool, employeeID)
 }

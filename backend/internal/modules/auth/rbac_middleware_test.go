@@ -20,6 +20,11 @@ type fakeRBACRepo struct {
 
 	recruitScope    string
 	recruitScopeErr error
+
+	projectScope    string
+	projectScopeErr error
+	bus             []int
+	buErr           error
 }
 
 func (f *fakeRBACRepo) GetUserRecruitScope(context.Context, string) (string, error) {
@@ -34,6 +39,12 @@ func (f *fakeRBACRepo) GetUserDepartmentIDs(context.Context, string) ([]int, err
 }
 func (f *fakeRBACRepo) GetUserPermissions(context.Context, string) ([]string, error) {
 	return nil, nil
+}
+func (f *fakeRBACRepo) GetUserProjectScope(context.Context, string) (string, error) {
+	return f.projectScope, f.projectScopeErr
+}
+func (f *fakeRBACRepo) GetEmployeeBusinessUnitIDs(context.Context, int) ([]int, error) {
+	return f.bus, f.buErr
 }
 
 // runDataScope runs InjectDataScope for an authenticated user and returns the
@@ -79,6 +90,42 @@ func TestInjectDataScopeDepartmentWithNoDepts(t *testing.T) {
 	}
 	if scope != "department" || ids == nil || len(ids) != 0 {
 		t.Fatalf("expected department scope with empty non-nil ids, got %q %#v", scope, ids)
+	}
+}
+
+func TestInjectDataScopeProjectScopeErrorFailsClosed(t *testing.T) {
+	code, reached, _, _ := runDataScope(t, &fakeRBACRepo{scope: "department", projectScopeErr: errors.New("db down")})
+	if code != http.StatusInternalServerError || reached {
+		t.Fatalf("expected 500 and abort, got %d reached=%v", code, reached)
+	}
+}
+
+func TestInjectDataScopeBUErrorFailsClosed(t *testing.T) {
+	code, reached, _, _ := runDataScope(t, &fakeRBACRepo{scope: "own", projectScope: "bu", buErr: errors.New("db down")})
+	if code != http.StatusInternalServerError || reached {
+		t.Fatalf("expected 500 and abort, got %d reached=%v", code, reached)
+	}
+}
+
+func TestInjectDataScopeLoadsBUsOnlyForTheBUProjectScope(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	send := func(repo *fakeRBACRepo) (string, []int) {
+		rm := &RBACMiddleware{repo: repo}
+		var projectScope string
+		var bus []int
+		r := gin.New()
+		r.GET("/", func(c *gin.Context) { c.Set("user_id", "u1") }, rm.InjectDataScope(), func(c *gin.Context) {
+			projectScope, bus = GetProjectDataScope(c), GetScopeBUIDS(c)
+			c.Status(http.StatusOK)
+		})
+		r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+		return projectScope, bus
+	}
+	if scope, bus := send(&fakeRBACRepo{scope: "department", projectScope: "bu", bus: []int{2, 3}}); scope != "bu" || len(bus) != 2 {
+		t.Errorf("bu project scope: %q %v", scope, bus)
+	}
+	if scope, bus := send(&fakeRBACRepo{scope: "department", projectScope: "own", bus: []int{2, 3}}); scope != "own" || len(bus) != 0 {
+		t.Errorf("own project scope must not carry BUs: %q %v", scope, bus)
 	}
 }
 
@@ -158,6 +205,19 @@ func TestInjectRecruitScopeFailsClosed(t *testing.T) {
 	code, reached, _, _ = runRecruitScope(t, &fakeRBACRepo{recruitScope: "department", deptErr: errors.New("db down")})
 	if code != http.StatusInternalServerError || reached {
 		t.Fatalf("department error: %d reached=%v", code, reached)
+	}
+}
+
+func TestValidateProjectDataScope(t *testing.T) {
+	for _, ok := range []string{"", "bu", "own"} {
+		if err := validateProjectDataScope(ok); err != nil {
+			t.Errorf("%q rejected: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"all", "department", "BU", "self"} {
+		if err := validateProjectDataScope(bad); err != ErrInvalidProjectDataScope {
+			t.Errorf("%q accepted: %v", bad, err)
+		}
 	}
 }
 

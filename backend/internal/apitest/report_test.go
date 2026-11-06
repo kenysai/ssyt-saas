@@ -362,13 +362,16 @@ func TestReportDepartmentSummary(t *testing.T) {
 }
 
 // The summaries follow the request's data scope: a department-scoped manager counts only the people of its own
-// departments and lists only the projects its people lead, manage or staff, and a person-scoped employee only sees
-// the projects it is on.
+// departments and lists the projects of its BU, and a person-scoped employee only sees the projects it is on. The
+// two dimensions are separate (doc/data-scope-design.md): the manager's role carries project_data_scope 'bu', the
+// employee's carries 'own'.
 func TestReportSummariesFollowTheDataScope(t *testing.T) {
 	f := newReportFixture(t)
-	scopedRole := func(code, scope string) string {
-		f.env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope) VALUES ($1,$1,'',false,$2)
-			ON CONFLICT (code) DO UPDATE SET data_scope = EXCLUDED.data_scope`, code, scope)
+	scopedRole := func(code, scope, projects string) string {
+		f.env.Exec(t, `INSERT INTO roles (code, name, description, is_system, data_scope, project_data_scope)
+			VALUES ($1,$1,'',false,$2,$3)
+			ON CONFLICT (code) DO UPDATE SET data_scope = EXCLUDED.data_scope, project_data_scope = EXCLUDED.project_data_scope`,
+			code, scope, projects)
 		f.env.Exec(t, `INSERT INTO role_permissions (role_id, permission_id)
 			SELECT r.id, p.id FROM roles r, permissions p WHERE r.code=$1 AND p.code='report:view'
 			AND NOT EXISTS (SELECT 1 FROM role_permissions x WHERE x.role_id=r.id AND x.permission_id=p.id)`, code)
@@ -380,7 +383,7 @@ func TestReportSummariesFollowTheDataScope(t *testing.T) {
 	p3 := f.env.Project(t, f.env.QueryInt(t, `SELECT client_id FROM projects WHERE id = $1`, f.p1), "P3", "P3")
 	f.env.Exec(t, `UPDATE projects SET bu_id = $2 WHERE id = $1`, p3, sibling) // P3 is R-Sibling's, not R-Root's
 	f.env.Assignment(t, dave, p3, 100, "2025-01-01", "")
-	manager := f.env.CreateUser(t, "t-rep-dept", f.carol, scopedRole("t_rep_dept", "department"))
+	manager := f.env.CreateUser(t, "t-rep-dept", f.carol, scopedRole("t_rep_dept", "department", "bu"))
 	got := items(t, func() map[string]any {
 		r := f.env.Do(t, manager, "GET", "/api/reports/department-summary", nil)
 		want(t, r, 200)
@@ -401,14 +404,14 @@ func TestReportSummariesFollowTheDataScope(t *testing.T) {
 	}
 
 	// Carol (person-scoped) is on P1 only, and P2 is somebody else's
-	self := f.env.CreateUser(t, "t-rep-own", f.carol, scopedRole("t_rep_own", "own"))
+	self := f.env.CreateUser(t, "t-rep-own", f.carol, scopedRole("t_rep_own", "own", "own"))
 	r := f.env.Do(t, self, "GET", "/api/reports/project-summary", nil)
 	want(t, r, 200)
 	projects := items(t, r.Map(t))
 	if len(projects) != 1 || projects[0]["project_name"] != "P1" {
 		t.Fatalf("a person-scoped report listed other projects: %v", projects)
 	}
-	// so the department-scoped manager lists the projects its own people staff, and only those: P3 is R-Sibling's
+	// so the department-scoped manager lists the projects of its BU, and only those: P3 is R-Sibling's
 	projects = items(t, f.ok(t, "/api/reports/project-summary"))
 	if len(projects) != 3 {
 		t.Fatalf("the company has three projects: %v", projects)

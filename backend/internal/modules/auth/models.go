@@ -46,6 +46,9 @@ type Role struct {
 	DataScope   string   `json:"data_scope"` // all | department | own
 	// RecruitDataScope is which recruitment candidates the role sees: all | department | own (entered by the user).
 	RecruitDataScope string `json:"recruit_data_scope"`
+	// ProjectDataScope is which projects the role sees: bu (the BUs the person answers for, plus the projects
+	// they own or manage) | own (only the latter). People are governed by DataScope, projects by this.
+	ProjectDataScope string `json:"project_data_scope"`
 }
 
 // Permission represents a permission
@@ -110,6 +113,7 @@ type CreateRoleRequest struct {
 	MenuCodes   []string `json:"menu_codes"`
 	DataScope   string   `json:"data_scope"`
 	RecruitDataScope string `json:"recruit_data_scope"`
+	ProjectDataScope string `json:"project_data_scope"`
 }
 
 type UpdateRoleRequest struct {
@@ -118,6 +122,7 @@ type UpdateRoleRequest struct {
 	MenuCodes   []string `json:"menu_codes,omitempty"`
 	DataScope   string   `json:"data_scope,omitempty"`
 	RecruitDataScope string `json:"recruit_data_scope,omitempty"`
+	ProjectDataScope string `json:"project_data_scope,omitempty"`
 }
 
 type SetRolePermissionsRequest struct {
