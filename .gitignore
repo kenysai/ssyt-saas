@@ -88,3 +88,9 @@ backend/data/
 frontend/vite.config.js
 frontend/vite.config.d.ts
 frontend/*.tsbuildinfo
+
+# 2026-10 asset stocktake working files: staff names, employee numbers, device
+# serials and purchase prices. Regenerable with scripts/asset-import/convert.mjs
+# (source .xls + an employee TSV); the narrative record lives in
+# doc/asset-inventory-import-analysis.md
+doc/asset-import/
