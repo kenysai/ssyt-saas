@@ -12,6 +12,7 @@ import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { workplaceApi, type Workplace } from '@/modules/workplace/api'
 import { allocationApi } from '@/modules/allocation/api'
 import { assetApi } from '@/modules/asset/api'
+import { settlementApi } from '@/modules/settlement/api'
 import { employeeApi, type Employee } from '../api'
 import { EmployeeListPage } from './EmployeeListPage'
 
@@ -785,5 +786,33 @@ describe('EmployeeListPage: the day a department change applies from', () => {
     fireEvent.change(field, { target: { value: '2024-09-01' } })
     await save(dialog)
     await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ effective_date: '2024-09-01' })))
+  })
+
+  it('says where a change dated inside a closed month is settled', async () => {
+    useAuthStore.setState({ permissions: ['employee:view', 'employee:edit', 'settlement:view'], user: null })
+    show()
+    const closed = vi.spyOn(settlementApi, 'closedThrough').mockResolvedValue(ok({ closed_through: '2026-09' }) as never)
+    const dialog = await openEdit('张三')
+    const field = within(dialog).getByLabelText('生效日期')
+
+    // a draft month settles as usual, so the plain hint stays
+    fireEvent.change(field, { target: { value: '2026-10-15' } })
+    expect(within(dialog).getByText('部门调整的生效日：不能晚于今天；早于第一条任职记录时按第一条记录算。')).toBeInTheDocument()
+
+    // the closed month itself and anything before it: the difference waits for the next close
+    fireEvent.change(field, { target: { value: '2026-09-30' } })
+    expect(await within(dialog).findByText('2026-09 已关账：这次变更照常记录，差额将计入下月结算调整。')).toBeInTheDocument()
+    fireEvent.change(field, { target: { value: '2026-08-01' } })
+    expect(within(dialog).getByText('2026-09 已关账：这次变更照常记录，差额将计入下月结算调整。')).toBeInTheDocument()
+    expect(closed).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not ask the settlement anything for someone who cannot read it', async () => {
+    show()
+    const closed = vi.spyOn(settlementApi, 'closedThrough')
+    const dialog = await openEdit('张三')
+    expect(within(dialog).getByLabelText('生效日期')).toHaveValue(new Date().toISOString().slice(0, 10))
+    expect(within(dialog).getByText('部门调整的生效日：不能晚于今天；早于第一条任职记录时按第一条记录算。')).toBeInTheDocument()
+    expect(closed).not.toHaveBeenCalled()
   })
 })

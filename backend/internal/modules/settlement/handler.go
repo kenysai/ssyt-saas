@@ -26,6 +26,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 	manage := rbacMiddleware.RequireDBPermission("settlement:manage")
 	g := r.Group("/settlement")
 	{
+		g.GET("/closed-through", view, h.ClosedThrough)
 		g.GET("/rates", view, h.ListRates)
 		g.POST("/rates", manage, h.CreateRate)
 		g.GET("/months/:month", view, h.GetMonth)
@@ -110,6 +111,17 @@ func (h *Handler) reach(c *gin.Context) (Reach, error) {
 		return Reach{}, err
 	}
 	return Reach{BUs: bus}, nil
+}
+
+// ClosedThrough handles GET /settlement/closed-through: the latest closed month, so a form can say a change dated
+// inside it lands in a later month's settlement instead of this one.
+func (h *Handler) ClosedThrough(c *gin.Context) {
+	label, err := h.service.ClosedThrough(c.Request.Context())
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, ClosedThroughView{ClosedThrough: label})
 }
 
 // ListRates handles GET /settlement/rates

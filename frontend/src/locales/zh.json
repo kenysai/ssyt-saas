@@ -797,6 +797,7 @@
       "workplaceInactive": "{{name}}（已停用）",
       "baseCityHint": "可从清单选择，也可直接输入其他城市（最多 50 个字）",
       "effectiveDateHint": "部门调整的生效日：不能晚于今天；早于第一条任职记录时按第一条记录算。",
+      "effectiveDateClosedMonth": "{{month}} 已关账：这次变更照常记录，差额将计入下月结算调整。",
       "primaryDeptNoDept": "请先选择部门"
     },
     "discipline": {

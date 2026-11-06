@@ -41,6 +41,7 @@ import { EmployeeDisciplineSection } from '../components/EmployeeDisciplineSecti
 import { JoinProjectDialog } from '@/modules/allocation/components/JoinProjectDialog'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
 import { assetApi } from '@/modules/asset/api'
+import { settlementApi } from '@/modules/settlement/api'
 import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { EmployeeProjectInfo } from '../components/EmployeeProjectInfo'
 import { EmployeeAuditHistory } from '../components/EmployeeAuditHistory'
@@ -201,6 +202,7 @@ export function EmployeeListPage() {
   const canSyncWecom = useAuthStore(s => s.hasPermission('wecom:sync-employees'))
   const canCreate = useAuthStore(s => s.hasPermission('employee:create'))
   const canEdit = useAuthStore(s => s.hasPermission('employee:edit'))
+  const canViewSettlement = useAuthStore(s => s.hasPermission('settlement:view'))
   const canDelete = useAuthStore(s => s.hasPermission('employee:delete'))
   const canEditSalary = useAuthStore(s => s.hasPermission('employee:edit-salary'))
   const canViewDiscipline = useAuthStore(s => s.hasPermission('employee:view-discipline'))
@@ -297,6 +299,18 @@ export function EmployeeListPage() {
   const resignEndingAllocations = (resignAllocData?.success ? resignAllocData.data.items : []).filter(
     (a) => a.status !== 'left',
   )
+
+  // A change dated inside a closed month still saves: the close that follows writes the difference as an adjustment.
+  // Only a reader of the settlement is told so - the sentence is about a page they could not open otherwise.
+  const effectiveMonth = formData.effective_date.slice(0, 7)
+  const { data: closedThroughData } = useQuery({
+    queryKey: ['settlement', 'closed-through'],
+    queryFn: () => settlementApi.closedThrough(),
+    enabled: !!editingEmp && canViewSettlement,
+    staleTime: 10 * 60 * 1000,
+  })
+  const closedThrough = closedThroughData?.success ? closedThroughData.data.closed_through : ''
+  const effectiveInClosedMonth = !!closedThrough && effectiveMonth !== '' && effectiveMonth <= closedThrough
 
   const openResignDialog = (emp: Employee) => {
     setResignEmp(emp)
@@ -1457,7 +1471,9 @@ export function EmployeeListPage() {
                     type="date"
                     value={formData.effective_date}
                     onChange={(e) => setFormData({ ...formData, effective_date: e.target.value })}
-                    helperText={t('employee.message.effectiveDateHint')}
+                    helperText={effectiveInClosedMonth
+                      ? t('employee.message.effectiveDateClosedMonth', { month: closedThrough })
+                      : t('employee.message.effectiveDateHint')}
                     fullWidth
                     slotProps={{ inputLabel: { shrink: true } }}
                   />

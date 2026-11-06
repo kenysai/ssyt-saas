@@ -20,6 +20,13 @@ func NewService(repo *Repository, alloc *allocation.Service) *Service {
 	return &Service{repo: repo, allocation: alloc}
 }
 
+// ClosedThrough is the latest closed month as YYYY-MM, empty when none has been closed. A change dated inside a
+// closed month is still allowed - the next close writes the difference as an adjustment - and this is what a form
+// needs to say so before it is saved.
+func (s *Service) ClosedThrough(ctx context.Context) (string, error) {
+	return s.repo.closedThrough(ctx)
+}
+
 // List returns every price with its history; the screen groups them by level.
 func (s *Service) List(ctx context.Context) ([]*RateCard, error) { return s.repo.List(ctx) }
 

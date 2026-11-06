@@ -134,6 +134,17 @@ func (r *Repository) periods(ctx context.Context, q querier) ([]Period, error) {
 	return periods, rows.Err()
 }
 
+// closedThrough is the latest closed month as YYYY-MM, empty when nothing has been closed.
+func (r *Repository) closedThrough(ctx context.Context) (string, error) {
+	var label string
+	if err := r.pool.QueryRow(ctx, `
+		SELECT COALESCE(to_char(MAX(month), 'YYYY-MM'), '')
+		FROM settlement_periods WHERE status = $1`, StatusClosed).Scan(&label); err != nil {
+		return "", fmt.Errorf("failed to read the closed months: %w", err)
+	}
+	return label, nil
+}
+
 // insertPeriod writes the month's period row. The primary key is the month, so a second closer cannot add a second
 // row even if it got past the check.
 func (r *Repository) insertPeriod(ctx context.Context, q querier, month time.Time, closedBy string) error {

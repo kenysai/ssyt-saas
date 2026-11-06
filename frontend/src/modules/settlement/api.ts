@@ -86,6 +86,11 @@ export const settlementApi = {
     return apiClient.post('/api/settlement/rates', data) as Promise<ApiResponse<RateCard>>
   },
 
+  // the latest closed month, YYYY-MM or empty: a form dated a change inside it must say where the difference lands
+  closedThrough: async (): Promise<ApiResponse<{ closed_through: string }>> => {
+    return apiClient.get('/api/settlement/closed-through') as Promise<ApiResponse<{ closed_through: string }>>
+  },
+
   // one month, priced now while it is a draft and frozen once closed
   month: async (month: string): Promise<ApiResponse<SettlementMonth>> => {
     return apiClient.get(`/api/settlement/months/${month}`) as Promise<ApiResponse<SettlementMonth>>

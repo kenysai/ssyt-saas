@@ -130,6 +130,40 @@ func (f *closeFixture) close(t *testing.T, month string) settlementMonth {
 	return view
 }
 
+// The edit screens ask one thing of the settlement: the last month that is closed, so a change dated inside it can say
+// it lands in a later month's settlement. It is a label and nothing is priced, so it answers before any rate exists.
+func TestSettlementClosedThroughNamesTheLatestClosedMonth(t *testing.T) {
+	f := newCloseFixture(t)
+	ask := func(who testutil.Identity) (int, string) {
+		r := f.env.Do(t, who, "GET", "/api/settlement/closed-through", nil)
+		var view struct {
+			ClosedThrough string `json:"closed_through"`
+		}
+		if r.Status == 200 {
+			r.Decode(t, &view)
+		}
+		return r.Status, view.ClosedThrough
+	}
+
+	if code, got := ask(f.finance); code != 200 || got != "" {
+		t.Fatalf("nothing closed yet: HTTP %d, %q", code, got)
+	}
+
+	f.env.Exec(t, `INSERT INTO settlement_periods (month, status) VALUES ('2026-03-01','closed'), ('2026-05-01','closed')`)
+	if code, got := ask(f.finance); code != 200 || got != "2026-05" {
+		t.Fatalf("HTTP %d, %q", code, got)
+	}
+	// a BU leader reads the same label: it names a month, not anyone's money
+	if code, got := ask(f.leader); code != 200 || got != "2026-05" {
+		t.Fatalf("leader: HTTP %d, %q", code, got)
+	}
+	// and someone without settlement:view cannot read the module at all
+	outsider := f.env.CreateUser(t, "u-setl-outsider", 0, "project_manager")
+	if code, _ := ask(outsider); code != 403 {
+		t.Fatalf("outsider: HTTP %d, want 403", code)
+	}
+}
+
 // A draft is what the month would charge if it were closed now: the pairs whose person and project sit in different
 // BUs, at the price the level has that month. Work a BU does for itself is nobody's debt, and nothing is written
 // before the close.

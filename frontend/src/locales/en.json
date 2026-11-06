@@ -798,6 +798,7 @@
       "workplaceInactive": "{{name}} (inactive)",
       "baseCityHint": "Pick from the list or type another city (up to 50 characters)",
       "effectiveDateHint": "The day the department change applies from: not in the future, and a day before the first record counts as the first record.",
+      "effectiveDateClosedMonth": "{{month}} is closed: the change is recorded as usual, and the difference is settled in next month's adjustment.",
       "primaryDeptNoDept": "Select a department first"
     },
     "discipline": {

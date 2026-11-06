@@ -96,6 +96,13 @@ type MonthView struct {
 	Anomalies     []Anomaly  `json:"anomalies"`
 }
 
+// ClosedThroughView is the answer to GET /api/settlement/closed-through: the latest month that has been closed, as
+// YYYY-MM, empty when none has. An edit screen dates a change with it: a change inside a closed month is allowed and
+// the next close writes the difference as an adjustment.
+type ClosedThroughView struct {
+	ClosedThrough string `json:"closed_through"`
+}
+
 // CreateRateCardRequest is the body of POST /api/settlement/rates.
 type CreateRateCardRequest struct {
 	BaseLevel   string  `json:"base_level"`
