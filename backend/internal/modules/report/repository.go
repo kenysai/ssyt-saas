@@ -491,25 +491,58 @@ func (r *Repository) ListHeadcountStructure(ctx context.Context, periodStart, pe
 		args = append(args, ids)
 		empCond = datascope.ConditionFor(ctx, "e.id", len(args))
 	}
+	// Where a person was in the period comes from the posting record, not from employee_departments, which only
+	// holds today's answer: a transfer must not move the months before it. The stock (who was in the department on
+	// the last day, by level) is the primary posting open that day; an event (a hire, a resignation) belongs to the
+	// department the person was in on the day it happened, which is the primary posting open then.
+	//
+	// $1 and $2 are the first day of the period and the day after its last; the stock is measured on $2 - 1.
 	query := fmt.Sprintf(`
+		WITH stock AS (
+			SELECT p.department_id,
+			       COUNT(DISTINCT p.employee_id) AS heads,
+			       COUNT(DISTINCT p.employee_id) FILTER (WHERE e.base_level = 'intern') AS interns,
+			       COUNT(DISTINCT p.employee_id) FILTER (WHERE COALESCE(e.base_level, 'junior') = 'junior') AS juniors,
+			       COUNT(DISTINCT p.employee_id) FILTER (WHERE e.base_level = 'mid') AS mids,
+			       COUNT(DISTINCT p.employee_id) FILTER (WHERE e.base_level = 'senior') AS seniors,
+			       COUNT(DISTINCT p.employee_id) FILTER (WHERE e.base_level = 'staff') AS staffs,
+			       COUNT(DISTINCT p.employee_id) FILTER (WHERE e.base_level = 'expert') AS experts
+			FROM employee_postings p
+			JOIN employees e ON e.id = p.employee_id AND (%[2]s) AND %[1]s
+			WHERE p.is_primary
+			  AND p.valid_from <= ($2::date - 1)
+			  AND (p.valid_to IS NULL OR p.valid_to > ($2::date - 1))
+			GROUP BY p.department_id
+		),
+		hires AS (
+			SELECT p.department_id, COUNT(DISTINCT e.id) AS hires
+			FROM employees e
+			JOIN employee_postings p ON p.employee_id = e.id AND p.is_primary
+			  AND p.valid_from <= e.hire_date AND (p.valid_to IS NULL OR p.valid_to > e.hire_date)
+			WHERE e.deleted_at IS NULL AND (%[2]s) AND e.hire_date >= $1 AND e.hire_date < $2
+			GROUP BY p.department_id
+		),
+		leavers AS (
+			SELECT p.department_id, COUNT(DISTINCT e.id) AS leavers
+			FROM employees e
+			JOIN employee_postings p ON p.employee_id = e.id AND p.is_primary
+			  AND p.valid_from <= COALESCE(e.resign_date, e.updated_at::date)
+			  AND (p.valid_to IS NULL OR p.valid_to > COALESCE(e.resign_date, e.updated_at::date))
+			WHERE e.deleted_at IS NULL AND (%[2]s)
+			  AND e.status = 'resigned'
+			  AND ((e.resign_date IS NOT NULL AND e.resign_date >= $1 AND e.resign_date < $2)
+			    OR (e.resign_date IS NULL AND e.updated_at >= $1 AND e.updated_at < $2))
+			GROUP BY p.department_id
+		)
 		SELECT d.id, d.name, d.parent_id,
-		       COUNT(DISTINCT CASE WHEN %[1]s THEN e.id END) AS active_headcount,
-		       COUNT(DISTINCT CASE WHEN e.hire_date >= $1 AND e.hire_date < $2 THEN e.id END) AS new_hires,
-		       COUNT(DISTINCT CASE WHEN e.status = 'resigned' AND (
-		           (e.resign_date IS NOT NULL AND e.resign_date >= $1 AND e.resign_date < $2)
-		           OR (e.resign_date IS NULL AND e.updated_at >= $1 AND e.updated_at < $2)
-		       ) THEN e.id END) AS resignations,
-		       COUNT(DISTINCT CASE WHEN %[1]s AND e.base_level = 'intern' THEN e.id END) AS intern_count,
-		       COUNT(DISTINCT CASE WHEN %[1]s AND COALESCE(e.base_level, 'junior') = 'junior' THEN e.id END) AS junior_count,
-		       COUNT(DISTINCT CASE WHEN %[1]s AND e.base_level = 'mid' THEN e.id END) AS mid_count,
-		       COUNT(DISTINCT CASE WHEN %[1]s AND e.base_level = 'senior' THEN e.id END) AS senior_count,
-		       COUNT(DISTINCT CASE WHEN %[1]s AND e.base_level = 'staff' THEN e.id END) AS staff_count,
-		       COUNT(DISTINCT CASE WHEN %[1]s AND e.base_level = 'expert' THEN e.id END) AS expert_count
+		       COALESCE(st.heads, 0), COALESCE(h.hires, 0), COALESCE(l.leavers, 0),
+		       COALESCE(st.interns, 0), COALESCE(st.juniors, 0), COALESCE(st.mids, 0),
+		       COALESCE(st.seniors, 0), COALESCE(st.staffs, 0), COALESCE(st.experts, 0)
 		FROM departments d
-		LEFT JOIN employee_departments ed ON ed.department_id = d.id AND ed.is_primary = TRUE
-		LEFT JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL AND (%[2]s)
+		LEFT JOIN stock st ON st.department_id = d.id
+		LEFT JOIN hires h ON h.department_id = d.id
+		LEFT JOIN leavers l ON l.department_id = d.id
 		WHERE d.deleted_at IS NULL
-		GROUP BY d.id, d.name, d.parent_id, d.sort_order
 		ORDER BY d.sort_order, d.name, d.id`, employment.EmployedOn("e", "($2::date - 1)"), empCond)
 
 	rows, err := r.pool.Query(ctx, query, args...)

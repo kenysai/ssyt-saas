@@ -100,3 +100,55 @@ func TestReportFutureResignationIsStillEmployed(t *testing.T) {
 		t.Errorf("dashboard active_employees = %v, want 2", got)
 	}
 }
+
+// TestReportHeadcountStructureFollowsThePostingOfTheDay checks that a month's department figures come from where
+// people were that month, not from where they are now. A transfer in March must not move February's headcount, a
+// hire belongs to the department the person joined, and a resignation to the one they left from — both dated on
+// the event's own day, which for the person who moved in between is not the department they are in today.
+func TestReportHeadcountStructureFollowsThePostingOfTheDay(t *testing.T) {
+	env := testutil.New(t)
+	x := env.Department(t, "H-X", 0)
+	y := env.Department(t, "H-Y", 0)
+
+	// Moved from X to Y on 2025-03-10, so February still has them in X.
+	mover := env.Employee(t, "H-Mover", x)
+	env.Exec(t, `UPDATE employee_postings SET valid_to = '2025-03-10' WHERE employee_id = $1`, mover)
+	env.Exec(t, `INSERT INTO employee_postings (employee_id, department_id, is_primary, valid_from, source)
+		VALUES ($1, $2, TRUE, '2025-03-10', 'manual')`, mover, y)
+
+	// Hired into X on 2025-02-15, moved to Y on 2025-03-01, resigned on 2025-03-20: the hire is X's, the
+	// resignation is Y's, although today's departments have nothing left of either.
+	hired := env.Employee(t, "H-Hired", x)
+	env.Exec(t, `UPDATE employees SET hire_date = '2025-02-15', status = 'resigned', resign_date = '2025-03-20' WHERE id = $1`, hired)
+	env.Exec(t, `UPDATE employee_postings SET valid_to = '2025-03-01' WHERE employee_id = $1`, hired)
+	env.Exec(t, `INSERT INTO employee_postings (employee_id, department_id, is_primary, valid_from, source)
+		VALUES ($1, $2, TRUE, '2025-03-01', 'manual')`, hired, y)
+
+	row := func(month, name string) map[string]any {
+		t.Helper()
+		r := env.Do(t, testutil.Admin, "GET", "/api/reports/headcount-structure?month="+month, nil)
+		want(t, r, 200)
+		it := byName(items(t, r.Map(t)), "department_name", name)
+		if it == nil {
+			t.Fatalf("%s missing from %s: %v", name, month, items(t, r.Map(t)))
+		}
+		return it
+	}
+	num := func(it map[string]any, key string) float64 { return it[key].(float64) }
+
+	febX, febY := row("2025-02", "H-X"), row("2025-02", "H-Y")
+	if num(febX, "active_headcount") != 2 || num(febY, "active_headcount") != 0 {
+		t.Fatalf("2025-02 headcount: X=%v Y=%v, want X 2, Y 0", num(febX, "active_headcount"), num(febY, "active_headcount"))
+	}
+	if num(febX, "new_hires") != 1 || num(febY, "new_hires") != 0 {
+		t.Fatalf("2025-02 hires: X=%v Y=%v, want X 1, Y 0", num(febX, "new_hires"), num(febY, "new_hires"))
+	}
+
+	marX, marY := row("2025-03", "H-X"), row("2025-03", "H-Y")
+	if num(marX, "active_headcount") != 0 || num(marY, "active_headcount") != 1 {
+		t.Fatalf("2025-03 headcount: X=%v Y=%v, want X 0, Y 1", num(marX, "active_headcount"), num(marY, "active_headcount"))
+	}
+	if num(marX, "resignations") != 0 || num(marY, "resignations") != 1 {
+		t.Fatalf("2025-03 resignations: X=%v Y=%v, want X 0, Y 1", num(marX, "resignations"), num(marY, "resignations"))
+	}
+}

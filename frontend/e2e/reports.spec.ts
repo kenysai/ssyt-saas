@@ -52,6 +52,7 @@ test.describe('reports', () => {
 
   test('headcount structure is a tree that can be collapsed and expanded', async ({ page }) => {
     await page.goto('/reports/headcount-structure')
+    await expect(page.getByText(t('report.headcount.note'))).toBeVisible()
     const rows = page.locator('tbody tr')
     await expect(rows.first()).toBeVisible()
     const expanded = await rows.count()

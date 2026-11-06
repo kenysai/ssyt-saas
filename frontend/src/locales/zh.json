@@ -3970,6 +3970,7 @@
         "totalResignations": "本期离职",
         "seniorRatio": "高级及以上占比"
       },
+      "note": "部门归属按当日任职记录统计。2026-11-06 上线前的记录由当时的部门回填，此前的部门拆分仅供参考。",
       "fetchFailed": "获取数据失败"
     },
     "certCoverage": {

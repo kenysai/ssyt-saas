@@ -272,8 +272,13 @@ export function HeadcountStructureReport() {
         />
       }
     >
-      <Box sx={{ height: '100%' }}>
-        <MaterialReactTable table={table} />
+      <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ px: 1, pb: 1 }}>
+          {t('report.headcount.note')}
+        </Typography>
+        <Box sx={{ flex: 1, minHeight: 0 }}>
+          <MaterialReactTable table={table} />
+        </Box>
       </Box>
     </ReportLayout>
   )

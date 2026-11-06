@@ -4004,6 +4004,7 @@
         "totalResignations": "Resignations",
         "seniorRatio": "Senior+ Ratio"
       },
+      "note": "A person counts in the department they were in that day. The posting record starts on 2026-11-06; earlier rows were seeded from the departments people were in at the time, so an earlier split is indicative only.",
       "fetchFailed": "Failed to fetch data"
     },
     "certCoverage": {
