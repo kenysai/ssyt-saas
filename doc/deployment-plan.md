@@ -404,22 +404,25 @@ open http://localhost
 
 ## 待办清单
 
-- [ ] `git init`，创建 `.gitignore`（包含 `.env`），推送到 GitHub 私有仓库
-- [ ] 创建 `backend/entrypoint.sh`
-- [ ] 创建 `backend/Dockerfile`（多阶段构建 + migrate 二进制）
-- [ ] 创建 `frontend/nginx.conf`
-- [ ] 创建 `frontend/Dockerfile`
-- [ ] 创建 `frontend/.env.production`（`VITE_API_BASE_URL=/api`）
-- [ ] 确认前端 axios/fetch baseURL 从 `VITE_API_BASE_URL` 读取
-- [ ] 创建 `docker-compose.prod.yml`
-- [ ] 创建 `.env.example`，在 Mac mini 上创建真实 `.env`
-- [ ] 创建 `Jenkinsfile`，提交到仓库
-- [ ] Mac mini 安装 Docker Desktop 并启动
-- [ ] Mac mini 运行 Jenkins 容器，完成初始化
-- [ ] Jenkins 配置 GitHub SSH 凭据
-- [ ] Jenkins 创建 Pipeline Job，配置 GitHub 仓库和触发器
-- [ ] Mac mini 手动首次部署验证
-- [ ] Jenkins 触发自动部署验证
+> 2026-11-06 核对：以下 15 项均已落地，线上跑的是 Jenkins 流水线（不是手工 `docker compose`）。
+> 与文中原始设想的两处差别：仓库托管在 codeup（`ssyuntu/ssyt-core/DGT-SaaS`）而非 GitHub；触发方式是 Jenkins 每 5 分钟轮询 + webhook，镜像由流水线构建后 `docker compose up -d` 重启服务。
+
+- [x] `git init`，创建 `.gitignore`（包含 `.env`），推送到 GitHub 私有仓库
+- [x] 创建 `backend/entrypoint.sh`
+- [x] 创建 `backend/Dockerfile`（多阶段构建 + migrate 二进制）
+- [x] 创建 `frontend/nginx.conf`
+- [x] 创建 `frontend/Dockerfile`
+- [x] 创建 `frontend/.env.production`（`VITE_API_BASE_URL=/api`）
+- [x] 确认前端 axios/fetch baseURL 从 `VITE_API_BASE_URL` 读取
+- [x] 创建 `docker-compose.prod.yml`
+- [x] 创建 `.env.example`，在 Mac mini 上创建真实 `.env`
+- [x] 创建 `Jenkinsfile`，提交到仓库
+- [x] Mac mini 安装 Docker Desktop 并启动
+- [x] Mac mini 运行 Jenkins 容器，完成初始化
+- [x] Jenkins 配置 GitHub SSH 凭据
+- [x] Jenkins 创建 Pipeline Job，配置 GitHub 仓库和触发器
+- [x] Mac mini 手动首次部署验证
+- [x] Jenkins 触发自动部署验证
 
 ---
 
