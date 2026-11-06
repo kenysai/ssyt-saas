@@ -99,4 +99,31 @@ test.describe('role editor: menus and permissions', () => {
     await expect.poll(async () => (await api.get<{ items: { id: number; recruit_data_scope: string; data_scope: string }[] }>('/api/roles')).items.find((r) => r.id === role.id))
       .toMatchObject({ recruit_data_scope: 'own', data_scope: 'all' })
   })
+
+  test('the project data scope is a second dimension, and the list reads it back', async ({ page }) => {
+    const name = uniq('E2EProject')
+    const role = await api.post<{ id: number }>('/api/roles', { code: uniq('e2eproject').toLowerCase(), name, menu_codes: [], data_scope: 'all' })
+    roleIds.push(role.id)
+
+    await page.goto('/system-settings')
+    await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
+    await showAllRoles(page)
+    await page.getByRole('grid').hover()
+    await page.mouse.wheel(0, 5000)
+    const row = gridRow(page, name)
+    await row.getByRole('button', { name: t('common.action.edit') }).click()
+
+    // A hand-made role starts on the narrower one: the column has no "all", and people scope answers for people.
+    const edit = page.getByRole('dialog')
+    await expect(edit.getByRole('radio', { name: t('role.projectDataScope.own') })).toBeChecked()
+    await expect(edit.getByRole('radio', { name: t('role.dataScope.all') })).toBeChecked()
+    await edit.getByRole('radio', { name: t('role.projectDataScope.bu') }).check()
+    await expect(edit.getByText(t('role.projectDataScope.buHint'))).toBeVisible()
+    await edit.getByRole('button', { name: t('common.action.save') }).click()
+
+    // Widening projects leaves people alone: the two scopes are saved independently.
+    await expect.poll(async () => (await api.get<{ items: { id: number; project_data_scope: string; data_scope: string }[] }>('/api/roles')).items.find((r) => r.id === role.id))
+      .toMatchObject({ project_data_scope: 'bu', data_scope: 'all' })
+    await expect(row.getByText(t('role.projectDataScope.buShort'))).toBeVisible()
+  })
 })

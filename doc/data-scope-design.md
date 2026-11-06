@@ -222,7 +222,7 @@ project_data_scope = 'own' →  p.owner_id = $emp OR p.project_manager_id = $emp
   8. 无部门账号（`department` 且没关联员工）看不到任何人：`allocation_scope_test.go` 原有断言保留
 - **单测**：`datascope_test.go` 六条（两个谓词的 SQL 与占位符编号、空范围 fail-closed）；`rbac_middleware_test.go` 的 `TestValidateProjectDataScope` 与"取不到项目范围就 500"。
 - **改过的回归**：`allocation_scope_test.go`（项目成员含借入、`?project_id=` 视图）、`report_test.go` 的部门范围（`project_data_scope='bu'`）、`project_test.go` 的项目经理用例（人 = 部门、项目 = `own`）、`allocation_changes_query_test.go` 的变更日志（人∨项目）。招聘范围不动。
-- **E2E**：项目团队页签、资源调度页行数与改动前一致（借入行不进入资源调度页）。
+- **E2E**：项目团队页签、资源调度页行数与改动前一致（借入行不进入资源调度页）；`roles.spec.ts` 新增一条——项目范围默认「仅本人项目」、切到「本业务单元」后与数据范围各自保存，列表的 Chip 读回新值。
 
 ## 已确认（三条）
 
