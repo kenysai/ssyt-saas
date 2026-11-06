@@ -64,24 +64,28 @@ let month: string
 let priced: MonthView
 // a level the rate spec does not use, so the two specs never wait on each other's price
 const LEVEL = 'staff'
+// A year no other spec reaches: the journey below needs a month whose lines, prices and anomalies it alone decides, and
+// any other spec that left one person without a level in the same year would take the month away from it. 2099 is far
+// enough that nobody will ever drift into it by writing "today" into a fixture.
+const QUIET = '2099'
 
 // Prices are append-only: the level may already be priced by an earlier run of this suite.
 async function ensurePrice() {
   const rows = await api.get<{ base_level: string; valid_from: string }[]>('/api/settlement/rates')
   const mine = rows.filter((r) => r.base_level === LEVEL).map((r) => r.valid_from.slice(0, 10)).sort()
-  if (mine.includes('2023-01-01')) return
-  await api.post('/api/settlement/rates', { base_level: LEVEL, monthly_rate: 80000, valid_from: '2023-01-01' })
+  if (mine.includes(QUIET + '-01-01')) return
+  await api.post('/api/settlement/rates', { base_level: LEVEL, monthly_rate: 80000, valid_from: QUIET + '-01-01' })
 }
 
 test.beforeAll(async () => {
   api = await Api.create()
   await ensurePrice()
 
-  // One person of BU A works the whole of 2023 on a project of BU B: A lends, B pays.
+  // One person of BU A works the whole of the quiet year on a project of BU B: A lends, B pays.
   buA = await api.createDepartment(uniq('SettleLend'))
   buB = await api.createDepartment(uniq('SettlePay'))
   emp = await api.createEmployee(uniq('SettleEmp'), {
-    hire_date: '2023-01-01',
+    hire_date: QUIET + '-01-01',
     base_level: LEVEL,
     department_ids: [buA.id],
     primary_dept_id: buA.id,
@@ -97,15 +101,14 @@ test.beforeAll(async () => {
   await api.post('/api/allocations/assignments', {
     employee_id: emp.id,
     project_id: project.id,
-    join_date: '2023-01-01',
+    join_date: QUIET + '-01-01',
     allocation_pct: 100,
   })
 
-  // The month to settle: the earliest one of 2023 that is still a draft and has nothing to fix. Everything the rest
-  // of the suite creates starts in 2024, so 2023 holds this spec's line alone; walking forward keeps the closing
-  // order when the run is repeated.
+  // The month to settle: the earliest one of the quiet year that is still a draft and has nothing to fix. Walking
+  // forward keeps the closing order when the run is repeated.
   for (let i = 0; i < 12; i++) {
-    const candidate = addMonth('2023-01', i)
+    const candidate = addMonth(QUIET + '-01', i)
     const view = await api.get<MonthView>(`/api/settlement/months/${candidate}`)
     if (view.status === 'draft' && view.anomalies.length === 0 && view.lines.some((l) => l.employee_id === emp.id)) {
       month = candidate
@@ -113,7 +116,7 @@ test.beforeAll(async () => {
       return
     }
   }
-  throw new Error('no month of 2023 is left to settle: reset the test database (scripts/test-db.sh reset)')
+  throw new Error('no month of the quiet year is left to settle: reset the test database (scripts/test-db.sh reset)')
 })
 
 test.afterAll(async () => {
