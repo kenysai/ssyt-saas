@@ -56,8 +56,8 @@ export function RoleManagement() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [roleToEdit, setRoleToEdit] = useState<Role | null>(null)
   const [roleToDelete, setRoleToDelete] = useState<Role | null>(null)
-  const [newForm, setNewForm] = useState({ code: '', name: '', description: '', menu_codes: [] as string[], data_scope: 'all', recruit_data_scope: 'all' })
-  const [editForm, setEditForm] = useState({ id: 0, name: '', description: '', menu_codes: [] as string[], data_scope: 'all', recruit_data_scope: 'all' })
+  const [newForm, setNewForm] = useState({ code: '', name: '', description: '', menu_codes: [] as string[], data_scope: 'all', recruit_data_scope: 'all', project_data_scope: 'own' })
+  const [editForm, setEditForm] = useState({ id: 0, name: '', description: '', menu_codes: [] as string[], data_scope: 'all', recruit_data_scope: 'all', project_data_scope: 'own' })
   const toast = useToast()
   const { t } = useTranslation()
 
@@ -98,7 +98,7 @@ export function RoleManagement() {
         }
         toast.success(t('role.toast.createSuccess'))
         setCreateOpen(false)
-        setNewForm({ code: '', name: '', description: '', menu_codes: [], data_scope: 'all', recruit_data_scope: 'all' })
+        setNewForm({ code: '', name: '', description: '', menu_codes: [], data_scope: 'all', recruit_data_scope: 'all', project_data_scope: 'own' })
         setNewPermCodes([])
         loadRoles()
       } else { toast.error(envelopeErrorMessage(res, t('role.toast.createFailed'))) }
@@ -108,7 +108,7 @@ export function RoleManagement() {
   const handleOpenEdit = async (role: Role) => {
     setEditPermCodes([])
     userApi.getRolePermissions(role.id).then((res) => { if (res.success && res.data) setEditPermCodes(res.data.permission_codes) }).catch(() => undefined)
-    setEditForm({ id: role.id, name: role.name, description: role.description || '', menu_codes: role.menu_codes || [], data_scope: role.data_scope || 'all', recruit_data_scope: role.recruit_data_scope || 'all' })
+    setEditForm({ id: role.id, name: role.name, description: role.description || '', menu_codes: role.menu_codes || [], data_scope: role.data_scope || 'all', recruit_data_scope: role.recruit_data_scope || 'all', project_data_scope: role.project_data_scope || 'own' })
     setRoleToEdit(role)
     setEditOpen(true)
   }
@@ -116,7 +116,7 @@ export function RoleManagement() {
   const handleEdit = async () => {
     if (!editForm.name) { toast.error(t('role.toast.nameRequired')); return }
     try {
-      const res = await userApi.updateRole(editForm.id, { name: editForm.name, description: editForm.description, menu_codes: editForm.menu_codes, data_scope: editForm.data_scope, recruit_data_scope: editForm.recruit_data_scope })
+      const res = await userApi.updateRole(editForm.id, { name: editForm.name, description: editForm.description, menu_codes: editForm.menu_codes, data_scope: editForm.data_scope, recruit_data_scope: editForm.recruit_data_scope, project_data_scope: editForm.project_data_scope })
       if (res.success) {
         const missing = missingNeeds(menus, editForm.menu_codes, editPermCodes)
         const nextPerms = Array.from(new Set([...editPermCodes, ...missing.map((m) => m.anyOf[0]).filter(Boolean)]))
@@ -195,6 +195,20 @@ export function RoleManagement() {
         <FormControlLabel value="department" control={<Radio size="small" />} label={t('role.recruitDataScope.department')} />
         <FormControlLabel value="own" control={<Radio size="small" />} label={t('role.recruitDataScope.own')} />
       </RadioGroup>
+    </FormControl>
+  )
+
+  const ProjectScopeSelector = ({ value, onChange }: { value: string, onChange: (v: string) => void }) => (
+    <FormControl fullWidth>
+      <FormLabel sx={{ fontSize: '0.8125rem', fontWeight: 600, display: 'flex', alignItems: 'center' }}>
+        {t('role.field.projectDataScope')}
+        <InfoHint title={t('role.projectDataScope.fieldHint')} />
+      </FormLabel>
+      <RadioGroup row value={value} onChange={e => onChange(e.target.value)}>
+        <FormControlLabel value="bu" control={<Radio size="small" />} label={t('role.projectDataScope.bu')} />
+        <FormControlLabel value="own" control={<Radio size="small" />} label={t('role.projectDataScope.own')} />
+      </RadioGroup>
+      {value === 'bu' && <Alert severity="info" sx={{ mt: 0.5, py: 0.5 }}>{t('role.projectDataScope.buHint')}</Alert>}
     </FormControl>
   )
 
@@ -340,6 +354,21 @@ export function RoleManagement() {
       },
     },
     {
+      field: 'project_data_scope',
+      headerName: t('role.field.projectDataScope'),
+      width: 130,
+      renderCell: (params) => {
+        const scope = (params.value as string) || 'own'
+        const title = scope === 'bu' ? t('role.projectDataScope.bu') : t('role.projectDataScope.own')
+        const label = scope === 'bu' ? t('role.projectDataScope.buShort') : t('role.projectDataScope.ownShort')
+        return (
+          <Tooltip title={title}>
+            <Chip label={label} size="small" color={scope === 'bu' ? 'warning' : 'info'} sx={{ height: 24 }} />
+          </Tooltip>
+        )
+      },
+    },
+    {
       field: 'is_system',
       headerName: t('role.field.isSystem'),
       width: 90,
@@ -417,6 +446,7 @@ export function RoleManagement() {
               <Paper variant="outlined" sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                 <DataScopeSelector value={newForm.data_scope} onChange={(v) => setNewForm({ ...newForm, data_scope: v })} />
                 <RecruitScopeSelector value={newForm.recruit_data_scope} onChange={(v) => setNewForm({ ...newForm, recruit_data_scope: v })} />
+                <ProjectScopeSelector value={newForm.project_data_scope} onChange={(v) => setNewForm({ ...newForm, project_data_scope: v })} />
               </Paper>
             </Box>
 
@@ -466,6 +496,7 @@ export function RoleManagement() {
               <Paper variant="outlined" sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                 <DataScopeSelector value={editForm.data_scope} onChange={(v) => setEditForm({ ...editForm, data_scope: v })} />
                 <RecruitScopeSelector value={editForm.recruit_data_scope} onChange={(v) => setEditForm({ ...editForm, recruit_data_scope: v })} />
+                <ProjectScopeSelector value={editForm.project_data_scope} onChange={(v) => setEditForm({ ...editForm, project_data_scope: v })} />
               </Paper>
             </Box>
 
