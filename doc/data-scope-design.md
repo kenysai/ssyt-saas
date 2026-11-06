@@ -1,6 +1,6 @@
 # 数据权限（两个维度）：实现设计
 
-状态：待评审（未写代码）。对应 `doc/org-project-allocation-design.md` §六「数据权限（两个维度）」与 §七 第 12 项——那份文档已经定了**规则**，这里写规则怎么落地：两个谓词、一张端点矩阵、一份生产影响核算。
+状态：已实现（迁移 `000229`，见 §五、§七）。对应 `doc/org-project-allocation-design.md` §六「数据权限（两个维度）」与 §七 第 12 项——那份文档已经定了**规则**，这里写规则怎么落地：两个谓词、一张端点矩阵、一份生产影响核算。
 
 ## 一、结论
 
@@ -116,39 +116,57 @@ project_data_scope = 'own' →  p.owner_id = $emp OR p.project_manager_id = $emp
 
 ## 五、实现
 
+状态：已按本节实现（迁移 `000229`，见 §七）。与草案不一致的两处记在 5.6。
+
 ### 5.1 `internal/pkg/datascope`
 
-- `peopleScope` 加 `buIDs` 与 `projectMode`（`bu`/`own`）；新增 `Scope{DeptIDs, BUIDs, EmpID, Self, ProjectMode}` 与 `WithScope`（现有 `With`/`WithDeptAndEmployee`/`WithSelf` 保留，供单测用）。
-- 生成器三个：`PersonCondition(scope, col, argIdx)`（现 `Condition`/`ConditionFor` 合并成它）、`ProjectCondition(scope, alias, arrayIdx, empIdx)`、`AssignmentCondition(scope, empCol, projCol, arrayIdx, empIdx)`。
-- 删除 `ConditionWithManagedProjects`；`own` 的 self 分支不再附带"我项目上的所有人"。
-- 占位符编号仍由调用方给（沿用现在的写法），单测直接比对生成的 SQL 与参数顺序。
+- `Scope{Self, EmpID, DeptIDs, BUIDs, ProjectBU}`：一个请求能看的所有东西。零值就是"什么都看不到"。`ProjectBU` 为真时 `BUIDs` 才算数（`project_data_scope='bu'`）。
+- `WithScope` 新增；`With`/`WithDeptAndEmployee`/`WithSelf` 保留（单测与 `datascope.Owner` 之外的旧调用点仍用它们），现在都只是"造一个 Scope"。
+- 谓词两个，各返回 `(条件, 参数)`，占位符编号仍由调用方给：
+  - `ProjectCondition(ctx, alias, argIndex)`：`bu_id = ANY($n)` ∨ 我是负责人 ∨ 我是项目经理；`Self`（即 `data_scope='own'`）时再并上"我在这个项目上有在册投入"——那是本人够到自己项目页的唯一路径，与部门无关。未受限返回 `""`；受限而**什么都没有**返回 `"FALSE"`，从不返回可以静默放宽的空串。
+  - `AssignmentCondition(ctx, empCol, projCol, argIndex)`：`人 ∈ PersonScope ∨ 项目 ∈ ProjectScope`；项目侧退化成 `"FALSE"` 时只留人侧（等值，且不必绑参数）。
+- 删除 `ConditionWithManagedProjects`；`Condition`/`ConditionFor`/`From`/`EmployeeID`/`IsSelf` 形状不变，`own` 的 self 分支不再附带"我项目上的所有人"。
+- 单测（`datascope_test.go`）直接比对生成的 SQL 与参数顺序：未受限 `""`、无 BU 无员工 `"FALSE"`、`bu` 两段、`own` 一段、`Self` 加投入段、`AssignmentCondition` 两种退化。
 
 ### 5.2 `auth`
 
-- `InjectDataScope`：一次查询取回部门集合与 BU 集合——同一条 SQL 里两个递归分支（向下展开子部门 / 向上找 `kind='bu'` 祖先）；`scope_bu_ids` 进 context。
-- 新增 `GetUserProjectScope`，照抄 `GetUserRecruitScope` 的形状：只在持有 `project:*`/`allocation:*` 权限的角色里取最宽，没有则 `own`（fail-closed）。结果放 `project_data_scope`，`ScopeContext` 一起塞进 `datascope`。
+- `InjectDataScope` 的职责多一维：先取 `GetUserDataScope`（不变）→ 再取 `GetUserProjectScope`，才取部门集合；`project_data_scope='bu'` 时再取 BU 集合（`GetEmployeeBusinessUnitIDs` → `orgscope.BusinessUnitIDs`，只查一次）。`scope_dept_ids` / `scope_bu_ids` 都是非 nil 切片，空即"没有人/没有项目"，不是"全部"。
+- `ScopeContext` 把三者拼成 `datascope.Scope` 放进 context；新增 `GetProjectDataScope(c)`、`GetScopeBUIDS(c)` 供 handler 用。
+- `GetUserProjectScope`：**在用户的全部角色里取最宽**（`bu` > `own`），一个角色都没有时 `own`。草案写的是"只在持 `project:*`/`allocation:*` 权限的角色里取"，实作放宽到全部角色，理由是报表（`report:view`）也要读项目，而这一列的两个取值都不含"全部"，所以取最宽也不会超过管理员勾过的那个值。
 - 失败仍 fail-closed（500），与今天一致。
+- 角色写路径：`validateProjectDataScope`（`""` 留给"请求没带"）、`ErrInvalidProjectDataScope`（`AUTH_INVALID_PROJECT_DATA_SCOPE`，400）；建角色默认 `'own'`。
 
 ### 5.3 调用点
 
-- `project/repository.go`：删 `projectScopeCondition`；列表、选项、发票主体改用共享谓词。行上的 `member_count` 不再按人裁——能看见项目就看见它的人。
-- `report/repository.go`：删 `projectScope`/`projectScopeCond`；`ListProjectSummary`、`ListProjectsForManmonth`、`ListCertificationCoverage`、`ListProjectChurn` 四处改共享谓词。
-- `allocation/repository.go`：`ListEmployeesForMonths`、`GetMonthlyAllocations` 只按人（删 self 分支的额外条件）；`ListAssignmentsByProject` **去掉**人侧过滤；`ListAssignments` 改 "人∨项目"。
-- `assignmentlog/repository.go`：变更记录改 "人∨项目"。
-- `project/handler.go`：新增 `requireProjectInScope`（一条 `EXISTS`），挂到 `GET /:id`、`/:id/logs`、`/:id/attachments` 与全部写接口，越权返回 `PROJECT_NOT_FOUND`。
-- `allocation/service.go`：`CreateAssignment`（加入项目）要求目标项目 ∈ ProjectScope；`requireAssignmentInScope` 保持人侧不变；`GetProjectAllocations` 加项目侧对象校验 404。
-- `employee/handler.go` 的 `Options`：`department` 与 `own` 统一成同一条规则——持有 `allocation:edit` 的人可挑全公司（只出姓名/工号/部门），否则只出范围内的人。
+- `project/repository.go`：删 `projectScopeCondition`；列表、选项、发票主体改用 `datascope.ProjectCondition(ctx, "p", …)`。行上的 `member_count` 不再按人裁——能看见项目就看见它的全部在册成员。
+- `project/handler.go`：新增中间件 `RequireVisibleProject()`（解析 `:id` → `Service.ProjectInScope` → 否则 `PROJECT_NOT_FOUND` + abort），挂在 `/:id` 分组上一次覆盖 9 条路由：`GET`、`PUT`、`DELETE`、`status`、`logs`、`status-logs`、`attachments` 等。读与写一律 404，与员工侧同一套"越权即不存在"。
+- `report/repository.go`：删 `projectScopeCond`，`projectScope(ctx, &args)` 变成 `datascope.ProjectCondition` 的一层薄包装；`ListProjectSummary`、`ListProjectsForManmonth`、`ListCertificationCoverage`、`ListProjectChurn` 四处调用点不变。
+- `allocation/repository.go`：
+  - `ListEmployeesForMonths`（月度分配、异常、待调度）：只按人；self 分支只剩 `AND id = $n`。
+  - `ListAssignmentsByProject`：**删掉**人侧过滤，项目页带全部成员（含借入）。
+  - `ListAssignments`：**按查询分流**——带 `filter.ProjectID` 时是项目视图，不加行过滤（服务层已守项目范围）；不带时是人员视图，只按人。资源调度页从不传 `project_id`，所以它永远不会出现"看得见但点不动"的借入行。
+  - `ListTrackingNotes`：`AssignmentCondition`（人∨项目）。
+  - `EmployeeInScope` 的 self 分支收窄：从"我管着任意项目 → 项目里的所有人都可见"改成"我负责/管理的项目里**当前在册**的人可见"。既堵了这条泄漏（`data_scope='own'` 的人不再因为挂了项目经理头衔就看到全公司），又不让一个纯 PM 失去结束自己项目投入的能力。
+  - 新增 `Repository.ProjectInScope`（一条 `EXISTS`），配 `Service.ProjectInScope`。
+- `allocation/service.go`：`requireProjectInScope` 用在 `JoinProject`（加入项目：人 ∧ 项目）、`GetProjectAllocations`、以及带 `project_id` 的 `ListAssignments`；`requireAssignmentInScope` 保持人侧不变。
+- `assignmentlog/repository.go`：`List` 改 `AssignmentCondition(ctx, "l.employee_id", "l.project_id", …)`；`Get` 未改。
+- `employee/handler.go` 的 `Options` 不动：持有 `allocation:edit` 的人可挑全公司（只出姓名/工号/部门），否则只出范围内的人。
 
 ### 5.4 结算
 
-`busOf` 搬到共享函数（主部门祖先 ∪ 领导的 BU），`Reach`/`allows` 不动。这一步只是让"BU 集合"全系统只有一个定义。
+`busOf` 走新包 `internal/pkg/orgscope.BusinessUnitIDs(ctx, q, employeeID)`（主部门向上第一个 `kind='bu'` 祖先 ∪ 本人领导的 BU，只用主部门）。`Reach`/`allows` 不动，只是让"BU 集合"全系统只有一个定义。
 
 ### 5.5 前端
 
-- 资源调度页**不改**：人员视图仍只列自己的人，行点击仍是处理抽屉，不会出现"看得见但点不动"的行。
+- 资源调度页**不改**：人员视图仍只列自己的人，行点击仍是处理抽屉。
 - 项目团队页签已经是"全部状态、全部成员"，服务端放开后自然显示借入人员。
-- 角色管理（`RoleManagement.tsx`）加一个 `project_data_scope` 下拉，中英文案两条。
+- 角色管理（`RoleManagement.tsx`）：新建/编辑弹窗加 `ProjectScopeSelector`（两档单选 + 说明 + `bu` 时一条提醒），表格加一列 Chip；`user/api.ts` 的 `Role` 与两个载荷加 `project_data_scope`；中英文案 `role.field.projectDataScope`、`role.projectDataScope.*`，外加 `errors.AUTH_INVALID_PROJECT_DATA_SCOPE`、`errors.field.project_data_scope`。
 - 没有别的界面改动。
+
+### 5.6 与草案的差别
+
+1. **`GetUserProjectScope` 不看权限码**（见 5.2）。草案的写法会让只有 `report:view` 的角色落到 `own`，而报表的项目口径要读项目——那样部门范围的账号在报表里会看到 0 个项目。
+2. **`ListAssignments` 不是无条件的"人∨项目"**，而是按有没有 `project_id` 分流（见 5.3）。草案的写法会让资源调度页冒出借入人员的行，那些行的处理按钮对读者是 404。
 
 ## 六、影响（生产只读核算）
 
@@ -180,6 +198,8 @@ project_data_scope = 'own' →  p.owner_id = $emp OR p.project_manager_id = $emp
 
 ## 七、上线步骤（每步可单独验证、单独上线）
 
+落地时按"能力 → 守卫 → 读 → 界面 → 测试/文档"拆成四个提交，内容与下表一致（第 1–2 步一个提交，3–5 步两个，6 步并入第一个）。
+
 | 步 | 内容 | 验证 |
 |---|---|---|
 | 1 | 迁移 000229 + 角色读写 + 角色管理下拉 + `GetUserProjectScope` | 角色页能存能读；现网 9 个角色回填正确 |
@@ -191,22 +211,21 @@ project_data_scope = 'own' →  p.owner_id = $emp OR p.project_manager_id = $emp
 
 ## 八、测试计划
 
-- **apitest 新增 `data_scope_test.go`**：
-  1. 挂在子部门的人看到本 BU 的项目（问题 9 的回归）
-  2. 领导两个 BU 的人看到两个 BU 的项目
-  3. `project_data_scope='own'` 的人只看到自己负责/管理的项目（同一 BU 同事的项目看不见）
-  4. 负责人、项目经理两列各自单独生效（`bu_id` 在别的 BU）
-  5. 越权项目的详情/日志/附件/编辑都是 404
-  6. BU 项目里的借入人员出现在项目团队与项目月度视图，但 `GET /employees/:id` 对他仍是 404，人员视图里也没有他
-  7. 给别的 BU 的项目加人 → 403/404；结束自己人的跨 BU 投入 → 成功
-  8. `own`（人）：只看本人，不再因为管着项目就看到项目里的所有人
-  9. 无部门账号（`department` 且没关联员工）看不到任何人（现有用例保留）
-- **单测**：三个谓词的 SQL 与占位符编号；BU 集合（主部门祖先 / 领导多个 BU / 没有 BU）；`GetUserProjectScope` 取最宽。
-- **回归**：`allocation_scope_test.go` 五条、报表项目口径、结算全量、招聘范围（不动）。
-- **E2E**：BU 负责人打开自己 BU 的项目团队页签，看到借入人员；资源调度页行数与今天一致。
+- **apitest 新增 `data_scope_test.go`**（夹具：BU-A/Team-A/BU-B/BU-C，me/peer-a/outsider-b，P-A/P-B/P-C）：
+  1. `TestSubDepartmentSeesItsBusinessUnitsProjects` — 挂在子部门的人看到本 BU 的项目（问题 9 的回归）
+  2. `TestBULedershipAddsTheUnitsOneLeads` — 领导两个 BU 的人看到两个 BU 的项目
+  3. `TestOwnProjectScopeShowsOnlyTheProjectsOneIsOn` — `project_data_scope='own'` 只看到自己负责/管理/在册的项目
+  4. `TestProjectOutOfReachIsNotFoundEverywhere` — 越权项目的详情 `/logs` `/attachments` 与写都是 404
+  5. `TestABorrowedMemberShowsOnTheProjectOnly` — 借入人员出现在项目团队与项目月度，但 `GET /employees/:id` 仍是 404，人员视图没有他
+  6. `TestAddingToAProjectNeedsTheProjectInReach` — 给别的 BU 的项目加人 404；结束自己人的跨 BU 投入仍可行
+  7. `TestOwnPeopleScopeDoesNotOpenTheWholeCompany` — `data_scope='own'` 只看本人（不再因为管着项目就看到项目里的所有人）
+  8. 无部门账号（`department` 且没关联员工）看不到任何人：`allocation_scope_test.go` 原有断言保留
+- **单测**：`datascope_test.go` 六条（两个谓词的 SQL 与占位符编号、空范围 fail-closed）；`rbac_middleware_test.go` 的 `TestValidateProjectDataScope` 与"取不到项目范围就 500"。
+- **改过的回归**：`allocation_scope_test.go`（项目成员含借入、`?project_id=` 视图）、`report_test.go` 的部门范围（`project_data_scope='bu'`）、`project_test.go` 的项目经理用例（人 = 部门、项目 = `own`）、`allocation_changes_query_test.go` 的变更日志（人∨项目）。招聘范围不动。
+- **E2E**：项目团队页签、资源调度页行数与改动前一致（借入行不进入资源调度页）。
 
-## 待你确认
+## 已确认（三条）
 
-1. **人员视图不列借入人员**（资源调度页保持"只列自己的人"）。这是对你第 5 问的反向建议：既然第 3 问定了借入人员不可操作，把他们放进「待调度」就是给一个点不动的待办；放进「全部人员」则要额外做"只读行"（不可点、无按钮），比现在多一块代码。§6 要的"看到所有成员的投入"由项目视图给。**同意吗？**
-2. 借出流程：给项目加人要求项目可见 → 部门经理**不能再把人加到别的 BU 的项目上**（今天实际上也没人这么干，见 §六「跨 BU 的 join 谁做的」）。以后借出要么由该项目的负责人/PM 拉人（人不可见，也不行），要么由 admin/HR 操作。**接受吗？** 若不接受，替代方案是"加入项目"只校验人、不校验项目——洞留着，但界面本来也只列可见项目。
-3. `project_manager` 角色默认 `own`（只有自己负责/管理的项目）。今天没有纯 PM 账号，所以零影响；但这一条就是解耦后"PM 只看自己项目"的开关。**确认这个默认值吗？**
+1. **人员视图不列借入人员** —— 已确认。借入行在资源调度页既不可操作就没有意义；`ListAssignments` 因此按查询分流（5.6-2）。
+2. **借出流程** —— 已确认。给项目加人要求项目可见：部门经理不能再把人加到别的 BU 的项目上，借出由该项目的负责人/PM 或 admin/HR 做（今天生产上也没有部门范围的账号做过跨 BU join）。
+3. **`project_manager` 默认 `own`** —— 已确认。今天没有纯 PM 账号，零影响；`data_scope='own'` 的 self 分支因此保留"我负责/管理的项目里在册的人"（5.3），以免纯 PM 无法结束自己项目的投入。
