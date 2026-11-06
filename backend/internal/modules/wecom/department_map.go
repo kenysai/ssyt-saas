@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/dgt-saas/backend/internal/modules/employment"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -153,10 +154,10 @@ func (s *OrgSyncService) wecomDepartments(ctx context.Context) ([]wxDepartment, 
 		return nil, nil, err
 	}
 
-	// employees per WeCom main department
+	// employees per WeCom main department, counting the people employed today (a mapping is about who is here)
 	counts := map[int]int{}
-	crow, err := s.pool.Query(ctx, `SELECT main_department_id, count(*) FROM employees
-		WHERE deleted_at IS NULL AND main_department_id IS NOT NULL AND main_department_id > 0 GROUP BY 1`)
+	crow, err := s.pool.Query(ctx, `SELECT main_department_id, count(*) FROM employees e
+		WHERE main_department_id IS NOT NULL AND main_department_id > 0 AND `+employment.EmployedOn("e", employment.TodaySQL)+` GROUP BY 1`)
 	if err != nil {
 		return nil, nil, fmt.Errorf("count employees per wecom department: %w", err)
 	}

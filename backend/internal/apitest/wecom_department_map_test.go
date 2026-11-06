@@ -246,3 +246,15 @@ func TestSyncingAnEmployeeNeverErasesDepartmentsItCannotReplace(t *testing.T) {
 		t.Fatalf("a mapped WeCom department should set the departments: %v", got)
 	}
 }
+
+// The count next to a WeCom department is the people employed today: a former colleague who was in it does not
+// count, the mapping decides where the people who are here get put.
+func TestDepartmentMapCountsToday(t *testing.T) {
+	f := newWxFixture(t)
+	f.wxEmployee(t, "here", "here", 55, 55)
+	left := f.wxEmployee(t, "left", "left", 55, 55)
+	f.env.Exec(t, `UPDATE employees SET status = 'resigned', resign_date = business_today() - 30 WHERE id = $1`, left)
+	if it := f.items(t)[55]; it.EmployeeCount != 1 {
+		t.Fatalf("employee_count = %d, want 1 (the person employed today)", it.EmployeeCount)
+	}
+}

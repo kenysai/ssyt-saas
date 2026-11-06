@@ -3802,15 +3802,15 @@
       },
       "col": {
         "deptName": "Department",
-        "subtreeEmployeeCount": "Employees (incl. sub-depts)",
-        "employeeCount": "Employees",
+        "subtreeEmployeeCount": "Employed (incl. sub-depts)",
+        "employeeCount": "Employed",
         "activeProjectCount": "Active Projects",
         "totalAllocation": "Total Allocation",
         "avgAllocation": "Avg Allocation"
       },
       "stat": {
         "totalDepts": "Total Departments",
-        "totalEmployees": "Total Employees",
+        "totalEmployees": "Employed Total",
         "totalProjects": "Total Projects"
       },
       "fetchFailed": "Failed to fetch data"
@@ -4364,7 +4364,7 @@
     "delete": {
       "title": "Delete Department",
       "confirm": "Delete \"{{name}}\"?",
-      "inUse": "\"{{name}}\" still has {{members}} employee(s) and {{mappings}} WeCom mapping(s). Choose the department to hand them to: they are moved and the department is deleted in one step.",
+      "inUse": "\"{{name}}\" still has {{members}} employee record(s), former staff included, and {{mappings}} WeCom mapping(s). Choose the department to hand them to: they are moved and the department is deleted in one step.",
       "moveTo": "Move them to",
       "confirmMove": "Move and delete",
       "hasProjects": "\"{{name}}\" is still the BU of {{count}} project(s). Move them to another BU first.",
@@ -4624,7 +4624,7 @@
       "width": "Number Width",
       "next": "Next Number",
       "wecom": "WeCom Sync",
-      "count": "Employees"
+      "count": "Employed"
     },
     "field": {
       "displayName": "Display name",
@@ -4696,7 +4696,7 @@
       "owner": "Belongs to",
       "address": "Address",
       "status": "Status",
-      "count": "Employees"
+      "count": "Employed"
     },
     "field": {
       "offerSalaryStructure": "Default salary structure for offers",
@@ -4760,7 +4760,7 @@
       "name": "City",
       "order": "Order",
       "status": "Status",
-      "count": "Employees"
+      "count": "Employed"
     },
     "field": {
       "name": "City name",
@@ -5172,7 +5172,7 @@
     "COMPANY_EMPLOYEE_NO_NEXT_INVALID": "The next number cannot be negative.",
     "COMPANY_EMPLOYEE_NO_PREFIX_INVALID": "The prefix can only be letters or digits, up to 20.",
     "COMPANY_EMPLOYEE_NO_WIDTH_INVALID": "The number of digits must be between 1 and 12.",
-    "COMPANY_HAS_EMPLOYEES": "The company still has employees and cannot be deleted.",
+    "COMPANY_HAS_EMPLOYEES": "The company still holds employee records, former staff included, and cannot be deleted.",
     "COMPANY_HAS_WORKPLACES": "The company still has workplaces. Delete them first.",
     "COMPANY_IS_SYNCED": "The WeCom-synced company cannot be deleted.",
     "COMPANY_NAME_REQUIRED": "The company name is required.",
@@ -5355,7 +5355,7 @@
     "WORKPLACE_CLIENT_REQUIRED": "Choose a client for an on-site workplace.",
     "WORKPLACE_COMPANY_NOT_FOUND": "The selected company does not exist.",
     "WORKPLACE_COMPANY_REQUIRED": "Choose a company.",
-    "WORKPLACE_HAS_EMPLOYEES": "The workplace still has employees and cannot be deleted. Deactivate it instead.",
+    "WORKPLACE_HAS_EMPLOYEES": "The workplace still holds employee records, former staff included, and cannot be deleted. Deactivate it instead.",
     "WORKPLACE_NAME_REQUIRED": "The workplace name is required.",
     "WORKPLACE_NAME_TAKEN": "A workplace with this name already exists.",
     "WORKPLACE_NAME_TOO_LONG": "The workplace name cannot exceed 100 characters.",

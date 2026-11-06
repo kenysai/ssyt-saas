@@ -15,7 +15,7 @@ var (
 	ErrInvalidPrefix   = apperrors.Def(http.StatusBadRequest, "COMPANY_EMPLOYEE_NO_PREFIX_INVALID", "工号前缀只能是字母或数字，最多 20 位").With("max", maxPrefixLen)
 	ErrInvalidWidth    = apperrors.Def(http.StatusBadRequest, "COMPANY_EMPLOYEE_NO_WIDTH_INVALID", "工号位数必须在 1 到 12 之间").With("min", 1, "max", maxWidth)
 	ErrInvalidNext     = apperrors.Def(http.StatusBadRequest, "COMPANY_EMPLOYEE_NO_NEXT_INVALID", "下一个工号不能小于 0")
-	ErrHasEmployees    = apperrors.Def(http.StatusConflict, "COMPANY_HAS_EMPLOYEES", "公司下还有员工，不能删除")
+	ErrHasEmployees    = apperrors.Def(http.StatusConflict, "COMPANY_HAS_EMPLOYEES", "公司下还有员工档案（含离职），不能删除")
 	ErrHasWorkplaces   = apperrors.Def(http.StatusConflict, "COMPANY_HAS_WORKPLACES", "公司下还有职场，请先删除职场")
 	ErrIsSyncedCompany = apperrors.Def(http.StatusConflict, "COMPANY_IS_SYNCED", "企业微信同步的公司不能删除")
 	// Companies as the issuers of offers.

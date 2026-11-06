@@ -15,7 +15,7 @@ type Company struct {
 	EmployeeNoWidth  int       `json:"employee_no_width"`
 	EmployeeNoNext   int       `json:"employee_no_next"`
 	IsWeComSynced    bool      `json:"is_wecom_synced"`
-	EmployeeCount    int       `json:"employee_count"`
+	EmployeeCount    int       `json:"employee_count"` // people employed today; the delete guard counts every record
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
 	// The company as the issuer of recruitment offers. DisplayName is what the letter calls the company (the legal

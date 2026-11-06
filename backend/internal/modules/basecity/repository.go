@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/dgt-saas/backend/internal/modules/employment"
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -15,11 +16,13 @@ type Repository struct{ pool *pgxpool.Pool }
 
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
-// The unique index of base_cities is on the same key (migration 000052).
+// The unique index of base_cities is on the same key (migration 000052). The count is the people employed today
+// whose Base地 is this city, so a city only former employees worked from reads 0.
 var selectCity = `
 	SELECT b.id, b.name, b.sort_order, b.is_active,
-		COALESCE((SELECT COUNT(*) FROM employees e WHERE e.deleted_at IS NULL AND e.base_city IS NOT NULL
-			AND ` + textkey.SQL("e.base_city") + ` = ` + textkey.SQL("b.name") + `), 0),
+		COALESCE((SELECT COUNT(*) FROM employees e WHERE e.base_city IS NOT NULL
+			AND ` + textkey.SQL("e.base_city") + ` = ` + textkey.SQL("b.name") + `
+			AND ` + employment.EmployedOn("e", employment.TodaySQL) + `), 0),
 		b.created_at, b.updated_at
 	FROM base_cities b`
 

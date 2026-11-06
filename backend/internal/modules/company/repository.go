@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/dgt-saas/backend/internal/modules/employment"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,9 +15,11 @@ type Repository struct{ pool *pgxpool.Pool }
 
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
-const selectCompany = `
+// The employee count is the people employed today, which is what a company card is about. The delete guard
+// counts every record instead (see Delete): a former employee is still one of the company's records.
+var selectCompany = `
 	SELECT c.id, c.name, c.employee_no_prefix, c.employee_no_width, c.employee_no_next, c.is_wecom_synced,
-		(SELECT COUNT(*) FROM employees e WHERE e.company_id = c.id AND e.deleted_at IS NULL),
+		(SELECT COUNT(*) FROM employees e WHERE e.company_id = c.id AND ` + employment.EmployedOn("e", employment.TodaySQL) + `),
 		c.created_at, c.updated_at,
 		COALESCE(NULLIF(c.display_name, ''), c.name), c.hr_phone, c.is_active, c.is_default, c.version,
 		(SELECT COUNT(*) FROM offers o WHERE o.company_id = c.id),
@@ -181,7 +184,13 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 	if c.IsDefault {
 		return ErrIsDefault
 	}
-	if c.EmployeeCount > 0 {
+	// The guard counts every record, resigned ones included: a company holding a former employee's record is still
+	// in use. c.EmployeeCount cannot serve here, it is the people employed today.
+	var employees int
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM employees WHERE company_id = $1 AND deleted_at IS NULL`, id).Scan(&employees); err != nil {
+		return err
+	}
+	if employees > 0 {
 		return ErrHasEmployees
 	}
 	var workplaces int

@@ -16,7 +16,7 @@ type Workplace struct {
 	Type          string    `json:"type"`    // TypeOwn (我司), TypeISV or TypeOnsite (驻场)
 	Address       string    `json:"address"` // optional, "" when none
 	IsActive      bool      `json:"is_active"`
-	EmployeeCount int       `json:"employee_count"` // non-deleted employees
+	EmployeeCount int       `json:"employee_count"` // people employed today whose workplace it is
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
 

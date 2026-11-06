@@ -11,7 +11,7 @@ type BaseCity struct {
 	Name          string    `json:"name"`
 	SortOrder     int       `json:"sort_order"`
 	IsActive      bool      `json:"is_active"`
-	EmployeeCount int       `json:"employee_count"` // non-deleted employees whose base_city is this city (textkey: case/space-insensitive)
+	EmployeeCount int       `json:"employee_count"` // people employed today whose base_city is this city (textkey: case/space-insensitive)
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
 }

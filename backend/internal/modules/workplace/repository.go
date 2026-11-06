@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/dgt-saas/backend/internal/modules/employment"
 	"github.com/dgt-saas/backend/internal/pkg/pinyinsort"
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
 	"github.com/jackc/pgx/v5"
@@ -17,10 +18,10 @@ type Repository struct{ pool *pgxpool.Pool }
 
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
-const selectWorkplace = `
+var selectWorkplace = `
 	SELECT w.id, w.company_id, COALESCE(c.name, ''), w.client_id, COALESCE(cl.name, ''), w.name, w.type, w.address, w.is_active,
 		w.offer_salary_structure, w.offer_social_insurance_note,
-		(SELECT COUNT(*) FROM employees e WHERE e.workplace_id = w.id AND e.deleted_at IS NULL),
+		(SELECT COUNT(*) FROM employees e WHERE e.workplace_id = w.id AND ` + employment.EmployedOn("e", employment.TodaySQL) + `),
 		w.created_at, w.updated_at
 	FROM workplaces w
 	LEFT JOIN companies c ON c.id = w.company_id
@@ -206,7 +207,8 @@ func (r *Repository) Update(ctx context.Context, id int, companyID, clientID *in
 }
 
 // Delete soft-deletes a workplace nobody works at. The row lock makes the count and the delete one step
-// against a concurrent change of the workplace itself.
+// against a concurrent change of the workplace itself. The count is every record, not only the people employed
+// today: a former employee's record still points here.
 func (r *Repository) Delete(ctx context.Context, id int) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {

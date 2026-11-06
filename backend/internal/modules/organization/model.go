@@ -28,7 +28,8 @@ type Department struct {
 	Children    []*Department `json:"children,omitempty"`
 	Leader      *EmployeeInfo `json:"leader,omitempty"` // For display
 
-	// MemberCount is the people (not deleted) in this department itself, without its sub-departments. Only the tree fills it.
+	// MemberCount is the people employed today in this department itself, without its sub-departments. Only the tree
+	// fills it.
 	MemberCount *int `json:"member_count,omitempty"`
 	Parent      *Department   `json:"parent,omitempty"`
 }
@@ -68,7 +69,7 @@ type UpdateDepartmentRequest struct {
 // DepartmentUsage is what still points at a department: it cannot simply be deleted while people are in it or a
 // WeCom department stands for it.
 type DepartmentUsage struct {
-	Members  int `json:"member_count"`  // employees (not deleted) in it
+	Members  int `json:"member_count"`  // employee records in it, resigned ones included
 	Mappings int `json:"mapping_count"` // WeCom departments that stand for it
 	Children int `json:"child_count"`   // sub-departments
 	Projects int `json:"project_count"` // projects attributed to it as their BU

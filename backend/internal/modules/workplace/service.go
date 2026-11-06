@@ -22,7 +22,7 @@ var (
 	ErrAddressTooLong  = apperrors.Def(http.StatusBadRequest, "WORKPLACE_ADDRESS_TOO_LONG", "职场地址不能超过 255 个字符").With("max", maxAddressLen)
 	ErrActiveRequired  = apperrors.Required("is_active")
 	ErrDuplicateName   = apperrors.Def(http.StatusConflict, "WORKPLACE_NAME_TAKEN", "已有同名职场")
-	ErrHasEmployees    = apperrors.Def(http.StatusConflict, "WORKPLACE_HAS_EMPLOYEES", "职场下还有员工，不能删除，可以改为停用")
+	ErrHasEmployees    = apperrors.Def(http.StatusConflict, "WORKPLACE_HAS_EMPLOYEES", "职场下还有员工档案（含离职），不能删除，可以改为停用")
 )
 
 // What an offer takes over from a workplace.

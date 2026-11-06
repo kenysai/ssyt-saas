@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/employment"
 	"github.com/dgt-saas/backend/internal/modules/posting"
 	"github.com/dgt-saas/backend/internal/pkg/bizdate"
 	"github.com/dgt-saas/backend/internal/pkg/datascope"
@@ -290,7 +291,8 @@ func deptScopeCondition(ctx context.Context, alias string, argIndex int) (string
 	return "", nil, false
 }
 
-// GetTree gets all departments as a tree structure
+// GetTree gets all departments as a tree structure, each with the number of people employed today whose main and
+// other departments it is. Usage counts every record instead, because that is what a delete has to move.
 func (r *Repository) GetTree(ctx context.Context) ([]*Department, error) {
 	whereClause := "d.deleted_at IS NULL"
 	var args []any
@@ -302,12 +304,12 @@ func (r *Repository) GetTree(ctx context.Context) ([]*Department, error) {
 	query := fmt.Sprintf(`
 		SELECT d.id, d.name, d.parent_id, d.leader_id, d.wx_dept_id, d.wx_parent_id, d.sort_order, d.department_leader, d.hide_dept, d.kind,
 		       d.created_at, d.updated_at, d.deleted_at,
-		       (SELECT count(*) FROM employee_departments ed JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL
-		         WHERE ed.department_id = d.id)
+		       (SELECT count(*) FROM employee_departments ed JOIN employees e ON e.id = ed.employee_id
+		         WHERE ed.department_id = d.id AND %s)
 		FROM departments d
 		WHERE %s
 		ORDER BY d.sort_order, d.name
-	`, whereClause)
+	`, employment.EmployedOn("e", employment.TodaySQL), whereClause)
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
