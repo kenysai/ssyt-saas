@@ -3,6 +3,7 @@ package employee
 import (
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/employment"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
 
@@ -214,21 +215,22 @@ type EmployeeFilter struct {
 	DepartmentIDs []int  `json:"department_ids"` // for data_scope filtering
 	// DeptScoped marks a data_scope=department request: DepartmentIDs is then
 	// always applied, so an empty list matches nothing instead of everything.
-	DeptScoped     bool   `json:"-"`
-	SelfEmployeeID *int   `json:"-"` // Non-nil when data_scope=own
-	Status         string `json:"status"`
-	Gender         string `json:"gender"`
-	Position       string `json:"position"`   // same position as this text, ignoring case and spaces
-	BaseLevel      string `json:"base_level"` // the employee's level, exactly
-	WeComUserID    string `json:"wecom_userid"`
-	CompanyID      *int   `json:"company_id"`
-	WorkplaceID    *int   `json:"workplace_id"` // -1 = employees without a workplace
-	BaseCity       string `json:"base_city"`    // same city as this text, ignoring case and spaces
-	NoBaseCity     bool   `json:"no_base_city"` // true = employees without a Base地 (BaseCity is then ignored)
-	Sort           string `json:"sort"`         // a field of the list's sort whitelist; empty = the default order
-	Order          string `json:"order"`        // asc or desc (empty = asc)
-	Page           int    `json:"page"`
-	PageSize       int    `json:"page_size"`
+	DeptScoped     bool             `json:"-"`
+	SelfEmployeeID *int             `json:"-"` // Non-nil when data_scope=own
+	Status         string           `json:"status"`
+	Employment     employment.State `json:"employment"` // on the payroll today, already left, ... (empty = everyone)
+	Gender         string           `json:"gender"`
+	Position       string           `json:"position"`   // same position as this text, ignoring case and spaces
+	BaseLevel      string           `json:"base_level"` // the employee's level, exactly
+	WeComUserID    string           `json:"wecom_userid"`
+	CompanyID      *int             `json:"company_id"`
+	WorkplaceID    *int             `json:"workplace_id"` // -1 = employees without a workplace
+	BaseCity       string           `json:"base_city"`    // same city as this text, ignoring case and spaces
+	NoBaseCity     bool             `json:"no_base_city"` // true = employees without a Base地 (BaseCity is then ignored)
+	Sort           string           `json:"sort"`         // a field of the list's sort whitelist; empty = the default order
+	Order          string           `json:"order"`        // asc or desc (empty = asc)
+	Page           int              `json:"page"`
+	PageSize       int              `json:"page_size"`
 }
 
 // ImportEmployeeRow is one row in an import request

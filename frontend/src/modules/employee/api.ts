@@ -487,8 +487,9 @@ export interface CreateSalaryRecordRequest {
 
 // API
 export const employeeApi = {
-  // People to choose from (active by default; ?status= overrides). Needs no right to read employee records.
-  options: async (params?: { name?: string; status?: string; limit?: number }): Promise<ApiResponse<EmployeeOption[]>> => {
+  // People to choose from (employed today by default; ?status= or ?employment= overrides). Needs no right to read
+  // employee records.
+  options: async (params?: { name?: string; status?: string; employment?: string; limit?: number }): Promise<ApiResponse<EmployeeOption[]>> => {
     return apiClient.get('/api/employees/options', { params }) as Promise<ApiResponse<EmployeeOption[]>>
   },
 
@@ -507,6 +508,8 @@ export const employeeApi = {
     base_city?: string
     no_base_city?: boolean // true = without a Base地
     status?: string
+    // on the payroll today / already left / everyone; the stored status is a different question
+    employment?: 'current' | 'upcoming' | 'left' | 'all'
     gender?: string
     position?: string
     base_level?: string
@@ -525,6 +528,7 @@ export const employeeApi = {
     if (params?.no_base_city) query.set('no_base_city', 'true')
     else if (params?.base_city) query.set('base_city', params.base_city)
     if (params?.status) query.set('status', params.status)
+    if (params?.employment) query.set('employment', params.employment)
     if (params?.gender) query.set('gender', params.gender)
     if (params?.position) query.set('position', params.position)
     if (params?.base_level) query.set('base_level', params.base_level)

@@ -46,7 +46,7 @@ describe('DepartmentsPage', () => {
     expect(await screen.findByText('研发中心 / 平台组')).toBeInTheDocument()
     expect(await screen.findByText('负责人: 张三')).toBeInTheDocument()
     expect(await screen.findByRole('cell', { name: '张三' })).toBeInTheDocument()
-    expect(employeeApi.list).toHaveBeenCalledWith({ department_id: 2, page_size: 1000 })
+    expect(employeeApi.list).toHaveBeenCalledWith({ department_id: 2, employment: 'current', page_size: 1000 })
   })
 
   it('offers import and adding a root department with the edit right', async () => {

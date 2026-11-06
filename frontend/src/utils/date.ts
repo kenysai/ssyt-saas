@@ -38,3 +38,25 @@ export function formatMonth(value?: string | null, empty = '-'): string {
   const m = /^(\d{4}-\d{2})/.exec(value ?? '')
   return m ? m[1] : empty
 }
+
+// The business day (Asia/Shanghai) as "YYYY-MM-DD", whatever the browser's time zone. The server decides
+// "today" the same way (business_today()), so a resignation dated today is not counted differently here.
+export function businessToday(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+}
+
+// Whole months from start to end (a tenure); null when either day is missing or the end is before the start.
+export function tenureMonths(start?: string | null, end?: string | null): number | null {
+  const from = dateOnly(start)
+  const to = dateOnly(end)
+  if (!from || !to) return null
+  const a = dayjs(from)
+  const b = dayjs(to)
+  if (!a.isValid() || !b.isValid() || b.isBefore(a, 'day')) return null
+  return b.diff(a, 'month')
+}

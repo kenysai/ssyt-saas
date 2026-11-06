@@ -61,10 +61,10 @@ afterEach(() => {
   useAuthStore.setState({ permissions: [], user: null })
 })
 
-const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = [], positions: string[] = []) => {
-  const list = vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [zhang, li, wang], total: 3, page: 1, pageSize: 20 }))
+const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = [], positions: string[] = [], rows: Employee[] = [zhang, li, wang]) => {
+  const list = vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: rows, total: rows.length, page: 1, pageSize: 20 }))
   vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok(suggestions))
-  vi.spyOn(employeeApi, 'get').mockImplementation(async (id: number) => ok([zhang, li, wang].find((e) => e.id === id)!))
+  vi.spyOn(employeeApi, 'get').mockImplementation(async (id: number) => ok(rows.find((e) => e.id === id)!))
   vi.spyOn(companyApi, 'list').mockResolvedValue(ok(companies))
   vi.spyOn(workplaceApi, 'list').mockResolvedValue(ok(workplaceList))
   vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments }) as never)
@@ -814,5 +814,69 @@ describe('EmployeeListPage: the day a department change applies from', () => {
     expect(within(dialog).getByLabelText('生效日期')).toHaveValue(new Date().toISOString().slice(0, 10))
     expect(within(dialog).getByText('部门调整的生效日：不能晚于今天；早于第一条任职记录时按第一条记录算。')).toBeInTheDocument()
     expect(closed).not.toHaveBeenCalled()
+  })
+})
+
+// The stored status is not the answer a manager wants: a resignation dated in the future is already
+// status='resigned' while the person is still here, and someone hired next month is active but not here yet.
+describe('EmployeeListPage: the employment views', () => {
+  const staying = emp(1, '张三', { hire_date: '2015-01-01T00:00:00Z' })
+  const left = emp(2, '李四', { status: 'resigned', hire_date: '2015-01-01T00:00:00Z', resign_date: '2020-01-01T00:00:00Z' })
+  const leaving = emp(3, '王五', { status: 'resigned', hire_date: '2015-01-01T00:00:00Z', resign_date: '2099-12-31T00:00:00Z' })
+
+  it('opens on the people employed today and asks for that view, not for a status', async () => {
+    const list = show(workplaces, [], [], [staying, leaving])
+    await screen.findByText('张三')
+    expect(list.mock.calls[0][0]).toEqual(expect.objectContaining({ employment: 'current' }))
+    expect(list.mock.calls[0][0]).not.toHaveProperty('status')
+    expect(within(await rowOf('张三')).getByText('在职')).toBeInTheDocument()
+    expect(within(await rowOf('王五')).getByText('待离职')).toBeInTheDocument()
+  })
+
+  it('reads former staff newest resignation first, with the date, the tenure and their last department', async () => {
+    const list = show(workplaces, [], [], [staying, left, leaving])
+    await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '已离职' }))
+
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({
+      employment: 'left', sort: 'resign_date', order: 'desc',
+    })))
+    // A sortable header's accessible name also carries its sort button, so match on the title text.
+    const header = (title: string) => screen.getAllByRole('columnheader').find((h) => h.textContent === title)
+    expect(header('离职日期')).toBeTruthy()
+    expect(header('司龄')).toBeTruthy()
+    expect(header('末属部门')).toBeTruthy()
+
+    const row = await rowOf('李四')
+    expect(within(row).getByText('2020-01-01')).toBeInTheDocument()
+    expect(within(row).getByText('5年')).toBeInTheDocument()
+    expect(within(row).getByText('已离职')).toBeInTheDocument()
+    // nobody to assign or resign, and nothing to batch
+    expect(within(row).queryByRole('button', { name: '项目操作' })).not.toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: '办理离职' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  })
+
+  it('narrows the current view to the people leaving soon, and forgets the flag when the view changes', async () => {
+    const list = show(workplaces, [], [], [staying, leaving])
+    await screen.findByText('张三')
+    await userEvent.click(screen.getByLabelText('仅看待离职'))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ employment: 'upcoming' })))
+
+    await userEvent.click(screen.getByRole('button', { name: '全部' }))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ employment: 'all' })))
+    expect(list.mock.calls.at(-1)![0]).not.toHaveProperty('upcomingOnly')
+    expect(screen.queryByLabelText('仅看待离职')).not.toBeInTheDocument()
+  })
+
+  it('exports what the open view shows, under its own name', async () => {
+    const list = show(workplaces, [], [], [staying, left])
+    await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '已离职' }))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ employment: 'left' })))
+    list.mockClear()
+    await userEvent.click(screen.getByRole('button', { name: '导出' }))
+    // the export re-reads with the same view, without the page it shows now
+    await waitFor(() => expect(list).toHaveBeenCalledWith(expect.objectContaining({ employment: 'left', page: 1, page_size: 1000 })))
   })
 })

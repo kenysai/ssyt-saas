@@ -598,6 +598,24 @@
       "resigned": "Resigned",
       "pending": "Pending"
     },
+    "view": {
+      "current": "Current",
+      "left": "Former",
+      "all": "All",
+      "upcomingOnly": "Leaving soon only"
+    },
+    "employment": {
+      "current": "Employed",
+      "upcoming": "Leaving soon",
+      "left": "Left",
+      "pending": "Not started",
+      "inactive": "Inactive"
+    },
+    "tenure": {
+      "yearsMonths": "{{years}}y {{months}}m",
+      "years": "{{years}}y",
+      "months": "{{months}}m"
+    },
     "label": {
       "sectionBasic": "Basic info",
       "sectionOrg": "Organization & role",
@@ -628,6 +646,9 @@
       "projectResourceHint": "When unchecked, the employee is treated as a non-project employee and left out of project input, idle and workload reports.",
       "displayTitle": "Title",
       "hireDate": "Hire Date",
+      "resignDate": "Resign Date",
+      "tenure": "Tenure",
+      "lastDepartment": "Last Dept",
       "primaryDept": "Primary Dept",
       "wecomUserid": "Account",
       "wecomStatus": "WeCom Status",
@@ -5704,7 +5725,8 @@
       "idx": "List index",
       "tables": "Tables",
       "start_month": "Start month",
-      "end_month": "End month"
+      "end_month": "End month",
+      "employment": "Employment view"
     },
     "ADMIN_EXPORT_UNKNOWN_DOMAIN": "The export request contains unknown data domains or tables: {{domains}}",
     "ADMIN_IMPORT_INVALID_MODE": "Invalid import mode: {{mode}} (expected skip, upsert, or truncate)",

@@ -160,6 +160,7 @@ describe('FeedbackLinkSection', () => {
       notification_type: 'markdown',
       to_userids: ['lisi_wecom'],
     })))
-    expect(listSpy).toHaveBeenCalledWith(expect.objectContaining({ name: '李四', status: 'active' }))
+    // a recipient is someone employed today, not merely a record whose stored status is 'active'
+    expect(listSpy).toHaveBeenCalledWith(expect.objectContaining({ name: '李四', employment: 'current' }))
   })
 })

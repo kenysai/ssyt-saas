@@ -711,7 +711,7 @@ export function ProjectListPage() {
   })
   const { data: activeEmpsListData } = useQuery({
     queryKey: ['employees', 'active-full', 'match'],
-    queryFn: () => employeeApi.list({ status: 'active', page: 1, page_size: 200 }),
+    queryFn: () => employeeApi.list({ employment: 'current', page: 1, page_size: 200 }),
     enabled: matchDialogOpen,
   })
 

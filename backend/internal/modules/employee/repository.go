@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/employment"
 	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
 	"github.com/jackc/pgx/v5"
@@ -199,6 +200,7 @@ var employeeSortFields = map[string]string{
 	"name":        "e.name",
 	"base_city":   "e.base_city",
 	"hire_date":   "e.hire_date",
+	"resign_date": "e.resign_date",
 	"status": `CASE e.status
 		WHEN 'active' THEN 0
 		WHEN 'pending' THEN 1
@@ -240,6 +242,12 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 		conditions = append(conditions, fmt.Sprintf("e.status = $%d", argIndex))
 		args = append(args, filter.Status)
 		argIndex++
+	}
+
+	// "On the payroll on a day" is not the same question as the stored status: a resignation dated in the
+	// future is already status='resigned'.
+	if filter.Employment != "" && filter.Employment != employment.All {
+		conditions = append(conditions, employment.Condition("e", filter.Employment))
 	}
 
 	if filter.WeComUserID != "" {

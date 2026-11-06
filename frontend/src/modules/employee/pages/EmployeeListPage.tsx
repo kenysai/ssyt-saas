@@ -28,6 +28,8 @@ import {
   Alert,
   Tabs,
   Tab,
+  ToggleButton,
+  ToggleButtonGroup,
 } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Upload as UploadIcon, Download as DownloadIcon, WarningAmber as WarningIcon, Refresh as RefreshIcon, Sync as SyncViewIcon, FilterList as FilterIcon, ExitToApp as ResignIcon, CheckCircleOutlined as CheckIcon, WorkOutlined as WorkIcon, Devices as DevicesIcon, Close as CloseIcon } from '@mui/icons-material'
 import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
@@ -59,7 +61,9 @@ import { useAuthStore } from '@/store/authStore'
 import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
 import { resolveDepartmentCell } from '../importDepartments'
+import { employmentState, type EmploymentView } from '../employment'
 import { sortParams } from '@/utils/tableSort'
+import { businessToday, dateOnly, tenureMonths } from '@/utils/date'
 
 const IMPORT_PAGE_SIZE = 50
 
@@ -122,7 +126,7 @@ function computeRowWarnings(
 }
 
 export function EmployeeListPage() {
-  const [search, setSearch] = useState({ name: '', status: '', gender: '', department_id: '', project_id: '', company_id: '', workplace_id: '', base_city: '', position: '', base_level: '' })
+  const [search, setSearch] = useState({ name: '', employment: 'current' as EmploymentView, upcomingOnly: false, gender: '', department_id: '', project_id: '', company_id: '', workplace_id: '', base_city: '', position: '', base_level: '' })
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [sortModel, setSortModel] = useState<GridSortModel>([])
   const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
@@ -132,6 +136,13 @@ export function EmployeeListPage() {
     setSearch(s => ({ ...s, ...patch }))
     setPaginationModel(m => ({ ...m, page: 0 }))
     clearSelection()
+  }
+  // "Leaving soon" is a filter inside the current view, not a view of its own: someone who leaves next month is
+  // still on the payroll today, so the current and upcoming counts overlap.
+  const changeView = (view: EmploymentView) => {
+    updateSearch({ employment: view, upcomingOnly: false })
+    // Former employees are read newest resignation first.
+    setSortModel(view === 'left' ? [{ field: 'resign_date', sort: 'desc' as const }] : [])
   }
   const [modalOpen, setModalOpen] = useState(false)
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null)
@@ -144,7 +155,7 @@ export function EmployeeListPage() {
   const [projectMenu, setProjectMenu] = useState<{ emp: Employee; anchor: HTMLElement } | null>(null)
   const [removeAssignment, setRemoveAssignment] = useState<ProjectAssignment | null>(null)
   const [resignForm, setResignForm] = useState({
-    resignDate: new Date().toISOString().slice(0, 10),
+    resignDate: businessToday(),
     reason: '',
     autoReturnAssets: true,
   })
@@ -218,16 +229,25 @@ export function EmployeeListPage() {
   const [candidateOpts, setCandidateOpts] = useState({ confirmDuplicates: false, markOnboarded: false, writeSalary: false })
   const draftAppliedFor = useRef<number | null>(null)
 
+  // One place for the list parameters, so the table and the export cannot drift apart.
+  const listParams = (s: typeof search) => {
+    const { upcomingOnly, ...rest } = s
+    return {
+      ...rest,
+      employment: s.employment === 'current' && upcomingOnly ? ('upcoming' as const) : s.employment,
+      department_id: s.department_id ? Number(s.department_id) : undefined,
+      project_id: s.project_id ? Number(s.project_id) : undefined,
+      company_id: s.company_id ? Number(s.company_id) : undefined,
+      workplace_id: s.workplace_id ? Number(s.workplace_id) : undefined,
+      ...baseCityParams(s.base_city),
+    }
+  }
+
   const { data } = useQuery({
     queryKey: ['employees', search, paginationModel, sortModel],
     queryFn: () => employeeApi.list({
-      ...search,
+      ...listParams(search),
       ...sortParams(sortModel),
-      department_id: search.department_id ? Number(search.department_id) : undefined,
-      project_id: search.project_id ? Number(search.project_id) : undefined,
-      company_id: search.company_id ? Number(search.company_id) : undefined,
-      workplace_id: search.workplace_id ? Number(search.workplace_id) : undefined,
-      ...baseCityParams(search.base_city),
       page: paginationModel.page + 1,
       page_size: paginationModel.pageSize,
     }),
@@ -315,7 +335,7 @@ export function EmployeeListPage() {
   const openResignDialog = (emp: Employee) => {
     setResignEmp(emp)
     setResignForm({
-      resignDate: new Date().toISOString().slice(0, 10),
+      resignDate: businessToday(),
       reason: '',
       autoReturnAssets: true,
     })
@@ -346,7 +366,7 @@ export function EmployeeListPage() {
         }),
       )
       if (selectedEmp?.id === resignEmp.id) {
-        setSelectedEmp({ ...selectedEmp, status: 'resigned' })
+        setSelectedEmp({ ...selectedEmp, status: 'resigned', resign_date: resignForm.resignDate })
       }
       setResignEmp(null)
     } catch (e: unknown) {
@@ -835,22 +855,28 @@ export function EmployeeListPage() {
   const employees = data?.success ? data.data.items : []
   const [exporting, setExporting] = useState(false)
 
+  const tenureOf = (emp: Employee) => {
+    const months = tenureMonths(emp.hire_date, emp.resign_date)
+    if (months == null) return '-'
+    const years = Math.floor(months / 12)
+    const rest = months % 12
+    if (years === 0) return t('employee.tenure.months', { months: rest })
+    if (rest === 0) return t('employee.tenure.years', { years })
+    return t('employee.tenure.yearsMonths', { years, months: rest })
+  }
+  const isLeftView = search.employment === 'left'
+
   const handleExport = async () => {
     setExporting(true)
     try {
       const res = await employeeApi.list({
-        ...search,
-        department_id: search.department_id ? Number(search.department_id) : undefined,
-        project_id: search.project_id ? Number(search.project_id) : undefined,
-        company_id: search.company_id ? Number(search.company_id) : undefined,
-        workplace_id: search.workplace_id ? Number(search.workplace_id) : undefined,
-        ...baseCityParams(search.base_city),
+        ...listParams(search),
         page: 1,
         page_size: 1000,
       })
       const list = res.success ? res.data.items : []
       await exportToExcel(
-        `employees_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        `${isLeftView ? 'former_employees' : 'employees'}_${businessToday()}.xlsx`,
         [
           { header: t('employee.field.employeeNo'), value: (r) => r.employee_no },
           { header: t('employee.field.name'), value: (r) => r.name },
@@ -865,9 +891,15 @@ export function EmployeeListPage() {
           { header: t('employee.field.baseCity'), value: (r) => r.base_city || '' },
           { header: t('employee.field.workplace'), value: (r) => r.workplace?.name || '' },
           { header: t('employee.field.hireDate'), value: (r) => r.hire_date ? r.hire_date.substring(0, 10) : '' },
+          ...(isLeftView
+            ? [
+                { header: t('employee.field.resignDate'), value: (r: Employee) => dateOnly(r.resign_date) },
+                { header: t('employee.field.tenure'), value: (r: Employee) => tenureOf(r) },
+              ]
+            : []),
           { header: t('employee.field.email'), value: (r) => r.email || '' },
           { header: t('employee.field.phone'), value: (r) => r.phone || '' },
-          { header: t('common.label.status'), value: (r) => t(`employee.status.${r.status}`, { defaultValue: r.status }) },
+          { header: t('common.label.status'), value: (r) => t(`employee.employment.${employmentState(r)}`) },
         ],
         list,
       )
@@ -942,6 +974,13 @@ export function EmployeeListPage() {
     { field: 'base_city', headerName: t('employee.field.baseCity'), width: 90, valueGetter: (_, row) => (row as Employee).base_city || '-' },
     { field: 'workplace', headerName: t('employee.field.workplace'), width: 120, sortable: false, valueGetter: (_, row) => (row as Employee).workplace?.name || '-' },
     { field: 'hire_date', headerName: t('employee.field.hireDate'), width: 110, valueGetter: (_, row) => (row as Employee).hire_date ? (row as Employee).hire_date!.substring(0, 10) : '-' },
+    // A former employee's record keeps the departments they held, so that is the last one they belonged to.
+    ...(isLeftView
+      ? ([
+          { field: 'resign_date', headerName: t('employee.field.resignDate'), width: 110, valueGetter: (_, row) => dateOnly((row as Employee).resign_date) || '-' },
+          { field: 'tenure', headerName: t('employee.field.tenure'), width: 110, sortable: false, valueGetter: (_, row) => tenureOf(row as Employee) },
+        ] satisfies GridColDef[])
+      : []),
     {
       field: 'projects',
       headerName: t('employee.field.project'),
@@ -965,7 +1004,7 @@ export function EmployeeListPage() {
     },
     {
       field: 'departments',
-      headerName: t('common.label.department'),
+      headerName: isLeftView ? t('employee.field.lastDepartment') : t('common.label.department'),
       flex: 1.5,
       minWidth: 160,
       sortable: false,
@@ -974,8 +1013,13 @@ export function EmployeeListPage() {
     {
       field: 'status',
       headerName: t('common.label.status'),
-      width: 90,
-      renderCell: (params) => <StatusChip status={params.value} />,
+      width: 96,
+      sortable: false,
+      renderCell: (params) => {
+        const state = employmentState(params.row as Employee)
+        const chip = state === 'current' ? 'active' : state === 'upcoming' ? 'pending' : state === 'left' ? 'resigned' : state
+        return <StatusChip status={chip} label={t(`employee.employment.${state}`)} />
+      },
     },
     {
       field: 'wecom_status',
@@ -998,7 +1042,7 @@ export function EmployeeListPage() {
                 <EditIcon fontSize="small" />
               </IconButton>
             )}
-            {canEdit && (
+            {canEdit && !isLeftView && (
               <IconButton
                 size="small"
                 onClick={(e) => setProjectMenu({ emp: row, anchor: e.currentTarget })}
@@ -1077,16 +1121,17 @@ export function EmployeeListPage() {
               },
             }}
           />
-          <FormControl size="small" sx={{ width: 100 }}>
-            <InputLabel>{t('common.label.status')}</InputLabel>
-            <Select value={search.status} label={t('common.label.status')} onChange={(e) => updateSearch({ status: e.target.value })}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              <MenuItem value="active">{t('employee.status.active')}</MenuItem>
-              <MenuItem value="inactive">{t('employee.status.inactive')}</MenuItem>
-              <MenuItem value="resigned">{t('employee.status.resigned')}</MenuItem>
-              <MenuItem value="pending">{t('employee.status.pending')}</MenuItem>
-            </Select>
-          </FormControl>
+          <ToggleButtonGroup size="small" exclusive value={search.employment} onChange={(_, v: EmploymentView | null) => v && changeView(v)}>
+            <ToggleButton value="current">{t('employee.view.current')}</ToggleButton>
+            <ToggleButton value="left">{t('employee.view.left')}</ToggleButton>
+            <ToggleButton value="all">{t('employee.view.all')}</ToggleButton>
+          </ToggleButtonGroup>
+          {search.employment === 'current' && (
+            <FormControlLabel
+              control={<Checkbox size="small" checked={search.upcomingOnly} onChange={(e) => updateSearch({ upcomingOnly: e.target.checked })} />}
+              label={<Typography variant="body2">{t('employee.view.upcomingOnly')}</Typography>}
+            />
+          )}
           <FormControl size="small" sx={{ width: 130 }}>
             <InputLabel>{t('employee.filter.company')}</InputLabel>
             <Select value={search.company_id} label={t('employee.filter.company')} onChange={(e) => updateSearch({ company_id: e.target.value })}>
@@ -1209,7 +1254,7 @@ export function EmployeeListPage() {
         </>
       }
       selectionBar={
-        canEdit ? (
+        canEdit && !isLeftView ? (
           <SelectionBar count={selectedIds.length} onClear={clearSelection}>
             <Button size="small" variant="contained" startIcon={<EditIcon />} onClick={openBatchDialog}>
               {t('employee.action.batchUpdate')}
@@ -1221,7 +1266,7 @@ export function EmployeeListPage() {
       <DataTable
         rows={employees}
         columns={columns}
-        checkboxSelection={canEdit}
+        checkboxSelection={canEdit && !isLeftView}
         rowSelectionModel={selection}
         onRowSelectionModelChange={setSelection}
         onRowClick={({ row }) => handleViewDetails(row as Employee)}

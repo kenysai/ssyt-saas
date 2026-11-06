@@ -50,7 +50,7 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
       setWecomMatchState('idle')
     }
     try {
-      const res = await employeeApi.list({ name: targetName, status: 'active', page: 1, page_size: 20 })
+      const res = await employeeApi.list({ name: targetName, employment: 'current', page: 1, page_size: 20 })
       const exactAll = (res.data?.items ?? []).filter((emp) => emp.name.trim() === targetName)
       const exactWithWecom = exactAll.filter((emp) => Boolean(emp.wecom_userid?.trim()))
       if (exactWithWecom.length === 1 && exactWithWecom[0].wecom_userid) {
@@ -83,7 +83,7 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
     const resolved: string[] = []
     for (const token of tokens) {
       try {
-        const res = await employeeApi.list({ name: token, status: 'active', page: 1, page_size: 20 })
+        const res = await employeeApi.list({ name: token, employment: 'current', page: 1, page_size: 20 })
         const exactWithWecom = (res.data?.items ?? []).filter(
           (emp) => emp.name.trim() === token && Boolean(emp.wecom_userid?.trim()),
         )

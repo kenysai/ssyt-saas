@@ -43,7 +43,7 @@ export function DepartmentsPage() {
 
   const { data: deptEmployeeData, isLoading: deptEmpLoading } = useQuery({
     queryKey: ['employees', 'by-dept', selectedId],
-    queryFn: () => employeeApi.list({ department_id: selectedId, page_size: FULL_PAGE_SIZE }),
+    queryFn: () => employeeApi.list({ department_id: selectedId, employment: 'current', page_size: FULL_PAGE_SIZE }),
     enabled: selectedId !== undefined,
   })
 

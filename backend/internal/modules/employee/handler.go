@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/dgt-saas/backend/internal/modules/auth"
+	"github.com/dgt-saas/backend/internal/modules/employment"
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/pagination"
 	"github.com/dgt-saas/backend/internal/pkg/response"
@@ -155,6 +156,15 @@ func (h *Handler) List(c *gin.Context) {
 		}
 		filter.NoBaseCity = noBaseCity
 	}
+	// current / upcoming / left / all; empty keeps the old unfiltered answer.
+	if v := c.Query("employment"); v != "" {
+		state, ok := employment.ParseState(v)
+		if !ok {
+			response.Error(c, apperrors.Param("employment"))
+			return
+		}
+		filter.Employment = state
+	}
 
 	// Apply data_scope: restrict to user's departments or self if scoped
 	switch auth.GetDataScope(c) {
@@ -199,12 +209,22 @@ func (h *Handler) BaseCities(c *gin.Context) {
 // maxEmployeeOptions bounds one picker response; a company has hundreds of people, not tens of thousands.
 const maxEmployeeOptions = 5000
 
-// Options handles GET /employees/options: people to choose from, with the data scope applied. Active people by
-// default; ?status= overrides, ?name= searches, ?limit= bounds the answer.
+// Options handles GET /employees/options: people to choose from, with the data scope applied. People employed today
+// by default; ?status= overrides, ?name= searches, ?limit= bounds the answer.
 func (h *Handler) Options(c *gin.Context) {
-	// Active people by default, up to 1000 so pickers in companies with several hundred employees get the full list; ?status= (or ?status=all) overrides, ?name= searches, ?limit= bounds the answer.
-	filter := &EmployeeFilter{Name: c.Query("name"), Status: "active", Page: 1, PageSize: 1000}
-	if st, ok := c.GetQuery("status"); ok {
+	// People employed today by default, up to 1000 so pickers in companies with several hundred employees get the full
+	// list; ?employment= or ?status= overrides, ?name= searches, ?limit= bounds the answer.
+	filter := &EmployeeFilter{Name: c.Query("name"), Employment: employment.Current, Page: 1, PageSize: 1000}
+	if st, ok := c.GetQuery("employment"); ok {
+		state, parsed := employment.ParseState(st)
+		if !parsed {
+			response.Error(c, apperrors.Param("employment"))
+			return
+		}
+		filter.Employment = state
+	} else if st, ok := c.GetQuery("status"); ok {
+		// The stored status, as before: ?status=active still means status='active', not "employed today".
+		filter.Employment = employment.All
 		if st == "all" {
 			filter.Status = ""
 		} else {

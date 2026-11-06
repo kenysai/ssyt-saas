@@ -597,6 +597,24 @@
       "resigned": "已离职",
       "pending": "待入职"
     },
+    "view": {
+      "current": "在职",
+      "left": "已离职",
+      "all": "全部",
+      "upcomingOnly": "仅看待离职"
+    },
+    "employment": {
+      "current": "在职",
+      "upcoming": "待离职",
+      "left": "已离职",
+      "pending": "待入职",
+      "inactive": "已停用"
+    },
+    "tenure": {
+      "yearsMonths": "{{years}}年{{months}}个月",
+      "years": "{{years}}年",
+      "months": "{{months}}个月"
+    },
     "label": {
       "sectionBasic": "基本信息",
       "sectionOrg": "组织与岗位",
@@ -627,6 +645,9 @@
       "projectResourceHint": "取消勾选后，该员工视为非项目人员，不纳入项目投入、闲置与负荷评估。",
       "displayTitle": "岗位等级",
       "hireDate": "入职日期",
+      "resignDate": "离职日期",
+      "tenure": "司龄",
+      "lastDepartment": "末属部门",
       "primaryDept": "主部门",
       "wecomUserid": "账号",
       "wecomStatus": "WeCom 状态",
@@ -5670,7 +5691,8 @@
       "idx": "列表序号",
       "tables": "数据表",
       "start_month": "开始月份",
-      "end_month": "结束月份"
+      "end_month": "结束月份",
+      "employment": "员工口径（在职 / 已离职 / 全部）"
     },
     "ADMIN_EXPORT_UNKNOWN_DOMAIN": "导出请求包含未知的数据域或表：{{domains}}",
     "ADMIN_IMPORT_INVALID_MODE": "无效的导入模式：{{mode}}（可选：skip、upsert、truncate）",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import dayjs from 'dayjs'
-import { dateOnly, formatDate, formatDateTime, formatMonth, localDateTimeToISO } from './date'
+import { businessToday, dateOnly, formatDate, formatDateTime, formatMonth, localDateTimeToISO, tenureMonths } from './date'
 
 describe('dateOnly', () => {
   it('cuts the time off a server timestamp', () => {
@@ -63,5 +63,29 @@ describe('formatMonth', () => {
     expect(formatMonth('2026-08-07T00:00:00Z')).toBe('2026-08')
     expect(formatMonth(null)).toBe('-')
     expect(formatMonth('August')).toBe('-')
+  })
+})
+
+describe('businessToday', () => {
+  it('is the day in Shanghai, not the browser\'s day', () => {
+    // 2026-11-07 00:30 in Shanghai, still 2026-11-06 in UTC
+    expect(businessToday(new Date('2026-11-06T16:30:00Z'))).toBe('2026-11-07')
+    // 2026-11-06 23:59 in Shanghai
+    expect(businessToday(new Date('2026-11-06T15:59:00Z'))).toBe('2026-11-06')
+  })
+})
+
+describe('tenureMonths', () => {
+  it('counts whole months between two business days', () => {
+    expect(tenureMonths('2024-01-01', '2024-01-01')).toBe(0)
+    expect(tenureMonths('2024-01-15', '2024-03-14')).toBe(1)
+    expect(tenureMonths('2024-01-15', '2024-03-15')).toBe(2)
+    expect(tenureMonths('2015-01-01T00:00:00Z', '2020-01-01T00:00:00Z')).toBe(60)
+  })
+  it('has no answer without both days, or when the end is before the start', () => {
+    expect(tenureMonths(undefined, '2024-01-01')).toBeNull()
+    expect(tenureMonths('2024-01-01', undefined)).toBeNull()
+    expect(tenureMonths('2024-05-01', '2024-04-30')).toBeNull()
+    expect(tenureMonths('soon', '2024-04-30')).toBeNull()
   })
 })
