@@ -3,6 +3,8 @@
 package apitest
 
 import (
+	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/dgt-saas/backend/internal/testutil"
@@ -406,4 +408,56 @@ func TestSettlementMonthPermissionsAndReach(t *testing.T) {
 		400, "SETTLEMENT_MONTH_INVALID", nil)
 	wantCoded(t, f.env.Do(t, f.finance, "GET", "/api/settlement/months/nope", nil),
 		400, "SETTLEMENT_MONTH_INVALID", nil)
+}
+
+// Two closers press the button at the same instant. The advisory lock lets one of them write and makes the other wait
+// for it; the one that waited then finds the month closed instead of writing the month a second time. A duplicate set
+// of lines would be invisible by amount - they would be free-riding on the same month - and only a count catches them.
+func TestSettlementCloseTwiceAtOnceWritesOneMonth(t *testing.T) {
+	f := newCloseFixture(t)
+	f.price(t, "mid", 30000)
+	across := f.projectIn(t, f.buB, "跨BU项目")
+	// enough lines that the writing transaction is not over before the others reach the lock
+	const lines = 30
+	for i := 0; i < lines; i++ {
+		who := f.person(t, fmt.Sprintf("并发张三%02d", i), f.teamA, "mid")
+		f.env.Assignment(t, who, across, 100, "2026-01-01", "")
+	}
+
+	const closers = 6
+	results := make([]*testutil.Resp, closers)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range results {
+		i := i
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			results[i] = f.env.Do(t, f.finance, "POST", "/api/settlement/months/2026-09/close", nil)
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	closed := 0
+	for _, r := range results {
+		switch r.Status {
+		case 200:
+			closed++
+		case 409:
+			wantCoded(t, r, 409, "SETTLEMENT_ALREADY_CLOSED", map[string]any{"month": "2026-09"})
+		default:
+			t.Fatalf("a close answers 200 or 409, got %s", r)
+		}
+	}
+	if closed != 1 {
+		t.Fatalf("%d of %d closers reported a close of the same month, want 1", closed, closers)
+	}
+	if n := f.env.QueryInt(t, `SELECT count(*) FROM settlement_periods`); n != 1 {
+		t.Fatalf("the month has %d periods, want 1", n)
+	}
+	if n := f.env.QueryInt(t, `SELECT count(*) FROM settlement_lines WHERE kind = 'regular'`); n != lines {
+		t.Fatalf("the month has %d lines, want %d", n, lines)
+	}
 }
