@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dgt-saas/backend/internal/modules/allocation"
+	"github.com/dgt-saas/backend/internal/modules/employment"
 	"github.com/dgt-saas/backend/internal/modules/recruit"
 	"github.com/dgt-saas/backend/internal/pkg/bizdate"
 	"github.com/dgt-saas/backend/internal/pkg/datascope"
@@ -163,10 +164,13 @@ func (r *Repository) CountMetric(ctx context.Context, metric string, monthStart 
 	var args []any
 	switch metric {
 	case MetricActiveEmployees:
-		query = `SELECT COUNT(*) FROM employees e WHERE e.deleted_at IS NULL AND e.status = 'active'`
+		// stock at the end of the month: the day before the next month starts
+		monthEnd := monthStart.AddDate(0, 1, -1).Format("2006-01-02")
+		query = `SELECT COUNT(*) FROM employees e WHERE ` + employment.EmployedOn("e", "$1::date")
+		args = []any{monthEnd}
 		if scope, scoped := datascope.From(ctx); scoped {
-			query += " AND " + datascope.ConditionFor(ctx, "e.id", 1)
-			args = []any{scope}
+			query += " AND " + datascope.ConditionFor(ctx, "e.id", 2)
+			args = append(args, scope)
 		}
 	case MetricActiveProjects:
 		query = `SELECT COUNT(*) FROM projects WHERE deleted_at IS NULL AND status = 'active'`
@@ -214,7 +218,7 @@ func (r *Repository) DashboardStats(ctx context.Context) (DashboardStats, error)
 	}
 
 	if err := r.pool.QueryRow(ctx, `
-		SELECT COUNT(*), COUNT(*) FILTER (WHERE e.status = 'active')
+		SELECT COUNT(*), COUNT(*) FILTER (WHERE `+employment.EmployedOn("e", employment.TodaySQL)+`)
 		FROM employees e WHERE e.deleted_at IS NULL`+peopleScope, args...).Scan(&s.TotalEmployees, &s.ActiveEmployees); err != nil {
 		return s, err
 	}
@@ -327,7 +331,7 @@ func (r *Repository) PositionStructure(ctx context.Context) ([]LabelCount, error
 	cond, args := activePeople(ctx)
 	return r.labelCounts(ctx, `
 		SELECT COALESCE(e.position, ''), COUNT(*) FROM employees e
-		WHERE e.deleted_at IS NULL AND e.status = 'active'`+cond+`
+		WHERE `+employment.EmployedOn("e", employment.TodaySQL)+cond+`
 		GROUP BY 1 ORDER BY 2 DESC, 1`, args...)
 }
 
@@ -336,7 +340,7 @@ func (r *Repository) LevelStructure(ctx context.Context) ([]LabelCount, error) {
 	cond, args := activePeople(ctx)
 	return r.labelCounts(ctx, `
 		SELECT COALESCE(e.base_level, ''), COUNT(*) FROM employees e
-		WHERE e.deleted_at IS NULL AND e.status = 'active'`+cond+`
+		WHERE `+employment.EmployedOn("e", employment.TodaySQL)+cond+`
 		GROUP BY 1 ORDER BY COALESCE(array_position(ARRAY['intern','junior','mid','senior','staff','expert'], COALESCE(e.base_level, '')), 99), 1`, args...)
 }
 
@@ -489,24 +493,24 @@ func (r *Repository) ListHeadcountStructure(ctx context.Context, periodStart, pe
 	}
 	query := fmt.Sprintf(`
 		SELECT d.id, d.name, d.parent_id,
-		       COUNT(DISTINCT CASE WHEN e.status = 'active' THEN e.id END) AS active_headcount,
+		       COUNT(DISTINCT CASE WHEN %[1]s THEN e.id END) AS active_headcount,
 		       COUNT(DISTINCT CASE WHEN e.hire_date >= $1 AND e.hire_date < $2 THEN e.id END) AS new_hires,
 		       COUNT(DISTINCT CASE WHEN e.status = 'resigned' AND (
 		           (e.resign_date IS NOT NULL AND e.resign_date >= $1 AND e.resign_date < $2)
 		           OR (e.resign_date IS NULL AND e.updated_at >= $1 AND e.updated_at < $2)
 		       ) THEN e.id END) AS resignations,
-		       COUNT(DISTINCT CASE WHEN e.status = 'active' AND e.base_level = 'intern' THEN e.id END) AS intern_count,
-		       COUNT(DISTINCT CASE WHEN e.status = 'active' AND COALESCE(e.base_level, 'junior') = 'junior' THEN e.id END) AS junior_count,
-		       COUNT(DISTINCT CASE WHEN e.status = 'active' AND e.base_level = 'mid' THEN e.id END) AS mid_count,
-		       COUNT(DISTINCT CASE WHEN e.status = 'active' AND e.base_level = 'senior' THEN e.id END) AS senior_count,
-		       COUNT(DISTINCT CASE WHEN e.status = 'active' AND e.base_level = 'staff' THEN e.id END) AS staff_count,
-		       COUNT(DISTINCT CASE WHEN e.status = 'active' AND e.base_level = 'expert' THEN e.id END) AS expert_count
+		       COUNT(DISTINCT CASE WHEN %[1]s AND e.base_level = 'intern' THEN e.id END) AS intern_count,
+		       COUNT(DISTINCT CASE WHEN %[1]s AND COALESCE(e.base_level, 'junior') = 'junior' THEN e.id END) AS junior_count,
+		       COUNT(DISTINCT CASE WHEN %[1]s AND e.base_level = 'mid' THEN e.id END) AS mid_count,
+		       COUNT(DISTINCT CASE WHEN %[1]s AND e.base_level = 'senior' THEN e.id END) AS senior_count,
+		       COUNT(DISTINCT CASE WHEN %[1]s AND e.base_level = 'staff' THEN e.id END) AS staff_count,
+		       COUNT(DISTINCT CASE WHEN %[1]s AND e.base_level = 'expert' THEN e.id END) AS expert_count
 		FROM departments d
 		LEFT JOIN employee_departments ed ON ed.department_id = d.id AND ed.is_primary = TRUE
-		LEFT JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL AND (%s)
+		LEFT JOIN employees e ON e.id = ed.employee_id AND e.deleted_at IS NULL AND (%[2]s)
 		WHERE d.deleted_at IS NULL
 		GROUP BY d.id, d.name, d.parent_id, d.sort_order
-		ORDER BY d.sort_order, d.name, d.id`, empCond)
+		ORDER BY d.sort_order, d.name, d.id`, employment.EmployedOn("e", "($2::date - 1)"), empCond)
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {

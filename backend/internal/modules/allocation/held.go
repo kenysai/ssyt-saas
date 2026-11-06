@@ -1,6 +1,10 @@
 package allocation
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/dgt-saas/backend/internal/modules/employment"
+)
 
 // HeldOn is the SQL condition, for the assignment aliased alias, that its employee holds it on the day in the
 // placeholder day (a $n bound to a date): joined by then, and not ended on or before it. An assignment ends with its
@@ -17,12 +21,8 @@ func HeldOn(alias, day string) string {
 }
 
 // EmployedOn is the SQL condition, for the employee aliased alias, that they are on the payroll on the day in the
-// placeholder day (a $n bound to a date): hired by then and not resigned on or before it. A resigned person without a
-// resign date cannot be put on any day, so they are out rather than everywhere. This is the one-day form of the window
-// ListEmployeesForMonths counts a month by.
+// placeholder day (a $n bound to a date): hired by then and not resigned on or before it. The definition lives in
+// the employment package so the employee pages, the reports and the allocation algorithm share it.
 func EmployedOn(alias, day string) string {
-	return fmt.Sprintf(`%[1]s.deleted_at IS NULL
-		AND (%[1]s.hire_date IS NULL OR %[1]s.hire_date <= %[2]s)
-		AND (%[1]s.resign_date IS NULL OR %[1]s.resign_date > %[2]s)
-		AND (%[1]s.status = 'active' OR (%[1]s.status = 'resigned' AND %[1]s.resign_date IS NOT NULL))`, alias, day)
+	return employment.EmployedOn(alias, day)
 }
