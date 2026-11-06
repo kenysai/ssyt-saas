@@ -5397,7 +5397,6 @@
       "invoice_suffix": "发票号后缀",
       "is_active": "启用状态",
       "is_default": "默认",
-      "is_leader": "负责人",
       "is_primary": "主部门",
       "is_wecom_synced": "企业微信同步",
       "items": "排序列表",

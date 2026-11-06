@@ -84,7 +84,6 @@ type EmployeeDepartment struct {
 	ID           int             `json:"id"`
 	EmployeeID   int             `json:"employee_id"`
 	DepartmentID int             `json:"department_id"`
-	IsLeader     bool            `json:"is_leader"`
 	IsPrimary    bool            `json:"is_primary"`
 	Department   *DepartmentInfo `json:"department,omitempty"`
 }
@@ -296,7 +295,6 @@ type ImportResult struct {
 // AssignDepartmentRequest is for assigning employee to department
 type AssignDepartmentRequest struct {
 	DepartmentID int  `json:"department_id" binding:"required"`
-	IsLeader     bool `json:"is_leader"`
 	IsPrimary    bool `json:"is_primary"`
 }
 

@@ -352,9 +352,10 @@ func TestWeComSyncOverwritesOnlyWithAReviewedNonEmptyValue(t *testing.T) {
 	}
 }
 
-// WeCom reports who leads which department as is_leader_in_dept, aligned with the
-// member's departments.
-func TestWeComApprovalRecordsDepartmentLeaders(t *testing.T) {
+// Approving a member writes the departments WeCom listed, with WeCom's main department as the primary one. WeCom also
+// sends is_leader_in_dept here; that flag is no longer recorded, because who leads a department is
+// departments.leader_id, set by the department's own confirmation and not by each member's payload.
+func TestWeComApprovalWritesTheMembersDepartments(t *testing.T) {
 	env := testutil.New(t)
 	reviewer(t, env)
 	svc := newDirectoryService(t, env,
@@ -371,11 +372,14 @@ func TestWeComApprovalRecordsDepartmentLeaders(t *testing.T) {
 	if resp := env.Do(t, testutil.Admin, "POST", "/api/wecom/sync/pending/"+strconv.Itoa(id)+"/approve", nil); resp.Status != 200 {
 		t.Fatalf("approve = %s", resp)
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM employee_departments ed JOIN departments d ON d.id = ed.department_id WHERE d.wx_dept_id = 2 AND ed.is_leader`); n != 1 {
-		t.Errorf("the member should lead department 2")
+	const ofBoss = `FROM employee_departments ed
+		JOIN departments d ON d.id = ed.department_id
+		JOIN employees e ON e.id = ed.employee_id WHERE e.name = '老板'`
+	if n := env.QueryInt(t, `SELECT count(*) `+ofBoss); n != 2 {
+		t.Errorf("the member is in %d departments, want both WeCom listed", n)
 	}
-	if n := env.QueryInt(t, `SELECT count(*) FROM employee_departments ed JOIN departments d ON d.id = ed.department_id WHERE d.wx_dept_id = 1 AND ed.is_leader`); n != 0 {
-		t.Errorf("the member must not lead department 1")
+	if wx := env.QueryInt(t, `SELECT d.wx_dept_id `+ofBoss+` AND ed.is_primary`); wx != 1 {
+		t.Errorf("the primary department is WeCom's %d, want 1", wx)
 	}
 }
 

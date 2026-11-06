@@ -108,7 +108,6 @@ export interface EmployeeDepartment {
   id: number
   employee_id: number
   department_id: number
-  is_leader: boolean
   is_primary: boolean
   department?: {
     id: number
@@ -360,7 +359,6 @@ export const assignmentApi = {
 
 export interface AssignDepartmentRequest {
   department_id: number
-  is_leader?: boolean
   is_primary?: boolean
 }
 

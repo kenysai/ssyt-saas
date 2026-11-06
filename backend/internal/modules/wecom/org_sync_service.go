@@ -908,7 +908,7 @@ func (s *OrgSyncService) applyPendingChange(ctx context.Context, change *Pending
 			return "", err
 		}
 		if employeeID > 0 {
-			if err := s.SyncEmployeeDepartments(ctx, tx, employeeID, user.Department, leaderDepartments(user.Department, user.IsLeaderInDept), user.MainDepartment); err != nil {
+			if err := s.SyncEmployeeDepartments(ctx, tx, employeeID, user.Department, user.MainDepartment); err != nil {
 				return "", err
 			}
 		}
@@ -1636,24 +1636,18 @@ func (s *OrgSyncService) ResolveParentIDs(ctx context.Context) error {
 // It runs on the caller's transaction: the employee may have been created in that
 // same transaction, and a separate connection could neither see it nor roll back
 // with it.
-func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, tx pgx.Tx, employeeID int, departments []int, leaderOf []int, mainDeptWxID int) error {
+func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, tx pgx.Tx, employeeID int, departments []int, mainDeptWxID int) error {
 	mapping, err := s.wxToLocal(ctx, tx)
 	if err != nil {
 		return err
 	}
 	var local []int
-	leader := map[int]bool{}
 	seen := map[int]bool{}
 	var wxIDs []int // the WeCom ids that resolved, aligned with local
 	for _, wx := range departments {
 		l, ok := mapping[wx]
 		if !ok {
 			continue // not mapped to a local department (yet)
-		}
-		for _, lw := range leaderOf {
-			if lw == wx {
-				leader[l] = true
-			}
 		}
 		if seen[l] {
 			continue
@@ -1667,16 +1661,16 @@ func (s *OrgSyncService) SyncEmployeeDepartments(ctx context.Context, tx pgx.Tx,
 	if len(local) == 0 {
 		return nil
 	}
-	return writeEmployeeDepartments(ctx, tx, employeeID, local, leader, primaryDepartmentIndex(wxIDs, mainDeptWxID))
+	return writeEmployeeDepartments(ctx, tx, employeeID, local, primaryDepartmentIndex(wxIDs, mainDeptWxID))
 }
 
 // writeEmployeeDepartments makes local an employee's departments (the one at primaryIdx primary), through the one
 // write path of a person's departments: the record of the move and the current view stay in step, and a sync that
 // changes nothing writes nothing.
-func writeEmployeeDepartments(ctx context.Context, tx pgx.Tx, employeeID int, local []int, leader map[int]bool, primaryIdx int) error {
+func writeEmployeeDepartments(ctx context.Context, tx pgx.Tx, employeeID int, local []int, primaryIdx int) error {
 	depts := make([]posting.Dept, 0, len(local))
 	for _, dept := range local {
-		depts = append(depts, posting.Dept{DepartmentID: dept, IsLeader: leader[dept]})
+		depts = append(depts, posting.Dept{DepartmentID: dept})
 	}
 	primary := 0
 	if primaryIdx >= 0 && primaryIdx < len(local) {

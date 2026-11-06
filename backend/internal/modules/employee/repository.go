@@ -508,7 +508,7 @@ func (r *Repository) listEmployeeDepartmentIDs(ctx context.Context, employeeID i
 // GetEmployeeDepartments gets departments for an employee
 func (r *Repository) GetEmployeeDepartments(ctx context.Context, employeeID int) ([]*EmployeeDepartment, error) {
 	query := `
-		SELECT ed.id, ed.employee_id, ed.department_id, ed.is_leader, ed.is_primary,
+		SELECT ed.id, ed.employee_id, ed.department_id, ed.is_primary,
 			d.id, d.name
 		FROM employee_departments ed
 		JOIN departments d ON d.id = ed.department_id
@@ -526,7 +526,7 @@ func (r *Repository) GetEmployeeDepartments(ctx context.Context, employeeID int)
 	for rows.Next() {
 		ed := &EmployeeDepartment{Department: &DepartmentInfo{}}
 		err := rows.Scan(
-			&ed.ID, &ed.EmployeeID, &ed.DepartmentID, &ed.IsLeader, &ed.IsPrimary,
+			&ed.ID, &ed.EmployeeID, &ed.DepartmentID, &ed.IsPrimary,
 			&ed.Department.ID, &ed.Department.Name,
 		)
 		if err != nil {

@@ -40,18 +40,6 @@ func optionalEmployeeFields(user client.UserResponse) map[string]string {
 	}
 }
 
-// leaderDepartments returns the WeCom department ids a member leads. WeCom sends
-// is_leader_in_dept as a 0/1 array aligned with department.
-func leaderDepartments(departments, isLeaderInDept []int) []int {
-	leads := make([]int, 0, len(departments))
-	for i, id := range departments {
-		if i < len(isLeaderInDept) && isLeaderInDept[i] == 1 {
-			leads = append(leads, id)
-		}
-	}
-	return leads
-}
-
 // localDepartment is the part of a local department the name+parent match needs.
 type localDepartment struct {
 	ID       int

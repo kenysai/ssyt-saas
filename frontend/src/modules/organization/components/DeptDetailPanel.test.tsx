@@ -13,7 +13,7 @@ const emp = (id: number, name: string, extra: Partial<Employee> = {}) =>
 const withBoth = emp(1, '张三', {
   base_city: '上海',
   workplace: { id: 7, name: '陆家嘴' },
-  departments: [{ id: 10, employee_id: 1, department_id: 5, is_leader: false, is_primary: true, department: { id: 5, name: '平台组' } }],
+  departments: [{ id: 10, employee_id: 1, department_id: 5, is_primary: true, department: { id: 5, name: '平台组' } }],
 })
 const withNeither = emp(2, '李四')
 
@@ -90,7 +90,7 @@ describe('DeptDetailPanel member list', () => {
     useAuthStore.setState({ permissions: ['employee:edit'], user: null })
     const updateSpy = vi.spyOn(employeeApi, 'update').mockResolvedValue({
       success: true,
-      data: { ...withBoth, departments: [{ id: 11, employee_id: 1, department_id: 6, is_leader: false, is_primary: true, department: { id: 6, name: '算法组' } }] },
+      data: { ...withBoth, departments: [{ id: 11, employee_id: 1, department_id: 6, is_primary: true, department: { id: 6, name: '算法组' } }] },
     })
     show([withBoth])
 

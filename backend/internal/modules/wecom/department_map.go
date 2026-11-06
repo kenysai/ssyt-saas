@@ -346,7 +346,6 @@ type fillCandidate struct {
 	Name       string
 	WxDepts    []int // WeCom's department list for them, main first when known
 	MainWx     int
-	LeaderWx   map[int]bool
 }
 
 // FillOutcome is what would happen, or happened, to one employee.
@@ -356,7 +355,6 @@ type FillOutcome struct {
 	Status     string // filled | unmapped | unknown
 	Local      []int  // the local departments, primary first, when filled
 	PrimaryIdx int
-	Leader     map[int]bool // local id -> leads it
 }
 
 const (
@@ -371,7 +369,7 @@ const (
 func planFill(cands []fillCandidate, mapping map[int]int) []FillOutcome {
 	out := make([]FillOutcome, 0, len(cands))
 	for _, c := range cands {
-		o := FillOutcome{EmployeeID: c.EmployeeID, Name: c.Name, Leader: map[int]bool{}}
+		o := FillOutcome{EmployeeID: c.EmployeeID, Name: c.Name}
 		if len(c.WxDepts) == 0 {
 			o.Status = FillUnknown
 			out = append(out, o)
@@ -386,9 +384,6 @@ func planFill(cands []fillCandidate, mapping map[int]int) []FillOutcome {
 			if !seen[local] {
 				seen[local] = true
 				o.Local = append(o.Local, local)
-			}
-			if c.LeaderWx[wx] {
-				o.Leader[local] = true
 			}
 		}
 		if len(o.Local) == 0 {
@@ -435,22 +430,15 @@ func (s *OrgSyncService) fillCandidates(ctx context.Context, q pgxQuerier) ([]fi
 		if err := rows.Scan(&c.EmployeeID, &c.Name, &c.MainWx, &proposed); err != nil {
 			return nil, 0, err
 		}
-		c.LeaderWx = map[int]bool{}
 		if len(proposed) > 0 {
 			var u struct {
 				Department     []int `json:"department"`
 				MainDepartment int   `json:"main_department"`
-				IsLeaderInDept []int `json:"is_leader_in_dept"`
 			}
 			if json.Unmarshal(proposed, &u) == nil && len(u.Department) > 0 {
 				c.WxDepts = u.Department
 				if u.MainDepartment > 0 {
 					c.MainWx = u.MainDepartment
-				}
-				for i, wx := range u.Department {
-					if i < len(u.IsLeaderInDept) && u.IsLeaderInDept[i] == 1 {
-						c.LeaderWx[wx] = true
-					}
 				}
 			}
 		}
@@ -545,7 +533,7 @@ func (s *OrgSyncService) ApplyEmployeeDepartments(ctx context.Context) (*FillSum
 		if o.Status != FillFilled {
 			continue
 		}
-		if err := writeEmployeeDepartments(ctx, tx, o.EmployeeID, o.Local, o.Leader, o.PrimaryIdx); err != nil {
+		if err := writeEmployeeDepartments(ctx, tx, o.EmployeeID, o.Local, o.PrimaryIdx); err != nil {
 			return nil, err
 		}
 	}

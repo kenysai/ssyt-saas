@@ -637,20 +637,18 @@ func (r *Repository) DeleteMovingTo(ctx context.Context, id, targetID int, chang
 		return fmt.Errorf("failed to read the department's people: %w", err)
 	}
 
-	// Then, one person at a time: they are in the target from today on, and keep the main-department and leader
-	// marks they had; someone already in the target keeps both (the OR of the two rows).
+	// Then, one person at a time: they are in the target from today on and keep the main-department mark they had; a
+	// person already in the target stays there.
 	today := bizdate.Today(time.Now())
 	for _, employeeID := range employeeIDs {
 		current, primary, err := posting.Current(ctx, tx, employeeID)
 		if err != nil {
 			return fmt.Errorf("failed to read the employee's departments: %w", err)
 		}
-		wasLeader := false
 		moved := make([]posting.Dept, 0, len(current))
 		inTarget := false
 		for _, d := range current {
 			if d.DepartmentID == id {
-				wasLeader = d.IsLeader
 				continue
 			}
 			if d.DepartmentID == targetID {
@@ -660,11 +658,6 @@ func (r *Repository) DeleteMovingTo(ctx context.Context, id, targetID int, chang
 		}
 		if !inTarget {
 			moved = append(moved, posting.Dept{DepartmentID: targetID})
-		}
-		for i := range moved {
-			if moved[i].DepartmentID == targetID {
-				moved[i].IsLeader = moved[i].IsLeader || wasLeader
-			}
 		}
 		if primary == id {
 			primary = targetID

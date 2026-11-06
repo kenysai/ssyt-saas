@@ -65,27 +65,6 @@ func TestDiffEmployeeStillFollowsWeComForNameAndStatus(t *testing.T) {
 	}
 }
 
-func TestLeaderDepartments(t *testing.T) {
-	tests := []struct {
-		name         string
-		depts, leads []int
-		want         []int
-	}{
-		{"leads the second only", []int{3, 5}, []int{0, 1}, []int{5}},
-		{"leads both", []int{3, 5}, []int{1, 1}, []int{3, 5}},
-		{"leads none", []int{3, 5}, []int{0, 0}, []int{}},
-		{"field missing", []int{3, 5}, nil, []int{}},
-		{"shorter than departments", []int{3, 5, 7}, []int{1}, []int{3}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := leaderDepartments(tt.depts, tt.leads); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("got %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func wx(id, parent int, name string) client.Department {
 	return client.Department{ID: id, ParentID: parent, Name: name}
 }

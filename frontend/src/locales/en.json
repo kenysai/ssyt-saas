@@ -5431,7 +5431,6 @@
       "invoice_suffix": "Invoice number suffix",
       "is_active": "Active status",
       "is_default": "Default",
-      "is_leader": "Leader",
       "is_primary": "Primary department",
       "is_wecom_synced": "WeCom sync",
       "items": "Items",

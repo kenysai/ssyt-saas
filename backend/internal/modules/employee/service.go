@@ -873,13 +873,12 @@ func (s *Service) AssignDepartment(ctx context.Context, employeeID int, req *Ass
 		seen := false
 		for _, d := range current {
 			if d.DepartmentID == req.DepartmentID {
-				d.IsLeader = d.IsLeader || req.IsLeader
 				seen = true
 			}
 			depts = append(depts, d)
 		}
 		if !seen {
-			depts = append(depts, posting.Dept{DepartmentID: req.DepartmentID, IsLeader: req.IsLeader})
+			depts = append(depts, posting.Dept{DepartmentID: req.DepartmentID})
 		}
 		if req.IsPrimary {
 			primary = req.DepartmentID

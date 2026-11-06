@@ -83,13 +83,13 @@ func TestSuggestDepartment(t *testing.T) {
 func TestPlanFill(t *testing.T) {
 	mapping := map[int]int{10: 100, 11: 100, 12: 120, 13: 130} // 10 and 11 are one local department
 	cands := []fillCandidate{
-		{EmployeeID: 1, Name: "only main", WxDepts: []int{12}, MainWx: 12, LeaderWx: map[int]bool{}},
-		{EmployeeID: 2, Name: "two that merge", WxDepts: []int{10, 11}, MainWx: 11, LeaderWx: map[int]bool{}},
-		{EmployeeID: 3, Name: "main is the second", WxDepts: []int{12, 13}, MainWx: 13, LeaderWx: map[int]bool{}},
-		{EmployeeID: 4, Name: "leader of one", WxDepts: []int{12, 13}, MainWx: 12, LeaderWx: map[int]bool{13: true}},
-		{EmployeeID: 5, Name: "partly mapped", WxDepts: []int{99, 12}, MainWx: 99, LeaderWx: map[int]bool{}},
-		{EmployeeID: 6, Name: "nothing mapped", WxDepts: []int{98, 99}, MainWx: 98, LeaderWx: map[int]bool{}},
-		{EmployeeID: 7, Name: "nothing known", LeaderWx: map[int]bool{}},
+		{EmployeeID: 1, Name: "only main", WxDepts: []int{12}, MainWx: 12},
+		{EmployeeID: 2, Name: "two that merge", WxDepts: []int{10, 11}, MainWx: 11},
+		{EmployeeID: 3, Name: "main is the second", WxDepts: []int{12, 13}, MainWx: 13},
+		{EmployeeID: 4, Name: "main is the first", WxDepts: []int{12, 13}, MainWx: 12},
+		{EmployeeID: 5, Name: "partly mapped", WxDepts: []int{99, 12}, MainWx: 99},
+		{EmployeeID: 6, Name: "nothing mapped", WxDepts: []int{98, 99}, MainWx: 98},
+		{EmployeeID: 7, Name: "nothing known"},
 	}
 	got := planFill(cands, mapping)
 	byID := map[int]FillOutcome{}
@@ -107,9 +107,6 @@ func TestPlanFill(t *testing.T) {
 	check(2, FillFilled, []int{100}, 0)      // 10 and 11 count once
 	check(3, FillFilled, []int{120, 130}, 1) // WeCom's main department is the primary one
 	check(4, FillFilled, []int{120, 130}, 0)
-	if !byID[4].Leader[130] || byID[4].Leader[120] {
-		t.Errorf("leader flags: %v", byID[4].Leader)
-	}
 	check(5, FillFilled, []int{120}, 0) // the unmapped one adds nothing; the main is unmapped so the first is primary
 	check(6, FillUnmapped, nil, 0)
 	check(7, FillUnknown, nil, 0)

@@ -228,7 +228,7 @@ func TestSyncingAnEmployeeNeverErasesDepartmentsItCannotReplace(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer tx.Rollback(context.Background())
-		if err := svc.SyncEmployeeDepartments(context.Background(), tx, emp, depts, nil, main); err != nil {
+		if err := svc.SyncEmployeeDepartments(context.Background(), tx, emp, depts, main); err != nil {
 			t.Fatal(err)
 		}
 		if err := tx.Commit(context.Background()); err != nil {

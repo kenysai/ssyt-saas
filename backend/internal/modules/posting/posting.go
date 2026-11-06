@@ -27,11 +27,10 @@ const (
 	SourceImport   Source = "import"
 )
 
-// Dept is one department the person is in after the change. IsLeader is written to the current view only: who leads
-// a department is departments.leader_id, and the record of a posting does not carry it.
+// Dept is one department the person is in after the change. Who leads a department is departments.leader_id alone:
+// neither the record of a posting nor the current view carries a copy of it.
 type Dept struct {
 	DepartmentID int
-	IsLeader     bool
 }
 
 // Change is what a person's departments become on EffectiveDate.
@@ -65,7 +64,7 @@ func Apply(ctx context.Context, tx pgx.Tx, ch Change) error {
 	}
 	current := make(map[int]currentDept, len(currentDepts))
 	for _, d := range currentDepts {
-		current[d.DepartmentID] = currentDept{IsPrimary: d.DepartmentID == currentPrimary, IsLeader: d.IsLeader}
+		current[d.DepartmentID] = currentDept{IsPrimary: d.DepartmentID == currentPrimary}
 	}
 
 	// The target, without duplicates and in the order it was given (the order is not stored, but it decides nothing;
@@ -160,7 +159,6 @@ func effectiveDate(ctx context.Context, tx pgx.Tx, employeeID int, date time.Tim
 // currentDept is one entry of the current view, as Apply compares it.
 type currentDept struct {
 	IsPrimary bool
-	IsLeader  bool
 }
 
 // Querier is what Current needs from a transaction (or pool).
@@ -172,7 +170,7 @@ type Querier interface {
 // none). Callers that change one department rather than the whole set build the set they want from this.
 func Current(ctx context.Context, q Querier, employeeID int) ([]Dept, int, error) {
 	rows, err := q.Query(ctx, `
-		SELECT department_id, is_leader, is_primary
+		SELECT department_id, is_primary
 		FROM employee_departments WHERE employee_id = $1
 		ORDER BY department_id`, employeeID)
 	if err != nil {
@@ -185,7 +183,7 @@ func Current(ctx context.Context, q Querier, employeeID int) ([]Dept, int, error
 	for rows.Next() {
 		var d Dept
 		var isPrimary bool
-		if err := rows.Scan(&d.DepartmentID, &d.IsLeader, &isPrimary); err != nil {
+		if err := rows.Scan(&d.DepartmentID, &isPrimary); err != nil {
 			return nil, 0, fmt.Errorf("read the current departments: %w", err)
 		}
 		if isPrimary {
@@ -280,25 +278,24 @@ func writeView(ctx context.Context, tx pgx.Tx, employeeID int, order []int, targ
 	}
 	for _, id := range order {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO employee_departments (employee_id, department_id, is_leader, is_primary, created_at)
-			VALUES ($1, $2, $3, $4, NOW())
+			INSERT INTO employee_departments (employee_id, department_id, is_primary, created_at)
+			VALUES ($1, $2, $3, NOW())
 			ON CONFLICT (employee_id, department_id)
-			DO UPDATE SET is_leader = EXCLUDED.is_leader, is_primary = EXCLUDED.is_primary`,
-			employeeID, id, target[id].IsLeader, id == primary); err != nil {
+			DO UPDATE SET is_primary = EXCLUDED.is_primary`,
+			employeeID, id, id == primary); err != nil {
 			return fmt.Errorf("write the current departments: %w", err)
 		}
 	}
 	return nil
 }
 
-// equal says whether the current view already is what ch asks for, marks included.
+// equal says whether the current view already is what ch asks for, the main department included.
 func equal(current map[int]currentDept, target map[int]Dept, primary int) bool {
 	if len(current) != len(target) {
 		return false
 	}
 	for id, was := range current {
-		there, ok := target[id]
-		if !ok || was.IsLeader != there.IsLeader || was.IsPrimary != (id == primary) {
+		if _, ok := target[id]; !ok || was.IsPrimary != (id == primary) {
 			return false
 		}
 	}
