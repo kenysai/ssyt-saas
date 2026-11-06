@@ -32,7 +32,8 @@ func TestEmployeeListSortsAllRows(t *testing.T) {
 		if hireDate != "" {
 			hire = hireDate
 		}
-		env.Exec(t, `UPDATE employees SET status=$1, hire_date=$2 WHERE id=$3`, status, hire, id)
+		env.Exec(t, `UPDATE employees SET status=$1, hire_date=$2,
+			resign_date = CASE WHEN $1::varchar = 'resigned' THEN business_today() - 30 END WHERE id=$3`, status, hire, id)
 	}
 	set("a-resigned", "resigned", "2024-01-01")
 	set("b-active", "active", "2024-03-01")

@@ -75,7 +75,7 @@ func TestEmployeeOptionsContentFilterAndScope(t *testing.T) {
 	me := env.Employee(t, "me-child", child, root)
 	env.Employee(t, "alpha")
 	gone := env.Employee(t, "gone")
-	env.Exec(t, `UPDATE employees SET status='resigned' WHERE id=$1`, gone)
+	env.Exec(t, `UPDATE employees SET status='resigned', resign_date = business_today() - 30 WHERE id=$1`, gone)
 
 	// only what a picker needs, active people by default
 	all := optionList(t, env.Do(t, testutil.Admin, "GET", "/api/employees/options", nil))

@@ -12,9 +12,12 @@ import (
 // Active people come first, then pending, resigned and inactive ones; each group is in name order.
 func TestEmployeeListOrdersByStatusThenName(t *testing.T) {
 	env := testutil.New(t)
+	// A resignation is a status and a date together (migration 000231); the list only reads the status, but the
+	// row still has to be one the database allows.
 	set := func(name, status string) {
 		id := env.Employee(t, name)
-		env.Exec(t, `UPDATE employees SET status = $1 WHERE id = $2`, status, id)
+		env.Exec(t, `UPDATE employees SET status = $1,
+			resign_date = CASE WHEN $1::varchar = 'resigned' THEN business_today() - 30 END WHERE id = $2`, status, id)
 	}
 	set("a-inactive", "inactive")
 	set("b-resigned", "resigned")

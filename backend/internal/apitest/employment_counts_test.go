@@ -150,3 +150,47 @@ func TestDepartmentCountsTodayWhileUsageCountsEveryRecord(t *testing.T) {
 		t.Fatalf("usage member_count = %v, want 2 (every record, the resigned one included)", got)
 	}
 }
+
+// Every view that answers "how many people are here today" must give the same number: the dashboard, the employee
+// list, the company card and the department tree. They are separate queries in separate modules, so the only thing
+// keeping them together is that all four read employment.EmployedOn — this fails the moment one of them drifts back
+// to status = 'active', which is what the whole change was about.
+func TestTodaysHeadcountAgreesAcrossViews(t *testing.T) {
+	env := testutil.New(t)
+	cid := env.DefaultCompanyID(t)
+	root, child, _ := env.DeptTree(t)
+	env.Employee(t, "Agree-Current", child, root)
+	leaving := env.Employee(t, "Agree-Leaving", child, root)
+	left := env.Employee(t, "Agree-Left", child, root)
+	// A resignation next month is still on the payroll today; one a month ago is not.
+	env.Exec(t, `UPDATE employees SET status = 'resigned', resign_date = business_today() + 30 WHERE id = $1`, leaving)
+	env.Exec(t, `UPDATE employees SET status = 'resigned', resign_date = business_today() - 30 WHERE id = $1`, left)
+
+	heads := float64(2)
+
+	r := env.Do(t, testutil.Admin, "GET", "/api/reports/dashboard", nil)
+	want(t, r, 200)
+	if got := r.Map(t)["stats"].(map[string]any)["active_employees"]; got != heads {
+		t.Errorf("dashboard active_employees = %v, want %v", got, heads)
+	}
+
+	r = env.Do(t, testutil.Admin, "GET", "/api/employees?employment=current", nil)
+	want(t, r, 200)
+	if got := r.Map(t)["total"]; got != heads {
+		t.Errorf("employee list(employment=current) total = %v, want %v", got, heads)
+	}
+
+	if got := companyOf(t, env, cid)["employee_count"]; got != heads {
+		t.Errorf("company %d employee_count = %v, want %v", cid, got, heads)
+	}
+
+	r = env.Do(t, testutil.Admin, "GET", "/api/departments/tree", nil)
+	want(t, r, 200)
+	var body struct {
+		Departments []*treeNode `json:"departments"`
+	}
+	r.Decode(t, &body)
+	if got := memberCounts(body.Departments, map[int]*int{})[child]; got == nil || *got != int(heads) {
+		t.Errorf("department %d member_count = %v, want %v", child, got, heads)
+	}
+}

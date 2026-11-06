@@ -14,8 +14,12 @@ import (
 //	A  employed                    -> current
 //	B  resigned a month ago        -> left
 //	C  resigned next month         -> current (and the only upcoming)
-//	D  status='resigned', no date  -> left (cannot be dated, so never employed)
+//	D  resigned two years ago      -> left (the oldest)
 //	E  active, hired next month    -> neither (not employed yet, not gone)
+//
+// A 'resigned' row without a date used to stand here. Migration 000231 forbids it (a resignation is one act: the
+// status and the date are written together), so no database the tests run against can hold one any more; the
+// former staff list is now always ordered by a date that is there.
 type employmentFixture struct {
 	env           *testutil.Env
 	a, b, c, d, e int
@@ -33,7 +37,7 @@ func newEmploymentFixture(t *testing.T) *employmentFixture {
 	env.Exec(t, `UPDATE employees SET hire_date = business_today() - 400 WHERE id = $1`, f.a)
 	env.Exec(t, `UPDATE employees SET hire_date = business_today() - 400, status = 'resigned', resign_date = business_today() - 30 WHERE id = $1`, f.b)
 	env.Exec(t, `UPDATE employees SET hire_date = business_today() - 400, status = 'resigned', resign_date = business_today() + 30 WHERE id = $1`, f.c)
-	env.Exec(t, `UPDATE employees SET hire_date = business_today() - 400, status = 'resigned', resign_date = NULL WHERE id = $1`, f.d)
+	env.Exec(t, `UPDATE employees SET hire_date = business_today() - 1100, status = 'resigned', resign_date = business_today() - 700 WHERE id = $1`, f.d)
 	env.Exec(t, `UPDATE employees SET hire_date = business_today() + 30 WHERE id = $1`, f.e)
 	return f
 }
@@ -62,15 +66,15 @@ func TestEmployeeListViewIsEmploymentNotStatus(t *testing.T) {
 		t.Errorf("no view: %v (total %d), want all five", got, total)
 	}
 
-	// "Current" is on the payroll today, so a resignation dated in the future still counts, while a
-	// status='resigned' row with no date does not.
+	// "Current" is on the payroll today, so a resignation dated in the future still counts and one dated in
+	// the past does not.
 	if got, total := f.list(t, "&employment=current"); !sameSet(got, []string{"Emp-A", "Emp-C"}) || total != 2 {
 		t.Errorf("current: %v (total %d), want A and C", got, total)
 	}
 	if got, total := f.list(t, "&employment=upcoming"); !sameSet(got, []string{"Emp-C"}) || total != 1 {
 		t.Errorf("upcoming: %v (total %d), want C", got, total)
 	}
-	// "Left" is dated in the past or not dated at all; it must not swallow the future hire.
+	// "Left" is dated in the past; it must not swallow the future hire.
 	if got, total := f.list(t, "&employment=left"); !sameSet(got, []string{"Emp-B", "Emp-D"}) || total != 2 {
 		t.Errorf("left: %v (total %d), want B and D", got, total)
 	}
@@ -91,13 +95,12 @@ func TestEmployeeListViewIsEmploymentNotStatus(t *testing.T) {
 func TestEmployeeListFormerStaffReadsNewestResignationFirst(t *testing.T) {
 	f := newEmploymentFixture(t)
 	got, _ := f.list(t, "&employment=left&sort=resign_date&order=desc")
-	// D has no resignation date; NULLS LAST keeps it behind the dated one instead of first.
 	if len(got) != 2 || got[0] != "Emp-B" || got[1] != "Emp-D" {
 		t.Fatalf("former staff order: %v, want [Emp-B Emp-D]", got)
 	}
 	asc, _ := f.list(t, "&employment=left&sort=resign_date&order=asc")
-	if len(asc) != 2 || asc[0] != "Emp-B" {
-		t.Fatalf("ascending still puts the dated row first: %v", asc)
+	if len(asc) != 2 || asc[0] != "Emp-D" || asc[1] != "Emp-B" {
+		t.Fatalf("ascending reverses the two: %v, want [Emp-D Emp-B]", asc)
 	}
 }
 

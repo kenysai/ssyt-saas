@@ -83,7 +83,7 @@ func TestDashboardSplitsTheAllocationIssues(t *testing.T) {
 	env.Assignment(t, under, p1, 40, "2024-01-01", "")
 	// an employee who has left is nobody's issue
 	gone := env.Employee(t, "gone")
-	env.Exec(t, `UPDATE employees SET status='resigned' WHERE id=$1`, gone)
+	env.Exec(t, `UPDATE employees SET status='resigned', resign_date=business_today() - 30 WHERE id=$1`, gone)
 
 	s := getDashboard(t, env, testutil.Admin).Stats
 	if s.AllocationOver != 1 || s.AllocationIdle != 1 || s.AllocationUnder != 1 {
@@ -304,7 +304,7 @@ func TestDashboardStructuresOfTheActiveStaff(t *testing.T) {
 	env.Exec(t, `UPDATE employees SET is_project_resource=false WHERE id=$1`, support)
 	nobody := env.Employee(t, "no-department")
 	left := env.Employee(t, "left", unitA)
-	env.Exec(t, `UPDATE employees SET status='resigned' WHERE id=$1`, left)
+	env.Exec(t, `UPDATE employees SET status='resigned', resign_date=business_today() - 30 WHERE id=$1`, left)
 	set(busy1, "研发工程师", "senior")
 	set(busy2, "研发工程师", "junior")
 	set(idle, "测试工程师", "junior")

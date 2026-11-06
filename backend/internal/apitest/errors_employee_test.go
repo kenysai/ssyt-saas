@@ -24,7 +24,7 @@ func TestEmployeeErrorCodes(t *testing.T) {
 	gone := env.Employee(t, "已删除")
 	env.Exec(t, `UPDATE employees SET employee_no = 'GONE-1', deleted_at = NOW() WHERE id = $1`, gone)
 	resigned := env.Employee(t, "已离职")
-	env.Exec(t, `UPDATE employees SET status = 'resigned' WHERE id = $1`, resigned)
+	env.Exec(t, `UPDATE employees SET status = 'resigned', resign_date = business_today() - 30 WHERE id = $1`, resigned)
 	outOfScope := env.Employee(t, "别的部门") // in no department: outside t-dept's scope
 
 	create := func(change func(m map[string]any)) map[string]any {

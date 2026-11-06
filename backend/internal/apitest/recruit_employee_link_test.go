@@ -353,8 +353,10 @@ func TestCreateEmployeeDuplicates(t *testing.T) {
 		env.Exec(t, `UPDATE candidates SET phone = $2, email = NULLIF($3, '') WHERE id = $1`, cid, phone, email)
 	}
 	addEmp := func(name, phone, email, status string, company int) int {
-		return env.QueryInt(t, `INSERT INTO employees (name, employee_no, status, company_id, phone, email)
-			VALUES ($1, 'D' || nextval('employees_id_seq'), $2, $3, NULLIF($4, ''), NULLIF($5, '')) RETURNING id`, name, status, company, phone, email)
+		// a resignation is a status and a date together (migration 000231), even in a bare fixture row
+		return env.QueryInt(t, `INSERT INTO employees (name, employee_no, status, company_id, phone, email, resign_date)
+			VALUES ($1, 'D' || nextval('employees_id_seq'), $2, $3, NULLIF($4, ''), NULLIF($5, ''),
+				CASE WHEN $2::varchar = 'resigned' THEN business_today() - 30 END) RETURNING id`, name, status, company, phone, email)
 	}
 	dflt := env.DefaultCompanyID(t)
 

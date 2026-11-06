@@ -314,7 +314,7 @@ func TestWorkplaceDeleteBlockedByEmployees(t *testing.T) {
 		t.Fatalf("employee_count = %v", got[0]["employee_count"])
 	}
 	// a resigned or soft-deleted employee still blocks only if not deleted: resigned ones block
-	env.Exec(t, `UPDATE employees SET status='resigned' WHERE id=$1`, emp)
+	env.Exec(t, `UPDATE employees SET status='resigned', resign_date=business_today() - 30 WHERE id=$1`, emp)
 	want(t, env.Do(t, testutil.Admin, "DELETE", "/api/workplaces/"+itoa(wid), nil), 409)
 	// once the employee is deleted (soft) the workplace can go
 	env.Exec(t, `UPDATE employees SET deleted_at = NOW() WHERE id=$1`, emp)
