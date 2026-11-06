@@ -361,15 +361,6 @@ func TestAllocationRangeValidation400(t *testing.T) {
 	}
 	want(t, f.env.Do(t, testutil.Admin, "GET", "/api/allocations/monthly?start_month=2024-01&end_month=2024-12", nil), 200)
 	want(t, f.env.Do(t, testutil.Admin, "GET", "/api/allocations/anomalies?start_month=2024-01&end_month=2024-12", nil), 200)
-
-	post := func(body map[string]any) *testutil.Resp {
-		return f.env.Do(t, testutil.Admin, "POST", "/api/allocations/recalculate", body)
-	}
-	want(t, post(map[string]any{"month": "2024-03"}), 200)
-	want(t, post(map[string]any{"start_month": "2024-01", "end_month": "2024-04"}), 200)
-	want(t, post(map[string]any{"start_month": "2024-01"}), 400)
-	want(t, post(map[string]any{"start_month": "2024-01", "end_month": "2025-01"}), 400)
-	want(t, post(map[string]any{}), 400)
 }
 
 func TestAllocationProfileFieldsAndTrackingNotes(t *testing.T) {

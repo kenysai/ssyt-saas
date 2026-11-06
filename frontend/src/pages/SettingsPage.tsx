@@ -675,7 +675,7 @@ const FALLBACK_DOMAINS: AdminDomainOverview[] = [
   {
     code: 'project_delivery',
     category: 'app_data',
-    tables: ['clients', 'projects', 'project_assignments', 'project_attachments', 'project_status_logs', 'employee_client_certifications', 'employee_project_certifications', 'allocation_adjustments', 'monthly_allocation_snapshots'],
+    tables: ['clients', 'projects', 'project_assignments', 'project_attachments', 'project_status_logs', 'employee_client_certifications', 'employee_project_certifications'],
     depends_on: ['org_hr'],
     table_rows: {},
     total_rows: 0,

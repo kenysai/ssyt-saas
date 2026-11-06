@@ -26,9 +26,6 @@ func TestAllocationErrorCodes(t *testing.T) {
 	par := env.Assignment(t, parallelEmp, f.p1, 50, "2024-01-01", "")
 	env.Assignment(t, parallelEmp, f.p2, 50, "2024-01-01", "")
 
-	approved := env.QueryInt(t, `INSERT INTO allocation_adjustments
-		(assignment_id, employee_id, project_id, month, original_pct, adjusted_pct, reason, created_by, approved_at)
-		VALUES ($1, $2, $3, '2024-04-01', 100, 80, 'r', 'admin', NOW()) RETURNING id`, a, f.emp, f.p1)
 	env.Exec(t, `INSERT INTO employee_project_certifications (employee_id, project_id, level, certified_at)
 		VALUES ($1, $2, 'L1', '2024-01-01')`, f.emp, f.p1)
 	env.Exec(t, `INSERT INTO employee_client_certifications (employee_id, client_id, level, certified_at)
@@ -49,7 +46,6 @@ func TestAllocationErrorCodes(t *testing.T) {
 		var s string
 		if err := env.Pool.QueryRow(context.Background(), `SELECT
 			(SELECT COALESCE(md5(string_agg(a::text, ',' ORDER BY a.id)), '') FROM project_assignments a) || '/' ||
-			(SELECT COALESCE(md5(string_agg(j::text, ',' ORDER BY j.id)), '') FROM allocation_adjustments j) || '/' ||
 			(SELECT COALESCE(md5(string_agg(c::text, ',' ORDER BY c.id)), '') FROM employee_client_certifications c) || '/' ||
 			(SELECT COALESCE(md5(string_agg(c::text, ',' ORDER BY c.id)), '') FROM employee_project_certifications c) || '/' ||
 			(SELECT count(*) FROM assignment_change_logs)`).Scan(&s); err != nil {
@@ -81,12 +77,6 @@ func TestAllocationErrorCodes(t *testing.T) {
 			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "target_project_id"}},
 		{name: "transfer without date", method: "POST", path: assignment + "/transfer", body: map[string]any{"target_project_id": f.p2},
 			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "effective_date"}},
-		{name: "adjustment without assignment", method: "POST", path: "/api/allocations/adjustments", body: map[string]any{"month": "2024-04-01", "reason": "r"},
-			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "assignment_id"}},
-		{name: "adjustment without month", method: "POST", path: "/api/allocations/adjustments", body: map[string]any{"assignment_id": a, "reason": "r"},
-			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "month"}},
-		{name: "adjustment without reason", method: "POST", path: "/api/allocations/adjustments", body: map[string]any{"assignment_id": a, "month": "2024-04-01"},
-			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "reason"}},
 		{name: "certification without level", method: "POST", path: "/api/certifications",
 			body:   map[string]any{"employee_id": f.emp, "project_id": f.p1, "certified_at": "2024-01-01"},
 			status: 400, code: "REQUEST_FIELD_REQUIRED", details: map[string]any{"field": "level"}},
@@ -107,11 +97,10 @@ func TestAllocationErrorCodes(t *testing.T) {
 		{name: "unallocated month missing", method: "GET", path: "/api/allocations/unallocated", status: 400, code: "ALLOCATION_MONTH_REQUIRED"},
 		{name: "monthly month missing", method: "GET", path: "/api/allocations/monthly", status: 400, code: "ALLOCATION_MONTH_REQUIRED"},
 		{name: "month not a month", method: "GET", path: "/api/allocations/project/" + itoa(f.p1) + "?month=2024-13", status: 400, code: "ALLOCATION_MONTH_INVALID"},
-		{name: "adjustments month", method: "GET", path: "/api/allocations/adjustments?month=2024/04", status: 400, code: "ALLOCATION_MONTH_INVALID"},
 		{name: "range half", method: "GET", path: "/api/allocations/monthly?start_month=2024-01", status: 400, code: "ALLOCATION_RANGE_REQUIRED"},
 		{name: "range format", method: "GET", path: "/api/allocations/anomalies?start_month=2024-1&end_month=2024-02", status: 400, code: "ALLOCATION_RANGE_INVALID"},
 		{name: "range order", method: "GET", path: "/api/allocations/validate?start_month=2024-05&end_month=2024-04", status: 400, code: "ALLOCATION_RANGE_ORDER"},
-		{name: "range too long", method: "POST", path: "/api/allocations/recalculate", body: map[string]any{"start_month": "2024-01", "end_month": "2025-01"},
+		{name: "range too long", method: "GET", path: "/api/allocations/anomalies?start_month=2024-01&end_month=2025-01",
 			status: 400, code: "ALLOCATION_RANGE_TOO_LONG", details: map[string]any{"max": float64(12)}},
 
 		// joining
@@ -190,16 +179,6 @@ func TestAllocationErrorCodes(t *testing.T) {
 		{name: "transfer an ended one", method: "POST", path: "/api/allocations/assignments/" + itoa(ended) + "/transfer",
 			body: map[string]any{"target_project_id": f.p2, "effective_date": "2024-03-01"}, status: 400, code: "ALLOCATION_ALREADY_LEFT"},
 
-		// adjustments
-		{name: "adjust unknown assignment", method: "POST", path: "/api/allocations/adjustments",
-			body: map[string]any{"assignment_id": 999999, "month": "2024-04-01", "adjusted_pct": 50, "reason": "r"}, status: 404, code: "ASSIGNMENT_NOT_FOUND"},
-		{name: "adjust month", method: "POST", path: "/api/allocations/adjustments",
-			body: map[string]any{"assignment_id": a, "month": "2024/04", "adjusted_pct": 50, "reason": "r"}, status: 400, code: "ALLOCATION_ADJUSTMENT_MONTH_INVALID"},
-		{name: "adjust pct", method: "POST", path: "/api/allocations/adjustments",
-			body: map[string]any{"assignment_id": a, "month": "2024-04-01", "adjusted_pct": 101, "reason": "r"}, status: 400, code: "ALLOCATION_ADJUSTED_PCT_OUT_OF_RANGE"},
-		{name: "approve unknown", method: "POST", path: "/api/allocations/adjustments/999999/approve", status: 404, code: "ALLOCATION_ADJUSTMENT_NOT_FOUND"},
-		{name: "approve twice", method: "POST", path: "/api/allocations/adjustments/" + itoa(approved) + "/approve", status: 409, code: "ALLOCATION_ADJUSTMENT_APPROVED"},
-
 		// project certifications
 		{name: "certifications without a filter", method: "GET", path: "/api/certifications", status: 400, code: "ALLOCATION_CERT_FILTER_REQUIRED"},
 		{name: "certification by id", method: "GET", path: "/api/certifications/1", status: 400, code: "ALLOCATION_CERT_FILTER_REQUIRED"},
@@ -228,7 +207,7 @@ func TestAllocationErrorCodes(t *testing.T) {
 	})
 
 	if after := fingerprint(); after != before {
-		t.Fatal("a refused request changed assignments, adjustments, certifications or the change log")
+		t.Fatal("a refused request changed assignments, certifications or the change log")
 	}
 }
 

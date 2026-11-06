@@ -75,7 +75,8 @@ export const AUDIT_ACTIONS = [
   'approve', 'approve_all_new', 'reject', 'restore', 'status', 'add_note', 'invite', 'sync', 'diff', 'map_employees',
   'assign', 'unassign', 'transfer', 'leave', 'withdraw', 'resign', 'to_pool', 'recommend', 'void',
   'update_pool', 'purge_expired', // M5 talent pool and historical resume library
-  'outbound', 'repair_start', 'repair_end', 'rebalance', 'recalculate', 'reorder', 'bind', 'begin', 'finish',
+  'outbound', 'repair_start', 'repair_end', 'rebalance', 'reorder', 'bind', 'begin', 'finish',
+  'recalculate', // its route is gone (000228); kept for the events recorded while it existed
   'verify', 'callback', 'wecom',
   'upload_resume', 'reupload_resume', 'batch_upload', 'rescore', 'parse_structure', 'reanalyze',
   'feedback_token', 'parse_link', 'submit_feedback',

@@ -69,7 +69,7 @@ func TestIDsBeyondTheIntegerRangeAreA400(t *testing.T) {
 		"/api/employees?department_id=%s", "/api/employees?company_id=%s", "/api/employees?workplace_id=%s",
 		"/api/projects?client_id=%s", "/api/projects?owner_id=%s", "/api/departments?parent_id=%s", "/api/departments?wecom_id=%s",
 		"/api/allocations/assignments?employee_id=%s", "/api/allocations/assignments?project_id=%s",
-		"/api/allocations/changes?employee_id=%s", "/api/allocations/adjustments?employee_id=%s",
+		"/api/allocations/changes?employee_id=%s",
 		"/api/candidates?job_id=%s", "/api/certifications?employee_id=%s", "/api/client-certifications?client_id=%s",
 		"/api/workplaces?company_id=%s", "/api/wecom/approvals?initiator_id=%s", "/api/wecom/calendar/events?organizer_id=%s",
 		"/api/wecom/calendar/upcoming?employee_id=%s", "/api/wecom/sync/pending?sync_record_id=%s",

@@ -121,8 +121,6 @@ var domainSpecs = []DomainSpec{
 			"project_status_logs",
 			"employee_client_certifications",
 			"employee_project_certifications",
-			"allocation_adjustments",
-			"monthly_allocation_snapshots",
 		},
 		DependsOn: []string{"org_hr"},
 	},
@@ -190,8 +188,6 @@ var exportableTables = []string{
 	"project_status_logs",
 	"employee_client_certifications",
 	"employee_project_certifications",
-	"allocation_adjustments",
-	"monthly_allocation_snapshots",
 	// App data: Recruitment
 	"recruit_project_teams",
 	"job_vacancies",

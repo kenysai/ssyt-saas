@@ -387,44 +387,6 @@ func TestChangeLogUpdate(t *testing.T) {
 	}
 }
 
-func TestChangeLogAdjustments(t *testing.T) {
-	f := newAlloc(t)
-	a := f.env.Assignment(t, f.emp, f.p1, 100, "2024-01-01", "")
-	base := f.logCount(t)
-	want(t, f.adjust(t, testutil.User("t-none"), a, 50), 403)
-	want(t, f.adjust(t, testutil.Admin, 99999, 50), 404)
-	want(t, f.env.Do(t, testutil.Admin, "POST", "/api/allocations/adjustments", map[string]any{"assignment_id": a, "month": "2024-03-01", "adjusted_pct": 50}), 400) // no reason
-	if f.logCount(t) != base {
-		t.Fatal("refused adjustments must not be logged")
-	}
-
-	adj := idOf(f.adjust(t, testutil.User("t-full"), a, 50).Map(t))
-	l := oneLog(t, f.logs(t, "action = 'adjustment_create'"), "adjustment_create")
-	if *l.AssignmentID != a || str(l.Effective) != "2024-03-01" || str(l.Remark) != "customer asked" || str(l.OperatorID) != "t-full" {
-		t.Fatalf("create row: %+v", l)
-	}
-	if l.Before["pct"] != float64(100) || l.After["pct"] != float64(50) || l.After["adjustment_id"] != float64(adj) || l.After["month"] != "2024-03" {
-		t.Fatalf("create before/after: %v -> %v", l.Before, l.After)
-	}
-
-	want(t, f.approve(t, testutil.User("t-none"), adj), 403)
-	want(t, f.approve(t, testutil.Admin, 99999), 404)
-	if len(f.logs(t, "action = 'adjustment_approve'")) != 0 {
-		t.Fatal("a refused approval must not be logged")
-	}
-	approver := f.env.CreateUser(t, "u-approver", f.emp, "t_full")
-	want(t, f.approve(t, approver, adj), 204)
-	l = oneLog(t, f.logs(t, "action = 'adjustment_approve'"), "adjustment_approve")
-	if str(l.OperatorID) != "u-approver" || str(l.Effective) != "2024-03-01" || l.Before["approved"] != false ||
-		l.After["approved"] != true || l.After["adjustment_id"] != float64(adj) || l.After["month"] != "2024-03" {
-		t.Fatalf("approve row: %+v", l)
-	}
-	want(t, f.approve(t, approver, adj), 409)
-	if n := len(f.logs(t, "action = 'adjustment_approve'")); n != 1 {
-		t.Fatal("a refused second approval must not be logged")
-	}
-}
-
 func TestChangeLogEmployeeCreatedWithProject(t *testing.T) {
 	env := testutil.New(t)
 	c := env.Client(t, "C")
@@ -456,7 +418,7 @@ func TestChangeLogFailureRollsTheChangeBack(t *testing.T) {
 	type data struct {
 		f           *allocFixture
 		p3, solo    int
-		a1, a2, adj int
+		a1, a2 int
 		pm          testutil.Identity
 	}
 	setup := func(t *testing.T) *data {
@@ -466,7 +428,6 @@ func TestChangeLogFailureRollsTheChangeBack(t *testing.T) {
 		d.solo = f.env.Employee(t, "Solo")
 		d.a1 = f.env.Assignment(t, f.emp, f.p1, 50, "2024-01-01", "")
 		d.a2 = f.env.Assignment(t, f.emp, f.p2, 50, "2024-01-01", "")
-		d.adj = idOf(f.adjust(t, testutil.Admin, d.a1, 30).Map(t))
 		f.env.Exec(t, `UPDATE project_assignments SET role='dev' WHERE id=$1`, d.a1)
 		d.pm = f.env.CreateUser(t, "u-pm", 0, "project_manager")
 		return d
@@ -475,7 +436,6 @@ func TestChangeLogFailureRollsTheChangeBack(t *testing.T) {
 		var s string
 		if err := env.Pool.QueryRow(context.Background(), `SELECT
 			(SELECT COALESCE(md5(string_agg(a::text, ',' ORDER BY a.id)), '') FROM project_assignments a) || '/' ||
-			(SELECT COALESCE(md5(string_agg(j::text, ',' ORDER BY j.id)), '') FROM allocation_adjustments j) || '/' ||
 			(SELECT count(*) FROM employees)`).Scan(&s); err != nil {
 			t.Fatal(err)
 		}
@@ -510,12 +470,6 @@ func TestChangeLogFailureRollsTheChangeBack(t *testing.T) {
 		{"withdraw", 200, "withdraw", func(t *testing.T, d *data) *testutil.Resp { return d.f.withdraw(t, d.pm, d.a1, "mistake") }},
 		{"update", 200, "update", func(t *testing.T, d *data) *testutil.Resp {
 			return do(t, d, "PUT", "/api/allocations/assignments/"+itoa(d.a1), map[string]any{"role": "qa"})
-		}},
-		{"adjust", 201, "adjustment_create", func(t *testing.T, d *data) *testutil.Resp {
-			return do(t, d, "POST", "/api/allocations/adjustments", map[string]any{"assignment_id": d.a1, "month": "2024-04-01", "adjusted_pct": 10, "reason": "r"})
-		}},
-		{"approve", 204, "adjustment_approve", func(t *testing.T, d *data) *testutil.Resp {
-			return do(t, d, "POST", "/api/allocations/adjustments/"+itoa(d.adj)+"/approve", nil)
 		}},
 		{"employee", 201, "join", func(t *testing.T, d *data) *testutil.Resp {
 			return do(t, d, "POST", "/api/employees", map[string]any{"name": "Nobody", "project_id": d.f.p1})

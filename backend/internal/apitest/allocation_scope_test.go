@@ -144,8 +144,6 @@ func TestDepartmentScopeHidesOtherDepartmentsAssignmentsFromChanges(t *testing.T
 		"employee_id": f.outsideSibling, "project_id": f.project, "join_date": "2025-01-01", "allocation_pct": 100}), 404)
 	want(t, env.Do(t, f.scoped, "POST", "/api/allocations/rebalance", map[string]any{
 		"employee_id": f.outsideRoot, "shares": []map[string]any{{"assignment_id": f.aRoot, "allocation_pct": 100}}}), 404)
-	want(t, env.Do(t, f.scoped, "POST", "/api/allocations/adjustments", map[string]any{
-		"assignment_id": f.aRoot, "month": "2024-03", "adjusted_pct": 50, "reason": "x"}), 404)
 	if n := env.QueryInt(t, `SELECT count(*) FROM project_assignments WHERE id=$1 AND status='active' AND deleted_at IS NULL AND role IS NULL`, f.aRoot); n != 1 {
 		t.Fatal("a refused change must leave the assignment as it was")
 	}

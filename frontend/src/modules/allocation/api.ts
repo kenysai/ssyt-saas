@@ -77,21 +77,6 @@ export interface MonthlyAllocation {
   }[]
 }
 
-export interface AllocationAdjustment {
-  id: number
-  assignment_id: number
-  employee_id: number
-  project_id: number
-  month: string
-  original_pct: number
-  adjusted_pct: number
-  reason: string
-  approved_by?: number
-  approved_at?: string
-  created_by: string
-  created_at: string
-}
-
 export interface AllocationValidationResult {
   month: string
   total_employees: number
@@ -205,13 +190,6 @@ export interface TransferResult {
   from: ProjectAssignment
   to: ProjectAssignment
   remaining?: ProjectAssignment
-}
-
-export interface CreateAdjustmentRequest {
-  assignment_id: number
-  month: string
-  adjusted_pct: number
-  reason: string
 }
 
 // One row of the assignment change history. before/after hold only the values that changed (dates as YYYY-MM-DD);
@@ -360,29 +338,6 @@ export const allocationApi = {
 
   getAllocationAnomalies: async (month: MonthQuery): Promise<ApiResponse<AllocationValidationResult>> => {
     return apiClient.get('/api/allocations/anomalies', { params: monthParams(month) }) as Promise<ApiResponse<AllocationValidationResult>>
-  },
-
-  recalculate: async (month: MonthQuery): Promise<ApiResponse<null>> => {
-    return apiClient.post('/api/allocations/recalculate', monthParams(month)) as Promise<ApiResponse<null>>
-  },
-
-  // Adjustments
-  createAdjustment: async (data: CreateAdjustmentRequest): Promise<ApiResponse<AllocationAdjustment>> => {
-    return apiClient.post('/api/allocations/adjustments', data) as Promise<ApiResponse<AllocationAdjustment>>
-  },
-
-  listAdjustments: async (params?: {
-    employee_id?: number
-    project_id?: number
-    page?: number
-    page_size?: number
-  }): Promise<ApiResponse<PaginatedResponse<AllocationAdjustment>>> => {
-    const query = new URLSearchParams()
-    if (params?.employee_id) query.set('employee_id', String(params.employee_id))
-    if (params?.project_id) query.set('project_id', String(params.project_id))
-    if (params?.page) query.set('page', String(params.page))
-    if (params?.page_size) query.set('page_size', String(params.page_size))
-    return apiClient.get(`/api/allocations/adjustments?${query}`) as Promise<ApiResponse<PaginatedResponse<AllocationAdjustment>>>
   },
 
   // Change history

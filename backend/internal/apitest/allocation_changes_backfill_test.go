@@ -18,6 +18,27 @@ const backfillMarker = "-- ==== backfill ===="
 // run right after it, in the same migrate run.
 var backfillFixes = []string{"*_assignment_change_logs_backfill_remark.up.sql", "*_assignment_change_logs_backfill_utc.up.sql"}
 
+// legacyAdjustments creates the allocation_adjustments table, which migration 000228 drops. The backfill of 000050
+// read it, so replaying that backfill now needs the table the backfill found: this is its 000004 shape, without the
+// foreign keys and the check the replay does not use.
+func legacyAdjustments(t *testing.T, env *testutil.Env) {
+	t.Helper()
+	env.Exec(t, `CREATE TABLE allocation_adjustments (
+		id SERIAL PRIMARY KEY,
+		assignment_id INTEGER NOT NULL,
+		employee_id INTEGER NOT NULL,
+		project_id INTEGER NOT NULL,
+		month DATE NOT NULL,
+		original_pct INTEGER NOT NULL,
+		adjusted_pct INTEGER NOT NULL,
+		reason TEXT NOT NULL,
+		approved_by INTEGER,
+		approved_at TIMESTAMP,
+		created_by VARCHAR(100) NOT NULL,
+		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`)
+	t.Cleanup(func() { env.Exec(t, `DROP TABLE IF EXISTS allocation_adjustments`) })
+}
+
 // runBackfill runs the backfill part of the migration (everything after the marker line) on its own, then the
 // migrations that fix what it writes.
 func runBackfill(t *testing.T, env *testutil.Env) {
@@ -41,6 +62,7 @@ func runBackfill(t *testing.T, env *testutil.Env) {
 func TestChangeLogBackfill(t *testing.T) {
 	f := newAlloc(t)
 	env := f.env
+	legacyAdjustments(t, env)
 	approverEmp := env.Employee(t, "Approver")
 	env.Exec(t, `UPDATE users SET name='Test Full' WHERE id='t-full'`)
 
@@ -146,6 +168,7 @@ func TestChangeLogBackfill(t *testing.T) {
 func TestChangeLogBackfillPutsNotesIntoRemark(t *testing.T) {
 	f := newAlloc(t)
 	env := f.env
+	legacyAdjustments(t, env)
 	ins := func(notes any) int {
 		return env.QueryInt(t, `INSERT INTO project_assignments (employee_id, project_id, status, join_date, allocation_pct, notes)
 			VALUES ($1,$2,'active','2024-01-01',100,$3) RETURNING id`, f.emp, f.p1, notes)
@@ -256,12 +279,10 @@ func TestChangeLogBackfillReadsStoredTimesAsUTC(t *testing.T) {
 
 	f := newAlloc(t)
 	env := f.env
+	legacyAdjustments(t, env)
 	pm := env.CreateUser(t, "u-pm", 0, "project_manager")
 	left := idOf(f.join(t, f.p1, "2024-01-01", 100, nil).Map(t))
 	want(t, env.Do(t, testutil.Admin, "POST", "/api/allocations/assignments/"+itoa(left)+"/leave", map[string]any{"leave_date": "2024-06-30"}), 200)
-	running := idOf(f.join(t, f.p2, "2024-07-01", 100, nil).Map(t))
-	adj := idOf(f.adjust(t, testutil.Admin, running, 50).Map(t))
-	want(t, f.approve(t, testutil.Admin, adj), 204)
 	other := f.env.Employee(t, "Other")
 	mistake := idOf(env.Do(t, testutil.Admin, "POST", "/api/allocations/assignments",
 		map[string]any{"employee_id": other, "project_id": f.p1, "join_date": "2024-01-01"}).Map(t))
@@ -272,8 +293,6 @@ func TestChangeLogBackfillReadsStoredTimesAsUTC(t *testing.T) {
 		{"a:" + itoa(left) + ":join", "action='join' AND assignment_id=" + itoa(left)},
 		{"a:" + itoa(left) + ":leave", "action='leave' AND assignment_id=" + itoa(left)},
 		{"a:" + itoa(mistake) + ":withdraw", "action='withdraw' AND assignment_id=" + itoa(mistake)},
-		{"adj:" + itoa(adj) + ":create", "action='adjustment_create' AND assignment_id=" + itoa(running)},
-		{"adj:" + itoa(adj) + ":approve", "action='adjustment_approve' AND assignment_id=" + itoa(running)},
 	}
 	for _, p := range pairs {
 		var gap float64

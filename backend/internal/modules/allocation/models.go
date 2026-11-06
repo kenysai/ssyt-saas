@@ -45,38 +45,6 @@ type ProjectAssignment struct {
 	Project  *ProjectInfo  `json:"project,omitempty"`
 }
 
-// AllocationAdjustment represents a correction to historical allocation
-type AllocationAdjustment struct {
-	ID            int        `json:"id"`
-	AssignmentID  int        `json:"assignment_id"`
-	EmployeeID    int        `json:"employee_id"`
-	ProjectID     int        `json:"project_id"`
-	Month         time.Time  `json:"month"` // First day of the month
-	OriginalPct   int        `json:"original_pct"`
-	AdjustedPct   int        `json:"adjusted_pct"`
-	Reason        string     `json:"reason"`
-	ApprovedBy    *int       `json:"approved_by,omitempty"`
-	ApprovedAt    *time.Time `json:"approved_at,omitempty"`
-	CreatedBy     string     `json:"created_by"`
-	CreatedAt     time.Time  `json:"created_at"`
-
-	// Related data
-	Employee *EmployeeInfo `json:"employee,omitempty"`
-	Project  *ProjectInfo  `json:"project,omitempty"`
-}
-
-// AllocationSnapshot stores monthly allocation state for an employee
-type AllocationSnapshot struct {
-	ID           int        `json:"id"`
-	EmployeeID   int        `json:"employee_id"`
-	Month        time.Time  `json:"month"` // First day of the month
-	TotalPct     int        `json:"total_pct"`
-	IsValid      bool       `json:"is_valid"`
-	Projects     []ProjectAllocation `json:"projects"`
-	ComputedAt   time.Time  `json:"computed_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
-}
-
 // ProjectAllocation represents allocation for a single project in a snapshot
 type ProjectAllocation struct {
 	AssignmentID int `json:"assignment_id"`
@@ -198,13 +166,6 @@ type LeaveProjectRequest struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
-type CreateAdjustmentRequest struct {
-	AssignmentID int    `json:"assignment_id"`
-	Month        string `json:"month"` // YYYY-MM-DD (will use first day)
-	AdjustedPct  int    `json:"adjusted_pct"`
-	Reason       string `json:"reason"`
-}
-
 type AssignmentFilter struct {
 	EmployeeID *int             `json:"employee_id,omitempty"`
 	ProjectID  *int             `json:"project_id,omitempty"`
@@ -233,13 +194,6 @@ type AllocationListResponse struct {
 	Total    int                  `json:"total"`
 	Page     int                  `json:"page"`
 	PageSize int                  `json:"page_size"`
-}
-
-type AdjustmentListResponse struct {
-	Items    []*AllocationAdjustment `json:"items"`
-	Total    int                     `json:"total"`
-	Page     int                     `json:"page"`
-	PageSize int                     `json:"page_size"`
 }
 
 // Validation result types

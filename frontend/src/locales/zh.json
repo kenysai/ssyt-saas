@@ -1238,7 +1238,6 @@
       "under": "不满配"
     },
     "action": {
-      "recalculate": "重新计算",
       "joinProject": "加入新项目",
       "leave": "移出项目",
       "viewHistory": "查看历史",
@@ -1293,8 +1292,6 @@
     },
     "toast": {
       "loadFailed": "加载分配数据失败",
-      "recalcDone": "重新计算完成",
-      "recalcFailed": "重新计算失败",
       "joinSuccess": "加入项目成功",
       "joinFailed": "加入失败",
       "leaveSuccess": "撤出项目成功",
@@ -4990,10 +4987,6 @@
     "ADMIN_IMPORT_UNKNOWN_COLUMN": "表 {{table}} 中有未知列 {{column}}",
     "ADMIN_IMPORT_UNKNOWN_TABLES": "导入数据包含未知的表：{{tables}}",
     "ADMIN_IMPORT_VALUE_TOO_LONG": "表 {{table}} 的列 {{column}} 不能超过 {{max}} 个字符",
-    "ALLOCATION_ADJUSTED_PCT_OUT_OF_RANGE": "调整后占比必须在 0 到 100 之间",
-    "ALLOCATION_ADJUSTMENT_APPROVED": "该调整已审批",
-    "ALLOCATION_ADJUSTMENT_MONTH_INVALID": "调整月份格式不正确，应为 YYYY-MM-DD",
-    "ALLOCATION_ADJUSTMENT_NOT_FOUND": "调整记录不存在",
     "ALLOCATION_ALREADY_ASSIGNED": "该员工已在此项目中",
     "ALLOCATION_ALREADY_LEFT": "该员工已离开此项目",
     "ALLOCATION_CERTIFIED_AT_INVALID": "认证日期格式不正确，应为 YYYY-MM-DD",
@@ -5294,7 +5287,6 @@
     "field": {
       "account_name": "账户名称",
       "address": "地址",
-      "adjusted_pct": "调整后占比",
       "age": "年龄",
       "alias": "别名",
       "allocation_pct": "投入比例",
@@ -5370,7 +5362,6 @@
       "employee_no_prefix": "工号前缀",
       "employee_no_width": "工号位数",
       "end_date": "结束日期",
-      "end_month": "结束月份",
       "end_time": "结束时间",
       "english_name": "英文名",
       "estimated_end_date": "预计结束日期",
@@ -5491,7 +5482,6 @@
       "stability_qa": "稳定性问答",
       "stability_template": "稳定性问答模板",
       "start_date": "开始日期",
-      "start_month": "开始月份",
       "start_time": "开始时间",
       "status": "状态",
       "swift_code": "Swift 代码",
@@ -5655,7 +5645,9 @@
       "stage": "漏斗环节",
       "stale_days": "停滞天数",
       "idx": "列表序号",
-      "tables": "数据表"
+      "tables": "数据表",
+      "start_month": "开始月份",
+      "end_month": "结束月份"
     },
     "ADMIN_EXPORT_UNKNOWN_DOMAIN": "导出请求包含未知的数据域或表：{{domains}}",
     "ADMIN_IMPORT_INVALID_MODE": "无效的导入模式：{{mode}}（可选：skip、upsert、truncate）",

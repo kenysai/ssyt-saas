@@ -48,7 +48,6 @@ func TestAllocationInvalidInputIs400InChinese(t *testing.T) {
 		var s string
 		if err := f.env.Pool.QueryRow(context.Background(), `SELECT
 			(SELECT COALESCE(md5(string_agg(a::text, ',' ORDER BY a.id)), '') FROM project_assignments a) || '/' ||
-			(SELECT COALESCE(md5(string_agg(j::text, ',' ORDER BY j.id)), '') FROM allocation_adjustments j) || '/' ||
 			(SELECT COALESCE(md5(string_agg(c::text, ',' ORDER BY c.id)), '') FROM employee_client_certifications c) || '/' ||
 			(SELECT count(*) FROM employee_project_certifications) || '/' ||
 			(SELECT count(*) FROM assignment_change_logs)`).Scan(&s); err != nil {
@@ -71,13 +70,6 @@ func TestAllocationInvalidInputIs400InChinese(t *testing.T) {
 		{"update: allocation_pct over 100", "PUT", put, map[string]any{"allocation_pct": 101}, "占比必须在 0 到 100 之间"},
 		{"update: allocation_pct below 0", "PUT", put, map[string]any{"allocation_pct": -5}, "占比必须在 0 到 100 之间"},
 		{"update: planned_leave not a date", "PUT", put, map[string]any{"planned_leave": "not a date"}, "计划离开日期格式不正确，应为 YYYY-MM-DD"},
-		{"adjust: adjusted_pct over 100", "POST", "/api/allocations/adjustments",
-			map[string]any{"assignment_id": a, "month": "2024-04-01", "adjusted_pct": 101, "reason": "r"}, "调整后占比必须在 0 到 100 之间"},
-		{"adjust: adjusted_pct below 0", "POST", "/api/allocations/adjustments",
-			map[string]any{"assignment_id": a, "month": "2024-04-01", "adjusted_pct": -1, "reason": "r"}, "调整后占比必须在 0 到 100 之间"},
-		{"adjust: month not a date", "POST", "/api/allocations/adjustments",
-			map[string]any{"assignment_id": a, "month": "2024/04", "adjusted_pct": 50, "reason": "r"}, "调整月份格式不正确，应为 YYYY-MM-DD"},
-		{"list adjustments: month", "GET", "/api/allocations/adjustments?month=2024/04", nil, "月份格式不正确，应为 YYYY-MM"},
 		{"employee allocations: month", "GET", "/api/allocations/employee/" + itoa(f.emp) + "?month=April", nil, "月份格式不正确，应为 YYYY-MM"},
 		{"project allocations: month", "GET", "/api/allocations/project/" + itoa(f.p1) + "?month=2024-13", nil, "月份格式不正确，应为 YYYY-MM"},
 		{"unallocated: month", "GET", "/api/allocations/unallocated?month=x", nil, "月份格式不正确，应为 YYYY-MM"},
@@ -104,10 +96,6 @@ func TestAllocationInvalidInputIs400InChinese(t *testing.T) {
 	}
 
 	// the edges are valid: 0 and 100, and leaving on the join date itself
-	want(t, f.env.Do(t, testutil.Admin, "POST", "/api/allocations/adjustments",
-		map[string]any{"assignment_id": a, "month": "2024-04-01", "adjusted_pct": 0, "reason": "r"}), 201)
-	want(t, f.env.Do(t, testutil.Admin, "POST", "/api/allocations/adjustments",
-		map[string]any{"assignment_id": a, "month": "2024-05-01", "adjusted_pct": 100, "reason": "r"}), 201)
 	want(t, f.env.Do(t, testutil.Admin, "PUT", put, map[string]any{"allocation_pct": 100, "planned_leave": "2024-12-31"}), 200)
 	want(t, f.env.Do(t, testutil.Admin, "GET", "/api/allocations/employee/"+itoa(f.emp)+"?month=2024-03", nil), 200)
 	want(t, f.env.Do(t, testutil.Admin, "POST", put+"/leave", map[string]any{"leave_date": "2024-03-01"}), 200)

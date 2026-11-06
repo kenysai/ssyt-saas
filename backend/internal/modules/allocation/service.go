@@ -524,99 +524,6 @@ func (s *Service) WithdrawAssignment(ctx context.Context, id int, reason, by str
 	return res, nil
 }
 
-// CreateAdjustment creates an allocation adjustment record
-func (s *Service) CreateAdjustment(ctx context.Context, req *CreateAdjustmentRequest, createdBy string) (*AllocationAdjustment, error) {
-	assignment, err := s.repo.GetAssignmentByID(ctx, req.AssignmentID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get assignment: %w", err)
-	}
-	if assignment == nil {
-		return nil, apperrors.AssignmentNotFound
-	}
-	if err := s.requireAssignmentInScope(ctx, assignment); err != nil {
-		return nil, err
-	}
-
-	// Parse month
-	month, err := time.Parse("2006-01-02", req.Month)
-	if err != nil {
-		return nil, ErrAdjustmentMonthFormat
-	}
-	// Normalize to first day of month
-	month = time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, time.UTC)
-
-	// Validate adjusted percentage
-	if req.AdjustedPct < 0 || req.AdjustedPct > 100 {
-		return nil, ErrAdjustedPctRange
-	}
-
-	// Calculate original percentage for this month
-	originalPct := assignment.AllocationPct
-
-	adjustment := &AllocationAdjustment{
-		AssignmentID: req.AssignmentID,
-		EmployeeID:   assignment.EmployeeID,
-		ProjectID:    assignment.ProjectID,
-		Month:        month,
-		OriginalPct:  originalPct,
-		AdjustedPct:  req.AdjustedPct,
-		Reason:       req.Reason,
-		CreatedBy:    createdBy,
-		CreatedAt:    time.Now(),
-	}
-
-	err = s.repo.CreateAdjustment(ctx, adjustment)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create adjustment: %w", err)
-	}
-
-	return adjustment, nil
-}
-
-// ListAdjustments lists adjustments for an employee or month
-func (s *Service) ListAdjustments(ctx context.Context, employeeID *int, monthStr string) ([]*AllocationAdjustment, error) {
-	var month *time.Time
-	if monthStr != "" {
-		t, err := time.Parse("2006-01", monthStr)
-		if err != nil {
-			return nil, ErrMonthFormat
-		}
-		normalized := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC)
-		month = &normalized
-	}
-
-	adjustments, err := s.repo.ListAdjustments(ctx, employeeID, month)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list adjustments: %w", err)
-	}
-
-	// Load related data
-	for _, adj := range adjustments {
-		employee, _ := s.repo.GetEmployeeInfo(ctx, adj.EmployeeID)
-		project, _ := s.repo.GetProjectInfo(ctx, adj.ProjectID)
-		adj.Employee = employee
-		adj.Project = project
-	}
-
-	return adjustments, nil
-}
-
-// ApproveAdjustment approves an adjustment
-func (s *Service) ApproveAdjustment(ctx context.Context, id int, approvedBy *int, operator string) error {
-	adj, err := s.repo.GetAdjustmentByID(ctx, id)
-	if err != nil {
-		return err
-	}
-	if adj != nil {
-		if ok, err := s.repo.EmployeeInScope(ctx, adj.EmployeeID); err != nil {
-			return fmt.Errorf("failed to check data scope: %w", err)
-		} else if !ok {
-			return ErrAdjustmentNotFound
-		}
-	}
-	return s.repo.ApproveAdjustment(ctx, id, approvedBy, operator)
-}
-
 // GetEmployeeAllocations gets all allocations for an employee in a specific month
 func (s *Service) GetEmployeeAllocations(ctx context.Context, employeeID int, monthStr string) (*MonthlyAllocation, error) {
 	month, err := time.Parse("2006-01", monthStr)
@@ -974,13 +881,6 @@ func (s *Service) GetUnallocatedEmployees(ctx context.Context, monthStr string) 
 	}
 
 	return unallocated, nil
-}
-
-// RecalculateMonthlyAllocations recalculates all monthly allocations for the given months
-func (s *Service) RecalculateMonthlyAllocations(ctx context.Context, months []time.Time) error {
-	// This is a no-op for now as allocations are calculated on-the-fly
-	// In the future, this could pre-compute and cache allocations
-	return nil
 }
 
 // Certification operations

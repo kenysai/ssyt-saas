@@ -54,9 +54,7 @@ var noStringInput = map[string]string{
 	"POST /api/base-cities/reorder":                 "ids",
 	"PUT /api/tech-stack-configs/reorder":           "ids and orders",
 	"POST /api/employees/:id/departments":           "ids",
-	"POST /api/allocations/adjustments/:id/approve": "no body",
 	"POST /api/allocations/rebalance":               "ids and percentages",
-	"POST /api/allocations/recalculate":             "no body",
 	"POST /api/settlement/months/:month/close":      "no body",
 	"PUT /api/invoices/:id/project":                 "a project id",
 
@@ -483,8 +481,6 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 			body: map[string]any{"leave_date": "2024-06-30", "reason": "结束"}},
 		{route: "POST /api/allocations/assignments/:id/transfer", path: func() string { return "/api/allocations/assignments/" + itoa(newAssignment()) + "/transfer" }, ok: 200,
 			body: map[string]any{"target_project_id": project2, "effective_date": "2024-07-01", "role": "开发", "planned_leave": "", "notes": "备注"}},
-		{route: "POST /api/allocations/adjustments", path: fixed("/api/allocations/adjustments"), ok: 201,
-			body: map[string]any{"assignment_id": asg, "month": "2024-03-01", "adjusted_pct": 50, "reason": "调整"}},
 		{route: "POST /api/certifications", path: fixed("/api/certifications"), ok: 201,
 			body:  map[string]any{"project_id": project, "level": "L1", "certified_at": "2024-01-01", "notes": "备注"},
 			extra: func() map[string]any { return map[string]any{"employee_id": env.Employee(t, "超长认证", dept)} }},

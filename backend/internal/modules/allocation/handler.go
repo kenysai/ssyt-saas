@@ -20,14 +20,14 @@ func NewHandler(service *Service) *Handler {
 }
 
 // RegisterRoutes registers allocation and certification routes: reads require
-// allocation:view, all writes (including recalculate) require allocation:edit.
+// allocation:view, all writes require allocation:edit.
 func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
 	view := rbacMiddleware.RequireDBPermission("allocation:view")
 	edit := rbacMiddleware.RequireDBPermission("allocation:edit")
 	withdraw := rbacMiddleware.RequireDBPermission("allocation:withdraw")
 
-	// A department-scoped request sees only the employees of its departments and their assignments, adjustments and
-	// allocation figures. (Certifications are not limited yet.)
+	// A department-scoped request sees only the employees of its departments and their assignments and allocation
+	// figures. (Certifications are not limited yet.)
 	scoped := auth.ScopeContext()
 
 	assignments := r.Group("/allocations/assignments", scoped)
@@ -47,13 +47,6 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		trackingNotes.POST("", edit, h.CreateTrackingNote)
 		trackingNotes.PUT("/:id", edit, h.UpdateTrackingNote)
 		trackingNotes.DELETE("/:id", edit, h.DeleteTrackingNote)
-	}
-
-	adjustments := r.Group("/allocations/adjustments", scoped)
-	{
-		adjustments.GET("", view, h.ListAdjustments)
-		adjustments.POST("", edit, h.CreateAdjustment)
-		adjustments.POST("/:id/approve", edit, h.ApproveAdjustment)
 	}
 
 	// 项目认证路由
@@ -84,8 +77,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		allocations.GET("/unallocated", view, h.GetUnallocatedEmployees)
 		allocations.GET("/anomalies", view, h.GetAllocationAnomalies)
 		allocations.POST("/rebalance", edit, h.RebalanceEmployee)
-		allocations.POST("/recalculate", edit, h.RecalculateAllocations)
-		// 聚合查询：获取员工所有认证（客户认证 + 项目认证）
+			// 聚合查询：获取员工所有认证（客户认证 + 项目认证）
 		allocations.GET("/certifications/employee/:employee_id", view, h.GetEmployeeAllCertifications)
 		// the same for several employees at once: ?ids=1,2,3
 		allocations.GET("/certifications/employees", view, h.GetCertificationsOfEmployees)
@@ -284,83 +276,6 @@ func (h *Handler) TransferAssignment(c *gin.Context) {
 	response.OK(c, result)
 }
 
-// Adjustment handlers
-
-func (h *Handler) CreateAdjustment(c *gin.Context) {
-	var req CreateAdjustmentRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BindError(c, err)
-		return
-	}
-
-	if req.AssignmentID == 0 {
-		response.Error(c, apperrors.Required("assignment_id"))
-		return
-	}
-	if req.Month == "" {
-		response.Error(c, apperrors.Required("month"))
-		return
-	}
-	if req.Reason == "" {
-		response.Error(c, apperrors.Required("reason"))
-		return
-	}
-
-	createdBy := auth.GetUserID(c)
-	adjustment, err := h.service.CreateAdjustment(c.Request.Context(), &req, createdBy)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	response.Created(c, adjustment)
-}
-
-func (h *Handler) ListAdjustments(c *gin.Context) {
-	var employeeID *int
-	if eid := c.Query("employee_id"); eid != "" {
-		if id, err := strconv.Atoi(eid); err == nil {
-			employeeID = &id
-		}
-	}
-	month := c.Query("month")
-
-	adjustments, err := h.service.ListAdjustments(c.Request.Context(), employeeID, month)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	response.OK(c, adjustments)
-}
-
-func (h *Handler) ApproveAdjustment(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		response.Error(c, apperrors.Param("id"))
-		return
-	}
-
-	if auth.GetUserID(c) == "" {
-		response.Error(c, apperrors.Unauthorized)
-		return
-	}
-
-	// approved_by points at an employee, not at a user: an account without an employee (the dev admin) approves
-	// with it empty.
-	var approvedBy *int
-	if eid := auth.GetEmployeeID(c); eid > 0 {
-		approvedBy = &eid
-	}
-	err = h.service.ApproveAdjustment(c.Request.Context(), id, approvedBy, auth.GetUserID(c))
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	response.NoContent(c)
-}
-
 // Allocation handlers
 
 func (h *Handler) GetMonthlyAllocations(c *gin.Context) {
@@ -469,32 +384,6 @@ func (h *Handler) ValidateAllocations(c *gin.Context) {
 	}
 
 	response.OK(c, result)
-}
-
-func (h *Handler) RecalculateAllocations(c *gin.Context) {
-	var req struct {
-		Month      string `json:"month"`
-		StartMonth string `json:"start_month"`
-		EndMonth   string `json:"end_month"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BindError(c, err)
-		return
-	}
-
-	months, err := parseMonthRange(req.Month, req.StartMonth, req.EndMonth)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	err = h.service.RecalculateMonthlyAllocations(c.Request.Context(), months)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	response.OK(c, gin.H{"message": "recalculation completed"})
 }
 
 // Certification handlers

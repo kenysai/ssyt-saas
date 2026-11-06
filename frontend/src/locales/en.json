@@ -1239,7 +1239,6 @@
       "under": "Under"
     },
     "action": {
-      "recalculate": "Recalculate",
       "joinProject": "Join New Project",
       "leave": "Remove from project",
       "viewHistory": "View History",
@@ -1294,8 +1293,6 @@
     },
     "toast": {
       "loadFailed": "Failed to load allocation data",
-      "recalcDone": "Recalculation complete",
-      "recalcFailed": "Recalculation failed",
       "joinSuccess": "Joined project successfully",
       "joinFailed": "Failed to join",
       "leaveSuccess": "Left project successfully",
@@ -5024,10 +5021,6 @@
     "ADMIN_IMPORT_UNKNOWN_COLUMN": "Table {{table}} has an unknown column {{column}}.",
     "ADMIN_IMPORT_UNKNOWN_TABLES": "The import contains unknown tables: {{tables}}",
     "ADMIN_IMPORT_VALUE_TOO_LONG": "Column {{column}} of table {{table}} cannot be longer than {{max}} characters",
-    "ALLOCATION_ADJUSTED_PCT_OUT_OF_RANGE": "The adjusted percentage must be between 0 and 100.",
-    "ALLOCATION_ADJUSTMENT_APPROVED": "The adjustment is already approved.",
-    "ALLOCATION_ADJUSTMENT_MONTH_INVALID": "The adjustment month must be YYYY-MM-DD.",
-    "ALLOCATION_ADJUSTMENT_NOT_FOUND": "The adjustment does not exist.",
     "ALLOCATION_ALREADY_ASSIGNED": "The employee is already on this project.",
     "ALLOCATION_ALREADY_LEFT": "The employee has already left this project.",
     "ALLOCATION_CERTIFIED_AT_INVALID": "The certification date must be YYYY-MM-DD.",
@@ -5328,7 +5321,6 @@
     "field": {
       "account_name": "Account name",
       "address": "Address",
-      "adjusted_pct": "Adjusted share",
       "age": "Age",
       "alias": "Alias",
       "allocation_pct": "Allocation percentage",
@@ -5404,7 +5396,6 @@
       "employee_no_prefix": "Employee number prefix",
       "employee_no_width": "Number of digits",
       "end_date": "End date",
-      "end_month": "End month",
       "end_time": "End time",
       "english_name": "English name",
       "estimated_end_date": "Estimated end date",
@@ -5525,7 +5516,6 @@
       "stability_qa": "Stability Q&A",
       "stability_template": "Stability Q&A template",
       "start_date": "Start date",
-      "start_month": "Start month",
       "start_time": "Start time",
       "status": "Status",
       "swift_code": "Swift code",
@@ -5689,7 +5679,9 @@
       "stage": "Funnel stage",
       "stale_days": "Days without progress",
       "idx": "List index",
-      "tables": "Tables"
+      "tables": "Tables",
+      "start_month": "Start month",
+      "end_month": "End month"
     },
     "ADMIN_EXPORT_UNKNOWN_DOMAIN": "The export request contains unknown data domains or tables: {{domains}}",
     "ADMIN_IMPORT_INVALID_MODE": "Invalid import mode: {{mode}} (expected skip, upsert, or truncate)",

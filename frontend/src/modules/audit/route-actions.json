@@ -42,7 +42,6 @@
   "purge_expired",
   "reanalyze",
   "rebalance",
-  "recalculate",
   "recommend",
   "reject",
   "reorder",

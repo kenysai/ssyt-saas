@@ -17,14 +17,12 @@ var (
 	ErrRangeTooLong  = apperrors.Def(http.StatusBadRequest, "ALLOCATION_RANGE_TOO_LONG", "时间范围不能超过 12 个月").With("max", MaxRangeMonths)
 
 	// Dates and percentages of a request.
-	ErrJoinDateFormat        = apperrors.Def(http.StatusBadRequest, "ALLOCATION_JOIN_DATE_INVALID", "加入日期格式不正确，应为 YYYY-MM-DD")
-	ErrLeaveDateFormat       = apperrors.Def(http.StatusBadRequest, "ALLOCATION_LEAVE_DATE_INVALID", "离开日期格式不正确，应为 YYYY-MM-DD")
-	ErrPlannedLeaveFormat    = apperrors.Def(http.StatusBadRequest, "ALLOCATION_PLANNED_LEAVE_INVALID", "计划离开日期格式不正确，应为 YYYY-MM-DD")
-	ErrLeaveBeforeJoin       = apperrors.Def(http.StatusBadRequest, "ALLOCATION_LEAVE_BEFORE_JOIN", "离开日期不能早于加入日期")
-	ErrAllocationPctRange    = apperrors.Def(http.StatusBadRequest, "ALLOCATION_PCT_OUT_OF_RANGE", "占比必须在 0 到 100 之间")
-	ErrAdjustedPctRange      = apperrors.Def(http.StatusBadRequest, "ALLOCATION_ADJUSTED_PCT_OUT_OF_RANGE", "调整后占比必须在 0 到 100 之间")
-	ErrAdjustmentMonthFormat = apperrors.Def(http.StatusBadRequest, "ALLOCATION_ADJUSTMENT_MONTH_INVALID", "调整月份格式不正确，应为 YYYY-MM-DD")
-	ErrCertifiedAtFormat     = apperrors.Def(http.StatusBadRequest, "ALLOCATION_CERTIFIED_AT_INVALID", "认证日期格式不正确，应为 YYYY-MM-DD")
+	ErrJoinDateFormat     = apperrors.Def(http.StatusBadRequest, "ALLOCATION_JOIN_DATE_INVALID", "加入日期格式不正确，应为 YYYY-MM-DD")
+	ErrLeaveDateFormat    = apperrors.Def(http.StatusBadRequest, "ALLOCATION_LEAVE_DATE_INVALID", "离开日期格式不正确，应为 YYYY-MM-DD")
+	ErrPlannedLeaveFormat = apperrors.Def(http.StatusBadRequest, "ALLOCATION_PLANNED_LEAVE_INVALID", "计划离开日期格式不正确，应为 YYYY-MM-DD")
+	ErrLeaveBeforeJoin    = apperrors.Def(http.StatusBadRequest, "ALLOCATION_LEAVE_BEFORE_JOIN", "离开日期不能早于加入日期")
+	ErrAllocationPctRange = apperrors.Def(http.StatusBadRequest, "ALLOCATION_PCT_OUT_OF_RANGE", "占比必须在 0 到 100 之间")
+	ErrCertifiedAtFormat  = apperrors.Def(http.StatusBadRequest, "ALLOCATION_CERTIFIED_AT_INVALID", "认证日期格式不正确，应为 YYYY-MM-DD")
 
 	// Splitting an employee's 100% across parallel assignments. ErrSharesRange carries {max}: 100, or 99 for the
 	// share of a new assignment that runs next to others; ErrSharesSum carries the {total} that was sent.
@@ -49,10 +47,6 @@ var (
 	// ErrOverlapsEnded: the new period shares days with an assignment of the person that has ended, so both would
 	// count for those days. details: reason "overlaps_ended_assignment" (the screen reads it), project, join_date, end_date.
 	ErrOverlapsEnded = apperrors.Def(http.StatusConflict, "ALLOCATION_OVERLAPS_ENDED", "新的时间段与已结束的分配“{{project}}”（{{join_date}} ~ {{end_date}}）重叠")
-
-	// Adjustments.
-	ErrAdjustmentNotFound = apperrors.Def(http.StatusNotFound, "ALLOCATION_ADJUSTMENT_NOT_FOUND", "调整记录不存在")
-	ErrAdjustmentApproved = apperrors.Def(http.StatusConflict, "ALLOCATION_ADJUSTMENT_APPROVED", "该调整已审批")
 
 	// Certifications.
 	ErrCertFilterRequired       = apperrors.Def(http.StatusBadRequest, "ALLOCATION_CERT_FILTER_REQUIRED", "请指定员工或项目")

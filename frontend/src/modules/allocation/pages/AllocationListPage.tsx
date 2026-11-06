@@ -18,7 +18,7 @@ import {
   IconButton,
   Tooltip,
 } from '@mui/material'
-import { Add as AddIcon, Calculate as CalculateIcon, Edit as EditIcon, Refresh as RefreshIcon, Download as DownloadIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, Search as SearchIcon } from '@mui/icons-material'
+import { Add as AddIcon, Edit as EditIcon, Refresh as RefreshIcon, Download as DownloadIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, Search as SearchIcon } from '@mui/icons-material'
 import { GridColDef } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -197,18 +197,7 @@ export function AllocationListPage() {
 
   const invalidateAllocations = () => queryClient.invalidateQueries({ queryKey: ['allocations'] })
 
-  const recalcMutation = useMutation({
-    mutationFn: (r: MonthRange) => allocationApi.recalculate(r),
-    onSuccess: () => {
-      toast.success(t('allocation.toast.recalcDone'))
-      invalidateAllocations()
-    },
-    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('allocation.toast.recalcFailed'))),
-  })
-
-  const loading = monthlyFetching || recalcMutation.isPending
-
-  const handleRecalculate = () => recalcMutation.mutate(range)
+  const loading = monthlyFetching
 
   const handleOpenOperationDrawer = useCallback((employeeId: number, employeeName: string) => {
     setSelectedEmployee({ id: employeeId, name: employeeName })
@@ -410,9 +399,6 @@ export function AllocationListPage() {
               </IconButton>
             </Tooltip>
             <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
-            {canEditAllocation && (
-              <Button variant="outlined" startIcon={<CalculateIcon />} onClick={handleRecalculate} disabled={loading}>{t('allocation.action.recalculate')}</Button>
-            )}
           </>
         }
         filters={
