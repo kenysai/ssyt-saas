@@ -4,7 +4,7 @@ import { Close as CloseIcon } from '@mui/icons-material'
 import { useTranslation } from 'react-i18next'
 
 // Drawer widths on desktop; on a phone the drawer is always full width.
-const WIDTHS = { sm: 420, md: 560, lg: 720 }
+const WIDTHS = { sm: 420, md: 560, lg: 720, xl: 1080 }
 
 interface DetailDrawerProps {
   open: boolean

@@ -79,6 +79,14 @@ test.describe('projects', () => {
     const dialog = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: proj.name }) })
     await expect(dialog.getByRole('row').filter({ hasText: emp.name })).toContainText('100%')
     await expect(dialog.getByRole('row').filter({ hasText: emp.name })).toContainText('Dev')
+
+    // The ten columns must fit the widened drawer: a 720px drawer left them scrolling sideways and wrapping.
+    const width = await dialog.evaluate((el) => {
+      const table = el.querySelector('table') as HTMLElement
+      const container = table.parentElement as HTMLElement
+      return { table: table.scrollWidth, container: container.clientWidth }
+    })
+    expect(width.table, 'the team table fits the drawer instead of being squeezed').toBeLessThanOrEqual(width.container + 1)
   })
   test('editing a project with dates fills the date fields back and saves; billing fields are editable', async ({ page }) => {
     const proj = await api.post<{ id: number; name: string }>('/api/projects', {

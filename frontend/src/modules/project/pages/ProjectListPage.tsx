@@ -1654,7 +1654,7 @@ export function ProjectListPage() {
         open={detailDrawerOpen}
         onClose={() => setDetailDrawerOpen(false)}
         title={selectedProject ? t('project.detail.title', { name: selectedProject.name }) : ''}
-        size={detailTab === 'team' ? 'lg' : 'md'}
+        size={detailTab === 'team' ? 'xl' : 'md'}
         actions={selectedProject && canEdit && (
           <>
             <IconButton size="small" onClick={() => handleEdit(selectedProject)} title={t('common.action.edit')}>
@@ -1901,7 +1901,7 @@ export function ProjectListPage() {
                       <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>{t('project.members.noMatch')}</Typography>
                     ) : (
                       <TableContainer sx={{ overflowX: 'auto' }}>
-                        <Table size="small" sx={{ minWidth: 820 }}>
+                        <Table size="small" sx={{ minWidth: 1000 }}>
                           <TableHead>
                             <TableRow>
                               <TableCell>{t('project.members.employee')}</TableCell>
