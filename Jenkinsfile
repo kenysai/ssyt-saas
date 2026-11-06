@@ -84,7 +84,13 @@ pipeline {
             steps {
                 sh '''
                     echo "Building images (forcing rebuild to ensure latest code)..."
-                    docker compose -f $COMPOSE_FILE build --pull
+                    # Docker Hub is flaky from this host: metadata requests time out even though
+                    # the images are cached locally. Fall back to those cached base images so a
+                    # registry outage does not block the deploy.
+                    docker compose -f $COMPOSE_FILE build --pull || {
+                        echo "⚠ Could not refresh base images from the registry; rebuilding with the images already on this host..."
+                        docker compose -f $COMPOSE_FILE build
+                    }
                 '''
             }
         }
