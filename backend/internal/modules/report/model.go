@@ -289,7 +289,7 @@ type CertificationCoverageItem struct {
 	ClientName         *string             `json:"client_name"`
 	Status             string              `json:"status"`
 	RequiredCertLevels []string            `json:"required_cert_levels"`
-	ActiveMemberCount  int                 `json:"active_member_count"`
+	ActiveMemberCount  int                 `json:"active_member_count"` // members holding an assignment today
 	CertifiedCount     int                 `json:"certified_count"`
 	UncertifiedCount   int                 `json:"uncertified_count"`
 	CoverageRate       float64             `json:"coverage_rate"`
@@ -311,7 +311,7 @@ type ProjectChurnItem struct {
 	ClientID       *int    `json:"client_id"`
 	ClientName     *string `json:"client_name"`
 	Status         string  `json:"status"`
-	CurrentMembers int     `json:"current_members"`
+	CurrentMembers int     `json:"current_members"` // members holding an assignment today
 	JoinedCount    int     `json:"joined_count"`
 	LeftCount      int     `json:"left_count"`
 	TransferredIn  int     `json:"transferred_in"`

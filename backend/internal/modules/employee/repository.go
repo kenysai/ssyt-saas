@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/allocation"
 	"github.com/dgt-saas/backend/internal/modules/employment"
 	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/dgt-saas/backend/internal/pkg/textkey"
@@ -282,13 +283,13 @@ func (r *Repository) List(ctx context.Context, filter *EmployeeFilter) ([]*Emplo
 			conditions = append(conditions, `NOT EXISTS (
 				SELECT 1 FROM project_assignments pa
 				JOIN projects p ON p.id = pa.project_id AND p.deleted_at IS NULL
-				WHERE pa.employee_id = e.id AND pa.deleted_at IS NULL AND pa.status = 'active'
+				WHERE pa.employee_id = e.id AND `+allocation.HeldOn("pa", employment.TodaySQL)+`
 			)`)
 		} else {
 			conditions = append(conditions, fmt.Sprintf(`EXISTS (
 				SELECT 1 FROM project_assignments pa
 				JOIN projects p ON p.id = pa.project_id AND p.deleted_at IS NULL
-				WHERE pa.employee_id = e.id AND pa.project_id = $%d AND pa.deleted_at IS NULL AND pa.status = 'active'
+				WHERE pa.employee_id = e.id AND pa.project_id = $%d AND `+allocation.HeldOn("pa", employment.TodaySQL)+`
 			)`, argIndex))
 			args = append(args, *filter.ProjectID)
 			argIndex++
@@ -881,8 +882,8 @@ func (r *Repository) loadWorkplaces(ctx context.Context, emps ...*Employee) erro
 	return nil
 }
 
-// loadProjects fills emp.Projects with each employee's active assignments, using one query. Projects that
-// were deleted are left out.
+// loadProjects fills emp.Projects with each employee's assignments held today, using one query. Projects that
+// were deleted are left out, and so is an assignment that has ended or has not started yet.
 func (r *Repository) loadProjects(ctx context.Context, emps ...*Employee) error {
 	byEmp := make(map[int]*Employee, len(emps))
 	ids := make([]int, 0, len(emps))
@@ -898,7 +899,7 @@ func (r *Repository) loadProjects(ctx context.Context, emps ...*Employee) error 
 			COALESCE(pa.role, ''), to_char(pa.join_date, 'YYYY-MM-DD')
 		FROM project_assignments pa
 		JOIN projects p ON p.id = pa.project_id AND p.deleted_at IS NULL
-		WHERE pa.employee_id = ANY($1) AND pa.deleted_at IS NULL AND pa.status = 'active'
+		WHERE pa.employee_id = ANY($1) AND `+allocation.HeldOn("pa", employment.TodaySQL)+`
 		ORDER BY pa.employee_id, pa.join_date, pa.id`, ids)
 	if err != nil {
 		return fmt.Errorf("failed to load employee projects: %w", err)

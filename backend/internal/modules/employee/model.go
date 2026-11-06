@@ -73,7 +73,7 @@ type Employee struct {
 
 	// Relations
 	Departments []*EmployeeDepartment `json:"departments"`
-	// Projects are the active project assignments; filled by the list endpoint only.
+	// Projects are the project assignments held today; filled by the list endpoint only.
 	Projects []*ProjectInfo `json:"projects,omitempty"`
 
 	// Computed fields

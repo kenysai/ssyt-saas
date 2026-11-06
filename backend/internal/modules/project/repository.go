@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/allocation"
+	"github.com/dgt-saas/backend/internal/modules/employment"
 	"github.com/dgt-saas/backend/internal/pkg/datascope"
 	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/jackc/pgx/v5"
@@ -436,7 +438,7 @@ func (r *Repository) ListProjects(ctx context.Context, filter *ProjectFilter) ([
 			p.client_owner_name, p.client_owner_phone,
 			p.created_at, p.updated_at, p.deleted_at,
 			(SELECT COUNT(*) FROM project_assignments a
-			 WHERE a.project_id = p.id AND a.status = 'active' AND a.deleted_at IS NULL) AS member_count,
+			 WHERE a.project_id = p.id AND `+allocation.HeldOn("a", employment.TodaySQL)+`) AS member_count,
 			ip.id, ip.name, ip.address, ip.note, ip.use_count
 		FROM projects p LEFT JOIN invoice_parties ip ON ip.id = p.invoice_party_id AND ip.deleted_at IS NULL
 		WHERE %s

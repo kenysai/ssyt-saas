@@ -588,7 +588,8 @@ func (r *Repository) ListCertificationCoverage(ctx context.Context, f *Certifica
 		return projects, nil
 	}
 
-	// Query active members and whether they hold any valid project or client certification for the project.
+	// Query the members on the project today and whether they hold any valid project or client certification for it.
+	// "Today" is the same pair of predicates the allocation pages use (see allocation.HeldOn).
 	memberArgs := []any{projectIDs}
 	empScopeCond := "TRUE"
 	if ids, scoped := datascope.From(ctx); scoped {
@@ -612,9 +613,10 @@ func (r *Repository) ListCertificationCoverage(ctx context.Context, f *Certifica
 		       ) AS is_certified
 		FROM project_assignments pa
 		JOIN projects p ON p.id = pa.project_id
-		JOIN employees e ON e.id = pa.employee_id AND e.deleted_at IS NULL AND e.status = 'active'
-		WHERE pa.project_id = ANY($1) AND pa.status = 'active' AND pa.deleted_at IS NULL AND (%s)
-		ORDER BY pa.project_id, e.id`, empScopeCond)
+		JOIN employees e ON e.id = pa.employee_id AND %s
+		WHERE pa.project_id = ANY($1) AND %s AND (%s)
+		ORDER BY pa.project_id, e.id`,
+		employment.EmployedOn("e", employment.TodaySQL), allocation.HeldOn("pa", employment.TodaySQL), empScopeCond)
 
 	mRows, err := r.pool.Query(ctx, memberQuery, memberArgs...)
 	if err != nil {
@@ -701,8 +703,8 @@ func (r *Repository) ListProjectChurn(ctx context.Context, f *ProjectChurnFilter
 		WITH active_counts AS (
 			SELECT pa.project_id, COUNT(DISTINCT pa.employee_id) AS current_members
 			FROM project_assignments pa
-			JOIN employees e ON e.id = pa.employee_id AND e.deleted_at IS NULL AND e.status = 'active'
-			WHERE pa.status = 'active' AND pa.deleted_at IS NULL AND (%s)
+			JOIN employees e ON e.id = pa.employee_id AND %s
+			WHERE %s AND (%s)
 			GROUP BY pa.project_id
 		),
 		event_counts AS (
@@ -752,6 +754,7 @@ func (r *Repository) ListProjectChurn(ctx context.Context, f *ProjectChurnFilter
 		LEFT JOIN event_counts ec ON ec.project_id = p.id
 		WHERE %s
 		ORDER BY COALESCE(c.name, ''), p.name, p.id`,
+		employment.EmployedOn("e", employment.TodaySQL), allocation.HeldOn("pa", employment.TodaySQL),
 		empScopeCond, logScopeCond, logScopeCond, logScopeCond, projWhere)
 
 	rows, err := r.pool.Query(ctx, query, args...)
