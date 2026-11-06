@@ -118,7 +118,7 @@ describe('AllocationChangeLogPage', () => {
     const spy = vi.spyOn(allocationApi, 'listChanges').mockResolvedValue(pageOf([row({})], 145))
     show()
     await screen.findByText('张三 加入 A，占比 40%，自 2026-03-01')
-    await userEvent.click(screen.getByRole('button', { name: 'Go to next page' }))
+    await userEvent.click(screen.getByRole('button', { name: '下一页' }))
     await waitFor(() => expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
     await userEvent.click(screen.getByRole('switch', { name: '仅有备注' }))

@@ -1201,6 +1201,17 @@
       "all": "全部人员",
       "issues": "异常列表"
     },
+    "issue": {
+      "type": {
+        "over_allocated": "超配",
+        "under_allocated": "不满配"
+      },
+      "message": {
+        "over": "超配：{{pct}}%（超过 100%）",
+        "under": "不满配：{{pct}}%（低于 100%）",
+        "abnormal": "{{total}} 个月中有 {{abnormal}} 个月异常"
+      }
+    },
     "filter": {
       "stateOption": {
         "over": "超配（大于 100%）",

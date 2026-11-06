@@ -166,3 +166,35 @@ describe('AllocationListPage: joining a project', () => {
     await waitFor(() => expect(monthly.mock.calls.length).toBeGreaterThan(before))
   })
 })
+
+describe('AllocationListPage: the issue list speaks Chinese', () => {
+  it('shows the translated issue type and message, not the API values', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(allocationApi, 'getMonthlyAllocations').mockResolvedValue(ok([{ ...row, total_pct: 200 }]) as never)
+    vi.spyOn(allocationApi, 'getAllocationAnomalies').mockResolvedValue(ok({
+      month: '2026-11',
+      total_employees: 1,
+      valid_count: 0,
+      invalid_count: 1,
+      issues: [{
+        employee_id: 1,
+        employee_name: '程祥',
+        total_pct: 200,
+        issue_type: 'over_allocated',
+        message: 'Over-allocated: 200% (exceeds 100%)',
+        month_count: 1,
+      }],
+    }) as never)
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 100 }) as never)
+    vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments: [] }) as never)
+
+    renderWithProviders(<AllocationListPage />)
+    await user.click(await screen.findByRole('tab', { name: '异常列表' }))
+
+    const issueRow = (await screen.findByText('程祥')).closest('[role="row"]') as HTMLElement
+    expect(within(issueRow).getByText('超配')).toBeInTheDocument()
+    expect(within(issueRow).getByText('超配：200%（超过 100%）')).toBeInTheDocument()
+    expect(screen.queryByText('over_allocated')).not.toBeInTheDocument()
+    expect(screen.queryByText('Over-allocated: 200% (exceeds 100%)')).not.toBeInTheDocument()
+  })
+})

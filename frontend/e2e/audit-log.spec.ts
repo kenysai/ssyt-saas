@@ -194,7 +194,7 @@ test.describe('who may open the audit log', () => {
   /** The role list is paginated and ordered by id: the one just created is on the last page. */
   async function findRoleRow(page: Page, name: string) {
     const row = gridRow(page, name)
-    const next = page.getByRole('button', { name: 'Go to next page' })
+    const next = page.getByRole('button', { name: /下一页|Go to next page/ })
     for (let i = 0; i < 20 && (await row.count()) === 0; i++) {
       if (await next.isDisabled()) break
       await next.click()
@@ -251,7 +251,7 @@ test.describe('who may open the audit log', () => {
     // the administrator grants it in the role editor, where the permission is listed under its own heading
     await page.goto('/system-settings')
     await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
-    await page.getByRole('combobox', { name: /Rows per page/ }).click()
+    await page.getByRole('combobox', { name: /每页行数|Rows per page/ }).click()
     await page.getByRole('option', { name: '100', exact: true }).click()
     const roleRow = await findRoleRow(page, role.name)
     await expect(roleRow).toBeVisible()

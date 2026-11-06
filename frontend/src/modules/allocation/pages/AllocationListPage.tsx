@@ -35,6 +35,7 @@ import { useAuthStore } from '@/store/authStore'
 import { RemoveAssignmentDialog } from '../components/RemoveAssignmentDialog'
 import { AssignmentProfileDialog } from '../components/AssignmentProfileDialog'
 import { apiErrorMessage } from '@/utils/apiError'
+import { issueDescription, issueTypeLabel } from '../issueText'
 
 // Backend clamps page_size to this; these lookups need the full dataset.
 const FULL_PAGE_SIZE = 1000
@@ -291,7 +292,7 @@ export function AllocationListPage() {
       width: 100,
       valueGetter: (value) => `${value}%`,
     },
-    { field: 'issue_type', headerName: t('allocation.column.issueType'), width: 120 },
+    { field: 'issue_type', headerName: t('allocation.column.issueType'), width: 120, valueGetter: (value) => issueTypeLabel(t, value) },
     ...(isPeriod ? [{
       field: 'months',
       headerName: t('allocation.column.abnormalMonths'),
@@ -300,7 +301,7 @@ export function AllocationListPage() {
       valueGetter: (value: { month: string; total_pct: number }[] | undefined) =>
         (value ?? []).map(m => `${m.month}: ${m.total_pct}%`).join('; '),
     } satisfies GridColDef] : []),
-    { field: 'message', headerName: t('allocation.column.description'), flex: 1 },
+    { field: 'message', headerName: t('allocation.column.description'), flex: 1, valueGetter: (_value, row) => issueDescription(t, row) },
   ], [t, isPeriod])
 
   const currentEmployeeAssignments = selectedEmployee ? getEmployeeAssignments(selectedEmployee.id) : []
@@ -346,12 +347,12 @@ export function AllocationListPage() {
           [
             { header: t('allocation.column.employee'), value: (r) => r.employee_name },
             { header: t('allocation.column.totalPct'), value: (r) => `${r.total_pct}%` },
-            { header: t('allocation.column.issueType'), value: (r) => r.issue_type },
+            { header: t('allocation.column.issueType'), value: (r) => issueTypeLabel(t, r.issue_type) },
             ...(isPeriod ? [{
               header: t('allocation.column.abnormalMonths'),
               value: (r: AllocationValidationResult['issues'][number]) => (r.months ?? []).map((m) => `${m.month}: ${m.total_pct}%`).join('; '),
             }] : []),
-            { header: t('allocation.column.description'), value: (r) => r.message },
+            { header: t('allocation.column.description'), value: (r) => issueDescription(t, r) },
           ],
           validationResult?.issues ?? [],
         )

@@ -318,6 +318,7 @@ func TestAllocationRangeOverAllocatedMonth(t *testing.T) {
 			TotalPct   int    `json:"total_pct"`
 			IssueType  string `json:"issue_type"`
 			Message    string `json:"message"`
+			MonthCount int    `json:"month_count"`
 			Months     []struct {
 				Month     string `json:"month"`
 				TotalPct  int    `json:"total_pct"`
@@ -330,7 +331,7 @@ func TestAllocationRangeOverAllocatedMonth(t *testing.T) {
 		t.Fatalf("%s", r)
 	}
 	is := res.Issues[0]
-	if is.EmployeeID != f.emp || is.IssueType != "over_allocated" || is.TotalPct != row.TotalPct || len(is.Months) != len(row.AbnormalMonths) {
+	if is.EmployeeID != f.emp || is.IssueType != "over_allocated" || is.TotalPct != row.TotalPct || is.MonthCount != 4 || len(is.Months) != len(row.AbnormalMonths) {
 		t.Fatalf("%+v", is)
 	}
 	found := false

@@ -88,6 +88,7 @@ export interface AllocationValidationResult {
     total_pct: number
     issue_type: string
     message: string
+    month_count: number
     months?: { month: string; total_pct: number; issue_type: string }[]
   }[]
 }

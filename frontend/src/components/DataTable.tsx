@@ -1,4 +1,6 @@
+import { useMemo } from 'react'
 import { DataGrid, useGridRootProps, type DataGridProps, type GridColDef, type GridRowParams, type GridValidRowModel } from '@mui/x-data-grid'
+import { enUS, zhCN } from '@mui/x-data-grid/locales'
 import { Box, Typography, type SxProps, type Theme } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { PAGE_SIZE_OPTIONS } from './pageSize'
@@ -117,6 +119,7 @@ function shouldIgnoreRowClick(event: React.MouseEvent<HTMLElement>): boolean {
 }
 
 export function DataTable<R extends GridValidRowModel>(props: DataGridProps<R>) {
+  const { t, i18n } = useTranslation()
   const {
     sx,
     columns,
@@ -126,8 +129,19 @@ export function DataTable<R extends GridValidRowModel>(props: DataGridProps<R>) 
     disableVirtualization,
     onRowClick,
     slots,
+    localeText,
     ...rest
   } = props
+  const gridLocale = (i18n.language?.startsWith('en') ? enUS : zhCN).components.MuiDataGrid.defaultProps.localeText
+  const mergedLocaleText = useMemo(
+    () => ({
+      ...gridLocale,
+      // The grid's own "no rows" text differs from the app's; the custom overlay below shows this one.
+      noRowsLabel: t('common.message.noRecords'),
+      ...localeText,
+    }),
+    [gridLocale, localeText, t],
+  )
   const handleRowClick: DataGridProps<R>['onRowClick'] = onRowClick
     ? (params: GridRowParams<R>, event, details) => {
         if (shouldIgnoreRowClick(event)) return
@@ -148,6 +162,7 @@ export function DataTable<R extends GridValidRowModel>(props: DataGridProps<R>) 
       pageSizeOptions={pageSizeOptions ?? PAGE_SIZE_OPTIONS}
       columns={ensureFlexBeforeActions(columns)}
       onRowClick={handleRowClick}
+      localeText={mergedLocaleText}
       slots={{ noRowsOverlay: EmptyRowsOverlay, noResultsOverlay: EmptyRowsOverlay, ...slots }}
       {...rest}
       sx={mergedSx}

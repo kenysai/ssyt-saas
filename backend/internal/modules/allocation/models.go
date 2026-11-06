@@ -212,6 +212,9 @@ type AllocationIssue struct {
 	TotalPct     int    `json:"total_pct"`
 	IssueType    string `json:"issue_type"` // "over_allocated", "under_allocated"
 	Message      string `json:"message"`
+	// MonthCount is how many months the period covers; 1 for a single-month query. The client
+	// localizes "Abnormal in X of Y months" from it without parsing Message.
+	MonthCount int `json:"month_count"`
 	// Period queries only: the abnormal months.
 	Months []IssueMonth `json:"months,omitempty"`
 }

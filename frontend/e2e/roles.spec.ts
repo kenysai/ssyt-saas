@@ -5,7 +5,7 @@ import { Api, gridRow, t, uniq } from './helpers'
 // the role editor, which warns when a shown menu would open to a page the role cannot read.
 // This table starts on 100 rows; the helper is kept so a page big enough for every role is explicit.
 async function showAllRoles(page: Page) {
-  await page.getByRole('combobox', { name: /Rows per page/ }).click()
+  await page.getByRole('combobox', { name: /每页行数|Rows per page/ }).click()
   await page.getByRole('option', { name: '100', exact: true }).click()
 }
 

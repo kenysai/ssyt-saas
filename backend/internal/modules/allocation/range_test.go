@@ -102,16 +102,16 @@ func TestAggregateIssue(t *testing.T) {
 	}
 	// single month keeps legacy wording
 	is := aggregateIssue([]*MonthlyAllocation{mon("2024-01", 200)})
-	if is.IssueType != "over_allocated" || is.Message != "Over-allocated: 200% (exceeds 100%)" || is.Months != nil {
+	if is.IssueType != "over_allocated" || is.Message != "Over-allocated: 200% (exceeds 100%)" || is.Months != nil || is.MonthCount != 1 {
 		t.Fatalf("%+v", is)
 	}
 	is = aggregateIssue([]*MonthlyAllocation{mon("2024-01", 0)})
-	if is.IssueType != "under_allocated" || is.Message != "Under-allocated: 0% (below 100%)" {
+	if is.IssueType != "under_allocated" || is.Message != "Under-allocated: 0% (below 100%)" || is.MonthCount != 1 {
 		t.Fatalf("%+v", is)
 	}
 	// period: any over month -> over_allocated
 	is = aggregateIssue([]*MonthlyAllocation{mon("2024-01", 100), mon("2024-02", 200), mon("2024-03", 50), mon("2024-04", 100)})
-	if is.IssueType != "over_allocated" || is.TotalPct != 113 || is.Message != "Abnormal in 2 of 4 months" || len(is.Months) != 2 ||
+	if is.IssueType != "over_allocated" || is.TotalPct != 113 || is.Message != "Abnormal in 2 of 4 months" || len(is.Months) != 2 || is.MonthCount != 4 ||
 		is.Months[0] != (IssueMonth{"2024-02", 200, "over_allocated"}) || is.Months[1] != (IssueMonth{"2024-03", 50, "under_allocated"}) {
 		t.Fatalf("%+v", is)
 	}

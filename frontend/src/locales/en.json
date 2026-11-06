@@ -1202,6 +1202,17 @@
       "all": "Everyone",
       "issues": "Issue List"
     },
+    "issue": {
+      "type": {
+        "over_allocated": "Over-allocated",
+        "under_allocated": "Under-allocated"
+      },
+      "message": {
+        "over": "Over-allocated: {{pct}}% (exceeds 100%)",
+        "under": "Under-allocated: {{pct}}% (below 100%)",
+        "abnormal": "Abnormal in {{abnormal}} of {{total}} months"
+      }
+    },
     "filter": {
       "stateOption": {
         "over": "Over (above 100%)",

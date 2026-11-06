@@ -48,6 +48,14 @@ describe('DataTable', () => {
     spy.mockRestore()
   })
 
+  it('uses the active language for the grid chrome and keeps the app no-records text', () => {
+    renderWithProviders(<DataTable rows={[]} columns={columns} />)
+
+    expect(screen.getByText('每页行数:')).toBeInTheDocument()
+    expect(screen.queryByText(/Rows per page/)).not.toBeInTheDocument()
+    expect(screen.getByText('无记录')).toBeInTheDocument()
+  })
+
   it('populates selection.ids with explicit row IDs when clicking the header select-all checkbox', async () => {
     const onSelectionChange = vi.fn()
     renderWithProviders(

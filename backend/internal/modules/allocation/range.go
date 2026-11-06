@@ -122,7 +122,7 @@ func aggregateIssue(perMonth []*MonthlyAllocation) *AllocationIssue {
 	if len(abn) == 0 {
 		return nil
 	}
-	issue := &AllocationIssue{EmployeeID: perMonth[0].EmployeeID, EmployeeName: perMonth[0].EmployeeName}
+	issue := &AllocationIssue{EmployeeID: perMonth[0].EmployeeID, EmployeeName: perMonth[0].EmployeeName, MonthCount: n}
 	if n == 1 {
 		t := perMonth[0].TotalPct
 		issue.TotalPct = t
