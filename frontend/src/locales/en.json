@@ -145,7 +145,7 @@
     "departments": "Organization",
     "employees": "Employees",
     "projects": "Projects",
-    "allocation": "Allocation",
+    "allocation": "Resource scheduling",
     "allocationOverview": "Overview",
     "allocationChanges": "Change history",
     "hr": "Recruitment",
@@ -1188,11 +1188,11 @@
       "transferFailed": "Failed to move to the new project"
     },
     "tab": {
-      "overview": "Allocation Overview",
+      "scheduling": "To schedule (today)",
+      "all": "Everyone",
       "issues": "Issue List"
     },
     "filter": {
-      "state": "Current allocation",
       "stateOption": {
         "over": "Over (above 100%)",
         "idle": "Idle (nothing assigned)",
@@ -1220,7 +1220,8 @@
       "project": "Project",
       "change": "Change",
       "remark": "Remark / reason",
-      "operator": "Operator"
+      "operator": "Operator",
+      "department": "Department that month"
     },
     "status": {
       "normal": "Normal",
@@ -1232,15 +1233,15 @@
       "anomalies": "Found {{count}} allocation anomalies"
     },
     "stat": {
-      "totalEmployees": "Total Employees",
-      "normalCount": "Normal",
-      "abnormalCount": "Abnormal"
+      "scoped": "{{count}} people",
+      "over": "Over",
+      "idle": "Idle",
+      "under": "Under"
     },
     "action": {
       "recalculate": "Recalculate",
       "joinProject": "Join New Project",
       "leave": "Remove from project",
-      "projectOps": "Project Operations",
       "viewHistory": "View History",
       "rebalance": "Adjust shares",
       "addRemark": "Add remark",
@@ -1250,7 +1251,8 @@
       "projectAssignment": "Project Assignment - {{name}}",
       "currentProjects": "Current Projects",
       "noProjects": "No project assignments",
-      "historyTitle": "Assignment History - {{name}}"
+      "historyTitle": "Assignment History - {{name}}",
+      "allRecords": "All assignments"
     },
     "dialog": {
       "joinProject": "Join Project",
@@ -1367,7 +1369,8 @@
         "remark": "{{employee}} / {{project}}: remark added",
         "remarkPerson": "{{employee}}: remark added",
         "unknown": "{{employee}}: {{action}}"
-      }
+      },
+      "noGapsToday": "Nobody needs scheduling today: everyone on a project is at exactly 100%. Switch to \"Everyone\" to see all."
     }
   },
   "invoice": {

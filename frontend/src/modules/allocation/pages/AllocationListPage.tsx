@@ -15,7 +15,6 @@ import {
   Tab,
   Chip,
   Alert,
-  MenuItem,
   IconButton,
   Tooltip,
 } from '@mui/material'
@@ -31,7 +30,7 @@ import { JoinProjectDialog } from '../components/JoinProjectDialog'
 import { ShareEditor } from '../components/ShareEditor'
 import { sharesValid, type ShareRow } from '../components/shares'
 import { departmentApi, type Department } from '@/modules/organization/api'
-import { useToast, DataTable, ListPageShell, PageStats, DepartmentCascader, MonthRangePicker, DetailDrawer, DetailSection, type MonthRange, DEFAULT_PAGE_SIZE } from '@/components'
+import { useToast, DataTable, ListPageShell, DepartmentCascader, MonthRangePicker, DetailDrawer, DetailSection, type MonthRange, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { RemoveAssignmentDialog } from '../components/RemoveAssignmentDialog'
 import { AssignmentProfileDialog } from '../components/AssignmentProfileDialog'
@@ -39,6 +38,9 @@ import { apiErrorMessage } from '@/utils/apiError'
 
 // Backend clamps page_size to this; these lookups need the full dataset.
 const FULL_PAGE_SIZE = 1000
+
+// How loud each gap is: too much work, none, or room for more.
+const GAP_CHIP_COLOR: Record<AllocationState, 'error' | 'info' | 'warning'> = { over: 'error', idle: 'info', under: 'warning' }
 
 // ids of the department with the given id and all of its descendants
 function collectDepartmentIds(tree: Department[], rootId: number): Set<number> {
@@ -66,6 +68,9 @@ interface SharesState {
   values: number[]
 }
 
+// 待调度 is the gap list ("who can take work today"), 全部人员 the old full list, 异常列表 the validation issues.
+type TabKey = 'scheduling' | 'all' | 'issues'
+
 export function AllocationListPage() {
   const { t } = useTranslation()
   const [range, setRange] = useState<MonthRange>(() => {
@@ -73,12 +78,18 @@ export function AllocationListPage() {
     return { start: cur, end: cur }
   })
   const isPeriod = range.start !== range.end
+  // The server only fills today_state for a range that covers today, so the gap list exists only there; every other
+  // month is browsed on 全部人员.
+  const todayMonth = dayjs().format('YYYY-MM')
+  const gapsToday = range.start <= todayMonth && todayMonth <= range.end
   const [filterDepartmentId, setFilterDepartmentId] = useState<string>('')
   const [searchName, setSearchName] = useState('')
   // Who is over, idle or under 100% now: the same measure as the dashboard, which links here with ?state=
   const [searchParams] = useSearchParams()
   const [stateFilter, setStateFilter] = useState<AllocationState | ''>(() => parseAllocationState(searchParams.get('state')))
-  const [activeTab, setActiveTab] = useState(0)
+  // The page opens on the people to schedule — idle, over or under 100% today — and keeps the full list one tab away:
+  // a name search for someone at exactly 100% must not come back empty.
+  const [tab, setTab] = useState<TabKey>('scheduling')
 
   // 员工操作相关状态
   const [selectedEmployee, setSelectedEmployee] = useState<{ id: number; name: string } | null>(null)
@@ -123,7 +134,7 @@ export function AllocationListPage() {
   const { data: assignmentsData } = useQuery({
     queryKey: ['allocations', 'assignments', { status: 'active' }],
     queryFn: () => allocationApi.listAssignments({ status: 'active', page_size: FULL_PAGE_SIZE }),
-    enabled: activeTab === 0,
+    enabled: tab !== 'issues',
   })
   const assignments = useMemo(() => (assignmentsData?.success ? assignmentsData.data.items : []), [assignmentsData])
 
@@ -151,18 +162,33 @@ export function AllocationListPage() {
     if (historyError) toast.error(t('allocation.toast.historyFailed'))
   }, [historyError, toast, t])
 
-  const allocations = useMemo(() => {
+  // Everyone the page is about, before the gap filter: the counts above the gap list come from it, so picking a
+  // state never changes the numbers that led there.
+  const scoped = useMemo(() => {
     const keyword = searchName.trim().toLowerCase()
-    const data = (monthlyData ?? [])
-      .filter(a => !keyword || a.employee_name.toLowerCase().includes(keyword))
-      // The state is the server's, for today: the dashboard counted the same one it links here with.
-      .filter(a => !stateFilter || a.today_state === stateFilter)
+    const data = (monthlyData ?? []).filter(a => !keyword || a.employee_name.toLowerCase().includes(keyword))
     if (!filterDepartmentId) return data
     // A parent department matches everyone in its sub-departments too, on the department each month ended in — not on
     // where the person sits today.
     const scopeIds = collectDepartmentIds(departments, Number(filterDepartmentId))
     return data.filter(a => a.department_id != null && scopeIds.has(a.department_id))
-  }, [monthlyData, departments, filterDepartmentId, searchName, stateFilter])
+  }, [monthlyData, departments, filterDepartmentId, searchName])
+
+  // Anyone at exactly 100% has no state — there is nothing to schedule for them — so the gap list is the rows the
+  // server gave a state to. The state is the server's, for today: the dashboard counted the same one it links here with.
+  const allocations = useMemo(
+    () => scoped.filter(a => !!a.today_state && (!stateFilter || a.today_state === stateFilter)),
+    [scoped, stateFilter],
+  )
+
+  const gapCounts = useMemo(() => {
+    const counts: Record<AllocationState, number> = { over: 0, idle: 0, under: 0 }
+    for (const a of scoped) if (a.today_state) counts[a.today_state] += 1
+    return counts
+  }, [scoped])
+
+  const tabShown: TabKey = tab === 'scheduling' && !gapsToday ? 'all' : tab
+  const rows = tabShown === 'scheduling' ? allocations : scoped
 
   // The assignments are loaded with FULL_PAGE_SIZE: warn if the backend cap cut them short.
   const truncation = assignmentsData?.success && assignmentsData.data.total > assignmentsData.data.items.length
@@ -214,8 +240,9 @@ export function AllocationListPage() {
     setHistoryDrawerOpen(true)
   }, [])
 
-  const handleTabChange = (_event: SyntheticEvent, newValue: number) => {
-    setActiveTab(newValue)
+  const handleTabChange = (_event: SyntheticEvent, newValue: TabKey) => {
+    setTab(newValue)
+    setStateFilter('')
   }
 
   const getEmployeeAssignments = (employeeId: number) => {
@@ -224,6 +251,17 @@ export function AllocationListPage() {
 
   const columns: GridColDef[] = useMemo(() => [
     { field: 'employee_name', headerName: t('allocation.column.employee'), width: 150 },
+    {
+      // Where the person was reported that month: the dimension the page is filtered by.
+      field: 'department_name',
+      headerName: t('allocation.column.department'),
+      width: 140,
+      renderCell: (params) => (
+        <Typography variant="body2" color={params.value ? 'inherit' : 'text.disabled'}>
+          {params.value || '—'}
+        </Typography>
+      ),
+    },
     {
       field: 'total_pct',
       headerName: isPeriod ? t('allocation.column.totalPctAvg') : t('allocation.column.totalPct'),
@@ -278,26 +316,7 @@ export function AllocationListPage() {
         </Box>
       ),
     },
-    ...(canEditAllocation ? [{
-      field: 'actions',
-      headerName: t('common.label.actions'),
-      width: 56,
-      sortable: false,
-      renderCell: (params) => (
-        <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Tooltip title={t('allocation.action.projectOps')}>
-            <IconButton
-              size="small"
-              color="primary"
-              onClick={() => handleOpenOperationDrawer(params.row.employee_id, params.row.employee_name)}
-            >
-              <AddIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        </Box>
-      ),
-    } satisfies GridColDef] : []),
-  ], [t, isPeriod, canEditAllocation, handleOpenOperationDrawer])
+  ], [t, isPeriod])
 
   const issueColumns: GridColDef[] = useMemo(() => [
     { field: 'employee_name', headerName: t('allocation.column.employee'), width: 150 },
@@ -342,11 +361,12 @@ export function AllocationListPage() {
     setExporting(true)
     try {
       const rangeStr = isPeriod ? `${range.start}_${range.end}` : range.start
-      if (activeTab === 0) {
+      if (tabShown !== 'issues') {
         await exportToExcel(
           `allocations_${rangeStr}.xlsx`,
           [
             { header: t('allocation.column.employee'), value: (r) => r.employee_name },
+            { header: t('allocation.column.department'), value: (r) => r.department_name ?? '' },
             { header: isPeriod ? t('allocation.column.totalPctAvg') : t('allocation.column.totalPct'), value: (r) => `${r.total_pct}%` },
             { header: t('common.label.status'), value: (r) => r.is_valid ? t('allocation.status.normal') : t('allocation.status.abnormal') },
             {
@@ -354,7 +374,7 @@ export function AllocationListPage() {
               value: (r) => r.projects.map((p) => `${p.project_name} ${p.percentage}%${p.role ? ` (${p.role})` : ''}`).join(', '),
             },
           ],
-          allocations,
+          rows,
         )
       } else {
         await exportToExcel(
@@ -415,62 +435,59 @@ export function AllocationListPage() {
               value={filterDepartmentId ? Number(filterDepartmentId) : null}
               onChange={(id) => setFilterDepartmentId(id == null ? '' : String(id))}
             />
-            <TextField
-              select
-              size="small"
-              sx={{ width: 130 }}
-              label={t('allocation.filter.state')}
-              value={stateFilter}
-              onChange={(e) => setStateFilter(e.target.value as AllocationState | '')}
-            >
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {ALLOCATION_STATES.map((s) => <MenuItem key={s} value={s}>{t(`allocation.filter.stateOption.${s}`)}</MenuItem>)}
-            </TextField>
           </>
         }
       >
         <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'auto' }}>
-          <Tabs value={activeTab} onChange={handleTabChange} sx={{ flexShrink: 0, mb: 2 }}>
-            <Tab label={t('allocation.tab.overview')} />
-            <Tab label={t('allocation.tab.issues')} />
+          <Tabs value={tabShown} onChange={handleTabChange} sx={{ flexShrink: 0, mb: 2 }}>
+            {gapsToday && <Tab value="scheduling" label={t('allocation.tab.scheduling')} />}
+            <Tab value="all" label={t('allocation.tab.all')} />
+            <Tab value="issues" label={t('allocation.tab.issues')} />
           </Tabs>
           {truncation && (
             <Alert severity="warning" sx={{ mb: 2, flexShrink: 0 }}>
               {t('common.message.dataTruncated', { shown: truncation.shown, total: truncation.total })}
             </Alert>
           )}
-          {activeTab === 0 && validationResult && (
-            <>
-              {validationResult.invalid_count > 0 && (
-                <Alert
-                  severity="warning"
-                  icon={<WarningIcon />}
-                  sx={{ mb: 2, flexShrink: 0 }}
-                  action={<Button color="inherit" size="small" onClick={() => setActiveTab(1)}>{t('allocation.tab.issues')}</Button>}
-                >
-                  {t('allocation.alert.anomalies', { count: validationResult.invalid_count })}
-                </Alert>
-              )}
-              <Box sx={{ flexShrink: 0, mb: 2 }}>
-                <PageStats
-                  items={[
-                    { label: t('allocation.stat.totalEmployees'), value: validationResult.total_employees },
-                    { label: t('allocation.stat.normalCount'), value: validationResult.valid_count, color: 'green' },
-                    { label: t('allocation.stat.abnormalCount'), value: validationResult.invalid_count, color: validationResult.invalid_count > 0 ? 'red' : 'green' },
-                  ]}
-                />
-              </Box>
-            </>
+          {tabShown !== 'issues' && (validationResult?.invalid_count ?? 0) > 0 && (
+            <Alert
+              severity="warning"
+              icon={<WarningIcon />}
+              sx={{ mb: 2, flexShrink: 0 }}
+              action={<Button color="inherit" size="small" onClick={() => setTab('issues')}>{t('allocation.tab.issues')}</Button>}
+            >
+              {t('allocation.alert.anomalies', { count: validationResult?.invalid_count ?? 0 })}
+            </Alert>
+          )}
+          {tabShown === 'scheduling' && (
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0, mb: 2 }}>
+              <Typography variant="body2" color="text.secondary">
+                {t('allocation.stat.scoped', { count: scoped.length })}
+              </Typography>
+              {ALLOCATION_STATES.map((s) => (
+                <Tooltip key={s} title={t(`allocation.filter.stateOption.${s}`)}>
+                  <Chip
+                    size="small"
+                    clickable
+                    label={`${t(`allocation.stat.${s}`)} ${gapCounts[s]}`}
+                    color={stateFilter === s ? GAP_CHIP_COLOR[s] : 'default'}
+                    variant={stateFilter === s ? 'filled' : 'outlined'}
+                    onClick={() => setStateFilter(stateFilter === s ? '' : s)}
+                  />
+                </Tooltip>
+              ))}
+            </Box>
           )}
           <Box sx={{ flex: 1, minHeight: 280 }}>
-            {activeTab === 0 ? (
+            {tabShown !== 'issues' ? (
               <DataTable
-                rows={allocations}
+                rows={rows}
                 columns={columns}
                 getRowId={(row) => row.employee_id}
-                onRowClick={({ row }) => handleViewHistory(row.employee_id, row.employee_name)}
+                onRowClick={({ row }) => handleOpenOperationDrawer(row.employee_id, row.employee_name)}
                 initialState={{ pagination: { paginationModel: { pageSize: DEFAULT_PAGE_SIZE } } }}
                 loading={loading}
+                localeText={{ noRowsLabel: tabShown === 'scheduling' ? t('allocation.message.noGapsToday') : t('common.message.noRecords') }}
               />
             ) : (
               <DataTable
@@ -560,6 +577,19 @@ export function AllocationListPage() {
             </Box>
           )}
         </DetailSection>
+
+        <Box sx={{ mt: 2 }}>
+          <Button
+            size="small"
+            onClick={() => {
+              if (!selectedEmployee) return
+              setOperationDrawerOpen(false)
+              handleViewHistory(selectedEmployee.id, selectedEmployee.name)
+            }}
+          >
+            {t('allocation.drawer.allRecords')}
+          </Button>
+        </Box>
       </DetailDrawer>
 
       <JoinProjectDialog

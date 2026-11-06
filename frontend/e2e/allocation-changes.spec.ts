@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { Api, gridRow, t, uniq } from './helpers'
 
-// The assignment change history (人员分配 → 变更记录): every change to an assignment, plus remarks added by hand.
+// The assignment change history (资源调度 → 变更记录): every change to an assignment, plus remarks added by hand.
 test.describe('allocation change history', () => {
   let api: Api
   let clientId = 0

@@ -17,11 +17,13 @@ test.describe('allocation', () => {
     await api.dispose()
   })
 
+  // The page opens on the people with a gap; this opens anyone, assigned or not.
   async function openProjectOps(page: import('@playwright/test').Page, empName: string) {
     await page.goto('/allocation')
+    await page.getByRole('tab', { name: t('allocation.tab.all') }).click()
     const row = gridRow(page, empName)
     await expect(row).toBeVisible()
-    await row.getByRole('button', { name: t('allocation.action.projectOps') }).click()
+    await row.click()
   }
 
   async function joinProject(page: import('@playwright/test').Page, projectName: string) {
@@ -120,6 +122,31 @@ test.describe('allocation', () => {
     await page.keyboard.press('Escape')
     await expect(input).toHaveValue(`${year}-05 ~ ${year}-06`) // cancelled, unchanged
   })
+  test('opens on the people to schedule, and keeps everyone one tab away', async ({ page }) => {
+    const idle = await api.createEmployee(uniq('GapIdle'))
+    const full = await api.createEmployee(uniq('GapFull'))
+    employeeIds.push(idle.id, full.id)
+    const project = await api.createActiveProject(uniq('GapProj'), clientId)
+    projectIds.push(project.id)
+    await api.post('/api/allocations/assignments', { employee_id: full.id, project_id: project.id, join_date: '2024-02-01', allocation_pct: 100 })
+
+    await page.goto('/allocation')
+    // today's gap list: the person with nothing is on it, the one at exactly 100% is not
+    await expect(page.getByRole('tab', { name: t('allocation.tab.scheduling') })).toHaveAttribute('aria-selected', 'true')
+    await expect(gridRow(page, idle.name)).toBeVisible()
+    await expect(gridRow(page, full.name)).toHaveCount(0)
+    // the department of the month is a column, not only a filter
+    await expect(page.getByRole('columnheader', { name: t('allocation.column.department') })).toBeVisible()
+
+    // the idle chip counts the same people the list holds, and picking it narrows the list to them
+    await page.getByText(new RegExp(`^${t('allocation.stat.idle')} \\d+$`)).click()
+    await expect(gridRow(page, idle.name)).toBeVisible()
+    await expect(gridRow(page, full.name)).toHaveCount(0)
+
+    // someone at exactly 100% is still findable: the full list is a tab away
+    await page.getByRole('tab', { name: t('allocation.tab.all') }).click()
+    await expect(gridRow(page, full.name)).toBeVisible()
+  })
   test('searching by name narrows the list to matching people', async ({ page }) => {
     const a = await api.createEmployee(uniq('SrchAlpha'))
     const b = await api.createEmployee(uniq('SrchBeta'))
@@ -142,9 +169,11 @@ test.describe('allocation', () => {
     await api.post('/api/allocations/assignments', { employee_id: emp.id, project_id: p2.id, join_date: '2024-07-01', allocation_pct: 100 })
 
     await page.goto('/allocation')
+    await page.getByRole('tab', { name: t('allocation.tab.all') }).click()
     await page.getByPlaceholder(t('allocation.filter.searchName')).fill(emp.name)
-    // the whole row opens the history drawer
+    // the row opens the person's current projects; every assignment is one button further
     await gridRow(page, emp.name).click()
+    await page.getByRole('button', { name: t('allocation.drawer.allRecords') }).click()
     const drawer = page.getByRole('dialog', { name: t('allocation.drawer.historyTitle', { name: emp.name }) })
     await expect(drawer).toContainText(t('allocation.field.joinDate', { date: '2024-02-01' }))
     await expect(drawer).toContainText(t('allocation.field.leaveDate', { date: '2024-06-30' }))

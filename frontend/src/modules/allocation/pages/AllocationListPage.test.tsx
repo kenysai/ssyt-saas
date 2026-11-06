@@ -30,10 +30,10 @@ describe('AllocationListPage: the department of the month', () => {
   it('filters by the department on the row, and a parent covers its sub-departments', async () => {
     const user = userEvent.setup()
     const rows = [
-      { ...row, employee_id: 1, employee_name: '研发的人', department_id: 2, department_name: '前端组' },
-      { ...row, employee_id: 2, employee_name: '市场的人', department_id: 5, department_name: '市场部' },
+      { ...row, employee_id: 1, employee_name: '研发的人', department_id: 2, department_name: '前端组', today_state: 'idle' as const },
+      { ...row, employee_id: 2, employee_name: '市场的人', department_id: 5, department_name: '市场部', today_state: 'idle' as const },
       // no department for that month: nothing to match it against
-      { ...row, employee_id: 3, employee_name: '没记录的人' },
+      { ...row, employee_id: 3, employee_name: '没记录的人', today_state: 'idle' as const },
     ]
     vi.spyOn(allocationApi, 'getMonthlyAllocations').mockResolvedValue(ok(rows) as never)
     vi.spyOn(allocationApi, 'getAllocationAnomalies').mockResolvedValue(ok({ month: '2026-11', issues: [] }) as never)
@@ -80,9 +80,64 @@ describe('AllocationListPage: the state the dashboard links with', () => {
   })
 })
 
+describe('AllocationListPage: the gap list it opens on', () => {
+  const rows = [
+    { ...row, employee_id: 1, employee_name: '闲着的人', department_id: 2, department_name: '前端组', today_state: 'idle' as const },
+    { ...row, employee_id: 2, employee_name: '超载的人', total_pct: 120, today_state: 'over' as const },
+    // exactly 100%: nothing to schedule, so the list leaves them out
+    { ...row, employee_id: 3, employee_name: '满配的人', total_pct: 100 },
+  ]
+
+  beforeEach(() => {
+    vi.spyOn(allocationApi, 'getMonthlyAllocations').mockResolvedValue(ok(rows) as never)
+    vi.spyOn(allocationApi, 'getAllocationAnomalies').mockResolvedValue(ok({ month: '2026-11', issues: [] }) as never)
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 100 }) as never)
+    vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments: [] }) as never)
+  })
+
+  it('counts the people with a gap, lists them, and keeps everyone one tab away', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<AllocationListPage />)
+
+    expect(await screen.findByText('闲着的人')).toBeInTheDocument()
+    expect(screen.getByText('超载的人')).toBeInTheDocument()
+    expect(screen.queryByText('满配的人')).not.toBeInTheDocument()
+    // the count is of everyone the page is about, and each gap says how many it holds
+    expect(screen.getByText('共 3 人')).toBeInTheDocument()
+    expect(screen.getByText('空闲 1')).toBeInTheDocument()
+    expect(screen.getByText('超配 1')).toBeInTheDocument()
+    expect(screen.getByText('不满配 0')).toBeInTheDocument()
+    // the department of the month is a column, not only a filter
+    expect(screen.getByRole('columnheader', { name: '当月部门' })).toBeInTheDocument()
+    expect(screen.getByText('前端组')).toBeInTheDocument()
+
+    // a name search for someone at exactly 100% must not come back empty: the full list is a tab away
+    await user.click(screen.getByRole('tab', { name: '全部人员' }))
+    expect(await screen.findByText('满配的人')).toBeInTheDocument()
+    expect(screen.getByText('闲着的人')).toBeInTheDocument()
+  })
+
+  it('opens the projects of the person on a row, with the way to their whole history', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({
+      items: [{ id: 7, employee_id: 1, project_id: 2, project: { id: 2, name: '乙项目' }, status: 'active', join_date: '2025-01-01', allocation_pct: 100 }],
+      total: 1, page: 1, page_size: 100,
+    }) as never)
+    renderWithProviders(<AllocationListPage />)
+
+    await user.click(await screen.findByRole('row', { name: /闲着的人/ }))
+    const ops = await screen.findByRole('dialog', { name: '项目分配 - 闲着的人' })
+    expect(within(ops).getByText('乙项目')).toBeInTheDocument()
+
+    await user.click(within(ops).getByRole('button', { name: '查看全部投入记录' }))
+    const history = await screen.findByRole('dialog', { name: '分配历史 - 闲着的人' })
+    expect(within(history).getByText('乙项目')).toBeInTheDocument()
+  })
+})
+
 describe('AllocationListPage: joining a project', () => {
   it('puts the chosen person on the chosen project and reloads the list', async () => {
-    const monthly = vi.spyOn(allocationApi, 'getMonthlyAllocations').mockResolvedValue(ok([row]) as never)
+    const monthly = vi.spyOn(allocationApi, 'getMonthlyAllocations').mockResolvedValue(ok([{ ...row, today_state: 'idle' as const }]) as never)
     vi.spyOn(allocationApi, 'getAllocationAnomalies').mockResolvedValue(ok({ month: '2026-11', issues: [] }) as never)
     vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 100 }) as never)
     vi.spyOn(departmentApi, 'tree').mockResolvedValue(ok({ departments: [] }) as never)
@@ -90,7 +145,7 @@ describe('AllocationListPage: joining a project', () => {
     const create = vi.spyOn(allocationApi, 'createAssignment').mockResolvedValue(ok({}) as never)
 
     renderWithProviders(<AllocationListPage />)
-    await userEvent.click(await screen.findByLabelText('项目操作'))
+    await userEvent.click(await screen.findByRole('row', { name: /程祥/ }))
     await userEvent.click(await screen.findByRole('button', { name: /加入新项目/ }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('combobox', { name: /项目/ }))

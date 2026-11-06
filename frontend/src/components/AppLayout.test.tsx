@@ -51,14 +51,14 @@ describe('AppLayout', () => {
     it('shows the sub-menu of an entry beside it when the pointer is on the entry', async () => {
       await collapsedAt('/')
       expect(screen.queryByRole('button', { name: '变更记录' })).not.toBeInTheDocument()
-      await userEvent.hover(screen.getByRole('button', { name: '人员分配' }))
-      expect(await screen.findByRole('button', { name: '分配概览' })).toBeInTheDocument()
+      await userEvent.hover(screen.getByRole('button', { name: '资源调度' }))
+      expect(await screen.findByRole('button', { name: '概览' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: '变更记录' })).toBeInTheDocument()
     })
 
     it('goes to the chosen page and closes the panel', async () => {
       await collapsedAt('/')
-      await userEvent.hover(screen.getByRole('button', { name: '人员分配' }))
+      await userEvent.hover(screen.getByRole('button', { name: '资源调度' }))
       await userEvent.click(await screen.findByRole('button', { name: '变更记录' }))
       expect(within(screen.getAllByRole('navigation')[0]).getByText('变更记录')).toBeInTheDocument()
       await waitFor(() => expect(screen.queryByRole('button', { name: '变更记录' })).not.toBeInTheDocument())
@@ -66,7 +66,7 @@ describe('AppLayout', () => {
 
     it('closes the panel on Escape', async () => {
       await collapsedAt('/')
-      await userEvent.hover(screen.getByRole('button', { name: '人员分配' }))
+      await userEvent.hover(screen.getByRole('button', { name: '资源调度' }))
       await screen.findByRole('button', { name: '变更记录' })
       await userEvent.keyboard('{Escape}')
       await waitFor(() => expect(screen.queryByRole('button', { name: '变更记录' })).not.toBeInTheDocument())
@@ -74,9 +74,9 @@ describe('AppLayout', () => {
 
     it('marks the page the user is on inside the panel', async () => {
       await collapsedAt('/allocation/changes')
-      await userEvent.hover(screen.getByRole('button', { name: '人员分配' }))
+      await userEvent.hover(screen.getByRole('button', { name: '资源调度' }))
       expect(await screen.findByRole('button', { name: '变更记录' })).toHaveClass('Mui-selected')
-      expect(screen.getByRole('button', { name: '分配概览' })).not.toHaveClass('Mui-selected')
+      expect(screen.getByRole('button', { name: '概览' })).not.toHaveClass('Mui-selected')
     })
   })
 
@@ -112,17 +112,17 @@ describe('AppLayout', () => {
 
     it('lists the overview and the change history, and selects only the change history on its page', () => {
       at('/allocation/changes')
-      expect(screen.getByRole('button', { name: '分配概览' })).not.toHaveClass('Mui-selected')
+      expect(screen.getByRole('button', { name: '概览' })).not.toHaveClass('Mui-selected')
       expect(screen.getByRole('button', { name: '变更记录' })).toHaveClass('Mui-selected')
       // the breadcrumb names the page under the allocation entry
       const crumbs = screen.getAllByRole('navigation')[0]
-      expect(crumbs).toHaveTextContent('人员分配')
+      expect(crumbs).toHaveTextContent('资源调度')
       expect(crumbs).toHaveTextContent('变更记录')
     })
 
     it('selects only the overview on /allocation itself', () => {
       at('/allocation')
-      expect(screen.getByRole('button', { name: '分配概览' })).toHaveClass('Mui-selected')
+      expect(screen.getByRole('button', { name: '概览' })).toHaveClass('Mui-selected')
       expect(screen.getByRole('button', { name: '变更记录' })).not.toHaveClass('Mui-selected')
     })
   })

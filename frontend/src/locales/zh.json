@@ -145,8 +145,8 @@
     "departments": "组织架构",
     "employees": "员工管理",
     "projects": "项目管理",
-    "allocation": "人员分配",
-    "allocationOverview": "分配概览",
+    "allocation": "资源调度",
+    "allocationOverview": "概览",
     "allocationChanges": "变更记录",
     "hr": "招聘管理",
     "hrCandidates": "候选人管理",
@@ -1187,11 +1187,11 @@
       "transferFailed": "转项目失败"
     },
     "tab": {
-      "overview": "分配概览",
+      "scheduling": "待调度（今天）",
+      "all": "全部人员",
       "issues": "异常列表"
     },
     "filter": {
-      "state": "当前分配",
       "stateOption": {
         "over": "超配（大于 100%）",
         "idle": "空闲（没有分配）",
@@ -1219,7 +1219,8 @@
       "project": "项目",
       "change": "变更",
       "remark": "备注 / 原因",
-      "operator": "操作人"
+      "operator": "操作人",
+      "department": "当月部门"
     },
     "status": {
       "normal": "正常",
@@ -1231,15 +1232,15 @@
       "anomalies": "发现 {{count}} 个分配异常"
     },
     "stat": {
-      "totalEmployees": "总员工数",
-      "normalCount": "正常分配",
-      "abnormalCount": "异常分配"
+      "scoped": "共 {{count}} 人",
+      "over": "超配",
+      "idle": "空闲",
+      "under": "不满配"
     },
     "action": {
       "recalculate": "重新计算",
       "joinProject": "加入新项目",
       "leave": "移出项目",
-      "projectOps": "项目操作",
       "viewHistory": "查看历史",
       "rebalance": "调整占比",
       "addRemark": "添加备注",
@@ -1249,7 +1250,8 @@
       "projectAssignment": "项目分配 - {{name}}",
       "currentProjects": "当前项目",
       "noProjects": "暂无项目分配",
-      "historyTitle": "分配历史 - {{name}}"
+      "historyTitle": "分配历史 - {{name}}",
+      "allRecords": "查看全部投入记录"
     },
     "dialog": {
       "joinProject": "加入项目",
@@ -1366,7 +1368,8 @@
         "remark": "{{employee}} / {{project}}：添加了备注",
         "remarkPerson": "{{employee}}：添加了备注",
         "unknown": "{{employee}}：{{action}}"
-      }
+      },
+      "noGapsToday": "今天没有需要调度的人：在项目的都正好 100%。切到“全部人员”可以看所有人。"
     }
   },
   "invoice": {
