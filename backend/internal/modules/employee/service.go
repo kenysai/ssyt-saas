@@ -866,9 +866,14 @@ func (s *Service) AssignDepartment(ctx context.Context, employeeID int, req *Ass
 		return err
 	}
 
+	date, err := departmentChangeDate(req.EffectiveDate)
+	if err != nil {
+		return err
+	}
+
 	// The set to keep is today's set plus this department, and the main department stays as it is unless this one is
 	// asked to be it: joining a second department does not move the main one.
-	err = s.changeDepartments(ctx, employeeID, changedBy, bizdate.Today(time.Now()), "加入部门", func(current []posting.Dept, primary int) ([]posting.Dept, int) {
+	err = s.changeDepartments(ctx, employeeID, changedBy, date, "加入部门", func(current []posting.Dept, primary int) ([]posting.Dept, int) {
 		depts := make([]posting.Dept, 0, len(current)+1)
 		seen := false
 		for _, d := range current {
@@ -933,6 +938,20 @@ func (s *Service) changeDepartments(ctx context.Context, employeeID int, changed
 	return tx.Commit(ctx)
 }
 
+// departmentChangeDate is the day a department change applies from: today unless the request named a day. A day the
+// record cannot tell apart from the ones it already holds is refused there (posting.effectiveDate) rather than
+// clamped or guessed at here.
+func departmentChangeDate(effectiveDate string) (time.Time, error) {
+	if effectiveDate == "" {
+		return bizdate.Today(time.Now()), nil
+	}
+	day, err := parseDate("effective_date", effectiveDate)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return *day, nil
+}
+
 // checkDepartments returns ErrDepartmentNotFound (with the id) for the first id that is not a live department.
 func (s *Service) checkDepartments(ctx context.Context, ids []int) error {
 	missing, err := s.repo.missingDepartment(ctx, ids)
@@ -946,13 +965,18 @@ func (s *Service) checkDepartments(ctx context.Context, ids []int) error {
 }
 
 // RemoveDepartment removes employee from a department
-func (s *Service) RemoveDepartment(ctx context.Context, employeeID, departmentID int, changedBy string) error {
+func (s *Service) RemoveDepartment(ctx context.Context, employeeID, departmentID int, effectiveDate, changedBy string) error {
 	names, err := s.repo.departmentNames(ctx, []int{departmentID})
 	if err != nil {
 		return err
 	}
 
-	err = s.changeDepartments(ctx, employeeID, changedBy, bizdate.Today(time.Now()), "移出部门", func(current []posting.Dept, primary int) ([]posting.Dept, int) {
+	date, err := departmentChangeDate(effectiveDate)
+	if err != nil {
+		return err
+	}
+
+	err = s.changeDepartments(ctx, employeeID, changedBy, date, "移出部门", func(current []posting.Dept, primary int) ([]posting.Dept, int) {
 		depts := make([]posting.Dept, 0, len(current))
 		for _, d := range current {
 			if d.DepartmentID != departmentID {

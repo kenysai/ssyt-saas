@@ -296,6 +296,9 @@ type ImportResult struct {
 type AssignDepartmentRequest struct {
 	DepartmentID int  `json:"department_id" binding:"required"`
 	IsPrimary    bool `json:"is_primary"`
+	// EffectiveDate is the day the posting starts (YYYY-MM-DD); "" is today. It is what records a move decided
+	// after the fact, so the month it belongs to can be corrected.
+	EffectiveDate string `json:"effective_date"`
 }
 
 // RemoveDepartmentRequest is for removing employee from department

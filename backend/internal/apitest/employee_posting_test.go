@@ -221,3 +221,86 @@ func TestTheBaselineHoldsOneRecordPerCurrentDepartment(t *testing.T) {
 		t.Errorf("the current department is open-ended, got valid_to %v", ps[0].ValidTo)
 	}
 }
+
+// TestASingleDepartmentCanBeDatedBack: adding someone to one department is a move like any other, so it can be
+// recorded on the day it happened — that is the point of the date, the month it lands in is the month it counts.
+func TestASingleDepartmentCanBeDatedBack(t *testing.T) {
+	env := testutil.New(t)
+	home := env.Department(t, "T-补录原部门", 0)
+	visit := env.Department(t, "T-补录驻场部门", 0)
+	id := env.Employee(t, "补录加入的人", home) // the record starts at the hiring date, 2024-01-01
+
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/employees/"+itoa(id)+"/departments",
+		map[string]any{"department_id": visit, "effective_date": "2024-03-01"}), 204)
+
+	joined := only(t, postingsOf(t, env, id), visit)
+	if len(joined) != 1 || day(t, joined[0].ValidFrom) != "2024-03-01" || joined[0].ValidTo != nil {
+		t.Fatalf("the department joined back then: %+v, want one open record from 2024-03-01", joined)
+	}
+	if joined[0].IsPrimary {
+		t.Error("joining a second department does not make it the main one")
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employee_departments WHERE employee_id=$1`, id); n != 2 {
+		t.Errorf("current view has %d departments, want 2", n)
+	}
+}
+
+// TestARemovingDepartmentCanBeDatedBack: the same for leaving — a visit that ended in June ends in June, not today,
+// so the record says where the person actually was that month.
+func TestARemovingDepartmentCanBeDatedBack(t *testing.T) {
+	env := testutil.New(t)
+	home := env.Department(t, "T-补录原位部门", 0)
+	visit := env.Department(t, "T-补录去过的部门", 0)
+	id := env.Employee(t, "补录移出的人", home)
+
+	want(t, env.Do(t, testutil.Admin, "POST", "/api/employees/"+itoa(id)+"/departments",
+		map[string]any{"department_id": visit, "effective_date": "2024-03-01"}), 204)
+
+	want(t, env.Do(t, testutil.Admin, "DELETE",
+		"/api/employees/"+itoa(id)+"/departments/"+itoa(visit)+"?effective_date=2024-06-01", nil), 204)
+
+	left := only(t, postingsOf(t, env, id), visit)
+	if len(left) != 1 || left[0].ValidTo == nil || day(t, *left[0].ValidTo) != "2024-06-01" {
+		t.Fatalf("the department left back then: %+v, want closed on 2024-06-01", left)
+	}
+	if got := day(t, left[0].ValidFrom); got != "2024-03-01" {
+		t.Errorf("valid_from moved to %s, the start of the stretch is not the removal's business", got)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employee_departments WHERE employee_id=$1`, id); n != 1 {
+		t.Errorf("current view has %d departments, want the one they stayed in", n)
+	}
+	if got := primaryDept(t, env, id); got != home {
+		t.Errorf("main department = %d, want %d", got, home)
+	}
+}
+
+// TestTheDateOnASingleDepartmentIsCheckedLikeEveryOtherDate: the day a single department starts or ends is the same
+// kind of day an edit writes — a malformed one is the employee date error, one the record cannot hold is refused,
+// and a refusal writes nothing.
+func TestTheDateOnASingleDepartmentIsCheckedLikeEveryOtherDate(t *testing.T) {
+	env := testutil.New(t)
+	home := env.Department(t, "T-单条日期原部门", 0)
+	visit := env.Department(t, "T-单条日期新部门", 0)
+	id := env.Employee(t, "单条日期写错的人", home)
+
+	join := func(date string) *testutil.Resp {
+		return env.Do(t, testutil.Admin, "POST", "/api/employees/"+itoa(id)+"/departments",
+			map[string]any{"department_id": visit, "effective_date": date})
+	}
+	leave := func(date string) *testutil.Resp {
+		return env.Do(t, testutil.Admin, "DELETE",
+			"/api/employees/"+itoa(id)+"/departments/"+itoa(visit)+"?effective_date="+date, nil)
+	}
+
+	wantCoded(t, join("2025-13-01"), 400, "EMPLOYEE_DATE_INVALID", map[string]any{"field": "effective_date"})
+	wantCoded(t, join("2099-01-01"), 400, "REQUEST_FIELD_INVALID", map[string]any{"field": "effective_date"})
+	wantCoded(t, leave("2024-13-01"), 400, "EMPLOYEE_DATE_INVALID", map[string]any{"field": "effective_date"})
+
+	// nothing was written by any of the refusals
+	if n := env.QueryInt(t, `SELECT count(*) FROM employee_postings WHERE employee_id=$1 AND department_id=$2`, id, visit); n != 0 {
+		t.Errorf("the refused department was recorded anyway: %d rows", n)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM employee_departments WHERE employee_id=$1`, id); n != 1 {
+		t.Errorf("current view has %d departments, want 1", n)
+	}
+}

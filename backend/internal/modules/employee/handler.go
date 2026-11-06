@@ -344,7 +344,11 @@ func (h *Handler) RemoveDepartment(c *gin.Context) {
 
 	userID := auth.GetUserID(c)
 
-	if err := h.service.RemoveDepartment(c.Request.Context(), id, deptID, userID); err != nil {
+	// The day the posting should end: today unless asked otherwise, so a removal decided late lands in the month it
+	// belongs to.
+	effectiveDate := c.Query("effective_date")
+
+	if err := h.service.RemoveDepartment(c.Request.Context(), id, deptID, effectiveDate, userID); err != nil {
 		response.Error(c, err)
 		return
 	}

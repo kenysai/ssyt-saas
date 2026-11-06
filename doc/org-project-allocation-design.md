@@ -208,7 +208,8 @@
 6. ~~所有部门写入入口改走 `postings.Change`~~（已完成）：见 3.1。迁移 `000223` 建表并写基线（开发库 298 条 `employee_departments` → 298 条基线，生产 702 → 702，一人一条主部门，无人有两条）。
    - 基线 `valid_from` 取 `COALESCE(hire_date, 上线日)`；生产有 10 行 `hire_date` 为空，按上线日记。
    - 基线是"上线前的历史一律视为当前部门"这条已接受口径的落地，不追溯，也不进任何口径计算——`MonthlyFacts` 的任职断点在第 7 项。
-   - 剩下的：生效日输入框（补录调岗）在第 11 项的时间线里；`source='import'` 已预留但没有入口在写，导入走的是新建/编辑。
+   - ~~生效日输入框~~（已完成）：补录调岗靠员工编辑表单的 `effective_date`（`employee/service.go` 的 `Update`，前端 `EmployeeListPage` 的部门行右侧），单条 `POST /employees/:id/departments` 与 `DELETE /employees/:id/departments/:dept_id?effective_date=` 同样接受日期——这三条写入路径都不再硬写"今天"。日期本身的合法性仍由 `posting.effectiveDate` 一处判定：未来日 400、落在两条记录中间 400、早于记录起点按起点算。测试见 `apitest/employee_posting_test.go`（补录加入、补录移出、日期被拒三条）。
+   - 剩下的：`source='import'` 已预留但没有入口在写，导入走的是新建/编辑。
 7. ~~`MonthlyFacts` 加入任职断点；报表、仪表盘、分配页全部切换过来，包含离职人员~~（已完成）。分三次上线，每次都单独部署：
    - **7a 任职断点**（`464121c`）：`MonthlyAllocation` 带 `department_id/name`（月末部门），行内 `Fact` 带部门；分配页的部门筛选改读行上的部门，父部门仍覆盖子部门。生产 0 条已结束任职，所以这一步对历史月份是空操作。
    - **7b 在职窗口**（`e4d9b57`）：员工集合从 `status='active'` 改为 `[hire_date, resign_date)` 与月份相交，`resign_date` 是"不上班的第一天"。生产上只多出一个人月：一名仍在通知期的员工（`resign_date=2026-12-31`），旧口径让他早消失一个月。
