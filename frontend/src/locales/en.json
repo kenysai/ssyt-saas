@@ -665,8 +665,7 @@
       "duplicateBlock": "An employee with the same phone or email already exists, so another cannot be created. Link to that employee.",
       "duplicateConfirm": "An employee who may be the same person already exists. Please check.",
       "duplicateHidden": "This person may already be in the system (the employee is outside your data scope, so no details are shown)",
-      "positionFromOffer": "The position \"{{name}}\" is not in the position settings and was added as an option for now; add it in the position settings.",
-      "effectiveDateHint": "The day the department change applies from: not in the future, and a day before the first record counts as the first record."
+      "positionFromOffer": "The position \"{{name}}\" is not in the position settings and was added as an option for now; add it in the position settings."
     },
     "dialog": {
       "editTitle": "Edit Employee",
@@ -798,6 +797,7 @@
       "workplaceNoOptions": "No workplace to choose yet. Add one under System settings > Workplaces",
       "workplaceInactive": "{{name}} (inactive)",
       "baseCityHint": "Pick from the list or type another city (up to 50 characters)",
+      "effectiveDateHint": "The day the department change applies from: not in the future, and a day before the first record counts as the first record.",
       "primaryDeptNoDept": "Select a department first"
     },
     "discipline": {

@@ -664,8 +664,7 @@
       "duplicateBlock": "系统里已有手机号或邮箱相同的员工，不能再创建一个。请关联到该员工。",
       "duplicateConfirm": "系统里已有可能是同一个人的员工，请核对。",
       "duplicateHidden": "系统里可能已有此人（该员工不在你的数据范围内，看不到详情）",
-      "positionFromOffer": "职位「{{name}}」不在职位配置里，已临时加入选项；建议先到职位配置里添加。",
-      "effectiveDateHint": "部门调整的生效日：不能晚于今天；早于第一条任职记录时按第一条记录算。"
+      "positionFromOffer": "职位「{{name}}」不在职位配置里，已临时加入选项；建议先到职位配置里添加。"
     },
     "dialog": {
       "editTitle": "编辑员工",
@@ -797,6 +796,7 @@
       "workplaceNoOptions": "还没有可选的职场，可在“系统设置 → 职场”中添加",
       "workplaceInactive": "{{name}}（已停用）",
       "baseCityHint": "可从清单选择，也可直接输入其他城市（最多 50 个字）",
+      "effectiveDateHint": "部门调整的生效日：不能晚于今天；早于第一条任职记录时按第一条记录算。",
       "primaryDeptNoDept": "请先选择部门"
     },
     "discipline": {

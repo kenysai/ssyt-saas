@@ -760,6 +760,8 @@ describe('EmployeeListPage: the day a department change applies from', () => {
     const dialog = await openEdit('张三')
     const field = within(dialog).getByLabelText('生效日期')
     expect(field).toHaveValue(new Date().toISOString().slice(0, 10))
+    // the hint under the field is a sentence, not a key whose namespace is wrong
+    expect(within(dialog).getByText('部门调整的生效日：不能晚于今天；早于第一条任职记录时按第一条记录算。')).toBeInTheDocument()
     fireEvent.change(field, { target: { value: '2024-09-01' } })
     await save(dialog)
     await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ effective_date: '2024-09-01' })))
