@@ -1223,8 +1223,6 @@
       "department": "当月部门"
     },
     "status": {
-      "normal": "正常",
-      "abnormal": "异常",
       "left": "已离开",
       "noChanges": "没有符合条件的变更记录"
     },

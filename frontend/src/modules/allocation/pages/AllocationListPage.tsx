@@ -119,9 +119,7 @@ export function AllocationListPage() {
       const res = await allocationApi.getMonthlyAllocations(range)
       if (!res.success || !res.data) return []
       // Shown as calculated: over-allocation (e.g. 200%) is an anomaly, not something to hide.
-      // For a period the backend's is_valid (every month exactly 100) is authoritative; the average alone can hide bad months.
-      if (range.start !== range.end) return res.data
-      return res.data.map((item: MonthlyAllocation) => ({ ...item, is_valid: item.total_pct === 100 }))
+      return res.data
     },
   })
 
@@ -266,28 +264,6 @@ export function AllocationListPage() {
       ),
     },
     {
-      field: 'is_valid',
-      headerName: t('common.label.status'),
-      width: 80,
-      renderCell: (params) => {
-        const chip = (
-          <Chip
-            label={params.value ? t('allocation.status.normal') : t('allocation.status.abnormal')}
-            color={params.value ? 'success' : 'warning'}
-            size="small"
-          />
-        )
-        const abnormal: MonthlyAllocation['abnormal_months'] = params.row.abnormal_months
-        return (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            {isPeriod && !params.value && abnormal?.length ? (
-              <Tooltip title={abnormal.map(m => `${m.month}: ${m.total_pct}%`).join('; ')}>{chip}</Tooltip>
-            ) : chip}
-          </Box>
-        )
-      },
-    },
-    {
       field: 'projects',
       headerName: t('allocation.column.projectAllocation'),
       flex: 1,
@@ -357,7 +333,6 @@ export function AllocationListPage() {
             { header: t('allocation.column.employee'), value: (r) => r.employee_name },
             { header: t('allocation.column.department'), value: (r) => r.department_name ?? '' },
             { header: isPeriod ? t('allocation.column.totalPctAvg') : t('allocation.column.totalPct'), value: (r) => `${r.total_pct}%` },
-            { header: t('common.label.status'), value: (r) => r.is_valid ? t('allocation.status.normal') : t('allocation.status.abnormal') },
             {
               header: t('allocation.column.projectAllocation'),
               value: (r) => r.projects.map((p) => `${p.project_name} ${p.percentage}%${p.role ? ` (${p.role})` : ''}`).join(', '),

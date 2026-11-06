@@ -117,6 +117,14 @@ describe('AllocationListPage: the gap list it opens on', () => {
     expect(screen.getByText('闲着的人')).toBeInTheDocument()
   })
 
+  it('no longer labels a row normal or abnormal: the gap is the only thing the page judges', async () => {
+    renderWithProviders(<AllocationListPage />)
+    expect(await screen.findByText('闲着的人')).toBeInTheDocument()
+    // the old column read "异常" on anyone not at exactly 100%, idle included, which is what the gap means
+    expect(screen.queryByRole('columnheader', { name: '状态' })).not.toBeInTheDocument()
+    expect(screen.queryByText('异常')).not.toBeInTheDocument()
+  })
+
   it('opens the projects of the person on a row, with the way to their whole history', async () => {
     const user = userEvent.setup()
     vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({

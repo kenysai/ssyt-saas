@@ -1224,8 +1224,6 @@
       "department": "Department that month"
     },
     "status": {
-      "normal": "Normal",
-      "abnormal": "Abnormal",
       "left": "Left",
       "noChanges": "No change records match the filters"
     },
