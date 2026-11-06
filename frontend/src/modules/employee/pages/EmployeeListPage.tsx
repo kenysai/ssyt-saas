@@ -287,14 +287,15 @@ export function EmployeeListPage() {
     (a) => a.assigned_to === activeEmpForAssets,
   )
 
-  // Active allocations for the employee being offboarded
+  // Every assignment the resignation ends: the server ends each one that has not left, planned and suspended included,
+  // so the dialog lists all of them - a plan the operator cannot see is a plan they cannot object to.
   const { data: resignAllocData } = useQuery({
     queryKey: ['allocations', 'by-employee', resignEmp?.id],
-    queryFn: () => allocationApi.listAssignments({ employee_id: resignEmp!.id, status: 'active', page: 1, page_size: 100 }),
+    queryFn: () => allocationApi.listAssignments({ employee_id: resignEmp!.id, page: 1, page_size: 100 }),
     enabled: !!resignEmp,
   })
-  const resignActiveAllocations = (resignAllocData?.success ? resignAllocData.data.items : []).filter(
-    (a) => a.status === 'active',
+  const resignEndingAllocations = (resignAllocData?.success ? resignAllocData.data.items : []).filter(
+    (a) => a.status !== 'left',
   )
 
   const openResignDialog = (emp: Employee) => {
@@ -1880,17 +1881,22 @@ export function EmployeeListPage() {
             {/* Active Allocations Check */}
             <Box sx={{ p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', bgcolor: 'grey.50' }}>
               <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                {t('lifecycle.resign.sectionAllocations', { count: resignActiveAllocations.length })}
+                {t('lifecycle.resign.sectionAllocations', { count: resignEndingAllocations.length })}
               </Typography>
-              {resignActiveAllocations.length === 0 ? (
+              {resignEndingAllocations.length === 0 ? (
                 <Typography variant="body2" color="text.secondary">{t('lifecycle.resign.noAllocations')}</Typography>
               ) : (
                 <>
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mb: 1 }}>
-                    {resignActiveAllocations.map((a) => (
+                    {resignEndingAllocations.map((a) => (
                       <Box key={a.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <Typography variant="body2">{a.project?.name || `#${a.project_id}`} ({a.role || '-'})</Typography>
-                        <Chip size="small" color="primary" label={`${a.allocation_pct}%`} />
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                          {a.status !== 'active' && (
+                            <Chip size="small" variant="outlined" label={t(`allocation.status.${a.status}`, { defaultValue: a.status })} />
+                          )}
+                          <Chip size="small" color="primary" label={`${a.allocation_pct}%`} />
+                        </Box>
                       </Box>
                     ))}
                   </Box>

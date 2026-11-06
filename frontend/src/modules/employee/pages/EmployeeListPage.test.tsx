@@ -706,6 +706,26 @@ describe('EmployeeListPage: resign', () => {
     await waitFor(() => expect(resign).toHaveBeenCalledWith(1, expect.objectContaining({ return_assets: false })))
   })
 
+  it('lists the plans and suspended assignments the resignation will also end', async () => {
+    // the server ends every assignment that has not left, so a plan the dialog hid would be dropped unseen
+    const planned = { ...assignment, id: 71, project: { id: 8, name: '乙项目' }, role: '顾问', allocation_pct: 40, status: 'planned', join_date: '2026-12-01' }
+    const suspended = { ...assignment, id: 72, project: { id: 9, name: '丙项目' }, role: '开发', allocation_pct: 0, status: 'suspended' }
+    const ended = { ...assignment, id: 73, project: { id: 10, name: '丁项目' }, status: 'left' }
+    show()
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue(ok({ items: [assignment, planned, suspended, ended], total: 4, page: 1, page_size: 100 }) as never)
+    vi.spyOn(assetApi, 'list').mockResolvedValue(ok({ items: [], total: 0, page: 1, page_size: 200 }) as never)
+    await userEvent.click(within(await rowOf('张三')).getByRole('button', { name: '办理离职' }))
+    const dialog = await screen.findByRole('dialog', { name: /张三/ })
+
+    expect(await within(dialog).findByText('乙项目 (顾问)')).toBeInTheDocument()
+    expect(within(dialog).getByText('计划入场')).toBeInTheDocument()
+    expect(within(dialog).getByText('丙项目 (开发)')).toBeInTheDocument()
+    expect(within(dialog).getByText('暂停')).toBeInTheDocument()
+    // one that already left is not something the resignation ends
+    expect(within(dialog).queryByText('丁项目 (开发)')).not.toBeInTheDocument()
+    expect(within(dialog).getByText(i18n.t('lifecycle.resign.sectionAllocations', { count: 3 }))).toBeInTheDocument()
+  })
+
   it('shows why the server refused and keeps the dialog open', async () => {
     const { dialog } = await openResign()
     const message = '该员工有 1 项投入在离职日期之后才开始，请先在项目中移除'
