@@ -80,6 +80,25 @@ pipeline {
             }
         }
 
+        // This stage must stay in front of Build Images. `docker compose build` retags
+        // <project>-backend:latest, so a backup taken after the build tags the image this build is
+        // about to deploy — and the rollback in post.failure would restore the very image that failed.
+        // Tagging before the build is what makes backup-<n> the image that is running now.
+        stage('Backup Current') {
+            steps {
+                sh '''
+                    echo "Backing up the images deployed now as backup-${BACKUP_TAG}..."
+                    for svc in backend frontend; do
+                        if docker tag ${COMPOSE_PROJECT_NAME}-${svc}:latest ${COMPOSE_PROJECT_NAME}-${svc}:backup-${BACKUP_TAG} 2>/dev/null; then
+                            echo "  ✓ ${svc}"
+                        else
+                            echo "  ⚠ ${svc}: no existing image to back up"
+                        fi
+                    done
+                '''
+            }
+        }
+
         stage('Build Images') {
             steps {
                 sh '''
@@ -91,21 +110,6 @@ pipeline {
                         echo "⚠ Could not refresh base images from the registry; rebuilding with the images already on this host..."
                         docker compose -f $COMPOSE_FILE build
                     }
-                '''
-            }
-        }
-
-        stage('Backup Current') {
-            steps {
-                sh '''
-                    echo "Backing up current images as backup-${BACKUP_TAG}..."
-                    for svc in backend frontend; do
-                        if docker tag ${COMPOSE_PROJECT_NAME}-${svc}:latest ${COMPOSE_PROJECT_NAME}-${svc}:backup-${BACKUP_TAG} 2>/dev/null; then
-                            echo "  ✓ ${svc}"
-                        else
-                            echo "  ⚠ ${svc}: no existing image to back up"
-                        fi
-                    done
                 '''
             }
         }
