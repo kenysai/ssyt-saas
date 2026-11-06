@@ -76,7 +76,7 @@ test.describe('projects', () => {
     await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
     const row = gridRow(page, proj.name)
     await row.getByRole('button', { name: t('project.members.view') }).click()
-    const dialog = page.getByRole('dialog').filter({ hasText: t('project.members.title', { name: proj.name }) })
+    const dialog = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: proj.name }) })
     await expect(dialog.getByRole('row').filter({ hasText: emp.name })).toContainText('100%')
     await expect(dialog.getByRole('row').filter({ hasText: emp.name })).toContainText('Dev')
   })
@@ -145,7 +145,7 @@ test.describe('projects', () => {
     await page.goto('/projects')
     await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
     await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
-    const members = page.getByRole('dialog').filter({ hasText: t('project.members.title', { name: proj.name }) })
+    const members = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: proj.name }) })
     await members.getByRole('button', { name: `${t('project.members.leave')} ${emp.name}` }).click()
 
     const leave = page.getByRole('dialog').filter({ hasText: t('allocation.remove.title') })
@@ -154,10 +154,12 @@ test.describe('projects', () => {
     await leave.getByLabel(t('allocation.dialog.leaveReason')).fill('assigned by mistake')
     await leave.getByRole('button', { name: t('allocation.dialog.confirmLeave') }).click()
 
-    // (the toast is outside the open dialog, so it is not reachable by role here: check the result instead)
-    // the member list no longer holds them, and the database says they left on that day
-    await expect(members.getByRole('row').filter({ hasText: emp.name })).toHaveCount(0)
-    await expect(members.getByText(t('project.members.empty'))).toBeVisible()
+    // (the toast is outside the open drawer, so it is not reachable by role here: check the result instead)
+    // they are not erased from the project: the row moves to the group of stints that ended, with its last day,
+    // and the leave action goes with the active group it left
+    await expect(members.getByRole('row').filter({ hasText: t('project.members.groupLeft') })).toContainText('1')
+    await expect(members.getByRole('row').filter({ hasText: emp.name })).toContainText('2026-10-01')
+    await expect(members.getByRole('button', { name: `${t('project.members.leave')} ${emp.name}` })).toHaveCount(0)
     const left = await api.get<{ items: { status: string; leave_date: string }[] }>(
       `/api/allocations/assignments?project_id=${proj.id}&employee_id=${emp.id}`)
     expect(left.items).toHaveLength(1)
@@ -174,7 +176,7 @@ test.describe('projects', () => {
     await page.goto('/projects')
     await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
     await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
-    const members = page.getByRole('dialog').filter({ hasText: t('project.members.title', { name: proj.name }) })
+    const members = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: proj.name }) })
     await members.getByRole('button', { name: `${t('project.members.leave')} ${emp.name}` }).click()
 
     const remove = page.getByRole('dialog').filter({ hasText: t('allocation.remove.title') })
@@ -199,7 +201,7 @@ test.describe('projects', () => {
     await page.goto('/projects')
     await page.getByPlaceholder(t('project.filter.searchName')).fill(from.name)
     await gridRow(page, from.name).getByRole('button', { name: t('project.members.view') }).click()
-    const members = page.getByRole('dialog').filter({ hasText: t('project.members.title', { name: from.name }) })
+    const members = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: from.name }) })
     await members.getByRole('button', { name: `${t('project.members.leave')} ${empName}` }).click()
     const dialog = page.getByRole('dialog').filter({ hasText: t('allocation.remove.title') })
     await dialog.getByRole('radio', { name: new RegExp(t('allocation.remove.modeTransfer')) }).check()
@@ -221,9 +223,9 @@ test.describe('projects', () => {
     await expect(dialog.getByText(t('allocation.remove.transferLastDay', { day: '2026-09-30' }))).toBeVisible()
     await dialog.getByRole('button', { name: t('allocation.remove.confirmTransfer') }).click()
 
-    // (while the second dialog is open the member dialog is hidden from the accessibility tree, so "no rows" is true at
-    // once: wait for the empty message, which only appears after the list has been reloaded)
-    await expect(members.getByText(t('project.members.empty'))).toBeVisible()
+    // (while the second dialog is open the member table is hidden from the accessibility tree, so "no rows" is true at
+    // once: wait for the ended stint, which only appears after the list has been reloaded)
+    await expect(members.getByRole('row').filter({ hasText: emp.name })).toContainText('2026-10-01')
     const oldOne = await api.get<{ items: { status: string; leave_date: string }[] }>(`/api/allocations/assignments?project_id=${from.id}&employee_id=${emp.id}`)
     expect(oldOne.items).toHaveLength(1)
     expect(oldOne.items[0].status).toBe('left')
@@ -247,8 +249,8 @@ test.describe('projects', () => {
     await expect(dialog.getByText(t('allocation.remove.transferKeepHint', { keep: 60 }))).toBeVisible()
     await dialog.getByRole('button', { name: t('allocation.remove.confirmTransfer') }).click()
 
-    // still on the old project, now with the part that stayed
-    await expect(members.getByRole('row').filter({ hasText: emp.name })).toContainText('60')
+    // still on the old project, now with the part that stayed, next to the full stint that ended that day
+    await expect(members.getByRole('row').filter({ hasText: emp.name }).filter({ hasText: '60%' })).toBeVisible()
     const mine = await api.get<{ items: { project_id: number; status: string; allocation_pct: number; join_date: string }[] }>(`/api/allocations/assignments?employee_id=${emp.id}`)
     const rows = mine.items.map((a) => `${a.project_id}:${a.status}:${a.allocation_pct}:${a.join_date.slice(0, 10)}`).sort()
     expect(rows).toEqual([
@@ -274,7 +276,7 @@ test.describe('projects', () => {
     await page.goto('/projects')
     await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
     await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
-    const members = page.getByRole('dialog').filter({ hasText: t('project.members.title', { name: proj.name }) })
+    const members = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: proj.name }) })
     await expect(members.getByRole('row').filter({ hasText: emp.name })).toBeVisible()
 
     // 1. Edit assignment profile fields
@@ -321,7 +323,7 @@ test.describe('projects', () => {
     // Verify member table reflects tracking note summary
     await expect(memberRow).toContainText('20261026 已通过 L1 认证，下月调整商务档位')
   })
-  test('the member dialog searches members, and system changes live in the audit tab', async ({ page }) => {
+  test('the member table searches members, and system changes live in the audit tab', async ({ page }) => {
     const proj = await api.createActiveProject(uniq('ProjSearch'), clientId)
     projectIds.push(proj.id)
     const one = await api.createEmployee(uniq('SearchOne'), { hire_date: '2024-02-01' })
@@ -333,7 +335,7 @@ test.describe('projects', () => {
     await page.goto('/projects')
     await page.getByPlaceholder(t('project.filter.searchName')).fill(proj.name)
     await gridRow(page, proj.name).getByRole('button', { name: t('project.members.view') }).click()
-    const members = page.getByRole('dialog').filter({ hasText: t('project.members.title', { name: proj.name }) })
+    const members = page.getByRole('dialog').filter({ hasText: t('project.detail.title', { name: proj.name }) })
     const rowOf = (name: string) => members.getByRole('row').filter({ hasText: name })
 
     const search = members.getByPlaceholder(t('project.members.searchPlaceholder'))

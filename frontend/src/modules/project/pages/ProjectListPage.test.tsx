@@ -206,16 +206,32 @@ describe('ProjectListPage: project status display and menu', () => {
         tracking_note_count: 1, latest_tracking_note: '已完成 L1 答辩', created_at: '2026-01-01', updated_at: '2026-01-01',
         employee: { id: 2, name: '李四', employee_no: 'E002' },
       },
+      {
+        id: 13, employee_id: 3, project_id: 2, status: 'left', join_date: '2025-08-01', leave_date: '2026-03-31',
+        allocation_pct: 100, created_at: '2025-08-01', updated_at: '2026-03-31',
+        employee: { id: 3, name: '王五', employee_no: 'E003' },
+      },
     ] as ProjectAssignment[]
     vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue({
       success: true,
-      data: { items: members, total: 2, page: 1, pageSize: 100 },
+      data: { items: members, total: 3, page: 1, pageSize: 200 },
     })
+    vi.spyOn(projectApi, 'get').mockResolvedValue({ success: true, data: sampleProjects[1] })
+    vi.spyOn(projectApi, 'getStatusLogs').mockResolvedValue({ success: true, data: [] })
 
     renderWithProviders(<ProjectListPage />)
     const activeRow = (await screen.findByText('进行中项目')).closest('[role="row"]') as HTMLElement
     await userEvent.click(within(activeRow).getByText('2'))
     const dialog = await screen.findByRole('dialog')
+
+    // the count opens the drawer on the team tab, and the tab keeps the stints that ended next to the live ones
+    expect(within(dialog).getByRole('tab', { name: '团队' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(dialog).getByText('在项目 · 2')).toBeInTheDocument()
+    expect(within(dialog).getByText('已离场 · 1')).toBeInTheDocument()
+    expect(within(dialog).getByText('共 2 人，合计 1.0 人')).toBeInTheDocument()
+    const leftRow = within(dialog).getByText('王五').closest('tr') as HTMLElement
+    expect(leftRow).toHaveTextContent('2026-03-31')
+    expect(within(leftRow).queryByLabelText('移出项目 王五')).toBeNull()
 
     const zhangRow = within(dialog).getByText('张三').closest('tr') as HTMLElement
     const liRow = within(dialog).getByText('李四').closest('tr') as HTMLElement
@@ -244,6 +260,8 @@ describe('ProjectListPage: project status display and menu', () => {
         success: true,
         data: { items: [{ ...sampleProjects[1], member_count: 0 }], total: 1, page: 1, pageSize: 20 },
       })
+      vi.spyOn(projectApi, 'get').mockResolvedValue({ success: true, data: { ...sampleProjects[1], member_count: 0 } })
+      vi.spyOn(projectApi, 'getStatusLogs').mockResolvedValue({ success: true, data: [] })
       vi.spyOn(allocationApi, 'listAssignments').mockImplementation(async (params) =>
         ({ success: true, data: params?.employee_id ? { items: current, total: current.length, page: 1, pageSize: 100 } : { items: [], total: 0, page: 1, pageSize: 100 } }) as never)
       vi.spyOn(projectApi, 'options').mockResolvedValue({

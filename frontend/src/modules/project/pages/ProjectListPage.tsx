@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { Fragment, useState, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -28,6 +28,9 @@ import {
   TableBody,
   TableRow,
   TableCell,
+  TableContainer,
+  Tabs,
+  Tab,
   Link,
 } from '@mui/material'
 import {
@@ -70,6 +73,16 @@ import { apiErrorMessage } from '@/utils/apiError'
 import { parseTableFile, cleanText, exportToExcel } from '@/utils/importFile'
 import { dateOnly, formatDate, formatDateTime } from '@/utils/date'
 import { sortParams } from '@/utils/tableSort'
+
+// The team tab lists every stint, so each group of the table carries the name of its status.
+const MEMBER_STATUSES = ['active', 'planned', 'suspended', 'left'] as const
+
+const MEMBER_GROUP_LABEL: Record<(typeof MEMBER_STATUSES)[number], string> = {
+  active: 'project.members.groupActive',
+  planned: 'project.members.groupPlanned',
+  suspended: 'project.members.groupSuspended',
+  left: 'project.members.groupLeft',
+}
 
 const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
   pending: 'default',
@@ -533,7 +546,7 @@ export function ProjectListPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<Project | null>(null)
   const [detailDrawerOpen, setDetailDrawerOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
-  const [membersProject, setMembersProject] = useState<Project | null>(null)
+  const [detailTab, setDetailTab] = useState<'overview' | 'team'>('overview')
   const [memberSearch, setMemberSearch] = useState('')
   // The member being taken off the project (to put right a wrong assignment)
   const [removing, setRemoving] = useState<ProjectAssignment | null>(null)
@@ -729,7 +742,7 @@ export function ProjectListPage() {
 
   // Quick assign opens the join dialog on this project: someone already on another project has to split their time.
   const [joining, setJoining] = useState<{ id: number; name: string } | null>(null)
-  const matchProject = membersProject || selectedProject
+  const matchProject = selectedProject
   const joiningProject = useMemo<ProjectOption | undefined>(
     () => (matchProject ? { id: matchProject.id, name: matchProject.name, code: matchProject.code, status: matchProject.status, client_id: matchProject.client_id, client_name: matchProject.client?.name ?? '' } : undefined),
     [matchProject],
@@ -898,11 +911,13 @@ export function ProjectListPage() {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.toast.deleteFailed'))),
   })
 
-  const handleViewDetail = useCallback(async (project: Project) => {
+  // The member count in the list lands on the team tab; the row itself opens the overview.
+  const handleViewDetail = useCallback(async (project: Project, tab: 'overview' | 'team' = 'overview') => {
     try {
       const res = await projectApi.get(project.id)
       if (res.success && res.data) {
         setSelectedProject(res.data)
+        setDetailTab(tab)
         setDetailDrawerOpen(true)
       }
     } catch {
@@ -1039,10 +1054,12 @@ export function ProjectListPage() {
     updateMutation.mutate({ project: selectedProject, data: formData })
   }
 
+  // Every stint of the project, not only the active ones: a project also holds people who are planned,
+  // paused or gone, and a manager who cannot see them cannot tell a free seat from an ended stint.
   const { data: membersData, isFetching: membersLoading } = useQuery({
-    queryKey: ['allocations', 'assignments', { project_id: membersProject?.id, status: 'active' }],
-    queryFn: () => allocationApi.listAssignments({ project_id: membersProject!.id, status: 'active', page_size: 100 }),
-    enabled: !!membersProject,
+    queryKey: ['allocations', 'assignments', { project_id: selectedProject?.id }],
+    queryFn: () => allocationApi.listAssignments({ project_id: selectedProject!.id, page_size: 200 }),
+    enabled: detailDrawerOpen && detailTab === 'team' && !!selectedProject,
   })
   const members = membersData?.success ? membersData.data.items : []
   const memberQuery = memberSearch.trim().toLowerCase()
@@ -1052,6 +1069,115 @@ export function ProjectListPage() {
           .some((v) => v?.toLowerCase().includes(memberQuery)),
       )
     : members
+  const memberGroups = MEMBER_STATUSES
+    .map((status) => ({ status, rows: visibleMembers.filter((m) => m.status === status) }))
+    .filter((g) => g.rows.length > 0)
+  const activeMembers = visibleMembers.filter((m) => m.status === 'active')
+
+  const renderMemberRow = (m: ProjectAssignment) => {
+    const noteSummary = m.latest_tracking_note || ''
+    const noteCount = m.tracking_note_count ?? 0
+    return (
+      <TableRow key={m.id} hover>
+        <TableCell>{m.employee?.name ?? '-'}</TableCell>
+        <TableCell>
+          <Box>
+            <Typography variant="body2">{m.employee?.employee_no ?? '-'}</Typography>
+            {m.external_employee_no && (
+              <Typography variant="caption" color="text.secondary">
+                {t('project.members.externalEmployeeNo')}: {m.external_employee_no}
+              </Typography>
+            )}
+          </Box>
+        </TableCell>
+        <TableCell>
+          {[m.role, m.project_level].filter(Boolean).join(' / ') || '-'}
+        </TableCell>
+        <TableCell>
+          <Box>
+            <Typography variant="body2">
+              {[m.business_domain, m.client_contact].filter(Boolean).join(' · ') || '-'}
+            </Typography>
+            {m.mentor_name && (
+              <Typography variant="caption" color="text.secondary">
+                {t('project.members.mentorName')}: {m.mentor_name}
+              </Typography>
+            )}
+          </Box>
+        </TableCell>
+        <TableCell>
+          {((m.project_certifications && m.project_certifications.length > 0) ||
+            (m.client_certifications && m.client_certifications.length > 0)) ? (
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+              {(m.project_certifications || []).map((c) => (
+                <Chip
+                  key={`p-${c.id}`}
+                  size="small"
+                  color="secondary"
+                  variant="outlined"
+                  label={c.level}
+                />
+              ))}
+              {(m.client_certifications || []).map((c) => (
+                <Chip
+                  key={`c-${c.id}`}
+                  size="small"
+                  color="primary"
+                  variant="outlined"
+                  label={c.level}
+                />
+              ))}
+            </Box>
+          ) : '-'}
+        </TableCell>
+        <TableCell align="right">{m.allocation_pct}%</TableCell>
+        <TableCell>{formatDate(m.join_date)}</TableCell>
+        <TableCell>
+          {m.status === 'left'
+            ? formatDate(m.leave_date)
+            : m.planned_leave
+              ? t('project.members.plannedOn', { date: formatDate(m.planned_leave) })
+              : t('project.members.openEnded')}
+        </TableCell>
+        <TableCell sx={{ maxWidth: 220 }}>
+          {noteSummary || noteCount > 0 ? (
+            <Tooltip title={noteSummary}>
+              <Box
+                onClick={() => setEditingMember({ assignment: m, tab: 1 })}
+                sx={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 0.5 }}
+              >
+                {noteCount > 0 && (
+                  <Chip size="small" label={noteCount} color="primary" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
+                )}
+                <Typography variant="caption" noWrap sx={{ maxWidth: 160 }}>
+                  {noteSummary}
+                </Typography>
+              </Box>
+            </Tooltip>
+          ) : '-'}
+        </TableCell>
+        <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+          <Tooltip title={t('project.members.editAndTrack')}>
+            <IconButton
+              size="small"
+              color="primary"
+              aria-label={`${t('project.members.editAndTrack')} ${m.employee?.name ?? ''}`}
+              onClick={() => setEditingMember({ assignment: m, tab: 0 })}
+            >
+              <EditIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          {m.status === 'active' && canRemoveMember && (
+            <Tooltip title={t('project.members.leave')}>
+              <IconButton size="small" color="error" aria-label={`${t('project.members.leave')} ${m.employee?.name ?? ''}`} onClick={() => setRemoving(m)}>
+                <LeaveIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
+        </TableCell>
+      </TableRow>
+    )
+  }
 
   const editStatusOptions = selectedProject ? [selectedProject.status, ...(statusTransitions[selectedProject.status] || [])] : []
 
@@ -1123,7 +1249,15 @@ export function ProjectListPage() {
       headerAlign: 'center',
       renderCell: (params) => (
         <Tooltip title={t('project.members.view')}>
-          <Link component="button" underline="hover" onClick={() => { setMemberSearch(''); setMembersProject(params.row as Project) }}>
+          <Link
+            component="button"
+            underline="hover"
+            onClick={(e) => {
+              e.stopPropagation()
+              setMemberSearch('')
+              handleViewDetail(params.row as Project, 'team')
+            }}
+          >
             {params.value ?? 0}
           </Link>
         </Tooltip>
@@ -1160,7 +1294,7 @@ export function ProjectListPage() {
         )
       },
     } satisfies GridColDef] : []),
-  ], [t, projectStatusText, canEdit, canDelete, handleEdit, handleStatusMenuOpen])
+  ], [t, projectStatusText, canEdit, canDelete, handleEdit, handleStatusMenuOpen, handleViewDetail])
 
   return (
     <ListPageShell
@@ -1302,174 +1436,14 @@ export function ProjectListPage() {
         </DialogActions>
       </Dialog>
 
-      {/* Project members */}
-      <Dialog open={!!membersProject} onClose={() => setMembersProject(null)} maxWidth="lg" fullWidth>
-        <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-          <span>{t('project.members.title', { name: membersProject?.name })}</span>
-          {canAllocate && (
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<MatchIcon fontSize="small" />}
-              onClick={() => setMatchDialogOpen(true)}
-            >
-              {t('projectLink.matchInternal')}
-            </Button>
-          )}
-        </DialogTitle>
-        <DialogContent>
-          {!membersLoading && members.length === 0 ? (
-            <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>{t('project.members.empty')}</Typography>
-          ) : (
-            <>
-              <TextField
-                size="small"
-                fullWidth
-                placeholder={t('project.members.searchPlaceholder')}
-                value={memberSearch}
-                onChange={(e) => setMemberSearch(e.target.value)}
-                slotProps={{ input: { startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} /> } }}
-                sx={{ mb: 1.5 }}
-              />
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                {t('project.members.total', { count: visibleMembers.length, fte: (visibleMembers.reduce((n, m) => n + m.allocation_pct, 0) / 100).toFixed(1) })}
-              </Typography>
-              {!membersLoading && visibleMembers.length === 0 ? (
-                <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>{t('project.members.noMatch')}</Typography>
-              ) : (
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>{t('project.members.employee')}</TableCell>
-                    <TableCell>{t('project.members.employeeNo')}</TableCell>
-                    <TableCell>{t('project.members.role')} / {t('project.members.level')}</TableCell>
-                    <TableCell>{t('project.members.businessDomain')} / {t('project.members.clientContact')}</TableCell>
-                    <TableCell>{t('project.members.certifications')}</TableCell>
-                    <TableCell align="right">{t('project.members.pct')}</TableCell>
-                    <TableCell>{t('project.members.joinDate')}</TableCell>
-                    <TableCell>{t('project.members.plannedLeave')}</TableCell>
-                    <TableCell>{t('project.members.trackingNotes')}</TableCell>
-                    <TableCell align="right">{t('project.members.actions')}</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {visibleMembers.map((m) => {
-                    const noteSummary = m.latest_tracking_note || ''
-                    const noteCount = m.tracking_note_count ?? 0
-                    return (
-                      <TableRow key={m.id} hover>
-                        <TableCell>{m.employee?.name ?? '-'}</TableCell>
-                        <TableCell>
-                          <Box>
-                            <Typography variant="body2">{m.employee?.employee_no ?? '-'}</Typography>
-                            {m.external_employee_no && (
-                              <Typography variant="caption" color="text.secondary">
-                                {t('project.members.externalEmployeeNo')}: {m.external_employee_no}
-                              </Typography>
-                            )}
-                          </Box>
-                        </TableCell>
-                        <TableCell>
-                          {[m.role, m.project_level].filter(Boolean).join(' / ') || '-'}
-                        </TableCell>
-                        <TableCell>
-                          <Box>
-                            <Typography variant="body2">
-                              {[m.business_domain, m.client_contact].filter(Boolean).join(' · ') || '-'}
-                            </Typography>
-                            {m.mentor_name && (
-                              <Typography variant="caption" color="text.secondary">
-                                {t('project.members.mentorName')}: {m.mentor_name}
-                              </Typography>
-                            )}
-                          </Box>
-                        </TableCell>
-                        <TableCell>
-                          {((m.project_certifications && m.project_certifications.length > 0) ||
-                            (m.client_certifications && m.client_certifications.length > 0)) ? (
-                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                              {(m.project_certifications || []).map((c) => (
-                                <Chip
-                                  key={`p-${c.id}`}
-                                  size="small"
-                                  color="secondary"
-                                  variant="outlined"
-                                  label={c.level}
-                                />
-                              ))}
-                              {(m.client_certifications || []).map((c) => (
-                                <Chip
-                                  key={`c-${c.id}`}
-                                  size="small"
-                                  color="primary"
-                                  variant="outlined"
-                                  label={c.level}
-                                />
-                              ))}
-                            </Box>
-                          ) : '-'}
-                        </TableCell>
-                        <TableCell align="right">{m.allocation_pct}%</TableCell>
-                        <TableCell>{formatDate(m.join_date)}</TableCell>
-                        <TableCell>{m.planned_leave ? formatDate(m.planned_leave) : t('project.members.openEnded')}</TableCell>
-                        <TableCell sx={{ maxWidth: 220 }}>
-                          {noteSummary || noteCount > 0 ? (
-                            <Tooltip title={noteSummary}>
-                              <Box
-                                onClick={() => setEditingMember({ assignment: m, tab: 1 })}
-                                sx={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 0.5 }}
-                              >
-                                {noteCount > 0 && (
-                                  <Chip size="small" label={noteCount} color="primary" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
-                                )}
-                                <Typography variant="caption" noWrap sx={{ maxWidth: 160 }}>
-                                  {noteSummary}
-                                </Typography>
-                              </Box>
-                            </Tooltip>
-                          ) : '-'}
-                        </TableCell>
-                        <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                          <Tooltip title={t('project.members.editAndTrack')}>
-                            <IconButton
-                              size="small"
-                              color="primary"
-                              aria-label={`${t('project.members.editAndTrack')} ${m.employee?.name ?? ''}`}
-                              onClick={() => setEditingMember({ assignment: m, tab: 0 })}
-                            >
-                              <EditIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          {canRemoveMember && (
-                            <Tooltip title={t('project.members.leave')}>
-                              <IconButton size="small" color="error" aria-label={`${t('project.members.leave')} ${m.employee?.name ?? ''}`} onClick={() => setRemoving(m)}>
-                                <LeaveIcon fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-              )}
-            </>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setMembersProject(null)}>{t('common.action.close')}</Button>
-        </DialogActions>
-      </Dialog>
-
       <AssignmentProfileDialog
         assignment={editingMember?.assignment ?? null}
-        projectName={membersProject?.name}
+        projectName={selectedProject?.name}
         initialTab={editingMember?.tab ?? 0}
         onClose={() => setEditingMember(null)}
       />
 
-      <RemoveAssignmentDialog assignment={removing} projectName={membersProject?.name} onClose={() => setRemoving(null)} onDone={() => setRemoving(null)} />
+      <RemoveAssignmentDialog assignment={removing} projectName={selectedProject?.name} onClose={() => setRemoving(null)} onDone={() => setRemoving(null)} />
       <JoinProjectDialog employee={joining} project={joiningProject} onClose={() => setJoining(null)} onDone={() => setJoining(null)} />
 
       {/* Internal Resource Match Dialog */}
@@ -1527,7 +1501,7 @@ export function ProjectListPage() {
 
       <Dialog open={matchDialogOpen} onClose={() => setMatchDialogOpen(false)} maxWidth="md" fullWidth>
         <DialogTitle>
-          {t('projectLink.matchDialogTitle', { name: (membersProject || selectedProject)?.name ?? '' })}
+          {t('projectLink.matchDialogTitle', { name: selectedProject?.name ?? '' })}
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
@@ -1541,14 +1515,14 @@ export function ProjectListPage() {
               onChange={(e) => setMatchTechFilter(e.target.value)}
               sx={{ minWidth: 260 }}
             />
-            {canRecruit && (membersProject || selectedProject) && (
+            {canRecruit && selectedProject && (
               <Button
                 size="small"
                 variant="outlined"
                 color="secondary"
                 startIcon={<RecruitIcon fontSize="small" />}
                 onClick={() => {
-                  const p = membersProject || selectedProject
+                  const p = selectedProject
                   setMatchDialogOpen(false)
                   if (p) {
                     navigate(`/hr/jobs?new_job=1&project_id=${p.id}&title=${encodeURIComponent(p.name)}`)
@@ -1680,6 +1654,7 @@ export function ProjectListPage() {
         open={detailDrawerOpen}
         onClose={() => setDetailDrawerOpen(false)}
         title={selectedProject ? t('project.detail.title', { name: selectedProject.name }) : ''}
+        size={detailTab === 'team' ? 'lg' : 'md'}
         actions={selectedProject && canEdit && (
           <>
             <IconButton size="small" onClick={() => handleEdit(selectedProject)} title={t('common.action.edit')}>
@@ -1695,189 +1670,273 @@ export function ProjectListPage() {
       >
         {selectedProject && (
           <>
-            <DetailSection title={t('project.detail.basicSection')}>
-              <DetailField label={detailLabel('code')}>{selectedProject.code}</DetailField>
-              <DetailField label={detailLabel('client')}>{selectedProject.client?.name}</DetailField>
-              <DetailField label={detailLabel('bu')}>{selectedProject.bu?.name}</DetailField>
-              <DetailField label={detailLabel('status')}>
-                <Chip
-                  label={projectStatusText[selectedProject.status] || selectedProject.status}
-                  color={projectStatusColors[selectedProject.status] || 'default'}
-                  size="small"
-                />
-              </DetailField>
-              <DetailField label={detailLabel('owner')}>{selectedProject.owner?.name}</DetailField>
-              <DetailField label={detailLabel('projectManager')}>{selectedProject.project_manager?.name}</DetailField>
-              <DetailField label={detailLabel('clientOwner')}>
-                {selectedProject.client_owner_name
-                  ? `${selectedProject.client_owner_name}${selectedProject.client_owner_phone ? ` (${selectedProject.client_owner_phone})` : ''}`
-                  : null}
-              </DetailField>
-              <DetailField label={detailLabel('phase')}>{selectedProject.phase}</DetailField>
-            </DetailSection>
+            <Tabs
+              value={detailTab}
+              onChange={(_, v: 'overview' | 'team') => setDetailTab(v)}
+              sx={{ mb: 2, borderBottom: '1px solid', borderColor: 'divider', minHeight: 40, '& .MuiTab-root': { minHeight: 40, py: 0 } }}
+            >
+              <Tab value="overview" label={t('project.detail.tabOverview')} />
+              <Tab value="team" label={t('project.detail.tabTeam')} />
+            </Tabs>
 
-            <DetailSection title={t('project.detail.scheduleSection')}>
-              <DetailField label={detailLabel('startDate')}>{dateOnly(selectedProject.start_date)}</DetailField>
-              <DetailField label={detailLabel('endDate')}>{dateOnly(selectedProject.end_date)}</DetailField>
-              <DetailField label={detailLabel('estEndDate')}>{dateOnly(selectedProject.estimated_end_date)}</DetailField>
-              {selectedProject.contract_amount != null && (
-                <DetailField label={detailLabel('contractAmount')}>{selectedProject.contract_amount}</DetailField>
-              )}
-              <DetailField label={detailLabel('billingType')}>{selectedProject.billing_type ? t(`project.billingType.${selectedProject.billing_type}`, { defaultValue: selectedProject.billing_type }) : null}</DetailField>
-              <DetailField label={detailLabel('billingFreq')}>{selectedProject.billing_frequency ? t(`project.billingFrequency.${selectedProject.billing_frequency}`, { defaultValue: selectedProject.billing_frequency }) : null}</DetailField>
-            </DetailSection>
+            {detailTab === 'overview' && (
+              <>
+                <DetailSection title={t('project.detail.basicSection')}>
+                  <DetailField label={detailLabel('code')}>{selectedProject.code}</DetailField>
+                  <DetailField label={detailLabel('client')}>{selectedProject.client?.name}</DetailField>
+                  <DetailField label={detailLabel('bu')}>{selectedProject.bu?.name}</DetailField>
+                  <DetailField label={detailLabel('status')}>
+                    <Chip
+                      label={projectStatusText[selectedProject.status] || selectedProject.status}
+                      color={projectStatusColors[selectedProject.status] || 'default'}
+                      size="small"
+                    />
+                  </DetailField>
+                  <DetailField label={detailLabel('owner')}>{selectedProject.owner?.name}</DetailField>
+                  <DetailField label={detailLabel('projectManager')}>{selectedProject.project_manager?.name}</DetailField>
+                  <DetailField label={detailLabel('clientOwner')}>
+                    {selectedProject.client_owner_name
+                      ? `${selectedProject.client_owner_name}${selectedProject.client_owner_phone ? ` (${selectedProject.client_owner_phone})` : ''}`
+                      : null}
+                  </DetailField>
+                  <DetailField label={detailLabel('phase')}>{selectedProject.phase}</DetailField>
+                </DetailSection>
 
-            {selectedProject.description && (
-              <DetailSection title={t('project.detail.descriptionSection')}>
-                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedProject.description}</Typography>
-              </DetailSection>
-            )}
-            {selectedProject.notes && (
-              <DetailSection title={t('project.detail.notes')}>
-                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedProject.notes}</Typography>
-              </DetailSection>
-            )}
+                <DetailSection title={t('project.detail.scheduleSection')}>
+                  <DetailField label={detailLabel('startDate')}>{dateOnly(selectedProject.start_date)}</DetailField>
+                  <DetailField label={detailLabel('endDate')}>{dateOnly(selectedProject.end_date)}</DetailField>
+                  <DetailField label={detailLabel('estEndDate')}>{dateOnly(selectedProject.estimated_end_date)}</DetailField>
+                  {selectedProject.contract_amount != null && (
+                    <DetailField label={detailLabel('contractAmount')}>{selectedProject.contract_amount}</DetailField>
+                  )}
+                  <DetailField label={detailLabel('billingType')}>{selectedProject.billing_type ? t(`project.billingType.${selectedProject.billing_type}`, { defaultValue: selectedProject.billing_type }) : null}</DetailField>
+                  <DetailField label={detailLabel('billingFreq')}>{selectedProject.billing_frequency ? t(`project.billingFrequency.${selectedProject.billing_frequency}`, { defaultValue: selectedProject.billing_frequency }) : null}</DetailField>
+                </DetailSection>
 
-            {/* Resource Matching & Recruitment Linkage */}
-            <DetailSection title={t('projectLink.matchInternal')}>
-              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={<MatchIcon fontSize="small" />}
-                  onClick={() => setMatchDialogOpen(true)}
-                >
-                  {t('projectLink.matchInternal')}
-                </Button>
-                {canRecruit && (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="secondary"
-                    startIcon={<RecruitIcon fontSize="small" />}
-                    onClick={() =>
-                      navigate(
-                        `/hr/jobs?new_job=1&project_id=${selectedProject.id}&title=${encodeURIComponent(selectedProject.name)}`,
-                      )
-                    }
-                  >
-                    {t('projectLink.createRecruitJob')}
-                  </Button>
+                {selectedProject.description && (
+                  <DetailSection title={t('project.detail.descriptionSection')}>
+                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedProject.description}</Typography>
+                  </DetailSection>
                 )}
-              </Box>
-            </DetailSection>
-
-            {/* Invoicing Linkage */}
-            {canInvoice && (
-              <DetailSection title={t('projectLink.invoiceSection')}>
-                <DetailField label={detailLabel('invoiceParty')}>
-                  {selectedProject.invoice_party
-                    ? `${selectedProject.invoice_party.name}${selectedProject.invoice_party.address ? ` · ${selectedProject.invoice_party.address.split('\n')[0]}` : ''}`
-                    : null}
-                </DetailField>
-                {!selectedProject.invoice_party && (
-                  <Typography variant="body2" color="warning.main" sx={{ mb: 1 }}>
-                    {t('projectLink.noInvoiceParty')}
-                  </Typography>
+                {selectedProject.notes && (
+                  <DetailSection title={t('project.detail.notes')}>
+                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedProject.notes}</Typography>
+                  </DetailSection>
                 )}
-                <Box sx={{ mb: 1, mt: 1, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                  <Button
+
+                {/* Resource Matching & Recruitment Linkage */}
+                <DetailSection title={t('projectLink.matchInternal')}>
+                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<MatchIcon fontSize="small" />}
+                      onClick={() => setMatchDialogOpen(true)}
+                    >
+                      {t('projectLink.matchInternal')}
+                    </Button>
+                    {canRecruit && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="secondary"
+                        startIcon={<RecruitIcon fontSize="small" />}
+                        onClick={() =>
+                          navigate(
+                            `/hr/jobs?new_job=1&project_id=${selectedProject.id}&title=${encodeURIComponent(selectedProject.name)}`,
+                          )
+                        }
+                      >
+                        {t('projectLink.createRecruitJob')}
+                      </Button>
+                    )}
+                  </Box>
+                </DetailSection>
+
+                {/* Invoicing Linkage */}
+                {canInvoice && (
+                  <DetailSection title={t('projectLink.invoiceSection')}>
+                    <DetailField label={detailLabel('invoiceParty')}>
+                      {selectedProject.invoice_party
+                        ? `${selectedProject.invoice_party.name}${selectedProject.invoice_party.address ? ` · ${selectedProject.invoice_party.address.split('\n')[0]}` : ''}`
+                        : null}
+                    </DetailField>
+                    {!selectedProject.invoice_party && (
+                      <Typography variant="body2" color="warning.main" sx={{ mb: 1 }}>
+                        {t('projectLink.noInvoiceParty')}
+                      </Typography>
+                    )}
+                    <Box sx={{ mb: 1, mt: 1, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                      <Button
+                        size="small"
+                        variant="contained"
+                        startIcon={<InvoiceIcon fontSize="small" />}
+                        onClick={() => navigate(`/tools/invoice?project_id=${selectedProject.id}`)}
+                      >
+                        {t('projectLink.createInvoice')}
+                      </Button>
+                      {canLinkInvoices && (
+                        <Button size="small" variant="outlined" startIcon={<LinkIcon fontSize="small" />} onClick={openLinkDialog}>
+                          {t('projectLink.linkInvoices')}
+                        </Button>
+                      )}
+                    </Box>
+                    {projectInvoices.length === 0 ? (
+                      <Typography variant="body2" color="text.secondary">
+                        {t('projectLink.noProjectInvoices')}
+                      </Typography>
+                    ) : (
+                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                        {projectInvoices.slice(0, 5).map((inv) => (
+                          <Box
+                            key={inv.id}
+                            sx={{
+                              p: 1,
+                              borderRadius: 1,
+                              border: '1px solid',
+                              borderColor: 'divider',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 1,
+                            }}
+                          >
+                            <Box sx={{ minWidth: 0 }}>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
+                                {inv.invoice_no}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {dateOnly(inv.invoice_date)} · {inv.bill_to_name}
+                              </Typography>
+                            </Box>
+                            <Chip size="small" variant="outlined" label={`${inv.currency} ${inv.total}`} />
+                          </Box>
+                        ))}
+                      </Box>
+                    )}
+                  </DetailSection>
+                )}
+
+                {/* Status History Timeline */}
+                <DetailSection title={t('project.detail.statusHistory')}>
+                  {statusLogs.length > 0 ? (
+                    <Timeline position="left" sx={{ m: 0, p: 0, '& .MuiTimelineItem-root': { minHeight: 40 } }}>
+                      {statusLogs.map((log, index) => (
+                        <TimelineItem key={log.id}>
+                          <TimelineSeparator>
+                            <TimelineDot color={index === 0 ? 'primary' : 'grey'} />
+                            {index < statusLogs.length - 1 && <TimelineConnector />}
+                          </TimelineSeparator>
+                          <TimelineContent sx={{ py: 0.5 }}>
+                            <Typography variant="body2" component="div">
+                              <Chip
+                                label={log.old_status ? (projectStatusText[log.old_status] || log.old_status) : t('project.detail.initialStatus')}
+                                size="small"
+                                sx={{ mr: 0.5 }}
+                              />
+                              →
+                              <Chip
+                                label={projectStatusText[log.new_status] || log.new_status}
+                                size="small"
+                                color={projectStatusColors[log.new_status] || 'default'}
+                                sx={{ ml: 0.5 }}
+                              />
+                            </Typography>
+                            {log.reason && (
+                              <Box sx={{ display: 'block' }}>
+                                <Typography variant="caption" color="text.secondary">
+                                  {t('project.detail.reason', { reason: log.reason })}
+                                </Typography>
+                              </Box>
+                            )}
+                            <Box sx={{ display: 'block' }}>
+                              <Typography variant="caption" color="text.secondary">
+                                {formatDateTime(log.changed_at)} {log.changed_by && `by ${log.changed_by}`}
+                              </Typography>
+                            </Box>
+                          </TimelineContent>
+                        </TimelineItem>
+                      ))}
+                    </Timeline>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      {t('project.detail.noStatusHistory')}
+                    </Typography>
+                  )}
+                </DetailSection>
+              </>
+            )}
+
+            {detailTab === 'team' && (
+              <Box>
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1.5 }}>
+                  <TextField
                     size="small"
-                    variant="contained"
-                    startIcon={<InvoiceIcon fontSize="small" />}
-                    onClick={() => navigate(`/tools/invoice?project_id=${selectedProject.id}`)}
-                  >
-                    {t('projectLink.createInvoice')}
-                  </Button>
-                  {canLinkInvoices && (
-                    <Button size="small" variant="outlined" startIcon={<LinkIcon fontSize="small" />} onClick={openLinkDialog}>
-                      {t('projectLink.linkInvoices')}
+                    fullWidth
+                    placeholder={t('project.members.searchPlaceholder')}
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
+                    slotProps={{ input: { startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} /> } }}
+                  />
+                  {canAllocate && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<MatchIcon fontSize="small" />}
+                      onClick={() => setMatchDialogOpen(true)}
+                      sx={{ whiteSpace: 'nowrap' }}
+                    >
+                      {t('projectLink.matchInternal')}
                     </Button>
                   )}
                 </Box>
-                {projectInvoices.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary">
-                    {t('projectLink.noProjectInvoices')}
-                  </Typography>
+                {!membersLoading && members.length === 0 ? (
+                  <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>{t('project.members.empty')}</Typography>
                 ) : (
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                    {projectInvoices.slice(0, 5).map((inv) => (
-                      <Box
-                        key={inv.id}
-                        sx={{
-                          p: 1,
-                          borderRadius: 1,
-                          border: '1px solid',
-                          borderColor: 'divider',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 1,
-                        }}
-                      >
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-                            {inv.invoice_no}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            {dateOnly(inv.invoice_date)} · {inv.bill_to_name}
-                          </Typography>
-                        </Box>
-                        <Chip size="small" variant="outlined" label={`${inv.currency} ${inv.total}`} />
-                      </Box>
-                    ))}
-                  </Box>
+                  <>
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                      {t('project.members.total', { count: activeMembers.length, fte: (activeMembers.reduce((n, m) => n + m.allocation_pct, 0) / 100).toFixed(1) })}
+                    </Typography>
+                    {!membersLoading && memberGroups.length === 0 ? (
+                      <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>{t('project.members.noMatch')}</Typography>
+                    ) : (
+                      <TableContainer sx={{ overflowX: 'auto' }}>
+                        <Table size="small" sx={{ minWidth: 820 }}>
+                          <TableHead>
+                            <TableRow>
+                              <TableCell>{t('project.members.employee')}</TableCell>
+                              <TableCell>{t('project.members.employeeNo')}</TableCell>
+                              <TableCell>{t('project.members.role')} / {t('project.members.level')}</TableCell>
+                              <TableCell>{t('project.members.businessDomain')} / {t('project.members.clientContact')}</TableCell>
+                              <TableCell>{t('project.members.certifications')}</TableCell>
+                              <TableCell align="right">{t('project.members.pct')}</TableCell>
+                              <TableCell>{t('project.members.joinDate')}</TableCell>
+                              <TableCell>{t('project.members.endDate')}</TableCell>
+                              <TableCell>{t('project.members.trackingNotes')}</TableCell>
+                              <TableCell align="right">{t('project.members.actions')}</TableCell>
+                            </TableRow>
+                          </TableHead>
+                          <TableBody>
+                            {memberGroups.map((group) => (
+                              <Fragment key={group.status}>
+                                <TableRow>
+                                  <TableCell colSpan={10} sx={{ py: 0.5, bgcolor: 'action.hover' }}>
+                                    <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                                      {t(MEMBER_GROUP_LABEL[group.status])} · {group.rows.length}
+                                    </Typography>
+                                  </TableCell>
+                                </TableRow>
+                                {group.rows.map(renderMemberRow)}
+                              </Fragment>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </TableContainer>
+                    )}
+                  </>
                 )}
-              </DetailSection>
+              </Box>
             )}
-
-            {/* Status History Timeline */}
-            <DetailSection title={t('project.detail.statusHistory')}>
-              {statusLogs.length > 0 ? (
-                <Timeline position="left" sx={{ m: 0, p: 0, '& .MuiTimelineItem-root': { minHeight: 40 } }}>
-                  {statusLogs.map((log, index) => (
-                    <TimelineItem key={log.id}>
-                      <TimelineSeparator>
-                        <TimelineDot color={index === 0 ? 'primary' : 'grey'} />
-                        {index < statusLogs.length - 1 && <TimelineConnector />}
-                      </TimelineSeparator>
-                      <TimelineContent sx={{ py: 0.5 }}>
-                        <Typography variant="body2" component="div">
-                          <Chip
-                            label={log.old_status ? (projectStatusText[log.old_status] || log.old_status) : t('project.detail.initialStatus')}
-                            size="small"
-                            sx={{ mr: 0.5 }}
-                          />
-                          →
-                          <Chip
-                            label={projectStatusText[log.new_status] || log.new_status}
-                            size="small"
-                            color={projectStatusColors[log.new_status] || 'default'}
-                            sx={{ ml: 0.5 }}
-                          />
-                        </Typography>
-                        {log.reason && (
-                          <Box sx={{ display: 'block' }}>
-                            <Typography variant="caption" color="text.secondary">
-                              {t('project.detail.reason', { reason: log.reason })}
-                            </Typography>
-                          </Box>
-                        )}
-                        <Box sx={{ display: 'block' }}>
-                          <Typography variant="caption" color="text.secondary">
-                            {formatDateTime(log.changed_at)} {log.changed_by && `by ${log.changed_by}`}
-                          </Typography>
-                        </Box>
-                      </TimelineContent>
-                    </TimelineItem>
-                  ))}
-                </Timeline>
-              ) : (
-                <Typography variant="body2" color="text.secondary">
-                  {t('project.detail.noStatusHistory')}
-                </Typography>
-              )}
-            </DetailSection>
           </>
         )}
       </DetailDrawer>
