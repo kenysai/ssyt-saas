@@ -211,11 +211,11 @@
    - 剩下的：生效日输入框（补录调岗）在第 11 项的时间线里；`source='import'` 已预留但没有入口在写，导入走的是新建/编辑。
 7. ~~`MonthlyFacts` 加入任职断点；报表、仪表盘、分配页全部切换过来，包含离职人员~~（已完成）。分三次上线，每次都单独部署：
    - **7a 任职断点**（`464121c`）：`MonthlyAllocation` 带 `department_id/name`（月末部门），行内 `Fact` 带部门；分配页的部门筛选改读行上的部门，父部门仍覆盖子部门。生产 0 条已结束任职，所以这一步对历史月份是空操作。
-   - **7b 在职窗口**（`e4d9b57`）：员工集合从 `status='active'` 改为 `[hire_date, resign_date)` 与月份相交，`resign_date` 是"不上班的第一天"。生产上只多出一个人月：伍宏伟 `SS10270`（`resign_date=2026-12-31`，仍在通知期），旧口径让他早消失一个月。
+   - **7b 在职窗口**（`e4d9b57`）：员工集合从 `status='active'` 改为 `[hire_date, resign_date)` 与月份相交，`resign_date` 是"不上班的第一天"。生产上只多出一个人月：一名仍在通知期的员工（`resign_date=2026-12-31`），旧口径让他早消失一个月。
    - **7c 状态口径**（本提交）：`HeldOn`/`EmployedOn` 成为"当天持有投入/当天在职"的唯一定义（Go 与 SQL 各一份、逐条对齐），仪表盘三态、项目/部门/单位/客户四张报表、分配页 `?state=` 全部改读它；前端删掉自己算的 `currentTotals`/`isHeldOn`。
    - 偏差记录：`GetStatusOn` 不去取每人每项目的明细（没有消费者），`MonthlyAllocation` 只带 `today_state` 而不是原始合计（页面只需要状态，阈值留在服务端）。
    - ~~人员 BU 与职级~~（已覆盖）：`MonthlyFact` 带 `DepartmentID`（月末部门）与 `BaseLevel`，第 9 项的结算正是按部门解析借出/借入 BU、按职级取当月单价，所以这条旧缺口只在当时的 `Fact` 上成立。
-   - 仍未覆盖：项目 BU 进 `Fact`（结算从 `projects.bu_id` 读，不经过 `Fact`）、单日查询（`CalculateAllocationForDateRange` 只有测试在用）。
+   - 仍未覆盖：项目 BU 进 `Fact`（结算从 `projects.bu_id` 读，不经过 `Fact`）。单日查询 `CalculateAllocationForDateRange` 从未被调用（文档一度写成"只有测试在用"），随 2026-11-06 的死代码清理删除。
 
 **P2：内部结算**
 8. 单价、结算期、明细三张表及权限的迁移。（单价表与权限已落地；结算期、明细随第 9 步的关账事务一起建）
