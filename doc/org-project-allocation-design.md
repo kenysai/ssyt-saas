@@ -61,7 +61,7 @@
   - 不得晚于今天（已有记录之后）：未来日期是计划不是变更，当前视图会立刻说谎。**第一条记录例外**——下月入职的人从下月那天开始。
   - 不得早于记录起点：早于它一律记在记录第一天。含义就是"他从入职那天起就是这个部门"，下月入职的人被提前调整分配也是这个口径（不会把用工时间提前到今天）。
   - 不得落在已记录的两个变更之间：那会让同一天有两种说法，拒绝（`REQUEST_FIELD_INVALID`，`field: effective_date`）而不是猜一个。
-  - 生效日落在已关账月份时界面提示"差额将计入下月结算调整"（见第四节，未做）。
+  - ~~生效日落在已关账月份时界面提示"差额将计入下月结算调整"~~（已做，见第四节）：编辑员工时按所选生效日查 `GET /api/settlement/closed-through`（最新已关账月份 `YYYY-MM`，只读 `MAX(month)`，不触发定价），月份不晚于它就把字段提示换成"{{month}} 已关账：这次变更照常记录，差额将计入下月结算调整"。偏差：提示只给有 `settlement:view` 的人看——这句话讲的是他们打不开的那张页面，没有权限的人看到它只会多一个疑问；因此规则的另一半在服务端：不拦、照写，差额由下一次关账写成调整行。
 - 排他约束用 `btree_gist`（`daterange` 的等值比较），迁移里 `CREATE EXTENSION IF NOT EXISTS btree_gist`：两个库的 `dgt` 都是镜像的超级用户，实测可用。
 
 ### 3.2 负责人：以本地为准，收敛为一处
@@ -146,6 +146,7 @@
 - 页面用 `ListPageShell` 而不是 `ReportLayout`——`ReportLayout` 没有放关账按钮的额外槽位。表格用普通 MUI `Table`（行数少、文档式分段）。
 - 矩阵用**可见的全部明细**（regular + adjustment）汇总，回答"这个月谁付谁"；后端 `total` 同样是可见行之和。
 - 不做矩阵单元格点击过滤、不做明细抽屉：先要能把月份看懂。
+- **已关账到哪个月**：`GET /api/settlement/closed-through` → `{"closed_through": "YYYY-MM"}`（一个月都没关过时为空串），`settlement:view` 即可读。它只回答一个标签，所以不定价、不看权限范围（月份不是谁的钱），员工编辑页的生效日提示是它唯一的读者。
 - **导出**：`GET /api/settlement/months/:month/export?format=xlsx|csv`（默认 xlsx），内容就是明细行（含"类型/原月份"两列），不带异常——异常是待办清单，没有金额。复用 `report` 包的 `Table`/`BuildXLSX`/`BuildCSV` 与 `REPORT_FORMAT_UNSUPPORTED`，所以两个导出对错误格式的回答一致；文件按读者权限过滤（BU 负责人导出的只有自己那一侧的行）。GET 不需要审计动词，只写 `Cache-Control: no-store`。
 - **单价管理**：放在系统设置下，仅财务和管理员可编辑。已落地：系统设置 → 职级单价（`settlement:manage` 才能新增，`settlement:view` 只读）；财务这个角色因此拿到了系统设置菜单，用户与角色两项只给管理员。
 
@@ -185,7 +186,8 @@
 
 1. ~~快速指派~~（已完成）：指派已打开 `JoinProjectDialog` 并固定项目，不再另开页面。
 2. ~~离职原子化~~（已完成）：`POST /api/employees/:id/resign` 在一个事务里结束投入（写 leave 变更记录）、归还资产（写 unassign 事件）、改状态、写审计；离职日期之后才开始的投入直接 409 `EMPLOYEE_RESIGN_FUTURE_ASSIGNMENT` 并回滚。
-   - 已知未覆盖：前端弹窗只列 `status='active'` 的投入，后端结束所有未 left 的（planned/suspended 也结束）；并发"同时新增投入"没有额外保护；归还资产不校验资产权限（HR 操作）。
+   - ~~前端弹窗只列 `status='active'` 的投入，而后端结束所有未 left 的（planned/suspended 也结束）~~（已修）：弹窗改为取这个人的全部投入（不传 `status`，后端只在给了过滤时才按状态筛），列出 `status <> 'left'` 的那些，非 active 的带一枚状态芯片（`allocation.status.planned`「计划入场」/ `suspended`「暂停」）——看不见的计划就是不能反对的计划。测试：`EmployeeListPage.test.tsx` 断言 active/planned/suspended 三条同时列出、已 left 的不列、小标题的数目跟着变。
+   - 仍未覆盖：并发"同时新增投入"没有额外保护；归还资产不校验资产权限（HR 操作）。
 3. ~~项目 BU 必填~~（已完成）：`bu_id` 补齐后 `SET NOT NULL`、外键 `RESTRICT`；增删改与导入都必填，不再从负责人推算；换负责人不改 BU；筛选只读 `bu_id`。
    - 上线前需人工处理的：生产库有 5 个在存项目既无 BU 也无负责人（另有 2 个已删除项目由迁移自动填）。迁移会中止并列出它们。**已在生产库补齐**（13 → BU4、28 → BU7 并写入负责人/项目经理，16/33/35 → 「其他（待设置部门）」，状态未动）。
 4. ~~部门变更写审计~~（已完成）：员工侧写进 `employee_audit_logs`，部门侧写进审计事件的 `summary`/`details`。
@@ -211,7 +213,8 @@
    - **7b 在职窗口**（`e4d9b57`）：员工集合从 `status='active'` 改为 `[hire_date, resign_date)` 与月份相交，`resign_date` 是"不上班的第一天"。生产上只多出一个人月：伍宏伟 `SS10270`（`resign_date=2026-12-31`，仍在通知期），旧口径让他早消失一个月。
    - **7c 状态口径**（本提交）：`HeldOn`/`EmployedOn` 成为"当天持有投入/当天在职"的唯一定义（Go 与 SQL 各一份、逐条对齐），仪表盘三态、项目/部门/单位/客户四张报表、分配页 `?state=` 全部改读它；前端删掉自己算的 `currentTotals`/`isHeldOn`。
    - 偏差记录：`GetStatusOn` 不去取每人每项目的明细（没有消费者），`MonthlyAllocation` 只带 `today_state` 而不是原始合计（页面只需要状态，阈值留在服务端）。
-   - 仍未覆盖：人员 BU 与职级（第 8 项）、项目 BU 进 `Fact`、单日查询（`CalculateAllocationForDateRange` 只有测试在用）。
+   - ~~人员 BU 与职级~~（已覆盖）：`MonthlyFact` 带 `DepartmentID`（月末部门）与 `BaseLevel`，第 9 项的结算正是按部门解析借出/借入 BU、按职级取当月单价，所以这条旧缺口只在当时的 `Fact` 上成立。
+   - 仍未覆盖：项目 BU 进 `Fact`（结算从 `projects.bu_id` 读，不经过 `Fact`）、单日查询（`CalculateAllocationForDateRange` 只有测试在用）。
 
 **P2：内部结算**
 8. 单价、结算期、明细三张表及权限的迁移。（单价表与权限已落地；结算期、明细随第 9 步的关账事务一起建）
@@ -231,7 +234,7 @@
     - **故意留下的**：`assignmentlog.ActionAdjustmentCreate/Approve`、`ChangeSummary` 的调整语句、`audit.action.recalculate` 的文案与 `AUDIT_ACTIONS` 里的 `recalculate`。历史行（`assignment_change_logs` 的 `adjustment_create`/`adjustment_approve`、旧按钮写下的审计事件）仍在库里，删掉这些词条它们就只能显示原始值。`route-actions.json` 按路由重新生成，已不含 `recalculate`（那条注释写明了为什么还留着它）。
     - 测试：`allocation_adjustment_test.go` 整个删除；`000050`/`000055` 回填的三条测试保留——它们重放的是历史迁移，所以测试里按 `000004` 的形状临时建出 `allocation_adjustments`（`legacyAdjustments`，只给重放读的列）再删掉，回填对加入/离场/撤回的覆盖一分不少；调整相关的用例从 `errors_allocation`、`allocation_validation`、`allocation_scope`、`allocation_changes`、`overlong`、`errors_range`、「范围超长」里去掉（后者改测 `GET /anomalies`），指纹不再包含调整表。新增覆盖：`error_codes.txt` 少 4 个码由 `TestErrorCodesList` 与 `errorCodes.test.ts` 双向卡住。
     - **驻场档案不做**：原计划"员工 × 客户"的档案（外部工号、对接人、导师、客户认证）。生产数据说没必要——718 个员工×客户组合里只有 20 个横跨 2 个以上项目，这 20 个里 0 个外部工号不同、0 个导师不同、1 个对接人不同、1 个业务领域不同；另有 86 个在职员工没有任何投入。为了纠正这 2 行而多加一张表、一次回填、一个界面和第二份真相，不划算。字段继续留在 `project_assignments` 上（一条投入 = 一个人 × 一个项目 × 一个客户），客户认证继续留在 `employee_client_certifications`。
-    - 仍未做：行内「状态」列仍是旧的 `is_valid`（是否恰好 100%），空闲的人在那列显示「异常」——第 11 项说随本项一起删，本轮没动（资源调度页的三态芯片已经覆盖了它的用途），留作单独一次改动。
+    - ~~行内「状态」列仍是旧的 `is_valid`（是否恰好 100%），空闲的人在那列显示「异常」~~（已删除）：那一列把"不是恰好 100%"一律说成异常，而空闲恰恰是调度页要排的第一种情况——三态芯片上线后它只剩误导。删掉列、导出列、页面自己算的 `is_valid`、两条文案 `allocation.status.normal/abnormal`；服务端仍返回该字段（`EmployeeAllocationReport` 还在读），`abnormal_months` 的悬浮明细随之消失，异常月份仍在「异常」页签里按月份列出。测试：`AllocationListPage.test.tsx` 断言表头「状态」与文字「异常」都不再出现。
 
 ## 八、测试计划（上线门禁）
 
