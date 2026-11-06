@@ -29,6 +29,21 @@ describe('OverviewTab', () => {
     expect(screen.getByRole('link', { name: '查看' })).toHaveAttribute('href', '/hr/onboarding')
   })
 
+  it('puts the four steps of the pipeline on the first line and the three outcomes on the second, in one grid', async () => {
+    renderWithProviders(<OverviewTab />)
+    const grid = await screen.findByTestId('kpi-grid')
+    const cards = Array.from(grid.children).map((c) => c.getAttribute('data-testid'))
+    expect(cards).toEqual([
+      'kpi-open-jobs',
+      'kpi-recent-resumes',
+      'kpi-pending-slots',
+      'kpi-interviewing',
+      'kpi-onboarded',
+      'kpi-offers-awaiting',
+      'kpi-onboarding',
+    ])
+  })
+
   it('shows the funnel with the loss of each level, the status of the candidates, and the project teams ranked', async () => {
     renderWithProviders(<OverviewTab />)
     expect(await screen.findByText('✗ 50 人未进入面试（41.7%）')).toBeInTheDocument()

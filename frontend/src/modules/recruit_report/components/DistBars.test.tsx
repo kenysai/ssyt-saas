@@ -13,6 +13,13 @@ describe('DistBars', () => {
     expect(within(box).getByText('0')).toBeInTheDocument()
   })
 
+  it('fills the height of the card it stands in without losing a row', () => {
+    renderWithProviders(<DistBars fill testId="d" rows={[{ key: 'a', label: '待审', count: 3 }, { key: 'b', label: '面试中', count: 1 }]} />)
+    const box = screen.getByTestId('d')
+    expect(within(box).getByText('待审')).toBeInTheDocument()
+    expect(within(box).getByText('面试中')).toBeInTheDocument()
+  })
+
   it('says there is nothing, instead of bars of nothing, when there are no rows or every count is 0', () => {
     const { rerender } = renderWithProviders(<DistBars rows={[]} empty="暂无数据" />)
     expect(screen.getByText('暂无数据')).toBeInTheDocument()
