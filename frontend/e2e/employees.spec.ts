@@ -53,14 +53,17 @@ test.describe('employees', () => {
 
   test('sorts the whole employee list on the server, not only the rows of the current page', async ({ page }) => {
     const prefix = uniq('SortEmp')
-    // One more than a default page of 100, so the largest name falls on page 2.
+    // One more than a page of 100, so the largest name falls on page 2.
     const names = Array.from({ length: 101 }, (_, i) => `${prefix}${String(i).padStart(2, '0')}`)
     const last = `${prefix}ZZ`
     for (const name of [...names, last]) employeeIds.push((await api.createEmployee(name)).id)
 
     await page.goto('/employees')
+    // Make the page big enough for the whole list this test creates, as it was before the default became 20.
+    await page.getByRole('combobox', { name: /每页行数|Rows per page/ }).click()
+    await page.getByRole('option', { name: '100', exact: true }).click()
     await page.getByPlaceholder(t('employee.filter.searchName')).fill(prefix)
-    // The default (name ascending) first page holds the 100 smallest names; the largest is on page 2.
+    // The name-ascending first page holds the 100 smallest names; the largest is on page 2.
     await expect(gridRow(page, names[0])).toBeVisible()
     await expect(gridRow(page, last)).toHaveCount(0)
 

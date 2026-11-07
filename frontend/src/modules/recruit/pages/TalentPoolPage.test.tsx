@@ -7,7 +7,7 @@ import { candidateApi, poolApi, type PoolCandidate } from '../api'
 import { TalentPoolPage } from './TalentPoolPage'
 
 const ok = <T,>(data: T) => ({ success: true, data }) as never
-const page = (items: PoolCandidate[]) => ok({ items, total: items.length, page: 1, page_size: 100 })
+const page = (items: PoolCandidate[]) => ok({ items, total: items.length, page: 1, page_size: 20 })
 const DAY = 24 * 60 * 60 * 1000
 
 const zhang = {
@@ -62,7 +62,7 @@ describe('TalentPoolPage', () => {
   it('asks for the pool, newest first, and the oldest first when the saved column is sorted ascending', async () => {
     renderWithProviders(<TalentPoolPage />)
     await screen.findByText('张三')
-    expect(lastParams()).toMatchObject({ sort: 'reserved_desc', page: 1, page_size: 100 })
+    expect(lastParams()).toMatchObject({ sort: 'reserved_desc', page: 1, page_size: 20 })
     await userEvent.click(screen.getByRole('columnheader', { name: /入库时长/ }))
     await waitFor(() => expect(lastParams()).toMatchObject({ sort: 'reserved_asc', page: 1 }))
   })

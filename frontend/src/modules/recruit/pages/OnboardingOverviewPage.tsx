@@ -8,7 +8,7 @@ import { Close as CloseIcon, Refresh as RefreshIcon, Search as SearchIcon } from
 import type { GridColDef, GridSortModel } from '@mui/x-data-grid'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { DataTable, InfoHint, ListPageShell, PageStats, DEFAULT_PAGE_SIZE, HEAVY_PAGE_SIZE_OPTIONS } from '@/components'
+import { DataTable, InfoHint, ListPageShell, PageStats, DEFAULT_PAGE_SIZE } from '@/components'
 import { formatDate } from '@/utils/date'
 import { onboardingApi, type OnboardingItem, type OnboardingOverview, type OnboardingRisk, type OnboardingSort } from '../api'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
@@ -224,7 +224,6 @@ export function OnboardingOverviewPage() {
             sortingMode="server"
             sortModel={sortModel}
             onSortModelChange={(m) => { setSortModel(m); resetPage() }}
-            pageSizeOptions={HEAVY_PAGE_SIZE_OPTIONS}
             rowHeight={60}
             localeText={{ noRowsLabel: t('recruit.message.onboardingEmpty') }}
           />

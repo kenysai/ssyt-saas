@@ -22,7 +22,7 @@ import {
 import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, SelectionBar, ImportDialog, DEFAULT_PAGE_SIZE, HEAVY_PAGE_SIZE_OPTIONS } from '@/components'
+import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, SelectionBar, ImportDialog, DEFAULT_PAGE_SIZE } from '@/components'
 import {
   assetApi, Asset, AssetType, AssetStatus, LifecycleEvent,
   EVENT_TYPE_LABELS,
@@ -552,7 +552,6 @@ export function AssetListPage() {
         sortingMode="server"
         sortModel={sortModel}
         onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
-        pageSizeOptions={HEAVY_PAGE_SIZE_OPTIONS}
       />
 
       <Menu

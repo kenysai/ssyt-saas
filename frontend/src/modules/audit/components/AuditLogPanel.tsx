@@ -5,7 +5,7 @@ import type { GridColDef } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { useTranslation } from 'react-i18next'
-import { DataTable, InfoHint, PageStats, PageToolbar, useToast } from '@/components'
+import { DataTable, InfoHint, PageStats, PageToolbar, useToast, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { httpStatus } from '@/utils/httpStatus'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -17,7 +17,7 @@ import {
 } from '../utils'
 import { AuditEventDrawer } from './AuditEventDrawer'
 
-const PAGE_SIZES = [100, 200, 500]
+const PAGE_SIZES = PAGE_SIZE_OPTIONS
 const EXPORT_MAX_ROWS = 50000 // the server cuts a CSV here and says so in a header
 
 // 系统设置 → 审计日志: who did what and when. Read-only. Pages are keyset pages (previous / next, no total); the
@@ -29,7 +29,7 @@ export function AuditLogPanel() {
   const labels = useAuditLabels()
 
   const [filters, setFilters] = useState<AuditFilterState>(EMPTY_FILTERS)
-  const [pageSize, setPageSize] = useState(100)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [cursors, setCursors] = useState<string[]>([]) // cursors[i] opens page i + 2; none for page 1
   const [selected, setSelected] = useState<AuditEvent | null>(null)
   const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)

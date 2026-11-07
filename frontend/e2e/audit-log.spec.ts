@@ -136,7 +136,7 @@ test.describe('audit log viewer', () => {
   })
 
   test('pages go forward and back, and a range that cannot be asked for is not sent', async ({ page }) => {
-    // enough events for a second page of 200 (identical reads are merged into one row, writes never are)
+    // enough events for a second page of 100 (identical reads are merged into one row, writes never are)
     const role = await api.post<{ id: number }>('/api/roles', { code: uniq('audpage').toLowerCase(), name: uniq('AudPage'), menu_codes: [], data_scope: 'all' })
     roleIds.push(role.id)
     for (let i = 0; i < 210; i++) await api.put(`/api/roles/${role.id}/permissions`, { permission_codes: [] })
@@ -144,7 +144,7 @@ test.describe('audit log viewer', () => {
     const pages: { cursor: string | null; ids: number[]; times: string[] }[] = []
     page.on('response', async (res) => {
       const url = new URL(res.url())
-      if (url.pathname !== '/api/audit/events' || url.searchParams.get('page_size') !== '200') return
+      if (url.pathname !== '/api/audit/events' || url.searchParams.get('page_size') !== '100') return
       const body = await res.json()
       pages.push({
         cursor: url.searchParams.get('cursor'),
@@ -153,12 +153,12 @@ test.describe('audit log viewer', () => {
       })
     })
     await openAuditLog(page)
-    await pickOption(page, t('audit.pageSize'), '200')
-    await expect(page.getByText(t('audit.pageInfo', { page: 1, count: 200 }))).toBeVisible()
+    await pickOption(page, t('audit.pageSize'), '100')
+    await expect(page.getByText(t('audit.pageInfo', { page: 1, count: 100 }))).toBeVisible()
     await page.getByRole('button', { name: t('audit.button.next') }).click()
     await expect(page.getByText(new RegExp(t('audit.pageInfo', { page: 2, count: '\\d+' })))).toBeVisible()
     await page.getByRole('button', { name: t('audit.button.prev') }).click()
-    await expect(page.getByText(t('audit.pageInfo', { page: 1, count: 200 }))).toBeVisible()
+    await expect(page.getByText(t('audit.pageInfo', { page: 1, count: 100 }))).toBeVisible()
 
     await expect.poll(() => pages.length).toBeGreaterThanOrEqual(3)
     const [first, second] = pages

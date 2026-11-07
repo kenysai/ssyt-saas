@@ -79,7 +79,7 @@ describe('ResumeArchivePage', () => {
     renderWithProviders(<ResumeArchivePage />)
     await screen.findByText('赵六')
     await userEvent.type(screen.getByPlaceholderText('姓名或手机号'), '13800000009{Enter}')
-    await waitFor(() => expect(lastList()).toMatchObject({ q: '13800000009', page: 1, page_size: 100 }))
+    await waitFor(() => expect(lastList()).toMatchObject({ q: '13800000009', page: 1, page_size: 20 }))
   })
 
   it('browses one batch, and lets go of it again', async () => {

@@ -10,7 +10,7 @@ import { TrashPage } from './TrashPage'
 
 const rowOf = (id: number) => ({ id, name: `人${id}`, phone: '1', current_status: '待审', analysis_status: 'none', ai_match_score: 0, job_title: null, base_city: '', created_at: '2026-10-01T00:00:00Z', deleted_at: '2026-10-01T00:00:00Z', has_active_duplicate: false }) as unknown as CandidateListItem
 
-// A server with 101 rows and pages of 100: page 2 has 1 row until it is gone, and then it has none (total 100).
+// A server with 21 rows and pages of 20: page 2 has 1 row until it is gone, and then it has none (total 20).
 function serve(shrinkAfterFirstVisit: boolean) {
   let visitedSecond = false
   return (params: { page?: number }) => {
@@ -18,9 +18,9 @@ function serve(shrinkAfterFirstVisit: boolean) {
     if (page >= 2) {
       const gone = shrinkAfterFirstVisit && visitedSecond
       visitedSecond = true
-      return Promise.resolve({ success: true, data: { items: gone ? [] : [rowOf(101)], total: gone ? 100 : 101, page, page_size: 100 } } as never)
+      return Promise.resolve({ success: true, data: { items: gone ? [] : [rowOf(21)], total: gone ? 20 : 21, page, page_size: 20 } } as never)
     }
-    return Promise.resolve({ success: true, data: { items: [rowOf(1)], total: shrinkAfterFirstVisit && visitedSecond ? 100 : 101, page, page_size: 100 } } as never)
+    return Promise.resolve({ success: true, data: { items: [rowOf(1)], total: shrinkAfterFirstVisit && visitedSecond ? 20 : 21, page, page_size: 20 } } as never)
   }
 }
 
@@ -51,7 +51,7 @@ describe.each([
     renderWithProviders(page())
     await screen.findByText('人1')
     await userEvent.click(screen.getByRole('button', { name: /下一页/ }))
-    await screen.findByText('人101')
+    await screen.findByText('人21')
     // the row of page 2 is gone (deleted, restored, purged) when the list is loaded again
     await userEvent.click(screen.getByRole('button', { name: '刷新' }))
     await waitFor(() => expect(pagesSent(spy).at(-1)).toBe(1))
@@ -77,7 +77,7 @@ describe('TalentPoolPage paging', () => {
     await screen.findByText('人1')
     expect(pagesSent(spy)).toEqual([1])
     await userEvent.click(screen.getByRole('button', { name: /下一页/ }))
-    await screen.findByText('人101')
+    await screen.findByText('人21')
     await userEvent.click(screen.getByRole('button', { name: '刷新' }))
     await waitFor(() => expect(pagesSent(spy).at(-1)).toBe(1))
     expect(pagesSent(spy).every((p) => Number.isInteger(p) && p >= 1 && p <= 1_000_000)).toBe(true)

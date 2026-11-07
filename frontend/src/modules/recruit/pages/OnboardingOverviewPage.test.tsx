@@ -37,7 +37,7 @@ describe('OnboardingOverviewPage', () => {
   it('asks for the first page with the defaults: nearest start first, no filter', async () => {
     const spy = show()
     await screen.findByText('候选人1')
-    expect(spy).toHaveBeenCalledWith({ keyword: '', risk: 'all', sort: 'date_asc', date_to: undefined, page: 1, page_size: 100 })
+    expect(spy).toHaveBeenCalledWith({ keyword: '', risk: 'all', sort: 'date_asc', date_to: undefined, page: 1, page_size: 20 })
   })
 
   it('shows the four figures of the whole, which the filters do not change', async () => {

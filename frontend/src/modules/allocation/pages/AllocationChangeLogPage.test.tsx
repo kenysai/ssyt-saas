@@ -89,7 +89,7 @@ describe('AllocationChangeLogPage', () => {
     show()
     await waitFor(() => expect(spy).toHaveBeenCalled())
     expect(spy).toHaveBeenLastCalledWith({
-      project: '', employee: '', operator: '', action: [], start_date: '', end_date: '', has_remark: false, order: 'desc', page: 1, page_size: 100,
+      project: '', employee: '', operator: '', action: [], start_date: '', end_date: '', has_remark: false, order: 'desc', page: 1, page_size: 20,
     })
   })
 

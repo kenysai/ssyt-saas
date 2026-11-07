@@ -9,7 +9,7 @@ import {
 import type { GridColDef, GridRowSelectionModel, GridSortModel } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE, HEAVY_PAGE_SIZE_OPTIONS } from '@/components'
+import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { CANDIDATE_STATUSES, EXAM_RECOMMENDATIONS, OFFER_STATUSES, RESERVE_DIRECTIONS, RESERVE_REASONS, candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateSort, type Job, type ProjectTeam } from '../api'
 import { AIScoreHoverCard } from '../components/AIScoreHoverCard'
@@ -414,7 +414,6 @@ export function CandidateListPage() {
             sortingMode="server"
             sortModel={sortModel}
             onSortModelChange={(m) => { setSortModel(m); resetPage() }}
-            pageSizeOptions={HEAVY_PAGE_SIZE_OPTIONS}
             rowHeight={60}
             localeText={{ noRowsLabel: t('recruit.message.noCandidates') }}
           />

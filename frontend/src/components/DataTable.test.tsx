@@ -48,6 +48,15 @@ describe('DataTable', () => {
     spy.mockRestore()
   })
 
+  it('offers 20, 50 and 100 rows a page in the built-in footer', async () => {
+    renderWithProviders(<DataTable rows={rows} columns={columns} />)
+
+    // jsdom measures the grid at zero width, which leaves the footer's select hidden from the accessibility tree
+    await userEvent.click(screen.getByRole('combobox', { hidden: true }))
+    const options = await screen.findAllByRole('option')
+    expect(options.map((option) => Number(option.textContent))).toEqual([20, 50, 100])
+  })
+
   it('uses the active language for the grid chrome and keeps the app no-records text', () => {
     renderWithProviders(<DataTable rows={[]} columns={columns} />)
 

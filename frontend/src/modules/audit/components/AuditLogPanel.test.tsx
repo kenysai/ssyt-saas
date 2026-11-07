@@ -153,12 +153,12 @@ describe('AuditLogPanel status', () => {
 })
 
 describe('AuditLogPanel filters', () => {
-  it('asks for the last 7 days, 100 to a page and nothing else at first', async () => {
+  it('asks for the last 7 days, 20 to a page and nothing else at first', async () => {
     const list = show()
     await screen.findByText('张三')
     const p = list.mock.calls[0][0]
     expect(Object.keys(p).sort()).toEqual(['cursor', 'from', 'page_size', 'to'])
-    expect(p.page_size).toBe(100)
+    expect(p.page_size).toBe(20)
     expect(p.cursor).toBeUndefined()
     const span = new Date(p.to!).getTime() - new Date(p.from!).getTime()
     expect(span).toBe(7 * 24 * 3600 * 1000)
@@ -277,8 +277,8 @@ describe('AuditLogPanel paging', () => {
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '下一页' }))
     await waitFor(() => expect(lastParams(list).cursor).toBe('c2'))
-    await choose('每页条数', '200')
-    await waitFor(() => expect(lastParams(list)).toMatchObject({ page_size: 200, cursor: undefined }))
+    await choose('每页条数', '50')
+    await waitFor(() => expect(lastParams(list)).toMatchObject({ page_size: 50, cursor: undefined }))
   })
 
   it('asks again when refreshed', async () => {

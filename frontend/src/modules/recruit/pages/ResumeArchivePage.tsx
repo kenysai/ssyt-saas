@@ -4,7 +4,7 @@ import { CleaningServices as PurgeIcon, Refresh as RefreshIcon, Search as Search
 import type { GridColDef } from '@mui/x-data-grid'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, InfoHint, ListPageShell, PageStats, useToast, DEFAULT_PAGE_SIZE, HEAVY_PAGE_SIZE_OPTIONS } from '@/components'
+import { ConfirmDialog, DataTable, InfoHint, ListPageShell, PageStats, useToast, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { archiveApi, type ArchiveBatch, type ArchiveItem } from '../api'
 import { toArchiveRecord } from '../archiveUtils'
@@ -186,7 +186,6 @@ function ResumeArchiveContent() {
             paginationMode="server"
             paginationModel={paginationModel}
             onPaginationModelChange={setPaginationModel}
-            pageSizeOptions={HEAVY_PAGE_SIZE_OPTIONS}
             localeText={{ noRowsLabel: t(appliedQuery || batchId ? 'recruit.archiveLib.emptyFiltered' : 'recruit.archiveLib.empty') }}
           />
         </Box>
