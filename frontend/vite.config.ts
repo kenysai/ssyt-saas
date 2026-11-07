@@ -51,6 +51,9 @@ export default defineConfig({
           if (id.includes('/xlsx/')) return 'spreadsheet'
           if (id.includes('/@mui/x-charts/')) return 'charts'
           if (id.includes('/@mui/x-data-grid/') || id.includes('/@mui/x-virtualizer/')) return 'data-grid'
+          // antd 6 ships its runtime as antd + @rc-component/* (and a few legacy rc-*).
+          // One chunk keeps ConfigProvider/theme tokens with the components that read them.
+          if (id.includes('/antd/') || id.includes('/@ant-design/') || id.includes('/@rc-component/') || /\/rc-[a-z-]+\//.test(id)) return 'antd'
           if (/\/(react|react-dom|scheduler)\//.test(id)) return 'react'
         },
       },
