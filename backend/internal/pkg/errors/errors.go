@@ -3,6 +3,7 @@ package errors
 import (
 	"errors"
 	"fmt"
+	"net/http"
 )
 
 // AppError is an error the client is told about: an HTTP status, a stable machine code the frontend translates
@@ -61,3 +62,6 @@ func Is(err error, target error) bool {
 func As(err error, target any) bool {
 	return errors.As(err, target)
 }
+
+// NotReady means a required service dependency failed its readiness probe.
+var NotReady = Def(http.StatusServiceUnavailable, "NOT_READY", "服务依赖暂不可用")

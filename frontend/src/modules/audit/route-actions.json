@@ -12,6 +12,7 @@
   "bind",
   "callback",
   "close",
+  "context_correction",
   "create",
   "create_employee",
   "decline",

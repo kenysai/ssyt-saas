@@ -269,6 +269,22 @@ func (s *Service) VoidInvoice(ctx context.Context, id int, reason, userID string
 // SetInvoiceProject files an existing invoice under a project, or with nil under none. Only the link changes: the
 // bill-to on the invoice is the text it was printed with, so a project's entity never rewrites an issued invoice.
 func (s *Service) SetInvoiceProject(ctx context.Context, id int, projectID *int) (*Invoice, error) {
+	inv, err := s.GetInvoice(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range []*int{inv.ProjectID, projectID} {
+		if p == nil {
+			continue
+		}
+		visible, err := s.repo.projectVisible(ctx, *p)
+		if err != nil {
+			return nil, err
+		}
+		if !visible {
+			return nil, apperrors.ProjectNotFound
+		}
+	}
 	if projectID != nil {
 		if *projectID <= 0 {
 			return nil, apperrors.ProjectNotFound

@@ -189,3 +189,17 @@ describe('SettlementPage', () => {
     expect(screen.getByTestId('settlement-close')).toBeDisabled()
   })
 })
+
+it('requires a reason before recording historical ownership correction', async () => {
+ show(month({ status: 'closed', can_close: false }))
+ const correct = vi.spyOn(settlementApi, 'correctContext').mockResolvedValue(undefined)
+ renderWithProviders(<SettlementPage />)
+ await userEvent.click(await screen.findByRole('button', { name: '历史归属纠错' }))
+ const dialog = screen.getByRole('dialog')
+ const submit = within(dialog).getByRole('button', { name: '提交归属纠错' })
+ expect(submit).toBeDisabled()
+ await userEvent.type(within(dialog).getByLabelText('纠错原因'), '原项目归属录入错误')
+ await userEvent.click(submit)
+ await waitFor(() => expect(correct).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}$/), '原项目归属录入错误'))
+ await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})

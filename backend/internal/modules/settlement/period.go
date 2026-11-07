@@ -2,6 +2,9 @@ package settlement
 
 import (
 	"context"
+	"errors"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"math"
 	"sort"
 	"time"
@@ -101,6 +104,33 @@ func (s *Service) Month(ctx context.Context, month time.Time, reach Reach) (*Mon
 // what it would charge today, then the month itself - all in one transaction. A close cannot be undone; a mistake is
 // corrected by the next close, which writes an adjustment naming the month it adjusts.
 func (s *Service) Close(ctx context.Context, month time.Time, closedBy string) (*MonthView, error) {
+	var last error
+	for attempt := 0; attempt < 3; attempt++ {
+		view, err := s.closeSnapshot(ctx, month, closedBy)
+		if err == nil {
+			return view, nil
+		}
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || (pgErr.Code != "40001" && pgErr.Code != "23505") {
+			return nil, err
+		}
+		last = err
+		periods, readErr := s.repo.periods(ctx, s.repo.pool)
+		if readErr != nil {
+			return nil, readErr
+		}
+		if periodOn(periods, month) != nil {
+			return nil, ErrAlreadyClosed.With("month", month.Format("2006-01"))
+		}
+		if pgErr.Code == "23505" {
+			return nil, err
+		}
+	}
+	return nil, last
+}
+
+func (s *Service) closeSnapshot(ctx context.Context, month time.Time, closedBy string) (*MonthView, error) {
+	originalRepo, originalAllocation := s.repo, s.allocation
 	label := month.Format("2006-01")
 
 	// Before the feature went live nothing was priced, and a close there would write a debt that never existed.
@@ -108,25 +138,24 @@ func (s *Service) Close(ctx context.Context, month time.Time, closedBy string) (
 		return nil, ErrBeforeLaunch.With("month", label).With("first", LaunchMonth.Format("2006-01"))
 	}
 
-	// The money is computed before the transaction: what gets frozen is what the closer was shown. The transaction
-	// below decides who writes, and the period rows it re-reads are the state at the moment of writing.
+	tx, err := s.repo.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	snapshot := *s
+	snapshot.repo = &Repository{pool: &snapshotDB{Tx: tx}}
+	snapshot.allocation = s.allocation.WithTransaction(tx)
+	s = &snapshot
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1)::bigint)`, "settlement_periods:"+label); err != nil {
+		return nil, err
+	}
 	p, err := s.priceMonth(ctx, month)
 	if err != nil {
 		return nil, err
 	}
 	lines, unpriced := p.lines()
 	anomalies := append(p.anomalies, unpriced...)
-
-	tx, err := s.repo.pool.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx)
-
-	// Two closers, a retried request: one holds the month, the other waits and then finds it closed.
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1)::bigint)`, "settlement_periods:"+label); err != nil {
-		return nil, err
-	}
 	periods, err := s.repo.periods(ctx, tx)
 	if err != nil {
 		return nil, err
@@ -175,10 +204,15 @@ func (s *Service) Close(ctx context.Context, month time.Time, closedBy string) (
 	if err := s.repo.insertPeriod(ctx, tx, month, closedBy); err != nil {
 		return nil, err
 	}
+	if _, err := tx.Exec(ctx, `INSERT INTO settlement_context(month,projects,departments) SELECT $1,
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'name',name,'bu_id',bu_id)) FROM projects),'[]'::jsonb),
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'name',name,'parent_id',parent_id,'kind',kind)) FROM departments),'[]'::jsonb)`, month); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return s.Month(ctx, month, Reach{All: true})
+	return (&Service{repo: originalRepo, allocation: originalAllocation}).Month(ctx, month, Reach{All: true})
 }
 
 // adjustments compares one already closed month with what it would charge today, and returns the difference as lines
@@ -189,6 +223,15 @@ func (s *Service) adjustments(ctx context.Context, q querier, earlier, month tim
 	was, err := s.repo.recordedLines(ctx, q, earlier)
 	if err != nil {
 		return nil, nil, err
+	}
+	// Older closes predate context snapshots. Do not invent their organization history.
+	// Finance can explicitly supply it through a recorded context correction.
+	var hasContext bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM settlement_context WHERE month=$1)`, earlier).Scan(&hasContext); err != nil {
+		return nil, nil, err
+	}
+	if !hasContext {
+		return nil, nil, nil
 	}
 	now, err := s.priceMonth(ctx, earlier)
 	if err != nil {
@@ -232,10 +275,10 @@ func (s *Service) adjustments(ctx context.Context, q querier, earlier, month tim
 			continue
 		}
 
-		current, pricedNow := charges[key]
+		current := charges[key]
 		frozen := was[key]
 		level, rate := frozen.level, frozen.rate
-		if !pricedNow || level == "" {
+		if level == "" {
 			// The pair is new for the closed month: it was created after that month was closed, so it has no price
 			// of its own and takes the one the month's rate card gives its level.
 			level = current.level
@@ -301,4 +344,10 @@ func nextCloseable(periods []Period, target time.Time) (time.Time, bool) {
 	}
 	next := periods[len(periods)-1].Month.AddDate(0, 1, 0)
 	return next, next.Equal(target)
+}
+
+type snapshotDB struct{ pgx.Tx }
+
+func (s *snapshotDB) BeginTx(ctx context.Context, _ pgx.TxOptions) (pgx.Tx, error) {
+	return s.Begin(ctx)
 }

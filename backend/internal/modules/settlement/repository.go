@@ -10,10 +10,16 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 	"github.com/dgt-saas/backend/internal/pkg/orgscope"
 )
 
-type Repository struct{ pool *pgxpool.Pool }
+type settlementDB interface {
+	querier
+	Begin(context.Context) (pgx.Tx, error)
+	BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
+}
+type Repository struct{ pool settlementDB }
 
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
@@ -320,7 +326,8 @@ type deptRow struct {
 // department's BU is its nearest ancestor of kind bu, and the rate of each level in effect on the month's first day.
 func (r *Repository) pricingData(ctx context.Context, month time.Time) (map[int]projectRow, map[int]deptRow, map[string]float64, error) {
 	projects := make(map[int]projectRow)
-	rows, err := r.pool.Query(ctx, `SELECT id, name, bu_id FROM projects`)
+	rows, err := r.pool.Query(ctx, `SELECT id,name,bu_id FROM projects WHERE NOT EXISTS(SELECT 1 FROM settlement_context WHERE month=$1)
+ UNION ALL SELECT x.id,x.name,x.bu_id FROM settlement_context c CROSS JOIN LATERAL jsonb_to_recordset(c.projects) x(id int,name text,bu_id int) WHERE c.month=$1`, month)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("failed to read the projects: %w", err)
 	}
@@ -340,7 +347,8 @@ func (r *Repository) pricingData(ctx context.Context, month time.Time) (map[int]
 	}
 
 	departments := make(map[int]deptRow)
-	rows, err = r.pool.Query(ctx, `SELECT id, name, COALESCE(parent_id, 0), kind FROM departments`)
+	rows, err = r.pool.Query(ctx, `SELECT id,name,COALESCE(parent_id,0),kind FROM departments WHERE NOT EXISTS(SELECT 1 FROM settlement_context WHERE month=$1)
+ UNION ALL SELECT x.id,x.name,COALESCE(x.parent_id,0),x.kind FROM settlement_context c CROSS JOIN LATERAL jsonb_to_recordset(c.departments) x(id int,name text,parent_id int,kind text) WHERE c.month=$1`, month)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("failed to read the departments: %w", err)
 	}
@@ -392,4 +400,30 @@ func (r *Repository) pricingData(ctx context.Context, month time.Time) (map[int]
 // shared with the permission layer (orgscope), so a leader sees the projects of exactly the BUs they settle.
 func (r *Repository) busOf(ctx context.Context, employeeID int) ([]int, error) {
 	return orgscope.BusinessUnitIDs(ctx, r.pool, employeeID)
+}
+
+func (r *Repository) correctContext(ctx context.Context, month time.Time, reason, actor string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var locked time.Time
+	if err := tx.QueryRow(ctx, `SELECT month FROM settlement_periods WHERE month=$1 FOR UPDATE`, month).Scan(&locked); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperrors.NotFound
+		}
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO settlement_context_corrections(month,reason,actor,previous_projects,previous_departments)
+ SELECT $1,$2,$3,c.projects,c.departments FROM (SELECT 1) seed LEFT JOIN settlement_context c ON c.month=$1`, month, reason, actor); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO settlement_context(month,projects,departments) SELECT $1,
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'name',name,'bu_id',bu_id)) FROM projects),'[]'::jsonb),
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'name',name,'parent_id',parent_id,'kind',kind)) FROM departments),'[]'::jsonb)
+ ON CONFLICT(month) DO UPDATE SET projects=EXCLUDED.projects,departments=EXCLUDED.departments`, month); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

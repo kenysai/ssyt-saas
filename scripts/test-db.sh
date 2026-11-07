@@ -16,7 +16,7 @@
 # It never touches the dev database (dgt_saas); refuses if TEST_DB_NAME equals POSTGRES_DB.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if [ -f "$ROOT/.env" ]; then set -a; . "$ROOT/.env"; set +a; fi
+if [ "${TEST_SKIP_ROOT_ENV:-0}" != 1 ] && [ -f "$ROOT/.env" ]; then set -a; . "$ROOT/.env"; set +a; fi
 : "${POSTGRES_USER:?POSTGRES_USER not set (root .env)}"
 : "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD not set (root .env)}"
 . "$ROOT/scripts/test-slot.sh"
@@ -54,4 +54,4 @@ case "${1:-}" in
   url) ;;
   *) sed -n 2,16p "$0"; exit 1 ;;
 esac
-echo "TEST_DATABASE_URL=$URL"
+if [ "${1:-}" = url ]; then echo "TEST_DATABASE_URL=$URL"; fi

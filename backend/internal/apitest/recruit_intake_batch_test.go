@@ -495,6 +495,13 @@ func TestBatchTreatsAUniqueIndexRaceAsADuplicate(t *testing.T) {
 // stored as a candidate.
 func TestBatchFileFailures(t *testing.T) {
 	env := testutil.New(t)
+	// This case requires an unreadable scan even on hosts with PDF rendering tools.
+	env.FakeAI.Script(func(r fakeai.Request) *fakeai.Reply {
+		if r.Kind == fakeai.KindVision {
+			return &fakeai.Reply{Content: "抱歉，我无法识别这张图片。"}
+		}
+		return nil
+	})
 	job := intakeJob(t, env, "后端工程师")
 	scan, err := readFixture("scanned-image-only.pdf")
 	if err != nil {

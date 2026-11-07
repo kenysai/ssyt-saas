@@ -837,3 +837,24 @@ func (r *Repository) GetEmployeeByEmployeeNo(ctx context.Context, employeeNo str
 	}
 	return info, nil
 }
+
+// changeStatus commits the conditional transition and its history together.
+func (r *Repository) changeStatus(ctx context.Context, id int, old, next ProjectStatus, reason, actor string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `UPDATE projects SET status=$3,updated_at=NOW() WHERE id=$1 AND status=$2 AND deleted_at IS NULL`, id, old, next)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrInvalidStatusTransition
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO project_status_logs(project_id,old_status,new_status,reason,changed_by,changed_at) VALUES($1,$2,$3,$4,$5,NOW())`, id, old, next, reason, actor)
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}

@@ -39,6 +39,7 @@ func (o override) apply(r Rule) Rule {
 var overrides = map[string]override{
 	// Not audited at all.
 	"GET /health":   {Never: true},
+	"GET /ready":    {Never: true},
 	"GET /api/ping": {Never: true},
 
 	// Signing in and out. The identity is only known to the handler, which annotates it (SetActor).

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -12,11 +13,19 @@ import (
 
 // AuthMiddleware validates JWT token and loads session
 type AuthMiddleware struct {
-	jwtMgr      *JWTManager
-	sessionMgr  *SessionManager
-	isDevMode   bool
-	mockUsers   MockUsers
+	jwtMgr     *JWTManager
+	sessionMgr *SessionManager
+	isDevMode  bool
+	mockUsers  MockUsers
+	identity   identityRepository
 }
+
+type identityRepository interface {
+	GetUserByID(context.Context, string) (*User, error)
+	GetUserRoles(context.Context, string) ([]Role, error)
+}
+
+func (am *AuthMiddleware) SetIdentityRepository(repo identityRepository) { am.identity = repo }
 
 // NewAuthMiddleware creates a new auth middleware
 func NewAuthMiddleware(jwtMgr *JWTManager, sessionMgr *SessionManager) *AuthMiddleware {
@@ -88,6 +97,51 @@ func (am *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 			}
 			c.Abort()
 			return
+		}
+
+		// Credentials prove the login, not the user's current authority.
+		if am.identity != nil {
+			user, err := am.identity.GetUserByID(c.Request.Context(), claims.UserID)
+			if err != nil {
+				response.Error(c, err)
+				c.Abort()
+				return
+			}
+			if user == nil || user.Status != "active" {
+				response.Error(c, ErrInvalidToken)
+				c.Abort()
+				return
+			}
+			if gate, ok := am.identity.(interface {
+				AccountMaySignIn(context.Context, string) (bool, error)
+			}); ok {
+				allowed, err := gate.AccountMaySignIn(c.Request.Context(), claims.UserID)
+				if err != nil {
+					response.Error(c, err)
+					c.Abort()
+					return
+				}
+				if !allowed {
+					response.Error(c, ErrInvalidToken)
+					c.Abort()
+					return
+				}
+			}
+			roles, err := am.identity.GetUserRoles(c.Request.Context(), claims.UserID)
+			if err != nil {
+				response.Error(c, err)
+				c.Abort()
+				return
+			}
+			claims.Roles = nil
+			for _, role := range roles {
+				claims.Roles = append(claims.Roles, role.Code)
+			}
+			claims.Name = user.Name
+			claims.EmployeeID = 0
+			if user.EmployeeID != nil {
+				claims.EmployeeID = *user.EmployeeID
+			}
 		}
 
 		// The session must still be alive, and an authenticated request is activity:

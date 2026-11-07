@@ -15,8 +15,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+type factDB interface {
+	Begin(context.Context) (pgx.Tx, error)
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
 type Repository struct {
-	pool *pgxpool.Pool
+	pool factDB
 }
 
 func NewRepository(pool *pgxpool.Pool) *Repository {
@@ -1361,3 +1368,6 @@ func (r *Repository) DeleteTrackingNote(ctx context.Context, id int, operator st
 	}
 	return nil
 }
+
+// WithTransaction reads all allocation facts from the caller's snapshot.
+func (s *Service) WithTransaction(tx pgx.Tx) *Service { return NewService(&Repository{pool: tx}) }

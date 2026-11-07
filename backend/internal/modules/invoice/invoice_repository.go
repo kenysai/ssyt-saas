@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/modules/project"
 	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/jackc/pgx/v5"
 )
@@ -193,4 +194,8 @@ func (r *Repository) VoidInvoice(ctx context.Context, id int, reason, by string)
 		return false, fmt.Errorf("void invoice: %w", err)
 	}
 	return tag.RowsAffected() == 1, nil
+}
+
+func (r *Repository) projectVisible(ctx context.Context, id int) (bool, error) {
+	return project.NewRepository(r.pool).ProjectInScope(ctx, id)
 }

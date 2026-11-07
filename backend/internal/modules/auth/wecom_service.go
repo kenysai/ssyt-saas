@@ -33,7 +33,7 @@ func NewWeComAuthService(wecomClient *client.Client, jwtMgr *JWTManager, session
 // LoginRequest represents a WeCom login request
 type LoginRequest struct {
 	Code string `json:"code" binding:"required"` // Auth code from WeCom
-	Type string `json:"type"`                     // "qr" or "oauth"
+	Type string `json:"type"`                    // "qr" or "oauth"
 }
 
 // LoginResponse represents a login response
@@ -132,6 +132,13 @@ func (s *WeComAuthService) loginAsBoundUser(ctx context.Context, wecomUserID str
 // issueSession loads the account's roles and issues an access token and (when
 // refreshToken is empty) a new refresh token, plus the Redis session.
 func (s *WeComAuthService) issueSession(ctx context.Context, user *User, refreshToken, sessionID string) (*LoginResponse, error) {
+	allowed, err := s.repo.AccountMaySignIn(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, ErrInvalidToken
+	}
 	roles, err := s.repo.GetUserRoles(ctx, user.ID)
 	if err != nil {
 		return nil, fmt.Errorf("get user roles: %w", err)

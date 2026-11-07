@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import {
-  Alert, Box, Button, Chip, CircularProgress, FormControl, InputLabel, MenuItem, Paper, Select, Table, TableBody,
+  Dialog, DialogTitle, DialogContent, DialogActions, Alert, Box, Button, Chip, CircularProgress, FormControl, InputLabel, MenuItem, Paper, Select, Table, TableBody,
   TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
 import { Download as DownloadIcon, Lock as LockIcon, Refresh as RefreshIcon } from '@mui/icons-material'
@@ -45,6 +45,8 @@ export function SettlementPage() {
   const canManage = useAuthStore((s) => s.hasPermission('settlement:manage'))
   const [month, setMonth] = useState(currentMonth)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [correctionMonth, setCorrectionMonth] = useState<string | null>(null)
+  const [correctionReason, setCorrectionReason] = useState('')
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
 
   const { data, isError } = useQuery({
@@ -67,6 +69,17 @@ export function SettlementPage() {
     },
     // 409 names the month that has to be closed first, or the anomaly that blocked it, so it is shown as is.
     onError: (e) => toast.error(apiErrorMessage(e, t('settlement.month.toast.closeError'))),
+  })
+
+  const correctionMutation = useMutation({
+    mutationFn: () => settlementApi.correctContext(correctionMonth!, correctionReason.trim()),
+    onSuccess: () => {
+      toast.success(t('settlement.correction.success'))
+      setCorrectionMonth(null)
+      setCorrectionReason('')
+      queryClient.invalidateQueries({ queryKey: ['settlement-month'] })
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, t('settlement.correction.error'))),
   })
 
   const exportMutation = useMutation({
@@ -166,6 +179,11 @@ export function SettlementPage() {
           >
             {t('settlement.month.action.close')}
           </Button>
+          {canManage && closed && (
+            <Button variant="outlined" onClick={() => { setCorrectionReason(''); setCorrectionMonth(month) }}>
+              {t('settlement.correction.title')}
+            </Button>
+          )}
           <FormControl size="small" sx={{ minWidth: 100 }}>
             <InputLabel>{t('report.layout.format')}</InputLabel>
             <Select
@@ -309,6 +327,20 @@ export function SettlementPage() {
           </Section>
         )}
 
+        <Dialog open={correctionMonth !== null} onClose={() => { if (!correctionMutation.isPending) setCorrectionMonth(null) }}>
+          <DialogTitle>{t('settlement.correction.title')} · {correctionMonth}</DialogTitle>
+          <DialogContent>
+            <Alert severity="warning" sx={{ mb: 2 }}>{t('settlement.correction.description')}</Alert>
+            <TextField autoFocus fullWidth multiline minRows={2} label={t('settlement.correction.reason')}
+              value={correctionReason} onChange={(e) => setCorrectionReason(e.target.value)}
+              slotProps={{ htmlInput: { maxLength: 1000 } }} disabled={correctionMutation.isPending} />
+          </DialogContent>
+          <DialogActions>
+            <Button disabled={correctionMutation.isPending} onClick={() => setCorrectionMonth(null)}>{t('common.action.cancel')}</Button>
+            <Button variant="contained" disabled={!correctionReason.trim() || correctionMutation.isPending}
+              onClick={() => correctionMutation.mutate()}>{t('settlement.correction.submit')}</Button>
+          </DialogActions>
+        </Dialog>
         <ConfirmDialog
           open={confirmOpen}
           title={t('settlement.month.dialog.closeTitle', { month })}

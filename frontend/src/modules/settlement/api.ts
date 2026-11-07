@@ -77,6 +77,9 @@ export interface SettlementMonth {
 }
 
 export const settlementApi = {
+  correctContext: async (month: string, reason: string): Promise<void> => {
+    await apiClient.post(`/api/settlement/months/${month}/context-correction`, { reason })
+  },
   // every price, level ascending and the newest date of each level first
   listRates: async (): Promise<ApiResponse<RateCard[]>> => {
     return apiClient.get('/api/settlement/rates') as Promise<ApiResponse<RateCard[]>>

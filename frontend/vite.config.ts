@@ -43,6 +43,19 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (id.includes('/xlsx/')) return 'spreadsheet'
+          if (id.includes('/@mui/x-charts/')) return 'charts'
+          if (id.includes('/@mui/x-data-grid/') || id.includes('/@mui/x-virtualizer/')) return 'data-grid'
+          if (/\/(react|react-dom|scheduler)\//.test(id)) return 'react'
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: false,

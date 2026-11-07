@@ -19,7 +19,7 @@ type webAuthnUser struct {
 	passkeys []Passkey
 }
 
-func (w *webAuthnUser) WebAuthnID() []byte         { return []byte(w.user.ID) }
+func (w *webAuthnUser) WebAuthnID() []byte          { return []byte(w.user.ID) }
 func (w *webAuthnUser) WebAuthnName() string        { return w.user.Username }
 func (w *webAuthnUser) WebAuthnDisplayName() string { return w.user.Name }
 func (w *webAuthnUser) WebAuthnIcon() string        { return "" }
@@ -71,7 +71,7 @@ func (s *PasskeyService) saveSession(ctx context.Context, key string, sess *weba
 }
 
 func (s *PasskeyService) loadSession(ctx context.Context, key string) (*webauthn.SessionData, error) {
-	b, err := s.redisClient.Get(ctx, key).Bytes()
+	b, err := s.redisClient.GetDel(ctx, key).Bytes()
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +79,6 @@ func (s *PasskeyService) loadSession(ctx context.Context, key string) (*webauthn
 	if err := json.Unmarshal(b, &sess); err != nil {
 		return nil, err
 	}
-	_ = s.redisClient.Del(ctx, key)
 	return &sess, nil
 }
 
@@ -179,6 +178,14 @@ func (s *PasskeyService) FinishLogin(ctx context.Context, challenge string, r *h
 	user, err := s.authRepo.GetUserByID(ctx, pk.UserID)
 	if err != nil || user == nil {
 		return nil, errors.New("user not found")
+	}
+
+	allowed, err := s.authRepo.AccountMaySignIn(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, ErrInvalidToken
 	}
 
 	passkeys, err := s.repo.GetByUserID(ctx, pk.UserID)

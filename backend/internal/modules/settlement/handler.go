@@ -2,6 +2,8 @@ package settlement
 
 import (
 	"fmt"
+	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -31,6 +33,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		g.POST("/rates", manage, h.CreateRate)
 		g.GET("/months/:month", view, h.GetMonth)
 		g.POST("/months/:month/close", manage, h.CloseMonth)
+		g.POST("/months/:month/context-correction", manage, h.CorrectContext)
 		g.GET("/months/:month/export", view, h.ExportMonth)
 	}
 }
@@ -147,4 +150,34 @@ func (h *Handler) CreateRate(c *gin.Context) {
 		return
 	}
 	response.Created(c, card)
+}
+
+// CorrectContext explicitly adopts today's organization for a historical correction.
+// Frozen lines stay immutable; the next close records the monetary adjustment.
+func (h *Handler) CorrectContext(c *gin.Context) {
+	month, err := parseMonth(c.Param("month"))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BindError(c, err)
+		return
+	}
+	if strings.TrimSpace(req.Reason) == "" {
+		response.Error(c, apperrors.Required("reason"))
+		return
+	}
+	if len([]rune(req.Reason)) > 1000 {
+		response.Error(c, apperrors.TooLong("reason", 1000))
+		return
+	}
+	if err := h.service.repo.correctContext(c.Request.Context(), month, req.Reason, auth.GetUserID(c)); err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.NoContent(c)
 }

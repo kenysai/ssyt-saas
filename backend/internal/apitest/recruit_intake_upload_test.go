@@ -232,6 +232,13 @@ func TestUploadStreamIsRefusedBeforeItOpens(t *testing.T) {
 // cleaning master is not asked (it costs money).
 func TestUploadStreamTextProblems(t *testing.T) {
 	env := testutil.New(t)
+	// This case requires an unreadable scan even on hosts with PDF rendering tools.
+	env.FakeAI.Script(func(r fakeai.Request) *fakeai.Reply {
+		if r.Kind == fakeai.KindVision {
+			return &fakeai.Reply{Content: "抱歉，我无法识别这张图片。"}
+		}
+		return nil
+	})
 	job := intakeJob(t, env, "后端工程师")
 	jobF := map[string]string{"job_id": itoa(job)}
 
@@ -241,7 +248,7 @@ func TestUploadStreamTextProblems(t *testing.T) {
 		t.Errorf("the length is reported even when it is too short: %v", te)
 	}
 
-	// a scan: no text layer at all (a PDF that is one picture), and no vision model to read it
+	// A scan with no text layer and an explicitly unsuccessful vision transcription.
 	scan, err := os.ReadFile("../pkg/resumetext/testdata/golden/scanned-image-only.pdf")
 	if err != nil {
 		t.Fatal(err)

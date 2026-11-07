@@ -43,8 +43,8 @@ func RegisterRoutes(router *gin.RouterGroup, handler *Handler, passkeyHandler *P
 
 		// Passkey public routes (login ceremony — no JWT required)
 		if passkeyHandler != nil {
-			auth.POST("/passkey/login/begin", passkeyHandler.LoginBegin)
-			auth.POST("/passkey/login/finish", passkeyHandler.LoginFinish)
+			auth.POST("/passkey/login/begin", middleware.RateLimitByIP(redisClient, "passkey-begin", 30, time.Minute), passkeyHandler.LoginBegin)
+			auth.POST("/passkey/login/finish", middleware.RateLimitByIP(redisClient, "passkey-finish", 30, time.Minute), passkeyHandler.LoginFinish)
 		}
 
 		// Protected routes (require authentication)

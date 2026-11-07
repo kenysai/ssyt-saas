@@ -12,6 +12,7 @@ import (
 
 type Handler struct {
 	service *Service
+	rbac    *auth.RBACMiddleware
 }
 
 func NewHandler(service *Service) *Handler {
@@ -21,6 +22,7 @@ func NewHandler(service *Service) *Handler {
 // RegisterRoutes registers client and project routes, gated by the
 // DB-seeded project:* permission codes.
 func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMiddleware) {
+	h.rbac = rbacMiddleware
 	view := rbacMiddleware.RequireDBPermission("project:view")
 	create := rbacMiddleware.RequireDBPermission("project:create")
 	edit := rbacMiddleware.RequireDBPermission("project:edit")
@@ -45,7 +47,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbacMiddleware *auth.RBACMi
 		// can see. Whoever may edit a project may pick one without holding any invoice:* permission.
 		projects.GET("/invoice-parties", auth.ScopeContext(), view, h.ListInvoicePartyOptions)
 		projects.POST("", create, h.CreateProject)
-		projects.POST("/import", create, h.ImportProjects)
+		projects.POST("/import", auth.ScopeContext(), create, h.ImportProjects)
 		// Everything about one project goes through the object-level check: a project outside the request's
 		// project scope answers 404, reads and writes alike.
 		one := projects.Group("/:id", auth.ScopeContext(), h.RequireVisibleProject())
@@ -240,6 +242,10 @@ func (h *Handler) ImportProjects(c *gin.Context) {
 	}
 	if len(req.Rows) == 0 {
 		response.Error(c, apperrors.ImportNoRows)
+		return
+	}
+	if req.Overwrite && !h.rbac.HasDBPermission(c, "project:edit") {
+		response.Error(c, apperrors.Forbidden)
 		return
 	}
 	result, err := h.service.ImportProjects(c.Request.Context(), &req)

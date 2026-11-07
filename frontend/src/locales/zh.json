@@ -220,6 +220,14 @@
     }
   },
   "settlement": {
+    "correction": {
+      "title": "历史归属纠错",
+      "description": "将该月份的项目 BU 和部门层级更新为当前归属。已关账金额保持不变，差额在下次关账时生成调整。请确认当前归属就是该月应有的历史归属。",
+      "reason": "纠错原因",
+      "submit": "提交归属纠错",
+      "success": "归属纠错已记录，差额将在下次关账时调整",
+      "error": "归属纠错失败"
+    },
     "nav": {
       "rateCard": "职级单价"
     },
@@ -4834,6 +4842,7 @@
       "create": "新建",
       "update": "修改",
       "delete": "删除",
+      "context_correction": "历史归属纠错",
       "close": "关账",
       "import": "导入",
       "export": "导出",
@@ -5025,6 +5034,7 @@
     "hint": "建议之后在个人设置里再添加一台设备，避免设备丢失后无法登录。"
   },
   "errors": {
+    "NOT_READY": "服务依赖暂不可用",
     "ADMIN_IMPORT_EMPTY_ROW": "表 {{table}} 中有空行",
     "ADMIN_IMPORT_FK_BREAK": "覆盖会破坏外键（{{tables}}），请一并导入相关表或取消覆盖",
     "ADMIN_IMPORT_UNKNOWN_COLUMN": "表 {{table}} 中有未知列 {{column}}",

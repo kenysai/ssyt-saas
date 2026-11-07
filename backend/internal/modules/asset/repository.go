@@ -6,13 +6,22 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dgt-saas/backend/internal/pkg/datascope"
 	"github.com/dgt-saas/backend/internal/pkg/sorting"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+type assetDB interface {
+	Begin(context.Context) (pgx.Tx, error)
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
 type Repository struct {
-	pool *pgxpool.Pool
+	pool assetDB
 }
 
 func NewRepository(pool *pgxpool.Pool) *Repository {
@@ -148,7 +157,7 @@ func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, er
 	if f.Keyword != "" {
 		conditions = append(conditions, fmt.Sprintf(
 			"(a.name ILIKE $%d OR a.serial_number ILIKE $%d OR a.asset_no ILIKE $%d"+
-			" OR EXISTS (SELECT 1 FROM employees ke WHERE ke.id = a.assigned_to AND ke.deleted_at IS NULL AND ke.name ILIKE $%d))", i, i, i, i))
+				" OR EXISTS (SELECT 1 FROM employees ke WHERE ke.id = a.assigned_to AND ke.deleted_at IS NULL AND ke.name ILIKE $%d))", i, i, i, i))
 		args = append(args, "%"+f.Keyword+"%")
 		i++
 	}
@@ -177,6 +186,10 @@ func (r *Repository) List(ctx context.Context, f AssetFilter) ([]*Asset, int, er
 		i++
 	}
 
+	scope, scopeArgs := assetScopeSQL(ctx, "a", i)
+	conditions = append(conditions, scope)
+	args = append(args, scopeArgs...)
+	i += len(scopeArgs)
 	where := strings.Join(conditions, " AND ")
 
 	orderBy, err := sorting.OrderBy(f.Sort, f.Order, assetSortFields, assetDefaultOrder, "a.id")
@@ -548,10 +561,12 @@ func (r *Repository) Stats(ctx context.Context, ownership AssetOwnership) (*Asse
 	stats := &AssetStats{}
 	// "" counts every asset; the report asks for company assets only.
 	owner := string(ownership)
+	scope, scopeArgs := assetScopeSQL(ctx, "", 2)
+	args := append([]any{owner}, scopeArgs...)
 
 	rows, err := r.pool.Query(ctx,
 		`SELECT status, COUNT(*) FROM assets
-		  WHERE deleted_at IS NULL AND ($1 = '' OR ownership = $1) GROUP BY status`, owner)
+		  WHERE deleted_at IS NULL AND ($1 = '' OR ownership = $1) AND `+scope+` GROUP BY status`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -583,7 +598,7 @@ func (r *Repository) Stats(ctx context.Context, ownership AssetOwnership) (*Asse
 	typeRows, err := r.pool.Query(ctx,
 		`SELECT asset_type, COUNT(*) FROM assets
 		  WHERE deleted_at IS NULL AND status != 'retired' AND ($1 = '' OR ownership = $1)
-		  GROUP BY asset_type ORDER BY COUNT(*) DESC`, owner)
+		  AND `+scope+` GROUP BY asset_type ORDER BY COUNT(*) DESC`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -602,13 +617,15 @@ func (r *Repository) Stats(ctx context.Context, ownership AssetOwnership) (*Asse
 	}
 	typeRows.Close()
 
+	scope, scopeArgs = assetScopeSQL(ctx, "a", 2)
+	args = append([]any{owner}, scopeArgs...)
 	empRows, err := r.pool.Query(ctx, `
 		SELECT e.id, e.name, a.name
 		FROM assets a
 		JOIN employees e ON e.id = a.assigned_to
 		WHERE a.deleted_at IS NULL AND a.status = 'assigned' AND e.deleted_at IS NULL
 		  AND ($1 = '' OR a.ownership = $1)
-		ORDER BY e.name, a.name`, owner)
+		AND `+scope+` ORDER BY e.name, a.name`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -645,6 +662,9 @@ func (r *Repository) Stats(ctx context.Context, ownership AssetOwnership) (*Asse
 }
 
 func (r *Repository) Snapshot(ctx context.Context, date time.Time) ([]*SnapshotAsset, error) {
+	scope, args := assetScopeSQL(ctx, "a", 2)
+	args = append([]any{date}, args...)
+
 	rows, err := r.pool.Query(ctx, `
 		SELECT DISTINCT ON (a.id)
 		    a.id, a.name, a.serial_number, a.asset_type, a.brand, a.model,
@@ -664,7 +684,7 @@ func (r *Repository) Snapshot(ctx context.Context, date time.Time) ([]*SnapshotA
 		JOIN asset_lifecycle_events e ON e.asset_id = a.id AND e.occurred_at <= $1
 		LEFT JOIN employees emp ON emp.id = e.employee_id
 		WHERE a.created_at <= $1 AND a.deleted_at IS NULL
-		ORDER BY a.id, e.occurred_at DESC`, date)
+		AND `+scope+` ORDER BY a.id, e.occurred_at DESC`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -727,4 +747,21 @@ func optStr(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+func assetScopeSQL(ctx context.Context, alias string, index int) (string, []any) {
+	ids, limited := datascope.From(ctx)
+	if !limited {
+		return "TRUE", nil
+	}
+	if alias != "" {
+		alias += "."
+	}
+	if emp, self := datascope.IsSelf(ctx); self {
+		return fmt.Sprintf("%sassigned_to=$%d AND $%d>0", alias, index, index), []any{emp}
+	}
+	if ids == nil {
+		ids = []int{}
+	}
+	return fmt.Sprintf("%sdepartment_id=ANY($%d)", alias, index), []any{ids}
 }

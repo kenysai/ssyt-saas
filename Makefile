@@ -204,7 +204,7 @@ test-db:
 test-api: test-slot
 	cd backend && TEST_DATABASE_URL=$${TEST_DATABASE_URL:-$$(../scripts/test-db.sh url | sed -n 's/^TEST_DATABASE_URL=//p')} \
 		TEST_REDIS_URL=$$(../scripts/test-slot.sh | sed -n 's/^TEST_REDIS_URL=//p') \
-		go test -tags integration -p 1 -count=1 ./internal/apitest/... ./internal/modules/posting/...
+		go test -tags integration -p 1 -count=1 -run "$(TEST_RUN)" ./internal/apitest/... ./internal/modules/posting/...
 
 test-backend-up:
 	./scripts/test-backend.sh up

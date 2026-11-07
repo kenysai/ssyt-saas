@@ -4,8 +4,8 @@ pipeline {
     options {
         // Prevent concurrent builds (avoids workspace@2, @3 duplication)
         disableConcurrentBuilds()
-        // Kill hung builds after 15 minutes
-        timeout(time: 15, unit: 'MINUTES')
+        // Includes the isolated test gate before deployment.
+        timeout(time: 90, unit: 'MINUTES')
     }
 
     environment {
@@ -28,6 +28,12 @@ pipeline {
         stage('Checkout') {
             steps {
                 checkout scm
+            }
+        }
+
+        stage('Test Gate') {
+            steps {
+                sh 'bash scripts/ci-test.sh'
             }
         }
 
@@ -114,6 +120,12 @@ pipeline {
             }
         }
 
+        stage('Backup Database') {
+            steps {
+                sh 'sh scripts/backup-production-db.sh'
+            }
+        }
+
         stage('Deploy Services') {
             steps {
                 sh '''
@@ -148,7 +160,7 @@ pipeline {
                     sh '''
                         echo "Starting backend health check (max 150s)..."
                         for i in $(seq 1 30); do
-                            if docker exec dgt-backend curl -sf http://localhost:8080/health > /dev/null 2>&1; then
+                            if docker exec dgt-backend curl -sf http://localhost:8080/ready > /dev/null 2>&1; then
                                 echo "✓ Backend healthy after $((i * 5))s"
                                 docker compose -f $COMPOSE_FILE ps
                                 exit 0
@@ -197,7 +209,11 @@ pipeline {
                             docker tag ${COMPOSE_PROJECT_NAME}-${svc}:backup-${BACKUP_TAG} ${COMPOSE_PROJECT_NAME}-${svc}:latest 2>/dev/null || true
                         done
                         docker compose -f $COMPOSE_FILE up -d --no-deps --force-recreate backend frontend
-                        echo "✓ Rollback completed"
+                        if ! docker exec dgt-backend curl --retry 12 --retry-delay 5 --retry-connrefused -fsS http://localhost:8080/ready; then
+                            echo "Rollback is not ready. Restore the pre-deploy database backup in a maintenance window."
+                            exit 1
+                        fi
+                        echo "Rollback readiness verified"
                     else
                         echo "⚠ No backup-${BACKUP_TAG} image found, rollback skipped"
                     fi

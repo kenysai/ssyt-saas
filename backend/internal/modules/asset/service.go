@@ -2,8 +2,12 @@ package asset
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/dgt-saas/backend/internal/pkg/datascope"
+	"github.com/jackc/pgx/v5"
 
 	apperrors "github.com/dgt-saas/backend/internal/pkg/errors"
 )
@@ -176,6 +180,12 @@ func (s *Service) ImportAssets(ctx context.Context, req *ImportAssetRequest, cre
 			}
 		}
 
+		if existing != nil && !assetInScope(ctx, existing) {
+			r.fail(ErrAssetNotFound)
+			result.Errors++
+			result.Rows = append(result.Rows, r)
+			continue
+		}
 		if existing != nil && !req.Overwrite {
 			r.Action = "skipped"
 			result.Skipped++
@@ -482,6 +492,31 @@ func (s *Service) transition(
 	employeeID *int, note, createdBy string,
 	assignType *string, borrowDueDate *string, outboundReason *string,
 ) (*Asset, error) {
+	tx, err := s.repo.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	var locked int
+	if err := tx.QueryRow(ctx, `SELECT id FROM assets WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&locked); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrAssetNotFound
+		}
+		return nil, err
+	}
+	transactional := *s
+	transactional.repo = &Repository{pool: tx}
+	result, err := transactional.transitionLocked(ctx, id, evtType, employeeID, note, createdBy, assignType, borrowDueDate, outboundReason)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func (s *Service) transitionLocked(ctx context.Context, id int, evtType EventType, employeeID *int, note, createdBy string, assignType, borrowDueDate, outboundReason *string) (*Asset, error) {
 	a, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -678,4 +713,22 @@ func (s *Service) Snapshot(ctx context.Context, dateStr string) ([]*SnapshotAsse
 	}
 	date = date.Add(24*time.Hour - time.Second)
 	return s.repo.Snapshot(ctx, date)
+}
+
+func assetInScope(ctx context.Context, a *Asset) bool {
+	ids, limited := datascope.From(ctx)
+	if !limited {
+		return true
+	}
+	if emp, self := datascope.IsSelf(ctx); self {
+		return emp > 0 && a.AssignedTo != nil && *a.AssignedTo == emp
+	}
+	if a.DepartmentID != nil {
+		for _, id := range ids {
+			if id == *a.DepartmentID {
+				return true
+			}
+		}
+	}
+	return false
 }

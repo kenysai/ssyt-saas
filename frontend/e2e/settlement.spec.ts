@@ -161,6 +161,17 @@ test('prices the month per pair of BUs, then closes it for good', async ({ page 
   expect(frozen.status).toBe('closed')
   expect(frozen.lines.filter((l) => l.employee_id === emp.id)).toHaveLength(1)
   expect(frozen.can_close).toBe(false)
+
+  await page.getByRole('button', { name: t('settlement.correction.title') }).click()
+  const correction = page.getByRole('dialog')
+  await expect(correction.getByRole('button', { name: t('settlement.correction.submit') })).toBeDisabled()
+  await correction.getByLabel(t('settlement.correction.reason')).fill('核实该月历史归属')
+  await correction.getByRole('button', { name: t('settlement.correction.submit') }).click()
+  await expect(toast(page, t('settlement.correction.success'))).toBeVisible()
+  const afterCorrection = await api.get<MonthView>(`/api/settlement/months/${month}`)
+  expect(afterCorrection.total).toBe(frozen.total)
+  expect(afterCorrection.lines).toEqual(frozen.lines)
+
 })
 
 // The month the feature went live is the first one it settles: before it nothing was ever priced, so there is nothing

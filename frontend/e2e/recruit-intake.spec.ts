@@ -166,10 +166,11 @@ test.describe('resume intake with the AI', () => {
     await expect.poll(async () => (await findCandidate(name))?.phone ?? '', { timeout: 20_000 }).toMatch(/^139\d{8}$/)
   })
 
-  // With no vision model set the environment's model (the fake AI's) is the vision model. The scan cannot be rendered
-  // to pictures here when the machine has no pdftoppm, so it is refused either way; the picture path is in the API tests.
+  // Refuse the scan deterministically with or without local PDF rendering tools: if rendered, vision returns no text.
   test('a scanned PDF that cannot be read is refused with the reason, and nothing is stored', async ({ page }) => {
     const { team, job } = await vacancy()
+    await fakeAI.setMode('vision', 'empty')
+    const before = await api.get<{ total: number }>('/api/candidates')
     await page.goto('/hr/candidates')
     await page.getByRole('button', { name: t('recruit.action.createCandidate') }).click()
     const dialog = page.getByRole('dialog')
@@ -179,7 +180,7 @@ test.describe('resume intake with the AI', () => {
     await expect(dialog.getByText(t('recruit.message.resumeUnreadable'))).toBeVisible({ timeout: 20_000 })
     await expect(dialog.getByText(t('recruit.intake.upload.finished'))).toBeVisible()
     expect(await fakeAI.count('clean')).toBe(0)
-    expect(await fakeAI.count('vision')).toBe(0)
+    expect((await api.get<{ total: number }>('/api/candidates')).total).toBe(before.total)
     // the way back to the form: the file is still chosen, so another file or the job can be changed
     await dialog.getByRole('button', { name: t('recruit.intake.upload.back') }).click()
     await expect(dialog.getByText('scan.pdf')).toBeVisible()

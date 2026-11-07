@@ -16,24 +16,24 @@ import (
 	"github.com/dgt-saas/backend/internal/infra/typesafe"
 	"github.com/dgt-saas/backend/internal/modules/admin"
 	"github.com/dgt-saas/backend/internal/modules/allocation"
-	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/asset"
-	"github.com/dgt-saas/backend/internal/modules/invoice"
+	"github.com/dgt-saas/backend/internal/modules/assignmentlog"
 	"github.com/dgt-saas/backend/internal/modules/auditlog"
 	"github.com/dgt-saas/backend/internal/modules/auth"
 	"github.com/dgt-saas/backend/internal/modules/basecity"
 	"github.com/dgt-saas/backend/internal/modules/company"
 	"github.com/dgt-saas/backend/internal/modules/employee"
+	"github.com/dgt-saas/backend/internal/modules/invoice"
 	"github.com/dgt-saas/backend/internal/modules/organization"
 	"github.com/dgt-saas/backend/internal/modules/position_config"
 	"github.com/dgt-saas/backend/internal/modules/project"
-	"github.com/dgt-saas/backend/internal/modules/settlement"
 	"github.com/dgt-saas/backend/internal/modules/recruit"
 	"github.com/dgt-saas/backend/internal/modules/report"
+	"github.com/dgt-saas/backend/internal/modules/settlement"
 	"github.com/dgt-saas/backend/internal/modules/tech_stack_config"
 	"github.com/dgt-saas/backend/internal/modules/wecom"
-	"github.com/dgt-saas/backend/internal/modules/workplace"
 	"github.com/dgt-saas/backend/internal/modules/wecom/client"
+	"github.com/dgt-saas/backend/internal/modules/workplace"
 	"github.com/dgt-saas/backend/internal/pkg/audit"
 	"github.com/dgt-saas/backend/internal/pkg/resumetext"
 	"go.uber.org/zap"
@@ -130,6 +130,7 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	userHandler := auth.NewUserHandler(authService).
 		WithInvitations(auth.NewInvitationService(database.Pool), firstOrigin(cfg.WebAuthn.RPOrigins))
 	authMiddleware := auth.NewAuthMiddleware(jwtMgr, sessionMgr)
+	authMiddleware.SetIdentityRepository(authRepo)
 	rbacMiddleware := auth.NewRBACMiddleware(authRepo)
 
 	// Initialize passkey handler (optional — degrades gracefully if Redis is unavailable)
@@ -340,6 +341,8 @@ func Bootstrap(cfg *config.Config, log *zap.Logger) (*Application, error) {
 	// Initialize router
 	router := NewRouter(cfg, log, rd.Client, authHandler, userHandler, passkeyHandler, activationHandler, authMiddleware, rbacMiddleware, adminHandler, deptHandler, empHandler, projectHandler, allocationHandler, changeLogHandler, wecomHandler, wecomCallbackHandler, positionConfigHandler, techStackHandler, assetHandler, companyHandler, workplaceHandler, baseCityHandler, settlementHandler, reportHandler, invoiceHandler, recruitHandler,
 		auditRec, audit.Options{SkipReads: cfg.Audit.SkipReads}, auditHandler)
+
+	router.Engine.GET("/ready", readiness(database.Pool.Ping, func(ctx context.Context) error { return rd.Client.Ping(ctx).Err() }))
 
 	if cfg.Recruit.WorkerDisabled {
 		log.Warn("RECRUIT_WORKER_DISABLED: queued resume analyses and batch files are not being worked on")

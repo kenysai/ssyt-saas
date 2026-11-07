@@ -185,7 +185,7 @@ func TestExistingInvoiceCanBeFiledUnderAProject(t *testing.T) {
 	wantErr(t, env.Do(t, testutil.Admin, "PUT", "/api/invoices/99999/project", map[string]any{"project_id": idOf(project)}), 404, "INVOICE_NOT_FOUND")
 }
 
-// Filing is bookkeeping: it is open to whoever may issue an invoice or run a project, and to nobody else.
+// Filing needs invoice visibility as well as permission to issue invoices or edit the visible project.
 func TestFiledUnderAProjectPermissions(t *testing.T) {
 	env := testutil.New(t)
 	seller := env.InvoiceSeller(t, "Seller", true)
@@ -198,12 +198,14 @@ func TestFiledUnderAProjectPermissions(t *testing.T) {
 	viewer := env.CreateUser(t, "u-inv-viewer", 0, "t_invoice_viewer")
 	roleWithScope(t, env, "t_project_editor", "all", "project:edit")
 	editor := env.CreateUser(t, "u-proj-editor", 0, "t_project_editor")
-	issuer := env.CreateUser(t, "u-inv-issuer", 0, "project_manager") // may issue invoices, may run projects
+	issuerEmployee := env.Employee(t, "Invoice manager")
+	env.Exec(t, `UPDATE projects SET owner_id=$1 WHERE id=$2`, issuerEmployee, idOf(project))
+	issuer := env.CreateUser(t, "u-inv-issuer", issuerEmployee, "project_manager") // may issue invoices, may run projects
 
 	want(t, env.Do(t, testutil.Anonymous, "PUT", "/api/invoices/"+id+"/project", body), 401)
 	want(t, env.Do(t, testutil.User("t-none"), "PUT", "/api/invoices/"+id+"/project", body), 403)
 	want(t, env.Do(t, viewer, "PUT", "/api/invoices/"+id+"/project", body), 403)
-	want(t, env.Do(t, editor, "PUT", "/api/invoices/"+id+"/project", body), 200)
+	want(t, env.Do(t, editor, "PUT", "/api/invoices/"+id+"/project", body), 403)
 	want(t, env.Do(t, issuer, "PUT", "/api/invoices/"+id+"/project", body), 200)
 }
 

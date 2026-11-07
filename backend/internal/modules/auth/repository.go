@@ -914,3 +914,11 @@ func (r *Repository) EnsureMockUser(ctx context.Context, roleCode string) (strin
 	}
 	return userID, name, nil
 }
+
+func (r *Repository) AccountMaySignIn(ctx context.Context, id string) (bool, error) {
+	var allowed bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=$1 AND u.deleted_at IS NULL AND u.status='active'
+ AND NOT EXISTS(SELECT 1 FROM employees e WHERE (e.id=u.employee_id OR (e.wecom_userid IS NOT NULL AND e.wecom_userid=COALESCE(u.wecom_user_id,u.id)))
+ AND (e.deleted_at IS NOT NULL OR (e.status='resigned' AND e.resign_date<=business_today()))))`, id).Scan(&allowed)
+	return allowed, err
+}

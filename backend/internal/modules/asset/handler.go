@@ -14,6 +14,7 @@ import (
 
 type Handler struct {
 	service *Service
+	rbac    *auth.RBACMiddleware
 }
 
 func NewHandler(service *Service) *Handler {
@@ -25,12 +26,14 @@ func NewHandler(service *Service) *Handler {
 // asset:view reads, asset:create adds an asset, asset:edit changes assets and their categories and hands them
 // out, repairs or retires them, asset:delete deletes. Admin passes every check.
 func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) {
+	h.rbac = rbac
 	view := rbac.RequireDBPermission("asset:view")
 	create := rbac.RequireDBPermission("asset:create")
 	edit := rbac.RequireDBPermission("asset:edit")
 	del := rbac.RequireDBPermission("asset:delete")
 
 	assets := r.Group("/assets")
+	assets.Use(auth.ScopeContext(), h.requireVisibleAsset())
 	{
 		assets.GET("", view, h.List)
 		assets.POST("", create, h.Create)
@@ -191,6 +194,10 @@ func (h *Handler) ImportAssets(c *gin.Context) {
 	var req ImportAssetRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BindError(c, err)
+		return
+	}
+	if req.Overwrite && !h.rbac.HasDBPermission(c, "asset:edit") {
+		response.Error(c, apperrors.Forbidden)
 		return
 	}
 	if len(req.Rows) == 0 {
@@ -380,4 +387,43 @@ func bindOptionalJSON(c *gin.Context, req any) bool {
 		return false
 	}
 	return true
+}
+
+// Every object endpoint uses the same department boundary as the list.
+func (h *Handler) requireVisibleAsset() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		raw := c.Param("id")
+		if raw == "" || auth.GetDataScope(c) == "all" {
+			c.Next()
+			return
+		}
+		id, err := strconv.Atoi(raw)
+		if err != nil {
+			response.Error(c, apperrors.Param("id"))
+			c.Abort()
+			return
+		}
+		a, err := h.service.GetByID(c.Request.Context(), id)
+		if err != nil {
+			response.Error(c, err)
+			c.Abort()
+			return
+		}
+		visible := false
+		if auth.GetDataScope(c) == "own" {
+			visible = a.AssignedTo != nil && *a.AssignedTo == auth.GetScopeEmployeeID(c) && *a.AssignedTo > 0
+		} else if a.DepartmentID != nil {
+			for _, d := range auth.GetScopeDeptIDs(c) {
+				if d == *a.DepartmentID {
+					visible = true
+				}
+			}
+		}
+		if !visible {
+			response.Error(c, ErrAssetNotFound)
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
 }

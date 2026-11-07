@@ -1,0 +1,1 @@
+DROP TABLE settlement_context_corrections;

@@ -712,21 +712,7 @@ func (s *Service) ChangeProjectStatus(ctx context.Context, id int, req *ChangePr
 		return err
 	}
 
-	err = s.repo.UpdateProjectStatus(ctx, id, ProjectStatus(newStatus))
-	if err != nil {
-		return fmt.Errorf("failed to update project status: %w", err)
-	}
-
-	// Log status change
-	log := &ProjectStatusLog{
-		ProjectID: id,
-		OldStatus: &oldStatus,
-		NewStatus: newStatus,
-		Reason:    &req.Reason,
-		ChangedBy: changedBy,
-		ChangedAt: time.Now(),
-	}
-	return s.repo.CreateStatusLog(ctx, log)
+	return s.repo.changeStatus(ctx, id, ProjectStatus(oldStatus), ProjectStatus(newStatus), req.Reason, changedBy)
 }
 
 func (s *Service) DeleteProject(ctx context.Context, id int) error {
@@ -826,6 +812,18 @@ func (s *Service) ImportProjects(ctx context.Context, req *ImportProjectRequest)
 			continue
 		}
 
+		if existing != nil {
+			visible, err := s.ProjectInScope(ctx, existing.ID)
+			if err != nil {
+				return nil, err
+			}
+			if !visible {
+				r.fail(ErrProjectNotFound)
+				result.Errors++
+				result.Rows = append(result.Rows, r)
+				continue
+			}
+		}
 		if existing != nil && !req.Overwrite {
 			r.Action = "skipped"
 			result.Skipped++

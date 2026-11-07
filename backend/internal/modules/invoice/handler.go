@@ -51,7 +51,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup, rbac *auth.RBACMiddleware) 
 		invoices.GET("/:id", view, h.GetInvoice)
 		invoices.GET("/:id/pdf", view, h.DownloadPDF)
 		invoices.POST("/:id/void", void, h.VoidInvoice)
-		invoices.PUT("/:id/project", fileUnderProject, h.SetInvoiceProject)
+		invoices.PUT("/:id/project", auth.ScopeContext(), view, fileUnderProject, h.SetInvoiceProject)
 	}
 }
 

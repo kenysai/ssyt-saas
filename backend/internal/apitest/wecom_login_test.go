@@ -272,14 +272,14 @@ func TestProfileOfTheMockUserIsEmptyNotAnError(t *testing.T) {
 	}
 }
 
-func TestProfileOfAMissingAccountIsNotFound(t *testing.T) {
+func TestProfileOfAMissingAccountRejectsOldToken(t *testing.T) {
 	env := testutil.New(t)
 	d := loginAs(t, env, "vanishing", "wx-vanishing") // a real login, so the token exists
 	env.Exec(t, `DELETE FROM users WHERE id = 'vanishing'`)
 
 	resp := env.DoWithToken(t, d.AccessToken, "GET", "/api/auth/me/profile")
-	if resp.Status != 404 {
-		t.Fatalf("profile of a missing account = %s, want 404 (it used to be a 500)", resp)
+	if resp.Status != 401 {
+		t.Fatalf("deleted account must invalidate its old token: %s", resp)
 	}
 }
 

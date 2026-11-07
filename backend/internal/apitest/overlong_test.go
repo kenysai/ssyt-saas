@@ -85,7 +85,9 @@ var notFuzzed = map[string]string{
 // fails here until it is listed.
 func TestWriteRoutesNeverAnswerOverlongStringsWith500(t *testing.T) {
 	env := testutil.New(t)
+	env.Exec(t, `INSERT INTO settlement_periods(month,status) VALUES ('2026-01-01','closed')`)
 	cases := append(overlongCases(t, env), offerOverlongCases(t, env)...)
+	cases = append(cases, writeCase{route: "POST /api/settlement/months/:month/context-correction", path: func() string { return "/api/settlement/months/2026-01/context-correction" }, body: map[string]any{"reason": "纠正历史归属"}, ok: 204})
 	cases = append(cases, poolOverlongCases(t, env)...) // M5 (overlong_pool_test.go)
 	cases = append(cases, reportOverlongCases(t, env)...)
 	cases = append(cases, examOverlongCases(t, env)...)
@@ -456,7 +458,7 @@ func overlongCases(t *testing.T, env *testutil.Env) []writeCase {
 			"notes": "备注", "client_owner_name": "客户负责人", "client_owner_phone": "13800000000"}},
 		{route: "POST /api/projects/import", path: fixed("/api/projects/import"), ok: 200, body: map[string]any{"rows": []any{map[string]any{
 			"client_name": "超长导入客户", "name": "导入项目#N#", "code": "I#N#", "description": "说明", "phase": "实施", "owner_employee_no": "",
-			"bu_name": "T-BU",
+			"bu_name":    "T-BU",
 			"start_date": "2024-01-01", "end_date": "", "estimated_end_date": "", "billing_type": "", "billing_frequency": "", "notes": "备注"}}}},
 		{route: "PUT /api/projects/:id/status", path: func() string { return "/api/projects/" + itoa(env.Project(t, client, "状态项目", "")) + "/status" }, ok: 204,
 			body: map[string]any{"status": "completed", "reason": "结项"}},
