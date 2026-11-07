@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type Key, type ReactNode } from 'react'
 import {
   Box,
   Button,
@@ -16,23 +16,35 @@ import {
   IconButton,
   Typography,
   Avatar,
-  InputAdornment,
   Grid,
   Autocomplete,
-  Badge,
   Checkbox,
   Chip,
   FormControlLabel,
-  Popover,
-  Tooltip,
   Alert,
   Tabs,
   Tab,
-  ToggleButton,
-  ToggleButtonGroup,
 } from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Upload as UploadIcon, Download as DownloadIcon, WarningAmber as WarningIcon, Refresh as RefreshIcon, Sync as SyncViewIcon, FilterList as FilterIcon, ExitToApp as ResignIcon, CheckCircleOutlined as CheckIcon, WorkOutlined as WorkIcon, Devices as DevicesIcon, Close as CloseIcon } from '@mui/icons-material'
-import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
+import { ExitToApp as ResignIcon, CheckCircleOutlined as CheckIcon, WorkOutlined as WorkIcon, Devices as DevicesIcon, Close as CloseIcon } from '@mui/icons-material'
+import {
+  Badge as AntBadge,
+  Button as AntButton,
+  Checkbox as AntCheckbox,
+  Input as AntInput,
+  Popover as AntPopover,
+  Segmented as AntSegmented,
+  Select as AntSelect,
+  Space as AntSpace,
+  Tag as AntTag,
+  Tooltip as AntTooltip,
+  TreeSelect as AntTreeSelect,
+} from 'antd'
+import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, UploadOutlined, DownloadOutlined, WarningOutlined, ReloadOutlined, SyncOutlined, FilterOutlined, LogoutOutlined, ProjectOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
+import { AntDataTable, type TableSort } from '@/components/antd/AntDataTable'
+import { AntListPageShell } from '@/components/antd/AntListPageShell'
+import { AntSelectionBar } from '@/components/antd/AntSelectionBar'
+import { StatusTag, WeComStatusTag } from '@/components/antd/AntStatusTag'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -56,7 +68,7 @@ import { companyApi } from '@/modules/company/api'
 import { workplaceApi, type WorkplaceType } from '@/modules/workplace/api'
 import { positionConfigApi } from '@/modules/position_config/api'
 import { projectApi } from '@/modules/project/api'
-import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DataTable, ListPageShell, SelectionBar, DepartmentCascader, DetailDrawer, DetailSection, DetailField, DEFAULT_PAGE_SIZE } from '@/components'
+import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, DetailDrawer, DetailSection, DetailField, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
@@ -69,6 +81,9 @@ const IMPORT_PAGE_SIZE = 50
 
 // Option value of "无数据" in the Base地 filter. A city is free text, so the server gets a flag, not a text.
 const NO_BASE_CITY = '__no_base_city__'
+
+// The department filter shows the tree as it comes from the server, plus a "no data" leaf.
+type DepartmentTreeNode = { value: number; title: string; children?: DepartmentTreeNode[] }
 
 function FormSection({ title, first, children }: { title: string; first?: boolean; children: ReactNode }) {
   return (
@@ -128,10 +143,10 @@ function computeRowWarnings(
 export function EmployeeListPage() {
   const [search, setSearch] = useState({ name: '', employment: 'current' as EmploymentView, upcomingOnly: false, gender: '', department_id: '', project_id: '', company_id: '', workplace_id: '', base_city: '', position: '', base_level: '' })
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
-  const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
-  const selectedIds = Array.from(selection.ids, Number)
-  const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
+  const [sortModel, setSortModel] = useState<TableSort[]>([])
+  const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([])
+  const selectedIds = selectedRowKeys.map(Number)
+  const clearSelection = () => setSelectedRowKeys([])
   const updateSearch = (patch: Partial<typeof search>) => {
     setSearch(s => ({ ...s, ...patch }))
     setPaginationModel(m => ({ ...m, page: 0 }))
@@ -142,7 +157,7 @@ export function EmployeeListPage() {
   const changeView = (view: EmploymentView) => {
     updateSearch({ employment: view, upcomingOnly: false })
     // Former employees are read newest resignation first.
-    setSortModel(view === 'left' ? [{ field: 'resign_date', sort: 'desc' as const }] : [])
+    setSortModel(view === 'left' ? [{ field: 'resign_date', order: 'desc' as const }] : [])
   }
   const [modalOpen, setModalOpen] = useState(false)
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null)
@@ -161,7 +176,7 @@ export function EmployeeListPage() {
   })
   const [resignLoading, setResignLoading] = useState(false)
   const [onboardGuideEmp, setOnboardGuideEmp] = useState<{ emp: Employee; hasProject: boolean } | null>(null)
-  const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const moreFilterCount = [search.gender, search.workplace_id, search.base_city, search.position, search.base_level].filter(Boolean).length
 
   const [batchOpen, setBatchOpen] = useState(false)
@@ -866,6 +881,19 @@ export function EmployeeListPage() {
   }
   const isLeftView = search.employment === 'left'
 
+  const departmentTreeData = useMemo(() => {
+    const walk = (nodes: Department[]): DepartmentTreeNode[] =>
+      nodes.map((node) => ({
+        value: node.id,
+        title: node.name,
+        children: node.children?.length ? walk(node.children) : undefined,
+      }))
+    return [
+      ...walk(deptData?.success ? deptData.data.departments : []),
+      { value: -1, title: t('common.option.noData', { defaultValue: '无数据' }) },
+    ]
+  }, [deptData, t])
+
   const handleExport = async () => {
     setExporting(true)
     try {
@@ -910,43 +938,38 @@ export function EmployeeListPage() {
     }
   }
 
-  const columns: GridColDef[] = [
-    { field: 'employee_no', headerName: t('employee.field.employeeNo'), width: 100 },
+  const columns: ColumnsType<Employee> = [
+    { key: 'employee_no', dataIndex: 'employee_no', title: t('employee.field.employeeNo'), width: 100, sorter: true },
     {
-      field: 'name',
-      headerName: t('employee.field.name'),
+      key: 'name',
+      dataIndex: 'name',
+      title: t('employee.field.name'),
       width: 140,
-      minWidth: 120,
-      renderCell: (params) => {
-        const row = params.row as Employee
-        return (
-          <Tooltip title={row.english_name ? `${row.name} (${row.english_name})` : row.name}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, whiteSpace: 'nowrap' }}>
-              {row.avatar && <img src={row.avatar} alt="" style={{ width: 24, height: 24, borderRadius: '50%', flexShrink: 0 }} />}
-              <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {row.name}
-                {row.english_name && <span style={{ color: '#999' }}> ({row.english_name})</span>}
-              </Box>
-            </Box>
-          </Tooltip>
-        )
-      },
+      sorter: true,
+      render: (_, row) => (
+        <AntTooltip title={row.english_name ? `${row.name} (${row.english_name})` : row.name}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            {row.avatar && <img src={row.avatar} alt="" style={{ width: 24, height: 24, borderRadius: '50%', flexShrink: 0 }} />}
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {row.name}
+              {row.english_name && <span style={{ color: '#999' }}> ({row.english_name})</span>}
+            </span>
+          </span>
+        </AntTooltip>
+      ),
     },
     {
-      field: 'gender',
-      headerName: t('common.label.gender'),
+      key: 'gender',
+      dataIndex: 'gender',
+      title: t('common.label.gender'),
       width: 68,
-      sortable: false,
-      valueGetter: (_, row) => row.gender === 'male' ? t('common.gender.male') : row.gender === 'female' ? t('common.gender.female') : '-',
+      render: (_, row) => (row.gender === 'male' ? t('common.gender.male') : row.gender === 'female' ? t('common.gender.female') : '-'),
     },
     {
-      field: 'display_title',
-      headerName: t('employee.field.displayTitle'),
-      flex: 1,
-      minWidth: 140,
-      sortable: false,
-      renderCell: (params) => {
-        const row = params.row as Employee
+      key: 'display_title',
+      title: t('employee.field.displayTitle'),
+      width: 140,
+      render: (_, row) => {
         const levelLabel = t(`employee.baseLevel.${row.base_level}`, { defaultValue: row.base_level })
         const position = row.position || ''
         const display = !position ? levelLabel : position.startsWith(levelLabel) ? position : `${levelLabel}${position}`
@@ -959,324 +982,400 @@ export function EmployeeListPage() {
           positionMismatch ? t('employee.warning.positionNotConfigured', { position }) : '',
         ].filter(Boolean).join('；')
         return (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <span>{display}</span>
             {hasMismatch && (
-              <Tooltip title={t('employee.warning.editSuggestion', { warnings })} arrow>
-                <WarningIcon sx={{ fontSize: 16, color: 'warning.main', cursor: 'help', flexShrink: 0 }} />
-              </Tooltip>
+              <AntTooltip title={t('employee.warning.editSuggestion', { warnings })}>
+                <WarningOutlined style={{ fontSize: 14, color: '#F59E0B', cursor: 'help', flexShrink: 0 }} />
+              </AntTooltip>
             )}
-          </Box>
+          </span>
         )
       },
     },
-    { field: 'company', headerName: t('employee.field.company'), width: 120, sortable: false, valueGetter: (_, row) => (row as Employee).company?.display_name || (row as Employee).company?.name || '-' },
-    { field: 'base_city', headerName: t('employee.field.baseCity'), width: 90, valueGetter: (_, row) => (row as Employee).base_city || '-' },
-    { field: 'workplace', headerName: t('employee.field.workplace'), width: 120, sortable: false, valueGetter: (_, row) => (row as Employee).workplace?.name || '-' },
-    { field: 'hire_date', headerName: t('employee.field.hireDate'), width: 110, valueGetter: (_, row) => (row as Employee).hire_date ? (row as Employee).hire_date!.substring(0, 10) : '-' },
+    {
+      key: 'company',
+      title: t('employee.field.company'),
+      width: 120,
+      render: (_, row) => row.company?.display_name || row.company?.name || '-',
+    },
+    {
+      key: 'base_city',
+      dataIndex: 'base_city',
+      title: t('employee.field.baseCity'),
+      width: 90,
+      sorter: true,
+      render: (_, row) => row.base_city || '-',
+    },
+    {
+      key: 'workplace',
+      title: t('employee.field.workplace'),
+      width: 120,
+      render: (_, row) => row.workplace?.name || '-',
+    },
+    {
+      key: 'hire_date',
+      dataIndex: 'hire_date',
+      title: t('employee.field.hireDate'),
+      width: 110,
+      sorter: true,
+      render: (_, row) => (row.hire_date ? row.hire_date.substring(0, 10) : '-'),
+    },
     // A former employee's record keeps the departments they held, so that is the last one they belonged to.
     ...(isLeftView
       ? ([
-          { field: 'resign_date', headerName: t('employee.field.resignDate'), width: 110, valueGetter: (_, row) => dateOnly((row as Employee).resign_date) || '-' },
-          { field: 'tenure', headerName: t('employee.field.tenure'), width: 110, sortable: false, valueGetter: (_, row) => tenureOf(row as Employee) },
-        ] satisfies GridColDef[])
+          {
+            key: 'resign_date',
+            dataIndex: 'resign_date',
+            title: t('employee.field.resignDate'),
+            width: 110,
+            sorter: true,
+            render: (_, row) => dateOnly(row.resign_date) || '-',
+          },
+          {
+            key: 'tenure',
+            title: t('employee.field.tenure'),
+            width: 110,
+            render: (_, row) => tenureOf(row),
+          },
+        ] satisfies ColumnsType<Employee>)
       : []),
     {
-      field: 'projects',
-      headerName: t('employee.field.project'),
-      flex: 1.2,
-      minWidth: 150,
-      sortable: false,
-      valueGetter: (_, row) => (row as Employee).projects?.map((p) => p.name).join(' | ') || '-',
-      renderCell: (params) => {
-        const projects = (params.row as Employee).projects ?? []
-        if (projects.length === 0) return <span>-</span>
+      key: 'projects',
+      title: t('employee.field.project'),
+      width: 150,
+      render: (_, row) => {
+        const projects = row.projects ?? []
+        if (projects.length === 0) return '-'
         return (
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, py: 0.5 }}>
+          <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
             {projects.map((p) => (
-              <Tooltip key={p.assignment_id} title={p.code ? `${p.name} (${p.code})` : p.name}>
-                <Chip size="small" label={p.allocation_pct > 0 ? `${p.name} ${p.allocation_pct}%` : p.name} />
-              </Tooltip>
+              <AntTooltip key={p.assignment_id} title={p.code ? `${p.name} (${p.code})` : p.name}>
+                <AntTag style={{ marginInlineEnd: 0 }}>{p.allocation_pct > 0 ? `${p.name} ${p.allocation_pct}%` : p.name}</AntTag>
+              </AntTooltip>
             ))}
-          </Box>
+          </span>
         )
       },
     },
     {
-      field: 'departments',
-      headerName: isLeftView ? t('employee.field.lastDepartment') : t('common.label.department'),
-      flex: 1.5,
-      minWidth: 160,
-      sortable: false,
-      valueGetter: (_, row) => row.departments?.map((d: EmployeeDepartment) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '-',
+      key: 'departments',
+      title: isLeftView ? t('employee.field.lastDepartment') : t('common.label.department'),
+      width: 160,
+      ellipsis: true,
+      render: (_, row) =>
+        row.departments?.map((d: EmployeeDepartment) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '-',
     },
     {
-      field: 'status',
-      headerName: t('common.label.status'),
+      key: 'status',
+      title: t('common.label.status'),
       width: 96,
-      sortable: false,
-      renderCell: (params) => {
-        const state = employmentState(params.row as Employee)
+      render: (_, row) => {
+        const state = employmentState(row)
         const chip = state === 'current' ? 'active' : state === 'upcoming' ? 'pending' : state === 'left' ? 'resigned' : state
-        return <StatusChip status={chip} label={t(`employee.employment.${state}`)} />
+        return <StatusTag status={chip} label={t(`employee.employment.${state}`)} />
       },
     },
     {
-      field: 'wecom_status',
-      headerName: 'WeCom',
+      key: 'wecom_status',
+      title: 'WeCom',
       width: 90,
-      sortable: false,
-      renderCell: (params) => (params.value ? <WeComStatusChip status={params.value} /> : '-'),
+      render: (_, row) => (row.wecom_status ? <WeComStatusTag status={row.wecom_status} /> : '-'),
     },
-    ...((canEdit || canDelete) ? [{
-      field: 'actions',
-      headerName: t('common.label.actions'),
-      width: (canEdit && canDelete ? 108 : canEdit ? 80 : 56) + (canEdit ? 36 : 0),
-      sortable: false,
-      renderCell: (params) => {
-        const row = params.row as Employee
-        return (
-          <Box>
-            {canEdit && (
-              <IconButton size="small" onClick={() => handleOpenModal(row)} title={t('common.action.edit')}>
-                <EditIcon fontSize="small" />
-              </IconButton>
-            )}
-            {canEdit && !isLeftView && (
-              <IconButton
-                size="small"
-                onClick={(e) => setProjectMenu({ emp: row, anchor: e.currentTarget })}
-                title={t('employee.action.manageProjects')}
-                aria-label={t('employee.action.manageProjects')}
-              >
-                <WorkIcon fontSize="small" />
-              </IconButton>
-            )}
-            {canEdit && row.status === 'active' && (
-              <IconButton
-                size="small"
-                color="warning"
-                onClick={() => openResignDialog(row)}
-                title={t('lifecycle.resign.action')}
-                aria-label={t('lifecycle.resign.action')}
-              >
-                <ResignIcon fontSize="small" />
-              </IconButton>
-            )}
-            {canDelete && (
-              <IconButton size="small" color="error" onClick={() => setDeleteConfirm(row)} title={t('common.action.delete')}>
-                <DeleteIcon fontSize="small" />
-              </IconButton>
-            )}
-          </Box>
-        )
-      },
-    } satisfies GridColDef] : []),
+    ...((canEdit || canDelete)
+      ? ([
+          {
+            key: 'actions',
+            title: t('common.label.actions'),
+            width: (canEdit && canDelete ? 108 : canEdit ? 80 : 56) + (canEdit ? 36 : 0),
+            fixed: 'right' as const,
+            render: (_, row) => (
+              <AntSpace size={0}>
+                {canEdit && (
+                  <AntButton
+                    type="text"
+                    size="small"
+                    icon={<EditOutlined />}
+                    data-testid="EditIcon"
+                    aria-label={t('common.action.edit')}
+                    title={t('common.action.edit')}
+                    onClick={() => handleOpenModal(row)}
+                  />
+                )}
+                {canEdit && !isLeftView && (
+                  <AntButton
+                    type="text"
+                    size="small"
+                    icon={<ProjectOutlined />}
+                    aria-label={t('employee.action.manageProjects')}
+                    title={t('employee.action.manageProjects')}
+                    onClick={(e) => setProjectMenu({ emp: row, anchor: e.currentTarget })}
+                  />
+                )}
+                {canEdit && row.status === 'active' && (
+                  <AntButton
+                    type="text"
+                    size="small"
+                    icon={<LogoutOutlined style={{ color: '#F59E0B' }} />}
+                    aria-label={t('lifecycle.resign.action')}
+                    title={t('lifecycle.resign.action')}
+                    onClick={() => openResignDialog(row)}
+                  />
+                )}
+                {canDelete && (
+                  <AntButton
+                    type="text"
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    aria-label={t('common.action.delete')}
+                    title={t('common.action.delete')}
+                    onClick={() => setDeleteConfirm(row)}
+                  />
+                )}
+              </AntSpace>
+            ),
+          },
+        ] satisfies ColumnsType<Employee>)
+      : []),
   ]
 
   return (
-    <ListPageShell
+    <AntListPageShell
       actions={
         <>
           {canSyncWecom && (
-            <Button startIcon={<SyncViewIcon />} onClick={() => navigate('/employees/wecom-sync')}>
+            <AntButton
+              icon={<SyncOutlined />}
+              aria-label={t('employee.action.wecomSync')}
+              onClick={() => navigate('/employees/wecom-sync')}
+            >
               {t('employee.action.wecomSync')}
-            </Button>
+            </AntButton>
           )}
-          <Tooltip title={t('common.action.refresh')}>
-            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })} aria-label={t('common.action.refresh')}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>
+          <AntTooltip title={t('common.action.refresh')}>
+            <AntButton
+              type="text"
+              icon={<ReloadOutlined />}
+              aria-label={t('common.action.refresh')}
+              onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })}
+            />
+          </AntTooltip>
+          <AntButton
+            icon={<DownloadOutlined />}
+            aria-label={t('common.action.export')}
+            onClick={handleExport}
+            loading={exporting}
+          >
             {t('common.action.export')}
-          </Button>
+          </AntButton>
           {canEdit && (
-            <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => { setImportResult(null); setImportRows([]); setImportFileName(''); setImportOverwrite(false); setImportDialogOpen(true) }}>
+            <AntButton
+              icon={<UploadOutlined />}
+              aria-label={t('employee.action.import')}
+              onClick={() => {
+                setImportResult(null)
+                setImportRows([])
+                setImportFileName('')
+                setImportOverwrite(false)
+                setImportDialogOpen(true)
+              }}
+            >
               {t('employee.action.import')}
-            </Button>
+            </AntButton>
           )}
           {canCreate && (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenModal()}>
+            <AntButton
+              type="primary"
+              icon={<PlusOutlined />}
+              aria-label={t('employee.action.add')}
+              onClick={() => handleOpenModal()}
+            >
               {t('employee.action.add')}
-            </Button>
+            </AntButton>
           )}
         </>
       }
       filters={
         <>
-          <TextField
+          <AntInput
+            allowClear
             placeholder={t('employee.filter.searchName')}
-            size="small"
+            prefix={<SearchOutlined style={{ color: '#A1A1AA' }} />}
             value={search.name}
             onChange={(e) => updateSearch({ name: e.target.value })}
-            sx={{ width: 180 }}
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon />
-                  </InputAdornment>
-                ),
-              },
-            }}
+            style={{ width: 180 }}
           />
-          <ToggleButtonGroup size="small" exclusive value={search.employment} onChange={(_, v: EmploymentView | null) => v && changeView(v)}>
-            <ToggleButton value="current">{t('employee.view.current')}</ToggleButton>
-            <ToggleButton value="left">{t('employee.view.left')}</ToggleButton>
-            <ToggleButton value="all">{t('employee.view.all')}</ToggleButton>
-          </ToggleButtonGroup>
+          <AntSegmented
+            value={search.employment}
+            onChange={(value) => changeView(value as EmploymentView)}
+            options={[
+              { label: t('employee.view.current'), value: 'current' },
+              { label: t('employee.view.left'), value: 'left' },
+              { label: t('employee.view.all'), value: 'all' },
+            ]}
+          />
           {search.employment === 'current' && (
-            <FormControlLabel
-              control={<Checkbox size="small" checked={search.upcomingOnly} onChange={(e) => updateSearch({ upcomingOnly: e.target.checked })} />}
-              label={<Typography variant="body2">{t('employee.view.upcomingOnly')}</Typography>}
-            />
+            <AntCheckbox checked={search.upcomingOnly} onChange={(e) => updateSearch({ upcomingOnly: e.target.checked })}>
+              {t('employee.view.upcomingOnly')}
+            </AntCheckbox>
           )}
-          <FormControl size="small" sx={{ width: 130 }}>
-            <InputLabel>{t('employee.filter.company')}</InputLabel>
-            <Select value={search.company_id} label={t('employee.filter.company')} onChange={(e) => updateSearch({ company_id: e.target.value })}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {companies.map((c) => (
-                <MenuItem key={c.id} value={String(c.id)}>{c.display_name || c.name}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <DepartmentCascader
-            multiple={false}
-            size="small"
-            minWidth={130}
-            showUnassigned
-            unassignedLabel={t('common.option.noData', { defaultValue: '无数据' })}
-            departments={deptData?.success ? deptData.data.departments : []}
-            label={t('common.label.department')}
-            value={search.department_id ? Number(search.department_id) : null}
-            onChange={(id) => updateSearch({ department_id: id == null ? '' : String(id) })}
+          <AntSelect
+            id="employee-filter-company"
+            aria-label={t('employee.filter.company')}
+            value={search.company_id}
+            onChange={(value) => updateSearch({ company_id: value })}
+            style={{ width: 130 }}
+            options={[
+              { value: '', label: t('common.option.all') },
+              ...companies.map((c) => ({ value: String(c.id), label: c.display_name || c.name })),
+            ]}
           />
-          <FormControl size="small" sx={{ width: 140 }}>
-            <InputLabel>{t('employee.filter.project', { defaultValue: '项目' })}</InputLabel>
-            <Select
-              value={search.project_id}
-              label={t('employee.filter.project', { defaultValue: '项目' })}
-              onChange={(e) => updateSearch({ project_id: e.target.value })}
+          <AntTreeSelect
+            id="employee-filter-department"
+            aria-label={t('common.label.department')}
+            placeholder={t('common.label.department')}
+            value={search.department_id ? Number(search.department_id) : undefined}
+            allowClear
+            showSearch
+            treeNodeFilterProp="title"
+            treeData={departmentTreeData}
+            onChange={(value) => updateSearch({ department_id: value == null ? '' : String(value) })}
+            style={{ width: 150 }}
+          />
+          <AntSelect
+            id="employee-filter-project"
+            aria-label={t('employee.filter.project', { defaultValue: '项目' })}
+            value={search.project_id}
+            onChange={(value) => updateSearch({ project_id: value })}
+            style={{ width: 150 }}
+            options={[
+              { value: '', label: t('common.option.all') },
+              ...allProjectOptions.map((p) => ({ value: String(p.id), label: p.name })),
+              { value: '-1', label: t('common.option.noData', { defaultValue: '无数据' }) },
+            ]}
+          />
+          <AntBadge count={moreFilterCount} size="small">
+            <AntPopover
+              open={filtersOpen}
+              onOpenChange={setFiltersOpen}
+              trigger="click"
+              placement="bottomLeft"
+              content={
+                <div style={{ width: 280, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <AntSelect
+                    id="employee-filter-gender"
+                    aria-label={t('common.label.gender')}
+                    value={search.gender}
+                    onChange={(value) => updateSearch({ gender: value })}
+                    style={{ width: '100%' }}
+                    options={[
+                      { value: '', label: t('common.option.all') },
+                      { value: 'male', label: t('common.gender.male') },
+                      { value: 'female', label: t('common.gender.female') },
+                    ]}
+                  />
+                  <AntSelect
+                    id="employee-filter-workplace"
+                    aria-label={t('employee.filter.workplace')}
+                    value={search.workplace_id}
+                    onChange={(value) => updateSearch({ workplace_id: value })}
+                    style={{ width: '100%' }}
+                    options={[
+                      { value: '', label: t('common.option.all') },
+                      ...allWorkplaces.map((w) => ({
+                        value: String(w.id),
+                        label: `${w.name}（${w.type === 'onsite' ? w.client_name : w.company_name}）`,
+                      })),
+                      { value: '-1', label: t('common.option.noData', { defaultValue: '无数据' }) },
+                    ]}
+                  />
+                  <AntSelect
+                    id="employee-filter-position"
+                    aria-label={t('employee.filter.position')}
+                    value={search.position}
+                    onChange={(value) => updateSearch({ position: value, base_level: '' })}
+                    style={{ width: '100%' }}
+                    options={[
+                      { value: '', label: t('common.option.all') },
+                      ...activePositions.map((position) => ({ value: position, label: position })),
+                    ]}
+                  />
+                  <AntSelect
+                    id="employee-filter-level"
+                    aria-label={t('employee.filter.level')}
+                    value={search.base_level}
+                    disabled={!search.position}
+                    onChange={(value) => updateSearch({ base_level: value })}
+                    style={{ width: '100%' }}
+                    options={[
+                      { value: '', label: t('common.option.all') },
+                      ...Object.keys(BASE_LEVEL_LABELS).map((level) => ({ value: level, label: t(`employee.baseLevel.${level}`) })),
+                    ]}
+                  />
+                  <AntSelect
+                    id="employee-filter-base-city"
+                    aria-label={t('employee.filter.baseCity')}
+                    value={search.base_city}
+                    onChange={(value) => updateSearch({ base_city: value })}
+                    style={{ width: '100%' }}
+                    options={[
+                      { value: '', label: t('common.option.all') },
+                      ...baseCityOptions.map((city) => ({ value: city, label: city })),
+                      { value: NO_BASE_CITY, label: t('common.option.noData', { defaultValue: '无数据' }) },
+                    ]}
+                  />
+                  {moreFilterCount > 0 && (
+                    <AntButton size="small" onClick={() => updateSearch({ gender: '', workplace_id: '', base_city: '', position: '', base_level: '' })}>
+                      {t('common.filter.clearMore')}
+                    </AntButton>
+                  )}
+                </div>
+              }
             >
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {allProjectOptions.map((p) => (
-                <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>
-              ))}
-              <MenuItem value="-1" sx={{ borderTop: '1px solid', borderColor: 'divider', color: 'text.secondary' }}>
-                {t('common.option.noData', { defaultValue: '无数据' })}
-              </MenuItem>
-            </Select>
-          </FormControl>
-          <Badge badgeContent={moreFilterCount} color="primary">
-            <Button
-              variant={moreFilterCount > 0 ? 'contained' : 'outlined'}
-              size="small"
-              startIcon={<FilterIcon />}
-              onClick={(e) => setFilterAnchor(e.currentTarget)}
-            >
-              {t('common.filter.more')}
-            </Button>
-          </Badge>
-          <Popover
-            open={!!filterAnchor}
-            anchorEl={filterAnchor}
-            onClose={() => setFilterAnchor(null)}
-            anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-          >
-            <Box sx={{ p: 2, width: 300, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-              <FormControl size="small" fullWidth>
-                <InputLabel>{t('common.label.gender')}</InputLabel>
-                <Select value={search.gender} label={t('common.label.gender')} onChange={(e) => updateSearch({ gender: e.target.value })}>
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  <MenuItem value="male">{t('common.gender.male')}</MenuItem>
-                  <MenuItem value="female">{t('common.gender.female')}</MenuItem>
-                </Select>
-              </FormControl>
-              <FormControl size="small" fullWidth>
-                <InputLabel>{t('employee.filter.workplace')}</InputLabel>
-                <Select value={search.workplace_id} label={t('employee.filter.workplace')} onChange={(e) => updateSearch({ workplace_id: e.target.value })}>
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  {allWorkplaces
-                    .map((w) => (
-                      <MenuItem key={w.id} value={String(w.id)}>{`${w.name}（${w.type === 'onsite' ? w.client_name : w.company_name}）`}</MenuItem>
-                    ))}
-                  <MenuItem value={"-1"} sx={{ borderTop: '1px solid', borderColor: 'divider', color: 'text.secondary' }}>
-                    {t('common.option.noData', { defaultValue: '无数据' })}
-                  </MenuItem>
-                </Select>
-              </FormControl>
-              <FormControl size="small" fullWidth>
-                <InputLabel>{t('employee.filter.position')}</InputLabel>
-                <Select
-                  value={search.position}
-                  label={t('employee.filter.position')}
-                  onChange={(e) => updateSearch({ position: e.target.value, base_level: '' })}
-                >
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  {activePositions.map((position) => (
-                    <MenuItem key={position} value={position}>{position}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-              <FormControl size="small" fullWidth disabled={!search.position}>
-                <InputLabel>{t('employee.filter.level')}</InputLabel>
-                <Select
-                  value={search.base_level}
-                  label={t('employee.filter.level')}
-                  onChange={(e) => updateSearch({ base_level: e.target.value })}
-                >
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  {Object.keys(BASE_LEVEL_LABELS).map((level) => (
-                    <MenuItem key={level} value={level}>{t(`employee.baseLevel.${level}`)}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-              <FormControl size="small" fullWidth>
-                <InputLabel>{t('employee.filter.baseCity')}</InputLabel>
-                <Select value={search.base_city} label={t('employee.filter.baseCity')} onChange={(e) => updateSearch({ base_city: e.target.value })}>
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  {baseCityOptions.map((city) => (
-                    <MenuItem key={city} value={city}>{city}</MenuItem>
-                  ))}
-                  <MenuItem value={NO_BASE_CITY} sx={{ borderTop: '1px solid', borderColor: 'divider', color: 'text.secondary' }}>
-                    {t('common.option.noData', { defaultValue: '无数据' })}
-                  </MenuItem>
-                </Select>
-              </FormControl>
-              {moreFilterCount > 0 && (
-                <Button size="small" onClick={() => updateSearch({ gender: '', workplace_id: '', base_city: '', position: '', base_level: '' })}>
-                  {t('common.filter.clearMore')}
-                </Button>
-              )}
-            </Box>
-          </Popover>
+              <AntButton
+                type={moreFilterCount > 0 ? 'primary' : 'default'}
+                icon={<FilterOutlined />}
+                aria-label={t('common.filter.more')}
+              >
+                {t('common.filter.more')}
+              </AntButton>
+            </AntPopover>
+          </AntBadge>
         </>
       }
       selectionBar={
         canEdit && !isLeftView ? (
-          <SelectionBar count={selectedIds.length} onClear={clearSelection}>
-            <Button size="small" variant="contained" startIcon={<EditIcon />} onClick={openBatchDialog}>
+          <AntSelectionBar count={selectedIds.length} onClear={clearSelection}>
+            <AntButton
+              type="primary"
+              size="small"
+              icon={<EditOutlined />}
+              aria-label={t('employee.action.batchUpdate')}
+              onClick={openBatchDialog}
+            >
               {t('employee.action.batchUpdate')}
-            </Button>
-          </SelectionBar>
+            </AntButton>
+          </AntSelectionBar>
         ) : undefined
       }
     >
-      <DataTable
+      <AntDataTable
         rows={employees}
         columns={columns}
-        checkboxSelection={canEdit && !isLeftView}
-        rowSelectionModel={selection}
-        onRowSelectionModelChange={setSelection}
-        onRowClick={({ row }) => handleViewDetails(row as Employee)}
-        rowCount={data?.success ? data.data.total : 0}
-        paginationMode="server"
-        paginationModel={paginationModel}
-        onPaginationModelChange={setPaginationModel}
-        sortingMode="server"
-        sortModel={sortModel}
-        onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
+        rowKey="id"
+        total={data?.success ? data.data.total : 0}
+        page={paginationModel.page}
+        pageSize={paginationModel.pageSize}
+        onPageChange={(page, pageSize) => setPaginationModel({ page, pageSize })}
+        sort={sortModel}
+        onSortChange={(next) => {
+          setSortModel(next)
+          setPaginationModel((m) => ({ ...m, page: 0 }))
+        }}
+        selectedKeys={canEdit && !isLeftView ? selectedRowKeys : undefined}
+        onSelectionChange={canEdit && !isLeftView ? setSelectedRowKeys : undefined}
+        onRowClick={(row) => handleViewDetails(row)}
       />
 
       {/* Batch Update Dialog */}
@@ -2201,6 +2300,6 @@ export function EmployeeListPage() {
         sampleColumns={EMPLOYEE_SAMPLE_COLUMNS}
         sampleExampleRow={['张三', 'Sam', 'E0001', 'zhangsan', 'male', 'zhangsan@example.com', '13800000000', '', '', '前端工程师', 'senior', 'React|TypeScript', '2024-01-15', '1|2', '1', '上海', '']}
       />
-    </ListPageShell>
+    </AntListPageShell>
   )
 }

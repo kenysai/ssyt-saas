@@ -4,6 +4,7 @@ import { enUS, zhCN } from '@mui/x-data-grid/locales'
 import { Box, Typography, type SxProps, type Theme } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { PAGE_SIZE_OPTIONS } from './pageSize'
+import { shouldIgnoreRowClick } from '@/utils/rowClick'
 
 function EmptyRowsOverlay() {
   const { t } = useTranslation()
@@ -103,19 +104,6 @@ function ensureFlexBeforeActions<R extends GridValidRowModel>(columns: readonly 
     const minWidth = col.minWidth ?? Math.min(col.width ?? 64, 64)
     return col.minWidth != null ? col : { ...col, minWidth }
   })
-}
-
-// Ignore row clicks when the user selected text to copy or clicked an interactive element inside the row.
-function shouldIgnoreRowClick(event: React.MouseEvent<HTMLElement>): boolean {
-  const selection = typeof window !== 'undefined' ? window.getSelection?.()?.toString().trim() : ''
-  if (selection) return true
-  const target = event.target as HTMLElement | null
-  if (!target) return false
-  return Boolean(
-    target.closest(
-      'button, a, input, textarea, select, [role="button"], [role="menuitem"], [role="checkbox"], [data-field="actions"]',
-    ),
-  )
 }
 
 export function DataTable<R extends GridValidRowModel>(props: DataGridProps<R>) {

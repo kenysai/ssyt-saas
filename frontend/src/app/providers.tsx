@@ -6,8 +6,12 @@ import { useTranslation } from 'react-i18next'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
 import 'dayjs/locale/en'
+import { ConfigProvider } from 'antd'
+import zhCNantd from 'antd/locale/zh_CN'
+import enUSantd from 'antd/locale/en_US'
 import { ToastProvider } from '@/components/ToastProvider'
 import baseTheme from '@/theme/theme'
+import antdTheme from '@/theme/antdTheme'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -38,7 +42,10 @@ function ThemeAndLocaleProvider({ children }: ProvidersProps) {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <ToastProvider>{children}</ToastProvider>
+      {/* antd reads the same palette (antdTheme) and follows the same language as MUI */}
+      <ConfigProvider theme={antdTheme} locale={lang === 'zh' ? zhCNantd : enUSantd}>
+        <ToastProvider>{children}</ToastProvider>
+      </ConfigProvider>
     </ThemeProvider>
   )
 }

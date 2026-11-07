@@ -109,6 +109,9 @@
       "selectedCount": "{{count}} selected",
       "clearSelection": "Clear selection"
     },
+    "pagination": {
+      "total": "{{total}} items"
+    },
     "filter": {
       "more": "More filters",
       "clearMore": "Reset filters"

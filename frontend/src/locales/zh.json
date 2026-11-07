@@ -109,6 +109,9 @@
       "selectedCount": "已选择 {{count}} 项",
       "clearSelection": "取消选择"
     },
+    "pagination": {
+      "total": "共 {{total}} 条"
+    },
     "filter": {
       "more": "更多筛选",
       "clearMore": "重置筛选"

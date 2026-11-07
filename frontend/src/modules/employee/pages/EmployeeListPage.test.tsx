@@ -75,7 +75,7 @@ const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = 
   return list
 }
 
-const rowOf = async (name: string) => (await screen.findByText(name)).closest('[role="row"]') as HTMLElement
+const rowOf = async (name: string) => (await screen.findByText(name)).closest('[role="row"], tr') as HTMLElement
 // MUI's InputLabel is not tied to its Select by id, so find the Select through the FormControl around the label.
 const selectOf = (scope: HTMLElement | typeof screen, label: string) => {
   const lab = ('getByText' in scope ? scope : within(scope)).getByText(label, { selector: 'label' })
@@ -92,6 +92,36 @@ const optionNames = async (select: HTMLElement) => {
   await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
   return names
 }
+// antd exposes a select's label through aria-label on its search input, and the clickable
+// options live in the visual list (the a11y listbox only carries the names).
+const filterSelect = (label: string) => screen.getByRole('combobox', { name: label })
+const openFilterSelect = async (label: string) => {
+  const input = filterSelect(label)
+  // The combobox input ignores pointer events; the clickable part is the select around it. A second
+  // click on an open select would close it, so only click one that is closed.
+  if (input.getAttribute('aria-controls') === null) {
+    await userEvent.click(input.closest('.ant-select') as HTMLElement)
+  }
+  // A closed dropdown stays mounted, so follow the open select's own list (aria-controls) instead.
+  return waitFor(() => {
+    const listId = input.getAttribute('aria-controls')
+    const dropdown = listId ? document.getElementById(listId)?.closest('.ant-select-dropdown') : null
+    if (!dropdown) throw new Error(`${label} did not open`)
+    return dropdown as HTMLElement
+  })
+}
+const chooseFilter = async (label: string, option: string) => {
+  const dropdown = await openFilterSelect(label)
+  await userEvent.click(within(dropdown).getByTitle(option))
+}
+const filterOptions = async (label: string) => {
+  const dropdown = await openFilterSelect(label)
+  // Leave the list open: Escape would close the 更多筛选 panel along with it, and the next
+  // interaction closes it anyway.
+  return Array.from(dropdown.querySelectorAll('.ant-select-item-option-content')).map((node) => node.textContent)
+}
+const viewSwitch = (name: string) => within(screen.getByRole('radiogroup')).getByText(name)
+
 const openAdd = async () => {
   await screen.findByText('张三')
   await userEvent.click(screen.getByRole('button', { name: '添加员工' }))
@@ -121,9 +151,9 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     const list = show()
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    await choose(selectOf(screen, '职场'), '陆家嘴（我司）')
+    await chooseFilter('职场', '陆家嘴（我司）')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ workplace_id: 10 })))
-    await choose(selectOf(screen, 'Base地'), '绍兴')
+    await chooseFilter('Base地', '绍兴')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ workplace_id: 10, base_city: '绍兴' })))
   })
 
@@ -131,7 +161,7 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     show()
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    expect(await optionNames(selectOf(screen, 'Base地'))).toEqual(['全部', '北京', '上海', '绍兴', '无数据'])
+    expect(await filterOptions('Base地')).toEqual(['全部', '北京', '上海', '绍兴', '无数据'])
   })
 
   it('filters by employees without a workplace and without a Base地, and by project', async () => {
@@ -139,18 +169,18 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
 
-    expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
-    await choose(selectOf(screen, '职场'), '无数据')
+    expect(await filterOptions('职场')).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
+    await chooseFilter('职场', '无数据')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ workplace_id: -1 })))
 
     // 无数据 on Base地 is a flag, not a city text: a city could be called anything.
-    await choose(selectOf(screen, 'Base地'), '无数据')
+    await chooseFilter('Base地', '无数据')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({
       workplace_id: -1, base_city: undefined, no_base_city: true,
     })))
 
     // Back to a real city: the flag goes away.
-    await choose(selectOf(screen, 'Base地'), '绍兴')
+    await chooseFilter('Base地', '绍兴')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ base_city: '绍兴' })))
     expect(list.mock.calls.at(-1)![0]).not.toHaveProperty('no_base_city')
   })
@@ -159,13 +189,13 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     const list = show()
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
-    await choose(selectOf(screen, '职场'), '陆家嘴（我司）')
-    await userEvent.keyboard('{Escape}')
-    await choose(selectOf(screen, '公司'), '子公司')
+    expect(await filterOptions('职场')).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
+    await chooseFilter('职场', '陆家嘴（我司）')
+    await chooseFilter('公司', '子公司')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ company_id: 2, workplace_id: 10 })))
+    // Choosing the company (outside the panel) closes 更多筛选, so open it again.
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
-    expect(await optionNames(selectOf(screen, '职场'))).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
+    expect(await filterOptions('职场')).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
   })
 
   it('filters by project and supports "无数据" (-1) on both project and department filters', async () => {
@@ -181,15 +211,15 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     renderWithProviders(<EmployeeListPage />)
     await screen.findByText('张三')
 
-    expect(await optionNames(selectOf(screen, '项目'))).toEqual(['全部', '项目A', '无数据'])
-    await choose(selectOf(screen, '项目'), '项目A')
+    expect(await filterOptions('项目')).toEqual(['全部', '项目A', '无数据'])
+    await chooseFilter('项目', '项目A')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ project_id: 50 })))
 
-    await choose(selectOf(screen, '项目'), '无数据')
+    await chooseFilter('项目', '无数据')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ project_id: -1 })))
 
     // Department filter "无数据"
-    await userEvent.click(document.querySelector('input[aria-haspopup="true"]')!)
+    await userEvent.click(filterSelect('部门'))
     await userEvent.click(await screen.findByText('无数据', { selector: 'span' }))
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ department_id: -1 })))
   })
@@ -199,24 +229,23 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     await screen.findByText('张三')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
 
-    const level = selectOf(screen, '岗位层级')
-    expect(level).toHaveAttribute('aria-disabled', 'true')
+    expect(filterSelect('岗位层级')).toBeDisabled()
 
-    await choose(selectOf(screen, '岗位'), '研发工程师')
+    await chooseFilter('岗位', '研发工程师')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ position: '研发工程师' })))
-    expect(level).not.toHaveAttribute('aria-disabled', 'true')
-    expect(await optionNames(level)).toEqual(['全部', '实习', '初级', '中级', '高级', '资深', '专家'])
+    expect(filterSelect('岗位层级')).not.toBeDisabled()
+    expect(await filterOptions('岗位层级')).toEqual(['全部', '实习', '初级', '中级', '高级', '资深', '专家'])
 
-    await choose(level, '中级')
+    await chooseFilter('岗位层级', '中级')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ position: '研发工程师', base_level: 'mid' })))
 
-    await choose(level, '全部')
+    await chooseFilter('岗位层级', '全部')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ position: '研发工程师', base_level: '' })))
 
     // A new position starts from 全部 again.
-    await choose(level, '高级')
+    await chooseFilter('岗位层级', '高级')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ base_level: 'senior' })))
-    await choose(selectOf(screen, '岗位'), '产品经理')
+    await chooseFilter('岗位', '产品经理')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ position: '产品经理', base_level: '' })))
   })
 })
@@ -410,6 +439,8 @@ describe('EmployeeListPage: the narrow name column', () => {
     await userEvent.click(refreshBtn)
     refreshBtn.blur()
     await userEvent.unhover(refreshBtn)
+    // antd hides a tooltip after a short leave delay, so the refresh one is still up for a moment.
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument())
     const row = await rowOf('欧阳娜娜')
     expect(within(row).getByText('(Nana Ouyang)', { exact: false })).toBeInTheDocument()
     await userEvent.hover(within(row).getByText('欧阳娜娜', { exact: false }))
@@ -836,7 +867,7 @@ describe('EmployeeListPage: the employment views', () => {
   it('reads former staff newest resignation first, with the date, the tenure and their last department', async () => {
     const list = show(workplaces, [], [], [staying, left, leaving])
     await screen.findByText('张三')
-    await userEvent.click(screen.getByRole('button', { name: '已离职' }))
+    await userEvent.click(viewSwitch('已离职'))
 
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({
       employment: 'left', sort: 'resign_date', order: 'desc',
@@ -863,7 +894,7 @@ describe('EmployeeListPage: the employment views', () => {
     await userEvent.click(screen.getByLabelText('仅看待离职'))
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ employment: 'upcoming' })))
 
-    await userEvent.click(screen.getByRole('button', { name: '全部' }))
+    await userEvent.click(viewSwitch('全部'))
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ employment: 'all' })))
     expect(list.mock.calls.at(-1)![0]).not.toHaveProperty('upcomingOnly')
     expect(screen.queryByLabelText('仅看待离职')).not.toBeInTheDocument()
@@ -872,7 +903,7 @@ describe('EmployeeListPage: the employment views', () => {
   it('exports what the open view shows, under its own name', async () => {
     const list = show(workplaces, [], [], [staying, left])
     await screen.findByText('张三')
-    await userEvent.click(screen.getByRole('button', { name: '已离职' }))
+    await userEvent.click(viewSwitch('已离职'))
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ employment: 'left' })))
     list.mockClear()
     await userEvent.click(screen.getByRole('button', { name: '导出' }))

@@ -239,3 +239,68 @@ sx 使用       1853 处，分布在 175 个文件
 - **明确三处"不换"**：时间网格日历、看板、图表（换第三方库而非 antd）。它们合计约 800 行，是 antd 能力边界，不是迁移失败。
 - **把"列宽拖拽"列为阶段 2 的显式验收项**：MUI DataGrid 默认开启，antd 需要 `react-resizable` 补齐；这是本项目唯一需要额外投入的表格能力，务必预算进去而不是遗失。
 - **选型依据可复查**：`doc/ui-library-comparison.md` 记录了 antd / Arco / TDesign 的版本、活跃度、能力矩阵与同组件集打包实测（JS+CSS，±15% 以内）。
+
+## 11. 纵切验证：员工列表已改成 antd（2026-11-08）
+
+为了拿真实 diff 校准 §6，只改一个页面：`/employees`（`src/modules/employee/pages/EmployeeListPage.tsx`，2,245 行）。**原地改造**，不做 `?ui=antd` 双实现——两套实现会漂移，看效果只需要一条路径。
+
+### 11.1 这一页换掉了什么
+
+| 原 | 现 | 备注 |
+| --- | --- | --- |
+| `<DataTable>`（x-data-grid 二次封装） | `<AntDataTable>` | 0-based `page` ↔ `current`、`sort` ↔ `sortOrder`、`selection` ↔ `rowSelection`，行列/分页/空态/选中全部走 antd |
+| `GridColDef[]`（含 `renderCell` / `valueGetter`） | `ColumnsType<Employee>`（`render` 返回节点） | 13→15 列（离职视图多 日期 + 司龄） |
+| `ListPageShell` / `SelectionBar` | `AntListPageShell` / `AntSelectionBar` | 纯 flex，无 MUI 依赖 |
+| `ToggleButtonGroup`（在职/已离职/全部） | `Segmented` | 语义从三个按钮变成 `radiogroup` |
+| 筛选 `<Select>` ×4 + `TreeSelect` 部门 | antd `Select` ×4 + `TreeSelect` | 保留「全部」「无数据」选项与 `NO_BASE_CITY` 标志位 |
+| `Popover` 锚点（`filterAnchor` state） | `Popover trigger="click"` + `Badge` | 去掉手工锚点状态 |
+| `StatusChip` / `WeComStatusChip` | `StatusTag` / `WeComStatusTag` | 同一套颜色映射，改由 antd `Tag` 渲染 |
+
+**故意不换**：详情 `DetailDrawer`、编辑/新增 `Dialog`、批量修改、离职确认、导入对话框——它们只在点击后可见，属于共存阶段，等阶段 2 的 `Drawer` / `Modal` / `Upload.Dragger` 再一起处理。
+
+### 11.2 顺带落地的共享层（阶段 2 会直接复用）
+
+- `src/theme/antdTheme.ts` — palette → antd token（`colorPrimary #4F46E5`、`borderRadius 6`、`controlHeight 32`、`fontSize 13`、Table `headerBg`/`cellPaddingBlock`、Select/Segmented/Tag/Tooltip 覆写）。
+- `src/components/antd/AntDataTable.tsx` — 分页/排序/多选/行点击/横向滚动条 + `ResizeObserver` 量高后设 `scroll.y`（jsdom 下不回调，测试不受影响）。
+- `src/components/antd/AntListPageShell.tsx`、`AntSelectionBar.tsx`、`AntStatusTag.tsx`。
+- `src/utils/rowClick.ts` — 从 `DataTable` 抽出的"点行内按钮不算点行"判断，两个表格实现共用。
+- `src/app/providers.tsx` — `ConfigProvider`（theme + `antd/locale` 跟随 `i18n.language`），MUI `ThemeProvider` 之内、`ToastProvider` 之外。
+
+### 11.3 改动量（校准 §6）
+
+| 指标 | 数值 |
+| --- | --- |
+| 手改代码 | 该页约 350 行（列表外壳 200 + 列定义 150），另加共享层约 260 行 |
+| 测试改动 | `EmployeeListPage.test.tsx` 53 例全绿；改 1 个 helper 家族 + 21 处选择器，**没有删改任何断言** |
+| 全量门禁 | `make test-web` 183 文件 / 1,739 例全绿（改前/改后一致） |
+| 新增依赖 | `antd@6.7.0`、`@ant-design/icons@6.3.4`（63 packages） |
+
+按这个密度外推：§6 里"每页 0.5–1 天"的估计站得住；真正贵的是共享层（一次性）和 `sx`（§5）。
+
+### 11.4 antd 的 DOM 语义坑（测试面必须知道）
+
+实测记录，避免下次重新踩：
+
+1. **`<Select aria-label>` 落在内层 `input[role="combobox"]`** → `getByRole('combobox', { name })` 可用，但该 input 是 `pointer-events: none`，点击要打 `.ant-select` 容器。
+2. **下拉有两份 DOM**：`role="option"`（有名字、不可点）和 `.ant-select-item-option[title]`（可点、无 role 名）。测试必须按 `title` 点。
+3. **关闭的下拉不会卸载**，且 jsdom 里离场动画不结束，`ant-select-dropdown-hidden` 不一定及时出现 → 用 `input[aria-controls]` 定位"当前这个 Select 的"下拉；aria-controls 依赖唯一 `id`，所以筛选器都显式加了 `id`。
+4. **`Escape` 会连 `Popover` 一起关**，读选项列表时不能靠它收尾。
+5. **`Segmented`** 是 `role="radiogroup"` + `<label><input type=radio>`，radio 自身 `pointer-events: none` → 点 label 文字。
+6. **表格 `<tr>`/`<th>` 只有隐式 role**，`closest('[role="row"]')` 失效 → `closest('tr')`。
+7. **带图标的按钮，可及名会混进图标名**（antd 图标带 `role="img" aria-label`）→ 图标按钮统一显式 `aria-label`（也顺带提升了 a11y）。
+
+### 11.5 与 MUI 的差异（需要你拍板的地方）
+
+- **表格宽度**：MUI 用 `flex` 列自适应容器；antd 只有固定 `width`，13 列在 1440 视口下必然横向滚动（MUI 的 `minWidth` 之和也超过容器，其实同样会滚，只是滚得更少）。现在操作列 `fixed: 'right'` 常驻。若在意，阶段 2 配"列显隐 + 列宽拖拽"解决。
+- **行内图标按钮**：antd 的 `type="text"` 视觉比 MUI `IconButton` 更轻，hover 底色也小一圈。
+- **空态、分页、下拉的默认文案**全部走 `antd/locale`，与 `i18n.language` 联动，不再需要自己翻译分页器。
+
+### 11.6 复现方式
+
+```bash
+cd frontend && npm run dev        # http://127.0.0.1:35173
+# 登录页 → Mock Login (Dev Only)，或直接写 localStorage 的 access_token=mock-dev-token
+# /employees：默认视图、更多筛选、已离职视图、点行开详情抽屉
+```
+
+截图见 `frontend/output/playwright/employees-{1-list,2-filters,3-left,4-drawer}.png`（不提交，`.gitignore` 已排除）。

@@ -80,6 +80,10 @@ reporting/venv/
 frontend/test-results*/
 frontend/playwright-report*/
 frontend/e2e/.auth/
+# Screenshots and CLI session files of an ad-hoc browser check
+frontend/output/
+.playwright-cli/
+frontend/.playwright-cli/
 
 # Resume files of a locally started backend (STORAGE_BASE_DIR default ./data/uploads)
 backend/data/
