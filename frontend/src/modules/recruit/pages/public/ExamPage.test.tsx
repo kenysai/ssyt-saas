@@ -539,6 +539,8 @@ describe('ExamPage: reloading in the middle', () => {
 
     // a new page of the same link: the server only has nothing, the tab's backup has the answer
     const save = vi.spyOn(examPublicApi, 'save').mockResolvedValue(ok({ accepted: true, saved_at: NOW.toISOString(), deadline_at: null }))
+    // Vitest 5 reuses an existing spy; this assertion is about requests after the reload.
+    save.mockClear()
     open()
     fireEvent.click(await screen.findByRole('button', { name: '继续作答' }).catch(() => screen.findByRole('button', { name: '开始作答' })))
     await screen.findAllByTestId('exam-question')

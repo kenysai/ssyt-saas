@@ -50,6 +50,21 @@ describe('importFile utilities', () => {
     expect(rows).toEqual([['1|2', '1', '张三']])
   })
 
+  it.each(['xlsx', 'xls'] as const)('preserves identifiers, blank cells and formatted dates in %s imports', async (bookType) => {
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['employee_no/工号', 'name/姓名', 'phone/电话', 'hire_date/入职日期'],
+      ['000123', '张三', '', 45292],
+    ])
+    ws.D2.z = 'yyyy-mm-dd'
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, '员工')
+    const file = new File([XLSX.write(wb, { bookType, type: 'array' })], `employees.${bookType}`)
+    expect(await parseTableFile(file)).toEqual({
+      headers: ['employee_no', 'name', 'phone', 'hire_date'],
+      rows: [['000123', '张三', '', '2024-01-01']],
+    })
+  })
+
   // The hints tell users which headers to write; every column the import accepts must be listed.
   it('import hints list every column of the matching template', () => {
     const employee = [

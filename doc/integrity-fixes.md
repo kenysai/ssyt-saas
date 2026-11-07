@@ -56,7 +56,9 @@ Jenkins 运行 `scripts/ci-test.sh`：使用独立临时 PostgreSQL（15433）�
 - 脚本语法与 `git diff --check` 通过。
 - Jenkins 生产流水线未在真实发布节点执行；本地测试不代表已完成部署验证。
 
-## 依赖审计的剩余事项
+## 2026-11-07 依赖审计记录
+
+以下为上一轮的历史记录；后续逐项修复见 [依赖安全修复](dependency-security-upgrade.md)。
 
 2026-11-07 的 npm 审计在兼容补丁升级后仍报告 15 项：2 critical、2 high、11 moderate。高危项包括开发测试依赖 Vitest/Tinypool 的原型污染与执行风险，以及 npm 版 SheetJS 的导入解析风险；其余涉及旧版构建工具和路由依赖。现有测试工具不应向公网开放。
 

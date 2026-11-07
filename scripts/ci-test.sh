@@ -16,5 +16,6 @@ cleanup() {
 trap cleanup EXIT
 docker compose -p dgt-ci -f docker-compose.test.yml up -d --wait
 npm --prefix frontend ci
+npm --prefix frontend audit --audit-level=moderate
 (cd frontend && npx playwright install --with-deps chromium)
 make test-all

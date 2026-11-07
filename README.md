@@ -65,7 +65,7 @@ A Chinese version of this file is in [`README.zh-CN.md`](README.zh-CN.md).
 
 - Docker and Docker Compose
 - Go 1.24 or later
-- Node.js 20 or later
+- Node.js 24 LTS (or 22.12+ / 26+)
 - npm
 - golang-migrate
 

@@ -40,7 +40,7 @@ export default defineConfig({
   plugins: [react(), ...(process.env.VITEST ? [iconPathImports] : [])],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   build: {
@@ -67,8 +67,7 @@ export default defineConfig({
   server: {
     port: devPort,
     strictPort: true,
-    host: true,
-    allowedHosts: true,
+    host: '127.0.0.1',
     proxy: {
       '/api': {
         target: apiTarget,
