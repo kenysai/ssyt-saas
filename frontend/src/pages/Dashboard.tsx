@@ -248,7 +248,9 @@ export function Dashboard() {
   return (
     <Box>
       <Box sx={{ mb: 3 }}>
-        <Text variant="h5">{t('report.dashboard.greeting', { name: user?.name ?? '' })}</Text>
+        <Text variant="h2" component="h1" sx={{ mb: 0.5, display: 'block' }}>
+          {t('report.dashboard.greeting', { name: user?.name ?? '' })}
+        </Text>
         <Text variant="body2" color="text.secondary">{today}</Text>
       </Box>
 

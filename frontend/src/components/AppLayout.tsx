@@ -1,23 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, Suspense } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { Avatar, Breadcrumb, Drawer, Tooltip } from 'antd'
-import {
-  ApartmentOutlined,
-  BankOutlined,
-  BarChartOutlined,
-  ContactsOutlined,
-  DashboardOutlined,
-  FolderOutlined,
-  InboxOutlined,
-  LeftOutlined,
-  MenuOutlined,
-  RightOutlined,
-  SettingOutlined,
-  SolutionOutlined,
-  ToolOutlined,
-  ControlOutlined,
-  TeamOutlined,
-} from '@ant-design/icons'
+import { LeftOutlined, MenuOutlined, RightOutlined, SettingOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { Box } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
@@ -28,7 +12,7 @@ import { MockIdentitySwitcher } from './MockIdentitySwitcher'
 import { SidebarFlyout } from './SidebarFlyout'
 import logo from '@/assets/logo.png'
 import logoIcon from '@/assets/logo-icon.png'
-import { tools } from '@/modules/tools/registry'
+import { childMatches, menuGroups, resolveNav, type ChildItem } from './nav'
 
 const SIDEBAR_BG = '#0F172A'
 const SIDEBAR_WIDTH = 220
@@ -41,171 +25,6 @@ const SLIDE = '225ms cubic-bezier(0.4, 0, 0.2, 1)'
 // Below this width the sidebar becomes a drawer (the md breakpoint of the old grid).
 const NARROW = '(max-width: 899.95px)'
 
-// exact: the entry is highlighted only on its own path, because other entries live below it
-// (an overview at /hr must not stay selected on /hr/jobs).
-// permission: the entry is listed only for who holds that permission (the menu code of the parent decides the rest).
-type ChildItem = { key: string; labelKey: string; exact?: boolean; permission?: string }
-type MenuItemDef = {
-  key: string
-  icon: React.ReactNode
-  labelKey: string
-  menuCode: string
-  children?: ChildItem[]
-  // Where the entry itself leads (clicks and the breadcrumb). An entry with `to` is a heading over its children:
-  // it is open while the page is one of them, and its key is only an id, not a path to match.
-  to?: string
-}
-
-// The menu is grouped by what people do, not by the module that implements it. A group is
-// only a heading: every item keeps its own menu code (what roles are granted) and its own
-// route, so regrouping never changes who can see what or where a bookmark leads. A group is
-// shown only when at least one of its items is visible to the user.
-type MenuGroupDef = { key: string; labelKey?: string; items: MenuItemDef[] }
-
-const childMatches = (child: ChildItem, pathname: string) => (child.exact ? pathname === child.key : pathname.startsWith(child.key))
-
-const menuGroups: MenuGroupDef[] = [
-  {
-    key: 'overview',
-    items: [{ key: '/', icon: <DashboardOutlined aria-hidden />, labelKey: 'nav.dashboard', menuCode: 'menu:dashboard' }],
-  },
-  {
-    key: 'org',
-    labelKey: 'nav.groupOrg',
-    items: [
-      { key: '/employees', icon: <TeamOutlined aria-hidden />, labelKey: 'nav.employees', menuCode: 'menu:employees' },
-      { key: '/departments', icon: <BankOutlined aria-hidden />, labelKey: 'nav.departments', menuCode: 'menu:departments' },
-    ],
-  },
-  {
-    key: 'work',
-    labelKey: 'nav.groupWork',
-    items: [
-      {
-        key: '/projects',
-        icon: <FolderOutlined aria-hidden />,
-        labelKey: 'nav.projects',
-        menuCode: 'menu:projects',
-        children: [
-          { key: '/projects', labelKey: 'nav.projectsList', exact: true },
-          { key: '/projects/clients', labelKey: 'nav.projectsClients' },
-        ],
-      },
-      {
-        key: '/allocation',
-        icon: <ApartmentOutlined aria-hidden />,
-        labelKey: 'nav.allocation',
-        menuCode: 'menu:allocation',
-        children: [
-          { key: '/allocation', labelKey: 'nav.allocationOverview', exact: true },
-          { key: '/allocation/changes', labelKey: 'nav.allocationChanges' },
-        ],
-      },
-    ],
-  },
-  {
-    // Human resources. Recruitment ends when someone becomes an employee, so it is its own
-    // function and not part of the organization data; other HR capabilities (onboarding,
-    // probation, offboarding, ...) are expected to be added here.
-    key: 'hr',
-    labelKey: 'nav.groupHr',
-    items: [
-      {
-        key: 'hr-recruit',
-        icon: <SolutionOutlined aria-hidden />,
-        labelKey: 'nav.hr',
-        menuCode: 'menu:hr',
-        to: '/hr/candidates',
-        children: [
-          { key: '/hr/overview', labelKey: 'nav.hrOverview', permission: 'recruit:report' },
-          { key: '/hr/candidates', labelKey: 'nav.hrCandidates' },
-          { key: '/hr/kanban', labelKey: 'nav.hrKanban' },
-          { key: '/hr/calendar', labelKey: 'nav.hrCalendar' },
-          { key: '/hr/onboarding', labelKey: 'nav.hrOnboarding' },
-        ],
-      },
-      {
-        key: 'hr-talent',
-        icon: <ContactsOutlined aria-hidden />,
-        labelKey: 'nav.hrTalent',
-        menuCode: 'menu:hr',
-        to: '/hr/pool',
-        children: [
-          { key: '/hr/pool', labelKey: 'nav.hrPool' },
-          { key: '/hr/archive', labelKey: 'nav.hrArchive', permission: 'recruit:archive-view' },
-        ],
-      },
-      {
-        key: 'hr-config',
-        icon: <ControlOutlined aria-hidden />,
-        labelKey: 'nav.hrConfig',
-        menuCode: 'menu:hr',
-        to: '/hr/jobs',
-        children: [
-          { key: '/hr/jobs', labelKey: 'nav.hrJobs' },
-          { key: '/hr/teams', labelKey: 'nav.hrTeams' },
-          { key: '/hr/trash', labelKey: 'nav.hrTrash' },
-          { key: '/hr/settings', labelKey: 'nav.hrSettings', permission: 'recruit:settings' },
-        ],
-      },
-    ],
-  },
-  {
-    // Administration functions. The asset module was built for the administration role and
-    // has nothing to do with projects; later admin work (supplies, procurement, ...) belongs here.
-    key: 'admin',
-    labelKey: 'nav.groupAdmin',
-    items: [
-      {
-        key: '/assets',
-        icon: <InboxOutlined aria-hidden />,
-        labelKey: 'nav.assets',
-        menuCode: 'menu:assets',
-        children: [
-          { key: '/assets/list', labelKey: 'nav.assetsList' },
-          { key: '/assets/report', labelKey: 'nav.assetsReport' },
-        ],
-      },
-    ],
-  },
-  {
-    key: 'insight',
-    labelKey: 'nav.groupInsight',
-    items: [
-      {
-        key: '/reports',
-        icon: <BarChartOutlined aria-hidden />,
-        labelKey: 'nav.reports',
-        menuCode: 'menu:reports',
-        children: [
-          { key: '/reports/employee-allocation', labelKey: 'nav.reportsEmployeeAllocation' },
-          { key: '/reports/bench-overload', labelKey: 'nav.reportsBenchOverload' },
-          { key: '/reports/client-manmonth', labelKey: 'nav.reportsClientManmonth' },
-          { key: '/reports/project-summary', labelKey: 'nav.reportsProjectSummary' },
-          { key: '/reports/project-churn', labelKey: 'nav.reportsProjectChurn' },
-          { key: '/reports/certification-coverage', labelKey: 'nav.reportsCertificationCoverage' },
-          { key: '/reports/department-summary', labelKey: 'nav.reportsDepartmentSummary' },
-          { key: '/reports/headcount-structure', labelKey: 'nav.reportsHeadcountStructure' },
-          { key: '/reports/monthly-trend', labelKey: 'nav.reportsMonthlyTrend' },
-          { key: '/reports/settlement', labelKey: 'nav.reportsSettlement', permission: 'settlement:view' },
-        ],
-      },
-    ],
-  },
-  {
-    key: 'tools',
-    labelKey: 'nav.groupTools',
-    items: [{ key: '/tools', icon: <ToolOutlined aria-hidden />, labelKey: 'nav.tools', menuCode: 'menu:tools' }],
-  },
-  {
-    key: 'system',
-    labelKey: 'nav.groupSystem',
-    items: [{ key: '/system-settings', icon: <SettingOutlined aria-hidden />, labelKey: 'nav.systemSettings', menuCode: 'menu:system-settings' }],
-  },
-]
-
-// Flat list, for breadcrumbs and lookups that do not care about grouping.
-const menuDefs: MenuItemDef[] = menuGroups.flatMap((g) => g.items)
 
 // The sidebar is a drawer on a phone and a fixed column above it.
 function useIsNarrow() {
@@ -286,43 +105,7 @@ export function AppLayout() {
     headerRef.current?.animate(keyframes, timing)
   }, [currentDrawerWidth, isMobile])
 
-  const getBreadcrumbs = (pathname: string) => {
-    // A tool's page sits under the toolbox, whose menu entry has no sub-menu to name it.
-    const tool = tools.find((td) => pathname === td.path || pathname.startsWith(`${td.path}/`))
-    if (tool) {
-      return [
-        { label: t('nav.home'), href: '/' },
-        { label: t('nav.tools'), href: '/tools' },
-        { label: t(tool.titleKey) },
-      ]
-    }
-    for (const item of menuDefs) {
-      // An overview child shares its parent's path, which is a prefix of every sibling's, so
-      // it must match exactly or it would claim /hr/jobs for itself.
-      for (const child of item.children ?? []) {
-        if (childMatches(child, pathname)) {
-          return [
-            { label: t('nav.home'), href: '/' },
-            { label: t(item.labelKey), href: item.to ?? item.key },
-            { label: t(child.labelKey) },
-          ]
-        }
-      }
-      if (item.key !== '/' && pathname.startsWith(item.key)) {
-        return [{ label: t('nav.home'), href: '/' }, { label: t(item.labelKey) }]
-      }
-      if (item.key === pathname) {
-        return [{ label: t('nav.home'), href: '/' }, { label: t(item.labelKey) }]
-      }
-    }
-    // Personal settings is reachable from the sidebar user-area icon (not in the nav menu)
-    if (pathname.startsWith('/settings')) {
-      return [{ label: t('nav.home'), href: '/' }, { label: t('nav.settings') }]
-    }
-    return [{ label: t('nav.home') }]
-  }
-
-  const breadcrumbs = getBreadcrumbs(location.pathname)
+  const { crumbs: breadcrumbs } = resolveNav(location.pathname, t)
 
   const handleLogout = () => {
     logout()

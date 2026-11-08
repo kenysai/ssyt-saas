@@ -62,6 +62,28 @@ describe('ListPageShell', () => {
     expect(getComputedStyle(screen.getByRole('textbox', { name: '搜索' })).flexShrink).toBe('0')
   })
 
+  // The page named itself nowhere: the panel opened on the filter row, at body size.
+  it('names the page from the route, as a page heading', () => {
+    renderWithProviders(
+      <ListPageShell filters={<input aria-label="搜索" />}>
+        <p>表格</p>
+      </ListPageShell>,
+      { route: '/employees' },
+    )
+    expect(screen.getByRole('heading', { level: 1, name: '员工管理' })).toBeInTheDocument()
+  })
+
+  // A list that is one tab of another page must not repeat the enclosing page's title.
+  it('leaves the title to the page above when showTitle is off', () => {
+    renderWithProviders(
+      <ListPageShell showTitle={false} filters={<input aria-label="搜索" />}>
+        <p>表格</p>
+      </ListPageShell>,
+      { route: '/employees' },
+    )
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+  })
+
   it('renders the selectionBar only when count > 0 and triggers onClear', async () => {
     const onClear = vi.fn()
     const { rerender } = renderWithProviders(

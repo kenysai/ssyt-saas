@@ -27,7 +27,7 @@ import { AuditLogPanel } from '@/modules/audit/components/AuditLogPanel'
 import { RoleManagement } from '@/modules/user/components/RoleManagement'
 import { UserListPage } from '@/modules/user/pages/UserListPage'
 import { positionConfigApi, type PositionConfig, type ReorderItem, type ImportPositionRow, type ImportPositionResult, type ImportPositionResultRow } from '@/modules/position_config/api'
-import { useToast, ConfirmDialog, ImportDialog, InfoHint } from '@/components'
+import { useToast, ConfirmDialog, ImportDialog, InfoHint, PageTitle } from '@/components'
 import { Box, Field, Text } from '@/ui'
 import { parseTableFile, cleanText } from '@/utils/importFile'
 import {
@@ -83,7 +83,7 @@ const NAV_ITEM = {
   '&[aria-current="page"]': { bgcolor: SELECTED_FILL },
 }
 // The caption above a group of entries (MUI's overline).
-const NAV_HEADING = { px: 1.5, mt: 2, mb: 0.5, display: 'block', fontSize: '0.7rem' }
+const NAV_HEADING = { px: 1.5, mt: 2, mb: 0.5, display: 'block', fontSize: '0.75rem' }
 
 export function PersonalSettingsPage() {
   const [activeItem, setActiveItem] = useState('general')
@@ -118,9 +118,7 @@ export function PersonalSettingsPage() {
   return (
     <Box sx={{ height: '100%' }}>
       <Box>
-        <Text variant="h5" sx={{ mb: 2 }}>
-          {t('nav.settings')}
-        </Text>
+        <PageTitle label={t('nav.settings')} />
         <Box sx={{ display: 'flex', gap: 3 }}>
           <Box sx={{ width: 200, flexShrink: 0 }}>
             {NAV_GROUPS.map((group) => (
@@ -225,9 +223,7 @@ export function SystemSettingsPage() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
-      <Text variant="h5" sx={{ mb: 2, flexShrink: 0 }}>
-        {t('nav.systemSettings')}
-      </Text>
+      <PageTitle label={t('nav.systemSettings')} />
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 3, flex: 1, minHeight: 0 }}>
         {/* Left nav (above the content on a phone) */}
         <Box sx={{ width: { xs: '100%', md: 200 }, flexShrink: 0, maxHeight: { xs: 260, md: 'none' }, overflow: { xs: 'auto', md: 'auto' } }}>
@@ -989,10 +985,10 @@ function DataManagement() {
                         </Text>
                       </Box>
                       <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
-                        <Tag variant="outlined" style={{ height: 20, fontSize: '0.7rem' }}>
+                        <Tag variant="outlined" style={{ height: 20, fontSize: '0.75rem' }}>
                           {t('settings.data.tablesCount', { count: domain.tables.length })}
                         </Tag>
-                        <Tag color={domain.total_rows > 0 ? 'blue' : 'default'} style={{ height: 20, fontSize: '0.7rem' }}>
+                        <Tag color={domain.total_rows > 0 ? 'blue' : 'default'} style={{ height: 20, fontSize: '0.75rem' }}>
                           {t('settings.data.rowsCount', { count: domain.total_rows })}
                         </Tag>
                       </Box>
@@ -1016,7 +1012,7 @@ function DataManagement() {
 
                   {domain.depends_on.length > 0 && (
                     <Box sx={{ mt: 1, pl: 3.25, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
-                      <Text variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+                      <Text variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem' }}>
                         {t('settings.data.dependsOnLabel')}
                       </Text>
                       {domain.depends_on.map((dep) => (

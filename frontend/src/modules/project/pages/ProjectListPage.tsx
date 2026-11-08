@@ -295,7 +295,7 @@ function ProjectFormFields({ formData, onChange, clients, owners, buOptions, dep
                     color={selected ? 'blue' : 'default'}
                     variant={selected ? 'filled' : 'outlined'}
                     onClick={() => set({ bu_id: String(bu.id), bu_manually_set: true })}
-                    style={{ height: 20, fontSize: '0.7rem', cursor: 'pointer' }}
+                    style={{ height: 20, fontSize: '0.75rem', cursor: 'pointer' }}
                   >
                     {bu.name}
                   </Tag>
@@ -1120,7 +1120,7 @@ export function ProjectListPage() {
                 sx={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 0.5 }}
               >
                 {noteCount > 0 && (
-                  <Tag color="blue" variant="outlined" style={{ height: 20, fontSize: '0.7rem' }}>{noteCount}</Tag>
+                  <Tag color="blue" variant="outlined" style={{ height: 20, fontSize: '0.75rem' }}>{noteCount}</Tag>
                 )}
                 <Text variant="caption" noWrap sx={{ maxWidth: 160 }}>
                   {noteSummary}

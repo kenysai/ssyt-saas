@@ -192,6 +192,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
   return (
     <>
       <ListPageShell
+        showTitle={false}
         filters={
           <>
             <Input
