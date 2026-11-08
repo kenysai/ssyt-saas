@@ -16,7 +16,8 @@
 | 图标 | `@ant-design/icons` |
 | 浮层 | antd `Popover` / `Tooltip` / `Dropdown` |
 | 弹窗 / 抽屉 | antd `Modal` / `Drawer` |
-| 表格 | `components/antd/AntDataTable`（新代码）或 `components/DataTable`（未迁移的页面） |
+| 表格（数据列表） | `components/antd/AntDataTable`（新代码）或 `components/DataTable`（未迁移的页面；列定义用 `components/table/types` 的 `ColumnDef`） |
+| 表格（合并单元格 / 每行带表单控件 / 表头要在滚动容器里吸顶） | `@/ui` 的 `Table` / `Th` / `Td`（原生 `<table>` + 表格 token 的密度） |
 | 日期 | antd `DatePicker`；月份区间用现有 `MonthRangePicker` |
 
 `Box` / `Text` 的 `sx` 支持：普通声明、间距简写（`p`/`mx`/`gap`…，1 = 8px）、

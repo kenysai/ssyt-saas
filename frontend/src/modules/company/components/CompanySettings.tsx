@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, FormHelperText, IconButton, Switch, TextField, Typography } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Star as StarIcon, Block as BlockIcon, CheckCircleOutlined as EnableIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, useToast } from '@/components'
@@ -112,7 +112,7 @@ export function CompanySettings() {
   const width = Math.max(0, Math.min(12, Math.floor(Number(form.width)) || 0))
   const preview = form.prefix + String(Math.max(0, Math.floor(Number(form.next)) || 0)).padStart(width, '0')
 
-  const columns: GridColDef<Company>[] = [
+  const columns: ColumnDef<Company>[] = [
     {
       field: 'name',
       headerName: t('company.column.name'),

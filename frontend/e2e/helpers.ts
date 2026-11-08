@@ -188,15 +188,20 @@ export function cascaderRow(page: Page, name: string): Locator {
 export async function pickOption(page: Page, option: string) {
   const list = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last()
   const item = list.getByTitle(option, { exact: true }).first()
-  const box = await list.boundingBox()
-  // the list is as tall as the viewport allows and the page behind it does not scroll, so an option below the fold has
-  // to be wheeled into the list's own view before it can be clicked
-  for (let i = 0; i < 20 && box; i++) {
+  // the options live in a virtual list: only a window of them is rendered, and a dropdown opened near the bottom of
+  // the screen hangs past the viewport. Wheel the list until the option is both rendered and on screen, then click.
+  const viewport = page.viewportSize() ?? { width: 1440, height: 900 }
+  for (let i = 0; i < 25; i++) {
+    const box = await list.boundingBox()
     const r = await item.boundingBox()
-    if (r && r.y >= box.y && r.y + r.height <= box.y + box.height) break
-    const delta = r && r.y < box.y ? -300 : 300 // it was scrolled past: come back
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    await page.mouse.wheel(0, delta)
+    const onScreen = !!r && r.y >= 0 && r.y + r.height <= viewport.height
+    const inList = !!r && !!box && r.y >= box.y && r.y + r.height <= box.y + box.height
+    if (onScreen && inList) break
+    // wheel from inside the viewport: a point below it gets no wheel event at all
+    const x = Math.min((box?.x ?? 0) + (box?.width ?? 2) / 2, viewport.width - 20)
+    const y = Math.min((box?.y ?? 0) + (box?.height ?? 2) / 2, viewport.height - 20)
+    await page.mouse.move(x, y)
+    await page.mouse.wheel(0, r && r.y < (box?.y ?? 0) ? -300 : 300) // scrolled past it: come back
     await page.waitForTimeout(80)
   }
   await item.click()

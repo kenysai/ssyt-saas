@@ -5,7 +5,7 @@ import {
   Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, IconButton, TextField, Tooltip,
 } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon } from '@mui/icons-material'
-import { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { ConfirmDialog, DataTable, useToast } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
 import { invoiceApi, type InvoiceSeller, type InvoiceSellerInput } from '../api'
@@ -72,7 +72,7 @@ export function SellerManager() {
     </Grid>
   )
 
-  const columns: GridColDef<InvoiceSeller>[] = useMemo(() => [
+  const columns: ColumnDef<InvoiceSeller>[] = useMemo(() => [
     { field: 'name', headerName: t('invoice.column.sellerName'), flex: 1, minWidth: 240 },
     { field: 'invoice_suffix', headerName: t('invoice.column.suffix'), width: 90 },
     { field: 'bank_account', headerName: t('invoice.column.bankAccount'), width: 180 },

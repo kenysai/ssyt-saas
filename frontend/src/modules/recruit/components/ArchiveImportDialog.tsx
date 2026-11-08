@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Paper, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Paper, TextField, Typography,
 } from '@mui/material'
+import { Table } from 'antd'
 import { Close as CloseIcon, UploadFile as UploadIcon } from '@mui/icons-material'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -92,26 +93,22 @@ export function ArchiveImportDialog({ onClose }: ArchiveImportDialogProps) {
               {result.truncated_cells > 0 && <Typography variant="body2">{t('recruit.archiveLib.import.truncated', { count: result.truncated_cells })}</Typography>}
               {result.purged_batches > 0 && <Typography variant="body2">{t('recruit.archiveLib.import.purged', { count: result.purged_batches })}</Typography>}
             </Alert>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>{t('recruit.archiveLib.import.sheet')}</TableCell>
-                  <TableCell align="right">{t('recruit.archiveLib.import.imported')}</TableCell>
-                  <TableCell align="right">{t('recruit.archiveLib.import.skipped')}</TableCell>
-                  <TableCell>{t('recruit.archiveLib.import.note')}</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {result.sheets.map((s) => (
-                  <TableRow key={s.sheet}>
-                    <TableCell>{s.sheet}</TableCell>
-                    <TableCell align="right">{s.imported}</TableCell>
-                    <TableCell align="right">{s.skipped_no_phone}</TableCell>
-                    <TableCell>{s.note ? t(`recruit.archiveLib.import.sheetNote.${s.note}`, { defaultValue: s.note }) : ''}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <Table
+              size="small"
+              pagination={false}
+              rowKey="sheet"
+              dataSource={result.sheets}
+              columns={[
+                { title: t('recruit.archiveLib.import.sheet'), dataIndex: 'sheet' },
+                { title: t('recruit.archiveLib.import.imported'), dataIndex: 'imported', width: 100, align: 'right' },
+                { title: t('recruit.archiveLib.import.skipped'), dataIndex: 'skipped_no_phone', width: 100, align: 'right' },
+                {
+                  title: t('recruit.archiveLib.import.note'),
+                  dataIndex: 'note',
+                  render: (note?: string) => (note ? t(`recruit.archiveLib.import.sheetNote.${note}`, { defaultValue: note }) : ''),
+                },
+              ]}
+            />
             <Alert severity="warning" icon={false}>{t('recruit.archiveLib.import.publicIntro')}</Alert>
             <ArchivePublicFields headers={result.headers} value={pub} onChange={setPub} disabled={saving.isPending} />
           </Box>

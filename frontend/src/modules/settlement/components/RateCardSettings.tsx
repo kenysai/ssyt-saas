@@ -3,7 +3,7 @@ import {
   Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography,
 } from '@mui/material'
 import { Add as AddIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DataTable, InfoHint, useToast, DEFAULT_PAGE_SIZE } from '@/components'
@@ -72,7 +72,7 @@ export function RateCardSettings() {
 
   const levelLabel = (level: string) => t(`employee.baseLevel.${level}`, { defaultValue: level })
 
-  const columns: GridColDef<RateCard>[] = [
+  const columns: ColumnDef<RateCard>[] = [
     { field: 'base_level', headerName: t('settlement.rateCard.column.level'), width: 120, sortable: false, valueGetter: (_, row) => levelLabel(row.base_level) },
     {
       field: 'monthly_rate',
@@ -106,7 +106,6 @@ export function RateCardSettings() {
         <DataTable
           rows={cards}
           columns={columns}
-          disableColumnMenu
           initialState={{ pagination: { paginationModel: { pageSize: DEFAULT_PAGE_SIZE } } }}
           localeText={{ noRowsLabel: t('settlement.rateCard.message.empty') }}
         />

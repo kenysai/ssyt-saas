@@ -4,11 +4,6 @@ import {
   Box,
   Typography,
   Avatar,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
   Skeleton,
   Chip,
   IconButton,
@@ -23,6 +18,9 @@ import {
   Select,
   MenuItem,
 } from '@mui/material'
+import { Table } from 'antd'
+import type { ColumnsType } from 'antd/es/table'
+import { Text } from '@/ui'
 import { DriveFileMoveOutlined as AdjustDeptIcon } from '@mui/icons-material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Employee, EmployeeProjectCertification, EmployeeClientCertification } from '@/modules/employee/api'
@@ -46,6 +44,9 @@ interface DeptDetailPanelProps {
   employees: Employee[]
   isLoading?: boolean
 }
+
+// A member as a table row: antd keys the rows by a `key` field.
+type MemberRow = Employee & { key: number }
 
 export function DeptDetailPanel({ departmentId, departmentName, department, departments, path, employees, isLoading }: DeptDetailPanelProps) {
   const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null)
@@ -225,6 +226,65 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
       .map(([position, count]) => ({ position, count }))
   })()
 
+  const memberColumns: ColumnsType<MemberRow> = [
+    { title: t('common.label.name'), dataIndex: 'name', width: 90 },
+    { title: t('employee.field.employeeNo'), dataIndex: 'employee_no', width: 80 },
+    {
+      title: t('employee.field.displayTitle'),
+      width: 130,
+      render: (_, emp) => {
+        const levelLabel = BASE_LEVEL_LABELS[emp.base_level as BaseLevel] || emp.base_level
+        const position = emp.position || ''
+        if (!position) return levelLabel
+        if (position.startsWith(levelLabel)) return position
+        return `${levelLabel}${position}`
+      },
+    },
+    { title: t('employee.field.baseCity'), width: 90, render: (_, emp) => emp.base_city || '-' },
+    { title: t('employee.field.workplace'), width: 120, render: (_, emp) => emp.workplace?.name || '-' },
+    {
+      title: t('org.deptDetail.col.certification'),
+      render: (_, emp) =>
+        certsByEmployee[emp.id] && certsByEmployee[emp.id].length > 0 ? (
+          <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
+            {certsByEmployee[emp.id].map((cert, idx) => (
+              <Chip
+                key={idx}
+                size="small"
+                label={`${cert.source}: ${cert.level}`}
+                color={cert.sourceType === 'client' ? 'primary' : 'secondary'}
+                variant="outlined"
+                title={cert.sourceType === 'client'
+                  ? t('org.deptDetail.cert.clientTooltip', { date: formatDate(cert.certifiedAt) })
+                  : t('org.deptDetail.cert.projectTooltip', { date: formatDate(cert.certifiedAt) })}
+              />
+            ))}
+          </Box>
+        ) : (
+          <Text variant="inherit" color="text.secondary">-</Text>
+        ),
+    },
+    { title: t('common.label.status'), width: 80, render: (_, emp) => <StatusChip status={emp.status} /> },
+  ]
+  if (canEditEmployee) {
+    memberColumns.push({
+      title: t('common.label.actions'),
+      width: 56,
+      onCell: () => ({ 'data-field': 'actions' }) as React.HTMLAttributes<HTMLElement>,
+      render: (_, emp) => (
+        <Tooltip title={t('org.deptDetail.adjustDept')}>
+          <IconButton
+            size="small"
+            aria-label={t('org.deptDetail.adjustDept')}
+            onClick={() => openAdjustDept(emp)}
+          >
+            <AdjustDeptIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      ),
+    })
+  }
+
   if (isLoading) {
     return (
       <Box sx={{ p: 2, height: '100%' }}>
@@ -288,84 +348,24 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
         <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
           {t('org.deptDetail.memberList', { count: employees.length })}
         </Typography>
-        <Table size="small" sx={{ tableLayout: 'fixed' }}>
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ width: 90 }}>{t('common.label.name')}</TableCell>
-              <TableCell sx={{ width: 80 }}>{t('employee.field.employeeNo')}</TableCell>
-              <TableCell sx={{ width: 130 }}>{t('employee.field.displayTitle')}</TableCell>
-              <TableCell sx={{ width: 90 }}>{t('employee.field.baseCity')}</TableCell>
-              <TableCell sx={{ width: 120 }}>{t('employee.field.workplace')}</TableCell>
-              <TableCell>{t('org.deptDetail.col.certification')}</TableCell>
-              <TableCell sx={{ width: 80 }}>{t('common.label.status')}</TableCell>
-              {canEditEmployee && <TableCell sx={{ width: 56 }}>{t('common.label.actions')}</TableCell>}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {employees.map((emp) => (
-              <TableRow
-                key={emp.id}
-                hover
-                sx={{ cursor: 'pointer' }}
-                onClick={(e) => {
-                  const selection = typeof window !== 'undefined' ? window.getSelection?.() : null
-                  if (selection && selection.toString().trim().length > 0) return
-                  const target = e.target as HTMLElement | null
-                  if (target?.closest('button, a, input, [role="button"], [data-field="actions"]')) return
-                  handleViewDetails(emp)
-                }}
-              >
-                <TableCell>{emp.name}</TableCell>
-                <TableCell>{emp.employee_no}</TableCell>
-                <TableCell>{(() => {
-                    const levelLabel = BASE_LEVEL_LABELS[emp.base_level as BaseLevel] || emp.base_level
-                    const position = emp.position || ''
-                    if (!position) return levelLabel
-                    if (position.startsWith(levelLabel)) return position
-                    return `${levelLabel}${position}`
-                  })()}</TableCell>
-                <TableCell>{emp.base_city || '-'}</TableCell>
-                <TableCell>{emp.workplace?.name || '-'}</TableCell>
-                <TableCell>
-                  {certsByEmployee[emp.id] && certsByEmployee[emp.id].length > 0 ? (
-                    <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                      {certsByEmployee[emp.id].map((cert, idx) => (
-                        <Chip
-                          key={idx}
-                          size="small"
-                          label={`${cert.source}: ${cert.level}`}
-                          color={cert.sourceType === 'client' ? 'primary' : 'secondary'}
-                          variant="outlined"
-                          title={cert.sourceType === 'client'
-                            ? t('org.deptDetail.cert.clientTooltip', { date: formatDate(cert.certifiedAt) })
-                            : t('org.deptDetail.cert.projectTooltip', { date: formatDate(cert.certifiedAt) })}
-                        />
-                      ))}
-                    </Box>
-                  ) : (
-                    <Typography variant="body2" color="text.secondary">-</Typography>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <StatusChip status={emp.status} />
-                </TableCell>
-                {canEditEmployee && (
-                  <TableCell data-field="actions">
-                    <Tooltip title={t('org.deptDetail.adjustDept')}>
-                      <IconButton
-                        size="small"
-                        aria-label={t('org.deptDetail.adjustDept')}
-                        onClick={() => openAdjustDept(emp)}
-                      >
-                        <AdjustDeptIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                  </TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <Table
+          size="small"
+          tableLayout="fixed"
+          pagination={false}
+          rowKey="key"
+          dataSource={employees.map((emp) => ({ key: emp.id, ...emp }))}
+          onRow={(emp) => ({
+            style: { cursor: 'pointer' },
+            onClick: (e) => {
+              const selection = typeof window !== 'undefined' ? window.getSelection?.() : null
+              if (selection && selection.toString().trim().length > 0) return
+              const target = e.target as HTMLElement | null
+              if (target?.closest('button, a, input, [role="button"], [data-field="actions"]')) return
+              handleViewDetails(emp)
+            },
+          })}
+          columns={memberColumns}
+        />
       </Box>
 
       {/* 调整部门归属弹窗 */}

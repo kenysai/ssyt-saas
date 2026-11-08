@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react'
 import {
   Alert, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, IconButton, InputAdornment, InputLabel, LinearProgress,
-  MenuItem, Select, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+  MenuItem, Select, TextField, Typography,
 } from '@mui/material'
+import { Table } from 'antd'
+import type { ColumnsType } from 'antd/es/table'
+import { Text } from '@/ui'
 import { Close as CloseIcon, Search as SearchIcon } from '@mui/icons-material'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -25,6 +28,9 @@ interface Row {
   c: PoolCandidate
   match: PoolMatchResult
 }
+
+// A row as antd takes it: keyed, so the table and its tests can follow a person across a re-read.
+type PoolRow = Row & { key: number }
 
 interface Result {
   c: PoolCandidate
@@ -146,6 +152,95 @@ export function FindFromPoolDialog({ job, onClose, matcher = ruleMatcher }: Find
 
   const pending = <Typography component="span" variant="body2" color="warning.main" sx={{ fontWeight: 600 }}>{t('recruit.pool.find.pending')}</Typography>
 
+  // One column per fact the list used to draw by hand; the checkbox stays a plain column so each box keeps the
+  // accessible name that says whom it picks.
+  const columns: ColumnsType<PoolRow> = [
+    {
+      title: '',
+      width: 48,
+      render: (_, row) => (
+        <Box onClick={(e) => e.stopPropagation()}>
+          <Checkbox
+            checked={selected.has(row.c.id)}
+            onChange={() => toggle(row.c.id)}
+            slotProps={{ input: { 'aria-label': t('recruit.pool.find.select', { name: row.c.name }) } }}
+          />
+        </Box>
+      ),
+    },
+    {
+      title: t('recruit.pool.find.column.candidate'),
+      render: (_, { c }) => (
+        <>
+          <Text variant="inherit" sx={{ display: 'block', fontWeight: 600 }}>{c.name}</Text>
+          <Text variant="inherit" color="text.secondary" sx={{ display: 'block', fontSize: 12 }}>
+            {c.reserve_direction ? directionLabel(t, c.reserve_direction) : pending} · {c.reserve_reason ? reasonLabel(t, c.reserve_reason) : t('recruit.label.pool')}
+          </Text>
+        </>
+      ),
+    },
+    {
+      title: t('recruit.pool.column.owner'),
+      render: (_, { c }) => c.created_by_name || '—',
+    },
+    {
+      title: t('recruit.pool.find.filter.city'),
+      render: (_, { c }) => (isCity(c.base_city) ? c.base_city : pending),
+    },
+    {
+      title: t('recruit.pool.column.yearsDegree'),
+      render: (_, { c }) => {
+        const degree = degreeOf(c.education)
+        return (
+          <>
+            <div>{c.years_of_experience != null && c.years_of_experience > 0 ? t('recruit.label.yearsOfExperience', { count: c.years_of_experience }) : pending}</div>
+            <Text variant="inherit" color="text.secondary" sx={{ fontSize: 12 }}>{degree ? degreeLabel(t, degree) : pending}</Text>
+          </>
+        )
+      },
+    },
+    {
+      title: t('recruit.column.expectedSalary'),
+      render: (_, { c }) => c.expected_salary || pending,
+    },
+    {
+      title: t('recruit.pool.find.column.skills'),
+      render: (_, { c }) => {
+        const tags = c.reserve_tags ?? []
+        return tags.length > 0 ? (
+          <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', maxWidth: 220 }}>
+            {tags.slice(0, 5).map((tag) => <Chip key={tag} size="small" variant="outlined" label={tag} />)}
+          </Box>
+        ) : pending
+      },
+    },
+    {
+      title: t('recruit.pool.find.column.match'),
+      render: (_, { match }) => {
+        const tier = matchTier(match.score)
+        return (
+          <>
+            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75 }}>
+              <Text
+                variant="inherit"
+                color={TIER_COLOR[tier] === 'default' ? 'text.secondary' : `${TIER_COLOR[tier]}.main`}
+                sx={{ fontSize: 13, fontWeight: 600 }}
+              >
+                {match.score ?? '—'}
+              </Text>
+              <Text variant="inherit" color="text.secondary" sx={{ fontSize: 12 }}>{t(`recruit.pool.find.tier.${tier}`)}</Text>
+            </Box>
+            {match.missing.length > 0 && (
+              <Text variant="inherit" color="warning.main" sx={{ display: 'block', fontSize: 12 }}>
+                {t('recruit.pool.find.missingNote', { fields: match.missing.map((f) => t(`recruit.pool.find.missing.${f}`)).join(separator) })}
+              </Text>
+            )}
+          </>
+        )
+      },
+    },
+  ]
+
   return (
     <Dialog open onClose={close} maxWidth="xl" fullWidth slotProps={{ paper: { sx: { height: 'min(900px, 92vh)' } } }}>
       <DialogTitle sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2 }}>
@@ -245,65 +340,15 @@ export function FindFromPoolDialog({ job, onClose, matcher = ruleMatcher }: Find
                   {hasFilters && <Button size="small" sx={{ mt: 1 }} onClick={() => setFilters(EMPTY_FILTERS)}>{t('recruit.pool.find.filter.clear')}</Button>}
                 </Box>
               ) : (
-                <Table size="small" stickyHeader>
-                  <TableHead>
-                    <TableRow>
-                      <TableCell padding="checkbox" />
-                      <TableCell>{t('recruit.pool.find.column.candidate')}</TableCell>
-                      <TableCell>{t('recruit.pool.column.owner')}</TableCell>
-                      <TableCell>{t('recruit.pool.find.filter.city')}</TableCell>
-                      <TableCell>{t('recruit.pool.column.yearsDegree')}</TableCell>
-                      <TableCell>{t('recruit.column.expectedSalary')}</TableCell>
-                      <TableCell>{t('recruit.pool.find.column.skills')}</TableCell>
-                      <TableCell>{t('recruit.pool.find.column.match')}</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {shown.map(({ c, match }) => {
-                      const tier = matchTier(match.score)
-                      const degree = degreeOf(c.education)
-                      const tags = c.reserve_tags ?? []
-                      return (
-                        <TableRow key={c.id} hover selected={selected.has(c.id)} onClick={() => toggle(c.id)} sx={{ cursor: 'pointer' }}>
-                          <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
-                            <Checkbox checked={selected.has(c.id)} onChange={() => toggle(c.id)} slotProps={{ input: { 'aria-label': t('recruit.pool.find.select', { name: c.name }) } }} />
-                          </TableCell>
-                          <TableCell>
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{c.name}</Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {c.reserve_direction ? directionLabel(t, c.reserve_direction) : pending} · {c.reserve_reason ? reasonLabel(t, c.reserve_reason) : t('recruit.label.pool')}
-                            </Typography>
-                          </TableCell>
-                          <TableCell>{c.created_by_name || '—'}</TableCell>
-                          <TableCell>{isCity(c.base_city) ? c.base_city : pending}</TableCell>
-                          <TableCell>
-                            <div>{c.years_of_experience != null && c.years_of_experience > 0 ? t('recruit.label.yearsOfExperience', { count: c.years_of_experience }) : pending}</div>
-                            <Typography variant="caption" color="text.secondary">{degree ? degreeLabel(t, degree) : pending}</Typography>
-                          </TableCell>
-                          <TableCell>{c.expected_salary || pending}</TableCell>
-                          <TableCell>
-                            {tags.length > 0 ? (
-                              <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', maxWidth: 220 }}>
-                                {tags.slice(0, 5).map((tag) => <Chip key={tag} size="small" variant="outlined" label={tag} />)}
-                              </Box>
-                            ) : pending}
-                          </TableCell>
-                          <TableCell>
-                            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75 }}>
-                              <Typography variant="subtitle2" color={TIER_COLOR[tier] === 'default' ? 'text.secondary' : `${TIER_COLOR[tier]}.main`}>{match.score ?? '—'}</Typography>
-                              <Typography variant="caption" color="text.secondary">{t(`recruit.pool.find.tier.${tier}`)}</Typography>
-                            </Box>
-                            {match.missing.length > 0 && (
-                              <Typography variant="caption" color="warning.main" component="div">
-                                {t('recruit.pool.find.missingNote', { fields: match.missing.map((f) => t(`recruit.pool.find.missing.${f}`)).join(separator) })}
-                              </Typography>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
+                <Table
+                  size="small"
+                  pagination={false}
+                  rowKey="key"
+                  dataSource={shown.map(({ c, match }) => ({ key: c.id, c, match }))}
+                  columns={columns}
+                  rowClassName={(row) => (selected.has(row.c.id) ? 'ant-table-row-selected' : '')}
+                  onRow={(row) => ({ onClick: () => toggle(row.c.id), style: { cursor: 'pointer' } })}
+                />
               )}
             </Box>
           </>

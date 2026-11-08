@@ -1,5 +1,5 @@
 import { Chip, MenuItem, Select, FormControl, InputLabel } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -71,7 +71,7 @@ export function BenchOverloadReport() {
     enabled: !!range.start && !!range.end,
   })
 
-  const columns: GridColDef<BenchOverloadItem>[] = useMemo(() => [
+  const columns: ColumnDef<BenchOverloadItem>[] = useMemo(() => [
     { field: 'employee_no', headerName: t('report.benchOverload.col.employeeNo'), width: 110 },
     { field: 'employee_name', headerName: t('report.benchOverload.col.employeeName'), width: 120 },
     {
@@ -132,7 +132,7 @@ export function BenchOverloadReport() {
               value && value.length > 0
                 ? value.map((m) => `${m.month} (${m.total_allocation}%)`).join(', ')
                 : '-',
-          } satisfies GridColDef<BenchOverloadItem>,
+          } satisfies ColumnDef<BenchOverloadItem>,
         ]
       : []),
   ], [t, isRange])

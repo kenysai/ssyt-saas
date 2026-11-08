@@ -2,12 +2,19 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell, TableHead,
-  TableRow, Typography,
+  Alert, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Typography,
 } from '@mui/material'
+import { Box, sxClass, Table, Td, Text, Th } from '@/ui'
 import { useToast } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
 import { wecomApi, type DepartmentDiffItem } from '../api'
+
+// The difference list is a plain table: every row carries its own tick box, and the only thing it
+// wants from a table component is a header that stays put while the box scrolls. It runs denser
+// than the app's table rhythm (8px cells), because each row holds two tick boxes.
+const HEAD = { p: 1, fontSize: 12 }
+const CELL = { p: 1, verticalAlign: 'middle' } as const
+const rowClass = sxClass({ '&:hover': { backgroundColor: 'grey.50' } })
 
 // Where the mapped departments differ from WeCom, one line each. Looking changes nothing: the differences that
 // should follow WeCom are ticked, and only those are taken over.
@@ -63,10 +70,10 @@ export function DepartmentDiff() {
           onChange={() => toggle(names, setNames, item.department_id)}
           slotProps={{ input: { 'aria-label': `${t('wecom.deptMap.diff.takeName')} ${item.local_path}` } }}
         />
-        <Typography variant="body2">{item.local_name} → <strong>{item.wx_name}</strong></Typography>
+        <Text variant="body2" component="span">{item.local_name} → <strong>{item.wx_name}</strong></Text>
       </Box>
     ) : (
-      <Typography variant="body2" color="text.secondary">{item.local_name}</Typography>
+      <Text variant="body2" component="span" color="text.secondary">{item.local_name}</Text>
     )
 
   const parentCell = (item: DepartmentDiffItem) => {
@@ -80,18 +87,18 @@ export function DepartmentDiff() {
               onChange={() => toggle(moves, setMoves, item.department_id)}
               slotProps={{ input: { 'aria-label': `${t('wecom.deptMap.diff.takeParent')} ${item.local_path}` } }}
             />
-            <Typography variant="body2">{place(item.local_parent_path)} → <strong>{place(item.wanted_parent_path)}</strong></Typography>
+            <Text variant="body2" component="span">{place(item.local_parent_path)} → <strong>{place(item.wanted_parent_path)}</strong></Text>
           </Box>
         )
       case 'cycle':
         return <Chip size="small" color="warning" variant="outlined" label={t('wecom.deptMap.diff.cycle')} />
       default:
-        return <Typography variant="body2" color="text.secondary">—</Typography>
+        return <Text variant="body2" component="span" color="text.secondary">—</Text>
     }
   }
 
   return (
-    <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+    <Box sx={{ borderTop: '1px solid', borderColor: 'divider', pt: 2 }}>
       <Typography variant="subtitle2">{t('wecom.deptMap.diff.title')}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{t('wecom.deptMap.diff.hint')}</Typography>
 
@@ -119,24 +126,26 @@ export function DepartmentDiff() {
               {t('wecom.deptMap.diff.apply', { count: chosen })}
             </Button>
           </Box>
-          <Box sx={{ maxHeight: 360, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
-            <Table size="small" stickyHeader>
-              <TableHead>
-                <TableRow>
-                  <TableCell>{t('wecom.deptMap.diff.column.department')}</TableCell>
-                  <TableCell sx={{ width: 300 }}>{t('wecom.deptMap.diff.column.name')}</TableCell>
-                  <TableCell sx={{ width: 340 }}>{t('wecom.deptMap.diff.column.parent')}</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
+          <Box sx={{ maxHeight: 360, overflow: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+            <Table sx={{ borderCollapse: 'separate', borderSpacing: 0 }}>
+              <thead>
+                <tr>
+                  <Th sx={HEAD}>{t('wecom.deptMap.diff.column.department')}</Th>
+                  <Th sx={[HEAD, { width: 300 }]}>{t('wecom.deptMap.diff.column.name')}</Th>
+                  <Th sx={[HEAD, { width: 340 }]}>{t('wecom.deptMap.diff.column.parent')}</Th>
+                </tr>
+              </thead>
+              <tbody>
                 {items.map((item) => (
-                  <TableRow key={item.department_id} hover>
-                    <TableCell><Typography variant="caption" color="text.secondary">{item.local_path}</Typography></TableCell>
-                    <TableCell>{nameCell(item)}</TableCell>
-                    <TableCell>{parentCell(item)}</TableCell>
-                  </TableRow>
+                  <tr key={item.department_id} className={rowClass}>
+                    <Td sx={CELL}>
+                      <Text variant="caption" color="text.secondary">{item.local_path}</Text>
+                    </Td>
+                    <Td sx={CELL}>{nameCell(item)}</Td>
+                    <Td sx={CELL}>{parentCell(item)}</Td>
+                  </tr>
                 ))}
-              </TableBody>
+              </tbody>
             </Table>
           </Box>
         </>

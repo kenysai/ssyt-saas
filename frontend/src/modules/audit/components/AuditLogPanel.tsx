@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Alert, Badge, Box, Button, Chip, IconButton, MenuItem, Popover, TextField, Tooltip, Typography } from '@mui/material'
 import { Download as DownloadIcon, FilterList as FilterIcon, Refresh as RefreshIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { useTranslation } from 'react-i18next'
@@ -111,7 +111,7 @@ export function AuditLogPanel() {
     onError: () => toast.error(t('audit.toast.exportError')),
   })
 
-  const columns: GridColDef<AuditEvent>[] = [
+  const columns: ColumnDef<AuditEvent>[] = [
     { field: 'occurred_at', headerName: t('audit.column.time'), width: 148, sortable: false, valueGetter: (_, row) => formatAuditTime(row.occurred_at) },
     {
       field: 'user', headerName: t('audit.column.user'), width: 120, sortable: false,
@@ -275,7 +275,6 @@ export function AuditLogPanel() {
               columns={columns}
               loading={isLoading}
               hideFooter
-              disableColumnMenu
               onRowClick={(p) => setSelected(p.row)}
               localeText={{ noRowsLabel: loadError ? '' : t('audit.empty') }}
               sx={{ '& .MuiDataGrid-row': { cursor: 'pointer' } }}

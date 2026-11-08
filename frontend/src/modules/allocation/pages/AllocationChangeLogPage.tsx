@@ -5,7 +5,7 @@ import {
   Alert, Badge, Box, Button, Checkbox, Chip, FormControl, FormControlLabel, IconButton, InputLabel, ListItemText, MenuItem, Popover, Select, Switch, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { Add as AddIcon, FilterList as FilterIcon, Refresh as RefreshIcon, StickyNote2 as RemarkIcon } from '@mui/icons-material'
-import type { GridColDef, GridSortModel } from '@mui/x-data-grid'
+import type { ColumnDef, SortModel } from '@/components/table/types'
 import { DataTable, ListPageShell, DEFAULT_PAGE_SIZE } from '@/components'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useAuthStore } from '@/store/authStore'
@@ -28,7 +28,7 @@ export function AllocationChangeLogPage() {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [onlyRemark, setOnlyRemark] = useState(false)
-  const [sortModel, setSortModel] = useState<GridSortModel>([{ field: 'occurred_at', sort: 'desc' }])
+  const [sortModel, setSortModel] = useState<SortModel>([{ field: 'occurred_at', sort: 'desc' }])
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [remarkFor, setRemarkFor] = useState<RemarkPreset | null>(null)
   const [remarkOpen, setRemarkOpen] = useState(false)
@@ -68,8 +68,8 @@ export function AllocationChangeLogPage() {
     setRemarkOpen(true)
   }
 
-  const columns = useMemo<GridColDef<AssignmentChangeLog>[]>(() => {
-    const cols: GridColDef<AssignmentChangeLog>[] = [
+  const columns = useMemo<ColumnDef<AssignmentChangeLog>[]>(() => {
+    const cols: ColumnDef<AssignmentChangeLog>[] = [
       {
         field: 'occurred_at',
         headerName: t('allocation.column.time'),
@@ -264,7 +264,7 @@ export function AllocationChangeLogPage() {
             sortingMode="server"
             sortModel={sortModel}
             onSortModelChange={(m) => { setSortModel(m); resetPage() }}
-            getRowHeight={() => 'auto'}
+            wrapCells
             slots={{
               noRowsOverlay: () => (
                 <Box sx={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -272,7 +272,6 @@ export function AllocationChangeLogPage() {
                 </Box>
               ),
             }}
-            sx={{ '& .MuiDataGrid-cell': { py: 1, whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.5 } }}
           />
         </Box>
       </Box>

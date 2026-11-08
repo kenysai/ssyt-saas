@@ -19,7 +19,7 @@ import {
   Tooltip,
 } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Refresh as RefreshIcon, Download as DownloadIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, Search as SearchIcon } from '@mui/icons-material'
-import { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { dateOnly, formatDate } from '@/utils/date'
@@ -237,7 +237,7 @@ export function AllocationListPage() {
     return assignments.filter(a => a.employee_id === employeeId && a.status === 'active')
   }
 
-  const columns: GridColDef[] = useMemo(() => [
+  const columns: ColumnDef[] = useMemo(() => [
     { field: 'employee_name', headerName: t('allocation.column.employee'), width: 150 },
     {
       // Where the person was reported that month: the dimension the page is filtered by.
@@ -284,7 +284,7 @@ export function AllocationListPage() {
     },
   ], [t, isPeriod])
 
-  const issueColumns: GridColDef[] = useMemo(() => [
+  const issueColumns: ColumnDef[] = useMemo(() => [
     { field: 'employee_name', headerName: t('allocation.column.employee'), width: 150 },
     {
       field: 'total_pct',
@@ -300,7 +300,7 @@ export function AllocationListPage() {
       sortable: false,
       valueGetter: (value: { month: string; total_pct: number }[] | undefined) =>
         (value ?? []).map(m => `${m.month}: ${m.total_pct}%`).join('; '),
-    } satisfies GridColDef] : []),
+    } satisfies ColumnDef] : []),
     { field: 'message', headerName: t('allocation.column.description'), flex: 1, valueGetter: (_value, row) => issueDescription(t, row) },
   ], [t, isPeriod])
 

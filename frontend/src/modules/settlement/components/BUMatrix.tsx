@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
-import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { Box, Typography } from '@mui/material'
 import { useTranslation } from 'react-i18next'
+import { Table, Td, Th } from '@/ui'
 import type { SettlementLine } from '../api'
 
 // "1,234.00": the page is read by finance, so amounts carry the two places the API rounds to.
@@ -38,45 +39,45 @@ export function BUMatrix({ lines }: { lines: SettlementLine[] }) {
 
   return (
     <Box sx={{ overflowX: 'auto' }}>
-      <Table size="small">
-        <TableHead>
-          <TableRow>
-            <TableCell sx={{ whiteSpace: 'nowrap' }}>{t('settlement.month.matrix.corner')}</TableCell>
+      <Table>
+        <thead>
+          <tr>
+            <Th>{t('settlement.month.matrix.corner')}</Th>
             {demands.map(([id, name]) => (
-              <TableCell key={id} align="right" sx={{ whiteSpace: 'nowrap' }}>{name}</TableCell>
+              <Th key={id} align="right">{name}</Th>
             ))}
-            <TableCell align="right" sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{t('settlement.month.matrix.total')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
+            <Th align="right" sx={{ fontWeight: 600 }}>{t('settlement.month.matrix.total')}</Th>
+          </tr>
+        </thead>
+        <tbody>
           {supplies.map(([supplyId, supplyName]) => (
-            <TableRow key={supplyId}>
-              <TableCell sx={{ whiteSpace: 'nowrap' }}>{supplyName}</TableCell>
+            <tr key={supplyId}>
+              <Td sx={{ whiteSpace: 'nowrap' }}>{supplyName}</Td>
               {demands.map(([demandId]) => {
                 const cell = cells.get(`${supplyId}:${demandId}`) ?? 0
                 return (
-                  <TableCell key={demandId} align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                  <Td key={demandId} align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                     {cell === 0 ? '-' : money(cell)}
-                  </TableCell>
+                  </Td>
                 )
               })}
-              <TableCell align="right" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+              <Td align="right" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                 {money(rowTotals.get(supplyId) ?? 0)}
-              </TableCell>
-            </TableRow>
+              </Td>
+            </tr>
           ))}
-          <TableRow>
-            <TableCell sx={{ fontWeight: 600 }}>{t('settlement.month.matrix.total')}</TableCell>
+          <tr>
+            <Td sx={{ fontWeight: 600 }}>{t('settlement.month.matrix.total')}</Td>
             {demands.map(([demandId]) => (
-              <TableCell key={demandId} align="right" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+              <Td key={demandId} align="right" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                 {money(colTotals.get(demandId) ?? 0)}
-              </TableCell>
+              </Td>
             ))}
-            <TableCell align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }} data-testid="settlement-matrix-total">
+            <Td align="right" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }} data-testid="settlement-matrix-total">
               {money(total)}
-            </TableCell>
-          </TableRow>
-        </TableBody>
+            </Td>
+          </tr>
+        </tbody>
       </Table>
     </Box>
   )

@@ -19,7 +19,7 @@ import {
   Upload as UploadIcon,
   Download as DownloadIcon,
 } from '@mui/icons-material'
-import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
+import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, SelectionBar, ImportDialog, DEFAULT_PAGE_SIZE } from '@/components'
@@ -111,7 +111,7 @@ export function AssetListPage() {
   const canDelete = hasPermission('asset:delete')
 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
+  const [sortModel, setSortModel] = useState<SortModel>([])
   const [keyword, setKeyword] = useState('')
   const debouncedKeyword = useDebouncedValue(keyword)
   const [assetTypeFilter, setAssetTypeFilter] = useState('')
@@ -124,7 +124,7 @@ export function AssetListPage() {
   const [actionDialog, setActionDialog] = useState<{ type: string; asset: Asset } | null>(null)
   const [rowMenuAnchor, setRowMenuAnchor] = useState<HTMLElement | null>(null)
   const [rowMenuAsset, setRowMenuAsset] = useState<Asset | null>(null)
-  const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
+  const [selection, setSelection] = useState<RowSelection>({ type: 'include', ids: new Set() })
   const selectedIds = Array.from(selection.ids, Number)
   const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
   const [batchAction, setBatchAction] = useState<'assign' | 'unassign' | null>(null)
@@ -433,7 +433,7 @@ export function AssetListPage() {
     }
   }
 
-  const columns: GridColDef[] = useMemo(() => [
+  const columns: ColumnDef[] = useMemo(() => [
     { field: 'asset_no', headerName: t('asset.field.assetNo'), width: 125, valueGetter: (_: unknown, row: Asset) => row.asset_no ?? '-' },
     { field: 'name', headerName: t('asset.field.name'), flex: 1.3, minWidth: 150 },
     { field: 'category_name', headerName: t('asset.field.category'), width: 110, sortable: false, valueGetter: (_: unknown, row: Asset) => row.category_name ?? '-' },
@@ -469,7 +469,7 @@ export function AssetListPage() {
           </Stack>
         )
       },
-    } satisfies GridColDef<Asset>] : []),
+    } satisfies ColumnDef<Asset>] : []),
   ], [t, canEdit, canDelete, openEdit])
 
   const actionTitles: Record<string, string> = {

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { Key } from 'react'
 import { PAGE_SIZE_OPTIONS } from '../pageSize'
 import { shouldIgnoreRowClick } from '@/utils/rowClick'
-import { sxClass } from '@/ui'
+import { cx, sxClass } from '@/ui'
 
 export interface TableSort {
   field: string
@@ -33,6 +33,8 @@ interface AntDataTableProps<R> {
   isRowSelectable?: (row: R) => boolean
   // Explicit body row height in pixels, for the few tables whose cells carry two text lines.
   rowHeight?: number
+  // Let long text wrap onto a second line and the row grow, instead of truncating it.
+  wrapCells?: boolean
   // Arrays rendered below the table get their own paging, so the table hides its pager.
   hideFooter?: boolean
 }
@@ -72,6 +74,7 @@ export function AntDataTable<R extends object>({
   emptyText,
   isRowSelectable,
   rowHeight,
+  wrapCells,
   hideFooter,
 }: AntDataTableProps<R>) {
   const { t } = useTranslation()
@@ -108,9 +111,12 @@ export function AntDataTable<R extends object>({
   const rowHeightClass = rowHeight
     ? sxClass({ [`& .ant-table-tbody > tr > td`]: { height: rowHeight, paddingTop: 6, paddingBottom: 6 } })
     : undefined
+  const wrapClass = wrapCells
+    ? sxClass({ [`& .ant-table-tbody > tr > td`]: { whiteSpace: 'normal', overflowWrap: 'anywhere' } })
+    : undefined
 
   return (
-    <div ref={areaRef} className={rowHeightClass} style={{ height: '100%', minHeight: 0 }}>
+    <div ref={areaRef} className={cx(rowHeightClass, wrapClass)} style={{ height: '100%', minHeight: 0 }}>
       <Table<R>
         size="middle"
         tableLayout="fixed"

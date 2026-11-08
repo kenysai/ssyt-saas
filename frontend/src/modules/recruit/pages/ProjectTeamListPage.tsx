@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Box, Button, IconButton, Link, Tooltip, Typography } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon, Refresh as RefreshIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
@@ -38,7 +38,7 @@ export function ProjectTeamListPage() {
     },
   })
 
-  const columns: GridColDef<ProjectTeam>[] = [
+  const columns: ColumnDef<ProjectTeam>[] = [
     {
       field: 'name',
       headerName: t('recruit.column.teamName'),

@@ -6,7 +6,7 @@ import {
 import {
   Add as AddIcon, Delete as DeleteIcon, FilterList as FilterIcon, Refresh as RefreshIcon, Search as SearchIcon, Star as StarIcon, UploadFile as UploadIcon,
 } from '@mui/icons-material'
-import type { GridColDef, GridRowSelectionModel, GridSortModel } from '@mui/x-data-grid'
+import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
@@ -30,7 +30,7 @@ export const LIST_POLL_MS = 4000
 const EMPTY_FILTERS = { status: '', creatorIds: [] as string[], teamId: '', jobTitle: '', examRec: '', offerStatus: '' }
 
 // The sort the grid's own sort model asks for. Without a column sorted, newest first.
-function sortFromModel(model: GridSortModel): CandidateSort {
+function sortFromModel(model: SortModel): CandidateSort {
   const s = model[0]
   if (!s) return 'created_desc'
   if (s.field === 'ai_match_score') return s.sort === 'asc' ? 'score_low' : 'score_high'
@@ -50,13 +50,13 @@ export function CandidateListPage() {
   const [keyword, setKeyword] = useState('') // what is typed
   const [appliedKeyword, setAppliedKeyword] = useState('') // what was applied (Enter or leaving the box)
   const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
+  const [sortModel, setSortModel] = useState<SortModel>([])
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [drawerId, setDrawerId] = useState<number | null>(null)
   const [dialog, setDialog] = useState<'upload' | 'manual' | 'batch' | null>(null)
   const [poolTarget, setPoolTarget] = useState<CandidateListItem | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<CandidateListItem | null>(null)
-  const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
+  const [selection, setSelection] = useState<RowSelection>({ type: 'include', ids: new Set() })
   const selectedIds = Array.from(selection.ids, Number)
   const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
   const [batchDialog, setBatchDialog] = useState<'toPool' | 'delete' | null>(null)
@@ -173,7 +173,7 @@ export function CandidateListPage() {
     onError: (err) => toast.error(errorMessage(t, err, t('recruit.intake.eval.reanalyzeFailed'))),
   })
 
-  const columns: GridColDef<CandidateListItem>[] = [
+  const columns: ColumnDef<CandidateListItem>[] = [
     {
       field: 'name',
       headerName: t('recruit.column.candidate'),
@@ -273,7 +273,7 @@ export function CandidateListPage() {
           </Tooltip>
         </Box>
       ),
-    } satisfies GridColDef<CandidateListItem>] : []),
+    } satisfies ColumnDef<CandidateListItem>] : []),
   ]
 
   return (

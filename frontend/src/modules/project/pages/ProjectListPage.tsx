@@ -1,5 +1,6 @@
 import { Fragment, useState, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Table, Td, Th } from '@/ui'
 import { useNavigate } from 'react-router-dom'
 import {
   Typography,
@@ -23,12 +24,6 @@ import {
   ListItemText,
   Autocomplete,
   Tooltip,
-  Table,
-  TableHead,
-  TableBody,
-  TableRow,
-  TableCell,
-  TableContainer,
   Tabs,
   Tab,
   Link,
@@ -56,7 +51,7 @@ import {
   PersonSearch as MatchIcon,
   WorkOutlined as RecruitIcon,
 } from '@mui/icons-material'
-import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
+import type { ColumnDef, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow, type InvoicePartyOption, type ProjectOption } from '../api'
 import { employeeApi } from '@/modules/employee/api'
@@ -539,7 +534,7 @@ export function ProjectListPage() {
   const [filterClientId, setFilterClientId] = useState<string>('')
   const [filterBuId, setFilterBuId] = useState<string>('')
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
+  const [sortModel, setSortModel] = useState<SortModel>([])
   const debouncedSearchName = useDebouncedValue(searchName)
   const [createModalVisible, setCreateModalVisible] = useState(false)
   const [editModalVisible, setEditModalVisible] = useState(false)
@@ -1078,9 +1073,9 @@ export function ProjectListPage() {
     const noteSummary = m.latest_tracking_note || ''
     const noteCount = m.tracking_note_count ?? 0
     return (
-      <TableRow key={m.id} hover>
-        <TableCell>{m.employee?.name ?? '-'}</TableCell>
-        <TableCell>
+      <tr key={m.id}>
+        <Td>{m.employee?.name ?? '-'}</Td>
+        <Td>
           <Box>
             <Typography variant="body2">{m.employee?.employee_no ?? '-'}</Typography>
             {m.external_employee_no && (
@@ -1089,11 +1084,11 @@ export function ProjectListPage() {
               </Typography>
             )}
           </Box>
-        </TableCell>
-        <TableCell>
+        </Td>
+        <Td>
           {[m.role, m.project_level].filter(Boolean).join(' / ') || '-'}
-        </TableCell>
-        <TableCell>
+        </Td>
+        <Td>
           <Box>
             <Typography variant="body2">
               {[m.business_domain, m.client_contact].filter(Boolean).join(' · ') || '-'}
@@ -1104,8 +1099,8 @@ export function ProjectListPage() {
               </Typography>
             )}
           </Box>
-        </TableCell>
-        <TableCell>
+        </Td>
+        <Td>
           {((m.project_certifications && m.project_certifications.length > 0) ||
             (m.client_certifications && m.client_certifications.length > 0)) ? (
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
@@ -1129,17 +1124,17 @@ export function ProjectListPage() {
               ))}
             </Box>
           ) : '-'}
-        </TableCell>
-        <TableCell align="right">{m.allocation_pct}%</TableCell>
-        <TableCell>{formatDate(m.join_date)}</TableCell>
-        <TableCell>
+        </Td>
+        <Td align="right">{m.allocation_pct}%</Td>
+        <Td>{formatDate(m.join_date)}</Td>
+        <Td>
           {m.status === 'left'
             ? formatDate(m.leave_date)
             : m.planned_leave
               ? t('project.members.plannedOn', { date: formatDate(m.planned_leave) })
               : t('project.members.openEnded')}
-        </TableCell>
-        <TableCell sx={{ maxWidth: 220 }}>
+        </Td>
+        <Td sx={{ maxWidth: 220 }}>
           {noteSummary || noteCount > 0 ? (
             <Tooltip title={noteSummary}>
               <Box
@@ -1155,8 +1150,8 @@ export function ProjectListPage() {
               </Box>
             </Tooltip>
           ) : '-'}
-        </TableCell>
-        <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+        </Td>
+        <Td align="right" sx={{ whiteSpace: 'nowrap' }}>
           <Tooltip title={t('project.members.editAndTrack')}>
             <IconButton
               size="small"
@@ -1174,14 +1169,14 @@ export function ProjectListPage() {
               </IconButton>
             </Tooltip>
           )}
-        </TableCell>
-      </TableRow>
+        </Td>
+      </tr>
     )
   }
 
   const editStatusOptions = selectedProject ? [selectedProject.status, ...(statusTransitions[selectedProject.status] || [])] : []
 
-  const columns: GridColDef[] = useMemo(() => [
+  const columns: ColumnDef[] = useMemo(() => [
     { field: 'code', headerName: t('project.column.code'), width: 100, valueGetter: (value) => value || '-' },
     { field: 'name', headerName: t('project.column.name'), flex: 1.5, minWidth: 160 },
     {
@@ -1293,7 +1288,7 @@ export function ProjectListPage() {
           </Box>
         )
       },
-    } satisfies GridColDef] : []),
+    } satisfies ColumnDef] : []),
   ], [t, projectStatusText, canEdit, canDelete, handleEdit, handleStatusMenuOpen, handleViewDetail])
 
   return (
@@ -1538,43 +1533,43 @@ export function ProjectListPage() {
               {t('projectLink.noMatchingEmployees')}
             </Typography>
           ) : (
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>{t('project.members.employee')}</TableCell>
-                  <TableCell>{t('employee.field.position')}</TableCell>
-                  <TableCell>{t('employee.field.techStack')}</TableCell>
-                  <TableCell align="right">{t('project.members.pct')}</TableCell>
-                  {canAllocate && <TableCell align="right">{t('common.label.actions')}</TableCell>}
-                </TableRow>
-              </TableHead>
-              <TableBody>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>{t('project.members.employee')}</Th>
+                  <Th>{t('employee.field.position')}</Th>
+                  <Th>{t('employee.field.techStack')}</Th>
+                  <Th align="right">{t('project.members.pct')}</Th>
+                  {canAllocate && <Th align="right">{t('common.label.actions')}</Th>}
+                </tr>
+              </thead>
+              <tbody>
                 {availablePool.slice(0, 30).map(({ emp, usedPct, availPct }) => (
-                  <TableRow key={emp.id} hover>
-                    <TableCell>
+                  <tr key={emp.id}>
+                    <Td>
                       <Typography variant="body2" sx={{ fontWeight: 500 }}>
                         {emp.name}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
                         {emp.employee_no}
                       </Typography>
-                    </TableCell>
-                    <TableCell>{emp.position || '-'}</TableCell>
-                    <TableCell>
+                    </Td>
+                    <Td>{emp.position || '-'}</Td>
+                    <Td>
                       <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
                         {(emp.tech_stack ?? []).slice(0, 3).map((ts) => (
                           <Chip key={ts} size="small" label={ts} variant="outlined" />
                         ))}
                       </Box>
-                    </TableCell>
-                    <TableCell align="right">
+                    </Td>
+                    <Td align="right">
                       <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
                         {t('projectLink.currentPct', { pct: usedPct })}
                       </Typography>
                       <Chip size="small" color="success" label={t('projectLink.availablePct', { pct: availPct })} />
-                    </TableCell>
+                    </Td>
                     {canAllocate && (
-                      <TableCell align="right">
+                      <Td align="right">
                         <Button
                           size="small"
                           variant="contained"
@@ -1582,11 +1577,11 @@ export function ProjectListPage() {
                         >
                           {t('projectLink.quickAssign')}
                         </Button>
-                      </TableCell>
+                      </Td>
                     )}
-                  </TableRow>
+                  </tr>
                 ))}
-              </TableBody>
+              </tbody>
             </Table>
           )}
         </DialogContent>
@@ -1900,38 +1895,38 @@ export function ProjectListPage() {
                     {!membersLoading && memberGroups.length === 0 ? (
                       <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>{t('project.members.noMatch')}</Typography>
                     ) : (
-                      <TableContainer sx={{ overflowX: 'auto' }}>
-                        <Table size="small" sx={{ minWidth: 1000 }}>
-                          <TableHead>
-                            <TableRow>
-                              <TableCell>{t('project.members.employee')}</TableCell>
-                              <TableCell>{t('project.members.employeeNo')}</TableCell>
-                              <TableCell>{t('project.members.role')} / {t('project.members.level')}</TableCell>
-                              <TableCell>{t('project.members.businessDomain')} / {t('project.members.clientContact')}</TableCell>
-                              <TableCell>{t('project.members.certifications')}</TableCell>
-                              <TableCell align="right">{t('project.members.pct')}</TableCell>
-                              <TableCell>{t('project.members.joinDate')}</TableCell>
-                              <TableCell>{t('project.members.endDate')}</TableCell>
-                              <TableCell>{t('project.members.trackingNotes')}</TableCell>
-                              <TableCell align="right">{t('project.members.actions')}</TableCell>
-                            </TableRow>
-                          </TableHead>
-                          <TableBody>
+                      <Box sx={{ overflowX: 'auto' }}>
+                        <Table sx={{ minWidth: 1000 }}>
+                          <thead>
+                            <tr>
+                              <Th>{t('project.members.employee')}</Th>
+                              <Th>{t('project.members.employeeNo')}</Th>
+                              <Th>{t('project.members.role')} / {t('project.members.level')}</Th>
+                              <Th>{t('project.members.businessDomain')} / {t('project.members.clientContact')}</Th>
+                              <Th>{t('project.members.certifications')}</Th>
+                              <Th align="right">{t('project.members.pct')}</Th>
+                              <Th>{t('project.members.joinDate')}</Th>
+                              <Th>{t('project.members.endDate')}</Th>
+                              <Th>{t('project.members.trackingNotes')}</Th>
+                              <Th align="right">{t('project.members.actions')}</Th>
+                            </tr>
+                          </thead>
+                          <tbody>
                             {memberGroups.map((group) => (
                               <Fragment key={group.status}>
-                                <TableRow>
-                                  <TableCell colSpan={10} sx={{ py: 0.5, bgcolor: 'action.hover' }}>
+                                <tr>
+                                  <Td colSpan={10} sx={{ py: 0.5, bgcolor: 'action.hover' }}>
                                     <Typography variant="caption" sx={{ fontWeight: 600 }}>
                                       {t(MEMBER_GROUP_LABEL[group.status])} · {group.rows.length}
                                     </Typography>
-                                  </TableCell>
-                                </TableRow>
+                                  </Td>
+                                </tr>
                                 {group.rows.map(renderMemberRow)}
                               </Fragment>
                             ))}
-                          </TableBody>
+                          </tbody>
                         </Table>
-                      </TableContainer>
+                      </Box>
                     )}
                   </>
                 )}

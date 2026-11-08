@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Alert, Box, Button, Chip, FormControl, IconButton, InputLabel, MenuItem, Select, Tooltip, Typography } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon, PersonSearch as FindIcon, Refresh as RefreshIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
@@ -66,7 +66,7 @@ export function JobListPage() {
     setEditing('new')
   }
 
-  const columns: GridColDef<Job>[] = [
+  const columns: ColumnDef<Job>[] = [
     {
       field: 'title',
       headerName: t('recruit.column.jobTitle'),

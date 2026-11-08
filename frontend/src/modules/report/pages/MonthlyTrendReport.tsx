@@ -1,5 +1,5 @@
 import { Chip, FormControl, InputLabel, MenuItem, Select } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -53,7 +53,7 @@ export function MonthlyTrendReport() {
   })
   const rows = data?.data ?? []
 
-  const columns: GridColDef<MonthlyTrendPoint>[] = useMemo(() => [
+  const columns: ColumnDef<MonthlyTrendPoint>[] = useMemo(() => [
     {
       field: 'month',
       headerName: t('report.trend.col.month'),

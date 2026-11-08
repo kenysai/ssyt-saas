@@ -40,11 +40,12 @@ test.describe('reports', () => {
 
   test('department summary is a tree that can be collapsed and expanded', async ({ page }) => {
     await page.goto('/reports/department-summary')
-    const rows = page.locator('tbody tr')
+    // data rows only: the table also draws a hidden measuring row, and a placeholder row while it loads
+    const rows = page.locator('tbody tr.ant-table-row')
     await expect(rows.first()).toBeVisible()
     const expanded = await rows.count()
     await page.getByRole('button', { name: t('report.dept.action.collapseAll') }).click()
-    await expect.poll(() => rows.count()).toBeLessThanOrEqual(expanded)
+    await expect.poll(() => rows.count()).toBeLessThan(expanded)
     const collapsed = await rows.count()
     await page.getByRole('button', { name: t('report.dept.action.expandAll') }).click()
     await expect.poll(() => rows.count()).toBe(expanded)
@@ -54,11 +55,12 @@ test.describe('reports', () => {
   test('headcount structure is a tree that can be collapsed and expanded', async ({ page }) => {
     await page.goto('/reports/headcount-structure')
     await expect(page.getByText(t('report.headcount.note'))).toBeVisible()
-    const rows = page.locator('tbody tr')
+    // data rows only: the table also draws a hidden measuring row, and a placeholder row while it loads
+    const rows = page.locator('tbody tr.ant-table-row')
     await expect(rows.first()).toBeVisible()
     const expanded = await rows.count()
     await page.getByRole('button', { name: t('report.dept.action.collapseAll') }).click()
-    await expect.poll(() => rows.count()).toBeLessThanOrEqual(expanded)
+    await expect.poll(() => rows.count()).toBeLessThan(expanded)
     const collapsed = await rows.count()
     await page.getByRole('button', { name: t('report.dept.action.expandAll') }).click()
     await expect.poll(() => rows.count()).toBe(expanded)

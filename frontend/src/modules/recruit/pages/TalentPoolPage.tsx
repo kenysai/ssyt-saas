@@ -5,7 +5,7 @@ import {
 import {
   Delete as DeleteIcon, Edit as EditIcon, FilterList as FilterIcon, PlayArrow as ActivateIcon, Refresh as RefreshIcon, Search as SearchIcon, UploadFile as UploadIcon, UploadFileOutlined as UploadOutlinedIcon,
 } from '@mui/icons-material'
-import type { GridColDef, GridRowSelectionModel, GridSortModel } from '@mui/x-data-grid'
+import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, PageStats, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
@@ -24,7 +24,7 @@ const EMPTY_MORE = { tag: '', degree: '', yearsMin: '', yearsMax: '' }
 const MAX_TAGS_SHOWN = 4
 
 // The oldest first when the "saved" column is sorted ascending; the newest in the pool first otherwise.
-function sortFromModel(model: GridSortModel): PoolSort {
+function sortFromModel(model: SortModel): PoolSort {
   return model[0]?.sort === 'asc' ? 'reserved_asc' : 'reserved_desc'
 }
 
@@ -46,12 +46,12 @@ export function TalentPoolPage() {
   const [creatorIds, setCreatorIds] = useState<string[]>([])
   const [more, setMore] = useState(EMPTY_MORE)
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null)
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
+  const [sortModel, setSortModel] = useState<SortModel>([])
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [drawerId, setDrawerId] = useState<number | null>(null)
   const [dialog, setDialog] = useState<'upload' | 'batch' | null>(null)
   const [removeTarget, setRemoveTarget] = useState<PoolCandidate | null>(null)
-  const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
+  const [selection, setSelection] = useState<RowSelection>({ type: 'include', ids: new Set() })
   const selectedIds = Array.from(selection.ids, Number)
   const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
   const [batchDialog, setBatchDialog] = useState<'poolEdit' | 'activate' | null>(null)
@@ -186,7 +186,7 @@ export function TalentPoolPage() {
     },
   })
 
-  const columns: GridColDef<PoolCandidate>[] = [
+  const columns: ColumnDef<PoolCandidate>[] = [
     {
       field: 'name',
       headerName: t('recruit.column.candidate'),
@@ -277,7 +277,7 @@ export function TalentPoolPage() {
           </Tooltip>
         </Box>
       ),
-    } satisfies GridColDef<PoolCandidate>] : []),
+    } satisfies ColumnDef<PoolCandidate>] : []),
   ]
 
   const empty = !isLoading && !loadFailed && total === 0

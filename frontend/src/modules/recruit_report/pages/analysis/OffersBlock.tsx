@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Box, Typography } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { PageStats } from '@/components'
@@ -28,7 +28,7 @@ export function OffersBlock({ range, isFresh, onExport, exporting, onRetry }: Bl
   })
   const data = dataOf(res)
 
-  const columns: GridColDef<OfferGroup>[] = [
+  const columns: ColumnDef<OfferGroup>[] = [
     { field: 'label', headerName: t(`recruitReport.filter.group_${group}`), flex: 1, minWidth: 160, valueGetter: (_, row) => groupLabel(t, group, row) },
     { field: 'sent', headerName: t('recruitReport.column.sent'), width: 90, type: 'number' },
     { field: 'accepted', headerName: t('recruitReport.column.accepted'), width: 90, type: 'number' },

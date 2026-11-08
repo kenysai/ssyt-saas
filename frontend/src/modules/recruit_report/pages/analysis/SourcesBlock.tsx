@@ -1,5 +1,5 @@
 import { Box } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { PageStats } from '@/components'
@@ -22,7 +22,7 @@ export function SourcesBlock({ range, isFresh, onExport, exporting, onRetry }: B
   const data = dataOf(res)
 
   const name = (r: SourceRow) => (r.kind === 'unfilled' ? t('recruitReport.label.sourceUnfilled') : r.kind === 'other' ? t('recruitReport.label.sourceOther') : sourceLabel(t, r.source))
-  const columns: GridColDef<SourceRow>[] = [
+  const columns: ColumnDef<SourceRow>[] = [
     { field: 'source', headerName: t('recruitReport.column.source'), flex: 1, minWidth: 160, valueGetter: (_, row) => name(row) },
     { field: 'intake', headerName: t('recruitReport.stage.intake'), width: 110, type: 'number' },
     { field: 'interview', headerName: t('recruitReport.stage.interview'), width: 110, type: 'number' },

@@ -1,13 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import {
-  Dialog, DialogTitle, DialogContent, DialogActions, Alert, Box, Button, Chip, CircularProgress, FormControl, InputLabel, MenuItem, Paper, Select, Table, TableBody,
-  TableCell, TableHead, TableRow, TextField, Typography,
+  Dialog, DialogTitle, DialogContent, DialogActions, Alert, Box, Button, Chip, CircularProgress, FormControl, InputLabel, MenuItem, Paper, Select, TextField, Typography,
 } from '@mui/material'
 import { Download as DownloadIcon, Lock as LockIcon, Refresh as RefreshIcon } from '@mui/icons-material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { ConfirmDialog, ListPageShell, PageStats, useToast } from '@/components'
+import { Table, Td, Th } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatDateTime } from '@/utils/date'
@@ -109,35 +109,35 @@ export function SettlementPage() {
 
   // One row of the detail table; an adjustment leads with the month it corrects.
   const lineRow = (line: SettlementLine, adjustment: boolean) => (
-    <TableRow key={line.id}>
-      {adjustment && <TableCell sx={{ whiteSpace: 'nowrap' }}>{line.adjusts_month}</TableCell>}
-      <TableCell sx={{ whiteSpace: 'nowrap' }}>{line.employee_name}</TableCell>
-      <TableCell sx={{ whiteSpace: 'nowrap' }}>{line.employee_no || '-'}</TableCell>
-      <TableCell>{line.project_name}</TableCell>
-      <TableCell sx={{ whiteSpace: 'nowrap' }}>{line.supply_bu.name}</TableCell>
-      <TableCell sx={{ whiteSpace: 'nowrap' }}>{line.demand_bu.name}</TableCell>
-      <TableCell sx={{ whiteSpace: 'nowrap' }}>{levelLabel(line.base_level)}</TableCell>
-      <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{manmonths(line.manmonths)}</TableCell>
-      <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{money(line.rate)}</TableCell>
-      <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{money(line.amount)}</TableCell>
-    </TableRow>
+    <tr key={line.id}>
+      {adjustment && <Td sx={{ whiteSpace: 'nowrap' }}>{line.adjusts_month}</Td>}
+      <Td sx={{ whiteSpace: 'nowrap' }}>{line.employee_name}</Td>
+      <Td sx={{ whiteSpace: 'nowrap' }}>{line.employee_no || '-'}</Td>
+      <Td>{line.project_name}</Td>
+      <Td sx={{ whiteSpace: 'nowrap' }}>{line.supply_bu.name}</Td>
+      <Td sx={{ whiteSpace: 'nowrap' }}>{line.demand_bu.name}</Td>
+      <Td sx={{ whiteSpace: 'nowrap' }}>{levelLabel(line.base_level)}</Td>
+      <Td align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{manmonths(line.manmonths)}</Td>
+      <Td align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{money(line.rate)}</Td>
+      <Td align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{money(line.amount)}</Td>
+    </tr>
   )
 
   const detailHead = (adjustment: boolean) => (
-    <TableHead>
-      <TableRow>
-        {adjustment && <TableCell>{t('settlement.month.col.adjustsMonth')}</TableCell>}
-        <TableCell>{t('settlement.month.col.employee')}</TableCell>
-        <TableCell>{t('settlement.month.col.employeeNo')}</TableCell>
-        <TableCell>{t('settlement.month.col.project')}</TableCell>
-        <TableCell>{t('settlement.month.col.supplyBU')}</TableCell>
-        <TableCell>{t('settlement.month.col.demandBU')}</TableCell>
-        <TableCell>{t('settlement.month.col.level')}</TableCell>
-        <TableCell align="right">{t('settlement.month.col.manmonths')}</TableCell>
-        <TableCell align="right">{t('settlement.month.col.rate')}</TableCell>
-        <TableCell align="right">{t('settlement.month.col.amount')}</TableCell>
-      </TableRow>
-    </TableHead>
+    <thead>
+      <tr>
+        {adjustment && <Th>{t('settlement.month.col.adjustsMonth')}</Th>}
+        <Th>{t('settlement.month.col.employee')}</Th>
+        <Th>{t('settlement.month.col.employeeNo')}</Th>
+        <Th>{t('settlement.month.col.project')}</Th>
+        <Th>{t('settlement.month.col.supplyBU')}</Th>
+        <Th>{t('settlement.month.col.demandBU')}</Th>
+        <Th>{t('settlement.month.col.level')}</Th>
+        <Th align="right">{t('settlement.month.col.manmonths')}</Th>
+        <Th align="right">{t('settlement.month.col.rate')}</Th>
+        <Th align="right">{t('settlement.month.col.amount')}</Th>
+      </tr>
+    </thead>
   )
 
   return (
@@ -260,9 +260,9 @@ export function SettlementPage() {
             <Typography variant="body2" color="text.secondary">{t('settlement.month.message.empty')}</Typography>
           ) : (
             <Box sx={{ overflowX: 'auto' }}>
-              <Table size="small">
+              <Table>
                 {detailHead(false)}
-                <TableBody>{regular.map((line) => lineRow(line, false))}</TableBody>
+                <tbody>{regular.map((line) => lineRow(line, false))}</tbody>
               </Table>
             </Box>
           )}
@@ -274,9 +274,9 @@ export function SettlementPage() {
             extra={<Typography variant="caption" color="text.secondary">{t('settlement.month.section.adjustmentsHint')}</Typography>}
           >
             <Box sx={{ overflowX: 'auto' }}>
-              <Table size="small">
+              <Table>
                 {detailHead(true)}
-                <TableBody>{adjustments.map((line) => lineRow(line, true))}</TableBody>
+                <tbody>{adjustments.map((line) => lineRow(line, true))}</tbody>
               </Table>
             </Box>
           </Section>
@@ -288,40 +288,40 @@ export function SettlementPage() {
             extra={<Typography variant="caption" color="text.secondary">{t('settlement.month.section.anomaliesHint')}</Typography>}
           >
             <Box sx={{ overflowX: 'auto' }}>
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>{t('settlement.month.col.month')}</TableCell>
-                    <TableCell>{t('settlement.month.col.employee')}</TableCell>
-                    <TableCell>{t('settlement.month.col.project')}</TableCell>
-                    <TableCell>{t('settlement.month.col.department')}</TableCell>
-                    <TableCell>{t('settlement.month.col.reason')}</TableCell>
-                    <TableCell align="right">{t('settlement.month.col.manmonths')}</TableCell>
-                    <TableCell>{t('settlement.month.col.action')}</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>{t('settlement.month.col.month')}</Th>
+                    <Th>{t('settlement.month.col.employee')}</Th>
+                    <Th>{t('settlement.month.col.project')}</Th>
+                    <Th>{t('settlement.month.col.department')}</Th>
+                    <Th>{t('settlement.month.col.reason')}</Th>
+                    <Th align="right">{t('settlement.month.col.manmonths')}</Th>
+                    <Th>{t('settlement.month.col.action')}</Th>
+                  </tr>
+                </thead>
+                <tbody>
                   {anomalies.map((a) => {
                     const fix = fixOf(a)
                     return (
-                      <TableRow key={`${a.month}-${a.employee_id}-${a.project_id}-${a.reason}`}>
-                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{a.month}</TableCell>
-                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{a.employee_name}</TableCell>
-                        <TableCell>{a.project_name || '-'}</TableCell>
-                        <TableCell>{a.department_name || '-'}</TableCell>
-                        <TableCell>{t(`settlement.month.reason.${a.reason}`, { defaultValue: a.reason })}</TableCell>
-                        <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{manmonths(a.manmonths)}</TableCell>
-                        <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      <tr key={`${a.month}-${a.employee_id}-${a.project_id}-${a.reason}`}>
+                        <Td sx={{ whiteSpace: 'nowrap' }}>{a.month}</Td>
+                        <Td sx={{ whiteSpace: 'nowrap' }}>{a.employee_name}</Td>
+                        <Td>{a.project_name || '-'}</Td>
+                        <Td>{a.department_name || '-'}</Td>
+                        <Td>{t(`settlement.month.reason.${a.reason}`, { defaultValue: a.reason })}</Td>
+                        <Td align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{manmonths(a.manmonths)}</Td>
+                        <Td sx={{ whiteSpace: 'nowrap' }}>
                           {fix ? (
                             <Button size="small" onClick={() => navigate(fix.to)}>{fix.label}</Button>
                           ) : (
                             <Typography variant="caption" color="text.secondary">{t('settlement.month.anomaly.fixRate')}</Typography>
                           )}
-                        </TableCell>
-                      </TableRow>
+                        </Td>
+                      </tr>
                     )
                   })}
-                </TableBody>
+                </tbody>
               </Table>
             </Box>
           </Section>

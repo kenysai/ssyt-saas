@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import {
-  Box, Card, Typography, TextField, Table, TableHead, TableBody, TableRow, TableCell,
-  TableContainer, Chip, CircularProgress, Stack, ToggleButtonGroup, ToggleButton,
+  Box, Card, Typography, TextField, Chip, CircularProgress, Stack, ToggleButtonGroup, ToggleButton,
   Tooltip, InputAdornment, Avatar,
 } from '@mui/material'
 import { Search as SearchIcon } from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { PageToolbar, CONTROL_HEIGHT } from '../../../components/PageToolbar'
+import { Table, Td, Th } from '@/ui'
 import { assetApi, AssetStatus, ASSET_TYPE_LABELS, ASSET_STATUS_LABELS } from '../api'
 
 const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'error' | 'info'> = {
@@ -176,26 +176,26 @@ export function AssetReportPage() {
               }
             >
               {employees.length ? (
-                <TableContainer sx={{ flex: 1, minHeight: 0 }}>
-                  <Table size="small" stickyHeader>
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>{t('assetReport.col.employee')}</TableCell>
-                        <TableCell align="right" sx={{ width: 72 }}>{t('assetReport.col.count')}</TableCell>
-                        <TableCell>{t('assetReport.col.heldDevices')}</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
+                <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+                  <Table>
+                    <thead>
+                      <tr>
+                        <Th>{t('assetReport.col.employee')}</Th>
+                        <Th align="right" sx={{ width: 72 }}>{t('assetReport.col.count')}</Th>
+                        <Th>{t('assetReport.col.heldDevices')}</Th>
+                      </tr>
+                    </thead>
+                    <tbody>
                       {employees.map(ea => (
-                        <TableRow key={ea.employee_id} hover>
-                          <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        <tr key={ea.employee_id}>
+                          <Td sx={{ whiteSpace: 'nowrap' }}>
                             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                               <Avatar sx={{ width: 24, height: 24, fontSize: 12 }}>{ea.employee_name.slice(0, 1)}</Avatar>
                               <span>{ea.employee_name}</span>
                             </Stack>
-                          </TableCell>
-                          <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{ea.assets.length}</TableCell>
-                          <TableCell>
+                          </Td>
+                          <Td align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{ea.assets.length}</Td>
+                          <Td>
                             <Stack direction="row" sx={{ gap: 0.5, flexWrap: 'nowrap', minWidth: 0 }}>
                               {ea.assets.slice(0, MAX_CHIPS).map((name, i) => (
                                 <Chip key={i} size="small" label={name} variant="outlined" sx={{ maxWidth: 150 }} />
@@ -206,12 +206,12 @@ export function AssetReportPage() {
                                 </Tooltip>
                               )}
                             </Stack>
-                          </TableCell>
-                        </TableRow>
+                          </Td>
+                        </tr>
                       ))}
-                    </TableBody>
+                    </tbody>
                   </Table>
-                </TableContainer>
+                </Box>
               ) : <Empty text={empQuery ? t('assetReport.noMatch') : t('assetReport.noAssigned')} />}
             </Section>
           </Box>
@@ -226,34 +226,34 @@ export function AssetReportPage() {
           {snapshotLoading ? (
             <Box sx={{ p: 3 }}><CircularProgress size={24} /></Box>
           ) : snapshot.length ? (
-            <TableContainer sx={{ flex: 1, minHeight: 0 }}>
-              <Table size="small" stickyHeader>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>{t('assetReport.col.deviceName')}</TableCell>
-                    <TableCell>{t('assetReport.col.serialNumber')}</TableCell>
-                    <TableCell>{t('assetReport.col.type')}</TableCell>
-                    <TableCell>{t('assetReport.col.brandModel')}</TableCell>
-                    <TableCell>{t('assetReport.col.status')}</TableCell>
-                    <TableCell>{t('assetReport.col.assignee')}</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
+            <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>{t('assetReport.col.deviceName')}</Th>
+                    <Th>{t('assetReport.col.serialNumber')}</Th>
+                    <Th>{t('assetReport.col.type')}</Th>
+                    <Th>{t('assetReport.col.brandModel')}</Th>
+                    <Th>{t('assetReport.col.status')}</Th>
+                    <Th>{t('assetReport.col.assignee')}</Th>
+                  </tr>
+                </thead>
+                <tbody>
                   {snapshot.map(s => (
-                    <TableRow key={s.id} hover>
-                      <TableCell>{s.name}</TableCell>
-                      <TableCell sx={{ fontFamily: 'monospace' }}>{s.serial_number ?? '-'}</TableCell>
-                      <TableCell>{ASSET_TYPE_LABELS[s.asset_type]}</TableCell>
-                      <TableCell>{[s.brand, s.model].filter(Boolean).join(' ') || '-'}</TableCell>
-                      <TableCell>
+                    <tr key={s.id}>
+                      <Td>{s.name}</Td>
+                      <Td sx={{ fontFamily: 'monospace' }}>{s.serial_number ?? '-'}</Td>
+                      <Td>{ASSET_TYPE_LABELS[s.asset_type]}</Td>
+                      <Td>{[s.brand, s.model].filter(Boolean).join(' ') || '-'}</Td>
+                      <Td>
                         <Chip size="small" label={ASSET_STATUS_LABELS[s.status]} color={STATUS_COLORS[s.status]} />
-                      </TableCell>
-                      <TableCell>{s.assignee_name ?? '-'}</TableCell>
-                    </TableRow>
+                      </Td>
+                      <Td>{s.assignee_name ?? '-'}</Td>
+                    </tr>
                   ))}
-                </TableBody>
+                </tbody>
               </Table>
-            </TableContainer>
+            </Box>
           ) : <Empty text={t('assetReport.noSnapshotData')} />}
         </Section>
       )}

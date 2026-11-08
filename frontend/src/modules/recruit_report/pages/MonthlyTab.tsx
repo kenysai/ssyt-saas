@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Box, Button, Card, CardContent, FormControl, InputLabel, MenuItem, Select, Typography } from '@mui/material'
 import { CheckCircle as CheckIcon, Description as ResumeIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
@@ -36,7 +36,7 @@ export function MonthlyTab() {
   const data = dataOf(res)
   const failed = loadFailed(isError, res)
 
-  const cycleColumns: GridColDef<JobCycle>[] = [
+  const cycleColumns: ColumnDef<JobCycle>[] = [
     { field: 'job_title', headerName: t('recruitReport.column.job'), flex: 1, minWidth: 200, valueGetter: (_, row) => t('recruitReport.label.jobAndTeam', { job: row.job_title, team: row.project_team }) },
     { field: 'onboarded_count', headerName: t('recruitReport.column.onboarded'), width: 110, type: 'number' },
     { field: 'avg_days', headerName: t('recruitReport.column.avgCycle'), width: 150, type: 'number', valueFormatter: (v: number) => t('recruitReport.label.days', { value: fmtDays(v) }) },

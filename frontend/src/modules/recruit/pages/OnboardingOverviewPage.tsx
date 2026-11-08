@@ -5,7 +5,7 @@ import {
   Select, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material'
 import { Close as CloseIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
-import type { GridColDef, GridSortModel } from '@mui/x-data-grid'
+import type { ColumnDef, SortModel } from '@/components/table/types'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DataTable, InfoHint, ListPageShell, PageStats, DEFAULT_PAGE_SIZE } from '@/components'
@@ -22,13 +22,13 @@ const SORTS: Record<string, [OnboardingSort, OnboardingSort]> = {
   updated_at: ['updated_asc', 'updated_desc'],
 }
 
-const sortFromModel = (model: GridSortModel): OnboardingSort => {
+const sortFromModel = (model: SortModel): OnboardingSort => {
   const s = model[0]
   const pair = s ? SORTS[s.field] : undefined
   return pair ? pair[s.sort === 'desc' ? 1 : 0] : 'date_asc'
 }
 
-const DEFAULT_SORT: GridSortModel = [{ field: 'onboard_date', sort: 'asc' }]
+const DEFAULT_SORT: SortModel = [{ field: 'onboard_date', sort: 'asc' }]
 
 // The overview of everyone waiting to start: who, with which offer, on which day, and how close that day is.
 // It shows the candidates the user may see; the figures above the table ignore the filters.
@@ -45,7 +45,7 @@ export function OnboardingOverviewPage() {
     const fromUrl = searchParams.get('risk')
     return ONBOARDING_RISKS.find((r) => r === fromUrl) ?? 'all'
   })
-  const [sortModel, setSortModel] = useState<GridSortModel>(DEFAULT_SORT)
+  const [sortModel, setSortModel] = useState<SortModel>(DEFAULT_SORT)
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [open, setOpen] = useState<OnboardingItem | null>(null)
 
@@ -84,7 +84,7 @@ export function OnboardingOverviewPage() {
   const rows = overview?.items ?? []
   const num = (n: number | undefined) => (typeof n === 'number' ? n : 0)
 
-  const columns: GridColDef<OnboardingItem>[] = [
+  const columns: ColumnDef<OnboardingItem>[] = [
     {
       field: 'name',
       headerName: t('recruit.column.onboarding.name'),

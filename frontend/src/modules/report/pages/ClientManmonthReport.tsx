@@ -1,5 +1,5 @@
 import { Chip, MenuItem, Select, FormControl, InputLabel } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -82,7 +82,7 @@ export function ClientManmonthReport() {
     enabled: !!range.start && !!range.end,
   })
 
-  const columns: GridColDef<ClientManmonthItem>[] = useMemo(() => [
+  const columns: ColumnDef<ClientManmonthItem>[] = useMemo(() => [
     {
       field: 'client_name',
       headerName: t('report.clientManmonth.col.clientName'),
@@ -129,7 +129,7 @@ export function ClientManmonthReport() {
           width: 90,
           valueGetter: (_: unknown, row: ClientManmonthItem) =>
             Number(row.monthly_man_months?.[m] || 0).toFixed(2),
-        } satisfies GridColDef<ClientManmonthItem>))
+        } satisfies ColumnDef<ClientManmonthItem>))
       : []),
   ], [t, monthList])
 

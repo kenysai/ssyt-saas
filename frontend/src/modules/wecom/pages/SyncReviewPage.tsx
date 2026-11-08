@@ -6,7 +6,7 @@ import {
   Check as ApproveIcon, Close as RejectIcon, DoneAll as ApproveAllIcon, Refresh as RefreshIcon,
   CloudDownload as SyncIcon,
 } from '@mui/icons-material'
-import { GridColDef, type GridRowSelectionModel, type GridSortModel } from '@mui/x-data-grid'
+import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast, DataTable, ListPageShell, PageToolbar, SelectionBar, DEFAULT_PAGE_SIZE } from '@/components'
@@ -140,9 +140,9 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   const canSync = useAuthStore(s => s.hasPermission(SYNC_PERMISSION[entityType]))
 
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
+  const [sortModel, setSortModel] = useState<SortModel>([])
   const [statusFilter, setStatusFilter] = useState<'' | PendingChangeStatus>('pending')
-  const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
+  const [selection, setSelection] = useState<RowSelection>({ type: 'include', ids: new Set() })
   const selectedIds = Array.from(selection.ids, Number)
   const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
   const [batchLoading, setBatchLoading] = useState(false)
@@ -269,7 +269,7 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
     )
   }
 
-  const columns: GridColDef[] = [
+  const columns: ColumnDef[] = [
     { field: 'wecom_id', headerName: t('wecom.sync.review.wecomId'), width: 130 },
     {
       field: 'entity_name',

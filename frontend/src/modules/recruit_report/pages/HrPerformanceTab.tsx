@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Box, FormControl, InputLabel, MenuItem, Select, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DataTable, PageStats } from '@/components'
@@ -29,8 +29,8 @@ export function HrPerformanceTab() {
   const failed = loadFailed(isError, res)
   const windowLabel = days === 3650 ? t('recruitReport.filter.windowAll') : t('recruitReport.filter.windowDays', { count: days })
 
-  const num = (field: keyof HRPerfRow, headerName: string, width = 96): GridColDef<HRPerfRow> => ({ field, headerName, width, type: 'number' })
-  const columns: GridColDef<HRPerfRow>[] = [
+  const num = (field: keyof HRPerfRow, headerName: string, width = 96): ColumnDef<HRPerfRow> => ({ field, headerName, width, type: 'number' })
+  const columns: ColumnDef<HRPerfRow>[] = [
     { field: 'user_name', headerName: t('recruitReport.column.hr'), flex: 1, minWidth: 140 },
     num('new_resumes', t('recruitReport.column.newResumes'), 100),
     num('new_resumes_pool', t('recruitReport.column.newPool'), 120),

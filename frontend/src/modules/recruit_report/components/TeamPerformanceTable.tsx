@@ -1,5 +1,5 @@
 import { Card, CardContent, Typography } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { useTranslation } from 'react-i18next'
 import type { TeamPerf } from '../api'
 import { fmtDays, fmtPct } from '../utils'
@@ -9,7 +9,7 @@ import { MiniTable } from './MiniTable'
 // (the whole stock, a week's batch, a month's batch).
 export function TeamPerformanceTable({ rows, hint }: { rows: TeamPerf[]; hint: string }) {
   const { t } = useTranslation()
-  const columns: GridColDef<TeamPerf>[] = [
+  const columns: ColumnDef<TeamPerf>[] = [
     { field: 'rank', headerName: t('recruitReport.column.rank'), width: 80, sortable: false, valueGetter: (_, row) => rows.indexOf(row) + 1 },
     { field: 'project_team', headerName: t('recruitReport.column.team'), flex: 1, minWidth: 160 },
     { field: 'total', headerName: t('recruitReport.column.candidates'), width: 110, type: 'number' },

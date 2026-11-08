@@ -1,4 +1,6 @@
-import { Alert, Box, Button, Chip, LinearProgress, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, LinearProgress, Paper, Typography } from '@mui/material'
+import { Table } from 'antd'
+import { Text } from '@/ui'
 import { AutoAwesome as ScoreIcon } from '@mui/icons-material'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -92,24 +94,36 @@ export function AIEvaluationPanel({ candidate, canEdit, onChanged }: AIEvaluatio
         </Box>
         {mandatory.items.length > 0 ? (
           <>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>{t('recruit.intake.mandatory.requirement')}</TableCell>
-                  <TableCell sx={{ width: 90 }}>{t('recruit.intake.mandatory.verdict')}</TableCell>
-                  <TableCell>{t('recruit.intake.mandatory.evidenceColumn')}</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {mandatory.items.map((it, i) => (
-                  <TableRow key={i}>
-                    <TableCell sx={{ verticalAlign: 'top' }}>{it.requirement}</TableCell>
-                    <TableCell sx={{ verticalAlign: 'top', color: it.met ? 'success.main' : 'error.main', fontWeight: 600 }}>{t(it.met ? 'recruit.intake.mandatory.met' : 'recruit.intake.mandatory.unmet')}</TableCell>
-                    <TableCell sx={{ verticalAlign: 'top', color: 'text.secondary' }}>{it.evidence || '-'}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <Table
+              size="small"
+              pagination={false}
+              rowKey="key"
+              dataSource={mandatory.items.map((it, i) => ({ key: i, ...it }))}
+              columns={[
+                {
+                  title: t('recruit.intake.mandatory.requirement'),
+                  dataIndex: 'requirement',
+                  onCell: () => ({ style: { verticalAlign: 'top' } }),
+                },
+                {
+                  title: t('recruit.intake.mandatory.verdict'),
+                  dataIndex: 'met',
+                  width: 90,
+                  onCell: () => ({ style: { verticalAlign: 'top' } }),
+                  render: (met: boolean) => (
+                    <Text variant="inherit" color={met ? 'success.main' : 'error.main'} sx={{ fontWeight: 600 }}>
+                      {t(met ? 'recruit.intake.mandatory.met' : 'recruit.intake.mandatory.unmet')}
+                    </Text>
+                  ),
+                },
+                {
+                  title: t('recruit.intake.mandatory.evidenceColumn'),
+                  dataIndex: 'evidence',
+                  onCell: () => ({ style: { verticalAlign: 'top' } }),
+                  render: (evidence: string) => <Text variant="inherit" color="text.secondary">{evidence || '-'}</Text>,
+                },
+              ]}
+            />
             {mandatory.summary && <Typography variant="body2" sx={{ mt: 1 }} color={mandatory.passed ? 'success.main' : 'error.main'}>{mandatory.summary}</Typography>}
           </>
         ) : (

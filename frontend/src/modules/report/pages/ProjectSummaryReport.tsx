@@ -1,5 +1,5 @@
 import { FormControl, InputLabel, MenuItem, Select } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -47,7 +47,7 @@ export function ProjectSummaryReport() {
     queryFn: () => reportApi.getAllPages<ProjectSummary>('/project-summary', status ? { status } : undefined),
   })
 
-  const columns: GridColDef<ProjectSummary>[] = useMemo(() => [
+  const columns: ColumnDef<ProjectSummary>[] = useMemo(() => [
     { field: 'project_code', headerName: t('report.project.col.projectCode'), width: 120, valueGetter: orDash },
     { field: 'project_name', headerName: t('report.project.col.projectName'), flex: 1.2, minWidth: 160 },
     { field: 'client_name', headerName: t('report.project.col.client'), width: 140 },

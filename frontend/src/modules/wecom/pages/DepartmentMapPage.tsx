@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell,
-  TableHead, TableRow, TextField, Tooltip, Typography,
+  Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle,
+  TextField, Tooltip, Typography,
 } from '@mui/material'
 import { useToast } from '@/components'
+import { Table, Td, Th } from '@/ui'
 import { apiErrorMessage } from '@/utils/apiError'
 import { DepartmentDiff } from '../components/DepartmentDiff'
 import { wecomApi, type DepartmentMapChange, type DepartmentMapItem, type FillSummary, type LocalDepartmentRef } from '../api'
@@ -113,26 +114,26 @@ export function DepartmentMapPage() {
           </Box>
 
           <Box sx={{ flex: 1, minHeight: 280, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
-            <Table size="small" stickyHeader>
-              <TableHead>
-                <TableRow>
-                  <TableCell>{t('wecom.deptMap.column.wecom')}</TableCell>
-                  <TableCell align="right" sx={{ width: 90 }}>{t('wecom.deptMap.column.employees')}</TableCell>
-                  <TableCell sx={{ width: 380 }}>{t('wecom.deptMap.column.local')}</TableCell>
-                  <TableCell sx={{ width: 240 }}>{t('wecom.deptMap.column.hint')}</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>{t('wecom.deptMap.column.wecom')}</Th>
+                  <Th align="right" sx={{ width: 90 }}>{t('wecom.deptMap.column.employees')}</Th>
+                  <Th sx={{ width: 380 }}>{t('wecom.deptMap.column.local')}</Th>
+                  <Th sx={{ width: 240 }}>{t('wecom.deptMap.column.hint')}</Th>
+                </tr>
+              </thead>
+              <tbody>
                 {items.map((item) => {
                   const chosen = current(item)
                   return (
-                    <TableRow key={item.wx_dept_id} hover>
-                      <TableCell>
+                    <tr key={item.wx_dept_id}>
+                      <Td>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>{item.name}</Typography>
                         <Typography variant="caption" color="text.secondary">{item.path}</Typography>
-                      </TableCell>
-                      <TableCell align="right">{item.employee_count}</TableCell>
-                      <TableCell>
+                      </Td>
+                      <Td align="right">{item.employee_count}</Td>
+                      <Td>
                         <Autocomplete
                           size="small"
                           options={departments}
@@ -148,8 +149,8 @@ export function DepartmentMapPage() {
                             />
                           )}
                         />
-                      </TableCell>
-                      <TableCell>
+                      </Td>
+                      <Td>
                         {!chosen && item.suggestion && (
                           <Tooltip title={item.suggestion.department.path}>
                             <Chip
@@ -166,11 +167,11 @@ export function DepartmentMapPage() {
                         {!chosen && !item.suggestion && item.employee_count > 0 && (
                           <Chip size="small" color="warning" variant="outlined" label={t('wecom.deptMap.needsChoice')} />
                         )}
-                      </TableCell>
-                    </TableRow>
+                      </Td>
+                    </tr>
                   )
                 })}
-              </TableBody>
+              </tbody>
             </Table>
           </Box>
 

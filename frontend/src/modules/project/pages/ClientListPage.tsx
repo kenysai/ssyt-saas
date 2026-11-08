@@ -15,7 +15,7 @@ import {
   Tooltip,
 } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon, Upload as UploadIcon, Download as DownloadIcon, Refresh as RefreshIcon } from '@mui/icons-material'
-import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
+import type { ColumnDef, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { clientApi, type Client, type CreateClientRequest, type ImportClientRow, type ImportClientResult, type ImportClientResultRow } from '../api'
 import { useToast, ConfirmDialog, ImportDialog, PageToolbar, DataTable, ListPageShell, DEFAULT_PAGE_SIZE } from '@/components'
@@ -40,7 +40,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
+  const [sortModel, setSortModel] = useState<SortModel>([])
   const debouncedSearch = useDebouncedValue(search)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingClient, setEditingClient] = useState<Client | null>(null)
@@ -226,7 +226,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
     }
   }
 
-  const columns: GridColDef[] = useMemo(() => [
+  const columns: ColumnDef[] = useMemo(() => [
     { field: 'name', headerName: t('project.client.column.name'), flex: 1.2, minWidth: 160 },
     { field: 'short_name', headerName: t('project.client.column.shortName'), width: 100 },
     { field: 'industry', headerName: t('project.client.column.industry'), width: 110 },

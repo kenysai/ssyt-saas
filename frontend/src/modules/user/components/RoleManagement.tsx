@@ -25,7 +25,7 @@ import {
   Grid,
 } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material'
-import { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { userApi, type Role, type Permission, type MenuDef } from '../api'
 import { missingNeeds } from '../menuNeeds'
 import { InfoHint, useToast, DataTable, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components'
@@ -317,7 +317,7 @@ export function RoleManagement() {
     )
   }
 
-  const columns: GridColDef[] = [
+  const columns: ColumnDef[] = [
     { field: 'code', headerName: t('role.field.code'), width: 140 },
     { field: 'name', headerName: t('role.field.name'), width: 140 },
     { field: 'description', headerName: t('role.field.description'), flex: 1, minWidth: 160 },

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, IconButton, InputAdornment, MenuItem, Switch, TextField, Typography } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, useToast, DEFAULT_PAGE_SIZE } from '@/components'
@@ -107,7 +107,7 @@ export function WorkplaceSettings() {
     })
   }
 
-  const columns: GridColDef<Workplace>[] = [
+  const columns: ColumnDef<Workplace>[] = [
     { field: 'name', headerName: t('workplace.column.name'), flex: 1, minWidth: 140 },
     {
       field: 'type',

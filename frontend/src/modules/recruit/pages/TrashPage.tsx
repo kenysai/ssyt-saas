@@ -6,7 +6,7 @@ import {
 import {
   DeleteForever as PurgeIcon, Refresh as RefreshIcon, Restore as RestoreIcon, RestoreFromTrash as BatchRestoreIcon, Search as SearchIcon, WarningAmber as WarningIcon,
 } from '@mui/icons-material'
-import type { GridColDef, GridRowSelectionModel, GridSortModel } from '@mui/x-data-grid'
+import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
@@ -41,8 +41,8 @@ export function TrashPage() {
   const [keyword, setKeyword] = useState('')
   const [dupOnly, setDupOnly] = useState(false)
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
-  const [selection, setSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
+  const [sortModel, setSortModel] = useState<SortModel>([])
+  const [selection, setSelection] = useState<RowSelection>({ type: 'include', ids: new Set() })
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [conflict, setConflict] = useState<Conflict | null>(null)
 
@@ -132,7 +132,7 @@ export function TrashPage() {
 
   const busy = restore.isPending || restoreBatch.isPending || purge.isPending || purgeMany.isPending
 
-  const columns: GridColDef<CandidateListItem>[] = [
+  const columns: ColumnDef<CandidateListItem>[] = [
     {
       field: 'name',
       headerName: t('recruit.column.candidate'),

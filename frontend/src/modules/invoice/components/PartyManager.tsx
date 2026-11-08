@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Grid, IconButton, TextField } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon } from '@mui/icons-material'
-import { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { ConfirmDialog, DataTable, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -83,7 +83,7 @@ export function PartyManager() {
     setDialogOpen(true)
   }
 
-  const columns: GridColDef<SavedParty>[] = useMemo(() => [
+  const columns: ColumnDef<SavedParty>[] = useMemo(() => [
     // The client the entity is invoiced for (a client can have several entities); filled in by the projects.
     { field: 'client_name', headerName: t('invoice.column.client'), width: 160 },
     { field: 'name', headerName: t('invoice.column.partyName'), flex: 1, minWidth: 200 },

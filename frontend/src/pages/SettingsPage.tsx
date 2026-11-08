@@ -1,10 +1,11 @@
-import { Alert, Box, TextField, Button, Switch, Checkbox, Radio, RadioGroup, Tabs, Tab, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText, Tooltip, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
+import { Alert, Box, TextField, Button, Switch, Checkbox, Radio, RadioGroup, Tabs, Tab, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText, Tooltip } from '@mui/material'
 import { useState, useMemo } from 'react'
+import { Table } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon, Download as DownloadIcon, SettingsSuggest as SettingsSuggestIcon, Storage as StorageIcon, CheckCircleOutlined as CheckCircleOutlineIcon } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '@/api/client'
-import { meApi, passkeyApi } from '@/modules/user/api'
+import { meApi, passkeyApi, type PasskeyInfo } from '@/modules/user/api'
 import { isInWeComClient } from '@/utils/wecom'
 import { prepareCreationOptions, serializeCredential } from '@/utils/webauthn'
 import { SyncPanel } from '@/modules/wecom/pages/SyncReviewPage'
@@ -1747,32 +1748,37 @@ function PasskeySettings() {
       ) : passkeys.length === 0 ? (
         <Typography variant="body2" color="text.secondary">{t('settings.passkey.empty')}</Typography>
       ) : (
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>{t('settings.passkey.name')}</TableCell>
-              <TableCell>{t('settings.passkey.addedAt')}</TableCell>
-              <TableCell>{t('settings.passkey.lastUsed')}</TableCell>
-              <TableCell align="right">{t('common.label.actions')}</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {passkeys.map((pk) => (
-              <TableRow key={pk.id}>
-                <TableCell>{pk.name}</TableCell>
-                <TableCell>{new Date(pk.created_at).toLocaleDateString()}</TableCell>
-                <TableCell>{pk.last_used_at ? new Date(pk.last_used_at).toLocaleDateString() : '—'}</TableCell>
-                <TableCell align="right">
-                  <Tooltip title={t('common.action.delete')}>
-                    <IconButton size="small" color="error" onClick={() => setDeleteConfirm(pk.id)}>
-                      <DeleteIcon fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <Table
+          size="small"
+          pagination={false}
+          rowKey="id"
+          dataSource={passkeys}
+          columns={[
+            { title: t('settings.passkey.name'), dataIndex: 'name' },
+            {
+              title: t('settings.passkey.addedAt'),
+              key: 'addedAt',
+              render: (_, pk: PasskeyInfo) => new Date(pk.created_at).toLocaleDateString(),
+            },
+            {
+              title: t('settings.passkey.lastUsed'),
+              key: 'lastUsed',
+              render: (_, pk: PasskeyInfo) => (pk.last_used_at ? new Date(pk.last_used_at).toLocaleDateString() : '—'),
+            },
+            {
+              title: t('common.label.actions'),
+              key: 'actions',
+              align: 'right' as const,
+              render: (_, pk: PasskeyInfo) => (
+                <Tooltip title={t('common.action.delete')}>
+                  <IconButton size="small" color="error" onClick={() => setDeleteConfirm(pk.id)}>
+                    <DeleteIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              ),
+            },
+          ]}
+        />
       )}
 
       {/* Name dialog for new passkey */}

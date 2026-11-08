@@ -36,7 +36,7 @@ import {
   Link as LinkIcon,
   ContentCopy as CopyIcon,
 } from '@mui/icons-material'
-import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
+import type { ColumnDef, SortModel } from '@/components/table/types'
 import { userApi, type User, type Role } from '../api'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
 import { useToast, PageToolbar, DataTable, ListPageShell, InfoHint, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components'
@@ -56,7 +56,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   const debouncedSearch = useDebouncedValue(search)
   const [statusFilter, setStatusFilter] = useState('')
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
+  const [sortModel, setSortModel] = useState<SortModel>([])
 
   // Role assignment dialog
   const [roleDialogOpen, setRoleDialogOpen] = useState(false)
@@ -245,7 +245,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
 
   const detail = userDetailData?.data ?? null
 
-  const columns: GridColDef[] = useMemo(() => [
+  const columns: ColumnDef[] = useMemo(() => [
     { field: 'username', headerName: t('user.field.username'), width: 140 },
     { field: 'name', headerName: t('common.label.name'), width: 120 },
     {
@@ -319,7 +319,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
           </IconButton>
         </Box>
       ),
-    } satisfies GridColDef] : []),
+    } satisfies ColumnDef] : []),
   ], [t, isAdmin, handleOpenEditDialog])
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['users'] })

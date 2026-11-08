@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Box, Chip } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { statusLabel } from '@/modules/recruit/utils'
@@ -35,7 +35,7 @@ export function JobsBlock({ range, isFresh, onExport, exporting, onRetry }: Bloc
   })
   const data = dataOf(res)
 
-  const columns: GridColDef<JobRow>[] = [
+  const columns: ColumnDef<JobRow>[] = [
     { field: 'title', headerName: t('recruitReport.column.job'), flex: 1, minWidth: 180 },
     { field: 'project_team', headerName: t('recruitReport.column.team'), width: 130 },
     { field: 'headcount', headerName: t('recruitReport.column.headcount'), width: 90, type: 'number' },

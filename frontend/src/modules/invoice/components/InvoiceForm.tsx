@@ -4,9 +4,10 @@ import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert, Autocomplete, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel,
-  Grid, IconButton, InputLabel, MenuItem, Select, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+  Grid, IconButton, InputLabel, MenuItem, Select, TextField, Typography,
 } from '@mui/material'
 import { Add as AddIcon, Delete as DeleteIcon, FolderOpen as ProjectImportIcon } from '@mui/icons-material'
+import { Table, Td, Th } from '@/ui'
 import { InfoHint, useToast } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
 import { CURRENCIES, MAX_INVOICE_ITEMS, downloadInvoicePdf, invoiceApi, type CreateInvoiceRequest, type Invoice, type InvoiceDetail } from '../api'
@@ -369,42 +370,42 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
 
         <SectionTitle>{t('invoice.label.sectionItems')}</SectionTitle>
         <Grid size={{ xs: 12 }}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell sx={{ width: 110 }}>{t('invoice.field.quantity')}</TableCell>
-                <TableCell>{t('invoice.field.description')}</TableCell>
-                <TableCell sx={{ width: 150 }}>{t('invoice.field.unitPrice')}</TableCell>
-                <TableCell sx={{ width: 150 }} align="right">{t('invoice.field.amount')}</TableCell>
-                <TableCell sx={{ width: 48 }} />
-              </TableRow>
-            </TableHead>
-            <TableBody>
+          <Table>
+            <thead>
+              <tr>
+                <Th sx={{ width: 110 }}>{t('invoice.field.quantity')}</Th>
+                <Th>{t('invoice.field.description')}</Th>
+                <Th sx={{ width: 150 }}>{t('invoice.field.unitPrice')}</Th>
+                <Th align="right" sx={{ width: 150 }}>{t('invoice.field.amount')}</Th>
+                <Th sx={{ width: 48 }} />
+              </tr>
+            </thead>
+            <tbody>
               {items.map((it, i) => (
-                <TableRow key={i}>
-                  <TableCell>
+                <tr key={i}>
+                  <Td>
                     <TextField size="small" value={it.quantity} onChange={(e) => setItem(i, { quantity: e.target.value })}
                       slotProps={{ htmlInput: { 'aria-label': `${t('invoice.field.quantity')} ${i + 1}`, inputMode: 'decimal' } }} />
-                  </TableCell>
-                  <TableCell>
+                  </Td>
+                  <Td>
                     <TextField size="small" fullWidth multiline minRows={1} value={it.description} onChange={(e) => setItem(i, { description: e.target.value })}
                       slotProps={{ htmlInput: { 'aria-label': `${t('invoice.field.description')} ${i + 1}` } }} />
-                  </TableCell>
-                  <TableCell>
+                  </Td>
+                  <Td>
                     <TextField size="small" value={it.unit_price} onChange={(e) => setItem(i, { unit_price: e.target.value })}
                       slotProps={{ htmlInput: { 'aria-label': `${t('invoice.field.unitPrice')} ${i + 1}`, inputMode: 'decimal' } }} />
-                  </TableCell>
-                  <TableCell align="right">{totals.amounts[i] === null ? '-' : formatMoney(form.currency, totals.amounts[i]!)}</TableCell>
-                  <TableCell>
+                  </Td>
+                  <Td align="right">{totals.amounts[i] === null ? '-' : formatMoney(form.currency, totals.amounts[i]!)}</Td>
+                  <Td>
                     {items.length > 1 && (
                       <IconButton size="small" aria-label={`${t('invoice.action.removeItem')} ${i + 1}`} onClick={() => setItems((list) => list.filter((_, n) => n !== i))}>
                         <DeleteIcon fontSize="small" />
                       </IconButton>
                     )}
-                  </TableCell>
-                </TableRow>
+                  </Td>
+                </tr>
               ))}
-            </TableBody>
+            </tbody>
           </Table>
           <Button startIcon={<AddIcon />} sx={{ mt: 1 }} disabled={items.length >= MAX_INVOICE_ITEMS} onClick={() => setItems((list) => [...list, newItem()])}>
             {t('invoice.action.addItem')}

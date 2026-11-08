@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, Switch, TextField, Typography } from '@mui/material'
 import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, ArrowUpward as UpIcon, ArrowDownward as DownIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, InfoHint, useToast, DEFAULT_PAGE_SIZE } from '@/components'
@@ -85,7 +85,7 @@ export function BaseCitySettings() {
     saveMutation.mutate({ name: form.name.trim(), is_active: form.is_active })
   }
 
-  const columns: GridColDef<BaseCity>[] = [
+  const columns: ColumnDef<BaseCity>[] = [
     { field: 'order', headerName: t('baseCity.column.order'), width: 80, sortable: false, valueGetter: (_, row) => cities.findIndex((c) => c.id === row.id) + 1 },
     { field: 'name', headerName: t('baseCity.column.name'), flex: 1, minWidth: 140, sortable: false },
     {
@@ -135,7 +135,6 @@ export function BaseCitySettings() {
         <DataTable
           rows={cities}
           columns={columns}
-          disableColumnMenu
           initialState={{ pagination: { paginationModel: { pageSize: DEFAULT_PAGE_SIZE } } }}
           localeText={{ noRowsLabel: t('baseCity.message.empty') }}
         />

@@ -1,12 +1,11 @@
-import { Box, Button } from '@mui/material'
-import { UnfoldLess as UnfoldLessIcon, UnfoldMore as UnfoldMoreIcon } from '@mui/icons-material'
+import { Button, Table } from 'antd'
+import type { TableColumnType } from 'antd'
+import { NodeCollapseOutlined, NodeExpandOutlined } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { MaterialReactTable, useMaterialReactTable, type MRT_ColumnDef } from 'material-react-table'
-import { MRT_Localization_EN } from 'material-react-table/locales/en'
-import { MRT_Localization_ZH_HANS } from 'material-react-table/locales/zh-Hans'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type Key } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PageStats } from '@/components'
+import { Box } from '@/ui'
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
@@ -21,9 +20,11 @@ interface DepartmentSummary {
   avg_allocation: number
 }
 
+// antd builds the tree from `children` and draws a toggle only on a row that has them,
+// so a leaf keeps no `children` field at all (an empty array would still get an icon).
 interface DepartmentNode extends DepartmentSummary {
   subtree_employee_count: number
-  subRows: DepartmentNode[]
+  children?: DepartmentNode[]
 }
 
 const QUERY_KEY = ['reports', 'department-summary']
@@ -34,25 +35,41 @@ function buildTree(items: DepartmentSummary[]): DepartmentNode[] {
   const roots: DepartmentNode[] = []
   const stack: DepartmentNode[] = []
   for (const item of items) {
-    const node: DepartmentNode = { ...item, subtree_employee_count: item.employee_count, subRows: [] }
+    const node: DepartmentNode = { ...item, subtree_employee_count: item.employee_count }
     while (stack.length > 0 && stack[stack.length - 1].depth >= node.depth) stack.pop()
     const parent = stack[stack.length - 1]
-    if (parent) parent.subRows.push(node)
-    else roots.push(node)
+    if (parent) {
+      if (!parent.children) parent.children = []
+      parent.children.push(node)
+    } else {
+      roots.push(node)
+    }
     stack.push(node)
   }
   const rollUp = (node: DepartmentNode): number => {
-    node.subtree_employee_count = node.employee_count + node.subRows.reduce((sum, child) => sum + rollUp(child), 0)
+    const children = node.children ?? []
+    node.subtree_employee_count = node.employee_count + children.reduce((sum, child) => sum + rollUp(child), 0)
     return node.subtree_employee_count
   }
   roots.forEach(rollUp)
   return roots
 }
 
-const CENTER = { align: 'center' as const }
+const rowKey = (row: DepartmentNode) => String(row.department_id)
+
+// The keys of the rows antd gives an expand toggle: the departments that have children.
+function expandableKeysOf(nodes: readonly DepartmentNode[], keys: string[] = []): string[] {
+  for (const node of nodes) {
+    if (node.children?.length) {
+      keys.push(rowKey(node))
+      expandableKeysOf(node.children, keys)
+    }
+  }
+  return keys
+}
 
 export function DepartmentSummaryReport() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
   const { exportReport, exportLoading } = useExport()
@@ -63,83 +80,50 @@ export function DepartmentSummaryReport() {
   })
 
   const tree = useMemo(() => buildTree(items), [items])
+  const allExpandedKeys = useMemo(() => expandableKeysOf(tree), [tree])
+  // `null` means "the whole tree is open", which is how the report arrives; the toolbar
+  // collapses or reopens it. The rows land after the first render, so the default cannot be
+  // read from the data at mount, and an explicit key list would go stale on every refetch.
+  const [expandedKeys, setExpandedKeys] = useState<readonly Key[] | null>(null)
 
-  const columns = useMemo<MRT_ColumnDef<DepartmentNode>[]>(() => [
-    { accessorKey: 'department_name', header: t('report.dept.col.deptName'), size: 260 },
+  const columns = useMemo<TableColumnType<DepartmentNode>[]>(() => [
+    { dataIndex: 'department_name', title: t('report.dept.col.deptName'), width: 260 },
     {
-      accessorKey: 'subtree_employee_count',
-      header: t('report.dept.col.subtreeEmployeeCount'),
-      size: 150,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'subtree_employee_count',
+      title: t('report.dept.col.subtreeEmployeeCount'),
+      width: 150,
+      align: 'center',
     },
     {
-      accessorKey: 'employee_count',
-      header: t('report.dept.col.employeeCount'),
-      size: 110,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'employee_count',
+      title: t('report.dept.col.employeeCount'),
+      width: 110,
+      align: 'center',
     },
     {
-      accessorKey: 'active_project_count',
-      header: t('report.dept.col.activeProjectCount'),
-      size: 130,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'active_project_count',
+      title: t('report.dept.col.activeProjectCount'),
+      width: 130,
+      align: 'center',
     },
     {
-      accessorKey: 'total_allocation',
-      header: t('report.dept.col.totalAllocation'),
-      size: 120,
-      Cell: ({ cell }) => `${cell.getValue<number>()}%`,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'total_allocation',
+      title: t('report.dept.col.totalAllocation'),
+      width: 120,
+      align: 'center',
+      render: (value: number) => `${value}%`,
     },
     {
-      accessorKey: 'avg_allocation',
-      header: t('report.dept.col.avgAllocation'),
-      size: 120,
-      Cell: ({ cell }) => `${cell.getValue<number>().toFixed(1)}%`,
-      muiTableHeadCellProps: CENTER,
-      muiTableBodyCellProps: CENTER,
+      dataIndex: 'avg_allocation',
+      title: t('report.dept.col.avgAllocation'),
+      width: 120,
+      align: 'center',
+      render: (value: number) => `${Number(value).toFixed(1)}%`,
     },
   ], [t])
 
-  const table = useMaterialReactTable({
-    columns,
-    data: tree,
-    getRowId: (row) => String(row.department_id),
-    getSubRows: (row) => row.subRows,
-    enableExpanding: true,
-    enableExpandAll: false,
-    enableColumnResizing: true,
-    layoutMode: 'grid',
-    positionExpandColumn: 'first',
-    initialState: { expanded: true },
-    state: { isLoading: isFetching && items.length === 0, showProgressBars: isFetching },
-    enablePagination: false,
-    enableBottomToolbar: false,
-    enableStickyHeader: true,
-    enableGlobalFilter: false,
-    enableColumnFilters: false,
-    enableColumnActions: false,
-    enableDensityToggle: false,
-    enableFullScreenToggle: false,
-    enableHiding: false,
-    localization: i18n.language.startsWith('zh') ? MRT_Localization_ZH_HANS : MRT_Localization_EN,
-    renderTopToolbarCustomActions: ({ table: tbl }) => (
-      <Box sx={{ display: 'flex', gap: 1 }}>
-        <Button size="small" startIcon={<UnfoldMoreIcon />} onClick={() => tbl.toggleAllRowsExpanded(true)}>
-          {t('report.dept.action.expandAll')}
-        </Button>
-        <Button size="small" startIcon={<UnfoldLessIcon />} onClick={() => tbl.toggleAllRowsExpanded(false)}>
-          {t('report.dept.action.collapseAll')}
-        </Button>
-      </Box>
-    ),
-    muiTablePaperProps: { elevation: 0, variant: 'outlined', sx: { height: '100%', display: 'flex', flexDirection: 'column' } },
-    muiTableContainerProps: { sx: { flex: 1, minHeight: 0 } },
-  })
+  // Every column keeps its width, so a narrow window scrolls sideways instead of squeezing them.
+  const scrollX = columns.reduce((sum, column) => sum + (Number(column.width) || 0), 0)
 
   return (
     <ReportLayout
@@ -159,8 +143,44 @@ export function DepartmentSummaryReport() {
         />
       }
     >
-      <Box sx={{ height: '100%' }}>
-        <MaterialReactTable table={table} />
+      <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <Box sx={{ display: 'flex', gap: 1, pb: 1, flexShrink: 0 }}>
+          <Button
+            size="small"
+            icon={<NodeExpandOutlined />}
+            aria-label={t('report.dept.action.expandAll')}
+            onClick={() => setExpandedKeys(null)}
+          >
+            {t('report.dept.action.expandAll')}
+          </Button>
+          <Button
+            size="small"
+            icon={<NodeCollapseOutlined />}
+            aria-label={t('report.dept.action.collapseAll')}
+            onClick={() => setExpandedKeys([])}
+          >
+            {t('report.dept.action.collapseAll')}
+          </Button>
+        </Box>
+        <Table<DepartmentNode>
+          rowKey={rowKey}
+          columns={columns}
+          dataSource={tree}
+          loading={isFetching}
+          // The wrapper scrolls, not the table body, so the header stays put with `sticky`.
+          // While the first rows are on their way the spinner speaks for itself, so the
+          // "no data" placeholder underneath it is held back.
+          locale={isFetching ? { emptyText: null } : undefined}
+          pagination={false}
+          size="middle"
+          tableLayout="fixed"
+          scroll={{ x: scrollX }}
+          sticky
+          expandable={{
+            expandedRowKeys: expandedKeys ?? allExpandedKeys,
+            onExpandedRowsChange: (keys) => setExpandedKeys(keys),
+          }}
+        />
       </Box>
     </ReportLayout>
   )

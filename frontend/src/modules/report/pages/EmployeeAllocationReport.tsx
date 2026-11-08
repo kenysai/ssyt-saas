@@ -1,5 +1,5 @@
 import { Box, Chip, Tooltip } from '@mui/material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -43,7 +43,7 @@ export function EmployeeAllocationReport() {
     enabled: !!range.start && !!range.end,
   })
 
-  const columns: GridColDef<EmployeeAllocation>[] = useMemo(() => [
+  const columns: ColumnDef<EmployeeAllocation>[] = useMemo(() => [
     { field: 'employee_no', headerName: t('report.empAlloc.col.employeeNo'), width: 120 },
     { field: 'employee_name', headerName: t('report.empAlloc.col.employeeName'), width: 140 },
     {
@@ -75,7 +75,7 @@ export function EmployeeAllocationReport() {
       sortable: false,
       valueGetter: (value: EmployeeAllocation['abnormal_months']) =>
         (value ?? []).map((m) => `${m.month}: ${m.total_allocation}%`).join('; '),
-    } satisfies GridColDef<EmployeeAllocation>] : []),
+    } satisfies ColumnDef<EmployeeAllocation>] : []),
     { field: 'project_count', headerName: t('report.empAlloc.col.projectCount'), width: 100, align: 'center', headerAlign: 'center' },
     {
       field: 'projects',

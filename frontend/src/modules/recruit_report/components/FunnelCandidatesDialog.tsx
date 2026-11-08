@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, Typography } from '@mui/material'
 import { Close as CloseIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DataTable } from '@/components'
@@ -34,7 +34,7 @@ export function FunnelCandidatesDialog({ stage, loss, range, onOpenCandidate, on
   const page = dataOf(res)
   const failed = loadFailed(isError, res)
 
-  const columns: GridColDef<FunnelCandidate>[] = [
+  const columns: ColumnDef<FunnelCandidate>[] = [
     {
       field: 'name',
       headerName: t('recruitReport.column.name'),

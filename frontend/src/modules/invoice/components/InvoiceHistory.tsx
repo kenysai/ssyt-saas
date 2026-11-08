@@ -6,7 +6,7 @@ import {
   Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { Block as VoidIcon, ContentCopy as CopyIcon, Download as DownloadIcon, Link as LinkIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
-import { GridColDef, type GridSortModel } from '@mui/x-data-grid'
+import type { ColumnDef, SortModel } from '@/components/table/types'
 import { DataTable, InfoHint, ListPageShell, useToast, DEFAULT_PAGE_SIZE } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -32,7 +32,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
   const [status, setStatus] = useState('')
   const [projectId, setProjectId] = useState<number | null>(null)
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
-  const [sortModel, setSortModel] = useState<GridSortModel>([])
+  const [sortModel, setSortModel] = useState<SortModel>([])
   const [voiding, setVoiding] = useState<Invoice | null>(null)
   const [reason, setReason] = useState('')
   // An issued invoice can still be filed under its project afterwards (or taken back out); its Bill To never changes.
@@ -132,7 +132,7 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
     setLinkProjectID(inv.project_id ?? null)
   }
 
-  const columns: GridColDef<Invoice>[] = useMemo(() => [
+  const columns: ColumnDef<Invoice>[] = useMemo(() => [
     { field: 'invoice_no', headerName: t('invoice.column.invoiceNo'), width: 135 },
     { field: 'invoice_date', headerName: t('invoice.column.date'), width: 105 },
     { field: 'bill_to_name', headerName: t('invoice.column.customer'), flex: 1, minWidth: 200, sortable: false },

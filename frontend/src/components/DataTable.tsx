@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type Key, type ReactNode } from 'react'
 import type {
-  GridColDef,
-  GridPaginationModel,
-  GridRenderCellParams,
-  GridRowId,
-  GridRowParams,
-  GridRowSelectionModel,
-  GridSortModel,
-  GridValidRowModel,
-} from '@mui/x-data-grid'
+  ColumnDef,
+  PaginationModel,
+  RenderCellParams,
+  RowId,
+  RowParams,
+  RowSelection,
+  RowModel,
+  SortModel,
+} from './table/types'
 import type { SxProps, Theme } from '@mui/material'
 import type { ColumnsType } from 'antd/es/table'
 import { useTranslation } from 'react-i18next'
@@ -48,33 +48,32 @@ function EmptyRowsOverlay({ label }: { label: string }) {
   )
 }
 
-interface DataTableProps<R extends GridValidRowModel> {
+interface DataTableProps<R extends RowModel> {
   rows: readonly R[]
-  columns: readonly GridColDef<R>[]
+  columns: readonly ColumnDef<R>[]
   loading?: boolean
-  getRowId?: (row: R) => GridRowId
+  getRowId?: (row: R) => RowId
   rowCount?: number
   paginationMode?: 'client' | 'server'
-  paginationModel?: GridPaginationModel
-  onPaginationModelChange?: (model: GridPaginationModel) => void
+  paginationModel?: PaginationModel
+  onPaginationModelChange?: (model: PaginationModel) => void
   sortingMode?: 'client' | 'server'
-  sortModel?: GridSortModel
-  onSortModelChange?: (model: GridSortModel) => void
-  initialState?: { pagination?: { paginationModel?: Partial<GridPaginationModel> } }
-  onRowClick?: (params: GridRowParams<R>, event: React.MouseEvent) => void
+  sortModel?: SortModel
+  onSortModelChange?: (model: SortModel) => void
+  initialState?: { pagination?: { paginationModel?: Partial<PaginationModel> } }
+  onRowClick?: (params: RowParams<R>, event: React.MouseEvent) => void
   rowHeight?: number
-  rowSelectionModel?: GridRowSelectionModel
-  onRowSelectionModelChange?: (model: GridRowSelectionModel) => void
+  // Rows grow to fit their text instead of truncating it (the grid's `getRowHeight: () => 'auto'`).
+  wrapCells?: boolean
+  rowSelectionModel?: RowSelection
+  onRowSelectionModelChange?: (model: RowSelection) => void
   checkboxSelection?: boolean
   pageSizeOptions?: readonly number[]
-  isRowSelectable?: (params: GridRowParams<R>) => boolean
+  isRowSelectable?: (params: RowParams<R>) => boolean
   localeText?: { noRowsLabel?: string }
   // Grid props with no antd counterpart. They are accepted so the call sites stay valid
   // until each page moves to `AntDataTable`; `hideFooter` hides the pagination bar.
   hideFooter?: boolean
-  disableColumnMenu?: boolean
-  columnHeaderHeight?: number
-  getRowHeight?: () => number | 'auto'
   slots?: { noRowsOverlay?: () => ReactNode }
   sx?: SxProps<Theme>
 }
@@ -101,7 +100,7 @@ const asStyleObject = (sx: SxProps<Theme> | undefined): Record<string, unknown> 
 // pages, `{ type, ids }` selection) and renders antd's Table underneath, so a page keeps
 // working while it is migrated component by component. New code should use
 // `components/antd/AntDataTable` directly with native antd column definitions.
-export function DataTable<R extends GridValidRowModel>(props: DataTableProps<R>) {
+export function DataTable<R extends RowModel>(props: DataTableProps<R>) {
   const { t } = useTranslation()
   const {
     rows,
@@ -118,6 +117,7 @@ export function DataTable<R extends GridValidRowModel>(props: DataTableProps<R>)
     initialState,
     onRowClick,
     rowHeight,
+    wrapCells,
     rowSelectionModel,
     onRowSelectionModelChange,
     checkboxSelection,
@@ -129,19 +129,19 @@ export function DataTable<R extends GridValidRowModel>(props: DataTableProps<R>)
   } = props
 
   const initialPageSize = initialState?.pagination?.paginationModel?.pageSize ?? PAGE_SIZE_OPTIONS[0]
-  const [innerPage, setInnerPage] = useState<GridPaginationModel>({
+  const [innerPage, setInnerPage] = useState<PaginationModel>({
     page: initialState?.pagination?.paginationModel?.page ?? 0,
     pageSize: initialPageSize,
   })
-  const [innerSort, setInnerSort] = useState<GridSortModel>([])
-  const [innerSelection, setInnerSelection] = useState<GridRowSelectionModel>({ type: 'include', ids: new Set() })
+  const [innerSort, setInnerSort] = useState<SortModel>([])
+  const [innerSelection, setInnerSelection] = useState<RowSelection>({ type: 'include', ids: new Set() })
 
   const model = paginationModel ?? innerPage
   const sort = sortModel ?? innerSort
   const selection = rowSelectionModel ?? innerSelection
 
   const idOf = useCallback(
-    (row: R): GridRowId => (getRowId ? getRowId(row) : ((row as { id?: GridRowId }).id ?? 0)),
+    (row: R): RowId => (getRowId ? getRowId(row) : ((row as { id?: RowId }).id ?? 0)),
     [getRowId],
   )
 
@@ -171,7 +171,7 @@ export function DataTable<R extends GridValidRowModel>(props: DataTableProps<R>)
   }, [paginationMode, rowCount, model.page, model.pageSize, lastPage])
 
   const handleSortChange = (next: TableSort[]) => {
-    const mapped: GridSortModel = next.map((item) => ({ field: item.field, sort: item.order }))
+    const mapped: SortModel = next.map((item) => ({ field: item.field, sort: item.order }))
     if (!sortModel) setInnerSort(mapped)
     onSortModelChange?.(mapped)
   }
@@ -179,7 +179,7 @@ export function DataTable<R extends GridValidRowModel>(props: DataTableProps<R>)
   const selectedKeys = useMemo(() => Array.from(selection.ids) as Key[], [selection])
 
   const handleSelectionChange = (keys: Key[]) => {
-    const next: GridRowSelectionModel = { type: 'include', ids: new Set(keys as GridRowId[]) }
+    const next: RowSelection = { type: 'include', ids: new Set(keys as RowId[]) }
     if (!rowSelectionModel) setInnerSelection(next)
     onRowSelectionModelChange?.(next)
   }
@@ -215,7 +215,7 @@ export function DataTable<R extends GridValidRowModel>(props: DataTableProps<R>)
           width: column.width ?? column.minWidth,
           align: rightAligned ? ('right' as const) : column.align,
           // Custom cells carry buttons and chips and must not be clipped mid-control.
-          ellipsis: !column.renderCell,
+          ellipsis: !column.renderCell && !wrapCells,
           sorter,
           sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend')[],
           render: (_value: unknown, row: R): ReactNode => {
@@ -231,14 +231,14 @@ export function DataTable<R extends GridValidRowModel>(props: DataTableProps<R>)
                 field,
                 colDef: column,
                 formattedValue: formatted,
-              } as unknown as GridRenderCellParams<R>)
+              } as unknown as RenderCellParams<R>)
             }
             if (isBlank(formatted)) return ''
             return typeof formatted === 'boolean' ? String(formatted) : (formatted as ReactNode)
           },
         }
       }),
-    [columns, idOf, sortingMode],
+    [columns, idOf, sortingMode, wrapCells],
   )
 
   const noRowsLabel = localeText?.noRowsLabel ?? t('common.message.noRecords')
@@ -259,17 +259,18 @@ export function DataTable<R extends GridValidRowModel>(props: DataTableProps<R>)
         selectedKeys={checkboxSelection ? selectedKeys : undefined}
         onSelectionChange={checkboxSelection ? handleSelectionChange : undefined}
         isRowSelectable={
-          isRowSelectable ? (row: R) => isRowSelectable({ row, id: idOf(row) } as GridRowParams<R>) : undefined
+          isRowSelectable ? (row: R) => isRowSelectable({ row, id: idOf(row) } as RowParams<R>) : undefined
         }
         onRowClick={
           onRowClick
-            ? (row, event) => onRowClick({ row, id: idOf(row) } as GridRowParams<R>, event)
+            ? (row, event) => onRowClick({ row, id: idOf(row) } as RowParams<R>, event)
             : undefined
         }
         loading={loading}
         hideFooter={hideFooter}
         emptyText={slots?.noRowsOverlay ? slots.noRowsOverlay() : <EmptyRowsOverlay label={noRowsLabel} />}
         rowHeight={rowHeight}
+        wrapCells={wrapCells}
       />
     </Box>
   )

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, TextField, Tooltip, Typography } from '@mui/material'
 import { CleaningServices as PurgeIcon, Refresh as RefreshIcon, Search as SearchIcon, UploadFile as UploadIcon } from '@mui/icons-material'
-import type { GridColDef } from '@mui/x-data-grid'
+import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, InfoHint, ListPageShell, PageStats, useToast, DEFAULT_PAGE_SIZE } from '@/components'
@@ -103,7 +103,7 @@ function ResumeArchiveContent() {
     },
   })
 
-  const columns: GridColDef<ArchiveItem>[] = [
+  const columns: ColumnDef<ArchiveItem>[] = [
     { field: 'name', headerName: t('recruit.archiveLib.column.name'), width: 140, sortable: false, valueGetter: (v: string | null) => v || '—' },
     { field: 'phone_raw', headerName: t('recruit.archiveLib.column.phone'), width: 150, sortable: false, valueGetter: (v: string | null) => v || '—' },
     { field: 'source_sheet', headerName: t('recruit.archiveLib.column.sheet'), width: 160, sortable: false, valueGetter: (v: string | null) => v || '—' },
