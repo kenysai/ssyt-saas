@@ -1,6 +1,7 @@
-import { BarChart } from '@mui/x-charts/BarChart'
-import { Box, Typography, useTheme } from '@mui/material'
 import { useTranslation } from 'react-i18next'
+import { Column } from '@ant-design/charts'
+import { Box, Text } from '@/ui'
+import palette from '@/theme/palette'
 
 export interface StackedBarSeries {
   label: string
@@ -17,30 +18,41 @@ const ROW_HEIGHT = 30
 
 // Horizontal bars, one row per category, each split into the series (one segment per series, same order for all).
 export function StackedBarChart({ categories, series }: StackedBarChartProps) {
-  const theme = useTheme()
   const { t } = useTranslation()
 
   if (!categories.length) {
     return (
       <Box sx={{ height: 260, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Typography variant="body2" color="text.secondary">{t('common.empty.noRecords')}</Typography>
+        <Text variant="body2" color="text.secondary">{t('common.empty.noRecords')}</Text>
       </Box>
     )
   }
 
+  // one row per segment: the bar stacks the rows that share a category, coloured by the series they came from
+  const data = categories.flatMap((category, i) =>
+    series.map((s) => ({ category, series: s.label, value: s.values[i] ?? 0 })),
+  )
+  const categoryAxis = { line: false, tick: false, labelFill: palette.text.secondary, labelFontSize: 12 }
+
   return (
-    <BarChart
+    // Columns turned on their side rather than the Bar chart: Bar passes `style.maxWidth` through a
+    // path that ignores it once the bars are stacked, so a single category would come out full height.
+    <Column
       height={Math.max(260, categories.length * ROW_HEIGHT + 70)}
-      layout="horizontal"
-      series={series.map((s) => ({ data: s.values, label: s.label, color: s.color, stack: 'total' }))}
-      xAxis={[{ tickMinStep: 1 }]}
-      yAxis={[{ scaleType: 'band' as const, data: categories }]}
-      margin={{ top: 16, right: 16, bottom: 24, left: 110 }}
-      grid={{ vertical: true }}
-      sx={{
-        '& .MuiChartsAxis-line, & .MuiChartsAxis-tick': { stroke: theme.palette.grey[200] },
-        '& .MuiChartsAxis-tickLabel': { fill: theme.palette.text.secondary, fontSize: '0.75rem', fontVariantNumeric: 'tabular-nums' },
-        '& .MuiChartsGrid-line': { stroke: theme.palette.grey[100], strokeDasharray: '4 4' },
+      autoFit
+      animate={false}
+      data={data}
+      xField="category"
+      yField="value"
+      colorField="series"
+      stack
+      coordinate={{ transform: [{ type: 'transpose' }] }}
+      style={{ maxWidth: ROW_HEIGHT - 8 }}
+      // the series keep the colours the caller gave them, in the order it gave them
+      scale={{ color: { domain: series.map((s) => s.label), range: series.map((s) => s.color) } }}
+      axis={{
+        x: categoryAxis,
+        y: { ...categoryAxis, grid: true, gridStroke: palette.grey[100], gridLineDash: [4, 4] },
       }}
     />
   )

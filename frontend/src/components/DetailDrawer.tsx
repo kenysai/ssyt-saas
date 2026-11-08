@@ -1,30 +1,10 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Drawer, Spin } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { Box } from '@/ui'
 
 // Drawer widths on desktop; on a phone the drawer is always full width.
 const WIDTHS = { sm: 420, md: 560, lg: 720, xl: 1080 }
-
-// antd layers share one focus lock, MUI layers use their own stack, so an antd drawer keeps pulling
-// focus back out of an MUI dialog opened on top of it (its fields cannot be reached). While such a
-// dialog is open the drawer drops its lock; the antd layers still hold their own.
-// TODO(antd-migration): drop this once the last MUI dialog is migrated.
-const isAnyMuiLayerAbove = () => document.querySelector('.MuiModal-root, .MuiPopover-root') !== null
-
-function useMuiLayerAbove() {
-  const [above, setAbove] = useState(false)
-  useEffect(() => {
-    const sync = () => setAbove(isAnyMuiLayerAbove())
-    sync()
-    const observer = new MutationObserver(sync)
-    // MUI portals attach straight to the body, so watching its children is enough (and a subtree
-    // observer would run on every cell the tables re-render).
-    observer.observe(document.body, { childList: true })
-    return () => observer.disconnect()
-  }, [])
-  return above
-}
 
 interface DetailDrawerProps {
   open: boolean
@@ -47,12 +27,10 @@ export function DetailDrawer({ open, onClose, title, size = 'md', actions, foote
   // id to every component in a test build, so `aria-labelledby` would resolve to some other element
   // (a filter input) and the drawer would have no accessible name.
   const titleId = useId()
-  const muiLayerAbove = useMuiLayerAbove()
   return (
     <Drawer
       open={open}
       onClose={onClose}
-      focusable={{ trap: !muiLayerAbove }}
       rootClassName="detail-drawer"
       title={<span id={titleId}>{title}</span>}
       aria-labelledby={titleId}

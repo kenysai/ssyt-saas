@@ -46,10 +46,9 @@ const antdTheme: ThemeConfig = {
     colorFillQuaternary: palette.grey[50],
     boxShadow: '0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -8px rgba(24,24,27,0.08)',
     boxShadowSecondary: '0 12px 32px -6px rgba(24,24,27,0.16), 0 2px 8px rgba(24,24,27,0.06)',
-    // TODO(antd-migration): antd's popups start at 1000, which puts them *under* the MUI drawer
-    // (1200) and dialog (1300) still in use — a modal opened from inside a drawer then cannot be
-    // clicked. Raise them above MUI's layers but under the toast region (2000). Drop this back to
-    // the antd default once the last MUI layer is gone.
+    // antd's popups start at 1000, which puts them *under* the sidebar flyout (1300): a select or
+    // dropdown opened inside it would be drawn behind the panel it belongs to. Above the flyout,
+    // under the toast region (2000).
     zIndexPopupBase: 1500,
   },
   components: {
@@ -102,9 +101,6 @@ const antdTheme: ThemeConfig = {
       borderRadiusLG: 12,
     },
     Drawer: {
-      // ...and its drawer below the MUI dialog, so a dialog opened from inside a drawer stays on
-      // top of it (above the MUI drawer, so an antd drawer does cover an MUI one).
-      zIndexPopup: 1250,
       footerPaddingBlock: 12,
       footerPaddingInline: 16,
     },

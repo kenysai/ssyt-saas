@@ -754,7 +754,7 @@ export function AppLayout() {
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
           placement="left"
-          width={SIDEBAR_WIDTH}
+          size={SIDEBAR_WIDTH}
           closable={false}
           styles={{ body: { padding: 0, background: SIDEBAR_BG }, header: { display: 'none' } }}
         >

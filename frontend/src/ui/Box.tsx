@@ -6,10 +6,12 @@ export interface BoxProps extends Omit<HTMLAttributes<HTMLElement>, 'color'> {
   component?: ElementType
   sx?: Sx
   children?: ReactNode
-  // The few element attributes `component` switches to in this codebase (a button, an image).
+  // The few element attributes `component` switches to in this codebase (a button, an image, an svg icon).
   type?: 'button' | 'submit' | 'reset'
   src?: string
   alt?: string
+  viewBox?: string
+  fill?: string
 }
 
 /**

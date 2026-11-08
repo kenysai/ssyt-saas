@@ -1,0 +1,39 @@
+/*
+ * The app has no global stylesheet of its own: MUI's CssBaseline was the only one, and it went with MUI.
+ * What is left here is exactly what it did for every page (and what antd's own components expect).
+ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  line-height: 1.5;
+  /* keeps the layout still when a page grows past the fold and the scrollbar comes and goes */
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+  font-family:
+    'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* theme/palette.ts: background.default over text.primary */
+  background-color: #f7f7f9;
+  color: #18181b;
+}
+
+/* the browser's own headings carry margins that the pages never asked for (ui/Text already sets them) */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p {
+  margin: 0;
+}

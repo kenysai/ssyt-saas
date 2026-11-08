@@ -7,7 +7,7 @@ import type { SortOrder } from '@/utils/tableSort'
 
 // The table vocabulary the list pages are written in.
 //
-// It used to come from @mui/x-data-grid, whose grid rendered the tables. antd renders them now
+// It used to come from MUI's data grid, which rendered the tables. antd renders them now
 // (components/DataTable translates these definitions into antd columns), so the vocabulary lives
 // here: same shape at the call sites, nothing left of the grid.
 export type RowId = string | number

@@ -49,7 +49,8 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return
           if (id.includes('/xlsx/')) return 'spreadsheet'
-          if (id.includes('/@mui/x-charts/')) return 'charts'
+          // antd charts are G2 underneath: one chunk, kept off the dashboard's own
+          if (id.includes('/@antv/') || id.includes('/@ant-design/charts') || id.includes('/@ant-design/plots')) return 'charts'
           if (id.includes('/@mui/x-data-grid/') || id.includes('/@mui/x-virtualizer/')) return 'data-grid'
           // antd 6 ships its runtime as antd + @rc-component/* (and a few legacy rc-*).
           // One chunk keeps ConfigProvider/theme tokens with the components that read them.

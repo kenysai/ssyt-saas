@@ -180,3 +180,36 @@ import { Field } from '@/ui'
   - 修法（两边都要）：弹窗**画布类交互**在 `afterOpenChange` 之前 `pointer-events: none`（`SignaturePad`
     这么做，E2E 用 `await expect(canvas).toHaveCSS('pointer-events', 'auto')` 当同步点，Playwright 的
     actionability 天然会等它）；同时误触空白不该丢数据的地方写 `maskClosable={false}`（签名丢了就没了）。
+
+## 6. 图表与全局样式（阶段 5）
+
+图表换成了 `@ant-design/charts`（底层 `@antv/g2`），三个组件都在
+`src/modules/report/components/charts/`：`TrendLineChart`（`Line`）、`CategoryBarChart`
+（`horizontal` 时 `Bar`，否则 `Column`）、`StackedBarChart`（`Column` + 转置坐标）。原先的
+`@mui/x-charts` 连同 `ThemeProvider` 一起删掉了。
+
+- **颜色一律从 `@/theme/palette` 取**：`useTheme()` 已经不存在，图表也不再读 MUI 主题。单色写
+  `style={{ fill }}`；多系列写 `scale={{ color: { domain, range } }}`（顺序即图例顺序）。
+- **`style.maxWidth` 就是柱子厚度**：`@antv/g2` 在 transposed 坐标下把它换成了高度
+  （`shape/interval/color.js` 里 `tpShape ? clamp(finalHeight, minWidth, maxWidth)`）。
+  `ROW_HEIGHT - 8` = 22px，和 MUI 时期一致。
+- **横向堆叠条形图用 `Column` + `coordinate={{ transform: [{ type: 'transpose' }] }}`，不要用 `Bar`**：
+  堆叠之后 `Bar` 的 `style.maxWidth` 完全不生效，只有一个分类时柱子会长满整个绘图区（实测 122px）。
+  数据仍是"一个分段一行"（`xField="category"`、`yField="value"`、`colorField="series"`、`stack`）：
+  G2 的 `stack` 只堆 y 通道，转置坐标之后 y 正好是横向长度。
+- **`animate={false}`**：进场动画会让截图和 E2E 抖动，产品也没有要求。
+- 空状态沿用 MUI 时期的形状：`common.empty.noRecords` 文案 + 260px 高度。
+- **全局样式回到 `src/styles/global.css`**（`box-sizing`、`body` 的字体/底色/字色、标题与 `p` 的
+  margin 归零），由 `main.tsx` 引入——这就是 `CssBaseline` 当年提供的全部内容，不要再往页面里补。
+- `antdTheme.zIndexPopupBase: 1500` 现在是给**侧栏浮层（`SidebarFlyout`，1300）**留的，不是给 MUI 留的；
+  侧栏没换 antd `Menu`，所以这个值要留着。
+- 体积代价：`@antv/g2` 自成一块（`manualChunks` 规则把 `@antv` 与 `@ant-design/charts|plots` 归到
+  `charts`），构建产物 `charts` 约 1.46MB / gzip 428KB，只随 dashboard 路由加载。
+
+### 怎么验证 canvas 图表（没有 DOM 可比对）
+
+图表画在 `<canvas>` 上，`getByText` / `toHaveScreenshot` 都靠不住。一次性 probe（`e2e/zz-probe.spec.ts`，
+用完立刻删）里用 `locator('canvas').evaluate` 读 `getImageData`，按"每行彩色像素数 > 40"找出真正的柱子
+行、按颜色算 bbox，就能测出厚度、段序与堆叠比例（本轮靠它确认了 22px 厚度、"先 s1 后 s2"的顺序，
+以及 5:2 的堆叠长度比）。注意图例色块也是彩色像素：把 `y < 40` 或图例所在的列排除掉，否则 bbox
+会把图例和柱子连成一片。
