@@ -140,14 +140,14 @@ export function gridRow(page: Page, text: string): Locator {
 }
 
 /**
- * The modal on top, as opposed to a drawer: antd gives both role="dialog", and unlike MUI it does not hide the
- * drawer underneath from the accessibility tree, so a page-level `getByRole('dialog')` can match two of them.
+ * The modal on top, as opposed to a drawer: antd gives both role="dialog" and keeps the drawer underneath in the
+ * accessibility tree, so a page-level `getByRole('dialog')` can match two of them.
  */
 export function modalDialog(page: Page): Locator {
   return page.locator('.ant-modal[role="dialog"]')
 }
 
-/** A toast by its text. Matched by CSS, not by role: while a dialog or drawer is open MUI hides the rest of the page from the accessibility tree, toasts included. */
+/** A toast by its text, matched by its attribute so it is found whether or not a dialog sits above it. */
 export function toast(page: Page, text: string | RegExp): Locator {
   return page.locator('[role="alert"]').filter({ hasText: text })
 }
@@ -156,27 +156,16 @@ export async function toastText(page: Page, text: string | RegExp) {
   return page.getByRole('alert').filter({ hasText: text })
 }
 
-function formControl(scope: Page | Locator, label: string): Locator {
-  const page = 'page' in scope ? scope.page() : scope
-  const exact = new RegExp(`^${label}\\s*\\*?$`)
-  return scope.locator('.MuiFormControl-root').filter({ has: page.locator('label').filter({ hasText: exact }) })
-}
-
-// A control may be the MUI one (label on a sibling `label`, found through its FormControl) or the
-// antd one (the accessible name is carried by the control itself, as aria-label).
-/** MUI Select (role=combobox). Its InputLabel is not associated by id, so locate it via the FormControl. */
-export function muiSelect(scope: Page | Locator, label: string): Locator {
-  return formControl(scope, label)
-    .getByRole('combobox')
-    .or(scope.getByRole('combobox', { name: label, exact: true }))
-    .first()
+/** A select by its label: antd puts the accessible name on the control itself, so the label alone finds it. */
+export function selectControl(scope: Page | Locator, label: string): Locator {
+  return scope.getByRole('combobox', { name: label, exact: true })
 }
 
 /** The text an antd select shows for its chosen value: it lives in the box around the combobox input, whose own value is always empty. */
 export function selectBox(scope: Page | Locator, label: string): Locator {
   // The box around the combobox input, not the input: this is what draws the chosen value. A locator that chains
   // `or` and `first` cannot be handed to `filter({ has })` (it resolves to nothing), so climb from the input instead.
-  return muiSelect(scope, label).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]')
+  return selectControl(scope, label).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]')
 }
 
 /** The department cascader input labelled `label`: antd's own input inside a popover, or a select/tree-select. */
@@ -184,7 +173,6 @@ export function cascaderInput(scope: Page | Locator, label: string): Locator {
   return scope
     .locator(`input[aria-label="${label}"][aria-haspopup]`)
     .or(scope.getByRole('combobox', { name: label, exact: true }))
-    .or(formControl(scope, label).locator('input[aria-haspopup="true"]'))
     .first()
 }
 
@@ -236,11 +224,18 @@ export async function pickOption(page: Page, option: string | RegExp) {
   // (`options={[{ value: 'gpt-image-1' }]}`) has none and its text is the whole of the option. Which of the two
   // applies can only be told once the virtual list has rendered something, so it is decided on every pass.
   const byTitle = typeof option === 'string' ? list.getByTitle(option, { exact: true }) : null
-  const byText = optionItems(page).filter({ hasText: typeof option === 'string' ? new RegExp(`^\\s*${escapeForRegExp(option)}\\s*$`) : option })
+  const text = typeof option === 'string' ? new RegExp(`^\\s*${escapeForRegExp(option)}\\s*$`) : option
+  // This dropdown's own options first: the select that was open a moment ago can still be in the DOM, and an option
+  // found there measures outside this list, which reads as "not there" and sends the scan off looking for nothing.
+  const inList = list.locator('.ant-select-item-option').filter({ hasText: text })
+  const anywhere = optionItems(page).filter({ hasText: text })
   const target = async () => {
     if (byTitle && (await byTitle.count()) > 0) return byTitle.first()
-    const text = byText.first()
-    return (await text.count()) > 0 ? text : null
+    for (const scope of [inList, anywhere]) {
+      const first = scope.first()
+      if ((await first.count()) > 0) return first
+    }
+    return null
   }
   // The list is a virtual one: it renders a window of the options inside a holder that hides its overflow, so a
   // mouse wheel does not move it and only a programmatic scroll makes rc-virtual-list render the next window. The
@@ -260,21 +255,25 @@ export async function pickOption(page: Page, option: string | RegExp) {
     if (!item) return null
     const box = await rectOf(list)
     const r = await rectOf(item)
-    const inList = !!r && !!box && r.y >= box.y - 1 && r.y + r.height <= box.y + box.height + 1
+    const inside = !!r && !!box && r.y >= box.y - 1 && r.y + r.height <= box.y + box.height + 1
     const onScreen = !!r && r.y >= 0 && r.y + r.height <= viewport.height
-    return inList && (anywhere || onScreen) ? item : null
+    return inside && (anywhere || onScreen) ? item : null
   }
-  let item = await find(false)
-  if (!item && (await holder.count()) > 0) {
+  const scan = async () => {
+    let found = await find(false)
+    if (found || (await holder.count()) === 0) return found
     const height = await holder.evaluate((el) => el.scrollHeight)
     const step = Math.max(40, (await holder.evaluate((el) => el.clientHeight)) - 40)
-    for (let top = 0; top <= height && !item; top += step) {
+    for (let top = 0; top <= height && !found; top += step) {
       await scrollTo(top)
-      item = await find(false)
+      found = await find(false)
     }
     // a dropdown that hangs past the viewport: the option is rendered, clicking just needs it in view
-    item ??= await find(true)
+    return found ?? (await find(true))
   }
+  let item = await scan()
+  // The panel asks for its options when it opens, so an empty or short list can just be one that is still on its way.
+  for (let attempt = 0; attempt < 4 && !item; attempt += 1) item = await scan()
   if (!item) throw new Error(`the option ${option} is not in the list`)
   await item.click()
 }

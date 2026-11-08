@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Api, cascaderInput, muiSelect, cascaderRow, gridRow, openMoreFilters, pickOption, pickTreeNode, selectBox, t, toast, uniq } from './helpers'
+import { Api, cascaderInput, selectControl, cascaderRow, gridRow, openMoreFilters, pickOption, pickTreeNode, selectBox, t, toast, uniq } from './helpers'
 
 test.describe('employees', () => {
   let api: Api
@@ -221,7 +221,7 @@ test.describe('employees: workplace and Base地', () => {
     // list, whose options are titled with the plain name
     const option = (wpName: string) =>
       page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').getByTitle(wpName, { exact: true })
-    await muiSelect(dialog, t('employee.field.workplace')).click()
+    await selectControl(dialog, t('employee.field.workplace')).click()
     await expect(option(wpMain.name)).toHaveText(`${wpMain.name}${t('workplace.label.own')}`)
     await expect(option(wpSecond.name)).toHaveText(`${wpSecond.name}${t('workplace.label.isv')}`)
     await expect(option(wpOff.name)).toHaveCount(0) // inactive: not offered
@@ -249,7 +249,7 @@ test.describe('employees: workplace and Base地', () => {
     dialog = page.getByRole('dialog')
     await expect(selectBox(dialog, t('employee.field.workplace'))).toContainText(wpMain.name)
     await expect(dialog.getByRole('combobox', { name: t('employee.field.baseCity') })).toHaveValue(customCity)
-    await muiSelect(dialog, t('employee.field.workplace')).click()
+    await selectControl(dialog, t('employee.field.workplace')).click()
     await option(wpSecond.name).click()
     await dialog.getByRole('combobox', { name: t('employee.field.baseCity') }).click()
     await pickOption(page, '上海')
@@ -261,10 +261,10 @@ test.describe('employees: workplace and Base地', () => {
     // ---- a company change keeps the workplace, and every company's workplaces stay offered
     await row.getByTestId('EditIcon').click()
     dialog = page.getByRole('dialog')
-    await muiSelect(dialog, t('employee.field.company')).click()
+    await selectControl(dialog, t('employee.field.company')).click()
     await pickOption(page, other.name)
     await expect(selectBox(dialog, t('employee.field.workplace'))).toContainText(wpSecond.name) // kept
-    await muiSelect(dialog, t('employee.field.workplace')).click()
+    await selectControl(dialog, t('employee.field.workplace')).click()
     await expect(option(wpOther.name)).toBeVisible()
     await expect(option(wpSecond.name)).toBeVisible()
     await option(wpOther.name).click()
@@ -300,7 +300,7 @@ test.describe('employees: workplace and Base地', () => {
     const row = gridRow(page, name)
     await expect(row).toBeVisible()
     const pick = async (label: string, option: string) => {
-      const field = muiSelect(page, label)
+      const field = selectControl(page, label)
       await openMoreFilters(page, t('common.filter.more'))
       await field.click()
       await pickOption(page, option) // picking an option closes the list; the popover stays open for the next field
@@ -336,14 +336,14 @@ test.describe('employees: workplace and Base地', () => {
     await page.goto('/employees')
     await page.getByPlaceholder(t('employee.filter.searchName')).fill(prefix)
     const pick = async (label: string, option: string) => {
-      const field = muiSelect(page, label)
+      const field = selectControl(page, label)
       await openMoreFilters(page, t('common.filter.more'))
       await field.click()
       await pickOption(page, option) // picking an option closes the list; the popover stays open for the next field
     }
 
     await openMoreFilters(page, t('common.filter.more'))
-    await expect(muiSelect(page, t('employee.filter.level'))).toBeDisabled()
+    await expect(selectControl(page, t('employee.filter.level'))).toBeDisabled()
 
     await pick(t('employee.filter.position'), position)
     await expect(gridRow(page, senior.name)).toBeVisible()

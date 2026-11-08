@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Api, gridRow, muiSelect, pickOption, t, uniq } from './helpers'
+import { Api, gridRow, selectControl, pickOption, t, uniq } from './helpers'
 
 // Issued invoices are records and cannot be deleted, so the invoices these tests issue stay in the
 // test database (under unique customer names); only the sellers they create are cleaned up.
@@ -41,7 +41,7 @@ test.describe('invoice tool', () => {
     await expect(page).toHaveURL(/\/tools\/invoice$/)
     await expect(page.getByText(t('nav.tools')).first()).toBeVisible() // breadcrumb: toolbox > tool
 
-    await muiSelect(page, t('invoice.field.seller')).click()
+    await selectControl(page, t('invoice.field.seller')).click()
     await pickOption(page, seller.name)
     await expect(page.getByLabel(t('invoice.field.suffix'), { exact: false })).toHaveValue('QA')
 

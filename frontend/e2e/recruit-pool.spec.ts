@@ -1,6 +1,6 @@
 import { expect, request, test, type Page } from '@playwright/test'
 import { WEB_ORIGIN } from './env'
-import { Api, BACKEND_URL, gridRow, modalDialog, muiSelect, pickOption, t, toast, uniq } from './helpers'
+import { Api, BACKEND_URL, gridRow, modalDialog, selectControl, pickOption, t, toast, uniq } from './helpers'
 
 // The talent pool: put a person away with the reserve fields, edit them, find the person on the pool page, take them
 // out to a vacancy; and find people for a vacancy from the pool, several at a time. The people and the vacancies are made
@@ -139,7 +139,7 @@ test.describe('talent pool', () => {
     await page.getByPlaceholder(t('recruit.pool.filter.keyword')).press('Enter')
     await expect(gridRow(page, back.name)).toBeVisible()
     await expect(gridRow(page, front.name)).toBeVisible()
-    await muiSelect(page, t('recruit.field.direction')).click()
+    await selectControl(page, t('recruit.field.direction')).click()
     await pickOption(page, '前端')
     await expect(gridRow(page, front.name)).toBeVisible()
     await expect(gridRow(page, back.name)).toHaveCount(0)

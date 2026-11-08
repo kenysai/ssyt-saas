@@ -216,7 +216,7 @@ sx 使用       1853 处，分布在 175 个文件
 | **5. 逐模块收尾** | 按 §6 顺序把剩余模块的 MUI 清零；图表换库；`& .Mui*` 选择器清理 | `grep -r '@mui/' src` 为空 |
 | **6. 删依赖 + 样式收尾** | 删 8 个包、theme 文件、vite 插件；按 S2/S3 处理 `sx` 的最终形态 | 全量 `make test-all` + 手动冒烟 |
 
-### 8.1 进度（截至阶段 5）
+### 8.1 进度（全部 6 个阶段已完成）
 
 | 阶段 | 提交 | 结果 |
 |---|---|---|
@@ -224,10 +224,15 @@ sx 使用       1853 处，分布在 175 个文件
 | 2. 共享层 | `0d1e57b` | `@/ui`（`Box`/`Text`/`css`）+ 21 个共享组件；184/1751 绿 |
 | 3. 表格层 | `9093bdb` | `DataTable`/`AntDataTable` + 45 个调用点 + 手写表格；187/1763 绿 |
 | 4. 表单/弹窗 | `7558866` | `@/ui` `Field` + 70 个表单文件 + 81 个弹窗；189/1770 绿，全量 E2E 208 |
-| 5. 逐模块收尾 | 本提交 | 图表换 `@ant-design/charts`、删 `theme/theme.ts` 与 MUI Provider、`src/styles/global.css` 接管 `CssBaseline`；`grep -rn '@mui/' src` 为空（只剩 `package.json` 的依赖）；189/1770 绿，全量 E2E 208 |
+| 5. 逐模块收尾 | `b5f1bbd` | 图表换 `@ant-design/charts`、删 `theme/theme.ts` 与 MUI Provider、`src/styles/global.css` 接管 `CssBaseline`；`grep -rn '@mui/' src` 为空；189/1770 绿，全量 E2E 208 |
+| 6. 删依赖 + 收尾 | 本提交 | 删 8 个包（`@mui/*`×5、`material-react-table`、`@emotion/*`×2）、`vite.config.ts` 的 `@mui/icons-material` barrel 插件与 `data-grid` 分包规则、E2E 里 `muiSelect` → `selectControl` 及 MUI 时代的 `formControl` 分支；`make test-all` 全绿（后端 + 189/1770 + API 集成 + 208 E2E） |
 
 §9 第 6 条"图表不做替换"已被后续决策推翻：图表统一换成 `@ant-design/charts`（见
 `antd-migration-conventions.md` §6），日历/看板仍是自研，不进 antd。
+
+**`sx` 的最终形态**：停在 S1/S3 的混合（`@/ui` 的 `Box`/`Text`/`css` 就是产品的样式积木，`sx` 是它
+自己的 API，不再是"MUI 兼容层"）。S2（把 1853 处 `sx` 改写成 `style`/CSS Module）是独立的一轮，
+与"删掉 MUI"无关，所以没有并入阶段 6；要做就单开分支，按模块推进。
 
 ---
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Api, gridRow, muiSelect, pickOption, t, toast, uniq } from './helpers'
+import { Api, gridRow, selectControl, pickOption, t, toast, uniq } from './helpers'
 
 test.describe('recruitment project teams and jobs', () => {
   let api: Api
@@ -62,7 +62,7 @@ test.describe('recruitment project teams and jobs', () => {
     expect(job).toMatchObject({ salary_min: 15, salary_max: 25, headcount: 1, status: '招聘中' })
 
     // filter by the team
-    await muiSelect(page, t('recruit.filter.team')).click()
+    await selectControl(page, t('recruit.filter.team')).click()
     await pickOption(page, teamName)
     await expect(gridRow(page, jobTitle)).toBeVisible()
     await expect(gridRow(page, jobTitle)).toContainText('15-25K')

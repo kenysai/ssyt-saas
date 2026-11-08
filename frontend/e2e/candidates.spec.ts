@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Api, gridRow, muiSelect, pickOption, t, toast, uniq } from './helpers'
+import { Api, gridRow, selectControl, pickOption, t, toast, uniq } from './helpers'
 
 test.describe('recruitment candidates', () => {
   let api: Api
@@ -55,10 +55,10 @@ test.describe('recruitment candidates', () => {
     await expect(gridRow(page, other.name)).toHaveCount(0)
 
     // the status filter: nobody of that name is at a later stage
-    await muiSelect(page, t('recruit.filter.status')).click()
+    await selectControl(page, t('recruit.filter.status')).click()
     await pickOption(page, t('recruit.status.interview'))
     await expect(gridRow(page, name)).toHaveCount(0)
-    await muiSelect(page, t('recruit.filter.status')).click()
+    await selectControl(page, t('recruit.filter.status')).click()
     await pickOption(page, t('recruit.filter.allStatuses'))
     await expect(gridRow(page, name)).toBeVisible()
   })

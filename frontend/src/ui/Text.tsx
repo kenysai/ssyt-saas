@@ -8,8 +8,8 @@ export type TextVariant =
   | 'caption' | 'overline' | 'button'
   | 'inherit'
 
-// The type scale the app already uses (see theme/theme.ts), so a converted page keeps
-// its density: 24/20/18/16/15/14 headings, 14 body, 13 secondary body, 12 caption.
+// The type scale the app already uses, so a converted page keeps its density:
+// 24/20/18/16/15/14 headings, 14 body, 13 secondary body, 12 caption.
 const VARIANTS: Record<Exclude<TextVariant, 'inherit'>, SxObject> = {
   h1: { fontSize: 24, fontWeight: 600, lineHeight: 1.3, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' },
   h2: { fontSize: 20, fontWeight: 600, lineHeight: 1.35, letterSpacing: '-0.015em', fontVariantNumeric: 'tabular-nums' },

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Api, gridRow, muiSelect, pickOption, t, uniq } from './helpers'
+import { Api, gridRow, selectControl, pickOption, t, uniq } from './helpers'
 
 test.describe('allocation', () => {
   let api: Api
@@ -29,7 +29,7 @@ test.describe('allocation', () => {
   async function joinProject(page: import('@playwright/test').Page, projectName: string) {
     await page.getByRole('button', { name: t('allocation.action.joinProject') }).click()
     const dialog = page.getByRole('dialog').filter({ hasText: t('allocation.dialog.joinProject') })
-    await muiSelect(dialog, t('allocation.dialog.project')).click()
+    await selectControl(dialog, t('allocation.dialog.project')).click()
     await pickOption(page, new RegExp(projectName))
     return dialog
   }

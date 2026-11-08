@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { Api, gridRow, muiSelect, optionItems, pickOption, selectBox, t, uniq } from './helpers'
+import { Api, gridRow, selectControl, optionItems, pickOption, selectBox, t, uniq } from './helpers'
 
 test.describe('projects', () => {
   let api: Api
@@ -32,7 +32,7 @@ test.describe('projects', () => {
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByText(t('project.dialog.edit'))).toBeVisible()
 
-    await muiSelect(dialog, t('common.label.status')).click()
+    await selectControl(dialog, t('common.label.status')).click()
     const options = optionItems(page)
     await expect(options).toHaveText([t('project.status.pending'), t('project.status.active'), t('project.status.cancelled')])
     await pickOption(page, t('project.status.active'))
@@ -106,7 +106,7 @@ test.describe('projects', () => {
     await expect(selectBox(dialog, t('project.field.billingFrequency'))).toContainText(t('project.billingFrequency.quarterly'))
 
     await dialog.getByLabel(t('project.field.estimatedEndDate')).fill('2025-01-31')
-    await muiSelect(dialog, t('project.field.billingType')).click()
+    await selectControl(dialog, t('project.field.billingType')).click()
     await pickOption(page, t('project.billingType.fixed_price'))
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
     await expect(page.getByRole('alert').filter({ hasText: t('project.toast.updateSuccess') })).toBeVisible()
@@ -124,15 +124,15 @@ test.describe('projects', () => {
     await page.goto('/projects')
     await page.getByRole('button', { name: t('project.action.create') }).click()
     const dialog = page.getByRole('dialog')
-    await muiSelect(dialog, t('project.field.client')).click()
+    await selectControl(dialog, t('project.field.client')).click()
     await optionItems(page).first().click()
     await dialog.getByLabel(t('project.field.projectName'), { exact: false }).first().fill(name)
-    await muiSelect(dialog, t('project.field.bu')).click()
+    await selectControl(dialog, t('project.field.bu')).click()
     await pickOption(page, 'E2E-BU') // the earlier runs left their own
     await dialog.getByLabel(t('project.field.estimatedEndDate')).fill('2026-06-30')
-    await muiSelect(dialog, t('project.field.billingType')).click()
+    await selectControl(dialog, t('project.field.billingType')).click()
     await pickOption(page, t('project.billingType.time_materials'))
-    await muiSelect(dialog, t('project.field.billingFrequency')).click()
+    await selectControl(dialog, t('project.field.billingFrequency')).click()
     await pickOption(page, t('project.billingFrequency.monthly'))
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
     await expect(page.getByRole('alert').filter({ hasText: t('project.toast.createSuccess') })).toBeVisible()

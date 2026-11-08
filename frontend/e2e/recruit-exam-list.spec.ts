@@ -1,6 +1,6 @@
 import { expect, request, test, type Page } from '@playwright/test'
 import { fakeAI } from './fake-ai'
-import { Api, BACKEND_URL, muiSelect, openMoreFilters, pickOption, t, uniq } from './helpers'
+import { Api, BACKEND_URL, selectControl, openMoreFilters, pickOption, t, uniq } from './helpers'
 
 interface Exam {
   id: number; status: string; total_score: number | null; ai_recommendation: string | null
@@ -99,7 +99,7 @@ test.describe('written exam in the candidate list', () => {
 
   async function pickExamFilter(page: Page, option: string) {
     await openMoreFilters(page, t('recruit.action.filter'))
-    await muiSelect(page, t('recruit.exam.filter')).click()
+    await selectControl(page, t('recruit.exam.filter')).click()
     await pickOption(page, option)
     await page.keyboard.press('Escape') // close the popover
   }
