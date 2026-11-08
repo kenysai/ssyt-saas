@@ -173,9 +173,9 @@ export function BenchOverloadReport() {
         <PageStats
           items={[
             { label: t('report.benchOverload.stat.totalAbnormal'), value: items.length },
-            { label: t('report.benchOverload.stat.idleCount'), value: idleCount, color: 'red' },
-            { label: t('report.benchOverload.stat.underCount'), value: underCount, color: 'orange' },
-            { label: t('report.benchOverload.stat.overCount'), value: overCount, color: 'red' },
+            { label: t('report.benchOverload.stat.idleCount'), value: idleCount, color: 'error' },
+            { label: t('report.benchOverload.stat.underCount'), value: underCount, color: 'warning' },
+            { label: t('report.benchOverload.stat.overCount'), value: overCount, color: 'error' },
           ]}
         />
       }

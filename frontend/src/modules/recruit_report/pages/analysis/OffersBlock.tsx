@@ -58,8 +58,8 @@ export function OffersBlock({ range, isFresh, onExport, exporting, onRetry }: Bl
           <PageStats
             items={[
               { label: t('recruitReport.column.sent'), value: totals.sent },
-              { label: t('recruitReport.column.accepted'), value: totals.accepted, color: 'success.main' },
-              { label: t('recruitReport.column.declined'), value: totals.declined, color: 'error.main' },
+              { label: t('recruitReport.column.accepted'), value: totals.accepted, color: 'success' },
+              { label: t('recruitReport.column.declined'), value: totals.declined, color: 'error' },
               { label: t('recruitReport.column.withdrawn'), value: totals.withdrawn },
               { label: t('recruitReport.column.awaiting'), value: totals.awaiting },
               { label: t('recruitReport.column.acceptRate'), value: fmtPct(totals.acceptance_rate_pct) },

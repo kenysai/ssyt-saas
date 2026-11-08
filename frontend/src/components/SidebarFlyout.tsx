@@ -41,7 +41,7 @@ export function SidebarFlyout({ anchorEl, title, items, background, onSelect, on
     <div style={position} onMouseEnter={onEnter} onMouseLeave={onLeave}>
       <Box
         sx={{
-          minWidth: 176, p: 0.75, bgcolor: background, color: '#fff', borderRadius: '10px',
+          minWidth: 176, p: 0.75, bgcolor: background, color: '#fff', borderRadius: '12px',
           border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 12px 32px -6px rgba(0,0,0,0.4)',
         }}
       >

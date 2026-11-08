@@ -245,7 +245,7 @@ export function AppLayout() {
                     mb: 0.25,
                     color: isParentActive ? '#fff' : 'rgba(255,255,255,0.55)',
                     bgcolor: 'transparent',
-                    py: 0.875,
+                    py: 1,
                     px: 0,
                     // The rail is a clip of the full-width sidebar: keep the highlight a 44px
                     // square (6px inset each side) instead of letting the clip cut it flush.
@@ -381,7 +381,7 @@ export function AppLayout() {
               borderRadius: '6px',
               bgcolor: 'transparent',
               px: 1.25,
-              py: 0.875,
+              py: 1,
               '&:hover': { bgcolor: 'rgba(255,255,255,0.06)' },
             }}
           >

@@ -13,7 +13,7 @@ import { URGENT_SECONDS, answeredCount, difficultyLabel, formatClock } from '../
 import { useExamSession } from '../../useExamSession'
 
 // The outlined sheet the whole page sits on.
-const SHEET = { p: { xs: 2, sm: 3 }, borderRadius: 3, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' } as const
+const SHEET = { p: { xs: 2, sm: 3 }, borderRadius: 2, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' } as const
 
 function Notice({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return (

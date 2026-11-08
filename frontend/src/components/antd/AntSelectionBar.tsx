@@ -26,7 +26,7 @@ export function AntSelectionBar({ count, onClear, children }: AntSelectionBarPro
         gap: 12,
         padding: '6px 12px',
         minHeight: 40,
-        borderRadius: 10,
+        borderRadius: 12,
         background: 'linear-gradient(90deg, rgba(79, 70, 229, 0.08) 0%, rgba(124, 58, 237, 0.05) 100%)',
         border: '1px solid rgba(79, 70, 229, 0.22)',
         boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(79, 70, 229, 0.06)',

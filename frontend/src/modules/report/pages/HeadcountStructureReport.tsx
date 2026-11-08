@@ -239,9 +239,9 @@ export function HeadcountStructureReport() {
         <PageStats
           items={[
             { label: t('report.headcount.stat.totalActive'), value: totalActive },
-            { label: t('report.headcount.stat.totalNewHires'), value: totalNewHires, color: 'green' },
-            { label: t('report.headcount.stat.totalResignations'), value: totalResignations, color: 'red' },
-            { label: t('report.headcount.stat.seniorRatio'), value: `${seniorRatio}%`, color: 'blue' },
+            { label: t('report.headcount.stat.totalNewHires'), value: totalNewHires, color: 'success' },
+            { label: t('report.headcount.stat.totalResignations'), value: totalResignations, color: 'error' },
+            { label: t('report.headcount.stat.seniorRatio'), value: `${seniorRatio}%`, color: 'info' },
           ]}
         />
       }

@@ -418,7 +418,7 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
               )}
 
               {rejecting === o.id && (
-                <Box sx={{ p: 1.5, border: '1px solid', borderColor: 'error.light', borderRadius: 1, bgcolor: 'background.paper', display: 'flex', flexDirection: 'column', gap: 1.25 }} role="group" aria-label={t('recruit.label.offer.rejectTitle')}>
+                <Box sx={{ p: 1.5, border: '1px solid', borderColor: 'error.light', borderRadius: 1, bgcolor: 'background.paper', display: 'flex', flexDirection: 'column', gap: 1.5 }} role="group" aria-label={t('recruit.label.offer.rejectTitle')}>
                   <Text variant="subtitle2" color="error.main">{t('recruit.label.offer.rejectTitle')}</Text>
                   <Field label={t('recruit.label.offer.rejectReason')}>
                     <Select

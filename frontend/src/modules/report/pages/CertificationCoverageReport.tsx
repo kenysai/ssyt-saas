@@ -150,8 +150,8 @@ export function CertificationCoverageReport() {
           items={[
             { label: t('report.certCoverage.stat.totalProjects'), value: items.length },
             { label: t('report.certCoverage.stat.totalActiveMembers'), value: totalMembers },
-            { label: t('report.certCoverage.stat.totalCertified'), value: totalCertified, color: 'green' },
-            { label: t('report.certCoverage.stat.overallCoverage'), value: `${overallCoverage}%`, color: 'blue' },
+            { label: t('report.certCoverage.stat.totalCertified'), value: totalCertified, color: 'success' },
+            { label: t('report.certCoverage.stat.overallCoverage'), value: `${overallCoverage}%`, color: 'info' },
           ]}
         />
       }

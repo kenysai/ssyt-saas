@@ -53,9 +53,9 @@ export function InterviewsBlock({ range, isFresh, onExport, exporting, onRetry }
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           <PageStats
             items={[
-              { label: t('recruitReport.column.pass'), value: totals.pass, color: 'success.main' },
+              { label: t('recruitReport.column.pass'), value: totals.pass, color: 'success' },
               { label: t('recruitReport.column.fail'), value: totals.fail },
-              { label: t('recruitReport.column.noShow'), value: totals.no_show, color: 'error.main' },
+              { label: t('recruitReport.column.noShow'), value: totals.no_show, color: 'error' },
               { label: t('recruitReport.column.hold'), value: totals.hold },
               { label: t('recruitReport.column.pending'), value: totals.pending },
               { label: t('recruitReport.column.passRate'), value: fmtPct(totals.pass_rate_pct) },

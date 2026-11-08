@@ -28,7 +28,7 @@ export function SelectionBar({ count, onClear, children }: SelectionBarProps) {
         px: 1.5,
         py: 0.75,
         minHeight: 40,
-        borderRadius: '10px',
+        borderRadius: '12px',
         background: 'linear-gradient(90deg, rgba(79, 70, 229, 0.08) 0%, rgba(124, 58, 237, 0.05) 100%)',
         border: '1px solid rgba(79, 70, 229, 0.22)',
         boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(79, 70, 229, 0.06)',
@@ -44,7 +44,7 @@ export function SelectionBar({ count, onClear, children }: SelectionBarProps) {
         },
       }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
         <Box
           component="span"
           sx={{

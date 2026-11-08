@@ -68,7 +68,7 @@ function Shell({ company, wide, children }: { company: string; wide?: boolean; c
 }
 
 function Card({ children }: { children: ReactNode }) {
-  return <Box sx={{ p: 3, borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>{children}</Box>
+  return <Box sx={{ p: 3, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>{children}</Box>
 }
 
 function Notice({ icon, title, text, extra }: { icon: ReactNode; title: string; text?: string; extra?: ReactNode }) {
@@ -244,7 +244,7 @@ export function OfferPublicPage() {
             <Text variant="h6" component="h2" sx={{ fontWeight: 700 }}>{t('recruit.label.offerLink.verifyTitle')}</Text>
             <Text variant="body2" color="text.secondary">{t('recruit.label.offerLink.verifyHint')}</Text>
           </Box>
-          <Box sx={{ bgcolor: 'grey.50', borderRadius: 3, px: 1.5, py: 2, mb: 2 }}>
+          <Box sx={{ bgcolor: 'grey.50', borderRadius: 2, px: 1.5, py: 2, mb: 2 }}>
             <Text variant="caption" color="text.secondary" component="p" sx={{ textAlign: 'center', mb: 1.5 }}>{t('recruit.label.offerLink.yourPhone')}</Text>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.75, fontFamily: 'monospace', cursor: 'text' }} onClick={() => input.current?.focus()}>
               <Text component="span" sx={{ fontSize: 20, fontWeight: 600 }}>{prefix}</Text>
@@ -376,7 +376,7 @@ export function OfferPublicPage() {
           <Alert type={letter.status === '已接受' ? 'success' : 'info'} title={readonlyNote(t, letter)} />
         </Box>
       )}
-      <Box sx={{ p: { xs: 2.5, sm: 4 }, borderRadius: 3, border: '1px solid', borderColor: 'divider', ...PRINT_CARD }}>
+      <Box sx={{ p: { xs: 2.5, sm: 4 }, borderRadius: 2, border: '1px solid', borderColor: 'divider', ...PRINT_CARD }}>
         <OfferLetter data={letter} />
       </Box>
       <Box sx={{ mt: 2, display: 'flex', flexDirection: 'column', gap: 1.5, ...NO_PRINT }}>

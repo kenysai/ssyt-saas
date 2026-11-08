@@ -26,7 +26,7 @@ export function AntListPageShell({ filters, actions, selectionBar, showTitle = t
               minWidth: 0,
               display: 'flex',
               alignItems: 'center',
-              gap: 10,
+              gap: 12,
               overflowX: 'auto',
               scrollbarWidth: 'none',
             }}

@@ -99,7 +99,7 @@ export function AuditEventDrawer({ event, onClose }: { event: AuditEvent | null;
                 <Box
                   component="pre"
                   aria-label={t('audit.drawer.details')}
-                  sx={{ m: 0, p: 1.5, bgcolor: 'grey.50', border: '1px solid', borderColor: 'divider', borderRadius: '10px', fontSize: '0.8125rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: 320, overflow: 'auto' }}
+                  sx={{ m: 0, p: 1.5, bgcolor: 'grey.50', border: '1px solid', borderColor: 'divider', borderRadius: '12px', fontSize: '0.8125rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: 320, overflow: 'auto' }}
                 >
                   {JSON.stringify(full.details, null, 2)}
                 </Box>

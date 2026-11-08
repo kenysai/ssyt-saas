@@ -217,13 +217,13 @@ export function SettlementPage() {
         <Box sx={{ mb: 2 }}>
           <PageStats
             items={[
-              { label: t('settlement.month.stat.total'), value: money(view?.total ?? 0), color: '#1e88e5' },
+              { label: t('settlement.month.stat.total'), value: money(view?.total ?? 0), color: 'info' },
               { label: t('settlement.month.stat.lines'), value: regular.length },
               { label: t('settlement.month.stat.adjustments'), value: adjustments.length },
               {
                 label: t('settlement.month.stat.anomalies'),
                 value: anomalies.length,
-                color: anomalies.length > 0 ? '#e53935' : undefined,
+                color: anomalies.length > 0 ? 'error' : undefined,
               },
             ]}
           />

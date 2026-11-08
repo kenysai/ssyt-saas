@@ -42,7 +42,7 @@ export function ExamQuestionText({ text }: { text: string }) {
                   style={{
                     padding: '1px 4px',
                     background: '#F4F4F5',
-                    borderRadius: 3,
+                    borderRadius: 2,
                     fontFamily: 'monospace',
                     fontSize: '0.92em',
                   }}

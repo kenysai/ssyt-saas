@@ -116,8 +116,8 @@ export function EmployeeAllocationReport() {
         <PageStats
           items={[
             { label: t('report.empAlloc.stat.totalCount'), value: items.length },
-            { label: t('report.empAlloc.stat.normalCount'), value: validCount, color: 'green' },
-            { label: t('report.empAlloc.stat.abnormalCount'), value: items.length - validCount, color: 'red' },
+            { label: t('report.empAlloc.stat.normalCount'), value: validCount, color: 'success' },
+            { label: t('report.empAlloc.stat.abnormalCount'), value: items.length - validCount, color: 'error' },
           ]}
         />
       }

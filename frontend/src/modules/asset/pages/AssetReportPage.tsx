@@ -149,7 +149,7 @@ export function AssetReportPage() {
             <Section title={t('assetReport.byType')}>
               {stats?.by_type?.length ? (
                 <Box sx={{ p: 2 }}>
-                  <Box sx={{ display: 'flex', height: 10, borderRadius: 5, overflow: 'hidden', bgcolor: 'grey.100' }}>
+                  <Box sx={{ display: 'flex', height: 10, borderRadius: '999px', overflow: 'hidden', bgcolor: 'grey.100' }}>
                     {stats.by_type.map((tc, i) => (
                       <Tooltip key={tc.asset_type} title={`${ASSET_TYPE_LABELS[tc.asset_type]} ${tc.count}`}>
                         <Box sx={{ flexGrow: tc.count, bgcolor: TYPE_PALETTE[i % TYPE_PALETTE.length] }} />

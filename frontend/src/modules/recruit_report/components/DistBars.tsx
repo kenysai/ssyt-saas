@@ -17,7 +17,7 @@ export function DistBars({ rows, empty, testId, fill = false }: { rows: DistRow[
   }
   const max = Math.max(...rows.map((r) => r.count))
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, height: fill ? '100%' : undefined }} data-testid={testId}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, height: fill ? '100%' : undefined }} data-testid={testId}>
       {rows.map((r) => (
         <Box key={r.key} sx={fill ? { flex: '1 0 auto', display: 'flex', flexDirection: 'column', justifyContent: 'center' } : undefined}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.25 }}>

@@ -145,9 +145,9 @@ export function ProjectChurnReport() {
         <PageStats
           items={[
             { label: t('report.projectChurn.stat.totalProjects'), value: items.length },
-            { label: t('report.projectChurn.stat.totalJoined'), value: totalJoined, color: 'green' },
-            { label: t('report.projectChurn.stat.totalLeft'), value: totalLeft, color: 'orange' },
-            { label: t('report.projectChurn.stat.highChurnProjects'), value: highChurnProjects, color: 'red' },
+            { label: t('report.projectChurn.stat.totalJoined'), value: totalJoined, color: 'success' },
+            { label: t('report.projectChurn.stat.totalLeft'), value: totalLeft, color: 'warning' },
+            { label: t('report.projectChurn.stat.highChurnProjects'), value: highChurnProjects, color: 'error' },
           ]}
         />
       }

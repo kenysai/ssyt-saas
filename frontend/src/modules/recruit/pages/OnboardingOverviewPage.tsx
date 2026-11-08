@@ -212,9 +212,9 @@ export function OnboardingOverviewPage() {
           <PageStats
             items={[
               { label: t('recruit.label.onboarding.statTotal'), value: num(overview?.total_count) },
-              { label: t('recruit.label.onboarding.statOverdue'), value: num(overview?.overdue_count), color: 'error.main' },
-              { label: t('recruit.label.onboarding.statWithin7'), value: num(overview?.within7_count), color: 'warning.main' },
-              { label: t('recruit.label.onboarding.statPending'), value: num(overview?.pending_date_count), color: 'secondary.main' },
+              { label: t('recruit.label.onboarding.statOverdue'), value: num(overview?.overdue_count), color: 'error' },
+              { label: t('recruit.label.onboarding.statWithin7'), value: num(overview?.within7_count), color: 'warning' },
+              { label: t('recruit.label.onboarding.statPending'), value: num(overview?.pending_date_count), color: 'secondary' },
             ]}
           />
         </Box>

@@ -177,9 +177,9 @@ export function ClientManmonthReport() {
         <PageStats
           items={[
             { label: t('report.clientManmonth.stat.totalProjects'), value: items.length },
-            { label: t('report.clientManmonth.stat.totalManMonths'), value: totalManMonths.toFixed(2), color: 'blue' },
-            { label: t('report.clientManmonth.stat.tmManMonths'), value: tmManMonths.toFixed(2), color: 'green' },
-            { label: t('report.clientManmonth.stat.fpManMonths'), value: fpManMonths.toFixed(2), color: 'purple' },
+            { label: t('report.clientManmonth.stat.totalManMonths'), value: totalManMonths.toFixed(2), color: 'info' },
+            { label: t('report.clientManmonth.stat.tmManMonths'), value: tmManMonths.toFixed(2), color: 'success' },
+            { label: t('report.clientManmonth.stat.fpManMonths'), value: fpManMonths.toFixed(2), color: 'info' },
           ]}
         />
       }
