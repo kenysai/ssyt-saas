@@ -72,7 +72,9 @@ export function AppLayout() {
   const flyoutTimer = useRef<ReturnType<typeof setTimeout>>()
   const openFlyout = (key: string, el: HTMLElement) => {
     clearTimeout(flyoutTimer.current)
-    setFlyout({ key, el })
+    // Already open for this entry: keep the object, so a mouseover on one of the entry's children
+    // does not re-render the panel with a position it then has to measure again.
+    setFlyout((current) => (current?.key === key ? current : { key, el }))
   }
   const keepFlyout = () => clearTimeout(flyoutTimer.current)
   useEffect(() => {
@@ -231,6 +233,10 @@ export function AppLayout() {
                   // child shares the parent's own path, so highlighting both would mark two items.)
                   aria-current={!item.children && isExactSelected ? 'page' : undefined}
                   onMouseEnter={rail && item.children ? (e: React.MouseEvent<HTMLElement>) => openFlyout(item.key, e.currentTarget) : undefined}
+                  // The enter event is not always delivered: when the entry is reached from a panel that
+                  // was removed under the pointer, the browser reports the removed node as the one we came
+                  // from and React drops the enter. The bubbling over event has no such gap.
+                  onMouseOver={rail && item.children ? (e: React.MouseEvent<HTMLElement>) => openFlyout(item.key, e.currentTarget) : undefined}
                   onMouseLeave={rail && item.children ? closeFlyoutSoon : undefined}
                   onFocus={rail && item.children ? (e: React.FocusEvent<HTMLElement>) => openFlyout(item.key, e.currentTarget) : undefined}
                   onClick={() => {
