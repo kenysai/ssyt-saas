@@ -79,7 +79,7 @@ export function SelectionBar({ count, onClear, children }: SelectionBarProps) {
           {t('common.batch.clearSelection')}
         </Button>
       </Box>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, '& .ant-btn': { height: 30 } }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, '& .ant-btn': { height: 32 } }}>
         {children}
       </Box>
     </Box>

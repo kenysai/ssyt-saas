@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { Box } from '@/ui'
 
-// Unified height for all toolbar controls (search fields, filters, buttons).
-// Sits between the theme's default button (~35px) and small input (~37px).
-export const CONTROL_HEIGHT = 36
+// One height for every toolbar control (search fields, filters, buttons). It is the theme's own
+// controlHeight, so a filter row and a form row are the same height; the override exists only to stop
+// a size="small" child from sitting 4px lower than the rest of its row.
+export const CONTROL_HEIGHT = 32
 
 // antd controls that must line up in a toolbar row, whatever their type.
 const CONTROL_HEIGHT_RULES = {
