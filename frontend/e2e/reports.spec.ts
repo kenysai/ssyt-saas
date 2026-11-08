@@ -4,23 +4,25 @@ import { BACKEND_URL, t } from './helpers'
 test.describe('reports', () => {
   // Every report is an antd table now, so all of them expose the plain table role.
   const pages = [
-    ['/reports/employee-allocation', 'report.empAlloc.title', 'table'],
+    ['/reports/employee-allocation', 'nav.reportsEmployeeAllocation', 'table'],
     ['/reports/bench-overload', 'nav.reportsBenchOverload', 'table'],
     ['/reports/client-manmonth', 'nav.reportsClientManmonth', 'table'],
-    ['/reports/project-summary', 'report.project.title', 'table'],
+    ['/reports/project-summary', 'nav.reportsProjectSummary', 'table'],
     ['/reports/project-churn', 'nav.reportsProjectChurn', 'table'],
     ['/reports/certification-coverage', 'nav.reportsCertificationCoverage', 'table'],
-    ['/reports/department-summary', 'report.dept.title', 'table'],
+    ['/reports/department-summary', 'nav.reportsDepartmentSummary', 'table'],
     ['/reports/headcount-structure', 'nav.reportsHeadcountStructure', 'table'],
   ] as const
 
   for (const [url, titleKey, tableRole] of pages) {
-    test(`${url} loads in the shared layout without a duplicate page title`, async ({ page }) => {
+    test(`${url} names itself once, from the navigation`, async ({ page }) => {
       await page.goto(url)
       // an antd table with a horizontal scroll draws a separate header table, so there are two
       await expect(page.getByRole(tableRole).first()).toBeVisible()
-      // the title lives only in the AppBar breadcrumb, not repeated in the page body
-      await expect(page.locator('main').getByText(t(titleKey), { exact: true })).toHaveCount(0)
+      // the page names itself in the body, from the same navigation entry the breadcrumb reads: one heading,
+      // never a second copy of it
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(t(titleKey))
       await expect(page.getByRole('button', { name: t('common.action.refresh') })).toBeVisible()
       await expect(page.getByRole('button', { name: t('report.layout.export') })).toBeVisible()
     })
