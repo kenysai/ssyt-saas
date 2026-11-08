@@ -40,6 +40,7 @@
     },
     "label": {
       "none": "无",
+      "loading": "加载中",
       "status": "状态",
       "department": "部门",
       "name": "姓名",
@@ -110,7 +111,8 @@
       "clearSelection": "取消选择"
     },
     "pagination": {
-      "total": "共 {{total}} 条"
+      "total": "共 {{total}} 条",
+      "rowsPerPage": "每页行数"
     },
     "filter": {
       "more": "更多筛选",
@@ -192,7 +194,10 @@
     "hrOnboarding": "待入职",
     "hrTalent": "人才库",
     "hrConfig": "招聘设置",
-    "hrOverview": "数据大屏"
+    "hrOverview": "数据大屏",
+    "collapseSidebar": "收起侧边栏",
+    "expandSidebar": "展开侧边栏",
+    "openMenu": "打开菜单"
   },
   "login": {
     "wecom": "企业微信登录",

@@ -40,6 +40,7 @@
     },
     "label": {
       "none": "None",
+      "loading": "Loading",
       "status": "Status",
       "department": "Department",
       "name": "Name",
@@ -110,7 +111,8 @@
       "clearSelection": "Clear selection"
     },
     "pagination": {
-      "total": "{{total}} items"
+      "total": "{{total}} items",
+      "rowsPerPage": "Rows per page"
     },
     "filter": {
       "more": "More filters",
@@ -192,7 +194,10 @@
     "hrOnboarding": "Pending onboarding",
     "hrTalent": "Talent",
     "hrConfig": "Recruiting setup",
-    "hrOverview": "Dashboard & reports"
+    "hrOverview": "Dashboard & reports",
+    "collapseSidebar": "Collapse the sidebar",
+    "expandSidebar": "Expand the sidebar",
+    "openMenu": "Open the menu"
   },
   "login": {
     "wecom": "WeCom Login",

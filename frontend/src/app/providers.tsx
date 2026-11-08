@@ -42,8 +42,9 @@ function ThemeAndLocaleProvider({ children }: ProvidersProps) {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      {/* antd reads the same palette (antdTheme) and follows the same language as MUI */}
-      <ConfigProvider theme={antdTheme} locale={lang === 'zh' ? zhCNantd : enUSantd}>
+      {/* antd reads the same palette (antdTheme) and follows the same language as MUI.
+          autoInsertSpace is off so "删除" stays one word instead of "删 除", as it was with MUI. */}
+      <ConfigProvider theme={antdTheme} locale={lang === 'zh' ? zhCNantd : enUSantd} button={{ autoInsertSpace: false }}>
         <ToastProvider>{children}</ToastProvider>
       </ConfigProvider>
     </ThemeProvider>
