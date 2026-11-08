@@ -19,6 +19,8 @@ test.describe('collapsed sidebar', () => {
 
     await changes.click()
     await expect(page).toHaveURL(/\/allocation\/changes/)
+    // The URL can update before the lazy route commits; wait for its UI before hovering again.
+    await expect(page.getByRole('textbox', { name: t('allocation.filter.project') })).toBeVisible()
     await expect(changes).toBeHidden()
 
     // away from the entry the panel goes, and Escape closes it as well

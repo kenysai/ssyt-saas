@@ -228,6 +228,7 @@ export function EmployeeListPage() {
   const [candidateMatches, setCandidateMatches] = useState<DuplicateMatch[]>([])
   const [candidateOpts, setCandidateOpts] = useState({ confirmDuplicates: false, markOnboarded: false, writeSalary: false })
   const draftAppliedFor = useRef<number | null>(null)
+  const completedCandidateId = useRef<number | null>(null)
 
   // One place for the list parameters, so the table and the export cannot drift apart.
   const listParams = (s: typeof search) => {
@@ -431,6 +432,7 @@ export function EmployeeListPage() {
     const res = draftQuery.data
     if (!fromCandidate || !res?.success || draftAppliedFor.current === fromCandidate) return
     draftAppliedFor.current = fromCandidate
+    completedCandidateId.current = null
     const d = res.data
     setEditingEmp(null)
     resetForm()
@@ -454,7 +456,9 @@ export function EmployeeListPage() {
   }, [draftQuery.data, fromCandidate])
 
   useEffect(() => {
-    if (draftQuery.error) {
+    // Invalidation can refetch the old draft before a router transition commits.
+    // Once linked, that expected error must not cause a second back navigation.
+    if (draftQuery.error && completedCandidateId.current !== fromCandidate) {
       toast.error(recruitErrorMessage(t, draftQuery.error, t('employee.toast.fromCandidateDraftError')))
       navigate(-1)
     }
@@ -476,6 +480,7 @@ export function EmployeeListPage() {
   }, [viewId])
 
   const afterCandidateWrite = () => {
+    completedCandidateId.current = fromCandidate
     for (const key of ['employees', 'candidates', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
     navigate(-1) // back to the candidate
   }
@@ -488,6 +493,7 @@ export function EmployeeListPage() {
       write_salary: candidateOpts.writeSalary,
     }),
     onSuccess: (res, vars) => {
+      completedCandidateId.current = fromCandidate
       toast.success(t('employee.toast.fromCandidateCreated', { no: res.success ? res.data.employee.employee_no : '' }))
       for (const key of ['employees', 'candidates', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
       setModalOpen(false)
