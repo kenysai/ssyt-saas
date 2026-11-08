@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Box } from '@/ui'
 import { PageTitle } from '../PageTitle'
 
 interface AntListPageShellProps {
@@ -20,19 +21,21 @@ export function AntListPageShell({ filters, actions, selectionBar, showTitle = t
       {showTitle && <PageTitle />}
       {hasHeader && (
         <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 12, paddingBottom: 12, whiteSpace: 'nowrap' }}>
-          <div
-            style={{
+          {/* the strip scrolls: a control keeps its own width instead of being crushed to none when the row is full */}
+          <Box
+            sx={{
               flex: 1,
               minWidth: 0,
               display: 'flex',
               alignItems: 'center',
-              gap: 12,
+              gap: 1.5,
               overflowX: 'auto',
               scrollbarWidth: 'none',
+              '& > *': { flexShrink: 0 },
             }}
           >
             {filters}
-          </div>
+          </Box>
           {actions && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>{actions}</div>}
         </div>
       )}
