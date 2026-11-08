@@ -433,6 +433,9 @@ export function EmployeeListPage() {
   // ---- Opened from a candidate (the recruitment page): /employees?from_candidate=ID fills the add form from the
   // candidate's accepted offer, and the form is saved through the candidate's own endpoint so the employee and the
   // link on the candidate are written together. /employees?view=ID opens that employee's details.
+  // A write invalidates the candidate queries, which refetches this draft, and a candidate that now has its employee
+  // refuses to give one: that late error is not a reason to leave the page the write led to.
+  const draftWritten = useRef(false)
   const draftQuery = useQuery({
     queryKey: ['candidates', 'employee-draft', fromCandidate],
     queryFn: () => candidateEmployeeApi.draft(fromCandidate!),
@@ -469,12 +472,12 @@ export function EmployeeListPage() {
   }, [draftQuery.data, fromCandidate])
 
   useEffect(() => {
-    if (draftQuery.error) {
-      toast.error(recruitErrorMessage(t, draftQuery.error, t('employee.toast.fromCandidateDraftError')))
-      navigate(-1)
-    }
+    // a draft that cannot be read leaves the form here with nothing to fill it, so go back to the candidate
+    if (draftWritten.current || !fromCandidate || !draftQuery.error) return
+    toast.error(recruitErrorMessage(t, draftQuery.error, t('employee.toast.fromCandidateDraftError')))
+    navigate(-1)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftQuery.error])
+  }, [draftQuery.error, fromCandidate])
 
   useEffect(() => {
     if (!viewId) return
@@ -491,6 +494,7 @@ export function EmployeeListPage() {
   }, [viewId])
 
   const afterCandidateWrite = () => {
+    draftWritten.current = true
     for (const key of ['employees', 'candidates', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
     navigate(-1) // back to the candidate
   }
@@ -503,6 +507,7 @@ export function EmployeeListPage() {
       write_salary: candidateOpts.writeSalary,
     }),
     onSuccess: (res, vars) => {
+      draftWritten.current = true
       toast.success(t('employee.toast.fromCandidateCreated', { no: res.success ? res.data.employee.employee_no : '' }))
       for (const key of ['employees', 'candidates', 'candidate-timeline']) queryClient.invalidateQueries({ queryKey: [key] })
       setModalOpen(false)
@@ -1337,6 +1342,7 @@ export function EmployeeListPage() {
                 type={moreFilterCount > 0 ? 'primary' : 'default'}
                 icon={<FilterOutlined />}
                 aria-label={t('common.filter.more')}
+                aria-expanded={filtersOpen}
               >
                 {t('common.filter.more')}
               </AntButton>

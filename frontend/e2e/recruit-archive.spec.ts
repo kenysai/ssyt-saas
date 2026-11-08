@@ -147,7 +147,7 @@ test.describe('historical resume library', () => {
 
     // deleting the batch asks first, names the file and the rows, and the hit is gone
     await batchRow.getByRole('button', { name: `${t('common.action.delete')} ${file.name}` }).click()
-    const confirm = page.getByRole('dialog')
+    const confirm = page.getByRole('dialog', { name: t('recruit.archiveLib.batch.deleteTitle') })
     await expect(confirm).toContainText(t('recruit.archiveLib.batch.deleteConfirm', { file: file.name, count: 1 }))
     await confirm.getByRole('button', { name: t('common.action.delete') }).click()
     await expect(toast(page, t('recruit.archiveLib.batch.deleted', { count: 1 }))).toBeVisible()

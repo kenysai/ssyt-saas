@@ -1,7 +1,9 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Checkbox, Chip, FormControl, FormHelperText, IconButton, InputAdornment, InputLabel, List, ListItemButton, ListItemText, OutlinedInput, Popover, Typography } from '@mui/material'
-import { ArrowDropDown as ArrowDropDownIcon, Check as CheckIcon, ChevronRight as ChevronRightIcon, Clear as ClearIcon } from '@mui/icons-material'
+import { Button, Checkbox, Input, Popover, Tag } from 'antd'
+import { CheckOutlined, CloseOutlined, DownOutlined, RightOutlined } from '@ant-design/icons'
+import { Box, Text, sxClass } from '@/ui'
+import palette from '@/theme/palette'
 import type { Department } from '@/modules/organization/api'
 
 interface DepartmentCascaderBaseProps {
@@ -31,6 +33,49 @@ interface DepartmentCascaderSingleProps extends DepartmentCascaderBaseProps {
 
 type DepartmentCascaderProps = DepartmentCascaderMultiProps | DepartmentCascaderSingleProps
 
+// The trigger looks like a form control: a bordered box that wraps the chosen chips and an
+// input the click opens the picker from.
+const triggerClass = sxClass({
+  display: 'flex',
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  gap: 1,
+  minHeight: 34,
+  px: 1,
+  py: 0.25,
+  borderRadius: '6px',
+  border: '1px solid',
+  borderColor: palette.divider,
+  backgroundColor: '#FFFFFF',
+  cursor: 'pointer',
+  transition: 'border-color 120ms, box-shadow 120ms',
+  '&:hover': { borderColor: palette.primary.main },
+  '&:focus-within': { borderColor: palette.primary.main, boxShadow: '0 0 0 2px rgba(79, 70, 229, 0.12)' },
+})
+
+const columnClass = sxClass({
+  minWidth: 180,
+  maxHeight: 320,
+  overflowY: 'auto',
+  py: 0.5,
+  borderLeft: '1px solid',
+  borderColor: palette.divider,
+})
+
+const rowClass = sxClass({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 1,
+  px: 1.5,
+  py: 0.75,
+  cursor: 'pointer',
+  borderRadius: '4px',
+  '&:hover': { backgroundColor: palette.grey[50] },
+  '&:focus-visible': { outline: `2px solid ${palette.primary.main}`, outlineOffset: -2 },
+})
+
+const rowExpandedClass = sxClass({ backgroundColor: 'rgba(79, 70, 229, 0.10)' })
+
 // Cascading department picker: one column per tree level. `multiple` (default):
 // clicking a row with children expands it, the checkbox selects it (any node can
 // be selected, not only leaves) and the value shows as chips. `multiple={false}`:
@@ -43,6 +88,20 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
   const anchorRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<number[]>([]) // expanded node id per level
+
+  // Esc closes the picker wherever the focus happens to be inside it. It is taken in the capture
+  // phase and stopped there, so the dialog or drawer holding the picker stays open: Esc belongs to
+  // the innermost open layer.
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      setOpen(false)
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [open])
 
   // a single select may offer an "unassigned" row, and its label is the caller's to give
   const showUnassigned = props.multiple === false && !!props.showUnassigned
@@ -114,142 +173,200 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
 
   const single = props.multiple === false
   const hasValue = single ? props.value != null : props.value.length > 0
-  // Chips always sit above the border in multi mode; in single mode the label floats like a Select's.
-  const shrink = !single || hasValue || open
   const singleText = single && props.value != null ? pathMap[props.value] ?? '' : ''
-  const controlSx = single && !fullWidth
-    ? { width: minWidth ?? 130, minWidth: minWidth ?? 110 }
-    : minWidth
-      ? { minWidth }
-      : undefined
+  const widthStyle = fullWidth
+    ? { width: '100%' }
+    : single && !minWidth
+      ? { width: 130, minWidth: 110 }
+      : minWidth
+        ? { minWidth }
+        : undefined
 
-  return (
-    <FormControl fullWidth={fullWidth} error={error} disabled={disabled} size={size} sx={controlSx}>
-      <InputLabel shrink={shrink}>{label}</InputLabel>
-      <OutlinedInput
-        ref={anchorRef}
-        notched={shrink}
-        label={label}
-        readOnly
-        title={singleText || undefined}
-        onClick={openPopover}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPopover() } }}
-        inputProps={{ 'aria-haspopup': 'true', 'aria-expanded': open, style: { cursor: disabled ? 'default' : 'pointer', textOverflow: 'ellipsis', minWidth: 0 } }}
-        sx={single ? { cursor: disabled ? 'default' : 'pointer' } : { flexWrap: 'wrap', gap: 0.5, cursor: disabled ? 'default' : 'pointer' }}
-        value={single ? singleText : undefined}
-        startAdornment={
-          !single && props.value.length > 0 ? (
-            <>
-              {props.value.map((id) => (
-                <Chip
-                  key={id}
-                  size="small"
-                  label={pathMap[id] ?? id}
-                  onDelete={disabled ? undefined : () => props.onChange(props.value.filter((v) => v !== id))}
-                  onMouseDown={(e) => e.stopPropagation()}
-                />
-              ))}
-            </>
-          ) : undefined
-        }
-        endAdornment={
-          single ? (
-            <InputAdornment position="end" sx={{ mr: -0.5 }}>
-              {hasValue && !disabled && (
-                <IconButton
-                  size="small"
-                  edge="end"
-                  aria-label="clear"
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.stopPropagation(); props.onChange(null) }}
-                >
-                  <ClearIcon fontSize="small" />
-                </IconButton>
-              )}
-              <ArrowDropDownIcon color="action" />
-            </InputAdornment>
-          ) : undefined
-        }
-      />
-      {helperText && <FormHelperText>{helperText}</FormHelperText>}
-      <Popover
-        open={open}
-        anchorEl={anchorRef.current}
-        onClose={() => setOpen(false)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-        slotProps={{ paper: { sx: { mt: 0.5, maxWidth: '90vw', overflowX: 'auto' } } }}
+  const row = (level: number, node: Department) => {
+    const hasChildren = !!node.children?.length
+    const selected = isSelected(node.id)
+    return (
+      <Box
+        key={node.id}
+        role="button"
+        tabIndex={0}
+        aria-label={node.name}
+        aria-expanded={hasChildren ? expanded[level] === node.id : undefined}
+        className={`${rowClass}${expanded[level] === node.id ? ` ${rowExpandedClass}` : ''}`}
+        onClick={(event) => {
+          // the checkbox selects the node; the row around it expands it
+          if ((event.target as HTMLElement).closest('.ant-checkbox-wrapper')) return
+          clickRow(level, node)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            clickRow(level, node)
+          }
+        }}
       >
-        {departments.length === 0 ? (
-          <Box sx={{ px: 2, py: 1.5, minWidth: 160 }}>
-            <Typography variant="body2" color="text.secondary">
-              {t('common.empty.noRecords')}
-            </Typography>
-          </Box>
-        ) : (
-          <Box sx={{ display: 'flex', maxHeight: 320 }}>
-            {columns.map((nodes, level) => (
-              <List
-                key={level}
-                dense
-                disablePadding
-                sx={{ minWidth: 180, py: 0.5, overflowY: 'auto', borderLeft: level ? '1px solid' : 'none', borderColor: 'divider' }}
-              >
-                {nodes.map((node) => {
-                  const hasChildren = !!node.children?.length
-                  const selected = isSelected(node.id)
-                  return (
-                    <ListItemButton
-                      key={node.id}
-                      selected={expanded[level] === node.id}
-                      onClick={() => clickRow(level, node)}
-                      sx={{ pl: single ? 1.5 : 0.5, py: 0.5 }}
-                    >
-                      {!single && (
-                        <Checkbox
-                          size="small"
-                          checked={selected}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={() => toggle(node.id)}
-                          sx={{ p: 0.5 }}
-                        />
-                      )}
-                      <ListItemText
-                        primary={node.name}
-                        slotProps={{ primary: { noWrap: true, sx: single && selected ? { fontWeight: 600, color: 'primary.main' } : undefined } }}
-                      />
-                      {single && selected && <CheckIcon fontSize="small" color="primary" sx={{ ml: 1 }} />}
-                      {hasChildren && <ChevronRightIcon fontSize="small" color="action" />}
-                    </ListItemButton>
-                  )
-                })}
-                {level === 0 && single && props.showUnassigned && (
-                  <ListItemButton
-                    key={-1}
-                    selected={props.value === -1}
-                    onClick={() => {
-                      props.onChange(-1)
-                      setOpen(false)
-                    }}
-                    sx={{ pl: 1.5, py: 0.5, borderTop: '1px solid', borderColor: 'divider', mt: 0.5 }}
-                  >
-                    <ListItemText
-                      primary={props.unassignedLabel || t('common.option.noData', { defaultValue: '无数据' })}
-                      slotProps={{
-                        primary: {
-                          noWrap: true,
-                          sx: props.value === -1 ? { fontWeight: 600, color: 'primary.main' } : { color: 'text.secondary' },
-                        },
-                      }}
-                    />
-                    {props.value === -1 && <CheckIcon fontSize="small" color="primary" sx={{ ml: 1 }} />}
-                  </ListItemButton>
-                )}
-              </List>
-            ))}
+        {!single && (
+          <Box component="span" sx={{ display: 'inline-flex' }} onClick={(event) => event.stopPropagation()}>
+            <Checkbox checked={selected} aria-label={node.name} onChange={() => toggle(node.id)} />
           </Box>
         )}
+        <Text
+          variant="body2"
+          component="span"
+          noWrap
+          sx={{
+            flex: 1,
+            minWidth: 0,
+            ...(single && selected ? { fontWeight: 600, color: palette.primary.main } : undefined),
+          }}
+        >
+          {node.name}
+        </Text>
+        {single && selected && (
+          <Box component="span" data-testid="CheckIcon" sx={{ display: 'inline-flex', color: palette.primary.main }}>
+            <CheckOutlined aria-hidden />
+          </Box>
+        )}
+        {hasChildren && (
+          <Box component="span" sx={{ display: 'inline-flex', color: palette.text.secondary }}>
+            <RightOutlined aria-hidden style={{ fontSize: 10 }} />
+          </Box>
+        )}
+      </Box>
+    )
+  }
+
+  return (
+    <Box sx={{ display: 'block', ...widthStyle }}>
+      <Popover
+        open={open}
+        onOpenChange={(next) => setOpen(disabled ? false : next)}
+        trigger="click"
+        placement="bottomLeft"
+        arrow={false}
+        styles={{ content: { padding: 0 } }}
+        content={
+          <Box role="presentation" sx={{ overflowX: 'auto', maxWidth: '90vw' }}>
+            {departments.length === 0 ? (
+              <Box sx={{ px: 2, py: 1.5, minWidth: 160 }}>
+                <Text variant="body2" color="text.secondary">{t('common.empty.noRecords')}</Text>
+              </Box>
+            ) : (
+              <Box sx={{ display: 'flex', maxHeight: 320 }}>
+                {columns.map((nodes, level) => (
+                  <Box key={level} className={level ? columnClass : sxClass({ minWidth: 180, maxHeight: 320, overflowY: 'auto', py: 0.5 })}>
+                    {nodes.map((node) => row(level, node))}
+                    {level === 0 && single && props.showUnassigned && (
+                      <Box
+                        role="button"
+                        tabIndex={0}
+                        className={rowClass}
+                        onClick={() => {
+                          props.onChange(-1)
+                          setOpen(false)
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            props.onChange(-1)
+                            setOpen(false)
+                          }
+                        }}
+                        sx={{ borderTop: '1px solid', borderColor: palette.divider, mt: 0.5 }}
+                      >
+                        <Text
+                          variant="body2"
+                          component="span"
+                          noWrap
+                          sx={{
+                            flex: 1,
+                            minWidth: 0,
+                            ...(props.value === -1
+                              ? { fontWeight: 600, color: palette.primary.main }
+                              : { color: 'text.secondary' }),
+                          }}
+                        >
+                          {props.unassignedLabel || t('common.option.noData', { defaultValue: '无数据' })}
+                        </Text>
+                        {props.value === -1 && (
+                          <Box component="span" data-testid="CheckIcon" sx={{ display: 'inline-flex', color: palette.primary.main }}>
+                            <CheckOutlined />
+                          </Box>
+                        )}
+                      </Box>
+                    )}
+                  </Box>
+                ))}
+              </Box>
+            )}
+          </Box>
+        }
+      >
+        <div
+          ref={anchorRef}
+          className={triggerClass}
+          style={widthStyle}
+          onClick={openPopover}
+        >
+          {!single &&
+            props.value.map((id) => (
+              <Tag
+                key={id}
+                closable={!disabled}
+                onClose={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  props.onChange(props.value.filter((v) => v !== id))
+                }}
+                style={{ marginInlineEnd: 0, maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis' }}
+              >
+                {pathMap[id] ?? id}
+              </Tag>
+            ))}
+          <Input
+            aria-haspopup="true"
+            aria-label={label}
+            aria-expanded={open}
+            readOnly
+            variant="borderless"
+            size={size === 'small' ? 'small' : 'middle'}
+            placeholder={single ? undefined : label}
+            value={single ? singleText : undefined}
+            title={singleText || undefined}
+            disabled={disabled}
+            style={{ flex: 1, minWidth: 60, paddingInline: 0, cursor: disabled ? 'default' : 'pointer' }}
+            suffix={
+              single ? (
+                <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
+                  {hasValue && !disabled && (
+                    <Button
+                      type="text"
+                      size="small"
+                      aria-label="clear"
+                      icon={<CloseOutlined />}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        props.onChange(null)
+                      }}
+                    />
+                  )}
+                  <DownOutlined style={{ fontSize: 10 }} />
+                </Box>
+              ) : (
+                <DownOutlined style={{ fontSize: 10, color: palette.text.secondary }} />
+              )
+            }
+          />
+        </div>
       </Popover>
-    </FormControl>
+      {helperText && (
+        <Text
+          variant="caption"
+          sx={{ display: 'block', mt: 0.5, color: error ? palette.error.main : 'text.secondary' }}
+        >
+          {helperText}
+        </Text>
+      )}
+    </Box>
   )
 }

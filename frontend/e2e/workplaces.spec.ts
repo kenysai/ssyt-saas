@@ -138,7 +138,7 @@ test.describe('workplaces (system settings)', () => {
     const an = await api.post<WorkplaceRow>('/api/workplaces', { company_id: company.id, name: `安${uniq('')}` })
     workplaceIds.push(zhang.id, an.id)
     const bei = `北${uniq('')}`
-    const order = async () => (await page.getByRole('row').filter({ hasText: company.name }).allInnerTexts()).map((r) => r.split('\n')[0].trim())
+    const order = async () => (await page.getByRole('row').filter({ hasText: company.name }).allInnerTexts()).map((r) => r.split(/[\t\n]/)[0].trim())
 
     await openWorkplaces(page, company.name)
     await page.getByRole('button', { name: t('workplace.action.add') }).click()

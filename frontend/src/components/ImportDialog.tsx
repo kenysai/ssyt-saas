@@ -1,23 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import {
-  Box,
-  Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Typography,
-  Alert,
-  Table,
-  TableHead,
-  TableRow,
-  TableCell,
-  TableBody,
-  TablePagination,
-  FormControlLabel,
-  Checkbox,
-} from '@mui/material'
-import { Upload as UploadIcon, Download as DownloadIcon } from '@mui/icons-material'
+import { Alert, Button, Checkbox, Flex, Modal, Table, Typography } from 'antd'
+import { DownloadOutlined, UploadOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { downloadSampleFile, type SampleColumn } from '@/utils/importFile'
 import { importRowErrorMessage } from '@/utils/apiError'
@@ -76,6 +59,10 @@ interface ImportDialogProps<T, RR extends ImportResultRowBase> {
   pageSize?: number
 }
 
+// A row tinted for a warning: the theme has no "warning surface" token, so this is the warning
+// colour at low opacity.
+const WARNING_ROW = { background: 'rgba(250, 173, 20, 0.12)' }
+
 // Shared batch-import dialog: file picker -> editable preview table -> submit -> per-row result table.
 // Used by the "数据字典" entities (departments/positions/tech-stacks/asset-categories/clients) and projects.
 export function ImportDialog<T, RR extends ImportResultRowBase>({
@@ -109,148 +96,132 @@ export function ImportDialog<T, RR extends ImportResultRowBase>({
   const pageOffset = pageSize ? page * pageSize : 0
   const hasWarnings = rowWarning ? rows.some((r, i) => rowWarning(r, i).length > 0) : false
 
+  const actionColor = (action: RR['action']) =>
+    action === 'created' ? '#389e0d' : action === 'updated' ? '#0958d9' : action === 'error' ? '#cf1322' : '#71717a'
+
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>{title}</DialogTitle>
-      <DialogContent>
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Typography variant="body2" color="text.secondary">
-            {hint}
-          </Typography>
-
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-            <input
-              id={inputId}
-              type="file"
-              accept=".csv,.xlsx,.xls"
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) onSelectFile(f)
-                e.target.value = ''
-              }}
-            />
-            <label htmlFor={inputId}>
-              <Button variant="outlined" component="span" startIcon={<UploadIcon />}>
-                {t('importDialog.selectFile')}
-              </Button>
-            </label>
-            <Button
-              variant="text"
-              startIcon={<DownloadIcon />}
-              onClick={() => downloadSampleFile(sampleFileName, sampleColumns, sampleExampleRow)}
-            >
-              {t('importDialog.downloadSample')}
-            </Button>
-            {fileName && (
-              <Typography variant="body2">
-                {t('importDialog.fileSelected', { name: fileName, count: rows.length })}
-              </Typography>
-            )}
-          </Box>
-
-          {rows.length > 0 && !result && hasWarnings && warningHint && (
-            <Alert severity="warning">{warningHint}</Alert>
-          )}
-
-          {rows.length > 0 && !result && (
-            <Box>
-              <Box sx={{ overflowX: 'auto' }}>
-                <Table size="small" sx={{ tableLayout: 'fixed' }}>
-                  <TableHead>
-                    <TableRow>
-                      <TableCell width={36}>#</TableCell>
-                      {previewColumns.map((col) => (
-                        <TableCell key={col.header} width={col.width}>{col.header}</TableCell>
-                      ))}
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {paginated.map((row, idx) => {
-                      const i = pageOffset + idx
-                      const warns = rowWarning ? rowWarning(row, i) : []
-                      return (
-                        <TableRow key={i} sx={warns.length ? { bgcolor: 'warning.50' } : {}}>
-                          <TableCell>{i + 1}</TableCell>
-                          {previewColumns.map((col) => (
-                            <TableCell key={col.header}>{col.render(row, i)}</TableCell>
-                          ))}
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-              </Box>
-              {pageSize && rows.length > pageSize && (
-                <TablePagination
-                  component="div"
-                  count={rows.length}
-                  page={page}
-                  onPageChange={(_, p) => setPage(p)}
-                  rowsPerPage={pageSize}
-                  rowsPerPageOptions={[pageSize]}
-                />
-              )}
-            </Box>
-          )}
-
-          {rows.length > 0 && !result && (
-            <FormControlLabel
-              control={<Checkbox checked={overwrite} onChange={(e) => onOverwriteChange(e.target.checked)} />}
-              label={overwriteLabel}
-            />
-          )}
-
-          {result && (
-            <Alert severity={result.errors > 0 ? 'warning' : 'success'}>
-              {t('importDialog.resultSummary', {
-                created: result.created,
-                updated: result.updated,
-                skipped: result.skipped,
-                errors: result.errors,
-              })}
-            </Alert>
-          )}
-
-          {result && result.rows.length > 0 && (
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  {resultColumns.map((col) => (
-                    <TableCell key={col.header}>{col.header}</TableCell>
-                  ))}
-                  <TableCell>{t('importDialog.resultColumn')}</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {result.rows.map((r, i) => (
-                  <TableRow key={i}>
-                    {resultColumns.map((col) => (
-                      <TableCell key={col.header}>{col.render(r)}</TableCell>
-                    ))}
-                    <TableCell sx={{
-                      color: r.action === 'created' ? 'success.main' : r.action === 'updated' ? 'info.main' : r.action === 'error' ? 'error.main' : 'text.secondary',
-                    }}>
-                      {r.action === 'created' ? t('importDialog.rowAction.created')
-                        : r.action === 'updated' ? t('importDialog.rowAction.updated')
-                        : r.action === 'skipped' ? t('importDialog.rowAction.skipped')
-                        : importRowErrorMessage(r, t('importDialog.rowAction.error'))}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>{t('common.action.close')}</Button>
-        {!result && (
-          <Button variant="contained" onClick={onSubmit} disabled={loading || rows.length === 0}>
+    <Modal
+      open={open}
+      onCancel={onClose}
+      title={title}
+      width={880}
+      footer={[
+        <Button key="close" onClick={onClose}>
+          {t('common.action.close')}
+        </Button>,
+        !result && (
+          <Button key="submit" type="primary" onClick={onSubmit} disabled={loading || rows.length === 0}>
             {loading ? t('importDialog.importing') : t('importDialog.submitButton', { count: rows.length })}
           </Button>
+        ),
+      ]}
+    >
+      <Flex vertical gap={16} style={{ paddingTop: 8 }}>
+        <Typography.Text type="secondary">{hint}</Typography.Text>
+
+        <Flex align="center" gap={16} wrap>
+          <input
+            id={inputId}
+            type="file"
+            accept=".csv,.xlsx,.xls"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) onSelectFile(f)
+              e.target.value = ''
+            }}
+          />
+          <label htmlFor={inputId}>
+            <Button icon={<UploadOutlined />}>{t('importDialog.selectFile')}</Button>
+          </label>
+          <Button
+            type="text"
+            icon={<DownloadOutlined />}
+            onClick={() => downloadSampleFile(sampleFileName, sampleColumns, sampleExampleRow)}
+          >
+            {t('importDialog.downloadSample')}
+          </Button>
+          {fileName && (
+            <Typography.Text>{t('importDialog.fileSelected', { name: fileName, count: rows.length })}</Typography.Text>
+          )}
+        </Flex>
+
+        {rows.length > 0 && !result && hasWarnings && warningHint && <Alert type="warning" showIcon title={warningHint} />}
+
+        {rows.length > 0 && !result && (
+          <Table
+            size="small"
+            rowKey={(record) => String(record.key)}
+            dataSource={paginated.map((row, idx) => ({ row, key: String(pageOffset + idx), index: pageOffset + idx }))}
+            onRow={(record) => ({
+              style: rowWarning && rowWarning(record.row, record.index).length ? WARNING_ROW : undefined,
+            })}
+            pagination={pageSize && rows.length > pageSize ? {
+              current: page + 1,
+              pageSize,
+              total: rows.length,
+              showSizeChanger: false,
+              onChange: (next) => setPage(next - 1),
+            } : false}
+            columns={[
+              { key: '__index', width: 48, title: '#', render: (_v, record) => record.index + 1 },
+              ...previewColumns.map((col, colIdx) => ({
+                key: `preview-${colIdx}`,
+                title: col.header,
+                width: col.width,
+                render: (_v: unknown, record: { row: T; index: number }) => col.render(record.row, record.index),
+              })),
+            ]}
+          />
         )}
-      </DialogActions>
-    </Dialog>
+
+        {rows.length > 0 && !result && (
+          <Checkbox checked={overwrite} onChange={(e) => onOverwriteChange(e.target.checked)}>
+            {overwriteLabel}
+          </Checkbox>
+        )}
+
+        {result && (
+          <Alert
+            type={result.errors > 0 ? 'warning' : 'success'}
+            showIcon
+            title={t('importDialog.resultSummary', {
+              created: result.created,
+              updated: result.updated,
+              skipped: result.skipped,
+              errors: result.errors,
+            })}
+          />
+        )}
+
+        {result && result.rows.length > 0 && (
+          <Table
+            size="small"
+            rowKey="key"
+            dataSource={result.rows.map((row, idx) => ({ row, key: String(idx) }))}
+            pagination={false}
+            columns={[
+              ...resultColumns.map((col, colIdx) => ({
+                key: `result-${colIdx}`,
+                title: col.header,
+                render: (_v: unknown, record: { row: RR }) => col.render(record.row),
+              })),
+              {
+                key: '__action',
+                title: t('importDialog.resultColumn'),
+                render: (_v: unknown, record: { row: RR }) => (
+                  <span style={{ color: actionColor(record.row.action) }}>
+                    {record.row.action === 'created' ? t('importDialog.rowAction.created')
+                      : record.row.action === 'updated' ? t('importDialog.rowAction.updated')
+                      : record.row.action === 'skipped' ? t('importDialog.rowAction.skipped')
+                      : importRowErrorMessage(record.row, t('importDialog.rowAction.error'))}
+                  </span>
+                ),
+              },
+            ]}
+          />
+        )}
+      </Flex>
+    </Modal>
   )
 }

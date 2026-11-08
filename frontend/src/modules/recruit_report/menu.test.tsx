@@ -42,6 +42,6 @@ describe('the dashboard entry of the recruiting menu', () => {
     const entries = screen.getAllByRole('button').map((b) => b.textContent)
     expect(entries.indexOf('数据大屏')).toBeGreaterThan(-1)
     expect(entries.indexOf('数据大屏')).toBeLessThan(entries.indexOf('候选人管理'))
-    expect(screen.getByRole('button', { name: '数据大屏' })).toHaveClass('Mui-selected')
+    expect(screen.getByRole('button', { name: '数据大屏' })).toHaveAttribute('aria-current', 'page')
   })
 })

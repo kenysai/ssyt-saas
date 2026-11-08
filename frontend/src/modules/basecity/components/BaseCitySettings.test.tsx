@@ -30,7 +30,7 @@ const show = (list: BaseCity[] = cities) => {
   vi.spyOn(baseCityApi, 'list').mockResolvedValue(ok(list))
   renderWithProviders(<BaseCitySettings />)
 }
-const rowOf = async (text: string) => (await screen.findByText(text)).closest('[role="row"]') as HTMLElement
+const rowOf = async (text: string) => (await screen.findByText(text)).closest('tr') as HTMLElement
 
 describe('BaseCitySettings', () => {
   it('lists the cities in order with status and how many employees use each, and says the list is not linked to employees', async () => {
@@ -146,7 +146,7 @@ describe('BaseCitySettings', () => {
 
   it('paginates a long list instead of showing every row', async () => {
     show(Array.from({ length: 120 }, (_, i) => city(i + 1, `城市${i + 1}`)))
-    expect(await screen.findByText(/1–20 共 120/)).toBeInTheDocument()
+    expect(await screen.findByText('共 120 条')).toBeInTheDocument()
     expect(screen.getByText('城市20')).toBeInTheDocument()
     expect(screen.queryByText('城市21')).not.toBeInTheDocument()
   })

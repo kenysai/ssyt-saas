@@ -1,17 +1,18 @@
 import type { ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
-import { InfoOutlined } from '@mui/icons-material'
-import { Tooltip } from '@mui/material'
+import { InfoCircleOutlined } from '@ant-design/icons'
+import { Tooltip } from 'antd'
+import palette from '@/theme/palette'
 
 // A quiet ⓘ beside a heading: the explanation lives in a tooltip instead of a permanent banner.
+// The mark is hidden from assistive tech, as MUI's icon was: a label on it would otherwise be read
+// into the heading's accessible name ("…邮件 提示").
 export function InfoHint({ title }: { title: ReactNode }) {
-  const { t } = useTranslation()
   return (
-    <Tooltip title={title} describeChild>
-      <InfoOutlined
+    <Tooltip title={title}>
+      <InfoCircleOutlined
         data-testid="info-hint"
-        aria-label={t('common.label.hint')}
-        sx={{ fontSize: 16, color: 'text.secondary', ml: 0.5, verticalAlign: 'middle', cursor: 'help' }}
+        aria-hidden
+        style={{ fontSize: 14, color: palette.text.secondary, marginLeft: 4, verticalAlign: 'middle', cursor: 'help' }}
       />
     </Tooltip>
   )

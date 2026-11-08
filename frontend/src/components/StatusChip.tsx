@@ -1,7 +1,7 @@
-import { Chip, ChipProps } from '@mui/material'
+import { Tag } from 'antd'
 import { useTranslation } from 'react-i18next'
 
-const statusColors: Record<string, ChipProps['color']> = {
+const statusColors: Record<string, string> = {
   active: 'success',
   inactive: 'default',
   pending: 'warning',
@@ -22,15 +22,13 @@ export function StatusChip({ status, label, size = 'small' }: StatusChipProps) {
   const { t } = useTranslation()
   const defaultLabel = t(`status.${status}`, { defaultValue: status })
   return (
-    <Chip
-      label={label || defaultLabel}
-      color={statusColors[status] || 'default'}
-      size={size}
-    />
+    <Tag color={statusColors[status] || 'default'} style={size === 'medium' ? { fontSize: 13, padding: '2px 10px' } : undefined}>
+      {label || defaultLabel}
+    </Tag>
   )
 }
 
-const wecomStatusKeys: Record<number, { key: string; color: ChipProps['color'] }> = {
+const wecomStatusKeys: Record<number, { key: string; color: string }> = {
   1: { key: 'status.wecom.activated', color: 'success' },
   2: { key: 'status.wecom.disabled', color: 'error' },
   4: { key: 'status.wecom.notActivated', color: 'warning' },
@@ -44,6 +42,10 @@ interface WeComStatusChipProps {
 
 export function WeComStatusChip({ status, size = 'small' }: WeComStatusChipProps) {
   const { t } = useTranslation()
-  const info = wecomStatusKeys[status] || { key: 'status.wecom.unknown', color: 'default' as const }
-  return <Chip label={t(info.key)} color={info.color} size={size} />
+  const info = wecomStatusKeys[status] || { key: 'status.wecom.unknown', color: 'default' }
+  return (
+    <Tag color={info.color} style={size === 'medium' ? { fontSize: 13, padding: '2px 10px' } : undefined}>
+      {t(info.key)}
+    </Tag>
+  )
 }

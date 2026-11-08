@@ -156,7 +156,10 @@ describe('SettlementPage', () => {
 
     await userEvent.click(await screen.findByTestId('settlement-close'))
     expect(await screen.findByText(/关账后本月明细定稿/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: '关账' }))
+    // antd leaves the page behind the modal in the a11y tree (MUI hid it with aria-hidden),
+    // so the page's own "关账" button is still reachable: pick the one inside the dialog.
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: '关账' }))
 
     expect(close).toHaveBeenCalledTimes(1)
     // the page comes back closed: the button is gone for good and the month says who froze it

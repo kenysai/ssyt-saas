@@ -1,5 +1,5 @@
-import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Typography } from '@mui/material'
 import { useTranslation } from 'react-i18next'
+import { Modal } from 'antd'
 
 interface ConfirmDialogProps {
   open: boolean
@@ -12,6 +12,9 @@ interface ConfirmDialogProps {
   confirmColor?: 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'
   loading?: boolean
 }
+
+// `confirmColor="error"` marks a destructive action; anything else confirms normally.
+const DANGER = new Set<ConfirmDialogProps['confirmColor']>(['error', 'warning'])
 
 export function ConfirmDialog({
   open,
@@ -27,20 +30,21 @@ export function ConfirmDialog({
   const { t } = useTranslation()
   const resolvedConfirmText = confirmText ?? t('common.action.confirm')
   const resolvedCancelText = cancelText ?? t('common.action.cancel')
+
   return (
-    <Dialog open={open} onClose={onCancel}>
-      <DialogTitle>{title}</DialogTitle>
-      <DialogContent>
-        <Typography>{message}</Typography>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onCancel} disabled={loading}>
-          {resolvedCancelText}
-        </Button>
-        <Button onClick={onConfirm} color={confirmColor} variant="contained" disabled={loading}>
-          {resolvedConfirmText}
-        </Button>
-      </DialogActions>
-    </Dialog>
+    <Modal
+      open={open}
+      title={title}
+      onOk={onConfirm}
+      onCancel={onCancel}
+      okText={resolvedConfirmText}
+      cancelText={resolvedCancelText}
+      confirmLoading={loading}
+      okButtonProps={{ danger: DANGER.has(confirmColor) }}
+      mask={{ closable: false }}
+      destroyOnHidden
+    >
+      {message}
+    </Modal>
   )
 }

@@ -17,7 +17,7 @@ const party = (id: number, name: string, usedByProjects: string[], clientName: s
 const client = (id: number, name: string): Client => ({ id, name, status: 'active' } as Client)
 
 const rowOf = async (name: string) =>
-  within((await screen.findByText(name)).closest('[role="row"]') as HTMLElement)
+  within((await screen.findByText(name)).closest('tr') as HTMLElement)
 
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)

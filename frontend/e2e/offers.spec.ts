@@ -389,7 +389,8 @@ test.describe('the pending-onboarding overview', () => {
     await expect(gridRow(page, none.name)).toContainText(t('recruit.label.onboarding.dayUnknown'))
     // the soonest first, the one without a date last
     const names = await page.getByRole('row').filter({ hasText: tag }).allInnerTexts()
-    expect(names.map((n) => n.split('\n')[0])).toEqual([late.name, soon.name, later.name, none.name])
+    // a table row reads its cells apart: antd's `td`s come out tab separated
+    expect(names.map((n) => n.split(/[\t\n]/)[0])).toEqual([late.name, soon.name, later.name, none.name])
 
     // by risk
     await page.getByRole('combobox', { name: t('recruit.filter.onboardingRisk') }).click()

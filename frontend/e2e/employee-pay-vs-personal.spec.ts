@@ -83,7 +83,10 @@ test.describe('employee drawer: the personal fields and the pay', () => {
     // delete it again: the 25,000 record is the current pay once more
     const row = drawer.getByRole('listitem').filter({ hasText: '31,000' })
     await row.getByRole('button', { name: t('common.action.delete') }).click()
-    await page.getByRole('dialog').getByRole('button', { name: t('common.action.delete') }).click()
+    await page
+      .getByRole('dialog', { name: t('employee.hr.deleteTitle') })
+      .getByRole('button', { name: t('common.action.delete') })
+      .click()
     await expect(drawer.getByText('31,000')).toHaveCount(0)
     await expect(drawer.getByText('25,000').first()).toBeVisible()
   })

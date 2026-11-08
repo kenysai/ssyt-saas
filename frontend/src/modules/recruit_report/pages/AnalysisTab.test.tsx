@@ -77,7 +77,7 @@ describe('AnalysisTab', () => {
   it('shows the hiring cycle by stretch, with the sample behind each, and a dash for a stretch nobody went through', async () => {
     renderWithProviders(<AnalysisTab />)
     const table = await screen.findByTestId('segments-table')
-    const rowOf = (text: string) => within(table).getByText(text).closest('[role="row"]') as HTMLElement
+    const rowOf = (text: string) => within(table).getByText(text).closest('tr') as HTMLElement
     expect(rowOf('入库 → 首次面试').querySelector('[data-field="avg_days"]')?.textContent).toBe('3.0')
     expect(rowOf('入库 → 首次面试').querySelector('[data-field="n"]')?.textContent).toBe('6')
     expect(rowOf('接受 → 入职').querySelector('[data-field="avg_days"]')?.textContent).toBe('—')
@@ -88,7 +88,7 @@ describe('AnalysisTab', () => {
     const table = await screen.findByTestId('interview-groups')
     expect(within(table).getByText('第 1 轮')).toBeInTheDocument()
     expect(within(table).getByText('4 轮及以上')).toBeInTheDocument()
-    const four = within(table).getByText('4 轮及以上').closest('[role="row"]') as HTMLElement
+    const four = within(table).getByText('4 轮及以上').closest('tr') as HTMLElement
     expect(four.querySelector('[data-field="pass_rate_pct"]')?.textContent).toBe('—')
   })
 

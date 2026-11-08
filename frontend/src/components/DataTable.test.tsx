@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { DataGrid } from '@mui/x-data-grid'
 import { renderWithProviders } from '@/test/render'
 import { DataTable } from './DataTable'
 
@@ -12,56 +11,25 @@ describe('DataTable', () => {
   ]
   const rows = [{ id: 1, name: '张三', actions: '操作项' }]
 
-  it('pins the actions column to the right edge with sticky positioning and opaque backgrounds', () => {
-    const { container } = renderWithProviders(<DataTable rows={rows} columns={columns} />)
-    const header = container.querySelector('.MuiDataGrid-columnHeader[data-field="actions"]') as HTMLElement
-    const cell = container.querySelector('.MuiDataGrid-cell[data-field="actions"]') as HTMLElement
-
-    expect(header).toBeTruthy()
-    expect(cell).toBeTruthy()
-
-    const headerStyle = getComputedStyle(header)
-    expect(headerStyle.position).toBe('sticky')
-    expect(headerStyle.right).toBe('0px')
-    // grey.50 (#FAFAFA -> rgb(250, 250, 250)) matches the header row and row hover background
-    expect(headerStyle.backgroundColor).toBe('rgb(250, 250, 250)')
-
-    const cellStyle = getComputedStyle(cell)
-    expect(cellStyle.position).toBe('sticky')
-    expect(cellStyle.right).toBe('0px')
-    // background.paper (#FFFFFF -> rgb(255, 255, 255))
-    expect(cellStyle.backgroundColor).toBe('rgb(255, 255, 255)')
-  })
-
-  it('disables virtualization by default so horizontal or vertical scroll never unmounts the sticky actions column', () => {
-    const inner = (DataGrid as unknown as { type: { render: (...args: unknown[]) => unknown } }).type
-    const spy = vi.spyOn(inner, 'render')
-    renderWithProviders(<DataTable rows={rows} columns={columns} />)
-    expect(spy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        disableVirtualization: true,
-        disableRowSelectionOnClick: true,
-        disableRowSelectionExcludeModel: true,
-      }),
-      null,
+  it('offers 20, 50 and 100 rows a page', async () => {
+    const { container } = renderWithProviders(
+      <DataTable rows={rows} columns={columns} rowCount={40} paginationMode="server" />,
     )
-    spy.mockRestore()
+
+    const sizeChanger = container.querySelector('.ant-pagination-options .ant-select') as HTMLElement
+    await userEvent.click(sizeChanger)
+    await waitFor(() =>
+      expect(Array.from(document.querySelectorAll('.ant-select-item-option')).map((o) => Number.parseInt(o.getAttribute('title') ?? '', 10))).toEqual([20, 50, 100]),
+    )
   })
 
-  it('offers 20, 50 and 100 rows a page in the built-in footer', async () => {
-    renderWithProviders(<DataTable rows={rows} columns={columns} />)
+  it('uses the active language for the pager and keeps the app no-records text', () => {
+    const { unmount } = renderWithProviders(<DataTable rows={rows} columns={columns} />)
+    expect(screen.getByText('共 1 条')).toBeInTheDocument()
+    expect(screen.queryByText(/items/)).not.toBeInTheDocument()
+    unmount()
 
-    // jsdom measures the grid at zero width, which leaves the footer's select hidden from the accessibility tree
-    await userEvent.click(screen.getByRole('combobox', { hidden: true }))
-    const options = await screen.findAllByRole('option')
-    expect(options.map((option) => Number(option.textContent))).toEqual([20, 50, 100])
-  })
-
-  it('uses the active language for the grid chrome and keeps the app no-records text', () => {
     renderWithProviders(<DataTable rows={[]} columns={columns} />)
-
-    expect(screen.getByText('每页行数:')).toBeInTheDocument()
-    expect(screen.queryByText(/Rows per page/)).not.toBeInTheDocument()
     expect(screen.getByText('无记录')).toBeInTheDocument()
   })
 
@@ -87,32 +55,40 @@ describe('DataTable', () => {
         type: 'include',
         ids: new Set([101, 102]),
       }),
-      expect.anything(),
     )
   })
 
-  it('gives the column preceding actions flex: 1 when all other columns have fixed width so actions reaches the far right edge', () => {
-    const inner = (DataGrid as unknown as { type: { render: (...args: unknown[]) => unknown } }).type
-    const spy = vi.spyOn(inner, 'render')
+  it('reports a zero-based page when the pager moves to the second page', async () => {
+    const onPageChange = vi.fn()
     renderWithProviders(
       <DataTable
         rows={rows}
-        columns={[
-          { field: 'name', headerName: '姓名', width: 120 },
-          { field: 'actions', headerName: '操作', width: 80 },
-        ]}
+        columns={columns}
+        rowCount={40}
+        paginationMode="server"
+        paginationModel={{ page: 0, pageSize: 20 }}
+        onPaginationModelChange={onPageChange}
       />,
     )
-    expect(spy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        columns: [
-          { field: 'name', headerName: '姓名', flex: 1, minWidth: 120, width: undefined },
-          { field: 'actions', headerName: '操作', width: 80, resizable: false },
-        ],
-      }),
-      null,
+
+    await userEvent.click(within(screen.getByTitle('2')).getByText('2'))
+    expect(onPageChange).toHaveBeenCalledWith({ page: 1, pageSize: 20 })
+  })
+
+  it('asks for the clicked column in the shape the pages store', async () => {
+    const onSortChange = vi.fn()
+    renderWithProviders(
+      <DataTable
+        rows={rows}
+        columns={columns}
+        sortingMode="server"
+        sortModel={[]}
+        onSortModelChange={onSortChange}
+      />,
     )
-    spy.mockRestore()
+
+    await userEvent.click(screen.getByRole('columnheader', { name: '姓名' }))
+    expect(onSortChange).toHaveBeenCalledWith([{ field: 'name', sort: 'asc' }])
   })
 
   it('invokes onRowClick when clicking a regular cell, but ignores clicks inside the actions cell or when text is selected', async () => {
@@ -143,6 +119,7 @@ describe('DataTable', () => {
     selSpy.mockReturnValue({ toString: () => '' } as Selection)
     await userEvent.click(screen.getByText('张三'))
     expect(onRowClick).toHaveBeenCalledTimes(1)
+    expect(onRowClick.mock.calls[0][0]).toMatchObject({ row: rows[0], id: 1 })
     selSpy.mockRestore()
   })
 
@@ -150,5 +127,16 @@ describe('DataTable', () => {
     renderWithProviders(<DataTable rows={[]} columns={columns} />)
     expect(screen.getByTestId('empty-rows-overlay')).toBeInTheDocument()
     expect(screen.getByText('无记录')).toBeInTheDocument()
+  })
+
+  it('keeps the rows on screen while the next page loads', async () => {
+    const { rerender } = renderWithProviders(
+      <DataTable rows={rows} columns={columns} rowCount={40} paginationMode="server" paginationModel={{ page: 0, pageSize: 20 }} />,
+    )
+    rerender(
+      <DataTable rows={rows} columns={columns} rowCount={40} paginationMode="server" paginationModel={{ page: 0, pageSize: 20 }} loading />,
+    )
+    await waitFor(() => expect(screen.getByRole('cell', { name: '张三' })).toBeInTheDocument())
+    expect(within(screen.getByRole('table')).getByText('张三')).toBeInTheDocument()
   })
 })

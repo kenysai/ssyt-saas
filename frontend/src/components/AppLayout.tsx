@@ -1,44 +1,25 @@
 import { useState, useEffect, useLayoutEffect, useRef, Suspense } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
+import { Avatar, Breadcrumb, Drawer, Tooltip } from 'antd'
 import {
-  Box,
-  Collapse,
-  Drawer,
-  AppBar,
-  Toolbar,
-  Typography,
-  IconButton,
-  Avatar,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Divider,
-  useMediaQuery,
-  useTheme,
-  Tooltip,
-  Breadcrumbs,
-  Link,
-} from '@mui/material'
-import {
-  Dashboard as DashboardIcon,
-  People as PeopleIcon,
-  Business as BusinessIcon,
-  Folder as FolderIcon,
-  AccountTree as AccountTreeIcon,
-  Settings as SettingsIcon,
-  Construction as ConstructionIcon,
-  Menu as MenuIcon,
-  Assessment as AssessmentIcon,
-  ChevronLeft as ChevronLeftIcon,
-  ChevronRight as ChevronRightIcon,
-  NavigateNext as NavigateNextIcon,
-  Inventory as InventoryIcon,
-  Work as WorkIcon,
-  Contacts as ContactsIcon,
-  Tune as TuneIcon,
-} from '@mui/icons-material'
+  ApartmentOutlined,
+  BankOutlined,
+  BarChartOutlined,
+  ContactsOutlined,
+  DashboardOutlined,
+  FolderOutlined,
+  InboxOutlined,
+  LeftOutlined,
+  MenuOutlined,
+  RightOutlined,
+  SettingOutlined,
+  SolutionOutlined,
+  ToolOutlined,
+  ControlOutlined,
+  TeamOutlined,
+} from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
+import { Box } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { useShallow } from 'zustand/react/shallow'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -54,6 +35,11 @@ const SIDEBAR_WIDTH = 220
 const SIDEBAR_COLLAPSED_WIDTH = 56
 // Inner width of an icon-rail item: the rail minus the List's 6px padding on each side.
 const RAIL_ITEM_WIDTH = SIDEBAR_COLLAPSED_WIDTH - 12
+// The theme's sharp easing and leave-screen duration (the sidebar slide): kept as literals, as the
+// only motion the antd theme does not carry over.
+const SLIDE = '225ms cubic-bezier(0.4, 0, 0.2, 1)'
+// Below this width the sidebar becomes a drawer (the md breakpoint of the old grid).
+const NARROW = '(max-width: 899.95px)'
 
 // exact: the entry is highlighted only on its own path, because other entries live below it
 // (an overview at /hr must not stay selected on /hr/jobs).
@@ -81,14 +67,14 @@ const childMatches = (child: ChildItem, pathname: string) => (child.exact ? path
 const menuGroups: MenuGroupDef[] = [
   {
     key: 'overview',
-    items: [{ key: '/', icon: <DashboardIcon />, labelKey: 'nav.dashboard', menuCode: 'menu:dashboard' }],
+    items: [{ key: '/', icon: <DashboardOutlined aria-hidden />, labelKey: 'nav.dashboard', menuCode: 'menu:dashboard' }],
   },
   {
     key: 'org',
     labelKey: 'nav.groupOrg',
     items: [
-      { key: '/employees', icon: <PeopleIcon />, labelKey: 'nav.employees', menuCode: 'menu:employees' },
-      { key: '/departments', icon: <BusinessIcon />, labelKey: 'nav.departments', menuCode: 'menu:departments' },
+      { key: '/employees', icon: <TeamOutlined aria-hidden />, labelKey: 'nav.employees', menuCode: 'menu:employees' },
+      { key: '/departments', icon: <BankOutlined aria-hidden />, labelKey: 'nav.departments', menuCode: 'menu:departments' },
     ],
   },
   {
@@ -97,7 +83,7 @@ const menuGroups: MenuGroupDef[] = [
     items: [
       {
         key: '/projects',
-        icon: <FolderIcon />,
+        icon: <FolderOutlined aria-hidden />,
         labelKey: 'nav.projects',
         menuCode: 'menu:projects',
         children: [
@@ -107,7 +93,7 @@ const menuGroups: MenuGroupDef[] = [
       },
       {
         key: '/allocation',
-        icon: <AccountTreeIcon />,
+        icon: <ApartmentOutlined aria-hidden />,
         labelKey: 'nav.allocation',
         menuCode: 'menu:allocation',
         children: [
@@ -126,7 +112,7 @@ const menuGroups: MenuGroupDef[] = [
     items: [
       {
         key: 'hr-recruit',
-        icon: <WorkIcon />,
+        icon: <SolutionOutlined aria-hidden />,
         labelKey: 'nav.hr',
         menuCode: 'menu:hr',
         to: '/hr/candidates',
@@ -140,7 +126,7 @@ const menuGroups: MenuGroupDef[] = [
       },
       {
         key: 'hr-talent',
-        icon: <ContactsIcon />,
+        icon: <ContactsOutlined aria-hidden />,
         labelKey: 'nav.hrTalent',
         menuCode: 'menu:hr',
         to: '/hr/pool',
@@ -151,7 +137,7 @@ const menuGroups: MenuGroupDef[] = [
       },
       {
         key: 'hr-config',
-        icon: <TuneIcon />,
+        icon: <ControlOutlined aria-hidden />,
         labelKey: 'nav.hrConfig',
         menuCode: 'menu:hr',
         to: '/hr/jobs',
@@ -172,7 +158,7 @@ const menuGroups: MenuGroupDef[] = [
     items: [
       {
         key: '/assets',
-        icon: <InventoryIcon />,
+        icon: <InboxOutlined aria-hidden />,
         labelKey: 'nav.assets',
         menuCode: 'menu:assets',
         children: [
@@ -188,7 +174,7 @@ const menuGroups: MenuGroupDef[] = [
     items: [
       {
         key: '/reports',
-        icon: <AssessmentIcon />,
+        icon: <BarChartOutlined aria-hidden />,
         labelKey: 'nav.reports',
         menuCode: 'menu:reports',
         children: [
@@ -209,23 +195,34 @@ const menuGroups: MenuGroupDef[] = [
   {
     key: 'tools',
     labelKey: 'nav.groupTools',
-    items: [{ key: '/tools', icon: <ConstructionIcon />, labelKey: 'nav.tools', menuCode: 'menu:tools' }],
+    items: [{ key: '/tools', icon: <ToolOutlined aria-hidden />, labelKey: 'nav.tools', menuCode: 'menu:tools' }],
   },
   {
     key: 'system',
     labelKey: 'nav.groupSystem',
-    items: [{ key: '/system-settings', icon: <SettingsIcon />, labelKey: 'nav.systemSettings', menuCode: 'menu:system-settings' }],
+    items: [{ key: '/system-settings', icon: <SettingOutlined aria-hidden />, labelKey: 'nav.systemSettings', menuCode: 'menu:system-settings' }],
   },
 ]
 
 // Flat list, for breadcrumbs and lookups that do not care about grouping.
 const menuDefs: MenuItemDef[] = menuGroups.flatMap((g) => g.items)
 
+// The sidebar is a drawer on a phone and a fixed column above it.
+function useIsNarrow() {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches)
+  useEffect(() => {
+    const query = window.matchMedia(NARROW)
+    const onChange = () => setNarrow(query.matches)
+    query.addEventListener('change', onChange)
+    return () => query.removeEventListener('change', onChange)
+  }, [])
+  return narrow
+}
+
 export function AppLayout() {
   const navigate = useNavigate()
   const location = useLocation()
-  const theme = useTheme()
-  const isMobile = useMediaQuery(theme.breakpoints.down('md'))
+  const isMobile = useIsNarrow()
   const { logout, user, menus, permissions, loadUserMenus, hasMenu } = useAuthStore(
     useShallow((s) => ({ logout: s.logout, user: s.user, menus: s.menus, permissions: s.permissions, loadUserMenus: s.loadUserMenus, hasMenu: s.hasMenu })),
   )
@@ -273,25 +270,21 @@ export function AppLayout() {
     flyoutTimer.current = setTimeout(() => setFlyout(null), 150)
   }
 
-  const slideEasing = theme.transitions.easing.sharp
-  const slideDuration = theme.transitions.duration.leavingScreen
-  const fadeTransition = theme.transitions.create('opacity', { easing: slideEasing, duration: slideDuration })
-
-  // Collapse/expand changes layout exactly once (nav/main/AppBar jump to their new
-  // offsets instantly); the visible motion is a transform slide on main/AppBar
+  // Collapse/expand changes layout exactly once (nav/main/header jump to their new
+  // offsets instantly); the visible motion is a transform slide on main/header
   // (FLIP) plus the sidebar's clip-path, so no layout property animates per frame.
   const mainRef = useRef<HTMLElement>(null)
-  const appBarRef = useRef<HTMLElement>(null)
+  const headerRef = useRef<HTMLElement>(null)
   const prevDrawerWidthRef = useRef(currentDrawerWidth)
   useLayoutEffect(() => {
     const delta = prevDrawerWidthRef.current - currentDrawerWidth
     prevDrawerWidthRef.current = currentDrawerWidth
     if (isMobile || delta === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const keyframes = [{ transform: `translateX(${delta}px)` }, { transform: 'none' }]
-    const timing = { easing: slideEasing, duration: slideDuration }
+    const timing = { easing: 'cubic-bezier(0.4, 0, 0.2, 1)', duration: 225 }
     mainRef.current?.animate(keyframes, timing)
-    appBarRef.current?.animate(keyframes, timing)
-  }, [currentDrawerWidth, isMobile, slideEasing, slideDuration])
+    headerRef.current?.animate(keyframes, timing)
+  }, [currentDrawerWidth, isMobile])
 
   const getBreadcrumbs = (pathname: string) => {
     // A tool's page sits under the toolbox, whose menu entry has no sub-menu to name it.
@@ -336,8 +329,11 @@ export function AppLayout() {
     navigate('/login')
   }
 
-  const itemSelectedSx = {
+  // The marker of the page the user is on: an attribute, not a style class, so both the styling
+  // and the tests read the same thing.
+  const selectedSx = {
     bgcolor: 'rgba(79,70,229,0.25)',
+    color: '#fff',
     '&::before': {
       content: '""',
       position: 'absolute',
@@ -346,9 +342,14 @@ export function AppLayout() {
       bottom: '20%',
       width: '3px',
       borderRadius: '0 2px 2px 0',
-      bgcolor: 'primary.main',
+      bgcolor: '#4F46E5',
     },
     '&:hover': { bgcolor: 'rgba(79,70,229,0.3)' },
+  }
+
+  const groupHeadingSx = {
+    display: 'block', px: 1.5, mb: 0.5,
+    color: 'rgba(255,255,255,0.35)', fontSize: '0.625rem', lineHeight: 1.6, letterSpacing: '0.08em',
   }
 
   const drawerContent = (
@@ -378,7 +379,7 @@ export function AppLayout() {
             flexShrink: 0,
             opacity: rail ? 0 : 1,
             pointerEvents: rail ? 'none' : 'auto',
-            transition: fadeTransition,
+            transition: `opacity ${SLIDE}`,
           }}
         />
         {rail && (
@@ -394,64 +395,61 @@ export function AppLayout() {
               width: 28,
               objectFit: 'contain',
               pointerEvents: 'none',
-              transition: fadeTransition,
+              transition: `opacity ${SLIDE}`,
             }}
           />
         )}
         {!isMobile && (
-          <IconButton
+          <Box
+            component="button"
+            type="button"
             className="rail-toggle"
+            aria-label={rail ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
             onClick={() => setCollapsed(!collapsed)}
-            size="small"
             sx={{
-              color: 'rgba(255,255,255,0.4)',
-              p: 0.5,
+              display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, cursor: 'pointer',
+              borderRadius: '4px', color: 'rgba(255,255,255,0.4)', bgcolor: 'transparent', p: 0.5,
               // In the icon rail the toggle sits over the logo mark, centred in the 56px strip, and shows on hover.
-              ...(rail ? { position: 'absolute', left: (SIDEBAR_COLLAPSED_WIDTH - 28) / 2, width: 28, height: 28, opacity: 0, transition: fadeTransition } : {}),
+              ...(rail ? { position: 'absolute', left: (SIDEBAR_COLLAPSED_WIDTH - 28) / 2, width: 28, height: 28, opacity: 0, transition: `opacity ${SLIDE}` } : {}),
               '&:hover': { color: 'rgba(255,255,255,0.9)', bgcolor: 'rgba(255,255,255,0.08)' },
             }}
           >
-            {rail ? <ChevronRightIcon sx={{ fontSize: '1.125rem' }} /> : <ChevronLeftIcon sx={{ fontSize: '1rem' }} />}
-          </IconButton>
+            {rail ? <RightOutlined aria-hidden style={{ fontSize: 18 }} /> : <LeftOutlined aria-hidden style={{ fontSize: 16 }} />}
+          </Box>
         )}
       </Box>
 
-      <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)' }} />
+      <Box sx={{ borderTop: '1px solid rgba(255,255,255,0.08)' }} />
 
       {/* Menu */}
-      <List sx={{ flex: 1, pt: 1, px: 0.75, overflowY: 'auto', overflowX: 'hidden' }}>
+      <Box component="ul" sx={{ flex: 1, listStyle: 'none', m: 0, pt: 1, px: 0.75, overflowY: 'auto', overflowX: 'hidden' }}>
         {visibleGroups.map((group, groupIndex) => (
-          <Box key={group.key}>
+          <Box component="li" key={group.key}>
             {group.labelKey && !rail && (
-              <Typography
-                variant="overline"
-                sx={{
-                  display: 'block', px: 1.5, mt: groupIndex === 0 ? 0 : 1.5, mb: 0.5,
-                  color: 'rgba(255,255,255,0.35)', fontSize: '0.625rem', lineHeight: 1.6, letterSpacing: '0.08em',
-                }}
-              >
+              <Box component="span" sx={{ ...groupHeadingSx, mt: groupIndex === 0 ? 0 : 1.5 }}>
                 {t(group.labelKey)}
-              </Typography>
+              </Box>
             )}
-        {group.items.map((item) => {
-          const label = t(item.labelKey)
-          const isParentActive = item.to
-            ? item.children!.some((child) => childMatches(child, location.pathname))
-            : item.key !== '/'
-              ? location.pathname.startsWith(item.key)
-              : location.pathname === '/'
-          const isExactSelected = location.pathname === item.key
+            {group.items.map((item) => {
+              const label = t(item.labelKey)
+              const isParentActive = item.to
+                ? item.children!.some((child) => childMatches(child, location.pathname))
+                : item.key !== '/'
+                  ? location.pathname.startsWith(item.key)
+                  : location.pathname === '/'
+              const isExactSelected = location.pathname === item.key
 
-          return (
-            <Box key={item.key}>
-              <Tooltip title={rail && !item.children ? label : ''} placement="right" arrow>
-                <ListItemButton
+              const button = (
+                <Box
+                  key={item.key}
+                  component="button"
+                  type="button"
                   // A parent with children is only tinted: its selected entry is the child. (An overview
                   // child shares the parent's own path, so highlighting both would mark two items.)
-                  selected={!item.children && (isExactSelected || isParentActive)}
-                  onMouseEnter={rail && item.children ? (e) => openFlyout(item.key, e.currentTarget) : undefined}
+                  aria-current={!item.children && isExactSelected ? 'page' : undefined}
+                  onMouseEnter={rail && item.children ? (e: React.MouseEvent<HTMLElement>) => openFlyout(item.key, e.currentTarget) : undefined}
                   onMouseLeave={rail && item.children ? closeFlyoutSoon : undefined}
-                  onFocus={rail && item.children ? (e) => openFlyout(item.key, e.currentTarget) : undefined}
+                  onFocus={rail && item.children ? (e: React.FocusEvent<HTMLElement>) => openFlyout(item.key, e.currentTarget) : undefined}
                   onClick={() => {
                     closeFlyout()
                     // Projects and assets have no page of their own: open their first entry.
@@ -459,102 +457,121 @@ export function AppLayout() {
                     if (isMobile) setMobileOpen(false)
                   }}
                   sx={{
+                    display: 'flex', alignItems: 'center', width: '100%', border: 0, cursor: 'pointer', textAlign: 'left',
                     borderRadius: '6px',
                     mb: 0.25,
                     color: isParentActive ? '#fff' : 'rgba(255,255,255,0.55)',
+                    bgcolor: 'transparent',
                     py: 0.875,
                     px: 0,
                     // The rail is a clip of the full-width sidebar: keep the highlight a 44px
                     // square (6px inset each side) instead of letting the clip cut it flush.
-                    width: rail ? RAIL_ITEM_WIDTH : undefined,
-                    justifyContent: 'flex-start',
+                    ...(rail ? { width: RAIL_ITEM_WIDTH } : {}),
                     position: 'relative',
-                    '&.Mui-selected': itemSelectedSx,
+                    fontSize: '0.8125rem',
+                    '&[aria-current="page"]': selectedSx,
                     '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.85)' },
                     ...(isParentActive && item.children ? { bgcolor: 'rgba(79,70,229,0.15)', '&:hover': { bgcolor: 'rgba(79,70,229,0.2)' } } : {}),
                   }}
                 >
-                  <ListItemIcon
+                  <Box
+                    component="span"
                     sx={{
                       color: 'inherit',
                       // Same width and centring in both states, so icons never move.
+                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                       minWidth: RAIL_ITEM_WIDTH,
                       width: RAIL_ITEM_WIDTH,
-                      justifyContent: 'center',
-                      '& .MuiSvgIcon-root': { fontSize: '1.0625rem' },
+                      fontSize: '1.0625rem',
                     }}
                   >
                     {item.icon}
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={label}
+                  </Box>
+                  <Box
+                    component="span"
                     sx={{
                       ml: 0.5,
                       opacity: rail ? 0 : 1,
-                      transition: fadeTransition,
-                      '& .MuiListItemText-primary': { fontSize: '0.8125rem', fontWeight: isParentActive ? 500 : 400, whiteSpace: 'nowrap' },
+                      transition: `opacity ${SLIDE}`,
+                      fontWeight: isParentActive ? 500 : 400,
+                      whiteSpace: 'nowrap',
                     }}
-                  />
-                </ListItemButton>
-              </Tooltip>
+                  >
+                    {label}
+                  </Box>
+                </Box>
+              )
 
-              {/* Sub-menu items */}
-              {item.children && !rail && (
-                <Collapse in={isParentActive} timeout="auto" unmountOnExit>
-                  <List disablePadding sx={{ pl: 1.5 }}>
-                    {item.children.filter(canSee).map((child) => {
-                      const childLabel = t(child.labelKey)
-                      const isChildSelected = childMatches(child, location.pathname)
-                      return (
-                        <ListItemButton
-                          key={child.key}
-                          selected={isChildSelected}
-                          onClick={() => {
-                            navigate(child.key)
-                            if (isMobile) setMobileOpen(false)
-                          }}
-                          sx={{
-                            borderRadius: '6px',
-                            mb: 0.25,
-                            py: 0.625,
-                            px: 1.25,
-                            color: isChildSelected ? '#fff' : 'rgba(255,255,255,0.5)',
-                            position: 'relative',
-                            '&.Mui-selected': {
-                              bgcolor: 'rgba(79,70,229,0.3)',
-                              '&::before': {
-                                content: '""',
-                                position: 'absolute',
-                                left: 0,
-                                top: '20%',
-                                bottom: '20%',
-                                width: '2px',
-                                borderRadius: '0 2px 2px 0',
-                                bgcolor: 'primary.main',
-                              },
-                              '&:hover': { bgcolor: 'rgba(79,70,229,0.35)' },
-                            },
-                            '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.85)' },
-                          }}
-                        >
-                          <ListItemText
-                            primary={childLabel}
-                            sx={{ '& .MuiListItemText-primary': { fontSize: '0.75rem', fontWeight: isChildSelected ? 500 : 400 } }}
-                          />
-                        </ListItemButton>
-                      )
-                    })}
-                  </List>
-                </Collapse>
-              )}
-            </Box>
-          )
-        })}
+              return (
+                <Box key={item.key}>
+                  {rail && !item.children ? (
+                    <Tooltip title={label} placement="right">
+                      {button}
+                    </Tooltip>
+                  ) : (
+                    button
+                  )}
+
+                  {/* Sub-menu items */}
+                  {item.children && !rail && isParentActive && (
+                    <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, pl: 1.5 }}>
+                      {item.children.filter(canSee).map((child) => {
+                        const childLabel = t(child.labelKey)
+                        const isChildSelected = childMatches(child, location.pathname)
+                        return (
+                          <Box component="li" key={child.key}>
+                            <Box
+                              component="button"
+                              type="button"
+                              aria-current={isChildSelected ? 'page' : undefined}
+                              onClick={() => {
+                                navigate(child.key)
+                                if (isMobile) setMobileOpen(false)
+                              }}
+                              sx={{
+                                display: 'block', width: '100%', border: 0, cursor: 'pointer', textAlign: 'left',
+                                borderRadius: '6px',
+                                mb: 0.25,
+                                py: 0.625,
+                                px: 1.25,
+                                bgcolor: 'transparent',
+                                fontSize: '0.75rem',
+                                color: isChildSelected ? '#fff' : 'rgba(255,255,255,0.5)',
+                                position: 'relative',
+                                fontWeight: isChildSelected ? 500 : 400,
+                                '&[aria-current="page"]': {
+                                  bgcolor: 'rgba(79,70,229,0.3)',
+                                  color: '#fff',
+                                  '&::before': {
+                                    content: '""',
+                                    position: 'absolute',
+                                    left: 0,
+                                    top: '20%',
+                                    bottom: '20%',
+                                    width: '2px',
+                                    borderRadius: '0 2px 2px 0',
+                                    bgcolor: '#4F46E5',
+                                  },
+                                  '&:hover': { bgcolor: 'rgba(79,70,229,0.35)' },
+                                },
+                                '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.85)' },
+                              }}
+                            >
+                              {childLabel}
+                            </Box>
+                          </Box>
+                        )
+                      })}
+                    </Box>
+                  )}
+                </Box>
+              )
+            })}
           </Box>
         ))}
-      </List>
+      </Box>
 
-      <Divider sx={{ borderColor: 'rgba(255,255,255,0.08)' }} />
+      <Box sx={{ borderTop: '1px solid rgba(255,255,255,0.08)' }} />
 
       {/* Development only: switch the mock login between roles (renders nothing otherwise) */}
       <Box sx={{ px: 0.75, pt: 1 }}>
@@ -563,27 +580,33 @@ export function AppLayout() {
 
       {/* User area */}
       <Box sx={{ px: 0.75, py: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-        <Tooltip title={rail ? (user?.name || 'User') : t('nav.logout')} placement="top" arrow>
+        <Tooltip title={rail ? (user?.name || 'User') : t('nav.logout')} placement="top">
           <Box
+            component="button"
+            type="button"
+            onClick={handleLogout}
             sx={{
               display: 'flex',
               alignItems: 'center',
               gap: 1,
+              border: 0,
+              textAlign: 'left',
               flex: rail ? 'none' : 1,
               width: rail ? RAIL_ITEM_WIDTH : undefined,
               minWidth: 0,
               cursor: 'pointer',
               borderRadius: '6px',
+              bgcolor: 'transparent',
               px: 1.25,
               py: 0.875,
               '&:hover': { bgcolor: 'rgba(255,255,255,0.06)' },
             }}
-            onClick={handleLogout}
           >
             <Avatar
               src={user?.avatar}
               alt={user?.name || 'User'}
-              sx={{ width: 24, height: 24, bgcolor: 'primary.main', fontSize: '0.625rem', flexShrink: 0 }}
+              size={24}
+              style={{ backgroundColor: '#4F46E5', fontSize: 10, flexShrink: 0 }}
             >
               {user?.name?.[0] || 'U'}
             </Avatar>
@@ -593,11 +616,13 @@ export function AppLayout() {
                 minWidth: 0,
                 opacity: rail ? 0 : 1,
                 overflow: 'hidden',
-                transition: fadeTransition,
+                transition: `opacity ${SLIDE}`,
               }}
             >
-              <Typography
+              <Box
+                component="span"
                 sx={{
+                  display: 'block',
                   color: '#fff',
                   fontWeight: 500,
                   fontSize: '0.75rem',
@@ -608,9 +633,11 @@ export function AppLayout() {
                 }}
               >
                 {user?.name || 'User'}
-              </Typography>
-              <Typography
+              </Box>
+              <Box
+                component="span"
                 sx={{
+                  display: 'block',
                   color: 'rgba(255,255,255,0.4)',
                   fontSize: '0.6875rem',
                   overflow: 'hidden',
@@ -620,23 +647,27 @@ export function AppLayout() {
                 }}
               >
                 {user?.roles?.join(', ') || 'User'}
-              </Typography>
+              </Box>
             </Box>
           </Box>
         </Tooltip>
         {!rail && (
-          <Tooltip title={t('nav.settings')} placement="top" arrow>
-            <IconButton
-              size="small"
+          <Tooltip title={t('nav.settings')} placement="top">
+            <Box
+              component="button"
+              type="button"
+              aria-label={t('nav.settings')}
               onClick={() => { navigate('/settings'); if (isMobile) setMobileOpen(false) }}
               sx={{
+                display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, cursor: 'pointer',
+                borderRadius: '4px', bgcolor: 'transparent', p: 0.5,
                 color: 'rgba(255,255,255,0.45)',
                 flexShrink: 0,
                 '&:hover': { color: '#fff', bgcolor: 'rgba(255,255,255,0.08)' },
               }}
             >
-              <SettingsIcon sx={{ fontSize: '1.0625rem' }} />
-            </IconButton>
+              <SettingOutlined aria-hidden style={{ fontSize: 17 }} />
+            </Box>
           </Tooltip>
         )}
       </Box>
@@ -644,8 +675,8 @@ export function AppLayout() {
   )
 
   return (
-    // Same navy as the sidebar/AppBar/main so nothing lighter shows through while
-    // main/AppBar slide; overflow-x: clip hides the part that briefly sits past the viewport.
+    // Same navy as the sidebar/header/main so nothing lighter shows through while
+    // main/header slide; overflow-x: clip hides the part that briefly sits past the viewport.
     <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: SIDEBAR_BG, overflowX: 'clip' }}>
       {/* Sub-menu of a collapsed entry, beside it (once: the drawer content exists twice, desktop and mobile) */}
       {rail && flyoutItem?.children && (
@@ -659,100 +690,96 @@ export function AppLayout() {
           onLeave={closeFlyoutSoon}
         />
       )}
-      <AppBar
-        ref={appBarRef}
-        position="fixed"
-        elevation={0}
-        sx={{
-          width: { md: `calc(100% - ${currentDrawerWidth}px)` },
-          ml: { md: `${currentDrawerWidth}px` },
-          bgcolor: SIDEBAR_BG,
-        }}
-      >
-        <Toolbar variant="dense" sx={{ minHeight: 40, px: { xs: 2, md: 2.5 } }}>
-          <IconButton
-            edge="start"
-            onClick={() => setMobileOpen(!mobileOpen)}
-            sx={{
-              mr: 1.5,
-              display: { md: 'none' },
-              color: 'rgba(255,255,255,0.4)',
-              '&:hover': { color: 'rgba(255,255,255,0.9)', bgcolor: 'rgba(255,255,255,0.08)' },
-            }}
-            size="small"
-          >
-            <MenuIcon fontSize="small" />
-          </IconButton>
-
-          <Breadcrumbs
-            separator={<NavigateNextIcon sx={{ fontSize: '0.875rem', color: 'rgba(255,255,255,0.3)' }} />}
-            sx={{ flex: 1, minWidth: 0 }}
-          >
-            {breadcrumbs.map((crumb, i) =>
-              crumb.href ? (
-                <Link
-                  key={i}
-                  underline="hover"
-                  onClick={() => navigate(crumb.href!)}
-                  sx={{
-                    cursor: 'pointer',
-                    fontSize: '0.8125rem',
-                    whiteSpace: 'nowrap',
-                    color: 'rgba(255,255,255,0.55)',
-                    '&:hover': { color: 'rgba(255,255,255,0.85)' },
-                  }}
-                >
-                  {crumb.label}
-                </Link>
-              ) : (
-                <Typography key={i} sx={{ fontSize: '0.8125rem', fontWeight: 500, color: '#fff', whiteSpace: 'nowrap' }}>
-                  {crumb.label}
-                </Typography>
-              )
-            )}
-          </Breadcrumbs>
-        </Toolbar>
-      </AppBar>
-
       <Box
-        component="nav"
+        ref={headerRef}
+        component="header"
         sx={{
-          width: { md: currentDrawerWidth },
-          flexShrink: { md: 0 },
+          position: 'fixed',
+          top: 0,
+          left: { xs: 0, md: currentDrawerWidth },
+          width: { xs: '100%', md: `calc(100% - ${currentDrawerWidth}px)` },
+          height: 40,
+          zIndex: 1000,
+          display: 'flex',
+          alignItems: 'center',
+          bgcolor: SIDEBAR_BG,
+          px: { xs: 2, md: 2.5 },
         }}
       >
+        <Box
+          component="button"
+          type="button"
+          aria-label={t('nav.openMenu')}
+          onClick={() => setMobileOpen(!mobileOpen)}
+          sx={{
+            display: { xs: 'flex', md: 'none' }, alignItems: 'center', justifyContent: 'center', border: 0, cursor: 'pointer',
+            mr: 1.5, p: 0.5, borderRadius: '4px', bgcolor: 'transparent',
+            color: 'rgba(255,255,255,0.4)',
+            '&:hover': { color: 'rgba(255,255,255,0.9)', bgcolor: 'rgba(255,255,255,0.08)' },
+          }}
+        >
+          <MenuOutlined aria-hidden style={{ fontSize: 16 }} />
+        </Box>
+
+        <Breadcrumb
+          style={{ flex: 1, minWidth: 0 }}
+          separator={<RightOutlined aria-hidden style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)' }} />}
+          items={breadcrumbs.map((crumb, i) => ({
+            key: i,
+            title: crumb.href ? (
+              <Box
+                component="a"
+                onClick={() => navigate(crumb.href!)}
+                sx={{
+                  cursor: 'pointer',
+                  fontSize: '0.8125rem',
+                  whiteSpace: 'nowrap',
+                  color: 'rgba(255,255,255,0.55)',
+                  '&:hover': { color: 'rgba(255,255,255,0.85)' },
+                }}
+              >
+                {crumb.label}
+              </Box>
+            ) : (
+              <Box component="span" sx={{ fontSize: '0.8125rem', fontWeight: 500, color: '#fff', whiteSpace: 'nowrap' }}>
+                {crumb.label}
+              </Box>
+            ),
+          }))}
+        />
+      </Box>
+
+      <Box component="nav" sx={{ width: { md: currentDrawerWidth }, flexShrink: { md: 0 }, transition: `width ${SLIDE}` }}>
         <Drawer
-          variant="temporary"
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
-          ModalProps={{ keepMounted: true }}
-          sx={{
-            display: { xs: 'block', md: 'none' },
-            '& .MuiDrawer-paper': { boxSizing: 'border-box', width: SIDEBAR_WIDTH, bgcolor: SIDEBAR_BG },
-          }}
+          placement="left"
+          width={SIDEBAR_WIDTH}
+          closable={false}
+          styles={{ body: { padding: 0, background: SIDEBAR_BG }, header: { display: 'none' } }}
         >
           {drawerContent}
         </Drawer>
-        <Drawer
-          variant="permanent"
+        <Box
           sx={{
             display: { xs: 'none', md: 'block' },
-            '& .MuiDrawer-paper': {
-              boxSizing: 'border-box',
-              // Always full width; the icon rail is this panel clipped to its left 56px,
-              // and clip-path only repaints, so the collapse never triggers layout.
-              width: SIDEBAR_WIDTH,
-              bgcolor: SIDEBAR_BG,
-              border: 'none',
-              clipPath: `inset(0 ${rail ? SIDEBAR_WIDTH - SIDEBAR_COLLAPSED_WIDTH : 0}px 0 0)`,
-              transition: theme.transitions.create('clip-path', { easing: slideEasing, duration: slideDuration }),
-              overflowX: 'hidden',
-            },
+            position: 'fixed',
+            top: 0,
+            bottom: 0,
+            left: 0,
+            zIndex: 1000,
+            boxSizing: 'border-box',
+            // Always full width; the icon rail is this panel clipped to its left 56px,
+            // and clip-path only repaints, so the collapse never triggers layout.
+            width: SIDEBAR_WIDTH,
+            bgcolor: SIDEBAR_BG,
+            clipPath: `inset(0 ${rail ? SIDEBAR_WIDTH - SIDEBAR_COLLAPSED_WIDTH : 0}px 0 0)`,
+            transition: `clip-path ${SLIDE}`,
+            overflowX: 'hidden',
           }}
-          open
         >
           {drawerContent}
-        </Drawer>
+        </Box>
       </Box>
 
       <Box
@@ -772,7 +799,7 @@ export function AppLayout() {
             height: '100%',
             // The only place that sets the page padding: pages and ListPageShell add none of their own.
             p: { xs: 1.5, sm: 2 },
-            bgcolor: 'background.paper',
+            bgcolor: '#fff',
             borderRadius: '16px',
             boxShadow: '0 1px 2px 0 rgba(16,24,40,0.04), 0 4px 12px -2px rgba(16,24,40,0.05)',
             overflow: 'auto',

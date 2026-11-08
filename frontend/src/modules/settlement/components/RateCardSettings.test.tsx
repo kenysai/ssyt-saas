@@ -36,7 +36,7 @@ const show = (list: RateCard[] = cards) => {
   vi.spyOn(settlementApi, 'listRates').mockResolvedValue(ok(list))
   renderWithProviders(<RateCardSettings />)
 }
-const rowOf = async (text: string) => (await screen.findByText(text)).closest('[role="row"]') as HTMLElement
+const rowOf = async (text: string) => (await screen.findByText(text)).closest('tr') as HTMLElement
 
 describe('RateCardSettings', () => {
   it('shows every price with its date and who entered it, and marks the one each level uses now', async () => {

@@ -1,9 +1,17 @@
 import type { ReactNode } from 'react'
-import { Box } from '@mui/material'
+import { Box } from '@/ui'
 
 // Unified height for all toolbar controls (search fields, filters, buttons).
 // Sits between the theme's default button (~35px) and small input (~37px).
 export const CONTROL_HEIGHT = 36
+
+// antd controls that must line up in a toolbar row, whatever their type.
+const CONTROL_HEIGHT_RULES = {
+  '& .ant-input-affix-wrapper, & .ant-input, & .ant-select-selector, & .ant-picker': {
+    height: CONTROL_HEIGHT,
+  },
+  '& .ant-btn': { height: CONTROL_HEIGHT, whiteSpace: 'nowrap', flexShrink: 0 },
+} as const
 
 interface PageToolbarProps {
   filters?: ReactNode // left side: search field + filter selects
@@ -15,6 +23,7 @@ interface PageToolbarProps {
 export function PageToolbar({ filters, actions }: PageToolbarProps) {
   return (
     <Box
+      data-testid="page-toolbar"
       sx={{
         display: 'flex',
         gap: 1.25,
@@ -22,12 +31,11 @@ export function PageToolbar({ filters, actions }: PageToolbarProps) {
         flexWrap: 'nowrap',
         alignItems: 'center',
         whiteSpace: 'nowrap',
-        '& .MuiOutlinedInput-root': { height: CONTROL_HEIGHT },
-        '& .MuiButton-root': { height: CONTROL_HEIGHT, whiteSpace: 'nowrap', flexShrink: 0 },
-        '& .MuiIconButton-root': { width: CONTROL_HEIGHT, height: CONTROL_HEIGHT, flexShrink: 0 },
+        ...CONTROL_HEIGHT_RULES,
       }}
     >
       <Box
+        data-testid="page-toolbar-filters"
         sx={{
           flex: 1,
           minWidth: 0,
@@ -37,8 +45,9 @@ export function PageToolbar({ filters, actions }: PageToolbarProps) {
           alignItems: 'center',
           overflowX: 'auto',
           '& > *': { flexShrink: 0 },
-          pt: '9px',
-          mt: '-9px',
+          // the strip clips its padding box: leave room for focus rings and never let them be cut
+          pt: '3px',
+          mt: '-3px',
           pb: '3px',
           mb: '-3px',
           px: '3px',

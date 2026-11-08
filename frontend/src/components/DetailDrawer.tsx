@@ -1,10 +1,30 @@
-import type { ReactNode } from 'react'
-import { Box, CircularProgress, Drawer, IconButton, Typography } from '@mui/material'
-import { Close as CloseIcon } from '@mui/icons-material'
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { Drawer, Spin } from 'antd'
 import { useTranslation } from 'react-i18next'
+import { Box } from '@/ui'
 
 // Drawer widths on desktop; on a phone the drawer is always full width.
 const WIDTHS = { sm: 420, md: 560, lg: 720, xl: 1080 }
+
+// antd layers share one focus lock, MUI layers use their own stack, so an antd drawer keeps pulling
+// focus back out of an MUI dialog opened on top of it (its fields cannot be reached). While such a
+// dialog is open the drawer drops its lock; the antd layers still hold their own.
+// TODO(antd-migration): drop this once the last MUI dialog is migrated.
+const isAnyMuiLayerAbove = () => document.querySelector('.MuiModal-root, .MuiPopover-root') !== null
+
+function useMuiLayerAbove() {
+  const [above, setAbove] = useState(false)
+  useEffect(() => {
+    const sync = () => setAbove(isAnyMuiLayerAbove())
+    sync()
+    const observer = new MutationObserver(sync)
+    // MUI portals attach straight to the body, so watching its children is enough (and a subtree
+    // observer would run on every cell the tables re-render).
+    observer.observe(document.body, { childList: true })
+    return () => observer.disconnect()
+  }, [])
+  return above
+}
 
 interface DetailDrawerProps {
   open: boolean
@@ -23,66 +43,31 @@ interface DetailDrawerProps {
 // scrolling content, an optional pinned footer.
 export function DetailDrawer({ open, onClose, title, size = 'md', actions, footer, loading, children }: DetailDrawerProps) {
   const { t } = useTranslation()
+  // The id of the heading has to be ours: antd derives it from its own useId, which hands the same
+  // id to every component in a test build, so `aria-labelledby` would resolve to some other element
+  // (a filter input) and the drawer would have no accessible name.
+  const titleId = useId()
+  const muiLayerAbove = useMuiLayerAbove()
   return (
     <Drawer
-      anchor="right"
       open={open}
       onClose={onClose}
-      slotProps={{
-        paper: {
-          role: 'dialog',
-          'aria-label': title,
-          sx: {
-            width: { xs: '100%', sm: WIDTHS[size] },
-            maxWidth: '100%',
-            borderLeft: '1px solid',
-            borderColor: 'divider',
-            boxShadow: '-12px 0 32px -8px rgba(24, 24, 27, 0.12)',
-          },
-        },
-      }}
+      focusable={{ trap: !muiLayerAbove }}
+      rootClassName="detail-drawer"
+      title={<span id={titleId}>{title}</span>}
+      aria-labelledby={titleId}
+      size={`min(${WIDTHS[size]}px, 100vw)`}
+      extra={actions}
+      styles={{ body: { padding: 20 }, header: { marginBottom: 0 }, footer: footer ? { padding: 12 } : undefined }}
+      footer={footer}
     >
-      <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1,
-            px: 2.5,
-            py: 1.5,
-            bgcolor: 'grey.50',
-            borderBottom: '1px solid',
-            borderColor: 'divider',
-            flexShrink: 0,
-          }}
-        >
-          <Typography variant="h5" component="h2" noWrap sx={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{title}</Typography>
-          {actions}
-          <IconButton size="small" onClick={onClose} aria-label={t('common.action.close')}><CloseIcon fontSize="small" /></IconButton>
+      {loading ? (
+        <Box role="progressbar" aria-label={t('common.label.loading')} sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <Spin />
         </Box>
-        <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', px: 2.5, py: 2.5 }}>
-          {loading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress /></Box>
-          ) : children}
-        </Box>
-        {footer && (
-          <Box
-            sx={{
-              display: 'flex',
-              justifyContent: 'flex-end',
-              gap: 1,
-              px: 2.5,
-              py: 1.5,
-              bgcolor: 'grey.50',
-              borderTop: '1px solid',
-              borderColor: 'divider',
-              flexShrink: 0,
-            }}
-          >
-            {footer}
-          </Box>
-        )}
-      </Box>
+      ) : (
+        children
+      )}
     </Drawer>
   )
 }

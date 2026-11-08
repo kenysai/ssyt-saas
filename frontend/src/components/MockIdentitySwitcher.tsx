@@ -1,8 +1,8 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { Box, Menu, MenuItem, Tooltip, Typography } from '@mui/material'
-import { SwitchAccount as SwitchAccountIcon, Check as CheckIcon } from '@mui/icons-material'
+import { Dropdown, type MenuProps } from 'antd'
+import { CheckOutlined, SwapOutlined } from '@ant-design/icons'
+import { Box } from '@/ui'
 import { authApi } from '@/api/client'
 import { useAuthStore } from '@/store/authStore'
 
@@ -28,7 +28,6 @@ export function MockIdentitySwitcher({ rail }: { rail: boolean }) {
     retry: false,
     staleTime: Infinity,
   })
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
 
   const roles = data?.success ? data.data : []
   if (!isMock || roles.length === 0) return null
@@ -37,7 +36,6 @@ export function MockIdentitySwitcher({ rail }: { rail: boolean }) {
   const current = roles.find((r) => r.code === currentCode)
 
   const choose = async (code: string, name: string) => {
-    setAnchor(null)
     if (code === currentCode) return
     const { login, setMenus, setPermissions, loadUserMenus } = useAuthStore.getState()
     login(code === 'admin' ? MOCK_TOKEN : `${MOCK_TOKEN}:${code}`, 'mock-refresh-token', {
@@ -57,36 +55,43 @@ export function MockIdentitySwitcher({ rail }: { rail: boolean }) {
     window.location.assign('/')
   }
 
+  const menu: MenuProps = {
+    items: roles.map((r) => ({
+      key: r.code,
+      label: (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box sx={{ width: 16, display: 'flex' }}>{r.code === currentCode && <CheckOutlined aria-hidden />}</Box>
+          {r.name}
+        </Box>
+      ),
+    })),
+    onClick: ({ key }) => {
+      const role = roles.find((r) => r.code === key)
+      if (role) void choose(role.code, role.name)
+    },
+    selectable: false,
+  }
+
   return (
-    <>
-      <Tooltip title={`${t('nav.mockIdentityHint')}`} placement="right" arrow>
-        <Box
+    <Dropdown menu={menu} trigger={['click']} placement="topRight">
+      <Box
           component="button"
           type="button"
           aria-label={t('nav.mockIdentity')}
-          onClick={(e: React.MouseEvent<HTMLElement>) => setAnchor(e.currentTarget)}
+          title={t('nav.mockIdentityHint')}
           sx={{
             display: 'flex', alignItems: 'center', gap: 1, width: '100%', border: 0, cursor: 'pointer',
             bgcolor: 'rgba(245,158,11,0.12)', color: '#fbbf24', borderRadius: '6px', px: 1.25, py: 0.75, textAlign: 'left',
             '&:hover': { bgcolor: 'rgba(245,158,11,0.2)' },
           }}
         >
-          <SwitchAccountIcon sx={{ fontSize: '1.0625rem', flexShrink: 0 }} />
+          <SwapOutlined style={{ fontSize: 17, flexShrink: 0 }} aria-hidden />
           {!rail && (
-            <Typography noWrap sx={{ fontSize: '0.75rem', color: 'inherit' }}>
+            <Box component="span" sx={{ fontSize: '0.75rem', color: 'inherit', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {t('nav.mockIdentity')}: {current?.name ?? currentCode}
-            </Typography>
+            </Box>
           )}
-        </Box>
-      </Tooltip>
-      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} anchorOrigin={{ vertical: 'top', horizontal: 'right' }} transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}>
-        {roles.map((r) => (
-          <MenuItem key={r.code} selected={r.code === currentCode} onClick={() => choose(r.code, r.name)}>
-            <Box sx={{ width: 24, display: 'flex' }}>{r.code === currentCode && <CheckIcon fontSize="small" />}</Box>
-            {r.name}
-          </MenuItem>
-        ))}
-      </Menu>
-    </>
+      </Box>
+    </Dropdown>
   )
 }

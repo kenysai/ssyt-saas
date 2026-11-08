@@ -45,7 +45,7 @@ describe('AppLayout', () => {
         </Routes>,
         { route },
       )
-      await userEvent.click(screen.getAllByTestId('ChevronLeftIcon')[0].closest('button')!)
+      await userEvent.click(screen.getByRole('button', { name: '收起侧边栏' }))
     }
 
     it('shows the sub-menu of an entry beside it when the pointer is on the entry', async () => {
@@ -75,8 +75,8 @@ describe('AppLayout', () => {
     it('marks the page the user is on inside the panel', async () => {
       await collapsedAt('/allocation/changes')
       await userEvent.hover(screen.getByRole('button', { name: '资源调度' }))
-      expect(await screen.findByRole('button', { name: '变更记录' })).toHaveClass('Mui-selected')
-      expect(screen.getByRole('button', { name: '概览' })).not.toHaveClass('Mui-selected')
+      expect(await screen.findByRole('button', { name: '变更记录' })).toHaveAttribute('aria-current', 'page')
+      expect(screen.getByRole('button', { name: '概览' })).not.toHaveAttribute('aria-current')
     })
   })
 
@@ -112,8 +112,8 @@ describe('AppLayout', () => {
 
     it('lists the overview and the change history, and selects only the change history on its page', () => {
       at('/allocation/changes')
-      expect(screen.getByRole('button', { name: '概览' })).not.toHaveClass('Mui-selected')
-      expect(screen.getByRole('button', { name: '变更记录' })).toHaveClass('Mui-selected')
+      expect(screen.getByRole('button', { name: '概览' })).not.toHaveAttribute('aria-current')
+      expect(screen.getByRole('button', { name: '变更记录' })).toHaveAttribute('aria-current', 'page')
       // the breadcrumb names the page under the allocation entry
       const crumbs = screen.getAllByRole('navigation')[0]
       expect(crumbs).toHaveTextContent('资源调度')
@@ -122,8 +122,8 @@ describe('AppLayout', () => {
 
     it('selects only the overview on /allocation itself', () => {
       at('/allocation')
-      expect(screen.getByRole('button', { name: '概览' })).toHaveClass('Mui-selected')
-      expect(screen.getByRole('button', { name: '变更记录' })).not.toHaveClass('Mui-selected')
+      expect(screen.getByRole('button', { name: '概览' })).toHaveAttribute('aria-current', 'page')
+      expect(screen.getByRole('button', { name: '变更记录' })).not.toHaveAttribute('aria-current')
     })
   })
 

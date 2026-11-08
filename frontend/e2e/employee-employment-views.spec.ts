@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Api, gridRow, t, uniq } from './helpers'
+import { Api, gridRow, pickSegmented, t, uniq } from './helpers'
 
 // The employee list has three views: the people employed today, the ones who have left, and everyone. A
 // resignation dated in the past moves a person from the first to the second, even though both rows are
@@ -32,7 +32,7 @@ test.describe('employee employment views', () => {
     await expect(gridRow(page, staying)).toBeVisible()
     await expect(gridRow(page, left)).toBeHidden()
 
-    await page.getByRole('button', { name: t('employee.view.left') }).click()
+    await pickSegmented(page, t('employee.view.left'))
     const row = gridRow(page, left)
     await expect(row).toBeVisible()
     await expect(row).toContainText('2025-03-31')
@@ -41,7 +41,7 @@ test.describe('employee employment views', () => {
     // nothing to resign or assign for someone who has left
     await expect(row.getByRole('button', { name: t('lifecycle.resign.action') })).toHaveCount(0)
 
-    await page.getByRole('button', { name: t('employee.view.all') }).click()
+    await pickSegmented(page, t('employee.view.all'))
     await expect(gridRow(page, staying)).toBeVisible()
     await expect(gridRow(page, left)).toBeVisible()
   })

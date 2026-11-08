@@ -36,7 +36,7 @@ const show = (list: Company[] = [hq, sub]) => {
   vi.spyOn(companyApi, 'list').mockResolvedValue(ok(list))
   renderWithProviders(<CompanySettings />)
 }
-const rowOf = async (text: string) => (await screen.findByText(text)).closest('[role="row"]') as HTMLElement
+const rowOf = async (text: string) => (await screen.findByText(text)).closest('tr') as HTMLElement
 
 describe('CompanySettings as the issuer of offers', () => {
   it('shows the display name and phone under the name, the offer status with the default mark, and the offer count', async () => {

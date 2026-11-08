@@ -51,8 +51,8 @@ const controlOf = (scope: HTMLElement, label: string) => {
 describe('ProjectListPage: project status display and menu', () => {
   it('renders clean status chips without embedded svg icons in the table', async () => {
     renderWithProviders(<ProjectListPage />)
-    const pendingRow = (await screen.findByText('待启动项目')).closest('[role="row"]') as HTMLElement
-    const activeRow = (await screen.findByText('进行中项目')).closest('[role="row"]') as HTMLElement
+    const pendingRow = (await screen.findByText('待启动项目')).closest('tr') as HTMLElement
+    const activeRow = (await screen.findByText('进行中项目')).closest('tr') as HTMLElement
 
     const pendingChip = within(pendingRow).getByText('待启动').closest('.MuiChip-root') as HTMLElement
     const activeChip = within(activeRow).getByText('进行中').closest('.MuiChip-root') as HTMLElement
@@ -65,7 +65,7 @@ describe('ProjectListPage: project status display and menu', () => {
 
   it('shows colored status dots in the change-status menu for allowed transitions', async () => {
     renderWithProviders(<ProjectListPage />)
-    const activeRow = (await screen.findByText('进行中项目')).closest('[role="row"]') as HTMLElement
+    const activeRow = (await screen.findByText('进行中项目')).closest('tr') as HTMLElement
     await userEvent.click(within(activeRow).getByTitle('更改项目状态'))
 
     const menu = await screen.findByRole('menu')
@@ -92,7 +92,7 @@ describe('ProjectListPage: project status display and menu', () => {
     expect(within(createDialog).getByLabelText('结束日期')).toBeInTheDocument()
     await userEvent.click(within(createDialog).getByRole('button', { name: '取消' }))
 
-    const activeRow = screen.getByText('进行中项目').closest('[role="row"]') as HTMLElement
+    const activeRow = screen.getByText('进行中项目').closest('tr') as HTMLElement
     await userEvent.click(within(activeRow).getByTitle('编辑'))
     const editDialog = await screen.findByRole('dialog', { name: '编辑项目' })
     expect(within(editDialog).getByText('基本信息')).toBeInTheDocument()
@@ -184,8 +184,11 @@ describe('ProjectListPage: project status display and menu', () => {
     renderWithProviders(<ProjectListPage />)
     await userEvent.click(await screen.findByText('进行中项目'))
 
-    const timeline = await screen.findByRole('list')
-    const chip = within(timeline).getByText('待启动').closest('.MuiChip-root') as HTMLElement
+    // the history chips sit in the timeline, which is a list; the table's status column has one too
+    const drawer = await screen.findByRole('dialog')
+    const chip = (await within(drawer).findByText('待启动')).closest('.MuiChip-root') as HTMLElement
+    expect(chip.closest('ul')).not.toBeNull()
+    // and not inside a paragraph, which a block inside a <p> would break
     expect(chip.closest('p')).toBeNull()
     expect(consoleError.mock.calls.some((args) => args.some((a) => String(a).includes('validateDOMNesting')))).toBe(false)
   })
@@ -220,7 +223,7 @@ describe('ProjectListPage: project status display and menu', () => {
     vi.spyOn(projectApi, 'getStatusLogs').mockResolvedValue({ success: true, data: [] })
 
     renderWithProviders(<ProjectListPage />)
-    const activeRow = (await screen.findByText('进行中项目')).closest('[role="row"]') as HTMLElement
+    const activeRow = (await screen.findByText('进行中项目')).closest('tr') as HTMLElement
     await userEvent.click(within(activeRow).getByText('2'))
     const dialog = await screen.findByRole('dialog')
 
@@ -280,7 +283,7 @@ describe('ProjectListPage: project status display and menu', () => {
         data: { items: [{ id: 1, name: '张三', employee_no: 'E001', status: 'active' }], total: 1, page: 1, pageSize: 200 },
       } as never)
       renderWithProviders(<ProjectListPage />)
-      const row = (await screen.findByText('进行中项目')).closest('[role="row"]') as HTMLElement
+      const row = (await screen.findByText('进行中项目')).closest('tr') as HTMLElement
       await userEvent.click(within(row).getByText('0'))
       await userEvent.click(await screen.findByRole('button', { name: '内部空闲资源匹配' }))
       const match = (await screen.findAllByRole('dialog')).find((d) => within(d).queryByText('张三'))!
@@ -341,7 +344,7 @@ describe('ProjectListPage: project status display and menu', () => {
     vi.spyOn(projectApi, 'getStatusLogs').mockResolvedValue({ success: true, data: [] })
 
     renderWithProviders(<ProjectListPage />)
-    const activeRow = (await screen.findByText('进行中项目')).closest('[role="row"]') as HTMLElement
+    const activeRow = (await screen.findByText('进行中项目')).closest('tr') as HTMLElement
     expect(within(activeRow).getByText('BU1')).toBeInTheDocument()
 
     // Filter by BU1
@@ -390,7 +393,7 @@ describe('ProjectListPage: project status display and menu', () => {
     const update = vi.spyOn(projectApi, 'update').mockResolvedValue({ success: true, data: {} as Project })
 
     renderWithProviders(<ProjectListPage />)
-    const row = (await screen.findByText('进行中项目')).closest('[role="row"]') as HTMLElement
+    const row = (await screen.findByText('进行中项目')).closest('tr') as HTMLElement
     await userEvent.click(within(row).getByTitle('编辑'))
     const dialog = await screen.findByRole('dialog', { name: '编辑项目' })
     expect(controlOf(dialog, '所属BU')).toHaveTextContent('BU1')

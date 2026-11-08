@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Box, Typography } from '@mui/material'
+import { Box, Text } from '@/ui'
 
 // One "label  value" row inside a DetailSection; an empty value shows a dash.
 export function DetailField({ label, children }: { label: string; children?: ReactNode }) {
@@ -20,15 +20,15 @@ export function DetailField({ label, children }: { label: string; children?: Rea
         '&:last-child': { borderBottom: 0 },
       }}
     >
-      <Typography variant="body2" color="text.secondary" sx={{ width: 96, flexShrink: 0 }}>{label}</Typography>
-      <Typography
+      <Text variant="body2" color="text.secondary" sx={{ width: 96, flexShrink: 0 }}>{label}</Text>
+      <Text
         variant="body2"
         component="div"
         color={empty ? 'text.disabled' : 'text.primary'}
         sx={{ flex: 1, minWidth: 0, wordBreak: 'break-word', fontVariantNumeric: 'tabular-nums' }}
       >
         {empty ? '—' : children}
-      </Typography>
+      </Text>
     </Box>
   )
 }

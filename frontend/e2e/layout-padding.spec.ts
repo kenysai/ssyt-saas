@@ -19,8 +19,12 @@ const PAGES = [
   '/settings',
 ]
 
+// The routes are code-split: under load a chunk can take several seconds to arrive, and the suspence fallback is a
+// progressbar. That is what this waits out; it is not a claim about the padding.
+const LOADED = { timeout: 30_000 }
+
 async function offsets(page: Page) {
-  await expect(page.getByRole('progressbar')).toHaveCount(0)
+  await expect(page.getByRole('progressbar')).toHaveCount(0, LOADED)
   return page.evaluate(() => {
     const panel = document.querySelector('main > div') as HTMLElement
     const first = panel.firstElementChild as HTMLElement
@@ -31,6 +35,7 @@ async function offsets(page: Page) {
 }
 
 test.describe('page padding', () => {
+  test.setTimeout(180_000)
   for (const [name, width, gutter] of [['desktop', 1440, 16], ['phone', 500, 12]] as const) {
     test(`every page starts ${gutter}px inside the panel on a ${name} (${width}px wide)`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
@@ -48,26 +53,29 @@ test.describe('page padding', () => {
   test('shrunk filter labels are not clipped by the toolbar scroll container', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/allocation')
-    await expect(page.getByRole('progressbar')).toHaveCount(0)
+    await expect(page.getByRole('progressbar')).toHaveCount(0, LOADED)
 
+    // The filter strip scrolls sideways, and an `overflow-x: auto` box clips vertically too. Every
+    // piece of a control that carries something to read (a floated label, a value, an icon) has to
+    // stay inside it: the strip reserves 3px on each side for exactly that.
     const clipped = await page.evaluate(() => {
-      const labels = Array.from(document.querySelectorAll<HTMLElement>('.MuiInputLabel-shrink'))
+      const strip = document.querySelector('[data-testid="page-toolbar-filters"], [data-testid="list-page-filters"]') as HTMLElement | null
+      if (!strip) return { count: 0, bad: ['no filter strip on this page'] }
+      const sRect = strip.getBoundingClientRect()
+      // Controls, and the leaves that carry text (a floated label, a value): both must sit inside.
+      const parts = new Set<HTMLElement>(strip.querySelectorAll<HTMLElement>('input, button, textarea, label, [role="img"]'))
+      for (const el of Array.from(strip.querySelectorAll<HTMLElement>('*'))) {
+        if (el.children.length === 0 && (el.textContent ?? '').trim() !== '') parts.add(el)
+      }
       const bad: string[] = []
-      for (const label of labels) {
-        const lRect = label.getBoundingClientRect()
-        let parent = label.parentElement
-        while (parent && parent !== document.body) {
-          const style = getComputedStyle(parent)
-          if (style.overflowX !== 'visible' || style.overflowY !== 'visible') {
-            const pRect = parent.getBoundingClientRect()
-            if (lRect.top < pRect.top - 0.5) {
-              bad.push(`${label.textContent}: label top ${lRect.top} < container top ${pRect.top}`)
-            }
-          }
-          parent = parent.parentElement
+      for (const part of parts) {
+        const r = part.getBoundingClientRect()
+        if (r.height === 0 || r.width === 0) continue
+        if (r.top < sRect.top - 0.5 || r.bottom > sRect.bottom + 0.5) {
+          bad.push(`${part.textContent?.trim()}: ${r.top}..${r.bottom} outside the strip ${sRect.top}..${sRect.bottom}`)
         }
       }
-      return { count: labels.length, bad }
+      return { count: parts.size, bad }
     })
     expect(clipped.count).toBeGreaterThan(0)
     expect(clipped.bad).toEqual([])

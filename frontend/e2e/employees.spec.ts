@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Api, cascaderInput, muiSelect, cascaderRow, gridRow, t, toast, uniq } from './helpers'
+import { Api, cascaderInput, muiSelect, cascaderRow, gridRow, openMoreFilters, pickOption, pickTreeNode, t, toast, uniq } from './helpers'
 
 test.describe('employees', () => {
   let api: Api
@@ -67,7 +67,7 @@ test.describe('employees', () => {
     await expect(gridRow(page, names[0])).toBeVisible()
     await expect(gridRow(page, last)).toHaveCount(0)
 
-    const nameHeader = page.locator('[role="columnheader"][data-field="name"]')
+    const nameHeader = page.getByRole('columnheader', { name: t('employee.field.name') })
     await nameHeader.click() // ascending
     await nameHeader.click() // descending
 
@@ -88,17 +88,18 @@ test.describe('employees', () => {
     await page.goto('/employees')
     await expect(gridRow(page, outside.name)).toBeVisible()
     const filter = cascaderInput(page, t('common.label.department'))
+    // the department filter is a single select: the chosen department is what it shows
+    const field = page.locator('.ant-select').filter({ has: filter }).first()
     await filter.click()
-    await cascaderRow(page, parent.name).click()
-    // single mode: no checkbox/radio, selecting a parent keeps the popover open to narrow down
-    await expect(page.getByRole('presentation').getByRole('checkbox')).toHaveCount(0)
-    await page.keyboard.press('Escape')
-    await expect(filter).toHaveValue(parent.name)
+    await pickTreeNode(page, parent.name)
+    // single mode: no checkbox/radio anywhere in the open panel
+    await expect(page.locator('.ant-popover:not(.ant-popover-hidden), .ant-select-dropdown:not(.ant-select-dropdown-hidden)').getByRole('checkbox')).toHaveCount(0)
+    await expect(field).toContainText(parent.name)
     await expect(gridRow(page, inChild.name)).toBeVisible()
     await expect(gridRow(page, outside.name)).toHaveCount(0)
 
-    await page.getByLabel('clear').click()
-    await expect(filter).toHaveValue('')
+    await field.locator('.ant-select-clear').click()
+    await expect(field).not.toContainText(parent.name)
     await expect(gridRow(page, outside.name)).toBeVisible()
   })
   test('at the normal 1440 x 900 window the row actions are in view without scrolling; the narrow name column shows the whole name on hover', async ({ page }) => {
@@ -113,7 +114,9 @@ test.describe('employees', () => {
     const row = gridRow(page, name)
     await expect(row).toBeVisible()
     await expect(page.getByRole('columnheader', { name: t('common.label.actions') })).toBeInViewport({ ratio: 1 })
-    for (const icon of ['EditIcon', 'DeleteIcon']) await expect(row.getByTestId(icon)).toBeInViewport({ ratio: 1 })
+    for (const action of [t('common.action.edit'), t('common.action.delete')]) {
+      await expect(row.getByRole('button', { name: action })).toBeInViewport({ ratio: 1 })
+    }
     await expect(row.locator('[data-field="employee_no"]')).toBeInViewport({ ratio: 1 })
     await expect(row.locator('[data-field="employee_no"]')).toHaveText(employee.employee_no)
 
@@ -124,7 +127,7 @@ test.describe('employees', () => {
     await expect(page.getByRole('tooltip')).toHaveText(`${name} (${english})`)
 
     // the actions work where they are: the row itself opens the details drawer
-    const scroller = page.locator('.MuiDataGrid-virtualScroller')
+    const scroller = page.locator('.ant-table-body, .ant-table-content').first()
     expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(0)
     await row.locator('[data-field="display_title"]').click({ trial: true, noWaitAfter: true })
     expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(0) // nothing had to be scrolled into view
@@ -289,18 +292,16 @@ test.describe('employees: workplace and Base地', () => {
     const bystander = await api.createEmployee(`${tag}B`, { base_city: '上海' })
     employeeIds.push(bystander.id)
 
-    // name search keeps the grid to the two employees of this test; 职场 and Base地 sit behind 更多筛选, which closes
-    // again after every choice so the grid stays reachable
+    // name search keeps the grid to the two employees of this test; 职场 and Base地 sit behind 更多筛选
     await page.goto('/employees')
     await page.getByPlaceholder(t('employee.filter.searchName')).fill(tag)
     const row = gridRow(page, name)
     await expect(row).toBeVisible()
     const pick = async (label: string, option: string) => {
-      await page.getByRole('button', { name: t('common.filter.more') }).click()
-      await muiSelect(page, label).click()
-      await page.getByRole('option', { name: option, exact: true }).click()
-      await page.keyboard.press('Escape') // the select's list
-      await page.keyboard.press('Escape') // the popover
+      const field = muiSelect(page, label)
+      await openMoreFilters(page, t('common.filter.more'))
+      await field.click()
+      await pickOption(page, option) // picking an option closes the list; the popover stays open for the next field
     }
     await pick(t('employee.filter.workplace'), `${wpOther.name}（${other.name}）`)
     await expect(row).toBeVisible()
@@ -333,16 +334,14 @@ test.describe('employees: workplace and Base地', () => {
     await page.goto('/employees')
     await page.getByPlaceholder(t('employee.filter.searchName')).fill(prefix)
     const pick = async (label: string, option: string) => {
-      await page.getByRole('button', { name: t('common.filter.more') }).click()
-      await muiSelect(page, label).click()
-      await page.getByRole('option', { name: option, exact: true }).click()
-      await page.keyboard.press('Escape') // the select's list
-      await page.keyboard.press('Escape') // the popover
+      const field = muiSelect(page, label)
+      await openMoreFilters(page, t('common.filter.more'))
+      await field.click()
+      await pickOption(page, option) // picking an option closes the list; the popover stays open for the next field
     }
 
-    await page.getByRole('button', { name: t('common.filter.more') }).click()
-    await expect(muiSelect(page, t('employee.filter.level'))).toHaveAttribute('aria-disabled', 'true')
-    await page.keyboard.press('Escape')
+    await openMoreFilters(page, t('common.filter.more'))
+    await expect(muiSelect(page, t('employee.filter.level'))).toBeDisabled()
 
     await pick(t('employee.filter.position'), position)
     await expect(gridRow(page, senior.name)).toBeVisible()

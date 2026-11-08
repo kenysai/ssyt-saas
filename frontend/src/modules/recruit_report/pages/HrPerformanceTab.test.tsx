@@ -13,7 +13,7 @@ afterEach(() => vi.restoreAllMocks())
 describe('HrPerformanceTab', () => {
   it('asks for the last 30 days and a stall of 14 days, and shows each recruiter with what they produced and hold', async () => {
     renderWithProviders(<HrPerformanceTab />)
-    const row = (await screen.findByText('小林')).closest('[role="row"]') as HTMLElement
+    const row = (await screen.findByText('小林')).closest('tr') as HTMLElement
     expect(spy).toHaveBeenCalledWith({ days: 30, stale_days: 14 }, false)
     const cell = (field: string) => row.querySelector(`[data-field="${field}"]`)?.textContent
     expect(cell('new_resumes')).toBe('12')
@@ -27,7 +27,7 @@ describe('HrPerformanceTab', () => {
 
   it('shows a dash for a rate nobody can work out, not 0%', async () => {
     renderWithProviders(<HrPerformanceTab />)
-    const row = (await screen.findByText('小周')).closest('[role="row"]') as HTMLElement
+    const row = (await screen.findByText('小周')).closest('tr') as HTMLElement
     expect(row.querySelector('[data-field="interview_pass_rate_pct"]')?.textContent).toBe('—')
     expect(row.querySelector('[data-field="resume_to_onboard_rate_pct"]')?.textContent).toBe('—')
   })

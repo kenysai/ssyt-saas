@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Box, Card, CardContent } from '@mui/material'
+import { Box } from '@/ui'
 import { CONTROL_HEIGHT } from './PageToolbar'
 
 interface ListPageShellProps {
@@ -10,32 +10,35 @@ interface ListPageShellProps {
 }
 
 // Standard full-screen list-page layout: a column-flex root that fills the
-// viewport below the top bar, a Card holding an optional fixed filter/actions
-// row and a flexible table area. It adds no padding of its own (the layout's panel does). Replaces the root+Card+inner-Box chain that
+// viewport below the top bar, an optional fixed filter/actions row and a flexible
+// table area. It adds no padding of its own (the layout's panel does). Replaces the root+Card+inner-Box chain that
 // was duplicated across the list pages, so they share one height strategy.
 export function ListPageShell({ filters, actions, selectionBar, children }: ListPageShellProps) {
   const hasHeader = filters || actions
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* not clipped (overflow visible): its edge is the content edge now, so a clip would cut focus rings and shadows of the controls at the edge */}
-      <Card sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'visible', border: 'none', boxShadow: 'none', borderRadius: 0 }}>
+      <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'visible' }}>
         {hasHeader && (
-          <CardContent
+          <Box
+            data-testid="list-page-header"
             sx={{
               flexShrink: 0,
               p: 0,
               pb: 1.5,
-              '&:last-child': { pb: 1.5 },
               display: 'flex',
               gap: 1.25,
               flexWrap: 'nowrap',
               alignItems: 'center',
               whiteSpace: 'nowrap',
-              '& .MuiOutlinedInput-root': { height: CONTROL_HEIGHT },
-              '& .MuiButton-root': { height: CONTROL_HEIGHT, whiteSpace: 'nowrap', flexShrink: 0 },
+              '& .ant-input-affix-wrapper, & .ant-input, & .ant-select-selector, & .ant-picker': {
+                height: CONTROL_HEIGHT,
+              },
+              '& .ant-btn': { height: CONTROL_HEIGHT, whiteSpace: 'nowrap', flexShrink: 0 },
             }}
           >
             <Box
+              data-testid="list-page-filters"
               sx={{
                 flex: 1,
                 minWidth: 0,
@@ -45,8 +48,9 @@ export function ListPageShell({ filters, actions, selectionBar, children }: List
                 alignItems: 'center',
                 overflowX: 'auto',
                 '& > *': { flexShrink: 0 },
-                pt: '9px',
-                mt: '-9px',
+                // room for focus rings inside the clipped scroll area
+                pt: '3px',
+                mt: '-3px',
                 pb: '3px',
                 mb: '-3px',
                 px: '3px',
@@ -58,7 +62,7 @@ export function ListPageShell({ filters, actions, selectionBar, children }: List
               {filters}
             </Box>
             {actions && <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, alignItems: 'center' }}>{actions}</Box>}
-          </CardContent>
+          </Box>
         )}
         {selectionBar && (
           <Box sx={{ flexShrink: 0, pb: 1.25 }}>
@@ -68,7 +72,7 @@ export function ListPageShell({ filters, actions, selectionBar, children }: List
         <Box sx={{ flex: 1, minHeight: 0 }}>
           {children}
         </Box>
-      </Card>
+      </Box>
     </Box>
   )
 }

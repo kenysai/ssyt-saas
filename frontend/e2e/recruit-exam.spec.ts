@@ -298,7 +298,8 @@ test.describe('written exam: from the paper to the grading', () => {
 
       // withdrawing: asked first, then the link is gone
       await card.getByRole('button', { name: t('recruit.exam.action.void') }).click()
-      const dialog = page.getByRole('dialog')
+      // antd does not hide the rest of the page from the accessibility tree, so name the dialog
+      const dialog = page.getByRole('dialog', { name: t('recruit.exam.dialog.voidTitle') })
       await expect(dialog).toContainText(t('recruit.exam.dialog.voidMessage'))
       await dialog.getByRole('button', { name: t('recruit.exam.action.void') }).click()
       await expect(toast(page, t('recruit.exam.toast.voided'))).toBeVisible()

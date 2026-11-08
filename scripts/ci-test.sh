@@ -9,6 +9,7 @@ export POSTGRES_PASSWORD
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 export PG_CONTAINER=dgt-ci-postgres TEST_DB_PORT=15433
 export TEST_REDIS_URL=redis://localhost:16379/14
+export REDIS_CONTAINER=dgt-ci-redis # scripts/test-backend.sh clears the rate-limit counters through it
 cleanup() {
   ./scripts/test-backend.sh down || true
   docker compose -p dgt-ci -f docker-compose.test.yml down --volumes || true

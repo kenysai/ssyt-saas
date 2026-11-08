@@ -28,7 +28,8 @@ test.describe('role editor: menus and permissions', () => {
     await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
     await showAllRoles(page)
     // the table scrolls and draws only the rows in view; the new role is the last one
-    await page.getByRole('grid').hover()
+    // the rows live in the scrolling body, which is what the wheel has to sit on
+    await page.locator('.ant-table-body, .ant-table-content').first().hover()
     await page.mouse.wheel(0, 5000)
     const row = gridRow(page, name)
     await expect(row).toBeVisible()
@@ -72,7 +73,8 @@ test.describe('role editor: menus and permissions', () => {
     await create.getByRole('button', { name: t('common.action.cancel') }).click()
 
     // a role that already has it opens with it chosen, with the same explanation
-    await page.getByRole('grid').hover()
+    // the rows live in the scrolling body, which is what the wheel has to sit on
+    await page.locator('.ant-table-body, .ant-table-content').first().hover()
     await page.mouse.wheel(0, 5000)
     await gridRow(page, name).getByRole('button', { name: t('common.action.edit') }).click()
     const edit = page.getByRole('dialog')
@@ -88,7 +90,8 @@ test.describe('role editor: menus and permissions', () => {
     await page.goto('/system-settings')
     await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
     await showAllRoles(page)
-    await page.getByRole('grid').hover()
+    // the rows live in the scrolling body, which is what the wheel has to sit on
+    await page.locator('.ant-table-body, .ant-table-content').first().hover()
     await page.mouse.wheel(0, 5000)
     await gridRow(page, name).getByRole('button', { name: t('common.action.edit') }).click()
     const edit = page.getByRole('dialog')
@@ -108,7 +111,8 @@ test.describe('role editor: menus and permissions', () => {
     await page.goto('/system-settings')
     await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
     await showAllRoles(page)
-    await page.getByRole('grid').hover()
+    // the rows live in the scrolling body, which is what the wheel has to sit on
+    await page.locator('.ant-table-body, .ant-table-content').first().hover()
     await page.mouse.wheel(0, 5000)
     const row = gridRow(page, name)
     await row.getByRole('button', { name: t('common.action.edit') }).click()

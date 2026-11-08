@@ -1,48 +1,88 @@
-import { useState, useMemo, ReactNode } from 'react'
-import { Snackbar, Alert, AlertColor } from '@mui/material'
-import { ToastContext, type ToastContextType } from './useToast'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Alert, Button } from 'antd'
+import { CloseOutlined } from '@ant-design/icons'
+import { useTranslation } from 'react-i18next'
+import { Box } from '@/ui'
+import { ToastContext, type ToastContextType, type ToastSeverity } from './useToast'
 
+const TOAST_MS = 4000
+
+interface VisibleToast {
+  id: number
+  message: string
+  severity: ToastSeverity
+}
+
+// One toast at a time, in the top-right corner. It replaces the previous message
+// instead of stacking, and a click elsewhere never dismisses it: the click that
+// raises a toast would otherwise close it at once.
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const [message, setMessage] = useState('')
-  const [severity, setSeverity] = useState<AlertColor>('info')
+  const { t } = useTranslation()
+  const [toast, setToast] = useState<VisibleToast | null>(null)
 
   // Stable context value (only uses state setters), so consumers can safely
   // list `toast` in hook dependency arrays.
   const value = useMemo<ToastContextType>(() => {
-    const showToast = (msg: string, sev: AlertColor = 'info') => {
-      setMessage(msg)
-      setSeverity(sev)
-      setOpen(true)
+    let nextId = 0
+    const showToast = (message: string, severity: ToastSeverity = 'info') => {
+      nextId += 1
+      setToast({ id: nextId, message, severity })
     }
     return {
       showToast,
-      success: (msg) => showToast(msg, 'success'),
-      error: (msg) => showToast(msg, 'error'),
-      warning: (msg) => showToast(msg, 'warning'),
-      info: (msg) => showToast(msg, 'info'),
+      success: (message) => showToast(message, 'success'),
+      error: (message) => showToast(message, 'error'),
+      warning: (message) => showToast(message, 'warning'),
+      info: (message) => showToast(message, 'info'),
     }
   }, [])
 
-  // A click elsewhere must not dismiss the message: the click that raises a new toast would dismiss it at once.
-  const handleClose = (_event?: unknown, reason?: string) => {
-    if (reason === 'clickaway') return
-    setOpen(false)
-  }
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast((current) => (current?.id === toast.id ? null : current)), TOAST_MS)
+    return () => clearTimeout(timer)
+  }, [toast])
 
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <Snackbar
-        open={open}
-        autoHideDuration={4000}
-        onClose={handleClose}
-        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
-      >
-        <Alert onClose={handleClose} severity={severity} sx={{ width: '100%' }}>
-          {message}
-        </Alert>
-      </Snackbar>
+      {/* The toast lives outside the app tree and only while there is one, so a screen that renders
+          nothing leaves no DOM behind */}
+      {toast &&
+        createPortal(
+          <Box
+            data-testid="toast-region"
+            sx={{
+              position: 'fixed',
+              top: 16,
+              right: 16,
+              zIndex: 2000,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 1,
+              maxWidth: 420,
+              pointerEvents: 'none',
+            }}
+          >
+            <Alert
+              type={toast.severity}
+              title={toast.message}
+              showIcon
+              style={{ pointerEvents: 'auto', boxShadow: '0 8px 24px -8px rgba(24, 24, 27, 0.18)' }}
+              action={
+                <Button
+                  type="text"
+                  size="small"
+                  aria-label={t('common.action.close')}
+                  icon={<CloseOutlined />}
+                  onClick={() => setToast(null)}
+                />
+              }
+            />
+          </Box>,
+          document.body,
+        )}
     </ToastContext.Provider>
   )
 }

@@ -2,14 +2,14 @@ import { expect, test } from '@playwright/test'
 import { BACKEND_URL, t } from './helpers'
 
 test.describe('reports', () => {
-  // The department summary is a Material React Table (role "table"); the others are DataGrids (role "grid").
+  // Every report is an antd table now, so all of them expose the plain table role.
   const pages = [
-    ['/reports/employee-allocation', 'report.empAlloc.title', 'grid'],
-    ['/reports/bench-overload', 'nav.reportsBenchOverload', 'grid'],
-    ['/reports/client-manmonth', 'nav.reportsClientManmonth', 'grid'],
-    ['/reports/project-summary', 'report.project.title', 'grid'],
-    ['/reports/project-churn', 'nav.reportsProjectChurn', 'grid'],
-    ['/reports/certification-coverage', 'nav.reportsCertificationCoverage', 'grid'],
+    ['/reports/employee-allocation', 'report.empAlloc.title', 'table'],
+    ['/reports/bench-overload', 'nav.reportsBenchOverload', 'table'],
+    ['/reports/client-manmonth', 'nav.reportsClientManmonth', 'table'],
+    ['/reports/project-summary', 'report.project.title', 'table'],
+    ['/reports/project-churn', 'nav.reportsProjectChurn', 'table'],
+    ['/reports/certification-coverage', 'nav.reportsCertificationCoverage', 'table'],
     ['/reports/department-summary', 'report.dept.title', 'table'],
     ['/reports/headcount-structure', 'nav.reportsHeadcountStructure', 'table'],
   ] as const
@@ -17,7 +17,8 @@ test.describe('reports', () => {
   for (const [url, titleKey, tableRole] of pages) {
     test(`${url} loads in the shared layout without a duplicate page title`, async ({ page }) => {
       await page.goto(url)
-      await expect(page.getByRole(tableRole)).toBeVisible()
+      // an antd table with a horizontal scroll draws a separate header table, so there are two
+      await expect(page.getByRole(tableRole).first()).toBeVisible()
       // the title lives only in the AppBar breadcrumb, not repeated in the page body
       await expect(page.locator('main').getByText(t(titleKey), { exact: true })).toHaveCount(0)
       await expect(page.getByRole('button', { name: t('common.action.refresh') })).toBeVisible()

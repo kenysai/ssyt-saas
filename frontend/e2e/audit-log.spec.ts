@@ -28,7 +28,7 @@ async function pickMoreOption(page: Page, label: string, option: string) {
 
 /** The row whose action cell is exactly `action` (a plain text match would also catch the category 登录认证 and 登录失败). */
 function rowWithAction(page: Page, action: string) {
-  return page.getByRole('row').filter({ has: page.getByRole('gridcell', { name: action, exact: true }) })
+  return page.getByRole('row').filter({ has: page.getByRole('cell', { name: action, exact: true }) })
 }
 
 /** Refreshes the list until `row` shows (the recorder writes in batches of up to half a second). */

@@ -46,7 +46,7 @@ const show = (list: Workplace[] = [hq, annex]) => {
   renderWithProviders(<WorkplaceSettings />)
   return listSpy
 }
-const rowOf = async (text: string) => (await screen.findByText(text)).closest('[role="row"]') as HTMLElement
+const rowOf = async (text: string) => (await screen.findByText(text)).closest('tr') as HTMLElement
 const pick = async (dialog: HTMLElement, label: string, option: string) => {
   await userEvent.click(within(dialog).getByRole('combobox', { name: new RegExp(label) }))
   await userEvent.click(await screen.findByRole('option', { name: option }))

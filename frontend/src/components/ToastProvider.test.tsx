@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { ThemeProvider } from '@mui/material'
-import theme from '@/theme/theme'
 import { ToastProvider } from './ToastProvider'
 import { useToast } from './useToast'
 
@@ -15,7 +13,7 @@ function Page() {
     </>
   )
 }
-const show = () => render(<ThemeProvider theme={theme}><ToastProvider><Page /></ToastProvider></ThemeProvider>)
+const show = () => render(<ToastProvider><Page /></ToastProvider>)
 
 describe('ToastProvider', () => {
   it('keeps a message on screen when the user clicks somewhere else, so a toast raised by a click is not dismissed by that same click', async () => {
@@ -38,7 +36,7 @@ describe('ToastProvider', () => {
   it('is closed by its own close button', async () => {
     show()
     await userEvent.click(screen.getByRole('button', { name: 'raise one' }))
-    await userEvent.click(await screen.findByRole('button', { name: /close/i }))
+    await userEvent.click(await screen.findByRole('button', { name: '关闭' }))
     await waitFor(() => expect(screen.queryByText('message one')).not.toBeInTheDocument())
   })
 })

@@ -48,7 +48,8 @@ test.describe('dashboard', () => {
     await expect(page.getByRole('tab', { name: t('allocation.tab.scheduling') })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByText(new RegExp(`^${t('allocation.stat.idle')} \\d+$`))).toBeVisible()
     // and it lists exactly the people the button counted: the count and the rows read one day status, on the server
-    const listed = Number((await page.locator('.MuiTablePagination-displayedRows').innerText()).match(/\d+(?=\D*$)/)?.[0])
+    // the total the list reports, which antd states as "共 N 条"
+    const listed = Number((await page.locator('.ant-pagination-total-text').innerText()).match(/\d+(?=\D*$)/)?.[0])
     expect(listed).toBe(counted)
 
     // clearing the chip keeps the gap list; the person at exactly 100% is on the full list, a tab away

@@ -191,7 +191,7 @@ describe('AllocationListPage: the issue list speaks Chinese', () => {
     renderWithProviders(<AllocationListPage />)
     await user.click(await screen.findByRole('tab', { name: '异常列表' }))
 
-    const issueRow = (await screen.findByText('程祥')).closest('[role="row"]') as HTMLElement
+    const issueRow = (await screen.findByText('程祥')).closest('tr') as HTMLElement
     expect(within(issueRow).getByText('超配')).toBeInTheDocument()
     expect(within(issueRow).getByText('超配：200%（超过 100%）')).toBeInTheDocument()
     expect(screen.queryByText('over_allocated')).not.toBeInTheDocument()

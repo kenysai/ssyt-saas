@@ -1,4 +1,4 @@
-import { request, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { expect, request, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { BACKEND_URL } from './env'
@@ -154,17 +154,75 @@ function formControl(scope: Page | Locator, label: string): Locator {
   return scope.locator('.MuiFormControl-root').filter({ has: page.locator('label').filter({ hasText: exact }) })
 }
 
+// A control may be the MUI one (label on a sibling `label`, found through its FormControl) or the
+// antd one (the accessible name is carried by the control itself, as aria-label).
 /** MUI Select (role=combobox). Its InputLabel is not associated by id, so locate it via the FormControl. */
 export function muiSelect(scope: Page | Locator, label: string): Locator {
-  return formControl(scope, label).getByRole('combobox').first()
+  return formControl(scope, label)
+    .getByRole('combobox')
+    .or(scope.getByRole('combobox', { name: label, exact: true }))
+    .first()
 }
 
-/** The department cascader input labelled `label`. */
+/** The department cascader input labelled `label`: antd's own input inside a popover, or a select/tree-select. */
 export function cascaderInput(scope: Page | Locator, label: string): Locator {
-  return formControl(scope, label).locator('input[aria-haspopup="true"]').first()
+  return scope
+    .locator(`input[aria-label="${label}"][aria-haspopup]`)
+    .or(scope.getByRole('combobox', { name: label, exact: true }))
+    .or(formControl(scope, label).locator('input[aria-haspopup="true"]'))
+    .first()
 }
 
-/** A row (ListItemButton) inside the open cascader popover. */
+/** A row inside the open department panel: a button named after the department, or a tree node. */
 export function cascaderRow(page: Page, name: string): Locator {
-  return page.getByRole('presentation').getByRole('button', { name, exact: true })
+  const popoverRow = page
+    .locator('.ant-popover:not(.ant-popover-hidden)')
+    .getByRole('button', { name, exact: true })
+  const treeNode = page
+    .locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-tree-node-content-wrapper')
+    .filter({ hasText: name })
+  return popoverRow.or(treeNode).first()
+}
+
+/** Picks `option` in the open antd select, scrolling the list until the option is rendered and inside it (it is virtualised). */
+export async function pickOption(page: Page, option: string) {
+  const list = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last()
+  const item = list.getByTitle(option, { exact: true }).first()
+  const box = await list.boundingBox()
+  // the list is as tall as the viewport allows and the page behind it does not scroll, so an option below the fold has
+  // to be wheeled into the list's own view before it can be clicked
+  for (let i = 0; i < 20 && box; i++) {
+    const r = await item.boundingBox()
+    if (r && r.y >= box.y && r.y + r.height <= box.y + box.height) break
+    const delta = r && r.y < box.y ? -300 : 300 // it was scrolled past: come back
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.wheel(0, delta)
+    await page.waitForTimeout(80)
+  }
+  await item.click()
+}
+
+/**
+ * Opens 更多筛选 and waits until it says it is open. The popover keeps its controls mounted and merely fades them out
+ * when it closes, and its motion classes come and go over several frames, so the DOM does not tell whether a control
+ * inside it can be clicked; the trigger's aria-expanded is state, and it is what this waits for.
+ */
+export async function openMoreFilters(page: Page, buttonLabel: string) {
+  const trigger = page.getByRole('button', { name: buttonLabel })
+  if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+}
+
+/** Clicks a tree-select node (antd renders the list virtually, so a node outside the first screen is searched for). */
+export async function pickTreeNode(page: Page, name: string) {
+  if ((await cascaderRow(page, name).count()) === 0) {
+    await page.keyboard.type(name)
+    await cascaderRow(page, name).waitFor({ state: 'visible' })
+  }
+  await cascaderRow(page, name).click()
+}
+
+/** Picks an antd Segmented item: its radio input has no size, so the label is what gets clicked. */
+export async function pickSegmented(page: Page, label: string) {
+  await page.locator('.ant-segmented-item').filter({ hasText: label }).first().click()
 }

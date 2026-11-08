@@ -44,9 +44,9 @@ describe('DepartmentCascader (multi)', () => {
 
   it('allows selecting a non-leaf and deleting its chip', async () => {
     renderWithProviders(<Multi initial={[1]} />)
-    const chip = screen.getByText('研发中心').closest('.MuiChip-root') as HTMLElement
+    const chip = screen.getByText('研发中心').closest('.ant-tag') as HTMLElement
     expect(chip).toBeInTheDocument()
-    fireEvent.click(chip.querySelector('.MuiChip-deleteIcon')!)
+    fireEvent.click(chip.querySelector('.ant-tag-close-icon')!)
     expect(screen.queryByText('研发中心')).not.toBeInTheDocument()
   })
 })
@@ -88,7 +88,7 @@ describe('DepartmentCascader (single)', () => {
     )
     await user.click(document.querySelector('input[aria-haspopup="true"]')!)
     const row = await screen.findByText('平台研发部')
-    const container = row.closest('.MuiList-root')?.parentElement as HTMLElement
+    const container = row.parentElement as HTMLElement
     expect(getComputedStyle(container).minHeight).not.toBe('200px')
     unmount()
 

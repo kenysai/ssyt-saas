@@ -75,7 +75,7 @@ const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = 
   return list
 }
 
-const rowOf = async (name: string) => (await screen.findByText(name)).closest('[role="row"], tr') as HTMLElement
+const rowOf = async (name: string) => (await screen.findByText(name)).closest('tr') as HTMLElement
 // MUI's InputLabel is not tied to its Select by id, so find the Select through the FormControl around the label.
 const selectOf = (scope: HTMLElement | typeof screen, label: string) => {
   const lab = ('getByText' in scope ? scope : within(scope)).getByText(label, { selector: 'label' })
