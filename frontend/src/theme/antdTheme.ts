@@ -80,6 +80,15 @@ const antdTheme: ThemeConfig = {
       footerBg: palette.background.paper,
       stickyScrollBarBg: palette.grey[300],
     },
+    Breadcrumb: {
+      // The breadcrumb is the only one in the app, and it sits on the #0F172A top bar. antd's
+      // defaults (colorTextDescription) put the parent links at 3.69:1 there.
+      itemColor: 'rgba(255,255,255,0.55)',
+      linkColor: 'rgba(255,255,255,0.55)',
+      linkHoverColor: '#FFFFFF',
+      lastItemColor: '#FFFFFF',
+      separatorColor: 'rgba(255,255,255,0.3)',
+    },
     Layout: {
       headerBg: palette.background.paper,
       bodyBg: palette.background.default,

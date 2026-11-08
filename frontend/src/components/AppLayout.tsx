@@ -132,7 +132,7 @@ export function AppLayout() {
 
   const groupHeadingSx = {
     display: 'block', px: 1.5, mb: 0.5,
-    color: 'rgba(255,255,255,0.35)', fontSize: '0.625rem', lineHeight: 1.6, letterSpacing: '0.08em',
+    color: 'rgba(255,255,255,0.55)', fontSize: '0.6875rem', lineHeight: 1.6, letterSpacing: '0.08em',
   }
 
   const drawerContent = (
@@ -421,7 +421,7 @@ export function AppLayout() {
                 component="span"
                 sx={{
                   display: 'block',
-                  color: 'rgba(255,255,255,0.4)',
+                  color: 'rgba(255,255,255,0.55)',
                   fontSize: '0.6875rem',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
@@ -506,25 +506,19 @@ export function AppLayout() {
 
         <Breadcrumb
           style={{ flex: 1, minWidth: 0 }}
-          separator={<RightOutlined aria-hidden style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)' }} />}
+          separator={<RightOutlined aria-hidden style={{ fontSize: 12 }} />}
           items={breadcrumbs.map((crumb, i) => ({
             key: i,
             title: crumb.href ? (
               <Box
                 component="a"
                 onClick={() => navigate(crumb.href!)}
-                sx={{
-                  cursor: 'pointer',
-                  fontSize: '0.8125rem',
-                  whiteSpace: 'nowrap',
-                  color: 'rgba(255,255,255,0.55)',
-                  '&:hover': { color: 'rgba(255,255,255,0.85)' },
-                }}
+                sx={{ cursor: 'pointer', fontSize: '0.8125rem', whiteSpace: 'nowrap' }}
               >
                 {crumb.label}
               </Box>
             ) : (
-              <Box component="span" sx={{ fontSize: '0.8125rem', fontWeight: 500, color: '#fff', whiteSpace: 'nowrap' }}>
+              <Box component="span" sx={{ fontSize: '0.8125rem', fontWeight: 500, whiteSpace: 'nowrap' }}>
                 {crumb.label}
               </Box>
             ),
