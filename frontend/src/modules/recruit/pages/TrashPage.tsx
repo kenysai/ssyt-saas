@@ -316,7 +316,7 @@ export function TrashPage() {
             checkboxSelection={canEdit || canPurge}
             rowSelectionModel={selection}
             onRowSelectionModelChange={setSelection}
-            rowHeight={60}
+            rowHeight={56}
             localeText={{ noRowsLabel: t(total === 0 && !keyword && !dupOnly ? 'recruit.message.trashEmpty' : 'recruit.message.trashNoMatch') }}
           />
         </Box>

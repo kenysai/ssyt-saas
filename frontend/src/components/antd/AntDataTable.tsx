@@ -40,23 +40,30 @@ interface AntDataTableProps<R> {
 }
 
 // The table body is scrolled on its own so the header stays put. antd wants a pixel
-// height for that, and the available height depends on the surrounding page, so measure it.
-function useBodyHeight() {
+// height for that, and the available height depends on the surrounding page, so measure it; the
+// width tells us whether the declared column widths actually fit the panel.
+function useAreaSize() {
   const ref = useRef<HTMLDivElement>(null)
-  const [height, setHeight] = useState(0)
+  const [size, setSize] = useState({ width: 0, height: 0 })
   useEffect(() => {
     const el = ref.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(([entry]) => setHeight(entry.contentRect.height))
+    const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }))
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
-  return [ref, height] as const
+  return [ref, size] as const
 }
 
+// A row is 48px: an 8× step, tall enough for a 24px tag and short enough that 9 rows plus the pager
+// still fit a 900px screen. A table that needs two lines asks for its own height.
+const ROW_HEIGHT = 48
+// Overflow this small is a scrollbar drawn for a few pixels of chrome; shrink the columns instead.
+const FIT_TOLERANCE = 160
+
 // antd Table with the same server-side contract as the DataGrid wrapper: zero-based pages,
-// a single sort column, row selection by key and a clickable row. Column widths are fixed,
-// so the table scrolls sideways instead of squeezing the last column.
+// a single sort column, row selection by key and a clickable row. Column widths are fixed; a small
+// overflow is absorbed by the columns, a large one scrolls sideways.
 export function AntDataTable<R extends object>({
   rows,
   columns,
@@ -78,7 +85,15 @@ export function AntDataTable<R extends object>({
   hideFooter,
 }: AntDataTableProps<R>) {
   const { t } = useTranslation()
-  const [areaRef, bodyHeight] = useBodyHeight()
+  const [areaRef, area] = useAreaSize()
+  const bodyHeight = area.height
+
+  const widthOf = (column: ColumnsType<R>[number]) => (typeof column.width === 'number' ? column.width : 120)
+  const declaredWidth = columns.reduce((sum, column) => sum + widthOf(column), 0)
+  // Only ever shrink (never stretch), and only when the overflow is small: a table with genuinely more
+  // columns than the panel can hold keeps its horizontal scroll.
+  const overflow = declaredWidth - area.width
+  const fit = area.width > 0 && overflow > 0 && overflow <= FIT_TOLERANCE ? area.width / declaredWidth : 1
 
   const sortedColumns: ColumnsType<R> = columns.map((column) => {
     const dataIndex = 'dataIndex' in column ? column.dataIndex : undefined
@@ -88,10 +103,11 @@ export function AntDataTable<R extends object>({
     const onCell: ColumnsType<R>[number]['onCell'] = field
       ? (record, index) => ({ 'data-field': field, ...(column.onCell?.(record, index) ?? {}) })
       : column.onCell
-    if (!column.sorter) return { ...column, onCell }
+    const width = fit < 1 ? Math.floor(widthOf(column) * fit) : column.width
+    if (!column.sorter) return { ...column, width, onCell }
     const sortField = String(column.key ?? '')
     const active = sort?.find((s) => s.field === sortField)
-    return { ...column, onCell, sortOrder: active ? (active.order === 'asc' ? 'ascend' as const : 'descend' as const) : null }
+    return { ...column, width, onCell, sortOrder: active ? (active.order === 'asc' ? 'ascend' as const : 'descend' as const) : null }
   })
 
   const handleChange: NonNullable<TableProps<R>['onChange']> = (paginationConfig, _filters, sorter, extra) => {
@@ -107,16 +123,22 @@ export function AntDataTable<R extends object>({
     }
   }
 
-  const scrollX = columns.reduce((sum, column) => sum + (typeof column.width === 'number' ? column.width : 120), 0)
-  const rowHeightClass = rowHeight
-    ? sxClass({ [`& .ant-table-tbody > tr > td`]: { height: rowHeight, paddingTop: 6, paddingBottom: 6 } })
-    : undefined
+  const scrollX = columns.reduce((sum, column) => sum + Math.floor(widthOf(column) * fit), 0)
+  // One row height for every list table, and numbers in a column line up (tabular figures), which they
+  // do not in a proportional face.
+  const bodyClass = sxClass({
+    '& .ant-table-tbody > tr > td': {
+      height: rowHeight ?? ROW_HEIGHT,
+      ...(rowHeight ? { paddingTop: 6, paddingBottom: 6 } : {}),
+      fontVariantNumeric: 'tabular-nums',
+    },
+  })
   const wrapClass = wrapCells
     ? sxClass({ [`& .ant-table-tbody > tr > td`]: { whiteSpace: 'normal', overflowWrap: 'anywhere' } })
     : undefined
 
   return (
-    <div ref={areaRef} className={cx(rowHeightClass, wrapClass)} style={{ height: '100%', minHeight: 0 }}>
+    <div ref={areaRef} className={cx(bodyClass, wrapClass)} style={{ height: '100%', minHeight: 0 }}>
       <Table<R>
         size="middle"
         tableLayout="fixed"

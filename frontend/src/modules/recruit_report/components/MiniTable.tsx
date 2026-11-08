@@ -22,7 +22,7 @@ export function MiniTable<R extends RowModel>({ rows, columns, getRowId, testId 
         columns={columns}
         getRowId={getRowId}
         hideFooter
-        rowHeight={44}
+        rowHeight={48}
         localeText={{ noRowsLabel: t('recruitReport.empty.table') }}
       />
     </Box>

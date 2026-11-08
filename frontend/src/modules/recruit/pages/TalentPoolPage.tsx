@@ -441,7 +441,7 @@ export function TalentPoolPage() {
               sortingMode="server"
               sortModel={sortModel}
               onSortModelChange={(m) => { setSortModel(m); resetPage() }}
-              rowHeight={64}
+              rowHeight={56}
             />
           </Box>
         )}

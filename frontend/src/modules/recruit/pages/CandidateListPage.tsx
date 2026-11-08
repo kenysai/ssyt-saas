@@ -430,7 +430,7 @@ export function CandidateListPage() {
             sortingMode="server"
             sortModel={sortModel}
             onSortModelChange={(m) => { setSortModel(m); resetPage() }}
-            rowHeight={60}
+            rowHeight={56}
             localeText={{ noRowsLabel: t('recruit.message.noCandidates') }}
           />
         </Box>

@@ -73,8 +73,10 @@ const antdTheme: ThemeConfig = {
       rowSelectedBg: 'rgba(79,70,229,0.08)',
       rowSelectedHoverBg: 'rgba(79,70,229,0.12)',
       borderColor: palette.grey[100],
-      cellPaddingBlock: 12, // 13px * 1.5 line-height + 2 * 12 → the 44px row the product uses
+      cellPaddingBlock: 12, // the tall size; middle (the size every list table uses) is 12/8
       cellPaddingInline: 12,
+      // size="middle" has its own padding tokens, which is why the 12px above did not reach the cells
+      cellPaddingInlineMD: 12,
       cellFontSize: 13,
       headerBorderRadius: 0,
       footerBg: palette.background.paper,
