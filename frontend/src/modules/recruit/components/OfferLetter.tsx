@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 import i18n from 'i18next'
-import { Box, Typography } from '@mui/material'
+import { Box, Text } from '@/ui'
 import type { OfferLetterData } from '../api'
 import { spacedChineseDate } from '../offerUtils'
 
@@ -32,7 +32,7 @@ const lines = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filter(
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Box component="section" sx={{ mb: 2.5 }}>
-      <Typography component="p" sx={{ fontWeight: 700, mb: 0.5 }}>{title}</Typography>
+      <Text component="p" sx={{ fontWeight: 700, mb: 0.5 }}>{title}</Text>
       {children}
     </Box>
   )
@@ -60,11 +60,11 @@ export function OfferLetter({ data }: { data: OfferLetterData }) {
 
   return (
     <Box className="offer-letter" sx={{ fontFamily: '"Songti SC", "Noto Serif SC", "SimSun", serif', fontSize: 14, lineHeight: 1.9, color: 'text.primary' }}>
-      <Typography component="h2" sx={{ fontSize: 20, fontWeight: 700, textAlign: 'center', mb: 3, letterSpacing: '0.3em' }}>{zh('title')}</Typography>
+      <Text component="h2" sx={{ fontSize: 20, fontWeight: 700, textAlign: 'center', mb: 3, letterSpacing: '0.3em' }}>{zh('title')}</Text>
 
-      <Typography component="p" sx={{ mb: 2 }}><Words k="greeting" bold={{ name: data.candidate_name || '—' }} /></Typography>
-      <Typography component="p" sx={{ mb: 2.5 }}><Words k="intro" plain={{ company }} /></Typography>
-      <Typography component="p" sx={{ fontWeight: 700, mb: 1.5 }}>{zh('heading')}</Typography>
+      <Text component="p" sx={{ mb: 2 }}><Words k="greeting" bold={{ name: data.candidate_name || '—' }} /></Text>
+      <Text component="p" sx={{ mb: 2.5 }}><Words k="intro" plain={{ company }} /></Text>
+      <Text component="p" sx={{ fontWeight: 700, mb: 1.5 }}>{zh('heading')}</Text>
 
       <Section title={zh('s1Title')}>
         <p><Words k="s1Body" bold={{ position: data.position || '—' }} /></p>
@@ -128,12 +128,12 @@ export function OfferLetter({ data }: { data: OfferLetterData }) {
         {data.signature_data ? (
           <Box sx={{ textAlign: 'center' }}>
             <Box component="img" src={data.signature_data} alt={zh('signatureAlt')} sx={{ height: 64, maxWidth: 200, objectFit: 'contain' }} />
-            <Typography variant="caption" color="text.secondary" component="p">{zh('signatureCaption')}</Typography>
+            <Text variant="caption" color="text.secondary" component="p">{zh('signatureCaption')}</Text>
           </Box>
         ) : <span />}
         <Box sx={{ textAlign: 'right' }}>
-          <Typography component="p" sx={{ fontWeight: 700 }}>{company}</Typography>
-          <Typography component="p">{data.offer_date || ''}</Typography>
+          <Text component="p" sx={{ fontWeight: 700 }}>{company}</Text>
+          <Text component="p">{data.offer_date || ''}</Text>
         </Box>
       </Box>
     </Box>

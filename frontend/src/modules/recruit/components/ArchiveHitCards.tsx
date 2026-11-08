@@ -1,7 +1,8 @@
-import { Box, Chip, Paper, Typography } from '@mui/material'
-import { History as HistoryIcon } from '@mui/icons-material'
+import { Tag } from 'antd'
+import { HistoryOutlined as HistoryIcon } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import type { ArchiveRecord } from '../api'
+import { Box, Text } from '@/ui'
 
 // The columns of the old resume sheets that identify a record; the interview result and comment are shown on their own.
 const GRID_KEYS = ['日期', 'base地', '岗位', '项目组', 'HR', '供应商', '面试官', '面试日期', '期望薪资', '入职周期', '备注']
@@ -16,6 +17,14 @@ function resultTone(result: string): 'success' | 'error' | 'default' {
 const OWN_KEYS = ['面试结果', '面试评价', '姓名']
 
 const show = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+
+const CARD = {
+  p: 1.5,
+  border: '1px solid',
+  borderColor: 'divider',
+  borderRadius: 1,
+  bgcolor: 'background.paper',
+} as const
 
 // The history of a person the archive already knows: one card per row of the old sheets, the interview result and the
 // interviewer's comment first, so HR can judge whether to take the person again.
@@ -34,29 +43,44 @@ export function ArchiveHitCards({ records, wrap }: { records: ArchiveRecord[]; w
         // column that is there (a hit carries only the columns its batch makes public) follows.
         const keys = [...GRID_KEYS, ...Object.keys(d).filter((k) => !GRID_KEYS.includes(k) && !OWN_KEYS.includes(k))].filter((k) => show(d[k]) !== '')
         return (
-          <Paper key={rec.id ?? i} variant="outlined" sx={{ p: 1.5 }} data-testid="archive-record">
+          <Box key={rec.id ?? i} sx={CARD} data-testid="archive-record">
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                <HistoryIcon fontSize="small" color="warning" />
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{rec.name || show(d['姓名']) || t('recruit.intake.archive.record')}</Typography>
-                {rec.source_sheet && <Chip size="small" label={rec.source_sheet} />}
+                <HistoryIcon style={{ color: '#F59E0B' }} />
+                <Text variant="body2" sx={{ fontWeight: 600 }}>{rec.name || show(d['姓名']) || t('recruit.intake.archive.record')}</Text>
+                {rec.source_sheet && <Tag>{rec.source_sheet}</Tag>}
               </Box>
-              {result && <Chip size="small" color={resultTone(result)} label={result} />}
+              {result && <Tag color={resultTone(result)}>{result}</Tag>}
             </Box>
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 2, rowGap: 0.25 }}>
               {keys.map((k) => (
-                <Typography key={k} variant="caption" noWrap={!wrap} title={show(d[k])} sx={wrap ? { whiteSpace: 'pre-wrap', wordBreak: 'break-word', minWidth: 0 } : undefined}>
-                  <Box component="span" sx={{ color: 'text.secondary', mr: 0.5 }}>{k}</Box>{show(d[k])}
-                </Typography>
+                <Text
+                  key={k}
+                  variant="caption"
+                  title={show(d[k])}
+                  sx={wrap
+                    ? { whiteSpace: 'pre-wrap', wordBreak: 'break-word', minWidth: 0 }
+                    : { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
+                >
+                  <span style={{ color: '#71717A', marginRight: 4 }}>{k}</span>{show(d[k])}
+                </Text>
               ))}
             </Box>
             {rec.hidden_field_count != null && rec.hidden_field_count > 0 && (
-              <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }}>
+              <Text variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }}>
                 {t('recruit.archiveLib.hiddenNote', { count: rec.hidden_field_count })}
-              </Typography>
+              </Text>
             )}
-            {comment && <Typography variant="caption" component="div" sx={{ mt: 1, p: 1, bgcolor: 'warning.light', borderRadius: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{comment}</Typography>}
-          </Paper>
+            {comment && (
+              <Text
+                variant="caption"
+                component="div"
+                sx={{ mt: 1, p: 1, bgcolor: 'warning.light', borderRadius: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+              >
+                {comment}
+              </Text>
+            )}
+          </Box>
         )
       })}
     </Box>

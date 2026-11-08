@@ -139,6 +139,14 @@ export function gridRow(page: Page, text: string): Locator {
   return page.getByRole('row').filter({ hasText: text })
 }
 
+/**
+ * The modal on top, as opposed to a drawer: antd gives both role="dialog", and unlike MUI it does not hide the
+ * drawer underneath from the accessibility tree, so a page-level `getByRole('dialog')` can match two of them.
+ */
+export function modalDialog(page: Page): Locator {
+  return page.locator('.ant-modal[role="dialog"]')
+}
+
 /** A toast by its text. Matched by CSS, not by role: while a dialog or drawer is open MUI hides the rest of the page from the accessibility tree, toasts included. */
 export function toast(page: Page, text: string | RegExp): Locator {
   return page.locator('[role="alert"]').filter({ hasText: text })
@@ -164,6 +172,13 @@ export function muiSelect(scope: Page | Locator, label: string): Locator {
     .first()
 }
 
+/** The text an antd select shows for its chosen value: it lives in the box around the combobox input, whose own value is always empty. */
+export function selectBox(scope: Page | Locator, label: string): Locator {
+  // The box around the combobox input, not the input: this is what draws the chosen value. A locator that chains
+  // `or` and `first` cannot be handed to `filter({ has })` (it resolves to nothing), so climb from the input instead.
+  return muiSelect(scope, label).locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]')
+}
+
 /** The department cascader input labelled `label`: antd's own input inside a popover, or a select/tree-select. */
 export function cascaderInput(scope: Page | Locator, label: string): Locator {
   return scope
@@ -184,26 +199,83 @@ export function cascaderRow(page: Page, name: string): Locator {
   return popoverRow.or(treeNode).first()
 }
 
-/** Picks `option` in the open antd select, scrolling the list until the option is rendered and inside it (it is virtualised). */
-export async function pickOption(page: Page, option: string) {
-  const list = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last()
-  const item = list.getByTitle(option, { exact: true }).first()
-  // the options live in a virtual list: only a window of them is rendered, and a dropdown opened near the bottom of
-  // the screen hangs past the viewport. Wheel the list until the option is both rendered and on screen, then click.
-  const viewport = page.viewportSize() ?? { width: 1440, height: 900 }
-  for (let i = 0; i < 25; i++) {
-    const box = await list.boundingBox()
-    const r = await item.boundingBox()
-    const onScreen = !!r && r.y >= 0 && r.y + r.height <= viewport.height
-    const inList = !!r && !!box && r.y >= box.y && r.y + r.height <= box.y + box.height
-    if (onScreen && inList) break
-    // wheel from inside the viewport: a point below it gets no wheel event at all
-    const x = Math.min((box?.x ?? 0) + (box?.width ?? 2) / 2, viewport.width - 20)
-    const y = Math.min((box?.y ?? 0) + (box?.height ?? 2) / 2, viewport.height - 20)
-    await page.mouse.move(x, y)
-    await page.mouse.wheel(0, r && r.y < (box?.y ?? 0) ? -300 : 300) // scrolled past it: come back
-    await page.waitForTimeout(80)
+/**
+ * The entries of the open antd select. They are what a user clicks: the role="option" nodes rc-select renders are a
+ * copy made for assistive tech, and clicking one of those does nothing.
+ */
+export function optionItems(page: Page): Locator {
+  return page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden):not([class*="-leave"]) .ant-select-item-option')
+}
+
+/**
+ * The open dropdown of the last select that was opened. A dropdown that is closing keeps its options in the DOM until
+ * it gets its -hidden class back, so one that is fading out has to be left out: it looks the same, but no click on it
+ * ever lands.
+ */
+const openDropdown = (page: Page) =>
+  page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden):not([class*="-leave"])').last()
+
+const escapeForRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * One option of the open select, found by what it reads. rc-select only writes a `title` when the options are given
+ * labels, so a list of bare values (`options={[{ value: 'gpt-image-1' }]}`) has none: the text is the fallback.
+ */
+export function optionItem(page: Page, name: string | RegExp): Locator {
+  const list = optionItems(page)
+  return name instanceof RegExp ? list.filter({ hasText: name }) : list.filter({ hasText: new RegExp(`^\\s*${escapeForRegExp(name)}\\s*$`) })
+}
+
+/**
+ * Picks `option` in the open antd select, scrolling the list until the option is rendered and inside it (it is
+ * virtualised). A string matches the whole label, a RegExp matches part of it.
+ */
+export async function pickOption(page: Page, option: string | RegExp) {
+  const list = openDropdown(page)
+  // rc-select writes a `title` only for options that are given labels; a list of bare values
+  // (`options={[{ value: 'gpt-image-1' }]}`) has none and its text is the whole of the option. Which of the two
+  // applies can only be told once the virtual list has rendered something, so it is decided on every pass.
+  const byTitle = typeof option === 'string' ? list.getByTitle(option, { exact: true }) : null
+  const byText = optionItems(page).filter({ hasText: typeof option === 'string' ? new RegExp(`^\\s*${escapeForRegExp(option)}\\s*$`) : option })
+  const target = async () => {
+    if (byTitle && (await byTitle.count()) > 0) return byTitle.first()
+    const text = byText.first()
+    return (await text.count()) > 0 ? text : null
   }
+  // The list is a virtual one: it renders a window of the options inside a holder that hides its overflow, so a
+  // mouse wheel does not move it and only a programmatic scroll makes rc-virtual-list render the next window. The
+  // list can also open scrolled to the chosen value, with the wanted option above it, hence the scan from the top.
+  const holder = list.locator('.ant-select-dropdown-list-holder').first()
+  const scrollTo = async (top: number) => {
+    await holder.evaluate((el, y) => { el.scrollTop = y }, top)
+    await page.waitForTimeout(60)
+  }
+  const viewport = page.viewportSize() ?? { width: 1440, height: 900 }
+  // the list keeps re-rendering its window, so a locator that matches now can be gone a moment later: measure with a
+  // short timeout and let the scan retry instead of waiting out the test timeout
+  const rectOf = async (locator: Locator) => locator.boundingBox({ timeout: 2_000 }).catch(() => null)
+  /** The option once the list renders it, preferring one that is wholly inside the viewport as well as the list. */
+  const find = async (anywhere: boolean) => {
+    const item = await target()
+    if (!item) return null
+    const box = await rectOf(list)
+    const r = await rectOf(item)
+    const inList = !!r && !!box && r.y >= box.y - 1 && r.y + r.height <= box.y + box.height + 1
+    const onScreen = !!r && r.y >= 0 && r.y + r.height <= viewport.height
+    return inList && (anywhere || onScreen) ? item : null
+  }
+  let item = await find(false)
+  if (!item && (await holder.count()) > 0) {
+    const height = await holder.evaluate((el) => el.scrollHeight)
+    const step = Math.max(40, (await holder.evaluate((el) => el.clientHeight)) - 40)
+    for (let top = 0; top <= height && !item; top += step) {
+      await scrollTo(top)
+      item = await find(false)
+    }
+    // a dropdown that hangs past the viewport: the option is rendered, clicking just needs it in view
+    item ??= await find(true)
+  }
+  if (!item) throw new Error(`the option ${option} is not in the list`)
   await item.click()
 }
 
@@ -213,7 +285,8 @@ export async function pickOption(page: Page, option: string) {
  * inside it can be clicked; the trigger's aria-expanded is state, and it is what this waits for.
  */
 export async function openMoreFilters(page: Page, buttonLabel: string) {
-  const trigger = page.getByRole('button', { name: buttonLabel })
+  // exact: an empty list offers 清除这些筛选, whose name contains 筛选
+  const trigger = page.getByRole('button', { name: buttonLabel, exact: true })
   if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click()
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
 }

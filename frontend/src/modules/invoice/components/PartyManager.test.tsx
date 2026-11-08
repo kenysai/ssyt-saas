@@ -19,6 +19,17 @@ const client = (id: number, name: string): Client => ({ id, name, status: 'activ
 const rowOf = async (name: string) =>
   within((await screen.findByText(name)).closest('tr') as HTMLElement)
 
+// antd keeps the clickable option in the popup and a hidden copy in the combobox's own listbox, so the option is
+// taken the way the conventions describe: by the title the popup draws it with.
+const pickOption = async (label: string) => {
+  const item = await waitFor(() => {
+    const node = document.querySelector(`.ant-select-item-option[title="${label}"]`)
+    if (!node) throw new Error(`option ${label} not open`)
+    return node as HTMLElement
+  })
+  await userEvent.click(item)
+}
+
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1600)
@@ -77,7 +88,7 @@ it('changes the client an entity is invoiced for', async () => {
 
   await userEvent.clear(combobox)
   await userEvent.type(combobox, 'Glo')
-  await userEvent.click(await screen.findByRole('option', { name: 'Globex' }))
+  await pickOption('Globex')
   await userEvent.click(dialog.getByRole('button', { name: '保存' }))
 
   await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ client_id: 9 })))

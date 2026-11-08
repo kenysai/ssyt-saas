@@ -18,6 +18,16 @@ const type = async (el: HTMLElement, text: string) => {
   if (text) await userEvent.type(el, text)
 }
 const saveButton = () => screen.getByRole('button', { name: '保存' })
+// antd keeps the clickable option in the popup and a hidden copy in the combobox's own listbox, so the option is
+// taken the way the conventions describe: by the title the popup draws it with.
+const pickOption = async (label: string) => {
+  const item = await waitFor(() => {
+    const node = document.querySelector(`.ant-select-item-option[title="${label}"]`)
+    if (!node) throw new Error(`option ${label} not open`)
+    return node as HTMLElement
+  })
+  await userEvent.click(item)
+}
 
 describe('ExamReviewDialog: starting values', () => {
   it('starts a graded exam with the scores it has, and an exam not graded with the choice scores the code gives and no score for the others', () => {
@@ -101,7 +111,7 @@ describe('ExamReviewDialog: the recommendation', () => {
   it('keeps the system suggestion by default and sends a recommendation only when it was changed', async () => {
     const { onSave } = show(graded())
     await userEvent.click(screen.getByRole('combobox', { name: '推荐结论' }))
-    await userEvent.click(screen.getByRole('option', { name: '谨慎' }))
+    await pickOption('谨慎')
     await userEvent.click(saveButton())
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(onSave).toHaveBeenCalledWith({ questions: {}, recommendation: '谨慎' })
@@ -109,9 +119,10 @@ describe('ExamReviewDialog: the recommendation', () => {
 
   it('goes back to the system suggestion with an empty recommendation', async () => {
     const { onSave } = show(graded({ review: { recommendation: '谨慎' } }))
-    expect(screen.getByRole('combobox', { name: '推荐结论' })).toHaveTextContent('谨慎')
+    // antd's combobox input carries no text: the chosen option is drawn next to it, in the select.
+    expect(screen.getByRole('combobox', { name: '推荐结论' }).closest('.ant-select')).toHaveTextContent('谨慎')
     await userEvent.click(screen.getByRole('combobox', { name: '推荐结论' }))
-    await userEvent.click(screen.getByRole('option', { name: '沿用系统建议' }))
+    await pickOption('沿用系统建议')
     await userEvent.click(saveButton())
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(onSave).toHaveBeenCalledWith({ questions: {}, recommendation: '' })

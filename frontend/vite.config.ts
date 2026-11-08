@@ -66,6 +66,10 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
     testTimeout: 20000, // heavy dialog tests pass in 2-3s alone but exceed 5s when the gate runs on a loaded machine
+    // antd's rc-* runtime returns the literal id "test-id" whenever NODE_ENV is "test", so a second Modal (its
+    // aria-labelledby) or Select (its aria-controls) collides with the first and dialogs lose their accessible name.
+    // React's own development build is what "test" already selects, so "development" changes nothing else.
+    env: { NODE_ENV: 'development' },
   },
   server: {
     port: devPort,

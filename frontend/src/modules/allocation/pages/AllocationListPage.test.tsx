@@ -155,9 +155,16 @@ describe('AllocationListPage: joining a project', () => {
     renderWithProviders(<AllocationListPage />)
     await userEvent.click(await screen.findByRole('row', { name: /程祥/ }))
     await userEvent.click(await screen.findByRole('button', { name: /加入新项目/ }))
-    const dialog = await screen.findByRole('dialog')
+    // antd gives every layer the same title id in a test build, so the modal on top of the drawer is found by
+    // its own title rather than by the name the role resolves to
+    const dialog = await waitFor(() => {
+      const found = screen.getAllByRole('dialog').find((d) => within(d).queryByText('加入项目'))
+      if (!found) throw new Error('the join dialog is not open')
+      return found
+    })
     await userEvent.click(within(dialog).getByRole('combobox', { name: /项目/ }))
-    await userEvent.click(await screen.findByRole('option', { name: '乙项目' }))
+    // the clickable option is the one the popup draws, titled with its label (the role="option" copy takes no click)
+    await userEvent.click(await screen.findByTitle('乙项目'))
     const before = monthly.mock.calls.length
     await userEvent.click(within(dialog).getByRole('button', { name: '确认' }))
 

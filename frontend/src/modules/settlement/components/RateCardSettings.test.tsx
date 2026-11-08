@@ -63,7 +63,8 @@ describe('RateCardSettings', () => {
     await userEvent.click(await screen.findByRole('button', { name: /新增单价/ }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByLabelText('职级'))
-    await userEvent.click(await screen.findByRole('option', { name: '高级' }))
+    // the items that take the click are the visible ones; the role="option" nodes are a hidden copy for screen readers
+    await userEvent.click(await screen.findByText('高级', { selector: '.ant-select-item-option-content' }))
     await userEvent.type(within(dialog).getByLabelText(/单价/), '40000')
     const date = within(dialog).getByLabelText(/生效日期/) as HTMLInputElement
     await userEvent.clear(date)

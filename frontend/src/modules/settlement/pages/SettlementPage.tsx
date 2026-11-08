@@ -1,18 +1,17 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import {
-  Dialog, DialogTitle, DialogContent, DialogActions, Alert, Box, Button, Chip, CircularProgress, FormControl, InputLabel, MenuItem, Paper, Select, TextField, Typography,
-} from '@mui/material'
-import { Download as DownloadIcon, Lock as LockIcon, Refresh as RefreshIcon } from '@mui/icons-material'
+import { Alert, Button, Input, Modal, Select, Spin, Tag } from 'antd'
+import { DownloadOutlined as DownloadIcon, LockOutlined as LockIcon, ReloadOutlined as RefreshIcon } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { ConfirmDialog, ListPageShell, PageStats, useToast } from '@/components'
-import { Table, Td, Th } from '@/ui'
+import { Box, Field, Table, Td, Text, Th } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatDateTime } from '@/utils/date'
 import { settlementApi, type SettlementAnomaly, type SettlementLine } from '../api'
-import { BUMatrix, money } from '../components/BUMatrix'
+import { BUMatrix } from '../components/BUMatrix'
+import { money } from '../money'
 
 const currentMonth = () => {
   const now = new Date()
@@ -24,13 +23,13 @@ const manmonths = (n: number) => n.toFixed(3)
 // A titled block of the page: the matrix, the details, the corrections, the things to fix.
 function Section({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
   return (
-    <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
+    <Box sx={{ p: 2, mb: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-        <Typography variant="subtitle2">{title}</Typography>
+        <Text variant="subtitle2">{title}</Text>
         {extra}
       </Box>
       {children}
-    </Paper>
+    </Box>
   )
 }
 
@@ -144,35 +143,26 @@ export function SettlementPage() {
     <ListPageShell
       filters={
         <>
-          <TextField
-            label={t('settlement.month.filter.month')}
-            type="month"
-            size="small"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            slotProps={{ inputLabel: { shrink: true } }}
-            sx={{ width: 160 }}
-          />
+          <Field label={t('settlement.month.filter.month')} sx={{ width: 160 }}>
+            <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+          </Field>
           {view && (
-            <Chip
-              size="small"
-              label={t(`settlement.month.status.${view.status}`)}
-              color={closed ? 'success' : 'default'}
-              data-testid="settlement-status"
-            />
+            <Tag color={closed ? 'success' : 'default'} data-testid="settlement-status">
+              {t(`settlement.month.status.${view.status}`)}
+            </Tag>
           )}
           {closed && view.closed_at && (
-            <Typography variant="body2" color="text.secondary" data-testid="settlement-closed-by">
+            <Text variant="body2" color="text.secondary" data-testid="settlement-closed-by">
               {t('settlement.month.closedBy', { name: view.closed_by_name || '-', time: formatDateTime(view.closed_at) })}
-            </Typography>
+            </Text>
           )}
         </>
       }
       actions={
         <>
           <Button
-            variant="contained"
-            startIcon={<LockIcon />}
+            type="primary"
+            icon={<LockIcon aria-hidden />}
             disabled={!canManage || !view?.can_close || closeMutation.isPending}
             onClick={() => setConfirmOpen(true)}
             data-testid="settlement-close"
@@ -180,24 +170,19 @@ export function SettlementPage() {
             {t('settlement.month.action.close')}
           </Button>
           {canManage && closed && (
-            <Button variant="outlined" onClick={() => { setCorrectionReason(''); setCorrectionMonth(month) }}>
+            <Button onClick={() => { setCorrectionReason(''); setCorrectionMonth(month) }}>
               {t('settlement.correction.title')}
             </Button>
           )}
-          <FormControl size="small" sx={{ minWidth: 100 }}>
-            <InputLabel>{t('report.layout.format')}</InputLabel>
+          <Field label={t('report.layout.format')} sx={{ minWidth: 100 }}>
             <Select
               value={format}
-              label={t('report.layout.format')}
-              onChange={(e) => setFormat(e.target.value as 'xlsx' | 'csv')}
-            >
-              <MenuItem value="xlsx">Excel</MenuItem>
-              <MenuItem value="csv">CSV</MenuItem>
-            </Select>
-          </FormControl>
+              onChange={(value: 'xlsx' | 'csv') => setFormat(value)}
+              options={[{ value: 'xlsx', label: 'Excel' }, { value: 'csv', label: 'CSV' }]}
+            />
+          </Field>
           <Button
-            variant="outlined"
-            startIcon={exportMutation.isPending ? <CircularProgress size={16} /> : <DownloadIcon />}
+            icon={exportMutation.isPending ? <Spin size="small" /> : <DownloadIcon aria-hidden />}
             disabled={!view || exportMutation.isPending}
             onClick={() => exportMutation.mutate()}
             data-testid="settlement-export"
@@ -205,8 +190,7 @@ export function SettlementPage() {
             {t(exportMutation.isPending ? 'report.layout.exporting' : 'report.layout.export')}
           </Button>
           <Button
-            variant="outlined"
-            startIcon={<RefreshIcon />}
+            icon={<RefreshIcon aria-hidden />}
             onClick={() => queryClient.invalidateQueries({ queryKey: ['settlement-month', month] })}
           >
             {t('common.action.refresh')}
@@ -215,23 +199,20 @@ export function SettlementPage() {
       }
     >
       <Box sx={{ height: '100%', overflow: 'auto' }}>
-        {isError && <Alert severity="error" sx={{ mb: 2 }}>{t('settlement.month.message.fetchFailed')}</Alert>}
+        {isError && <Alert type="error" style={{ marginBottom: 16 }} title={t('settlement.month.message.fetchFailed')} />}
         {blocked === 'before_launch' && (
-          <Alert severity="info" sx={{ mb: 2 }} data-testid="settlement-blocked-launch">
-            {t('settlement.month.blocked.beforeLaunch')}
-          </Alert>
+          <Alert type="info" style={{ marginBottom: 16 }} data-testid="settlement-blocked-launch"
+            title={t('settlement.month.blocked.beforeLaunch')} />
         )}
         {blocked === 'order' && view?.closed_through && (
-          <Alert severity="warning" sx={{ mb: 2 }} data-testid="settlement-blocked-order">
-            {t('settlement.month.blocked.order', { month: view.closed_through })}
-          </Alert>
+          <Alert type="warning" style={{ marginBottom: 16 }} data-testid="settlement-blocked-order"
+            title={t('settlement.month.blocked.order', { month: view.closed_through })} />
         )}
         {blocked === 'anomalies' && (
-          <Alert severity="warning" sx={{ mb: 2 }} data-testid="settlement-blocked-anomalies">
-            {t(anomalies.length > 0 ? 'settlement.month.blocked.anomalies' : 'settlement.month.blocked.anomaliesHidden', {
+          <Alert type="warning" style={{ marginBottom: 16 }} data-testid="settlement-blocked-anomalies"
+            title={t(anomalies.length > 0 ? 'settlement.month.blocked.anomalies' : 'settlement.month.blocked.anomaliesHidden', {
               count: anomalies.length,
-            })}
-          </Alert>
+            })} />
         )}
         <Box sx={{ mb: 2 }}>
           <PageStats
@@ -250,14 +231,14 @@ export function SettlementPage() {
 
         <Section
           title={t('settlement.month.matrix.title')}
-          extra={<Typography variant="caption" color="text.secondary">{t('settlement.month.matrix.hint')}</Typography>}
+          extra={<Text variant="caption" color="text.secondary">{t('settlement.month.matrix.hint')}</Text>}
         >
           <BUMatrix lines={lines} />
         </Section>
 
         <Section title={t('settlement.month.section.lines')}>
           {regular.length === 0 ? (
-            <Typography variant="body2" color="text.secondary">{t('settlement.month.message.empty')}</Typography>
+            <Text variant="body2" color="text.secondary">{t('settlement.month.message.empty')}</Text>
           ) : (
             <Box sx={{ overflowX: 'auto' }}>
               <Table>
@@ -271,7 +252,7 @@ export function SettlementPage() {
         {adjustments.length > 0 && (
           <Section
             title={t('settlement.month.section.adjustments')}
-            extra={<Typography variant="caption" color="text.secondary">{t('settlement.month.section.adjustmentsHint')}</Typography>}
+            extra={<Text variant="caption" color="text.secondary">{t('settlement.month.section.adjustmentsHint')}</Text>}
           >
             <Box sx={{ overflowX: 'auto' }}>
               <Table>
@@ -285,7 +266,7 @@ export function SettlementPage() {
         {anomalies.length > 0 && (
           <Section
             title={t('settlement.month.section.anomalies')}
-            extra={<Typography variant="caption" color="text.secondary">{t('settlement.month.section.anomaliesHint')}</Typography>}
+            extra={<Text variant="caption" color="text.secondary">{t('settlement.month.section.anomaliesHint')}</Text>}
           >
             <Box sx={{ overflowX: 'auto' }}>
               <Table>
@@ -315,7 +296,7 @@ export function SettlementPage() {
                           {fix ? (
                             <Button size="small" onClick={() => navigate(fix.to)}>{fix.label}</Button>
                           ) : (
-                            <Typography variant="caption" color="text.secondary">{t('settlement.month.anomaly.fixRate')}</Typography>
+                            <Text variant="caption" color="text.secondary">{t('settlement.month.anomaly.fixRate')}</Text>
                           )}
                         </Td>
                       </tr>
@@ -327,20 +308,26 @@ export function SettlementPage() {
           </Section>
         )}
 
-        <Dialog open={correctionMonth !== null} onClose={() => { if (!correctionMutation.isPending) setCorrectionMonth(null) }}>
-          <DialogTitle>{t('settlement.correction.title')} · {correctionMonth}</DialogTitle>
-          <DialogContent>
-            <Alert severity="warning" sx={{ mb: 2 }}>{t('settlement.correction.description')}</Alert>
-            <TextField autoFocus fullWidth multiline minRows={2} label={t('settlement.correction.reason')}
+        <Modal
+          open={correctionMonth !== null}
+          title={`${t('settlement.correction.title')} · ${correctionMonth}`}
+          width={480}
+          onCancel={() => { if (!correctionMutation.isPending) setCorrectionMonth(null) }}
+          footer={[
+            <Button key="cancel" disabled={correctionMutation.isPending} onClick={() => setCorrectionMonth(null)}>
+              {t('common.action.cancel')}
+            </Button>,
+            <Button key="submit" type="primary" disabled={!correctionReason.trim() || correctionMutation.isPending}
+              onClick={() => correctionMutation.mutate()}>{t('settlement.correction.submit')}</Button>,
+          ]}
+        >
+          <Alert type="warning" style={{ marginBottom: 16 }} title={t('settlement.correction.description')} />
+          <Field label={t('settlement.correction.reason')}>
+            <Input.TextArea autoFocus autoSize={{ minRows: 2, maxRows: 6 }} maxLength={1000}
               value={correctionReason} onChange={(e) => setCorrectionReason(e.target.value)}
-              slotProps={{ htmlInput: { maxLength: 1000 } }} disabled={correctionMutation.isPending} />
-          </DialogContent>
-          <DialogActions>
-            <Button disabled={correctionMutation.isPending} onClick={() => setCorrectionMonth(null)}>{t('common.action.cancel')}</Button>
-            <Button variant="contained" disabled={!correctionReason.trim() || correctionMutation.isPending}
-              onClick={() => correctionMutation.mutate()}>{t('settlement.correction.submit')}</Button>
-          </DialogActions>
-        </Dialog>
+              disabled={correctionMutation.isPending} />
+          </Field>
+        </Modal>
         <ConfirmDialog
           open={confirmOpen}
           title={t('settlement.month.dialog.closeTitle', { month })}

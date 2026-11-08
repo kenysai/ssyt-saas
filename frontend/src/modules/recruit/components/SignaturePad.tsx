@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef } from 'react'
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography, useMediaQuery, useTheme } from '@mui/material'
-import { Check as CheckIcon, Replay as ClearIcon } from '@mui/icons-material'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Button, Grid, Modal } from 'antd'
+import { CheckOutlined, RedoOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
+import { Box, Text } from '@/ui'
 import { hasInk } from '../offerUtils'
 
 // The server refuses a signature picture larger than 2000 x 1000 pixels, so the drawing buffer stays inside it:
@@ -12,6 +13,9 @@ const MAX_SCALE = 2
 const MIN_CSS_HEIGHT = 150
 const HEIGHT_RATIO = 0.28
 const STROKE = '#1e293b'
+
+// The dashed frame the canvas sits in.
+const PAD = { border: '2px dashed', borderColor: 'divider', borderRadius: 2, overflow: 'hidden', bgcolor: 'grey.100', lineHeight: 0 } as const
 
 interface SignaturePadProps {
   onSave: (pngDataUrl: string) => void
@@ -24,8 +28,12 @@ interface SignaturePadProps {
 export function SignaturePad({ onSave, onCancel, busy }: SignaturePadProps) {
   const { t } = useTranslation()
   const toast = useToast()
-  const theme = useTheme()
-  const fullScreen = useMediaQuery(theme.breakpoints.down('sm'))
+  // On a phone the pad takes the whole screen, as the dialog did.
+  const screens = Grid.useBreakpoint()
+  const fullScreen = !screens.sm
+  // The dialog zooms in: a stroke that began while it was still flying is lost, so the pad takes no pointer
+  // events until it has landed.
+  const [opened, setOpened] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const drawing = useRef(false)
   const last = useRef<{ x: number; y: number } | null>(null)
@@ -114,28 +122,35 @@ export function SignaturePad({ onSave, onCancel, busy }: SignaturePadProps) {
   }
 
   return (
-    <Dialog open onClose={busy ? undefined : onCancel} fullScreen={fullScreen} maxWidth="md" fullWidth aria-labelledby="signature-pad-title">
-      <DialogTitle id="signature-pad-title">{t('recruit.label.offerLink.signTitle')}</DialogTitle>
-      <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('recruit.label.offerLink.signHint')}</Typography>
-        <Box sx={{ border: 2, borderStyle: 'dashed', borderColor: 'divider', borderRadius: 2, overflow: 'hidden', bgcolor: 'action.hover', lineHeight: 0 }}>
-          <canvas
-            ref={canvasRefCallback}
-            aria-label={t('recruit.label.offerLink.signArea')}
-            style={{ touchAction: 'none', cursor: 'crosshair', display: 'block', maxWidth: '100%' }}
-            onPointerDown={start}
-            onPointerMove={move}
-            onPointerUp={stop}
-            onPointerCancel={stop}
-            onPointerLeave={stop}
-          />
-        </Box>
-      </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2, gap: 1, flexWrap: 'wrap', '& .MuiButton-root': { whiteSpace: 'nowrap', m: 0 } }}>
-        <Button onClick={onCancel} disabled={busy}>{t('common.action.cancel')}</Button>
-        <Button startIcon={<ClearIcon />} onClick={clear} disabled={busy}>{t('recruit.action.offerSignClear')}</Button>
-        <Button variant="contained" color="success" startIcon={<CheckIcon />} onClick={save} disabled={busy}>{t('recruit.action.offerSignConfirm')}</Button>
-      </DialogActions>
-    </Dialog>
+    <Modal
+      open
+      title={t('recruit.label.offerLink.signTitle')}
+      width={fullScreen ? '100%' : 640}
+      style={fullScreen ? { top: 0, maxWidth: '100%', margin: 0, paddingBottom: 0 } : undefined}
+      onCancel={busy ? undefined : onCancel}
+      // a stray tap beside the pad must not throw a signature away
+      maskClosable={false}
+      afterOpenChange={setOpened}
+      closable={!busy}
+      footer={[
+        <Button key="cancel" onClick={onCancel} disabled={busy}>{t('common.action.cancel')}</Button>,
+        <Button key="clear" icon={<RedoOutlined aria-hidden />} onClick={clear} disabled={busy}>{t('recruit.action.offerSignClear')}</Button>,
+        <Button key="save" type="primary" icon={<CheckOutlined aria-hidden />} onClick={save} disabled={busy}>{t('recruit.action.offerSignConfirm')}</Button>,
+      ]}
+    >
+      <Text variant="body2" color="text.secondary" sx={{ mb: 2, display: 'block' }}>{t('recruit.label.offerLink.signHint')}</Text>
+      <Box sx={PAD}>
+        <canvas
+          ref={canvasRefCallback}
+          aria-label={t('recruit.label.offerLink.signArea')}
+          style={{ touchAction: 'none', cursor: 'crosshair', display: 'block', maxWidth: '100%', pointerEvents: opened ? undefined : 'none' }}
+          onPointerDown={start}
+          onPointerMove={move}
+          onPointerUp={stop}
+          onPointerCancel={stop}
+          onPointerLeave={stop}
+        />
+      </Box>
+    </Modal>
   )
 }

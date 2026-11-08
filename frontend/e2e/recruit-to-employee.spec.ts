@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { Api, cascaderInput, cascaderRow, t, toast, uniq } from './helpers'
+import { Api, cascaderInput, cascaderRow, selectBox, t, toast, uniq } from './helpers'
 
 interface Candidate { id: number; name: string; phone: string }
 interface Offer { id: number }
@@ -59,7 +59,7 @@ test.describe('candidate to employee: the record is made from the candidate and 
     await expect(dialog.getByText(t('employee.label.fromCandidateBanner', { name: c.name }))).toBeVisible()
     await expect(dialog.getByLabel(t('employee.field.name'), { exact: false }).first()).toHaveValue(c.name)
     await expect(dialog.getByLabel(t('employee.field.phone'))).toHaveValue(c.phone)
-    await expect(dialog.getByLabel(t('employee.field.position'), { exact: false })).toHaveValue('后端工程师')
+    await expect(selectBox(dialog, t('employee.field.position'))).toContainText('后端工程师')
     await expect(dialog.getByLabel(t('employee.field.hireDate'), { exact: false })).toHaveValue(beijing(30))
 
     await cascaderInput(dialog, t('common.label.department')).click()

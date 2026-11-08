@@ -1,7 +1,7 @@
-import { Box } from '@mui/material'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Box } from '@/ui'
 import { PageStats } from '@/components'
 import { sourceLabel } from '@/modules/recruit/utils'
 import { recruitReportApi, type SourceRow } from '../../api'

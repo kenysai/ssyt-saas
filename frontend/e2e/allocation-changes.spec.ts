@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { Api, gridRow, t, uniq } from './helpers'
+import { Api, gridRow, pickOption, t, uniq } from './helpers'
 
 // The assignment change history (资源调度 → 变更记录): every change to an assignment, plus remarks added by hand.
 test.describe('allocation change history', () => {
@@ -54,7 +54,7 @@ test.describe('allocation change history', () => {
     // by change type: the join only
     await page.getByLabel(t('allocation.filter.project')).fill('')
     await page.getByRole('combobox', { name: t('allocation.filter.action') }).click()
-    await page.getByRole('option', { name: t('allocation.label.changeAction.join') }).click()
+    await pickOption(page, t('allocation.label.changeAction.join'))
     await page.keyboard.press('Escape')
     await expect(gridRow(page, emp.name)).toHaveCount(1)
     await expect(gridRow(page, emp.name)).toContainText(t('allocation.label.changeAction.join'))
@@ -72,9 +72,9 @@ test.describe('allocation change history', () => {
     const save = dialog.getByRole('button', { name: t('common.action.save') })
     await expect(save).toBeDisabled()
     await dialog.getByRole('combobox', { name: new RegExp(t('allocation.dialog.remarkEmployee')) }).fill(emp.name)
-    await page.getByRole('option', { name: new RegExp(emp.name) }).click()
+    await pickOption(page, new RegExp(emp.name))
     await dialog.getByRole('combobox', { name: t('allocation.dialog.remarkProject') }).click()
-    await page.getByRole('option', { name: proj.name }).click()
+    await pickOption(page, proj.name)
     await expect(save).toBeDisabled() // no text yet
     await dialog.getByLabel(t('allocation.dialog.remarkText'), { exact: false }).fill(`  ${remark}  `)
     await save.click()

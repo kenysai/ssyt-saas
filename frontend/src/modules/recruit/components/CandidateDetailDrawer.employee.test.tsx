@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useLocation } from 'react-router-dom'
 import { renderWithProviders } from '@/test/render'
@@ -87,7 +87,10 @@ describe('CandidateDetailDrawer: the employee record', () => {
     await screen.findByText('员工档案 BD0012')
     await userEvent.click(screen.getByLabelText('取消关联'))
     expect(unlink).not.toHaveBeenCalled()
-    await userEvent.click(await screen.findByRole('button', { name: '取消关联' }))
+    // antd's modal does not hide the drawer behind it, and the chip keeps a "取消关联" button of its own: ask inside
+    // the dialog, as the conventions say
+    const dialog = await screen.findByRole('dialog', { name: '取消关联员工档案' })
+    await userEvent.click(within(dialog).getByRole('button', { name: '取消关联' }))
     await waitFor(() => expect(unlink).toHaveBeenCalledWith(4))
   })
 })

@@ -1,4 +1,4 @@
-import { Chip, MenuItem, Select, FormControl, InputLabel } from '@mui/material'
+import { Select, Tag } from 'antd'
 import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -91,11 +91,9 @@ export function BenchOverloadReport() {
       headerName: t('report.benchOverload.col.category'),
       width: 140,
       renderCell: (params) => (
-        <Chip
-          label={t(`report.benchOverload.category.${params.value}`)}
-          color={CATEGORY_COLOR[String(params.value)] || 'default'}
-          size="small"
-        />
+        <Tag color={CATEGORY_COLOR[String(params.value)] || 'default'}>
+          {t(`report.benchOverload.category.${params.value}`)}
+        </Tag>
       ),
     },
     {
@@ -103,12 +101,12 @@ export function BenchOverloadReport() {
       headerName: t('report.benchOverload.col.allocation'),
       width: 110,
       renderCell: (params) => (
-        <Chip
-          label={`${params.value}%`}
+        <Tag
           color={params.row.category === 'under' ? 'warning' : 'error'}
-          size="small"
           variant="outlined"
-        />
+        >
+          {`${params.value}%`}
+        </Tag>
       ),
     },
     { field: 'project_count', headerName: t('report.benchOverload.col.projectCount'), width: 100 },
@@ -150,19 +148,19 @@ export function BenchOverloadReport() {
             value={range}
             onChange={setRange}
           />
-          <FormControl size="small" sx={{ width: 130 }}>
-            <InputLabel>{t('report.benchOverload.filter.category')}</InputLabel>
-            <Select
-              value={category}
-              label={t('report.benchOverload.filter.category')}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <MenuItem value="">{t('report.benchOverload.category.all')}</MenuItem>
-              <MenuItem value="idle">{t('report.benchOverload.category.idle')}</MenuItem>
-              <MenuItem value="under">{t('report.benchOverload.category.under')}</MenuItem>
-              <MenuItem value="over">{t('report.benchOverload.category.over')}</MenuItem>
-            </Select>
-          </FormControl>
+          {/* The filter row keeps one control height, as the month range beside it does: the name is on the control. */}
+          <Select
+            aria-label={t('report.benchOverload.filter.category')}
+            value={category}
+            onChange={setCategory}
+            options={[
+              { value: '', label: t('report.benchOverload.category.all') },
+              { value: 'idle', label: t('report.benchOverload.category.idle') },
+              { value: 'under', label: t('report.benchOverload.category.under') },
+              { value: 'over', label: t('report.benchOverload.category.over') },
+            ]}
+            style={{ width: 130 }}
+          />
         </>
       }
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ['reports', 'bench-overload'] })}

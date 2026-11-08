@@ -136,16 +136,21 @@ describe('KanbanPage: filters', () => {
     cand({ name: '李四', job_id: 8, project_team_id: 2, phone: '13999990000' }),
   ]
   const names = () => screen.queryAllByTestId('kanban-card').map((c) => c.textContent?.match(/张三|李四/)?.[0])
+  // an antd select's items that take the click carry their text; the role="option" nodes are a hidden
+  // screen-reader copy, and a select already opened keeps its list in the document (hidden, `-hidden`) for good.
+  const pickOption = async (name: string) => userEvent.click(await screen.findByText(name, { selector: '.ant-select-item-option-content' }))
+  const openOptions = () =>
+    Array.from(document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content')).map((e) => e.textContent)
 
   it('narrows to a team and offers only that team\'s vacancies', async () => {
     list(people())
     renderWithProviders(<KanbanPage />)
     await screen.findAllByTestId('kanban-card')
     await userEvent.click(screen.getByRole('combobox', { name: '项目组' }))
-    await userEvent.click(await screen.findByRole('option', { name: '巴西支付' }))
+    await pickOption('巴西支付')
     expect(names()).toEqual(['李四'])
     await userEvent.click(screen.getByRole('combobox', { name: '岗位' }))
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['全部岗位', 'Go'])
+    expect(openOptions()).toEqual(['全部岗位', 'Go'])
   })
 
   it('narrows to a vacancy', async () => {
@@ -153,7 +158,7 @@ describe('KanbanPage: filters', () => {
     renderWithProviders(<KanbanPage />)
     await screen.findAllByTestId('kanban-card')
     await userEvent.click(screen.getByRole('combobox', { name: '岗位' }))
-    await userEvent.click(await screen.findByRole('option', { name: 'Java' }))
+    await pickOption('Java')
     expect(names()).toEqual(['张三'])
   })
 
@@ -176,11 +181,21 @@ describe('KanbanPage: filters', () => {
   it('asks the server again for the chosen HR users', async () => {
     const get = list([])
     renderWithProviders(<KanbanPage />)
-    await userEvent.click(await screen.findByRole('combobox', { name: '所属 HR' }))
-    await userEvent.click(await screen.findByRole('option', { name: '李HR' }))
+    await pickCreator('李HR')
     await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.objectContaining({ creator_ids: 'u1' })))
   })
 })
+
+// "Entered by" is an antd multiple select: its combobox input ignores pointer events, the clickable part is
+// the select around it, and the items that take the click carry their text (the role="option" copies are for
+// screen readers and do nothing). A multiple select keeps its list open, so the next pick starts by closing it.
+const creatorInput = () => screen.getByRole('combobox', { name: '所属 HR' })
+const pickCreator = async (name: string) => {
+  await userEvent.keyboard('{Escape}')
+  const input = creatorInput()
+  if (input.getAttribute('aria-expanded') !== 'true') await userEvent.click(input.closest('.ant-select') as HTMLElement)
+  await userEvent.click(await screen.findByText(name, { selector: '.ant-select-item-option-content' }))
+}
 
 describe('KanbanPage: moving a card', () => {
   const deferred = <T,>() => {
@@ -241,13 +256,11 @@ describe('KanbanPage: moving a card', () => {
     await screen.findAllByTestId('kanban-card')
     drop(1, '面试中')
     await waitFor(() => expect(namesIn('面试中')).toEqual(['候选人1']))
-    await userEvent.click(await screen.findByRole('combobox', { name: '所属 HR' })) // the filter changes while the request is out
-    await userEvent.click(await screen.findByRole('option', { name: '李HR' }))
+    await pickCreator('李HR') // the filter changes while the request is out
     await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.objectContaining({ creator_ids: 'u1' })))
     gate.reject({ response: { status: 404, data: { error: { code: 'RECRUIT_CANDIDATE_NOT_FOUND', message: 'x' } } } })
     expect(await screen.findByText('移动失败：候选人不存在')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('combobox', { name: '所属 HR' })) // back to the whole board, shown from its cache
-    await userEvent.click(await screen.findByRole('option', { name: '李HR' }))
+    await pickCreator('李HR') // back to the whole board, shown from its cache
     await waitFor(() => expect(get).toHaveBeenCalledTimes(3))
     expect(namesIn('待审')).toEqual(['候选人1'])
     expect(namesIn('面试中')).toEqual([])

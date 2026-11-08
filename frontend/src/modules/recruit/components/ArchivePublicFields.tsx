@@ -1,5 +1,6 @@
-import { Box, Checkbox, FormControlLabel, FormGroup, Typography } from '@mui/material'
+import { Checkbox } from 'antd'
 import { useTranslation } from 'react-i18next'
+import { Box, Text } from '@/ui'
 
 // The pseudo column that opens the sheet a record came from (the server keeps the same name).
 export const ARCHIVE_SHEET_FIELD = '来源表'
@@ -18,18 +19,17 @@ export function ArchivePublicFields({ headers, value, onChange, disabled }: Arch
   const toggle = (header: string) => onChange(value.includes(header) ? value.filter((h) => h !== header) : [...value, header])
   return (
     <Box role="group" aria-label={t('recruit.archiveLib.public.title')}>
-      <Typography variant="subtitle2">{t('recruit.archiveLib.public.title')}</Typography>
-      <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>{t('recruit.archiveLib.public.hint')}</Typography>
-      <FormGroup row>
+      <Text variant="subtitle2">{t('recruit.archiveLib.public.title')}</Text>
+      <Text variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>{t('recruit.archiveLib.public.hint')}</Text>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', rowGap: 1 }}>
         {[...headers.filter((h) => h !== ARCHIVE_SHEET_FIELD), ARCHIVE_SHEET_FIELD].map((h) => (
-          <FormControlLabel
-            key={h}
-            sx={{ width: { xs: '50%', md: '33%' }, mr: 0 }}
-            control={<Checkbox size="small" checked={value.includes(h)} disabled={disabled} onChange={() => toggle(h)} />}
-            label={h === ARCHIVE_SHEET_FIELD ? t('recruit.archiveLib.public.sheet') : h}
-          />
+          <Box key={h} sx={{ width: { xs: '50%', md: '33%' } }}>
+            <Checkbox checked={value.includes(h)} disabled={disabled} onChange={() => toggle(h)}>
+              {h === ARCHIVE_SHEET_FIELD ? t('recruit.archiveLib.public.sheet') : h}
+            </Checkbox>
+          </Box>
         ))}
-      </FormGroup>
+      </Box>
     </Box>
   )
 }

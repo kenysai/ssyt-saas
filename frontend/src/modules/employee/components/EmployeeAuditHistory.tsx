@@ -1,4 +1,4 @@
-import { Box, Typography } from '@mui/material'
+import { Box, Text } from '@/ui'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { employeeApi, type AuditLog } from '../api'
@@ -15,21 +15,21 @@ export function EmployeeAuditHistory({ employeeId }: { employeeId: number }) {
   return (
     <Box>
       {items != null && items.length > 0 && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>{t('employee.audit.title', { count: items.length })}</Typography>
+        <Text variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>{t('employee.audit.title', { count: items.length })}</Text>
       )}
       {items == null ? (
-        <Typography variant="body2" color="text.secondary">{t('common.message.loading')}</Typography>
+        <Text variant="body2" color="text.secondary">{t('common.message.loading')}</Text>
       ) : items.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">{t('common.message.noRecords')}</Typography>
+        <Text variant="body2" color="text.secondary">{t('common.message.noRecords')}</Text>
       ) : (
         items.map((log: AuditLog) => (
           <Box key={log.id} sx={{ py: 1, borderBottom: '1px solid', borderColor: 'divider', '&:last-child': { borderBottom: 0 } }}>
-            <Typography variant="body2"><strong>{log.action}</strong> - {log.field_name || 'N/A'}</Typography>
-            {log.old_value && <Typography variant="caption" sx={{ display: 'block' }}>{t('employee.audit.oldValue')}{log.old_value}</Typography>}
-            {log.new_value && <Typography variant="caption" sx={{ display: 'block' }}>{t('employee.audit.newValue')}{log.new_value}</Typography>}
-            <Typography variant="caption" color="text.secondary">
+            <Text variant="body2"><strong>{log.action}</strong> - {log.field_name || 'N/A'}</Text>
+            {log.old_value && <Text variant="caption" sx={{ display: 'block' }}>{t('employee.audit.oldValue')}{log.old_value}</Text>}
+            {log.new_value && <Text variant="caption" sx={{ display: 'block' }}>{t('employee.audit.newValue')}{log.new_value}</Text>}
+            <Text variant="caption" color="text.secondary">
               {new Date(log.changed_at).toLocaleString()} by {log.changed_by}
-            </Typography>
+            </Text>
           </Box>
         ))
       )}

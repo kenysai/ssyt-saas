@@ -1,7 +1,7 @@
-import { Box } from '@mui/material'
 import type { ColumnDef, RowModel } from '@/components/table/types'
 import { useTranslation } from 'react-i18next'
 import { DataTable } from '@/components'
+import { Box } from '@/ui'
 
 interface MiniTableProps<R extends RowModel> {
   rows: R[]

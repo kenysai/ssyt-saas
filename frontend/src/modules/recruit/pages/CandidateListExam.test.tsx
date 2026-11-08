@@ -7,6 +7,11 @@ import { candidateApi, jobApi, teamApi, type CandidateListItem } from '../api'
 import { CandidateListPage } from './CandidateListPage'
 
 const ok = <T,>(data: T) => ({ success: true, data }) as never
+
+// an antd select's pickable items carry their text; the role="option" nodes are a hidden screen-reader copy.
+// Only the open popup's items are looked at: a select keeps its list in the document once it has been opened.
+const pickOption = async (label: string) =>
+  userEvent.click(await screen.findByText(label, { selector: '.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content' }))
 const row = (over: Partial<CandidateListItem>): CandidateListItem => ({
   id: 1, name: '张三', phone: '138', current_status: '待审', analysis_status: 'done', ai_match_score: 82, job_title: '后端', project_team_name: '云图组', base_city: '无锡', expected_salary: '',
   interview_count: 0, created_at: '2026-10-01T00:00:00Z', deleted_at: null, has_active_duplicate: false, analysis_started_at: null, analysis_error: null,
@@ -42,12 +47,13 @@ describe('CandidateListPage written exam column and filter', () => {
     const list = vi.spyOn(candidateApi, 'list').mockResolvedValue(page([]))
     renderWithProviders(<CandidateListPage />)
     await userEvent.click(await screen.findByRole('button', { name: '筛选' }))
-    const examSelect = () => screen.getAllByRole('combobox').filter((c) => c.getAttribute('aria-haspopup') === 'listbox').at(-1)! // the filter popover's last select
+    // the filter popover's written-exam select, named by the label above it
+    const examSelect = () => screen.getByRole('combobox', { name: '笔试结论' })
     await userEvent.click(examSelect())
-    await userEvent.click(await screen.findByRole('option', { name: '谨慎' }))
+    await pickOption('谨慎')
     await vi.waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ exam_rec: '谨慎' })))
     await userEvent.click(examSelect())
-    await userEvent.click(await screen.findByRole('option', { name: '未笔试' }))
+    await pickOption('未笔试')
     await vi.waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ exam_rec: 'none' })))
   })
 })

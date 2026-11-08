@@ -1,5 +1,7 @@
-import { Box, Link, Typography } from '@mui/material'
+import { Button } from 'antd'
 import { useTranslation } from 'react-i18next'
+import palette from '@/theme/palette'
+import { Box, Text } from '@/ui'
 import { FUNNEL_STAGES, type FunnelStage, type FunnelStageCode } from '../api'
 import { barWidth, funnelIsEmpty } from '../utils'
 
@@ -13,21 +15,28 @@ interface FunnelBarsProps {
   onOpen?: (stage: FunnelStageCode, loss: boolean) => void
 }
 
+// A figure that opens the list behind it: a button that reads as a link, in the colour of the level's outcome.
+const OPEN_LINK = { fontSize: 12, lineHeight: 1.4, height: 'auto', padding: 0, textAlign: 'left' } as const
+
 // The four levels of the recruitment funnel, each the people who EVER got there. The bar is drawn against the first
 // level; under each level after the first, how many got there and how many were lost on the way.
 export function FunnelBars({ funnel, onOpen }: FunnelBarsProps) {
   const { t } = useTranslation()
   if (funnelIsEmpty(funnel)) {
-    return <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>{t('recruitReport.empty.funnel')}</Typography>
+    return <Text color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>{t('recruitReport.empty.funnel')}</Text>
   }
   const total = funnel[0]?.count ?? 0
   const open = (stage: FunnelStageCode, loss: boolean, text: string) =>
     onOpen ? (
-      <Link component="button" type="button" underline="hover" variant="caption" onClick={() => onOpen(stage, loss)} sx={{ color: loss ? 'error.main' : 'success.dark', textAlign: 'left' }}>
+      <Button
+        type="link"
+        onClick={() => onOpen(stage, loss)}
+        style={{ ...OPEN_LINK, color: loss ? palette.error.main : palette.success.dark }}
+      >
         {text}
-      </Link>
+      </Button>
     ) : (
-      <Typography variant="caption" sx={{ color: loss ? 'error.main' : 'success.dark' }}>{text}</Typography>
+      <Text variant="caption" sx={{ color: loss ? 'error.main' : 'success.dark' }}>{text}</Text>
     )
 
   return (
@@ -37,10 +46,10 @@ export function FunnelBars({ funnel, onOpen }: FunnelBarsProps) {
         return (
           <Box key={f.stage}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: 0.5 }}>
-              <Typography variant="body2" sx={{ fontWeight: 600 }}>{t(`recruitReport.stage.${f.stage}`)}</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Text variant="body2" sx={{ fontWeight: 600 }}>{t(`recruitReport.stage.${f.stage}`)}</Text>
+              <Text variant="caption" color="text.secondary">
                 {t('recruitReport.funnel.share', { count: f.count, rate: f.rate_pct.toFixed(1) })}
-              </Typography>
+              </Text>
             </Box>
             <Box sx={{ height: 28, borderRadius: 1, bgcolor: 'action.hover', overflow: 'hidden' }}>
               <Box
@@ -60,7 +69,7 @@ export function FunnelBars({ funnel, onOpen }: FunnelBarsProps) {
                   {f.lost > 0 ? (
                     open(stage, true, t('recruitReport.funnel.lost', { count: f.lost, label: t(`recruitReport.funnel.lossLabel_${f.stage}`), pct: f.lost_pct.toFixed(1) }))
                   ) : (
-                    <Typography variant="caption" color="text.disabled">{t('recruitReport.funnel.noLoss')}</Typography>
+                    <Text variant="caption" color="text.disabled">{t('recruitReport.funnel.noLoss')}</Text>
                   )}
                 </>
               )}
@@ -68,9 +77,9 @@ export function FunnelBars({ funnel, onOpen }: FunnelBarsProps) {
           </Box>
         )
       })}
-      <Typography variant="caption" color="text.secondary" sx={{ pt: 1, borderTop: 1, borderColor: 'divider' }}>
+      <Text variant="caption" color="text.secondary" sx={{ pt: 1, borderTop: 1, borderColor: 'divider' }}>
         {t('recruitReport.funnel.note')}
-      </Typography>
+      </Text>
     </Box>
   )
 }

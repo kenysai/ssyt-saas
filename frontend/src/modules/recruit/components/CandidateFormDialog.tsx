@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Grid, MenuItem, TextField } from '@mui/material'
+import { Button, Input, Modal, Select } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
+import { Box, Field } from '@/ui'
 import { SOURCES, candidateApi, jobApi, type CandidateDetail, type Job } from '../api'
 import { errorMessage, listOf, sourceLabel } from '../utils'
 
@@ -14,6 +15,10 @@ interface CandidateFormDialogProps {
 }
 
 const toNumber = (s: string): number | null => (s.trim() === '' || Number.isNaN(Number(s)) ? null : Number(s))
+
+// Two fields to a row from `sm` up, one below it; the vacancy and the resume text take a whole row.
+const GRID = { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' }, gap: 2 }
+const WIDE = { gridColumn: '1 / -1' }
 
 export function CandidateFormDialog({ candidate, onClose, onSaved }: CandidateFormDialogProps) {
   const { t } = useTranslation()
@@ -81,96 +86,91 @@ export function CandidateFormDialog({ candidate, onClose, onSaved }: CandidateFo
     mutation.mutate()
   }
 
+  const jobOptions = [
+    { value: '', label: t('recruit.label.noJob') },
+    ...(currentMissing && candidate ? [{ value: String(candidate.job_id), label: candidate.job_title ?? '' }] : []),
+    ...jobs.map((j) => ({ value: String(j.id), label: `${j.project_team_name} - ${j.title}` })),
+  ]
+
   return (
-    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{t(editing ? 'recruit.dialog.editCandidate' : 'recruit.dialog.createCandidate')}</DialogTitle>
-      <DialogContent>
-        <Box sx={{ pt: 1 }}>
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField label={t('recruit.field.name')} required fullWidth value={form.name} onChange={(e) => set({ name: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField label={t('recruit.field.phone')} required fullWidth value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField label={t('recruit.field.email')} fullWidth value={form.email} onChange={(e) => set({ email: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField label={t('recruit.field.base_city')} fullWidth value={form.base_city} onChange={(e) => set({ base_city: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12 }}>
-              <TextField
-                select
-                label={t('recruit.field.job_id')}
-                fullWidth
-                disabled={jobLocked}
-                helperText={jobLocked ? t('recruit.message.poolJobLocked') : undefined}
-                value={form.job_id}
-                onChange={(e) => set({ job_id: e.target.value })}
-              >
-                <MenuItem value="">{t('recruit.label.noJob')}</MenuItem>
-                {currentMissing && candidate && <MenuItem value={String(candidate.job_id)}>{candidate.job_title}</MenuItem>}
-                {jobs.map((j) => (
-                  <MenuItem key={j.id} value={String(j.id)}>
-                    {`${j.project_team_name} - ${j.title}`}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField label={t('recruit.field.age')} type="number" fullWidth value={form.age} onChange={(e) => set({ age: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField
-                label={t('recruit.field.years_of_experience')}
-                type="number"
-                fullWidth
-                value={form.years_of_experience}
-                onChange={(e) => set({ years_of_experience: e.target.value })}
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField
-                label={t('recruit.field.expected_salary')}
-                placeholder={t('recruit.placeholder.expectedSalary')}
-                fullWidth
-                value={form.expected_salary}
-                onChange={(e) => set({ expected_salary: e.target.value })}
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField select label={t('recruit.field.source')} fullWidth value={form.source} onChange={(e) => set({ source: e.target.value })}>
-                <MenuItem value="">{t('common.option.none')}</MenuItem>
-                {sources.map((s) => (
-                  <MenuItem key={s} value={s}>{sourceLabel(t, s)}</MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-            {!editing && (
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('recruit.field.resume_text')}
-                  required
-                  multiline
-                  minRows={6}
-                  maxRows={14}
-                  fullWidth
-                  placeholder={t('recruit.placeholder.resumeText')}
-                  value={form.resume_text}
-                  onChange={(e) => set({ resume_text: e.target.value })}
-                />
-              </Grid>
-            )}
-          </Grid>
-        </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={mutation.isPending}>{t('common.action.cancel')}</Button>
-        <Button variant="contained" onClick={submit} disabled={mutation.isPending}>
+    <Modal
+      open
+      title={t(editing ? 'recruit.dialog.editCandidate' : 'recruit.dialog.createCandidate')}
+      width={480}
+      onCancel={onClose}
+      footer={[
+        <Button key="cancel" onClick={onClose} disabled={mutation.isPending}>{t('common.action.cancel')}</Button>,
+        <Button key="ok" type="primary" onClick={submit} disabled={mutation.isPending}>
           {t(editing ? 'common.action.save' : 'common.action.create')}
-        </Button>
-      </DialogActions>
-    </Dialog>
+        </Button>,
+      ]}
+    >
+      <Box sx={GRID}>
+        <Field label={t('recruit.field.name')} required>
+          <Input value={form.name} onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <Field label={t('recruit.field.phone')} required>
+          <Input value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
+        </Field>
+        <Field label={t('recruit.field.email')}>
+          <Input value={form.email} onChange={(e) => set({ email: e.target.value })} />
+        </Field>
+        <Field label={t('recruit.field.base_city')}>
+          <Input value={form.base_city} onChange={(e) => set({ base_city: e.target.value })} />
+        </Field>
+        <Box sx={WIDE}>
+          <Field
+            label={t('recruit.field.job_id')}
+            helperText={jobLocked ? t('recruit.message.poolJobLocked') : undefined}
+          >
+            <Select
+              disabled={jobLocked}
+              value={form.job_id}
+              onChange={(value: string) => set({ job_id: value })}
+              options={jobOptions}
+            />
+          </Field>
+        </Box>
+        <Field label={t('recruit.field.age')}>
+          <Input type="number" value={form.age} onChange={(e) => set({ age: e.target.value })} />
+        </Field>
+        <Field label={t('recruit.field.years_of_experience')}>
+          <Input
+            type="number"
+            value={form.years_of_experience}
+            onChange={(e) => set({ years_of_experience: e.target.value })}
+          />
+        </Field>
+        <Field label={t('recruit.field.expected_salary')}>
+          <Input
+            placeholder={t('recruit.placeholder.expectedSalary')}
+            value={form.expected_salary}
+            onChange={(e) => set({ expected_salary: e.target.value })}
+          />
+        </Field>
+        <Field label={t('recruit.field.source')}>
+          <Select
+            value={form.source}
+            onChange={(value: string) => set({ source: value })}
+            options={[
+              { value: '', label: t('common.option.none') },
+              ...sources.map((s) => ({ value: s, label: sourceLabel(t, s) })),
+            ]}
+          />
+        </Field>
+        {!editing && (
+          <Box sx={WIDE}>
+            <Field label={t('recruit.field.resume_text')} required>
+              <Input.TextArea
+                autoSize={{ minRows: 6, maxRows: 14 }}
+                placeholder={t('recruit.placeholder.resumeText')}
+                value={form.resume_text}
+                onChange={(e) => set({ resume_text: e.target.value })}
+              />
+            </Field>
+          </Box>
+        )}
+      </Box>
+    </Modal>
   )
 }

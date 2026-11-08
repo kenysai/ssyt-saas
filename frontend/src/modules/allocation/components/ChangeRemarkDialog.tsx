@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from '@mui/material'
+import { AutoComplete, Button, Input, Modal, Spin } from 'antd'
 import { InfoHint, useToast } from '@/components'
+import { Box, Field } from '@/ui'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
 import { projectApi, type ProjectOption } from '@/modules/project/api'
@@ -23,6 +24,8 @@ interface Props {
 
 // The server counts characters, not UTF-16 units (an emoji is one).
 const charCount = (s: string) => Array.from(s).length
+
+const employeeLabel = (e: EmployeeOption) => `${e.name} (${e.employee_no})`
 
 // Adds a remark to a person's history, optionally tied to one of their projects. A remark is only ever appended: once saved
 // it cannot be edited or deleted, which the dialog says before the user writes it.
@@ -80,69 +83,77 @@ function RemarkForm({ preset, onClose }: Omit<Props, 'open'>) {
   })
 
   return (
-    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center' }}>
+    <Modal
+      open
+      width={640}
+      onCancel={onClose}
+      footer={[
+        <Button key="cancel" onClick={onClose}>{t('common.action.cancel')}</Button>,
+        <Button
+          key="save"
+          type="primary"
+          disabled={!employeeId || !trimmed || tooLong || mutation.isPending}
+          onClick={() => mutation.mutate()}
+        >
+          {t('common.action.save')}
+        </Button>,
+      ]}
+    >
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 16, fontWeight: 600, mb: 2 }}>
         {t('allocation.dialog.addRemark')}
         <InfoHint title={t('allocation.dialog.remarkHint')} />
-      </DialogTitle>
-      <DialogContent>
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {presetEmployee ? (
-            <TextField
-              label={t('allocation.dialog.remarkEmployee')}
-              value={`${presetEmployee.name}${presetEmployee.employee_no ? ` (${presetEmployee.employee_no})` : ''}`}
+      </Box>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {presetEmployee ? (
+          <Field label={t('allocation.dialog.remarkEmployee')}>
+            <Input
               disabled
-              fullWidth
+              value={`${presetEmployee.name}${presetEmployee.employee_no ? ` (${presetEmployee.employee_no})` : ''}`}
             />
-          ) : (
-            <Autocomplete
-              options={employees}
-              value={employee}
-              onChange={(_, v) => setEmployee(v)}
-              inputValue={employeeInput}
-              onInputChange={(_, v) => setEmployeeInput(v)}
-              getOptionLabel={(e) => `${e.name} (${e.employee_no})`}
-              isOptionEqualToValue={(a, b) => a.id === b.id}
+          </Field>
+        ) : (
+          <Field label={t('allocation.dialog.remarkEmployee')} required>
+            <AutoComplete
+              autoFocus
+              value={employee ? employeeLabel(employee) : employeeInput}
+              options={employees.map((e) => ({ value: employeeLabel(e), label: employeeLabel(e) }))}
               // the server does the searching: do not filter its answer again
-              filterOptions={(o) => o}
-              loading={employeesLoading}
-              renderInput={(params) => (
-                <TextField {...params} required autoFocus label={t('allocation.dialog.remarkEmployee')} placeholder={t('allocation.placeholder.searchEmployee')} />
-              )}
+              filterOption={false}
+              onSearch={(text) => { setEmployeeInput(text); setEmployee(null) }}
+              onChange={(text: string) => setEmployee(employees.find((e) => employeeLabel(e) === text) ?? null)}
+              notFoundContent={employeesLoading ? <Spin size="small" /> : null}
+              placeholder={t('allocation.placeholder.searchEmployee')}
             />
-          )}
-          {presetProject ? (
-            <TextField label={t('allocation.dialog.remarkProject')} value={presetProject.name} disabled fullWidth />
-          ) : (
-            <Autocomplete
-              options={projects}
-              value={project}
-              onChange={(_, v) => setProject(v)}
-              getOptionLabel={(p) => p.name}
-              isOptionEqualToValue={(a, b) => a.id === b.id}
-              renderInput={(params) => <TextField {...params} label={t('allocation.dialog.remarkProject')} />}
+          </Field>
+        )}
+        {presetProject ? (
+          <Field label={t('allocation.dialog.remarkProject')}>
+            <Input disabled value={presetProject.name} />
+          </Field>
+        ) : (
+          <Field label={t('allocation.dialog.remarkProject')}>
+            <AutoComplete
+              value={project ? project.name : undefined}
+              options={projects.map((p) => ({ value: p.name, label: p.name }))}
+              onChange={(name: string) => setProject(projects.find((p) => p.name === name) ?? null)}
+              filterOption={(input, option) => String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())}
             />
-          )}
-          <TextField
-            label={t('allocation.dialog.remarkText')}
-            required
-            multiline
-            rows={3}
-            fullWidth
+          </Field>
+        )}
+        <Field
+          label={t('allocation.dialog.remarkText')}
+          required
+          error={tooLong}
+          helperText={t('allocation.dialog.remarkCount', { count: length, max: CHANGE_REMARK_MAX })}
+        >
+          <Input.TextArea
             autoFocus={!!presetEmployee}
+            autoSize={{ minRows: 3, maxRows: 8 }}
             value={remark}
             onChange={(e) => setRemark(e.target.value)}
-            error={tooLong}
-            helperText={t('allocation.dialog.remarkCount', { count: length, max: CHANGE_REMARK_MAX })}
           />
-        </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>{t('common.action.cancel')}</Button>
-        <Button variant="contained" disabled={!employeeId || !trimmed || tooLong || mutation.isPending} onClick={() => mutation.mutate()}>
-          {t('common.action.save')}
-        </Button>
-      </DialogActions>
-    </Dialog>
+        </Field>
+      </Box>
+    </Modal>
   )
 }

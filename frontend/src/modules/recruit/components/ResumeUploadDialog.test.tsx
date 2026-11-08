@@ -34,9 +34,19 @@ const open = (props: Partial<React.ComponentProps<typeof ResumeUploadDialog>> = 
   return { onClose }
 }
 const pickFile = async (file = resume()) => userEvent.upload(screen.getByLabelText('简历文件'), file)
+// antd draws the clickable option in the popup and keeps a hidden copy in the combobox's own listbox, so the option
+// is taken the way the conventions describe: by the title the popup draws it with.
+const pickOption = async (label: string) => {
+  const item = await waitFor(() => {
+    const node = document.querySelector(`.ant-select-item-option[title="${label}"]`)
+    if (!node) throw new Error(`option ${label} not open`)
+    return node as HTMLElement
+  })
+  await userEvent.click(item)
+}
 const pickJob = async () => {
   await userEvent.click(screen.getByRole('combobox', { name: /目标职位/ }))
-  await userEvent.click(await screen.findByRole('option', { name: '云图组 - 后端工程师' }))
+  await pickOption('云图组 - 后端工程师')
 }
 
 const saved = (over: Partial<IntakeEvent> = {}): IntakeEvent => ({ stage: 'saved', candidate_id: 11, name: '张三', phone: '13800000000', analysis_status: 'analyzing', scope: 'pipeline', trash_duplicate: null, ...over })
@@ -68,7 +78,7 @@ describe('ResumeUploadDialog form', () => {
     await userEvent.click(screen.getByRole('button', { name: '暂无合适岗位 · 存入储备库' }))
     expect(screen.getByText(/储备入库只跑清洗大师/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('combobox', { name: '方向' }))
-    await userEvent.click(await screen.findByRole('option', { name: '后端' }))
+    await pickOption('后端')
     await userEvent.click(screen.getByRole('button', { name: '存入储备库' }))
     await waitFor(() => expect(calls).toHaveLength(1))
     expect(calls[0].get('to_pool')).toBe('true')
@@ -279,6 +289,13 @@ describe('ResumeUploadDialog recycle bin duplicate', () => {
     await pickFile(); await pickJob()
     await userEvent.click(screen.getByRole('button', { name: 'AI 分析并入库' }))
   }
+  // The confirm is the top layer over the upload dialog. Both antd modals take the same aria id in tests, so the name
+  // of a dialog drawn over another cannot be read; it is found as the top layer that shows its own title.
+  const confirmDialog = async () => waitFor(() => {
+    const top = screen.getAllByRole('dialog').at(-1)
+    if (!top || !within(top).queryByText('改用回收站里的旧记录')) throw new Error('the confirm is not open')
+    return top
+  })
 
   it('offers both ways, and "keep" changes nothing', async () => {
     withTrash()
@@ -301,7 +318,7 @@ describe('ResumeUploadDialog recycle bin duplicate', () => {
     open()
     await run()
     await userEvent.click(await screen.findByRole('button', { name: '改用旧记录' }))
-    const confirm = await screen.findByRole('dialog', { name: '改用回收站里的旧记录' })
+    const confirm = await confirmDialog()
     expect(order).toEqual([]) // nothing happened before the answer
     await userEvent.click(within(confirm).getByRole('button', { name: '改用旧记录' }))
     expect(await screen.findByText(/已改用旧记录 #3 张三/)).toBeInTheDocument()
@@ -315,7 +332,7 @@ describe('ResumeUploadDialog recycle bin duplicate', () => {
     open()
     await run()
     await userEvent.click(await screen.findByRole('button', { name: '改用旧记录' }))
-    await userEvent.click(within(await screen.findByRole('dialog', { name: '改用回收站里的旧记录' })).getByRole('button', { name: '改用旧记录' }))
+    await userEvent.click(within(await confirmDialog()).getByRole('button', { name: '改用旧记录' }))
     expect(await screen.findByText('操作失败，请到回收站手动处理')).toBeInTheDocument()
     expect(screen.queryByText(/已改用旧记录/)).not.toBeInTheDocument()
   })
@@ -334,7 +351,10 @@ describe('ResumeUploadDialog while it works', () => {
     expect(await screen.findByText('清洗大师正在处理简历...')).toBeInTheDocument()
     // Escape on the dialog itself (the focus may be on the body after the button went away) and a click on the backdrop
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' })
-    fireEvent.click(document.querySelector('.MuiBackdrop-root')!)
+    // a click outside the dialog (antd's mask wraps the whole area, and it closes on a press that starts there)
+    const wrap = document.querySelector('.ant-modal-wrap')!
+    fireEvent.mouseDown(wrap)
+    fireEvent.click(wrap)
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: '关闭' })).toBeDisabled()
     finish()

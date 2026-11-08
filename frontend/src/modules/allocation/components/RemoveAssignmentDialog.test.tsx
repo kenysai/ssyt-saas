@@ -99,14 +99,15 @@ describe('RemoveAssignmentDialog', () => {
     }
     const pick = async (name: string) => {
       await userEvent.click(screen.getByLabelText('转入项目', { exact: false }))
-      await userEvent.click(await screen.findByRole('option', { name }))
+      // antd's list of choices is the visible rows; its role="option" nodes are a hidden copy for screen readers
+      await userEvent.click(await screen.findByText(name, { selector: '.ant-select-item-option-content' }))
     }
 
     it('offers only projects that can take someone: not the current one, not finished or cancelled ones', async () => {
       await openTransfer()
       await userEvent.click(screen.getByLabelText('转入项目', { exact: false }))
-      const names = (await screen.findAllByRole('option')).map((o) => o.textContent)
-      expect(names).toEqual(['钱包科技-墨西哥站-ISV项目', '暂停的项目'])
+      const offered = () => Array.from(document.querySelectorAll('.ant-select-item-option-content')).map((o) => o.textContent)
+      await waitFor(() => expect(offered()).toEqual(['钱包科技-墨西哥站-ISV项目', '暂停的项目']))
     })
 
     it('needs a target and a valid share before it can be confirmed, and says which day the old project ends', async () => {

@@ -49,7 +49,9 @@ it('loads all employees in the create-user dialog and submits the selected emplo
   const dialog = await screen.findByRole('dialog', { name: '创建本地用户' })
   await userEvent.type(within(dialog).getByLabelText(/用户名/), 'zhangsan')
   await userEvent.click(within(dialog).getByLabelText('关联员工'))
-  await userEvent.click(await screen.findByRole('option', { name: /张三 \(E042\) · 研发部/ }))
+  // antd's select renders a hidden, name-only copy of each option for assistive tech; the item that takes
+  // the click is the one drawn in the list.
+  await userEvent.click(await screen.findByText('张三 (E042) · 研发部', { selector: '.ant-select-item-option-content' }))
 
   // Selecting an employee also fills the name field when it was still empty.
   expect((within(dialog).getByLabelText(/姓名/) as HTMLInputElement).value).toBe('张三')

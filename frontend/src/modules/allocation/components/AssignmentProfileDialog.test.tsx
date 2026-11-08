@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
@@ -91,9 +91,11 @@ describe('AssignmentProfileDialog: audit log', () => {
     expect(content).not.toHaveAttribute('placeholder')
 
     await userEvent.hover(within(screen.getByRole('tab', { name: '跟进记录 (0)' })).getByTestId('tab-hint'))
-    expect(await screen.findByText(
+    // antd's tooltip fades in (opacity 0 on its first frame), so its visibility is awaited, not asserted at once
+    await waitFor(() => expect(screen.getByRole('tooltip')).toBeVisible())
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
       '记录答辩定级、计费调整、调岗计划、四同赋能或日常跟进事项（支持随时修改或删除）',
-    )).toBeVisible()
+    )
   })
 
   it('says so when there is no audit row', async () => {

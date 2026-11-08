@@ -97,9 +97,10 @@ describe('ChangeRemarkDialog', () => {
     const spy = vi.spyOn(allocationApi, 'addChangeRemark').mockResolvedValue({ success: true, data: created })
     renderWithProviders(<ChangeRemarkDialog open onClose={() => {}} />)
     await userEvent.click(screen.getByRole('combobox', { name: /员工/ }))
-    await userEvent.click(await screen.findByRole('option', { name: '李四 (E007)' }))
+    // antd's auto-complete: the item that takes the click carries its text; the role="option" copies do not
+    await userEvent.click(await screen.findByText('李四 (E007)', { selector: '.ant-select-item-option-content' }))
     await userEvent.click(screen.getByRole('combobox', { name: /项目/ }))
-    await userEvent.click(await screen.findByRole('option', { name: '美团' }))
+    await userEvent.click(await screen.findByText('美团', { selector: '.ant-select-item-option-content' }))
     await userEvent.type(text(), '谈过话')
     await userEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(spy).toHaveBeenCalledWith({ employee_id: 7, project_id: 3, assignment_id: undefined, remark: '谈过话' }))

@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, LinearProgress, List, ListItem, ListItemButton,
-  ListItemText, MenuItem, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography,
-} from '@mui/material'
-import { Close as CloseIcon, DeleteOutlined as RemoveIcon, UploadFile as UploadIcon } from '@mui/icons-material'
+import { Alert, Button, Modal, Progress, Select, Spin, Tag } from 'antd'
+import { CloseOutlined as CloseIcon, DeleteOutlined as RemoveIcon, UploadOutlined as UploadIcon } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
+import { Box, Field, Text } from '@/ui'
+import palette from '@/theme/palette'
 import { RESERVE_DIRECTIONS, RESERVE_REASONS, batchApi, jobApi, type BatchLog, type Job } from '../api'
 import { batchLogText } from '../analysis'
 import {
@@ -27,6 +26,11 @@ const LOG_COLOR: Record<BatchLog['level'], string> = {
   // the log is on a dark ground: every colour is one that reads on it
   info: 'grey.300', success: 'success.light', skip: 'warning.light', warn: 'warning.light', error: 'error.light',
 }
+
+// A block with a hairline border: the progress panel and the file being scored.
+const CARD = { p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }
+// The mutually exclusive choices are a row of buttons, the chosen one marked by `aria-pressed`.
+const CHOICES = { display: 'flex', gap: 1 }
 
 const fileKey = (f: File) => `${f.name}\u0000${f.size}`
 
@@ -115,188 +119,254 @@ export function BatchImportDialog({ onClose, onOpenCandidate, defaultScope = 'pi
 
   const again = () => { setFiles([]); setTaskId(null) }
 
+  const jobOptions = [
+    ...(jobs.length === 0 ? [{ value: '', label: t('recruit.message.noOpenJob'), disabled: true }] : []),
+    ...jobs.map((j) => ({ value: String(j.id), label: `${j.project_team_name} - ${j.title}` })),
+  ]
+
   return (
-    <Dialog open onClose={running || start.isPending ? undefined : onClose} maxWidth="md" fullWidth>
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        {t('recruit.intake.batch.title')}
-        <IconButton size="small" aria-label={t('common.action.close')} disabled={running || start.isPending} onClick={onClose}><CloseIcon /></IconButton>
-      </DialogTitle>
-      <DialogContent>
-        {phase === 'select' && (
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Box>
-              <Typography variant="caption" color="text.secondary">{t('recruit.intake.batch.scopeLabel')}</Typography>
-              <Box>
-                <ToggleButtonGroup exclusive size="small" value={scope} onChange={(_, v: 'pipeline' | 'pool' | null) => v && setScope(v)} aria-label={t('recruit.intake.batch.scopeLabel')}>
-                  <ToggleButton value="pipeline">{t('recruit.intake.upload.scopePipeline')}</ToggleButton>
-                  <ToggleButton value="pool">{t('recruit.intake.upload.scopePool')}</ToggleButton>
-                </ToggleButtonGroup>
-              </Box>
+    <Modal
+      open
+      closable={false}
+      width={640}
+      onCancel={running || start.isPending ? undefined : onClose}
+      title={
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+          {t('recruit.intake.batch.title')}
+          <Button
+            type="text"
+            size="small"
+            aria-label={t('common.action.close')}
+            icon={<CloseIcon />}
+            disabled={running || start.isPending}
+            onClick={onClose}
+          />
+        </Box>
+      }
+      footer={
+        phase === 'select' ? [
+          <Button key="cancel" onClick={onClose} disabled={start.isPending}>{t('common.action.cancel')}</Button>,
+          <Button key="start" type="primary" disabled={!canStart} onClick={() => start.mutate()}>
+            {t(scope === 'pool' ? 'recruit.intake.batch.startPool' : 'recruit.intake.batch.start')}
+          </Button>,
+        ] : (phase === 'done' || lost) ? [
+          <Button key="again" onClick={again}>{t('recruit.intake.batch.again')}</Button>,
+          <Button key="done" type="primary" onClick={onClose}>{t('recruit.intake.upload.done')}</Button>,
+        ] : null
+      }
+    >
+      {phase === 'select' && (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Box>
+            <Text variant="caption" color="text.secondary">{t('recruit.intake.batch.scopeLabel')}</Text>
+            <Box role="group" aria-label={t('recruit.intake.batch.scopeLabel')} sx={CHOICES}>
+              <Button
+                size="small"
+                aria-pressed={scope === 'pipeline'}
+                type={scope === 'pipeline' ? 'primary' : 'default'}
+                onClick={() => setScope('pipeline')}
+              >
+                {t('recruit.intake.upload.scopePipeline')}
+              </Button>
+              <Button
+                size="small"
+                aria-pressed={scope === 'pool'}
+                type={scope === 'pool' ? 'primary' : 'default'}
+                onClick={() => setScope('pool')}
+              >
+                {t('recruit.intake.upload.scopePool')}
+              </Button>
             </Box>
-            {scope === 'pipeline' ? (
-              <TextField select required label={t('recruit.intake.batch.targetJob')} value={jobId} onChange={(e) => setJobId(e.target.value)} helperText={t('recruit.intake.batch.targetJobHint')}>
-                {jobs.length === 0 && <MenuItem disabled value="">{t('recruit.message.noOpenJob')}</MenuItem>}
-                {jobs.map((j) => <MenuItem key={j.id} value={String(j.id)}>{`${j.project_team_name} - ${j.title}`}</MenuItem>)}
-              </TextField>
-            ) : (
-              <>
-                <Alert severity="warning">{t('recruit.intake.upload.poolHint')}</Alert>
-                <Box sx={{ display: 'flex', gap: 2 }}>
-                  <TextField select fullWidth label={t('recruit.field.direction')} value={reserveDirection} onChange={(e) => setReserveDirection(e.target.value)}>
-                    <MenuItem value="">{t('recruit.label.directionAny')}</MenuItem>
-                    {RESERVE_DIRECTIONS.map((d) => <MenuItem key={d} value={d}>{directionLabel(t, d)}</MenuItem>)}
-                  </TextField>
-                  <TextField select fullWidth label={t('recruit.field.reserveReason')} value={reserveReason} onChange={(e) => setReserveReason(e.target.value)}>
-                    <MenuItem value="">{t('recruit.label.reasonUnset')}</MenuItem>
-                    {RESERVE_REASONS.map((r) => <MenuItem key={r} value={r}>{reasonLabel(t, r)}</MenuItem>)}
-                  </TextField>
-                </Box>
-              </>
-            )}
-
-            <Paper
-              variant="outlined"
-              onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(Array.from(e.dataTransfer.files)) }}
-              onClick={() => input.current?.click()}
-              sx={{ p: 4, textAlign: 'center', cursor: 'pointer', borderStyle: 'dashed', borderColor: dragOver ? 'primary.main' : undefined, bgcolor: dragOver ? 'action.hover' : undefined }}
-            >
-              <UploadIcon color="primary" sx={{ fontSize: 36 }} />
-              <Typography sx={{ fontWeight: 600 }}>{t('recruit.intake.batch.drop')}</Typography>
-              <Typography variant="caption" color="text.secondary">{t('recruit.intake.batch.dropHint', { advised: ADVISED_BATCH_FILES, max_mb: MAX_FILE_BYTES >> 20 })}</Typography>
-              <input
-                ref={input}
-                type="file"
-                multiple
-                hidden
-                accept={RESUME_ACCEPT}
-                aria-label={t('recruit.intake.batch.fileInput')}
-                onClick={(e) => e.stopPropagation()}
-                onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }}
-              />
-            </Paper>
-
-            {files.length > 0 && (
-              <>
-                <Typography variant="body2">{t('recruit.intake.batch.selected', { count: files.length, size: formatFileSize(totalSize) })}</Typography>
-                {files.length > ADVISED_BATCH_FILES && !tooMany && <Alert severity="info">{t('recruit.intake.batch.advised', { count: ADVISED_BATCH_FILES })}</Alert>}
-                {tooMany && <Alert severity="error">{t('recruit.message.batchTooManyFiles', { max: MAX_BATCH_FILES })}</Alert>}
-                {tooBig && <Alert severity="error">{t('recruit.message.fileTooLarge', { max_mb: MAX_BATCH_BYTES >> 20 })}</Alert>}
-                <List dense sx={{ maxHeight: 224, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1, py: 0 }}>
-                  {files.map((f) => (
-                    <ListItem key={fileKey(f)} disableGutters sx={{ px: 1.5 }} secondaryAction={
-                      <IconButton edge="end" size="small" aria-label={`${t('recruit.intake.batch.remove')} ${f.name}`} onClick={() => setFiles((p) => p.filter((x) => x !== f))}><RemoveIcon fontSize="small" /></IconButton>
-                    }>
-                      <ListItemText primary={f.name} secondary={formatFileSize(f.size)} slotProps={{ primary: { noWrap: true } }} />
-                    </ListItem>
-                  ))}
-                </List>
-              </>
-            )}
-            <Typography variant="caption" color="text.secondary">{t('recruit.intake.batch.dedupHint')}</Typography>
           </Box>
-        )}
+          {scope === 'pipeline' ? (
+            <Field label={t('recruit.intake.batch.targetJob')} required helperText={t('recruit.intake.batch.targetJobHint')}>
+              <Select value={jobId} onChange={(value: string) => setJobId(value)} options={jobOptions} />
+            </Field>
+          ) : (
+            <>
+              <Alert type="warning" title={t('recruit.intake.upload.poolHint')} />
+              <Box sx={{ display: 'flex', gap: 2 }}>
+                <Box sx={{ flex: 1 }}>
+                  <Field label={t('recruit.field.direction')}>
+                    <Select
+                      value={reserveDirection}
+                      onChange={(value: string) => setReserveDirection(value)}
+                      options={[
+                        { value: '', label: t('recruit.label.directionAny') },
+                        ...RESERVE_DIRECTIONS.map((d) => ({ value: d, label: directionLabel(t, d) })),
+                      ]}
+                    />
+                  </Field>
+                </Box>
+                <Box sx={{ flex: 1 }}>
+                  <Field label={t('recruit.field.reserveReason')}>
+                    <Select
+                      value={reserveReason}
+                      onChange={(value: string) => setReserveReason(value)}
+                      options={[
+                        { value: '', label: t('recruit.label.reasonUnset') },
+                        ...RESERVE_REASONS.map((r) => ({ value: r, label: reasonLabel(t, r) })),
+                      ]}
+                    />
+                  </Field>
+                </Box>
+              </Box>
+            </>
+          )}
 
-        {phase !== 'select' && (
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {progressQuery.isError && !lost && <Alert severity="warning">{t('recruit.intake.batch.pollFailed')}</Alert>}
-            {lost && <Alert severity="error">{errorMessage(t, progressQuery.error, t('recruit.message.batchTaskNotFound'))}</Alert>}
-            {progress && (
-              <>
-                <Typography variant="body2" color="text.secondary">
-                  {phase === 'done'
-                    ? t('recruit.intake.batch.doneSummary', { total: progress.total, operator: progress.operator })
-                    : t('recruit.intake.batch.runningSummary', { operator: progress.operator })}
-                </Typography>
-                <Paper variant="outlined" sx={{ p: 2 }}>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      {phase === 'running' && <CircularProgress size={14} aria-hidden />}
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{t(phase === 'done' ? 'recruit.intake.batch.finished' : 'recruit.intake.batch.pipelineRunning')}</Typography>
+          <Box
+            onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(Array.from(e.dataTransfer.files)) }}
+            onClick={() => input.current?.click()}
+            sx={{
+              p: 4, textAlign: 'center', cursor: 'pointer', border: '1px dashed',
+              borderColor: dragOver ? 'primary.main' : 'divider',
+              borderRadius: 1,
+              bgcolor: dragOver ? 'action.hover' : 'background.paper',
+            }}
+          >
+            <UploadIcon aria-hidden style={{ fontSize: 36, color: palette.primary.main }} />
+            <Text sx={{ fontWeight: 600, display: 'block' }}>{t('recruit.intake.batch.drop')}</Text>
+            <Text variant="caption" color="text.secondary">{t('recruit.intake.batch.dropHint', { advised: ADVISED_BATCH_FILES, max_mb: MAX_FILE_BYTES >> 20 })}</Text>
+            <input
+              ref={input}
+              type="file"
+              multiple
+              hidden
+              accept={RESUME_ACCEPT}
+              aria-label={t('recruit.intake.batch.fileInput')}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }}
+            />
+          </Box>
+
+          {files.length > 0 && (
+            <>
+              <Text variant="body2">{t('recruit.intake.batch.selected', { count: files.length, size: formatFileSize(totalSize) })}</Text>
+              {files.length > ADVISED_BATCH_FILES && !tooMany && <Alert type="info" title={t('recruit.intake.batch.advised', { count: ADVISED_BATCH_FILES })} />}
+              {tooMany && <Alert type="error" title={t('recruit.message.batchTooManyFiles', { max: MAX_BATCH_FILES })} />}
+              {tooBig && <Alert type="error" title={t('recruit.message.fileTooLarge', { max_mb: MAX_BATCH_BYTES >> 20 })} />}
+              <Box sx={{ maxHeight: 224, overflow: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+                {files.map((f) => (
+                  <Box
+                    key={fileKey(f)}
+                    sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, borderBottom: 1, borderColor: 'divider', '&:last-of-type': { borderBottom: 'none' } }}
+                  >
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Text variant="body2" noWrap>{f.name}</Text>
+                      <Text variant="caption" color="text.secondary" component="div">{formatFileSize(f.size)}</Text>
                     </Box>
-                    <Typography variant="h6">{percent}%</Typography>
+                    <Button
+                      type="text"
+                      size="small"
+                      aria-label={`${t('recruit.intake.batch.remove')} ${f.name}`}
+                      icon={<RemoveIcon />}
+                      onClick={() => setFiles((p) => p.filter((x) => x !== f))}
+                    />
                   </Box>
-                  <LinearProgress variant="determinate" value={percent} aria-label={t('recruit.intake.progress.bar')} />
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 1 }}>
-                    <Typography variant="caption">{t('recruit.intake.batch.doneOf', { done: progress.done, total: progress.total })}</Typography>
-                    {phase === 'running' && progress.current_file && <Typography variant="caption" noWrap sx={{ ml: 2, maxWidth: '60%' }}>{t('recruit.intake.batch.current', { file: progress.current_file })}</Typography>}
-                  </Box>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1, mt: 1.5, textAlign: 'center' }}>
-                    {([['success', progress.success_count, 'success.main'], ['dup', progress.dup_count, 'warning.main'], ['fail', progress.fail_count, 'error.main']] as const).map(([k, n, color]) => (
-                      <Box key={k} sx={{ bgcolor: 'action.hover', borderRadius: 1, py: 1 }}>
-                        <Typography variant="h5" sx={{ color }} data-testid={`batch-${k}`}>{n}</Typography>
-                        <Typography variant="caption" color="text.secondary">{t(`recruit.intake.batch.stat.${k}`)}</Typography>
-                      </Box>
-                    ))}
-                  </Box>
-                </Paper>
+                ))}
+              </Box>
+            </>
+          )}
+          <Text variant="caption" color="text.secondary">{t('recruit.intake.batch.dedupHint')}</Text>
+        </Box>
+      )}
 
-                <Box>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <Typography variant="caption" color="text.secondary">{t('recruit.intake.batch.logTitle')}</Typography>
-                    <Typography variant="caption" color="text.secondary">{t('recruit.intake.batch.logRecent')}</Typography>
+      {phase !== 'select' && (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {progressQuery.isError && !lost && <Alert type="warning" title={t('recruit.intake.batch.pollFailed')} />}
+          {lost && <Alert type="error" title={errorMessage(t, progressQuery.error, t('recruit.message.batchTaskNotFound'))} />}
+          {progress && (
+            <>
+              <Text variant="body2" color="text.secondary">
+                {phase === 'done'
+                  ? t('recruit.intake.batch.doneSummary', { total: progress.total, operator: progress.operator })
+                  : t('recruit.intake.batch.runningSummary', { operator: progress.operator })}
+              </Text>
+              <Box sx={CARD}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    {phase === 'running' && <Spin size="small" aria-hidden />}
+                    <Text variant="body2" sx={{ fontWeight: 600 }}>{t(phase === 'done' ? 'recruit.intake.batch.finished' : 'recruit.intake.batch.pipelineRunning')}</Text>
                   </Box>
-                  <Box role="log" aria-label={t('recruit.intake.batch.logTitle')} sx={{ mt: 0.5, p: 1.5, height: phase === 'running' ? 260 : 160, overflow: 'auto', bgcolor: 'grey.900', borderRadius: 1, fontFamily: 'monospace', fontSize: 12, lineHeight: 1.7 }}>
-                    {progress.logs.map((l, i) => (
-                      <Box key={i} sx={{ color: LOG_COLOR[l.level] ?? 'grey.400' }} data-level={l.level}>
-                        <Box component="span" sx={{ color: 'grey.500', mr: 1 }}>{formatDateTime(l.at).slice(11)}</Box>{batchLogText(t, l)}
-                      </Box>
-                    ))}
-                    <div ref={logEnd} />
-                  </Box>
+                  <Text variant="h6">{percent}%</Text>
                 </Box>
+                <Progress percent={percent} size="small" showInfo={false} aria-label={t('recruit.intake.progress.bar')} />
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 1 }}>
+                  <Text variant="caption">{t('recruit.intake.batch.doneOf', { done: progress.done, total: progress.total })}</Text>
+                  {phase === 'running' && progress.current_file && <Text variant="caption" noWrap sx={{ ml: 2, maxWidth: '60%' }}>{t('recruit.intake.batch.current', { file: progress.current_file })}</Text>}
+                </Box>
+                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1, mt: 1.5, textAlign: 'center' }}>
+                  {([['success', progress.success_count, 'success.main'], ['dup', progress.dup_count, 'warning.main'], ['fail', progress.fail_count, 'error.main']] as const).map(([k, n, color]) => (
+                    <Box key={k} sx={{ bgcolor: 'action.hover', borderRadius: 1, py: 1 }}>
+                      <Text variant="h5" sx={{ color }} data-testid={`batch-${k}`}>{n}</Text>
+                      <Text variant="caption" color="text.secondary">{t(`recruit.intake.batch.stat.${k}`)}</Text>
+                    </Box>
+                  ))}
+                </Box>
+              </Box>
 
-                {phase === 'done' && (
-                  <Box>
-                    <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('recruit.intake.batch.topTitle')}</Typography>
-                    {progress.top_candidates.length === 0 ? (
-                      <Typography variant="body2" color="text.secondary" align="center">{t('recruit.intake.batch.topEmpty')}</Typography>
-                    ) : (
-                      <List disablePadding sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                        {progress.top_candidates.map((c, i) => (
-                          <Paper key={c.candidate_id} variant="outlined">
-                            <ListItemButton onClick={() => onOpenCandidate?.(c.candidate_id)} aria-label={t('recruit.intake.batch.openCandidate', { name: c.name })}>
-                              <Chip size="small" label={i + 1} color={i === 0 ? 'warning' : 'default'} sx={{ mr: 1.5 }} />
-                              <ListItemText
-                                primary={<Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>{c.name}<Chip size="small" variant="outlined" label={t('recruit.intake.batch.score', { score: c.score })} /></Box>}
-                                secondary={
-                                  <>
-                                    {[c.job_title ?? t('recruit.label.pool'), c.phone].join(' · ')}
-                                    {c.advantages.length > 0 && <Box component="span" sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.5 }}>{c.advantages.map((a, k) => <Chip key={k} size="small" label={a} />)}</Box>}
-                                  </>
-                                }
-                                slotProps={{ secondary: { component: 'div' } }}
-                              />
-                            </ListItemButton>
-                          </Paper>
-                        ))}
-                      </List>
-                    )}
-                  </Box>
-                )}
-              </>
-            )}
-            {!progress && !progressQuery.isError && <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}><CircularProgress /></Box>}
-          </Box>
-        )}
-      </DialogContent>
-      <DialogActions>
-        {phase === 'select' && (
-          <>
-            <Button onClick={onClose} disabled={start.isPending}>{t('common.action.cancel')}</Button>
-            <Button variant="contained" disabled={!canStart} onClick={() => start.mutate()}>
-              {t(scope === 'pool' ? 'recruit.intake.batch.startPool' : 'recruit.intake.batch.start')}
-            </Button>
-          </>
-        )}
-        {phase !== 'select' && (phase === 'done' || lost) && (
-          <>
-            <Button onClick={again}>{t('recruit.intake.batch.again')}</Button>
-            <Button variant="contained" onClick={onClose}>{t('recruit.intake.upload.done')}</Button>
-          </>
-        )}
-      </DialogActions>
-    </Dialog>
+              <Box>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <Text variant="caption" color="text.secondary">{t('recruit.intake.batch.logTitle')}</Text>
+                  <Text variant="caption" color="text.secondary">{t('recruit.intake.batch.logRecent')}</Text>
+                </Box>
+                <Box role="log" aria-label={t('recruit.intake.batch.logTitle')} sx={{ mt: 0.5, p: 1.5, height: phase === 'running' ? 260 : 160, overflow: 'auto', bgcolor: 'grey.900', borderRadius: 1, fontFamily: 'monospace', fontSize: 12, lineHeight: 1.7 }}>
+                  {progress.logs.map((l, i) => (
+                    <Box key={i} sx={{ color: LOG_COLOR[l.level] ?? 'grey.400' }} data-level={l.level}>
+                      <Box component="span" sx={{ color: 'grey.500', mr: 1 }}>{formatDateTime(l.at).slice(11)}</Box>{batchLogText(t, l)}
+                    </Box>
+                  ))}
+                  <div ref={logEnd} />
+                </Box>
+              </Box>
+
+              {phase === 'done' && (
+                <Box>
+                  <Text variant="subtitle2" sx={{ mb: 1, display: 'block' }}>{t('recruit.intake.batch.topTitle')}</Text>
+                  {progress.top_candidates.length === 0 ? (
+                    <Text variant="body2" color="text.secondary" align="center" sx={{ display: 'block' }}>{t('recruit.intake.batch.topEmpty')}</Text>
+                  ) : (
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                      {progress.top_candidates.map((c, i) => (
+                        <Box key={c.candidate_id} sx={{ ...CARD, p: 0 }}>
+                          <Button
+                            type="text"
+                            block
+                            aria-label={t('recruit.intake.batch.openCandidate', { name: c.name })}
+                            onClick={() => onOpenCandidate?.(c.candidate_id)}
+                            style={{ height: 'auto', padding: 8 }}
+                          >
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, width: '100%', minWidth: 0 }}>
+                              <Tag color={i === 0 ? 'warning' : 'default'} style={{ marginInlineEnd: 0 }}>{i + 1}</Tag>
+                              <Box sx={{ flex: 1, minWidth: 0 }}>
+                                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                                  {c.name}
+                                  <Tag>{t('recruit.intake.batch.score', { score: c.score })}</Tag>
+                                </Box>
+                                <Text variant="caption" color="text.secondary" component="div">
+                                  {[c.job_title ?? t('recruit.label.pool'), c.phone].join(' · ')}
+                                </Text>
+                                {c.advantages.length > 0 && (
+                                  <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.5 }}>
+                                    {c.advantages.map((a, k) => <Tag key={k}>{a}</Tag>)}
+                                  </Box>
+                                )}
+                              </Box>
+                            </Box>
+                          </Button>
+                        </Box>
+                      ))}
+                    </Box>
+                  )}
+                </Box>
+              )}
+            </>
+          )}
+          {!progress && !progressQuery.isError && <Box role="progressbar" aria-label={t('common.label.loading')} sx={{ display: 'flex', justifyContent: 'center', p: 4 }}><Spin /></Box>}
+        </Box>
+      )}
+    </Modal>
   )
 }

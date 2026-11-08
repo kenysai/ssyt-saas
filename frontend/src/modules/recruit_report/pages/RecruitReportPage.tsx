@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Box, Tab, Tabs, Typography } from '@mui/material'
+import { Tabs } from 'antd'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { CandidateDetailDrawer } from '@/modules/recruit/components/CandidateDetailDrawer'
 import type { FunnelStageCode, RangeParams } from '../api'
@@ -34,8 +35,8 @@ export function RecruitReportPage() {
   if (!canReport) {
     return (
       <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Typography variant="h5" color="error">{t('common.error.noAccess')}</Typography>
-        <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Typography>
+        <Text variant="h5" color="error.main">{t('common.error.noAccess')}</Text>
+        <Text variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Text>
       </Box>
     )
   }
@@ -49,13 +50,12 @@ export function RecruitReportPage() {
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Tabs
-        value={tab}
-        onChange={(_, v: ReportTab) => setParams({ tab: v }, { replace: true })}
-        sx={{ flexShrink: 0, borderBottom: 1, borderColor: 'divider', mb: 1 }}
+        activeKey={tab}
+        onChange={(key) => setParams({ tab: key }, { replace: true })}
+        style={{ flexShrink: 0, marginBottom: 8 }}
         aria-label={t('recruitReport.tab.label')}
-      >
-        {tabs.map((k) => <Tab key={k} value={k} label={t(`recruitReport.tab.${k}`)} />)}
-      </Tabs>
+        items={tabs.map((k) => ({ key: k, label: t(`recruitReport.tab.${k}`) }))}
+      />
       <Box sx={{ flex: 1, minHeight: 0 }}>
         {tab === 'overview' && <OverviewTab {...open} />}
         {tab === 'team' && canHr && <HrPerformanceTab />}

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Box, Button, CircularProgress, TextField, Typography } from '@mui/material'
+import { Alert, Button, Input, Spin } from 'antd'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { Box, Field, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { activationApi } from '@/modules/user/api'
 import { authApi } from '@/api/client'
@@ -170,83 +171,81 @@ export function ActivatePage() {
   // The way in when this device cannot hold a Passkey. A link holder who is signed in with WeCom does
   // not need one, and WeCom works on any device that has a browser.
   const wecomButton = (
-    <Button variant="outlined" fullWidth sx={{ mt: 1.5 }} onClick={startWeCom}>
+    <Button block style={{ marginTop: 12 }} onClick={startWeCom}>
       {t('activate.wecomActivate')}
     </Button>
   )
 
   return (
     <Box sx={{ maxWidth: 440, mx: 'auto', mt: 8, px: 2 }}>
-      <Typography variant="h5" sx={{ mb: 1 }}>{t('activate.title')}</Typography>
+      <Text variant="h5" sx={{ mb: 1 }}>{t('activate.title')}</Text>
 
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {error && <Alert type="error" title={error} style={{ marginBottom: 16 }} />}
 
-      {phase === 'checking' && <CircularProgress size={24} />}
+      {phase === 'checking' && <Spin size="small" />}
 
       {phase === 'wecom' && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 2 }}>
-          <CircularProgress size={24} />
-          <Typography variant="body2" color="text.secondary">{t('activate.wecomActivating')}</Typography>
+          <Spin size="small" />
+          <Text variant="body2" color="text.secondary">{t('activate.wecomActivating')}</Text>
         </Box>
       )}
 
-      {phase === 'invalid' && <Alert severity="error">{invalidReason ? errorBodyMessage(invalidReason, t('activate.invalid')) : t('activate.invalid')}</Alert>}
+      {phase === 'invalid' && <Alert type="error" title={invalidReason ? errorBodyMessage(invalidReason, t('activate.invalid')) : t('activate.invalid')} />}
 
       {phase === 'unsupported' && (
         <>
-          <Alert severity="warning" sx={{ mb: 2 }}>{t('activate.unsupported')}</Alert>
+          <Alert type="warning" title={t('activate.unsupported')} style={{ marginBottom: 16 }} />
           {wecomButton}
-          <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>{t('activate.unsupportedNext')}</Typography>
+          <Text variant="subtitle2" sx={{ mt: 3, mb: 1 }}>{t('activate.unsupportedNext')}</Text>
           <Box component="ol" sx={{ pl: 3, my: 0, '& li': { mb: 1.5 } }}>
             <li>
-              <Typography variant="body2"><strong>{t('activate.device.title')}</strong></Typography>
-              <Typography variant="body2" color="text.secondary">{t('activate.device.detail')}</Typography>
+              <Text variant="body2"><strong>{t('activate.device.title')}</strong></Text>
+              <Text variant="body2" color="text.secondary">{t('activate.device.detail')}</Text>
             </li>
             <li>
-              <Typography variant="body2"><strong>{t('activate.wecom.title')}</strong></Typography>
-              <Typography variant="body2" color="text.secondary">{t('activate.wecom.detail')}</Typography>
+              <Text variant="body2"><strong>{t('activate.wecom.title')}</strong></Text>
+              <Text variant="body2" color="text.secondary">{t('activate.wecom.detail')}</Text>
             </li>
             <li>
-              <Typography variant="body2"><strong>{t('activate.admin.title')}</strong></Typography>
-              <Typography variant="body2" color="text.secondary">{t('activate.admin.detail')}</Typography>
+              <Text variant="body2"><strong>{t('activate.admin.title')}</strong></Text>
+              <Text variant="body2" color="text.secondary">{t('activate.admin.detail')}</Text>
             </li>
           </Box>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+          <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
             {t('activate.linkPortable')}
-          </Typography>
+          </Text>
         </>
       )}
 
       {(phase === 'ready' || phase === 'registering') && who && (
         <>
-          <Typography color="text.secondary" sx={{ mb: 3 }}>
+          <Text color="text.secondary" sx={{ mb: 3 }}>
             {t('activate.intro', { name: who.name })}
-          </Typography>
+          </Text>
           {who.username && (
-            <Typography variant="body2" sx={{ mb: 2 }}>
+            <Text variant="body2" sx={{ mb: 2 }}>
               {t('activate.account')}: <strong>{who.username}</strong>
-            </Typography>
+            </Text>
           )}
-          <TextField
-            fullWidth
-            size="small"
-            label={t('activate.deviceName')}
-            placeholder={t('activate.deviceNamePlaceholder')}
-            value={deviceName}
-            onChange={(e) => setDeviceName(e.target.value)}
-            disabled={phase === 'registering'}
-            sx={{ mb: 2 }}
-          />
-          <Button variant="contained" fullWidth onClick={activate} disabled={phase === 'registering'}>
+          <Field label={t('activate.deviceName')} sx={{ mb: 2 }}>
+            <Input
+              placeholder={t('activate.deviceNamePlaceholder')}
+              value={deviceName}
+              onChange={(e) => setDeviceName(e.target.value)}
+              disabled={phase === 'registering'}
+            />
+          </Field>
+          <Button block type="primary" onClick={activate} disabled={phase === 'registering'}>
             {phase === 'registering' ? t('activate.registering') : t('activate.submit')}
           </Button>
           {wecomButton}
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
+          <Text variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
             {t('activate.wecomHint')}
-          </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+          </Text>
+          <Text variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
             {t('activate.hint')}
-          </Typography>
+          </Text>
         </>
       )}
     </Box>

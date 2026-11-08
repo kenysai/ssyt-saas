@@ -177,8 +177,9 @@ describe('SettlementPage', () => {
     // Excel is the default the finance team opens
     expect(exported).toHaveBeenLastCalledWith(expect.any(String), 'xlsx')
 
+    // antd's select: the item that takes the click carries its text as a title
     await userEvent.click(screen.getByRole('combobox'))
-    await userEvent.click(screen.getByRole('option', { name: 'CSV' }))
+    await userEvent.click(await screen.findByTitle('CSV'))
     await userEvent.click(screen.getByTestId('settlement-export'))
     expect(exported).toHaveBeenLastCalledWith(expect.any(String), 'csv')
   })

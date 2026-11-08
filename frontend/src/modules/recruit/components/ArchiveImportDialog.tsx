@@ -1,12 +1,11 @@
-import { useState } from 'react'
-import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Paper, TextField, Typography,
-} from '@mui/material'
-import { Table } from 'antd'
-import { Close as CloseIcon, UploadFile as UploadIcon } from '@mui/icons-material'
+import { useRef, useState } from 'react'
+import { Alert, Button, Modal, Select, Table } from 'antd'
+import { UploadOutlined as UploadIcon } from '@ant-design/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast, InfoHint } from '@/components'
+import { Box, Field, Text } from '@/ui'
+import palette from '@/theme/palette'
 import { ARCHIVE_MAX_BYTES, archiveApi, type ArchiveImportResult } from '../api'
 import { DEFAULT_RETENTION, RETENTION_OPTIONS, archiveFileTooBig, isArchiveFile, retentionDays, type RetentionKey } from '../archiveUtils'
 import { errorMessage } from '../utils'
@@ -27,6 +26,7 @@ export function ArchiveImportDialog({ onClose }: ArchiveImportDialogProps) {
   const [retention, setRetention] = useState<RetentionKey>(DEFAULT_RETENTION)
   const [result, setResult] = useState<ArchiveImportResult | null>(null)
   const [pub, setPub] = useState<string[]>([])
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['resume-archive'] })
 
@@ -59,76 +59,100 @@ export function ArchiveImportDialog({ onClose }: ArchiveImportDialogProps) {
   const busy = importing.isPending || saving.isPending
 
   return (
-    <Dialog open onClose={busy ? undefined : onClose} maxWidth="md" fullWidth>
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+    <Modal
+      open
+      title={
+        <>
           {t(result ? 'recruit.archiveLib.import.resultTitle' : 'recruit.archiveLib.import.title')}
           <InfoHint title={t('recruit.archiveLib.import.hint', { max_mb: ARCHIVE_MAX_BYTES >> 20 })} />
-        </Box>
-        <IconButton size="small" aria-label={t('common.action.close')} disabled={busy} onClick={onClose}><CloseIcon /></IconButton>
-      </DialogTitle>
-      <DialogContent>
-        {!result ? (
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Paper variant="outlined" sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2, borderStyle: 'dashed' }}>
-              <UploadIcon color="primary" />
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{file ? file.name : t('recruit.archiveLib.import.chooseFile')}</Typography>
-                <Typography variant="caption" color="text.secondary">{t('recruit.archiveLib.import.fileHint')}</Typography>
-              </Box>
-              {file && <Button size="small" color="error" disabled={busy} onClick={() => setFile(null)}>{t('recruit.intake.upload.clearFile')}</Button>}
-              <Button component="label" variant="outlined" size="small" disabled={busy}>
-                {t('recruit.intake.upload.pick')}
-                <input type="file" hidden accept=".xlsx,.csv" aria-label={t('recruit.archiveLib.import.fileInput')} onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; pick(f) }} />
-              </Button>
-            </Paper>
-            <TextField select label={t('recruit.archiveLib.retention.label')} value={retention} onChange={(e) => setRetention(e.target.value as RetentionKey)} helperText={t('recruit.archiveLib.retention.hint')} disabled={busy}>
-              {RETENTION_OPTIONS.map((o) => <MenuItem key={o.key} value={o.key}>{t(`recruit.archiveLib.retention.option.${o.key}`)}</MenuItem>)}
-            </TextField>
-          </Box>
-        ) : (
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="success">
-              <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('recruit.archiveLib.import.done', { imported: result.imported, skipped: result.skipped_no_phone })}</Typography>
-              {result.truncated_cells > 0 && <Typography variant="body2">{t('recruit.archiveLib.import.truncated', { count: result.truncated_cells })}</Typography>}
-              {result.purged_batches > 0 && <Typography variant="body2">{t('recruit.archiveLib.import.purged', { count: result.purged_batches })}</Typography>}
-            </Alert>
-            <Table
-              size="small"
-              pagination={false}
-              rowKey="sheet"
-              dataSource={result.sheets}
-              columns={[
-                { title: t('recruit.archiveLib.import.sheet'), dataIndex: 'sheet' },
-                { title: t('recruit.archiveLib.import.imported'), dataIndex: 'imported', width: 100, align: 'right' },
-                { title: t('recruit.archiveLib.import.skipped'), dataIndex: 'skipped_no_phone', width: 100, align: 'right' },
-                {
-                  title: t('recruit.archiveLib.import.note'),
-                  dataIndex: 'note',
-                  render: (note?: string) => (note ? t(`recruit.archiveLib.import.sheetNote.${note}`, { defaultValue: note }) : ''),
-                },
-              ]}
-            />
-            <Alert severity="warning" icon={false}>{t('recruit.archiveLib.import.publicIntro')}</Alert>
-            <ArchivePublicFields headers={result.headers} value={pub} onChange={setPub} disabled={saving.isPending} />
-          </Box>
-        )}
-      </DialogContent>
-      <DialogActions>
-        {!result ? (
-          <>
-            <Button onClick={onClose} disabled={busy}>{t('common.action.cancel')}</Button>
-            <Button variant="contained" disabled={!file || busy} onClick={() => importing.mutate()}>
-              {t(importing.isPending ? 'recruit.archiveLib.import.working' : 'recruit.archiveLib.import.start')}
+        </>
+      }
+      width={800}
+      closable={!busy}
+      onCancel={busy ? undefined : onClose}
+      footer={!result ? [
+        <Button key="cancel" onClick={onClose} disabled={busy}>{t('common.action.cancel')}</Button>,
+        <Button key="ok" type="primary" disabled={!file || busy} onClick={() => importing.mutate()}>
+          {t(importing.isPending ? 'recruit.archiveLib.import.working' : 'recruit.archiveLib.import.start')}
+        </Button>,
+      ] : [
+        <Button key="later" onClick={onClose} disabled={busy}>{t('recruit.archiveLib.public.later')}</Button>,
+        <Button key="save" type="primary" disabled={busy || pub.length === 0} onClick={() => saving.mutate()}>{t('recruit.archiveLib.public.save')}</Button>,
+      ]}
+    >
+      {!result ? (
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Box
+            sx={{
+              p: 2,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 2,
+              border: '1px dashed',
+              borderColor: 'divider',
+              borderRadius: '12px',
+            }}
+          >
+            <UploadIcon aria-hidden style={{ fontSize: 24, color: palette.primary.main }} />
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Text variant="body2" sx={{ fontWeight: 600 }} noWrap>{file ? file.name : t('recruit.archiveLib.import.chooseFile')}</Text>
+              <Text variant="caption" color="text.secondary">{t('recruit.archiveLib.import.fileHint')}</Text>
+            </Box>
+            {file && <Button size="small" danger disabled={busy} onClick={() => setFile(null)}>{t('recruit.intake.upload.clearFile')}</Button>}
+            <Button size="small" disabled={busy} onClick={() => fileInputRef.current?.click()}>
+              {t('recruit.intake.upload.pick')}
             </Button>
-          </>
-        ) : (
-          <>
-            <Button onClick={onClose} disabled={busy}>{t('recruit.archiveLib.public.later')}</Button>
-            <Button variant="contained" disabled={busy || pub.length === 0} onClick={() => saving.mutate()}>{t('recruit.archiveLib.public.save')}</Button>
-          </>
-        )}
-      </DialogActions>
-    </Dialog>
+            <input
+              ref={fileInputRef}
+              type="file"
+              hidden
+              accept=".xlsx,.csv"
+              aria-label={t('recruit.archiveLib.import.fileInput')}
+              onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; pick(f) }}
+            />
+          </Box>
+          <Field label={t('recruit.archiveLib.retention.label')} helperText={t('recruit.archiveLib.retention.hint')}>
+            <Select
+              value={retention}
+              disabled={busy}
+              onChange={(value: RetentionKey) => setRetention(value)}
+              options={RETENTION_OPTIONS.map((o) => ({ value: o.key, label: t(`recruit.archiveLib.retention.option.${o.key}`) }))}
+            />
+          </Field>
+        </Box>
+      ) : (
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Alert
+            type="success"
+            showIcon
+            title={<Text variant="body2" sx={{ fontWeight: 600 }}>{t('recruit.archiveLib.import.done', { imported: result.imported, skipped: result.skipped_no_phone })}</Text>}
+            description={
+              <>
+                {result.truncated_cells > 0 && <Text variant="body2" sx={{ display: 'block' }}>{t('recruit.archiveLib.import.truncated', { count: result.truncated_cells })}</Text>}
+                {result.purged_batches > 0 && <Text variant="body2" sx={{ display: 'block' }}>{t('recruit.archiveLib.import.purged', { count: result.purged_batches })}</Text>}
+              </>
+            }
+          />
+          <Table
+            size="small"
+            pagination={false}
+            rowKey="sheet"
+            dataSource={result.sheets}
+            columns={[
+              { title: t('recruit.archiveLib.import.sheet'), dataIndex: 'sheet' },
+              { title: t('recruit.archiveLib.import.imported'), dataIndex: 'imported', width: 100, align: 'right' },
+              { title: t('recruit.archiveLib.import.skipped'), dataIndex: 'skipped_no_phone', width: 100, align: 'right' },
+              {
+                title: t('recruit.archiveLib.import.note'),
+                dataIndex: 'note',
+                render: (note?: string) => (note ? t(`recruit.archiveLib.import.sheetNote.${note}`, { defaultValue: note }) : ''),
+              },
+            ]}
+          />
+          <Alert type="warning" title={t('recruit.archiveLib.import.publicIntro')} />
+          <ArchivePublicFields headers={result.headers} value={pub} onChange={setPub} disabled={saving.isPending} />
+        </Box>
+      )}
+    </Modal>
   )
 }

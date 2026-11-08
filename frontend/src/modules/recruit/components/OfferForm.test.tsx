@@ -31,9 +31,22 @@ const show = (props: Parameters<typeof Harness>[0]) => {
   renderWithProviders(<Harness {...props} spy={(f) => { state.form = f }} />)
   return state
 }
+// antd keeps the clickable options in the popup (each carrying its label as the title) and a hidden copy in the
+// combobox's own listbox, so the list is read from the popup and chosen by its title.
+const openList = async (label: RegExp) => {
+  const input = screen.getByRole('combobox', { name: label })
+  if (input.getAttribute('aria-expanded') !== 'true') await userEvent.click(input)
+  return waitFor(() => {
+    const listId = input.getAttribute('aria-controls')
+    const dropdown = listId ? document.getElementById(listId)?.closest('.ant-select-dropdown') : null
+    if (!dropdown || dropdown.classList.contains('ant-select-dropdown-hidden')) throw new Error(`the list of ${label} is not open`)
+    return dropdown as HTMLElement
+  })
+}
+const optionLabels = async (label: RegExp) =>
+  Array.from((await openList(label)).querySelectorAll('.ant-select-item-option')).map((node) => node.getAttribute('title'))
 const pick = async (label: RegExp, option: string) => {
-  await userEvent.click(screen.getByRole('combobox', { name: label }))
-  await userEvent.click(await screen.findByRole('option', { name: option }))
+  await userEvent.click(within(await openList(label)).getByTitle(option))
 }
 const preview = () => userEvent.click(screen.getByRole('button', { name: '预览' }))
 
@@ -52,9 +65,7 @@ describe('OfferForm', () => {
 
   it('lists the default company first, with its display name', async () => {
     show({ onSubmit: vi.fn() })
-    await userEvent.click(screen.getByRole('combobox', { name: /签发公司/ }))
-    const options = await screen.findAllByRole('option')
-    expect(options.map((o) => o.textContent)).toEqual(['乙品牌 · 乙公司', '甲公司'])
+    expect(await optionLabels(/签发公司/)).toEqual(['乙品牌 · 乙公司', '甲公司'])
   })
 
   it('asks for the company, the salary and the start date before it goes on, each beside its own field', async () => {
@@ -100,9 +111,8 @@ describe('OfferForm', () => {
   it('offers every active workplace, whatever company or client it belongs to, and fills the address and defaults the workplace has', async () => {
     const state = show({ onSubmit: vi.fn(), initial: { salaryStructure: '手填结构', workLocation: '手填地址' }, offered: [...workplaces, onsite] })
     await pick(/签发公司/, '甲公司')
-    await userEvent.click(screen.getByRole('combobox', { name: /办公基地/ }))
-    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['不选择', '甲园区', '空园区', '乙园区', '驻场园区'])
-    await userEvent.click(screen.getByRole('option', { name: '甲园区' }))
+    expect(await optionLabels(/办公基地/)).toEqual(['不选择', '甲园区', '空园区', '乙园区', '驻场园区'])
+    await pick(/办公基地/, '甲园区')
     expect(state.form).toMatchObject({ workplaceId: '10', base: '甲园区', workLocation: '甲路 1 号', salaryStructure: '甲结构', socialInsuranceNote: '甲社保' })
     expect(screen.getByLabelText('报到地址')).toHaveValue('甲路 1 号')
   })
@@ -116,8 +126,7 @@ describe('OfferForm', () => {
   it('keeps the same workplaces when the company changes', async () => {
     show({ onSubmit: vi.fn(), initial: { companyId: '1', workplaceId: '10' } })
     await pick(/签发公司/, '乙品牌 · 乙公司')
-    await userEvent.click(screen.getByRole('combobox', { name: /办公基地/ }))
-    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['不选择', '甲园区', '空园区', '乙园区'])
+    expect(await optionLabels(/办公基地/)).toEqual(['不选择', '甲园区', '空园区', '乙园区'])
   })
 
   it('keeps the workplace and what it brought when the company changes, since a workplace is not that company\'s', async () => {

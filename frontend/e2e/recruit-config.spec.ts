@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Api, gridRow, muiSelect, t, toast, uniq } from './helpers'
+import { Api, gridRow, muiSelect, pickOption, t, toast, uniq } from './helpers'
 
 test.describe('recruitment project teams and jobs', () => {
   let api: Api
@@ -45,7 +45,7 @@ test.describe('recruitment project teams and jobs', () => {
     dialog = page.getByRole('dialog')
     await dialog.getByLabel(t('recruit.field.title')).fill(jobTitle)
     await dialog.getByRole('combobox', { name: t('recruit.field.project_team_id') }).click()
-    await page.getByRole('option', { name: teamName }).click()
+    await pickOption(page, teamName)
     await dialog.getByLabel(t('recruit.field.base_location')).fill('无锡')
     await dialog.getByLabel(t('recruit.field.salary_min')).fill('30')
     await dialog.getByLabel(t('recruit.field.salary_max')).fill('20')
@@ -63,7 +63,7 @@ test.describe('recruitment project teams and jobs', () => {
 
     // filter by the team
     await muiSelect(page, t('recruit.filter.team')).click()
-    await page.getByRole('option', { name: teamName }).click()
+    await pickOption(page, teamName)
     await expect(gridRow(page, jobTitle)).toBeVisible()
     await expect(gridRow(page, jobTitle)).toContainText('15-25K')
   })

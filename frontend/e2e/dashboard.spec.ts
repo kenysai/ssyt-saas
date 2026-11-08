@@ -33,7 +33,7 @@ test.describe('dashboard', () => {
 
     await page.goto('/')
     await expect(page.getByRole('heading', { name: new RegExp(t('report.dashboard.greeting', { name: '.*' })) })).toBeVisible()
-    const attention = page.getByText(t('report.dashboard.attention.title')).locator('xpath=ancestor::*[contains(@class,"MuiCard-root")][1]')
+    const attention = page.getByText(t('report.dashboard.attention.title')).locator('xpath=ancestor::*[@data-testid="dashboard-attention"][1]')
     const row = attention.getByRole('button', { name: new RegExp(t('report.dashboard.attention.allocationIdle').slice(0, 5)) })
     await expect(row).toBeVisible()
     const counted = Number((await row.innerText()).match(/\d+/)?.[0])
@@ -70,7 +70,7 @@ test.describe('dashboard', () => {
 
     await page.goto('/')
     // an event is a list, not a chart: the project is named, with its date
-    const ending = page.getByText(t('report.dashboard.attention.projectsEnding')).locator('xpath=ancestor::*[contains(@class,"MuiCard-root")][1]')
+    const ending = page.getByText(t('report.dashboard.attention.projectsEnding')).locator('xpath=ancestor::*[@data-testid="dashboard-expiring"][1]')
     await expect(ending.getByText(project.name)).toBeVisible()
     await expect(ending.getByText(end)).toBeVisible()
     await ending.getByText(project.name).click()
@@ -92,8 +92,10 @@ test.describe('dashboard', () => {
 
   test('the onboarding page opens on the risk the dashboard linked to', async ({ page }) => {
     await page.goto('/hr/onboarding?risk=overdue')
-    // the risk filter shows "overdue" chosen, as if it had been picked by hand
-    await expect(page.getByRole('combobox').filter({ hasText: t('recruit.label.onboarding.riskFilter_overdue') })).toBeVisible()
+    // the risk filter shows "overdue" chosen, as if it had been picked by hand. antd's combobox input always has an
+    // empty value and the chosen text sits in the .ant-select around it, so the text is read from there.
+    const risk = page.getByRole('combobox', { name: t('recruit.filter.onboardingRisk') })
+    await expect(page.locator('.ant-select').filter({ has: risk })).toContainText(t('recruit.label.onboarding.riskFilter_overdue'))
   })
 
   test('the report menu has no overview any more: the group opens its first report', async ({ page }) => {

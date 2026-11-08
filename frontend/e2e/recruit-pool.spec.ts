@@ -1,6 +1,6 @@
 import { expect, request, test, type Page } from '@playwright/test'
 import { WEB_ORIGIN } from './env'
-import { Api, BACKEND_URL, gridRow, muiSelect, t, toast, uniq } from './helpers'
+import { Api, BACKEND_URL, gridRow, modalDialog, muiSelect, pickOption, t, toast, uniq } from './helpers'
 
 // The talent pool: put a person away with the reserve fields, edit them, find the person on the pool page, take them
 // out to a vacancy; and find people for a vacancy from the pool, several at a time. The people and the vacancies are made
@@ -52,11 +52,11 @@ test.describe('talent pool', () => {
     let drawer = drawerOf(page, person.name)
     await expect(drawer).toBeVisible()
     await drawer.getByRole('button', { name: t('recruit.action.toPool') }).click()
-    const dialog = page.getByRole('dialog') // the one on top: while it is open the drawer under it is hidden from the accessibility tree
+    const dialog = modalDialog(page) // the one on top: the drawer under it is still in the accessibility tree
     await dialog.getByRole('combobox', { name: t('recruit.field.direction') }).click()
-    await page.getByRole('option', { name: '前端' }).click()
+    await pickOption(page, '前端')
     await dialog.getByRole('combobox', { name: t('recruit.field.reserveReason') }).click()
-    await page.getByRole('option', { name: '薪资未谈拢' }).click()
+    await pickOption(page, '薪资未谈拢')
     await dialog.getByLabel(t('recruit.field.tags')).fill('React，Vue')
     await dialog.getByLabel(t('recruit.field.poolNote')).fill('沟通顺畅')
     await dialog.getByRole('button', { name: t('recruit.action.toPool') }).click()
@@ -87,10 +87,10 @@ test.describe('talent pool', () => {
     drawer = drawerOf(page, person.name)
     await expect(drawer.getByText('React', { exact: true })).toBeVisible()
     await drawer.getByRole('button', { name: t('recruit.pool.edit.action') }).click()
-    const edit = page.getByRole('dialog')
+    const edit = modalDialog(page) // over the candidate drawer, which is a dialog too
     await expect(edit.getByRole('button', { name: t('common.action.save') })).toBeDisabled()
     await edit.getByRole('combobox', { name: t('recruit.field.direction') }).click()
-    await page.getByRole('option', { name: '后端' }).click()
+    await pickOption(page, '后端')
     await edit.getByLabel(t('recruit.field.tags')).fill('Go，K8s')
     await edit.getByLabel(t('recruit.field.poolNote')).fill('改为后端方向')
     await edit.getByRole('button', { name: t('common.action.save') }).click()
@@ -108,8 +108,8 @@ test.describe('talent pool', () => {
 
     // activate to the vacancy from the record: the person leaves the pool and is under review for the vacancy
     await drawer.getByRole('button', { name: t('recruit.action.activate') }).click()
-    const activate = page.getByRole('dialog')
-    await activate.getByRole('button', { name: new RegExp(job.title) }).click()
+    const activate = modalDialog(page)
+    await activate.getByRole('radio', { name: job.title, exact: true }).click() // the vacancies are the choices
     await activate.getByRole('button', { name: t('recruit.action.activate') }).click()
     await expect(toast(page, t('recruit.toast.activateSuccess'))).toBeVisible()
 
@@ -140,7 +140,7 @@ test.describe('talent pool', () => {
     await expect(gridRow(page, back.name)).toBeVisible()
     await expect(gridRow(page, front.name)).toBeVisible()
     await muiSelect(page, t('recruit.field.direction')).click()
-    await page.getByRole('option', { name: '前端' }).click()
+    await pickOption(page, '前端')
     await expect(gridRow(page, front.name)).toBeVisible()
     await expect(gridRow(page, back.name)).toHaveCount(0)
 
@@ -179,8 +179,9 @@ test.describe('talent pool', () => {
     await expect(dialog.getByText(t('recruit.pool.find.ruleNote'))).toBeVisible()
     await dialog.getByPlaceholder(t('recruit.pool.find.filter.keyword')).fill('E2E')
     await expect(dialog.getByRole('checkbox', { name: t('recruit.pool.find.select', { name: best.name }) })).toBeVisible()
-    // the better fit (direction, city and a tag the vacancy mentions) comes first
-    const names = await dialog.getByRole('checkbox').evaluateAll((boxes) => boxes.map((b) => b.getAttribute('aria-label')))
+    // the better fit (direction, city and a tag the vacancy mentions) comes first. The box takes its name from
+    // the hidden label of its id (antd's Checkbox has no aria-label), so the order is read through that label.
+    const names = await dialog.getByRole('checkbox').evaluateAll((boxes) => boxes.map((box) => document.querySelector(`label[for="${box.id}"]`)?.textContent ?? ''))
     expect(names.indexOf(t('recruit.pool.find.select', { name: best.name }))).toBeLessThan(names.indexOf(t('recruit.pool.find.select', { name: other.name })))
 
     await dialog.getByRole('checkbox', { name: t('recruit.pool.find.select', { name: best.name }) }).check()

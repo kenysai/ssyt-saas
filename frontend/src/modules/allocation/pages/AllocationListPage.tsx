@@ -1,24 +1,11 @@
-import { useState, useMemo, useCallback, useEffect, SyntheticEvent } from 'react'
+import { useState, useMemo, useCallback, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { Alert, Button, Input, Modal, Tabs, Tag, Tooltip } from 'antd'
 import {
-  Typography,
-  Box,
-  Button,
-  TextField,
-  InputAdornment,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Tabs,
-  Tab,
-  Chip,
-  Alert,
-  IconButton,
-  Tooltip,
-} from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Refresh as RefreshIcon, Download as DownloadIcon, Warning as WarningIcon, RemoveCircle as LeaveIcon, Search as SearchIcon } from '@mui/icons-material'
+  DownloadOutlined as DownloadIcon, EditOutlined as EditIcon, MinusCircleOutlined as LeaveIcon, PlusOutlined as AddIcon,
+  ReloadOutlined as RefreshIcon, SearchOutlined as SearchIcon, WarningOutlined as WarningIcon,
+} from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -36,12 +23,17 @@ import { RemoveAssignmentDialog } from '../components/RemoveAssignmentDialog'
 import { AssignmentProfileDialog } from '../components/AssignmentProfileDialog'
 import { apiErrorMessage } from '@/utils/apiError'
 import { issueDescription, issueTypeLabel } from '../issueText'
+import { Box, Text } from '@/ui'
 
 // Backend clamps page_size to this; these lookups need the full dataset.
 const FULL_PAGE_SIZE = 1000
 
-// How loud each gap is: too much work, none, or room for more.
-const GAP_CHIP_COLOR: Record<AllocationState, 'error' | 'info' | 'warning'> = { over: 'error', idle: 'info', under: 'warning' }
+// How loud each gap is: too much work, none, or room for more. MUI's `info` is antd's `processing` tag.
+const GAP_CHIP_COLOR: Record<AllocationState, 'error' | 'processing' | 'warning'> = { over: 'error', idle: 'processing', under: 'warning' }
+
+// A row of a card in the drawer, and the filter chips above the gap list.
+const CARD_ROW = { px: 1.5, py: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: '12px' }
+const ALERT_SPACING = { marginBottom: 16, flexShrink: 0 } as const
 
 // ids of the department with the given id and all of its descendants
 function collectDepartmentIds(tree: Department[], rootId: number): Set<number> {
@@ -228,8 +220,8 @@ export function AllocationListPage() {
     setHistoryDrawerOpen(true)
   }, [])
 
-  const handleTabChange = (_event: SyntheticEvent, newValue: TabKey) => {
-    setTab(newValue)
+  const handleTabChange = (next: TabKey) => {
+    setTab(next)
     setStateFilter('')
   }
 
@@ -245,9 +237,9 @@ export function AllocationListPage() {
       headerName: t('allocation.column.department'),
       width: 140,
       renderCell: (params) => (
-        <Typography variant="body2" color={params.value ? 'inherit' : 'text.disabled'}>
+        <Text variant="body2" color={params.value ? 'inherit' : 'text.disabled'}>
           {params.value || '—'}
-        </Typography>
+        </Text>
       ),
     },
     {
@@ -256,11 +248,11 @@ export function AllocationListPage() {
       width: isPeriod ? 120 : 100,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Chip
-            label={`${params.value}%`}
+          <Tag
             color={params.value === 100 ? 'success' : params.value > 100 ? 'error' : params.value === 0 ? 'default' : 'warning'}
-            size="small"
-          />
+          >
+            {`${params.value}%`}
+          </Tag>
         </Box>
       ),
     },
@@ -272,12 +264,9 @@ export function AllocationListPage() {
       renderCell: (params) => (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', height: '100%', gap: 0.5, py: 0.5 }}>
           {params.value.map((p: MonthlyAllocation['projects'][number], idx: number) => (
-            <Chip
-              key={idx}
-              label={`${p.project_name} ${p.percentage}%${p.role ? ` (${p.role})` : ''}`}
-              size="small"
-              variant="outlined"
-            />
+            <Tag key={idx} variant="outlined">
+              {`${p.project_name} ${p.percentage}%${p.role ? ` (${p.role})` : ''}`}
+            </Tag>
           ))}
         </Box>
       ),
@@ -364,28 +353,39 @@ export function AllocationListPage() {
     }
   }
 
+  // The tabs are the page's three lists; 待调度 exists only for a range that covers today.
+  const tabItems = [
+    ...(gapsToday ? [{ key: 'scheduling', label: t('allocation.tab.scheduling') }] : []),
+    { key: 'all', label: t('allocation.tab.all') },
+    { key: 'issues', label: t('allocation.tab.issues') },
+  ]
+
   return (
     <>
       <ListPageShell
         actions={
           <>
             <Tooltip title={t('common.action.refresh')}>
-              <IconButton size="small" onClick={invalidateAllocations} aria-label={t('common.action.refresh')}>
-                <RefreshIcon fontSize="small" />
-              </IconButton>
+              <Button
+                type="text"
+                size="small"
+                icon={<RefreshIcon aria-hidden />}
+                aria-label={t('common.action.refresh')}
+                onClick={invalidateAllocations}
+              />
             </Tooltip>
-            <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
+            <Button icon={<DownloadIcon aria-hidden />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
           </>
         }
         filters={
           <>
-            <TextField
+            <Input
               size="small"
               placeholder={t('allocation.filter.searchName')}
               value={searchName}
               onChange={(e) => setSearchName(e.target.value)}
-              sx={{ width: 180 }}
-              slotProps={{ input: { startAdornment: (<InputAdornment position="start"><SearchIcon /></InputAdornment>) } }}
+              style={{ width: 180 }}
+              prefix={<SearchIcon aria-hidden />}
             />
             <MonthRangePicker label={t('common.monthRange.label')} value={range} onChange={setRange} />
             <DepartmentCascader
@@ -401,41 +401,53 @@ export function AllocationListPage() {
         }
       >
         <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'auto' }}>
-          <Tabs value={tabShown} onChange={handleTabChange} sx={{ flexShrink: 0, mb: 2 }}>
-            {gapsToday && <Tab value="scheduling" label={t('allocation.tab.scheduling')} />}
-            <Tab value="all" label={t('allocation.tab.all')} />
-            <Tab value="issues" label={t('allocation.tab.issues')} />
-          </Tabs>
+          <Tabs
+            activeKey={tabShown}
+            onChange={(key) => handleTabChange(key as TabKey)}
+            items={tabItems}
+            style={{ flexShrink: 0, marginBottom: 16 }}
+          />
           {truncation && (
-            <Alert severity="warning" sx={{ mb: 2, flexShrink: 0 }}>
-              {t('common.message.dataTruncated', { shown: truncation.shown, total: truncation.total })}
-            </Alert>
+            <Alert
+              type="warning"
+              showIcon
+              style={ALERT_SPACING}
+              title={t('common.message.dataTruncated', { shown: truncation.shown, total: truncation.total })}
+            />
           )}
           {tabShown !== 'issues' && (validationResult?.invalid_count ?? 0) > 0 && (
             <Alert
-              severity="warning"
-              icon={<WarningIcon />}
-              sx={{ mb: 2, flexShrink: 0 }}
-              action={<Button color="inherit" size="small" onClick={() => setTab('issues')}>{t('allocation.tab.issues')}</Button>}
-            >
-              {t('allocation.alert.anomalies', { count: validationResult?.invalid_count ?? 0 })}
-            </Alert>
+              type="warning"
+              showIcon
+              icon={<WarningIcon aria-hidden />}
+              style={ALERT_SPACING}
+              action={<Button type="text" size="small" onClick={() => setTab('issues')}>{t('allocation.tab.issues')}</Button>}
+              title={t('allocation.alert.anomalies', { count: validationResult?.invalid_count ?? 0 })}
+            />
           )}
           {tabShown === 'scheduling' && (
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0, mb: 2 }}>
-              <Typography variant="body2" color="text.secondary">
+              <Text variant="body2" color="text.secondary">
                 {t('allocation.stat.scoped', { count: scoped.length })}
-              </Typography>
+              </Text>
               {ALLOCATION_STATES.map((s) => (
                 <Tooltip key={s} title={t(`allocation.filter.stateOption.${s}`)}>
-                  <Chip
-                    size="small"
-                    clickable
-                    label={`${t(`allocation.stat.${s}`)} ${gapCounts[s]}`}
-                    color={stateFilter === s ? GAP_CHIP_COLOR[s] : 'default'}
+                  <Tag
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={stateFilter === s}
+                    color={stateFilter === s ? GAP_CHIP_COLOR[s] : undefined}
                     variant={stateFilter === s ? 'filled' : 'outlined'}
+                    style={{ cursor: 'pointer', marginInlineEnd: 0 }}
                     onClick={() => setStateFilter(stateFilter === s ? '' : s)}
-                  />
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' && event.key !== ' ') return
+                      event.preventDefault()
+                      setStateFilter(stateFilter === s ? '' : s)
+                    }}
+                  >
+                    {`${t(`allocation.stat.${s}`)} ${gapCounts[s]}`}
+                  </Tag>
                 </Tooltip>
               ))}
             </Box>
@@ -474,12 +486,12 @@ export function AllocationListPage() {
         {(canEditAllocation || rebalanceTargets.length >= 2) && (
           <Box sx={{ display: 'flex', gap: 1, mb: 3 }}>
             {canEditAllocation && (
-              <Button variant="contained" startIcon={<AddIcon />} onClick={handleOpenJoinModal} sx={{ flex: 1 }}>
+              <Button type="primary" icon={<AddIcon aria-hidden />} onClick={handleOpenJoinModal} style={{ flex: 1 }}>
                 {t('allocation.action.joinProject')}
               </Button>
             )}
             {canEditAllocation && rebalanceTargets.length >= 2 && (
-              <Button variant="outlined" onClick={() => { setRebalanceShares(null); setRebalanceVisible(true) }} sx={{ flex: 1 }}>
+              <Button onClick={() => { setRebalanceShares(null); setRebalanceVisible(true) }} style={{ flex: 1 }}>
                 {t('allocation.action.rebalance')}
               </Button>
             )}
@@ -488,20 +500,20 @@ export function AllocationListPage() {
 
         <DetailSection title={t('allocation.drawer.currentProjects')}>
           {currentEmployeeAssignments.length === 0 ? (
-            <Alert severity="info">{t('allocation.drawer.noProjects')}</Alert>
+            <Alert type="info" showIcon title={t('allocation.drawer.noProjects')} />
           ) : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
               {currentEmployeeAssignments.map((a) => (
-                <Box key={a.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1, px: 1.5, py: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: '12px' }}>
+                <Box key={a.id} sx={{ ...CARD_ROW, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
                   <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="subtitle2">
+                    <Text variant="subtitle2">
                       {a.project?.name} {a.project?.code && `(${a.project?.code})`}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    </Text>
+                    <Text variant="body2" color="text.secondary">
                       {a.role && `${t('allocation.field.role', { role: a.role })} | `}
                       {isSingleProject ? t('allocation.field.allocationSingle') : t('allocation.field.allocation', { pct: a.allocation_pct })}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                    </Text>
+                    <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                       {t('allocation.field.joinDate', { date: formatDate(a.join_date) })}
                       {[
                         ...(a.project_certifications || []).map((c) => c.level),
@@ -513,23 +525,23 @@ export function AllocationListPage() {
                           ].join('/')}`
                         : ''}
                       {a.business_domain ? ` · ${a.business_domain}` : ''}
-                    </Typography>
+                    </Text>
                     {(a.latest_tracking_note || a.tracking_note_count) && (
-                      <Typography variant="caption" color="primary.main" sx={{ display: 'block', mt: 0.25 }}>
+                      <Text variant="caption" color="primary.main" sx={{ display: 'block', mt: 0.25 }}>
                         {t('project.members.trackingNotes')}: {a.latest_tracking_note || `(${a.tracking_note_count})`}
-                      </Typography>
+                      </Text>
                     )}
                   </Box>
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, alignItems: 'flex-end' }}>
                     <Button
                       size="small"
-                      startIcon={<EditIcon />}
+                      icon={<EditIcon aria-hidden />}
                       onClick={() => setEditingAssignment({ assignment: a, tab: 0 })}
                     >
                       {t('project.members.editAndTrack')}
                     </Button>
                     {canRemoveAssignment && (
-                      <Button size="small" color="error" startIcon={<LeaveIcon />} onClick={() => setRemoving(a)}>
+                      <Button size="small" type="text" danger icon={<LeaveIcon aria-hidden />} onClick={() => setRemoving(a)}>
                         {t('allocation.action.leave')}
                       </Button>
                     )}
@@ -561,21 +573,28 @@ export function AllocationListPage() {
       />
 
       {/* Rebalance Dialog */}
-      <Dialog open={rebalanceVisible} onClose={() => setRebalanceVisible(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('allocation.dialog.rebalance')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="info">{t('allocation.dialog.employee', { name: selectedEmployee?.name })}</Alert>
-            <ShareEditor rows={rebalanceRows} onChange={handleRebalanceShareChange} />
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setRebalanceVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSaveRebalance} disabled={rebalanceMutation.isPending || !sharesValid(rebalanceRows)}>
+      <Modal
+        open={rebalanceVisible}
+        title={t('allocation.dialog.rebalance')}
+        width={640}
+        onCancel={() => setRebalanceVisible(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setRebalanceVisible(false)}>{t('common.action.cancel')}</Button>,
+          <Button
+            key="ok"
+            type="primary"
+            onClick={handleSaveRebalance}
+            disabled={rebalanceMutation.isPending || !sharesValid(rebalanceRows)}
+          >
             {t('common.action.save')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Button>,
+        ]}
+      >
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Alert type="info" showIcon title={t('allocation.dialog.employee', { name: selectedEmployee?.name })} />
+          <ShareEditor rows={rebalanceRows} onChange={handleRebalanceShareChange} />
+        </Box>
+      </Modal>
 
       <AssignmentProfileDialog
         assignment={editingAssignment?.assignment ?? null}
@@ -594,43 +613,41 @@ export function AllocationListPage() {
         loading={historyLoading}
       >
         {historyAssignments.length === 0 ? (
-          <Alert severity="info">{t('allocation.history.noRecords')}</Alert>
+          <Alert type="info" showIcon title={t('allocation.history.noRecords')} />
         ) : (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {historyAssignments.map((a) => (
-              <Box key={a.id} sx={{ px: 1.5, py: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: '12px' }}>
+              <Box key={a.id} sx={CARD_ROW}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
                   <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="subtitle2">
+                    <Text variant="subtitle2">
                       {a.project?.name} {a.project?.code && `(${a.project?.code})`}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    </Text>
+                    <Text variant="body2" color="text.secondary">
                       {a.role && `${t('allocation.field.role', { role: a.role })} | `}
                       {a.status === 'active' && historyActiveCount === 1
                         ? t('allocation.field.allocationSingle')
                         : t('allocation.field.allocation', { pct: a.allocation_pct })}
-                    </Typography>
+                    </Text>
                   </Box>
-                  <Chip
-                    label={a.status === 'active' ? t('common.status.active') : t('allocation.status.left')}
-                    color={a.status === 'active' ? 'success' : 'default'}
-                    size="small"
-                  />
+                  <Tag color={a.status === 'active' ? 'success' : 'default'}>
+                    {a.status === 'active' ? t('common.status.active') : t('allocation.status.left')}
+                  </Tag>
                 </Box>
                 <Box sx={{ mt: 1, display: 'flex', gap: 3 }}>
-                  <Typography variant="caption" color="text.secondary">
+                  <Text variant="caption" color="text.secondary">
                     {t('allocation.field.joinDate', { date: formatDate(a.join_date) })}
-                  </Typography>
+                  </Text>
                   {a.leave_date && (
-                    <Typography variant="caption" color="text.secondary">
+                    <Text variant="caption" color="text.secondary">
                       {t('allocation.field.leaveDate', { date: formatDate(a.leave_date) })}
-                    </Typography>
+                    </Text>
                   )}
                 </Box>
                 {a.notes && (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                  <Text variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
                     {t('allocation.field.notes', { notes: a.notes })}
-                  </Typography>
+                  </Text>
                 )}
               </Box>
             ))}

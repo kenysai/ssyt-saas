@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Box, FormControl, InputLabel, MenuItem, Select, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { Button, Select } from 'antd'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DataTable, PageStats } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
 import { ReportLayout } from '@/modules/report/components/ReportLayout'
 import { recruitReportApi, type HRPerfRow } from '../api'
@@ -54,17 +55,27 @@ export function HrPerformanceTab() {
     <ReportLayout
       filters={
         <>
-          <ToggleButtonGroup size="small" exclusive value={days} onChange={(_, v: number | null) => v && setDays(v)} aria-label={t('recruitReport.filter.window')}>
+          {/* The window is one of four, so each is a button of its own: the chosen one is the primary one. */}
+          <Box role="group" aria-label={t('recruitReport.filter.window')} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
             {HR_WINDOWS.map((d) => (
-              <ToggleButton key={d} value={d} sx={{ px: 1.5 }}>{d === 3650 ? t('recruitReport.filter.windowAll') : t('recruitReport.filter.windowDays', { count: d })}</ToggleButton>
+              <Button
+                key={d}
+                size="small"
+                type={days === d ? 'primary' : 'default'}
+                aria-pressed={days === d}
+                onClick={() => setDays(d)}
+              >
+                {d === 3650 ? t('recruitReport.filter.windowAll') : t('recruitReport.filter.windowDays', { count: d })}
+              </Button>
             ))}
-          </ToggleButtonGroup>
-          <FormControl size="small" sx={{ minWidth: 140 }}>
-            <InputLabel id="stale-days-label">{t('recruitReport.filter.staleDays')}</InputLabel>
-            <Select labelId="stale-days-label" value={staleDays} label={t('recruitReport.filter.staleDays')} onChange={(e) => setStaleDays(Number(e.target.value))}>
-              {STALE_OPTIONS.map((d) => <MenuItem key={d} value={d}>{t('recruitReport.filter.staleOption', { count: d })}</MenuItem>)}
-            </Select>
-          </FormControl>
+          </Box>
+          <Field label={t('recruitReport.filter.staleDays')} sx={{ minWidth: 140 }}>
+            <Select
+              value={staleDays}
+              onChange={(value: number) => setStaleDays(Number(value))}
+              options={STALE_OPTIONS.map((d) => ({ value: d, label: t('recruitReport.filter.staleOption', { count: d }) }))}
+            />
+          </Field>
         </>
       }
       summary={
@@ -79,7 +90,7 @@ export function HrPerformanceTab() {
               { label: t('recruitReport.label.activeHr'), value: data ? `${data.active_user_count}/${data.rows.length}` : '—' },
             ]}
           />
-          <Typography variant="caption" color="text.secondary">{t('recruitReport.message.hrHint', { window: windowLabel })}</Typography>
+          <Text variant="caption" color="text.secondary">{t('recruitReport.message.hrHint', { window: windowLabel })}</Text>
         </Box>
       }
       onRefresh={refresh}

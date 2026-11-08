@@ -1,3 +1,7 @@
+/* eslint-disable @typescript-eslint/no-explicit-any --
+   Cell values and row models are row data whose shape each page decides for itself; the call sites
+   (renderCell, valueGetter, valueFormatter) read and return them without narrowing. That is the
+   vocabulary the list pages are written in, so the generic default stays `any`. */
 import type { ReactNode } from 'react'
 import type { SortOrder } from '@/utils/tableSort'
 

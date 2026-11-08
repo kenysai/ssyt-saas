@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Box, Typography } from '@mui/material'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Box, Text } from '@/ui'
 import { PageStats } from '@/components'
 import { offerReasonLabel } from '@/modules/recruit/offerUtils'
 import { reasonLabel } from '@/modules/recruit/utils'
@@ -68,12 +68,12 @@ export function OffersBlock({ range, isFresh, onExport, exporting, onRetry }: Bl
           />
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 3 }}>
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('recruitReport.label.declineReasons')}</Typography>
+              <Text variant="subtitle2" sx={{ mb: 1 }}>{t('recruitReport.label.declineReasons')}</Text>
               <DistBars testId="decline-reasons" rows={reasons(data.decline_reasons, (r) => offerReasonLabel(t, r))} empty={t('recruitReport.empty.reasons')} />
             </Box>
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('recruitReport.label.rejectReasons')}</Typography>
-              <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>{t('recruitReport.analysis.rejectReasonsHint')}</Typography>
+              <Text variant="subtitle2" sx={{ mb: 1 }}>{t('recruitReport.label.rejectReasons')}</Text>
+              <Text variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>{t('recruitReport.analysis.rejectReasonsHint')}</Text>
               <DistBars testId="reject-reasons" rows={reasons(data.reject_reasons, (r) => reasonLabel(t, r))} empty={t('recruitReport.empty.reasons')} />
             </Box>
           </Box>

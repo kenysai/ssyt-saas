@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { formatDate } from '@/utils/date'
-import { Box, Typography, Chip, Grid, IconButton, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, FormControl, InputLabel, Select, MenuItem, Skeleton, Tabs, Tab } from '@mui/material'
-import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material'
+import { Button, Input, Modal, Select, Skeleton, Tabs, Tag } from 'antd'
+import { PlusOutlined as AddIcon, DeleteOutlined as DeleteIcon } from '@ant-design/icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { certificationApi, clientCertificationApi, type EmployeeClientCertification, type EmployeeProjectCertification } from '@/modules/employee/api'
 import { projectApi } from '@/modules/project/api'
 import { useToast } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
+import { Box, Field, Text } from '@/ui'
 
 interface EmployeeProjectInfoProps {
   employeeId: number
@@ -21,6 +22,9 @@ interface Cert {
   notes?: string
 }
 
+// The colour of the level tag: antd has no `primary` / `secondary`, it has the palette names.
+const TAG_COLORS = { primary: 'blue', secondary: 'purple' } as const
+
 // One client or project with the certifications held there.
 function CertGroup({ title, action, certs, color, onDelete }: {
   title: string
@@ -33,7 +37,7 @@ function CertGroup({ title, action, certs, color, onDelete }: {
   return (
     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: '12px', overflow: 'hidden' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, px: 1.5, py: 0.75, bgcolor: 'grey.50', borderBottom: '1px solid', borderColor: 'divider' }}>
-        <Typography variant="subtitle2" noWrap sx={{ minWidth: 0 }}>{title}</Typography>
+        <Text variant="subtitle2" noWrap sx={{ minWidth: 0 }}>{title}</Text>
         {action}
       </Box>
       {certs.map((cert) => (
@@ -41,12 +45,10 @@ function CertGroup({ title, action, certs, color, onDelete }: {
           key={cert.id}
           sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.5, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', '&:last-child': { borderBottom: 0 } }}
         >
-          <Chip size="small" label={cert.level} color={color} variant="outlined" />
-          <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{formatDate(cert.certified_at)}</Typography>
-          <Typography variant="caption" noWrap sx={{ flex: 1, minWidth: 0 }}>{cert.notes}</Typography>
-          <IconButton size="small" aria-label={t('common.action.delete')} onClick={() => onDelete(cert.id)}>
-            <DeleteIcon fontSize="small" />
-          </IconButton>
+          <Tag color={TAG_COLORS[color]}>{cert.level}</Tag>
+          <Text variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{formatDate(cert.certified_at)}</Text>
+          <Text variant="caption" noWrap sx={{ flex: 1, minWidth: 0 }}>{cert.notes}</Text>
+          <Button type="text" size="small" aria-label={t('common.action.delete')} icon={<DeleteIcon />} onClick={() => onDelete(cert.id)} />
         </Box>
       ))}
     </Box>
@@ -142,33 +144,37 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
 
   if (isLoading) {
     return (
-      <Box>
-        <Skeleton variant="text" width="30%" />
-        <Skeleton variant="rectangular" height={100} sx={{ mb: 2 }} />
-        <Skeleton variant="text" width="30%" />
-        <Skeleton variant="rectangular" height={100} />
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Skeleton active title={{ width: '30%' }} paragraph={false} />
+        <Skeleton.Node active style={{ width: '100%', height: 100 }} />
+        <Skeleton active title={{ width: '30%' }} paragraph={false} />
+        <Skeleton.Node active style={{ width: '100%', height: 100 }} />
       </Box>
     )
   }
 
   return (
     <Box>
-      <Tabs value={tabValue} onChange={(_, newValue) => setTabValue(newValue)} sx={{ mb: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
-        <Tab label={t('employeeCert.tab.client', { count: clientCerts.length })} />
-        <Tab label={t('employeeCert.tab.project', { count: projectCerts.length })} />
-      </Tabs>
+      <Tabs
+        activeKey={String(tabValue)}
+        onChange={(key) => setTabValue(Number(key))}
+        style={{ marginBottom: 16 }}
+        items={[
+          { key: '0', label: t('employeeCert.tab.client', { count: clientCerts.length }) },
+          { key: '1', label: t('employeeCert.tab.project', { count: projectCerts.length }) },
+        ]}
+      />
 
       {/* Client Certifications */}
       {tabValue === 0 && (
         <Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-            <Typography variant="subtitle2" color="text.secondary">
+            <Text variant="subtitle2" color="text.secondary">
               {t('employeeCert.client.subtitle')}
-            </Typography>
+            </Text>
             <Button
               size="small"
-              variant="outlined"
-              startIcon={<AddIcon />}
+              icon={<AddIcon aria-hidden />}
               onClick={() => setClientCertDialogOpen(true)}
             >
               {t('employeeCert.client.addBtn')}
@@ -176,9 +182,9 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
           </Box>
 
           {clientCerts.length === 0 ? (
-            <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: '12px' }}>
+            <Text variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: '12px' }}>
               {t('employeeCert.client.noData')}
-            </Typography>
+            </Text>
           ) : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
               {Object.entries(clientCertsByClient).map(([clientId, certs]) => (
@@ -198,14 +204,14 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
       {/* Project Certifications */}
       {tabValue === 1 && (
         <Box>
-          <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
+          <Text variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
             {t('employeeCert.project.subtitle')}
-          </Typography>
+          </Text>
 
           {projectCerts.length === 0 ? (
-            <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: '12px' }}>
+            <Text variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: '12px' }}>
               {t('employeeCert.project.noData')}
-            </Typography>
+            </Text>
           ) : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
               {Object.entries(projectCertsByProject).map(([projectId, certs]) => (
@@ -234,49 +240,16 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
       )}
 
       {/* Add Project Cert Dialog */}
-      <Dialog open={certDialogOpen} onClose={() => setCertDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('employeeCert.dialog.addProject', { name: employeeName })}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1 }}>
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('employeeCert.field.level')}
-                  required
-                  value={certForm.level}
-                  onChange={(e) => setCertForm({ ...certForm, level: e.target.value })}
-                  fullWidth
-                  placeholder={t('employeeCert.field.levelPlaceholder')}
-                />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('employeeCert.field.certDate')}
-                  type="date"
-                  required
-                  value={certForm.certified_at}
-                  onChange={(e) => setCertForm({ ...certForm, certified_at: e.target.value })}
-                  fullWidth
-                  slotProps={{ inputLabel: { shrink: true } }}
-                />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('employeeCert.field.notes')}
-                  value={certForm.notes}
-                  onChange={(e) => setCertForm({ ...certForm, notes: e.target.value })}
-                  fullWidth
-                  multiline
-                  rows={2}
-                />
-              </Grid>
-            </Grid>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setCertDialogOpen(false)}>{t('common.action.cancel')}</Button>
+      <Modal
+        open={certDialogOpen}
+        title={t('employeeCert.dialog.addProject', { name: employeeName })}
+        width={480}
+        onCancel={() => setCertDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setCertDialogOpen(false)}>{t('common.action.cancel')}</Button>,
           <Button
-            variant="contained"
+            key="ok"
+            type="primary"
             onClick={() => {
               if (!certForm.level || !certForm.certified_at) {
                 toast.error(t('employeeCert.toast.levelAndDateRequired'))
@@ -293,70 +266,45 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
             disabled={createCertMutation.isPending}
           >
             {t('common.action.create')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Button>,
+        ]}
+      >
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Field label={t('employeeCert.field.level')} required>
+            <Input
+              value={certForm.level}
+              onChange={(e) => setCertForm({ ...certForm, level: e.target.value })}
+              placeholder={t('employeeCert.field.levelPlaceholder')}
+            />
+          </Field>
+          <Field label={t('employeeCert.field.certDate')} required>
+            <Input
+              type="date"
+              value={certForm.certified_at}
+              onChange={(e) => setCertForm({ ...certForm, certified_at: e.target.value })}
+            />
+          </Field>
+          <Field label={t('employeeCert.field.notes')}>
+            <Input.TextArea
+              value={certForm.notes}
+              onChange={(e) => setCertForm({ ...certForm, notes: e.target.value })}
+              autoSize={{ minRows: 2 }}
+            />
+          </Field>
+        </Box>
+      </Modal>
 
       {/* Add Client Cert Dialog */}
-      <Dialog open={clientCertDialogOpen} onClose={() => setClientCertDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('employeeCert.dialog.addClient', { name: employeeName })}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1 }}>
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12 }}>
-                <FormControl fullWidth required>
-                  <InputLabel>{t('employeeCert.field.client')}</InputLabel>
-                  <Select
-                    value={selectedClientId}
-                    label={t('employeeCert.field.client')}
-                    onChange={(e) => setSelectedClientId(e.target.value as number)}
-                  >
-                    {clients.map((client) => (
-                      <MenuItem key={client.id} value={client.id}>
-                        {client.name}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('employeeCert.field.level')}
-                  required
-                  value={certForm.level}
-                  onChange={(e) => setCertForm({ ...certForm, level: e.target.value })}
-                  fullWidth
-                  placeholder={t('employeeCert.field.levelPlaceholder')}
-                />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('employeeCert.field.certDate')}
-                  type="date"
-                  required
-                  value={certForm.certified_at}
-                  onChange={(e) => setCertForm({ ...certForm, certified_at: e.target.value })}
-                  fullWidth
-                  slotProps={{ inputLabel: { shrink: true } }}
-                />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  label={t('employeeCert.field.notes')}
-                  value={certForm.notes}
-                  onChange={(e) => setCertForm({ ...certForm, notes: e.target.value })}
-                  fullWidth
-                  multiline
-                  rows={2}
-                />
-              </Grid>
-            </Grid>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setClientCertDialogOpen(false)}>{t('common.action.cancel')}</Button>
+      <Modal
+        open={clientCertDialogOpen}
+        title={t('employeeCert.dialog.addClient', { name: employeeName })}
+        width={480}
+        onCancel={() => setClientCertDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setClientCertDialogOpen(false)}>{t('common.action.cancel')}</Button>,
           <Button
-            variant="contained"
+            key="ok"
+            type="primary"
             onClick={() => {
               if (!selectedClientId || !certForm.level || !certForm.certified_at) {
                 toast.error(t('employeeCert.toast.clientLevelDateRequired'))
@@ -373,9 +321,40 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
             disabled={createClientCertMutation.isPending}
           >
             {t('common.action.create')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Button>,
+        ]}
+      >
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Field label={t('employeeCert.field.client')} required>
+            <Select
+              value={selectedClientId}
+              onChange={(value: number) => setSelectedClientId(value)}
+              options={clients.map((client) => ({ value: client.id, label: client.name }))}
+            />
+          </Field>
+          <Field label={t('employeeCert.field.level')} required>
+            <Input
+              value={certForm.level}
+              onChange={(e) => setCertForm({ ...certForm, level: e.target.value })}
+              placeholder={t('employeeCert.field.levelPlaceholder')}
+            />
+          </Field>
+          <Field label={t('employeeCert.field.certDate')} required>
+            <Input
+              type="date"
+              value={certForm.certified_at}
+              onChange={(e) => setCertForm({ ...certForm, certified_at: e.target.value })}
+            />
+          </Field>
+          <Field label={t('employeeCert.field.notes')}>
+            <Input.TextArea
+              value={certForm.notes}
+              onChange={(e) => setCertForm({ ...certForm, notes: e.target.value })}
+              autoSize={{ minRows: 2 }}
+            />
+          </Field>
+        </Box>
+      </Modal>
     </Box>
   )
 }

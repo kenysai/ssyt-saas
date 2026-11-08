@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { Api, deptRowMenu, t, uniq } from './helpers'
+import { Api, deptRowMenu, pickOption, t, uniq } from './helpers'
 
 interface Node {
   id: number
@@ -59,7 +59,7 @@ test.describe('deleting a department', () => {
     await expect(confirm).toBeDisabled() // no department to hand them to yet
 
     await dialog.getByLabel(t('deptSettings.delete.moveTo'), { exact: false }).click()
-    await page.getByRole('option', { name: target.name }).click()
+    await pickOption(page, target.name)
     await expect(confirm).toBeEnabled()
     await confirm.click()
 

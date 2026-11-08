@@ -167,7 +167,8 @@ describe('AnalysisTab', () => {
     await screen.findByTestId('segments-table')
     const interviewCalls = spies.interviews.mock.calls.length
     await userEvent.click(within(block).getByRole('combobox', { name: '分组' }))
-    await userEvent.click(await screen.findByRole('option', { name: '按职位' }))
+    // antd draws the options twice: a hidden list for screen readers (role=option) and the items that take the click.
+    await userEvent.click(await screen.findByTitle('按职位'))
     await waitFor(() => expect(spies.timeToHire).toHaveBeenLastCalledWith({ ...last30(), group_by: 'job' }, false))
     expect(await within(block).findByTestId('groups-table')).toHaveTextContent('Java 工程师')
     expect(spies.interviews.mock.calls.length).toBe(interviewCalls)
@@ -178,10 +179,11 @@ describe('AnalysisTab', () => {
     const block = await screen.findByTestId('block-jobs')
     await within(block).findByTestId('job-rows')
     await userEvent.click(within(block).getByRole('combobox', { name: '职位状态' }))
-    await userEvent.click(await screen.findByRole('option', { name: '已结束' }))
+    await userEvent.click(await screen.findByTitle('已结束'))
     await waitFor(() => expect(spies.jobs).toHaveBeenLastCalledWith(expect.objectContaining({ status: '已结束' }), false))
     await userEvent.click(within(block).getByRole('combobox', { name: '项目组' }))
-    await userEvent.click(await screen.findByRole('option', { name: '蚂蚁组' }))
+    // the jobs table also gives this team's cells that title: the dropdown is the one drawn last
+    await userEvent.click((await screen.findAllByTitle('蚂蚁组')).at(-1)!)
     await waitFor(() => expect(spies.jobs).toHaveBeenLastCalledWith(expect.objectContaining({ status: '已结束', project_team_id: 1 }), false))
   })
 

@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Alert, Autocomplete, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material'
+import { Alert, Button, Modal, Select, Spin } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { departmentApi, type Department } from '../api'
 import { flattenWithPath } from '../deptTree'
 import { useToast } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { apiErrorMessage } from '@/utils/apiError'
 
 interface DepartmentDeleteDialogProps {
@@ -54,44 +55,57 @@ export function DepartmentDeleteDialog({ department, departments, onClose, onDel
   })
 
   return (
-    <Dialog open={!!department} onClose={close} maxWidth="sm" fullWidth>
-      <DialogTitle>{t('deptSettings.delete.title')}</DialogTitle>
-      <DialogContent>
-        {usageLoading || !usage ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><CircularProgress size={24} /></Box>
-        ) : hasProjects ? (
-          <Alert severity="warning">{t('deptSettings.delete.hasProjects', { name: department?.name, count: usage.project_count })}</Alert>
-        ) : usage.child_count > 0 ? (
-          <Alert severity="warning">{t('deptSettings.delete.hasChildren', { name: department?.name })}</Alert>
-        ) : inUse ? (
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="info">
-              {t('deptSettings.delete.inUse', { name: department?.name, members: usage.member_count, mappings: usage.mapping_count })}
-            </Alert>
-            <Autocomplete
-              options={flattenWithPath(departments).filter((d) => d.id !== department?.id)}
-              value={moveTo ? { id: moveTo.id, name: '', path: moveTo.path } : null}
-              onChange={(_, v) => setMoveTo(v ? { id: v.id, path: v.path } : null)}
-              getOptionLabel={(d) => d.path}
-              isOptionEqualToValue={(a, b) => a.id === b.id}
-              renderInput={(params) => <TextField {...params} required autoFocus label={t('deptSettings.delete.moveTo')} />}
-            />
-          </Box>
-        ) : (
-          <Typography>{t('deptSettings.delete.confirm', { name: department?.name })}</Typography>
-        )}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={close}>{t('common.action.cancel')}</Button>
+    <Modal
+      open={!!department}
+      title={t('deptSettings.delete.title')}
+      width={640}
+      onCancel={close}
+      destroyOnHidden
+      footer={[
+        <Button key="cancel" onClick={close}>{t('common.action.cancel')}</Button>,
         <Button
-          variant="contained"
-          color="error"
+          key="ok"
+          type="primary"
+          danger
           disabled={!usage || hasProjects || usage.child_count > 0 || deleteMutation.isPending || (inUse && !moveTo)}
           onClick={() => department && deleteMutation.mutate({ id: department.id, to: moveTo?.id })}
         >
           {inUse && !hasProjects ? t('deptSettings.delete.confirmMove') : t('common.action.delete')}
-        </Button>
-      </DialogActions>
-    </Dialog>
+        </Button>,
+      ]}
+    >
+      {usageLoading || !usage ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><Spin /></Box>
+      ) : hasProjects ? (
+        <Alert type="warning" showIcon title={t('deptSettings.delete.hasProjects', { name: department?.name, count: usage.project_count })} />
+      ) : usage.child_count > 0 ? (
+        <Alert type="warning" showIcon title={t('deptSettings.delete.hasChildren', { name: department?.name })} />
+      ) : inUse ? (
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Alert
+            type="info"
+            showIcon
+            title={t('deptSettings.delete.inUse', { name: department?.name, members: usage.member_count, mappings: usage.mapping_count })}
+          />
+          <Field label={t('deptSettings.delete.moveTo')} required>
+            <Select
+              showSearch
+              autoFocus
+              optionFilterProp="label"
+              value={moveTo?.id ?? null}
+              onChange={(id: number | null) => {
+                const picked = flattenWithPath(departments).find((d) => d.id === id)
+                setMoveTo(picked ? { id: picked.id, path: picked.path } : null)
+              }}
+              options={flattenWithPath(departments)
+                .filter((d) => d.id !== department?.id)
+                .map((d) => ({ value: d.id, label: d.path }))}
+            />
+          </Field>
+        </Box>
+      ) : (
+        <Text>{t('deptSettings.delete.confirm', { name: department?.name })}</Text>
+      )}
+    </Modal>
   )
 }

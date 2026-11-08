@@ -10,6 +10,17 @@ let spy: Spy
 beforeEach(() => { spy = vi.spyOn(recruitReportApi, 'hrPerformance').mockResolvedValue(ok(hrPerformance())) })
 afterEach(() => vi.restoreAllMocks())
 
+// antd keeps the clickable option in the popup and a hidden copy in the combobox's own listbox, so the
+// option is picked the way the conventions describe: by the title the popup draws it with.
+const pickOption = async (label: string) => {
+  const item = await waitFor(() => {
+    const node = document.querySelector(`.ant-select-item-option[title="${label}"]`)
+    if (!node) throw new Error(`option ${label} not open`)
+    return node as HTMLElement
+  })
+  await userEvent.click(item)
+}
+
 describe('HrPerformanceTab', () => {
   it('asks for the last 30 days and a stall of 14 days, and shows each recruiter with what they produced and hold', async () => {
     renderWithProviders(<HrPerformanceTab />)
@@ -56,7 +67,7 @@ describe('HrPerformanceTab', () => {
     renderWithProviders(<HrPerformanceTab />)
     await screen.findByText('小林')
     await userEvent.click(screen.getByRole('combobox', { name: '停滞阈值' }))
-    await userEvent.click(await screen.findByRole('option', { name: '30 天' }))
+    await pickOption('30 天')
     await waitFor(() => expect(spy).toHaveBeenLastCalledWith({ days: 30, stale_days: 30 }, false))
   })
 

@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material'
+import { Alert, AutoComplete, Button, Input, Modal } from 'antd'
 import { useToast } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { dateOnly } from '@/utils/date'
 import { projectApi, type ProjectOption } from '@/modules/project/api'
 import { allocationApi, type ProjectAssignment } from '../api'
@@ -17,6 +18,9 @@ interface Props {
   onClose: () => void
   onDone: () => void
 }
+
+// what a project is called in the picker: its name, and its code when it has one
+const projectLabel = (p: ProjectOption) => (p.code ? `${p.name} (${p.code})` : p.name)
 
 // Assignments that still run on or after the join date: the new one shares the person's time with them.
 function overlapping(existing: ProjectAssignment[], joinDate: string): ProjectAssignment[] {
@@ -36,11 +40,14 @@ export function JoinProjectDialog({ employee, project: fixedProject, onClose, on
   const employeeId = employee?.id
 
   const [project, setProject] = useState<ProjectOption | null>(null)
+  // what the picker shows: the chosen project's name while nothing is being typed
+  const [projectText, setProjectText] = useState('')
   const [role, setRole] = useState('')
   const [joinDate, setJoinDate] = useState('')
   const [shares, setShares] = useState<{ key: string; values: number[] } | null>(null)
   useEffect(() => {
     setProject(fixedProject ?? null)
+    setProjectText(fixedProject ? projectLabel(fixedProject) : '')
     setRole('')
     setJoinDate(dayjs().format('YYYY-MM-DD'))
     setShares(null)
@@ -90,43 +97,47 @@ export function JoinProjectDialog({ employee, project: fixedProject, onClose, on
   if (!employee) return null
   const sharesOk = overlap.length === 0 || sharesValid(rows)
   return (
-    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{t('allocation.dialog.joinProject')}</DialogTitle>
-      <DialogContent>
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Alert severity="info">{t('allocation.dialog.employee', { name: employee.name })}</Alert>
-          <Autocomplete
-            options={options}
-            getOptionLabel={(p) => (p.code ? `${p.name} (${p.code})` : p.name)}
-            isOptionEqualToValue={(a, b) => a.id === b.id}
-            value={project}
-            onChange={(_e, value) => setProject(value)}
-            disabled={!!fixedProject}
-            renderInput={(params) => <TextField {...params} label={t('allocation.dialog.project')} required />}
-          />
-          <TextField label={t('allocation.dialog.role')} value={role} onChange={(e) => setRole(e.target.value)} fullWidth />
-          <TextField
-            label={t('allocation.dialog.joinDate')}
-            required
-            type="date"
-            value={joinDate}
-            onChange={(e) => setJoinDate(e.target.value)}
-            fullWidth
-            slotProps={{ inputLabel: { shrink: true } }}
-          />
-          {overlap.length === 0 ? (
-            <Typography variant="body2" color="text.secondary">{t('allocation.dialog.singleProjectHint')}</Typography>
-          ) : (
-            <ShareEditor rows={rows} onChange={(k, pct) => setShares({ key, values: rows.map((r) => (r.key === k ? pct : r.pct)) })} />
-          )}
-        </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>{t('common.action.cancel')}</Button>
-        <Button variant="contained" onClick={() => mutation.mutate()} disabled={mutation.isPending || !project || !joinDate || !sharesOk}>
+    <Modal
+      open
+      title={t('allocation.dialog.joinProject')}
+      width={480}
+      onCancel={onClose}
+      footer={[
+        <Button key="cancel" onClick={onClose}>{t('common.action.cancel')}</Button>,
+        <Button key="ok" type="primary" onClick={() => mutation.mutate()} disabled={mutation.isPending || !project || !joinDate || !sharesOk}>
           {t('common.action.confirm')}
-        </Button>
-      </DialogActions>
-    </Dialog>
+        </Button>,
+      ]}
+    >
+      <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Alert type="info" showIcon title={t('allocation.dialog.employee', { name: employee.name })} />
+        <Field label={t('allocation.dialog.project')} required>
+          <AutoComplete
+            value={projectText}
+            options={options.map((p) => ({ value: projectLabel(p) }))}
+            // one of the listed projects is what can be joined; anything typed else is not a choice
+            onChange={(text: string) => {
+              setProjectText(text)
+              setProject(options.find((p) => projectLabel(p) === text) ?? null)
+            }}
+            filterOption={(input, option) => String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())}
+            // a chosen project can be taken back, as the autocomplete of the MUI days allowed
+            allowClear
+            disabled={!!fixedProject}
+          />
+        </Field>
+        <Field label={t('allocation.dialog.role')}>
+          <Input value={role} onChange={(e) => setRole(e.target.value)} />
+        </Field>
+        <Field label={t('allocation.dialog.joinDate')} required>
+          <Input type="date" value={joinDate} onChange={(e) => setJoinDate(e.target.value)} />
+        </Field>
+        {overlap.length === 0 ? (
+          <Text variant="body2" color="text.secondary">{t('allocation.dialog.singleProjectHint')}</Text>
+        ) : (
+          <ShareEditor rows={rows} onChange={(k, pct) => setShares({ key, values: rows.map((r) => (r.key === k ? pct : r.pct)) })} />
+        )}
+      </Box>
+    </Modal>
   )
 }

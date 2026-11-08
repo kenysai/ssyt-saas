@@ -1,12 +1,20 @@
 import { useState } from 'react'
-import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, FormHelperText, IconButton, Switch, TextField, Typography } from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Star as StarIcon, Block as BlockIcon, CheckCircleOutlined as EnableIcon } from '@mui/icons-material'
+import { Button, Divider, Input, Modal, Switch, Tag } from 'antd'
+import {
+  PlusOutlined as AddIcon,
+  EditOutlined as EditIcon,
+  DeleteOutlined as DeleteIcon,
+  StarOutlined as StarIcon,
+  StopOutlined as BlockIcon,
+  CheckCircleOutlined as EnableIcon,
+} from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
+import { Box, Field, Text } from '@/ui'
 import { companyApi, type Company, type CreateCompanyRequest } from '../api'
 
 const EMPTY_FORM = {
@@ -16,6 +24,10 @@ const EMPTY_FORM = {
 }
 const MIN_VALID_DAYS = 1
 const MAX_VALID_DAYS = 90
+
+// One field to a row; the employee-number width and the next number stand side by side.
+const FORM_FIELDS = { display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }
+const FORM_ROW = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }
 
 export function CompanySettings() {
   const toast = useToast()
@@ -120,14 +132,14 @@ export function CompanySettings() {
       minWidth: 240,
       renderCell: (p) => (
         <Box sx={{ minWidth: 0, lineHeight: 1.4 }}>
-          <Typography variant="body2" noWrap>{p.row.name}</Typography>
+          <Text variant="body2" noWrap>{p.row.name}</Text>
           {/* what the offer letter calls the company and the phone it ends with: the company as an issuer of offers */}
-          <Typography variant="caption" color="text.secondary" component="div" noWrap>
+          <Text variant="caption" color="text.secondary" component="div" noWrap>
             {[
               p.row.display_name && p.row.display_name !== p.row.name ? p.row.display_name : '',
               p.row.hr_phone || t('company.label.noPhone'),
             ].filter(Boolean).join(' · ')}
-          </Typography>
+          </Text>
         </Box>
       ),
     },
@@ -139,7 +151,7 @@ export function CompanySettings() {
       headerName: t('company.column.wecom'),
       width: 130,
       renderCell: (p) => (
-        <Chip size="small" color={p.row.is_wecom_synced ? 'success' : 'default'} label={p.row.is_wecom_synced ? t('company.status.yes') : t('company.status.no')} />
+        <Tag color={p.row.is_wecom_synced ? 'success' : 'default'}>{p.row.is_wecom_synced ? t('company.status.yes') : t('company.status.no')}</Tag>
       ),
     },
     { field: 'employee_count', headerName: t('company.column.count'), width: 90 },
@@ -149,8 +161,8 @@ export function CompanySettings() {
       width: 150,
       renderCell: (p) => (
         <Box sx={{ display: 'flex', gap: 0.5 }}>
-          <Chip size="small" color={p.row.is_active ? 'success' : 'default'} label={p.row.is_active ? t('company.status.active') : t('company.status.inactive')} />
-          {p.row.is_default && <Chip size="small" color="primary" variant="outlined" label={t('company.status.default')} />}
+          <Tag color={p.row.is_active ? 'success' : 'default'}>{p.row.is_active ? t('company.status.active') : t('company.status.inactive')}</Tag>
+          {p.row.is_default && <Tag color="blue" variant="outlined">{t('company.status.default')}</Tag>}
         </Box>
       ),
     },
@@ -164,30 +176,48 @@ export function CompanySettings() {
       sortable: false,
       renderCell: (p) => (
         <>
-          <IconButton
+          <Button
+            type="text"
             size="small"
             aria-label={t('company.action.setDefault')}
             disabled={p.row.is_default || !p.row.is_active || stateMutation.isPending}
+            icon={<StarIcon aria-hidden />}
             onClick={() => stateMutation.mutate({ id: p.row.id, action: 'default' })}
-          >
-            <StarIcon fontSize="small" />
-          </IconButton>
+          />
           {p.row.is_active ? (
-            <IconButton
+            <Button
+              type="text"
               size="small"
               aria-label={t('company.action.disable')}
               disabled={p.row.is_default || stateMutation.isPending}
+              icon={<BlockIcon aria-hidden />}
               onClick={() => stateMutation.mutate({ id: p.row.id, action: 'disable' })}
-            >
-              <BlockIcon fontSize="small" />
-            </IconButton>
+            />
           ) : (
-            <IconButton size="small" aria-label={t('company.action.enable')} disabled={stateMutation.isPending} onClick={() => stateMutation.mutate({ id: p.row.id, action: 'enable' })}>
-              <EnableIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text"
+              size="small"
+              aria-label={t('company.action.enable')}
+              disabled={stateMutation.isPending}
+              icon={<EnableIcon aria-hidden />}
+              onClick={() => stateMutation.mutate({ id: p.row.id, action: 'enable' })}
+            />
           )}
-          <IconButton size="small" aria-label={t('company.action.edit')} onClick={() => openDialog(p.row)}><EditIcon fontSize="small" /></IconButton>
-          <IconButton size="small" color="error" aria-label={t('company.action.delete')} onClick={() => setDeleteConfirm(p.row)}><DeleteIcon fontSize="small" /></IconButton>
+          <Button
+            type="text"
+            size="small"
+            aria-label={t('company.action.edit')}
+            icon={<EditIcon aria-hidden />}
+            onClick={() => openDialog(p.row)}
+          />
+          <Button
+            type="text"
+            size="small"
+            danger
+            aria-label={t('company.action.delete')}
+            icon={<DeleteIcon aria-hidden />}
+            onClick={() => setDeleteConfirm(p.row)}
+          />
         </>
       ),
     })
@@ -196,99 +226,102 @@ export function CompanySettings() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
-        <Typography variant="h6">{t('company.title')}</Typography>
+        <Text variant="h6">{t('company.title')}</Text>
         {canEdit && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => openDialog(null)}>{t('company.action.add')}</Button>
+          <Button type="primary" icon={<AddIcon aria-hidden />} onClick={() => openDialog(null)}>{t('company.action.add')}</Button>
         )}
       </Box>
       <Box sx={{ flex: 1, minHeight: 320, display: 'flex', flexDirection: 'column' }}>
         <DataTable rows={companies} columns={columns} hideFooter rowHeight={56} localeText={{ noRowsLabel: t('company.message.empty') }} />
       </Box>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{editing ? t('company.dialog.edit') : t('company.dialog.create')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-            <TextField required fullWidth label={t('company.field.name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <TextField fullWidth label={t('company.field.prefix')} value={form.prefix} onChange={(e) => setForm({ ...form, prefix: e.target.value })} />
-            <Box sx={{ display: 'flex', gap: 2 }}>
-              <TextField fullWidth type="number" label={t('company.field.width')} value={form.width} slotProps={{ htmlInput: { min: 1, max: 12 } }} onChange={(e) => setForm({ ...form, width: e.target.value })} />
-              <TextField fullWidth type="number" label={t('company.field.next')} value={form.next} slotProps={{ htmlInput: { min: 0 } }} onChange={(e) => setForm({ ...form, next: e.target.value })} />
+      <Modal
+        open={dialogOpen}
+        title={editing ? t('company.dialog.edit') : t('company.dialog.create')}
+        width={480}
+        onCancel={() => setDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={handleSave} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>,
+        ]}
+      >
+        <Box sx={FORM_FIELDS}>
+          <Field label={t('company.field.name')} required>
+            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          </Field>
+          <Field label={t('company.field.prefix')}>
+            <Input value={form.prefix} onChange={(e) => setForm({ ...form, prefix: e.target.value })} />
+          </Field>
+          <Box sx={FORM_ROW}>
+            <Field label={t('company.field.width')}>
+              <Input type="number" min={1} max={12} value={form.width} onChange={(e) => setForm({ ...form, width: e.target.value })} />
+            </Field>
+            <Field label={t('company.field.next')}>
+              <Input type="number" min={0} value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
+            </Field>
+          </Box>
+          <Text variant="body2" color="text.secondary">{t('company.message.previewNext', { no: preview })}</Text>
+          <Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Switch aria-label={t('company.field.wecom')} checked={form.wecom} onChange={(checked) => setForm({ ...form, wecom: checked })} />
+              <Text variant="body2">{t('company.field.wecom')}</Text>
             </Box>
-            <Typography variant="body2" color="text.secondary">{t('company.message.previewNext', { no: preview })}</Typography>
-            <Box>
-              <FormControlLabel
-                control={<Switch checked={form.wecom} onChange={(e) => setForm({ ...form, wecom: e.target.checked })} />}
-                label={t('company.field.wecom')}
-              />
-              <FormHelperText sx={{ mt: 0, ml: 0 }}>{t('company.field.wecomHint')}</FormHelperText>
-            </Box>
-            <Divider />
-            <Box>
-              <Typography variant="subtitle2">{t('company.dialog.offerGroup')}</Typography>
-              <Typography variant="caption" color="text.secondary">{t('company.message.offerGroupHint')}</Typography>
-            </Box>
-            <TextField
-              fullWidth
-              label={t('company.field.displayName')}
-              value={form.displayName}
+            <Text variant="caption" color="text.secondary" component="div">{t('company.field.wecomHint')}</Text>
+          </Box>
+          <Divider style={{ margin: 0 }} />
+          <Box>
+            <Text variant="subtitle2">{t('company.dialog.offerGroup')}</Text>
+            <Text variant="caption" color="text.secondary" component="div">{t('company.message.offerGroupHint')}</Text>
+          </Box>
+          <Field label={t('company.field.displayName')} helperText={t('company.field.displayNameHint')}>
+            <Input
               placeholder={form.name}
-              helperText={t('company.field.displayNameHint')}
-              slotProps={{ htmlInput: { maxLength: 128 } }}
+              maxLength={128}
+              value={form.displayName}
               onChange={(e) => setForm({ ...form, displayName: e.target.value })}
             />
-            <TextField
-              fullWidth
-              label={t('company.field.hrPhone')}
+          </Field>
+          <Field label={t('company.field.hrPhone')} helperText={t('company.field.hrPhoneHint')}>
+            <Input
+              maxLength={32}
               value={form.hrPhone}
-              helperText={t('company.field.hrPhoneHint')}
-              slotProps={{ htmlInput: { maxLength: 32 } }}
               onChange={(e) => setForm({ ...form, hrPhone: e.target.value })}
             />
-            <TextField
-              fullWidth
-              label={t('company.field.offerPayrollBank')}
+          </Field>
+          <Field label={t('company.field.offerPayrollBank')} helperText={t('company.field.offerPayrollBankHint')}>
+            <Input
+              maxLength={64}
               value={form.payrollBank}
-              helperText={t('company.field.offerPayrollBankHint')}
-              slotProps={{ htmlInput: { maxLength: 64 } }}
               onChange={(e) => setForm({ ...form, payrollBank: e.target.value })}
             />
-            <TextField
-              fullWidth
-              multiline
-              minRows={2}
-              label={t('company.field.offerInternshipClause')}
+          </Field>
+          <Field label={t('company.field.offerInternshipClause')} helperText={t('company.field.offerInternshipClauseHint')}>
+            <Input.TextArea
+              autoSize={{ minRows: 2 }}
+              maxLength={500}
               value={form.internshipClause}
-              helperText={t('company.field.offerInternshipClauseHint')}
-              slotProps={{ htmlInput: { maxLength: 500 } }}
               onChange={(e) => setForm({ ...form, internshipClause: e.target.value })}
             />
-            <TextField
-              fullWidth
+          </Field>
+          <Field label={t('company.field.offerValidDays')} helperText={t('company.field.offerValidDaysHint')}>
+            <Input
               type="number"
-              label={t('company.field.offerValidDays')}
+              min={MIN_VALID_DAYS}
+              max={MAX_VALID_DAYS}
               value={form.validDays}
-              helperText={t('company.field.offerValidDaysHint')}
-              slotProps={{ htmlInput: { min: MIN_VALID_DAYS, max: MAX_VALID_DAYS } }}
               onChange={(e) => setForm({ ...form, validDays: e.target.value })}
             />
-            <TextField
-              fullWidth
-              multiline
-              minRows={3}
-              label={t('company.field.offerDocuments')}
+          </Field>
+          <Field label={t('company.field.offerDocuments')} helperText={t('company.field.offerDocumentsHint')}>
+            <Input.TextArea
+              autoSize={{ minRows: 3 }}
+              maxLength={2000}
               value={form.documents}
-              helperText={t('company.field.offerDocumentsHint')}
-              slotProps={{ htmlInput: { maxLength: 2000 } }}
               onChange={(e) => setForm({ ...form, documents: e.target.value })}
             />
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSave} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
+          </Field>
+        </Box>
+      </Modal>
 
       <ConfirmDialog
         open={!!deleteConfirm}

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { Api, gridRow, t, toast, uniq } from './helpers'
+import { Api, gridRow, optionItem, pickOption, selectBox, t, toast, uniq } from './helpers'
 
 interface WorkplaceRow { id: number; name: string; type: string; company_id: number | null; client_id: number | null; address: string; is_active: boolean; employee_count: number }
 interface CityRow { id: number; name: string; is_active: boolean }
@@ -34,7 +34,7 @@ test.describe('workplaces (system settings)', () => {
     await expect(page.getByText(t('workplace.title'), { exact: true })).toBeVisible()
     // only this test's company, so the grid holds a handful of rows whatever the other specs left behind
     await page.getByRole('combobox', { name: t('workplace.filter.company') }).click()
-    await page.getByRole('option', { name: companyName, exact: true }).click()
+    await pickOption(page, companyName)
   }
 
   test('create with an address, edit (moving it to another company), refuse a duplicate name, and a workplace in use cannot be deleted', async ({ page }) => {
@@ -46,7 +46,7 @@ test.describe('workplaces (system settings)', () => {
     // create
     await page.getByRole('button', { name: t('workplace.action.add') }).click()
     let dialog = page.getByRole('dialog')
-    await expect(dialog.getByRole('combobox', { name: t('workplace.field.company') })).toHaveText(company.name) // the toolbar filter is the starting choice
+    await expect(selectBox(dialog, t('workplace.field.company'))).toContainText(company.name) // the toolbar filter is the starting choice
     await dialog.getByLabel(t('workplace.field.name')).fill(name)
     await dialog.getByLabel(t('workplace.field.address')).fill('浦东新区世纪大道 1 号')
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
@@ -62,7 +62,7 @@ test.describe('workplaces (system settings)', () => {
     // edit: the owner may move to another company
     await row.getByRole('button', { name: t('workplace.action.edit') }).click()
     dialog = page.getByRole('dialog')
-    await expect(dialog.getByRole('combobox', { name: t('workplace.field.company') })).toHaveText(company.name)
+    await expect(selectBox(dialog, t('workplace.field.company'))).toContainText(company.name)
     await dialog.getByLabel(t('workplace.field.address')).fill('浦东新区世纪大道 2 号')
     await dialog.getByRole('switch', { name: t('workplace.field.active') }).click()
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
@@ -117,10 +117,10 @@ test.describe('workplaces (system settings)', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel(t('workplace.field.name')).fill(name)
     await dialog.getByRole('combobox', { name: t('workplace.field.type') }).click()
-    await page.getByRole('option', { name: t('workplace.label.onsite'), exact: true }).click()
+    await pickOption(page, t('workplace.label.onsite'))
     await expect(dialog.getByRole('combobox', { name: t('workplace.field.company') })).toHaveCount(0)
     await dialog.getByRole('combobox', { name: t('workplace.field.client') }).click()
-    await page.getByRole('option', { name: client.name, exact: true }).click()
+    await pickOption(page, client.name)
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
     await expect(toast(page, t('workplace.toast.createSuccess'))).toBeVisible()
 
@@ -143,10 +143,10 @@ test.describe('workplaces (system settings)', () => {
     await openWorkplaces(page, company.name)
     await page.getByRole('button', { name: t('workplace.action.add') }).click()
     let dialog = page.getByRole('dialog')
-    await expect(dialog.getByRole('combobox', { name: t('workplace.field.type') })).toHaveText(t('workplace.label.own')) // the default
+    await expect(selectBox(dialog, t('workplace.field.type'))).toContainText(t('workplace.label.own')) // the default
     await dialog.getByLabel(t('workplace.field.name')).fill(bei)
     await dialog.getByRole('combobox', { name: t('workplace.field.type') }).click()
-    await page.getByRole('option', { name: t('workplace.label.isv'), exact: true }).click()
+    await pickOption(page, t('workplace.label.isv'))
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
     await expect(toast(page, t('workplace.toast.createSuccess'))).toBeVisible()
     const created = (await api.get<WorkplaceRow[]>(`/api/workplaces?company_id=${company.id}`)).find((w) => w.name === bei)!
@@ -158,21 +158,21 @@ test.describe('workplaces (system settings)', () => {
     await expect.poll(order).toEqual([an.name, zhang.name, bei])
 
     // the type filter
-    await page.getByRole('combobox', { name: t('workplace.filter.type') }).click()
-    await page.getByRole('option', { name: t('workplace.label.isv'), exact: true }).click()
+    await page.getByRole('combobox', { name: t('workplace.filter.type'), exact: true }).click()
+    await pickOption(page, t('workplace.label.isv'))
     await expect.poll(order).toEqual([bei])
-    await page.getByRole('combobox', { name: t('workplace.filter.type') }).click()
-    await page.getByRole('option', { name: t('workplace.label.own'), exact: true }).click()
+    await page.getByRole('combobox', { name: t('workplace.filter.type'), exact: true }).click()
+    await pickOption(page, t('workplace.label.own'))
     await expect.poll(order).toEqual([an.name, zhang.name])
-    await page.getByRole('combobox', { name: t('workplace.filter.type') }).click()
-    await page.getByRole('option', { name: t('common.option.all'), exact: true }).click()
+    await page.getByRole('combobox', { name: t('workplace.filter.type'), exact: true }).click()
+    await pickOption(page, t('common.option.all'))
 
     // turned into a 我司 workplace, it moves in between by pinyin (北 bei)
     await gridRow(page, bei).getByRole('button', { name: t('workplace.action.edit') }).click()
     dialog = page.getByRole('dialog')
-    await expect(dialog.getByRole('combobox', { name: t('workplace.field.type') })).toHaveText(t('workplace.label.isv'))
+    await expect(selectBox(dialog, t('workplace.field.type'))).toContainText(t('workplace.label.isv'))
     await dialog.getByRole('combobox', { name: t('workplace.field.type') }).click()
-    await page.getByRole('option', { name: t('workplace.label.own'), exact: true }).click()
+    await pickOption(page, t('workplace.label.own'))
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
     await expect(toast(page, t('workplace.toast.updateSuccess'))).toBeVisible()
     await expect.poll(order).toEqual([an.name, bei, zhang.name])
@@ -249,7 +249,7 @@ test.describe('base cities (system settings)', () => {
     await page.getByRole('button', { name: t('employee.action.add') }).click()
     const form = page.getByRole('dialog')
     await form.getByRole('combobox', { name: t('employee.field.baseCity') }).fill(name)
-    await expect(page.getByRole('option', { name, exact: true })).toBeVisible()
+    await expect(optionItem(page, name)).toBeVisible()
   })
 
   test('move a city down: the new order is saved', async ({ page }) => {

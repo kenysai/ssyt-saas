@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { Box, CircularProgress, Typography } from '@mui/material'
+import { Spin } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { meApi } from '@/modules/user/api'
 import { useToast } from '@/components/useToast'
+import { Box, Text } from '@/ui'
 import { apiErrorMessage, envelopeErrorMessage } from '@/utils/apiError'
 
 export function WeComBindCallbackPage() {
@@ -47,10 +48,10 @@ export function WeComBindCallbackPage() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', py: 8 }}>
-      <CircularProgress />
-      <Typography variant="body2" sx={{ mt: 2 }} color="text.secondary">
+      <Spin />
+      <Text variant="body2" sx={{ mt: 2 }} color="text.secondary">
         {t('settings.wecomBind.binding')}
-      </Typography>
+      </Text>
     </Box>
   )
 }

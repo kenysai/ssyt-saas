@@ -1,11 +1,11 @@
-import { useState } from 'react'
-import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, MenuItem, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography,
-} from '@mui/material'
-import { Close as CloseIcon, UploadFile as UploadIcon } from '@mui/icons-material'
+import { useRef, useState } from 'react'
+import { Alert, Button, Modal, Select } from 'antd'
+import { CloseOutlined as CloseIcon, UploadOutlined as UploadIcon } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, InfoHint, useToast } from '@/components'
+import { Box, Field, Text } from '@/ui'
+import palette from '@/theme/palette'
 import {
   RESERVE_DIRECTIONS, RESERVE_REASONS, SOURCES, candidateApi, jobApi, type ArchiveRecord, type IntakeEvent, type Job, type TrashDuplicate,
 } from '../api'
@@ -25,6 +25,9 @@ interface ResumeUploadDialogProps {
 
 // The note a talent-pool candidate is activated with when the duplicate check finds them (stored on the timeline).
 const POOL_HIT_NOTE = '查重命中储备人才库，直接激活'
+
+// The mutually exclusive choices are a row of buttons, the chosen one marked by `aria-pressed`.
+const CHOICES = { display: 'flex', gap: 1 }
 
 // A resume whose person is already in the recycle bin: keep the new record, or switch to the old one (whose
 // interviews and history come back). The new one is moved to the bin first: restoring checks that the phone number is
@@ -52,23 +55,28 @@ function TrashDuplicateNotice({ saved, old, onResolved }: { saved: IntakeEvent; 
   }
 
   if (result) {
-    return <Alert severity={result === 'switched' ? 'success' : 'info'}>{t(result === 'switched' ? 'recruit.intake.trash.switched' : 'recruit.intake.trash.kept', { id: old.id, name: old.name })}</Alert>
+    return <Alert type={result === 'switched' ? 'success' : 'info'} title={t(result === 'switched' ? 'recruit.intake.trash.switched' : 'recruit.intake.trash.kept', { id: old.id, name: old.name })} />
   }
   return (
-    <Alert
-      severity="warning"
-      action={
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button size="small" color="inherit" disabled={busy} onClick={() => setResult('kept')}>{t('recruit.intake.trash.keepNew')}</Button>
-          <Button size="small" color="inherit" variant="outlined" disabled={busy} onClick={() => setAsking(true)}>{t('recruit.intake.trash.useOld')}</Button>
-        </Box>
-      }
-    >
-      <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('recruit.intake.trash.title')}</Typography>
-      <Typography variant="body2">
-        {t('recruit.intake.trash.detail', { id: old.id, name: old.name, status: old.current_status || '-', time: formatDateTime(old.deleted_at) })}
-      </Typography>
-      <Typography variant="caption">{t('recruit.intake.trash.advice')}</Typography>
+    <>
+      <Alert
+        type="warning"
+        action={
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button size="small" type="text" disabled={busy} onClick={() => setResult('kept')}>{t('recruit.intake.trash.keepNew')}</Button>
+            <Button size="small" disabled={busy} onClick={() => setAsking(true)}>{t('recruit.intake.trash.useOld')}</Button>
+          </Box>
+        }
+        title={<Text variant="body2" sx={{ fontWeight: 600 }}>{t('recruit.intake.trash.title')}</Text>}
+        description={
+          <>
+            <Text variant="body2" component="div">
+              {t('recruit.intake.trash.detail', { id: old.id, name: old.name, status: old.current_status || '-', time: formatDateTime(old.deleted_at) })}
+            </Text>
+            <Text variant="caption" component="div">{t('recruit.intake.trash.advice')}</Text>
+          </>
+        }
+      />
       <ConfirmDialog
         open={asking}
         title={t('recruit.intake.trash.confirmTitle')}
@@ -79,7 +87,7 @@ function TrashDuplicateNotice({ saved, old, onResolved }: { saved: IntakeEvent; 
         onConfirm={switchToOld}
         onCancel={() => setAsking(false)}
       />
-    </Alert>
+    </>
   )
 }
 
@@ -105,20 +113,23 @@ function PoolDedupHit({ dedup, jobId, onOpen, onActivated }: { dedup: IntakeEven
     }
   }
 
-  if (activated) return <Alert severity="success">{t('recruit.intake.dedup.activated', { name: dedup.existing_name ?? '' })}</Alert>
+  if (activated) return <Alert type="success" title={t('recruit.intake.dedup.activated', { name: dedup.existing_name ?? '' })} />
   return (
     <Alert
-      severity="warning"
+      type="warning"
       action={
         <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button size="small" color="inherit" onClick={() => onOpen?.(id)}>{t('recruit.intake.dedup.viewPool')}</Button>
-          {jobId && <Button size="small" color="inherit" variant="outlined" disabled={busy} onClick={activate}>{t('recruit.intake.dedup.activate')}</Button>}
+          <Button size="small" type="text" onClick={() => onOpen?.(id)}>{t('recruit.intake.dedup.viewPool')}</Button>
+          {jobId && <Button size="small" disabled={busy} onClick={activate}>{t('recruit.intake.dedup.activate')}</Button>}
         </Box>
       }
-    >
-      {t('recruit.intake.dedup.inPool', { name: dedup.existing_name ?? '' })}
-      {dedup.existing_reserved_at && ` (${t('recruit.intake.dedup.reservedOn', { date: formatDateTime(dedup.existing_reserved_at).slice(0, 10) })}${dedup.existing_reserve_reason ? t('recruit.intake.dedup.reservedReason', { reason: reasonLabel(t, dedup.existing_reserve_reason) }) : ''})`}
-    </Alert>
+      title={
+        <>
+          {t('recruit.intake.dedup.inPool', { name: dedup.existing_name ?? '' })}
+          {dedup.existing_reserved_at && ` (${t('recruit.intake.dedup.reservedOn', { date: formatDateTime(dedup.existing_reserved_at).slice(0, 10) })}${dedup.existing_reserve_reason ? t('recruit.intake.dedup.reservedReason', { reason: reasonLabel(t, dedup.existing_reserve_reason) }) : ''})`}
+        </>
+      }
+    />
   )
 }
 
@@ -141,6 +152,7 @@ export function ResumeUploadDialog({ onClose, onManual, onOpenCandidate, default
   const [saved, setSaved] = useState<IntakeEvent | null>(null)
   const [dedup, setDedup] = useState<IntakeEvent | null>(null)
   const [archive, setArchive] = useState<IntakeEvent | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
 
   const { data: jobsRes } = useQuery({ queryKey: ['jobs', 'open'], queryFn: () => jobApi.list({ status: '招聘中' }) })
   const jobs = listOf<Job>(jobsRes)
@@ -195,149 +207,215 @@ export function ResumeUploadDialog({ onClose, onManual, onOpenCandidate, default
     : saved ? t(saved.scope === 'pool' ? 'recruit.intake.upload.savedPool' : saved.analysis_status === 'analyzing' ? 'recruit.intake.upload.savedAnalyzing' : 'recruit.intake.upload.savedScored', { name: saved.name ?? '', score: saved.total_score ?? 0 })
     : t('recruit.intake.upload.finished')
 
+  const jobOptions = [
+    ...(jobs.length === 0 ? [{ value: '', label: t('recruit.message.noOpenJob'), disabled: true }] : []),
+    ...jobs.map((j) => ({ value: String(j.id), label: `${j.project_team_name} - ${j.title}` })),
+  ]
+
   return (
-    <Dialog open onClose={running ? undefined : onClose} maxWidth="md" fullWidth>
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Box sx={{ display: 'flex', alignItems: 'center' }}>
-          {title}
-          <InfoHint title={t('recruit.intake.upload.hint')} />
+    <Modal
+      open
+      closable={false}
+      width={640}
+      onCancel={running ? undefined : onClose}
+      title={
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            {title}
+            <InfoHint title={t('recruit.intake.upload.hint')} />
+          </Box>
+          <Button
+            type="text"
+            size="small"
+            aria-label={t('common.action.close')}
+            icon={<CloseIcon />}
+            disabled={running}
+            onClick={onClose}
+          />
         </Box>
-        <IconButton size="small" aria-label={t('common.action.close')} disabled={running} onClick={onClose}><CloseIcon /></IconButton>
-      </DialogTitle>
-      <DialogContent>
-        {phase === 'form' ? (
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Paper variant="outlined" sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2, borderStyle: 'dashed' }}>
-              <UploadIcon color="primary" />
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{file ? file.name : t('recruit.intake.upload.chooseFile')}</Typography>
-                <Typography variant="caption" color="text.secondary">{t('recruit.intake.upload.fileHint', { max_mb: MAX_FILE_BYTES >> 20 })}</Typography>
-              </Box>
-              {file && <Button size="small" color="error" onClick={() => setFile(null)}>{t('recruit.intake.upload.clearFile')}</Button>}
-              <Button component="label" variant="outlined" size="small">
-                {t('recruit.intake.upload.pick')}
-                <input
-                  type="file"
-                  hidden
-                  accept={RESUME_ACCEPT}
-                  aria-label={t('recruit.intake.upload.fileInput')}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0] ?? null
-                    e.target.value = ''
-                    if (f && !isResumeFile(f.name)) return toast.error(t('recruit.intake.message.fileTypeHint'))
-                    setFile(f)
-                  }}
-                />
+      }
+      footer={phase === 'form' ? [
+        <Button key="cancel" onClick={onClose}>{t('common.action.cancel')}</Button>,
+        <Button key="ok" type="primary" onClick={() => submit(false)} disabled={!file || (scope === 'pipeline' && !jobId)}>
+          {t(scope === 'pool' ? 'recruit.intake.upload.submitPool' : 'recruit.intake.upload.submit')}
+        </Button>,
+      ] : running ? [
+        <Button key="working" disabled>{t('recruit.intake.upload.working')}</Button>,
+      ] : [
+        ...(!saved && !archive ? [<Button key="back" onClick={back}>{t('recruit.intake.upload.back')}</Button>] : []),
+        <Button key="next" onClick={next}>{t('recruit.intake.upload.next')}</Button>,
+        <Button key="done" type="primary" onClick={onClose}>{t('recruit.intake.upload.done')}</Button>,
+      ]}
+    >
+      {phase === 'form' ? (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Box sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2, border: '1px dashed', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
+            <UploadIcon aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Text variant="body2" sx={{ fontWeight: 600 }} noWrap>{file ? file.name : t('recruit.intake.upload.chooseFile')}</Text>
+              <Text variant="caption" color="text.secondary">{t('recruit.intake.upload.fileHint', { max_mb: MAX_FILE_BYTES >> 20 })}</Text>
+            </Box>
+            {file && <Button size="small" danger onClick={() => setFile(null)}>{t('recruit.intake.upload.clearFile')}</Button>}
+            <Button size="small" onClick={() => fileInput.current?.click()}>{t('recruit.intake.upload.pick')}</Button>
+            <input
+              ref={fileInput}
+              type="file"
+              hidden
+              accept={RESUME_ACCEPT}
+              aria-label={t('recruit.intake.upload.fileInput')}
+              onChange={(e) => {
+                const f = e.target.files?.[0] ?? null
+                e.target.value = ''
+                if (f && !isResumeFile(f.name)) return toast.error(t('recruit.intake.message.fileTypeHint'))
+                setFile(f)
+              }}
+            />
+          </Box>
+          <Box>
+            <Text variant="caption" color="text.secondary">{t('recruit.intake.upload.scopeLabel')}</Text>
+            <Box role="group" aria-label={t('recruit.intake.upload.scopeLabel')} sx={CHOICES}>
+              <Button
+                size="small"
+                aria-pressed={scope === 'pipeline'}
+                type={scope === 'pipeline' ? 'primary' : 'default'}
+                onClick={() => setScope('pipeline')}
+              >
+                {t('recruit.intake.upload.scopePipeline')}
               </Button>
-            </Paper>
-            <Box>
-              <Typography variant="caption" color="text.secondary">{t('recruit.intake.upload.scopeLabel')}</Typography>
-              <Box>
-                <ToggleButtonGroup exclusive size="small" value={scope} onChange={(_, v: 'pipeline' | 'pool' | null) => v && setScope(v)} aria-label={t('recruit.intake.upload.scopeLabel')}>
-                  <ToggleButton value="pipeline">{t('recruit.intake.upload.scopePipeline')}</ToggleButton>
-                  <ToggleButton value="pool">{t('recruit.intake.upload.scopePool')}</ToggleButton>
-                </ToggleButtonGroup>
+              <Button
+                size="small"
+                aria-pressed={scope === 'pool'}
+                type={scope === 'pool' ? 'primary' : 'default'}
+                onClick={() => setScope('pool')}
+              >
+                {t('recruit.intake.upload.scopePool')}
+              </Button>
+            </Box>
+          </Box>
+          {scope === 'pipeline' ? (
+            <Box sx={{ display: 'flex', gap: 2 }}>
+              <Box sx={{ flex: 1 }}>
+                <Field label={t('recruit.intake.upload.targetJob')} required>
+                  <Select value={jobId} onChange={(value: string) => setJobId(value)} options={jobOptions} />
+                </Field>
+              </Box>
+              <Box sx={{ flex: 1 }}>
+                <Field label={t('recruit.field.source')}>
+                  <Select
+                    value={source}
+                    onChange={(value: string) => setSource(value)}
+                    options={SOURCES.map((s) => ({ value: s, label: sourceLabel(t, s) }))}
+                  />
+                </Field>
               </Box>
             </Box>
-            {scope === 'pipeline' ? (
+          ) : (
+            <>
+              <Alert type="warning" title={t('recruit.intake.upload.poolHint')} />
               <Box sx={{ display: 'flex', gap: 2 }}>
-                <TextField select fullWidth required label={t('recruit.intake.upload.targetJob')} value={jobId} onChange={(e) => setJobId(e.target.value)}>
-                  {jobs.length === 0 && <MenuItem disabled value="">{t('recruit.message.noOpenJob')}</MenuItem>}
-                  {jobs.map((j) => <MenuItem key={j.id} value={String(j.id)}>{`${j.project_team_name} - ${j.title}`}</MenuItem>)}
-                </TextField>
-                <TextField select fullWidth label={t('recruit.field.source')} value={source} onChange={(e) => setSource(e.target.value)}>
-                  {SOURCES.map((s) => <MenuItem key={s} value={s}>{sourceLabel(t, s)}</MenuItem>)}
-                </TextField>
+                <Box sx={{ flex: 1 }}>
+                  <Field label={t('recruit.field.direction')}>
+                    <Select
+                      value={reserveDirection}
+                      onChange={(value: string) => setReserveDirection(value)}
+                      options={[
+                        { value: '', label: t('recruit.label.directionAny') },
+                        ...RESERVE_DIRECTIONS.map((d) => ({ value: d, label: directionLabel(t, d) })),
+                      ]}
+                    />
+                  </Field>
+                </Box>
+                <Box sx={{ flex: 1 }}>
+                  <Field label={t('recruit.field.reserveReason')}>
+                    <Select
+                      value={reserveReason}
+                      onChange={(value: string) => setReserveReason(value)}
+                      options={[
+                        { value: '', label: t('recruit.label.reasonUnset') },
+                        ...RESERVE_REASONS.map((r) => ({ value: r, label: reasonLabel(t, r) })),
+                      ]}
+                    />
+                  </Field>
+                </Box>
+                <Box sx={{ flex: 1 }}>
+                  <Field label={t('recruit.field.source')}>
+                    <Select
+                      value={source}
+                      onChange={(value: string) => setSource(value)}
+                      options={SOURCES.map((s) => ({ value: s, label: sourceLabel(t, s) }))}
+                    />
+                  </Field>
+                </Box>
               </Box>
-            ) : (
-              <>
-                <Alert severity="warning">{t('recruit.intake.upload.poolHint')}</Alert>
-                <Box sx={{ display: 'flex', gap: 2 }}>
-                  <TextField select fullWidth label={t('recruit.field.direction')} value={reserveDirection} onChange={(e) => setReserveDirection(e.target.value)}>
-                    <MenuItem value="">{t('recruit.label.directionAny')}</MenuItem>
-                    {RESERVE_DIRECTIONS.map((d) => <MenuItem key={d} value={d}>{directionLabel(t, d)}</MenuItem>)}
-                  </TextField>
-                  <TextField select fullWidth label={t('recruit.field.reserveReason')} value={reserveReason} onChange={(e) => setReserveReason(e.target.value)}>
-                    <MenuItem value="">{t('recruit.label.reasonUnset')}</MenuItem>
-                    {RESERVE_REASONS.map((r) => <MenuItem key={r} value={r}>{reasonLabel(t, r)}</MenuItem>)}
-                  </TextField>
-                  <TextField select fullWidth label={t('recruit.field.source')} value={source} onChange={(e) => setSource(e.target.value)}>
-                    {SOURCES.map((s) => <MenuItem key={s} value={s}>{sourceLabel(t, s)}</MenuItem>)}
-                  </TextField>
-                </Box>
-              </>
-            )}
-            {onManual && (
-              <Typography variant="body2" color="text.secondary">
-                {t('recruit.intake.upload.manualPrefix')}{' '}
-                <Link component="button" type="button" underline="hover" onClick={onManual}>{t('recruit.intake.upload.manualLink')}</Link>
-              </Typography>
-            )}
-          </Box>
-        ) : (
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <StreamProgress kind="upload" state={state} expectedChars={3500} />
+            </>
+          )}
+          {onManual && (
+            <Text variant="body2" color="text.secondary">
+              {t('recruit.intake.upload.manualPrefix')}{' '}
+              <Button type="link" size="small" style={{ height: 'auto', padding: 0 }} onClick={onManual}>{t('recruit.intake.upload.manualLink')}</Button>
+            </Text>
+          )}
+        </Box>
+      ) : (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <StreamProgress kind="upload" state={state} expectedChars={3500} />
 
-            {saved && (
-              <Alert severity="success">
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('recruit.intake.upload.savedCard', { id: saved.candidate_id ?? '', name: saved.name ?? '' })}</Typography>
-                <Typography variant="body2">{t('recruit.intake.upload.phoneLine', { phone: saved.phone ?? '' })}</Typography>
-                <Typography variant="body2">
-                  {saved.scope === 'pool' ? t('recruit.intake.upload.poolNote') : saved.analysis_status === 'analyzing' ? t('recruit.intake.upload.analyzingNote') : t('recruit.intake.upload.scoreLine', { score: saved.total_score ?? 0 })}
-                </Typography>
-              </Alert>
-            )}
-            {saved?.trash_duplicate && <TrashDuplicateNotice saved={saved} old={saved.trash_duplicate} onResolved={refresh} />}
+          {saved && (
+            <Alert
+              type="success"
+              title={<Text variant="body2" sx={{ fontWeight: 600 }}>{t('recruit.intake.upload.savedCard', { id: saved.candidate_id ?? '', name: saved.name ?? '' })}</Text>}
+              description={
+                <>
+                  <Text variant="body2" component="div">{t('recruit.intake.upload.phoneLine', { phone: saved.phone ?? '' })}</Text>
+                  <Text variant="body2" component="div">
+                    {saved.scope === 'pool' ? t('recruit.intake.upload.poolNote') : saved.analysis_status === 'analyzing' ? t('recruit.intake.upload.analyzingNote') : t('recruit.intake.upload.scoreLine', { score: saved.total_score ?? 0 })}
+                  </Text>
+                </>
+              }
+            />
+          )}
+          {saved?.trash_duplicate && <TrashDuplicateNotice saved={saved} old={saved.trash_duplicate} onResolved={refresh} />}
 
-            {dedup && (dedup.existing_scope === 'pool' && dedup.existing_candidate_id ? (
-              <PoolDedupHit dedup={dedup} jobId={scope === 'pipeline' && jobId ? Number(jobId) : null} onOpen={onOpenCandidate} onActivated={refresh} />
-            ) : (
-              <Alert severity="warning">
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('recruit.intake.dedup.exists')}</Typography>
-                {dedup.existing_name
-                  ? <Typography variant="body2">{t('recruit.intake.dedup.existing', { id: dedup.existing_candidate_id ?? '', name: dedup.existing_name })}</Typography>
-                  : <Typography variant="body2">{t('recruit.message.phoneTakenGeneric')}</Typography>}
-                {(dedup.archive_records ?? []).length > 0 && (
-                  <Box sx={{ mt: 1 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>{t('recruit.intake.dedup.archiveCount', { count: (dedup.archive_records ?? []).length })}</Typography>
-                    <ArchiveHitCards records={(dedup.archive_records ?? []) as ArchiveRecord[]} />
+          {dedup && (dedup.existing_scope === 'pool' && dedup.existing_candidate_id ? (
+            <PoolDedupHit dedup={dedup} jobId={scope === 'pipeline' && jobId ? Number(jobId) : null} onOpen={onOpenCandidate} onActivated={refresh} />
+          ) : (
+            <Alert
+              type="warning"
+              title={<Text variant="body2" sx={{ fontWeight: 600 }}>{t('recruit.intake.dedup.exists')}</Text>}
+              description={
+                <>
+                  {dedup.existing_name
+                    ? <Text variant="body2" component="div">{t('recruit.intake.dedup.existing', { id: dedup.existing_candidate_id ?? '', name: dedup.existing_name })}</Text>
+                    : <Text variant="body2" component="div">{t('recruit.message.phoneTakenGeneric')}</Text>}
+                  {(dedup.archive_records ?? []).length > 0 && (
+                    <Box sx={{ mt: 1 }}>
+                      <Text variant="body2" sx={{ fontWeight: 600, mb: 1, display: 'block' }}>{t('recruit.intake.dedup.archiveCount', { count: (dedup.archive_records ?? []).length })}</Text>
+                      <ArchiveHitCards records={(dedup.archive_records ?? []) as ArchiveRecord[]} />
+                    </Box>
+                  )}
+                </>
+              }
+            />
+          ))}
+
+          {archive && (
+            <Alert
+              type="warning"
+              title={<Text variant="body2" sx={{ fontWeight: 600 }}>{t('recruit.intake.archive.title', { count: archive.records?.length ?? 0 })}</Text>}
+              description={
+                <>
+                  <Text variant="caption" component="div" sx={{ mb: 1 }}>{t('recruit.intake.archive.hint')}</Text>
+                  <ArchiveHitCards records={archive.records ?? []} />
+                  <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 1 }}>
+                    <Button size="small" onClick={next}>{t('recruit.intake.archive.giveUp')}</Button>
+                    <Button size="small" type="primary" onClick={() => submit(true)}>{t('recruit.intake.archive.storeAnyway')}</Button>
                   </Box>
-                )}
-              </Alert>
-            ))}
-
-            {archive && (
-              <Alert severity="warning" icon={false}>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('recruit.intake.archive.title', { count: archive.records?.length ?? 0 })}</Typography>
-                <Typography variant="caption" component="div" sx={{ mb: 1 }}>{t('recruit.intake.archive.hint')}</Typography>
-                <ArchiveHitCards records={archive.records ?? []} />
-                <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 1 }}>
-                  <Button size="small" onClick={next}>{t('recruit.intake.archive.giveUp')}</Button>
-                  <Button size="small" variant="contained" onClick={() => submit(true)}>{t('recruit.intake.archive.storeAnyway')}</Button>
-                </Box>
-              </Alert>
-            )}
-          </Box>
-        )}
-      </DialogContent>
-      <DialogActions>
-        {phase === 'form' && (
-          <>
-            <Button onClick={onClose}>{t('common.action.cancel')}</Button>
-            <Button variant="contained" onClick={() => submit(false)} disabled={!file || (scope === 'pipeline' && !jobId)}>
-              {t(scope === 'pool' ? 'recruit.intake.upload.submitPool' : 'recruit.intake.upload.submit')}
-            </Button>
-          </>
-        )}
-        {running && <Button disabled>{t('recruit.intake.upload.working')}</Button>}
-        {phase === 'done' && (
-          <>
-            {!saved && !archive && <Button onClick={back}>{t('recruit.intake.upload.back')}</Button>}
-            <Button onClick={next}>{t('recruit.intake.upload.next')}</Button>
-            <Button variant="contained" onClick={onClose}>{t('recruit.intake.upload.done')}</Button>
-          </>
-        )}
-      </DialogActions>
-    </Dialog>
+                </>
+              }
+            />
+          )}
+        </Box>
+      )}
+    </Modal>
   )
 }

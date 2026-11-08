@@ -1,4 +1,5 @@
-import { Box, Chip, Tooltip } from '@mui/material'
+import { Tag, Tooltip } from 'antd'
+import { Box } from '@/ui'
 import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -60,11 +61,9 @@ export function EmployeeAllocationReport() {
       headerAlign: 'center',
       renderCell: (params) => (
         <Tooltip title={params.row.is_valid ? t('report.empAlloc.tooltip.normal') : t('report.empAlloc.tooltip.abnormal')}>
-          <Chip
-            label={`${params.value}%`}
-            size="small"
-            color={params.value === 100 ? 'success' : params.value > 100 ? 'warning' : 'error'}
-          />
+          <Tag color={params.value === 100 ? 'success' : params.value > 100 ? 'warning' : 'error'}>
+            {`${params.value}%`}
+          </Tag>
         </Tooltip>
       ),
     },
@@ -90,9 +89,9 @@ export function EmployeeAllocationReport() {
           <Tooltip title={full}>
             <Box sx={{ display: 'flex', gap: 0.5, overflow: 'hidden' }}>
               {projects.slice(0, MAX_PROJECT_CHIPS).map((p) => (
-                <Chip key={p.project_id} label={`${p.project_name}(${p.allocation}%)`} size="small" variant="outlined" />
+                <Tag key={p.project_id} variant="outlined">{`${p.project_name}(${p.allocation}%)`}</Tag>
               ))}
-              {projects.length > MAX_PROJECT_CHIPS && <Chip label={`+${projects.length - MAX_PROJECT_CHIPS}`} size="small" />}
+              {projects.length > MAX_PROJECT_CHIPS && <Tag>{`+${projects.length - MAX_PROJECT_CHIPS}`}</Tag>}
             </Box>
           </Tooltip>
         )

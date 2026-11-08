@@ -51,8 +51,12 @@ describe('AnalysisStateChip', () => {
     expect(screen.queryByText('分析失败 · 重试')).not.toBeInTheDocument()
   })
 
-  it('cannot be clicked again while the retry is on its way', () => {
-    renderWithProviders(<AnalysisStateChip status="failed" score={0} startedAt={null} onRetry={() => {}} retrying />)
-    expect(screen.getByText('分析失败 · 重试').closest('.MuiChip-root')).toHaveClass('Mui-disabled')
+  it('cannot be clicked again while the retry is on its way', async () => {
+    const retry = vi.fn()
+    renderWithProviders(<AnalysisStateChip status="failed" score={0} startedAt={null} onRetry={retry} retrying />)
+    const chip = screen.getByText('分析失败 · 重试')
+    expect(chip).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(chip)
+    expect(retry).not.toHaveBeenCalled()
   })
 })

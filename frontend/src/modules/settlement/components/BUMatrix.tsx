@@ -1,11 +1,8 @@
 import { useMemo } from 'react'
-import { Box, Typography } from '@mui/material'
 import { useTranslation } from 'react-i18next'
-import { Table, Td, Th } from '@/ui'
+import { Box, Table, Td, Text, Th } from '@/ui'
 import type { SettlementLine } from '../api'
-
-// "1,234.00": the page is read by finance, so amounts carry the two places the API rounds to.
-export const money = (n: number) => n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+import { money } from '../money'
 
 // The month as a grid: one row per lending BU, one column per paying BU, and what one owes the other in between.
 // Regular lines and adjustments are summed the same way - the matrix answers "who pays whom this month", and an
@@ -34,7 +31,7 @@ export function BUMatrix({ lines }: { lines: SettlementLine[] }) {
   }, [lines])
 
   if (supplies.length === 0) {
-    return <Typography variant="body2" color="text.secondary">{t('settlement.month.message.empty')}</Typography>
+    return <Text variant="body2" color="text.secondary">{t('settlement.month.message.empty')}</Text>
   }
 
   return (

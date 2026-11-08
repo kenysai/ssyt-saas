@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Paper, TextField, Typography,
-} from '@mui/material'
+import { Alert, Button, Input, Modal, Select } from 'antd'
 import { useTranslation } from 'react-i18next'
+import { Box, Field, Text } from '@/ui'
 import { EXAM_RECOMMENDATIONS, type ExamQuestion, type ExamView, type ReviewExamRequest } from '../examApi'
 import { dimensionLabel, gradeOf, isChoiceCorrect, isChoiceQuestion, questionTypeLabel, readGrade, recommendationLabel } from '../examUtils'
 import { errorMessage } from '../utils'
@@ -23,6 +22,10 @@ interface Row {
 }
 
 const parseGot = (text: string, full: number): number | null => (/^\d{1,3}$/.test(text.trim()) && Number(text) <= full ? Number(text) : null)
+
+// One question's box: the outlined card the question, its score and its comment sit in.
+const QUESTION_CARD = { p: 1.5, border: 1, borderColor: 'divider', borderRadius: '4px' }
+const QUESTION_ROW = { display: 'flex', flexWrap: 'wrap', gap: 1.5, mt: 1, alignItems: 'flex-start' }
 
 // The score a question has now, to start the box with: HR's own if there is one, else what the grader gave, else (a
 // choice question of an exam not graded yet) what the code makes of the answer, else nothing.
@@ -82,99 +85,101 @@ export function ExamReviewDialog({ exam, onClose, onSave }: ExamReviewDialogProp
   }
 
   const savedGrade = saved ? readGrade(saved) : null
+  const recOptions = [
+    { value: '', label: t('recruit.exam.review.keepSystem') },
+    ...EXAM_RECOMMENDATIONS.map((v) => ({ value: v, label: recommendationLabel(t, v) })),
+  ]
 
   return (
-    <Dialog open onClose={saving ? undefined : onClose} maxWidth="md" fullWidth scroll="paper">
-      <DialogTitle>{t('recruit.exam.review.title')}</DialogTitle>
-      <DialogContent dividers>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          {wasGraded ? t('recruit.exam.review.hintGraded') : t('recruit.exam.review.hintSubmitted')}
-        </Typography>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-          {questions.map((q, i) => {
-            const r = rows[q.id]
-            const overridden = !!exam.review?.questions?.[String(q.id)] && !r.revoke
-            const bad = invalid.includes(q.id)
-            const g = gradeOf(readGrade(exam), q.id)
-            return (
-              <Paper key={q.id} variant="outlined" sx={{ p: 1.5 }} data-testid="review-question">
-                <Box sx={{ display: 'flex', gap: 1 }}>
-                  <Typography sx={{ fontWeight: 600 }}>{i + 1}.</Typography>
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <ExamQuestionText text={q.question} />
-                    <Typography variant="caption" color="text.secondary">
-                      {t('recruit.exam.public.questionMeta', { dimension: dimensionLabel(t, q.dimension), type: questionTypeLabel(t, q.type), score: q.score })}
-                      {isChoiceQuestion(q) ? ` · ${t('recruit.exam.review.byCode')}` : ''}
-                      {g && g.ai_got != null && !isChoiceQuestion(q) ? ` · ${t('recruit.exam.review.graderGave', { got: g.ai_got })}` : ''}
-                    </Typography>
-                  </Box>
+    <Modal
+      open
+      title={t('recruit.exam.review.title')}
+      width={640}
+      // the only way out is the cancel (or close) button of the footer, as it was: no second cross in the corner
+      closable={false}
+      onCancel={saving ? undefined : onClose}
+      footer={saved ? [
+        <Button key="close" type="primary" onClick={onClose}>{t('common.action.close')}</Button>,
+      ] : [
+        <Button key="cancel" onClick={onClose} disabled={saving}>{t('common.action.cancel')}</Button>,
+        <Button key="ok" type="primary" onClick={() => void save()} disabled={saving || !changed || invalid.length > 0}>{t('common.action.save')}</Button>,
+      ]}
+    >
+      <Text variant="body2" color="text.secondary" sx={{ mb: 1.5, display: 'block' }}>
+        {wasGraded ? t('recruit.exam.review.hintGraded') : t('recruit.exam.review.hintSubmitted')}
+      </Text>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+        {questions.map((q, i) => {
+          const r = rows[q.id]
+          const overridden = !!exam.review?.questions?.[String(q.id)] && !r.revoke
+          const bad = invalid.includes(q.id)
+          const g = gradeOf(readGrade(exam), q.id)
+          return (
+            <Box key={q.id} sx={QUESTION_CARD} data-testid="review-question">
+              <Box sx={{ display: 'flex', gap: 1 }}>
+                <Text sx={{ fontWeight: 600 }}>{i + 1}.</Text>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <ExamQuestionText text={q.question} />
+                  <Text variant="caption" color="text.secondary">
+                    {t('recruit.exam.public.questionMeta', { dimension: dimensionLabel(t, q.dimension), type: questionTypeLabel(t, q.type), score: q.score })}
+                    {isChoiceQuestion(q) ? ` · ${t('recruit.exam.review.byCode')}` : ''}
+                    {g && g.ai_got != null && !isChoiceQuestion(q) ? ` · ${t('recruit.exam.review.graderGave', { got: g.ai_got })}` : ''}
+                  </Text>
                 </Box>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mt: 1, alignItems: 'flex-start' }}>
-                  <TextField
-                    size="small"
-                    label={t('recruit.exam.review.score', { full: q.score })}
+              </Box>
+              <Box sx={QUESTION_ROW}>
+                <Field
+                  label={t('recruit.exam.review.score', { full: q.score })}
+                  error={bad}
+                  helperText={bad ? t('recruit.exam.review.scoreRange', { full: q.score }) : ' '}
+                  sx={{ width: 140 }}
+                >
+                  <Input
                     value={r.got}
+                    inputMode="numeric"
+                    aria-label={t('recruit.exam.review.scoreAria', { n: i + 1 })}
                     onChange={(e) => set(q.id, { got: e.target.value, revoke: false })}
-                    error={bad}
-                    helperText={bad ? t('recruit.exam.review.scoreRange', { full: q.score }) : ' '}
                     disabled={saving || !!saved}
-                    slotProps={{ htmlInput: { inputMode: 'numeric', 'aria-label': t('recruit.exam.review.scoreAria', { n: i + 1 }) } }}
-                    sx={{ width: 140 }}
                   />
-                  <TextField
-                    size="small"
-                    label={t('recruit.exam.review.comment')}
+                </Field>
+                <Field label={t('recruit.exam.review.comment')} sx={{ flex: 1, minWidth: 200 }}>
+                  <Input
                     value={r.comment}
+                    maxLength={2000}
+                    aria-label={t('recruit.exam.review.commentAria', { n: i + 1 })}
                     onChange={(e) => set(q.id, { comment: e.target.value, revoke: false })}
                     disabled={saving || !!saved}
-                    slotProps={{ htmlInput: { maxLength: 2000, 'aria-label': t('recruit.exam.review.commentAria', { n: i + 1 }) } }}
-                    sx={{ flex: 1, minWidth: 200 }}
                   />
-                  {overridden && (
-                    <Button size="small" disabled={saving || !!saved} onClick={() => set(q.id, { revoke: true, got: g ? String(g.ai_got ?? '') : '', comment: '' })}>{t('recruit.exam.review.revoke')}</Button>
-                  )}
-                  {r.revoke && <Typography variant="caption" color="text.secondary" sx={{ pt: 1 }}>{t('recruit.exam.review.willRevoke')}</Typography>}
-                </Box>
-              </Paper>
-            )
-          })}
-        </Box>
+                </Field>
+                {overridden && (
+                  <Button size="small" disabled={saving || !!saved} onClick={() => set(q.id, { revoke: true, got: g ? String(g.ai_got ?? '') : '', comment: '' })}>{t('recruit.exam.review.revoke')}</Button>
+                )}
+                {r.revoke && <Text variant="caption" color="text.secondary" sx={{ pt: 1 }}>{t('recruit.exam.review.willRevoke')}</Text>}
+              </Box>
+            </Box>
+          )
+        })}
+      </Box>
 
-        <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-          <TextField
-            select
-            size="small"
-            label={t('recruit.exam.review.recommendation')}
-            value={rec}
-            onChange={(e) => setRec(e.target.value)}
-            disabled={saving || !!saved}
-            sx={{ minWidth: 220 }}
-          >
-            <MenuItem value="">{t('recruit.exam.review.keepSystem')}</MenuItem>
-            {EXAM_RECOMMENDATIONS.map((v) => <MenuItem key={v} value={v}>{recommendationLabel(t, v)}</MenuItem>)}
-          </TextField>
-          <Typography variant="caption" color="text.secondary">{t('recruit.exam.review.recommendationNote')}</Typography>
-        </Box>
+      <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+        <Field label={t('recruit.exam.review.recommendation')} sx={{ minWidth: 220 }}>
+          <Select value={rec} onChange={(v: string) => setRec(v)} options={recOptions} disabled={saving || !!saved} />
+        </Field>
+        <Text variant="caption" color="text.secondary">{t('recruit.exam.review.recommendationNote')}</Text>
+      </Box>
 
-        {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
-        {saved && (
-          <Alert severity="success" sx={{ mt: 2 }} data-testid="review-saved">
-            {savedGrade
-              ? t('recruit.exam.review.savedGraded', { score: savedGrade.total_score, recommendation: recommendationLabel(t, savedGrade.recommendation) })
-              : t('recruit.exam.review.savedPartial')}
-          </Alert>
-        )}
-      </DialogContent>
-      <DialogActions>
-        {saved ? (
-          <Button variant="contained" onClick={onClose}>{t('common.action.close')}</Button>
-        ) : (
-          <>
-            <Button onClick={onClose} disabled={saving}>{t('common.action.cancel')}</Button>
-            <Button variant="contained" onClick={() => void save()} disabled={saving || !changed || invalid.length > 0}>{t('common.action.save')}</Button>
-          </>
-        )}
-      </DialogActions>
-    </Dialog>
+      {error && <Alert type="error" showIcon title={error} style={{ marginTop: 16 }} />}
+      {saved && (
+        <Alert
+          type="success"
+          showIcon
+          data-testid="review-saved"
+          style={{ marginTop: 16 }}
+          title={savedGrade
+            ? t('recruit.exam.review.savedGraded', { score: savedGrade.total_score, recommendation: recommendationLabel(t, savedGrade.recommendation) })
+            : t('recruit.exam.review.savedPartial')}
+        />
+      )}
+    </Modal>
   )
 }

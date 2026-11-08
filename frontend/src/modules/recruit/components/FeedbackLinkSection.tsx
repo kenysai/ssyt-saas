@@ -1,14 +1,17 @@
 import { useState } from 'react'
-import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Tooltip, Typography } from '@mui/material'
+import { Alert, Button, Input, Modal, Spin, Tooltip } from 'antd'
 import {
-  CheckCircleOutlined as DoneIcon, ContentCopy as CopyIcon, ErrorOutlined as WarnIcon, Autorenew as RecycleIcon, Schedule as ClockIcon, Send as SendIcon, ChatBubbleOutlineOutlined as WecomIcon,
-} from '@mui/icons-material'
+  CheckCircleOutlined as DoneIcon, ClockCircleOutlined as ClockIcon, CopyOutlined as CopyIcon, ExclamationCircleOutlined as WarnIcon,
+  SendOutlined as SendIcon, SyncOutlined as RecycleIcon, WechatOutlined as WecomIcon,
+} from '@ant-design/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { employeeApi } from '@/modules/employee/api'
 import { wecomApi } from '@/modules/wecom/api'
 import { apiErrorMessage } from '@/utils/apiError'
+import { Box, Field, Text } from '@/ui'
+import palette from '@/theme/palette'
 import { interviewApi, type FeedbackToken, type Interview } from '../api'
 import { buildFeedbackCopyText, feedbackLinkState, pickBlessing } from '../interviewUtils'
 import { errorMessage, formatDateTime } from '../utils'
@@ -170,32 +173,37 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
   })
 
   const busy = issue.isPending
-  const spinner = <CircularProgress size={14} color="inherit" />
+  const spinner = <Spin size="small" />
 
   return (
-    <Box sx={{ mt: 1.5, pt: 1, borderTop: 1, borderColor: 'divider' }}>
+    <Box sx={{ mt: 1.5, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
         {state === 'none' && canEdit && (
-          <Button size="small" startIcon={busy ? spinner : <SendIcon />} disabled={busy} onClick={() => issue.mutate(false)}>
+          <Button size="small" icon={busy ? spinner : <SendIcon aria-hidden />} disabled={busy} onClick={() => issue.mutate(false)}>
             {t('recruit.action.generateFeedbackLink')}
           </Button>
         )}
         {state === 'waiting' && (
           <>
-            <Typography variant="caption" color="warning.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <ClockIcon sx={{ fontSize: 14 }} /> {t('recruit.label.feedbackWaiting')}
-            </Typography>
+            <Text variant="caption" color="warning.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <ClockIcon aria-hidden style={{ fontSize: 14 }} /> {t('recruit.label.feedbackWaiting')}
+            </Text>
             {canEdit && (
               <>
-                <Button size="small" startIcon={busy ? spinner : copied ? <DoneIcon color="success" /> : <CopyIcon />} disabled={busy} onClick={() => issue.mutate(false)}>
+                <Button
+                  size="small"
+                  icon={busy ? spinner : copied ? <DoneIcon aria-hidden style={{ color: palette.success.main }} /> : <CopyIcon aria-hidden />}
+                  disabled={busy}
+                  onClick={() => issue.mutate(false)}
+                >
                   {t(copied ? 'recruit.action.copied' : 'recruit.action.copyLink')}
                 </Button>
-                <Button size="small" color="secondary" startIcon={<WecomIcon />} disabled={busy} onClick={() => void handleOpenWecomDialog()}>
+                <Button size="small" color="purple" variant="solid" icon={<WecomIcon aria-hidden />} disabled={busy} onClick={() => void handleOpenWecomDialog()}>
                   {t('projectLink.wecomPush')}
                 </Button>
                 <Tooltip title={t('recruit.label.feedbackRotateHint')}>
                   <span>
-                    <Button size="small" color="inherit" startIcon={<RecycleIcon />} disabled={busy} onClick={() => issue.mutate(true)}>
+                    <Button size="small" icon={<RecycleIcon aria-hidden />} disabled={busy} onClick={() => issue.mutate(true)}>
                       {t('recruit.action.regenerate')}
                     </Button>
                   </span>
@@ -205,20 +213,20 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
           </>
         )}
         {state === 'submitted' && (
-          <Typography variant="caption" color="success.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <DoneIcon sx={{ fontSize: 14 }} /> {t('recruit.label.feedbackSubmitted')}
+          <Text variant="caption" color="success.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <DoneIcon aria-hidden style={{ fontSize: 14 }} /> {t('recruit.label.feedbackSubmitted')}
             {interview.feedback_submitted_at && (
-              <Typography component="span" variant="caption" color="text.secondary">({formatDateTime(interview.feedback_submitted_at)})</Typography>
+              <Text component="span" variant="caption" color="text.secondary">({formatDateTime(interview.feedback_submitted_at)})</Text>
             )}
-          </Typography>
+          </Text>
         )}
         {state === 'expired' && (
           <>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <WarnIcon sx={{ fontSize: 14 }} /> {t('recruit.label.feedbackExpired')}
-            </Typography>
+            <Text variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <WarnIcon aria-hidden style={{ fontSize: 14 }} /> {t('recruit.label.feedbackExpired')}
+            </Text>
             {canEdit && (
-              <Button size="small" startIcon={busy ? spinner : <RecycleIcon />} disabled={busy} onClick={() => issue.mutate(true)}>
+              <Button size="small" icon={busy ? spinner : <RecycleIcon aria-hidden />} disabled={busy} onClick={() => issue.mutate(true)}>
                 {t('recruit.action.regenerate')}
               </Button>
             )}
@@ -226,40 +234,52 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
         )}
       </Box>
       {manual !== null && (
-        <TextField
-          fullWidth
-          multiline
-          size="small"
-          sx={{ mt: 1 }}
-          value={manual}
-          label={t('recruit.toast.copyFailed')}
-          slotProps={{ htmlInput: { readOnly: true, onFocus: (e: React.FocusEvent<HTMLTextAreaElement>) => e.target.select() } }}
-        />
+        <Field label={t('recruit.toast.copyFailed')} sx={{ mt: 1 }}>
+          <Input.TextArea
+            value={manual}
+            readOnly
+            autoSize={{ minRows: 2 }}
+            onFocus={(e) => e.target.select()}
+          />
+        </Field>
       )}
-      <Dialog open={wecomDialogOpen} onClose={() => setWecomDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{t('projectLink.wecomPushTitle')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-            {wecomMatching && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <CircularProgress size={16} />
-                <Typography variant="caption" color="text.secondary">{t('common.message.loading')}</Typography>
-              </Box>
-            )}
-            {!wecomMatching && wecomMatchState === 'matched' && (
-              <Alert severity="success" sx={{ py: 0.5 }}>
-                {t('projectLink.wecomMatchedInfo', { name: wecomTargetName || interview.interviewer_name, userid: wecomUserIds })}
-              </Alert>
-            )}
-            {!wecomMatching && wecomMatchState === 'unmatched' && (
-              <Alert severity="warning" sx={{ py: 0.5 }}>
-                {t('projectLink.wecomNoMatchWarn', { name: wecomTargetName || interview.interviewer_name })}
-              </Alert>
-            )}
-            <TextField
-              fullWidth
-              size="small"
-              label={t('projectLink.wecomUserIdLabel')}
+      <Modal
+        open={wecomDialogOpen}
+        title={t('projectLink.wecomPushTitle')}
+        width={360}
+        onCancel={() => setWecomDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setWecomDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" disabled={wecomSending || wecomMatching} onClick={handlePushWecom}>
+            {t('projectLink.wecomSendBtn')}
+          </Button>,
+        ]}
+      >
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+          {wecomMatching && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Spin size="small" />
+              <Text variant="caption" color="text.secondary">{t('common.message.loading')}</Text>
+            </Box>
+          )}
+          {!wecomMatching && wecomMatchState === 'matched' && (
+            <Alert
+              type="success"
+              showIcon
+              style={{ paddingTop: 4, paddingBottom: 4 }}
+              title={t('projectLink.wecomMatchedInfo', { name: wecomTargetName || interview.interviewer_name, userid: wecomUserIds })}
+            />
+          )}
+          {!wecomMatching && wecomMatchState === 'unmatched' && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ paddingTop: 4, paddingBottom: 4 }}
+              title={t('projectLink.wecomNoMatchWarn', { name: wecomTargetName || interview.interviewer_name })}
+            />
+          )}
+          <Field label={t('projectLink.wecomUserIdLabel')}>
+            <Input
               placeholder={t('projectLink.wecomUserIdPlaceholder')}
               value={wecomUserIds}
               onChange={(e) => setWecomUserIds(e.target.value)}
@@ -270,15 +290,9 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
                 }
               }}
             />
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setWecomDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" disabled={wecomSending || wecomMatching} onClick={handlePushWecom}>
-            {t('projectLink.wecomSendBtn')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Field>
+        </Box>
+      </Modal>
     </Box>
   )
 }

@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Box, Button, FormHelperText, MenuItem, Paper, TextField, Typography } from '@mui/material'
-import { AutoAwesome as GenerateIcon } from '@mui/icons-material'
+import { Button, Input, Select } from 'antd'
+import { ThunderboltOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
+import { Box, Field, Text } from '@/ui'
 import { DEFAULT_EXAM_FORM, EXAM_DIFFICULTIES, type GenerateExamRequest } from '../examApi'
 import { EXAM_COUNT_MAX, EXAM_TIME_MAX, EXAM_TOTAL_MAX, difficultyLabel, examFormErrors, type ExamFormText } from '../examUtils'
 
@@ -12,6 +13,10 @@ interface ExamGenerateFormProps {
 }
 
 const COUNTS = ['single_choice', 'multiple_choice', 'short_answer', 'code'] as const
+
+// The outlined panel of the form: same grey surface, hairline border and radius the Paper had.
+const PANEL = { p: 2, bgcolor: 'grey.50', border: '1px solid', borderColor: 'divider', borderRadius: 1 } as const
+const ROW = { display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 1.5 } as const
 
 // The form that asks for a new paper: the difficulty, how many questions of each kind and the time limit (0 = the AI
 // suggests one). The defaults are rims' (a medium paper of 3 single choices, 4 short answers and 1 code question).
@@ -36,42 +41,46 @@ export function ExamGenerateForm({ busy, disabled, onGenerate }: ExamGenerateFor
   }
 
   return (
-    <Paper variant="outlined" sx={{ p: 2, bgcolor: 'grey.50' }} component="section" aria-label={t('recruit.exam.form.title')}>
-      <Typography variant="subtitle2" sx={{ mb: 1.5 }}>{t('recruit.exam.form.title')}</Typography>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 1.5 }}>
-        <TextField select size="small" label={t('recruit.exam.form.difficulty')} value={difficulty} onChange={(e) => setDifficulty(e.target.value)} disabled={busy || disabled} sx={{ minWidth: 110 }}>
-          {EXAM_DIFFICULTIES.map((d) => <MenuItem key={d} value={d}>{difficultyLabel(t, d)}</MenuItem>)}
-        </TextField>
-        {COUNTS.map((k) => (
-          <TextField
-            key={k}
-            size="small"
-            type="number"
-            label={t(`recruit.exam.type.${k}`)}
-            value={text[k]}
-            onChange={set(k)}
+    <Box sx={PANEL} component="section" aria-label={t('recruit.exam.form.title')}>
+      <Text variant="subtitle2" sx={{ mb: 1.5, display: 'block' }}>{t('recruit.exam.form.title')}</Text>
+      <Box sx={ROW}>
+        <Field label={t('recruit.exam.form.difficulty')} sx={{ minWidth: 110 }}>
+          <Select
+            value={difficulty}
+            onChange={setDifficulty}
             disabled={busy || disabled}
-            error={!!errors[k] || !!errors.total}
-            slotProps={{ htmlInput: { min: 0, max: EXAM_COUNT_MAX[k], step: 1 } }}
-            sx={{ width: 90 }}
+            options={EXAM_DIFFICULTIES.map((d) => ({ value: d, label: difficultyLabel(t, d) }))}
           />
+        </Field>
+        {COUNTS.map((k) => (
+          <Field key={k} label={t(`recruit.exam.type.${k}`)} error={!!errors[k] || !!errors.total} sx={{ width: 90 }}>
+            <Input
+              type="number"
+              value={text[k]}
+              onChange={set(k)}
+              disabled={busy || disabled}
+              min={0}
+              max={EXAM_COUNT_MAX[k]}
+              step={1}
+            />
+          </Field>
         ))}
-        <TextField
-          size="small"
-          type="number"
-          label={t('recruit.exam.form.timeLimit')}
-          value={text.time_limit_minutes}
-          onChange={set('time_limit_minutes')}
-          disabled={busy || disabled}
-          error={!!errors.time_limit_minutes}
-          slotProps={{ htmlInput: { min: 0, max: EXAM_TIME_MAX, step: 5 } }}
-          sx={{ width: 160 }}
-        />
-        <Button variant="contained" startIcon={<GenerateIcon />} onClick={submit} disabled={busy || disabled || invalid} sx={{ height: 40 }}>
+        <Field label={t('recruit.exam.form.timeLimit')} error={!!errors.time_limit_minutes} sx={{ width: 160 }}>
+          <Input
+            type="number"
+            value={text.time_limit_minutes}
+            onChange={set('time_limit_minutes')}
+            disabled={busy || disabled}
+            min={0}
+            max={EXAM_TIME_MAX}
+            step={5}
+          />
+        </Field>
+        <Button type="primary" icon={<ThunderboltOutlined aria-hidden />} onClick={submit} disabled={busy || disabled || invalid} style={{ height: 40 }}>
           {busy ? t('recruit.exam.form.generating') : t('recruit.exam.form.generate')}
         </Button>
       </Box>
-      <FormHelperText error={invalid} sx={{ mt: 1 }}>
+      <Text variant="caption" sx={{ display: 'block', mt: 1, color: invalid ? 'error.main' : 'text.secondary' }}>
         {errors.total
           ? t('recruit.exam.form.totalTooMany', { max: EXAM_TOTAL_MAX })
           : invalid
@@ -79,7 +88,7 @@ export function ExamGenerateForm({ busy, disabled, onGenerate }: ExamGenerateFor
             : allZero
               ? t('recruit.exam.form.allZeroHint')
               : t('recruit.exam.form.timeLimitHint')}
-      </FormHelperText>
-    </Paper>
+      </Text>
+    </Box>
   )
 }

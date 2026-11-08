@@ -1,4 +1,4 @@
-import { FormControl, InputLabel, MenuItem, Select } from '@mui/material'
+import { Select } from 'antd'
 import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -87,16 +87,8 @@ export function ProjectSummaryReport() {
   return (
     <ReportLayout
       filters={
-        <FormControl size="small" sx={{ width: 120 }}>
-          <InputLabel>{t('report.project.col.status')}</InputLabel>
-          <Select value={status} label={t('report.project.col.status')} onChange={(e) => setStatus(e.target.value)}>
-            {statusOptions.map((opt) => (
-              <MenuItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        // The filter row keeps one control height; the name is on the control, as on the month range.
+        <Select aria-label={t('report.project.col.status')} value={status} onChange={setStatus} options={statusOptions} style={{ width: 120 }} />
       }
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ['reports', 'project-summary'] })}
       onExport={() => exportReport('project_summary', format, exportFilters, true)}

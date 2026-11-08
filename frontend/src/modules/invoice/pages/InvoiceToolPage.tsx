@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Box, Card, Tab, Tabs } from '@mui/material'
+import { Tabs } from 'antd'
 import { useToast } from '@/components'
+import { Box } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { invoiceApi, type Invoice, type InvoiceDetail } from '../api'
 import { InvoiceForm } from '../components/InvoiceForm'
@@ -47,17 +48,20 @@ export function InvoiceToolPage() {
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', border: 'none', boxShadow: 'none' }}>
-        <Tabs value={current} onChange={(_, v: TabKey) => setSelected(v)} sx={{ flexShrink: 0, borderBottom: 1, borderColor: 'divider' }}>
-          {tabs.map((key) => <Tab key={key} value={key} label={t(`invoice.tab.${key}`)} />)}
-        </Tabs>
+      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <Tabs
+          activeKey={current}
+          onChange={(key) => setSelected(key as TabKey)}
+          items={tabs.map((key) => ({ key, label: t(`invoice.tab.${key}`) }))}
+          style={{ flexShrink: 0 }}
+        />
         <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', pt: 2 }}>
           {current === 'generate' && <InvoiceForm key={copy?.key ?? 0} copyFrom={copy?.invoice} />}
           {current === 'history' && <InvoiceHistory onCopy={canCreate ? startCopy : undefined} />}
           {current === 'parties' && <PartyManager />}
           {current === 'sellers' && <SellerManager />}
         </Box>
-      </Card>
+      </Box>
     </Box>
   )
 }

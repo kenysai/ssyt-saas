@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { Alert, AutoComplete, Badge, Button, Input, Modal, Popover, Select, Tag, Tooltip } from 'antd'
 import {
-  Alert, Autocomplete, Badge, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, IconButton, InputAdornment, InputLabel, Link, MenuItem, Popover, Select, TextField, Tooltip, Typography,
-} from '@mui/material'
-import {
-  Add as AddIcon, Delete as DeleteIcon, FilterList as FilterIcon, Refresh as RefreshIcon, Search as SearchIcon, Star as StarIcon, UploadFile as UploadIcon,
-} from '@mui/icons-material'
+  DeleteOutlined as DeleteIcon, FilterOutlined as FilterIcon, PlusOutlined as AddIcon, ReloadOutlined as RefreshIcon,
+  SearchOutlined as SearchIcon, StarOutlined as StarIcon, UploadOutlined as UploadIcon,
+} from '@ant-design/icons'
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { Box, Field, Text } from '@/ui'
+import palette from '@/theme/palette'
 import { useAuthStore } from '@/store/authStore'
 import { CANDIDATE_STATUSES, EXAM_RECOMMENDATIONS, OFFER_STATUSES, RESERVE_DIRECTIONS, RESERVE_REASONS, candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateSort, type Job, type ProjectTeam } from '../api'
 import { AIScoreHoverCard } from '../components/AIScoreHoverCard'
@@ -28,6 +29,10 @@ import { directionLabel, errorMessage, formatDateTime, isBrokenResponse, listOf,
 export const LIST_POLL_MS = 4000
 
 const EMPTY_FILTERS = { status: '', creatorIds: [] as string[], teamId: '', jobTitle: '', examRec: '', offerStatus: '' }
+
+// The person's name opens the record: a link-looking button, so that it is still found as a button by its name.
+const CELL_LINK = { fontSize: 13, fontWeight: 600, height: 'auto', padding: 0, textAlign: 'left' } as const
+const CLEAR_LINK = { alignSelf: 'flex-start', padding: 0, height: 'auto' } as const
 
 // The sort the grid's own sort model asks for. Without a column sorted, newest first.
 function sortFromModel(model: SortModel): CandidateSort {
@@ -49,7 +54,7 @@ export function CandidateListPage() {
   const [filters, setFilters] = useState(() => ({ ...EMPTY_FILTERS, offerStatus: OFFER_STATUSES.find((s) => s === searchParams.get('offer_status')) ?? '' }))
   const [keyword, setKeyword] = useState('') // what is typed
   const [appliedKeyword, setAppliedKeyword] = useState('') // what was applied (Enter or leaving the box)
-  const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)
+  const [filterOpen, setFilterOpen] = useState(false)
   const [sortModel, setSortModel] = useState<SortModel>([])
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [drawerId, setDrawerId] = useState<number | null>(null)
@@ -181,10 +186,8 @@ export function CandidateListPage() {
       sortable: false,
       renderCell: ({ row }) => (
         <Box sx={{ minWidth: 0, lineHeight: 1.4 }}>
-          <Link component="button" type="button" underline="hover" onClick={() => setDrawerId(row.id)} sx={{ fontWeight: 600, textAlign: 'left' }}>
-            {row.name}
-          </Link>
-          <Typography variant="caption" color="text.secondary" component="div">{row.phone}</Typography>
+          <Button type="link" style={CELL_LINK} onClick={() => setDrawerId(row.id)}>{row.name}</Button>
+          <Text variant="caption" color="text.secondary" component="div">{row.phone}</Text>
         </Box>
       ),
     },
@@ -197,11 +200,11 @@ export function CandidateListPage() {
       renderCell: ({ row }) =>
         row.job_title ? (
           <Box sx={{ minWidth: 0, lineHeight: 1.4 }}>
-            <Typography variant="body2" noWrap>{row.job_title}</Typography>
-            <Typography variant="caption" color="text.secondary" noWrap component="div">{row.project_team_name}</Typography>
+            <Text variant="body2" noWrap>{row.job_title}</Text>
+            <Text variant="caption" color="text.secondary" noWrap component="div">{row.project_team_name}</Text>
           </Box>
         ) : (
-          <Typography variant="body2" color="text.secondary">{t('recruit.label.noJob')}</Typography>
+          <Text variant="body2" color="text.secondary">{t('recruit.label.noJob')}</Text>
         ),
     },
     { field: 'base_city', headerName: t('recruit.column.base'), width: 90, sortable: false },
@@ -237,8 +240,8 @@ export function CandidateListPage() {
         const rec = row.exam_recommendation
         return (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <Typography variant="body2">{row.exam_score}</Typography>
-            {rec && <Chip size="small" variant="outlined" color={rec === '推荐进面' ? 'success' : rec === '谨慎' ? 'warning' : 'error'} label={t(`recruit.exam.recommendation.${rec}`, rec)} />}
+            <Text variant="body2">{row.exam_score}</Text>
+            {rec && <Tag variant="outlined" color={rec === '推荐进面' ? 'success' : rec === '谨慎' ? 'warning' : 'error'}>{t(`recruit.exam.recommendation.${rec}`, rec)}</Tag>}
           </Box>
         )
       },
@@ -249,8 +252,8 @@ export function CandidateListPage() {
       width: 148,
       renderCell: ({ row }) => (
         <Box sx={{ lineHeight: 1.4 }}>
-          <Typography variant="body2">{formatDateTime(row.created_at)}</Typography>
-          <Typography variant="caption" color="text.secondary">{relativeTimeWithMonths(t, row.created_at)}</Typography>
+          <Text variant="body2">{formatDateTime(row.created_at)}</Text>
+          <Text variant="caption" color="text.secondary">{relativeTimeWithMonths(t, row.created_at)}</Text>
         </Box>
       ),
     },
@@ -262,14 +265,16 @@ export function CandidateListPage() {
       renderCell: ({ row }: { row: CandidateListItem }) => (
         <Box>
           <Tooltip title={t('recruit.action.toPool')}>
-            <IconButton size="small" color="warning" aria-label={`${t('recruit.action.toPool')} ${row.name}`} onClick={() => setPoolTarget(row)}>
-              <StarIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text" size="small" aria-label={`${t('recruit.action.toPool')} ${row.name}`}
+              icon={<StarIcon aria-hidden style={{ color: palette.warning.main }} />} onClick={() => setPoolTarget(row)}
+            />
           </Tooltip>
           <Tooltip title={t('common.action.delete')}>
-            <IconButton size="small" color="error" aria-label={`${t('common.action.delete')} ${row.name}`} onClick={() => setDeleteTarget(row)}>
-              <DeleteIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text" size="small" danger aria-label={`${t('common.action.delete')} ${row.name}`}
+              icon={<DeleteIcon aria-hidden />} onClick={() => setDeleteTarget(row)}
+            />
           </Tooltip>
         </Box>
       ),
@@ -281,17 +286,18 @@ export function CandidateListPage() {
       actions={
         <>
           <Tooltip title={t('common.action.refresh')}>
-            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['candidates'] })} aria-label={t('common.action.refresh')}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text" size="small" aria-label={t('common.action.refresh')}
+              icon={<RefreshIcon aria-hidden />} onClick={() => queryClient.invalidateQueries({ queryKey: ['candidates'] })}
+            />
           </Tooltip>
           {canEdit && (
-            <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => setDialog('batch')}>
+            <Button icon={<UploadIcon aria-hidden />} onClick={() => setDialog('batch')}>
               {t('recruit.action.batchImport')}
             </Button>
           )}
           {canEdit && (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDialog('upload')}>
+            <Button type="primary" icon={<AddIcon aria-hidden />} onClick={() => setDialog('upload')}>
               {t('recruit.action.createCandidate')}
             </Button>
           )}
@@ -299,74 +305,86 @@ export function CandidateListPage() {
       }
       filters={
         <>
-          <FormControl size="small" sx={{ width: 120 }}>
-            <InputLabel>{t('recruit.filter.status')}</InputLabel>
-            <Select value={filters.status} label={t('recruit.filter.status')} onChange={(e) => updateFilters({ status: e.target.value })}>
-              <MenuItem value="">{t('recruit.filter.allStatuses')}</MenuItem>
-              {CANDIDATE_STATUSES.map((s) => <MenuItem key={s} value={s}>{statusLabel(t, s)}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <TextField
-            size="small"
+          <Select
+            aria-label={t('recruit.filter.status')}
+            value={filters.status}
+            onChange={(value: string) => updateFilters({ status: value })}
+            options={[
+              { value: '', label: t('recruit.filter.allStatuses') },
+              ...CANDIDATE_STATUSES.map((s) => ({ value: s, label: statusLabel(t, s) })),
+            ]}
+            style={{ width: 120 }}
+          />
+          <Input
             placeholder={t('recruit.filter.searchKeyword')}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onBlur={applyKeyword}
             onKeyDown={(e) => e.key === 'Enter' && applyKeyword()}
-            sx={{ width: 200 }}
-            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+            style={{ width: 200 }}
+            prefix={<SearchIcon aria-hidden />}
           />
-          <Badge color="primary" variant="dot" invisible={activeFilterCount === 0}>
-            <Button variant="outlined" startIcon={<FilterIcon />} onClick={(e) => setFilterAnchor(e.currentTarget)}>
-              {t('recruit.action.filter')}
-            </Button>
+          <Badge dot={activeFilterCount > 0} color="blue">
+            <Popover
+              open={filterOpen}
+              onOpenChange={setFilterOpen}
+              trigger="click"
+              placement="bottomLeft"
+              content={
+                <Box sx={{ width: 320, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <CreatorFilter value={filters.creatorIds} onChange={(ids) => updateFilters({ creatorIds: ids })} />
+                  <Field label={t('recruit.filter.team')}>
+                    <Select
+                      value={filters.teamId}
+                      onChange={(value: string) => updateFilters({ teamId: value })}
+                      options={[
+                        { value: '', label: t('recruit.filter.allTeams') },
+                        ...teams.map((tm) => ({ value: String(tm.id), label: tm.name })),
+                      ]}
+                    />
+                  </Field>
+                  <Field label={t('recruit.filter.offerStatus')}>
+                    <Select
+                      value={filters.offerStatus}
+                      onChange={(value: string) => updateFilters({ offerStatus: value })}
+                      options={[
+                        { value: '', label: t('common.option.all') },
+                        ...OFFER_STATUSES.map((s) => ({ value: s, label: offerStatusLabel(t, s) })),
+                      ]}
+                    />
+                  </Field>
+                  <Field label={t('recruit.exam.filter')}>
+                    <Select
+                      value={filters.examRec}
+                      onChange={(value: string) => updateFilters({ examRec: value })}
+                      options={[
+                        { value: '', label: t('recruit.exam.filterAll') },
+                        ...EXAM_RECOMMENDATIONS.map((r) => ({ value: r, label: t(`recruit.exam.recommendation.${r}`) })),
+                        { value: 'none', label: t('recruit.exam.filterNone') },
+                      ]}
+                    />
+                  </Field>
+                  {/* A vacancy title is typed freely or picked from the titles in use, each with how many candidates it has. */}
+                  <Field label={t('recruit.filter.jobTitle')}>
+                    <AutoComplete
+                      value={filters.jobTitle}
+                      options={titleOptions.map((o) => ({
+                        value: o.title,
+                        label: t('recruit.label.titleWithCount', { title: o.title, count: o.count }),
+                      }))}
+                      onChange={(value: string) => updateFilters({ jobTitle: value })}
+                    />
+                  </Field>
+                  <Button type="link" style={CLEAR_LINK}
+                    onClick={() => updateFilters({ creatorIds: [], teamId: '', jobTitle: '', examRec: '', offerStatus: '' })}>
+                    {t('recruit.action.clearFilters')}
+                  </Button>
+                </Box>
+              }
+            >
+              <Button icon={<FilterIcon aria-hidden />} aria-expanded={filterOpen}>{t('recruit.action.filter')}</Button>
+            </Popover>
           </Badge>
-          <Popover
-            open={!!filterAnchor}
-            anchorEl={filterAnchor}
-            onClose={() => setFilterAnchor(null)}
-            anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-          >
-            <Box sx={{ p: 2, width: 320, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <CreatorFilter value={filters.creatorIds} onChange={(ids) => updateFilters({ creatorIds: ids })} />
-              <FormControl size="small" fullWidth>
-                <InputLabel>{t('recruit.filter.team')}</InputLabel>
-                <Select value={filters.teamId} label={t('recruit.filter.team')} onChange={(e) => updateFilters({ teamId: e.target.value })}>
-                  <MenuItem value="">{t('recruit.filter.allTeams')}</MenuItem>
-                  {teams.map((tm) => <MenuItem key={tm.id} value={String(tm.id)}>{tm.name}</MenuItem>)}
-                </Select>
-              </FormControl>
-              <FormControl size="small" fullWidth>
-                <InputLabel>{t('recruit.filter.offerStatus')}</InputLabel>
-                <Select value={filters.offerStatus} label={t('recruit.filter.offerStatus')} onChange={(e) => updateFilters({ offerStatus: e.target.value })}>
-                  <MenuItem value="">{t('common.option.all')}</MenuItem>
-                  {OFFER_STATUSES.map((s) => <MenuItem key={s} value={s}>{offerStatusLabel(t, s)}</MenuItem>)}
-                </Select>
-              </FormControl>
-              <FormControl size="small" fullWidth>
-                <InputLabel>{t('recruit.exam.filter')}</InputLabel>
-                <Select value={filters.examRec} label={t('recruit.exam.filter')} onChange={(e) => updateFilters({ examRec: e.target.value })}>
-                  <MenuItem value="">{t('recruit.exam.filterAll')}</MenuItem>
-                  {EXAM_RECOMMENDATIONS.map((r) => <MenuItem key={r} value={r}>{t(`recruit.exam.recommendation.${r}`)}</MenuItem>)}
-                  <MenuItem value="none">{t('recruit.exam.filterNone')}</MenuItem>
-                </Select>
-              </FormControl>
-              <Autocomplete
-                freeSolo
-                size="small"
-                options={titleOptions}
-                getOptionLabel={(o) => (typeof o === 'string' ? o : o.title)}
-                renderOption={(props, o) => <li {...props} key={o.title}>{t('recruit.label.titleWithCount', { title: o.title, count: o.count })}</li>}
-                inputValue={filters.jobTitle}
-                onInputChange={(_, v) => updateFilters({ jobTitle: v })}
-                renderInput={(p) => <TextField {...p} label={t('recruit.filter.jobTitle')} />}
-              />
-              <Link component="button" type="button" underline="hover" sx={{ alignSelf: 'flex-start' }}
-                onClick={() => updateFilters({ creatorIds: [], teamId: '', jobTitle: '', examRec: '', offerStatus: '' })}>
-                {t('recruit.action.clearFilters')}
-              </Link>
-            </Box>
-          </Popover>
         </>
       }
       selectionBar={
@@ -374,9 +392,8 @@ export function CandidateListPage() {
           <SelectionBar count={selectedIds.length} onClear={clearSelection}>
             <Button
               size="small"
-              variant="contained"
-              color="warning"
-              startIcon={<StarIcon />}
+              type="primary"
+              icon={<StarIcon aria-hidden />}
               disabled={batchLoading}
               onClick={() => { setBatchPoolForm({ direction: '', reason: '', tags: '', note: '' }); setBatchDialog('toPool') }}
             >
@@ -384,9 +401,8 @@ export function CandidateListPage() {
             </Button>
             <Button
               size="small"
-              variant="outlined"
-              color="error"
-              startIcon={<DeleteIcon />}
+              danger
+              icon={<DeleteIcon aria-hidden />}
               disabled={batchLoading}
               onClick={() => setBatchDialog('delete')}
             >
@@ -441,30 +457,48 @@ export function CandidateListPage() {
         onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
         onCancel={() => setDeleteTarget(null)}
       />
-      <Dialog open={batchDialog === 'toPool'} onClose={batchLoading ? undefined : () => setBatchDialog(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>{t('recruit.batch.toPoolTitle', { count: selectedIds.length })}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="info">{t('recruit.batch.toPoolHint', { count: selectedIds.length })}</Alert>
-            <Box sx={{ display: 'flex', gap: 2 }}>
-              <TextField select fullWidth label={t('recruit.field.direction')} value={batchPoolForm.direction} onChange={(e) => setBatchPoolForm((f) => ({ ...f, direction: e.target.value }))}>
-                <MenuItem value="">{t('recruit.label.directionAny')}</MenuItem>
-                {RESERVE_DIRECTIONS.map((d) => <MenuItem key={d} value={d}>{directionLabel(t, d)}</MenuItem>)}
-              </TextField>
-              <TextField select fullWidth label={t('recruit.field.reserveReason')} value={batchPoolForm.reason} onChange={(e) => setBatchPoolForm((f) => ({ ...f, reason: e.target.value }))}>
-                <MenuItem value="">{t('recruit.label.reasonUnset')}</MenuItem>
-                {RESERVE_REASONS.map((r) => <MenuItem key={r} value={r}>{reasonLabel(t, r)}</MenuItem>)}
-              </TextField>
-            </Box>
-            <TextField label={t('recruit.field.tags')} placeholder={t('recruit.placeholder.tags')} fullWidth value={batchPoolForm.tags} onChange={(e) => setBatchPoolForm((f) => ({ ...f, tags: e.target.value }))} />
-            <TextField label={t('recruit.field.poolNote')} multiline minRows={2} fullWidth value={batchPoolForm.note} onChange={(e) => setBatchPoolForm((f) => ({ ...f, note: e.target.value }))} />
+      <Modal
+        open={batchDialog === 'toPool'}
+        title={t('recruit.batch.toPoolTitle', { count: selectedIds.length })}
+        width={360}
+        onCancel={batchLoading ? undefined : () => setBatchDialog(null)}
+        footer={[
+          <Button key="cancel" onClick={() => setBatchDialog(null)} disabled={batchLoading}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={handleBatchToPool} disabled={batchLoading}>{t('recruit.action.toPool')}</Button>,
+        ]}
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Alert type="info" title={t('recruit.batch.toPoolHint', { count: selectedIds.length })} />
+          <Box sx={{ display: 'flex', gap: 2 }}>
+            <Field label={t('recruit.field.direction')} sx={{ flex: 1 }}>
+              <Select
+                value={batchPoolForm.direction}
+                onChange={(value: string) => setBatchPoolForm((f) => ({ ...f, direction: value }))}
+                options={[
+                  { value: '', label: t('recruit.label.directionAny') },
+                  ...RESERVE_DIRECTIONS.map((d) => ({ value: d, label: directionLabel(t, d) })),
+                ]}
+              />
+            </Field>
+            <Field label={t('recruit.field.reserveReason')} sx={{ flex: 1 }}>
+              <Select
+                value={batchPoolForm.reason}
+                onChange={(value: string) => setBatchPoolForm((f) => ({ ...f, reason: value }))}
+                options={[
+                  { value: '', label: t('recruit.label.reasonUnset') },
+                  ...RESERVE_REASONS.map((r) => ({ value: r, label: reasonLabel(t, r) })),
+                ]}
+              />
+            </Field>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setBatchDialog(null)} disabled={batchLoading}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleBatchToPool} disabled={batchLoading}>{t('recruit.action.toPool')}</Button>
-        </DialogActions>
-      </Dialog>
+          <Field label={t('recruit.field.tags')}>
+            <Input placeholder={t('recruit.placeholder.tags')} value={batchPoolForm.tags} onChange={(e) => setBatchPoolForm((f) => ({ ...f, tags: e.target.value }))} />
+          </Field>
+          <Field label={t('recruit.field.poolNote')}>
+            <Input.TextArea autoSize={{ minRows: 2 }} value={batchPoolForm.note} onChange={(e) => setBatchPoolForm((f) => ({ ...f, note: e.target.value }))} />
+          </Field>
+        </Box>
+      </Modal>
       <ConfirmDialog
         open={batchDialog === 'delete'}
         title={t('recruit.batch.deleteTitle')}

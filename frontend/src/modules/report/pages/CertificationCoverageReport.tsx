@@ -1,9 +1,10 @@
-import { Chip, MenuItem, Select, FormControl, InputLabel } from '@mui/material'
+import { Select, Tag } from 'antd'
 import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTable, PageStats, DEFAULT_PAGE_SIZE } from '@/components'
+import { Field } from '@/ui'
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
@@ -29,12 +30,12 @@ interface CertificationCoverageItem {
   uncertified_members: UncertifiedMember[]
 }
 
-const STATUS_COLOR: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'> = {
+const STATUS_COLOR: Record<string, string | undefined> = {
   pending: 'warning',
   active: 'success',
-  completed: 'info',
+  completed: 'blue',
   cancelled: 'error',
-  on_hold: 'default',
+  on_hold: undefined,
 }
 
 export function CertificationCoverageReport() {
@@ -74,11 +75,7 @@ export function CertificationCoverageReport() {
       headerName: t('report.certCoverage.col.status'),
       width: 100,
       renderCell: (params) => (
-        <Chip
-          label={t(`report.project.statusOption.${params.value}`)}
-          color={STATUS_COLOR[String(params.value)] || 'default'}
-          size="small"
-        />
+        <Tag color={STATUS_COLOR[String(params.value)] || 'default'}>{t(`report.project.statusOption.${params.value}`)}</Tag>
       ),
     },
     {
@@ -99,12 +96,9 @@ export function CertificationCoverageReport() {
         if (params.row.active_member_count === 0) return '-'
         const v = Number(params.value || 0)
         return (
-          <Chip
-            label={`${v.toFixed(1)}%`}
-            size="small"
-            color={v >= 80 ? 'success' : v >= 50 ? 'warning' : 'error'}
-            variant="outlined"
-          />
+          <Tag variant="outlined" color={v >= 80 ? 'success' : v >= 50 ? 'warning' : 'error'}>
+            {`${v.toFixed(1)}%`}
+          </Tag>
         )
       },
     },
@@ -117,7 +111,7 @@ export function CertificationCoverageReport() {
         if (params.row.active_member_count === 0) return '-'
         const list = (params.value as UncertifiedMember[] | undefined) ?? []
         if (list.length === 0) {
-          return <Chip label={t('report.certCoverage.allCertified')} size="small" color="success" variant="outlined" />
+          return <Tag variant="outlined" color="success">{t('report.certCoverage.allCertified')}</Tag>
         }
         return list.map((m) => `${m.employee_name} (${m.employee_no})`).join(', ')
       },
@@ -131,16 +125,19 @@ export function CertificationCoverageReport() {
   return (
     <ReportLayout
       filters={
-        <FormControl size="small" sx={{ width: 120 }}>
-          <InputLabel>{t('report.certCoverage.filter.status')}</InputLabel>
-          <Select value={status} label={t('report.certCoverage.filter.status')} onChange={(e) => setStatus(e.target.value)}>
-            <MenuItem value="">{t('report.project.statusOption.all')}</MenuItem>
-            <MenuItem value="active">{t('report.project.statusOption.active')}</MenuItem>
-            <MenuItem value="pending">{t('report.project.statusOption.pending')}</MenuItem>
-            <MenuItem value="completed">{t('report.project.statusOption.completed')}</MenuItem>
-            <MenuItem value="on_hold">{t('report.project.statusOption.on_hold')}</MenuItem>
-          </Select>
-        </FormControl>
+        <Field label={t('report.certCoverage.filter.status')} sx={{ width: 120 }}>
+          <Select
+            value={status}
+            onChange={(v: string) => setStatus(v)}
+            options={[
+              { value: '', label: t('report.project.statusOption.all') },
+              { value: 'active', label: t('report.project.statusOption.active') },
+              { value: 'pending', label: t('report.project.statusOption.pending') },
+              { value: 'completed', label: t('report.project.statusOption.completed') },
+              { value: 'on_hold', label: t('report.project.statusOption.on_hold') },
+            ]}
+          />
+        </Field>
       }
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ['reports', 'certification-coverage'] })}
       onExport={() => exportReport('certification_coverage', format, queryParams, true)}

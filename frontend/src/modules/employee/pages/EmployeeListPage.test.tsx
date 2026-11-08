@@ -76,40 +76,40 @@ const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = 
 }
 
 const rowOf = async (name: string) => (await screen.findByText(name)).closest('tr') as HTMLElement
-// MUI's InputLabel is not tied to its Select by id, so find the Select through the FormControl around the label.
-const selectOf = (scope: HTMLElement | typeof screen, label: string) => {
-  const lab = ('getByText' in scope ? scope : within(scope)).getByText(label, { selector: 'label' })
-  return within(lab.closest('.MuiFormControl-root') as HTMLElement).getByRole('combobox')
+// A field's <label for> points at its control, so a labelled select is found by its name.
+const selectOf = (scope: HTMLElement | typeof screen, label: string) =>
+  ('getByText' in scope ? scope : within(scope)).getByRole('combobox', { name: label })
+// antd keeps the choice in the box around the combobox input, whose own value is always empty.
+const selectBox = (select: HTMLElement) => select.closest('.ant-select') as HTMLElement
+// Opens the select around `input` and returns its dropdown. A closed dropdown stays mounted, so the
+// open one is followed through the input's own aria-controls.
+const openSelect = async (input: HTMLElement) => {
+  // The clickable part is the select around the combobox input; a second click on an open one closes it.
+  if (input.getAttribute('aria-controls') === null) {
+    await userEvent.click(input.closest('.ant-select') as HTMLElement)
+  }
+  return waitFor(() => {
+    const listId = input.getAttribute('aria-controls')
+    const dropdown = listId ? document.getElementById(listId)?.closest('.ant-select-dropdown') : null
+    if (!dropdown) throw new Error('the select did not open')
+    return dropdown as HTMLElement
+  })
 }
+// The clickable options live in the visual list (the a11y listbox only carries the options around the
+// active one), and each one is titled with its plain label.
 const choose = async (select: HTMLElement, option: string) => {
-  await userEvent.click(select)
-  await userEvent.click(await screen.findByRole('option', { name: option }))
+  const dropdown = await openSelect(select)
+  await userEvent.click(within(dropdown).getByTitle(option))
 }
 const optionNames = async (select: HTMLElement) => {
-  await userEvent.click(select)
-  const names = (await screen.findAllByRole('option')).map((o) => o.textContent)
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
-  return names
+  const dropdown = await openSelect(select)
+  // Leave the list open: Escape would close a dialog holding it, and the next interaction closes it anyway.
+  return Array.from(dropdown.querySelectorAll('.ant-select-item-option-content')).map((node) => node.textContent)
 }
 // antd exposes a select's label through aria-label on its search input, and the clickable
 // options live in the visual list (the a11y listbox only carries the names).
 const filterSelect = (label: string) => screen.getByRole('combobox', { name: label })
-const openFilterSelect = async (label: string) => {
-  const input = filterSelect(label)
-  // The combobox input ignores pointer events; the clickable part is the select around it. A second
-  // click on an open select would close it, so only click one that is closed.
-  if (input.getAttribute('aria-controls') === null) {
-    await userEvent.click(input.closest('.ant-select') as HTMLElement)
-  }
-  // A closed dropdown stays mounted, so follow the open select's own list (aria-controls) instead.
-  return waitFor(() => {
-    const listId = input.getAttribute('aria-controls')
-    const dropdown = listId ? document.getElementById(listId)?.closest('.ant-select-dropdown') : null
-    if (!dropdown) throw new Error(`${label} did not open`)
-    return dropdown as HTMLElement
-  })
-}
+const openFilterSelect = (label: string) => openSelect(filterSelect(label))
 const chooseFilter = async (label: string, option: string) => {
   const dropdown = await openFilterSelect(label)
   await userEvent.click(within(dropdown).getByTitle(option))
@@ -254,14 +254,14 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
   it('offers every active workplace whatever the company, and keeps the choice when the company changes', async () => {
     show()
     const dialog = await openAdd()
-    expect(selectOf(dialog, '公司')).toHaveTextContent('我司')
+    expect(selectBox(selectOf(dialog, '公司'))).toHaveTextContent('我司')
     const workplace = selectOf(dialog, '职场')
     expect(await optionNames(workplace)).toEqual(['不设置', '陆家嘴我司', '杭州办公室我司', '广州办公室我司']) // name and type tag
-    await choose(workplace, '广州办公室 我司')
-    expect(workplace).toHaveTextContent('广州办公室')
+    await choose(workplace, '广州办公室')
+    expect(selectBox(workplace)).toHaveTextContent('广州办公室')
 
     await choose(selectOf(dialog, '公司'), '子公司')
-    expect(selectOf(dialog, '职场')).toHaveTextContent('广州办公室')
+    expect(selectBox(selectOf(dialog, '职场'))).toHaveTextContent('广州办公室')
     expect(await optionNames(selectOf(dialog, '职场'))).toEqual(['不设置', '陆家嘴我司', '杭州办公室我司', '广州办公室我司'])
   })
 
@@ -269,12 +269,12 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     show([wp(10, 1, '陆家嘴'), wp(13, 1, '广州办公室'), wp(14, 1, '阿里驻场', { type: 'isv' })])
     const dialog = await openAdd()
     const workplace = selectOf(dialog, '职场')
-    await userEvent.click(workplace)
-    const options = await screen.findAllByRole('option')
+    const dropdown = await openSelect(workplace)
+    const options = Array.from(dropdown.querySelectorAll('.ant-select-item-option'))
     expect(options.map((o) => o.textContent)).toEqual(['不设置', '陆家嘴我司', '广州办公室我司', '阿里驻场ISV'])
-    expect(within(options[3]).getByText('ISV')).toHaveClass('MuiChip-label')
-    await userEvent.click(options[3])
-    expect(workplace).toHaveTextContent(/^阿里驻场$/)
+    expect(within(options[3] as HTMLElement).getByText('ISV')).toHaveClass('ant-tag')
+    await userEvent.click(within(dropdown).getByTitle('阿里驻场'))
+    expect(selectBox(workplace)).toHaveTextContent(/^阿里驻场$/)
   })
 
   it('says so when there is no active workplace', async () => {
@@ -288,9 +288,10 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     const dialog = await openAdd()
     const input = baseCityInput(dialog)
     expect(input).toHaveAttribute('maxlength', '50')
-    await userEvent.click(input)
-    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['北京', '上海', '绍兴'])
-    await userEvent.click(screen.getByRole('option', { name: '上海' }))
+    const dropdown = await openSelect(input)
+    expect(Array.from(dropdown.querySelectorAll('.ant-select-item-option-content')).map((node) => node.textContent))
+      .toEqual(['北京', '上海', '绍兴'])
+    await userEvent.click(within(dropdown).getByTitle('上海'))
     expect(input).toHaveValue('上海')
     await userEvent.clear(input)
     await userEvent.type(input, '成都')
@@ -300,9 +301,10 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
   it('offers the whole Base地 list when the employee already has a city (not only the matches of that text)', async () => {
     show()
     const dialog = await openEdit('张三')
-    await userEvent.click(baseCityInput(dialog))
-    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['北京', '上海', '绍兴'])
-    await userEvent.click(screen.getByRole('option', { name: '绍兴' }))
+    const dropdown = await openSelect(baseCityInput(dialog))
+    expect(Array.from(dropdown.querySelectorAll('.ant-select-item-option-content')).map((node) => node.textContent))
+      .toEqual(['北京', '上海', '绍兴'])
+    await userEvent.click(within(dropdown).getByTitle('绍兴'))
     expect(baseCityInput(dialog)).toHaveValue('绍兴')
   })
 
@@ -311,7 +313,7 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     const create = vi.spyOn(employeeApi, 'create').mockResolvedValue(ok(li))
     const dialog = await openAdd()
     await userEvent.type(within(dialog).getByLabelText(/^姓名/), '赵六')
-    await choose(selectOf(dialog, '职场'), '广州办公室 我司')
+    await choose(selectOf(dialog, '职场'), '广州办公室')
     await userEvent.type(baseCityInput(dialog), '  成都 ')
     await save(dialog)
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: '赵六', company_id: 1, workplace_id: 13, base_city: '成都' })))
@@ -361,7 +363,7 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     show()
     const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(zhang))
     const dialog = await openEdit('张三')
-    expect(selectOf(dialog, '职场')).toHaveTextContent('陆家嘴')
+    expect(selectBox(selectOf(dialog, '职场'))).toHaveTextContent('陆家嘴')
     expect(baseCityInput(dialog)).toHaveValue('上海')
     await save(dialog)
     await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ company_id: 1, workplace_id: 10, base_city: '上海' })))
@@ -371,7 +373,7 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     show()
     const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(wang))
     const dialog = await openEdit('王五')
-    expect(selectOf(dialog, '职场')).toHaveTextContent('北京办公室（已停用）')
+    expect(selectBox(selectOf(dialog, '职场'))).toHaveTextContent('北京办公室（已停用）')
     await save(dialog)
     await waitFor(() => expect(update).toHaveBeenCalledWith(3, expect.objectContaining({ workplace_id: 11 })))
   })
@@ -384,7 +386,7 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: [gone], total: 1, page: 1, pageSize: 20 }))
     await userEvent.click(screen.getByRole('button', { name: '刷新' }))
     const dialog = await openEdit('孙七')
-    expect(selectOf(dialog, '职场')).toHaveTextContent('已撤销职场（已停用）')
+    expect(selectBox(selectOf(dialog, '职场'))).toHaveTextContent('已撤销职场（已停用）')
     await save(dialog)
     await waitFor(() => expect(update).toHaveBeenCalledWith(4, expect.objectContaining({ workplace_id: 99 })))
   })
@@ -414,7 +416,7 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(zhang))
     const dialog = await openEdit('张三')
     await choose(selectOf(dialog, '公司'), '子公司')
-    expect(selectOf(dialog, '职场')).toHaveTextContent('陆家嘴')
+    expect(selectBox(selectOf(dialog, '职场'))).toHaveTextContent('陆家嘴')
     await save(dialog)
     await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ company_id: 2, workplace_id: 10, base_city: '上海' })))
   })
@@ -424,7 +426,7 @@ describe('EmployeeListPage: workplace and Base地 in the form', () => {
     const update = vi.spyOn(employeeApi, 'update').mockResolvedValue(ok(zhang))
     const dialog = await openEdit('张三')
     await choose(selectOf(dialog, '公司'), '我司')
-    expect(selectOf(dialog, '职场')).toHaveTextContent('陆家嘴')
+    expect(selectBox(selectOf(dialog, '职场'))).toHaveTextContent('陆家嘴')
     await save(dialog)
     await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({ workplace_id: 10 })))
   })
@@ -533,8 +535,9 @@ describe('EmployeeListPage: import', () => {
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText(/找不到唯一对应的部门/)).toBeInTheDocument()
     const row = within(dialog).getByText('王小明').closest('tr') as HTMLElement
-    await userEvent.click(within(row).getAllByRole('combobox').at(-1)!)
-    await userEvent.click(await screen.findByRole('option', { name: '子公司' }))
+    const department = within(row).getAllByRole('combobox').at(-1)!
+    const dropdown = await openSelect(department)
+    await userEvent.click(within(dropdown).getByTitle('子公司'))
     await waitFor(() => expect(within(dialog).queryByText(/找不到唯一对应的部门/)).not.toBeInTheDocument())
   })
 })

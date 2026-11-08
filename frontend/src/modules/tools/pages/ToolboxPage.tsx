@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Box, Card, CardActionArea, CardContent, Grid, Typography } from '@mui/material'
+import { Button } from 'antd'
 import { useAuthStore } from '@/store/authStore'
+import { Box, Text } from '@/ui'
 import { tools } from '../registry'
 
 export function ToolboxPage() {
@@ -13,25 +14,32 @@ export function ToolboxPage() {
   return (
     <Box>
       {visible.length === 0 ? (
-        <Typography color="text.secondary">{t('tools.message.empty')}</Typography>
+        <Text color="text.secondary">{t('tools.message.empty')}</Text>
       ) : (
-        <Grid container spacing={2}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr' }, gap: 2 }}>
           {visible.map((tool) => (
-            <Grid key={tool.id} size={{ xs: 12, sm: 6, md: 4 }}>
-              <Card variant="outlined">
-                <CardActionArea onClick={() => navigate(tool.path)} aria-label={t(tool.titleKey)}>
-                  <CardContent sx={{ display: 'flex', gap: 2, alignItems: 'flex-start' }}>
-                    <Box sx={{ color: 'primary.main', pt: 0.5 }}>{tool.icon}</Box>
-                    <Box>
-                      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{t(tool.titleKey)}</Typography>
-                      <Typography variant="body2" color="text.secondary">{t(tool.descriptionKey)}</Typography>
-                    </Box>
-                  </CardContent>
-                </CardActionArea>
-              </Card>
-            </Grid>
+            <Box
+              key={tool.id}
+              sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper', overflow: 'hidden' }}
+            >
+              <Button
+                type="text"
+                block
+                aria-label={t(tool.titleKey)}
+                onClick={() => navigate(tool.path)}
+                style={{ height: 'auto', padding: 16, textAlign: 'left', whiteSpace: 'normal' }}
+              >
+                <Box sx={{ display: 'flex', gap: 2, alignItems: 'flex-start', width: '100%' }}>
+                  <Box sx={{ color: 'primary.main', pt: 0.5 }}>{tool.icon}</Box>
+                  <Box>
+                    <Text variant="subtitle1" sx={{ fontWeight: 600, whiteSpace: 'normal' }}>{t(tool.titleKey)}</Text>
+                    <Text variant="body2" color="text.secondary" sx={{ whiteSpace: 'normal' }}>{t(tool.descriptionKey)}</Text>
+                  </Box>
+                </Box>
+              </Button>
+            </Box>
           ))}
-        </Grid>
+        </Box>
       )}
     </Box>
   )

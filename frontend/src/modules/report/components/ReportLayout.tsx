@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { Alert, Box, Button, CircularProgress, FormControl, IconButton, InputLabel, MenuItem, Select, Tooltip } from '@mui/material'
-import { Download as DownloadIcon, Refresh as RefreshIcon } from '@mui/icons-material'
+import { Alert, Button, Select, Spin, Tooltip } from 'antd'
+import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
-import { CONTROL_HEIGHT, ListPageShell } from '@/components'
+import { ListPageShell } from '@/components'
+import { Box } from '@/ui'
 
 interface ReportLayoutProps {
   children: ReactNode // the table; fills the remaining height
@@ -15,6 +16,11 @@ interface ReportLayoutProps {
   onFormatChange?: (format: 'xlsx' | 'csv') => void
   error?: string | null
 }
+
+const FORMAT_OPTIONS = [
+  { value: 'xlsx', label: 'Excel' },
+  { value: 'csv', label: 'CSV' },
+]
 
 // Report pages use the same shell as the list pages: filters left, actions right
 // (refresh text -> export outlined), table filling the rest of the viewport.
@@ -39,28 +45,22 @@ export function ReportLayout({
         <>
           {onRefresh && (
             <Tooltip title={t('common.action.refresh')}>
-              <IconButton size="small" onClick={onRefresh} aria-label={t('common.action.refresh')}>
-                <RefreshIcon fontSize="small" />
-              </IconButton>
+              <Button size="small" type="text" onClick={onRefresh} aria-label={t('common.action.refresh')} icon={<ReloadOutlined aria-hidden />} />
             </Tooltip>
           )}
           {onFormatChange && (
-            <FormControl size="small" sx={{ minWidth: 100, '& .MuiOutlinedInput-root': { height: CONTROL_HEIGHT } }}>
-              <InputLabel>{t('report.layout.format')}</InputLabel>
-              <Select
-                value={exportFormat}
-                label={t('report.layout.format')}
-                onChange={(e) => onFormatChange(e.target.value as 'xlsx' | 'csv')}
-              >
-                <MenuItem value="xlsx">Excel</MenuItem>
-                <MenuItem value="csv">CSV</MenuItem>
-              </Select>
-            </FormControl>
+            // The toolbar row has one control height; the name is on the control, like the month range beside it.
+            <Select
+              aria-label={t('report.layout.format')}
+              value={exportFormat}
+              onChange={(v: 'xlsx' | 'csv') => onFormatChange(v)}
+              options={FORMAT_OPTIONS}
+              style={{ minWidth: 100 }}
+            />
           )}
           {onExport && (
             <Button
-              variant="outlined"
-              startIcon={exportLoading ? <CircularProgress size={16} /> : <DownloadIcon />}
+              icon={exportLoading ? <Spin size="small" /> : <DownloadOutlined aria-hidden />}
               onClick={onExport}
               disabled={exportLoading}
             >
@@ -71,7 +71,7 @@ export function ReportLayout({
       }
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'auto' }}>
-        {error && <Alert severity="error" sx={{ mb: 2, flexShrink: 0 }}>{error}</Alert>}
+        {error && <Box sx={{ mb: 2, flexShrink: 0 }}><Alert type="error" showIcon title={error} /></Box>}
         {summary && <Box sx={{ flexShrink: 0, mb: 2 }}>{summary}</Box>}
         <Box sx={{ flex: 1, minHeight: 280 }}>{children}</Box>
       </Box>

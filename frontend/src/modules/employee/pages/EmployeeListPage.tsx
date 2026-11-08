@@ -1,45 +1,24 @@
 import { useEffect, useMemo, useRef, useState, type Key, type ReactNode } from 'react'
 import {
-  Box,
-  Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  FormControl,
-  FormHelperText,
-  InputLabel,
-  Select,
-  MenuItem,
-  Menu,
-  IconButton,
-  Typography,
-  Avatar,
-  Grid,
-  Autocomplete,
-  Checkbox,
-  Chip,
-  FormControlLabel,
-  Alert,
-  Tabs,
-  Tab,
-} from '@mui/material'
-import { ExitToApp as ResignIcon, CheckCircleOutlined as CheckIcon, WorkOutlined as WorkIcon, Devices as DevicesIcon, Close as CloseIcon } from '@mui/icons-material'
-import {
+  Alert as AntAlert,
+  AutoComplete as AntAutoComplete,
+  Avatar as AntAvatar,
   Badge as AntBadge,
   Button as AntButton,
   Checkbox as AntCheckbox,
+  Dropdown as AntDropdown,
   Input as AntInput,
+  Modal as AntModal,
   Popover as AntPopover,
   Segmented as AntSegmented,
   Select as AntSelect,
   Space as AntSpace,
+  Tabs as AntTabs,
   Tag as AntTag,
   Tooltip as AntTooltip,
   TreeSelect as AntTreeSelect,
 } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, UploadOutlined, DownloadOutlined, WarningOutlined, ReloadOutlined, SyncOutlined, FilterOutlined, LogoutOutlined, ProjectOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, UploadOutlined, DownloadOutlined, WarningOutlined, ReloadOutlined, SyncOutlined, FilterOutlined, LogoutOutlined, ProjectOutlined, LaptopOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { AntDataTable, type TableSort } from '@/components/antd/AntDataTable'
 import { AntListPageShell } from '@/components/antd/AntListPageShell'
@@ -76,6 +55,8 @@ import { resolveDepartmentCell } from '../importDepartments'
 import { employmentState, type EmploymentView } from '../employment'
 import { sortParams } from '@/utils/tableSort'
 import { businessToday, dateOnly, tenureMonths } from '@/utils/date'
+import { Box, Field, Text, type Sx } from '@/ui'
+import palette from '@/theme/palette'
 
 const IMPORT_PAGE_SIZE = 50
 
@@ -85,16 +66,23 @@ const NO_BASE_CITY = '__no_base_city__'
 // The department filter shows the tree as it comes from the server, plus a "no data" leaf.
 type DepartmentTreeNode = { value: number; title: string; children?: DepartmentTreeNode[] }
 
+// MUI's 12-column grid as plain CSS, with the same spans per breakpoint (xs: 12 = full row).
+const FORM_GRID: Sx = { display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', columnGap: 2, rowGap: 2 }
+const SPAN_FULL: Sx = { gridColumn: '1 / -1' }
+const SPAN_THIRD: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 4' } }
+const SPAN_HALF: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 6' } }
+const SPAN_HALF_THIRD: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 6', md: 'span 4' } }
+
 function FormSection({ title, first, children }: { title: string; first?: boolean; children: ReactNode }) {
   return (
     <Box component="section" sx={{ mt: first ? 0 : 3 }}>
-      <Typography
+      <Text
         variant="subtitle2"
         sx={{ mb: 1.5, pb: 0.75, borderBottom: 1, borderColor: 'divider', color: 'text.secondary', fontWeight: 600 }}
       >
         {title}
-      </Typography>
-      <Grid container spacing={2}>{children}</Grid>
+      </Text>
+      <Box sx={FORM_GRID}>{children}</Box>
     </Box>
   )
 }
@@ -167,7 +155,6 @@ export function EmployeeListPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<Employee | null>(null)
   const [resignEmp, setResignEmp] = useState<Employee | null>(null)
   const [joinEmp, setJoinEmp] = useState<Employee | null>(null)
-  const [projectMenu, setProjectMenu] = useState<{ emp: Employee; anchor: HTMLElement } | null>(null)
   const [removeAssignment, setRemoveAssignment] = useState<ProjectAssignment | null>(null)
   const [resignForm, setResignForm] = useState({
     resignDate: businessToday(),
@@ -943,6 +930,37 @@ export function EmployeeListPage() {
     }
   }
 
+  // The row's project quick actions: join a project, or move on from one the person is on.
+  const projectActions = (emp: Employee) => [
+    { key: 'join', label: t('employee.action.joinProject') },
+    ...(emp.projects ?? []).map((p) => ({
+      key: `leave:${p.assignment_id}`,
+      label: t('employee.action.leaveProject', { name: p.name }),
+    })),
+  ]
+
+  const handleProjectAction = (emp: Employee) => ({ key }: { key: string }) => {
+    if (key === 'join') {
+      setJoinEmp(emp)
+      return
+    }
+    const leaving = (emp.projects ?? []).find((p) => `leave:${p.assignment_id}` === key)
+    if (!leaving) return
+    setRemoveAssignment({
+      id: leaving.assignment_id,
+      employee_id: emp.id,
+      project_id: leaving.id,
+      role: leaving.role,
+      status: 'active',
+      join_date: leaving.join_date,
+      allocation_pct: leaving.allocation_pct,
+      created_at: '',
+      updated_at: '',
+      employee: { id: emp.id, name: emp.name, employee_no: emp.employee_no },
+      project: { id: leaving.id, name: leaving.name, code: leaving.code },
+    })
+  }
+
   const columns: ColumnsType<Employee> = [
     { key: 'employee_no', dataIndex: 'employee_no', title: t('employee.field.employeeNo'), width: 100, sorter: true },
     {
@@ -1108,14 +1126,16 @@ export function EmployeeListPage() {
                   />
                 )}
                 {canEdit && !isLeftView && (
-                  <AntButton
-                    type="text"
-                    size="small"
-                    icon={<ProjectOutlined />}
-                    aria-label={t('employee.action.manageProjects')}
-                    title={t('employee.action.manageProjects')}
-                    onClick={(e) => setProjectMenu({ emp: row, anchor: e.currentTarget })}
-                  />
+                  <AntDropdown trigger={['click']} menu={{ items: projectActions(row), onClick: handleProjectAction(row) }}>
+                    <AntButton
+                      type="text"
+                      size="small"
+                      icon={<ProjectOutlined />}
+                      aria-label={t('employee.action.manageProjects')}
+                      aria-haspopup="menu"
+                      title={t('employee.action.manageProjects')}
+                    />
+                  </AntDropdown>
                 )}
                 {canEdit && row.status === 'active' && (
                   <AntButton
@@ -1385,407 +1405,378 @@ export function EmployeeListPage() {
       />
 
       {/* Batch Update Dialog */}
-      <Dialog open={batchOpen} onClose={batchLoading ? undefined : () => setBatchOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('employee.batch.title')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="info">{t('employee.batch.hint', { count: selectedIds.length })}</Alert>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={batchForm.updateDept}
-                    onChange={(e) => setBatchForm((f) => ({ ...f, updateDept: e.target.checked }))}
-                  />
-                }
-                label={t('employee.batch.updateDepartment')}
-              />
-              {batchForm.updateDept && (
-                <Box sx={{ pl: 4, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                  <DepartmentCascader
-                    multiple
-                    fullWidth
-                    departments={deptData?.success ? deptData.data.departments : []}
-                    label={t('common.label.department')}
-                    value={batchForm.department_ids}
-                    onChange={(ids) => {
-                      const primaryStillSelected = ids.includes(Number(batchForm.primary_dept_id))
-                      setBatchForm((f) => ({
-                        ...f,
-                        department_ids: ids,
-                        primary_dept_id: primaryStillSelected ? f.primary_dept_id : String(ids[0] ?? ''),
-                      }))
-                    }}
-                  />
-                  {batchForm.department_ids.length > 1 && (
-                    <FormControl size="small" fullWidth>
-                      <InputLabel>{t('employee.field.primaryDept')}</InputLabel>
-                      <Select
-                        value={batchForm.primary_dept_id}
-                        label={t('employee.field.primaryDept')}
-                        onChange={(e) => setBatchForm((f) => ({ ...f, primary_dept_id: e.target.value }))}
-                      >
-                        {batchForm.department_ids.map((id) => (
-                          <MenuItem key={id} value={String(id)}>{deptPathMap[id] ?? id}</MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                  )}
-                </Box>
-              )}
-            </Box>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={batchForm.updateWorkplace}
-                    onChange={(e) => setBatchForm((f) => ({ ...f, updateWorkplace: e.target.checked }))}
-                  />
-                }
-                label={t('employee.batch.updateWorkplace')}
-              />
-              {batchForm.updateWorkplace && (
-                <Box sx={{ pl: 4 }}>
-                  <FormControl size="small" fullWidth>
-                    <InputLabel>{t('employee.field.workplace')}</InputLabel>
-                    <Select
-                      value={batchForm.workplace_id}
-                      label={t('employee.field.workplace')}
-                      onChange={(e) => setBatchForm((f) => ({ ...f, workplace_id: e.target.value }))}
-                    >
-                      <MenuItem value="">{t('employee.placeholder.workplaceNone')}</MenuItem>
-                      {allWorkplaces.filter((w) => w.is_active).map((w) => (
-                        <MenuItem key={w.id} value={String(w.id)}>{`${w.name}（${w.company_name}）`}</MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                </Box>
-              )}
-            </Box>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={batchForm.updateBaseCity}
-                    onChange={(e) => setBatchForm((f) => ({ ...f, updateBaseCity: e.target.checked }))}
-                  />
-                }
-                label={t('employee.batch.updateBaseCity')}
-              />
-              {batchForm.updateBaseCity && (
-                <Box sx={{ pl: 4 }}>
-                  <Autocomplete
-                    freeSolo
-                    options={baseCityOptions}
-                    value={batchForm.base_city}
-                    onChange={(_, v) => setBatchForm((f) => ({ ...f, base_city: v ?? '' }))}
-                    onInputChange={(_, v) => setBatchForm((f) => ({ ...f, base_city: v }))}
-                    renderInput={(params) => (
-                      <TextField {...params} size="small" label={t('employee.field.baseCity')} placeholder={t('employee.placeholder.baseCity')} fullWidth />
-                    )}
-                  />
-                </Box>
-              )}
-            </Box>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setBatchOpen(false)} disabled={batchLoading}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleBatchSubmit} disabled={batchLoading}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Add/Edit Dialog */}
-      <Dialog open={modalOpen} onClose={closeModal} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, pr: 1 }}>
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant="h6" component="div" noWrap>
-              {editingEmp
-                ? `${t('employee.dialog.editTitle')} · ${formData.name || editingEmp.name}`
-                : t('employee.dialog.addTitle')}
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              {editingEmp
-                ? [`${t('employee.field.employeeNo')} ${formData.employee_no}`, t(`employee.status.${editingEmp.status}`, { defaultValue: editingEmp.status })].filter(Boolean).join(' · ')
-                : t('employee.message.employeeNoAuto')}
-            </Typography>
-          </Box>
-          <IconButton aria-label={t('common.action.close')} onClick={closeModal} size="small" sx={{ mt: -0.5, mr: -1 }}>
-            <CloseIcon fontSize="small" />
-          </IconButton>
-        </DialogTitle>
-        <DialogContent dividers>
-          <Box>
-            {fromCandidate && candidateDraft && (
-              <CandidateEmployeeBanner
-                candidateName={candidateDraft.draft.name}
-                dropped={candidateDraft.dropped}
-                matches={candidateMatches}
-                confirmDuplicates={candidateOpts.confirmDuplicates}
-                onConfirmDuplicatesChange={(v) => setCandidateOpts({ ...candidateOpts, confirmDuplicates: v })}
-                canMarkOnboarded={candidateDraft.candidate_status === '待入职'}
-                markOnboarded={candidateOpts.markOnboarded}
-                onMarkOnboardedChange={(v) => setCandidateOpts({ ...candidateOpts, markOnboarded: v })}
-                salary={candidateDraft.salary?.value ?? null}
-                writeSalary={candidateOpts.writeSalary}
-                onWriteSalaryChange={(v) => setCandidateOpts({ ...candidateOpts, writeSalary: v })}
-                salaryElsewhere={!canViewSalary}
-                onLink={(id) => candidateLinkMutation.mutate(id)}
-                linking={candidateLinkMutation.isPending}
-              />
-            )}
-            <FormSection title={t('employee.label.sectionBasic')} first>
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <TextField
-                  label={t('employee.field.name')}
-                  required
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <TextField
-                  label={t('employee.field.englishName')}
-                  value={formData.english_name}
-                  onChange={(e) => setFormData({ ...formData, english_name: e.target.value })}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <FormControl fullWidth>
-                  <InputLabel>{t('common.label.gender')}</InputLabel>
-                  <Select
-                    value={formData.gender}
-                    label={t('common.label.gender')}
-                    onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                  >
-                    <MenuItem value="">{t('common.option.none')}</MenuItem>
-                    <MenuItem value="male">{t('common.gender.male')}</MenuItem>
-                    <MenuItem value="female">{t('common.gender.female')}</MenuItem>
-                  </Select>
-                </FormControl>
-              </Grid>
-            </FormSection>
-
-            <FormSection title={t('employee.label.sectionOrg')}>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <FormControl fullWidth required>
-                  <InputLabel>{t('employee.field.company')}</InputLabel>
-                  <Select
-                    value={formData.company_id}
-                    label={t('employee.field.company')}
-                    onChange={(e) => setFormData({ ...formData, company_id: e.target.value })}
-                  >
-                    {companies.map((c) => (
-                      <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+      <AntModal
+        open={batchOpen}
+        onCancel={batchLoading ? undefined : () => setBatchOpen(false)}
+        title={t('employee.batch.title')}
+        width={480}
+        footer={[
+          <AntButton key="cancel" onClick={() => setBatchOpen(false)} disabled={batchLoading}>{t('common.action.cancel')}</AntButton>,
+          <AntButton key="ok" type="primary" onClick={handleBatchSubmit} disabled={batchLoading}>{t('common.action.save')}</AntButton>,
+        ]}
+      >
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <AntAlert type="info" showIcon title={t('employee.batch.hint', { count: selectedIds.length })} />
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <AntCheckbox
+              checked={batchForm.updateDept}
+              onChange={(e) => setBatchForm((f) => ({ ...f, updateDept: e.target.checked }))}
+            >
+              {t('employee.batch.updateDepartment')}
+            </AntCheckbox>
+            {batchForm.updateDept && (
+              <Box sx={{ pl: 4, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                 <DepartmentCascader
+                  multiple
                   fullWidth
                   departments={deptData?.success ? deptData.data.departments : []}
                   label={t('common.label.department')}
-                  value={formData.department_ids}
-                  onChange={handleDeptChange}
+                  value={batchForm.department_ids}
+                  onChange={(ids) => {
+                    const primaryStillSelected = ids.includes(Number(batchForm.primary_dept_id))
+                    setBatchForm((f) => ({
+                      ...f,
+                      department_ids: ids,
+                      primary_dept_id: primaryStillSelected ? f.primary_dept_id : String(ids[0] ?? ''),
+                    }))
+                  }}
                 />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <FormControl fullWidth disabled={formData.department_ids.length === 0}>
-                  <InputLabel>{t('employee.field.primaryDept')}</InputLabel>
-                  <Select
-                    value={formData.department_ids.includes(Number(formData.primary_dept_id)) ? formData.primary_dept_id : ''}
-                    label={t('employee.field.primaryDept')}
-                    onChange={(e) => setFormData({ ...formData, primary_dept_id: e.target.value })}
-                  >
-                    {formData.department_ids.map((id) => (
-                      <MenuItem key={id} value={String(id)}>
-                        {deptPathMap[id] ?? id}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                  {formData.department_ids.length === 0 && (
-                    <FormHelperText>{t('employee.message.primaryDeptNoDept')}</FormHelperText>
-                  )}
-                </FormControl>
-              </Grid>
-              {editingEmp && (
-                <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                  <TextField
-                    label={t('employee.field.effectiveDate')}
+                {batchForm.department_ids.length > 1 && (
+                  <Field label={t('employee.field.primaryDept')}>
+                    <AntSelect
+                      value={batchForm.primary_dept_id}
+                      onChange={(value: string) => setBatchForm((f) => ({ ...f, primary_dept_id: value }))}
+                      options={batchForm.department_ids.map((id) => ({ value: String(id), label: String(deptPathMap[id] ?? id) }))}
+                    />
+                  </Field>
+                )}
+              </Box>
+            )}
+          </Box>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <AntCheckbox
+              checked={batchForm.updateWorkplace}
+              onChange={(e) => setBatchForm((f) => ({ ...f, updateWorkplace: e.target.checked }))}
+            >
+              {t('employee.batch.updateWorkplace')}
+            </AntCheckbox>
+            {batchForm.updateWorkplace && (
+              <Box sx={{ pl: 4 }}>
+                <Field label={t('employee.field.workplace')}>
+                  <AntSelect
+                    value={batchForm.workplace_id}
+                    onChange={(value: string) => setBatchForm((f) => ({ ...f, workplace_id: value }))}
+                    options={[
+                      { value: '', label: t('employee.placeholder.workplaceNone') },
+                      ...allWorkplaces.filter((w) => w.is_active).map((w) => ({
+                        value: String(w.id),
+                        label: `${w.name}（${w.company_name}）`,
+                      })),
+                    ]}
+                  />
+                </Field>
+              </Box>
+            )}
+          </Box>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <AntCheckbox
+              checked={batchForm.updateBaseCity}
+              onChange={(e) => setBatchForm((f) => ({ ...f, updateBaseCity: e.target.checked }))}
+            >
+              {t('employee.batch.updateBaseCity')}
+            </AntCheckbox>
+            {batchForm.updateBaseCity && (
+              <Box sx={{ pl: 4 }}>
+                <Field label={t('employee.field.baseCity')}>
+                  <AntAutoComplete
+                    value={batchForm.base_city}
+                    options={baseCityOptions.map((city) => ({ value: city, label: city }))}
+                    placeholder={t('employee.placeholder.baseCity')}
+                    // the whole list stays on offer while the text is the chosen city: a person who already has
+                    // one must still be offered another
+                    filterOption={(input, option) => input === batchForm.base_city || String(option?.label ?? '').includes(input)}
+                    onChange={(value) => setBatchForm((f) => ({ ...f, base_city: String(value ?? '') }))}
+                  />
+                </Field>
+              </Box>
+            )}
+          </Box>
+        </Box>
+      </AntModal>
+
+      {/* Add/Edit Dialog */}
+      <AntModal
+        open={modalOpen}
+        onCancel={closeModal}
+        width={640}
+        title={
+          <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, pr: 1 }}>
+            <Text variant="h6" component="div" noWrap>
+              {editingEmp
+                ? `${t('employee.dialog.editTitle')} · ${formData.name || editingEmp.name}`
+                : t('employee.dialog.addTitle')}
+            </Text>
+            <Text variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              {editingEmp
+                ? [`${t('employee.field.employeeNo')} ${formData.employee_no}`, t(`employee.status.${editingEmp.status}`, { defaultValue: editingEmp.status })].filter(Boolean).join(' · ')
+                : t('employee.message.employeeNoAuto')}
+            </Text>
+          </Box>
+        }
+        footer={[
+          <AntButton key="cancel" onClick={closeModal}>{t('common.action.cancel')}</AntButton>,
+          <AntButton
+            key="ok"
+            type="primary"
+            onClick={handleSubmit}
+            disabled={createMutation.isPending || updateMutation.isPending || candidateCreateMutation.isPending || candidateBlocked}
+          >
+            {editingEmp ? t('common.action.update') : t('common.action.create')}
+          </AntButton>,
+        ]}
+      >
+        <Box>
+          {fromCandidate && candidateDraft && (
+            <CandidateEmployeeBanner
+              candidateName={candidateDraft.draft.name}
+              dropped={candidateDraft.dropped}
+              matches={candidateMatches}
+              confirmDuplicates={candidateOpts.confirmDuplicates}
+              onConfirmDuplicatesChange={(v) => setCandidateOpts({ ...candidateOpts, confirmDuplicates: v })}
+              canMarkOnboarded={candidateDraft.candidate_status === '待入职'}
+              markOnboarded={candidateOpts.markOnboarded}
+              onMarkOnboardedChange={(v) => setCandidateOpts({ ...candidateOpts, markOnboarded: v })}
+              salary={candidateDraft.salary?.value ?? null}
+              writeSalary={candidateOpts.writeSalary}
+              onWriteSalaryChange={(v) => setCandidateOpts({ ...candidateOpts, writeSalary: v })}
+              salaryElsewhere={!canViewSalary}
+              onLink={(id) => candidateLinkMutation.mutate(id)}
+              linking={candidateLinkMutation.isPending}
+            />
+          )}
+          <FormSection title={t('employee.label.sectionBasic')} first>
+            <Box sx={SPAN_THIRD}>
+              <Field label={t('employee.field.name')} required>
+                <AntInput
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                />
+              </Field>
+            </Box>
+            <Box sx={SPAN_THIRD}>
+              <Field label={t('employee.field.englishName')}>
+                <AntInput
+                  value={formData.english_name}
+                  onChange={(e) => setFormData({ ...formData, english_name: e.target.value })}
+                />
+              </Field>
+            </Box>
+            <Box sx={SPAN_THIRD}>
+              <Field label={t('common.label.gender')}>
+                <AntSelect
+                  value={formData.gender}
+                  onChange={(value: string) => setFormData({ ...formData, gender: value })}
+                  options={[
+                    { value: '', label: t('common.option.none') },
+                    { value: 'male', label: t('common.gender.male') },
+                    { value: 'female', label: t('common.gender.female') },
+                  ]}
+                />
+              </Field>
+            </Box>
+          </FormSection>
+
+          <FormSection title={t('employee.label.sectionOrg')}>
+            <Box sx={SPAN_HALF_THIRD}>
+              <Field label={t('employee.field.company')} required>
+                <AntSelect
+                  value={formData.company_id}
+                  onChange={(value: string) => setFormData({ ...formData, company_id: value })}
+                  options={companies.map((c) => ({ value: String(c.id), label: c.name }))}
+                />
+              </Field>
+            </Box>
+            <Box sx={SPAN_HALF_THIRD}>
+              <DepartmentCascader
+                fullWidth
+                departments={deptData?.success ? deptData.data.departments : []}
+                label={t('common.label.department')}
+                value={formData.department_ids}
+                onChange={handleDeptChange}
+              />
+            </Box>
+            <Box sx={SPAN_HALF_THIRD}>
+              <Field
+                label={t('employee.field.primaryDept')}
+                helperText={formData.department_ids.length === 0 ? t('employee.message.primaryDeptNoDept') : undefined}
+              >
+                <AntSelect
+                  disabled={formData.department_ids.length === 0}
+                  value={formData.department_ids.includes(Number(formData.primary_dept_id)) ? formData.primary_dept_id : ''}
+                  onChange={(value: string) => setFormData({ ...formData, primary_dept_id: value })}
+                  options={formData.department_ids.map((id) => ({ value: String(id), label: String(deptPathMap[id] ?? id) }))}
+                />
+              </Field>
+            </Box>
+            {editingEmp && (
+              <Box sx={SPAN_HALF_THIRD}>
+                <Field
+                  label={t('employee.field.effectiveDate')}
+                  helperText={effectiveInClosedMonth
+                    ? t('employee.message.effectiveDateClosedMonth', { month: closedThrough })
+                    : t('employee.message.effectiveDateHint')}
+                >
+                  <AntInput
                     type="date"
                     value={formData.effective_date}
                     onChange={(e) => setFormData({ ...formData, effective_date: e.target.value })}
-                    helperText={effectiveInClosedMonth
-                      ? t('employee.message.effectiveDateClosedMonth', { month: closedThrough })
-                      : t('employee.message.effectiveDateHint')}
-                    fullWidth
-                    slotProps={{ inputLabel: { shrink: true } }}
                   />
-                </Grid>
-              )}
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <FormControl fullWidth>
-                  <InputLabel>{t('employee.field.workplace')}</InputLabel>
-                  <Select
-                    value={formData.workplace_id}
-                    label={t('employee.field.workplace')}
-                    onChange={(e) => setFormData({ ...formData, workplace_id: e.target.value })}
-                    renderValue={(id) => workplaceChoices().find((w) => w.id === id)?.label ?? ''}
-                  >
-                    <MenuItem value="">{t('employee.placeholder.workplaceNone')}</MenuItem>
-                    {workplaceChoices().map((w) => (
-                      <MenuItem key={w.id} value={w.id} sx={{ gap: 1 }}>
-                        {w.label}
-                        {w.type && <Chip size="small" variant="outlined" color={w.type === 'own' ? 'primary' : 'default'} label={t(`workplace.label.${w.type}`)} sx={{ ml: 'auto' }} />}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                  <FormHelperText>
-                    {workplaceChoices().length === 0 ? t('employee.message.workplaceNoOptions') : t('employee.message.workplaceHint')}
-                  </FormHelperText>
-                </FormControl>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <Autocomplete
-                  freeSolo
-                  options={baseCityOptions}
-                  // value as well as inputValue: while the text is the chosen value the whole list is offered,
-                  // not only the options that match it (so an employee that has a city can be given another)
-                  value={formData.base_city || null}
-                  onChange={(_e, value) => setFormData((f) => ({ ...f, base_city: value ?? '' }))}
-                  inputValue={formData.base_city}
-                  onInputChange={(_e, value) => setFormData((f) => ({ ...f, base_city: value }))}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label={t('employee.field.baseCity')}
-                      placeholder={t('employee.placeholder.baseCity')}
-                      helperText={t('employee.message.baseCityHint')}
-                      slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, maxLength: 50 } }}
-                    />
+                </Field>
+              </Box>
+            )}
+            <Box sx={SPAN_HALF_THIRD}>
+              <Field
+                label={t('employee.field.workplace')}
+                helperText={workplaceChoices().length === 0 ? t('employee.message.workplaceNoOptions') : t('employee.message.workplaceHint')}
+              >
+                <AntSelect
+                  value={formData.workplace_id}
+                  onChange={(value: string) => setFormData({ ...formData, workplace_id: value })}
+                  options={[
+                    { value: '', label: t('employee.placeholder.workplaceNone'), type: undefined as WorkplaceType | undefined },
+                    ...workplaceChoices().map((w) => ({ value: w.id, label: w.label, type: w.type })),
+                  ]}
+                  optionRender={(option) => (
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      {option.data.label}
+                      {option.data.type && (
+                        <AntTag
+                          color={option.data.type === 'own' ? 'blue' : undefined}
+                          variant="outlined"
+                          style={{ marginInlineStart: 'auto' }}
+                        >
+                          {t(`workplace.label.${option.data.type}`)}
+                        </AntTag>
+                      )}
+                    </span>
                   )}
                 />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <TextField
-                  label={t('employee.field.hireDate')}
+              </Field>
+            </Box>
+            <Box sx={SPAN_HALF_THIRD}>
+              <Field label={t('employee.field.baseCity')} helperText={t('employee.message.baseCityHint')}>
+                <AntAutoComplete
+                  value={formData.base_city}
+                  options={baseCityOptions.map((city) => ({ value: city, label: city }))}
+                  placeholder={t('employee.placeholder.baseCity')}
+                  maxLength={50}
+                  // the whole list stays on offer while the text is the chosen city: a person who already has
+                  // one must still be offered another
+                  filterOption={(input, option) => input === formData.base_city || String(option?.label ?? '').includes(input)}
+                  onChange={(value) => setFormData((f) => ({ ...f, base_city: String(value ?? '') }))}
+                />
+              </Field>
+            </Box>
+            <Box sx={SPAN_HALF_THIRD}>
+              <Field label={t('employee.field.hireDate')}>
+                <AntInput
                   type="date"
                   value={formData.hire_date}
                   onChange={(e) => setFormData({ ...formData, hire_date: e.target.value })}
-                  fullWidth
-                  slotProps={{ inputLabel: { shrink: true } }}
                 />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <Autocomplete
-                  options={positionNotConfigured ? [...activePositions, formData.position] : activePositions}
-                  value={formData.position}
-                  onChange={(_e, value) => setFormData({ ...formData, position: value || '' })}
-                  disableClearable
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label={t('employee.field.position')}
-                      required
-                      helperText={positionNotConfigured ? t('employee.warning.positionFromOffer', { name: formData.position }) : undefined}
-                    />
-                  )}
+              </Field>
+            </Box>
+            <Box sx={SPAN_HALF_THIRD}>
+              <Field
+                label={t('employee.field.position')}
+                required
+                helperText={positionNotConfigured ? t('employee.warning.positionFromOffer', { name: formData.position }) : undefined}
+              >
+                <AntSelect
+                  showSearch
+                  optionFilterProp="label"
+                  value={formData.position || undefined}
+                  onChange={(value: string) => setFormData({ ...formData, position: value || '' })}
+                  options={(positionNotConfigured ? [...activePositions, formData.position] : activePositions)
+                    .map((position) => ({ value: position, label: position }))}
                 />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <FormControl fullWidth>
-                  <InputLabel>{t('employee.field.baseLevel')}</InputLabel>
-                  <Select
-                    value={formData.base_level}
-                    label={t('employee.field.baseLevel')}
-                    onChange={(e) => setFormData({ ...formData, base_level: e.target.value as BaseLevel })}
-                  >
-                    {(Object.keys(BASE_LEVEL_LABELS) as BaseLevel[]).map((value) => (
-                      <MenuItem key={value} value={value}>
-                        {t(`employee.baseLevel.${value}`)}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'action.hover', px: 2, py: 1.5 }}>
-                  <FormControlLabel
-                    sx={{ m: 0, alignItems: 'flex-start' }}
-                    control={
-                      <Checkbox
-                        checked={formData.is_project_resource}
-                        onChange={(e) => setFormData({ ...formData, is_project_resource: e.target.checked })}
-                        sx={{ p: 0.5, mt: -0.25 }}
-                      />
-                    }
-                    label={t('employee.field.projectResource')}
-                  />
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4, mt: 0.5 }}>
-                    {t('employee.field.projectResourceHint')}
-                  </Typography>
-                </Box>
-              </Grid>
-            </FormSection>
+              </Field>
+            </Box>
+            <Box sx={SPAN_HALF_THIRD}>
+              <Field label={t('employee.field.baseLevel')}>
+                <AntSelect
+                  value={formData.base_level}
+                  onChange={(value: BaseLevel) => setFormData({ ...formData, base_level: value })}
+                  options={(Object.keys(BASE_LEVEL_LABELS) as BaseLevel[]).map((value) => ({
+                    value,
+                    label: t(`employee.baseLevel.${value}`),
+                  }))}
+                />
+              </Field>
+            </Box>
+            <Box sx={SPAN_FULL}>
+              <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'action.hover', px: 2, py: 1.5 }}>
+                <AntCheckbox
+                  checked={formData.is_project_resource}
+                  onChange={(e) => setFormData({ ...formData, is_project_resource: e.target.checked })}
+                >
+                  {t('employee.field.projectResource')}
+                </AntCheckbox>
+                <Text variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4, mt: 0.5 }}>
+                  {t('employee.field.projectResourceHint')}
+                </Text>
+              </Box>
+            </Box>
+          </FormSection>
 
-            <FormSection title={t('employee.label.sectionContact')}>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('employee.field.email')}
+          <FormSection title={t('employee.label.sectionContact')}>
+            <Box sx={SPAN_HALF}>
+              <Field label={t('employee.field.email')}>
+                <AntInput
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  fullWidth
                 />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('employee.field.phone')}
+              </Field>
+            </Box>
+            <Box sx={SPAN_HALF}>
+              <Field label={t('employee.field.phone')}>
+                <AntInput
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  fullWidth
                 />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <Autocomplete
-                  multiple
-                  options={techStackOptions}
+              </Field>
+            </Box>
+            <Box sx={SPAN_FULL}>
+              <Field label={t('employee.field.techStack')}>
+                <AntSelect
+                  mode="multiple"
                   value={formData.tech_stack}
-                  onChange={(_e, value) => setFormData({ ...formData, tech_stack: value })}
-                  renderInput={(params) => <TextField {...params} label={t('employee.field.techStack')} />}
+                  onChange={(value: string[]) => setFormData({ ...formData, tech_stack: value })}
+                  options={techStackOptions.map((name) => ({ value: name, label: name }))}
                 />
-              </Grid>
-            </FormSection>
+              </Field>
+            </Box>
+          </FormSection>
 
-            {!editingEmp && (
-              <FormSection title={t('employee.label.sectionProject')}>
-                <Grid size={{ xs: 12 }}>
-                  <Autocomplete
-                    options={projectOptions}
-                    getOptionLabel={(p) => p.code ? `${p.name} (${p.code})` : p.name}
-                    isOptionEqualToValue={(a, b) => a.id === b.id}
-                    value={projectOptions.find(p => String(p.id) === formData.project_id) ?? null}
-                    onChange={(_e, value) => setFormData({ ...formData, project_id: value ? String(value.id) : '' })}
-                    noOptionsText={t('employee.message.noProject')}
-                    renderInput={(params) => <TextField {...params} label={t('employee.field.project')} helperText={t('employee.message.projectHint')} />}
+          {!editingEmp && (
+            <FormSection title={t('employee.label.sectionProject')}>
+              <Box sx={SPAN_FULL}>
+                <Field label={t('employee.field.project')} helperText={t('employee.message.projectHint')}>
+                  <AntSelect
+                    showSearch
+                    optionFilterProp="label"
+                    allowClear
+                    value={formData.project_id || undefined}
+                    onChange={(value?: string) => setFormData({ ...formData, project_id: value ?? '' })}
+                    notFoundContent={t('employee.message.noProject')}
+                    options={projectOptions.map((p) => ({ value: String(p.id), label: p.code ? `${p.name} (${p.code})` : p.name }))}
                   />
-                </Grid>
-              </FormSection>
-            )}
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={closeModal}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending || candidateCreateMutation.isPending || candidateBlocked}>
-            {editingEmp ? t('common.action.update') : t('common.action.create')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+                </Field>
+              </Box>
+            </FormSection>
+          )}
+        </Box>
+      </AntModal>
 
       {/* Detail Drawer */}
       <DetailDrawer
@@ -1794,51 +1785,52 @@ export function EmployeeListPage() {
         title={t('employee.drawer.title')}
         actions={
           selectedEmp && canEdit && selectedEmp.status === 'active' ? (
-            <Button
+            <AntButton
               size="small"
-              color="warning"
+              color="orange"
               variant="outlined"
-              startIcon={<ResignIcon fontSize="small" />}
+              icon={<LogoutOutlined aria-hidden />}
               onClick={() => openResignDialog(selectedEmp)}
             >
               {t('lifecycle.resign.action')}
-            </Button>
+            </AntButton>
           ) : undefined
         }
       >
         {selectedEmp && (
           <>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
-              <Avatar src={selectedEmp.avatar || undefined} sx={{ width: 56, height: 56, fontSize: '1.25rem' }}>
+              <AntAvatar src={selectedEmp.avatar || undefined} size={56} style={{ fontSize: '1.25rem', flexShrink: 0 }}>
                 {selectedEmp.name.slice(0, 1)}
-              </Avatar>
+              </AntAvatar>
               <Box sx={{ minWidth: 0 }}>
-                <Typography variant="h5" noWrap>
+                <Text variant="h5" noWrap>
                   {selectedEmp.name}
                   {selectedEmp.english_name && (
-                    <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 1 }}>{selectedEmp.english_name}</Typography>
+                    <Text component="span" variant="body2" color="text.secondary" sx={{ ml: 1 }}>{selectedEmp.english_name}</Text>
                   )}
-                </Typography>
+                </Text>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
                   <StatusChip status={selectedEmp.status} />
-                  <Typography variant="body2" color="text.secondary">{selectedEmp.employee_no}</Typography>
+                  <Text variant="body2" color="text.secondary">{selectedEmp.employee_no}</Text>
                 </Box>
               </Box>
             </Box>
 
-            <Tabs
-              value={drawerTab === 'hr' && !showHrTab ? 'overview' : drawerTab}
-              onChange={(_, v) => setDrawerTab(v)}
-              variant="scrollable"
-              scrollButtons={false}
-              sx={{ mb: 2.5, borderBottom: '1px solid', borderColor: 'divider', minHeight: 40, '& .MuiTab-root': { minHeight: 40, py: 0 } }}
-            >
-              <Tab value="overview" label={t('employee.drawer.tabOverview')} />
-              <Tab value="projects" label={t('employee.drawer.tabProjects')} />
-              <Tab value="history" label={t('employee.drawer.tabHistory')} />
-              {showHrTab && <Tab value="hr" label={t('employee.drawer.tabHr')} />}
-              <Tab value="audit" label={t('employee.drawer.tabAudit')} />
-            </Tabs>
+            {/* The panes below are rendered only while their tab is on: a tab that is not open has no DOM.
+                antd would keep them mounted and merely hidden. */}
+            <AntTabs
+              activeKey={drawerTab === 'hr' && !showHrTab ? 'overview' : drawerTab}
+              onChange={(key) => setDrawerTab(key as typeof drawerTab)}
+              items={[
+                { key: 'overview', label: t('employee.drawer.tabOverview') },
+                { key: 'projects', label: t('employee.drawer.tabProjects') },
+                { key: 'history', label: t('employee.drawer.tabHistory') },
+                ...(showHrTab ? [{ key: 'hr', label: t('employee.drawer.tabHr') }] : []),
+                { key: 'audit', label: t('employee.drawer.tabAudit') },
+              ]}
+              style={{ marginBottom: 20 }}
+            />
 
             {drawerTab === 'overview' && (
               <>
@@ -1858,7 +1850,7 @@ export function EmployeeListPage() {
               <DetailField label={t('employee.field.techStack')}>
                 {selectedEmp.tech_stack && selectedEmp.tech_stack.length > 0 && (
                   <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                    {selectedEmp.tech_stack.map(ts => <Chip key={ts} label={ts} size="small" />)}
+                    {selectedEmp.tech_stack.map(ts => <AntTag key={ts}>{ts}</AntTag>)}
                   </Box>
                 )}
               </DetailField>
@@ -1884,7 +1876,7 @@ export function EmployeeListPage() {
             <Box sx={{ mt: 2 }}>
               <DetailSection title={t('projectLink.myAssetsSection', { count: empAssignedAssets.length })}>
                 {empAssignedAssets.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary">{t('projectLink.noMyAssets')}</Typography>
+                  <Text variant="body2" color="text.secondary">{t('projectLink.noMyAssets')}</Text>
                 ) : (
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
                     {empAssignedAssets.map((asset) => (
@@ -1903,14 +1895,14 @@ export function EmployeeListPage() {
                         }}
                       >
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>
+                          <Text variant="body2" sx={{ fontWeight: 500 }} noWrap>
                             {asset.name} {[asset.brand, asset.model].filter(Boolean).join(' ')}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          </Text>
+                          <Text variant="caption" color="text.secondary">
                             {asset.asset_no || '-'} · {t(`asset.type.${asset.asset_type}`, { defaultValue: asset.asset_type })}
-                          </Typography>
+                          </Text>
                         </Box>
-                        <Chip size="small" color="primary" label={t(`asset.status.${asset.status}`, { defaultValue: asset.status })} />
+                        <AntTag color="blue">{t(`asset.status.${asset.status}`, { defaultValue: asset.status })}</AntTag>
                       </Box>
                     ))}
                   </Box>
@@ -1968,41 +1960,6 @@ export function EmployeeListPage() {
         loading={deleteMutation.isPending}
       />
 
-      {/* Project quick actions: join a project, or move on from one the person is on */}
-      <Menu anchorEl={projectMenu?.anchor} open={!!projectMenu} onClose={() => setProjectMenu(null)}>
-        <MenuItem
-          onClick={() => {
-            setJoinEmp(projectMenu!.emp)
-            setProjectMenu(null)
-          }}
-        >
-          {t('employee.action.joinProject')}
-        </MenuItem>
-        {(projectMenu?.emp.projects ?? []).map((p) => (
-          <MenuItem
-            key={p.assignment_id}
-            onClick={() => {
-              const emp = projectMenu!.emp
-              setRemoveAssignment({
-                id: p.assignment_id,
-                employee_id: emp.id,
-                project_id: p.id,
-                role: p.role,
-                status: 'active',
-                join_date: p.join_date,
-                allocation_pct: p.allocation_pct,
-                created_at: '',
-                updated_at: '',
-                employee: { id: emp.id, name: emp.name, employee_no: emp.employee_no },
-                project: { id: p.id, name: p.name, code: p.code },
-              })
-              setProjectMenu(null)
-            }}
-          >
-            {t('employee.action.leaveProject', { name: p.name })}
-          </MenuItem>
-        ))}
-      </Menu>
       <JoinProjectDialog employee={joinEmp} onClose={() => setJoinEmp(null)} onDone={() => setJoinEmp(null)} />
       <RemoveAssignmentDialog
         assignment={removeAssignment}
@@ -2014,183 +1971,176 @@ export function EmployeeListPage() {
       />
 
       {/* Offboarding / Resignation Cross-Module Check Dialog */}
-      <Dialog open={!!resignEmp} onClose={resignLoading ? undefined : () => setResignEmp(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('lifecycle.resign.title', { name: resignEmp?.name })}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="warning">{t('lifecycle.resign.subtitle')}</Alert>
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('lifecycle.resign.resignDate')}
+      <AntModal
+        open={!!resignEmp}
+        onCancel={resignLoading ? undefined : () => setResignEmp(null)}
+        title={t('lifecycle.resign.title', { name: resignEmp?.name })}
+        width={480}
+        footer={[
+          <AntButton key="cancel" onClick={() => setResignEmp(null)} disabled={resignLoading}>{t('common.action.cancel')}</AntButton>,
+          <AntButton key="ok" color="orange" variant="solid" onClick={handleConfirmResign} disabled={resignLoading}>
+            {resignLoading ? t('lifecycle.resign.submitting') : t('lifecycle.resign.confirmBtn')}
+          </AntButton>,
+        ]}
+      >
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <AntAlert type="warning" showIcon title={t('lifecycle.resign.subtitle')} />
+          <Box sx={FORM_GRID}>
+            <Box sx={SPAN_HALF}>
+              <Field label={t('lifecycle.resign.resignDate')} required>
+                <AntInput
                   type="date"
-                  required
-                  fullWidth
-                  size="small"
                   value={resignForm.resignDate}
                   onChange={(e) => setResignForm((f) => ({ ...f, resignDate: e.target.value }))}
-                  slotProps={{ inputLabel: { shrink: true } }}
                 />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <TextField
-                  label={t('lifecycle.resign.reason')}
-                  fullWidth
-                  size="small"
+              </Field>
+            </Box>
+            <Box sx={SPAN_HALF}>
+              <Field label={t('lifecycle.resign.reason')}>
+                <AntInput
                   value={resignForm.reason}
                   placeholder={t('lifecycle.resign.reasonPlaceholder')}
                   onChange={(e) => setResignForm((f) => ({ ...f, reason: e.target.value }))}
                 />
-              </Grid>
-            </Grid>
-
-            {/* Active Allocations Check */}
-            <Box sx={{ p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', bgcolor: 'grey.50' }}>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                {t('lifecycle.resign.sectionAllocations', { count: resignEndingAllocations.length })}
-              </Typography>
-              {resignEndingAllocations.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">{t('lifecycle.resign.noAllocations')}</Typography>
-              ) : (
-                <>
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mb: 1 }}>
-                    {resignEndingAllocations.map((a) => (
-                      <Box key={a.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Typography variant="body2">{a.project?.name || `#${a.project_id}`} ({a.role || '-'})</Typography>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                          {a.status !== 'active' && (
-                            <Chip size="small" variant="outlined" label={t(`allocation.status.${a.status}`, { defaultValue: a.status })} />
-                          )}
-                          <Chip size="small" color="primary" label={`${a.allocation_pct}%`} />
-                        </Box>
-                      </Box>
-                    ))}
-                  </Box>
-                  <Typography variant="body2" color="text.secondary">{t('lifecycle.resign.allocationsEnd')}</Typography>
-                </>
-              )}
-            </Box>
-
-            {/* Assigned Assets Check */}
-            <Box sx={{ p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', bgcolor: 'grey.50' }}>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                {t('lifecycle.resign.sectionAssets', { count: empAssignedAssets.length })}
-              </Typography>
-              {empAssignedAssets.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">{t('lifecycle.resign.noAssets')}</Typography>
-              ) : (
-                <>
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mb: 1 }}>
-                    {empAssignedAssets.map((asset) => (
-                      <Box key={asset.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Typography variant="body2">{asset.name} ({asset.asset_no || '-'})</Typography>
-                        <Chip size="small" label={t(`asset.type.${asset.asset_type}`, { defaultValue: asset.asset_type })} />
-                      </Box>
-                    ))}
-                  </Box>
-                  <FormControlLabel
-                    control={
-                      <Checkbox
-                        size="small"
-                        checked={resignForm.autoReturnAssets}
-                        onChange={(e) => setResignForm((f) => ({ ...f, autoReturnAssets: e.target.checked }))}
-                      />
-                    }
-                    label={<Typography variant="body2">{t('lifecycle.resign.autoReturnAssets')}</Typography>}
-                  />
-                </>
-              )}
+              </Field>
             </Box>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setResignEmp(null)} disabled={resignLoading}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" color="warning" onClick={handleConfirmResign} disabled={resignLoading}>
-            {resignLoading ? t('lifecycle.resign.submitting') : t('lifecycle.resign.confirmBtn')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+
+          {/* Active Allocations Check */}
+          <Box sx={{ p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', bgcolor: 'grey.50' }}>
+            <Text variant="subtitle2" sx={{ mb: 1 }}>
+              {t('lifecycle.resign.sectionAllocations', { count: resignEndingAllocations.length })}
+            </Text>
+            {resignEndingAllocations.length === 0 ? (
+              <Text variant="body2" color="text.secondary">{t('lifecycle.resign.noAllocations')}</Text>
+            ) : (
+              <>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mb: 1 }}>
+                  {resignEndingAllocations.map((a) => (
+                    <Box key={a.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Text variant="body2">{a.project?.name || `#${a.project_id}`} ({a.role || '-'})</Text>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        {a.status !== 'active' && (
+                          <AntTag variant="outlined">{t(`allocation.status.${a.status}`, { defaultValue: a.status })}</AntTag>
+                        )}
+                        <AntTag color="blue">{`${a.allocation_pct}%`}</AntTag>
+                      </Box>
+                    </Box>
+                  ))}
+                </Box>
+                <Text variant="body2" color="text.secondary">{t('lifecycle.resign.allocationsEnd')}</Text>
+              </>
+            )}
+          </Box>
+
+          {/* Assigned Assets Check */}
+          <Box sx={{ p: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: 'divider', bgcolor: 'grey.50' }}>
+            <Text variant="subtitle2" sx={{ mb: 1 }}>
+              {t('lifecycle.resign.sectionAssets', { count: empAssignedAssets.length })}
+            </Text>
+            {empAssignedAssets.length === 0 ? (
+              <Text variant="body2" color="text.secondary">{t('lifecycle.resign.noAssets')}</Text>
+            ) : (
+              <>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mb: 1 }}>
+                  {empAssignedAssets.map((asset) => (
+                    <Box key={asset.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Text variant="body2">{asset.name} ({asset.asset_no || '-'})</Text>
+                      <AntTag>{t(`asset.type.${asset.asset_type}`, { defaultValue: asset.asset_type })}</AntTag>
+                    </Box>
+                  ))}
+                </Box>
+                <AntCheckbox
+                  checked={resignForm.autoReturnAssets}
+                  onChange={(e) => setResignForm((f) => ({ ...f, autoReturnAssets: e.target.checked }))}
+                >
+                  <Text variant="body2" component="span">{t('lifecycle.resign.autoReturnAssets')}</Text>
+                </AntCheckbox>
+              </>
+            )}
+          </Box>
+        </Box>
+      </AntModal>
 
       {/* Onboarding Next Steps Guide Dialog */}
-      <Dialog open={!!onboardGuideEmp} onClose={() => setOnboardGuideEmp(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('lifecycle.onboard.title', { name: onboardGuideEmp?.emp.name })}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Alert severity="success" icon={<CheckIcon fontSize="inherit" />}>
-              {t('lifecycle.onboard.subtitle', { no: onboardGuideEmp?.emp.employee_no || '-' })}
-            </Alert>
-            <Box
-              sx={{
-                p: 2,
-                borderRadius: 1.5,
-                border: '1px solid',
-                borderColor: 'divider',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 2,
-              }}
-            >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
-                <WorkIcon color="primary" />
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="subtitle2">{t('lifecycle.onboard.assignProjectTitle')}</Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {onboardGuideEmp?.hasProject ? t('lifecycle.onboard.assignProjectDone') : t('lifecycle.onboard.assignProjectDesc')}
-                  </Typography>
-                </Box>
-              </Box>
-              <Button
-                size="small"
-                variant={onboardGuideEmp?.hasProject ? 'outlined' : 'contained'}
-                onClick={() => {
-                  setOnboardGuideEmp(null)
-                  navigate('/allocation')
-                }}
-                sx={{ flexShrink: 0 }}
-              >
-                {t('lifecycle.onboard.goAllocation')}
-              </Button>
-            </Box>
-            <Box
-              sx={{
-                p: 2,
-                borderRadius: 1.5,
-                border: '1px solid',
-                borderColor: 'divider',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 2,
-              }}
-            >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
-                <DevicesIcon color="primary" />
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="subtitle2">{t('lifecycle.onboard.assignAssetTitle')}</Typography>
-                  <Typography variant="caption" color="text.secondary">{t('lifecycle.onboard.assignAssetDesc')}</Typography>
-                </Box>
-              </Box>
-              <Button
-                size="small"
-                variant="outlined"
-                onClick={() => {
-                  setOnboardGuideEmp(null)
-                  navigate('/assets/list')
-                }}
-                sx={{ flexShrink: 0 }}
-              >
-                {t('lifecycle.onboard.goAsset')}
-              </Button>
-            </Box>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button variant="contained" onClick={() => setOnboardGuideEmp(null)}>
+      <AntModal
+        open={!!onboardGuideEmp}
+        onCancel={() => setOnboardGuideEmp(null)}
+        title={t('lifecycle.onboard.title', { name: onboardGuideEmp?.emp.name })}
+        width={480}
+        footer={[
+          <AntButton key="ok" type="primary" onClick={() => setOnboardGuideEmp(null)}>
             {t('lifecycle.onboard.finish')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </AntButton>,
+        ]}
+      >
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <AntAlert type="success" showIcon title={t('lifecycle.onboard.subtitle', { no: onboardGuideEmp?.emp.employee_no || '-' })} />
+          <Box
+            sx={{
+              p: 2,
+              borderRadius: 1.5,
+              border: '1px solid',
+              borderColor: 'divider',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 2,
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
+              <ProjectOutlined aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />
+              <Box sx={{ minWidth: 0 }}>
+                <Text variant="subtitle2">{t('lifecycle.onboard.assignProjectTitle')}</Text>
+                <Text variant="caption" color="text.secondary">
+                  {onboardGuideEmp?.hasProject ? t('lifecycle.onboard.assignProjectDone') : t('lifecycle.onboard.assignProjectDesc')}
+                </Text>
+              </Box>
+            </Box>
+            <AntButton
+              size="small"
+              type={onboardGuideEmp?.hasProject ? 'default' : 'primary'}
+              onClick={() => {
+                setOnboardGuideEmp(null)
+                navigate('/allocation')
+              }}
+              style={{ flexShrink: 0 }}
+            >
+              {t('lifecycle.onboard.goAllocation')}
+            </AntButton>
+          </Box>
+          <Box
+            sx={{
+              p: 2,
+              borderRadius: 1.5,
+              border: '1px solid',
+              borderColor: 'divider',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 2,
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
+              <LaptopOutlined aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />
+              <Box sx={{ minWidth: 0 }}>
+                <Text variant="subtitle2">{t('lifecycle.onboard.assignAssetTitle')}</Text>
+                <Text variant="caption" color="text.secondary">{t('lifecycle.onboard.assignAssetDesc')}</Text>
+              </Box>
+            </Box>
+            <AntButton
+              size="small"
+              onClick={() => {
+                setOnboardGuideEmp(null)
+                navigate('/assets/list')
+              }}
+              style={{ flexShrink: 0 }}
+            >
+              {t('lifecycle.onboard.goAsset')}
+            </AntButton>
+          </Box>
+        </Box>
+      </AntModal>
 
       {/* Import Dialog */}
       <ImportDialog<ImportEmployeeRow, ImportResultRow>
@@ -2210,12 +2160,12 @@ export function EmployeeListPage() {
             header: t('employee.field.employeeNo'),
             width: 110,
             render: (row, i) => (
-              <TextField
+              <AntInput
                 size="small"
                 value={row.employee_no || ''}
                 placeholder={t('employee.import.autoNoPlaceholder')}
                 onChange={(e) => updateImportRow(i, 'employee_no', e.target.value)}
-                sx={{ width: '100%', '& .MuiInputBase-input': { py: '4px', fontSize: '0.8rem' } }}
+                style={{ width: '100%', fontSize: '0.8rem' }}
               />
             ),
           },
@@ -2228,34 +2178,28 @@ export function EmployeeListPage() {
             header: t('employee.field.baseLevel'),
             width: 105,
             render: (row, i) => (
-              <Select
+              <AntSelect
                 size="small"
-                displayEmpty
-                value={row.base_level || ''}
-                onChange={(e) => updateImportRow(i, 'base_level', e.target.value)}
-                sx={{
-                  width: '100%',
-                  fontSize: '0.8rem',
-                  ...(!row.base_level ? { '& .MuiOutlinedInput-notchedOutline': { borderColor: 'warning.main' } } : {}),
-                }}
-              >
-                <MenuItem value=""><em style={{ color: '#bbb' }}>{t('common.placeholder.select')}</em></MenuItem>
-                {(Object.entries(BASE_LEVEL_LABELS) as [BaseLevel, string][]).map(([v, label]) => (
-                  <MenuItem key={v} value={v}>{label}</MenuItem>
-                ))}
-              </Select>
+                // a missing level is what the row is flagged for: the border says so, like the warning row tint
+                status={row.base_level ? undefined : 'warning'}
+                value={row.base_level || undefined}
+                placeholder={<em style={{ color: '#bbb' }}>{t('common.placeholder.select')}</em>}
+                onChange={(value: string) => updateImportRow(i, 'base_level', value)}
+                style={{ width: '100%', fontSize: '0.8rem' }}
+                options={(Object.entries(BASE_LEVEL_LABELS) as [BaseLevel, string][]).map(([value, label]) => ({ value: value as string, label }))}
+              />
             ),
           },
           {
             header: t('employee.field.hireDate'),
             width: 140,
             render: (row, i) => (
-              <TextField
+              <AntInput
                 size="small"
                 type="date"
                 value={row.hire_date || ''}
                 onChange={(e) => updateImportRow(i, 'hire_date', e.target.value)}
-                sx={{ width: '100%', '& .MuiInputBase-input': { py: '4px', fontSize: '0.8rem' } }}
+                style={{ width: '100%', fontSize: '0.8rem' }}
               />
             ),
           },
@@ -2263,25 +2207,20 @@ export function EmployeeListPage() {
             header: t('employee.import.departmentColumn'),
             width: 170,
             render: (row, i) => (
-              <Select
+              <AntSelect
                 size="small"
-                multiple
-                displayEmpty
+                mode="multiple"
                 value={row.department_ids || []}
-                onChange={(e) => updateImportRow(i, 'department_ids', e.target.value as number[])}
-                renderValue={(selected) => {
-                  if (!(selected as number[]).length) return <em style={{ color: '#bbb' }}>{t('employee.import.leaveBlank')}</em>
-                  return (selected as number[]).map((id) => deptOptions.find((d) => d.id === id)?.name ?? id).join('、')
-                }}
-                sx={{ width: '100%', fontSize: '0.8rem' }}
-                MenuProps={{ slotProps: { paper: { style: { maxHeight: 280 } } } }}
-              >
-                {deptOptions.map((d) => (
-                  <MenuItem key={d.id} value={d.id} sx={{ pl: 2 + d.depth * 1.5, fontSize: '0.85rem' }}>
-                    {d.name}
-                  </MenuItem>
-                ))}
-              </Select>
+                placeholder={<em style={{ color: '#bbb' }}>{t('employee.import.leaveBlank')}</em>}
+                onChange={(ids: number[]) => updateImportRow(i, 'department_ids', ids)}
+                style={{ width: '100%', fontSize: '0.8rem' }}
+                styles={{ popup: { root: { maxHeight: 280 } } }}
+                options={deptOptions.map((d) => ({ value: d.id, label: d.name, depth: d.depth }))}
+                // the tree is shown by indenting each level, the way the list of departments reads
+                optionRender={(option) => (
+                  <span style={{ paddingInlineStart: option.data.depth * 12, fontSize: '0.85rem' }}>{option.data.label}</span>
+                )}
+              />
             ),
           },
           {

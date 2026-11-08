@@ -130,8 +130,9 @@ describe('AllocationChangeLogPage', () => {
     const spy = vi.spyOn(allocationApi, 'listChanges').mockResolvedValue(pageOf([]))
     show()
     await userEvent.click(screen.getByRole('combobox', { name: '变更类型' }))
-    await userEvent.click(await screen.findByRole('option', { name: '转项目' }))
-    await userEvent.click(screen.getByRole('option', { name: '撤销' }))
+    // antd's select: the item that takes the click carries its text; the role="option" copies ignore clicks
+    await userEvent.click(await screen.findByText('转项目', { selector: '.ant-select-item-option-content' }))
+    await userEvent.click(screen.getByText('撤销', { selector: '.ant-select-item-option-content' }))
     await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
     await userEvent.type(screen.getByLabelText('开始日期'), '2026-03-01')

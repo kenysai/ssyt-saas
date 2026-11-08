@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Autocomplete, Box, Button, Card, CardContent, Chip, Collapse, TextField, Typography } from '@mui/material'
+import { Alert, AutoComplete, Button, Input, Tag } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { recruitSettingsApi, type RecruitSettings, type SettingKey } from '../api'
 import { errorMessage } from '../utils'
 import { ExamSettingsCard } from '../components/ExamSettingsCard'
@@ -23,6 +24,11 @@ const REPORT_PARAMS: typeof PARAMS = [
   { key: 'ai_report_temperature', type: 'number', step: 0.05, min: 0, max: 1.5 },
   { key: 'ai_report_max_tokens', type: 'number', step: 100, min: 200, max: 2000 },
 ]
+
+// What the outlined card and its content were: a hairline panel with the content's 16px padding.
+const CARD = { border: '1px solid', borderColor: 'divider', borderRadius: 2 } as const
+const CARD_BODY = { p: 2, display: 'flex', flexDirection: 'column', gap: 2 } as const
+const ROW = { display: 'flex', alignItems: 'center', gap: 1, mt: 0.5, minHeight: 24 } as const
 
 interface SettingsApi {
   // onRefused runs when the server did not take the value
@@ -46,23 +52,24 @@ function ParamField({ def, data, api }: { def: (typeof PARAMS)[number]; data: Re
       {def.type === 'model' ? (
         <ModelInput settingKey={def.key} label={label} stored={stored} overridden={overridden} data={data} api={api} />
       ) : (
-        <TextField
-          fullWidth
-          label={label}
-          type={def.type}
-          value={value}
-          disabled={api.busy}
-          onChange={(e) => setValue(e.target.value)}
-          onBlur={() => value.trim() !== stored && api.save(def.key, value, () => setValue(stored))}
-          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          slotProps={{ htmlInput: { step: def.step, min: def.min, max: def.max } }}
-          helperText={t(`recruit.intake.settings.help.${def.key}`, { defaultValue: '' })}
-        />
+        <Field label={label} helperText={t(`recruit.intake.settings.help.${def.key}`, { defaultValue: '' })}>
+          <Input
+            type={def.type}
+            value={value}
+            disabled={api.busy}
+            onChange={(e) => setValue(e.target.value)}
+            onBlur={() => value.trim() !== stored && api.save(def.key, value, () => setValue(stored))}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            step={def.step}
+            min={def.min}
+            max={def.max}
+          />
+        </Field>
       )}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5, minHeight: 24 }}>
-        {overridden && <Chip size="small" color="primary" variant="outlined" label={t('recruit.intake.settings.customized')} />}
+      <Box sx={ROW}>
+        {overridden && <Tag color="processing">{t('recruit.intake.settings.customized')}</Tag>}
         {overridden && <Button size="small" onClick={() => api.reset(def.key)} disabled={api.busy}>{t('recruit.intake.settings.resetDefault')}</Button>}
-        {!overridden && def.type !== 'model' && data.defaults[def.key] !== '' && <Typography variant="caption" color="text.secondary">{t('recruit.intake.settings.default', { value: data.defaults[def.key] })}</Typography>}
+        {!overridden && def.type !== 'model' && data.defaults[def.key] !== '' && <Text variant="caption" color="text.secondary">{t('recruit.intake.settings.default', { value: data.defaults[def.key] })}</Text>}
       </Box>
     </Box>
   )
@@ -94,21 +101,21 @@ function ModelInput({ settingKey, label, stored, overridden, data, api }: { sett
   const hint = failed ? `${fallback} · ${errorMessage(t, error, t('recruit.intake.settings.modelsFailed'))}` : fallback
 
   return (
-    <Autocomplete
-      freeSolo
-      fullWidth
-      options={options}
-      loading={isLoading}
-      loadingText={t('recruit.intake.settings.modelsLoading')}
-      noOptionsText={t('recruit.intake.settings.noModels')}
-      value={stored || null}
-      inputValue={text}
-      disabled={api.busy}
-      onInputChange={(_, v, reason) => { setText(v); if (reason === 'clear') commit('') }}
-      onChange={(_, v) => commit(v)}
-      onBlur={() => commit(text)}
-      renderInput={(params) => <TextField {...params} label={label} helperText={hint} />}
-    />
+    <Field label={label} helperText={hint}>
+      <AutoComplete
+        value={text}
+        options={options.map((id) => ({ value: id }))}
+        disabled={api.busy}
+        allowClear
+        notFoundContent={isLoading ? t('recruit.intake.settings.modelsLoading') : t('recruit.intake.settings.noModels')}
+        // The list narrows as the name is typed, as it did; the box is free text, so this is the only filter.
+        showSearch={{ filterOption: (input, option) => String(option?.value ?? '').toLowerCase().includes(input.toLowerCase()) }}
+        onChange={(v) => setText(String(v ?? ''))}
+        onSelect={(v) => commit(String(v ?? ''))}
+        onClear={() => commit('')}
+        onBlur={() => commit(text)}
+      />
+    </Field>
   )
 }
 
@@ -126,32 +133,32 @@ function PromptEditor({ settingKey, data, api, hint }: { settingKey: SettingKey;
   const label = t(`recruit.intake.settings.label.${settingKey}`)
 
   return (
-    <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }} data-testid={`prompt-${settingKey}`}>
+    <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1 }} data-testid={`prompt-${settingKey}`}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1.5 }}>
-        <Typography variant="subtitle2" sx={{ flex: 1 }}>{label}</Typography>
-        {overridden && <Chip size="small" color="primary" variant="outlined" label={t('recruit.intake.settings.customized')} />}
-        <Typography variant="caption" color="text.secondary">{t('recruit.intake.settings.chars', { count: stored.length })}</Typography>
+        <Text variant="subtitle2" sx={{ flex: 1 }}>{label}</Text>
+        {overridden && <Tag color="processing">{t('recruit.intake.settings.customized')}</Tag>}
+        <Text variant="caption" color="text.secondary">{t('recruit.intake.settings.chars', { count: stored.length })}</Text>
         <Button size="small" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{t(open ? 'recruit.intake.settings.collapse' : 'recruit.intake.settings.edit')}</Button>
       </Box>
-      <Collapse in={open} unmountOnExit>
+      {/* Collapsed until opened, and unmounted again when it is closed: the draft goes with it, as it did. */}
+      {open && (
         <Box sx={{ p: 1.5, pt: 0 }}>
-          <TextField
-            fullWidth
-            multiline
-            minRows={12}
-            maxRows={24}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            slotProps={{ htmlInput: { 'aria-label': label, style: { fontFamily: 'monospace', fontSize: 12 } } }}
-            helperText={`${t('recruit.intake.settings.chars', { count: draft.length })} · ${hint ?? t('recruit.intake.settings.promptHint')}`}
-          />
+          <Field helperText={`${t('recruit.intake.settings.chars', { count: draft.length })} · ${hint ?? t('recruit.intake.settings.promptHint')}`}>
+            <Input.TextArea
+              autoSize={{ minRows: 12, maxRows: 24 }}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              aria-label={label}
+              style={{ fontFamily: 'monospace', fontSize: 12 }}
+            />
+          </Field>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 1 }}>
             <Button size="small" disabled={!overridden || api.busy} onClick={() => setAsking(true)}>{t('recruit.intake.settings.resetDefault')}</Button>
             <Button size="small" disabled={!dirty || api.busy} onClick={() => setDraft(stored)}>{t('common.action.cancel')}</Button>
-            <Button size="small" variant="contained" disabled={!dirty || api.busy} onClick={() => api.save(settingKey, draft)}>{t('common.action.save')}</Button>
+            <Button size="small" type="primary" disabled={!dirty || api.busy} onClick={() => api.save(settingKey, draft)}>{t('common.action.save')}</Button>
           </Box>
         </Box>
-      </Collapse>
+      )}
       <ConfirmDialog
         open={asking}
         title={t('recruit.intake.settings.resetTitle')}
@@ -193,40 +200,40 @@ export function RecruitSettingsPage() {
     <Box sx={{ height: '100%', overflow: 'auto' }}>
       <Box sx={{ maxWidth: 960, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
         {(isError || (res && !data)) && <LoadErrorAlert onRetry={() => queryClient.invalidateQueries({ queryKey: ['recruit-settings'] })} />}
-        {isLoading && <Typography color="text.secondary">{t('common.message.loading')}</Typography>}
+        {isLoading && <Text color="text.secondary">{t('common.message.loading')}</Text>}
         {data && (
           <>
-            {!data.ai_configured && <Alert severity="warning">{t('recruit.intake.settings.notConfigured')}</Alert>}
-            <Card variant="outlined">
-              <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <Typography variant="h6">{t('recruit.intake.settings.masters')}</Typography>
-                <Typography variant="body2" color="text.secondary">{t('recruit.intake.settings.mastersHint')}</Typography>
+            {!data.ai_configured && <Alert type="warning" showIcon title={t('recruit.intake.settings.notConfigured')} />}
+            <Box sx={CARD}>
+              <Box sx={CARD_BODY}>
+                <Text variant="h6">{t('recruit.intake.settings.masters')}</Text>
+                <Text variant="body2" color="text.secondary">{t('recruit.intake.settings.mastersHint')}</Text>
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
                   {PARAMS.map((p) => <ParamField key={p.key} def={p} data={data} api={api} />)}
                 </Box>
                 {PROMPTS.map((k) => <PromptEditor key={k} settingKey={k} data={data} api={api} />)}
-              </CardContent>
-            </Card>
-            <Card variant="outlined">
-              <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <Typography variant="h6">{t('recruit.intake.settings.vision')}</Typography>
-                <Typography variant="body2" color="text.secondary">{t('recruit.intake.settings.visionHint')}</Typography>
+              </Box>
+            </Box>
+            <Box sx={CARD}>
+              <Box sx={CARD_BODY}>
+                <Text variant="h6">{t('recruit.intake.settings.vision')}</Text>
+                <Text variant="body2" color="text.secondary">{t('recruit.intake.settings.visionHint')}</Text>
                 <Box sx={{ maxWidth: 480 }}>
                   <ParamField def={{ key: 'ai_vision_model', type: 'model' }} data={data} api={api} />
                 </Box>
-                {!data.values.ai_vision_model && !data.env_model && <Alert severity="info">{t('recruit.intake.settings.visionOff')}</Alert>}
-              </CardContent>
-            </Card>
-            <Card variant="outlined">
-              <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <Typography variant="h6">{t('recruitReport.label.settingsTitle')}</Typography>
-                <Typography variant="body2" color="text.secondary">{t('recruitReport.label.settingsHint')}</Typography>
+                {!data.values.ai_vision_model && !data.env_model && <Alert type="info" showIcon title={t('recruit.intake.settings.visionOff')} />}
+              </Box>
+            </Box>
+            <Box sx={CARD}>
+              <Box sx={CARD_BODY}>
+                <Text variant="h6">{t('recruitReport.label.settingsTitle')}</Text>
+                <Text variant="body2" color="text.secondary">{t('recruitReport.label.settingsHint')}</Text>
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
                   {REPORT_PARAMS.map((p) => <ParamField key={p.key} def={p} data={data} api={api} />)}
                 </Box>
                 <PromptEditor settingKey="prompt_report_summary" data={data} api={api} hint={t('recruitReport.label.settingsPromptHint')} />
-              </CardContent>
-            </Card>
+              </Box>
+            </Box>
           </>
         )}
         <ExamSettingsCard />

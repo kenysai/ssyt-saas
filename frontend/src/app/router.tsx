@@ -4,7 +4,7 @@ import { MainLayout } from '@/layouts/MainLayout'
 import { AuthLayout } from '@/layouts/AuthLayout'
 import { useAuthStore } from '@/store/authStore'
 import { useTranslation } from 'react-i18next'
-import { Box, Typography } from '@mui/material'
+import { Box, Text } from '@/ui'
 import { PageFallback } from '@/components/PageFallback'
 
 // Page components are named exports, so map them onto `default` for React.lazy.
@@ -93,12 +93,12 @@ function MenuGuard({ children }: { children: React.ReactNode }) {
   if (!allowed) {
     return (
       <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Typography variant="h5" color="error">
+        <Text variant="h5" color="error.main">
           {t('common.error.noAccess')}
-        </Typography>
-        <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
+        </Text>
+        <Text variant="body1" color="text.secondary" sx={{ mt: 1 }}>
           {t('common.error.noAccessDetail')}
-        </Typography>
+        </Text>
       </Box>
     )
   }
@@ -114,8 +114,8 @@ function RecruitSettingsGuard() {
   if (!allowed) {
     return (
       <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Typography variant="h5" color="error">{t('common.error.noAccess')}</Typography>
-        <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Typography>
+        <Text variant="h5" color="error.main">{t('common.error.noAccess')}</Text>
+        <Text variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Text>
       </Box>
     )
   }
@@ -130,8 +130,8 @@ function SettlementGuard() {
   if (!allowed) {
     return (
       <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Typography variant="h5" color="error">{t('common.error.noAccess')}</Typography>
-        <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Typography>
+        <Text variant="h5" color="error.main">{t('common.error.noAccess')}</Text>
+        <Text variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Text>
       </Box>
     )
   }

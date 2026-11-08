@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Api, gridRow, muiSelect, t, toast, uniq } from './helpers'
+import { Api, gridRow, muiSelect, pickOption, t, toast, uniq } from './helpers'
 
 test.describe('recruitment candidates', () => {
   let api: Api
@@ -34,7 +34,7 @@ test.describe('recruitment candidates', () => {
     await dialog.getByLabel(t('recruit.field.name')).fill(name)
     await dialog.getByLabel(t('recruit.field.phone')).fill(`13${String(Date.now()).slice(-9)}`)
     await dialog.getByRole('combobox', { name: t('recruit.field.job_id') }).click()
-    await page.getByRole('option', { name: `${team.name} - ${job.title}` }).click()
+    await pickOption(page, `${team.name} - ${job.title}`)
     await dialog.getByLabel(t('recruit.field.resume_text')).fill('five years of Go')
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
     await expect(toast(page, t('recruit.toast.createSuccess'))).toBeVisible()
@@ -56,10 +56,10 @@ test.describe('recruitment candidates', () => {
 
     // the status filter: nobody of that name is at a later stage
     await muiSelect(page, t('recruit.filter.status')).click()
-    await page.getByRole('option', { name: t('recruit.status.interview') }).click()
+    await pickOption(page, t('recruit.status.interview'))
     await expect(gridRow(page, name)).toHaveCount(0)
     await muiSelect(page, t('recruit.filter.status')).click()
-    await page.getByRole('option', { name: t('recruit.filter.allStatuses') }).click()
+    await pickOption(page, t('recruit.filter.allStatuses'))
     await expect(gridRow(page, name)).toBeVisible()
   })
 

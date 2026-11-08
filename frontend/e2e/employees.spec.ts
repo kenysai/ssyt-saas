@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Api, cascaderInput, muiSelect, cascaderRow, gridRow, openMoreFilters, pickOption, pickTreeNode, t, toast, uniq } from './helpers'
+import { Api, cascaderInput, muiSelect, cascaderRow, gridRow, openMoreFilters, pickOption, pickTreeNode, selectBox, t, toast, uniq } from './helpers'
 
 test.describe('employees', () => {
   let api: Api
@@ -25,7 +25,7 @@ test.describe('employees', () => {
     const dialog = page.getByRole('dialog')
 
     await expect(dialog.getByText(t('employee.message.employeeNoAuto'))).toBeVisible()
-    await expect(muiSelect(dialog, t('employee.field.company'))).toHaveText(defaultCompany)
+    await expect(selectBox(dialog, t('employee.field.company'))).toContainText(defaultCompany)
 
     await dialog.getByLabel(t('employee.field.name'), { exact: false }).first().fill(name)
     await cascaderInput(dialog, t('common.label.department')).click()
@@ -61,7 +61,7 @@ test.describe('employees', () => {
     await page.goto('/employees')
     // Make the page big enough for the whole list this test creates, as it was before the default became 20.
     await page.getByRole('combobox', { name: /每页行数|Rows per page/ }).click()
-    await page.getByRole('option', { name: '100', exact: true }).click()
+    await pickOption(page, '100')
     await page.getByPlaceholder(t('employee.filter.searchName')).fill(prefix)
     // The name-ascending first page holds the 100 smallest names; the largest is on page 2.
     await expect(gridRow(page, names[0])).toBeVisible()
@@ -145,7 +145,7 @@ test.describe('employees', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel(t('employee.field.name'), { exact: false }).first().fill(name)
     await dialog.getByLabel(t('employee.field.project'), { exact: true }).click()
-    await page.getByRole('option', { name: new RegExp(project.name) }).click()
+    await pickOption(page, project.name)
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
     await expect(toast(page, t('employee.toast.createSuccess'))).toBeVisible()
     await page.getByRole('button', { name: t('lifecycle.onboard.finish') }).click()
@@ -217,15 +217,17 @@ test.describe('employees: workplace and Base地', () => {
     await cascaderInput(dialog, t('common.label.department')).click()
     await cascaderRow(page, dept.name).getByRole('checkbox').check()
     await page.keyboard.press('Escape')
-    // each option: the name and its 我司/ISV tag (the name only once picked)
-    const option = (wpName: string) => page.getByRole('option', { name: wpName })
+    // each option: the name and its 我司/ISV tag (the name only once picked); antd draws them in the visual
+    // list, whose options are titled with the plain name
+    const option = (wpName: string) =>
+      page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').getByTitle(wpName, { exact: true })
     await muiSelect(dialog, t('employee.field.workplace')).click()
     await expect(option(wpMain.name)).toHaveText(`${wpMain.name}${t('workplace.label.own')}`)
     await expect(option(wpSecond.name)).toHaveText(`${wpSecond.name}${t('workplace.label.isv')}`)
     await expect(option(wpOff.name)).toHaveCount(0) // inactive: not offered
     await expect(option(wpOther.name)).toHaveCount(1) // another company's: still allowed
     await option(wpMain.name).click()
-    await expect(muiSelect(dialog, t('employee.field.workplace'))).toHaveText(wpMain.name)
+    await expect(selectBox(dialog, t('employee.field.workplace'))).toContainText(wpMain.name)
     await dialog.getByRole('combobox', { name: t('employee.field.baseCity') }).fill(`  ${customCity}  `)
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
     await expect(toast(page, t('employee.toast.createSuccess'))).toBeVisible()
@@ -245,12 +247,12 @@ test.describe('employees: workplace and Base地', () => {
     // ---- edit: pick the other workplace and a city from the list
     await row.getByTestId('EditIcon').click()
     dialog = page.getByRole('dialog')
-    await expect(muiSelect(dialog, t('employee.field.workplace'))).toHaveText(wpMain.name)
+    await expect(selectBox(dialog, t('employee.field.workplace'))).toContainText(wpMain.name)
     await expect(dialog.getByRole('combobox', { name: t('employee.field.baseCity') })).toHaveValue(customCity)
     await muiSelect(dialog, t('employee.field.workplace')).click()
     await option(wpSecond.name).click()
     await dialog.getByRole('combobox', { name: t('employee.field.baseCity') }).click()
-    await page.getByRole('option', { name: '上海', exact: true }).click()
+    await pickOption(page, '上海')
     await dialog.getByRole('button', { name: t('common.action.update') }).click()
     await expect(toast(page, t('employee.toast.updateSuccess'))).toBeVisible()
     await expect(row.locator('[data-field="workplace"]')).toHaveText(wpSecond.name)
@@ -260,8 +262,8 @@ test.describe('employees: workplace and Base地', () => {
     await row.getByTestId('EditIcon').click()
     dialog = page.getByRole('dialog')
     await muiSelect(dialog, t('employee.field.company')).click()
-    await page.getByRole('option', { name: other.name, exact: true }).click()
-    await expect(muiSelect(dialog, t('employee.field.workplace'))).toHaveText(wpSecond.name) // kept
+    await pickOption(page, other.name)
+    await expect(selectBox(dialog, t('employee.field.workplace'))).toContainText(wpSecond.name) // kept
     await muiSelect(dialog, t('employee.field.workplace')).click()
     await expect(option(wpOther.name)).toBeVisible()
     await expect(option(wpSecond.name)).toBeVisible()

@@ -2,7 +2,7 @@ import { expect, request, test, type Browser, type Page } from '@playwright/test
 import { expireExamLink, overrunExam } from './db'
 import { WEB_ORIGIN } from './env'
 import { fakeAI } from './fake-ai'
-import { Api, BACKEND_URL, t, toast, uniq } from './helpers'
+import { Api, BACKEND_URL, pickOption, selectBox, t, toast, uniq } from './helpers'
 
 interface Candidate { id: number; name: string; phone: string }
 interface Exam {
@@ -329,12 +329,12 @@ test.describe('written exam: from the paper to the grading', () => {
     await expect(card.getByRole('heading', { name: t('recruit.exam.settings.title') })).toBeVisible()
     await expect(card.getByLabel(t('recruit.exam.settings.label.exam_token_ttl_days'))).toHaveValue('7')
     await expect(card.getByLabel(t('recruit.exam.settings.label.exam_rec_hire_pct'))).toHaveValue('70')
-    const mode = card.getByRole('combobox', { name: t('recruit.exam.settings.label.exam_grader_mode') })
+    const mode = selectBox(card, t('recruit.exam.settings.label.exam_grader_mode'))
     await expect(mode).toContainText(t('recruit.exam.settings.graderMode.off'))
     await expect.poll(async () => (await api.get<{ values: Record<string, string> }>('/api/recruit/settings')).values.exam_grader_mode).toBe('0')
 
     await mode.click()
-    await page.getByRole('option', { name: t('recruit.exam.settings.graderMode.shadow') }).click()
+    await pickOption(page, t('recruit.exam.settings.graderMode.shadow'))
     const dialog = page.getByRole('dialog')
     await expect(dialog).toContainText(t('recruit.exam.settings.shadowTitle'))
     await dialog.getByRole('button', { name: t('common.action.cancel') }).click()

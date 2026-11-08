@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { Api, gridRow, muiSelect, t, uniq } from './helpers'
+import { Api, gridRow, muiSelect, optionItems, pickOption, selectBox, t, uniq } from './helpers'
 
 test.describe('projects', () => {
   let api: Api
@@ -33,13 +33,13 @@ test.describe('projects', () => {
     await expect(dialog.getByText(t('project.dialog.edit'))).toBeVisible()
 
     await muiSelect(dialog, t('common.label.status')).click()
-    const options = page.getByRole('option')
+    const options = optionItems(page)
     await expect(options).toHaveText([t('project.status.pending'), t('project.status.active'), t('project.status.cancelled')])
-    await options.filter({ hasText: t('project.status.active') }).click()
+    await pickOption(page, t('project.status.active'))
 
     const ownerBox = dialog.getByRole('combobox', { name: t('project.field.owner') })
     await ownerBox.fill(owner.name)
-    await page.getByRole('option', { name: new RegExp(owner.name) }).click()
+    await optionItems(page).filter({ hasText: owner.name }).click()
     await dialog.getByLabel(t('project.field.clientOwnerName')).fill('张三')
     await dialog.getByLabel(t('project.field.clientOwnerPhone')).fill('13800000000')
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
@@ -102,12 +102,12 @@ test.describe('projects', () => {
     await expect(dialog.getByLabel(t('project.field.startDate'), { exact: true })).toHaveValue('2024-02-01')
     await expect(dialog.getByLabel(t('project.field.endDate'), { exact: true })).toHaveValue('2024-12-31')
     await expect(dialog.getByLabel(t('project.field.estimatedEndDate'))).toHaveValue('2024-11-30')
-    await expect(muiSelect(dialog, t('project.field.billingType'))).toHaveText(t('project.billingType.monthly'))
-    await expect(muiSelect(dialog, t('project.field.billingFrequency'))).toHaveText(t('project.billingFrequency.quarterly'))
+    await expect(selectBox(dialog, t('project.field.billingType'))).toContainText(t('project.billingType.monthly'))
+    await expect(selectBox(dialog, t('project.field.billingFrequency'))).toContainText(t('project.billingFrequency.quarterly'))
 
     await dialog.getByLabel(t('project.field.estimatedEndDate')).fill('2025-01-31')
     await muiSelect(dialog, t('project.field.billingType')).click()
-    await page.getByRole('option', { name: t('project.billingType.fixed_price') }).click()
+    await pickOption(page, t('project.billingType.fixed_price'))
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
     await expect(page.getByRole('alert').filter({ hasText: t('project.toast.updateSuccess') })).toBeVisible()
 
@@ -125,15 +125,15 @@ test.describe('projects', () => {
     await page.getByRole('button', { name: t('project.action.create') }).click()
     const dialog = page.getByRole('dialog')
     await muiSelect(dialog, t('project.field.client')).click()
-    await page.getByRole('option').first().click()
+    await optionItems(page).first().click()
     await dialog.getByLabel(t('project.field.projectName'), { exact: false }).first().fill(name)
     await muiSelect(dialog, t('project.field.bu')).click()
-    await page.getByRole('option', { name: 'E2E-BU' }).first().click() // the earlier runs left their own
+    await pickOption(page, 'E2E-BU') // the earlier runs left their own
     await dialog.getByLabel(t('project.field.estimatedEndDate')).fill('2026-06-30')
     await muiSelect(dialog, t('project.field.billingType')).click()
-    await page.getByRole('option', { name: t('project.billingType.time_materials') }).click()
+    await pickOption(page, t('project.billingType.time_materials'))
     await muiSelect(dialog, t('project.field.billingFrequency')).click()
-    await page.getByRole('option', { name: t('project.billingFrequency.monthly') }).click()
+    await pickOption(page, t('project.billingFrequency.monthly'))
     await dialog.getByRole('button', { name: t('common.action.create') }).click()
     await expect(page.getByRole('alert').filter({ hasText: t('project.toast.createSuccess') })).toBeVisible()
 
@@ -214,7 +214,7 @@ test.describe('projects', () => {
     const dialog = page.getByRole('dialog').filter({ hasText: t('allocation.remove.title') })
     await dialog.getByRole('radio', { name: new RegExp(t('allocation.remove.modeTransfer')) }).check()
     await dialog.getByLabel(t('allocation.remove.transferTarget'), { exact: false }).click()
-    await page.getByRole('option', { name: to.name }).click()
+    await pickOption(page, to.name)
     await dialog.getByLabel(t('allocation.remove.transferDate'), { exact: false }).fill(date)
     return { members, dialog }
   }

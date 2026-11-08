@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Box, Button, Card, CardContent, Typography } from '@mui/material'
+import { Button } from 'antd'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { PageStats } from '@/components'
+import { Box, Text } from '@/ui'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
 import { ReportLayout } from '@/modules/report/components/ReportLayout'
 import { recruitReportApi } from '../api'
@@ -15,6 +16,9 @@ import { TrendBars } from '../components/TrendBars'
 import { dataOf, loadFailed, REPORT_KEY, useFreshRefresh, useRecruitExport } from '../hooks'
 import { isDay, mondayOf, sundayOf, todayBeijing } from '../utils'
 import type { TabProps } from './tabProps'
+
+// The outlined panel of a card: the border, radius and padding the theme gave MUI's cards.
+const CARD = { border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: 2 }
 
 // The report of one week (Monday to Sunday; any day picks its week): the resumes that came in, the funnel of that batch, the
 // seven days, the project teams, what looks unusual, and the AI insight.
@@ -53,7 +57,7 @@ export function WeeklyTab({ onOpenFunnel }: TabProps) {
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pb: 1 }}>
         {valid && <InsightBanner period="weekly" start={monday} end={sundayOf(day)} />}
         {failed && <LoadErrorAlert onRetry={refresh} />}
-        {isLoading && !data && <Typography color="text.secondary">{t('common.message.loading')}</Typography>}
+        {isLoading && !data && <Text color="text.secondary">{t('common.message.loading')}</Text>}
         {data && b && (
           <>
             <PageStats
@@ -68,18 +72,14 @@ export function WeeklyTab({ onOpenFunnel }: TabProps) {
               ]}
             />
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '2fr 1fr' }, gap: 2 }}>
-              <Card variant="outlined">
-                <CardContent>
-                  <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>{t('recruitReport.funnel.weeklyTitle')}</Typography>
-                  <FunnelBars funnel={data.funnel} onOpen={onOpenFunnel && ((stage, loss) => onOpenFunnel(stage, loss, { date_from: data.week_start, date_to: data.week_end }))} />
-                </CardContent>
-              </Card>
-              <Card variant="outlined">
-                <CardContent>
-                  <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>{t('recruitReport.label.trend7')}</Typography>
-                  <TrendBars trend={data.daily_resumes_trend} today={todayBeijing()} />
-                </CardContent>
-              </Card>
+              <Box sx={CARD}>
+                <Text variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>{t('recruitReport.funnel.weeklyTitle')}</Text>
+                <FunnelBars funnel={data.funnel} onOpen={onOpenFunnel && ((stage, loss) => onOpenFunnel(stage, loss, { date_from: data.week_start, date_to: data.week_end }))} />
+              </Box>
+              <Box sx={CARD}>
+                <Text variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>{t('recruitReport.label.trend7')}</Text>
+                <TrendBars trend={data.daily_resumes_trend} today={todayBeijing()} />
+              </Box>
             </Box>
             <TeamPerformanceTable rows={data.team_performance} hint={t('recruitReport.message.teamHintWeekly')} />
             <SignalList signals={data.signals} />

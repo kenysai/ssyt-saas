@@ -72,10 +72,11 @@ describe('InterviewCalendarPage: what it asks for', () => {
     const range = mockRange()
     renderWithProviders(<InterviewCalendarPage />)
     await userEvent.click(await screen.findByRole('combobox', { name: '所属 HR' }))
-    await userEvent.click(await screen.findByRole('option', { name: '李HR' }))
+    // antd lays the pickable rows out as .ant-select-item-option[title]; its role="option" nodes are the
+    // hidden ones it keeps for screen readers, which take no click.
+    await userEvent.click(await screen.findByTitle('李HR'))
     await waitFor(() => expect(lastCall(range)[2]).toBe('u1'))
-    await userEvent.click(screen.getByRole('combobox', { name: '所属 HR' }))
-    await userEvent.click(await screen.findByRole('option', { name: '赵HR' }))
+    await userEvent.click(await screen.findByTitle('赵HR')) // a multiple select keeps its list open after a choice
     await waitFor(() => expect(lastCall(range)[2]).toBe('u1,u2'))
   })
 

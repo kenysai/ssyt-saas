@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitForElementToBeRemoved, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
@@ -41,11 +41,30 @@ afterEach(() => {
   useAuthStore.setState({ permissions: [], user: null })
 })
 
-// The combobox of the field whose label reads exactly so ("客户", "开票抬头"), by its label element: the Select of
-// the client is not a labelled form control, and "开票抬头" is a prefix of "开票抬头名称".
-const controlOf = (scope: HTMLElement, label: string) => {
-  const el = [...scope.querySelectorAll('label')].find((l) => (l.textContent ?? '').replace(/\s*\*$/, '').trim() === label)
-  return el!.closest('.MuiFormControl-root')!.querySelector('[role="combobox"]') as HTMLElement
+// The combobox of the field labelled exactly so ("客户", "开票抬头"): an antd field takes its name from the `<label for>`
+// that Field ties to its input, and a string name is matched against the whole name ("开票抬头" is a prefix of
+// "开票抬头名称" and so does not match it).
+const controlOf = (scope: HTMLElement, label: string) =>
+  within(scope).getByRole('combobox', { name: label })
+
+// antd keeps the chosen text in the box around the combobox input, whose own value is always empty.
+const selectBox = (input: HTMLElement) => input.closest('.ant-select') as HTMLElement
+// Opens the select around `input` and returns its dropdown. A closed dropdown stays mounted, so the open
+// one is followed through the input's own aria-controls.
+const openSelect = async (input: HTMLElement) => {
+  if (input.getAttribute('aria-controls') === null) await userEvent.click(selectBox(input))
+  return waitFor(() => {
+    const listId = input.getAttribute('aria-controls')
+    const dropdown = listId ? document.getElementById(listId)?.closest('.ant-select-dropdown') : null
+    if (!dropdown) throw new Error('the select did not open')
+    return dropdown as HTMLElement
+  })
+}
+// antd lays the pickable entries out as `.ant-select-item-option[title]`; its role="option" nodes are the
+// copy that exists for assistive tech, and clicking those changes nothing.
+const choose = async (input: HTMLElement, option: string | RegExp) => {
+  const dropdown = await openSelect(input)
+  await userEvent.click(within(dropdown).getByTitle(option))
 }
 
 describe('ProjectListPage: project status display and menu', () => {
@@ -54,13 +73,13 @@ describe('ProjectListPage: project status display and menu', () => {
     const pendingRow = (await screen.findByText('待启动项目')).closest('tr') as HTMLElement
     const activeRow = (await screen.findByText('进行中项目')).closest('tr') as HTMLElement
 
-    const pendingChip = within(pendingRow).getByText('待启动').closest('.MuiChip-root') as HTMLElement
-    const activeChip = within(activeRow).getByText('进行中').closest('.MuiChip-root') as HTMLElement
+    const pendingChip = within(pendingRow).getByText('待启动').closest('.ant-tag') as HTMLElement
+    const activeChip = within(activeRow).getByText('进行中').closest('.ant-tag') as HTMLElement
 
     expect(pendingChip).toBeInTheDocument()
-    expect(pendingChip.querySelector('.MuiChip-icon')).toBeNull()
-    expect(activeChip).toHaveClass('MuiChip-colorPrimary')
-    expect(activeChip.querySelector('.MuiChip-icon')).toBeNull()
+    expect(pendingChip.querySelector('.anticon')).toBeNull()
+    expect(activeChip).toHaveClass('ant-tag-blue')
+    expect(activeChip.querySelector('.anticon')).toBeNull()
   })
 
   it('shows colored status dots in the change-status menu for allowed transitions', async () => {
@@ -110,27 +129,22 @@ describe('ProjectListPage: project status display and menu', () => {
     let dialog = await screen.findByRole('dialog', { name: '新建项目' })
     expect(within(dialog).getByText('开票信息')).toBeInTheDocument()
     await userEvent.type(within(dialog).getByLabelText(/项目名称/), '选取抬头的项目')
-    await userEvent.click(controlOf(dialog, '客户'))
-    await userEvent.click(await screen.findByRole('option', { name: '测试客户' }))
-    await userEvent.click(controlOf(dialog, '所属BU'))
-    await userEvent.click(await screen.findByRole('option', { name: 'BU1' }))
-    await userEvent.click(controlOf(dialog, '开票抬头'))
-    await userEvent.click(await screen.findByRole('option', { name: /ACME Saigon/ }))
+    await choose(controlOf(dialog, '客户'), '测试客户')
+    await choose(controlOf(dialog, '所属BU'), 'BU1')
+    await choose(controlOf(dialog, '开票抬头'), /ACME Saigon/)
     await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ invoice_party_id: 7 }))
     expect(create.mock.calls[0][0]).not.toHaveProperty('invoice_party')
 
     // typed in: the entity travels with the project, so the server can save it
-    await waitForElementToBeRemoved(() => screen.queryByRole('dialog', { name: '新建项目' }))
+    // (antd keeps a closed modal in the DOM and hides it, so the dialog is gone from the a11y tree rather than removed)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新建项目' })).not.toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: '新建项目' }))
     dialog = await screen.findByRole('dialog', { name: '新建项目' })
     await userEvent.type(within(dialog).getByLabelText(/项目名称/), '新建抬头的项目')
-    await userEvent.click(controlOf(dialog, '客户'))
-    await userEvent.click(await screen.findByRole('option', { name: '测试客户' }))
-    await userEvent.click(controlOf(dialog, '所属BU'))
-    await userEvent.click(await screen.findByRole('option', { name: 'BU1' }))
-    await userEvent.click(controlOf(dialog, '开票抬头'))
-    await userEvent.click(await screen.findByRole('option', { name: /新建抬头/ }))
+    await choose(controlOf(dialog, '客户'), '测试客户')
+    await choose(controlOf(dialog, '所属BU'), 'BU1')
+    await choose(controlOf(dialog, '开票抬头'), /新建抬头/)
     await userEvent.type(within(dialog).getByLabelText(/抬头名称/), 'ACME Hanoi')
     await userEvent.type(within(dialog).getByLabelText('注册地址'), '2 Road')
     await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
@@ -165,8 +179,7 @@ describe('ProjectListPage: project status display and menu', () => {
     const dialog = await screen.findByRole('dialog', { name: /关联已有发票/ })
     // The picker opens on the invoices themselves: a keyword taken from the project hid every one of them.
     expect(invoiceApi.list).not.toHaveBeenCalledWith(expect.objectContaining({ keyword: expect.any(String) }))
-    await userEvent.click(within(dialog).getByRole('combobox'))
-    await userEvent.click(await screen.findByRole('option', { name: /2026080701SH/ }))
+    await choose(within(dialog).getByRole('combobox'), /2026080701SH/)
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
 
     expect(setProject).toHaveBeenCalledWith(11, 2)
@@ -186,8 +199,8 @@ describe('ProjectListPage: project status display and menu', () => {
 
     // the history chips sit in the timeline, which is a list; the table's status column has one too
     const drawer = await screen.findByRole('dialog')
-    const chip = (await within(drawer).findByText('待启动')).closest('.MuiChip-root') as HTMLElement
-    expect(chip.closest('ul')).not.toBeNull()
+    const chip = (await within(drawer).findByText('待启动')).closest('.ant-tag') as HTMLElement
+    expect(chip.closest('ol')).not.toBeNull()
     // and not inside a paragraph, which a block inside a <p> would break
     expect(chip.closest('p')).toBeNull()
     expect(consoleError.mock.calls.some((args) => args.some((a) => String(a).includes('validateDOMNesting')))).toBe(false)
@@ -348,8 +361,7 @@ describe('ProjectListPage: project status display and menu', () => {
     expect(within(activeRow).getByText('BU1')).toBeInTheDocument()
 
     // Filter by BU1
-    await userEvent.click(controlOf(document.body, '所属BU'))
-    await userEvent.click(await screen.findByRole('option', { name: 'BU1' }))
+    await choose(controlOf(document.body, '所属BU'), 'BU1')
     expect(projectApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ bu_id: 10 }))
 
     // Open detail drawer and verify BU field
@@ -396,11 +408,10 @@ describe('ProjectListPage: project status display and menu', () => {
     const row = (await screen.findByText('进行中项目')).closest('tr') as HTMLElement
     await userEvent.click(within(row).getByTitle('编辑'))
     const dialog = await screen.findByRole('dialog', { name: '编辑项目' })
-    expect(controlOf(dialog, '所属BU')).toHaveTextContent('BU1')
+    expect(selectBox(controlOf(dialog, '所属BU'))).toHaveTextContent('BU1')
 
-    await userEvent.click(within(dialog).getByLabelText('内部负责人'))
-    await userEvent.click(await screen.findByRole('option', { name: /二队负责人/ }))
-    expect(controlOf(dialog, '所属BU')).toHaveTextContent('BU1')
+    await choose(within(dialog).getByLabelText('内部负责人'), /二队负责人/)
+    expect(selectBox(controlOf(dialog, '所属BU'))).toHaveTextContent('BU1')
 
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     expect(update).toHaveBeenCalledWith(2, expect.objectContaining({ owner_id: 2, bu_id: 10 }))
@@ -448,24 +459,21 @@ describe('ProjectListPage: project status display and menu', () => {
     const dialog = await screen.findByRole('dialog', { name: '新建项目' })
 
     await userEvent.type(within(dialog).getByLabelText(/项目名称/), '跨BU归属测试项目')
-    await userEvent.click(controlOf(dialog, '客户'))
-    await userEvent.click(await screen.findByRole('option', { name: '测试客户' }))
+    await choose(controlOf(dialog, '客户'), '测试客户')
 
     // Select multi-BU owner -> defaults to primary BU (BU1) and shows candidate BU chips
-    await userEvent.click(within(dialog).getByLabelText('内部负责人'))
-    await userEvent.click(await screen.findByRole('option', { name: /跨BU负责人/ }))
+    await choose(within(dialog).getByLabelText('内部负责人'), /跨BU负责人/)
     expect(within(dialog).getByText(/负责人横跨多个 BU/)).toBeInTheDocument()
-    expect(controlOf(dialog, '所属BU')).toHaveTextContent('BU1')
+    expect(selectBox(controlOf(dialog, '所属BU'))).toHaveTextContent('BU1')
 
     // Select PM in BU2 -> intersection with owner's BUs (BU1, BU2) automatically switches BU to BU2
-    await userEvent.click(within(dialog).getByLabelText('项目经理'))
-    await userEvent.click(await screen.findByRole('option', { name: /二部PM/ }))
-    expect(controlOf(dialog, '所属BU')).toHaveTextContent('BU2')
+    await choose(within(dialog).getByLabelText('项目经理'), /二部PM/)
+    expect(selectBox(controlOf(dialog, '所属BU'))).toHaveTextContent('BU2')
 
     // Click candidate chip BU1 -> switches to BU1 and locks manual selection
-    const bu1Chip = within(dialog).getAllByText('BU1').find((el) => el.closest('.MuiChip-root'))!.closest('.MuiChip-root') as HTMLElement
+    const bu1Chip = within(dialog).getAllByText('BU1').find((el) => el.closest('.ant-tag'))!.closest('.ant-tag') as HTMLElement
     await userEvent.click(bu1Chip)
-    expect(controlOf(dialog, '所属BU')).toHaveTextContent('BU1')
+    expect(selectBox(controlOf(dialog, '所属BU'))).toHaveTextContent('BU1')
 
     await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
     expect(create).toHaveBeenCalledWith(expect.objectContaining({

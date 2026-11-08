@@ -1,6 +1,6 @@
 import { expect, request, test } from '@playwright/test'
 import { WEB_ORIGIN } from './env'
-import { BACKEND_URL, gridRow, t, toast } from './helpers'
+import { BACKEND_URL, gridRow, pickOption, t, toast } from './helpers'
 
 const FINANCE_TOKEN = 'mock-dev-token:finance'
 const BU_LEADER_TOKEN = 'mock-dev-token:bu_leader'
@@ -66,7 +66,7 @@ test.describe('level rates, kept by finance', () => {
     await page.getByRole('button', { name: t('settlement.rateCard.action.add') }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('combobox', { name: t('settlement.rateCard.field.level') }).click()
-    await page.getByRole('option', { name: t('employee.baseLevel.expert') }).click()
+    await pickOption(page, t('employee.baseLevel.expert'))
     await dialog.getByLabel(t('settlement.rateCard.field.rate')).fill(String(amount))
     await dialog.getByLabel(t('settlement.rateCard.field.validFrom')).fill(date)
     await dialog.getByRole('button', { name: t('common.action.save') }).click()
@@ -92,7 +92,7 @@ test.describe('level rates, kept by finance', () => {
     await page.getByRole('button', { name: t('settlement.rateCard.action.add') }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('combobox', { name: t('settlement.rateCard.field.level') }).click()
-    await page.getByRole('option', { name: t('employee.baseLevel.expert') }).click()
+    await pickOption(page, t('employee.baseLevel.expert'))
     await dialog.getByLabel(t('settlement.rateCard.field.rate')).fill('999')
     await dialog.getByLabel(t('settlement.rateCard.field.validFrom')).fill('2020-01-01')
     await dialog.getByRole('button', { name: t('common.action.save') }).click()

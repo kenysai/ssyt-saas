@@ -1,12 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, IconButton, InputLabel,
-  MenuItem, Select, TextField, Tooltip, Typography,
-} from '@mui/material'
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
+import { Button, Input, Modal, Select, Tag, Tooltip } from 'antd'
+import { DeleteOutlined as DeleteOutlineIcon } from '@ant-design/icons'
 import { ConfirmDialog, useToast } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { apiErrorMessage } from '@/utils/apiError'
 import { employeeApi, type EmployeeSalaryRecord } from '../api'
 
@@ -69,16 +67,16 @@ export function EmployeeSalarySection({ employeeId, canEdit }: Props) {
   }
   const valid = Number(form.salary) > 0 && !!form.effective_date
 
-  if (isError) return <Typography variant="body2" color="error">{t('employee.hr.loadError')}</Typography>
-  if (!data) return <Typography variant="body2" color="text.secondary">{t('common.message.loading')}</Typography>
+  if (isError) return <Text variant="body2" color="error">{t('employee.hr.loadError')}</Text>
+  if (!data) return <Text variant="body2" color="text.secondary">{t('common.message.loading')}</Text>
 
   return (
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1 }}>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('employee.hr.currentSalary')}</Typography>
-          <Typography variant="h6" sx={{ lineHeight: 1.3 }}>{current ? amount(current) : t('employee.hr.none')}</Typography>
-          {current && <Typography variant="caption" color="text.secondary">{t('employee.hr.sinceDate', { date: current.effective_date.substring(0, 10) })}</Typography>}
+          <Text variant="caption" color="text.secondary">{t('employee.hr.currentSalary')}</Text>
+          <Text variant="h6" sx={{ lineHeight: 1.3 }}>{current ? amount(current) : t('employee.hr.none')}</Text>
+          {current && <Text variant="caption" color="text.secondary">{t('employee.hr.sinceDate', { date: current.effective_date.substring(0, 10) })}</Text>}
         </Box>
         {canEdit && (
           <Button size="small" onClick={openAdd}>
@@ -93,20 +91,24 @@ export function EmployeeSalarySection({ employeeId, canEdit }: Props) {
             <Box component="li" key={r.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{amount(r)}</Typography>
-                  <Chip size="small" label={t(`employee.hr.kind.${r.kind}`)} variant="outlined" />
-                  {r.status === 'pending' && <Chip size="small" color="warning" label={t('employee.hr.pending')} />}
-                  {r.status === 'current' && <Chip size="small" color="success" label={t('employee.hr.current')} />}
+                  <Text variant="body2" sx={{ fontWeight: 600 }}>{amount(r)}</Text>
+                  <Tag>{t(`employee.hr.kind.${r.kind}`)}</Tag>
+                  {r.status === 'pending' && <Tag color="warning">{t('employee.hr.pending')}</Tag>}
+                  {r.status === 'current' && <Tag color="success">{t('employee.hr.current')}</Tag>}
                 </Box>
-                <Typography variant="caption" color="text.secondary">
+                <Text variant="caption" color="text.secondary">
                   {r.effective_date.substring(0, 10)}{r.reason ? ` · ${r.reason}` : ''}{r.created_by ? ` · ${r.created_by}` : ''}
-                </Typography>
+                </Text>
               </Box>
               {canEdit && (
                 <Tooltip title={t('common.action.delete')}>
-                  <IconButton size="small" aria-label={t('common.action.delete')} onClick={() => setDeleting(r)}>
-                    <DeleteOutlineIcon fontSize="small" />
-                  </IconButton>
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label={t('common.action.delete')}
+                    icon={<DeleteOutlineIcon />}
+                    onClick={() => setDeleting(r)}
+                  />
                 </Tooltip>
               )}
             </Box>
@@ -114,50 +116,51 @@ export function EmployeeSalarySection({ employeeId, canEdit }: Props) {
         </Box>
       )}
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{hasOnboarding ? t('employee.hr.addAdjustment') : t('employee.hr.addOnboarding')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-            <TextField
-              label={t('employee.field.salary')}
+      <Modal
+        open={dialogOpen}
+        title={hasOnboarding ? t('employee.hr.addAdjustment') : t('employee.hr.addOnboarding')}
+        width={640}
+        onCancel={() => setDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="submit" type="primary" onClick={() => createMutation.mutate()} disabled={!valid || createMutation.isPending}>
+            {t('employee.hr.save')}
+          </Button>,
+        ]}
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Field label={t('employee.field.salary')} required>
+            <Input
               type="number"
-              required
               value={form.salary}
               placeholder={t('employee.hr.salaryPlaceholder')}
               onChange={e => setForm({ ...form, salary: e.target.value })}
             />
-            <FormControl>
-              <InputLabel>{t('employee.field.salaryFrequency')}</InputLabel>
-              <Select value={form.salary_frequency} label={t('employee.field.salaryFrequency')}
-                onChange={e => setForm({ ...form, salary_frequency: e.target.value })}>
-                {FREQUENCIES.map(f => <MenuItem key={f} value={f}>{freqLabel(f)}</MenuItem>)}
-              </Select>
-            </FormControl>
-            <TextField
-              label={t('employee.field.effectiveDate')}
+          </Field>
+          <Field label={t('employee.field.salaryFrequency')}>
+            <Select
+              value={form.salary_frequency}
+              onChange={value => setForm({ ...form, salary_frequency: value })}
+              options={FREQUENCIES.map(f => ({ value: f, label: freqLabel(f) }))}
+            />
+          </Field>
+          <Field label={t('employee.field.effectiveDate')} required>
+            <Input
               type="date"
-              required
               value={form.effective_date}
-              slotProps={{ inputLabel: { shrink: true } }}
               onChange={e => setForm({ ...form, effective_date: e.target.value })}
             />
-            <TextField
-              label={t('employee.hr.reason')}
+          </Field>
+          <Field label={t('employee.hr.reason')}>
+            <Input.TextArea
+              autoSize={{ minRows: 2, maxRows: 6 }}
+              maxLength={500}
               value={form.reason}
-              multiline
-              minRows={2}
-              slotProps={{ htmlInput: { maxLength: 500 } }}
               onChange={e => setForm({ ...form, reason: e.target.value })}
             />
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={() => createMutation.mutate()} disabled={!valid || createMutation.isPending}>
-            {t('employee.hr.save')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Field>
+        </Box>
+      </Modal>
 
       <ConfirmDialog
         open={!!deleting}

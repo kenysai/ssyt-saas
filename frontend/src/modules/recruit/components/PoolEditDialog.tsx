@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from '@mui/material'
+import { Alert, Button, Input, Modal, Select } from 'antd'
+import { Box, Field } from '@/ui'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
@@ -49,29 +50,51 @@ export function PoolEditDialog({ candidate, onClose, onSaved }: PoolEditDialogPr
   const directions: string[] = direction && !(RESERVE_DIRECTIONS as readonly string[]).includes(direction) ? [...RESERVE_DIRECTIONS, direction] : [...RESERVE_DIRECTIONS]
 
   return (
-    <Dialog open onClose={mutation.isPending ? undefined : onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>{t('recruit.pool.edit.title')}</DialogTitle>
-      <DialogContent>
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Alert severity="info">{t('recruit.pool.edit.hint', { name: candidate.name })}</Alert>
-          <Box sx={{ display: 'flex', gap: 2 }}>
-            <TextField select fullWidth label={t('recruit.field.direction')} value={direction} onChange={(e) => setDirection(e.target.value)}>
-              <MenuItem value="">{t('recruit.label.directionAny')}</MenuItem>
-              {directions.map((d) => <MenuItem key={d} value={d}>{directionLabel(t, d)}</MenuItem>)}
-            </TextField>
-            <TextField select fullWidth label={t('recruit.field.reserveReason')} value={reason} onChange={(e) => setReason(e.target.value)}>
-              <MenuItem value="">{t('recruit.label.reasonUnset')}</MenuItem>
-              {reasons.map((r) => <MenuItem key={r} value={r}>{reasonLabel(t, r)}</MenuItem>)}
-            </TextField>
+    <Modal
+      open
+      title={t('recruit.pool.edit.title')}
+      width={360}
+      onCancel={() => { if (!mutation.isPending) onClose() }}
+      footer={[
+        <Button key="cancel" onClick={onClose} disabled={mutation.isPending}>{t('common.action.cancel')}</Button>,
+        <Button key="submit" type="primary" onClick={() => mutation.mutate()} disabled={!changed || mutation.isPending}>{t('common.action.save')}</Button>,
+      ]}
+    >
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Alert type="info" title={t('recruit.pool.edit.hint', { name: candidate.name })} />
+        <Box sx={{ display: 'flex', gap: 2 }}>
+          <Box sx={{ flex: 1 }}>
+            <Field label={t('recruit.field.direction')}>
+              <Select
+                value={direction}
+                onChange={(value: string) => setDirection(value)}
+                options={[
+                  { value: '', label: t('recruit.label.directionAny') },
+                  ...directions.map((d) => ({ value: d, label: directionLabel(t, d) })),
+                ]}
+              />
+            </Field>
           </Box>
-          <TextField label={t('recruit.field.tags')} placeholder={t('recruit.placeholder.tags')} fullWidth value={tags} onChange={(e) => setTags(e.target.value)} />
-          <TextField label={t('recruit.field.poolNote')} multiline minRows={2} fullWidth value={note} onChange={(e) => setNote(e.target.value)} />
+          <Box sx={{ flex: 1 }}>
+            <Field label={t('recruit.field.reserveReason')}>
+              <Select
+                value={reason}
+                onChange={(value: string) => setReason(value)}
+                options={[
+                  { value: '', label: t('recruit.label.reasonUnset') },
+                  ...reasons.map((r) => ({ value: r, label: reasonLabel(t, r) })),
+                ]}
+              />
+            </Field>
+          </Box>
         </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={mutation.isPending}>{t('common.action.cancel')}</Button>
-        <Button variant="contained" onClick={() => mutation.mutate()} disabled={!changed || mutation.isPending}>{t('common.action.save')}</Button>
-      </DialogActions>
-    </Dialog>
+        <Field label={t('recruit.field.tags')}>
+          <Input placeholder={t('recruit.placeholder.tags')} value={tags} onChange={(e) => setTags(e.target.value)} />
+        </Field>
+        <Field label={t('recruit.field.poolNote')}>
+          <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      </Box>
+    </Modal>
   )
 }

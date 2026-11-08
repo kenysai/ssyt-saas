@@ -47,9 +47,24 @@ const show = (list: Workplace[] = [hq, annex]) => {
   return listSpy
 }
 const rowOf = async (text: string) => (await screen.findByText(text)).closest('tr') as HTMLElement
-const pick = async (dialog: HTMLElement, label: string, option: string) => {
-  await userEvent.click(within(dialog).getByRole('combobox', { name: new RegExp(label) }))
-  await userEvent.click(await screen.findByRole('option', { name: option }))
+
+// antd keeps a hidden copy of the options in the combobox's own listbox and the clickable ones in the popup, which is
+// found through the combobox's `aria-controls` (a closed popup stays in the page).
+const openList = async (scope: HTMLElement, name: string | RegExp) => {
+  const input = within(scope).getByRole('combobox', { name })
+  if (input.getAttribute('aria-expanded') !== 'true') await userEvent.click(input)
+  return waitFor(() => {
+    const listId = input.getAttribute('aria-controls')
+    const dropdown = listId ? document.getElementById(listId)?.closest('.ant-select-dropdown') : null
+    if (!dropdown || dropdown.classList.contains('ant-select-dropdown-hidden')) throw new Error(`the list of ${name} is not open`)
+    return dropdown as HTMLElement
+  })
+}
+const optionsOf = async (scope: HTMLElement, name: string | RegExp) =>
+  Array.from((await openList(scope, name)).querySelectorAll('.ant-select-item-option-content')).map((node) => node.textContent)
+const pick = async (scope: HTMLElement, label: string, option: string) => {
+  const list = await openList(scope, new RegExp(label))
+  await userEvent.click(within(list).getByText(option, { selector: '.ant-select-item-option-content' }))
 }
 
 describe('WorkplaceSettings', () => {
@@ -76,7 +91,7 @@ describe('WorkplaceSettings', () => {
     const list = show()
     await screen.findByText('上海总部')
     await userEvent.click(screen.getByRole('combobox', { name: '公司' }))
-    await userEvent.click(await screen.findByRole('option', { name: '子公司' }))
+    await userEvent.click(await screen.findByText('子公司', { selector: '.ant-select-item-option-content' }))
     await waitFor(() => expect(list).toHaveBeenLastCalledWith({ company_id: 2, q: undefined }))
     await userEvent.type(screen.getByPlaceholderText('搜索名称'), '杭')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith({ company_id: 2, q: '杭' }))
@@ -89,13 +104,12 @@ describe('WorkplaceSettings', () => {
     const names = () => screen.getAllByRole('row').slice(1).map((r) => within(r).queryByText(/上海总部|北京办公室|杭州办公室/)?.textContent)
     expect(names()).toEqual(['上海总部', '北京办公室', '杭州办公室'])
     await userEvent.click(screen.getByRole('combobox', { name: '类型' }))
-    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['全部', '我司', 'ISV', '驻场'])
-    await userEvent.click(screen.getByRole('option', { name: 'ISV' }))
+    expect(await optionsOf(document.body, '类型')).toEqual(['全部', '我司', 'ISV', '驻场'])
+    await userEvent.click(within(await openList(document.body, '类型')).getByText('ISV', { selector: '.ant-select-item-option-content' }))
     await waitFor(() => expect(screen.queryByText('上海总部')).not.toBeInTheDocument())
     expect(screen.getByText('杭州办公室')).toBeInTheDocument()
     expect(screen.queryByText('北京办公室')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('combobox', { name: '类型' }))
-    await userEvent.click(await screen.findByRole('option', { name: '我司' }))
+    await pick(document.body, '类型', '我司')
     await waitFor(() => expect(screen.queryByText('杭州办公室')).not.toBeInTheDocument())
     expect(names()).toEqual(['上海总部', '北京办公室'])
     expect(list).toHaveBeenCalledTimes(1) // the whole list is already here, the type filter needs no request
@@ -110,7 +124,7 @@ describe('WorkplaceSettings', () => {
     await userEvent.type(within(dialog).getByLabelText(/职场名称/), '  深圳中心  ')
     expect(within(dialog).queryByLabelText(/别名/)).not.toBeInTheDocument()
     expect(within(dialog).queryByLabelText(/排序/)).not.toBeInTheDocument()
-    expect(within(dialog).getByRole('combobox', { name: /职场类型/ })).toHaveTextContent('我司')
+    expect(within(dialog).getByRole('combobox', { name: /职场类型/ }).closest('.ant-select')).toHaveTextContent('我司')
     await userEvent.type(within(dialog).getByLabelText('职场地址'), '南山区科技园')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith({
@@ -176,9 +190,9 @@ describe('WorkplaceSettings', () => {
     const row = await rowOf('上海总部')
     await userEvent.click(within(row).getByRole('button', { name: '编辑' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('combobox', { name: /所属公司/ })).toHaveTextContent('我司')
+    expect(within(dialog).getByRole('combobox', { name: /所属公司/ }).closest('.ant-select')).toHaveTextContent('我司')
     expect(within(dialog).getByLabelText(/职场名称/)).toHaveValue('上海总部')
-    expect(within(dialog).getByRole('combobox', { name: /职场类型/ })).toHaveTextContent('我司')
+    expect(within(dialog).getByRole('combobox', { name: /职场类型/ }).closest('.ant-select')).toHaveTextContent('我司')
     await pick(dialog, '所属公司', '子公司')
     await userEvent.clear(within(dialog).getByLabelText('职场地址'))
     await userEvent.click(within(dialog).getByRole('switch', { name: '启用' }))
@@ -193,7 +207,7 @@ describe('WorkplaceSettings', () => {
     const update = vi.spyOn(workplaceApi, 'update').mockResolvedValue(ok(site))
     await userEvent.click(within(await rowOf('杭州驻场')).getByRole('button', { name: '编辑' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('combobox', { name: /所属客户/ })).toHaveTextContent('滴滴')
+    expect(within(dialog).getByRole('combobox', { name: /所属客户/ }).closest('.ant-select')).toHaveTextContent('滴滴')
     await pick(dialog, '所属客户', '蚂蚁')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith(12, expect.objectContaining({ client_id: 8, company_id: undefined })))
@@ -205,7 +219,7 @@ describe('WorkplaceSettings', () => {
     const row = await rowOf('杭州办公室')
     await userEvent.click(within(row).getByRole('button', { name: '编辑' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('combobox', { name: /职场类型/ })).toHaveTextContent('ISV')
+    expect(within(dialog).getByRole('combobox', { name: /职场类型/ }).closest('.ant-select')).toHaveTextContent('ISV')
     await pick(dialog, '职场类型', '我司')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith(11, expect.objectContaining({ type: 'own' })))

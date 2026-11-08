@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { Box, Chip, Typography } from '@mui/material'
+import { Tag } from 'antd'
 import { DetailSection } from '@/components'
+import { Box, Text } from '@/ui'
 import { employeeApi, type TimelineAssignment, type TimelinePosting } from '../api'
 
 interface Props {
@@ -17,13 +18,13 @@ function AssignmentRow({ a }: { a: TimelineAssignment }) {
     <Box component="li" sx={{ display: 'flex', alignItems: 'baseline', gap: 1, py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>{a.project_name}</Typography>
-          <Chip size="small" variant="outlined" label={t(`allocation.status.${a.status}`, { defaultValue: a.status })} />
+          <Text variant="body2" sx={{ fontWeight: 600 }}>{a.project_name}</Text>
+          <Tag>{t(`allocation.status.${a.status}`, { defaultValue: a.status })}</Tag>
         </Box>
-        <Typography variant="caption" color="text.secondary">
+        <Text variant="caption" color="text.secondary">
           {a.join_date} — {end} · {t('employee.timeline.percentage', { pct: a.percentage })}
           {a.planned_leave && ` · ${t('employee.timeline.plannedLeave', { date: a.planned_leave })}`}
-        </Typography>
+        </Text>
       </Box>
     </Box>
   )
@@ -35,12 +36,12 @@ function PostingRow({ p }: { p: TimelinePosting }) {
     <Box component="li" sx={{ display: 'flex', alignItems: 'baseline', gap: 1, py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>{p.department_name}</Typography>
-          {p.is_primary && <Chip size="small" color="primary" variant="outlined" label={t('employee.timeline.primary')} />}
+          <Text variant="body2" sx={{ fontWeight: 600 }}>{p.department_name}</Text>
+          {p.is_primary && <Tag color="blue">{t('employee.timeline.primary')}</Tag>}
         </Box>
-        <Typography variant="caption" color="text.secondary">
+        <Text variant="caption" color="text.secondary">
           {p.from} — {p.to ?? t('employee.timeline.ongoing')}
-        </Typography>
+        </Text>
       </Box>
     </Box>
   )
@@ -55,14 +56,14 @@ export function EmployeeTimeline({ employeeId }: Props) {
   })
   const timeline = data?.success ? data.data : undefined
 
-  if (isError) return <Typography variant="body2" color="error">{t('employee.timeline.loadError')}</Typography>
-  if (!timeline) return <Typography variant="body2" color="text.secondary">{t('common.message.loading')}</Typography>
+  if (isError) return <Text variant="body2" color="error">{t('employee.timeline.loadError')}</Text>
+  if (!timeline) return <Text variant="body2" color="text.secondary">{t('common.message.loading')}</Text>
 
   return (
     <>
       <DetailSection title={t('employee.timeline.postings')}>
         {timeline.postings.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">{t('employee.timeline.noPostings')}</Typography>
+          <Text variant="body2" color="text.secondary">{t('employee.timeline.noPostings')}</Text>
         ) : (
           <Box component="ul" data-testid="employee-timeline-postings" sx={{ listStyle: 'none', m: 0, p: 0 }}>
             {timeline.postings.map((p) => (
@@ -74,7 +75,7 @@ export function EmployeeTimeline({ employeeId }: Props) {
 
       <DetailSection title={t('employee.timeline.assignments')}>
         {timeline.assignments.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">{t('employee.timeline.noAssignments')}</Typography>
+          <Text variant="body2" color="text.secondary">{t('employee.timeline.noAssignments')}</Text>
         ) : (
           <Box component="ul" data-testid="employee-timeline-assignments" sx={{ listStyle: 'none', m: 0, p: 0 }}>
             {timeline.assignments.map((a) => <AssignmentRow key={a.id} a={a} />)}

@@ -17,6 +17,22 @@ const rows = [
 
 afterEach(() => vi.restoreAllMocks())
 
+// antd keeps the clickable options in the popup (each carrying its label as the title) and a hidden copy in the
+// combobox's own listbox, so a list is opened through the combobox's `aria-controls` and read from the popup.
+const openList = async (scope: HTMLElement, name: string) => {
+  const input = within(scope).getByRole('combobox', { name })
+  if (input.getAttribute('aria-expanded') !== 'true') await userEvent.click(input)
+  return waitFor(() => {
+    const listId = input.getAttribute('aria-controls')
+    const dropdown = listId ? document.getElementById(listId)?.closest('.ant-select-dropdown') : null
+    if (!dropdown || dropdown.classList.contains('ant-select-dropdown-hidden')) throw new Error(`the list of ${name} is not open`)
+    return dropdown as HTMLElement
+  })
+}
+
+const optionTitles = async (scope: HTMLElement, name: string) =>
+  Array.from((await openList(scope, name)).querySelectorAll('.ant-select-item-option')).map((node) => node.getAttribute('title'))
+
 describe('EmployeeDisciplineSection', () => {
   it('lists the records with kind, category, amount and reason', async () => {
     vi.spyOn(employeeApi, 'listDisciplineRecords').mockResolvedValue(ok(rows))
@@ -59,12 +75,10 @@ describe('EmployeeDisciplineSection', () => {
     expect(save).toBeDisabled() // no reason yet
 
     // penalty is the default; switching to reward swaps the category list
-    await userEvent.click(within(dialog).getByRole('combobox', { name: '类型' }))
-    await userEvent.click(await screen.findByRole('option', { name: '奖励' }))
-    await userEvent.click(within(dialog).getByRole('combobox', { name: '分类' }))
-    expect(screen.getByRole('option', { name: '嘉奖' })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: '警告' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('option', { name: '荣誉' }))
+    await userEvent.click(within(await openList(dialog, '类型')).getByTitle('奖励'))
+    expect(await optionTitles(dialog, '分类')).toContain('嘉奖')
+    expect(await optionTitles(dialog, '分类')).not.toContain('警告')
+    await userEvent.click(within(await openList(dialog, '分类')).getByTitle('荣誉'))
 
     await userEvent.type(within(dialog).getByLabelText(/^事由/), '年度之星')
     const file = new File([new Uint8Array(10)], '证书.pdf', { type: 'application/pdf' })

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
+import { AutoComplete, Button, Input, Modal, Spin } from 'antd'
+import { DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, PlusOutlined as AddIcon } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Grid, IconButton, TextField } from '@mui/material'
-import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon } from '@mui/icons-material'
 import type { ColumnDef } from '@/components/table/types'
 import { ConfirmDialog, DataTable, useToast } from '@/components'
+import { Box, Field } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { clientApi } from '@/modules/project/api'
@@ -13,6 +14,9 @@ import { apiErrorMessage } from '@/utils/apiError'
 import { invoiceApi, type SavedParty, type SavedPartyInput } from '../api'
 
 const emptyParty: SavedPartyInput = { name: '', address: '', note: '', client_id: null }
+
+// The dialog's fields are one column, two apart (MUI's `Grid container spacing={2}` with full-width items).
+const FIELDS = { display: 'grid', gridTemplateColumns: '1fr', gap: 2, pt: 1 }
 
 export function PartyManager() {
   const { t } = useTranslation()
@@ -23,6 +27,7 @@ export function PartyManager() {
   const [editing, setEditing] = useState<SavedParty | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [form, setForm] = useState<SavedPartyInput>(emptyParty)
+  const [clientText, setClientText] = useState('')
   const [deleting, setDeleting] = useState<SavedParty | null>(null)
   const [clientKeyword, setClientKeyword] = useState('')
   const debouncedClientKeyword = useDebouncedValue(clientKeyword)
@@ -73,14 +78,23 @@ export function PartyManager() {
   const openCreate = () => {
     setEditing(null)
     setForm(emptyParty)
+    setClientText('')
     setClientKeyword('')
     setDialogOpen(true)
   }
   const openEdit = (p: SavedParty) => {
     setEditing(p)
     setForm({ name: p.name, address: p.address, note: p.note, client_id: p.client_id })
+    setClientText(p.client_name ?? '')
     setClientKeyword('')
     setDialogOpen(true)
+  }
+
+  // The box is free text: what is typed is the search, what is picked is the client the entry is invoiced for.
+  const chooseClient = (name: string) => {
+    setClientText(name)
+    const picked = name === '' ? undefined : clientOptions.find((o) => o.name === name)
+    setForm((f) => ({ ...f, client_id: picked?.id ?? null }))
   }
 
   const columns: ColumnDef<SavedParty>[] = useMemo(() => [
@@ -102,16 +116,12 @@ export function PartyManager() {
       field: 'actions', headerName: t('invoice.column.actions'), width: 80, sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <IconButton size="small" title={t('invoice.action.editParty')} aria-label={t('invoice.action.editParty')} onClick={() => openEdit(params.row)}>
-            <EditIcon fontSize="small" />
-          </IconButton>
+          <Button type="text" size="small" title={t('invoice.action.editParty')} aria-label={t('invoice.action.editParty')} icon={<EditIcon aria-hidden />} onClick={() => openEdit(params.row)} />
           {/* A project or an issued invoice that points at this entity still needs it: deleting is refused by the backend. */}
           {canDelete && (
-            <IconButton size="small" color="error" disabled={params.row.in_use}
+            <Button type="text" size="small" danger disabled={params.row.in_use}
               title={params.row.in_use ? t('invoice.message.partyInUse') : t('invoice.action.deleteParty')}
-              aria-label={t('invoice.action.deleteParty')} onClick={() => setDeleting(params.row)}>
-              <DeleteIcon fontSize="small" />
-            </IconButton>
+              aria-label={t('invoice.action.deleteParty')} icon={<DeleteIcon aria-hidden />} onClick={() => setDeleting(params.row)} />
           )}
         </Box>
       ),
@@ -121,53 +131,51 @@ export function PartyManager() {
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2, flexShrink: 0 }}>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('invoice.action.newParty')}</Button>
+        <Button type="primary" icon={<AddIcon aria-hidden />} onClick={openCreate}>{t('invoice.action.newParty')}</Button>
       </Box>
       <Box sx={{ flex: 1, minHeight: 320 }}>
         <DataTable rows={parties} columns={columns} loading={isFetching} hideFooter localeText={{ noRowsLabel: t('invoice.message.noParties') }} />
       </Box>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{editing ? t('invoice.dialog.partyEdit') : t('invoice.dialog.partyCreate')}</DialogTitle>
-        <DialogContent>
-          <Grid container spacing={2} sx={{ pt: 1 }}>
-            <Grid size={{ xs: 12 }}>
-              <TextField label={t('invoice.field.name')} required fullWidth value={form.name} slotProps={{ htmlInput: { maxLength: 255 } }}
-                onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12 }}>
-              <TextField label={t('invoice.field.address')} fullWidth multiline minRows={3} value={form.address} placeholder={t('invoice.placeholder.billAddress')}
-                onChange={(e) => setForm({ ...form, address: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12 }}>
-              <Autocomplete
-                options={clientOptions}
-                value={clientOptions.find((o) => o.id === form.client_id) ?? null}
-                getOptionLabel={(o) => o.name}
-                isOptionEqualToValue={(a, b) => a.id === b.id}
-                filterOptions={(x) => x}
-                loading={clientsFetching}
-                noOptionsText={t('invoice.message.noClient')}
-                onInputChange={(_, v, reason) => { if (reason === 'input') setClientKeyword(v) }}
-                onChange={(_, v) => setForm({ ...form, client_id: v?.id ?? null })}
-                renderInput={(params) => (
-                  <TextField {...params} label={t('invoice.field.client')} helperText={t('invoice.message.clientHint')} />
-                )}
-              />
-            </Grid>
-            <Grid size={{ xs: 12 }}>
-              <TextField label={t('invoice.field.partyNote')} fullWidth value={form.note} placeholder={t('invoice.placeholder.partyNote')}
-                slotProps={{ htmlInput: { maxLength: 255 } }} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-            </Grid>
-          </Grid>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" disabled={!form.name.trim() || saveMutation.isPending} onClick={() => saveMutation.mutate(form)}>
+      <Modal
+        open={dialogOpen}
+        title={editing ? t('invoice.dialog.partyEdit') : t('invoice.dialog.partyCreate')}
+        width={480}
+        onCancel={() => setDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" disabled={!form.name.trim() || saveMutation.isPending} onClick={() => saveMutation.mutate(form)}>
             {t('common.action.save')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Button>,
+        ]}
+      >
+        <Box sx={FIELDS}>
+          <Field label={t('invoice.field.name')} required>
+            <Input value={form.name} maxLength={255} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          </Field>
+          <Field label={t('invoice.field.address')}>
+            <Input.TextArea autoSize={{ minRows: 3 }} value={form.address} placeholder={t('invoice.placeholder.billAddress')}
+              onChange={(e) => setForm({ ...form, address: e.target.value })} />
+          </Field>
+          <Field label={t('invoice.field.client')} helperText={t('invoice.message.clientHint')}>
+            <AutoComplete
+              value={clientText}
+              options={clientOptions.map((o) => ({ value: o.name, label: o.name }))}
+              // The list comes from the server as the name is typed, so nothing is filtered here.
+              showSearch={{ filterOption: false, onSearch: (text) => setClientKeyword(text) }}
+              notFoundContent={clientsFetching ? <Spin size="small" /> : t('invoice.message.noClient')}
+              allowClear
+              onChange={(text) => setClientText(String(text ?? ''))}
+              onSelect={(text) => chooseClient(String(text ?? ''))}
+              onClear={() => chooseClient('')}
+            />
+          </Field>
+          <Field label={t('invoice.field.partyNote')}>
+            <Input value={form.note} maxLength={255} placeholder={t('invoice.placeholder.partyNote')}
+              onChange={(e) => setForm({ ...form, note: e.target.value })} />
+          </Field>
+        </Box>
+      </Modal>
 
       <ConfirmDialog
         open={!!deleting}

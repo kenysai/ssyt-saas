@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { Box, Button, Card, CardContent, CircularProgress, FormControl, InputLabel, MenuItem, Select, Typography } from '@mui/material'
-import { Download as DownloadIcon } from '@mui/icons-material'
+import { Button, Select, Spin } from 'antd'
+import { DownloadOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
+import { Box, Text } from '@/ui'
 
 interface AnalysisBlockProps {
   title: string
@@ -17,26 +18,27 @@ interface AnalysisBlockProps {
   children: ReactNode
 }
 
+// The outlined panel of one report: a hairline border around the card's content.
+const CARD = { border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 } as const
+
 // One report of the analysis tab: its own title, what it counts, its own controls, export button and states. A block
 // that fails or is still loading does not hold up the others.
 export function AnalysisBlock({ title, hint, testId, controls, onExport, exporting, loading, failed, onRetry, children }: AnalysisBlockProps) {
   const { t } = useTranslation()
   return (
-    <Card variant="outlined" data-testid={testId}>
-      <CardContent>
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
-          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{title}</Typography>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            {controls}
-            <Button size="small" variant="outlined" startIcon={exporting ? <CircularProgress size={14} /> : <DownloadIcon />} disabled={exporting} onClick={onExport}>
-              {t('report.layout.export')}
-            </Button>
-          </Box>
+    <Box sx={CARD} data-testid={testId}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+        <Text variant="subtitle1" sx={{ fontWeight: 600 }}>{title}</Text>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          {controls}
+          <Button size="small" icon={exporting ? <Spin size="small" /> : <DownloadOutlined aria-hidden />} disabled={exporting} onClick={onExport}>
+            {t('report.layout.export')}
+          </Button>
         </Box>
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1.5 }}>{hint}</Typography>
-        {failed ? <LoadErrorAlert onRetry={onRetry} /> : loading ? <Typography color="text.secondary">{t('common.message.loading')}</Typography> : children}
-      </CardContent>
-    </Card>
+      </Box>
+      <Text variant="caption" color="text.secondary" component="div" sx={{ mb: 1.5 }}>{hint}</Text>
+      {failed ? <LoadErrorAlert onRetry={onRetry} /> : loading ? <Text color="text.secondary">{t('common.message.loading')}</Text> : children}
+    </Box>
   )
 }
 
@@ -47,15 +49,10 @@ interface OptionSelectProps<V extends string> {
   onChange: (value: V) => void
 }
 
-// A small choice box for what a block groups by (or filters on).
+// A small choice box for what a block groups by (or filters on). It sits in the block's compact header row, as the
+// MonthRangePicker does in a list page's toolbar: the name is on the control, not stacked above it.
 export function OptionSelect<V extends string>({ label, value, options, onChange }: OptionSelectProps<V>) {
-  const id = `opt-${label}`
   return (
-    <FormControl size="small" sx={{ minWidth: 130 }}>
-      <InputLabel id={id}>{label}</InputLabel>
-      <Select labelId={id} value={value} label={label} onChange={(e) => onChange(e.target.value as V)}>
-        {options.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
-      </Select>
-    </FormControl>
+    <Select aria-label={label} value={value} onChange={(v: V) => onChange(v)} options={options} style={{ minWidth: 130 }} />
   )
 }

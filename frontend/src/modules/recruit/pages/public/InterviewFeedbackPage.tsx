@@ -1,13 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Alert, Box, Button, CircularProgress, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { Alert, Button, Input, Spin } from 'antd'
 import {
-  CheckCircleOutlined as DoneIcon, ErrorOutlined as WarnIcon, Send as SendIcon,
-} from '@mui/icons-material'
+  CheckCircleOutlined as DoneIcon, CloseCircleOutlined as WarnIcon, SendOutlined as SendIcon,
+} from '@ant-design/icons'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { PublicLayout } from '@/layouts/PublicLayout'
+import { Box, Field, Text } from '@/ui'
+import palette from '@/theme/palette'
 import { feedbackPublicApi, type FeedbackRecommendation, type FeedbackSubmittedView, type FeedbackView, type SubmitFeedbackRequest } from '../../api'
 import { FeedbackBackground } from '../../components/FeedbackBackground'
 import { StarRatingInput } from '../../components/StarRatingInput'
@@ -21,7 +23,7 @@ function Notice({ icon, title, children }: { icon: ReactNode; title: string; chi
   return (
     <Box sx={{ textAlign: 'center', py: 6 }}>
       {icon}
-      <Typography variant="h6" sx={{ mt: 1 }}>{title}</Typography>
+      <Text variant="h6" sx={{ mt: 1 }}>{title}</Text>
       {children}
     </Box>
   )
@@ -85,53 +87,57 @@ export function InterviewFeedbackPage() {
     if (!submit.isPending) submit.mutate()
   }
 
+  const submitText = t(submit.isPending ? 'recruit.action.submitting' : 'recruit.action.submitFeedback')
+
   let content: ReactNode
   const failure = error ? feedbackFailure(error) : null
   const state = outcome ?? failure // what a failed read learnt is the same kind of answer as what a failed submit learnt
   if (isLoading) {
     content = (
       <Box sx={{ textAlign: 'center', py: 8 }}>
-        <CircularProgress size={28} />
-        <Typography color="text.secondary" sx={{ mt: 1 }}>{t('common.message.loading')}</Typography>
+        <Spin size="small" />
+        <Text color="text.secondary" sx={{ mt: 1 }}>{t('common.message.loading')}</Text>
       </Box>
     )
   } else if (state === 'expired') {
     content = (
-      <Notice icon={<WarnIcon color="warning" sx={{ fontSize: 44 }} />} title={t('recruit.label.feedbackExpiredTitle')}>
-        <Typography color="text.secondary">{t('recruit.message.feedbackExpiredDetail')}</Typography>
+      <Notice icon={<WarnIcon aria-hidden style={{ fontSize: 44, color: palette.warning.main }} />} title={t('recruit.label.feedbackExpiredTitle')}>
+        <Text color="text.secondary">{t('recruit.message.feedbackExpiredDetail')}</Text>
       </Notice>
     )
   } else if (state === 'invalid') {
     content = (
-      <Notice icon={<WarnIcon color="error" sx={{ fontSize: 44 }} />} title={t('recruit.label.feedbackInvalidTitle')}>
-        <Typography color="text.secondary">{t('recruit.message.feedbackInvalidDetail')}</Typography>
+      <Notice icon={<WarnIcon aria-hidden style={{ fontSize: 44, color: palette.error.main }} />} title={t('recruit.label.feedbackInvalidTitle')}>
+        <Text color="text.secondary">{t('recruit.message.feedbackInvalidDetail')}</Text>
       </Notice>
     )
   } else if (state === 'submitted' || submittedView) {
     content = (
-      <Notice icon={<DoneIcon color="success" sx={{ fontSize: 48 }} />} title={t('recruit.label.feedbackSubmittedTitle')}>
-        <Typography color="text.secondary">{t('recruit.message.feedbackSubmittedDetail')}</Typography>
+      <Notice icon={<DoneIcon aria-hidden style={{ fontSize: 48, color: palette.success.main }} />} title={t('recruit.label.feedbackSubmittedTitle')}>
+        <Text color="text.secondary">{t('recruit.message.feedbackSubmittedDetail')}</Text>
         {submittedView?.submitted_at && (
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
+          <Text variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
             {t('recruit.label.feedbackSubmittedAt', { time: formatDateTime(submittedView.submitted_at) })}
-          </Typography>
+          </Text>
         )}
       </Notice>
     )
   } else if (!view) {
     // a failure that says nothing about the link (too many requests, a server error), or an answer that is not a page
     content = (
-      <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => refetch()}>{t('recruit.action.retry')}</Button>}>
-        {error ? errorMessage(t, error, t('recruit.message.feedbackLoadFailed')) : t('recruit.message.feedbackLoadFailed')}
-      </Alert>
+      <Alert
+        type="error"
+        title={error ? errorMessage(t, error, t('recruit.message.feedbackLoadFailed')) : t('recruit.message.feedbackLoadFailed')}
+        action={<Button size="small" onClick={() => refetch()}>{t('recruit.action.retry')}</Button>}
+      />
     )
   } else {
     content = (
       <>
         <FeedbackBackground view={view} />
-        <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); send() }} sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <Box component="form" onSubmit={(e) => { e.preventDefault(); send() }} sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           <Box>
-            <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>{t('recruit.label.ratingsTitle')}</Typography>
+            <Text variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>{t('recruit.label.ratingsTitle')}</Text>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
               <StarRatingInput label={t('recruit.label.ratingTech')} value={rating.technical} onChange={(v) => setRating((r) => ({ ...r, technical: v }))} />
               <StarRatingInput label={t('recruit.label.ratingComm')} value={rating.communication} onChange={(v) => setRating((r) => ({ ...r, communication: v }))} />
@@ -139,35 +145,49 @@ export function InterviewFeedbackPage() {
             </Box>
           </Box>
           <Box>
-            <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>{t('recruit.field.overall_recommendation')}</Typography>
-            <ToggleButtonGroup
-              exclusive
-              size="small"
-              value={recommendation}
-              onChange={(_, v: FeedbackRecommendation | null) => setRecommendation(v ?? '')}
-              aria-label={t('recruit.field.overall_recommendation')}
-            >
+            <Text variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>{t('recruit.field.overall_recommendation')}</Text>
+            <Box role="group" aria-label={t('recruit.field.overall_recommendation')} sx={{ display: 'flex', gap: 0.5 }}>
               {RECOMMENDATIONS.map((r) => (
-                <ToggleButton key={r} value={r} color={r === '通过' ? 'success' : r === '未通过' ? 'error' : 'warning'} sx={{ px: 2 }}>
+                <Button
+                  key={r}
+                  size="small"
+                  type={recommendation === r ? 'primary' : 'default'}
+                  danger={recommendation === r && r === '未通过'}
+                  aria-pressed={recommendation === r}
+                  style={{ paddingInline: 16 }}
+                  onClick={() => setRecommendation(recommendation === r ? '' : r)}
+                >
                   {resultLabel(t, r)}
-                </ToggleButton>
+                </Button>
               ))}
-            </ToggleButtonGroup>
+            </Box>
           </Box>
-          <TextField
+          <Field
             label={t('recruit.label.commentTitle')}
             required
-            multiline
-            minRows={6}
-            fullWidth
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            placeholder={t('recruit.placeholder.feedbackComment')}
             helperText={t('recruit.label.commentCount', { count: comment.length, max: FEEDBACK_MAX_LENGTH })}
-            slotProps={{ htmlInput: { maxLength: FEEDBACK_MAX_LENGTH }, formHelperText: { sx: { textAlign: 'right' } } }}
-          />
-          <Button type="submit" variant="contained" size="large" fullWidth disabled={submit.isPending} startIcon={submit.isPending ? <CircularProgress size={18} color="inherit" /> : <SendIcon />}>
-            {t(submit.isPending ? 'recruit.action.submitting' : 'recruit.action.submitFeedback')}
+            // the counter sits at the right-hand end of the field, under the box
+            sx={{ '& > div:last-child': { textAlign: 'right' } }}
+          >
+            <Input.TextArea
+              autoSize={{ minRows: 6 }}
+              maxLength={FEEDBACK_MAX_LENGTH}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder={t('recruit.placeholder.feedbackComment')}
+            />
+          </Field>
+          <Button
+            htmlType="submit"
+            type="primary"
+            size="large"
+            block
+            icon={<SendIcon aria-hidden />}
+            aria-label={submitText}
+            disabled={submit.isPending}
+            loading={submit.isPending}
+          >
+            {submitText}
           </Button>
         </Box>
       </>
@@ -177,10 +197,10 @@ export function InterviewFeedbackPage() {
   return (
     <PublicLayout>
       <Box sx={{ textAlign: 'center', mb: 3 }}>
-        <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>{t('recruit.label.feedbackTitle')}</Typography>
-        <Typography variant="body2" color="text.secondary">{t('recruit.label.feedbackSubtitle')}</Typography>
+        <Text variant="h5" component="h1" sx={{ fontWeight: 700 }}>{t('recruit.label.feedbackTitle')}</Text>
+        <Text variant="body2" color="text.secondary">{t('recruit.label.feedbackSubtitle')}</Text>
       </Box>
-      <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>{content}</Paper>
+      <Box sx={{ p: { xs: 2, sm: 3 }, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>{content}</Box>
     </PublicLayout>
   )
 }

@@ -1,14 +1,12 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, IconButton, InputAdornment, InputLabel, Link, MenuItem,
-  Select, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
-} from '@mui/material'
-import { Close as CloseIcon, Refresh as RefreshIcon, Search as SearchIcon } from '@mui/icons-material'
+import { Alert, Button, Input, Modal, Select, Tag, Tooltip } from 'antd'
+import { ReloadOutlined as RefreshIcon, SearchOutlined as SearchIcon } from '@ant-design/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DataTable, InfoHint, ListPageShell, PageStats, DEFAULT_PAGE_SIZE } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { formatDate } from '@/utils/date'
 import { onboardingApi, type OnboardingItem, type OnboardingOverview, type OnboardingRisk, type OnboardingSort } from '../api'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
@@ -29,6 +27,14 @@ const sortFromModel = (model: SortModel): OnboardingSort => {
 }
 
 const DEFAULT_SORT: SortModel = [{ field: 'onboard_date', sort: 'asc' }]
+
+// The risk tone as a tag colour: `secondary` has no antd name of its own, it is the purple of the palette.
+const RISK_TAG_COLORS: Record<string, string> = { error: 'error', warning: 'warning', secondary: 'purple', success: 'success' }
+
+// The quick date presets are one exclusive choice: the chosen one is drawn as the primary button.
+const PRESETS = { display: 'flex', gap: 0.5 }
+// A sentence that carries a way out of it: the link-looking button sits in the sentence, at its own size.
+const INLINE_LINK = { fontSize: 13, height: 'auto', padding: 0, verticalAlign: 'baseline' } as const
 
 // The overview of everyone waiting to start: who, with which offer, on which day, and how close that day is.
 // It shows the candidates the user may see; the figures above the table ignore the filters.
@@ -91,7 +97,7 @@ export function OnboardingOverviewPage() {
       width: 150,
       sortable: false,
       renderCell: ({ row }) => (
-        <Link component="button" type="button" underline="hover" onClick={() => setOpen(row)} sx={{ fontWeight: 600, textAlign: 'left' }}>{row.name}</Link>
+        <Button type="link" onClick={() => setOpen(row)} style={{ ...INLINE_LINK, fontWeight: 600, textAlign: 'left' }}>{row.name}</Button>
       ),
     },
     { field: 'job_title', headerName: t('recruit.column.onboarding.job'), flex: 1, minWidth: 150, sortable: false, valueGetter: (_, row) => row.job_title || '—' },
@@ -101,7 +107,7 @@ export function OnboardingOverviewPage() {
       headerName: t('recruit.column.onboarding.offerStatus'),
       width: 110,
       sortable: false,
-      renderCell: ({ row }) => (row.offer_status ? <Chip size="small" color="success" variant="outlined" label={offerStatusLabel(t, row.offer_status)} /> : '—'),
+      renderCell: ({ row }) => (row.offer_status ? <Tag color="success">{offerStatusLabel(t, row.offer_status)}</Tag> : '—'),
     },
     {
       field: 'onboard_date',
@@ -109,10 +115,10 @@ export function OnboardingOverviewPage() {
       width: 135,
       renderCell: ({ row }) => (
         <Box sx={{ lineHeight: 1.4 }}>
-          <Typography variant="body2" sx={{ fontWeight: 500 }} color={row.risk === 'later' ? 'text.primary' : `${RISK_COLORS[row.risk] ?? 'text'}.main`}>
+          <Text variant="body2" sx={{ fontWeight: 500 }} color={row.risk === 'later' ? 'text.primary' : `${RISK_COLORS[row.risk] ?? 'text'}.main`}>
             {formatDate(row.onboard_date, t('recruit.label.onboarding.toConfirm'))}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">{dayText(t, row)}</Typography>
+          </Text>
+          <Text variant="caption" color="text.secondary">{dayText(t, row)}</Text>
         </Box>
       ),
     },
@@ -121,7 +127,7 @@ export function OnboardingOverviewPage() {
       headerName: t('recruit.column.onboarding.risk'),
       width: 110,
       sortable: false,
-      renderCell: ({ row }) => <Chip size="small" variant="outlined" color={RISK_COLORS[row.risk] ?? 'default'} label={t(`recruit.label.onboarding.risk_${row.risk}`, { defaultValue: row.risk })} />,
+      renderCell: ({ row }) => <Tag color={RISK_TAG_COLORS[RISK_COLORS[row.risk] ?? 'default'] ?? 'default'}>{t(`recruit.label.onboarding.risk_${row.risk}`, { defaultValue: row.risk })}</Tag>,
     },
     {
       field: 'offer_sent_date',
@@ -145,47 +151,58 @@ export function OnboardingOverviewPage() {
     [t('recruit.column.onboarding.updatedAt'), formatDateTime(open.updated_at) || '—'],
   ]
 
+  const riskOptions = [
+    { value: 'all', label: t('recruit.filter.onboardingRiskAll') },
+    ...ONBOARDING_RISKS.map((r) => ({ value: r, label: t(`recruit.label.onboarding.riskFilter_${r}`) })),
+  ]
+
   return (
     <ListPageShell
       actions={
         <Tooltip title={t('common.action.refresh')}>
-          <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['onboarding-overview'] })} aria-label={t('common.action.refresh')}>
-            <RefreshIcon fontSize="small" />
-          </IconButton>
+          <Button
+            type="text"
+            size="small"
+            icon={<RefreshIcon aria-hidden />}
+            aria-label={t('common.action.refresh')}
+            onClick={() => queryClient.invalidateQueries({ queryKey: ['onboarding-overview'] })}
+          />
         </Tooltip>
       }
       filters={
         <>
           <InfoHint title={t('recruit.message.onboardingScope')} />
-          <TextField
+          <Input
             size="small"
             placeholder={t('recruit.filter.onboardingKeyword')}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onBlur={applyKeyword}
             onKeyDown={(e) => e.key === 'Enter' && applyKeyword()}
-            sx={{ width: 200 }}
-            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+            style={{ width: 200 }}
+            prefix={<SearchIcon aria-hidden />}
           />
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={preset}
-            onChange={(_, v: number | null) => choosePreset(v)}
-            aria-label={t('recruit.filter.onboardingDate')}
-          >
+          <Box role="group" aria-label={t('recruit.filter.onboardingDate')} sx={PRESETS}>
             {ONBOARDING_PRESETS.map((days) => (
-              <ToggleButton key={days} value={days} sx={{ px: 1.5 }}>{t(`recruit.filter.onboardingPreset${days}`)}</ToggleButton>
+              <Button
+                key={days}
+                size="small"
+                aria-pressed={preset === days}
+                type={preset === days ? 'primary' : 'default'}
+                onClick={() => choosePreset(preset === days ? null : days)}
+              >
+                {t(`recruit.filter.onboardingPreset${days}`)}
+              </Button>
             ))}
-          </ToggleButtonGroup>
-          <FormControl size="small" sx={{ width: 120 }}>
-            <InputLabel id="onboarding-risk-label">{t('recruit.filter.onboardingRisk')}</InputLabel>
-            <Select labelId="onboarding-risk-label" value={risk} label={t('recruit.filter.onboardingRisk')} onChange={(e) => { setRisk(e.target.value as OnboardingRisk | 'all'); resetPage() }}>
-              <MenuItem value="all">{t('recruit.filter.onboardingRiskAll')}</MenuItem>
-              {ONBOARDING_RISKS.map((r) => <MenuItem key={r} value={r}>{t(`recruit.label.onboarding.riskFilter_${r}`)}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <Button variant="outlined" onClick={clear}>{t('recruit.action.clearFilters')}</Button>
+          </Box>
+          <Field label={t('recruit.filter.onboardingRisk')} sx={{ width: 120 }}>
+            <Select
+              value={risk}
+              onChange={(v: OnboardingRisk | 'all') => { setRisk(v); resetPage() }}
+              options={riskOptions}
+            />
+          </Field>
+          <Button onClick={clear}>{t('recruit.action.clearFilters')}</Button>
         </>
       }
     >
@@ -202,13 +219,18 @@ export function OnboardingOverviewPage() {
           />
         </Box>
         {preset && (
-          <Alert severity="warning" sx={{ flexShrink: 0 }}>
-            {t('recruit.message.onboardingPresetHides', { pending: num(overview?.pending_date_count) })}{' '}
-            <Link component="button" type="button" underline="always" onClick={() => choosePreset(null)} sx={{ verticalAlign: 'baseline' }}>
-              {t('recruit.action.onboardingClearDates')}
-            </Link>{' '}
-            {t('recruit.message.onboardingPresetHidesTail')}
-          </Alert>
+          <Alert
+            type="warning"
+            showIcon
+            style={{ flexShrink: 0 }}
+            title={
+              <>
+                {t('recruit.message.onboardingPresetHides', { pending: num(overview?.pending_date_count) })}{' '}
+                <Button type="link" style={INLINE_LINK} onClick={() => choosePreset(null)}>{t('recruit.action.onboardingClearDates')}</Button>{' '}
+                {t('recruit.message.onboardingPresetHidesTail')}
+              </>
+            }
+          />
         )}
         <Box sx={{ flex: 1, minHeight: 280 }}>
           <DataTable
@@ -230,31 +252,30 @@ export function OnboardingOverviewPage() {
         </Box>
       </Box>
 
-      <Dialog open={open !== null} onClose={() => setOpen(null)} maxWidth="sm" fullWidth>
-        {open && details && (
-          <>
-            <DialogTitle sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', pr: 1 }}>
-              <Box>
-                {t('recruit.dialog.onboardingTitle', { name: open.name })}
-                <Typography variant="caption" color="text.secondary" component="div">{t('recruit.dialog.onboardingSubtitle')}</Typography>
+      {open && details && (
+        <Modal
+          open
+          width={480}
+          onCancel={() => setOpen(null)}
+          title={
+            <Box>
+              {t('recruit.dialog.onboardingTitle', { name: open.name })}
+              <Text variant="caption" color="text.secondary" component="div">{t('recruit.dialog.onboardingSubtitle')}</Text>
+            </Box>
+          }
+          footer={[<Button key="close" onClick={() => setOpen(null)}>{t('common.action.close')}</Button>]}
+        >
+          <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={t('recruit.message.onboardingLock')} />
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
+            {details.map(([label, value]) => (
+              <Box key={label} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, bgcolor: 'action.hover' }}>
+                <Text variant="caption" color="text.secondary" component="div">{label}</Text>
+                <Text variant="body2" sx={{ fontWeight: 500, mt: 0.5 }}>{value}</Text>
               </Box>
-              <IconButton onClick={() => setOpen(null)} aria-label={t('common.action.close')}><CloseIcon /></IconButton>
-            </DialogTitle>
-            <DialogContent>
-              <Alert severity="warning" icon={false} sx={{ mb: 2 }}>{t('recruit.message.onboardingLock')}</Alert>
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
-                {details.map(([label, value]) => (
-                  <Box key={label} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, bgcolor: 'action.hover' }}>
-                    <Typography variant="caption" color="text.secondary" component="div">{label}</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 500, mt: 0.5 }}>{value}</Typography>
-                  </Box>
-                ))}
-              </Box>
-            </DialogContent>
-            <DialogActions><Button onClick={() => setOpen(null)}>{t('common.action.close')}</Button></DialogActions>
-          </>
-        )}
-      </Dialog>
+            ))}
+          </Box>
+        </Modal>
+      )}
     </ListPageShell>
   )
 }

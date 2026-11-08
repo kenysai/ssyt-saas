@@ -47,7 +47,7 @@ describe('MonthlyTab', () => {
     renderWithProviders(<MonthlyTab />)
     await screen.findByTestId('kpi-month-new')
     await userEvent.click(screen.getByRole('combobox', { name: '月' }))
-    await userEvent.click(await screen.findByRole('option', { name: '2 月' }))
+    await userEvent.click(await screen.findByText('2 月', { selector: '.ant-select-item-option-content' }))
     await waitFor(() => expect(spy.mock.lastCall?.[0]).toMatch(/^\d{4}-02$/))
     await userEvent.click(screen.getByRole('button', { name: '本月' }))
     await waitFor(() => expect(spy).toHaveBeenLastCalledWith(monthOf(todayBeijing()), false))
@@ -57,7 +57,7 @@ describe('MonthlyTab', () => {
     renderWithProviders(<MonthlyTab />)
     await screen.findByTestId('kpi-month-new')
     await userEvent.click(screen.getByRole('combobox', { name: '月' }))
-    await userEvent.click(await screen.findByRole('option', { name: '2 月' }))
+    await userEvent.click(await screen.findByText('2 月', { selector: '.ant-select-item-option-content' }))
     const year = +monthOf(todayBeijing()).slice(0, 4)
     const last = new Date(Date.UTC(year, 2, 0)).getUTCDate() // days of February
     await waitFor(() => expect(history).toHaveBeenLastCalledWith({ period: 'monthly', start: `${year}-02-01`, end: `${year}-02-${last}`, lang: 'zh' }))

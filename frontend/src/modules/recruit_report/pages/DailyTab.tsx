@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { Alert, Box, Button, Card, CardContent, Chip, Link, Typography } from '@mui/material'
-import { AccessTime as ClockIcon, CheckCircle as CheckIcon, Description as ResumeIcon, EventBusy as NoShowIcon, Groups as GroupsIcon } from '@mui/icons-material'
+import { Alert, Button, Tag } from 'antd'
+import { CalendarOutlined as NoShowIcon, CheckCircleOutlined as CheckIcon, ClockCircleOutlined as ClockIcon, FileTextOutlined as ResumeIcon, TeamOutlined as GroupsIcon } from '@ant-design/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import palette from '@/theme/palette'
+import { Box, Text } from '@/ui'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
 import { ReportLayout } from '@/modules/report/components/ReportLayout'
 import { recruitReportApi, type DayCandidate } from '../api'
@@ -11,6 +13,12 @@ import { KpiCard, KpiRow } from '../components/KpiCard'
 import { dataOf, loadFailed, REPORT_KEY, useFreshRefresh, useRecruitExport } from '../hooks'
 import { isDay, timeBeijing, todayBeijing } from '../utils'
 import type { TabProps } from './tabProps'
+
+// The outlined panel of a card: the border, radius and padding the theme gave MUI's cards.
+const CARD = { border: '1px solid', borderColor: 'divider', borderRadius: '12px', p: 2 }
+
+// A name that opens the person's record: a button that reads as a link.
+const NAME_LINK = { fontSize: 13, fontWeight: 600, height: 'auto', padding: 0, textAlign: 'left' } as const
 
 interface PersonListProps {
   title: string
@@ -29,33 +37,31 @@ interface PersonListProps {
 function PersonList({ title, icon, rows, truncated, empty, testId, detail, aside, onOpenCandidate }: PersonListProps) {
   const { t } = useTranslation()
   return (
-    <Card variant="outlined" data-testid={testId}>
-      <CardContent>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 1.5 }}>
-          {icon}
-          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{title}</Typography>
+    <Box sx={CARD} data-testid={testId}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 1.5 }}>
+        {icon}
+        <Text variant="subtitle1" sx={{ fontWeight: 600 }}>{title}</Text>
+      </Box>
+      {rows.length === 0 ? (
+        <Text variant="body2" color="text.secondary">{empty}</Text>
+      ) : (
+        <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1, maxHeight: 360, overflow: 'auto' }}>
+          {rows.map((c, i) => (
+            <Box component="li" key={`${c.candidate_id}-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
+              {onOpenCandidate ? (
+                <Button type="link" onClick={() => onOpenCandidate(c.candidate_id)} style={NAME_LINK}>{c.name}</Button>
+              ) : (
+                <Box component="span" sx={{ fontWeight: 600 }}>{c.name}</Box>
+              )}
+              <Text variant="caption" color="text.secondary">{c.phone}</Text>
+              <Text variant="caption" sx={{ flex: 1, minWidth: 0 }} noWrap>{detail(c)}</Text>
+              {aside?.(c)}
+            </Box>
+          ))}
         </Box>
-        {rows.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">{empty}</Typography>
-        ) : (
-          <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1, maxHeight: 360, overflow: 'auto' }}>
-            {rows.map((c, i) => (
-              <Box component="li" key={`${c.candidate_id}-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
-                {onOpenCandidate ? (
-                  <Link component="button" type="button" underline="hover" onClick={() => onOpenCandidate(c.candidate_id)} sx={{ fontWeight: 600, textAlign: 'left' }}>{c.name}</Link>
-                ) : (
-                  <Box component="span" sx={{ fontWeight: 600 }}>{c.name}</Box>
-                )}
-                <Typography variant="caption" color="text.secondary">{c.phone}</Typography>
-                <Typography variant="caption" sx={{ flex: 1, minWidth: 0 }} noWrap>{detail(c)}</Typography>
-                {aside?.(c)}
-              </Box>
-            ))}
-          </Box>
-        )}
-        {truncated && <Alert severity="info" sx={{ mt: 1.5, py: 0 }}>{t('recruitReport.message.listTruncated')}</Alert>}
-      </CardContent>
-    </Card>
+      )}
+      {truncated && <Alert type="info" showIcon style={{ marginTop: 12 }} title={t('recruitReport.message.listTruncated')} />}
+    </Box>
   )
 }
 
@@ -93,43 +99,43 @@ export function DailyTab({ onOpenCandidate }: TabProps) {
     >
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pb: 1 }}>
         {failed && <LoadErrorAlert onRetry={refresh} />}
-        {isLoading && !data && <Typography color="text.secondary">{t('common.message.loading')}</Typography>}
+        {isLoading && !data && <Text color="text.secondary">{t('common.message.loading')}</Text>}
         {data && (
           <>
             <KpiRow>
-              <KpiCard testId="kpi-new-resumes" label={t('recruitReport.kpi.dayNewResumes')} value={data.new_resumes} color="secondary.main" icon={<ResumeIcon />} hint={t('recruitReport.kpi.dayNewPool', { pool: data.new_pool })} />
-              <KpiCard testId="kpi-pending" label={t('recruitReport.kpi.dayPending')} value={data.pending_count} color="text.secondary" icon={<ClockIcon />} />
-              <KpiCard testId="kpi-held" label={t('recruitReport.kpi.dayHeld')} value={data.interviews_held} color="info.main" icon={<GroupsIcon />} />
-              <KpiCard testId="kpi-passfail" label={t('recruitReport.kpi.dayPassFail')} value={`${data.passed_count} / ${data.failed_count}`} color="success.main" icon={<CheckIcon />} />
-              <KpiCard testId="kpi-noshow" label={t('recruitReport.kpi.dayNoShow')} value={data.no_show_count} color="error.main" icon={<NoShowIcon />} />
+              <KpiCard testId="kpi-new-resumes" label={t('recruitReport.kpi.dayNewResumes')} value={data.new_resumes} color="secondary.main" icon={<ResumeIcon aria-hidden />} hint={t('recruitReport.kpi.dayNewPool', { pool: data.new_pool })} />
+              <KpiCard testId="kpi-pending" label={t('recruitReport.kpi.dayPending')} value={data.pending_count} color="text.secondary" icon={<ClockIcon aria-hidden />} />
+              <KpiCard testId="kpi-held" label={t('recruitReport.kpi.dayHeld')} value={data.interviews_held} color="info.main" icon={<GroupsIcon aria-hidden />} />
+              <KpiCard testId="kpi-passfail" label={t('recruitReport.kpi.dayPassFail')} value={`${data.passed_count} / ${data.failed_count}`} color="success.main" icon={<CheckIcon aria-hidden />} />
+              <KpiCard testId="kpi-noshow" label={t('recruitReport.kpi.dayNoShow')} value={data.no_show_count} color="error.main" icon={<NoShowIcon aria-hidden />} />
             </KpiRow>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'repeat(3, 1fr)' }, gap: 2 }}>
               <PersonList
                 testId="list-new-resumes"
                 title={t('recruitReport.label.dayNewResumeList')}
-                icon={<ResumeIcon fontSize="small" />}
+                icon={<ResumeIcon aria-hidden />}
                 rows={data.new_resume_candidates}
                 truncated={data.new_resume_candidates_truncated}
                 empty={t('recruitReport.empty.dayNewResumes')}
                 detail={(c) => c.job_title || '—'}
-                aside={(c) => (c.ai_score != null && c.ai_score > 0 ? <Chip size="small" variant="outlined" color="warning" label={t('recruitReport.label.aiScore', { score: c.ai_score })} /> : null)}
+                aside={(c) => (c.ai_score != null && c.ai_score > 0 ? <Tag variant="outlined" color="warning">{t('recruitReport.label.aiScore', { score: c.ai_score })}</Tag> : null)}
                 onOpenCandidate={onOpenCandidate}
               />
               <PersonList
                 testId="list-pending"
                 title={t('recruitReport.label.dayPendingList')}
-                icon={<ClockIcon fontSize="small" />}
+                icon={<ClockIcon aria-hidden />}
                 rows={data.pending_candidates}
                 truncated={data.pending_candidates_truncated}
                 empty={t('recruitReport.empty.dayPending')}
                 detail={roundAndWho}
-                aside={(c) => <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>{timeBeijing(c.appointment_time)}</Typography>}
+                aside={(c) => <Text variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>{timeBeijing(c.appointment_time)}</Text>}
                 onOpenCandidate={onOpenCandidate}
               />
               <PersonList
                 testId="list-no-show"
                 title={t('recruitReport.label.dayNoShowList')}
-                icon={<NoShowIcon fontSize="small" color="error" />}
+                icon={<NoShowIcon style={{ color: palette.error.main }} aria-hidden />}
                 rows={data.no_show_candidates}
                 truncated={data.no_show_candidates_truncated}
                 empty={t('recruitReport.empty.dayNoShow')}

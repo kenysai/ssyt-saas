@@ -31,7 +31,8 @@ describe('ExamGenerateForm', () => {
   it('sends what was entered, the difficulty included', async () => {
     const onGenerate = show()
     await userEvent.click(screen.getByRole('combobox', { name: '难度' }))
-    await userEvent.click(screen.getByRole('option', { name: '高级' }))
+    // antd draws the options twice: a hidden list for screen readers (role=option) and the items that take the click.
+    await userEvent.click(screen.getByTitle('高级'))
     await setNumber('多选题', '2')
     await setNumber('限时（分钟）', '45')
     await userEvent.click(screen.getByRole('button', { name: 'AI 出题' }))

@@ -1,4 +1,4 @@
-import { Box, Card, CardContent } from '@mui/material'
+import { Box } from '@/ui'
 import { BrandLogo } from '@/components/BrandLogo'
 
 interface AuthLayoutProps {
@@ -21,9 +21,18 @@ export function AuthLayout({ children }: AuthLayoutProps) {
       {/* Brand mark */}
       <BrandLogo height={44} />
 
-      <Card sx={{ width: 400, maxWidth: '90vw' }}>
-        <CardContent sx={{ p: 4 }}>{children}</CardContent>
-      </Card>
+      <Box
+        sx={{
+          width: 400,
+          maxWidth: '90vw',
+          bgcolor: 'background.paper',
+          borderRadius: 1,
+          boxShadow: '0px 1px 3px rgba(0,0,0,0.12), 0px 1px 2px rgba(0,0,0,0.24)',
+          p: 4,
+        }}
+      >
+        {children}
+      </Box>
     </Box>
   )
 }

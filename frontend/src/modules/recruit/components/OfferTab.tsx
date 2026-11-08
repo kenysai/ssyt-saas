@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Alert, Button, Checkbox, Input, Modal, Select, Tag } from 'antd'
 import {
-  Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, FormHelperText, MenuItem, Paper, TextField, Typography,
-} from '@mui/material'
-import {
-  Add as AddIcon, Block as WithdrawIcon, Check as AcceptIcon, Close as RejectIcon, ContentCopy as CopyIcon, Delete as DeleteIcon,
-  Description as OfferIcon, Edit as EditIcon, EmailOutlined as EmailIcon, Link as LinkIcon, PictureAsPdf as PdfIcon, HourglassEmpty as PendingIcon,
-} from '@mui/icons-material'
+  CheckOutlined as AcceptIcon, CloseOutlined as RejectIcon, CopyOutlined as CopyIcon, DeleteOutlined as DeleteIcon,
+  EditOutlined as EditIcon, FilePdfOutlined as PdfIcon, FileTextOutlined as OfferIcon, HourglassOutlined as PendingIcon,
+  LinkOutlined as LinkIcon, MailOutlined as EmailIcon, PlusOutlined as AddIcon, StopOutlined as WithdrawIcon,
+} from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, InfoHint, useToast } from '@/components'
+import { Box, Field, Text, type Sx } from '@/ui'
+import palette from '@/theme/palette'
 import { companyApi, type Company } from '@/modules/company/api'
 import { workplaceApi, type Workplace } from '@/modules/workplace/api'
 import {
@@ -24,16 +25,21 @@ import { OfferForm } from './OfferForm'
 import { OfferLetter } from './OfferLetter'
 import { OfferPrintDialog } from './OfferPrintDialog'
 
-const STATUS_COLORS: Record<OfferStatus, 'default' | 'info' | 'success' | 'error' | 'warning'> = {
-  草稿: 'default',
-  已发出: 'info',
+const STATUS_COLORS: Record<OfferStatus, string | undefined> = {
+  草稿: undefined,
+  已发出: 'processing',
   已接受: 'success',
   已拒绝: 'error',
   已过期: 'warning',
-  已撤回: 'default',
+  已撤回: undefined,
 }
 
 const FEEDBACK_MS = 3000
+
+// A panel of the tab: what MUI's outlined `Paper` was, drawn from the panel tokens.
+const PANEL_SX: Sx = { p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }
+// The green a copied button turns for a moment, as MUI's `color="success"` button did.
+const COPIED = { color: palette.success.main, borderColor: palette.success.main }
 
 type Panel =
   | { mode: 'info' }
@@ -262,30 +268,30 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
       {/* the offers */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
-          <Typography variant="subtitle1" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontWeight: 600 }}>
-            <OfferIcon fontSize="small" color="primary" />
+          <Text variant="subtitle1" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontWeight: 600 }}>
+            <OfferIcon aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />
             {t('recruit.label.offer.title', { total: offers.length })}
-          </Typography>
+          </Text>
           {canOffer && !hasDraft && !formOpen && !inPool && !loadFailed && (
-            <Button variant="contained" size="small" startIcon={<AddIcon />} onClick={startNew}>{t('recruit.action.offerCreate')}</Button>
+            <Button type="primary" size="small" icon={<AddIcon aria-hidden />} onClick={startNew}>{t('recruit.action.offerCreate')}</Button>
           )}
         </Box>
 
         {panel.mode === 'formPreview' && (
-          <Paper variant="outlined" sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
+          <Box sx={{ ...PANEL_SX, display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{t('recruit.label.offer.previewTitle')}</Typography>
+              <Text variant="subtitle1" sx={{ fontWeight: 600 }}>{t('recruit.label.offer.previewTitle')}</Text>
               <Button size="small" onClick={() => setPanel({ mode: 'form', offerId: null })}>{t('recruit.action.offerBackToEdit')}</Button>
             </Box>
             <LetterBox><OfferLetter data={offerLetterData(formToPreviewOffer(form, previewCompany), candidate.name, previewCompany)} /></LetterBox>
-            <Button variant="contained" startIcon={<LinkIcon />} disabled={busy} onClick={create} sx={{ alignSelf: 'center' }}>{t('recruit.action.offerConfirmCreate')}</Button>
-          </Paper>
+            <Button type="primary" icon={<LinkIcon aria-hidden />} disabled={busy} onClick={create} style={{ alignSelf: 'center' }}>{t('recruit.action.offerConfirmCreate')}</Button>
+          </Box>
         )}
         {panel.mode === 'form' && (
-          <Paper variant="outlined" sx={{ p: 2, minWidth: 0 }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1.5 }}>
+          <Box sx={{ ...PANEL_SX, minWidth: 0 }}>
+            <Text variant="subtitle1" sx={{ fontWeight: 600, mb: 1.5 }}>
               {panel.offerId == null ? t('recruit.label.offer.formTitleNew') : t('recruit.label.offer.formTitleEdit')}
-            </Typography>
+            </Text>
             <OfferForm
               form={form}
               onChange={setForm}
@@ -296,42 +302,42 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
               onSubmit={panel.offerId == null ? () => setPanel({ mode: 'formPreview' }) : save}
               onCancel={closeForm}
             />
-          </Paper>
+          </Box>
         )}
         {panel.mode === 'preview' && previewing && (
-          <Paper variant="outlined" sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{t('recruit.label.offer.previewTitle')}</Typography>
+          <Box sx={{ ...PANEL_SX, display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
+            <Text variant="subtitle1" sx={{ fontWeight: 600 }}>{t('recruit.label.offer.previewTitle')}</Text>
             <LetterBox><OfferLetter data={letterOf(previewing)} /></LetterBox>
-          </Paper>
+          </Box>
         )}
-        {inPool && <Alert severity="info">{t('recruit.message.offerPool')}</Alert>}
+        {inPool && <Alert type="info" title={t('recruit.message.offerPool')} />}
         {loadFailed && <LoadErrorAlert onRetry={() => queryClient.invalidateQueries({ queryKey: ['offers'] })} />}
         {!isLoading && !loadFailed && offers.length === 0 && !formOpen && (
-          <Paper variant="outlined" sx={{ p: 3, textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary">{t('recruit.label.offer.empty')}</Typography>
-          </Paper>
+          <Box sx={{ ...PANEL_SX, p: 3, textAlign: 'center' }}>
+            <Text variant="body2" color="text.secondary">{t('recruit.label.offer.empty')}</Text>
+          </Box>
         )}
 
         {offers.map((o) => {
           const previewOpen = previewing?.id === o.id
           return (
-            <Paper key={o.id} variant="outlined" sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1 }} data-testid="offer-card">
+            <Box key={o.id} data-testid="offer-card" sx={{ ...PANEL_SX, display: 'flex', flexDirection: 'column', gap: 1 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                  <Chip size="small" color={STATUS_COLORS[o.status] ?? 'default'} variant={o.status === '已撤回' ? 'outlined' : 'filled'} label={offerStatusLabel(t, o.status)} />
-                  <Typography variant="caption" color="text.secondary">
+                  <Tag color={STATUS_COLORS[o.status]} variant={o.status === '已撤回' ? 'outlined' : 'filled'}>{offerStatusLabel(t, o.status)}</Tag>
+                  <Text variant="caption" color="text.secondary">
                     {[t('recruit.label.offer.created', { date: formatDate(o.created_at) }), o.created_by_name].filter(Boolean).join(' · ')}
-                  </Typography>
-                  {o.link_locked && o.status === '已发出' && <Chip size="small" color="warning" variant="outlined" label={t('recruit.label.offer.linkLocked')} />}
+                  </Text>
+                  {o.link_locked && o.status === '已发出' && <Tag color="warning" variant="outlined">{t('recruit.label.offer.linkLocked')}</Tag>}
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
                   {canOffer && o.status === '草稿' && (
                     <>
-                      <Button size="small" startIcon={<EditIcon />} onClick={() => startEdit(o)} disabled={busy}>{t('recruit.action.offerEdit')}</Button>
-                      <Button size="small" variant="contained" startIcon={<LinkIcon />} disabled={busy || inPool} onClick={() => setConfirm({ kind: 'send', offer: o })}>
+                      <Button size="small" icon={<EditIcon aria-hidden />} onClick={() => startEdit(o)} disabled={busy}>{t('recruit.action.offerEdit')}</Button>
+                      <Button size="small" type="primary" icon={<LinkIcon aria-hidden />} disabled={busy || inPool} onClick={() => setConfirm({ kind: 'send', offer: o })}>
                         {t('recruit.action.offerSendCopy')}
                       </Button>
-                      <Button size="small" color="error" startIcon={<DeleteIcon />} disabled={busy} onClick={() => setConfirm({ kind: 'delete', offer: o })}>
+                      <Button size="small" danger icon={<DeleteIcon aria-hidden />} disabled={busy} onClick={() => setConfirm({ kind: 'delete', offer: o })}>
                         {t('recruit.action.offerDelete')}
                       </Button>
                     </>
@@ -340,31 +346,30 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
                     <>
                       <Button
                         size="small"
-                        variant="outlined"
-                        color={linkCopied === o.id ? 'success' : 'primary'}
-                        startIcon={linkCopied === o.id ? <AcceptIcon /> : <LinkIcon />}
+                        icon={linkCopied === o.id ? <AcceptIcon aria-hidden /> : <LinkIcon aria-hidden />}
                         disabled={busy || inPool}
                         onClick={() => run(() => copyLink(o))}
+                        style={linkCopied === o.id ? COPIED : undefined}
                       >
                         {linkCopied === o.id ? t('recruit.action.offerLinkCopied') : t('recruit.action.offerCopyLink')}
                       </Button>
                       <Button
                         size="small"
+                        color="purple"
                         variant="outlined"
-                        color="secondary"
-                        startIcon={<EmailIcon />}
+                        icon={<EmailIcon aria-hidden />}
                         disabled={busy || inPool}
                         onClick={() => openOfferEmail(o)}
                       >
                         {t('projectLink.offerEmailBtn')}
                       </Button>
-                      <Button size="small" variant="contained" color="success" startIcon={<AcceptIcon />} disabled={busy || inPool} onClick={() => setConfirm({ kind: 'accept', offer: o })}>
+                      <Button size="small" type="primary" icon={<AcceptIcon aria-hidden />} disabled={busy || inPool} onClick={() => setConfirm({ kind: 'accept', offer: o })}>
                         {t('recruit.action.offerMarkAccepted')}
                       </Button>
-                      <Button size="small" variant="outlined" color="error" startIcon={<RejectIcon />} disabled={busy || inPool} onClick={() => { setRejecting(o.id); setReject(EMPTY_REJECT) }}>
+                      <Button size="small" danger icon={<RejectIcon aria-hidden />} disabled={busy || inPool} onClick={() => { setRejecting(o.id); setReject(EMPTY_REJECT) }}>
                         {t('recruit.action.offerMarkRejected')}
                       </Button>
-                      <Button size="small" color="inherit" startIcon={<WithdrawIcon />} disabled={busy} onClick={() => setConfirm({ kind: 'withdraw', offer: o })}>
+                      <Button size="small" icon={<WithdrawIcon aria-hidden />} disabled={busy} onClick={() => setConfirm({ kind: 'withdraw', offer: o })}>
                         {t('recruit.action.offerWithdraw')}
                       </Button>
                     </>
@@ -373,177 +378,198 @@ export function OfferTab({ candidate, canOffer }: { candidate: CandidateDetail; 
                     {previewOpen ? t('recruit.action.offerCollapse') : t('recruit.action.offerPreviewShow')}
                   </Button>
                   {o.status !== '草稿' && (
-                    <Button size="small" variant="outlined" startIcon={<PdfIcon />} onClick={() => setPrint(letterOf(o))}>{t('recruit.action.offerDownloadPdf')}</Button>
+                    <Button size="small" icon={<PdfIcon aria-hidden />} onClick={() => setPrint(letterOf(o))}>{t('recruit.action.offerDownloadPdf')}</Button>
                   )}
-                  <Button size="small" variant="outlined" color={textCopied === o.id ? 'success' : 'primary'} startIcon={textCopied === o.id ? <AcceptIcon /> : <CopyIcon />} onClick={() => copyOffer(o)}>
+                  <Button
+                    size="small"
+                    icon={textCopied === o.id ? <AcceptIcon aria-hidden /> : <CopyIcon aria-hidden />}
+                    onClick={() => copyOffer(o)}
+                    style={textCopied === o.id ? COPIED : undefined}
+                  >
                     {textCopied === o.id ? t('recruit.action.offerCopied') : t('recruit.action.offerCopyText')}
                   </Button>
                 </Box>
               </Box>
 
               <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 0.5 }}>
-                <Typography variant="body2"><Typography component="span" variant="body2" color="text.secondary">{t('recruit.label.offer.company')}</Typography>{o.company_name}</Typography>
-                {o.position && <Typography variant="body2"><Typography component="span" variant="body2" color="text.secondary">{t('recruit.label.offer.position')}</Typography>{o.position}</Typography>}
+                <Text variant="body2"><Text component="span" variant="body2" color="text.secondary">{t('recruit.label.offer.company')}</Text>{o.company_name}</Text>
+                {o.position && <Text variant="body2"><Text component="span" variant="body2" color="text.secondary">{t('recruit.label.offer.position')}</Text>{o.position}</Text>}
                 {(o.salary_value || o.salary_text) && (
-                  <Typography variant="body2">
-                    <Typography component="span" variant="body2" color="text.secondary">{t('recruit.label.offer.salary')}</Typography>
+                  <Text variant="body2">
+                    <Text component="span" variant="body2" color="text.secondary">{t('recruit.label.offer.salary')}</Text>
                     {o.salary_value ? t('recruit.label.offer.salaryAmount', { amount: o.salary_value.toLocaleString('zh-CN') }) : o.salary_text}
-                  </Typography>
+                  </Text>
                 )}
-                {o.onboard_date && <Typography variant="body2"><Typography component="span" variant="body2" color="text.secondary">{t('recruit.label.offer.onboard')}</Typography>{o.onboard_date}</Typography>}
+                {o.onboard_date && <Text variant="body2"><Text component="span" variant="body2" color="text.secondary">{t('recruit.label.offer.onboard')}</Text>{o.onboard_date}</Text>}
               </Box>
 
               {o.status === '已发出' && canOffer && (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                  <Typography variant="caption" color="info.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontWeight: 500 }}>
-                    <PendingIcon sx={{ fontSize: 14 }} />
+                  <Text variant="caption" color="info.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontWeight: 500 }}>
+                    <PendingIcon aria-hidden style={{ fontSize: 14 }} />
                     {t('projectLink.offerConfirmTrackPending')}
                     {o.link_expires_at ? t('projectLink.offerConfirmTrackExpires', { time: formatDateTime(o.link_expires_at) }) : ''}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  </Text>
+                  <Text variant="caption" color="text.secondary">
                     {t('recruit.label.offer.linkRegenerates')}
                     {o.link_expires_at ? ` ${t('recruit.label.offer.linkExpires', { time: formatDateTime(o.link_expires_at) })}` : ''}
-                  </Typography>
+                  </Text>
                 </Box>
               )}
 
               {rejecting === o.id && (
-                <Paper variant="outlined" sx={{ p: 1.5, borderColor: 'error.light', display: 'flex', flexDirection: 'column', gap: 1.25 }} role="group" aria-label={t('recruit.label.offer.rejectTitle')}>
-                  <Typography variant="subtitle2" color="error">{t('recruit.label.offer.rejectTitle')}</Typography>
-                  <TextField select size="small" label={t('recruit.label.offer.rejectReason')} value={reject.reason} onChange={(e) => setReject({ ...reject, reason: e.target.value })}>
-                    <MenuItem value="">{t('recruit.label.offer.pleaseChoose')}</MenuItem>
-                    {OFFER_REJECT_REASONS.map((r) => <MenuItem key={r} value={r}>{offerReasonLabel(t, r)}</MenuItem>)}
-                  </TextField>
-                  <TextField
-                    size="small"
-                    multiline
-                    minRows={2}
-                    label={t('recruit.label.offer.rejectNote')}
-                    placeholder={t('recruit.placeholder.offerRejectNote')}
-                    value={reject.note}
-                    slotProps={{ htmlInput: { maxLength: 500 } }}
-                    onChange={(e) => setReject({ ...reject, note: e.target.value })}
-                  />
-                  <Box>
-                    <FormControlLabel
-                      control={<Checkbox size="small" checked={reject.move} onChange={(e) => setReject({ ...reject, move: e.target.checked })} />}
-                      label={t('recruit.label.offer.rejectMove')}
+                <Box sx={{ p: 1.5, border: '1px solid', borderColor: 'error.light', borderRadius: 1, bgcolor: 'background.paper', display: 'flex', flexDirection: 'column', gap: 1.25 }} role="group" aria-label={t('recruit.label.offer.rejectTitle')}>
+                  <Text variant="subtitle2" color="error.main">{t('recruit.label.offer.rejectTitle')}</Text>
+                  <Field label={t('recruit.label.offer.rejectReason')}>
+                    <Select
+                      value={reject.reason}
+                      onChange={(reason: string) => setReject({ ...reject, reason })}
+                      options={[
+                        { value: '', label: t('recruit.label.offer.pleaseChoose') },
+                        ...OFFER_REJECT_REASONS.map((r) => ({ value: r, label: offerReasonLabel(t, r) })),
+                      ]}
                     />
-                    {reject.move && !reject.reason && <FormHelperText error sx={{ mt: 0, ml: 1.75 }}>{t('recruit.message.offerRejectReasonRequired')}</FormHelperText>}
+                  </Field>
+                  <Field label={t('recruit.label.offer.rejectNote')}>
+                    <Input.TextArea
+                      autoSize={{ minRows: 2 }}
+                      maxLength={500}
+                      placeholder={t('recruit.placeholder.offerRejectNote')}
+                      value={reject.note}
+                      onChange={(e) => setReject({ ...reject, note: e.target.value })}
+                    />
+                  </Field>
+                  <Box>
+                    <Checkbox checked={reject.move} onChange={(e) => setReject({ ...reject, move: e.target.checked })}>
+                      {t('recruit.label.offer.rejectMove')}
+                    </Checkbox>
+                    {reject.move && !reject.reason && (
+                      <Text variant="caption" color="error.main" sx={{ display: 'block', ml: 1.75 }}>{t('recruit.message.offerRejectReasonRequired')}</Text>
+                    )}
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
                     <Button size="small" onClick={() => setRejecting(null)}>{t('common.action.cancel')}</Button>
-                    <Button size="small" variant="contained" color="error" disabled={busy || (reject.move && !reject.reason)} onClick={() => submitReject(o.id)}>
+                    <Button size="small" type="primary" danger disabled={busy || (reject.move && !reject.reason)} onClick={() => submitReject(o.id)}>
                       {t('recruit.action.offerRejectConfirm')}
                     </Button>
                   </Box>
-                </Paper>
+                </Box>
               )}
 
               {o.status === '已接受' && o.candidate_decided_at && (
-                <Alert severity="success" sx={{ py: 0 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 500 }}>{t('recruit.label.offer.signedByCandidate')}</Typography>
-                  <Typography variant="caption" component="div">{t('recruit.label.offer.decidedAt', { time: formatDateTime(o.candidate_decided_at) })}</Typography>
-                  {o.has_signature && <Typography variant="caption" component="div">{t('recruit.label.offer.signatureKept')}</Typography>}
-                </Alert>
+                <Alert
+                  type="success"
+                  style={{ paddingTop: 0, paddingBottom: 0 }}
+                  title={<Text variant="body2" sx={{ fontWeight: 500 }}>{t('recruit.label.offer.signedByCandidate')}</Text>}
+                  description={(
+                    <>
+                      <Text variant="caption" component="div">{t('recruit.label.offer.decidedAt', { time: formatDateTime(o.candidate_decided_at) })}</Text>
+                      {o.has_signature && <Text variant="caption" component="div">{t('recruit.label.offer.signatureKept')}</Text>}
+                    </>
+                  )}
+                />
               )}
               {o.status === '已拒绝' && (o.rejection_reason || o.rejection_note || o.candidate_note) && (
-                <Alert severity="error" icon={false} sx={{ py: 0 }}>
-                  {o.rejection_reason && <Typography variant="body2">{t('recruit.label.offer.rejectedReason', { reason: offerReasonLabel(t, o.rejection_reason) })}</Typography>}
-                  {(o.candidate_note || o.rejection_note) && <Typography variant="caption" component="div">{o.candidate_note || o.rejection_note}</Typography>}
-                  {o.candidate_decided_at && <Typography variant="caption" component="div">{t('recruit.label.offer.feedbackAt', { time: formatDateTime(o.candidate_decided_at) })}</Typography>}
-                </Alert>
+                <Alert
+                  type="error"
+                  showIcon={false}
+                  style={{ paddingTop: 0, paddingBottom: 0 }}
+                  title={o.rejection_reason ? <Text variant="body2">{t('recruit.label.offer.rejectedReason', { reason: offerReasonLabel(t, o.rejection_reason) })}</Text> : undefined}
+                  description={(
+                    <>
+                      {(o.candidate_note || o.rejection_note) && <Text variant="caption" component="div">{o.candidate_note || o.rejection_note}</Text>}
+                      {o.candidate_decided_at && <Text variant="caption" component="div">{t('recruit.label.offer.feedbackAt', { time: formatDateTime(o.candidate_decided_at) })}</Text>}
+                    </>
+                  )}
+                />
               )}
-            </Paper>
+            </Box>
           )
         })}
       </Box>
 
 
       {panel.mode === 'info' && (
-        <Paper variant="outlined" sx={{ p: 2, minWidth: 0 }}>
-          <Typography variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 1 }}>
-            <OfferIcon fontSize="small" color="primary" />
+        <Box sx={{ ...PANEL_SX, minWidth: 0 }}>
+          <Text variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 1 }}>
+            <OfferIcon aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />
             {t('recruit.label.offer.guideTitle')}
-          </Typography>
+          </Text>
           <Box component="ol" sx={{ m: 0, pl: 2.5, '& li': { mb: 0.75 }, color: 'text.secondary', fontSize: 13 }}>
             {[1, 2, 3, 4].map((n) => <li key={n}>{t(`recruit.label.offer.guide${n}`)}</li>)}
           </Box>
-        </Paper>
+        </Box>
       )}
 
       {print && <OfferPrintDialog data={print} onClose={() => setPrint(null)} />}
-      <Dialog open={emailDialog !== null} onClose={() => setEmailDialog(null)} maxWidth="md" fullWidth>
-        {emailDialog && (
-          <>
-            <DialogTitle sx={{ display: 'flex', alignItems: 'center' }}>
-              {t('projectLink.offerEmailDialogTitle')}
-              <InfoHint title={t('projectLink.offerEmailDialogHint')} />
-            </DialogTitle>
-            <DialogContent>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-                {!emailDialog.to.trim() && (
-                  <Alert severity="warning">{t('projectLink.offerEmailMissingWarn')}</Alert>
-                )}
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t('projectLink.offerEmailToLabel')}
-                  placeholder={t('projectLink.offerEmailToPlaceholder')}
-                  value={emailDialog.to}
-                  onChange={(e) => setEmailDialog({ ...emailDialog, to: e.target.value })}
-                />
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t('projectLink.offerEmailSubjectLabel')}
-                  value={emailDialog.subject}
-                  onChange={(e) => setEmailDialog({ ...emailDialog, subject: e.target.value })}
-                />
-                <TextField
-                  size="small"
-                  fullWidth
-                  multiline
-                  minRows={12}
-                  maxRows={18}
-                  label={t('projectLink.offerEmailBodyLabel')}
-                  value={emailDialog.body}
-                  onChange={(e) => setEmailDialog({ ...emailDialog, body: e.target.value })}
-                />
-              </Box>
-            </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2, flexWrap: 'wrap', gap: 1 }}>
-              <Button onClick={() => setEmailDialog(null)}>{t('common.action.close')}</Button>
-              <Button
-                variant="outlined"
-                startIcon={<CopyIcon />}
-                onClick={async () => {
-                  if (await copyText(emailDialog.subject)) toast.success(t('projectLink.offerEmailCopied'))
-                }}
-              >
-                {t('projectLink.offerEmailCopySubject')}
-              </Button>
-              <Button
-                variant="outlined"
-                startIcon={<CopyIcon />}
-                onClick={async () => {
-                  if (await copyText(emailDialog.body)) toast.success(t('projectLink.offerEmailCopied'))
-                }}
-              >
-                {t('projectLink.offerEmailCopyBody')}
-              </Button>
-              <Button
-                variant="contained"
-                startIcon={<EmailIcon />}
-                component="a"
-                href={`mailto:${encodeURIComponent(emailDialog.to.trim())}?subject=${encodeURIComponent(emailDialog.subject)}&body=${encodeURIComponent(emailDialog.body)}`}
-              >
-                {t('projectLink.offerEmailOpenClient')}
-              </Button>
-            </DialogActions>
-          </>
+      <Modal
+        open={emailDialog !== null}
+        onCancel={() => setEmailDialog(null)}
+        width={640}
+        title={(
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            {t('projectLink.offerEmailDialogTitle')}
+            <InfoHint title={t('projectLink.offerEmailDialogHint')} />
+          </Box>
         )}
-      </Dialog>
+        footer={emailDialog && [
+          <Button key="close" onClick={() => setEmailDialog(null)}>{t('common.action.close')}</Button>,
+          <Button
+            key="subject"
+            icon={<CopyIcon aria-hidden />}
+            onClick={async () => {
+              if (await copyText(emailDialog.subject)) toast.success(t('projectLink.offerEmailCopied'))
+            }}
+          >
+            {t('projectLink.offerEmailCopySubject')}
+          </Button>,
+          <Button
+            key="body"
+            icon={<CopyIcon aria-hidden />}
+            onClick={async () => {
+              if (await copyText(emailDialog.body)) toast.success(t('projectLink.offerEmailCopied'))
+            }}
+          >
+            {t('projectLink.offerEmailCopyBody')}
+          </Button>,
+          <Button
+            key="send"
+            type="primary"
+            icon={<EmailIcon aria-hidden />}
+            href={`mailto:${encodeURIComponent(emailDialog.to.trim())}?subject=${encodeURIComponent(emailDialog.subject)}&body=${encodeURIComponent(emailDialog.body)}`}
+          >
+            {t('projectLink.offerEmailOpenClient')}
+          </Button>,
+        ]}
+      >
+        {emailDialog && (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+            {!emailDialog.to.trim() && (
+              <Alert type="warning" title={t('projectLink.offerEmailMissingWarn')} />
+            )}
+            <Field label={t('projectLink.offerEmailToLabel')}>
+              <Input
+                placeholder={t('projectLink.offerEmailToPlaceholder')}
+                value={emailDialog.to}
+                onChange={(e) => setEmailDialog({ ...emailDialog, to: e.target.value })}
+              />
+            </Field>
+            <Field label={t('projectLink.offerEmailSubjectLabel')}>
+              <Input
+                value={emailDialog.subject}
+                onChange={(e) => setEmailDialog({ ...emailDialog, subject: e.target.value })}
+              />
+            </Field>
+            <Field label={t('projectLink.offerEmailBodyLabel')}>
+              <Input.TextArea
+                autoSize={{ minRows: 12, maxRows: 18 }}
+                value={emailDialog.body}
+                onChange={(e) => setEmailDialog({ ...emailDialog, body: e.target.value })}
+              />
+            </Field>
+          </Box>
+        )}
+      </Modal>
       <ConfirmDialog
         open={confirm !== null}
         title={confirm ? t(`recruit.dialog.offer.${confirm.kind}Title`) : ''}

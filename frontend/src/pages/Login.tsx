@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Typography, Divider, Box, CircularProgress } from '@mui/material'
+import { Button, Divider, Spin } from 'antd'
+import { Box, Text } from '@/ui'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/authStore'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -138,30 +139,30 @@ export function Login() {
     <Box sx={{ textAlign: 'center' }}>
       {wecomLoading || loading || passkeyLoading ? (
         <Box sx={{ py: 5 }}>
-          <CircularProgress />
-          <Typography variant="body2" sx={{ mt: 2 }} color="text.secondary">
+          <Spin />
+          <Text variant="body2" sx={{ mt: 2 }} color="text.secondary">
             {t('login.loading')}
-          </Typography>
+          </Text>
         </Box>
       ) : (
         <>
           {/* Neither needs a user name: a Passkey names its account itself, and WeCom knows who scanned */}
-          <Button variant="contained" size="large" fullWidth onClick={handlePasskeyLogin} sx={{ mb: 2 }}>
+          <Button type="primary" size="large" block onClick={handlePasskeyLogin} style={{ marginBottom: 16 }}>
             {t('login.passkey')}
           </Button>
 
-          <Button variant="outlined" size="large" fullWidth onClick={handleWeComQRLogin} sx={{ mb: 2 }}>
+          <Button size="large" block onClick={handleWeComQRLogin} style={{ marginBottom: 16 }}>
             {t('login.wecom')}
           </Button>
 
           {mockLoginEnabled && (
             <>
-              <Divider sx={{ my: 2 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Divider style={{ margin: '16px 0' }}>
+                <Text variant="caption" color="text.secondary">
                   Development
-                </Typography>
+                </Text>
               </Divider>
-              <Button variant="outlined" size="large" fullWidth onClick={handleMockLogin}>
+              <Button size="large" block onClick={handleMockLogin}>
                 Mock Login (Dev Only)
               </Button>
             </>

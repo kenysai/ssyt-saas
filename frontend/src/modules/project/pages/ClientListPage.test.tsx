@@ -29,7 +29,7 @@ afterEach(() => {
 async function deleteAcme() {
   renderWithProviders(<ClientListPage />)
   const row = (await screen.findByText('甲公司')).closest('tr') as HTMLElement
-  await userEvent.click(within(row).getByTestId('DeleteIcon').closest('button')!)
+  await userEvent.click(within(row).getByRole('button', { name: '删除' }))
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '删除' }))
 }
 

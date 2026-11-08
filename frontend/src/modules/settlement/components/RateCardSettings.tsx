@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
-import {
-  Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography,
-} from '@mui/material'
-import { Add as AddIcon } from '@mui/icons-material'
+import { Button, Input, Modal, Select, Tag } from 'antd'
+import { PlusOutlined as AddIcon } from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DataTable, InfoHint, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatDate, formatDateTime } from '@/utils/date'
@@ -82,7 +81,7 @@ export function RateCardSettings() {
       renderCell: (p) => (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           {p.row.monthly_rate.toLocaleString('zh-CN')}
-          {current.has(p.row.id) && <Chip size="small" color="primary" variant="outlined" label={t('settlement.rateCard.column.current')} />}
+          {current.has(p.row.id) && <Tag variant="outlined" color="blue">{t('settlement.rateCard.column.current')}</Tag>}
         </Box>
       ),
     },
@@ -94,12 +93,12 @@ export function RateCardSettings() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
-        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center' }}>
+        <Text variant="h6" sx={{ display: 'flex', alignItems: 'center' }}>
           {t('settlement.rateCard.title')}
           <InfoHint title={t('settlement.rateCard.intro')} />
-        </Typography>
+        </Text>
         {canManage && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openDialog}>{t('settlement.rateCard.action.add')}</Button>
+          <Button type="primary" icon={<AddIcon aria-hidden />} onClick={openDialog}>{t('settlement.rateCard.action.add')}</Button>
         )}
       </Box>
       <Box sx={{ flex: 1, minHeight: 320, display: 'flex', flexDirection: 'column' }}>
@@ -111,46 +110,32 @@ export function RateCardSettings() {
         />
       </Box>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{t('settlement.rateCard.dialog.create')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-            <TextField
-              select
-              fullWidth
-              label={t('settlement.rateCard.field.level')}
+      <Modal
+        open={dialogOpen}
+        title={t('settlement.rateCard.dialog.create')}
+        width={360}
+        onCancel={() => setDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={handleSave} disabled={createMutation.isPending}>{t('common.action.save')}</Button>,
+        ]}
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+          <Field label={t('settlement.rateCard.field.level')}>
+            <Select
               value={form.base_level}
-              onChange={(e) => setForm({ ...form, base_level: e.target.value })}
-            >
-              {LEVELS.map((level) => (
-                <MenuItem key={level} value={level}>{levelLabel(level)}</MenuItem>
-              ))}
-            </TextField>
-            <TextField
-              required
-              fullWidth
-              type="number"
-              label={t('settlement.rateCard.field.rate')}
-              value={form.monthly_rate}
-              onChange={(e) => setForm({ ...form, monthly_rate: e.target.value })}
+              onChange={(level: string) => setForm({ ...form, base_level: level })}
+              options={LEVELS.map((level) => ({ value: level, label: levelLabel(level) }))}
             />
-            <TextField
-              required
-              fullWidth
-              type="date"
-              label={t('settlement.rateCard.field.validFrom')}
-              value={form.valid_from}
-              helperText={t('settlement.rateCard.dialog.note')}
-              onChange={(e) => setForm({ ...form, valid_from: e.target.value })}
-              slotProps={{ inputLabel: { shrink: true } }}
-            />
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSave} disabled={createMutation.isPending}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
+          </Field>
+          <Field label={t('settlement.rateCard.field.rate')} required>
+            <Input type="number" value={form.monthly_rate} onChange={(e) => setForm({ ...form, monthly_rate: e.target.value })} />
+          </Field>
+          <Field label={t('settlement.rateCard.field.validFrom')} required helperText={t('settlement.rateCard.dialog.note')}>
+            <Input type="date" value={form.valid_from} onChange={(e) => setForm({ ...form, valid_from: e.target.value })} />
+          </Field>
+        </Box>
+      </Modal>
     </Box>
   )
 }

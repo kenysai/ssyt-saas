@@ -27,6 +27,17 @@ afterEach(() => {
   useAuthStore.setState({ permissions: [], user: null })
 })
 
+// antd keeps the clickable option in the popup and a hidden copy in the combobox's own listbox, so the option is
+// taken the way the conventions describe: by the title the popup draws it with.
+const pickOption = async (label: string) => {
+  const item = await waitFor(() => {
+    const node = document.querySelector(`.ant-select-item-option[title="${label}"]`)
+    if (!node) throw new Error(`option ${label} not open`)
+    return node as HTMLElement
+  })
+  await userEvent.click(item)
+}
+
 const show = async () => {
   renderWithProviders(<DepartmentsPage />)
   await screen.findByText('研发中心')
@@ -75,7 +86,7 @@ describe('DepartmentsPage', () => {
     await userEvent.type(within(dialog).getByLabelText(/名称/), '华东组')
     const leaderInput = within(dialog).getByLabelText('负责人')
     await userEvent.type(leaderInput, '李四')
-    await userEvent.click(await screen.findByRole('option', { name: '李四 (E8)' }))
+    await pickOption('李四 (E8)')
     await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
     await waitFor(() =>
       expect(departmentApi.create).toHaveBeenCalledWith(

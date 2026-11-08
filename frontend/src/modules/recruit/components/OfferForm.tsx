@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Box, Button, MenuItem, TextField, Typography } from '@mui/material'
+import { Button, Input, Select } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog } from '@/components'
+import { Box, Field, Text, type Sx } from '@/ui'
 import type { Company } from '@/modules/company/api'
 import type { Workplace } from '@/modules/workplace/api'
 import { applyWorkplace, companiesDefaultFirst, salaryCheck, type OfferFormState } from '../offerUtils'
@@ -15,6 +16,21 @@ interface OfferFormProps {
   busy?: boolean
   onSubmit: () => void
   onCancel: () => void
+}
+
+// The form's two columns: one field on a narrow screen, two from `sm` up, and a `wide` field across both.
+const FORM: Sx = { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }
+const WIDE: Sx = { gridColumn: { sm: '1 / -1' } }
+
+interface TextOptions {
+  wide?: boolean
+  multiline?: boolean
+  minRows?: number
+  type?: 'text' | 'number'
+  placeholder?: string
+  min?: number
+  max?: number
+  maxLength?: number
 }
 
 // The offer form. Nothing a company would own is filled in for HR: the texts start empty, and a workplace, when HR
@@ -50,81 +66,100 @@ export function OfferForm({ form, onChange, companies, workplaces, isNew, busy, 
   }
 
   const amount = Number(form.salaryValue).toLocaleString('zh-CN')
-  const text = (name: keyof OfferFormState, label: string, extra: object = {}) => (
-    <TextField size="small" fullWidth label={label} value={form[name]} onChange={(e) => set({ [name]: e.target.value })} {...extra} />
+  const text = (name: keyof OfferFormState, label: string, extra: TextOptions = {}) => (
+    <Field label={label} sx={extra.wide ? WIDE : undefined}>
+      {extra.multiline ? (
+        <Input.TextArea
+          autoSize={{ minRows: extra.minRows }}
+          maxLength={extra.maxLength}
+          placeholder={extra.placeholder}
+          value={form[name]}
+          onChange={(e) => set({ [name]: e.target.value })}
+        />
+      ) : (
+        <Input
+          type={extra.type}
+          min={extra.min}
+          max={extra.max}
+          maxLength={extra.maxLength}
+          placeholder={extra.placeholder}
+          value={form[name]}
+          onChange={(e) => set({ [name]: e.target.value })}
+        />
+      )}
+    </Field>
   )
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 2, '& > .wide': { gridColumn: { sm: '1 / -1' } } }}>
-      <TextField
-        select
-        required
-        size="small"
-        fullWidth
+    <Box sx={FORM}>
+      <Field
         label={t('recruit.field.offer.company_id')}
-        value={form.companyId}
-        disabled={companies.length === 0}
+        required
         error={!!errors.company}
         helperText={errors.company ?? (companies.length === 0 ? t('recruit.label.offer.noCompany') : t('recruit.label.offer.companyHint'))}
-        onChange={(e) => pickCompany(e.target.value)}
       >
-        {companiesDefaultFirst(companies).map((c) => (
-          <MenuItem key={c.id} value={String(c.id)}>{c.display_name === c.name ? c.name : `${c.display_name} · ${c.name}`}</MenuItem>
-        ))}
-      </TextField>
+        <Select
+          value={form.companyId}
+          disabled={companies.length === 0}
+          onChange={pickCompany}
+          options={companiesDefaultFirst(companies).map((c) => ({
+            value: String(c.id),
+            label: c.display_name === c.name ? c.name : `${c.display_name} · ${c.name}`,
+          }))}
+        />
+      </Field>
       {workplaces.length > 0 && (
-        <TextField
-          select
-          size="small"
-          fullWidth
-          label={t('recruit.field.offer.workplace_id')}
-          value={form.workplaceId}
-          helperText={t('recruit.label.offer.workplaceHint')}
-          onChange={(e) => pickWorkplace(e.target.value)}
-        >
-          <MenuItem value="">{t('recruit.label.offer.noWorkplace')}</MenuItem>
-          {workplaces.map((w) => <MenuItem key={w.id} value={String(w.id)}>{w.name}</MenuItem>)}
-        </TextField>
+        <Field label={t('recruit.field.offer.workplace_id')} helperText={t('recruit.label.offer.workplaceHint')}>
+          <Select
+            value={form.workplaceId}
+            onChange={pickWorkplace}
+            options={[
+              { value: '', label: t('recruit.label.offer.noWorkplace') },
+              ...workplaces.map((w) => ({ value: String(w.id), label: w.name })),
+            ]}
+          />
+        </Field>
       )}
-      {text('position', t('recruit.field.offer.position'), { slotProps: { htmlInput: { maxLength: 128 } } })}
-      <TextField
-        required={isNew}
-        size="small"
-        fullWidth
-        type="number"
+      {text('position', t('recruit.field.offer.position'), { maxLength: 128 })}
+      <Field
         label={t('recruit.field.offer.salary_value')}
-        value={form.salaryValue}
+        required={isNew}
         error={!!errors.salary}
         helperText={errors.salary}
-        slotProps={{ htmlInput: { min: 0 } }}
-        onChange={(e) => { set({ salaryValue: e.target.value }); setErrors((x) => ({ ...x, salary: undefined })) }}
-      />
-      {text('salaryStructure', t('recruit.field.offer.salary_structure'), { className: 'wide', slotProps: { htmlInput: { maxLength: 500 } } })}
-      {text('contractYears', t('recruit.field.offer.contract_years'), { type: 'number', slotProps: { htmlInput: { min: 1, max: 10 } } })}
-      {text('probationMonths', t('recruit.field.offer.probation_months'), { type: 'number', slotProps: { htmlInput: { min: 0, max: 12 } } })}
-      {text('probationSalaryRate', t('recruit.field.offer.probation_salary_rate'), { type: 'number', slotProps: { htmlInput: { min: 1, max: 100 } } })}
-      {text('onboardTime', t('recruit.field.offer.onboard_time'), { placeholder: t('recruit.placeholder.offerOnboardTime'), slotProps: { htmlInput: { maxLength: 64 } } })}
-      {text('workHours', t('recruit.field.offer.work_hours'), { slotProps: { htmlInput: { maxLength: 256 } } })}
-      <TextField
-        required={isNew}
-        size="small"
-        fullWidth
-        type="date"
+      >
+        <Input
+          type="number"
+          min={0}
+          value={form.salaryValue}
+          onChange={(e) => { set({ salaryValue: e.target.value }); setErrors((x) => ({ ...x, salary: undefined })) }}
+        />
+      </Field>
+      {text('salaryStructure', t('recruit.field.offer.salary_structure'), { wide: true, maxLength: 500 })}
+      {text('contractYears', t('recruit.field.offer.contract_years'), { type: 'number', min: 1, max: 10 })}
+      {text('probationMonths', t('recruit.field.offer.probation_months'), { type: 'number', min: 0, max: 12 })}
+      {text('probationSalaryRate', t('recruit.field.offer.probation_salary_rate'), { type: 'number', min: 1, max: 100 })}
+      {text('onboardTime', t('recruit.field.offer.onboard_time'), { placeholder: t('recruit.placeholder.offerOnboardTime'), maxLength: 64 })}
+      {text('workHours', t('recruit.field.offer.work_hours'), { maxLength: 256 })}
+      <Field
         label={t('recruit.field.offer.onboard_date')}
-        value={form.onboardDate}
+        required={isNew}
         error={!!errors.date}
         helperText={errors.date}
-        slotProps={{ inputLabel: { shrink: true } }}
-        onChange={(e) => { set({ onboardDate: e.target.value }); setErrors((x) => ({ ...x, date: undefined })) }}
-      />
-      {text('workLocation', t('recruit.field.offer.work_location'), { className: 'wide', placeholder: t('recruit.placeholder.offerWorkLocation'), slotProps: { htmlInput: { maxLength: 512 } } })}
-      {text('socialInsuranceNote', t('recruit.field.offer.social_insurance_note'), { className: 'wide', multiline: true, minRows: 3, slotProps: { htmlInput: { maxLength: 1000 } } })}
-      {text('benefits', t('recruit.field.offer.benefits'), { className: 'wide', slotProps: { htmlInput: { maxLength: 1000 } } })}
-      {text('notes', t('recruit.field.offer.notes'), { className: 'wide', multiline: true, minRows: 2, placeholder: t('recruit.placeholder.offerNotes'), slotProps: { htmlInput: { maxLength: 4000 } } })}
-      {isNew && <Typography className="wide" variant="caption" color="text.secondary">{t('recruit.label.offer.requiredHint')}</Typography>}
-      <Box className="wide" sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+      >
+        <Input
+          type="date"
+          value={form.onboardDate}
+          onChange={(e) => { set({ onboardDate: e.target.value }); setErrors((x) => ({ ...x, date: undefined })) }}
+        />
+      </Field>
+      {text('workLocation', t('recruit.field.offer.work_location'), { wide: true, placeholder: t('recruit.placeholder.offerWorkLocation'), maxLength: 512 })}
+      {text('socialInsuranceNote', t('recruit.field.offer.social_insurance_note'), { wide: true, multiline: true, minRows: 3, maxLength: 1000 })}
+      {text('benefits', t('recruit.field.offer.benefits'), { wide: true, maxLength: 1000 })}
+      {text('notes', t('recruit.field.offer.notes'), { wide: true, multiline: true, minRows: 2, placeholder: t('recruit.placeholder.offerNotes'), maxLength: 4000 })}
+      {isNew && <Text sx={WIDE} variant="caption" color="text.secondary">{t('recruit.label.offer.requiredHint')}</Text>}
+      <Box sx={{ ...WIDE, display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
         <Button onClick={onCancel} disabled={busy}>{t('common.action.cancel')}</Button>
-        <Button variant="contained" onClick={submit} disabled={busy}>{isNew ? t('recruit.action.offerPreview') : t('common.action.save')}</Button>
+        <Button type="primary" onClick={submit} disabled={busy}>{isNew ? t('recruit.action.offerPreview') : t('common.action.save')}</Button>
       </Box>
 
       <ConfirmDialog

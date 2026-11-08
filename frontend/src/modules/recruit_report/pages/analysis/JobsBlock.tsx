@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Box, Chip } from '@mui/material'
+import { Tag } from 'antd'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Box } from '@/ui'
 import { statusLabel } from '@/modules/recruit/utils'
 import { teamApi } from '@/modules/recruit/api'
 import { recruitReportApi, type JobRow } from '../../api'
@@ -59,7 +60,7 @@ export function JobsBlock({ range, isFresh, onExport, exporting, onRetry }: Bloc
       renderCell: ({ row }) =>
         row.flags.length === 0 ? '—' : (
           <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-            {row.flags.map((f) => <Chip key={f} size="small" color="warning" variant="outlined" label={t(`recruitReport.attention.${f}`, { defaultValue: f })} />)}
+            {row.flags.map((f) => <Tag key={f} color="warning" variant="outlined">{t(`recruitReport.attention.${f}`, { defaultValue: f })}</Tag>)}
           </Box>
         ),
     },

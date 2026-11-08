@@ -1,4 +1,4 @@
-import { Chip, FormControl, InputLabel, MenuItem, Select } from '@mui/material'
+import { Select, Tag } from 'antd'
 import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -84,16 +84,8 @@ export function MonthlyTrendReport() {
     <ReportLayout
       filters={
         <>
-          <FormControl size="small" sx={{ width: 130 }}>
-            <InputLabel>{t('report.trend.filter.metric')}</InputLabel>
-            <Select value={metric} label={t('report.trend.filter.metric')} onChange={(e) => setMetric(e.target.value)}>
-              {metricOptions.map((opt) => (
-                <MenuItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          {/* The filter row keeps one control height, as the month range beside it does: the name is on the control. */}
+          <Select aria-label={t('report.trend.filter.metric')} value={metric} onChange={setMetric} options={metricOptions} style={{ width: 130 }} />
           <MonthRangePicker label={t('report.trend.filter.range')} value={range} onChange={setRange} />
         </>
       }
@@ -112,17 +104,13 @@ export function MonthlyTrendReport() {
               {
                 label: t('report.trend.stat.trend'),
                 value: (
-                  <Chip
-                    label={
-                      data.trend === 'up'
-                        ? t('report.trend.trendValue.up')
-                        : data.trend === 'down'
-                        ? t('report.trend.trendValue.down')
-                        : t('report.trend.trendValue.stable')
-                    }
-                    size="small"
-                    color={data.trend === 'up' ? 'success' : data.trend === 'down' ? 'error' : 'default'}
-                  />
+                  <Tag color={data.trend === 'up' ? 'success' : data.trend === 'down' ? 'error' : 'default'}>
+                    {data.trend === 'up'
+                      ? t('report.trend.trendValue.up')
+                      : data.trend === 'down'
+                      ? t('report.trend.trendValue.down')
+                      : t('report.trend.trendValue.stable')}
+                  </Tag>
                 ),
               },
             ]}

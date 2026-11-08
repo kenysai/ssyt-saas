@@ -1,5 +1,6 @@
-import { Alert, Box, Button, Checkbox, FormControlLabel, Typography } from '@mui/material'
+import { Alert, Button, Checkbox } from 'antd'
 import { useTranslation } from 'react-i18next'
+import { Box, Text } from '@/ui'
 import type { DuplicateMatch } from '@/modules/recruit/api'
 
 // The field names the draft can name as "could not be taken from the offer", and the employee form label of each.
@@ -38,54 +39,62 @@ export function CandidateEmployeeBanner(props: CandidateEmployeeBannerProps) {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mb: 2 }}>
-      <Alert severity="info">{t('employee.label.fromCandidateBanner', { name: props.candidateName })}</Alert>
-      {props.dropped.length > 0 && <Alert severity="warning">{t('employee.label.fromCandidateDropped', { fields: droppedFields })}</Alert>}
+      <Alert type="info" showIcon title={t('employee.label.fromCandidateBanner', { name: props.candidateName })} />
+      {props.dropped.length > 0 && (
+        <Alert type="warning" showIcon title={t('employee.label.fromCandidateDropped', { fields: droppedFields })} />
+      )}
       {matches.length > 0 && (
-        <Alert severity={blocked ? 'error' : 'warning'}>
-          <Typography variant="body2">{t(blocked ? 'employee.warning.duplicateBlock' : 'employee.warning.duplicateConfirm')}</Typography>
-          {matches.map((m, i) => (
-            <Box key={m.employee_id ?? `hidden-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
-              {m.visible && m.employee_id != null ? (
-                <>
-                  <Typography variant="body2" sx={{ flex: 1 }}>
-                    {[
-                      `${m.name} (${m.employee_no})`,
-                      m.status && t(`employee.status.${m.status}`, { defaultValue: m.status }),
-                      m.reasons.map((r) => t(`employee.label.duplicateReason.${r}`)).join('、'),
-                    ].filter(Boolean).join(' · ')}
-                  </Typography>
-                  <Button size="small" variant="outlined" disabled={props.linking} onClick={() => props.onLink(m.employee_id!)}>
-                    {t('employee.action.linkToEmployee')}
-                  </Button>
-                </>
-              ) : (
-                <Typography variant="body2">{t('employee.warning.duplicateHidden')}</Typography>
+        <Alert
+          type={blocked ? 'error' : 'warning'}
+          showIcon
+          title={<Text variant="body2">{t(blocked ? 'employee.warning.duplicateBlock' : 'employee.warning.duplicateConfirm')}</Text>}
+          description={
+            <>
+              {matches.map((m, i) => (
+                <Box key={m.employee_id ?? `hidden-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
+                  {m.visible && m.employee_id != null ? (
+                    <>
+                      <Text variant="body2" sx={{ flex: 1 }}>
+                        {[
+                          `${m.name} (${m.employee_no})`,
+                          m.status && t(`employee.status.${m.status}`, { defaultValue: m.status }),
+                          m.reasons.map((r) => t(`employee.label.duplicateReason.${r}`)).join('、'),
+                        ].filter(Boolean).join(' · ')}
+                      </Text>
+                      <Button size="small" disabled={props.linking} onClick={() => props.onLink(m.employee_id!)}>
+                        {t('employee.action.linkToEmployee')}
+                      </Button>
+                    </>
+                  ) : (
+                    <Text variant="body2">{t('employee.warning.duplicateHidden')}</Text>
+                  )}
+                </Box>
+              ))}
+              {needsConfirm && !blocked && (
+                <Checkbox
+                  checked={props.confirmDuplicates}
+                  onChange={(e) => props.onConfirmDuplicatesChange(e.target.checked)}
+                >
+                  {t('employee.field.confirmNotSame')}
+                </Checkbox>
               )}
-            </Box>
-          ))}
-          {needsConfirm && !blocked && (
-            <FormControlLabel
-              control={<Checkbox size="small" checked={props.confirmDuplicates} onChange={(e) => props.onConfirmDuplicatesChange(e.target.checked)} />}
-              label={t('employee.field.confirmNotSame')}
-            />
-          )}
-        </Alert>
+            </>
+          }
+        />
       )}
       <Box sx={{ display: 'flex', flexDirection: 'column' }}>
         {props.canMarkOnboarded && (
-          <FormControlLabel
-            control={<Checkbox size="small" checked={props.markOnboarded} onChange={(e) => props.onMarkOnboardedChange(e.target.checked)} />}
-            label={t('employee.field.markOnboarded')}
-          />
+          <Checkbox checked={props.markOnboarded} onChange={(e) => props.onMarkOnboardedChange(e.target.checked)}>
+            {t('employee.field.markOnboarded')}
+          </Checkbox>
         )}
         {props.salary != null && (
-          <FormControlLabel
-            control={<Checkbox size="small" checked={props.writeSalary} onChange={(e) => props.onWriteSalaryChange(e.target.checked)} />}
-            label={t('employee.field.writeSalary', { salary: props.salary.toLocaleString() })}
-          />
+          <Checkbox checked={props.writeSalary} onChange={(e) => props.onWriteSalaryChange(e.target.checked)}>
+            {t('employee.field.writeSalary', { salary: props.salary.toLocaleString() })}
+          </Checkbox>
         )}
         {props.salary == null && props.salaryElsewhere && (
-          <Typography variant="caption" color="text.secondary">{t('employee.label.salaryElsewhere')}</Typography>
+          <Text variant="caption" color="text.secondary">{t('employee.label.salaryElsewhere')}</Text>
         )}
       </Box>
     </Box>

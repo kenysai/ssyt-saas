@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, Switch, TextField, Typography } from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, ArrowUpward as UpIcon, ArrowDownward as DownIcon } from '@mui/icons-material'
+import { Button, Input, Modal, Switch, Tag } from 'antd'
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, InfoHint, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { httpStatus } from '@/utils/httpStatus'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -94,7 +95,7 @@ export function BaseCitySettings() {
       width: 100,
       sortable: false,
       renderCell: (p) => (
-        <Chip size="small" color={p.row.is_active ? 'success' : 'default'} label={p.row.is_active ? t('baseCity.status.active') : t('baseCity.status.inactive')} />
+        <Tag color={p.row.is_active ? 'success' : 'default'}>{p.row.is_active ? t('baseCity.status.active') : t('baseCity.status.inactive')}</Tag>
       ),
     },
     { field: 'employee_count', headerName: t('baseCity.column.count'), width: 90, sortable: false },
@@ -109,10 +110,10 @@ export function BaseCitySettings() {
         const index = cities.findIndex((c) => c.id === p.row.id)
         return (
           <>
-            <IconButton size="small" aria-label={t('baseCity.action.moveUp')} disabled={index <= 0 || reorderMutation.isPending} onClick={() => move(index, -1)}><UpIcon fontSize="small" /></IconButton>
-            <IconButton size="small" aria-label={t('baseCity.action.moveDown')} disabled={index >= cities.length - 1 || reorderMutation.isPending} onClick={() => move(index, 1)}><DownIcon fontSize="small" /></IconButton>
-            <IconButton size="small" aria-label={t('baseCity.action.edit')} onClick={() => openDialog(p.row)}><EditIcon fontSize="small" /></IconButton>
-            <IconButton size="small" color="error" aria-label={t('baseCity.action.delete')} onClick={() => setDeleteConfirm(p.row)}><DeleteIcon fontSize="small" /></IconButton>
+            <Button type="text" size="small" aria-label={t('baseCity.action.moveUp')} disabled={index <= 0 || reorderMutation.isPending} onClick={() => move(index, -1)} icon={<ArrowUpOutlined aria-hidden />} />
+            <Button type="text" size="small" aria-label={t('baseCity.action.moveDown')} disabled={index >= cities.length - 1 || reorderMutation.isPending} onClick={() => move(index, 1)} icon={<ArrowDownOutlined aria-hidden />} />
+            <Button type="text" size="small" aria-label={t('baseCity.action.edit')} onClick={() => openDialog(p.row)} icon={<EditOutlined aria-hidden />} />
+            <Button type="text" size="small" danger aria-label={t('baseCity.action.delete')} onClick={() => setDeleteConfirm(p.row)} icon={<DeleteOutlined aria-hidden />} />
           </>
         )
       },
@@ -122,12 +123,12 @@ export function BaseCitySettings() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
-        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center' }}>
+        <Text variant="h6" sx={{ display: 'flex', alignItems: 'center' }}>
           {t('baseCity.title')}
           <InfoHint title={t('baseCity.intro')} />
-        </Typography>
+        </Text>
         {canEdit && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => openDialog(null)}>{t('baseCity.action.add')}</Button>
+          <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => openDialog(null)}>{t('baseCity.action.add')}</Button>
         )}
       </Box>
       <Box sx={{ flex: 1, minHeight: 320, display: 'flex', flexDirection: 'column' }}>
@@ -140,30 +141,30 @@ export function BaseCitySettings() {
         />
       </Box>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{editing ? t('baseCity.dialog.edit') : t('baseCity.dialog.create')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-            <TextField
-              required
-              fullWidth
-              label={t('baseCity.field.name')}
-              value={form.name}
-              helperText={editing ? t('baseCity.dialog.renameNote') : undefined}
-              slotProps={{ htmlInput: { maxLength: 50 } }}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-            />
-            <FormControlLabel
-              control={<Switch checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />}
-              label={t('baseCity.field.active')}
-            />
+      <Modal
+        open={dialogOpen}
+        title={editing ? t('baseCity.dialog.edit') : t('baseCity.dialog.create')}
+        width={360}
+        onCancel={() => setDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={handleSave} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>,
+        ]}
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+          <Field
+            label={t('baseCity.field.name')}
+            required
+            helperText={editing ? t('baseCity.dialog.renameNote') : undefined}
+          >
+            <Input maxLength={50} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          </Field>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Switch aria-label={t('baseCity.field.active')} checked={form.is_active} onChange={(checked) => setForm({ ...form, is_active: checked })} />
+            <Text variant="body2">{t('baseCity.field.active')}</Text>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSave} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
+        </Box>
+      </Modal>
 
       <ConfirmDialog
         open={!!deleteConfirm}

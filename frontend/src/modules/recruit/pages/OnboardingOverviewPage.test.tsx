@@ -88,7 +88,7 @@ describe('OnboardingOverviewPage', () => {
     const spy = show()
     await screen.findByText('候选人1')
     await userEvent.click(screen.getByRole('combobox', { name: '风险状态' }))
-    await userEvent.click(await screen.findByRole('option', { name: '日期待确认' }))
+    await userEvent.click(await screen.findByText('日期待确认', { selector: '.ant-select-item-option-content' }))
     await waitFor(() => expect(lastParams(spy)).toMatchObject({ risk: 'no-date' }))
   })
 

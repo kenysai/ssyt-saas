@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Grid, MenuItem, TextField, Typography } from '@mui/material'
+import { Button, Input, Modal, Select } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { InfoHint, useToast } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { JOB_STATUSES, jobApi, teamApi, type Job, type JobStatus, type ProjectTeam } from '../api'
 import { errorMessage, jobStatusLabel, listOf } from '../utils'
 
@@ -14,6 +15,10 @@ interface JobFormDialogProps {
 }
 
 const toNumber = (s: string): number | null => (s.trim() === '' ? null : Number(s))
+
+// The form is three fields to a row from `sm` up, one below it; the salary range and the description take a whole row.
+const GRID = { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 2 }
+const WIDE = { gridColumn: '1 / -1' }
 
 export function JobFormDialog({ job, defaultTeamId, defaultTitle, onClose }: JobFormDialogProps) {
   const { t } = useTranslation()
@@ -69,98 +74,101 @@ export function JobFormDialog({ job, defaultTeamId, defaultTitle, onClose }: Job
   }
 
   return (
-    <Dialog open onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>{t(job ? 'recruit.dialog.editJob' : 'recruit.dialog.createJob')}</DialogTitle>
-      <DialogContent>
-        <Box sx={{ pt: 1 }}>
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField label={t('recruit.field.title')} required fullWidth value={form.title} onChange={(e) => set({ title: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField label={t('recruit.field.department')} fullWidth value={form.department} onChange={(e) => set({ department: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField select label={t('recruit.field.project_team_id')} required fullWidth value={teams.some((tm) => String(tm.id) === form.project_team_id) ? form.project_team_id : ''} onChange={(e) => set({ project_team_id: e.target.value })}>
-                <MenuItem value="">{t('common.placeholder.select')}</MenuItem>
-                {teams.map((tm) => <MenuItem key={tm.id} value={String(tm.id)}>{tm.name}</MenuItem>)}
-              </TextField>
-            </Grid>
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField
-                label={t('recruit.field.base_location')}
-                required
-                fullWidth
-                placeholder={t('recruit.placeholder.baseLocation')}
-                value={form.base_location}
-                onChange={(e) => set({ base_location: e.target.value })}
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField select label={t('recruit.field.status')} fullWidth value={form.status} onChange={(e) => set({ status: e.target.value as JobStatus })}>
-                {JOB_STATUSES.map((s) => <MenuItem key={s} value={s}>{jobStatusLabel(t, s)}</MenuItem>)}
-              </TextField>
-            </Grid>
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField label={t('recruit.field.headcount')} type="number" fullWidth slotProps={{ htmlInput: { min: 1 } }} value={form.headcount} onChange={(e) => set({ headcount: e.target.value })} />
-            </Grid>
-            <Grid size={{ xs: 12 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>{t('recruit.field.salaryRange')}</Typography>
-                <TextField
-                  size="small"
-                  type="number"
-                  placeholder="15"
-                  slotProps={{ htmlInput: { min: 0, 'aria-label': t('recruit.field.salary_min') } }}
-                  value={form.salary_min}
-                  onChange={(e) => set({ salary_min: e.target.value })}
-                />
-                <span>-</span>
-                <TextField
-                  size="small"
-                  type="number"
-                  placeholder="25"
-                  slotProps={{ htmlInput: { min: 0, 'aria-label': t('recruit.field.salary_max') } }}
-                  value={form.salary_max}
-                  onChange={(e) => set({ salary_max: e.target.value })}
-                />
-                <span>K</span>
-              </Box>
-            </Grid>
-            <Grid size={{ xs: 12 }}>
-              <TextField
-                label={
-                  <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>
-                    {t('recruit.field.job_description')}
-                    <InfoHint
-                      title={
-                        <Box>
-                          <Typography variant="subtitle2">{t('recruit.dialog.jdGuideTitle')}</Typography>
-                          {[1, 2, 3, 4, 5].map((n) => (
-                            <Typography key={n} variant="caption" component="div">{t(`recruit.dialog.jdGuide${n}`)}</Typography>
-                          ))}
-                        </Box>
-                      }
-                    />
-                  </Box>
-                }
-                multiline
-                minRows={10}
-                maxRows={16}
-                fullWidth
-                placeholder={t('recruit.placeholder.jobDescription')}
-                value={form.job_description}
-                onChange={(e) => set({ job_description: e.target.value })}
-                slotProps={{ input: { sx: { fontFamily: 'monospace', fontSize: 13 } } }}
-              />
-            </Grid>
-          </Grid>
+    <Modal
+      open
+      title={t(job ? 'recruit.dialog.editJob' : 'recruit.dialog.createJob')}
+      width={640}
+      onCancel={onClose}
+      footer={[
+        <Button key="cancel" onClick={onClose} disabled={mutation.isPending}>{t('common.action.cancel')}</Button>,
+        <Button key="save" type="primary" onClick={submit} disabled={mutation.isPending}>{t('common.action.save')}</Button>,
+      ]}
+    >
+      <Box sx={GRID}>
+        <Field label={t('recruit.field.title')} required>
+          <Input value={form.title} onChange={(e) => set({ title: e.target.value })} />
+        </Field>
+        <Field label={t('recruit.field.department')}>
+          <Input value={form.department} onChange={(e) => set({ department: e.target.value })} />
+        </Field>
+        <Field label={t('recruit.field.project_team_id')} required>
+          <Select
+            value={teams.some((tm) => String(tm.id) === form.project_team_id) ? form.project_team_id : ''}
+            onChange={(value: string) => set({ project_team_id: value })}
+            options={[
+              { value: '', label: t('common.placeholder.select') },
+              ...teams.map((tm) => ({ value: String(tm.id), label: tm.name })),
+            ]}
+          />
+        </Field>
+        <Field label={t('recruit.field.base_location')} required>
+          <Input
+            placeholder={t('recruit.placeholder.baseLocation')}
+            value={form.base_location}
+            onChange={(e) => set({ base_location: e.target.value })}
+          />
+        </Field>
+        <Field label={t('recruit.field.status')}>
+          <Select
+            value={form.status}
+            onChange={(value: JobStatus) => set({ status: value })}
+            options={JOB_STATUSES.map((s) => ({ value: s, label: jobStatusLabel(t, s) }))}
+          />
+        </Field>
+        <Field label={t('recruit.field.headcount')}>
+          <Input type="number" min={1} value={form.headcount} onChange={(e) => set({ headcount: e.target.value })} />
+        </Field>
+        <Box sx={{ ...WIDE, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Text variant="body2" sx={{ whiteSpace: 'nowrap' }}>{t('recruit.field.salaryRange')}</Text>
+          <Input
+            type="number"
+            placeholder="15"
+            min={0}
+            aria-label={t('recruit.field.salary_min')}
+            style={{ width: 120 }}
+            value={form.salary_min}
+            onChange={(e) => set({ salary_min: e.target.value })}
+          />
+          <span>-</span>
+          <Input
+            type="number"
+            placeholder="25"
+            min={0}
+            aria-label={t('recruit.field.salary_max')}
+            style={{ width: 120 }}
+            value={form.salary_max}
+            onChange={(e) => set({ salary_max: e.target.value })}
+          />
+          <span>K</span>
         </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={mutation.isPending}>{t('common.action.cancel')}</Button>
-        <Button variant="contained" onClick={submit} disabled={mutation.isPending}>{t('common.action.save')}</Button>
-      </DialogActions>
-    </Dialog>
+        <Box sx={WIDE}>
+          <Field
+            label={
+              <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>
+                {t('recruit.field.job_description')}
+                <InfoHint
+                  title={
+                    <Box>
+                      <Text variant="subtitle2">{t('recruit.dialog.jdGuideTitle')}</Text>
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <Text key={n} variant="caption" component="div">{t(`recruit.dialog.jdGuide${n}`)}</Text>
+                      ))}
+                    </Box>
+                  }
+                />
+              </Box>
+            }
+          >
+            <Input.TextArea
+              autoSize={{ minRows: 10, maxRows: 16 }}
+              placeholder={t('recruit.placeholder.jobDescription')}
+              value={form.job_description}
+              onChange={(e) => set({ job_description: e.target.value })}
+              style={{ fontFamily: 'monospace', fontSize: 13 }}
+            />
+          </Field>
+        </Box>
+      </Box>
+    </Modal>
   )
 }

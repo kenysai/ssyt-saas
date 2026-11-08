@@ -18,6 +18,16 @@ afterEach(() => vi.restoreAllMocks())
 
 const file = (name: string, size = 100) => new File([new Uint8Array(size)], name)
 const pick = (...files: File[]) => userEvent.upload(screen.getByLabelText('选择多个简历文件'), files)
+// antd draws the clickable option in the popup and keeps a hidden copy in the combobox's own listbox, so the option
+// is taken the way the conventions describe: by the title the popup draws it with.
+const pickOption = async (label: string) => {
+  const item = await waitFor(() => {
+    const node = document.querySelector(`.ant-select-item-option[title="${label}"]`)
+    if (!node) throw new Error(`option ${label} not open`)
+    return node as HTMLElement
+  })
+  await userEvent.click(item)
+}
 
 const progress = (over: Partial<BatchProgress> = {}): BatchProgress => ({
   task_id: 'abc', status: 'running', total: 2, done: 0, success_count: 0, dup_count: 0, fail_count: 0, current_file: 'a.pdf', logs: [], top_candidates: [], operator: '王HR', ...over,
@@ -34,7 +44,8 @@ describe('BatchImportDialog select', () => {
     await pick(file('a.pdf'), file('b.docx'))
     await pick(file('a.pdf')) // the same name and size again: one file
     expect(screen.getByText('已选 2 份 · 200 B')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('combobox', { name: /目标职位/ })).toHaveTextContent('云图组 - 后端工程师'))
+    // antd's combobox input carries no text: the chosen option is drawn next to it, in the select.
+    await waitFor(() => expect(screen.getByRole('combobox', { name: /目标职位/ }).closest('.ant-select')).toHaveTextContent('云图组 - 后端工程师'))
     await userEvent.click(start)
     await waitFor(() => expect(upload).toHaveBeenCalledOnce())
     const form = upload.mock.calls[0][0]
@@ -58,7 +69,7 @@ describe('BatchImportDialog select', () => {
     await pick(file('a.pdf'))
     await userEvent.click(screen.getByRole('button', { name: '暂无合适岗位 · 存入储备库' }))
     await userEvent.click(screen.getByRole('combobox', { name: '储备原因' }))
-    await userEvent.click(await screen.findByRole('option', { name: '暂无编制' }))
+    await pickOption('暂无编制')
     await userEvent.click(screen.getByRole('button', { name: '开始批量存入储备库' }))
     await waitFor(() => expect(upload).toHaveBeenCalledOnce())
     const form = upload.mock.calls[0][0]
@@ -133,7 +144,10 @@ describe('BatchImportDialog running and done', () => {
     const { onClose } = await begin()
     await screen.findByText('AI 流水线运行中')
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' })
-    fireEvent.click(document.querySelector('.MuiBackdrop-root')!)
+    // a click outside the dialog (antd's mask wraps the whole area, and it closes on a press that starts there)
+    const wrap = document.querySelector('.ant-modal-wrap')!
+    fireEvent.mouseDown(wrap)
+    fireEvent.click(wrap)
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: '关闭' })).toBeDisabled()
   })

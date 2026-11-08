@@ -87,10 +87,15 @@ function resolveToken(value: string): string {
   return typeof node === 'string' ? node : value
 }
 
+// `border: 1` is MUI's shorthand for a hairline border of the current colour, not a one-pixel
+// `border` with no style (which draws nothing).
+const BORDER_WIDTH_PROPS = new Set(['border', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft'])
+
 function toCssValue(prop: string, value: string | number): string {
   if (typeof value === 'string') return resolveToken(value)
   if (UNITLESS.has(prop)) return String(value)
   if (prop === 'borderRadius') return `${value * SHAPE_RADIUS}px`
+  if (BORDER_WIDTH_PROPS.has(prop)) return `${value}px solid`
   return `${value}px`
 }
 

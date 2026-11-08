@@ -1,8 +1,17 @@
-import { Alert, Box, TextField, Button, Switch, Checkbox, Radio, RadioGroup, Tabs, Tab, FormControlLabel, Select, MenuItem, InputLabel, FormControl, Typography, Grid, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, Paper, List, ListItemButton, ListItemText, Tooltip } from '@mui/material'
-import { useState, useMemo } from 'react'
-import { Table } from 'antd'
+import { Alert, Button, Checkbox, Input, Modal, Radio, Select, Switch, Table, Tabs, Tag, Tooltip } from 'antd'
+import { useState, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, DragIndicator as DragIndicatorIcon, Upload as UploadIcon, Download as DownloadIcon, SettingsSuggest as SettingsSuggestIcon, Storage as StorageIcon, CheckCircleOutlined as CheckCircleOutlineIcon } from '@mui/icons-material'
+import {
+  PlusOutlined as AddIcon,
+  CheckCircleOutlined as CheckCircleOutlineIcon,
+  DatabaseOutlined as StorageIcon,
+  DeleteOutlined as DeleteIcon,
+  DownloadOutlined as DownloadIcon,
+  EditOutlined as EditIcon,
+  HolderOutlined as DragIndicatorIcon,
+  SettingOutlined as SettingsSuggestIcon,
+  UploadOutlined as UploadIcon,
+} from '@ant-design/icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '@/api/client'
 import { meApi, passkeyApi, type PasskeyInfo } from '@/modules/user/api'
@@ -19,6 +28,7 @@ import { RoleManagement } from '@/modules/user/components/RoleManagement'
 import { UserListPage } from '@/modules/user/pages/UserListPage'
 import { positionConfigApi, type PositionConfig, type ReorderItem, type ImportPositionRow, type ImportPositionResult, type ImportPositionResultRow } from '@/modules/position_config/api'
 import { useToast, ConfirmDialog, ImportDialog, InfoHint } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { parseTableFile, cleanText } from '@/utils/importFile'
 import {
   DndContext,
@@ -47,6 +57,33 @@ import { techStackConfigApi, type TechStackConfig, type ImportTechStackRow, type
 
 type NavItem = { key: string; label: string; adminOnly?: boolean; permission?: string }
 type NavGroup = { header: string; items: NavItem[] }
+
+// The fills MUI drew for `action.hover` and `action.selected`; the palette has no name for either.
+const HOVER_FILL = 'rgba(0, 0, 0, 0.04)'
+const SELECTED_FILL = 'rgba(0, 0, 0, 0.08)'
+// What MUI's `Paper variant="outlined"` drew: a hairline panel on the paper colour.
+const PANEL = { border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper' }
+// An entry of the left-hand nav: a full-width button, filled while it is the open one.
+const NAV_ITEM = {
+  display: 'block',
+  width: '100%',
+  border: 0,
+  cursor: 'pointer',
+  textAlign: 'left',
+  position: 'relative',
+  borderRadius: 1,
+  py: 0.75,
+  px: 1.5,
+  bgcolor: 'transparent',
+  color: 'text.primary',
+  fontSize: '0.8125rem',
+  // A `<button>` does not inherit the page font the way MUI's list item did.
+  fontFamily: 'inherit',
+  '&:hover': { bgcolor: HOVER_FILL },
+  '&[aria-current="page"]': { bgcolor: SELECTED_FILL },
+}
+// The caption above a group of entries (MUI's overline).
+const NAV_HEADING = { px: 1.5, mt: 2, mb: 0.5, display: 'block', fontSize: '0.7rem' }
 
 export function PersonalSettingsPage() {
   const [activeItem, setActiveItem] = useState('general')
@@ -81,43 +118,36 @@ export function PersonalSettingsPage() {
   return (
     <Box sx={{ height: '100%' }}>
       <Box>
-        <Typography variant="h5" sx={{ mb: 2 }}>
+        <Text variant="h5" sx={{ mb: 2 }}>
           {t('nav.settings')}
-        </Typography>
+        </Text>
         <Box sx={{ display: 'flex', gap: 3 }}>
           <Box sx={{ width: 200, flexShrink: 0 }}>
-            <List dense disablePadding>
-              {NAV_GROUPS.map((group) => (
-                <Box key={group.header}>
-                  <Typography
-                    variant="overline"
-                    color="text.secondary"
-                    sx={{ px: 1.5, mt: 2, mb: 0.5, display: 'block', fontSize: '0.7rem' }}
+            {NAV_GROUPS.map((group) => (
+              <Box key={group.header}>
+                <Text variant="overline" color="text.secondary" sx={NAV_HEADING}>
+                  {group.header}
+                </Text>
+                {group.items.map((item) => (
+                  <Box
+                    key={item.key}
+                    component="button"
+                    type="button"
+                    aria-current={activeItem === item.key ? 'page' : undefined}
+                    onClick={() => setActiveItem(item.key)}
+                    sx={NAV_ITEM}
                   >
-                    {group.header}
-                  </Typography>
-                  {group.items.map((item) => (
-                    <ListItemButton
-                      key={item.key}
-                      selected={activeItem === item.key}
-                      onClick={() => setActiveItem(item.key)}
-                      sx={{ borderRadius: 1, py: 0.75, px: 1.5, position: 'relative' }}
-                    >
-                      <ListItemText
-                        primary={item.label}
-                        slotProps={{ primary: { sx: { fontSize: '0.8125rem' } } }}
-                      />
-                    </ListItemButton>
-                  ))}
-                </Box>
-              ))}
-            </List>
+                    {item.label}
+                  </Box>
+                ))}
+              </Box>
+            ))}
           </Box>
           <Box sx={{ flex: 1, minWidth: 0 }}>{renderContent()}</Box>
         </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 4 }}>
+        <Text variant="caption" color="text.secondary" sx={{ display: 'block', mt: 4 }}>
           {t('settings.version.title')} <Box component="span" sx={{ fontFamily: 'monospace' }}>v0.1.0</Box>
-        </Typography>
+        </Text>
       </Box>
     </Box>
   )
@@ -195,40 +225,33 @@ export function SystemSettingsPage() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
-      <Typography variant="h5" sx={{ mb: 2, flexShrink: 0 }}>
+      <Text variant="h5" sx={{ mb: 2, flexShrink: 0 }}>
         {t('nav.systemSettings')}
-      </Typography>
+      </Text>
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 3, flex: 1, minHeight: 0 }}>
         {/* Left nav (above the content on a phone) */}
         <Box sx={{ width: { xs: '100%', md: 200 }, flexShrink: 0, maxHeight: { xs: 260, md: 'none' }, overflow: { xs: 'auto', md: 'auto' } }}>
-          <List dense disablePadding>
-            {NAV_GROUPS.filter((group) => group.items.some(visible)).map((group) => (
-              <Box key={group.header}>
-                <Typography
-                  variant="overline"
-                  color="text.secondary"
-                  sx={{ px: 1.5, mt: 2, mb: 0.5, display: 'block', fontSize: '0.7rem' }}
-                >
-                  {group.header}
-                </Typography>
-                {group.items
-                  .filter((item) => visible(item))
-                  .map((item) => (
-                    <ListItemButton
-                      key={item.key}
-                      selected={activeItem === item.key}
-                      onClick={() => setActiveItem(item.key)}
-                      sx={{ borderRadius: 1, py: 0.75, px: 1.5 }}
-                    >
-                      <ListItemText
-                        primary={item.label}
-                        slotProps={{ primary: { sx: { fontSize: '0.8125rem' } } }}
-                      />
-                    </ListItemButton>
-                  ))}
-              </Box>
-            ))}
-          </List>
+          {NAV_GROUPS.filter((group) => group.items.some(visible)).map((group) => (
+            <Box key={group.header}>
+              <Text variant="overline" color="text.secondary" sx={NAV_HEADING}>
+                {group.header}
+              </Text>
+              {group.items
+                .filter((item) => visible(item))
+                .map((item) => (
+                  <Box
+                    key={item.key}
+                    component="button"
+                    type="button"
+                    aria-current={activeItem === item.key ? 'page' : undefined}
+                    onClick={() => setActiveItem(item.key)}
+                    sx={NAV_ITEM}
+                  >
+                    {item.label}
+                  </Box>
+                ))}
+            </Box>
+          ))}
         </Box>
 
         {/* Right content */}
@@ -244,21 +267,18 @@ function GeneralSettings() {
   const { t, i18n } = useTranslation()
   return (
     <Box sx={{ maxWidth: 600 }}>
-      <Grid container spacing={3}>
-        <Grid size={{ xs: 12, sm: 6 }}>
-          <FormControl fullWidth>
-            <InputLabel>{t('settings.general.language')}</InputLabel>
-            <Select
-              value={i18n.language}
-              label={t('settings.general.language')}
-              onChange={(e) => i18n.changeLanguage(e.target.value)}
-            >
-              <MenuItem value="zh">{t('settings.general.languageZh')}</MenuItem>
-              <MenuItem value="en">{t('settings.general.languageEn')}</MenuItem>
-            </Select>
-          </FormControl>
-        </Grid>
-      </Grid>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
+        <Field label={t('settings.general.language')}>
+          <Select
+            value={i18n.language}
+            onChange={(value) => i18n.changeLanguage(value)}
+            options={[
+              { value: 'zh', label: t('settings.general.languageZh') },
+              { value: 'en', label: t('settings.general.languageEn') },
+            ]}
+          />
+        </Field>
+      </Box>
     </Box>
   )
 }
@@ -458,18 +478,18 @@ function PositionConfigSettings() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
-        <Typography variant="h6">{t('settings.position.configTitle')}</Typography>
+        <Text variant="h6">{t('settings.position.configTitle')}</Text>
         {canEdit && (
           <Box sx={{ display: 'flex', gap: 1 }}>
-            <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>
+            <Button icon={<UploadIcon aria-hidden />} onClick={openImport}>{t('common.action.import')}</Button>
+            <Button type="primary" icon={<AddIcon aria-hidden />} onClick={() => handleOpenDialog()}>
               {t('settings.position.dialogCreate')}
             </Button>
           </Box>
         )}
       </Box>
 
-      <Paper variant="outlined" sx={{ p: 2, flex: 1, minHeight: 240, overflow: 'auto' }}>
+      <Box sx={{ ...PANEL, p: 2, flex: 1, minHeight: 240, overflow: 'auto' }}>
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -488,45 +508,46 @@ function PositionConfigSettings() {
             ))}
           </SortableContext>
         </DndContext>
-      </Paper>
+      </Box>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{editingConfig ? t('settings.position.dialogEdit') : t('settings.position.dialogCreate')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1 }}>
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12 }}>
-                <TextField label={t('settings.position.positionName')} required value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })} fullWidth />
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <FormControl fullWidth>
-                  <InputLabel>{t('settings.position.category')}</InputLabel>
-                  <Select value={formData.category} label={t('settings.position.category')}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}>
-                    <MenuItem value="tech">{t('settings.position.categoryTech')}</MenuItem>
-                    <MenuItem value="management">{t('settings.position.categoryManagement')}</MenuItem>
-                    <MenuItem value="operation">{t('settings.position.categoryOperation')}</MenuItem>
-                    <MenuItem value="general">{t('settings.position.categoryGeneral')}</MenuItem>
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid size={{ xs: 12 }}>
-                <FormControlLabel
-                  control={<Switch checked={formData.is_active} onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })} />}
-                  label={t('settings.position.enable')}
-                />
-              </Grid>
-            </Grid>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
+      <Modal
+        open={dialogOpen}
+        title={editingConfig ? t('settings.position.dialogEdit') : t('settings.position.dialogCreate')}
+        width={480}
+        onCancel={() => setDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
             {editingConfig ? t('common.action.update') : t('common.action.create')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Button>,
+        ]}
+      >
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Field label={t('settings.position.positionName')} required>
+            <Input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} />
+          </Field>
+          <Field label={t('settings.position.category')}>
+            <Select
+              value={formData.category}
+              onChange={(value) => setFormData({ ...formData, category: value })}
+              options={[
+                { value: 'tech', label: t('settings.position.categoryTech') },
+                { value: 'management', label: t('settings.position.categoryManagement') },
+                { value: 'operation', label: t('settings.position.categoryOperation') },
+                { value: 'general', label: t('settings.position.categoryGeneral') },
+              ]}
+            />
+          </Field>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Switch
+              checked={formData.is_active}
+              onChange={(checked) => setFormData({ ...formData, is_active: checked })}
+              aria-label={t('settings.position.enable')}
+            />
+            <Text variant="body2">{t('settings.position.enable')}</Text>
+          </Box>
+        </Box>
+      </Modal>
       <ConfirmDialog open={!!deleteConfirm} title={t('settings.position.deletePosition')} message={t('settings.position.confirmDelete', { name: deleteConfirm?.name })}
         onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
         onCancel={() => setDeleteConfirm(null)} confirmColor="error" confirmText={t('common.action.delete')} loading={deleteMutation.isPending} />
@@ -606,30 +627,27 @@ function SortablePositionItem({ config, categoryLabels, canEdit, onEdit, onDelet
       >
         {/* 拖拽手柄 */}
         {canEdit && (
-          <IconButton
+          <Button
             {...attributes}
             {...listeners}
+            type="text"
             size="small"
-            sx={{ cursor: 'grab' }}
-          >
-            <DragIndicatorIcon fontSize="small" />
-          </IconButton>
+            style={{ cursor: 'grab', touchAction: 'none' }}
+            icon={<DragIndicatorIcon aria-hidden />}
+            aria-label={t('deptSettings.action.drag', { name: config.name })}
+          />
         )}
 
         {/* 岗位信息 */}
-        <Typography sx={{ fontWeight: 500 }}>{config.name}</Typography>
-        <Chip size="small" label={categoryLabels[config.category] || config.category} />
-        <Chip size="small" label={config.is_active ? t('common.action.enable') : t('common.action.disable')} color={config.is_active ? 'success' : 'default'} />
+        <Text sx={{ fontWeight: 500 }}>{config.name}</Text>
+        <Tag>{categoryLabels[config.category] || config.category}</Tag>
+        <Tag color={config.is_active ? 'success' : 'default'}>{config.is_active ? t('common.action.enable') : t('common.action.disable')}</Tag>
 
         {/* 操作按钮 */}
         {canEdit && (
           <Box sx={{ ml: 'auto', display: 'flex', gap: 0.5 }}>
-            <IconButton size="small" onClick={() => onEdit(config)}>
-              <EditIcon fontSize="small" />
-            </IconButton>
-            <IconButton size="small" color="error" onClick={() => onDelete(config)}>
-              <DeleteIcon fontSize="small" />
-            </IconButton>
+            <Button type="text" size="small" aria-label={t('common.action.edit')} icon={<EditIcon aria-hidden />} onClick={() => onEdit(config)} />
+            <Button type="text" size="small" danger aria-label={t('common.action.delete')} icon={<DeleteIcon aria-hidden />} onClick={() => onDelete(config)} />
           </Box>
         )}
       </Box>
@@ -722,6 +740,8 @@ function DataManagement() {
   const [importResult, setImportResult] = useState<{ imported: Record<string, number>; mode: string } | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
+  // The button that opens the file picker: antd has no `component="label"`, so it clicks the input.
+  const fileInput = useRef<HTMLInputElement>(null)
 
   const { data: overviewRes } = useQuery({
     queryKey: ['admin', 'data-overview'],
@@ -744,7 +764,7 @@ function DataManagement() {
     return map
   }, [allDomains])
 
-  const handleCategoryChange = (_: React.SyntheticEvent, next: AdminDomainCategory) => {
+  const handleCategoryChange = (next: AdminDomainCategory) => {
     setActiveCategory(next)
     const defaultCodes = allDomains.filter((d) => d.category === next).map((d) => d.code)
     setSelectedDomains(defaultCodes)
@@ -892,196 +912,180 @@ function DataManagement() {
   return (
     <Box sx={{ maxWidth: 960, pb: 4 }}>
       <Box sx={{ mb: 2.5 }}>
-        <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
+        <Text variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
           {t('settings.data.title')}
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
+        </Text>
+        <Text variant="body2" color="text.secondary">
           {t('settings.data.subtitle')}
-        </Typography>
+        </Text>
       </Box>
 
       {/* Top category switcher: System Config vs Application Business Data */}
-      <Paper variant="outlined" sx={{ mb: 3, borderRadius: 2, overflow: 'hidden' }}>
-        <Tabs
-          value={activeCategory}
-          onChange={handleCategoryChange}
-          sx={{
-            px: 2,
-            pt: 1,
-            borderBottom: 1,
-            borderColor: 'divider',
-            bgcolor: 'action.hover',
-          }}
-        >
-          <Tab
-            value="system_config"
-            icon={<SettingsSuggestIcon fontSize="small" />}
-            iconPosition="start"
-            label={t('settings.data.tabSystemConfig')}
-            sx={{ minHeight: 44, fontWeight: 600 }}
+      <Box sx={{ ...PANEL, mb: 3, overflow: 'hidden' }}>
+        <Box sx={{ px: 2, pt: 1, borderBottom: '1px solid', borderColor: 'divider', bgcolor: HOVER_FILL }}>
+          <Tabs
+            activeKey={activeCategory}
+            onChange={(key) => handleCategoryChange(key as AdminDomainCategory)}
+            items={[
+              {
+                key: 'system_config',
+                icon: <SettingsSuggestIcon aria-hidden />,
+                label: <Text component="span" sx={{ fontWeight: 600 }}>{t('settings.data.tabSystemConfig')}</Text>,
+              },
+              {
+                key: 'app_data',
+                icon: <StorageIcon aria-hidden />,
+                label: <Text component="span" sx={{ fontWeight: 600 }}>{t('settings.data.tabAppData')}</Text>,
+              },
+            ]}
           />
-          <Tab
-            value="app_data"
-            icon={<StorageIcon fontSize="small" />}
-            iconPosition="start"
-            label={t('settings.data.tabAppData')}
-            sx={{ minHeight: 44, fontWeight: 600 }}
-          />
-        </Tabs>
+        </Box>
 
         <Box sx={{ p: 2.5 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, mb: 2 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 260 }}>
+            <Text variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 260 }}>
               {activeCategory === 'system_config'
                 ? t('settings.data.systemConfigDesc')
                 : t('settings.data.appDataDesc')}
-            </Typography>
-            <Button size="small" variant="text" onClick={handleToggleAllInTab}>
+            </Text>
+            <Button size="small" type="text" onClick={handleToggleAllInTab}>
               {allInTabSelected ? t('settings.data.deselectAll') : t('settings.data.selectAll')}
             </Button>
           </Box>
 
-          <Grid container spacing={1.5}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 1.5 }}>
             {currentTabDomains.map((domain) => {
               const checked = selectedDomains.includes(domain.code)
               return (
-                <Grid size={{ xs: 12, md: 6 }} key={domain.code}>
-                  <Paper
-                    variant="outlined"
-                    onClick={() => toggleDomain(domain.code)}
-                    sx={{
-                      p: 1.75,
-                      cursor: 'pointer',
-                      borderRadius: 1.5,
-                      height: '100%',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      borderColor: checked ? 'primary.main' : 'divider',
-                      bgcolor: checked ? 'action.selected' : 'background.paper',
-                      transition: 'border-color 0.15s, background-color 0.15s',
-                      '&:hover': { borderColor: 'primary.main' },
-                    }}
-                  >
-                    <Box>
-                      <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                          <Checkbox
-                            size="small"
-                            checked={checked}
-                            onChange={() => toggleDomain(domain.code)}
-                            onClick={(ev) => ev.stopPropagation()}
-                            sx={{ p: 0.25 }}
-                          />
-                          <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                            {t(`settings.data.domains.${domain.code}.title`, { defaultValue: domain.code })}
-                          </Typography>
-                        </Box>
-                        <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
-                          <Chip
-                            size="small"
-                            label={t('settings.data.tablesCount', { count: domain.tables.length })}
-                            variant="outlined"
-                            sx={{ height: 20, fontSize: '0.7rem' }}
-                          />
-                          <Chip
-                            size="small"
-                            color={domain.total_rows > 0 ? 'primary' : 'default'}
-                            label={t('settings.data.rowsCount', { count: domain.total_rows })}
-                            sx={{ height: 20, fontSize: '0.7rem' }}
-                          />
-                        </Box>
+                <Box
+                  key={domain.code}
+                  onClick={() => toggleDomain(domain.code)}
+                  sx={{
+                    p: 1.75,
+                    cursor: 'pointer',
+                    borderRadius: 1.5,
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    border: '1px solid',
+                    borderColor: checked ? 'primary.main' : 'divider',
+                    bgcolor: checked ? SELECTED_FILL : 'background.paper',
+                    transition: 'border-color 0.15s, background-color 0.15s',
+                    '&:hover': { borderColor: 'primary.main' },
+                  }}
+                >
+                  <Box>
+                    <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                        <Checkbox
+                          checked={checked}
+                          onChange={() => toggleDomain(domain.code)}
+                          onClick={(ev) => ev.stopPropagation()}
+                          style={{ marginInlineEnd: 0 }}
+                        />
+                        <Text variant="subtitle2" sx={{ fontWeight: 600 }}>
+                          {t(`settings.data.domains.${domain.code}.title`, { defaultValue: domain.code })}
+                        </Text>
                       </Box>
-
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75, pl: 3.25 }}>
-                        {t(`settings.data.domains.${domain.code}.desc`, { defaultValue: domain.tables.join(', ') })}
-                      </Typography>
+                      <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
+                        <Tag variant="outlined" style={{ height: 20, fontSize: '0.7rem' }}>
+                          {t('settings.data.tablesCount', { count: domain.tables.length })}
+                        </Tag>
+                        <Tag color={domain.total_rows > 0 ? 'blue' : 'default'} style={{ height: 20, fontSize: '0.7rem' }}>
+                          {t('settings.data.rowsCount', { count: domain.total_rows })}
+                        </Tag>
+                      </Box>
                     </Box>
 
-                    <Box sx={{ mt: 1.25, pl: 3.25, display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
-                      {domain.tables.map((tbl) => (
-                        <Chip
-                          key={tbl}
-                          size="small"
-                          label={domain.table_rows?.[tbl] !== undefined ? `${tbl} (${domain.table_rows[tbl]})` : tbl}
-                          sx={{ height: 18, fontSize: '0.675rem', fontFamily: 'monospace', bgcolor: 'action.hover' }}
-                        />
+                    <Text variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75, pl: 3.25 }}>
+                      {t(`settings.data.domains.${domain.code}.desc`, { defaultValue: domain.tables.join(', ') })}
+                    </Text>
+                  </Box>
+
+                  <Box sx={{ mt: 1.25, pl: 3.25, display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
+                    {domain.tables.map((tbl) => (
+                      <Tag
+                        key={tbl}
+                        style={{ height: 18, lineHeight: '18px', fontSize: '0.675rem', fontFamily: 'monospace', background: HOVER_FILL }}
+                      >
+                        {domain.table_rows?.[tbl] !== undefined ? `${tbl} (${domain.table_rows[tbl]})` : tbl}
+                      </Tag>
+                    ))}
+                  </Box>
+
+                  {domain.depends_on.length > 0 && (
+                    <Box sx={{ mt: 1, pl: 3.25, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+                      <Text variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+                        {t('settings.data.dependsOnLabel')}
+                      </Text>
+                      {domain.depends_on.map((dep) => (
+                        <Tag
+                          key={dep}
+                          variant="outlined"
+                          color={selectedDomains.includes(dep) ? 'success' : 'warning'}
+                          style={{ height: 18, lineHeight: '18px', fontSize: '0.675rem' }}
+                        >
+                          {t(`settings.data.domains.${dep}.title`, { defaultValue: dep })}
+                        </Tag>
                       ))}
                     </Box>
-
-                    {domain.depends_on.length > 0 && (
-                      <Box sx={{ mt: 1, pl: 3.25, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
-                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
-                          {t('settings.data.dependsOnLabel')}
-                        </Typography>
-                        {domain.depends_on.map((dep) => (
-                          <Chip
-                            key={dep}
-                            size="small"
-                            label={t(`settings.data.domains.${dep}.title`, { defaultValue: dep })}
-                            color={selectedDomains.includes(dep) ? 'success' : 'warning'}
-                            variant="outlined"
-                            sx={{ height: 18, fontSize: '0.675rem' }}
-                          />
-                        ))}
-                      </Box>
-                    )}
-                  </Paper>
-                </Grid>
+                  )}
+                </Box>
               )
             })}
-          </Grid>
+          </Box>
 
           {missingDependencies.length > 0 && (
             <Alert
-              severity="info"
-              sx={{ mt: 2, py: 0.5 }}
+              type="info"
+              style={{ marginTop: 16 }}
               action={
-                <Button color="inherit" size="small" onClick={handleIncludeDependencies}>
+                <Button size="small" onClick={handleIncludeDependencies}>
                   {t('settings.data.autoSelectDeps')}
                 </Button>
               }
-            >
-              <Typography variant="caption">
-                {t('settings.data.dependsOnLabel')}
-                {missingDependencies.map((d) => t(`settings.data.domains.${d}.title`, { defaultValue: d })).join('、')}
-              </Typography>
-            </Alert>
+              title={
+                <Text variant="caption">
+                  {t('settings.data.dependsOnLabel')}
+                  {missingDependencies.map((d) => t(`settings.data.domains.${d}.title`, { defaultValue: d })).join('、')}
+                </Text>
+              }
+            />
           )}
         </Box>
-      </Paper>
+      </Box>
 
       {/* Export & Import panels side-by-side */}
-      <Grid container spacing={2.5}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '5fr 7fr' }, gap: 2.5 }}>
         {/* Export Card */}
-        <Grid size={{ xs: 12, md: 5 }}>
-          <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+        <Box>
+          <Box sx={{ ...PANEL, p: 2.5, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
             <Box>
-              <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+              <Text variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
                 {t('settings.data.exportTitle')}
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              </Text>
+              <Text variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                 {t('settings.data.exportDesc')}
-              </Typography>
-              <Paper variant="outlined" sx={{ p: 1.5, mb: 2, bgcolor: 'action.hover', borderRadius: 1.5 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              </Text>
+              <Box sx={{ ...PANEL, p: 1.5, mb: 2, bgcolor: HOVER_FILL, borderRadius: 1.5 }}>
+                <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                   {t('settings.data.selectedSummary', selectionStats)}
-                </Typography>
-              </Paper>
+                </Text>
+              </Box>
             </Box>
 
             <Box>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                 <Button
-                  variant="contained"
-                  startIcon={<DownloadIcon />}
+                  type="primary"
+                  icon={<DownloadIcon aria-hidden />}
                   onClick={() => handleExport(false)}
                   disabled={exporting || selectedDomains.length === 0}
                 >
                   {exporting ? t('settings.data.exportingBtn') : t('settings.data.exportBtn')}
                 </Button>
                 <Button
-                  variant="outlined"
                   onClick={() => handleExport(true)}
                   disabled={exporting}
                 >
@@ -1089,31 +1093,31 @@ function DataManagement() {
                 </Button>
               </Box>
               {exportError && (
-                <Typography variant="body2" color="error" sx={{ mt: 1.5 }}>
+                <Text variant="body2" color="error.main" sx={{ mt: 1.5 }}>
                   {exportError}
-                </Typography>
+                </Text>
               )}
             </Box>
-          </Paper>
-        </Grid>
+          </Box>
+        </Box>
 
         {/* Import Card */}
-        <Grid size={{ xs: 12, md: 7 }}>
-          <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2, height: '100%' }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+        <Box>
+          <Box sx={{ ...PANEL, p: 2.5, height: '100%' }}>
+            <Text variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
               {t('settings.data.importTitle')}
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            </Text>
+            <Text variant="body2" color="text.secondary" sx={{ mb: 2 }}>
               {t('settings.data.importDesc')}
-            </Typography>
+            </Text>
 
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 1 }}>
+            <Text variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 1 }}>
               {t('settings.data.modeLabel')}
-            </Typography>
-            <RadioGroup
+            </Text>
+            <Radio.Group
               value={importMode}
               onChange={(e) => setImportMode(e.target.value as AdminImportMode)}
-              sx={{ mb: 2, gap: 1 }}
+              style={{ marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8 }}
             >
               {(
                 [
@@ -1122,11 +1126,11 @@ function DataManagement() {
                   { value: 'truncate', title: t('settings.data.modeTruncate'), desc: t('settings.data.modeTruncateDesc'), color: 'error' },
                 ] as const
               ).map((opt) => (
-                <Paper
+                <Box
                   key={opt.value}
-                  variant="outlined"
                   onClick={() => setImportMode(opt.value)}
                   sx={{
+                    ...PANEL,
                     p: 1.25,
                     cursor: 'pointer',
                     borderRadius: 1.5,
@@ -1135,69 +1139,64 @@ function DataManagement() {
                       : 'divider',
                   }}
                 >
-                  <FormControlLabel
-                    value={opt.value}
-                    control={<Radio size="small" color={opt.value === 'truncate' ? 'error' : 'primary'} sx={{ py: 0.25 }} />}
-                    label={
-                      <Box>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }} color={opt.value === 'truncate' ? 'error.main' : 'text.primary'}>
-                          {opt.title}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                          {opt.desc}
-                        </Typography>
-                      </Box>
-                    }
-                    sx={{ m: 0, alignItems: 'flex-start', width: '100%' }}
-                  />
-                </Paper>
+                  <Radio value={opt.value} style={{ alignItems: 'flex-start', width: '100%', margin: 0 }}>
+                    <Box>
+                      <Text variant="body2" sx={{ fontWeight: 600 }} color={opt.value === 'truncate' ? 'error.main' : 'text.primary'}>
+                        {opt.title}
+                      </Text>
+                      <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                        {opt.desc}
+                      </Text>
+                    </Box>
+                  </Radio>
+                </Box>
               ))}
-            </RadioGroup>
+            </Radio.Group>
 
-            <FormControlLabel
-              control={
-                <Switch
-                  size="small"
-                  checked={filterBySelected}
-                  onChange={(e) => setFilterBySelected(e.target.checked)}
-                />
-              }
-              label={<Typography variant="caption">{t('settings.data.fileFilterBySelected')}</Typography>}
-              sx={{ mb: 2, display: 'flex' }}
-            />
+            <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Switch
+                size="small"
+                checked={filterBySelected}
+                onChange={(checked) => setFilterBySelected(checked)}
+                aria-label={t('settings.data.fileFilterBySelected')}
+              />
+              <Text variant="caption">{t('settings.data.fileFilterBySelected')}</Text>
+            </Box>
 
             {!pendingFile ? (
-              <Button variant="outlined" component="label" startIcon={<UploadIcon />} disabled={importing}>
-                {importing ? t('settings.data.importingBtn') : t('settings.data.importBtn')}
-                <input type="file" accept=".json" hidden onChange={handleFileSelect} />
-              </Button>
+              <Box>
+                <Button icon={<UploadIcon aria-hidden />} onClick={() => fileInput.current?.click()} disabled={importing}>
+                  {importing ? t('settings.data.importingBtn') : t('settings.data.importBtn')}
+                </Button>
+                <input ref={fileInput} type="file" accept=".json" hidden onChange={handleFileSelect} />
+              </Box>
             ) : (
-              <Paper variant="outlined" sx={{ p: 1.75, borderRadius: 1.5, bgcolor: 'action.hover' }}>
+              <Box sx={{ ...PANEL, p: 1.75, borderRadius: 1.5, bgcolor: HOVER_FILL }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                  <Text variant="subtitle2" sx={{ fontWeight: 600 }}>
                     {t('settings.data.filePreviewTitle')} — <Box component="span" sx={{ fontFamily: 'monospace' }}>{pendingFile.name}</Box>
-                  </Typography>
+                  </Text>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: 1.5 }}>
                   {fileAnalysis?.map((item) => {
                     const included = !filterBySelected || (item.domainCode ? selectedDomains.includes(item.domainCode) : false)
                     return (
-                      <Chip
+                      <Tag
                         key={item.table}
-                        size="small"
-                        color={included ? 'primary' : 'default'}
                         variant={included ? 'filled' : 'outlined'}
-                        label={`${item.table}: ${item.count}`}
-                        sx={{ fontFamily: 'monospace', fontSize: '0.72rem', opacity: included ? 1 : 0.45 }}
-                      />
+                        color={included ? 'blue' : 'default'}
+                        style={{ fontFamily: 'monospace', fontSize: '0.72rem', opacity: included ? 1 : 0.45 }}
+                      >
+                        {`${item.table}: ${item.count}`}
+                      </Tag>
                     )
                   })}
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1 }}>
                   <Button
-                    variant="contained"
+                    type="primary"
+                    danger={importMode === 'truncate'}
                     size="small"
-                    color={importMode === 'truncate' ? 'error' : 'primary'}
                     disabled={importing}
                     onClick={() =>
                       executeImport(
@@ -1210,7 +1209,7 @@ function DataManagement() {
                     {importing ? t('settings.data.importingBtn') : t('settings.data.executeImportBtn')}
                   </Button>
                   <Button
-                    variant="text"
+                    type="text"
                     size="small"
                     disabled={importing}
                     onClick={() => setPendingFile(null)}
@@ -1218,43 +1217,43 @@ function DataManagement() {
                     {t('settings.data.clearFileBtn')}
                   </Button>
                 </Box>
-              </Paper>
+              </Box>
             )}
 
             {importResult && (
-              <Alert icon={<CheckCircleOutlineIcon fontSize="inherit" />} severity="success" sx={{ mt: 2 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
-                  {t('settings.data.importSuccess', { mode: importResult.mode })}
-                </Typography>
-                {Object.keys(importResult.imported).length === 0 ? (
-                  <Typography variant="caption" color="text.secondary">
-                    {t('settings.data.importNoMatch')}
-                  </Typography>
-                ) : (
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 0.5 }}>
-                    {Object.entries(importResult.imported).map(([table, count]) => (
-                      <Chip
-                        key={table}
-                        size="small"
-                        color="success"
-                        variant="outlined"
-                        label={`${table}: ${t('settings.data.importRowCount', { count })}`}
-                        sx={{ fontFamily: 'monospace', fontSize: '0.72rem' }}
-                      />
-                    ))}
-                  </Box>
-                )}
-              </Alert>
+              <Alert type="success" style={{ marginTop: 16 }} icon={<CheckCircleOutlineIcon aria-hidden />} title={
+                <Box>
+                  <Text variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
+                    {t('settings.data.importSuccess', { mode: importResult.mode })}
+                  </Text>
+                  {Object.keys(importResult.imported).length === 0 ? (
+                    <Text variant="caption" color="text.secondary">
+                      {t('settings.data.importNoMatch')}
+                    </Text>
+                  ) : (
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 0.5 }}>
+                      {Object.entries(importResult.imported).map(([table, count]) => (
+                        <Tag
+                          key={table}
+                          variant="outlined"
+                          color="success"
+                          style={{ fontFamily: 'monospace', fontSize: '0.72rem' }}
+                        >
+                          {`${table}: ${t('settings.data.importRowCount', { count })}`}
+                        </Tag>
+                      ))}
+                    </Box>
+                  )}
+                </Box>
+              } />
             )}
 
             {importError && (
-              <Alert severity="error" sx={{ mt: 2 }}>
-                {importError}
-              </Alert>
+              <Alert type="error" style={{ marginTop: 16 }} title={importError} />
             )}
-          </Paper>
-        </Grid>
-      </Grid>
+          </Box>
+        </Box>
+      </Box>
     </Box>
   )
 }
@@ -1353,44 +1352,49 @@ function AssetCategorySettings() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
-        <Typography variant="h6">{t('settings.assetCategory.configTitle')}</Typography>
+        <Text variant="h6">{t('settings.assetCategory.configTitle')}</Text>
         {canEdit && (
           <Box sx={{ display: 'flex', gap: 1 }}>
-            <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>
-            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('settings.assetCategory.addBtn')}</Button>
+            <Button icon={<UploadIcon aria-hidden />} onClick={openImport}>{t('common.action.import')}</Button>
+            <Button type="primary" icon={<AddIcon aria-hidden />} onClick={openCreate}>{t('settings.assetCategory.addBtn')}</Button>
           </Box>
         )}
       </Box>
-      <Paper variant="outlined" sx={{ flex: 1, minHeight: 240, overflow: 'auto' }}>
+      <Box sx={{ ...PANEL, flex: 1, minHeight: 240, overflow: 'auto' }}>
         {categories.length === 0 ? (
-          <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{t('settings.assetCategory.empty')}</Typography>
+          <Text variant="body2" color="text.secondary" sx={{ p: 2 }}>{t('settings.assetCategory.empty')}</Text>
         ) : categories.map((c, i) => (
           <Box key={c.id} sx={{ display: 'flex', alignItems: 'center', px: 2, py: 1.25,
             borderBottom: i < categories.length - 1 ? '1px solid' : 'none', borderColor: 'divider' }}>
-            <Typography sx={{ flex: 1 }}>{c.name}</Typography>
+            <Text sx={{ flex: 1 }}>{c.name}</Text>
             {canEdit && (
               <>
-                <IconButton size="small" onClick={() => openEdit(c)}><EditIcon fontSize="small" /></IconButton>
-                <IconButton size="small" color="error" onClick={() => setDeleteConfirm(c)}><DeleteIcon fontSize="small" /></IconButton>
+                <Button type="text" size="small" aria-label={t('common.action.edit')} icon={<EditIcon aria-hidden />} onClick={() => openEdit(c)} />
+                <Button type="text" size="small" danger aria-label={t('common.action.delete')} icon={<DeleteIcon aria-hidden />} onClick={() => setDeleteConfirm(c)} />
               </>
             )}
           </Box>
         ))}
-      </Paper>
+      </Box>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{editing ? t('settings.assetCategory.dialogEdit') : t('settings.assetCategory.dialogCreate')}</DialogTitle>
-        <DialogContent>
-          <TextField fullWidth required label={t('settings.assetCategory.categoryLabel')} value={name}
-            onChange={e => setName(e.target.value)} sx={{ mt: 1 }}
-            onKeyDown={e => e.key === 'Enter' && handleSave()} />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSave}
-            disabled={createMutation.isPending || updateMutation.isPending}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
+      <Modal
+        open={dialogOpen}
+        title={editing ? t('settings.assetCategory.dialogEdit') : t('settings.assetCategory.dialogCreate')}
+        width={360}
+        onCancel={() => setDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={handleSave} disabled={createMutation.isPending || updateMutation.isPending}>
+            {t('common.action.save')}
+          </Button>,
+        ]}
+      >
+        <Box sx={{ pt: 1 }}>
+          <Field label={t('settings.assetCategory.categoryLabel')} required>
+            <Input value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleSave()} />
+          </Field>
+        </Box>
+      </Modal>
 
       <ConfirmDialog open={!!deleteConfirm} title={t('settings.assetCategory.deleteCategory')}
         message={t('settings.assetCategory.confirmDeleteFull', { name: deleteConfirm?.name })}
@@ -1523,48 +1527,55 @@ function TechStackSettings() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
-        <Typography variant="h6">{t('settings.techStack.configTitle')}</Typography>
+        <Text variant="h6">{t('settings.techStack.configTitle')}</Text>
         {canEdit && (
           <Box sx={{ display: 'flex', gap: 1 }}>
-            <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('common.action.import')}</Button>
-            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('settings.techStack.addBtn')}</Button>
+            <Button icon={<UploadIcon aria-hidden />} onClick={openImport}>{t('common.action.import')}</Button>
+            <Button type="primary" icon={<AddIcon aria-hidden />} onClick={openCreate}>{t('settings.techStack.addBtn')}</Button>
           </Box>
         )}
       </Box>
-      <Paper variant="outlined" sx={{ flex: 1, minHeight: 240, overflow: 'auto' }}>
+      <Box sx={{ ...PANEL, flex: 1, minHeight: 240, overflow: 'auto' }}>
         {items.length === 0 ? (
-          <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{t('settings.techStack.empty')}</Typography>
+          <Text variant="body2" color="text.secondary" sx={{ p: 2 }}>{t('settings.techStack.empty')}</Text>
         ) : items.map((ts, i) => (
           <Box key={ts.id} sx={{ display: 'flex', alignItems: 'center', px: 2, py: 1.25,
             borderBottom: i < items.length - 1 ? '1px solid' : 'none', borderColor: 'divider',
             opacity: ts.is_active ? 1 : 0.5 }}>
-            <Typography sx={{ flex: 1 }}>{ts.name}</Typography>
-            <Chip size="small" label={ts.is_active ? t('common.action.enable') : t('common.action.disable')} color={ts.is_active ? 'success' : 'default'}
+            <Text sx={{ flex: 1 }}>{ts.name}</Text>
+            <Tag color={ts.is_active ? 'success' : 'default'}
               onClick={canEdit ? () => toggleMutation.mutate({ id: ts.id, is_active: !ts.is_active }) : undefined}
-              sx={{ cursor: canEdit ? 'pointer' : 'default', mr: 1 }} />
+              style={{ cursor: canEdit ? 'pointer' : 'default', marginInlineEnd: 8 }}>
+              {ts.is_active ? t('common.action.enable') : t('common.action.disable')}
+            </Tag>
             {canEdit && (
               <>
-                <IconButton size="small" onClick={() => openEdit(ts)}><EditIcon fontSize="small" /></IconButton>
-                <IconButton size="small" color="error" onClick={() => setDeleteConfirm(ts)}><DeleteIcon fontSize="small" /></IconButton>
+                <Button type="text" size="small" aria-label={t('common.action.edit')} icon={<EditIcon aria-hidden />} onClick={() => openEdit(ts)} />
+                <Button type="text" size="small" danger aria-label={t('common.action.delete')} icon={<DeleteIcon aria-hidden />} onClick={() => setDeleteConfirm(ts)} />
               </>
             )}
           </Box>
         ))}
-      </Paper>
+      </Box>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{editing ? t('settings.techStack.dialogEdit') : t('settings.techStack.dialogCreate')}</DialogTitle>
-        <DialogContent>
-          <TextField fullWidth required label={t('settings.techStack.nameLabel')} value={name}
-            onChange={e => setName(e.target.value)} sx={{ mt: 1 }}
-            onKeyDown={e => e.key === 'Enter' && handleSave()} />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSave}
-            disabled={createMutation.isPending || updateMutation.isPending}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
+      <Modal
+        open={dialogOpen}
+        title={editing ? t('settings.techStack.dialogEdit') : t('settings.techStack.dialogCreate')}
+        width={360}
+        onCancel={() => setDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={handleSave} disabled={createMutation.isPending || updateMutation.isPending}>
+            {t('common.action.save')}
+          </Button>,
+        ]}
+      >
+        <Box sx={{ pt: 1 }}>
+          <Field label={t('settings.techStack.nameLabel')} required>
+            <Input value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleSave()} />
+          </Field>
+        </Box>
+      </Modal>
 
       <ConfirmDialog open={!!deleteConfirm} title={t('settings.techStack.dialogEdit')}
         message={t('settings.techStack.confirmDelete', { name: deleteConfirm?.name })}
@@ -1639,24 +1650,23 @@ function WeComBindSettings() {
 
   return (
     <Box>
-      <Typography variant="h6" sx={{ mb: 3 }}>
+      <Text variant="h6" sx={{ mb: 3 }}>
         {t('settings.wecomBind.title')}
-      </Typography>
+      </Text>
 
       {isLoading ? (
-        <Typography color="text.secondary">{t('common.message.loading')}</Typography>
+        <Text color="text.secondary">{t('common.message.loading')}</Text>
       ) : isBound ? (
-        <Paper variant="outlined" sx={{ p: 3 }}>
+        <Box sx={{ ...PANEL, p: 3 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <Box>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+              <Text variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
                 {t('settings.wecomBind.boundAs')}
-              </Typography>
-              <Chip label={profile?.wecom_user_id} color="success" size="small" />
+              </Text>
+              <Tag color="success">{profile?.wecom_user_id}</Tag>
             </Box>
             <Button
-              variant="outlined"
-              color="error"
+              danger
               size="small"
               onClick={() => unbindMutation.mutate()}
               disabled={unbindMutation.isPending}
@@ -1664,19 +1674,19 @@ function WeComBindSettings() {
               {t('settings.wecomBind.unbind')}
             </Button>
           </Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+          <Text variant="body2" color="text.secondary" sx={{ mt: 2 }}>
             {t('settings.wecomBind.boundHint')}
-          </Typography>
-        </Paper>
+          </Text>
+        </Box>
       ) : (
-        <Paper variant="outlined" sx={{ p: 3 }}>
-          <Typography variant="body2" sx={{ mb: 2 }}>
+        <Box sx={{ ...PANEL, p: 3 }}>
+          <Text variant="body2" sx={{ mb: 2 }}>
             {t('settings.wecomBind.unboundHint')}
-          </Typography>
-          <Button variant="contained" onClick={handleBind}>
+          </Text>
+          <Button type="primary" onClick={handleBind}>
             {t('settings.wecomBind.bind')}
           </Button>
-        </Paper>
+        </Box>
       )}
     </Box>
   )
@@ -1729,24 +1739,24 @@ function PasskeySettings() {
   return (
     <Box sx={{ maxWidth: 600 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center' }}>
+        <Text variant="h6" sx={{ display: 'flex', alignItems: 'center' }}>
           {t('settings.passkey.title')}
           {!isLoading && passkeys.length === 1 && <InfoHint title={t('settings.passkey.addSecondDevice')} />}
-        </Typography>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd} disabled={!window.PublicKeyCredential}>
+        </Text>
+        <Button type="primary" icon={<AddIcon aria-hidden />} onClick={handleAdd} disabled={!window.PublicKeyCredential}>
           {t('settings.passkey.add')}
         </Button>
       </Box>
       {!window.PublicKeyCredential && (
-        <Typography variant="body2" color="warning.main" sx={{ mb: 2 }}>
+        <Text variant="body2" color="warning.main" sx={{ mb: 2 }}>
           {t('settings.passkey.notSupported')}
-        </Typography>
+        </Text>
       )}
       {/* With a single Passkey, losing that device locks the account out. */}
       {isLoading ? (
-        <Typography variant="body2" color="text.secondary">{t('common.message.loading')}</Typography>
+        <Text variant="body2" color="text.secondary">{t('common.message.loading')}</Text>
       ) : passkeys.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">{t('settings.passkey.empty')}</Typography>
+        <Text variant="body2" color="text.secondary">{t('settings.passkey.empty')}</Text>
       ) : (
         <Table
           size="small"
@@ -1771,9 +1781,7 @@ function PasskeySettings() {
               align: 'right' as const,
               render: (_, pk: PasskeyInfo) => (
                 <Tooltip title={t('common.action.delete')}>
-                  <IconButton size="small" color="error" onClick={() => setDeleteConfirm(pk.id)}>
-                    <DeleteIcon fontSize="small" />
-                  </IconButton>
+                  <Button type="text" size="small" danger aria-label={t('common.action.delete')} icon={<DeleteIcon aria-hidden />} onClick={() => setDeleteConfirm(pk.id)} />
                 </Tooltip>
               ),
             },
@@ -1782,25 +1790,29 @@ function PasskeySettings() {
       )}
 
       {/* Name dialog for new passkey */}
-      <Dialog open={nameDialogOpen} onClose={() => setNameDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{t('settings.passkey.nameDialogTitle')}</DialogTitle>
-        <DialogContent>
-          <TextField
-            autoFocus fullWidth
-            label={t('settings.passkey.namePlaceholder')}
-            value={passkeyName}
-            onChange={(e) => setPasskeyName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmAdd() }}
-            sx={{ mt: 1 }}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setNameDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleConfirmAdd} disabled={addMutation.isPending}>
+      <Modal
+        open={nameDialogOpen}
+        title={t('settings.passkey.nameDialogTitle')}
+        width={360}
+        onCancel={() => setNameDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setNameDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={handleConfirmAdd} disabled={addMutation.isPending}>
             {addMutation.isPending ? t('common.action.saving') : t('settings.passkey.register')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Button>,
+        ]}
+      >
+        <Box sx={{ pt: 1 }}>
+          <Field label={t('settings.passkey.namePlaceholder')}>
+            <Input
+              autoFocus
+              value={passkeyName}
+              onChange={(e) => setPasskeyName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmAdd() }}
+            />
+          </Field>
+        </Box>
+      </Modal>
 
       <ConfirmDialog
         open={deleteConfirm !== null}

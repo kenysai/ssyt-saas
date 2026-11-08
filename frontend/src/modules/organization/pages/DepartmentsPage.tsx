@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Alert, Box, Button, CircularProgress, IconButton, Tooltip } from '@mui/material'
-import { Add as AddIcon, Refresh as RefreshIcon, Upload as UploadIcon } from '@mui/icons-material'
+import { Alert, Button, Spin, Tooltip } from 'antd'
+import { PlusOutlined as AddIcon, ReloadOutlined as RefreshIcon, UploadOutlined as UploadIcon } from '@ant-design/icons'
+import { Box } from '@/ui'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { departmentApi, type Department } from '../api'
@@ -59,8 +60,8 @@ export function DepartmentsPage() {
 
   if (isLoading) {
     return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}>
-        <CircularProgress />
+      <Box role="progressbar" aria-label={t('common.label.loading')} sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}>
+        <Spin />
       </Box>
     )
   }
@@ -70,14 +71,12 @@ export function DepartmentsPage() {
       actions={
         <>
           <Tooltip title={t('common.action.refresh')}>
-            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['departments'] })} aria-label={t('common.action.refresh')}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
+            <Button size="small" type="text" onClick={() => queryClient.invalidateQueries({ queryKey: ['departments'] })} aria-label={t('common.action.refresh')} icon={<RefreshIcon aria-hidden />} />
           </Tooltip>
           {canEdit && (
             <>
-              <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => setImportOpen(true)}>{t('deptSettings.action.import')}</Button>
-              <Button variant="contained" startIcon={<AddIcon />} onClick={() => setForm({ editing: null })}>{t('deptSettings.addRoot')}</Button>
+              <Button icon={<UploadIcon aria-hidden />} onClick={() => setImportOpen(true)}>{t('deptSettings.action.import')}</Button>
+              <Button type="primary" icon={<AddIcon aria-hidden />} onClick={() => setForm({ editing: null })}>{t('deptSettings.addRoot')}</Button>
             </>
           )}
         </>
@@ -121,9 +120,9 @@ export function DepartmentsPage() {
         </Box>
         <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, overflow: 'auto' }}>
           {truncation && (
-            <Alert severity="warning" sx={{ m: 2, mb: 0 }}>
-              {t('common.message.dataTruncated', { shown: truncation.shown, total: truncation.total })}
-            </Alert>
+            <Box sx={{ m: 2, mb: 0 }}>
+              <Alert type="warning" showIcon title={t('common.message.dataTruncated', { shown: truncation.shown, total: truncation.total })} />
+            </Box>
           )}
           <DeptDetailPanel
             departmentId={selected?.id}

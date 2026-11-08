@@ -1,9 +1,13 @@
 import { useMemo, useState } from 'react'
-import { Alert, Box, Button, Chip, CircularProgress, Paper, Typography } from '@mui/material'
-import { Add as AddIcon, AssignmentTurnedIn as RecordIcon, BusinessCenter as JobIcon, Schedule as PendingIcon } from '@mui/icons-material'
+import { Alert, Button, Spin, Tag } from 'antd'
+import {
+  CheckSquareOutlined as RecordIcon, ClockCircleOutlined as PendingIcon, PlusOutlined as AddIcon, ProjectOutlined as JobIcon,
+} from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'
+import { Box, Text } from '@/ui'
+import palette from '@/theme/palette'
 import { interviewApi, type CandidateDetail, type Interview } from '../api'
 import { groupInterviewsByJob, nextRoundNumber, type InterviewFormMode } from '../interviewUtils'
 import { errorMessage, isBrokenResponse, listOf } from '../utils'
@@ -58,33 +62,41 @@ export function InterviewPanel({ candidate, canEdit }: InterviewPanelProps) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-          <RecordIcon fontSize="small" color="primary" />
+        <Text variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+          <RecordIcon style={{ fontSize: 20, color: palette.primary.main }} />
           {t('recruit.label.interviewTotal', { count: interviews.length })}
-          {waiting > 0 && <Chip size="small" icon={<PendingIcon />} label={t('recruit.label.interviewWaiting', { count: waiting })} />}
-        </Typography>
+          {waiting > 0 && <Tag icon={<PendingIcon />}>{t('recruit.label.interviewWaiting', { count: waiting })}</Tag>}
+        </Text>
         {canEdit && !inPool && (
-          <Button size="small" variant="contained" startIcon={<AddIcon />} onClick={() => setForm({ mode: 'schedule' })}>{t('recruit.action.scheduleInterview')}</Button>
+          <Button size="small" type="primary" icon={<AddIcon aria-hidden />} onClick={() => setForm({ mode: 'schedule' })}>{t('recruit.action.scheduleInterview')}</Button>
         )}
       </Box>
-      {canEdit && inPool && <Alert severity="info">{t('recruit.message.poolNoInterview')}</Alert>}
+      {canEdit && inPool && <Alert type="info" title={t('recruit.message.poolNoInterview')} />}
 
-      {isLoading && <Box sx={{ py: 4, display: 'flex', justifyContent: 'center' }}><CircularProgress size={24} /></Box>}
+      {isLoading && (
+        <Box role="progressbar" aria-label={t('common.label.loading')} sx={{ py: 4, display: 'flex', justifyContent: 'center' }}>
+          <Spin />
+        </Box>
+      )}
       {!isLoading && loadFailed && <LoadErrorAlert onRetry={() => queryClient.invalidateQueries({ queryKey: ['interviews'] })} />}
       {!isLoading && !loadFailed && interviews.length === 0 && (
-        <Paper variant="outlined" sx={{ p: 3, textAlign: 'center' }}>
-          <Typography variant="body2" color="text.secondary">{t('recruit.message.noInterviews')}</Typography>
-        </Paper>
+        <Box sx={{ p: 3, textAlign: 'center', border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
+          <Text variant="body2" color="text.secondary">{t('recruit.message.noInterviews')}</Text>
+        </Box>
       )}
 
       {!loadFailed && groups.map((g) => (
         <Box key={g.key} sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
           {groups.length > 1 && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pt: 1, borderBottom: 1, borderColor: 'divider', borderStyle: 'dashed', pb: 0.5 }}>
-              <JobIcon sx={{ fontSize: 14 }} />
+            <Text
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pt: 1, borderBottom: 1, borderColor: 'divider', borderStyle: 'dashed', pb: 0.5 }}
+            >
+              <JobIcon style={{ fontSize: 14 }} />
               <b>{g.jobTitle}</b>
               {g.projectTeamName && <span>· {g.projectTeamName}</span>}
-            </Typography>
+            </Text>
           )}
           {g.items.map((i) => (
             <InterviewCard

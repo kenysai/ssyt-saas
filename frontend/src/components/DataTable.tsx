@@ -9,7 +9,6 @@ import type {
   RowModel,
   SortModel,
 } from './table/types'
-import type { SxProps, Theme } from '@mui/material'
 import type { ColumnsType } from 'antd/es/table'
 import { useTranslation } from 'react-i18next'
 import { Box, Text, sxClass, type Sx } from '@/ui'
@@ -75,7 +74,7 @@ interface DataTableProps<R extends RowModel> {
   // until each page moves to `AntDataTable`; `hideFooter` hides the pagination bar.
   hideFooter?: boolean
   slots?: { noRowsOverlay?: () => ReactNode }
-  sx?: SxProps<Theme>
+  sx?: Sx
 }
 
 // Compares two cell values the way the grid did: numbers by value, text by locale and digits.
@@ -89,8 +88,8 @@ function compareValues(a: unknown, b: unknown): number {
 
 const isBlank = (value: unknown) => value == null || value === ''
 
-const asStyleObject = (sx: SxProps<Theme> | undefined): Record<string, unknown> | undefined => {
-  if (!sx || typeof sx === 'function') return undefined
+const asStyleObject = (sx: Sx): Record<string, unknown> | undefined => {
+  if (!sx) return undefined
   return (Array.isArray(sx) ? Object.assign({}, ...sx.filter((part) => typeof part === 'object')) : sx) as Record<string, unknown>
 }
 

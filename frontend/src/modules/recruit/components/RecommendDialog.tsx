@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItemButton, ListItemText, TextField, Typography } from '@mui/material'
+import { Alert, Button, Input, Modal } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trans, useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { candidateApi, jobApi, type CandidateDetail, type Job } from '../api'
 import { errorMessage, listOf } from '../utils'
 
@@ -11,6 +12,15 @@ interface RecommendDialogProps {
   onClose: () => void
   onSaved?: () => void
 }
+
+// One row of the vacancy list, chosen or not; the chosen one keeps the highlight the list had.
+const rowSx = (selected: boolean) => ({
+  px: 2,
+  py: 1,
+  cursor: 'pointer',
+  bgcolor: selected ? 'rgba(79, 70, 229, 0.10)' : 'transparent',
+  '&:hover': { bgcolor: selected ? 'rgba(79, 70, 229, 0.14)' : 'rgba(0, 0, 0, 0.04)' },
+})
 
 // Moves a rejected candidate, or one from the talent pool, to another vacancy that is still hiring; the status
 // goes back to "review".
@@ -43,58 +53,83 @@ export function RecommendDialog({ candidate, onClose, onSaved }: RecommendDialog
   })
 
   return (
-    <Dialog open onClose={mutation.isPending ? undefined : onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{t(activating ? 'recruit.dialog.activate' : 'recruit.dialog.recommend')}</DialogTitle>
-      <DialogContent>
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Alert severity="info">
-            {activating ? (
-              t('recruit.dialog.activateHint')
-            ) : (
-              <Trans
-                i18nKey="recruit.dialog.recommendHint"
-                values={{ job: candidate.job_title || '—', team: candidate.project_team_name ? `（${candidate.project_team_name}）` : '' }}
-                components={{ b: <b /> }}
-              />
-            )}
-          </Alert>
-          <TextField autoFocus label={t('recruit.filter.searchJob')} fullWidth value={query} onChange={(e) => setQuery(e.target.value)} />
-          <List dense sx={{ maxHeight: 260, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1, py: 0 }}>
-            {isLoading && <Typography sx={{ p: 2 }} color="text.secondary">{t('common.message.loading')}</Typography>}
-            {!isLoading && jobs.length === 0 && (
-              <Typography sx={{ p: 2 }} color="text.secondary" align="center">{t('recruit.message.noOpenJob')}</Typography>
-            )}
-            {jobs.map((j) => (
-              <ListItemButton key={j.id} selected={picked?.id === j.id} onClick={() => setPicked(j)}>
-                <ListItemText
-                  primary={j.title}
-                  secondary={`${j.project_team_name || '—'} · ${j.base_location || '—'} · ${j.department || '—'}`}
-                />
-              </ListItemButton>
-            ))}
-          </List>
-          <TextField
-            label={t('recruit.field.recommendNote')}
+    <Modal
+      open
+      title={t(activating ? 'recruit.dialog.activate' : 'recruit.dialog.recommend')}
+      width={640}
+      onCancel={mutation.isPending ? undefined : onClose}
+      footer={[
+        <Button key="cancel" onClick={onClose} disabled={mutation.isPending}>{t('common.action.cancel')}</Button>,
+        <Button key="ok" type="primary" onClick={() => mutation.mutate()} disabled={!picked || mutation.isPending}>
+          {t(activating ? 'recruit.action.activate' : 'recruit.action.recommend')}
+        </Button>,
+      ]}
+    >
+      <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Alert
+          type="info"
+          showIcon
+          title={activating ? (
+            t('recruit.dialog.activateHint')
+          ) : (
+            <Trans
+              i18nKey="recruit.dialog.recommendHint"
+              values={{ job: candidate.job_title || '—', team: candidate.project_team_name ? `（${candidate.project_team_name}）` : '' }}
+              components={{ b: <b /> }}
+            />
+          )}
+        />
+        <Field label={t('recruit.filter.searchJob')}>
+          <Input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} />
+        </Field>
+        {/* One of these vacancies is the one: the rows are the choices, the chosen row is marked. */}
+        <Box
+          role="radiogroup"
+          aria-label={t('recruit.filter.searchJob')}
+          sx={{ maxHeight: 260, overflow: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: '6px', py: 0 }}
+        >
+          {isLoading && <Text sx={{ p: 2 }} color="text.secondary">{t('common.message.loading')}</Text>}
+          {!isLoading && jobs.length === 0 && (
+            <Text sx={{ p: 2 }} color="text.secondary" align="center">{t('recruit.message.noOpenJob')}</Text>
+          )}
+          {jobs.map((j) => (
+            <Box
+              key={j.id}
+              role="radio"
+              tabIndex={0}
+              aria-checked={picked?.id === j.id}
+              aria-label={j.title}
+              sx={rowSx(picked?.id === j.id)}
+              onClick={() => setPicked(j)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                setPicked(j)
+              }}
+            >
+              <Text variant="body2">{j.title}</Text>
+              <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                {`${j.project_team_name || '—'} · ${j.base_location || '—'} · ${j.department || '—'}`}
+              </Text>
+            </Box>
+          ))}
+        </Box>
+        <Field label={t('recruit.field.recommendNote')}>
+          <Input.TextArea
+            autoSize={{ minRows: 2 }}
             placeholder={t('recruit.placeholder.recommendNote')}
-            multiline
-            minRows={2}
-            fullWidth
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
-          {picked && (
-            <Alert severity="warning">
-              {t(activating ? 'recruit.label.willActivateTo' : 'recruit.label.willRecommendTo', { job: picked.title, team: picked.project_team_name || '—' })}
-            </Alert>
-          )}
-        </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={mutation.isPending}>{t('common.action.cancel')}</Button>
-        <Button variant="contained" onClick={() => mutation.mutate()} disabled={!picked || mutation.isPending}>
-          {t(activating ? 'recruit.action.activate' : 'recruit.action.recommend')}
-        </Button>
-      </DialogActions>
-    </Dialog>
+        </Field>
+        {picked && (
+          <Alert
+            type="warning"
+            showIcon
+            title={t(activating ? 'recruit.label.willActivateTo' : 'recruit.label.willRecommendTo', { job: picked.title, team: picked.project_team_name || '—' })}
+          />
+        )}
+      </Box>
+    </Modal>
   )
 }

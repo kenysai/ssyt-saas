@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, IconButton, TextField, Tooltip,
-} from '@mui/material'
-import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon } from '@mui/icons-material'
+import { Button, Checkbox, Input, Modal, Tag, Tooltip } from 'antd'
+import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { ConfirmDialog, DataTable, useToast } from '@/components'
+import { Box, Field, Text, type Sx } from '@/ui'
 import { apiErrorMessage } from '@/utils/apiError'
 import { invoiceApi, type InvoiceSeller, type InvoiceSellerInput } from '../api'
 
@@ -14,6 +13,10 @@ const emptySeller: InvoiceSellerInput = {
   name: '', address: '', phone: '', fax: '', vat_number: '', bank_name: '', bank_address: '', bank_account: '',
   account_name: '', swift_code: '', invoice_suffix: 'SH', is_default: false,
 }
+
+// The form's two columns: one field on a narrow screen, two from `sm` up, and a `wide` field across both.
+const FORM: Sx = { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 2, pt: 1 }
+const WIDE: Sx = { gridColumn: { sm: '1 / -1' } }
 
 export function SellerManager() {
   const { t } = useTranslation()
@@ -63,13 +66,22 @@ export function SellerManager() {
     setDialogOpen(true)
   }
   const field = (key: keyof InvoiceSellerInput, label: string, extra: { multiline?: boolean; required?: boolean; max?: number; sm?: number } = {}) => (
-    <Grid size={{ xs: 12, sm: extra.sm ?? 6 }}>
-      <TextField
-        label={label} fullWidth required={extra.required} multiline={extra.multiline} minRows={extra.multiline ? 2 : undefined}
-        value={form[key] as string} onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-        slotProps={{ htmlInput: { maxLength: extra.max } }}
-      />
-    </Grid>
+    <Field label={label} required={extra.required} sx={extra.sm === 12 ? WIDE : undefined}>
+      {extra.multiline ? (
+        <Input.TextArea
+          autoSize={{ minRows: 2 }}
+          maxLength={extra.max}
+          value={form[key] as string}
+          onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+        />
+      ) : (
+        <Input
+          maxLength={extra.max}
+          value={form[key] as string}
+          onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+        />
+      )}
+    </Field>
   )
 
   const columns: ColumnDef<InvoiceSeller>[] = useMemo(() => [
@@ -79,21 +91,17 @@ export function SellerManager() {
     {
       field: 'is_default', headerName: t('invoice.column.default'), width: 84,
       renderCell: (params) => (params.row.is_default
-        ? <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}><Chip size="small" color="primary" label={t('invoice.column.default')} /></Box>
+        ? <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}><Tag color="processing">{t('invoice.column.default')}</Tag></Box>
         : null),
     },
     {
       field: 'actions', headerName: t('invoice.column.actions'), width: 80, sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <IconButton size="small" title={t('invoice.action.editSeller')} aria-label={t('invoice.action.editSeller')} onClick={() => openEdit(params.row)}>
-            <EditIcon fontSize="small" />
-          </IconButton>
+          <Button type="text" size="small" title={t('invoice.action.editSeller')} aria-label={t('invoice.action.editSeller')} onClick={() => openEdit(params.row)} icon={<EditOutlined aria-hidden />} />
           <Tooltip title={params.row.is_default ? t('invoice.message.defaultSellerHint') : t('invoice.action.deleteSeller')}>
             <span>
-              <IconButton size="small" color="error" disabled={params.row.is_default} aria-label={t('invoice.action.deleteSeller')} onClick={() => setDeleting(params.row)}>
-                <DeleteIcon fontSize="small" />
-              </IconButton>
+              <Button type="text" size="small" danger disabled={params.row.is_default} aria-label={t('invoice.action.deleteSeller')} onClick={() => setDeleting(params.row)} icon={<DeleteOutlined aria-hidden />} />
             </span>
           </Tooltip>
         </Box>
@@ -104,42 +112,47 @@ export function SellerManager() {
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>{t('invoice.action.newSeller')}</Button>
+        <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={openCreate}>{t('invoice.action.newSeller')}</Button>
       </Box>
       <Box sx={{ height: 420 }}>
         <DataTable rows={sellers} columns={columns} loading={isFetching} hideFooter />
       </Box>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>{editing ? t('invoice.dialog.sellerEdit') : t('invoice.dialog.sellerCreate')}</DialogTitle>
-        <DialogContent>
-          <Grid container spacing={2} sx={{ pt: 1 }}>
-            {field('name', t('invoice.field.sellerName'), { required: true, max: 255, sm: 12 })}
-            {field('address', t('invoice.field.sellerAddress'), { multiline: true, max: 1000, sm: 12 })}
-            {field('phone', t('invoice.field.phone'), { max: 100 })}
-            {field('fax', t('invoice.field.fax'), { max: 100 })}
-            {field('vat_number', t('invoice.field.vatNumber'), { max: 100 })}
-            {field('invoice_suffix', t('invoice.field.suffix'), { max: 10 })}
-            {field('bank_name', t('invoice.field.bankName'), { max: 255 })}
-            {field('swift_code', t('invoice.field.swiftCode'), { max: 50 })}
-            {field('bank_address', t('invoice.field.bankAddress'), { multiline: true, max: 1000, sm: 12 })}
-            {field('bank_account', t('invoice.field.bankAccount'), { max: 100 })}
-            {field('account_name', t('invoice.field.accountName'), { max: 255 })}
-            <Grid size={{ xs: 12 }}>
-              <FormControlLabel
-                control={<Checkbox checked={form.is_default} disabled={!!editing?.is_default} onChange={(e) => setForm({ ...form, is_default: e.target.checked })} />}
-                label={t('invoice.field.isDefault')}
-              />
-            </Grid>
-          </Grid>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" disabled={!form.name.trim() || saveMutation.isPending} onClick={() => saveMutation.mutate(form)}>
+      <Modal
+        open={dialogOpen}
+        title={editing ? t('invoice.dialog.sellerEdit') : t('invoice.dialog.sellerCreate')}
+        width={640}
+        onCancel={() => setDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" disabled={!form.name.trim() || saveMutation.isPending} onClick={() => saveMutation.mutate(form)}>
             {t('common.action.save')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Button>,
+        ]}
+      >
+        <Box sx={FORM}>
+          {field('name', t('invoice.field.sellerName'), { required: true, max: 255, sm: 12 })}
+          {field('address', t('invoice.field.sellerAddress'), { multiline: true, max: 1000, sm: 12 })}
+          {field('phone', t('invoice.field.phone'), { max: 100 })}
+          {field('fax', t('invoice.field.fax'), { max: 100 })}
+          {field('vat_number', t('invoice.field.vatNumber'), { max: 100 })}
+          {field('invoice_suffix', t('invoice.field.suffix'), { max: 10 })}
+          {field('bank_name', t('invoice.field.bankName'), { max: 255 })}
+          {field('swift_code', t('invoice.field.swiftCode'), { max: 50 })}
+          {field('bank_address', t('invoice.field.bankAddress'), { multiline: true, max: 1000, sm: 12 })}
+          {field('bank_account', t('invoice.field.bankAccount'), { max: 100 })}
+          {field('account_name', t('invoice.field.accountName'), { max: 255 })}
+          <Box sx={WIDE}>
+            <Checkbox
+              checked={form.is_default}
+              disabled={!!editing?.is_default}
+              onChange={(e) => setForm({ ...form, is_default: e.target.checked })}
+            >
+              <Text variant="body2">{t('invoice.field.isDefault')}</Text>
+            </Checkbox>
+          </Box>
+        </Box>
+      </Modal>
 
       <ConfirmDialog
         open={!!deleting}

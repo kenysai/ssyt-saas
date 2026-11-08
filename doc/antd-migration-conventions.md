@@ -76,3 +76,107 @@
 
 每个阶段一个提交，提交信息写清楚"改了什么、为什么、测试怎么验证"。
 每个阶段结束必须 `make test-web` 全绿。
+
+## 5. 表单与弹窗（阶段 4）
+
+### 字段一律 `@/ui` 的 `Field` 包一个 antd 控件
+
+```tsx
+import { Input, Select } from 'antd'
+import { Field } from '@/ui'
+
+<Field label={t('employee.field.name')} required error={!!errors.name} helperText={errors.name}>
+  <Input value={form.name} onChange={(e) => …} />
+</Field>
+```
+
+`Field` 用真的 `<label for>` 指向控件，所以 `getByLabelText('姓名')` 仍然成立；
+必填星号是标签的 CSS 装饰（`::after`），**不进可及名**——测试里的 `getByLabelText('姓名')`
+和 `getByLabelText('姓名', { exact: false })` 都还能用，可及名保持与文案完全一致。
+
+| MUI | antd |
+| --- | --- |
+| `TextField`（单行） | `Field` + `Input` |
+| `TextField multiline minRows rows maxRows` | `Field` + `Input.TextArea autoSize={{ minRows, maxRows }}` |
+| `TextField type="date" \| "number" \| "password"` | `Field` + `Input type=…` / `Input.Password`（保持原生 date，E2E 的 `fill` 才照旧可用） |
+| `TextField InputProps={{ startAdornment, endAdornment }}` | `Input prefix / suffix` |
+| `TextField InputLabelProps={{ shrink: true }}` | 删掉（antd 没有浮动标签） |
+| `TextField select` + `MenuItem` | `Field` + `Select`（`options` 或 `<Select.Option>`） |
+| `TextField size="small"` | 删掉（主题 `controlHeight` 已经是 32） |
+| `FormControl` + `InputLabel` + `Select` + `MenuItem` | `Field` + `Select` |
+| `FormControlLabel control={<Checkbox/>} label={x}` | `<Checkbox>{x}</Checkbox>`（可及名来自子节点文本） |
+| `FormControlLabel control={<Switch/>} label={x}` | `<Switch aria-label={x} />` + 旁边的 `<Text>`（Switch 自己不带文案） |
+| `RadioGroup` / `Radio` | `Radio.Group` / `Radio` |
+| `Autocomplete`（自由输入 + 建议） | `AutoComplete`；只是下拉选择就 `Select showSearch` |
+| `ToggleButtonGroup`（互斥） | 一排 antd `Button`，选中项 `type="primary"` 并写 `aria-pressed`——保持 `getByRole('button', { name })` |
+| `Slider` | antd `Slider` |
+| `Dialog` + `DialogTitle/Content/Actions` | `Modal`（`title`、children、`footer={[<Button key="cancel"/>, <Button key="ok"/>]}`） |
+| `Dialog fullWidth maxWidth="xs\|sm\|md\|lg"` | `Modal width={360\|480\|640\|800}` |
+| `DialogActions` 里的确认按钮 | `type="primary"`，原来是 `color="error"` 的加 `danger` |
+| `onClose` | `onCancel`（antd 的 `Modal` 由 `onCancel` 处理遮罩与 Esc） |
+
+### 不许做的事（阶段 4 增补）
+
+- **不引入 `Form` / `Form.Item` 校验**：现有校验是页面自己算的（`error`、`helperText`、
+  提交时 toast），换成 antd 的校验规则等于重写业务逻辑。`Field` 只负责标签与错误样式。
+- **不改必填标记的文案**：星号原来在文案里（`姓名 *` 的 `span`），现在由 `Field` 画；不要为了
+  好看把星号从文案里删了又手写一个进可及名。
+- **不改按钮文案与 `data-testid`**；弹窗标题仍是可及名，`getByRole('dialog', { name })` 照旧。
+
+### antd 6 的坑（踩过的）
+
+- `Alert` 的主文案是 **`title`**，不是 v5 的 `message`（后者 deprecated，会打 warning）。
+  `severity` 对应 `type`。
+- `Checkbox` **没有 `size`**（那是 MUI 的），也**接不了 `aria-label`**（类型里没有，`title` 也不会成为
+  可及名）。表格单元格里那个「只能靠 aria-label 命名」的勾选框，用 `id` + `@/ui` 的 `HiddenLabel`
+  （`<label htmlFor>` 视觉隐藏）来命名。
+- `Modal` 的关闭按钮自带 `aria-label`（「关闭」/「Close」），不要给自己的取消按钮起同名。
+- `Switch` **可以**接 `aria-label`（可及名就是它），所以 `<Switch aria-label={文案} />` 加旁边一行
+  `Text` 就是 MUI `FormControlLabel + Switch` 的替代。
+- 受控 `Popover`（`trigger="click"` + `open` + `onOpenChange`）的触发器**不要再自己 `onClick` 切换**：
+  内部触发器已经切了一次，再切一次就等于「开了又关」，结果面板停在 `leave-start`、`pointer-events:
+  none`，测试报 `Unable to perform pointer interaction`。要「更多筛选」按钮上的 `aria-expanded`，
+  直接写 `aria-expanded={open}`（`e2e/helpers.ts` 的 `openMoreFilters` 就等这个）。
+- 多选 `Select` 的选项点开面板后**不会自动收起**，所以连点两个选项是正常的；但要点选项本身
+  （`.ant-select-item-option-content` 的文本或 `[title]`），`role="option"` 那份点击无效。
+- `Select` 的 `aria-label` 挂在里面的 `input[role=combobox]` 上，**它的 `value` 永远是空串**：测试里
+  原来写 `getByRole('combobox', {name})` 再断言 `toHaveTextContent(选中项)` 的，要改成
+  `.closest('.ant-select')` 再断言，否则必失败。
+- `Chip color="info"` / `"secondary"` / `"primary"` 在 antd 里没有对应名：`Tag` 认的是
+  `success | processing | warning | error | default`（语义色）或色板名（`blue`、`purple`…）。
+  映射表：`default→default`、`primary→blue`、`secondary→purple`、`info→processing`、
+  `warning/error/success` 同名。
+- `Chip disabled`（点击失效的那种「重试中」）→ `Tag` 没有 `disabled`：写
+  `aria-disabled` + 不传 `onClick`，测试改成「点了不会调用回调」，这比断言 CSS 类更强。
+- `LinearProgress` → `Progress`（`percent` + `size="small"` + `status="exception"|"active"`）；
+  antd 的根节点自带 `role="progressbar"`，`aria-label` 不再需要（也没有这个 prop）。
+- `CircularProgress size={12}` → `Spin size="small"`；MUI 的 `CircularProgress` 是 `role="progressbar"`，
+  `Spin` 不是，所以**只在装饰位置替换**（按钮/标签里的转圈）；页面级加载占位要保留 `role="progressbar"`
+  + `aria-label={t('common.label.loading')}`。
+- `Paper variant="outlined"` → `Box`（`p` + `border: '1px solid'` + `borderColor: 'divider'` +
+  `borderRadius: 1` + `bgcolor: 'background.paper'`）。`Card`/`CardContent` 同理，别再包一层 antd `Card`。
+- antd 图标自带 `role="img"` + `aria-label`（`check-circle` 之类），**会进按钮的可及名**：带文案的按钮里
+  一律 `<Icon aria-hidden />`，图标按钮一律显式写 `aria-label`。否则 `getByRole('button', { name: '编辑' })`
+  会变成 `check-square 编辑`。
+- `Divider` 的 `sx` 不接受（antd 的 `Divider` 只有 `style`/`className`），`my: 2` 用
+  `style={{ margin: '16px 0' }}`。
+
+- `Alert` 的 `message` 只是 deprecated，编译期不报错、单测里只打 warning（`[antd: Alert] message is
+  deprecated`）——但 `npm run lint` 不拦、`make test-web` 也不拦，只有翻日志才看得见。已把 5 个文件
+  （`AnalysisTab`、`ActivatePage`、`StabilityPanel`、`OfferPublicPage`、`InterviewFeedbackPage`）的
+  `message=` 全改 `title=`；阶段 5/6 收尾时再 `grep -rn '<Alert' -A3 src | grep message=` 复核一次。
+- `@/ui` 的 `Text color` 只认调色板**路径**或合法 CSS 颜色：MUI 的 `color="error"` 到这里会编译成
+  `color: error`（无效声明，静默失效），要写 `color="error.main"`。已修 `router.tsx`（3 处）与
+  `ResumeArchivePage.tsx`（1 处）——换组件时这类"属性对得上、值对不上"的地方不会报错，只能靠肉眼过。
+- **antd `Modal` 的入场动画会让"量坐标再拖拽"的用例翻车**（`offers.spec.ts` 签名弹窗，排查了 6 轮）：
+  - `-appear-prepare` / `-appear-start` 期间窗口本身**还没有缩放**（布局盒仍是全尺寸），`-appear-active`
+    才开始 `scale(0.2→1)`。Playwright 的 `boundingBox()` **没有任何 actionability 等待**，
+    很可能在 `-prepare` 那一刻量到"看起来正确、马上要缩"的盒子，随后拖拽坐标在动画期间落到
+    `.ant-modal-wrap` 上。
+  - `locator.click()` / `hover()` 有 stability 检查，所以点按钮没事，只有 `page.mouse.down/move/up`
+    这种裸拖拽会中招。
+  - `maskClosable` 默认是 `true`：落在 wrap 上的 down+click 会走 `onWrapperClick` → `onCancel`，
+    于是"弹窗自己关了"、"按钮不存在了"，报错长得像定位问题。
+  - 修法（两边都要）：弹窗**画布类交互**在 `afterOpenChange` 之前 `pointer-events: none`（`SignaturePad`
+    这么做，E2E 用 `await expect(canvas).toHaveCSS('pointer-events', 'auto')` 当同步点，Playwright 的
+    actionability 天然会等它）；同时误触空白不该丢数据的地方写 `maskClosable={false}`（签名丢了就没了）。

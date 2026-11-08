@@ -2,12 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  Alert, Autocomplete, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel,
-  Grid, IconButton, InputLabel, MenuItem, Select, TextField, Typography,
-} from '@mui/material'
-import { Add as AddIcon, Delete as DeleteIcon, FolderOpen as ProjectImportIcon } from '@mui/icons-material'
-import { Table, Td, Th } from '@/ui'
+import { Alert, AutoComplete, Button, Checkbox, Input, Modal, Select } from 'antd'
+import { DeleteOutlined as DeleteIcon, FolderOpenOutlined as ProjectImportIcon, PlusOutlined as AddIcon } from '@ant-design/icons'
+import { Box, Field, Table, Td, Text, Th, type Sx } from '@/ui'
 import { InfoHint, useToast } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
 import { CURRENCIES, MAX_INVOICE_ITEMS, downloadInvoicePdf, invoiceApi, type CreateInvoiceRequest, type Invoice, type InvoiceDetail } from '../api'
@@ -18,13 +15,22 @@ import type { ItemDraft } from '../draft'
 import { computeTotals, formatMoney, parseHundredths } from '../calc'
 import { draftFromInvoice, filterParties, findParty, initialForm, newItem } from '../draft'
 
+// MUI's 12-column grid as plain CSS: two and three fields to a row from `sm` and `md` up, one below.
+const GRID: Sx = { display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', columnGap: 2, rowGap: 2 }
+const FULL: Sx = { gridColumn: '1 / -1' }
+const HALF: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 6' } }
+const QUARTER: Sx = { gridColumn: { xs: 'span 6', sm: 'span 3' } }
+const THIRD: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 6', md: 'span 4' } }
+
 function SectionTitle({ children, first }: { children: ReactNode; first?: boolean }) {
   return (
-    <Grid size={{ xs: 12 }}>
-      <Typography variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: first ? 0 : 1 }}>
-        {children}
-      </Typography>
-    </Grid>
+    <Text
+      variant="subtitle2"
+      color="text.secondary"
+      sx={{ gridColumn: '1 / -1', borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: first ? 0 : 1 }}
+    >
+      {children}
+    </Text>
   )
 }
 
@@ -70,6 +76,22 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
     [projectList, projectId],
   )
   const projectParty = issuedForProject?.invoice_party ?? null
+  // The saved customers to offer for the Bill To: the ones the typed text matches, the way the list always offered them.
+  // `title` is the name alone: the option itself draws two lines, so the popup's tooltip (and the specs) need the name.
+  const billNameOptions = useMemo(
+    () =>
+      filterParties(parties, form.billName).map((p) => ({
+        value: p.name,
+        title: p.name,
+        label: (
+          <Box sx={{ minWidth: 0 }}>
+            <Text variant="body2" noWrap>{p.name}{p.note ? ` · ${p.note}` : ''}</Text>
+            <Text variant="caption" color="text.secondary" noWrap component="div">{p.address.split('\n')[0]}</Text>
+          </Box>
+        ),
+      })),
+    [parties, form.billName],
+  )
 
   // A project's entity fills the Bill To and stays read-only: the entity is one text, shared by every project that
   // invoices to it, so it is changed in the project (or the invoicing tool), not here.
@@ -224,60 +246,66 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
   }
 
   if (sellersData?.success && sellers.length === 0) {
-    return <Alert severity="info">{t(canManageSellers ? 'invoice.message.noSeller' : 'invoice.message.noSellerAsk')}</Alert>
+    return <Alert type="info" title={t(canManageSellers ? 'invoice.message.noSeller' : 'invoice.message.noSellerAsk')} />
   }
 
   return (
     <Box sx={{ maxWidth: 960 }}>
       {copyFrom && (
-        <Alert severity={copyFrom.status === 'void' ? 'warning' : 'info'} sx={{ mb: 2 }}>
-          {t(copyFrom.status === 'void' ? 'invoice.message.copyVoidHint' : 'invoice.message.copyHint', { no: copyFrom.invoice_no })}
-          {sellerGone && ` ${t('invoice.message.copySellerGone')}`}
-        </Alert>
+        <Alert
+          type={copyFrom.status === 'void' ? 'warning' : 'info'}
+          style={{ marginBottom: 16 }}
+          title={
+            <>
+              {t(copyFrom.status === 'void' ? 'invoice.message.copyVoidHint' : 'invoice.message.copyHint', { no: copyFrom.invoice_no })}
+              {sellerGone && ` ${t('invoice.message.copySellerGone')}`}
+            </>
+          }
+        />
       )}
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1.5 }}>
         <Button
           size="small"
-          variant="outlined"
-          startIcon={<ProjectImportIcon fontSize="small" />}
+          icon={<ProjectImportIcon aria-hidden />}
           onClick={() => setImportDialogOpen(true)}
         >
           {t('projectLink.importFromProject')}
         </Button>
       </Box>
-      <Grid container spacing={2}>
+      <Box sx={GRID}>
         <SectionTitle first>{t('invoice.label.sectionBasic')}</SectionTitle>
-        <Grid size={{ xs: 12, sm: 6 }}>
-          <FormControl fullWidth required>
-            <InputLabel>{t('invoice.field.seller')}</InputLabel>
+        <Box sx={HALF}>
+          <Field label={t('invoice.field.seller')} required>
             <Select
               value={form.sellerId}
-              label={t('invoice.field.seller')}
-              onChange={(e) => {
-                const seller = sellers.find((s) => String(s.id) === e.target.value)
-                set({ sellerId: e.target.value, suffix: seller?.invoice_suffix ?? form.suffix })
+              onChange={(value: string) => {
+                const seller = sellers.find((s) => String(s.id) === value)
+                set({ sellerId: value, suffix: seller?.invoice_suffix ?? form.suffix })
               }}
-            >
-              {sellers.map((s) => <MenuItem key={s.id} value={String(s.id)}>{s.name}</MenuItem>)}
-            </Select>
-          </FormControl>
-        </Grid>
-        <Grid size={{ xs: 6, sm: 3 }}>
-          <TextField label={t('invoice.field.invoiceDate')} type="date" required fullWidth value={form.invoiceDate}
-            onChange={(e) => set({ invoiceDate: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
-        </Grid>
-        <Grid size={{ xs: 6, sm: 3 }}>
-          <TextField label={t('invoice.field.suffix')} fullWidth value={form.suffix} placeholder={t('invoice.placeholder.suffix')}
-            onChange={(e) => set({ suffix: e.target.value })} slotProps={{ htmlInput: { maxLength: 10 } }} />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6 }}>
-          <FormControl fullWidth>
-            <InputLabel>{t('invoice.field.currency')}</InputLabel>
-            <Select value={form.currency} label={t('invoice.field.currency')} onChange={(e) => set({ currency: e.target.value })}>
-              {CURRENCIES.map((c) => <MenuItem key={c.code} value={c.code}>{c.code} ({c.symbol})</MenuItem>)}
-            </Select>
-          </FormControl>
-        </Grid>
+              options={sellers.map((s) => ({ value: String(s.id), label: s.name }))}
+            />
+          </Field>
+        </Box>
+        <Box sx={QUARTER}>
+          <Field label={t('invoice.field.invoiceDate')} required>
+            <Input type="date" value={form.invoiceDate} onChange={(e) => set({ invoiceDate: e.target.value })} />
+          </Field>
+        </Box>
+        <Box sx={QUARTER}>
+          <Field label={t('invoice.field.suffix')}>
+            <Input maxLength={10} value={form.suffix} placeholder={t('invoice.placeholder.suffix')}
+              onChange={(e) => set({ suffix: e.target.value })} />
+          </Field>
+        </Box>
+        <Box sx={HALF}>
+          <Field label={t('invoice.field.currency')}>
+            <Select
+              value={form.currency}
+              onChange={(value: string) => set({ currency: value })}
+              options={CURRENCIES.map((c) => ({ value: c.code, label: `${c.code} (${c.symbol})` }))}
+            />
+          </Field>
+        </Box>
 
         <SectionTitle>
           {t('invoice.label.sectionCustomer')}
@@ -286,69 +314,58 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
           )}
         </SectionTitle>
         {projectId !== null && !projectParty && (
-          <Grid size={{ xs: 12 }}>
-            <Alert severity="warning">{t('invoice.message.projectWithoutParty', { name: issuedForProject?.name ?? '' })}</Alert>
-          </Grid>
+          <Box sx={FULL}>
+            <Alert type="warning" title={t('invoice.message.projectWithoutParty', { name: issuedForProject?.name ?? '' })} />
+          </Box>
         )}
-        <Grid size={{ xs: 12, sm: 6 }}>
+        <Box sx={HALF}>
           {/* Typed freely or picked from the saved customers; a pick fills in the address too, and both stay editable.
               A project's entity is not editable here: it is one text shared by every project invoicing to it. */}
-          <Autocomplete
-            disabled={!!projectParty}
-            freeSolo
-            options={parties}
-            filterOptions={(options, state) => filterParties(options, state.inputValue)}
-            getOptionLabel={(o) => (typeof o === 'string' ? o : o.name)}
-            getOptionKey={(o) => (typeof o === 'string' ? o : o.id)}
-            inputValue={form.billName}
-            onInputChange={(_, value, reason) => { if (reason === 'input' || reason === 'clear') set({ billName: value }) }}
-            onChange={(_, value) => { if (value && typeof value !== 'string') set({ billName: value.name, billAddress: value.address }) }}
-            renderOption={(props, p) => {
-              const { key, ...rest } = props
-              return (
-                <li key={key} {...rest}>
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="body2" noWrap>{p.name}{p.note ? ` · ${p.note}` : ''}</Typography>
-                    <Typography variant="caption" color="text.secondary" noWrap component="div">{p.address.split('\n')[0]}</Typography>
-                  </Box>
-                </li>
-              )
-            }}
-            renderInput={(params) => (
-              <TextField {...params} label={`${t('invoice.label.billTo')} - ${t('invoice.field.name')}`} required placeholder={t('invoice.placeholder.billName')}
-                slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, maxLength: 255 } }} />
-            )}
-          />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6 }}>
-          <TextField label={`${t('invoice.label.billTo')} - ${t('invoice.field.address')}`} fullWidth multiline minRows={2} value={form.billAddress}
-            placeholder={t('invoice.placeholder.billAddress')} slotProps={{ htmlInput: { readOnly: !!projectParty } }}
-            onChange={(e) => set({ billAddress: e.target.value })} />
-        </Grid>
-        {form.billName.trim() !== '' && !findParty(parties, form.billName, form.billAddress) && (
-          <Grid size={{ xs: 12 }}>
-            <FormControlLabel
-              control={<Checkbox checked={saveParty} onChange={(e) => setSaveParty(e.target.checked)} />}
-              label={t('invoice.field.saveParty')}
+          <Field label={`${t('invoice.label.billTo')} - ${t('invoice.field.name')}`} required>
+            <AutoComplete
+              disabled={!!projectParty}
+              value={form.billName}
+              options={billNameOptions}
+              placeholder={t('invoice.placeholder.billName')}
+              onChange={(value: string) => set({ billName: String(value ?? '') })}
+              onSelect={(value: string) => {
+                const picked = parties.find((p) => p.name === value)
+                if (picked) set({ billName: picked.name, billAddress: picked.address })
+              }}
             />
-          </Grid>
+          </Field>
+        </Box>
+        <Box sx={HALF}>
+          <Field label={`${t('invoice.label.billTo')} - ${t('invoice.field.address')}`}>
+            <Input.TextArea autoSize={{ minRows: 2 }} value={form.billAddress} readOnly={!!projectParty}
+              placeholder={t('invoice.placeholder.billAddress')} onChange={(e) => set({ billAddress: e.target.value })} />
+          </Field>
+        </Box>
+        {form.billName.trim() !== '' && !findParty(parties, form.billName, form.billAddress) && (
+          <Box sx={FULL}>
+            <Checkbox checked={saveParty} onChange={(e) => setSaveParty(e.target.checked)}>
+              {t('invoice.field.saveParty')}
+            </Checkbox>
+          </Box>
         )}
-        <Grid size={{ xs: 12 }}>
-          <FormControlLabel
-            control={<Checkbox checked={form.shipSame} onChange={(e) => set({ shipSame: e.target.checked })} />}
-            label={t('invoice.field.shipSame')}
-          />
-        </Grid>
+        <Box sx={FULL}>
+          <Checkbox checked={form.shipSame} onChange={(e) => set({ shipSame: e.target.checked })}>
+            {t('invoice.field.shipSame')}
+          </Checkbox>
+        </Box>
         {!form.shipSame && (
           <>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField label={`${t('invoice.label.shipTo')} - ${t('invoice.field.name')}`} fullWidth value={form.shipName}
-                onChange={(e) => set({ shipName: e.target.value })} slotProps={{ htmlInput: { maxLength: 255 } }} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField label={`${t('invoice.label.shipTo')} - ${t('invoice.field.address')}`} fullWidth multiline minRows={2} value={form.shipAddress}
-                onChange={(e) => set({ shipAddress: e.target.value })} />
-            </Grid>
+            <Box sx={HALF}>
+              <Field label={`${t('invoice.label.shipTo')} - ${t('invoice.field.name')}`}>
+                <Input value={form.shipName} maxLength={255} onChange={(e) => set({ shipName: e.target.value })} />
+              </Field>
+            </Box>
+            <Box sx={HALF}>
+              <Field label={`${t('invoice.label.shipTo')} - ${t('invoice.field.address')}`}>
+                <Input.TextArea autoSize={{ minRows: 2 }} value={form.shipAddress}
+                  onChange={(e) => set({ shipAddress: e.target.value })} />
+              </Field>
+            </Box>
           </>
         )}
 
@@ -356,20 +373,25 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
         {([
           ['salesperson', 'salesperson'], ['poNumber', 'poNumber'], ['shipVia', 'shipVia'], ['fobPoint', 'fobPoint'], ['terms', 'terms'],
         ] as const).map(([key, label]) => (
-          <Grid key={key} size={{ xs: 12, sm: 6, md: 4 }}>
-            <TextField label={t(`invoice.field.${label}`)} fullWidth value={form[key]} onChange={(e) => set({ [key]: e.target.value })} />
-          </Grid>
+          <Box key={key} sx={THIRD}>
+            <Field label={t(`invoice.field.${label}`)}>
+              <Input value={form[key]} onChange={(e) => set({ [key]: e.target.value })} />
+            </Field>
+          </Box>
         ))}
-        <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-          <TextField label={t('invoice.field.shipDate')} type="date" fullWidth value={form.shipDate}
-            onChange={(e) => set({ shipDate: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <TextField label={t('invoice.field.comments')} fullWidth multiline minRows={2} value={form.comments} onChange={(e) => set({ comments: e.target.value })} />
-        </Grid>
+        <Box sx={THIRD}>
+          <Field label={t('invoice.field.shipDate')}>
+            <Input type="date" value={form.shipDate} onChange={(e) => set({ shipDate: e.target.value })} />
+          </Field>
+        </Box>
+        <Box sx={FULL}>
+          <Field label={t('invoice.field.comments')}>
+            <Input.TextArea autoSize={{ minRows: 2 }} value={form.comments} onChange={(e) => set({ comments: e.target.value })} />
+          </Field>
+        </Box>
 
         <SectionTitle>{t('invoice.label.sectionItems')}</SectionTitle>
-        <Grid size={{ xs: 12 }}>
+        <Box sx={FULL}>
           <Table>
             <thead>
               <tr>
@@ -384,124 +406,109 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
               {items.map((it, i) => (
                 <tr key={i}>
                   <Td>
-                    <TextField size="small" value={it.quantity} onChange={(e) => setItem(i, { quantity: e.target.value })}
-                      slotProps={{ htmlInput: { 'aria-label': `${t('invoice.field.quantity')} ${i + 1}`, inputMode: 'decimal' } }} />
+                    <Input value={it.quantity} inputMode="decimal" aria-label={`${t('invoice.field.quantity')} ${i + 1}`}
+                      onChange={(e) => setItem(i, { quantity: e.target.value })} />
                   </Td>
                   <Td>
-                    <TextField size="small" fullWidth multiline minRows={1} value={it.description} onChange={(e) => setItem(i, { description: e.target.value })}
-                      slotProps={{ htmlInput: { 'aria-label': `${t('invoice.field.description')} ${i + 1}` } }} />
+                    <Input.TextArea autoSize={{ minRows: 1 }} value={it.description} aria-label={`${t('invoice.field.description')} ${i + 1}`}
+                      onChange={(e) => setItem(i, { description: e.target.value })} />
                   </Td>
                   <Td>
-                    <TextField size="small" value={it.unit_price} onChange={(e) => setItem(i, { unit_price: e.target.value })}
-                      slotProps={{ htmlInput: { 'aria-label': `${t('invoice.field.unitPrice')} ${i + 1}`, inputMode: 'decimal' } }} />
+                    <Input value={it.unit_price} inputMode="decimal" aria-label={`${t('invoice.field.unitPrice')} ${i + 1}`}
+                      onChange={(e) => setItem(i, { unit_price: e.target.value })} />
                   </Td>
                   <Td align="right">{totals.amounts[i] === null ? '-' : formatMoney(form.currency, totals.amounts[i]!)}</Td>
                   <Td>
                     {items.length > 1 && (
-                      <IconButton size="small" aria-label={`${t('invoice.action.removeItem')} ${i + 1}`} onClick={() => setItems((list) => list.filter((_, n) => n !== i))}>
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
+                      <Button type="text" size="small" aria-label={`${t('invoice.action.removeItem')} ${i + 1}`}
+                        icon={<DeleteIcon aria-hidden />} onClick={() => setItems((list) => list.filter((_, n) => n !== i))} />
                     )}
                   </Td>
                 </tr>
               ))}
             </tbody>
           </Table>
-          <Button startIcon={<AddIcon />} sx={{ mt: 1 }} disabled={items.length >= MAX_INVOICE_ITEMS} onClick={() => setItems((list) => [...list, newItem()])}>
+          <Button icon={<AddIcon aria-hidden />} style={{ marginTop: 8 }} disabled={items.length >= MAX_INVOICE_ITEMS} onClick={() => setItems((list) => [...list, newItem()])}>
             {t('invoice.action.addItem')}
           </Button>
           {items.length >= MAX_INVOICE_ITEMS && (
-            <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>{t('invoice.message.maxItems', { max: MAX_INVOICE_ITEMS })}</Typography>
+            <Text variant="caption" color="text.secondary" sx={{ ml: 1 }}>{t('invoice.message.maxItems', { max: MAX_INVOICE_ITEMS })}</Text>
           )}
-        </Grid>
+        </Box>
 
         <SectionTitle>{t('invoice.label.sectionTotals')}</SectionTitle>
-        <Grid size={{ xs: 6, sm: 3 }}>
-          <TextField label={t('invoice.field.taxRate')} fullWidth value={form.taxRate} onChange={(e) => set({ taxRate: e.target.value })}
-            slotProps={{ htmlInput: { inputMode: 'decimal' } }} />
-        </Grid>
-        <Grid size={{ xs: 6, sm: 3 }}>
-          <TextField label={t('invoice.field.shipping')} fullWidth value={form.shipping} onChange={(e) => set({ shipping: e.target.value })}
-            slotProps={{ htmlInput: { inputMode: 'decimal' } }} />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6 }}>
+        <Box sx={QUARTER}>
+          <Field label={t('invoice.field.taxRate')}>
+            <Input value={form.taxRate} inputMode="decimal" onChange={(e) => set({ taxRate: e.target.value })} />
+          </Field>
+        </Box>
+        <Box sx={QUARTER}>
+          <Field label={t('invoice.field.shipping')}>
+            <Input value={form.shipping} inputMode="decimal" onChange={(e) => set({ shipping: e.target.value })} />
+          </Field>
+        </Box>
+        <Box sx={HALF}>
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr auto', columnGap: 3, rowGap: 0.5, justifyContent: 'end' }}>
-            <Typography color="text.secondary">{t('invoice.field.subtotal')}</Typography>
-            <Typography align="right">{formatMoney(form.currency, totals.subtotal)}</Typography>
-            <Typography color="text.secondary">{t('invoice.field.tax')}</Typography>
-            <Typography align="right">{formatMoney(form.currency, totals.tax)}</Typography>
-            <Typography color="text.secondary">{t('invoice.field.shipping')}</Typography>
-            <Typography align="right">{formatMoney(form.currency, totals.shipping)}</Typography>
-            <Typography sx={{ fontWeight: 700 }}>{t('invoice.field.total')}</Typography>
-            <Typography sx={{ fontWeight: 700 }} align="right" data-testid="invoice-total">{formatMoney(form.currency, totals.total)}</Typography>
+            <Text color="text.secondary">{t('invoice.field.subtotal')}</Text>
+            <Text align="right">{formatMoney(form.currency, totals.subtotal)}</Text>
+            <Text color="text.secondary">{t('invoice.field.tax')}</Text>
+            <Text align="right">{formatMoney(form.currency, totals.tax)}</Text>
+            <Text color="text.secondary">{t('invoice.field.shipping')}</Text>
+            <Text align="right">{formatMoney(form.currency, totals.shipping)}</Text>
+            <Text sx={{ fontWeight: 700 }}>{t('invoice.field.total')}</Text>
+            <Text sx={{ fontWeight: 700 }} align="right" data-testid="invoice-total">{formatMoney(form.currency, totals.total)}</Text>
           </Box>
-        </Grid>
-      </Grid>
-
-      <Box sx={{ mt: 3, display: 'flex', gap: 1 }}>
-        <Button variant="contained" onClick={handleSubmit} disabled={createMutation.isPending}>{t('invoice.action.generate')}</Button>
+        </Box>
       </Box>
 
-      <Dialog open={!!issued} onClose={closeIssued}>
-        <DialogTitle>{t('invoice.dialog.issuedTitle')}</DialogTitle>
-        <DialogContent>
-          {issued && <Typography>{t('invoice.dialog.issuedBody', { no: issued.invoice_no, total: formatMoney(issued.currency, Math.round(issued.total * 100)) })}</Typography>}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => issued && downloadInvoicePdf(issued.id, issued.invoice_no).catch(() => toast.error(t('invoice.toast.downloadFailed')))}>
-            {t('invoice.action.download')}
-          </Button>
-          <Button variant="contained" onClick={closeIssued}>{t('invoice.action.close')}</Button>
-        </DialogActions>
-      </Dialog>
+      <Box sx={{ mt: 3, display: 'flex', gap: 1 }}>
+        <Button type="primary" onClick={handleSubmit} disabled={createMutation.isPending}>{t('invoice.action.generate')}</Button>
+      </Box>
 
-      <Dialog open={importDialogOpen} onClose={() => setImportDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('projectLink.importDialogTitle')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <FormControl fullWidth size="small">
-              <InputLabel>{t('projectLink.selectProject')}</InputLabel>
-              <Select
-                value={importProjectId}
-                label={t('projectLink.selectProject')}
-                onChange={(e) => setImportProjectId(e.target.value)}
-              >
-                {projectList.map((p) => (
-                  <MenuItem key={p.id} value={String(p.id)}>
-                    {p.name} {p.client?.name ? `(${p.client.name})` : ''}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <TextField
-              label={t('projectLink.selectMonth')}
-              type="month"
-              size="small"
-              fullWidth
-              value={importMonth}
-              onChange={(e) => setImportMonth(e.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
-            />
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setImportDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button
-            variant="outlined"
-            disabled={!selectedImportProject}
-            onClick={() => applyProjectImport(false)}
-          >
+      <Modal
+        open={!!issued}
+        title={t('invoice.dialog.issuedTitle')}
+        // the dialog's own "close" is the footer button; a second one in the corner would share its name
+        closable={false}
+        onCancel={closeIssued}
+        footer={[
+          <Button key="download" onClick={() => issued && downloadInvoicePdf(issued.id, issued.invoice_no).catch(() => toast.error(t('invoice.toast.downloadFailed')))}>
+            {t('invoice.action.download')}
+          </Button>,
+          <Button key="close" type="primary" onClick={closeIssued}>{t('invoice.action.close')}</Button>,
+        ]}
+      >
+        {issued && <Text>{t('invoice.dialog.issuedBody', { no: issued.invoice_no, total: formatMoney(issued.currency, Math.round(issued.total * 100)) })}</Text>}
+      </Modal>
+
+      <Modal
+        open={importDialogOpen}
+        title={t('projectLink.importDialogTitle')}
+        width={480}
+        onCancel={() => setImportDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setImportDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="client" disabled={!selectedImportProject} onClick={() => applyProjectImport(false)}>
             {t('projectLink.importClientOnly')}
-          </Button>
-          <Button
-            variant="contained"
-            disabled={!selectedImportProject}
-            onClick={() => applyProjectImport(true)}
-          >
+          </Button>,
+          <Button key="members" type="primary" disabled={!selectedImportProject} onClick={() => applyProjectImport(true)}>
             {t('projectLink.importWithMembers', { count: activeImportMembers.length })}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Button>,
+        ]}
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Field label={t('projectLink.selectProject')}>
+            <Select
+              value={importProjectId}
+              onChange={(value: string) => setImportProjectId(value)}
+              options={projectList.map((p) => ({ value: String(p.id), label: `${p.name} ${p.client?.name ? `(${p.client.name})` : ''}` }))}
+            />
+          </Field>
+          <Field label={t('projectLink.selectMonth')}>
+            <Input type="month" value={importMonth} onChange={(e) => setImportMonth(e.target.value)} />
+          </Field>
+        </Box>
+      </Modal>
     </Box>
   )
 }

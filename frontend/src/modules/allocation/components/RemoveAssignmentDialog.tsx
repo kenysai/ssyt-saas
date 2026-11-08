@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Radio, RadioGroup, TextField, Typography } from '@mui/material'
+import { Alert, AutoComplete, Button, Input, Modal, Radio } from 'antd'
 import { useToast } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { dateOnly, formatDate } from '@/utils/date'
@@ -37,6 +38,8 @@ export function RemoveAssignmentDialog({ assignment, projectName, onClose, onDon
   const [leaveDate, setLeaveDate] = useState('')
   const [reason, setReason] = useState('')
   const [target, setTarget] = useState<ProjectOption | null>(null)
+  // what the project picker shows: the chosen project's name while nothing is being typed
+  const [targetText, setTargetText] = useState('')
   const [transferPct, setTransferPct] = useState('')
   const [transferRole, setTransferRole] = useState('')
   const id = assignment?.id
@@ -46,6 +49,7 @@ export function RemoveAssignmentDialog({ assignment, projectName, onClose, onDon
     setLeaveDate(dayjs().format('YYYY-MM-DD'))
     setReason('')
     setTarget(null)
+    setTargetText('')
     setTransferPct(ownPct === undefined ? '' : String(ownPct))
     setTransferRole('')
   }, [id, ownPct])
@@ -114,121 +118,129 @@ export function RemoveAssignmentDialog({ assignment, projectName, onClose, onDon
   const keepPct = (assignment?.allocation_pct ?? 0) - (pctOk ? pctNumber : 0)
 
   return (
-    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{t('allocation.remove.title')}</DialogTitle>
-      <DialogContent>
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Alert severity="info">
-            {t('allocation.dialog.employee', { name: assignment.employee?.name })}<br />
-            {t('allocation.dialog.project')}：<strong>{projectName ?? assignment.project?.name}</strong><br />
-            {t('allocation.dialog.currentAllocation', { pct: assignment.allocation_pct })}
-          </Alert>
-
-          {modes.length > 1 && (
-            <RadioGroup value={mode} onChange={(e) => setChosen(e.target.value as Mode)}>
-              {canLeave && (
-                <FormControlLabel
-                  value="leave"
-                  control={<Radio />}
-                  label={<Box><Typography>{t('allocation.remove.modeLeave')}</Typography><Typography variant="caption" color="text.secondary">{t('allocation.remove.modeLeaveHint')}</Typography></Box>}
-                  sx={{ alignItems: 'flex-start', mb: 1 }}
-                />
-              )}
-              {canLeave && (
-                <FormControlLabel
-                  value="transfer"
-                  control={<Radio />}
-                  label={<Box><Typography>{t('allocation.remove.modeTransfer')}</Typography><Typography variant="caption" color="text.secondary">{t('allocation.remove.modeTransferHint')}</Typography></Box>}
-                  sx={{ alignItems: 'flex-start', mb: 1 }}
-                />
-              )}
-              {canWithdraw && (
-                <FormControlLabel
-                  value="withdraw"
-                  control={<Radio />}
-                  label={<Box><Typography>{t('allocation.remove.modeWithdraw')}</Typography><Typography variant="caption" color="text.secondary">{t('allocation.remove.modeWithdrawHint')}</Typography></Box>}
-                  sx={{ alignItems: 'flex-start' }}
-                />
-              )}
-            </RadioGroup>
-          )}
-
-          {mode === 'leave' ? (
-            <>
-              <TextField
-                label={t('allocation.dialog.leaveDate')}
-                required
-                type="date"
-                value={leaveDate}
-                onChange={(e) => setLeaveDate(e.target.value)}
-                fullWidth
-                helperText={canWithdraw && leaveDate && leaveDate === joinDay ? t('allocation.remove.sameDayHint') : undefined}
-                slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: joinDay || undefined } }}
-              />
-              <TextField label={t('allocation.dialog.leaveReason')} multiline rows={2} value={reason} onChange={(e) => setReason(e.target.value)} fullWidth />
-            </>
-          ) : mode === 'transfer' ? (
-            <>
-              <Autocomplete
-                options={targets}
-                value={target}
-                onChange={(_, v) => setTarget(v)}
-                getOptionLabel={(p) => p.name}
-                isOptionEqualToValue={(a, b) => a.id === b.id}
-                noOptionsText={t('allocation.remove.noTargets')}
-                renderInput={(params) => <TextField {...params} required label={t('allocation.remove.transferTarget')} autoFocus />}
-              />
-              <TextField
-                label={t('allocation.remove.transferDate')}
-                required
-                type="date"
-                value={leaveDate}
-                onChange={(e) => setLeaveDate(e.target.value)}
-                fullWidth
-                helperText={leaveDate ? t('allocation.remove.transferLastDay', { day: dayjs(leaveDate).subtract(1, 'day').format('YYYY-MM-DD') }) : undefined}
-                slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: nextDay } }}
-              />
-              <TextField
-                label={t('allocation.remove.transferPct')}
-                required
-                type="number"
-                value={transferPct}
-                onChange={(e) => setTransferPct(e.target.value)}
-                fullWidth
-                error={transferPct !== '' && !pctOk}
-                helperText={pctOk && keepPct > 0 ? t('allocation.remove.transferKeepHint', { keep: keepPct }) : t('allocation.remove.transferPctHint', { max: assignment.allocation_pct })}
-                slotProps={{ htmlInput: { min: 1, max: assignment.allocation_pct, step: 1 } }}
-              />
-              <TextField
-                label={t('allocation.remove.transferRole')}
-                value={transferRole}
-                onChange={(e) => setTransferRole(e.target.value)}
-                fullWidth
-                placeholder={assignment.role}
-              />
-            </>
-          ) : (
-            <>
-              <Alert severity="warning">{t('allocation.remove.withdrawNote')}</Alert>
-              <TextField
-                autoFocus required multiline rows={2} fullWidth label={t('allocation.remove.withdrawReason')}
-                value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 500 } }}
-              />
-            </>
-          )}
-        </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>{t('common.action.cancel')}</Button>
+    <Modal
+      open
+      title={t('allocation.remove.title')}
+      width={480}
+      onCancel={onClose}
+      footer={[
+        <Button key="cancel" onClick={onClose}>{t('common.action.cancel')}</Button>,
         <Button
-          variant="contained"
-          color={mode === 'transfer' ? 'primary' : 'error'}
+          key="ok"
+          type="primary"
+          danger={mode !== 'transfer'}
           disabled={confirmDisabled}
           onClick={() => (mode === 'leave' ? leaveMutation.mutate() : mode === 'transfer' ? transferMutation.mutate() : withdrawMutation.mutate())}
         >
           {mode === 'leave' ? t('allocation.dialog.confirmLeave') : mode === 'transfer' ? t('allocation.remove.confirmTransfer') : t('allocation.remove.confirmWithdraw')}
-        </Button>
-      </DialogActions>
-    </Dialog>
+        </Button>,
+      ]}
+    >
+      <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Alert
+          type="info"
+          showIcon
+          title={
+            <>
+              {t('allocation.dialog.employee', { name: assignment.employee?.name })}<br />
+              {t('allocation.dialog.project')}：<strong>{projectName ?? assignment.project?.name}</strong><br />
+              {t('allocation.dialog.currentAllocation', { pct: assignment.allocation_pct })}
+            </>
+          }
+        />
+
+        {modes.length > 1 && (
+          <Radio.Group value={mode} onChange={(e) => setChosen(e.target.value as Mode)} style={{ display: 'flex', flexDirection: 'column' }}>
+            {canLeave && (
+              <Radio value="leave" style={{ alignItems: 'flex-start', marginBottom: 8 }}>
+                <Box>
+                  <Text>{t('allocation.remove.modeLeave')}</Text>
+                  <Text variant="caption" color="text.secondary">{t('allocation.remove.modeLeaveHint')}</Text>
+                </Box>
+              </Radio>
+            )}
+            {canLeave && (
+              <Radio value="transfer" style={{ alignItems: 'flex-start', marginBottom: 8 }}>
+                <Box>
+                  <Text>{t('allocation.remove.modeTransfer')}</Text>
+                  <Text variant="caption" color="text.secondary">{t('allocation.remove.modeTransferHint')}</Text>
+                </Box>
+              </Radio>
+            )}
+            {canWithdraw && (
+              <Radio value="withdraw" style={{ alignItems: 'flex-start' }}>
+                <Box>
+                  <Text>{t('allocation.remove.modeWithdraw')}</Text>
+                  <Text variant="caption" color="text.secondary">{t('allocation.remove.modeWithdrawHint')}</Text>
+                </Box>
+              </Radio>
+            )}
+          </Radio.Group>
+        )}
+
+        {mode === 'leave' ? (
+          <>
+            <Field
+              label={t('allocation.dialog.leaveDate')}
+              required
+              helperText={canWithdraw && leaveDate && leaveDate === joinDay ? t('allocation.remove.sameDayHint') : undefined}
+            >
+              <Input type="date" value={leaveDate} min={joinDay || undefined} onChange={(e) => setLeaveDate(e.target.value)} />
+            </Field>
+            <Field label={t('allocation.dialog.leaveReason')}>
+              <Input.TextArea autoSize={{ minRows: 2, maxRows: 2 }} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </Field>
+          </>
+        ) : mode === 'transfer' ? (
+          <>
+            <Field label={t('allocation.remove.transferTarget')} required>
+              <AutoComplete
+                value={targetText}
+                options={targets.map((p) => ({ value: p.name }))}
+                // one of the listed projects is what can be moved to; anything else typed is not a choice
+                onChange={(text: string) => {
+                  setTargetText(text)
+                  setTarget(targets.find((p) => p.name === text) ?? null)
+                }}
+                notFoundContent={t('allocation.remove.noTargets')}
+                autoFocus
+              />
+            </Field>
+            <Field
+              label={t('allocation.remove.transferDate')}
+              required
+              helperText={leaveDate ? t('allocation.remove.transferLastDay', { day: dayjs(leaveDate).subtract(1, 'day').format('YYYY-MM-DD') }) : undefined}
+            >
+              <Input type="date" value={leaveDate} min={nextDay} onChange={(e) => setLeaveDate(e.target.value)} />
+            </Field>
+            <Field
+              label={t('allocation.remove.transferPct')}
+              required
+              error={transferPct !== '' && !pctOk}
+              helperText={pctOk && keepPct > 0 ? t('allocation.remove.transferKeepHint', { keep: keepPct }) : t('allocation.remove.transferPctHint', { max: assignment.allocation_pct })}
+            >
+              <Input
+                type="number"
+                value={transferPct}
+                min={1}
+                max={assignment.allocation_pct}
+                step={1}
+                onChange={(e) => setTransferPct(e.target.value)}
+              />
+            </Field>
+            <Field label={t('allocation.remove.transferRole')}>
+              <Input value={transferRole} onChange={(e) => setTransferRole(e.target.value)} placeholder={assignment.role} />
+            </Field>
+          </>
+        ) : (
+          <>
+            <Alert type="warning" showIcon title={t('allocation.remove.withdrawNote')} />
+            <Field label={t('allocation.remove.withdrawReason')} required>
+              <Input.TextArea autoSize={{ minRows: 2, maxRows: 2 }} maxLength={500} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />
+            </Field>
+          </>
+        )}
+      </Box>
+    </Modal>
   )
 }

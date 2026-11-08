@@ -34,6 +34,14 @@ describe('sx compilation', () => {
     expect(className).toMatch(/^ui-/)
   })
 
+  it('draws a numeric border as a hairline of the current colour', () => {
+    sxClass({ border: 1, borderTop: 1, borderColor: 'divider' })
+    const css = rules()
+    expect(css).toContain('border:1px solid')
+    expect(css).toContain('border-top:1px solid')
+    expect(css).toContain('border-color:#E4E4E7')
+  })
+
   it('expands nested selectors against the generated class', () => {
     const className = sxClass({ '&:hover': { bgcolor: 'grey.50' }, '& .row': { color: 'text.disabled' } })
     const css = rules()

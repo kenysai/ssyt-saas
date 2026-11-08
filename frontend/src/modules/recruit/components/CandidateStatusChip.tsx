@@ -1,13 +1,14 @@
-import { Chip, Tooltip, Typography, type ChipProps } from '@mui/material'
+import { Tag, Tooltip } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { CandidateListItem, CandidateStatus } from '../api'
 import { formatDateTime, reasonLabel, statusLabel } from '../utils'
+import { Text } from '@/ui'
 
-const STATUS_COLORS: Record<CandidateStatus, ChipProps['color']> = {
+const STATUS_COLORS: Record<CandidateStatus, string> = {
   待审: 'default',
-  待约面: 'secondary',
-  面试中: 'info',
-  待录用: 'primary',
+  待约面: 'purple',
+  面试中: 'processing',
+  待录用: 'blue',
   待入职: 'warning',
   已入职: 'success',
   淘汰: 'error',
@@ -24,23 +25,23 @@ interface CandidateStatusChipProps {
 export function CandidateStatusChip({ candidate }: CandidateStatusChipProps) {
   const { t } = useTranslation()
   const status = candidate.current_status
-  const chip = <Chip size="small" label={statusLabel(t, status)} color={STATUS_COLORS[status] ?? 'default'} />
+  const chip = <Tag color={STATUS_COLORS[status] ?? 'default'}>{statusLabel(t, status)}</Tag>
   if (status !== '淘汰' || !candidate.rejection_reason) return chip
   return (
     <Tooltip
       title={
         <>
-          <Typography variant="caption" component="div">
+          <Text variant="caption" component="div">
             {t('recruit.label.rejectionReason', { reason: reasonLabel(t, candidate.rejection_reason) })}
-          </Typography>
+          </Text>
           {candidate.rejection_note && (
-            <Typography variant="caption" component="div">
+            <Text variant="caption" component="div">
               {t('recruit.label.rejectionNote', { note: candidate.rejection_note })}
-            </Typography>
+            </Text>
           )}
-          <Typography variant="caption" component="div">
+          <Text variant="caption" component="div">
             {[candidate.rejected_by_name, formatDateTime(candidate.rejected_at)].filter(Boolean).join(' · ')}
-          </Typography>
+          </Text>
         </>
       }
     >

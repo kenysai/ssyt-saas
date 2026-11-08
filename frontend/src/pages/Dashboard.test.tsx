@@ -73,7 +73,7 @@ describe('Dashboard', () => {
 
   it('lists what needs action, with its count, and opens the page that handles it', async () => {
     setup(['menu:allocation', 'menu:hr'], ['recruit:report'])
-    const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
+    const list = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
     expect(within(list).getByText('超配的员工（总分配率高于 100%）')).toBeInTheDocument()
     expect(within(list).getByText('空闲的员工（没有分配项目）')).toBeInTheDocument()
     expect(within(list).getByText('分配不满的员工（低于 100%）')).toBeInTheDocument()
@@ -85,36 +85,36 @@ describe('Dashboard', () => {
 
   it('opens each kind of allocation issue on the people it counts', async () => {
     setup(['menu:allocation'])
-    const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
-    expect(within(list).getByText('超配的员工（总分配率高于 100%）').closest('[role="button"]')).toHaveTextContent('2')
+    const list = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
+    expect(within(list).getByText('超配的员工（总分配率高于 100%）').closest('button')).toHaveTextContent('2')
     await userEvent.click(within(list).getByText('空闲的员工（没有分配项目）'))
     expect(await screen.findByText('分配页?state=idle')).toBeInTheDocument()
   })
 
   it('opens the week of onboarding on its page', async () => {
     setup(['menu:hr'], ['recruit:report'])
-    const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
+    const list = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
     await userEvent.click(await within(list).findByText('7 天内待入职的候选人'))
     expect(await screen.findByText('入职页?risk=within7')).toBeInTheDocument()
   })
 
   it('opens the offers waiting for an answer on the candidates whose offer has been sent', async () => {
     setup(['menu:hr'], ['recruit:report'])
-    const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
+    const list = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
     await userEvent.click(await within(list).findByText('等待候选人答复的 Offer'))
     expect(await screen.findByText('候选人页?offer_status=已发出')).toBeInTheDocument()
   })
 
   it('lists the overdue loans of assets, for who has the assets menu', async () => {
     setup(['menu:projects', 'menu:assets'])
-    const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
+    const list = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
     await userEvent.click(within(list).getByText('借用已逾期的资产'))
     expect(await screen.findByText('资产页')).toBeInTheDocument()
   })
 
   it('lists each project ending soon by name and date, not as a chart, and opens the projects page', async () => {
     setup(['menu:projects'])
-    const card = (await screen.findByText('30 天内到期的项目')).closest('.MuiCard-root') as HTMLElement
+    const card = (await screen.findByText('30 天内到期的项目')).closest('[data-testid="dashboard-expiring"]') as HTMLElement
     expect(within(card).getByText('蚂蚁钱包')).toBeInTheDocument()
     expect(within(card).getByText('2026-11-20')).toBeInTheDocument()
     await userEvent.click(within(card).getByText('滴滴金融'))
@@ -124,8 +124,8 @@ describe('Dashboard', () => {
   it('shows no list of ending projects when none ends soon, and nudges to fill the missing end dates', async () => {
     vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({}, { attention: { projects_ending_30d: 0, assets_borrow_overdue: 0, projects_missing_end_date: 35, ending_projects: [] } }))
     setup(['menu:projects'])
-    const list = (await screen.findByText('需要处理')).closest('.MuiCard-root') as HTMLElement
-    expect(within(list).getByText('进行中但没填预计结束日期的项目').closest('[role="button"]')).toHaveTextContent('35')
+    const list = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
+    expect(within(list).getByText('进行中但没填预计结束日期的项目').closest('button')).toHaveTextContent('35')
     expect(screen.queryByText('30 天内到期的项目')).not.toBeInTheDocument()
   })
 

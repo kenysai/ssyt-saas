@@ -37,10 +37,10 @@ describe('AssetListPage: saving an asset', () => {
     await userEvent.click(screen.getByRole('button', { name: '新增设备' }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.type(within(dialog).getByLabelText(/设备名称/), 'MacBook')
-    const workplaceLabel = within(dialog).getAllByText('职场').find((el) => el.tagName === 'LABEL')!
-    const workplaceField = workplaceLabel.closest('.MuiFormControl-root') as HTMLElement
+    // the field's label names its select; the clickable options are the ones the popup draws, not the listbox's copies
+    const workplaceField = within(dialog).getByLabelText('职场').closest('.ant-select') as HTMLElement
     await userEvent.click(within(workplaceField).getByRole('combobox'))
-    await userEvent.click(await screen.findByRole('option', { name: '无锡-恒隆' }))
+    await userEvent.click(await screen.findByText('无锡-恒隆', { selector: '.ant-select-item-option-content' }))
     await userEvent.type(within(dialog).getByLabelText('备注'), '贴了资产标签')
     await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ workplace_id: 7, notes: '贴了资产标签' }))

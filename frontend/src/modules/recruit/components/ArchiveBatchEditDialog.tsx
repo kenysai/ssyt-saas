@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography } from '@mui/material'
+import { Alert, Button, Modal, Select } from 'antd'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { archiveApi, type ArchiveBatch, type ArchiveBatchEdit } from '../api'
 import { RETENTION_OPTIONS, retentionDays, retentionText, sameColumns, type RetentionKey } from '../archiveUtils'
 import { errorMessage } from '../utils'
@@ -38,25 +39,34 @@ export function ArchiveBatchEditDialog({ batch, onClose }: ArchiveBatchEditDialo
   })
 
   return (
-    <Dialog open onClose={mutation.isPending ? undefined : onClose} maxWidth="md" fullWidth>
-      <DialogTitle>{t('recruit.archiveLib.batch.editTitle', { file: batch.filename })}</DialogTitle>
-      <DialogContent>
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <ArchivePublicFields headers={batch.headers} value={pub} onChange={setPub} disabled={mutation.isPending || batch.expired} />
-          <Box>
-            <TextField select fullWidth label={t('recruit.archiveLib.retention.label')} value={retention} onChange={(e) => setRetention(e.target.value as RetentionKey | 'keep')} disabled={mutation.isPending}>
-              <MenuItem value="keep">{t('recruit.archiveLib.retention.keep', { current: retentionText(t, batch) })}</MenuItem>
-              {RETENTION_OPTIONS.map((o) => <MenuItem key={o.key} value={o.key}>{t(`recruit.archiveLib.retention.option.${o.key}`)}</MenuItem>)}
-            </TextField>
-            <Typography variant="caption" color="text.secondary">{t('recruit.archiveLib.retention.fromNow')}</Typography>
-          </Box>
-          {batch.expired && <Alert severity="warning">{t('recruit.archiveLib.batch.expiredNote')}</Alert>}
+    <Modal
+      open
+      title={t('recruit.archiveLib.batch.editTitle', { file: batch.filename })}
+      width={640}
+      onCancel={mutation.isPending ? undefined : onClose}
+      footer={[
+        <Button key="cancel" onClick={onClose} disabled={mutation.isPending}>{t('common.action.cancel')}</Button>,
+        <Button key="ok" type="primary" disabled={!changed || mutation.isPending} onClick={() => mutation.mutate()}>{t('common.action.save')}</Button>,
+      ]}
+    >
+      <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <ArchivePublicFields headers={batch.headers} value={pub} onChange={setPub} disabled={mutation.isPending || batch.expired} />
+        <Box>
+          <Field label={t('recruit.archiveLib.retention.label')}>
+            <Select
+              value={retention}
+              onChange={(value: RetentionKey | 'keep') => setRetention(value)}
+              disabled={mutation.isPending}
+              options={[
+                { value: 'keep', label: t('recruit.archiveLib.retention.keep', { current: retentionText(t, batch) }) },
+                ...RETENTION_OPTIONS.map((o) => ({ value: o.key, label: t(`recruit.archiveLib.retention.option.${o.key}`) })),
+              ]}
+            />
+          </Field>
+          <Text variant="caption" color="text.secondary">{t('recruit.archiveLib.retention.fromNow')}</Text>
         </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={mutation.isPending}>{t('common.action.cancel')}</Button>
-        <Button variant="contained" disabled={!changed || mutation.isPending} onClick={() => mutation.mutate()}>{t('common.action.save')}</Button>
-      </DialogActions>
-    </Dialog>
+        {batch.expired && <Alert type="warning" showIcon title={t('recruit.archiveLib.batch.expiredNote')} />}
+      </Box>
+    </Modal>
   )
 }

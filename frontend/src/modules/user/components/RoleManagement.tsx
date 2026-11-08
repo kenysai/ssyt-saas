@@ -1,35 +1,13 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  Box,
-  Button,
-  Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  IconButton,
-  TextField,
-  Tooltip,
-  Alert,
-  FormControl,
-  FormLabel,
-  RadioGroup,
-  FormControlLabel,
-  Radio,
-  Checkbox,
-  FormGroup,
-  Divider,
-  Typography,
-  Paper,
-  Grid,
-} from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon } from '@mui/icons-material'
+import { Alert, Button, Checkbox, Divider, Input, Modal, Radio, Tag, Tooltip } from 'antd'
+import { PlusOutlined as AddIcon, EditOutlined as EditIcon, DeleteOutlined as DeleteIcon } from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { userApi, type Role, type Permission, type MenuDef } from '../api'
 import { missingNeeds } from '../menuNeeds'
 import { InfoHint, useToast, DataTable, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components'
 import { apiErrorMessage, envelopeErrorMessage } from '@/utils/apiError'
+import { Box, Field, sxClass, Text } from '@/ui'
 
 // Mapping from menu code to the permission resource(s) managed under that menu module.
 const MENU_RESOURCES: Record<string, string[]> = {
@@ -44,6 +22,18 @@ const MENU_RESOURCES: Record<string, string[]> = {
   'menu:tools': ['invoice'],
   'menu:system-settings': ['config', 'audit', 'wecom', 'user'],
 }
+
+// An outlined block of the editor: what MUI's `Paper variant="outlined"` drew.
+const PANEL = { p: 2, border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper' }
+// The fill of a menu that is granted, which the palette has no name for (MUI's `action.hover`).
+const TINTED = 'rgba(0, 0, 0, 0.04)'
+// The caption above a row of radios: MUI's `FormLabel`, which belongs to no single control.
+const GROUP_LABEL = { fontSize: '0.8125rem', fontWeight: 600, display: 'flex', alignItems: 'center', mb: 0.5 }
+// The three fields of the basic info block: three to a row from `sm` up, one below it.
+const GRID = { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 2 }
+// The line between a menu and the permissions under it: gone on a narrow screen, where the two stack.
+const ROW_DIVIDER = { alignSelf: 'stretch', height: 'auto', margin: 0, display: { xs: 'none', sm: 'block' } }
+const ALERT_SPACING = { marginBottom: 12 }
 
 export function RoleManagement() {
   const [roles, setRoles] = useState<Role[]>([])
@@ -162,54 +152,57 @@ export function RoleManagement() {
     const missing = missingNeeds(menus, menuCodes, permCodes)
     if (missing.length === 0) return null
     return (
-      <Alert severity="warning" sx={{ mb: 1.5 }}>
-        {missing.map((m) => (
+      <Alert
+        type="warning"
+        showIcon
+        style={ALERT_SPACING}
+        title={missing.map((m) => (
           <Box key={`${m.menu.code}-${m.anyOf.join()}`}>
             {t('role.warning.menuNeeds', { menu: menuLabel(m.menu), permissions: m.anyOf.map(permName).join(' / ') })}
           </Box>
         ))}
-      </Alert>
+      />
     )
   }
 
   const DataScopeSelector = ({ value, onChange }: { value: string, onChange: (v: string) => void }) => (
-    <FormControl fullWidth>
-      <FormLabel sx={{ fontSize: '0.8125rem', fontWeight: 600, display: 'flex', alignItems: 'center' }}>
+    <Box>
+      <Text sx={GROUP_LABEL}>
         {t('role.field.dataScope')}
         {value === 'own' && <InfoHint title={t('role.dataScope.ownLimits')} />}
-      </FormLabel>
-      <RadioGroup row value={value} onChange={e => onChange(e.target.value)}>
-        <FormControlLabel value="all" control={<Radio size="small" />} label={t('role.dataScope.all')} />
-        <FormControlLabel value="department" control={<Radio size="small" />} label={t('role.dataScope.department')} />
-        <FormControlLabel value="own" control={<Radio size="small" />} label={t('role.dataScope.own')} />
-      </RadioGroup>
-      {value === 'department' && <Alert severity="warning" sx={{ mt: 0.5, py: 0.5 }}>{t('role.dataScope.departmentLimits')}</Alert>}
-    </FormControl>
+      </Text>
+      <Radio.Group value={value} onChange={e => onChange(e.target.value)}>
+        <Radio value="all">{t('role.dataScope.all')}</Radio>
+        <Radio value="department">{t('role.dataScope.department')}</Radio>
+        <Radio value="own">{t('role.dataScope.own')}</Radio>
+      </Radio.Group>
+      {value === 'department' && <Alert type="warning" showIcon style={{ marginTop: 4 }} title={t('role.dataScope.departmentLimits')} />}
+    </Box>
   )
 
   const RecruitScopeSelector = ({ value, onChange }: { value: string, onChange: (v: string) => void }) => (
-    <FormControl fullWidth>
-      <FormLabel sx={{ fontSize: '0.8125rem', fontWeight: 600 }}>{t('role.field.recruitDataScope')}</FormLabel>
-      <RadioGroup row value={value} onChange={e => onChange(e.target.value)}>
-        <FormControlLabel value="all" control={<Radio size="small" />} label={t('role.recruitDataScope.all')} />
-        <FormControlLabel value="department" control={<Radio size="small" />} label={t('role.recruitDataScope.department')} />
-        <FormControlLabel value="own" control={<Radio size="small" />} label={t('role.recruitDataScope.own')} />
-      </RadioGroup>
-    </FormControl>
+    <Box>
+      <Text sx={GROUP_LABEL}>{t('role.field.recruitDataScope')}</Text>
+      <Radio.Group value={value} onChange={e => onChange(e.target.value)}>
+        <Radio value="all">{t('role.recruitDataScope.all')}</Radio>
+        <Radio value="department">{t('role.recruitDataScope.department')}</Radio>
+        <Radio value="own">{t('role.recruitDataScope.own')}</Radio>
+      </Radio.Group>
+    </Box>
   )
 
   const ProjectScopeSelector = ({ value, onChange }: { value: string, onChange: (v: string) => void }) => (
-    <FormControl fullWidth>
-      <FormLabel sx={{ fontSize: '0.8125rem', fontWeight: 600, display: 'flex', alignItems: 'center' }}>
+    <Box>
+      <Text sx={GROUP_LABEL}>
         {t('role.field.projectDataScope')}
         <InfoHint title={t('role.projectDataScope.fieldHint')} />
-      </FormLabel>
-      <RadioGroup row value={value} onChange={e => onChange(e.target.value)}>
-        <FormControlLabel value="bu" control={<Radio size="small" />} label={t('role.projectDataScope.bu')} />
-        <FormControlLabel value="own" control={<Radio size="small" />} label={t('role.projectDataScope.own')} />
-      </RadioGroup>
-      {value === 'bu' && <Alert severity="info" sx={{ mt: 0.5, py: 0.5 }}>{t('role.projectDataScope.buHint')}</Alert>}
-    </FormControl>
+      </Text>
+      <Radio.Group value={value} onChange={e => onChange(e.target.value)}>
+        <Radio value="bu">{t('role.projectDataScope.bu')}</Radio>
+        <Radio value="own">{t('role.projectDataScope.own')}</Radio>
+      </Radio.Group>
+      {value === 'bu' && <Alert type="info" showIcon style={{ marginTop: 4 }} title={t('role.projectDataScope.buHint')} />}
+    </Box>
   )
 
   // Unified Menu + Action Permissions matrix grouped by module.
@@ -255,9 +248,8 @@ export function RoleManagement() {
           const modulePerms = resources.flatMap(r => permGroups[r] ?? [])
           const menuChecked = menuCodes.includes(m.code)
           return (
-            <Paper
+            <Box
               key={m.code}
-              variant="outlined"
               sx={{
                 px: 1.5,
                 py: 1,
@@ -265,53 +257,51 @@ export function RoleManagement() {
                 flexDirection: { xs: 'column', sm: 'row' },
                 alignItems: { xs: 'flex-start', sm: 'center' },
                 gap: 1.5,
-                bgcolor: menuChecked ? 'action.hover' : 'background.paper',
+                border: '1px solid',
+                borderColor: 'divider',
+                borderRadius: '12px',
+                bgcolor: menuChecked ? TINTED : 'background.paper',
               }}
             >
               <Box sx={{ width: { xs: '100%', sm: 170 }, flexShrink: 0, display: 'flex', alignItems: 'center' }}>
-                <FormControlLabel
-                  sx={{ m: 0 }}
-                  control={<Checkbox size="small" checked={menuChecked} onChange={() => toggleMenu(m)} />}
-                  label={<Typography variant="body2" sx={{ fontWeight: 600 }}>{menuLabel(m)}</Typography>}
-                />
+                <Checkbox checked={menuChecked} onChange={() => toggleMenu(m)}>
+                  <Text component="span" variant="body2" sx={{ fontWeight: 600 }}>{menuLabel(m)}</Text>
+                </Checkbox>
               </Box>
-              <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', sm: 'block' } }} />
+              <Divider type="vertical" className={sxClass(ROW_DIVIDER)} />
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 {modulePerms.length > 0 ? (
-                  <FormGroup row sx={{ gap: 0.5 }}>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 0.5 }}>
                     {modulePerms.map(p => (
-                      <FormControlLabel
-                        key={p.code}
-                        sx={{ mr: 1.5, my: 0 }}
-                        control={<Checkbox size="small" checked={permCodes.includes(p.code)} onChange={() => togglePermCode(p.code)} />}
-                        label={<Typography variant="body2">{p.name}</Typography>}
-                      />
+                      <Checkbox key={p.code} checked={permCodes.includes(p.code)} onChange={() => togglePermCode(p.code)}>
+                        <Text component="span" variant="body2">{p.name}</Text>
+                      </Checkbox>
                     ))}
-                  </FormGroup>
+                  </Box>
                 ) : (
-                  <Typography variant="caption" color="text.secondary">{t('role.perm.noActionPerms')}</Typography>
+                  <Text variant="caption" color="text.secondary">{t('role.perm.noActionPerms')}</Text>
                 )}
               </Box>
-            </Paper>
+            </Box>
           )
         })}
         {unmappedResources.map(resource => (
-          <Paper key={resource} variant="outlined" sx={{ px: 1.5, py: 1, display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <Box
+            key={resource}
+            sx={{ px: 1.5, py: 1, display: 'flex', alignItems: 'center', gap: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper' }}
+          >
             <Box sx={{ width: 170, flexShrink: 0 }}>
-              <Typography variant="body2" sx={{ fontWeight: 600 }}>{t(`role.resource.${resource}`, resource)}</Typography>
+              <Text variant="body2" sx={{ fontWeight: 600 }}>{t(`role.resource.${resource}`, resource)}</Text>
             </Box>
-            <Divider orientation="vertical" flexItem />
-            <FormGroup row sx={{ flex: 1, gap: 0.5 }}>
+            <Divider type="vertical" style={{ alignSelf: 'stretch', height: 'auto', margin: 0 }} />
+            <Box sx={{ flex: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 0.5 }}>
               {(permGroups[resource] ?? []).map(p => (
-                <FormControlLabel
-                  key={p.code}
-                  sx={{ mr: 1.5, my: 0 }}
-                  control={<Checkbox size="small" checked={permCodes.includes(p.code)} onChange={() => togglePermCode(p.code)} />}
-                  label={<Typography variant="body2">{p.name}</Typography>}
-                />
+                <Checkbox key={p.code} checked={permCodes.includes(p.code)} onChange={() => togglePermCode(p.code)}>
+                  <Text component="span" variant="body2">{p.name}</Text>
+                </Checkbox>
               ))}
-            </FormGroup>
-          </Paper>
+            </Box>
+          </Box>
         ))}
       </Box>
     )
@@ -329,10 +319,10 @@ export function RoleManagement() {
         const scope = params.value as string
         const title = scope === 'department' ? t('role.dataScope.department') : scope === 'own' ? t('role.dataScope.own') : t('role.dataScope.all')
         const label = scope === 'department' ? t('role.dataScope.departmentShort') : scope === 'own' ? t('role.dataScope.ownShort') : t('role.dataScope.allShort')
-        const color = scope === 'department' ? 'warning' : scope === 'own' ? 'info' : 'default'
+        const color = scope === 'department' ? 'warning' : scope === 'own' ? 'processing' : 'default'
         return (
           <Tooltip title={title}>
-            <Chip label={label} size="small" color={color} sx={{ height: 24 }} />
+            <Tag color={color}>{label}</Tag>
           </Tooltip>
         )
       },
@@ -345,10 +335,10 @@ export function RoleManagement() {
         const scope = (params.value as string) || 'all'
         const title = scope === 'department' ? t('role.recruitDataScope.department') : scope === 'own' ? t('role.recruitDataScope.own') : t('role.recruitDataScope.all')
         const label = scope === 'department' ? t('role.recruitDataScope.departmentShort') : scope === 'own' ? t('role.recruitDataScope.ownShort') : t('role.recruitDataScope.allShort')
-        const color = scope === 'department' ? 'warning' : scope === 'own' ? 'info' : 'default'
+        const color = scope === 'department' ? 'warning' : scope === 'own' ? 'processing' : 'default'
         return (
           <Tooltip title={title}>
-            <Chip label={label} size="small" color={color} sx={{ height: 24 }} />
+            <Tag color={color}>{label}</Tag>
           </Tooltip>
         )
       },
@@ -363,7 +353,7 @@ export function RoleManagement() {
         const label = scope === 'bu' ? t('role.projectDataScope.buShort') : t('role.projectDataScope.ownShort')
         return (
           <Tooltip title={title}>
-            <Chip label={label} size="small" color={scope === 'bu' ? 'warning' : 'info'} sx={{ height: 24 }} />
+            <Tag color={scope === 'bu' ? 'warning' : 'processing'}>{label}</Tag>
           </Tooltip>
         )
       },
@@ -373,7 +363,7 @@ export function RoleManagement() {
       headerName: t('role.field.isSystem'),
       width: 90,
       renderCell: (params) => (
-        <Chip label={params.value ? t('common.bool.yes') : t('common.bool.no')} size="small" color={params.value ? 'primary' : 'default'} />
+        <Tag color={params.value ? 'blue' : 'default'}>{params.value ? t('common.bool.yes') : t('common.bool.no')}</Tag>
       ),
     },
     {
@@ -384,15 +374,24 @@ export function RoleManagement() {
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <Tooltip title={t('common.action.edit')}>
-            <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleOpenEdit(params.row) }}>
-              <EditIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text"
+              size="small"
+              aria-label={t('common.action.edit')}
+              icon={<EditIcon aria-hidden />}
+              onClick={(e) => { e.stopPropagation(); handleOpenEdit(params.row) }}
+            />
           </Tooltip>
           {!params.row.is_system && (
             <Tooltip title={t('common.action.delete')}>
-              <IconButton size="small" color="error" onClick={(e) => { e.stopPropagation(); handleOpenDelete(params.row) }}>
-                <DeleteIcon fontSize="small" />
-              </IconButton>
+              <Button
+                type="text"
+                size="small"
+                danger
+                aria-label={t('common.action.delete')}
+                icon={<DeleteIcon aria-hidden />}
+                onClick={(e) => { e.stopPropagation(); handleOpenDelete(params.row) }}
+              />
             </Tooltip>
           )}
         </Box>
@@ -403,7 +402,7 @@ export function RoleManagement() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minHeight: 0, height: '100%' }}>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexShrink: 0 }}>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setNewPermCodes([]); setCreateOpen(true) }}>
+        <Button type="primary" icon={<AddIcon aria-hidden />} onClick={() => { setNewPermCodes([]); setCreateOpen(true) }}>
           {t('role.action.create')}
         </Button>
       </Box>
@@ -415,121 +414,126 @@ export function RoleManagement() {
           onRowClick={(params) => handleOpenEdit(params.row)}
           initialState={{ pagination: { paginationModel: { pageSize: DEFAULT_PAGE_SIZE } } }}
           pageSizeOptions={PAGE_SIZE_OPTIONS}
-          sx={{ '& .MuiDataGrid-row': { cursor: 'pointer' } }}
         />
       </Box>
 
       {/* Create Role (Unified Basic Info + Data Scope + Menus & Permissions) */}
-      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>{t('role.dialog.createTitle')}</DialogTitle>
-        <DialogContent dividers>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>{t('role.perm.sectionBasic')}</Typography>
-              <Grid container spacing={2}>
-                <Grid size={{ xs: 12, sm: 4 }}>
-                  <TextField size="small" label={`${t('role.field.code')} *`} value={newForm.code} onChange={(e) => setNewForm({ ...newForm, code: e.target.value })} fullWidth helperText={t('role.field.codeHelper')} />
-                </Grid>
-                <Grid size={{ xs: 12, sm: 4 }}>
-                  <TextField size="small" label={`${t('role.field.name')} *`} value={newForm.name} onChange={(e) => setNewForm({ ...newForm, name: e.target.value })} fullWidth />
-                </Grid>
-                <Grid size={{ xs: 12, sm: 4 }}>
-                  <TextField size="small" label={t('role.field.description')} value={newForm.description} onChange={(e) => setNewForm({ ...newForm, description: e.target.value })} fullWidth />
-                </Grid>
-              </Grid>
-            </Box>
-
-            <Divider />
-
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionDataScope')}</Typography>
-              <Paper variant="outlined" sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                <DataScopeSelector value={newForm.data_scope} onChange={(v) => setNewForm({ ...newForm, data_scope: v })} />
-                <RecruitScopeSelector value={newForm.recruit_data_scope} onChange={(v) => setNewForm({ ...newForm, recruit_data_scope: v })} />
-                <ProjectScopeSelector value={newForm.project_data_scope} onChange={(v) => setNewForm({ ...newForm, project_data_scope: v })} />
-              </Paper>
-            </Box>
-
-            <Divider />
-
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionMenusAndPerms')}</Typography>
-              <UnifiedMenuAndPermissions
-                menuCodes={newForm.menu_codes}
-                onMenuChange={(c) => setNewForm({ ...newForm, menu_codes: c })}
-                permCodes={newPermCodes}
-                onPermChange={setNewPermCodes}
-              />
+      <Modal
+        open={createOpen}
+        title={t('role.dialog.createTitle')}
+        width={800}
+        onCancel={() => setCreateOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setCreateOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={handleCreate}>{t('common.action.create')}</Button>,
+        ]}
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+          <Box>
+            <Text variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>{t('role.perm.sectionBasic')}</Text>
+            <Box sx={GRID}>
+              <Field label={t('role.field.code')} required helperText={t('role.field.codeHelper')}>
+                <Input value={newForm.code} onChange={(e) => setNewForm({ ...newForm, code: e.target.value })} />
+              </Field>
+              <Field label={t('role.field.name')} required>
+                <Input value={newForm.name} onChange={(e) => setNewForm({ ...newForm, name: e.target.value })} />
+              </Field>
+              <Field label={t('role.field.description')}>
+                <Input value={newForm.description} onChange={(e) => setNewForm({ ...newForm, description: e.target.value })} />
+              </Field>
             </Box>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setCreateOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleCreate}>{t('common.action.create')}</Button>
-        </DialogActions>
-      </Dialog>
+
+          <Divider style={{ margin: 0 }} />
+
+          <Box>
+            <Text variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionDataScope')}</Text>
+            <Box sx={{ ...PANEL, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              <DataScopeSelector value={newForm.data_scope} onChange={(v) => setNewForm({ ...newForm, data_scope: v })} />
+              <RecruitScopeSelector value={newForm.recruit_data_scope} onChange={(v) => setNewForm({ ...newForm, recruit_data_scope: v })} />
+              <ProjectScopeSelector value={newForm.project_data_scope} onChange={(v) => setNewForm({ ...newForm, project_data_scope: v })} />
+            </Box>
+          </Box>
+
+          <Divider style={{ margin: 0 }} />
+
+          <Box>
+            <Text variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionMenusAndPerms')}</Text>
+            <UnifiedMenuAndPermissions
+              menuCodes={newForm.menu_codes}
+              onMenuChange={(c) => setNewForm({ ...newForm, menu_codes: c })}
+              permCodes={newPermCodes}
+              onPermChange={setNewPermCodes}
+            />
+          </Box>
+        </Box>
+      </Modal>
 
       {/* Edit Role (Unified Basic Info + Data Scope + Menus & Permissions) */}
-      <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>{t('role.dialog.editTitle')} — {roleToEdit?.name}</DialogTitle>
-        <DialogContent dividers>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>{t('role.perm.sectionBasic')}</Typography>
-              <Grid container spacing={2}>
-                <Grid size={{ xs: 12, sm: 4 }}>
-                  <TextField size="small" label={t('role.field.code')} value={roleToEdit?.code ?? ''} fullWidth disabled helperText={t('role.field.codeLockedHelper')} />
-                </Grid>
-                <Grid size={{ xs: 12, sm: 4 }}>
-                  <TextField size="small" label={`${t('role.field.name')} *`} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} fullWidth />
-                </Grid>
-                <Grid size={{ xs: 12, sm: 4 }}>
-                  <TextField size="small" label={t('role.field.description')} value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} fullWidth />
-                </Grid>
-              </Grid>
-            </Box>
-
-            <Divider />
-
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionDataScope')}</Typography>
-              <Paper variant="outlined" sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                <DataScopeSelector value={editForm.data_scope} onChange={(v) => setEditForm({ ...editForm, data_scope: v })} />
-                <RecruitScopeSelector value={editForm.recruit_data_scope} onChange={(v) => setEditForm({ ...editForm, recruit_data_scope: v })} />
-                <ProjectScopeSelector value={editForm.project_data_scope} onChange={(v) => setEditForm({ ...editForm, project_data_scope: v })} />
-              </Paper>
-            </Box>
-
-            <Divider />
-
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionMenusAndPerms')}</Typography>
-              <UnifiedMenuAndPermissions
-                menuCodes={editForm.menu_codes}
-                onMenuChange={(c) => setEditForm({ ...editForm, menu_codes: c })}
-                permCodes={editPermCodes}
-                onPermChange={setEditPermCodes}
-              />
+      <Modal
+        open={editOpen}
+        title={`${t('role.dialog.editTitle')} — ${roleToEdit?.name ?? ''}`}
+        width={800}
+        onCancel={() => setEditOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setEditOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={handleEdit}>{t('common.action.save')}</Button>,
+        ]}
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+          <Box>
+            <Text variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>{t('role.perm.sectionBasic')}</Text>
+            <Box sx={GRID}>
+              <Field label={t('role.field.code')} helperText={t('role.field.codeLockedHelper')}>
+                <Input value={roleToEdit?.code ?? ''} disabled />
+              </Field>
+              <Field label={t('role.field.name')} required>
+                <Input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
+              </Field>
+              <Field label={t('role.field.description')}>
+                <Input value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} />
+              </Field>
             </Box>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setEditOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleEdit}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
+
+          <Divider style={{ margin: 0 }} />
+
+          <Box>
+            <Text variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionDataScope')}</Text>
+            <Box sx={{ ...PANEL, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              <DataScopeSelector value={editForm.data_scope} onChange={(v) => setEditForm({ ...editForm, data_scope: v })} />
+              <RecruitScopeSelector value={editForm.recruit_data_scope} onChange={(v) => setEditForm({ ...editForm, recruit_data_scope: v })} />
+              <ProjectScopeSelector value={editForm.project_data_scope} onChange={(v) => setEditForm({ ...editForm, project_data_scope: v })} />
+            </Box>
+          </Box>
+
+          <Divider style={{ margin: 0 }} />
+
+          <Box>
+            <Text variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>{t('role.perm.sectionMenusAndPerms')}</Text>
+            <UnifiedMenuAndPermissions
+              menuCodes={editForm.menu_codes}
+              onMenuChange={(c) => setEditForm({ ...editForm, menu_codes: c })}
+              permCodes={editPermCodes}
+              onPermChange={setEditPermCodes}
+            />
+          </Box>
+        </Box>
+      </Modal>
 
       {/* Delete */}
-      <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)} maxWidth="xs">
-        <DialogTitle>{t('common.dialog.confirmDelete')}</DialogTitle>
-        <DialogContent>
-          <Alert severity="warning">{t('role.dialog.deleteConfirm', { name: roleToDelete?.name })}</Alert>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDeleteOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" color="error" onClick={handleDelete}>{t('common.action.delete')}</Button>
-        </DialogActions>
-      </Dialog>
+      <Modal
+        open={deleteOpen}
+        title={t('common.dialog.confirmDelete')}
+        width={360}
+        onCancel={() => setDeleteOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDeleteOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" danger onClick={handleDelete}>{t('common.action.delete')}</Button>,
+        ]}
+      >
+        <Alert type="warning" showIcon title={t('role.dialog.deleteConfirm', { name: roleToDelete?.name })} />
+      </Modal>
     </Box>
   )
 }

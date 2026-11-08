@@ -57,6 +57,9 @@ export const Text = forwardRef<HTMLElement, TextProps>(function Text(
 ) {
   const scale = variant === 'inherit' ? {} : VARIANTS[variant]
   const style: SxObject = {
+    // The browser's own margins on h1–h6 and p would push a page's first line down by a line and
+    // a half; the type scale is the only spacing this text gets (as MUI's Typography was).
+    margin: 0,
     ...scale,
     ...(color ? { color } : {}),
     ...(align ? { textAlign: align } : {}),

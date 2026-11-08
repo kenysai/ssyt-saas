@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import {
-  Autocomplete, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography,
-} from '@mui/material'
-import { AutoFixHigh as ParseIcon, Link as LinkIcon, Schedule as ClockIcon } from '@mui/icons-material'
+import { AutoComplete, Button, Input, Modal, Spin, Typography } from 'antd'
+import { ClockCircleOutlined as ClockIcon, LinkOutlined as LinkIcon, ThunderboltOutlined as ParseIcon } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
+import { Box, Field, Text } from '@/ui'
 import { ADVANCE_OPTIONS, interviewApi, type AdvanceTo, type Interview, type InterviewResult } from '../api'
 import {
   applyParsedInvitation, buildInterviewRequest, firstUrl, interviewToValues, isHttpUrl, newInterviewValues, resultLabel, validateInterviewValues,
@@ -18,6 +17,13 @@ const RECORD_RESULTS: InterviewResult[] = ['通过', '未通过', '爽约', '待
 const RESULT_COLORS: Record<string, 'success' | 'error' | 'warning' | 'primary'> = { 通过: 'success', 未通过: 'error', 爽约: 'warning', 待定: 'warning' }
 const PARSED_KEYS = { link: 'parsedLink', platform: 'parsedPlatform', time: 'parsedTime' } as const
 const ADVANCE_KEYS: Record<AdvanceTo, string> = { next_round: 'advanceNextRound', pending_offer: 'advancePendingOffer', keep: 'advanceKeep' }
+
+// The pale block a part of the form sits in — the meeting invitation and the mode note.
+const PANEL = { p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'action.hover' }
+// The mutually exclusive choices are a row of buttons, the chosen one marked by `aria-pressed`.
+const CHOICES = { display: 'flex', gap: 1 }
+
+const employeeLabel = (e: EmployeeOption) => (e.employee_no ? `${e.name} (${e.employee_no})` : e.name)
 
 interface InterviewFormDialogProps {
   candidateId: number
@@ -99,144 +105,140 @@ export function InterviewFormDialog({ candidateId, mode, interview, nextRound, o
   const advance = values.result === '通过' && values.result !== interview?.result
 
   return (
-    <Dialog open onClose={save.isPending ? undefined : onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{title}</DialogTitle>
-      <DialogContent>
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <TextField
-              label={t('recruit.field.round_number')}
-              type="number"
-              value={values.round_number}
-              onChange={(e) => set({ round_number: e.target.value })}
-              slotProps={{ htmlInput: { min: 1 } }}
-              sx={{ width: 120, flexShrink: 0 }}
-            />
-            <Typography variant="caption" color="text.secondary">{t('recruit.label.roundHint')}</Typography>
-          </Box>
+    <Modal
+      open
+      title={title}
+      width={480}
+      onCancel={save.isPending ? undefined : onClose}
+      footer={[
+        <Button key="cancel" onClick={onClose} disabled={save.isPending}>{t('common.action.cancel')}</Button>,
+        <Button key="save" type="primary" onClick={submit} disabled={save.isPending}>{t('common.action.save')}</Button>,
+      ]}
+    >
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <Field label={t('recruit.field.round_number')} sx={{ width: 120, flexShrink: 0 }}>
+            <Input type="number" min={1} value={values.round_number} onChange={(e) => set({ round_number: e.target.value })} />
+          </Field>
+          <Text variant="caption" color="text.secondary">{t('recruit.label.roundHint')}</Text>
+        </Box>
 
-          <Paper variant="outlined" sx={{ p: 1.5, bgcolor: 'action.hover', display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Typography variant="caption" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <LinkIcon sx={{ fontSize: 14 }} /> {t('recruit.label.meetingInvite')}
-              </Typography>
-              <Button size="small" startIcon={parsing ? <CircularProgress size={14} /> : <ParseIcon />} disabled={parsing} onClick={parse}>
-                {t('recruit.action.parseInvite')}
-              </Button>
-            </Box>
-            <TextField
-              multiline
-              minRows={3}
+        <Box sx={{ ...PANEL, display: 'flex', flexDirection: 'column', gap: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text variant="caption" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <LinkIcon style={{ fontSize: 14 }} /> {t('recruit.label.meetingInvite')}
+            </Text>
+            <Button
               size="small"
-              fullWidth
-              value={values.meeting_text}
-              placeholder={t('recruit.placeholder.meetingInvite')}
-              onChange={(e) => set({ meeting_text: e.target.value, meeting_link: values.meeting_link || firstUrl(e.target.value) })}
-              slotProps={{ htmlInput: { 'aria-label': t('recruit.label.meetingInvite') } }}
-            />
-            {(values.meeting_link || values.meeting_platform) && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', typography: 'caption', color: 'text.secondary' }}>
-                {values.meeting_platform && <Typography component="b" variant="caption" color="info.main">{values.meeting_platform}</Typography>}
-                {values.meeting_link && (isHttpUrl(values.meeting_link)
-                  ? <a href={values.meeting_link} target="_blank" rel="noopener noreferrer">{values.meeting_link}</a>
-                  : <span>{values.meeting_link}</span>)}
-                <Button size="small" color="inherit" onClick={() => set({ meeting_link: '', meeting_platform: '' })}>{t('recruit.action.clearLink')}</Button>
-              </Box>
-            )}
-            {parseHint && <Typography variant="caption" color="success.main" role="status">{parseHint}</Typography>}
-          </Paper>
+              icon={parsing ? <Spin size="small" aria-hidden /> : <ParseIcon aria-hidden />}
+              disabled={parsing}
+              onClick={parse}
+            >
+              {t('recruit.action.parseInvite')}
+            </Button>
+          </Box>
+          <Input.TextArea
+            autoSize={{ minRows: 3 }}
+            aria-label={t('recruit.label.meetingInvite')}
+            value={values.meeting_text}
+            placeholder={t('recruit.placeholder.meetingInvite')}
+            onChange={(e) => set({ meeting_text: e.target.value, meeting_link: values.meeting_link || firstUrl(e.target.value) })}
+          />
+          {(values.meeting_link || values.meeting_platform) && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', fontSize: 12, lineHeight: 1.4, color: 'text.secondary' }}>
+              {values.meeting_platform && <Text component="b" variant="caption" color="info.main">{values.meeting_platform}</Text>}
+              {values.meeting_link && (isHttpUrl(values.meeting_link)
+                ? <Typography.Link href={values.meeting_link} target="_blank" rel="noopener noreferrer">{values.meeting_link}</Typography.Link>
+                : <span>{values.meeting_link}</span>)}
+              <Button size="small" type="text" onClick={() => set({ meeting_link: '', meeting_platform: '' })}>{t('recruit.action.clearLink')}</Button>
+            </Box>
+          )}
+          {parseHint && <Text variant="caption" color="success.main" role="status">{parseHint}</Text>}
+        </Box>
 
-          <TextField
-            label={t('recruit.field.appointment_time')}
+        <Field label={t('recruit.field.appointment_time')}>
+          <Input
             type="datetime-local"
             value={values.appointment_time}
             onChange={(e) => set({ appointment_time: e.target.value })}
-            slotProps={{ inputLabel: { shrink: true } }}
           />
+        </Field>
 
-          <Autocomplete
-            options={interviewerOptions}
-            value={selectedInterviewer}
-            onChange={(_, v) => set({ interviewer_name: v?.name ?? '' })}
-            getOptionLabel={(o) => (o.employee_no ? `${o.name} (${o.employee_no})` : o.name)}
-            isOptionEqualToValue={(a, b) => a.id === b.id && a.name === b.name}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                label={t('recruit.field.interviewer_name')}
-                required
-                placeholder={t('recruit.placeholder.interviewerName')}
-              />
-            )}
+        <Field label={t('recruit.field.interviewer_name')} required>
+          <AutoComplete
+            value={selectedInterviewer ? employeeLabel(selectedInterviewer) : values.interviewer_name}
+            options={interviewerOptions.map((e) => ({ value: employeeLabel(e) }))}
+            filterOption={(input, option) => String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())}
+            onChange={(text: string) => set({ interviewer_name: interviewerOptions.find((e) => employeeLabel(e) === text)?.name ?? text })}
+            placeholder={t('recruit.placeholder.interviewerName')}
           />
+        </Field>
 
-          {mode !== 'result' ? (
-            <Paper variant="outlined" sx={{ p: 1.5, borderStyle: 'dashed', bgcolor: 'action.hover' }}>
-              <Typography variant="caption" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <ClockIcon sx={{ fontSize: 14 }} /> {t('recruit.label.scheduleMode')}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>{t('recruit.label.scheduleModeHint')}</Typography>
-            </Paper>
-          ) : (
-            <>
-              <Box>
-                <Typography variant="body2" sx={{ mb: 1 }}>{t('recruit.field.result')}</Typography>
-                <ToggleButtonGroup
-                  exclusive
-                  fullWidth
-                  size="small"
-                  value={values.result}
-                  aria-label={t('recruit.field.result')}
-                  onChange={(_, v: InterviewResult | null) => v && set({ result: v })}
-                >
-                  {RECORD_RESULTS.map((r) => <ToggleButton key={r} value={r} color={RESULT_COLORS[r]}>{resultLabel(t, r)}</ToggleButton>)}
-                </ToggleButtonGroup>
-                {values.result === '待定' && <Typography variant="caption" color="warning.main" component="div" sx={{ mt: 1 }}>{t('recruit.label.holdHint')}</Typography>}
-              </Box>
-
-              {advance && (
-                <Box>
-                  <Typography variant="body2" sx={{ mb: 1 }}>{t('recruit.field.advance_to')}</Typography>
-                  <ToggleButtonGroup
-                    exclusive
-                    fullWidth
+        {mode !== 'result' ? (
+          <Box sx={{ ...PANEL, borderStyle: 'dashed' }}>
+            <Text variant="caption" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <ClockIcon style={{ fontSize: 14 }} /> {t('recruit.label.scheduleMode')}
+            </Text>
+            <Text variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>{t('recruit.label.scheduleModeHint')}</Text>
+          </Box>
+        ) : (
+          <>
+            <Box>
+              <Text variant="body2" sx={{ mb: 1, display: 'block' }}>{t('recruit.field.result')}</Text>
+              <Box role="group" aria-label={t('recruit.field.result')} sx={CHOICES}>
+                {RECORD_RESULTS.map((r) => (
+                  <Button
+                    key={r}
                     size="small"
-                    value={values.advance_to}
-                    aria-label={t('recruit.field.advance_to')}
-                    onChange={(_, v: AdvanceTo | null) => set({ advance_to: v ?? '' })}
-                    sx={{ '& .MuiToggleButton-root': { flexDirection: 'column', alignItems: 'flex-start', textTransform: 'none', textAlign: 'left' } }}
+                    aria-pressed={values.result === r}
+                    type={values.result === r ? 'primary' : 'default'}
+                    danger={values.result === r && RESULT_COLORS[r] === 'error'}
+                    style={{ flex: 1 }}
+                    onClick={() => set({ result: r })}
                   >
-                    {ADVANCE_OPTIONS.map((a) => (
-                      <ToggleButton key={a} value={a} color="primary">
+                    {resultLabel(t, r)}
+                  </Button>
+                ))}
+              </Box>
+              {values.result === '待定' && <Text variant="caption" color="warning.main" component="div" sx={{ mt: 1 }}>{t('recruit.label.holdHint')}</Text>}
+            </Box>
+
+            {advance && (
+              <Box>
+                <Text variant="body2" sx={{ mb: 1, display: 'block' }}>{t('recruit.field.advance_to')}</Text>
+                <Box role="group" aria-label={t('recruit.field.advance_to')} sx={CHOICES}>
+                  {ADVANCE_OPTIONS.map((a) => (
+                    <Button
+                      key={a}
+                      aria-pressed={values.advance_to === a}
+                      type={values.advance_to === a ? 'primary' : 'default'}
+                      style={{ flex: 1, height: 'auto', padding: '6px 12px', justifyContent: 'flex-start' }}
+                      onClick={() => set({ advance_to: values.advance_to === a ? '' : a })}
+                    >
+                      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', textAlign: 'left' }}>
                         <b>{t(`recruit.label.${ADVANCE_KEYS[a]}`)}</b>
-                        <Typography variant="caption" sx={{ opacity: 0.7 }}>{t(`recruit.label.${ADVANCE_KEYS[a]}Hint`)}</Typography>
-                      </ToggleButton>
-                    ))}
-                  </ToggleButtonGroup>
-                  <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>{t('recruit.label.advanceHint')}</Typography>
+                        <Text variant="caption" sx={{ opacity: 0.7 }}>{t(`recruit.label.${ADVANCE_KEYS[a]}Hint`)}</Text>
+                      </span>
+                    </Button>
+                  ))}
                 </Box>
-              )}
+                <Text variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>{t('recruit.label.advanceHint')}</Text>
+              </Box>
+            )}
 
-              {values.result === '爽约' && <Typography variant="caption" color="warning.main" component="div">{t('recruit.label.noShowHint')}</Typography>}
+            {values.result === '爽约' && <Text variant="caption" color="warning.main" component="div">{t('recruit.label.noShowHint')}</Text>}
 
-              <TextField
-                label={t('recruit.label.feedbackField')}
-                multiline
-                minRows={5}
-                fullWidth
+            <Field label={t('recruit.label.feedbackField')} helperText={t('recruit.label.stabilityElsewhere')}>
+              <Input.TextArea
+                autoSize={{ minRows: 5 }}
                 value={values.technical_feedback}
                 placeholder={t(values.result === '爽约' ? 'recruit.placeholder.noShowNote' : 'recruit.placeholder.technicalFeedback')}
                 onChange={(e) => set({ technical_feedback: e.target.value })}
-                helperText={t('recruit.label.stabilityElsewhere')}
               />
-            </>
-          )}
-        </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={save.isPending}>{t('common.action.cancel')}</Button>
-        <Button variant="contained" onClick={submit} disabled={save.isPending}>{t('common.action.save')}</Button>
-      </DialogActions>
-    </Dialog>
+            </Field>
+          </>
+        )}
+      </Box>
+    </Modal>
   )
 }

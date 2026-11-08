@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, IconButton, InputAdornment, MenuItem, Switch, TextField, Typography } from '@mui/material'
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon } from '@mui/icons-material'
+import { Button, Divider, Input, Modal, Select, Switch, Tag } from 'antd'
+import { DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, PlusOutlined as AddIcon, SearchOutlined as SearchIcon } from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { Box, Field, Text } from '@/ui'
 import { companyApi } from '@/modules/company/api'
 import { clientApi } from '@/modules/project/api'
 import { useAuthStore } from '@/store/authStore'
@@ -114,7 +115,7 @@ export function WorkplaceSettings() {
       headerName: t('workplace.column.type'),
       width: 90,
       renderCell: (p) => (
-        <Chip size="small" variant="outlined" color={p.row.type === 'own' ? 'primary' : 'default'} label={t(`workplace.label.${p.row.type}`)} />
+        <Tag variant="outlined" color={p.row.type === 'own' ? 'blue' : 'default'}>{t(`workplace.label.${p.row.type}`)}</Tag>
       ),
     },
     { field: 'company_name', headerName: t('workplace.column.owner'), width: 220, minWidth: 180, valueGetter: (_, row) => (row.type === 'onsite' ? row.client_name : row.company_name) },
@@ -124,7 +125,7 @@ export function WorkplaceSettings() {
       headerName: t('workplace.column.status'),
       width: 90,
       renderCell: (p) => (
-        <Chip size="small" color={p.row.is_active ? 'success' : 'default'} label={p.row.is_active ? t('workplace.status.active') : t('workplace.status.inactive')} />
+        <Tag color={p.row.is_active ? 'success' : 'default'}>{p.row.is_active ? t('workplace.status.active') : t('workplace.status.inactive')}</Tag>
       ),
     },
     { field: 'employee_count', headerName: t('workplace.column.count'), width: 90 },
@@ -137,8 +138,8 @@ export function WorkplaceSettings() {
       sortable: false,
       renderCell: (p) => (
         <>
-          <IconButton size="small" aria-label={t('workplace.action.edit')} onClick={() => openDialog(p.row)}><EditIcon fontSize="small" /></IconButton>
-          <IconButton size="small" color="error" aria-label={t('workplace.action.delete')} onClick={() => setDeleteConfirm(p.row)}><DeleteIcon fontSize="small" /></IconButton>
+          <Button type="text" size="small" aria-label={t('workplace.action.edit')} icon={<EditIcon aria-hidden />} onClick={() => openDialog(p.row)} />
+          <Button type="text" size="small" danger aria-label={t('workplace.action.delete')} icon={<DeleteIcon aria-hidden />} onClick={() => setDeleteConfirm(p.row)} />
         </>
       ),
     })
@@ -147,39 +148,38 @@ export function WorkplaceSettings() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, gap: 2, flexWrap: 'wrap', flexShrink: 0 }}>
-        <Typography variant="h6">{t('workplace.title')}</Typography>
+        <Text variant="h6">{t('workplace.title')}</Text>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <TextField
-            select
-            size="small"
-            label={t('workplace.filter.company')}
+          {/* The filter row keeps one control height, so the name of a filter is on the control itself. */}
+          <Select
+            aria-label={t('workplace.filter.company')}
             value={companyFilter}
-            onChange={(e) => setCompanyFilter(e.target.value)}
-            sx={{ minWidth: 150 }}
-          >
-            <MenuItem value="">{t('common.option.all')}</MenuItem>
-            {companies.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
-          </TextField>
-          <TextField
-            select
-            size="small"
-            label={t('workplace.filter.type')}
+            onChange={(value: string) => setCompanyFilter(value)}
+            options={[
+              { value: '', label: t('common.option.all') },
+              ...companies.map((c) => ({ value: String(c.id), label: c.name })),
+            ]}
+            style={{ minWidth: 150 }}
+          />
+          <Select
+            aria-label={t('workplace.filter.type')}
             value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value as WorkplaceType | '')}
-            sx={{ minWidth: 110 }}
-          >
-            <MenuItem value="">{t('common.option.all')}</MenuItem>
-            {WORKPLACE_TYPES.map((type) => <MenuItem key={type} value={type}>{t(`workplace.label.${type}`)}</MenuItem>)}
-          </TextField>
-          <TextField
-            size="small"
+            onChange={(value: WorkplaceType | '') => setTypeFilter(value)}
+            options={[
+              { value: '', label: t('common.option.all') },
+              ...WORKPLACE_TYPES.map((type) => ({ value: type, label: t(`workplace.label.${type}`) })),
+            ]}
+            style={{ minWidth: 110 }}
+          />
+          <Input
             placeholder={t('workplace.filter.search')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+            prefix={<SearchIcon aria-hidden />}
+            style={{ width: 200 }}
           />
           {canEdit && (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => openDialog(null)}>{t('workplace.action.add')}</Button>
+            <Button type="primary" icon={<AddIcon aria-hidden />} onClick={() => openDialog(null)}>{t('workplace.action.add')}</Button>
           )}
         </Box>
       </Box>
@@ -193,79 +193,72 @@ export function WorkplaceSettings() {
         />
       </Box>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{editing ? t('workplace.dialog.edit') : t('workplace.dialog.create')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-            <TextField
-              select
-              required
-              fullWidth
-              label={t('workplace.field.type')}
+      <Modal
+        open={dialogOpen}
+        title={editing ? t('workplace.dialog.edit') : t('workplace.dialog.create')}
+        width={360}
+        onCancel={() => setDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={handleSave} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>,
+        ]}
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+          <Field label={t('workplace.field.type')} required>
+            <Select
               value={form.type}
-              onChange={(e) => setForm({ ...form, type: e.target.value as WorkplaceType })}
-            >
-              {WORKPLACE_TYPES.map((type) => <MenuItem key={type} value={type}>{t(`workplace.label.${type}`)}</MenuItem>)}
-            </TextField>
-            {onsite ? (
-              <TextField
-                select
-                required
-                fullWidth
-                label={t('workplace.field.client')}
+              onChange={(value: WorkplaceType) => setForm({ ...form, type: value })}
+              options={WORKPLACE_TYPES.map((type) => ({ value: type, label: t(`workplace.label.${type}`) }))}
+            />
+          </Field>
+          {onsite ? (
+            <Field label={t('workplace.field.client')} required>
+              <Select
                 value={form.client_id}
-                onChange={(e) => setForm({ ...form, client_id: e.target.value })}
-              >
-                {clients.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
-              </TextField>
-            ) : (
-              <TextField
-                select
-                required
-                fullWidth
-                label={t('workplace.field.company')}
+                onChange={(value: string) => setForm({ ...form, client_id: value })}
+                options={clients.map((c) => ({ value: String(c.id), label: c.name }))}
+              />
+            </Field>
+          ) : (
+            <Field label={t('workplace.field.company')} required>
+              <Select
                 value={form.company_id}
-                onChange={(e) => setForm({ ...form, company_id: e.target.value })}
-              >
-                {companies.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>)}
-              </TextField>
-            )}
-            <TextField required fullWidth label={t('workplace.field.name')} value={form.name} slotProps={{ htmlInput: { maxLength: 100 } }} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <TextField fullWidth label={t('workplace.field.address')} value={form.address} slotProps={{ htmlInput: { maxLength: 255 } }} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-            <Divider />
-            <Box>
-              <Typography variant="subtitle2">{t('workplace.dialog.offerGroup')}</Typography>
-              <Typography variant="caption" color="text.secondary">{t('workplace.message.offerGroupHint')}</Typography>
-            </Box>
-            <TextField
-              fullWidth
-              multiline
-              minRows={2}
-              label={t('workplace.field.offerSalaryStructure')}
+                onChange={(value: string) => setForm({ ...form, company_id: value })}
+                options={companies.map((c) => ({ value: String(c.id), label: c.name }))}
+              />
+            </Field>
+          )}
+          <Field label={t('workplace.field.name')} required>
+            <Input maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          </Field>
+          <Field label={t('workplace.field.address')}>
+            <Input maxLength={255} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+          </Field>
+          <Divider style={{ margin: 0 }} />
+          <Box>
+            <Text variant="subtitle2">{t('workplace.dialog.offerGroup')}</Text>
+            <Text variant="caption" color="text.secondary">{t('workplace.message.offerGroupHint')}</Text>
+          </Box>
+          <Field label={t('workplace.field.offerSalaryStructure')}>
+            <Input.TextArea
+              autoSize={{ minRows: 2 }} maxLength={500}
               value={form.salaryStructure}
-              slotProps={{ htmlInput: { maxLength: 500 } }}
               onChange={(e) => setForm({ ...form, salaryStructure: e.target.value })}
             />
-            <TextField
-              fullWidth
-              multiline
-              minRows={3}
-              label={t('workplace.field.offerSocialInsuranceNote')}
+          </Field>
+          <Field label={t('workplace.field.offerSocialInsuranceNote')}>
+            <Input.TextArea
+              autoSize={{ minRows: 3 }} maxLength={1000}
               value={form.socialInsuranceNote}
-              slotProps={{ htmlInput: { maxLength: 1000 } }}
               onChange={(e) => setForm({ ...form, socialInsuranceNote: e.target.value })}
             />
-            <FormControlLabel
-              control={<Switch checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />}
-              label={t('workplace.field.active')}
-            />
+          </Field>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Switch aria-label={t('workplace.field.active')} checked={form.is_active} onChange={(checked) => setForm({ ...form, is_active: checked })} />
+            <Text variant="body2">{t('workplace.field.active')}</Text>
           </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleSave} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>
-        </DialogActions>
-      </Dialog>
+        </Box>
+      </Modal>
 
       <ConfirmDialog
         open={!!deleteConfirm}

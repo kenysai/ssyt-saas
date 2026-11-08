@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Alert, Box, Button, CircularProgress, LinearProgress, Paper, Typography } from '@mui/material'
+import { Alert, Button, Progress, Spin } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { streamErrorText, streamPercent, type StreamState } from '../analysis'
 import { EXPECTED_CHARS, examStageLabel, type ExamStreamKind } from '../examUtils'
+import { Box, Text } from '@/ui'
 
 interface ExamStreamProgressProps {
   kind: ExamStreamKind
@@ -17,29 +18,48 @@ export function ExamStreamProgress({ kind, state }: ExamStreamProgressProps) {
   if (!state.busy && !state.stage) return null
 
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} data-testid="exam-stream">
+    <Box
+      data-testid="exam-stream"
+      sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}
+    >
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, mb: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-          {state.busy && <CircularProgress size={14} aria-hidden />}
-          <Typography variant="body2" sx={{ fontWeight: 600 }} role="status">{examStageLabel(t, kind, state.stage, state.model)}</Typography>
+          {state.busy && <Spin size="small" aria-hidden />}
+          <Text variant="body2" sx={{ fontWeight: 600 }} role="status">{examStageLabel(t, kind, state.stage, state.model)}</Text>
         </Box>
-        {state.totalLen > 0 && <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{t('recruit.intake.progress.received', { count: state.totalLen })}</Typography>}
+        {state.totalLen > 0 && <Text variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{t('recruit.intake.progress.received', { count: state.totalLen })}</Text>}
       </Box>
-      <LinearProgress variant="determinate" value={streamPercent(state, EXPECTED_CHARS[kind])} color={state.failed ? 'error' : 'primary'} aria-label={t('recruit.intake.progress.bar')} />
-      {state.failed && <Alert severity="error" sx={{ mt: 1 }}>{streamErrorText(t, state)}</Alert>}
+      <Progress percent={streamPercent(state, EXPECTED_CHARS[kind])} size="small" status={state.failed ? 'exception' : 'active'} />
+      {state.failed && <Alert type="error" style={{ marginTop: 8 }} title={streamErrorText(t, state)} />}
       {(state.delta || state.busy) && (
         <Box sx={{ mt: 1 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Typography variant="caption" color="text.secondary">{t('recruit.intake.progress.liveOutput')}</Typography>
+            <Text variant="caption" color="text.secondary">{t('recruit.intake.progress.liveOutput')}</Text>
             <Button size="small" onClick={() => setShowText((v) => !v)}>{t(showText ? 'recruit.intake.progress.collapse' : 'recruit.intake.progress.expand')}</Button>
           </Box>
           {showText && (
-            <Box component="pre" data-testid="exam-stream-text" sx={{ m: 0, mt: 0.5, p: 1.5, maxHeight: 160, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all', bgcolor: 'grey.900', color: 'success.light', fontSize: 11, lineHeight: 1.6, borderRadius: 1, fontFamily: 'monospace' }}>
+            <pre
+              data-testid="exam-stream-text"
+              style={{
+                margin: '4px 0 0',
+                padding: 12,
+                maxHeight: 160,
+                overflow: 'auto',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-all',
+                background: '#18181B',
+                color: '#D1FAE5',
+                fontSize: 11,
+                lineHeight: 1.6,
+                borderRadius: 6,
+                fontFamily: 'monospace',
+              }}
+            >
               {state.delta || '...'}
-            </Box>
+            </pre>
           )}
         </Box>
       )}
-    </Paper>
+    </Box>
   )
 }

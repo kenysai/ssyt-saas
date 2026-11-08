@@ -1,7 +1,5 @@
-import { Alert, Box, Button, Chip, LinearProgress, Paper, Typography } from '@mui/material'
-import { Table } from 'antd'
-import { Text } from '@/ui'
-import { AutoAwesome as ScoreIcon } from '@mui/icons-material'
+import { Alert, Button, Progress, Table, Tag } from 'antd'
+import { ThunderboltOutlined as ScoreIcon } from '@ant-design/icons'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
@@ -9,25 +7,26 @@ import { candidateApi, type CandidateDetail } from '../api'
 import { readMandatory, readScore, readSkills } from '../analysis'
 import { useIntakeStream } from '../useIntakeStream'
 import { StreamProgress } from './StreamProgress'
+import { Box, Text } from '@/ui'
 
 function ScoreCard({ label, value, highlight }: { label: string; value: number | null; highlight?: boolean }) {
   return (
-    <Paper variant="outlined" sx={{ p: 1.5, flex: 1, borderColor: highlight ? 'primary.main' : undefined, borderWidth: highlight ? 2 : 1 }}>
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
-      <Typography variant="h5" color={highlight ? 'primary' : 'text.primary'}>{value ?? '-'}<Typography component="span" variant="caption" color="text.secondary"> /100</Typography></Typography>
-      <LinearProgress variant="determinate" value={value ?? 0} sx={{ mt: 0.5, height: 5, borderRadius: 3 }} />
-    </Paper>
+    <Box sx={{ p: 1.5, flex: 1, border: '1px solid', borderColor: highlight ? 'primary.main' : 'divider', borderWidth: highlight ? 2 : 1, borderRadius: 1, bgcolor: 'background.paper' }}>
+      <Text variant="caption" color="text.secondary">{label}</Text>
+      <Text variant="h5" color={highlight ? 'primary.main' : 'text.primary'}>{value ?? '-'}<Text component="span" variant="caption" color="text.secondary"> /100</Text></Text>
+      <Progress percent={value ?? 0} size="small" showInfo={false} style={{ marginTop: 4 }} />
+    </Box>
   )
 }
 
 function List({ title, color, items, empty }: { title: string; color: string; items: string[]; empty: string }) {
   return (
-    <Paper variant="outlined" sx={{ p: 2, flex: 1 }}>
-      <Typography variant="subtitle2" sx={{ color, mb: 0.5 }}>{title}</Typography>
-      {items.length === 0 ? <Typography variant="body2" color="text.secondary">{empty}</Typography> : (
-        <Box component="ul" sx={{ m: 0, pl: 2.5, typography: 'body2' }}>{items.map((x, i) => <li key={i}>{x}</li>)}</Box>
+    <Box sx={{ p: 2, flex: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
+      <Text variant="subtitle2" sx={{ color, mb: 0.5 }}>{title}</Text>
+      {items.length === 0 ? <Text variant="body2" color="text.secondary">{empty}</Text> : (
+        <Box component="ul" sx={{ m: 0, pl: 2.5, fontSize: 13, lineHeight: 1.5 }}>{items.map((x, i) => <li key={i}>{x}</li>)}</Box>
       )}
-    </Paper>
+    </Box>
   )
 }
 
@@ -62,15 +61,15 @@ export function AIEvaluationPanel({ candidate, canEdit, onChanged }: AIEvaluatio
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{t('recruit.intake.eval.title')}</Typography>
+        <Text variant="subtitle1" sx={{ fontWeight: 600 }}>{t('recruit.intake.eval.title')}</Text>
         {canEdit && (
-          <Button variant="contained" size="small" startIcon={<ScoreIcon />} onClick={rescore} disabled={state.busy || analyzing}>
+          <Button type="primary" size="small" icon={<ScoreIcon aria-hidden />} onClick={rescore} disabled={state.busy || analyzing}>
             {t(state.busy ? 'recruit.intake.eval.rescoring' : 'recruit.intake.eval.rescore')}
           </Button>
         )}
       </Box>
-      {analyzing && <Alert severity="info">{t('recruit.intake.eval.analyzing')}</Alert>}
-      {candidate.analysis_status === 'failed' && <Alert severity="error">{t('recruit.intake.eval.failed')}</Alert>}
+      {analyzing && <Alert type="info" title={t('recruit.intake.eval.analyzing')} />}
+      {candidate.analysis_status === 'failed' && <Alert type="error" title={t('recruit.intake.eval.failed')} />}
       <StreamProgress kind="rescore" state={state} expectedChars={600} />
 
       <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
@@ -85,12 +84,12 @@ export function AIEvaluationPanel({ candidate, canEdit, onChanged }: AIEvaluatio
         <List title={t('recruit.intake.eval.risks')} color="error.main" items={ai?.risk_warnings ?? []} empty={t('recruit.intake.eval.noRisks')} />
       </Box>
 
-      <Paper variant="outlined" sx={{ p: 2 }}>
+      <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-          <Typography variant="subtitle2">{t('recruit.intake.mandatory.tableTitle')}</Typography>
+          <Text variant="subtitle2">{t('recruit.intake.mandatory.tableTitle')}</Text>
           {mandatory.items.length > 0
-            ? <Chip size="small" variant="outlined" color={mandatory.passed ? 'success' : 'error'} label={t(mandatory.passed ? 'recruit.intake.mandatory.allMet' : 'recruit.intake.mandatory.failed')} />
-            : <Typography variant="caption" color="text.secondary">{t('recruit.intake.mandatory.none')}</Typography>}
+            ? <Tag color={mandatory.passed ? 'success' : 'error'}>{t(mandatory.passed ? 'recruit.intake.mandatory.allMet' : 'recruit.intake.mandatory.failed')}</Tag>
+            : <Text variant="caption" color="text.secondary">{t('recruit.intake.mandatory.none')}</Text>}
         </Box>
         {mandatory.items.length > 0 ? (
           <>
@@ -124,25 +123,25 @@ export function AIEvaluationPanel({ candidate, canEdit, onChanged }: AIEvaluatio
                 },
               ]}
             />
-            {mandatory.summary && <Typography variant="body2" sx={{ mt: 1 }} color={mandatory.passed ? 'success.main' : 'error.main'}>{mandatory.summary}</Typography>}
+            {mandatory.summary && <Text variant="body2" sx={{ mt: 1 }} color={mandatory.passed ? 'success.main' : 'error.main'}>{mandatory.summary}</Text>}
           </>
         ) : (
-          <Typography variant="body2" color="text.secondary">{t('recruit.intake.mandatory.noneHint')}</Typography>
+          <Text variant="body2" color="text.secondary">{t('recruit.intake.mandatory.noneHint')}</Text>
         )}
-      </Paper>
+      </Box>
 
-      <Paper variant="outlined" sx={{ p: 2 }}>
-        <Typography variant="subtitle2" sx={{ mb: 0.5 }} color="secondary.main">{t('recruit.intake.eval.suggestions')}</Typography>
-        <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{ai?.interview_suggestions || t('recruit.intake.eval.noSuggestions')}</Typography>
-      </Paper>
+      <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
+        <Text variant="subtitle2" sx={{ mb: 0.5 }} color="secondary.main">{t('recruit.intake.eval.suggestions')}</Text>
+        <Text variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{ai?.interview_suggestions || t('recruit.intake.eval.noSuggestions')}</Text>
+      </Box>
 
       {skills.length > 0 && (
-        <Paper variant="outlined" sx={{ p: 2 }}>
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('recruit.intake.eval.skills')}</Typography>
+        <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
+          <Text variant="subtitle2" sx={{ mb: 1 }}>{t('recruit.intake.eval.skills')}</Text>
           <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
-            {skills.map((s, i) => <Chip key={i} size="small" label={s.level ? `${s.skill} · ${s.level}` : s.skill} />)}
+            {skills.map((s, i) => <Tag key={i}>{s.level ? `${s.skill} · ${s.level}` : s.skill}</Tag>)}
           </Box>
-        </Paper>
+        </Box>
       )}
     </Box>
   )

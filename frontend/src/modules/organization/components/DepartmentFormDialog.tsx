@@ -1,18 +1,8 @@
 import { useEffect, useState } from 'react'
-import {
-  Autocomplete,
-  Box,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  FormControlLabel,
-  Switch,
-  TextField,
-} from '@mui/material'
+import { AutoComplete, Button, Input, Modal, Switch } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Box, Field, Text } from '@/ui'
 import { departmentApi, type CreateDepartmentRequest, type Department, type UpdateDepartmentRequest } from '../api'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
 import { useToast } from '@/components'
@@ -29,16 +19,22 @@ interface DepartmentFormDialogProps {
 
 const EMPTY = { name: '', leader_id: '', hide_dept: false }
 
+const FIELDS = { pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }
+
 // Create a department or edit the name, leader and visibility of one.
 export function DepartmentFormDialog({ open, editing, parentId, onClose }: DepartmentFormDialogProps) {
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
   const [form, setForm] = useState(EMPTY)
+  // The leader box is free text: what is typed narrows the list, what is picked is the leader. Until it is typed in it
+  // shows the leader the department has, named as soon as the employee list arrives.
+  const [typedLeader, setTypedLeader] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) return
     setForm(editing ? { name: editing.name, leader_id: editing.leader_id ? String(editing.leader_id) : '', hide_dept: editing.hide_dept || false } : EMPTY)
+    setTypedLeader(null)
   }, [open, editing])
 
   const { data: employeeData } = useQuery({
@@ -47,7 +43,9 @@ export function DepartmentFormDialog({ open, editing, parentId, onClose }: Depar
     enabled: open,
   })
   const employees: EmployeeOption[] = employeeData?.success ? employeeData.data : []
-  const selectedLeader = employees.find((emp) => String(emp.id) === form.leader_id) ?? null
+  const leaderLabel = (emp: EmployeeOption) => (emp.employee_no ? `${emp.name} (${emp.employee_no})` : emp.name)
+  const leader = employees.find((emp) => String(emp.id) === form.leader_id)
+  const leaderText = typedLeader ?? (leader ? leaderLabel(leader) : '')
 
   const createMutation = useMutation({
     mutationFn: (data: CreateDepartmentRequest) => departmentApi.create(data),
@@ -83,45 +81,51 @@ export function DepartmentFormDialog({ open, editing, parentId, onClose }: Depar
   }
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{editing ? t('deptSettings.dialog.edit') : t('deptSettings.dialog.add')}</DialogTitle>
-      <DialogContent>
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <TextField
-            label={t('deptSettings.field.name')}
-            required
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            fullWidth
-          />
-          <Autocomplete
-            options={employees}
-            value={selectedLeader}
-            onChange={(_, v) => setForm({ ...form, leader_id: v ? String(v.id) : '' })}
-            getOptionLabel={(emp) => (emp.employee_no ? `${emp.name} (${emp.employee_no})` : emp.name)}
-            isOptionEqualToValue={(a, b) => a.id === b.id}
-            noOptionsText={t('common.label.none')}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                label={t('deptSettings.field.leader')}
-                placeholder={t('deptSettings.field.leaderPlaceholder')}
-                fullWidth
-              />
-            )}
-          />
-          <FormControlLabel
-            control={<Switch checked={form.hide_dept} onChange={(e) => setForm({ ...form, hide_dept: e.target.checked })} />}
-            label={t('deptSettings.field.hideDept')}
-          />
-        </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>{t('common.action.cancel')}</Button>
-        <Button variant="contained" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
+    <Modal
+      open={open}
+      title={editing ? t('deptSettings.dialog.edit') : t('deptSettings.dialog.add')}
+      width={480}
+      onCancel={onClose}
+      footer={[
+        <Button key="cancel" onClick={onClose}>{t('common.action.cancel')}</Button>,
+        <Button key="ok" type="primary" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
           {editing ? t('common.action.update') : t('common.action.create')}
-        </Button>
-      </DialogActions>
-    </Dialog>
+        </Button>,
+      ]}
+    >
+      <Box sx={FIELDS}>
+        <Field label={t('deptSettings.field.name')} required>
+          <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        </Field>
+        <Field label={t('deptSettings.field.leader')}>
+          <AutoComplete
+            value={leaderText}
+            placeholder={t('deptSettings.field.leaderPlaceholder')}
+            options={employees.map((emp) => ({ value: leaderLabel(emp), label: leaderLabel(emp) }))}
+            showSearch={{ filterOption: (input, option) => String(option?.label ?? '').includes(input) }}
+            notFoundContent={t('common.label.none')}
+            allowClear
+            onChange={(text) => setTypedLeader(String(text ?? ''))}
+            onSelect={(text) => {
+              const picked = employees.find((emp) => leaderLabel(emp) === String(text))
+              setTypedLeader(String(text ?? ''))
+              setForm((f) => ({ ...f, leader_id: picked ? String(picked.id) : '' }))
+            }}
+            onClear={() => {
+              setTypedLeader('')
+              setForm((f) => ({ ...f, leader_id: '' }))
+            }}
+          />
+        </Field>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Switch
+            aria-label={t('deptSettings.field.hideDept')}
+            checked={form.hide_dept}
+            onChange={(checked) => setForm({ ...form, hide_dept: checked })}
+          />
+          <Text variant="body2">{t('deptSettings.field.hideDept')}</Text>
+        </Box>
+      </Box>
+    </Modal>
   )
 }

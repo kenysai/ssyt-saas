@@ -1,6 +1,6 @@
 import { expect, request, test, type Page } from '@playwright/test'
 import { WEB_ORIGIN } from './env'
-import { Api, BACKEND_URL, gridRow, t, uniq } from './helpers'
+import { Api, BACKEND_URL, gridRow, pickOption, t, uniq } from './helpers'
 
 // 系统设置 → 审计日志. Events are written in batches (and a sign-in before its response), so a row that was just
 // caused may take a moment: the specs refresh until it shows, and never sleep.
@@ -11,18 +11,18 @@ async function openAuditLog(page: Page) {
   await expect(page.getByRole('heading', { name: t('audit.title') })).toBeVisible()
 }
 
-async function pickOption(page: Page, label: string, option: string) {
+async function chooseOption(page: Page, label: string, option: string) {
   await page.getByRole('combobox', { name: label }).click()
-  await page.getByRole('option', { name: option, exact: true }).click()
+  await pickOption(page, option)
   await page.keyboard.press('Escape')
 }
 
 /** Action, resource, outcome and IP sit behind the toolbar's "more filters" button. */
-async function pickMoreOption(page: Page, label: string, option: string) {
+async function chooseMoreOption(page: Page, label: string, option: string) {
   const combo = page.getByRole('combobox', { name: label })
   if (!(await combo.isVisible())) await page.getByRole('button', { name: t('common.filter.more') }).click()
   await combo.click()
-  await page.getByRole('option', { name: option, exact: true }).click()
+  await pickOption(page, option)
   await page.keyboard.press('Escape')
 }
 
@@ -59,13 +59,13 @@ test.describe('audit log viewer', () => {
     await anon.dispose()
 
     await openAuditLog(page)
-    await pickOption(page, t('audit.filter.category'), t('audit.category.auth'))
+    await chooseOption(page, t('audit.filter.category'), t('audit.category.auth'))
     const logoutRow = rowWithAction(page, t('audit.action.logout')).first()
     await untilVisible(page, logoutRow)
     await expect(logoutRow).toContainText(t('audit.outcome.success'))
 
     // the refused sign-in has no user, and the detail names the way it was tried and the id the server answered with
-    await pickMoreOption(page, t('audit.filter.action'), t('audit.action.login_failed'))
+    await chooseMoreOption(page, t('audit.filter.action'), t('audit.action.login_failed'))
     const failedRow = rowWithAction(page, t('audit.action.login_failed')).first()
     await untilVisible(page, failedRow)
     await expect(failedRow).toContainText(t('audit.anonymous'))
@@ -95,7 +95,7 @@ test.describe('audit log viewer', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
     // a filter that excludes it: the list says so instead of staying blank
-    await pickMoreOption(page, t('audit.filter.outcome'), t('audit.outcome.denied'))
+    await chooseMoreOption(page, t('audit.filter.outcome'), t('audit.outcome.denied'))
     await expect(page.getByText(t('audit.empty'))).toBeVisible()
     await expect(row).toHaveCount(0)
   })
@@ -107,7 +107,7 @@ test.describe('audit log viewer', () => {
     await api.put(`/api/roles/${role.id}/permissions`, { permission_codes: [] })
 
     await openAuditLog(page)
-    await pickOption(page, t('audit.filter.category'), t('audit.category.security'))
+    await chooseOption(page, t('audit.filter.category'), t('audit.category.security'))
     await page.getByRole('textbox', { name: t('audit.filter.keyword') }).fill(`/api/roles/${role.id}/permissions`)
     await untilVisible(page, rowWithAction(page, t('audit.action.update')))
 
@@ -129,7 +129,7 @@ test.describe('audit log viewer', () => {
 
     // the export is an event of its own (written before the response, so it needs no wait)
     await page.getByRole('textbox', { name: t('audit.filter.keyword') }).fill('')
-    await pickOption(page, t('audit.filter.category'), t('audit.category.export'))
+    await chooseOption(page, t('audit.filter.category'), t('audit.category.export'))
     const row = rowWithAction(page, t('audit.action.export')).first()
     await untilVisible(page, row)
     await expect(row).toContainText(t('audit.resource.audit'))
@@ -153,7 +153,7 @@ test.describe('audit log viewer', () => {
       })
     })
     await openAuditLog(page)
-    await pickOption(page, t('audit.pageSize'), '100')
+    await chooseOption(page, t('audit.pageSize'), '100')
     await expect(page.getByText(t('audit.pageInfo', { page: 1, count: 100 }))).toBeVisible()
     await page.getByRole('button', { name: t('audit.button.next') }).click()
     await expect(page.getByText(new RegExp(t('audit.pageInfo', { page: 2, count: '\\d+' })))).toBeVisible()
@@ -172,7 +172,7 @@ test.describe('audit log viewer', () => {
     expect(pages[2].ids.slice(0, 1)).toEqual(first.ids.slice(0, 1))
 
     // a custom range over 92 days: said so, nothing is asked (from/to sit behind more filters)
-    await pickOption(page, t('audit.filter.range'), t('audit.range.custom'))
+    await chooseOption(page, t('audit.filter.range'), t('audit.range.custom'))
     await page.getByRole('button', { name: t('common.filter.more') }).click()
     await page.getByLabel(t('audit.filter.from')).fill('2020-01-01T00:00')
     await expect(page.getByText(t('audit.error.rangeTooLong'))).toBeVisible()
@@ -252,7 +252,7 @@ test.describe('who may open the audit log', () => {
     await page.goto('/system-settings')
     await page.getByRole('button', { name: t('settings.nav.roleList') }).click()
     await page.getByRole('combobox', { name: /每页行数|Rows per page/ }).click()
-    await page.getByRole('option', { name: '100', exact: true }).click()
+    await pickOption(page, '100')
     const roleRow = await findRoleRow(page, role.name)
     await expect(roleRow).toBeVisible()
     // a row opens the edit dialog, where menus and permissions are edited

@@ -1,56 +1,23 @@
 import { Fragment, useState, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Table, Td, Th } from '@/ui'
+import { Box, Field, Table, Td, Text, Th, type Sx } from '@/ui'
 import { useNavigate } from 'react-router-dom'
+import { Button, Dropdown, Input, Modal, Select, Tabs, Tag, Timeline, Tooltip, type MenuProps } from 'antd'
 import {
-  Typography,
-  Box,
-  Button,
-  TextField,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  IconButton,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  InputAdornment,
-  Chip,
-  Grid,
-  Menu,
-  ListItemIcon,
-  ListItemText,
-  Autocomplete,
-  Tooltip,
-  Tabs,
-  Tab,
-  Link,
-} from '@mui/material'
-import {
-  Timeline,
-  TimelineItem,
-  TimelineSeparator,
-  TimelineConnector,
-  TimelineContent,
-  TimelineDot,
-} from '@mui/lab'
-import {
-  Add as AddIcon,
-  Delete as DeleteIcon,
-  Search as SearchIcon,
-  Refresh as RefreshIcon,
-  Edit as EditIcon,
-  Upload as UploadIcon,
-  Download as DownloadIcon,
-  SwapHoriz as SwapIcon,
-  RemoveCircle as LeaveIcon,
-  ReceiptLong as InvoiceIcon,
-  Link as LinkIcon,
-  PersonSearch as MatchIcon,
-  WorkOutlined as RecruitIcon,
-} from '@mui/icons-material'
+  PlusOutlined as AddIcon,
+  DeleteOutlined as DeleteIcon,
+  SearchOutlined as SearchIcon,
+  ReloadOutlined as RefreshIcon,
+  EditOutlined as EditIcon,
+  UploadOutlined as UploadIcon,
+  DownloadOutlined as DownloadIcon,
+  SwapOutlined as SwapIcon,
+  MinusCircleOutlined as LeaveIcon,
+  FileTextOutlined as InvoiceIcon,
+  LinkOutlined as LinkIcon,
+  TeamOutlined as MatchIcon,
+  SolutionOutlined as RecruitIcon,
+} from '@ant-design/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { projectApi, clientApi, type Client, type Project, type ProjectStatusLog, type ImportProjectRow, type ImportProjectResult, type ImportProjectResultRow, type InvoicePartyOption, type ProjectOption } from '../api'
@@ -68,6 +35,10 @@ import { apiErrorMessage } from '@/utils/apiError'
 import { parseTableFile, cleanText, exportToExcel } from '@/utils/importFile'
 import { dateOnly, formatDate, formatDateTime } from '@/utils/date'
 import { sortParams } from '@/utils/tableSort'
+import palette from '@/theme/palette'
+
+// The fill of a group row in the member table, which the palette has no name for (MUI's `action.hover`).
+const GROUP_ROW_FILL = 'rgba(0, 0, 0, 0.04)'
 
 // The team tab lists every stint, so each group of the table carries the name of its status.
 const MEMBER_STATUSES = ['active', 'planned', 'suspended', 'left'] as const
@@ -86,6 +57,18 @@ const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 
   cancelled: 'error',
   on_hold: 'warning',
 }
+
+// The same tones as antd tags name them: the MUI palette's `primary`/`secondary`/`info` are colour names here.
+const TAG_COLORS: Record<string, string> = {
+  default: 'default',
+  primary: 'blue',
+  secondary: 'purple',
+  info: 'processing',
+  warning: 'warning',
+  error: 'error',
+  success: 'success',
+}
+const tagColor = (tone: string | undefined) => TAG_COLORS[tone ?? 'default'] ?? 'default'
 
 // Define valid status transitions
 const statusTransitions: Record<string, string[]> = {
@@ -196,9 +179,26 @@ function inferBestBuId(
   return ''
 }
 
+// MUI's 12-column grid as plain CSS, with the same spans per breakpoint (xs: 12 = full row).
+const FORM_GRID: Sx = { display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', gap: 1.5 }
+const FULL_ROW: Sx = { gridColumn: '1 / -1' }
+const span = (sm: number): Sx => ({ gridColumn: { xs: '1 / -1', sm: `span ${sm}` } })
+
 function ProjectFormFields({ formData, onChange, clients, owners, buOptions, deptToBuMap, editing, statusOptions, statusText }: ProjectFormFieldsProps) {
   const { t } = useTranslation()
   const set = (patch: Partial<ProjectFormData>) => onChange({ ...formData, ...patch })
+  // An owner is picked by name; the box shows the person, the form keeps the record.
+  const personOption = (o: OwnerOption) => ({ value: String(o.id), label: `${o.name} (${o.employee_no})` })
+  const setPerson = (key: 'owner' | 'project_manager', value?: string) => {
+    const person = owners.find((o) => String(o.id) === value) ?? null
+    const patch: Partial<ProjectFormData> = key === 'owner' ? { owner: person } : { project_manager: person }
+    if (!formData.bu_manually_set) {
+      patch.bu_id = key === 'owner'
+        ? inferBestBuId(person, formData.project_manager, deptToBuMap)
+        : inferBestBuId(formData.owner, person, deptToBuMap)
+    }
+    set(patch)
+  }
   const ownerBUs = useMemo(() => resolveEmployeeBUs(formData.owner, deptToBuMap), [formData.owner, deptToBuMap])
   // The entities already invoiced to somewhere the caller can see. The list ends with the entry that starts a new one.
   const { data: partyOptionsData } = useQuery({
@@ -216,303 +216,256 @@ function ProjectFormFields({ formData, onChange, clients, owners, buOptions, dep
     const withCurrent = current && !list.some((p) => p.id === current.id) ? [current, ...list] : list
     return [...withCurrent, newPartyOption]
   }, [partyOptionsData, formData.invoice_party, newPartyOption])
+  const partySelectOptions = useMemo(
+    () => partyOptions.map((p) => ({ value: String(p.id), label: p.name, party: p })),
+    [partyOptions],
+  )
   return (
     <Box sx={{ pt: 0.5 }}>
-      <Grid container spacing={1.5}>
-        <Grid size={{ xs: 12 }}>
-          <Typography variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5 }}>
+      <Box sx={FORM_GRID}>
+        <Box sx={FULL_ROW}>
+          <Text variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5 }}>
             {t('project.detail.basicSection')}
-          </Typography>
-        </Grid>
-        <Grid size={{ xs: 12, sm: 8 }}>
-          <TextField
-            size="small"
-            label={t('project.field.projectName')}
-            required
-            value={formData.name}
-            onChange={(e) => set({ name: e.target.value })}
-            fullWidth
-          />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 4 }}>
-          <TextField
-            size="small"
-            label={t('project.field.projectCode')}
-            value={formData.code}
-            onChange={(e) => set({ code: e.target.value })}
-            fullWidth
-          />
-        </Grid>
-        <Grid size={{ xs: 12, sm: editing ? 4 : 6 }}>
-          <FormControl size="small" fullWidth required={!editing} disabled={editing}>
-            <InputLabel>{t('project.field.client')}</InputLabel>
+          </Text>
+        </Box>
+        <Box sx={span(8)}>
+          <Field label={t('project.field.projectName')} required>
+            <Input value={formData.name} onChange={(e) => set({ name: e.target.value })} />
+          </Field>
+        </Box>
+        <Box sx={span(4)}>
+          <Field label={t('project.field.projectCode')}>
+            <Input value={formData.code} onChange={(e) => set({ code: e.target.value })} />
+          </Field>
+        </Box>
+        <Box sx={span(editing ? 4 : 6)}>
+          <Field label={t('project.field.client')} required={!editing}>
             <Select
+              disabled={editing}
               value={formData.client_id}
-              label={t('project.field.client')}
-              onChange={(e) => set({ client_id: e.target.value })}
-            >
-              {clients.map((c) => (
-                <MenuItem key={c.id} value={String(c.id)}>
-                  {c.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        </Grid>
-        <Grid size={{ xs: 12, sm: editing ? 4 : 6 }}>
-          <Autocomplete
-            size="small"
-            options={owners}
-            value={formData.owner}
-            onChange={(_, v) => {
-              const patch: Partial<ProjectFormData> = { owner: v }
-              if (!formData.bu_manually_set) {
-                patch.bu_id = inferBestBuId(v, formData.project_manager, deptToBuMap)
-              }
-              set(patch)
-            }}
-            getOptionLabel={(o) => `${o.name} (${o.employee_no})`}
-            isOptionEqualToValue={(a, b) => a.id === b.id}
-            noOptionsText={t('project.field.noOwnerOption')}
-            renderInput={(params) => <TextField {...params} size="small" label={t('project.field.owner')} />}
-          />
-        </Grid>
-        <Grid size={{ xs: 12, sm: editing ? 4 : 6 }}>
-          <Autocomplete
-            size="small"
-            options={owners}
-            value={formData.project_manager}
-            onChange={(_, v) => {
-              const patch: Partial<ProjectFormData> = { project_manager: v }
-              if (!formData.bu_manually_set) {
-                patch.bu_id = inferBestBuId(formData.owner, v, deptToBuMap)
-              }
-              set(patch)
-            }}
-            getOptionLabel={(o) => `${o.name} (${o.employee_no})`}
-            isOptionEqualToValue={(a, b) => a.id === b.id}
-            noOptionsText={t('project.field.noOwnerOption')}
-            renderInput={(params) => <TextField {...params} size="small" label={t('project.field.projectManager')} />}
-          />
-        </Grid>
-        <Grid size={{ xs: 12, sm: editing ? 4 : 6 }}>
-          <FormControl size="small" fullWidth>
-            <InputLabel>{t('project.field.bu')}</InputLabel>
+              onChange={(value: string) => set({ client_id: value })}
+              options={clients.map((c) => ({ value: String(c.id), label: c.name }))}
+            />
+          </Field>
+        </Box>
+        <Box sx={span(editing ? 4 : 6)}>
+          <Field label={t('project.field.owner')}>
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              value={formData.owner ? String(formData.owner.id) : undefined}
+              onChange={(value?: string) => setPerson('owner', value)}
+              options={owners.map(personOption)}
+              notFoundContent={t('project.field.noOwnerOption')}
+            />
+          </Field>
+        </Box>
+        <Box sx={span(editing ? 4 : 6)}>
+          <Field label={t('project.field.projectManager')}>
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              value={formData.project_manager ? String(formData.project_manager.id) : undefined}
+              onChange={(value?: string) => setPerson('project_manager', value)}
+              options={owners.map(personOption)}
+              notFoundContent={t('project.field.noOwnerOption')}
+            />
+          </Field>
+        </Box>
+        <Box sx={span(editing ? 4 : 6)}>
+          <Field label={t('project.field.bu')}>
             <Select
               value={formData.bu_id}
-              label={t('project.field.bu')}
-              onChange={(e) => set({ bu_id: e.target.value, bu_manually_set: true })}
-            >
-              {buOptions.map((bu) => (
-                <MenuItem key={bu.id} value={String(bu.id)}>{bu.name}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+              onChange={(value: string) => set({ bu_id: value, bu_manually_set: true })}
+              options={buOptions.map((bu) => ({ value: String(bu.id), label: bu.name }))}
+            />
+          </Field>
           {ownerBUs.length > 1 && (
             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
-              <Typography variant="caption" color="warning.main">
+              <Text variant="caption" color="warning.main">
                 {t('project.field.multiBuHint')}
-              </Typography>
+              </Text>
               {ownerBUs.map((bu) => {
                 const selected = formData.bu_id === String(bu.id)
                 return (
-                  <Chip
+                  <Tag
                     key={bu.id}
-                    size="small"
-                    label={bu.name}
-                    color={selected ? 'primary' : 'default'}
+                    color={selected ? 'blue' : 'default'}
                     variant={selected ? 'filled' : 'outlined'}
                     onClick={() => set({ bu_id: String(bu.id), bu_manually_set: true })}
-                    sx={{ height: 20, fontSize: '0.7rem' }}
-                  />
+                    style={{ height: 20, fontSize: '0.7rem', cursor: 'pointer' }}
+                  >
+                    {bu.name}
+                  </Tag>
                 )
               })}
             </Box>
           )}
-        </Grid>
+        </Box>
         {editing && (
-          <Grid size={{ xs: 12, sm: 4 }}>
-            <FormControl size="small" fullWidth>
-              <InputLabel>{t('common.label.status')}</InputLabel>
+          <Box sx={span(4)}>
+            <Field label={t('common.label.status')}>
               <Select
                 value={formData.status}
-                label={t('common.label.status')}
-                onChange={(e) => set({ status: e.target.value })}
-              >
-                {statusOptions.map((st) => (
-                  <MenuItem key={st} value={st}>{statusText[st] || st}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Grid>
+                onChange={(value: string) => set({ status: value })}
+                options={statusOptions.map((st) => ({ value: st, label: statusText[st] || st }))}
+              />
+            </Field>
+          </Box>
         )}
-        <Grid size={{ xs: 12, sm: 4 }}>
-          <TextField
-            size="small"
-            label={t('project.field.clientOwnerName')}
-            value={formData.client_owner_name}
-            onChange={(e) => set({ client_owner_name: e.target.value })}
-            fullWidth
-            slotProps={{ htmlInput: { maxLength: 100 } }}
-          />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 4 }}>
-          <TextField
-            size="small"
-            label={t('project.field.clientOwnerPhone')}
-            value={formData.client_owner_phone}
-            onChange={(e) => set({ client_owner_phone: e.target.value })}
-            fullWidth
-            slotProps={{ htmlInput: { maxLength: 50 } }}
-          />
-        </Grid>
+        <Box sx={span(4)}>
+          <Field label={t('project.field.clientOwnerName')}>
+            <Input
+              maxLength={100}
+              value={formData.client_owner_name}
+              onChange={(e) => set({ client_owner_name: e.target.value })}
+            />
+          </Field>
+        </Box>
+        <Box sx={span(4)}>
+          <Field label={t('project.field.clientOwnerPhone')}>
+            <Input
+              maxLength={50}
+              value={formData.client_owner_phone}
+              onChange={(e) => set({ client_owner_phone: e.target.value })}
+            />
+          </Field>
+        </Box>
 
-        <Grid size={{ xs: 12 }}>
-          <Typography variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: 0.5 }}>
+        <Box sx={FULL_ROW}>
+          <Text variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: 0.5 }}>
             {t('project.detail.scheduleSection')}
-          </Typography>
-        </Grid>
-        <Grid size={{ xs: 12, sm: 4 }}>
-          <TextField
-            size="small"
-            label={t('project.field.startDate')}
-            type="date"
-            value={formData.start_date}
-            onChange={(e) => set({ start_date: e.target.value })}
-            fullWidth
-            slotProps={{ inputLabel: { shrink: true } }}
-          />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 4 }}>
-          <TextField
-            size="small"
-            label={t('project.field.estimatedEndDate')}
-            type="date"
-            value={formData.estimated_end_date}
-            onChange={(e) => set({ estimated_end_date: e.target.value })}
-            fullWidth
-            slotProps={{ inputLabel: { shrink: true } }}
-          />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 4 }}>
-          <TextField
-            size="small"
-            label={t('project.field.endDate')}
-            type="date"
-            value={formData.end_date}
-            onChange={(e) => set({ end_date: e.target.value })}
-            fullWidth
-            slotProps={{ inputLabel: { shrink: true } }}
-          />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6 }}>
-          <FormControl size="small" fullWidth>
-            <InputLabel>{t('project.field.billingType')}</InputLabel>
+          </Text>
+        </Box>
+        <Box sx={span(4)}>
+          <Field label={t('project.field.startDate')}>
+            <Input
+              type="date"
+              value={formData.start_date}
+              onChange={(e) => set({ start_date: e.target.value })}
+            />
+          </Field>
+        </Box>
+        <Box sx={span(4)}>
+          <Field label={t('project.field.estimatedEndDate')}>
+            <Input
+              type="date"
+              value={formData.estimated_end_date}
+              onChange={(e) => set({ estimated_end_date: e.target.value })}
+            />
+          </Field>
+        </Box>
+        <Box sx={span(4)}>
+          <Field label={t('project.field.endDate')}>
+            <Input
+              type="date"
+              value={formData.end_date}
+              onChange={(e) => set({ end_date: e.target.value })}
+            />
+          </Field>
+        </Box>
+        <Box sx={span(6)}>
+          <Field label={t('project.field.billingType')}>
             <Select
               value={formData.billing_type}
-              label={t('project.field.billingType')}
-              onChange={(e) => set({ billing_type: e.target.value })}
-            >
-              <MenuItem value="">{t('common.option.none')}</MenuItem>
-              {BILLING_TYPES.map((v) => <MenuItem key={v} value={v}>{t(`project.billingType.${v}`)}</MenuItem>)}
-            </Select>
-          </FormControl>
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6 }}>
-          <FormControl size="small" fullWidth>
-            <InputLabel>{t('project.field.billingFrequency')}</InputLabel>
+              onChange={(value: string) => set({ billing_type: value })}
+              options={[
+                { value: '', label: t('common.option.none') },
+                ...BILLING_TYPES.map((v) => ({ value: v, label: t(`project.billingType.${v}`) })),
+              ]}
+            />
+          </Field>
+        </Box>
+        <Box sx={span(6)}>
+          <Field label={t('project.field.billingFrequency')}>
             <Select
               value={formData.billing_frequency}
-              label={t('project.field.billingFrequency')}
-              onChange={(e) => set({ billing_frequency: e.target.value })}
-            >
-              <MenuItem value="">{t('common.option.none')}</MenuItem>
-              {BILLING_FREQUENCIES.map((v) => <MenuItem key={v} value={v}>{t(`project.billingFrequency.${v}`)}</MenuItem>)}
-            </Select>
-          </FormControl>
-        </Grid>
-        <Grid size={{ xs: 12 }}>
-          <Typography variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: 0.5 }}>
+              onChange={(value: string) => set({ billing_frequency: value })}
+              options={[
+                { value: '', label: t('common.option.none') },
+                ...BILLING_FREQUENCIES.map((v) => ({ value: v, label: t(`project.billingFrequency.${v}`) })),
+              ]}
+            />
+          </Field>
+        </Box>
+        <Box sx={FULL_ROW}>
+          <Text variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: 0.5 }}>
             {t('project.field.invoiceSection')}
-          </Typography>
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6 }}>
-          <Autocomplete
-            size="small"
-            options={partyOptions}
-            value={formData.invoice_party_new ? newPartyOption : formData.invoice_party}
-            onChange={(_, v) => {
-              if (!v) set({ invoice_party: null, invoice_party_new: null })
-              else if (v.id === NEW_PARTY_ID) set({ invoice_party: null, invoice_party_new: { name: '', address: '' } })
-              else set({ invoice_party: v, invoice_party_new: null })
-            }}
-            getOptionLabel={(o) => o.name}
-            isOptionEqualToValue={(a, b) => a.id === b.id}
-            noOptionsText={t('project.field.invoicePartyNoOption')}
-            renderOption={(props, p) => {
-              const { key, ...rest } = props
-              return (
-                <li key={key} {...rest}>
+          </Text>
+        </Box>
+        <Box sx={span(6)}>
+          <Field label={t('project.field.invoiceParty')}>
+            <Select
+              showSearch
+              optionFilterProp="label"
+              placeholder={t('project.field.invoicePartyPlaceholder')}
+              value={formData.invoice_party_new
+                ? String(NEW_PARTY_ID)
+                : formData.invoice_party ? String(formData.invoice_party.id) : undefined}
+              onChange={(value?: string) => {
+                if (!value) set({ invoice_party: null, invoice_party_new: null })
+                else if (Number(value) === NEW_PARTY_ID) set({ invoice_party: null, invoice_party_new: { name: '', address: '' } })
+                else set({ invoice_party: partyOptions.find((p) => String(p.id) === value) ?? null, invoice_party_new: null })
+              }}
+              options={partySelectOptions}
+              optionRender={(option) => {
+                const p = option.data.party as InvoicePartyOption
+                return (
                   <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="body2" noWrap>
+                    <Text variant="body2" noWrap>
                       {p.name}{p.note ? ` · ${p.note}` : ''}
-                    </Typography>
+                    </Text>
                     {p.address && (
-                      <Typography variant="caption" color="text.secondary" noWrap component="div">
+                      <Text variant="caption" color="text.secondary" noWrap component="div">
                         {p.address.split('\n')[0]}
-                      </Typography>
+                      </Text>
                     )}
                   </Box>
-                </li>
-              )
-            }}
-            renderInput={(params) => (
-              <TextField {...params} size="small" label={t('project.field.invoiceParty')} placeholder={t('project.field.invoicePartyPlaceholder')} />
-            )}
-          />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6 }} sx={{ display: 'flex', alignItems: 'center' }}>
-          <Typography variant="caption" color="text.secondary">
+                )
+              }}
+              notFoundContent={t('project.field.invoicePartyNoOption')}
+            />
+          </Field>
+        </Box>
+        <Box sx={{ ...span(6), display: 'flex', alignItems: 'center' }}>
+          <Text variant="caption" color="text.secondary">
             {formData.invoice_party_new ? t('project.field.invoicePartyNewHint') : t('project.field.invoicePartyHint')}
-          </Typography>
-        </Grid>
+          </Text>
+        </Box>
         {formData.invoice_party_new && (
           <>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField
-                size="small"
-                label={t('project.field.invoicePartyName')}
-                required
-                value={formData.invoice_party_new.name}
-                onChange={(e) => set({ invoice_party_new: { ...formData.invoice_party_new!, name: e.target.value } })}
-                fullWidth
-                slotProps={{ htmlInput: { maxLength: 255 } }}
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField
-                size="small"
-                label={t('project.field.invoicePartyAddress')}
-                value={formData.invoice_party_new.address}
-                onChange={(e) => set({ invoice_party_new: { ...formData.invoice_party_new!, address: e.target.value } })}
-                fullWidth
-                slotProps={{ htmlInput: { maxLength: 2000 } }}
-              />
-            </Grid>
+            <Box sx={span(6)}>
+              <Field label={t('project.field.invoicePartyName')} required>
+                <Input
+                  maxLength={255}
+                  value={formData.invoice_party_new.name}
+                  onChange={(e) => set({ invoice_party_new: { ...formData.invoice_party_new!, name: e.target.value } })}
+                />
+              </Field>
+            </Box>
+            <Box sx={span(6)}>
+              <Field label={t('project.field.invoicePartyAddress')}>
+                <Input
+                  maxLength={2000}
+                  value={formData.invoice_party_new.address}
+                  onChange={(e) => set({ invoice_party_new: { ...formData.invoice_party_new!, address: e.target.value } })}
+                />
+              </Field>
+            </Box>
           </>
         )}
-        <Grid size={{ xs: 12 }}>
-          <TextField
-            size="small"
-            label={t('project.field.description')}
-            multiline
-            rows={2}
-            value={formData.description}
-            onChange={(e) => set({ description: e.target.value })}
-            fullWidth
-          />
-        </Grid>
-      </Grid>
+        <Box sx={FULL_ROW}>
+          <Field label={t('project.field.description')}>
+            <Input.TextArea
+              autoSize={{ minRows: 2 }}
+              value={formData.description}
+              onChange={(e) => set({ description: e.target.value })}
+            />
+          </Field>
+        </Box>
+      </Box>
     </Box>
   )
 }
@@ -546,8 +499,7 @@ export function ProjectListPage() {
   // The member being taken off the project (to put right a wrong assignment)
   const [removing, setRemoving] = useState<ProjectAssignment | null>(null)
   const [editingMember, setEditingMember] = useState<{ assignment: ProjectAssignment; tab: 0 | 1 } | null>(null)
-  const [statusMenuAnchor, setStatusMenuAnchor] = useState<null | HTMLElement>(null)
-  const [statusChangeProject, setStatusChangeProject] = useState<Project | null>(null)
+  const [statusMenuProject, setStatusMenuProject] = useState<Project | null>(null)
   const [statusChangeDialog, setStatusChangeDialog] = useState<{ open: boolean; newStatus: string; reason: string }>({
     open: false,
     newStatus: '',
@@ -697,6 +649,12 @@ export function ProjectListPage() {
     setLinkKeyword('')
     setLinkPicked([])
     setLinkDialogOpen(true)
+  }
+
+  // The picked invoices outlive a new search, so an entry is looked up in the picks as well as in the list.
+  const setLinkedInvoices = (values: string[]) => {
+    const byId = new Map([...linkPicked, ...linkCandidates].map((inv) => [String(inv.id), inv]))
+    setLinkPicked(values.map((value) => byId.get(value)).filter((inv): inv is Invoice => inv !== undefined))
   }
 
   const { data: monthlyAllocData } = useQuery({
@@ -920,21 +878,41 @@ export function ProjectListPage() {
     }
   }, [toast, t])
 
-  const handleStatusMenuOpen = useCallback((event: React.MouseEvent<HTMLElement>, project: Project) => {
-    event.stopPropagation()
-    setStatusMenuAnchor(event.currentTarget)
-    setStatusChangeProject(project)
+  const handleStatusMenuOpen = useCallback((project: Project) => {
+    setStatusMenuProject(project)
   }, [])
 
-  const handleStatusMenuClose = () => {
-    setStatusMenuAnchor(null)
-    setStatusChangeProject(null)
-  }
+  const handleStatusMenuClose = useCallback(() => {
+    setStatusMenuProject(null)
+  }, [])
 
-  const handleStatusChange = (newStatus: string) => {
+  // One entry per status the project may move to, each with the colour of that status.
+  const statusMenuItems = useCallback(
+    (project: Project): MenuProps['items'] =>
+      (statusTransitions[project.status] ?? []).map((newStatus) => {
+        const tone = projectStatusColors[newStatus]
+        const dotColor = !tone || tone === 'default' ? 'text.disabled' : `${tone}.main`
+        return {
+          key: newStatus,
+          label: (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <Box
+                component="span"
+                data-testid={`status-dot-${newStatus}`}
+                sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: dotColor, display: 'inline-block' }}
+              />
+              {projectStatusText[newStatus]}
+            </Box>
+          ),
+        }
+      }),
+    [projectStatusText],
+  )
+
+  const handleStatusChange = useCallback((newStatus: string) => {
     setStatusChangeDialog({ open: true, newStatus, reason: '' })
     handleStatusMenuClose()
-  }
+  }, [handleStatusMenuClose])
 
   const statusMutation = useMutation({
     mutationFn: ({ project, status, reason }: { project: Project; status: string; reason?: string }) =>
@@ -1077,11 +1055,11 @@ export function ProjectListPage() {
         <Td>{m.employee?.name ?? '-'}</Td>
         <Td>
           <Box>
-            <Typography variant="body2">{m.employee?.employee_no ?? '-'}</Typography>
+            <Text variant="body2">{m.employee?.employee_no ?? '-'}</Text>
             {m.external_employee_no && (
-              <Typography variant="caption" color="text.secondary">
+              <Text variant="caption" color="text.secondary">
                 {t('project.members.externalEmployeeNo')}: {m.external_employee_no}
-              </Typography>
+              </Text>
             )}
           </Box>
         </Td>
@@ -1090,13 +1068,13 @@ export function ProjectListPage() {
         </Td>
         <Td>
           <Box>
-            <Typography variant="body2">
+            <Text variant="body2">
               {[m.business_domain, m.client_contact].filter(Boolean).join(' · ') || '-'}
-            </Typography>
+            </Text>
             {m.mentor_name && (
-              <Typography variant="caption" color="text.secondary">
+              <Text variant="caption" color="text.secondary">
                 {t('project.members.mentorName')}: {m.mentor_name}
-              </Typography>
+              </Text>
             )}
           </Box>
         </Td>
@@ -1105,22 +1083,22 @@ export function ProjectListPage() {
             (m.client_certifications && m.client_certifications.length > 0)) ? (
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
               {(m.project_certifications || []).map((c) => (
-                <Chip
+                <Tag
                   key={`p-${c.id}`}
-                  size="small"
-                  color="secondary"
+                  color="purple"
                   variant="outlined"
-                  label={c.level}
-                />
+                >
+                  {c.level}
+                </Tag>
               ))}
               {(m.client_certifications || []).map((c) => (
-                <Chip
+                <Tag
                   key={`c-${c.id}`}
-                  size="small"
-                  color="primary"
+                  color="blue"
                   variant="outlined"
-                  label={c.level}
-                />
+                >
+                  {c.level}
+                </Tag>
               ))}
             </Box>
           ) : '-'}
@@ -1142,31 +1120,35 @@ export function ProjectListPage() {
                 sx={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 0.5 }}
               >
                 {noteCount > 0 && (
-                  <Chip size="small" label={noteCount} color="primary" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
+                  <Tag color="blue" variant="outlined" style={{ height: 20, fontSize: '0.7rem' }}>{noteCount}</Tag>
                 )}
-                <Typography variant="caption" noWrap sx={{ maxWidth: 160 }}>
+                <Text variant="caption" noWrap sx={{ maxWidth: 160 }}>
                   {noteSummary}
-                </Typography>
+                </Text>
               </Box>
             </Tooltip>
           ) : '-'}
         </Td>
         <Td align="right" sx={{ whiteSpace: 'nowrap' }}>
           <Tooltip title={t('project.members.editAndTrack')}>
-            <IconButton
+            <Button
+              type="text"
               size="small"
-              color="primary"
+              icon={<EditIcon aria-hidden />}
               aria-label={`${t('project.members.editAndTrack')} ${m.employee?.name ?? ''}`}
               onClick={() => setEditingMember({ assignment: m, tab: 0 })}
-            >
-              <EditIcon fontSize="small" />
-            </IconButton>
+            />
           </Tooltip>
           {m.status === 'active' && canRemoveMember && (
             <Tooltip title={t('project.members.leave')}>
-              <IconButton size="small" color="error" aria-label={`${t('project.members.leave')} ${m.employee?.name ?? ''}`} onClick={() => setRemoving(m)}>
-                <LeaveIcon fontSize="small" />
-              </IconButton>
+              <Button
+                type="text"
+                size="small"
+                danger
+                icon={<LeaveIcon aria-hidden />}
+                aria-label={`${t('project.members.leave')} ${m.employee?.name ?? ''}`}
+                onClick={() => setRemoving(m)}
+              />
             </Tooltip>
           )}
         </Td>
@@ -1200,11 +1182,9 @@ export function ProjectListPage() {
       width: 96,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Chip
-            label={projectStatusText[params.value] || params.value}
-            color={projectStatusColors[params.value] || 'default'}
-            size="small"
-          />
+          <Tag color={tagColor(projectStatusColors[params.value])}>
+            {projectStatusText[params.value] || params.value}
+          </Tag>
         </Box>
       ),
     },
@@ -1244,9 +1224,10 @@ export function ProjectListPage() {
       headerAlign: 'center',
       renderCell: (params) => (
         <Tooltip title={t('project.members.view')}>
-          <Link
-            component="button"
-            underline="hover"
+          <Button
+            type="link"
+            size="small"
+            aria-label={t('project.members.view')}
             onClick={(e) => {
               e.stopPropagation()
               setMemberSearch('')
@@ -1254,7 +1235,7 @@ export function ProjectListPage() {
             }}
           >
             {params.value ?? 0}
-          </Link>
+          </Button>
         </Tooltip>
       ),
     },
@@ -1271,89 +1252,120 @@ export function ProjectListPage() {
         return (
           <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
             {canEdit && (
-              <IconButton size="small" onClick={() => handleEdit(row)} title={t('common.action.edit')}>
-                <EditIcon fontSize="small" />
-              </IconButton>
+              <Button
+                type="text"
+                size="small"
+                icon={<EditIcon aria-hidden />}
+                aria-label={t('common.action.edit')}
+                title={t('common.action.edit')}
+                onClick={() => handleEdit(row)}
+              />
             )}
             {canEdit && allowedTransitions.length > 0 && (
-              <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, row)} title={t('project.action.changeStatus')}>
-                <SwapIcon fontSize="small" />
-              </IconButton>
+              <Dropdown
+                trigger={['click']}
+                open={statusMenuProject?.id === row.id}
+                onOpenChange={(open) => (open ? handleStatusMenuOpen(row) : handleStatusMenuClose())}
+                menu={{
+                  items: statusMenuItems(row),
+                  onClick: ({ key }) => {
+                    setSelectedProject(row)
+                    handleStatusChange(key)
+                  },
+                }}
+              >
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<SwapIcon aria-hidden />}
+                  aria-label={t('project.action.changeStatus')}
+                  title={t('project.action.changeStatus')}
+                  aria-haspopup="menu"
+                  aria-expanded={statusMenuProject?.id === row.id || undefined}
+                />
+              </Dropdown>
             )}
             {canDelete && (
-              <IconButton size="small" color="error" onClick={() => setDeleteConfirm(row)} title={t('common.action.delete')}>
-                <DeleteIcon fontSize="small" />
-              </IconButton>
+              <Button
+                type="text"
+                size="small"
+                danger
+                icon={<DeleteIcon aria-hidden />}
+                aria-label={t('common.action.delete')}
+                title={t('common.action.delete')}
+                onClick={() => setDeleteConfirm(row)}
+              />
             )}
           </Box>
         )
       },
     } satisfies ColumnDef] : []),
-  ], [t, projectStatusText, canEdit, canDelete, handleEdit, handleStatusMenuOpen, handleViewDetail])
+  ], [t, projectStatusText, statusMenuProject, statusMenuItems, canEdit, canDelete, handleEdit, handleStatusChange, handleStatusMenuOpen, handleStatusMenuClose, handleViewDetail])
 
   return (
     <ListPageShell
       actions={
         <>
           <Tooltip title={t('common.action.refresh')}>
-            <IconButton size="small" onClick={invalidateProjects} aria-label={t('common.action.refresh')}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text"
+              size="small"
+              onClick={invalidateProjects}
+              aria-label={t('common.action.refresh')}
+              icon={<RefreshIcon aria-hidden />}
+            />
           </Tooltip>
-          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
+          <Button icon={<DownloadIcon aria-hidden />} onClick={handleExport} disabled={exporting}>{t('common.action.export')}</Button>
           {canCreate && (
             <>
-              <Button variant="outlined" startIcon={<UploadIcon />} onClick={openImport}>{t('project.action.import')}</Button>
-              <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalVisible(true)}>{t('project.action.create')}</Button>
+              <Button icon={<UploadIcon aria-hidden />} onClick={openImport}>{t('project.action.import')}</Button>
+              <Button type="primary" icon={<AddIcon aria-hidden />} onClick={() => setCreateModalVisible(true)}>{t('project.action.create')}</Button>
             </>
           )}
         </>
       }
       filters={
         <>
-          <TextField
+          <Input
             placeholder={t('project.filter.searchName')}
-            size="small"
             value={searchName}
             onChange={(e) => { setSearchName(e.target.value); resetPage() }}
-            sx={{ width: 180 }}
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon />
-                  </InputAdornment>
-                ),
-              },
-            }}
+            style={{ width: 180 }}
+            prefix={<SearchIcon aria-hidden />}
           />
-          <FormControl size="small" sx={{ width: 140 }}>
-            <InputLabel>{t('project.field.client')}</InputLabel>
-            <Select value={filterClientId} label={t('project.field.client')} onChange={(e) => { setFilterClientId(e.target.value); resetPage() }}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {clients.map((c) => (
-                <MenuItem key={c.id} value={String(c.id)}>{c.name}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <FormControl size="small" sx={{ width: 120 }}>
-            <InputLabel>{t('project.field.bu')}</InputLabel>
-            <Select value={filterBuId} label={t('project.field.bu')} onChange={(e) => { setFilterBuId(e.target.value); resetPage() }}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {buOptions.map((bu) => (
-                <MenuItem key={bu.id} value={String(bu.id)}>{bu.name}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <FormControl size="small" sx={{ width: 110 }}>
-            <InputLabel>{t('common.label.status')}</InputLabel>
-            <Select value={filterStatus} label={t('common.label.status')} onChange={(e) => { setFilterStatus(e.target.value); resetPage() }}>
-              <MenuItem value="">{t('common.option.all')}</MenuItem>
-              {Object.entries(projectStatusText).map(([value, label]) => (
-                <MenuItem key={value} value={value}>{label}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          <Select
+            id="project-filter-client"
+            aria-label={t('project.field.client')}
+            value={filterClientId}
+            onChange={(value: string) => { setFilterClientId(value); resetPage() }}
+            style={{ width: 140 }}
+            options={[
+              { value: '', label: t('common.option.all') },
+              ...clients.map((c) => ({ value: String(c.id), label: c.name })),
+            ]}
+          />
+          <Select
+            id="project-filter-bu"
+            aria-label={t('project.field.bu')}
+            value={filterBuId}
+            onChange={(value: string) => { setFilterBuId(value); resetPage() }}
+            style={{ width: 120 }}
+            options={[
+              { value: '', label: t('common.option.all') },
+              ...buOptions.map((bu) => ({ value: String(bu.id), label: bu.name })),
+            ]}
+          />
+          <Select
+            id="project-filter-status"
+            aria-label={t('common.label.status')}
+            value={filterStatus}
+            onChange={(value: string) => { setFilterStatus(value); resetPage() }}
+            style={{ width: 110 }}
+            options={[
+              { value: '', label: t('common.option.all') },
+              ...Object.entries(projectStatusText).map(([value, label]) => ({ value, label })),
+            ]}
+          />
         </>
       }
     >
@@ -1372,28 +1384,30 @@ export function ProjectListPage() {
       />
 
       {/* Create Dialog */}
-      <Dialog open={createModalVisible} onClose={() => setCreateModalVisible(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('project.dialog.create')}</DialogTitle>
-        <DialogContent>
-          <ProjectFormFields
-            formData={formData}
-            onChange={setFormData}
-            clients={clients}
-            owners={owners}
-            buOptions={buOptions}
-            deptToBuMap={deptToBuMap}
-            editing={false}
-            statusOptions={[]}
-            statusText={projectStatusText}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setCreateModalVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleCreate} disabled={createMutation.isPending}>
+      <Modal
+        open={createModalVisible}
+        title={t('project.dialog.create')}
+        width={480}
+        onCancel={() => setCreateModalVisible(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setCreateModalVisible(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={handleCreate} disabled={createMutation.isPending}>
             {t('common.action.create')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Button>,
+        ]}
+      >
+        <ProjectFormFields
+          formData={formData}
+          onChange={setFormData}
+          clients={clients}
+          owners={owners}
+          buOptions={buOptions}
+          deptToBuMap={deptToBuMap}
+          editing={false}
+          statusOptions={[]}
+          statusText={projectStatusText}
+        />
+      </Modal>
 
       {/* Delete Confirm Dialog */}
       <ConfirmDialog
@@ -1408,28 +1422,30 @@ export function ProjectListPage() {
       />
 
       {/* Edit Dialog */}
-      <Dialog open={editModalVisible} onClose={() => setEditModalVisible(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('project.dialog.edit')}</DialogTitle>
-        <DialogContent>
-          <ProjectFormFields
-            formData={formData}
-            onChange={setFormData}
-            clients={clients}
-            owners={owners}
-            buOptions={buOptions}
-            deptToBuMap={deptToBuMap}
-            editing
-            statusOptions={editStatusOptions}
-            statusText={projectStatusText}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setEditModalVisible(false)}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={handleUpdate} disabled={updateMutation.isPending}>
+      <Modal
+        open={editModalVisible}
+        title={t('project.dialog.edit')}
+        width={480}
+        onCancel={() => setEditModalVisible(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setEditModalVisible(false)}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={handleUpdate} disabled={updateMutation.isPending}>
             {t('common.action.save')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Button>,
+        ]}
+      >
+        <ProjectFormFields
+          formData={formData}
+          onChange={setFormData}
+          clients={clients}
+          owners={owners}
+          buOptions={buOptions}
+          deptToBuMap={deptToBuMap}
+          editing
+          statusOptions={editStatusOptions}
+          statusText={projectStatusText}
+        />
+      </Modal>
 
       <AssignmentProfileDialog
         assignment={editingMember?.assignment ?? null}
@@ -1442,207 +1458,186 @@ export function ProjectListPage() {
       <JoinProjectDialog employee={joining} project={joiningProject} onClose={() => setJoining(null)} onDone={() => setJoining(null)} />
 
       {/* Internal Resource Match Dialog */}
-      <Dialog open={linkDialogOpen} onClose={() => setLinkDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('projectLink.linkInvoicesTitle', { name: selectedProject?.name })}</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('projectLink.linkInvoicesHint')}</Typography>
-          <TextField
-            size="small" fullWidth placeholder={t('projectLink.linkInvoicesSearch')} value={linkKeyword}
-            onChange={(e) => setLinkKeyword(e.target.value)} sx={{ mb: 2 }}
-            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
-          />
-          <Autocomplete
-            multiple
-            loading={linkCandidatesFetching}
-            options={linkCandidates}
-            value={linkPicked}
-            onChange={(_, v) => setLinkPicked(v)}
-            getOptionLabel={(inv) => inv.invoice_no}
-            isOptionEqualToValue={(a, b) => a.id === b.id}
-            noOptionsText={t('projectLink.linkInvoicesEmpty')}
-            renderOption={(props, inv) => {
-              const { key, ...rest } = props
-              return (
-                <li key={key} {...rest}>
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="body2" noWrap>{inv.invoice_no} · {inv.bill_to_name}</Typography>
-                    <Typography variant="caption" color="text.secondary" noWrap component="div">
-                      {dateOnly(inv.invoice_date)} · {inv.currency} {inv.total}
-                      {inv.project_name ? ` · ${t('projectLink.linkInvoicesLinked', { project: inv.project_name })}` : ''}
-                    </Typography>
-                  </Box>
-                </li>
-              )
-            }}
-            renderInput={(params) => <TextField {...params} size="small" label={t('invoice.field.project')} placeholder={linkPicked.length ? '' : t('invoice.column.invoiceNo')} />}
-          />
-          {linkCandidateTotal > linkCandidates.length && (
-            <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-              {t('projectLink.linkInvoicesMore', { total: linkCandidateTotal, shown: linkCandidates.length })}
-            </Typography>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setLinkDialogOpen(false)}>{t('common.action.cancel')}</Button>
+      <Modal
+        open={linkDialogOpen}
+        title={t('projectLink.linkInvoicesTitle', { name: selectedProject?.name })}
+        width={480}
+        onCancel={() => setLinkDialogOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setLinkDialogOpen(false)}>{t('common.action.cancel')}</Button>,
           <Button
-            variant="contained"
+            key="ok"
+            type="primary"
             disabled={linkPicked.length === 0 || linkInvoicesMutation.isPending}
             onClick={() => linkInvoicesMutation.mutate(linkPicked.map((inv) => inv.id))}
           >
             {t('common.action.save')}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog open={matchDialogOpen} onClose={() => setMatchDialogOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>
-          {t('projectLink.matchDialogTitle', { name: selectedProject?.name ?? '' })}
-        </DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-            {t('projectLink.matchDialogHint')}
-          </Typography>
-          <Box sx={{ display: 'flex', gap: 1, mb: 2, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-            <TextField
-              size="small"
-              placeholder={t('employee.field.techStack')}
-              value={matchTechFilter}
-              onChange={(e) => setMatchTechFilter(e.target.value)}
-              sx={{ minWidth: 260 }}
-            />
-            {canRecruit && selectedProject && (
-              <Button
-                size="small"
-                variant="outlined"
-                color="secondary"
-                startIcon={<RecruitIcon fontSize="small" />}
-                onClick={() => {
-                  const p = selectedProject
-                  setMatchDialogOpen(false)
-                  if (p) {
-                    navigate(`/hr/jobs?new_job=1&project_id=${p.id}&title=${encodeURIComponent(p.name)}`)
-                  }
-                }}
-              >
-                {t('projectLink.createRecruitJob')}
-              </Button>
-            )}
-          </Box>
-          {availablePool.length === 0 ? (
-            <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
-              {t('projectLink.noMatchingEmployees')}
-            </Typography>
-          ) : (
-            <Table>
-              <thead>
-                <tr>
-                  <Th>{t('project.members.employee')}</Th>
-                  <Th>{t('employee.field.position')}</Th>
-                  <Th>{t('employee.field.techStack')}</Th>
-                  <Th align="right">{t('project.members.pct')}</Th>
-                  {canAllocate && <Th align="right">{t('common.label.actions')}</Th>}
-                </tr>
-              </thead>
-              <tbody>
-                {availablePool.slice(0, 30).map(({ emp, usedPct, availPct }) => (
-                  <tr key={emp.id}>
-                    <Td>
-                      <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                        {emp.name}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {emp.employee_no}
-                      </Typography>
-                    </Td>
-                    <Td>{emp.position || '-'}</Td>
-                    <Td>
-                      <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                        {(emp.tech_stack ?? []).slice(0, 3).map((ts) => (
-                          <Chip key={ts} size="small" label={ts} variant="outlined" />
-                        ))}
-                      </Box>
-                    </Td>
-                    <Td align="right">
-                      <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
-                        {t('projectLink.currentPct', { pct: usedPct })}
-                      </Typography>
-                      <Chip size="small" color="success" label={t('projectLink.availablePct', { pct: availPct })} />
-                    </Td>
-                    {canAllocate && (
-                      <Td align="right">
-                        <Button
-                          size="small"
-                          variant="contained"
-                          onClick={() => setJoining({ id: emp.id, name: emp.name })}
-                        >
-                          {t('projectLink.quickAssign')}
-                        </Button>
-                      </Td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setMatchDialogOpen(false)}>{t('common.action.close')}</Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Status Change Menu */}
-      <Menu
-        anchorEl={statusMenuAnchor}
-        open={!!statusMenuAnchor}
-        onClose={handleStatusMenuClose}
+          </Button>,
+        ]}
       >
-        {statusChangeProject && statusTransitions[statusChangeProject.status]?.map((newStatus) => {
-          const tone = projectStatusColors[newStatus]
-          const dotColor = !tone || tone === 'default' ? 'text.disabled' : `${tone}.main`
-          return (
-            <MenuItem key={newStatus} onClick={() => {
-              setSelectedProject(statusChangeProject)
-              handleStatusChange(newStatus)
-            }}>
-              <ListItemIcon sx={{ minWidth: 24 }}>
-                <Box
-                  component="span"
-                  data-testid={`status-dot-${newStatus}`}
-                  sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: dotColor, display: 'inline-block' }}
-                />
-              </ListItemIcon>
-              <ListItemText>{projectStatusText[newStatus]}</ListItemText>
-            </MenuItem>
-          )
-        })}
-      </Menu>
+        <Text variant="body2" color="text.secondary" sx={{ mb: 2, display: 'block' }}>{t('projectLink.linkInvoicesHint')}</Text>
+        <Input
+          placeholder={t('projectLink.linkInvoicesSearch')}
+          value={linkKeyword}
+          onChange={(e) => setLinkKeyword(e.target.value)}
+          style={{ marginBottom: 16 }}
+          prefix={<SearchIcon aria-hidden />}
+        />
+        <Field label={t('invoice.field.project')}>
+          <Select
+            mode="multiple"
+            loading={linkCandidatesFetching}
+            optionFilterProp="label"
+            value={linkPicked.map((inv) => String(inv.id))}
+            onChange={setLinkedInvoices}
+            placeholder={t('invoice.column.invoiceNo')}
+            notFoundContent={t('projectLink.linkInvoicesEmpty')}
+            options={linkCandidates.map((inv) => ({ value: String(inv.id), label: inv.invoice_no, invoice: inv }))}
+            optionRender={(option) => {
+              const inv = option.data.invoice as Invoice
+              return (
+                <Box sx={{ minWidth: 0 }}>
+                  <Text variant="body2" noWrap>{inv.invoice_no} · {inv.bill_to_name}</Text>
+                  <Text variant="caption" color="text.secondary" noWrap component="div">
+                    {dateOnly(inv.invoice_date)} · {inv.currency} {inv.total}
+                    {inv.project_name ? ` · ${t('projectLink.linkInvoicesLinked', { project: inv.project_name })}` : ''}
+                  </Text>
+                </Box>
+              )
+            }}
+          />
+        </Field>
+        {linkCandidateTotal > linkCandidates.length && (
+          <Text variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+            {t('projectLink.linkInvoicesMore', { total: linkCandidateTotal, shown: linkCandidates.length })}
+          </Text>
+        )}
+      </Modal>
+
+      <Modal
+        open={matchDialogOpen}
+        title={t('projectLink.matchDialogTitle', { name: selectedProject?.name ?? '' })}
+        width={640}
+        onCancel={() => setMatchDialogOpen(false)}
+        // the dialog's own "close" is the footer button; a second one in the corner would share its name
+        closable={false}
+        footer={[
+          <Button key="close" onClick={() => setMatchDialogOpen(false)}>{t('common.action.close')}</Button>,
+        ]}
+      >
+        <Text variant="body2" color="text.secondary" sx={{ mb: 1.5, display: 'block' }}>
+          {t('projectLink.matchDialogHint')}
+        </Text>
+        <Box sx={{ display: 'flex', gap: 1, mb: 2, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <Input
+            placeholder={t('employee.field.techStack')}
+            value={matchTechFilter}
+            onChange={(e) => setMatchTechFilter(e.target.value)}
+            style={{ minWidth: 260 }}
+          />
+          {canRecruit && selectedProject && (
+            <Button
+              icon={<RecruitIcon aria-hidden />}
+              onClick={() => {
+                const p = selectedProject
+                setMatchDialogOpen(false)
+                if (p) {
+                  navigate(`/hr/jobs?new_job=1&project_id=${p.id}&title=${encodeURIComponent(p.name)}`)
+                }
+              }}
+            >
+              {t('projectLink.createRecruitJob')}
+            </Button>
+          )}
+        </Box>
+        {availablePool.length === 0 ? (
+          <Text color="text.secondary" sx={{ py: 3, textAlign: 'center', display: 'block' }}>
+            {t('projectLink.noMatchingEmployees')}
+          </Text>
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <Th>{t('project.members.employee')}</Th>
+                <Th>{t('employee.field.position')}</Th>
+                <Th>{t('employee.field.techStack')}</Th>
+                <Th align="right">{t('project.members.pct')}</Th>
+                {canAllocate && <Th align="right">{t('common.label.actions')}</Th>}
+              </tr>
+            </thead>
+            <tbody>
+              {availablePool.slice(0, 30).map(({ emp, usedPct, availPct }) => (
+                <tr key={emp.id}>
+                  <Td>
+                    <Text variant="body2" sx={{ fontWeight: 500, display: 'block' }}>
+                      {emp.name}
+                    </Text>
+                    <Text variant="caption" color="text.secondary">
+                      {emp.employee_no}
+                    </Text>
+                  </Td>
+                  <Td>{emp.position || '-'}</Td>
+                  <Td>
+                    <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
+                      {(emp.tech_stack ?? []).slice(0, 3).map((ts) => (
+                        <Tag key={ts} variant="outlined">{ts}</Tag>
+                      ))}
+                    </Box>
+                  </Td>
+                  <Td align="right">
+                    <Text variant="caption" color="text.secondary" sx={{ mr: 1 }}>
+                      {t('projectLink.currentPct', { pct: usedPct })}
+                    </Text>
+                    <Tag color="success">{t('projectLink.availablePct', { pct: availPct })}</Tag>
+                  </Td>
+                  {canAllocate && (
+                    <Td align="right">
+                      <Button
+                        type="primary"
+                        size="small"
+                        onClick={() => setJoining({ id: emp.id, name: emp.name })}
+                      >
+                        {t('projectLink.quickAssign')}
+                      </Button>
+                    </Td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Modal>
 
       {/* Status Change Dialog */}
-      <Dialog open={statusChangeDialog.open} onClose={() => setStatusChangeDialog({ open: false, newStatus: '', reason: '' })}>
-        <DialogTitle>{t('project.action.changeStatus')}</DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 1, minWidth: 300 }}>
-            <Typography sx={{ mb: 2 }}>
-              {t('project.dialog.changeStatusTo')}<Chip label={projectStatusText[statusChangeDialog.newStatus]} color={projectStatusColors[statusChangeDialog.newStatus]} size="small" sx={{ ml: 1 }} />
-            </Typography>
-            <TextField
-              label={t('project.field.reason')}
-              multiline
-              rows={3}
+      <Modal
+        open={statusChangeDialog.open}
+        title={t('project.action.changeStatus')}
+        width={480}
+        onCancel={() => setStatusChangeDialog({ open: false, newStatus: '', reason: '' })}
+        footer={[
+          <Button key="cancel" onClick={() => setStatusChangeDialog({ open: false, newStatus: '', reason: '' })}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={confirmStatusChange} disabled={statusMutation.isPending}>
+            {t('common.action.confirm')}
+          </Button>,
+        ]}
+      >
+        <Box sx={{ pt: 1 }}>
+          <Text sx={{ mb: 2, display: 'block' }}>
+            {t('project.dialog.changeStatusTo')}
+            <Tag color={tagColor(projectStatusColors[statusChangeDialog.newStatus])} style={{ marginLeft: 8 }}>
+              {projectStatusText[statusChangeDialog.newStatus]}
+            </Tag>
+          </Text>
+          <Field label={t('project.field.reason')}>
+            <Input.TextArea
+              autoSize={{ minRows: 3 }}
               value={statusChangeDialog.reason}
               onChange={(e) => setStatusChangeDialog({ ...statusChangeDialog, reason: e.target.value })}
-              fullWidth
               placeholder={t('project.dialog.reasonPlaceholder')}
             />
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setStatusChangeDialog({ open: false, newStatus: '', reason: '' })}>{t('common.action.cancel')}</Button>
-          <Button variant="contained" onClick={confirmStatusChange} disabled={statusMutation.isPending}>
-            {t('common.action.confirm')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Field>
+        </Box>
+      </Modal>
 
       {/* Detail Drawer */}
       <DetailDrawer
@@ -1652,27 +1647,47 @@ export function ProjectListPage() {
         size={detailTab === 'team' ? 'xl' : 'md'}
         actions={selectedProject && canEdit && (
           <>
-            <IconButton size="small" onClick={() => handleEdit(selectedProject)} title={t('common.action.edit')}>
-              <EditIcon fontSize="small" />
-            </IconButton>
+            <Button
+              type="text"
+              size="small"
+              icon={<EditIcon aria-hidden />}
+              aria-label={t('common.action.edit')}
+              title={t('common.action.edit')}
+              onClick={() => handleEdit(selectedProject)}
+            />
             {statusTransitions[selectedProject.status]?.length > 0 && (
-              <IconButton size="small" onClick={(e) => handleStatusMenuOpen(e, selectedProject)} title={t('project.action.changeStatus')}>
-                <SwapIcon fontSize="small" />
-              </IconButton>
+              <Dropdown
+                trigger={['click']}
+                open={statusMenuProject?.id === selectedProject.id}
+                onOpenChange={(open) => (open ? handleStatusMenuOpen(selectedProject) : handleStatusMenuClose())}
+                menu={{ items: statusMenuItems(selectedProject), onClick: ({ key }) => handleStatusChange(key) }}
+              >
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<SwapIcon aria-hidden />}
+                  aria-label={t('project.action.changeStatus')}
+                  title={t('project.action.changeStatus')}
+                  aria-haspopup="menu"
+                  aria-expanded={statusMenuProject?.id === selectedProject.id || undefined}
+                />
+              </Dropdown>
             )}
           </>
         )}
       >
         {selectedProject && (
           <>
+            {/* The panes below are rendered only while their tab is on, the way the MUI tabs did. */}
             <Tabs
-              value={detailTab}
-              onChange={(_, v: 'overview' | 'team') => setDetailTab(v)}
-              sx={{ mb: 2, borderBottom: '1px solid', borderColor: 'divider', minHeight: 40, '& .MuiTab-root': { minHeight: 40, py: 0 } }}
-            >
-              <Tab value="overview" label={t('project.detail.tabOverview')} />
-              <Tab value="team" label={t('project.detail.tabTeam')} />
-            </Tabs>
+              activeKey={detailTab}
+              onChange={(key) => setDetailTab(key as 'overview' | 'team')}
+              items={[
+                { key: 'overview', label: t('project.detail.tabOverview') },
+                { key: 'team', label: t('project.detail.tabTeam') },
+              ]}
+              style={{ marginBottom: 16 }}
+            />
 
             {detailTab === 'overview' && (
               <>
@@ -1681,11 +1696,9 @@ export function ProjectListPage() {
                   <DetailField label={detailLabel('client')}>{selectedProject.client?.name}</DetailField>
                   <DetailField label={detailLabel('bu')}>{selectedProject.bu?.name}</DetailField>
                   <DetailField label={detailLabel('status')}>
-                    <Chip
-                      label={projectStatusText[selectedProject.status] || selectedProject.status}
-                      color={projectStatusColors[selectedProject.status] || 'default'}
-                      size="small"
-                    />
+                    <Tag color={tagColor(projectStatusColors[selectedProject.status])}>
+                      {projectStatusText[selectedProject.status] || selectedProject.status}
+                    </Tag>
                   </DetailField>
                   <DetailField label={detailLabel('owner')}>{selectedProject.owner?.name}</DetailField>
                   <DetailField label={detailLabel('projectManager')}>{selectedProject.project_manager?.name}</DetailField>
@@ -1710,12 +1723,12 @@ export function ProjectListPage() {
 
                 {selectedProject.description && (
                   <DetailSection title={t('project.detail.descriptionSection')}>
-                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedProject.description}</Typography>
+                    <Text variant="body2" sx={{ whiteSpace: 'pre-wrap', display: 'block' }}>{selectedProject.description}</Text>
                   </DetailSection>
                 )}
                 {selectedProject.notes && (
                   <DetailSection title={t('project.detail.notes')}>
-                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{selectedProject.notes}</Typography>
+                    <Text variant="body2" sx={{ whiteSpace: 'pre-wrap', display: 'block' }}>{selectedProject.notes}</Text>
                   </DetailSection>
                 )}
 
@@ -1723,19 +1736,14 @@ export function ProjectListPage() {
                 <DetailSection title={t('projectLink.matchInternal')}>
                   <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                     <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<MatchIcon fontSize="small" />}
+                      icon={<MatchIcon aria-hidden />}
                       onClick={() => setMatchDialogOpen(true)}
                     >
                       {t('projectLink.matchInternal')}
                     </Button>
                     {canRecruit && (
                       <Button
-                        size="small"
-                        variant="outlined"
-                        color="secondary"
-                        startIcon={<RecruitIcon fontSize="small" />}
+                        icon={<RecruitIcon aria-hidden />}
                         onClick={() =>
                           navigate(
                             `/hr/jobs?new_job=1&project_id=${selectedProject.id}&title=${encodeURIComponent(selectedProject.name)}`,
@@ -1757,29 +1765,28 @@ export function ProjectListPage() {
                         : null}
                     </DetailField>
                     {!selectedProject.invoice_party && (
-                      <Typography variant="body2" color="warning.main" sx={{ mb: 1 }}>
+                      <Text variant="body2" color="warning.main" sx={{ mb: 1, display: 'block' }}>
                         {t('projectLink.noInvoiceParty')}
-                      </Typography>
+                      </Text>
                     )}
                     <Box sx={{ mb: 1, mt: 1, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                       <Button
-                        size="small"
-                        variant="contained"
-                        startIcon={<InvoiceIcon fontSize="small" />}
+                        type="primary"
+                        icon={<InvoiceIcon aria-hidden />}
                         onClick={() => navigate(`/tools/invoice?project_id=${selectedProject.id}`)}
                       >
                         {t('projectLink.createInvoice')}
                       </Button>
                       {canLinkInvoices && (
-                        <Button size="small" variant="outlined" startIcon={<LinkIcon fontSize="small" />} onClick={openLinkDialog}>
+                        <Button icon={<LinkIcon aria-hidden />} onClick={openLinkDialog}>
                           {t('projectLink.linkInvoices')}
                         </Button>
                       )}
                     </Box>
                     {projectInvoices.length === 0 ? (
-                      <Typography variant="body2" color="text.secondary">
+                      <Text variant="body2" color="text.secondary" sx={{ display: 'block' }}>
                         {t('projectLink.noProjectInvoices')}
-                      </Typography>
+                      </Text>
                     ) : (
                       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
                         {projectInvoices.slice(0, 5).map((inv) => (
@@ -1797,14 +1804,14 @@ export function ProjectListPage() {
                             }}
                           >
                             <Box sx={{ minWidth: 0 }}>
-                              <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
+                              <Text variant="body2" sx={{ fontWeight: 600 }} noWrap>
                                 {inv.invoice_no}
-                              </Typography>
-                              <Typography variant="caption" color="text.secondary">
+                              </Text>
+                              <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                                 {dateOnly(inv.invoice_date)} · {inv.bill_to_name}
-                              </Typography>
+                              </Text>
                             </Box>
-                            <Chip size="small" variant="outlined" label={`${inv.currency} ${inv.total}`} />
+                            <Tag variant="outlined">{`${inv.currency} ${inv.total}`}</Tag>
                           </Box>
                         ))}
                       </Box>
@@ -1815,48 +1822,37 @@ export function ProjectListPage() {
                 {/* Status History Timeline */}
                 <DetailSection title={t('project.detail.statusHistory')}>
                   {statusLogs.length > 0 ? (
-                    <Timeline position="left" sx={{ m: 0, p: 0, '& .MuiTimelineItem-root': { minHeight: 40 } }}>
-                      {statusLogs.map((log, index) => (
-                        <TimelineItem key={log.id}>
-                          <TimelineSeparator>
-                            <TimelineDot color={index === 0 ? 'primary' : 'grey'} />
-                            {index < statusLogs.length - 1 && <TimelineConnector />}
-                          </TimelineSeparator>
-                          <TimelineContent sx={{ py: 0.5 }}>
-                            <Typography variant="body2" component="div">
-                              <Chip
-                                label={log.old_status ? (projectStatusText[log.old_status] || log.old_status) : t('project.detail.initialStatus')}
-                                size="small"
-                                sx={{ mr: 0.5 }}
-                              />
+                    <Timeline
+                      items={statusLogs.map((log, index) => ({
+                        key: log.id,
+                        color: index === 0 ? 'blue' : 'gray',
+                        content: (
+                          <>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+                              <Tag>
+                                {log.old_status ? (projectStatusText[log.old_status] || log.old_status) : t('project.detail.initialStatus')}
+                              </Tag>
                               →
-                              <Chip
-                                label={projectStatusText[log.new_status] || log.new_status}
-                                size="small"
-                                color={projectStatusColors[log.new_status] || 'default'}
-                                sx={{ ml: 0.5 }}
-                              />
-                            </Typography>
-                            {log.reason && (
-                              <Box sx={{ display: 'block' }}>
-                                <Typography variant="caption" color="text.secondary">
-                                  {t('project.detail.reason', { reason: log.reason })}
-                                </Typography>
-                              </Box>
-                            )}
-                            <Box sx={{ display: 'block' }}>
-                              <Typography variant="caption" color="text.secondary">
-                                {formatDateTime(log.changed_at)} {log.changed_by && `by ${log.changed_by}`}
-                              </Typography>
+                              <Tag color={tagColor(projectStatusColors[log.new_status])}>
+                                {projectStatusText[log.new_status] || log.new_status}
+                              </Tag>
                             </Box>
-                          </TimelineContent>
-                        </TimelineItem>
-                      ))}
-                    </Timeline>
+                            {log.reason && (
+                              <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                                {t('project.detail.reason', { reason: log.reason })}
+                              </Text>
+                            )}
+                            <Text variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                              {formatDateTime(log.changed_at)} {log.changed_by && `by ${log.changed_by}`}
+                            </Text>
+                          </>
+                        ),
+                      }))}
+                    />
                   ) : (
-                    <Typography variant="body2" color="text.secondary">
+                    <Text variant="body2" color="text.secondary" sx={{ display: 'block' }}>
                       {t('project.detail.noStatusHistory')}
-                    </Typography>
+                    </Text>
                   )}
                 </DetailSection>
               </>
@@ -1865,35 +1861,31 @@ export function ProjectListPage() {
             {detailTab === 'team' && (
               <Box>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1.5 }}>
-                  <TextField
-                    size="small"
-                    fullWidth
+                  <Input
                     placeholder={t('project.members.searchPlaceholder')}
                     value={memberSearch}
                     onChange={(e) => setMemberSearch(e.target.value)}
-                    slotProps={{ input: { startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} /> } }}
+                    prefix={<SearchIcon aria-hidden style={{ color: palette.text.secondary }} />}
                   />
                   {canAllocate && (
                     <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<MatchIcon fontSize="small" />}
+                      icon={<MatchIcon aria-hidden />}
                       onClick={() => setMatchDialogOpen(true)}
-                      sx={{ whiteSpace: 'nowrap' }}
+                      style={{ whiteSpace: 'nowrap' }}
                     >
                       {t('projectLink.matchInternal')}
                     </Button>
                   )}
                 </Box>
                 {!membersLoading && members.length === 0 ? (
-                  <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>{t('project.members.empty')}</Typography>
+                  <Text color="text.secondary" sx={{ py: 3, textAlign: 'center', display: 'block' }}>{t('project.members.empty')}</Text>
                 ) : (
                   <>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                    <Text variant="body2" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
                       {t('project.members.total', { count: activeMembers.length, fte: (activeMembers.reduce((n, m) => n + m.allocation_pct, 0) / 100).toFixed(1) })}
-                    </Typography>
+                    </Text>
                     {!membersLoading && memberGroups.length === 0 ? (
-                      <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>{t('project.members.noMatch')}</Typography>
+                      <Text color="text.secondary" sx={{ py: 3, textAlign: 'center', display: 'block' }}>{t('project.members.noMatch')}</Text>
                     ) : (
                       <Box sx={{ overflowX: 'auto' }}>
                         <Table sx={{ minWidth: 1000 }}>
@@ -1915,10 +1907,10 @@ export function ProjectListPage() {
                             {memberGroups.map((group) => (
                               <Fragment key={group.status}>
                                 <tr>
-                                  <Td colSpan={10} sx={{ py: 0.5, bgcolor: 'action.hover' }}>
-                                    <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                                  <Td colSpan={10} sx={{ py: 0.5, bgcolor: GROUP_ROW_FILL }}>
+                                    <Text variant="caption" sx={{ fontWeight: 600 }}>
                                       {t(MEMBER_GROUP_LABEL[group.status])} · {group.rows.length}
-                                    </Typography>
+                                    </Text>
                                   </Td>
                                 </tr>
                                 {group.rows.map(renderMemberRow)}

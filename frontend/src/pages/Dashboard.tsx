@@ -1,14 +1,14 @@
-import { Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Grid, List, ListItemButton, ListItemText, Typography, useTheme } from '@mui/material'
 import {
-  Business as ClientIcon,
-  Devices as DevicesIcon,
-  Folder as FolderIcon,
-  HowToReg as OnboardIcon,
-  People as PeopleIcon,
-  PersonSearch as IdleIcon,
-  ReceiptLong as InvoiceIcon,
-  Work as WorkIcon,
-} from '@mui/icons-material'
+  FileTextOutlined as InvoiceIcon,
+  FolderOutlined as FolderIcon,
+  LaptopOutlined as DevicesIcon,
+  ShopOutlined as ClientIcon,
+  SolutionOutlined as WorkIcon,
+  TeamOutlined as PeopleIcon,
+  UserAddOutlined as OnboardIcon,
+  UserSwitchOutlined as IdleIcon,
+} from '@ant-design/icons'
+import { Alert, Button, Spin, Tag } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -21,17 +21,41 @@ import { assetApi } from '@/modules/asset/api'
 import { dataOf } from '@/modules/recruit_report/hooks'
 import { recruitReportApi } from '@/modules/recruit_report/api'
 import { useAuthStore } from '@/store/authStore'
+import palette from '@/theme/palette'
+import { Box, Text, mergeSx } from '@/ui'
 
+// The outlined panel the theme gave MUI's cards, with the padding its card content had.
+const CARD = { border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper', p: 2 } as const
+// One row of "ending soon", as MUI's list item button was: the whole row is the button, with the same hover tint.
+const ENDING_ROW = {
+  width: '100%',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 1,
+  px: 1,
+  py: 1,
+  border: 'none',
+  borderRadius: 2,
+  bgcolor: 'transparent',
+  color: 'inherit',
+  font: 'inherit',
+  textAlign: 'left',
+  cursor: 'pointer',
+  '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.04)' },
+} as const
+// MUI's chip colours in antd's names: primary is the blue tag, secondary the purple one, info the processing one.
+const WORKBENCH_TAG_COLOR = { primary: 'blue', secondary: 'purple', info: 'processing', success: 'success' } as const
+
+// A chart of its own, in the same panel as the rest of the page.
 function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Card sx={{ height: '100%' }}>
-      <CardContent>
-        <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5 }}>
-          {title}
-        </Typography>
-        {children}
-      </CardContent>
-    </Card>
+    <Box sx={mergeSx(CARD, { height: '100%' })}>
+      <Text variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5 }}>
+        {title}
+      </Text>
+      {children}
+    </Box>
   )
 }
 
@@ -57,11 +81,20 @@ const monthsAgo = (n: number) => {
 // Change over the last two points of a monthly series; undefined while there are fewer than two.
 const lastChange = (data?: { value: number }[]) => (data && data.length >= 2 ? data[data.length - 1].value - data[data.length - 2].value : undefined)
 
+// Two figures to a row on a narrow screen, one row of them all on a wide one.
+const kpiColumns = (count: number) => ({ xs: 'repeat(2, minmax(0, 1fr))', md: `repeat(${count}, minmax(0, 1fr))` })
+
+// The cards of the workbench: one to a row on a narrow screen, two on a medium one, then the share each took in the
+// twelve-column grid MUI laid them out on (a quarter each when there are four, a third each when there are three).
+const workbenchColumns = (count: number) => {
+  const span = Math.max(3, Math.floor(12 / count))
+  return { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: `repeat(${Math.floor(12 / span)}, minmax(0, 1fr))` }
+}
+
 // The home page. What to act on first, then the headline figures, then the charts; each block shows only to someone
 // who has the menu of the module it comes from (the figures are company-wide: the server does not scope them yet).
 export function Dashboard() {
   const { t, i18n } = useTranslation()
-  const theme = useTheme()
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const hasMenu = useAuthStore((s) => s.hasMenu)
@@ -108,8 +141,8 @@ export function Dashboard() {
 
   if (isLoading) {
     return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}>
-        <CircularProgress />
+      <Box role="progressbar" aria-label={t('common.label.loading')} sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}>
+        <Spin />
       </Box>
     )
   }
@@ -117,8 +150,8 @@ export function Dashboard() {
   if (isError || !dashboard) {
     return (
       <Box>
-        <Typography variant="h5" sx={{ mb: 3 }}>{t('nav.dashboard')}</Typography>
-        <Alert severity="warning">{t('report.dashboard.loadError')}</Alert>
+        <Text variant="h5" sx={{ mb: 3 }}>{t('nav.dashboard')}</Text>
+        <Alert type="warning" showIcon title={t('report.dashboard.loadError')} />
       </Box>
     )
   }
@@ -162,10 +195,10 @@ export function Dashboard() {
   const endingProjects = showProjects ? dashboard.attention.ending_projects ?? [] : []
 
   const kpis = [
-    showEmployees && { key: 'employees', label: t('report.dashboard.activeEmployeesLabel'), value: stats.active_employees, icon: <PeopleIcon fontSize="small" />, delta: lastChange(trendData), to: '/employees' },
-    showProjects && { key: 'projects', label: t('report.dashboard.activeProjects'), value: stats.active_projects, icon: <FolderIcon fontSize="small" />, delta: lastChange(projectTrend?.data), to: '/projects' },
-    showProjects && { key: 'clients', label: t('report.dashboard.clients'), value: stats.total_clients, icon: <ClientIcon fontSize="small" />, delta: undefined, to: '/projects/clients' },
-    showHr && { key: 'positions', label: t('report.dashboard.openPositions'), value: stats.open_positions, icon: <WorkIcon fontSize="small" />, delta: undefined, to: '/hr/jobs' },
+    showEmployees && { key: 'employees', label: t('report.dashboard.activeEmployeesLabel'), value: stats.active_employees, icon: <PeopleIcon aria-hidden style={{ fontSize: 20 }} />, delta: lastChange(trendData), to: '/employees' },
+    showProjects && { key: 'projects', label: t('report.dashboard.activeProjects'), value: stats.active_projects, icon: <FolderIcon aria-hidden style={{ fontSize: 20 }} />, delta: lastChange(projectTrend?.data), to: '/projects' },
+    showProjects && { key: 'clients', label: t('report.dashboard.clients'), value: stats.total_clients, icon: <ClientIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: '/projects/clients' },
+    showHr && { key: 'positions', label: t('report.dashboard.openPositions'), value: stats.open_positions, icon: <WorkIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: '/hr/jobs' },
   ].filter((k): k is Exclude<typeof k, false> => k !== false)
 
   const today = new Date().toLocaleDateString(i18n.language, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
@@ -178,7 +211,7 @@ export function Dashboard() {
       desc: t('workbench.pendingOnboardDesc'),
       badge: `${pendingOnboardCount}`,
       color: 'primary' as const,
-      icon: <OnboardIcon fontSize="small" color="primary" />,
+      icon: <OnboardIcon aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />,
       to: '/hr/onboarding',
     },
     showAllocation && {
@@ -187,7 +220,7 @@ export function Dashboard() {
       desc: t('workbench.idleEmployeesDesc'),
       badge: `${idleOrUnderCount}`,
       color: 'info' as const,
-      icon: <IdleIcon fontSize="small" color="info" />,
+      icon: <IdleIcon aria-hidden style={{ fontSize: 20, color: palette.info.main }} />,
       to: '/allocation?state=under',
     },
     showAssets && {
@@ -196,7 +229,7 @@ export function Dashboard() {
       desc: t('workbench.inStockAssetsDesc'),
       badge: `${inStockAssetsCount}`,
       color: 'success' as const,
-      icon: <DevicesIcon fontSize="small" color="success" />,
+      icon: <DevicesIcon aria-hidden style={{ fontSize: 20, color: palette.success.main }} />,
       to: '/assets/list',
     },
     showTools && {
@@ -205,7 +238,7 @@ export function Dashboard() {
       desc: t('projectLink.importFromProject'),
       badge: '',
       color: 'secondary' as const,
-      icon: <InvoiceIcon fontSize="small" color="secondary" />,
+      icon: <InvoiceIcon aria-hidden style={{ fontSize: 20, color: palette.secondary.main }} />,
       to: '/tools/invoice',
     },
   ].filter((x): x is Exclude<typeof x, false> => x !== false)
@@ -215,11 +248,11 @@ export function Dashboard() {
   return (
     <Box>
       <Box sx={{ mb: 3 }}>
-        <Typography variant="h5">{t('report.dashboard.greeting', { name: user?.name ?? '' })}</Typography>
-        <Typography variant="body2" color="text.secondary">{today}</Typography>
+        <Text variant="h5">{t('report.dashboard.greeting', { name: user?.name ?? '' })}</Text>
+        <Text variant="body2" color="text.secondary">{today}</Text>
       </Box>
 
-      {!hasBlocks && <Alert severity="info">{t('report.dashboard.nothingForYou')}</Alert>}
+      {!hasBlocks && <Alert type="info" showIcon title={t('report.dashboard.nothingForYou')} />}
 
       {hasAttention && (
         <Box sx={{ mb: 2 }}>
@@ -228,122 +261,109 @@ export function Dashboard() {
       )}
 
       {kpis.length > 0 && (
-        <Grid container spacing={2} sx={{ mb: 2 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: kpiColumns(kpis.length), gap: 2, mb: 2 }}>
           {kpis.map((k) => (
-            <Grid key={k.key} size={{ xs: 6, md: 12 / kpis.length }}>
-              <DashboardKpiCard label={k.label} value={k.value} icon={k.icon} delta={k.delta} onOpen={() => navigate(k.to)} />
-            </Grid>
+            <DashboardKpiCard key={k.key} label={k.label} value={k.value} icon={k.icon} delta={k.delta} onOpen={() => navigate(k.to)} />
           ))}
-        </Grid>
+        </Box>
       )}
 
       {workbenchActions.length > 0 && (
-        <Card sx={{ mb: 2 }}>
-          <CardContent sx={{ py: 2, '&:last-child': { pb: 2 } }}>
-            <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                {t('workbench.title')}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                {t('workbench.subtitle')}
-              </Typography>
-            </Box>
-            <Grid container spacing={1.5}>
-              {workbenchActions.map((item) => (
-                <Grid key={item.key} size={{ xs: 12, sm: 6, md: Math.max(3, Math.floor(12 / workbenchActions.length)) }}>
-                  <Box
-                    sx={{
-                      p: 1.5,
-                      borderRadius: 1.5,
-                      border: '1px solid',
-                      borderColor: 'divider',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 1.5,
-                      bgcolor: 'grey.50',
-                    }}
-                  >
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
-                      {item.icon}
-                      <Box sx={{ minWidth: 0 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-                            {item.title}
-                          </Typography>
-                          {item.badge !== '' && (
-                            <Chip size="small" color={item.color} label={item.badge} sx={{ height: 20, fontSize: '0.72rem' }} />
-                          )}
-                        </Box>
-                        <Typography variant="caption" color="text.secondary" noWrap component="div">
-                          {item.desc}
-                        </Typography>
-                      </Box>
+        <Box sx={mergeSx(CARD, { mb: 2 })}>
+          <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
+            <Text variant="subtitle2" sx={{ fontWeight: 600 }}>
+              {t('workbench.title')}
+            </Text>
+            <Text variant="caption" color="text.secondary">
+              {t('workbench.subtitle')}
+            </Text>
+          </Box>
+          <Box sx={{ display: 'grid', gridTemplateColumns: workbenchColumns(workbenchActions.length), gap: 1.5 }}>
+            {workbenchActions.map((item) => (
+              <Box
+                key={item.key}
+                sx={{
+                  p: 1.5,
+                  borderRadius: 1.5,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 1.5,
+                  bgcolor: 'grey.50',
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+                  {item.icon}
+                  <Box sx={{ minWidth: 0 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                      <Text variant="body2" sx={{ fontWeight: 600 }} noWrap>
+                        {item.title}
+                      </Text>
+                      {item.badge !== '' && (
+                        <Tag color={WORKBENCH_TAG_COLOR[item.color]} style={{ height: 20, fontSize: '0.72rem', lineHeight: '18px', marginInlineEnd: 0 }}>
+                          {item.badge}
+                        </Tag>
+                      )}
                     </Box>
-                    <Button size="small" variant="outlined" onClick={() => navigate(item.to)} sx={{ flexShrink: 0 }}>
-                      {t('workbench.goHandle')}
-                    </Button>
+                    <Text variant="caption" color="text.secondary" noWrap component="div">
+                      {item.desc}
+                    </Text>
                   </Box>
-                </Grid>
-              ))}
-            </Grid>
-          </CardContent>
-        </Card>
+                </Box>
+                <Button size="small" onClick={() => navigate(item.to)} style={{ flexShrink: 0 }}>
+                  {t('workbench.goHandle')}
+                </Button>
+              </Box>
+            ))}
+          </Box>
+        </Box>
       )}
 
       {endingProjects.length > 0 && (
-        <Card sx={{ mb: 2 }}>
-          <CardContent>
-            <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>{t('report.dashboard.attention.projectsEnding')}</Typography>
-            <List disablePadding>
-              {endingProjects.map((p) => (
-                <ListItemButton key={p.id} onClick={() => navigate('/projects')} sx={{ borderRadius: 2, px: 1 }}>
-                  <ListItemText primary={p.name} />
-                  <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>{p.estimated_end_date}</Typography>
-                </ListItemButton>
-              ))}
-            </List>
-          </CardContent>
-        </Card>
+        <Box data-testid="dashboard-expiring" sx={mergeSx(CARD, { mb: 2 })}>
+          <Text variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>{t('report.dashboard.attention.projectsEnding')}</Text>
+          <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+            {endingProjects.map((p) => (
+              <Box key={p.id} component="button" type="button" onClick={() => navigate('/projects')} sx={ENDING_ROW}>
+                <Text variant="body1">{p.name}</Text>
+                <Text variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>{p.estimated_end_date}</Text>
+              </Box>
+            ))}
+          </Box>
+        </Box>
       )}
 
       {showEmployees && (
-        <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <ChartCard title={t('report.chart.unitStructure')}>
-              <StackedBarChart
-                categories={units.map((u) => u.name || t('report.chart.noUnit'))}
-                series={[
-                  { label: t('report.chart.busy'), values: units.map((u) => u.busy), color: theme.palette.primary.main },
-                  { label: t('report.chart.idle'), values: units.map((u) => u.idle), color: theme.palette.warning.main },
-                  { label: t('report.chart.other'), values: units.map((u) => u.other), color: theme.palette.grey[400] },
-                ]}
-              />
-            </ChartCard>
-          </Grid>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
+          <ChartCard title={t('report.chart.unitStructure')}>
+            <StackedBarChart
+              categories={units.map((u) => u.name || t('report.chart.noUnit'))}
+              series={[
+                { label: t('report.chart.busy'), values: units.map((u) => u.busy), color: palette.primary.main },
+                { label: t('report.chart.idle'), values: units.map((u) => u.idle), color: palette.warning.main },
+                { label: t('report.chart.other'), values: units.map((u) => u.other), color: palette.grey[400] },
+              ]}
+            />
+          </ChartCard>
           {showProjects && (
-            <Grid size={{ xs: 12, md: 6 }}>
-              <ChartCard title={t('report.chart.clientShare')}>
-                {clientTotal > 0 && (
-                  <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
-                    {t('report.chart.clientShareTop', { n: LEAD_CLIENTS, pct: Math.round((clientLead / clientTotal) * 100) })}
-                  </Typography>
-                )}
-                <CategoryBarChart data={clientData} horizontal color={theme.palette.secondary.main} />
-              </ChartCard>
-            </Grid>
+            <ChartCard title={t('report.chart.clientShare')}>
+              {clientTotal > 0 && (
+                <Text variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
+                  {t('report.chart.clientShareTop', { n: LEAD_CLIENTS, pct: Math.round((clientLead / clientTotal) * 100) })}
+                </Text>
+              )}
+              <CategoryBarChart data={clientData} horizontal color={palette.secondary.main} />
+            </ChartCard>
           )}
-          <Grid size={{ xs: 12, md: 6 }}>
-            <ChartCard title={t('report.chart.positionStructure')}>
-              <CategoryBarChart data={positionData} horizontal />
-            </ChartCard>
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <ChartCard title={t('report.chart.levelStructure')}>
-              <CategoryBarChart data={levelData} horizontal />
-            </ChartCard>
-          </Grid>
-        </Grid>
+          <ChartCard title={t('report.chart.positionStructure')}>
+            <CategoryBarChart data={positionData} horizontal />
+          </ChartCard>
+          <ChartCard title={t('report.chart.levelStructure')}>
+            <CategoryBarChart data={levelData} horizontal />
+          </ChartCard>
+        </Box>
       )}
     </Box>
   )

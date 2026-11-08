@@ -1,7 +1,7 @@
 import { expect, request, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { expireFeedbackLink } from './db'
 import { WEB_ORIGIN } from './env'
-import { Api, BACKEND_URL, gridRow, t, toast, uniq } from './helpers'
+import { Api, BACKEND_URL, gridRow, pickOption, t, toast, uniq } from './helpers'
 
 interface ApiInterview {
   id: number
@@ -95,7 +95,7 @@ test.describe('recruitment interviews', () => {
     await expect(form.getByRole('status')).toContainText('已识别：')
     await expect(form.getByText('腾讯会议')).toBeVisible()
     await form.getByLabel(t('recruit.field.interviewer_name')).fill(interviewer)
-    await page.getByRole('option', { name: `${emp.name} (${emp.employee_no})` }).click()
+    await pickOption(page, `${emp.name} (${emp.employee_no})`)
     await form.getByRole('button', { name: t('common.action.save') }).click()
     await expect(toast(page, t('recruit.toast.interviewSaved'))).toBeVisible()
 

@@ -1,16 +1,20 @@
 import { useState } from 'react'
-import { Box, Button, IconButton, Link, Tooltip, Typography } from '@mui/material'
-import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon, Refresh as RefreshIcon } from '@mui/icons-material'
+import { Button, Tooltip } from 'antd'
+import { PlusOutlined as AddIcon, DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, ReloadOutlined as RefreshIcon } from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
+import { Box, Text } from '@/ui'
 import { teamApi, type ProjectTeam } from '../api'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
 import { StabilityTemplateDialog } from '../components/StabilityTemplateDialog'
 import { TeamFormDialog } from '../components/TeamFormDialog'
 import { errorMessage, formatDate, isBrokenResponse, listOf } from '../utils'
+
+// The settings of a team open a dialog: a link-looking button, so that it is still found as a button by its name.
+const CELL_LINK = { fontSize: 13, height: 'auto', padding: 0, textAlign: 'left' } as const
 
 export function ProjectTeamListPage() {
   const { t } = useTranslation()
@@ -45,8 +49,8 @@ export function ProjectTeamListPage() {
       width: 200,
       renderCell: ({ row }) => (
         <Box sx={{ lineHeight: 1.4 }}>
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.name}</Typography>
-          <Typography variant="caption" color="text.secondary">{t('recruit.label.createdOn', { date: formatDate(row.created_at) })}</Typography>
+          <Text variant="body2" sx={{ fontWeight: 600 }}>{row.name}</Text>
+          <Text variant="caption" color="text.secondary">{t('recruit.label.createdOn', { date: formatDate(row.created_at) })}</Text>
         </Box>
       ),
     },
@@ -56,7 +60,7 @@ export function ProjectTeamListPage() {
       flex: 1,
       minWidth: 200,
       renderCell: ({ row }) =>
-        row.description ? <Typography variant="body2" noWrap>{row.description}</Typography> : <Typography variant="body2" color="text.secondary">{t('recruit.label.noDescription')}</Typography>,
+        row.description ? <Text variant="body2" noWrap>{row.description}</Text> : <Text variant="body2" color="text.secondary">{t('recruit.label.noDescription')}</Text>,
     },
     { field: 'project_name', headerName: t('recruit.column.linkedProject'), width: 170, valueGetter: (_, row) => row.project_name ?? '-' },
     {
@@ -75,10 +79,10 @@ export function ProjectTeamListPage() {
         const n = (row.stability_template ?? []).length
         const label = n > 0 ? t('recruit.label.questionCount', { count: n }) : t('recruit.label.notConfigured')
         return canManage ? (
-          <Link component="button" type="button" underline="hover" onClick={() => setTemplateOf(row)}
-            aria-label={`${t('recruit.dialog.stabilityTemplate')} ${row.name}`}>{label}</Link>
+          <Button type="link" style={CELL_LINK} onClick={() => setTemplateOf(row)}
+            aria-label={`${t('recruit.dialog.stabilityTemplate')} ${row.name}`}>{label}</Button>
         ) : (
-          <Typography variant="body2" color="text.secondary">{label}</Typography>
+          <Text variant="body2" color="text.secondary">{label}</Text>
         )
       },
     },
@@ -91,10 +95,10 @@ export function ProjectTeamListPage() {
         canManage ? (
           <Box>
             <Tooltip title={t('common.action.edit')}>
-              <IconButton size="small" aria-label={`${t('common.action.edit')} ${row.name}`} onClick={() => setEditing(row)}><EditIcon fontSize="small" /></IconButton>
+              <Button type="text" size="small" aria-label={`${t('common.action.edit')} ${row.name}`} icon={<EditIcon aria-hidden />} onClick={() => setEditing(row)} />
             </Tooltip>
             <Tooltip title={t('common.action.delete')}>
-              <IconButton size="small" color="error" aria-label={`${t('common.action.delete')} ${row.name}`} onClick={() => setDeleting(row)}><DeleteIcon fontSize="small" /></IconButton>
+              <Button type="text" size="small" danger aria-label={`${t('common.action.delete')} ${row.name}`} icon={<DeleteIcon aria-hidden />} onClick={() => setDeleting(row)} />
             </Tooltip>
           </Box>
         ) : null,
@@ -106,14 +110,12 @@ export function ProjectTeamListPage() {
       actions={
         <>
           <Tooltip title={t('common.action.refresh')}>
-            <IconButton size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['project-teams'] })} aria-label={t('common.action.refresh')}>
-              <RefreshIcon fontSize="small" />
-            </IconButton>
+            <Button type="text" size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['project-teams'] })} aria-label={t('common.action.refresh')} icon={<RefreshIcon aria-hidden />} />
           </Tooltip>
-          {canManage && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing('new')}>{t('recruit.action.createTeam')}</Button>}
+          {canManage && <Button type="primary" icon={<AddIcon aria-hidden />} onClick={() => setEditing('new')}>{t('recruit.action.createTeam')}</Button>}
         </>
       }
-      filters={<Typography variant="body2" color="text.secondary">{t('recruit.label.teamTotal', { count: teams.length })}</Typography>}
+      filters={<Text variant="body2" color="text.secondary">{t('recruit.label.teamTotal', { count: teams.length })}</Text>}
     >
       <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
         {loadFailed && <LoadErrorAlert onRetry={() => queryClient.invalidateQueries({ queryKey: ['project-teams'] })} />}

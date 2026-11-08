@@ -1,6 +1,6 @@
 import { devices, expect, test, type Browser, type Page } from '@playwright/test'
 import { WEB_ORIGIN } from './env'
-import { Api, gridRow, t, toast, uniq } from './helpers'
+import { Api, gridRow, pickOption, t, toast, uniq } from './helpers'
 
 interface Company { id: number; name: string; display_name: string; version: number; offer_payroll_bank: string; offer_internship_clause: string; offer_valid_days: number | null; offer_documents: string; hr_phone: string }
 interface Offer { id: number; status: string; position: string; salary_value: number | null; candidate_decided_at: string | null; has_signature: boolean; rejection_reason: string | null; link_locked: boolean; company_snapshot: { display_name: string; payroll_bank: string } | null }
@@ -106,9 +106,9 @@ test.describe('offers: from the company settings to the candidate\'s signature',
     expect(await offersOf(cand.id)).toHaveLength(0)
 
     await drawer.getByRole('combobox', { name: new RegExp(t('recruit.field.offer.company_id')) }).click()
-    await page.getByRole('option', { name: `${display} · ${name}` }).click()
+    await pickOption(page, `${display} · ${name}`)
     await drawer.getByRole('combobox', { name: new RegExp(t('recruit.field.offer.workplace_id')) }).click()
-    await page.getByRole('option', { name: wp.name }).click()
+    await pickOption(page, wp.name)
     await expect(drawer.getByLabel(t('recruit.field.offer.work_location'))).toHaveValue('示例市软件路 1 号')
     await expect(drawer.getByLabel(t('recruit.field.offer.salary_structure'))).toHaveValue('基本工资60%+绩效40%')
     await drawer.getByLabel(t('recruit.field.offer.position')).fill('后端工程师')
@@ -163,6 +163,8 @@ test.describe('offers: from the company settings to the candidate\'s signature',
     await phone.page.getByRole('button', { name: t('recruit.action.offerSignConfirm') }).click()
     await expect(toast(phone.page, t('recruit.message.offerSignatureInvalid'))).toBeVisible()
     const canvas = phone.page.locator('canvas')
+    // the pad zooms in with its dialog and takes touches only once it has landed
+    await expect(canvas).toHaveCSS('pointer-events', 'auto')
     const box = (await canvas.boundingBox())!
     await phone.page.mouse.move(box.x + 30, box.y + 50)
     await phone.page.mouse.down()
@@ -293,7 +295,7 @@ test.describe('offers: from the company settings to the candidate\'s signature',
     await panel.getByRole('checkbox').check()
     await expect(panel.getByRole('button', { name: t('recruit.action.offerRejectConfirm') })).toBeDisabled()
     await panel.getByRole('combobox').click()
-    await page.getByRole('option', { name: t('recruit.label.offerReasonCompetitor') }).click()
+    await pickOption(page, t('recruit.label.offerReasonCompetitor'))
     await panel.getByRole('button', { name: t('recruit.action.offerRejectConfirm') }).click()
     // the buttons of a sent offer are gone once it is decided (the word "declined" is also on one of them, so it proves nothing)
     await expect(cardA.getByRole('button', { name: t('recruit.action.offerMarkRejected') })).toHaveCount(0)
@@ -394,11 +396,11 @@ test.describe('the pending-onboarding overview', () => {
 
     // by risk
     await page.getByRole('combobox', { name: t('recruit.filter.onboardingRisk') }).click()
-    await page.getByRole('option', { name: t('recruit.label.onboarding.riskFilter_overdue') }).click()
+    await pickOption(page, t('recruit.label.onboarding.riskFilter_overdue'))
     await expect(gridRow(page, late.name)).toBeVisible()
     await expect(gridRow(page, soon.name)).toHaveCount(0)
     await page.getByRole('combobox', { name: t('recruit.filter.onboardingRisk') }).click()
-    await page.getByRole('option', { name: t('recruit.filter.onboardingRiskAll') }).click()
+    await pickOption(page, t('recruit.filter.onboardingRiskAll'))
 
     // a quick date range: up to 14 days from today leaves the late and the soon, and hides the undated, saying so
     await page.getByRole('button', { name: t('recruit.filter.onboardingPreset14') }).click()
