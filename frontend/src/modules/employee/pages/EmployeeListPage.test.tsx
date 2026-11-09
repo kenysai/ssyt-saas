@@ -193,9 +193,31 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     await chooseFilter('职场', '陆家嘴（我司）')
     await chooseFilter('公司', '子公司')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ company_id: 2, workplace_id: 10 })))
-    // Choosing the company (outside the panel) closes 更多筛选, so open it again.
-    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
+    // The company sits in the same panel now, so choosing one leaves the panel open.
+    expect(screen.getByRole('button', { name: '更多筛选' })).toHaveAttribute('aria-expanded', 'true')
     expect(await filterOptions('职场')).toEqual(['全部', '陆家嘴（我司）', '北京办公室（我司）', '杭州办公室（子公司）', '广州办公室（我司）', '无数据'])
+  })
+
+  it('keeps the company and the project in 更多筛选, so the row itself stays short', async () => {
+    show()
+    await screen.findByText('张三')
+    // the panel mounts only once opened: away from it, neither is reachable at all
+    expect(screen.queryByRole('combobox', { name: '公司' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: '项目' })).toBeNull()
+    // a filter that stays in the row was not dragged in with them
+    expect(filterSelect('部门')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
+    expect(await screen.findByRole('combobox', { name: '公司' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '项目' })).toBeInTheDocument()
+  })
+
+  it('counts a chosen company or project in the badge, so a filter behind the panel still shows', async () => {
+    const list = show()
+    await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
+    await chooseFilter('公司', '子公司')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ company_id: 2 })))
+    expect(document.querySelector('.ant-badge-count')).toHaveTextContent('1')
   })
 
   it('filters by project and supports "无数据" (-1) on both project and department filters', async () => {
@@ -211,12 +233,16 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     renderWithProviders(<EmployeeListPage />)
     await screen.findByText('张三')
 
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
     expect(await filterOptions('项目')).toEqual(['全部', '项目A', '无数据'])
     await chooseFilter('项目', '项目A')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ project_id: 50 })))
 
     await chooseFilter('项目', '无数据')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ project_id: -1 })))
+
+    // 部门 stays in the row itself, so close the panel before reaching for it.
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
 
     // Department filter "无数据"
     await userEvent.click(filterSelect('部门'))

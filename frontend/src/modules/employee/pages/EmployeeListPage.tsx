@@ -164,7 +164,7 @@ export function EmployeeListPage() {
   const [resignLoading, setResignLoading] = useState(false)
   const [onboardGuideEmp, setOnboardGuideEmp] = useState<{ emp: Employee; hasProject: boolean } | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const moreFilterCount = [search.gender, search.workplace_id, search.base_city, search.position, search.base_level].filter(Boolean).length
+  const moreFilterCount = [search.company_id, search.project_id, search.gender, search.workplace_id, search.base_city, search.position, search.base_level].filter(Boolean).length
 
   const [batchOpen, setBatchOpen] = useState(false)
   const [batchLoading, setBatchLoading] = useState(false)
@@ -1170,13 +1170,14 @@ export function EmployeeListPage() {
       actions={
         <>
           {canSyncWecom && (
-            <AntButton
-              icon={<SyncOutlined />}
-              aria-label={t('employee.action.wecomSync')}
-              onClick={() => navigate('/employees/wecom-sync')}
-            >
-              {t('employee.action.wecomSync')}
-            </AntButton>
+            <AntTooltip title={t('employee.action.wecomSync')}>
+              <AntButton
+                type="text"
+                icon={<SyncOutlined />}
+                aria-label={t('employee.action.wecomSync')}
+                onClick={() => navigate('/employees/wecom-sync')}
+              />
+            </AntTooltip>
           )}
           <AntTooltip title={t('common.action.refresh')}>
             <AntButton
@@ -1229,7 +1230,8 @@ export function EmployeeListPage() {
             prefix={<SearchOutlined style={{ color: '#A1A1AA' }} />}
             value={search.name}
             onChange={(e) => updateSearch({ name: e.target.value })}
-            style={{ width: 180 }}
+            // the one control that gives way first: it narrows to 160 before the row wraps, and never grows into the row
+            style={{ flex: '0 1 200px', width: 200, minWidth: 160 }}
           />
           <AntSegmented
             value={search.employment}
@@ -1245,17 +1247,6 @@ export function EmployeeListPage() {
               {t('employee.view.upcomingOnly')}
             </AntCheckbox>
           )}
-          <AntSelect
-            id="employee-filter-company"
-            aria-label={t('employee.filter.company')}
-            value={search.company_id}
-            onChange={(value) => updateSearch({ company_id: value })}
-            style={{ width: 130 }}
-            options={[
-              { value: '', label: t('common.option.all') },
-              ...companies.map((c) => ({ value: String(c.id), label: c.display_name || c.name })),
-            ]}
-          />
           <AntTreeSelect
             id="employee-filter-department"
             aria-label={t('common.label.department')}
@@ -1268,18 +1259,6 @@ export function EmployeeListPage() {
             onChange={(value) => updateSearch({ department_id: value == null ? '' : String(value) })}
             style={{ width: 150 }}
           />
-          <AntSelect
-            id="employee-filter-project"
-            aria-label={t('employee.filter.project', { defaultValue: '项目' })}
-            value={search.project_id}
-            onChange={(value) => updateSearch({ project_id: value })}
-            style={{ width: 150 }}
-            options={[
-              { value: '', label: t('common.option.all') },
-              ...allProjectOptions.map((p) => ({ value: String(p.id), label: p.name })),
-              { value: '-1', label: t('common.option.noData', { defaultValue: '无数据' }) },
-            ]}
-          />
           <AntBadge count={moreFilterCount} size="small">
             <AntPopover
               open={filtersOpen}
@@ -1288,6 +1267,29 @@ export function EmployeeListPage() {
               placement="bottomLeft"
               content={
                 <div style={{ width: 280, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <AntSelect
+                    id="employee-filter-company"
+                    aria-label={t('employee.filter.company')}
+                    value={search.company_id}
+                    onChange={(value) => updateSearch({ company_id: value })}
+                    style={{ width: '100%' }}
+                    options={[
+                      { value: '', label: t('common.option.all') },
+                      ...companies.map((c) => ({ value: String(c.id), label: c.display_name || c.name })),
+                    ]}
+                  />
+                  <AntSelect
+                    id="employee-filter-project"
+                    aria-label={t('employee.filter.project', { defaultValue: '项目' })}
+                    value={search.project_id}
+                    onChange={(value) => updateSearch({ project_id: value })}
+                    style={{ width: '100%' }}
+                    options={[
+                      { value: '', label: t('common.option.all') },
+                      ...allProjectOptions.map((p) => ({ value: String(p.id), label: p.name })),
+                      { value: '-1', label: t('common.option.noData', { defaultValue: '无数据' }) },
+                    ]}
+                  />
                   <AntSelect
                     id="employee-filter-gender"
                     aria-label={t('common.label.gender')}
@@ -1351,7 +1353,7 @@ export function EmployeeListPage() {
                     ]}
                   />
                   {moreFilterCount > 0 && (
-                    <AntButton size="small" onClick={() => updateSearch({ gender: '', workplace_id: '', base_city: '', position: '', base_level: '' })}>
+                    <AntButton size="small" onClick={() => updateSearch({ company_id: '', project_id: '', gender: '', workplace_id: '', base_city: '', position: '', base_level: '' })}>
                       {t('common.filter.clearMore')}
                     </AntButton>
                   )}
@@ -1362,10 +1364,9 @@ export function EmployeeListPage() {
                 type={moreFilterCount > 0 ? 'primary' : 'default'}
                 icon={<FilterOutlined />}
                 aria-label={t('common.filter.more')}
+                title={t('common.filter.more')}
                 aria-expanded={filtersOpen}
-              >
-                {t('common.filter.more')}
-              </AntButton>
+              />
             </AntPopover>
           </AntBadge>
         </>

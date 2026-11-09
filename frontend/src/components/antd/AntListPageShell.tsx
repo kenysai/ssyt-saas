@@ -20,23 +20,23 @@ export function AntListPageShell({ filters, actions, selectionBar, showTitle = t
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       {showTitle && <PageTitle />}
       {hasHeader && (
-        <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 12, paddingBottom: 12, whiteSpace: 'nowrap' }}>
-          {/* the strip scrolls: a control keeps its own width instead of being crushed to none when the row is full */}
+        <div style={{ flexShrink: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingBottom: 12, whiteSpace: 'nowrap' }}>
+          {/* the strip wraps: a control keeps its own width, and whatever no longer fits goes to the next line instead
+              of waiting in a scroll area nobody can see */}
           <Box
             sx={{
-              flex: 1,
+              flex: '1 1 auto',
               minWidth: 0,
               display: 'flex',
+              flexWrap: 'wrap',
               alignItems: 'center',
               gap: 1.5,
-              overflowX: 'auto',
-              scrollbarWidth: 'none',
               '& > *': { flexShrink: 0 },
             }}
           >
             {filters}
           </Box>
-          {actions && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>{actions}</div>}
+          {actions && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, marginLeft: 'auto' }}>{actions}</div>}
         </div>
       )}
       {selectionBar && <div style={{ flexShrink: 0, paddingBottom: 10 }}>{selectionBar}</div>}
