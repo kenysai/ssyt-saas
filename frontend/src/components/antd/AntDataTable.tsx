@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type ThHTMLAttributes } from 'react'
 import { Empty, Table } from 'antd'
 import type { TableProps } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
@@ -60,6 +60,35 @@ function useAreaSize() {
 const ROW_HEIGHT = 48
 // Overflow this small is a scrollbar drawn for a few pixels of chrome; shrink the columns instead.
 const FIT_TOLERANCE = 160
+// A column can be dragged narrower than it was declared, but not below what its header can still say.
+const MIN_COLUMN_WIDTH = 64
+
+interface ResizableHeaderCellProps extends ThHTMLAttributes<HTMLTableCellElement> {
+  resizeField?: string
+  onResizeStart?: (field: string, event: React.PointerEvent<HTMLElement>) => void
+}
+
+// A grip on the right edge of every header cell, the way the MUI grid had one: antd's Table has no
+// column resizing of its own, and the width of a column is a number this component owns.
+function ResizableHeaderCell({ resizeField: field, onResizeStart, ...rest }: ResizableHeaderCellProps) {
+  // A pinned column is `position: sticky` by class; an inline `relative` would unpin it and push the
+  // last column out of the panel.
+  const pinned = typeof rest.className === 'string' && rest.className.includes('ant-table-cell-fix')
+  return (
+    <th {...rest} style={{ ...rest.style, ...(pinned ? {} : { position: 'relative' }) }}>
+      {rest.children}
+      {field && onResizeStart && (
+        <span
+          aria-hidden="true"
+          data-resize-field={field}
+          onPointerDown={(event) => onResizeStart(field, event)}
+          onClick={(event) => event.stopPropagation()}
+          style={{ position: 'absolute', top: 0, right: -4, bottom: 0, width: 8, zIndex: 2, cursor: 'col-resize', touchAction: 'none' }}
+        />
+      )}
+    </th>
+  )
+}
 
 // antd Table with the same server-side contract as the DataGrid wrapper: zero-based pages,
 // a single sort column, row selection by key and a clickable row. Column widths are fixed; a small
@@ -88,26 +117,77 @@ export function AntDataTable<R extends object>({
   const [areaRef, area] = useAreaSize()
   const bodyHeight = area.height
 
+  // Widths the user dragged, by field, for as long as the page is open: a column keeps what it was
+  // given until the page is reloaded, like the grid did.
+  const [draggedWidths, setDraggedWidths] = useState<Record<string, number>>({})
+
+  const fieldOf = (column: ColumnsType<R>[number]) => {
+    const dataIndex = 'dataIndex' in column ? column.dataIndex : undefined
+    return column.key != null ? String(column.key) : typeof dataIndex === 'string' ? dataIndex : undefined
+  }
   const widthOf = (column: ColumnsType<R>[number]) => (typeof column.width === 'number' ? column.width : 120)
   const declaredWidth = columns.reduce((sum, column) => sum + widthOf(column), 0)
   // Only ever shrink (never stretch), and only when the overflow is small: a table with genuinely more
   // columns than the panel can hold keeps its horizontal scroll.
   const overflow = declaredWidth - area.width
   const fit = area.width > 0 && overflow > 0 && overflow <= FIT_TOLERANCE ? area.width / declaredWidth : 1
+  // What a column measures right now: the width the user dragged, else the declared width after the
+  // table has scaled itself to fit. A dragged column is left exactly as the user left it.
+  const widthFor = (column: ColumnsType<R>[number]) => {
+    const field = fieldOf(column)
+    const dragged = field ? draggedWidths[field] : undefined
+    if (dragged) return dragged
+    return fit < 1 ? Math.floor(widthOf(column) * fit) : widthOf(column)
+  }
+
+  // A drag reads the width the column has at the moment it starts, so the pointer's first pixel does
+  // not jump it, and listens on the window so the pointer may leave the header cell.
+  const startResize = (field: string, event: React.PointerEvent<HTMLElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const column = columns.find((candidate) => fieldOf(candidate) === field)
+    if (!column) return
+    const startX = event.clientX
+    const startWidth = widthFor(column)
+    const body = document.body
+    const previousCursor = body.style.cursor
+    const previousSelect = body.style.userSelect
+    body.style.cursor = 'col-resize'
+    body.style.userSelect = 'none'
+    const onMove = (move: PointerEvent) => {
+      const next = Math.max(MIN_COLUMN_WIDTH, Math.round(startWidth + move.clientX - startX))
+      setDraggedWidths((current) => ({ ...current, [field]: next }))
+    }
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      body.style.cursor = previousCursor
+      body.style.userSelect = previousSelect
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
 
   const sortedColumns: ColumnsType<R> = columns.map((column) => {
-    const dataIndex = 'dataIndex' in column ? column.dataIndex : undefined
-    const field = column.key != null ? String(column.key) : typeof dataIndex === 'string' ? dataIndex : undefined
+    const field = fieldOf(column)
     // Every cell carries the field it shows, the way the grid tagged them, so callers' tests and
     // deep links can name a column without relying on the order of the cells.
     const onCell: ColumnsType<R>[number]['onCell'] = field
       ? (record, index) => ({ 'data-field': field, ...(column.onCell?.(record, index) ?? {}) })
       : column.onCell
-    const width = fit < 1 ? Math.floor(widthOf(column) * fit) : column.width
-    if (!column.sorter) return { ...column, width, onCell }
+    const width = widthFor(column)
+    const ownHeaderCell = column.onHeaderCell
+    const onHeaderCell: ColumnsType<R>[number]['onHeaderCell'] = field
+      ? (header, index) => ({
+          ...ownHeaderCell?.(header, index),
+          resizeField: field,
+          onResizeStart: startResize,
+        }) as ResizableHeaderCellProps
+      : ownHeaderCell
+    if (!column.sorter) return { ...column, width, onCell, onHeaderCell }
     const sortField = String(column.key ?? '')
     const active = sort?.find((s) => s.field === sortField)
-    return { ...column, width, onCell, sortOrder: active ? (active.order === 'asc' ? 'ascend' as const : 'descend' as const) : null }
+    return { ...column, width, onCell, onHeaderCell, sortOrder: active ? (active.order === 'asc' ? 'ascend' as const : 'descend' as const) : null }
   })
 
   const handleChange: NonNullable<TableProps<R>['onChange']> = (paginationConfig, _filters, sorter, extra) => {
@@ -123,7 +203,7 @@ export function AntDataTable<R extends object>({
     }
   }
 
-  const scrollX = columns.reduce((sum, column) => sum + Math.floor(widthOf(column) * fit), 0)
+  const scrollX = columns.reduce((sum, column) => sum + widthFor(column), 0)
   // One row height for every list table, and numbers in a column line up (tabular figures), which they
   // do not in a proportional face.
   const bodyClass = sxClass({
@@ -142,6 +222,7 @@ export function AntDataTable<R extends object>({
       <Table<R>
         size="middle"
         tableLayout="fixed"
+        components={{ header: { cell: ResizableHeaderCell } }}
         rowKey={rowKey}
         columns={sortedColumns}
         dataSource={rows as R[]}

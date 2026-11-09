@@ -171,6 +171,33 @@
 
 ---
 
+## 9 执行结果（S7-a…e 之后）
+
+五步各自一个提交：`57b3683` 页面标题读导航 · `ae638e5` 深色壳对比度 · `e5efed5` 控件 32px ·
+`8845bd6` 表格几何 · `f7dac70` 间距/圆角/报表语义色。随后跑闸门时又暴露三处，也各自成提交：
+`a9d22ac` 筛选条把搜索框压成 0 宽（`AntListPageShell` 缺 `flexShrink: 0`，S7-e 的 10→12 间距把它压到临界）·
+`dd7cc72` 折叠栏浮层点完回不到同一入口（React enter 合成在"来源节点刚被移除"时丢事件，迁移前就存在）·
+`a3dbbdb` reports 的标题断言改为"页面上恰好一个 `h1` 且等于导航标题"。
+
+### 迁移丢掉的列宽拖拽已补回
+
+迁移前 `DataTable.tsx` 是 MUI X `DataGrid`，列宽把手是它自带的（代码只对 `actions` 列写了 `resizable: false`），
+迁移到 antd 时一并丢了；antd 6.7 的 Table 在类型里就没有 `resizable`/`onColumnResize`。现在由 `AntDataTable`
+自己在表头右缘画把手：
+
+- 拖过的列以手动宽度为准（下限 64px），没拖过的列继续走 S7-d 的自动适配（小溢出按比例缩，大溢出横向滚动）；
+- 宽度只在本次会话有效，刷新复原，与 DataGrid 行为一致；
+- 表头 `aria-label`、排序点击、固定列 `position: sticky` 都不受影响（把手 `aria-hidden`，只吃指针）。
+
+### 仍未覆盖（建议 S7-f）
+
+1. KPI 卡数字溢出仍被裁切，没有省略号。
+2. 状态 Tag 前景/背景 2.31 / 2.59（`#10B981` on `#E1FAED`、`#0EA5E9` on `#E6FBFF`），属 antd `colorSuccessBg` 系。
+3. `h6` 仍是 14px，与正文同号，标题阶梯未合上。
+4. 列宽不跨刷新记忆；要持久化就得处理表结构变化与账号切换。
+
+---
+
 ## 附：复测脚本
 
 审计用的两个一次性 probe 已删除，复现方式（写成 `frontend/e2e/zz-*.spec.ts` 后跑一次即删）：
