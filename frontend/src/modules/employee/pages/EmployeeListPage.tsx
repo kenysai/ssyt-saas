@@ -47,7 +47,7 @@ import { companyApi } from '@/modules/company/api'
 import { workplaceApi, type WorkplaceType } from '@/modules/workplace/api'
 import { positionConfigApi } from '@/modules/position_config/api'
 import { projectApi } from '@/modules/project/api'
-import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, DetailDrawer, DetailSection, DetailField, DEFAULT_PAGE_SIZE } from '@/components'
+import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, DetailDrawer, DetailSection, DetailField, DEFAULT_PAGE_SIZE, clientLabel } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
@@ -72,6 +72,28 @@ const SPAN_FULL: Sx = { gridColumn: '1 / -1' }
 const SPAN_THIRD: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 4' } }
 const SPAN_HALF: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 6' } }
 const SPAN_HALF_THIRD: Sx = { gridColumn: { xs: '1 / -1', sm: 'span 6', md: 'span 4' } }
+
+// A filter in the strip with its name in front of it: a row of controls that wrap can still be read without
+// hovering each of them to find out what it is.
+function FilterField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <span style={{ fontSize: 12, color: palette.text.secondary, whiteSpace: 'nowrap' }}>{label}</span>
+      {children}
+    </div>
+  )
+}
+
+// The same name, above the control: the 更多筛选 panel is a grid, so a name to the left would have to be as wide
+// as the longest one and would push the dropdowns out of their columns.
+function PopoverField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+      <span style={{ fontSize: 12, color: palette.text.secondary }}>{label}</span>
+      {children}
+    </div>
+  )
+}
 
 function FormSection({ title, first, children }: { title: string; first?: boolean; children: ReactNode }) {
   return (
@@ -1224,41 +1246,47 @@ export function EmployeeListPage() {
       }
       filters={
         <>
-          <AntInput
-            allowClear
-            placeholder={t('employee.filter.searchName')}
-            prefix={<SearchOutlined style={{ color: '#A1A1AA' }} />}
-            value={search.name}
-            onChange={(e) => updateSearch({ name: e.target.value })}
-            // the one control that gives way first: it narrows to 160 before the row wraps, and never grows into the row
-            style={{ flex: '0 1 200px', width: 200, minWidth: 160 }}
-          />
-          <AntSegmented
-            value={search.employment}
-            onChange={(value) => changeView(value as EmploymentView)}
-            options={[
-              { label: t('employee.view.current'), value: 'current' },
-              { label: t('employee.view.left'), value: 'left' },
-              { label: t('employee.view.all'), value: 'all' },
-            ]}
-          />
+          <FilterField label={t('employee.filter.nameOrNo')}>
+            <AntInput
+              allowClear
+              placeholder={t('employee.filter.searchName')}
+              prefix={<SearchOutlined style={{ color: '#A1A1AA' }} />}
+              value={search.name}
+              onChange={(e) => updateSearch({ name: e.target.value })}
+              // the one control that gives way first: it narrows to 120 before the row wraps, and never grows into the row
+              style={{ flex: '0 1 140px', width: 140, minWidth: 120 }}
+            />
+          </FilterField>
+          <FilterField label={t('common.label.status')}>
+            <AntSegmented
+              value={search.employment}
+              onChange={(value) => changeView(value as EmploymentView)}
+              options={[
+                { label: t('employee.view.current'), value: 'current' },
+                { label: t('employee.view.left'), value: 'left' },
+                { label: t('employee.view.all'), value: 'all' },
+              ]}
+            />
+          </FilterField>
           {search.employment === 'current' && (
             <AntCheckbox checked={search.upcomingOnly} onChange={(e) => updateSearch({ upcomingOnly: e.target.checked })}>
               {t('employee.view.upcomingOnly')}
             </AntCheckbox>
           )}
-          <AntTreeSelect
-            id="employee-filter-department"
-            aria-label={t('common.label.department')}
-            placeholder={t('common.label.department')}
-            value={search.department_id ? Number(search.department_id) : undefined}
-            allowClear
-            showSearch
-            treeNodeFilterProp="title"
-            treeData={departmentTreeData}
-            onChange={(value) => updateSearch({ department_id: value == null ? '' : String(value) })}
-            style={{ width: 150 }}
-          />
+          <FilterField label={t('common.label.department')}>
+            <AntTreeSelect
+              id="employee-filter-department"
+              aria-label={t('common.label.department')}
+              placeholder={t('employee.filter.any')}
+              value={search.department_id ? Number(search.department_id) : undefined}
+              allowClear
+              showSearch
+              treeNodeFilterProp="title"
+              treeData={departmentTreeData}
+              onChange={(value) => updateSearch({ department_id: value == null ? '' : String(value) })}
+              style={{ width: 110 }}
+            />
+          </FilterField>
           <AntBadge count={moreFilterCount} size="small">
             <AntPopover
               open={filtersOpen}
@@ -1266,94 +1294,116 @@ export function EmployeeListPage() {
               trigger="click"
               placement="bottomLeft"
               content={
-                <div style={{ width: 280, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <AntSelect
-                    id="employee-filter-company"
-                    aria-label={t('employee.filter.company')}
-                    value={search.company_id}
-                    onChange={(value) => updateSearch({ company_id: value })}
-                    style={{ width: '100%' }}
-                    options={[
-                      { value: '', label: t('common.option.all') },
-                      ...companies.map((c) => ({ value: String(c.id), label: c.display_name || c.name })),
-                    ]}
-                  />
-                  <AntSelect
-                    id="employee-filter-project"
-                    aria-label={t('employee.filter.project', { defaultValue: '项目' })}
-                    value={search.project_id}
-                    onChange={(value) => updateSearch({ project_id: value })}
-                    style={{ width: '100%' }}
-                    options={[
-                      { value: '', label: t('common.option.all') },
-                      ...allProjectOptions.map((p) => ({ value: String(p.id), label: p.name })),
-                      { value: '-1', label: t('common.option.noData', { defaultValue: '无数据' }) },
-                    ]}
-                  />
-                  <AntSelect
-                    id="employee-filter-gender"
-                    aria-label={t('common.label.gender')}
-                    value={search.gender}
-                    onChange={(value) => updateSearch({ gender: value })}
-                    style={{ width: '100%' }}
-                    options={[
-                      { value: '', label: t('common.option.all') },
-                      { value: 'male', label: t('common.gender.male') },
-                      { value: 'female', label: t('common.gender.female') },
-                    ]}
-                  />
-                  <AntSelect
-                    id="employee-filter-workplace"
-                    aria-label={t('employee.filter.workplace')}
-                    value={search.workplace_id}
-                    onChange={(value) => updateSearch({ workplace_id: value })}
-                    style={{ width: '100%' }}
-                    options={[
-                      { value: '', label: t('common.option.all') },
-                      ...allWorkplaces.map((w) => ({
-                        value: String(w.id),
-                        label: `${w.name}（${w.type === 'onsite' ? w.client_name : w.company_name}）`,
-                      })),
-                      { value: '-1', label: t('common.option.noData', { defaultValue: '无数据' }) },
-                    ]}
-                  />
-                  <AntSelect
-                    id="employee-filter-position"
-                    aria-label={t('employee.filter.position')}
-                    value={search.position}
-                    onChange={(value) => updateSearch({ position: value, base_level: '' })}
-                    style={{ width: '100%' }}
-                    options={[
-                      { value: '', label: t('common.option.all') },
-                      ...activePositions.map((position) => ({ value: position, label: position })),
-                    ]}
-                  />
-                  <AntSelect
-                    id="employee-filter-level"
-                    aria-label={t('employee.filter.level')}
-                    value={search.base_level}
-                    disabled={!search.position}
-                    onChange={(value) => updateSearch({ base_level: value })}
-                    style={{ width: '100%' }}
-                    options={[
-                      { value: '', label: t('common.option.all') },
-                      ...Object.keys(BASE_LEVEL_LABELS).map((level) => ({ value: level, label: t(`employee.baseLevel.${level}`) })),
-                    ]}
-                  />
-                  <AntSelect
-                    id="employee-filter-base-city"
-                    aria-label={t('employee.filter.baseCity')}
-                    value={search.base_city}
-                    onChange={(value) => updateSearch({ base_city: value })}
-                    style={{ width: '100%' }}
-                    options={[
-                      { value: '', label: t('common.option.all') },
-                      ...baseCityOptions.map((city) => ({ value: city, label: city })),
-                      { value: NO_BASE_CITY, label: t('common.option.noData', { defaultValue: '无数据' }) },
-                    ]}
-                  />
+                // Two columns, each field named: seven unlabelled dropdowns in one column left the reader guessing
+                // which one was 公司 and which was 岗位.
+                <div style={{ width: 400 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <PopoverField label={t('employee.filter.company')}>
+                      <AntSelect
+                        style={{ width: '100%' }}
+                        id="employee-filter-company"
+                        aria-label={t('employee.filter.company')}
+                        value={search.company_id}
+                        onChange={(value) => updateSearch({ company_id: value })}
+                        options={[
+                          { value: '', label: t('common.option.all') },
+                          ...companies.map((c) => ({ value: String(c.id), label: c.display_name || c.name })),
+                        ]}
+                      />
+                    </PopoverField>
+                    <PopoverField label={t('employee.filter.project')}>
+                      <AntSelect
+                        style={{ width: '100%' }}
+                        id="employee-filter-project"
+                        aria-label={t('employee.filter.project')}
+                        value={search.project_id}
+                        onChange={(value) => updateSearch({ project_id: value })}
+                        options={[
+                          { value: '', label: t('common.option.all') },
+                          ...allProjectOptions.map((p) => ({ value: String(p.id), label: p.name })),
+                          { value: '-1', label: t('common.option.noData') },
+                        ]}
+                      />
+                    </PopoverField>
+                    <PopoverField label={t('employee.filter.position')}>
+                      <AntSelect
+                        style={{ width: '100%' }}
+                        id="employee-filter-position"
+                        aria-label={t('employee.filter.position')}
+                        value={search.position}
+                        onChange={(value) => updateSearch({ position: value, base_level: '' })}
+                        options={[
+                          { value: '', label: t('common.option.all') },
+                          ...activePositions.map((position) => ({ value: position, label: position })),
+                        ]}
+                      />
+                    </PopoverField>
+                    <PopoverField label={t('employee.filter.level')}>
+                      <AntSelect
+                        style={{ width: '100%' }}
+                        id="employee-filter-level"
+                        aria-label={t('employee.filter.level')}
+                        value={search.base_level}
+                        disabled={!search.position}
+                        onChange={(value) => updateSearch({ base_level: value })}
+                        options={[
+                          { value: '', label: t('common.option.all') },
+                          ...Object.keys(BASE_LEVEL_LABELS).map((level) => ({ value: level, label: t(`employee.baseLevel.${level}`) })),
+                        ]}
+                      />
+                    </PopoverField>
+                    <PopoverField label={t('employee.filter.workplace')}>
+                      <AntSelect
+                        style={{ width: '100%' }}
+                        id="employee-filter-workplace"
+                        aria-label={t('employee.filter.workplace')}
+                        value={search.workplace_id}
+                        onChange={(value) => updateSearch({ workplace_id: value })}
+                        options={[
+                          { value: '', label: t('common.option.all') },
+                          ...allWorkplaces.map((w) => ({
+                            value: String(w.id),
+                            label: `${w.name}（${w.type === 'onsite' ? clientLabel(w.client_short_name, w.client_name) : w.company_name}）`,
+                          })),
+                          { value: '-1', label: t('common.option.noData') },
+                        ]}
+                      />
+                    </PopoverField>
+                    <PopoverField label={t('common.label.gender')}>
+                      <AntSelect
+                        style={{ width: '100%' }}
+                        id="employee-filter-gender"
+                        aria-label={t('common.label.gender')}
+                        value={search.gender}
+                        onChange={(value) => updateSearch({ gender: value })}
+                        options={[
+                          { value: '', label: t('common.option.all') },
+                          { value: 'male', label: t('common.gender.male') },
+                          { value: 'female', label: t('common.gender.female') },
+                        ]}
+                      />
+                    </PopoverField>
+                    <PopoverField label={t('employee.filter.baseCity')}>
+                      <AntSelect
+                        style={{ width: '100%' }}
+                        id="employee-filter-base-city"
+                        aria-label={t('employee.filter.baseCity')}
+                        value={search.base_city}
+                        onChange={(value) => updateSearch({ base_city: value })}
+                        options={[
+                          { value: '', label: t('common.option.all') },
+                          ...baseCityOptions.map((city) => ({ value: city, label: city })),
+                          { value: NO_BASE_CITY, label: t('common.option.noData') },
+                        ]}
+                      />
+                    </PopoverField>
+                  </div>
                   {moreFilterCount > 0 && (
-                    <AntButton size="small" onClick={() => updateSearch({ company_id: '', project_id: '', gender: '', workplace_id: '', base_city: '', position: '', base_level: '' })}>
+                    <AntButton
+                      size="small"
+                      style={{ marginTop: 12 }}
+                      onClick={() => updateSearch({ company_id: '', project_id: '', gender: '', workplace_id: '', base_city: '', position: '', base_level: '' })}
+                    >
                       {t('common.filter.clearMore')}
                     </AntButton>
                   )}
@@ -1366,7 +1416,9 @@ export function EmployeeListPage() {
                 aria-label={t('common.filter.more')}
                 title={t('common.filter.more')}
                 aria-expanded={filtersOpen}
-              />
+              >
+                {t('employee.filter.more')}
+              </AntButton>
             </AntPopover>
           </AntBadge>
         </>

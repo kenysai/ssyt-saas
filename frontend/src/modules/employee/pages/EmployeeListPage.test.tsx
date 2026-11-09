@@ -940,3 +940,29 @@ describe('EmployeeListPage: the employment views', () => {
     await waitFor(() => expect(list).toHaveBeenCalledWith(expect.objectContaining({ employment: 'left', page: 1, page_size: 1000 })))
   })
 })
+
+// The strip wraps on a narrow window, and a control that arrives on a line of its own still has to say what it is:
+// a placeholder or a bare funnel icon no longer carries that, so each field wears its name.
+describe('EmployeeListPage: the filters name themselves', () => {
+  it('writes the name of every control in the row, not only in its aria-label', async () => {
+    show()
+    await screen.findByText('张三')
+    for (const name of ['姓名/工号', '状态', '部门']) {
+      // 状态 and 部门 are also column headers, so the name being anywhere on screen is what counts
+      expect(screen.getAllByText(name).length).toBeGreaterThan(0)
+    }
+    // the panel button says what it opens rather than showing a funnel on its own
+    expect(screen.getByRole('button', { name: '更多筛选' })).toHaveTextContent('筛选')
+  })
+
+  it('names each dropdown in the 更多筛选 panel', async () => {
+    show()
+    await screen.findByText('张三')
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
+    for (const name of ['公司', '项目', '岗位', '岗位层级', '职场', '性别', 'Base地']) {
+      expect(await screen.findByRole('combobox', { name })).toBeInTheDocument()
+      // the name is on screen too, not just the accessible name
+      expect(screen.getAllByText(name).length).toBeGreaterThan(0)
+    }
+  })
+})
