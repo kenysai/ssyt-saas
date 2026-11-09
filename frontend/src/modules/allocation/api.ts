@@ -7,6 +7,8 @@ export interface ProjectAssignment {
   employee_id: number
   project_id: number
   role?: string
+  // Marks the TL of this person's 岗位 on the project; the member list shows it and keeps them at the top.
+  is_tl?: boolean
   status: string
   join_date: string
   leave_date?: string
@@ -43,6 +45,7 @@ export interface ProjectAssignment {
     id: number
     name: string
     employee_no: string
+    position?: string
   }
   project?: {
     id: number
@@ -121,6 +124,7 @@ export interface CreateAssignmentRequest {
 
 export interface UpdateAssignmentRequest {
   role?: string
+  is_tl?: boolean
   allocation_pct?: number
   planned_leave?: string
   project_level?: string

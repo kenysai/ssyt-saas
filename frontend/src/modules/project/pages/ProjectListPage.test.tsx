@@ -269,6 +269,72 @@ describe('ProjectListPage: project status display and menu', () => {
     expect(within(dialog).getByText('没有匹配的人员')).toBeInTheDocument()
   })
 
+  it('orders the team by 岗位 with the TL of each 岗位 first, and counts the 岗位 in one line', async () => {
+    useAuthStore.setState({ permissions: ['project:view', 'allocation:edit'], user: null })
+    vi.spyOn(projectApi, 'list').mockResolvedValue({
+      success: true,
+      data: { items: [{ ...sampleProjects[1], member_count: 4 }], total: 1, page: 1, pageSize: 20 },
+    })
+    const members = [
+      {
+        id: 21, employee_id: 1, project_id: 2, status: 'active', join_date: '2026-01-01', allocation_pct: 100,
+        created_at: '2026-01-01', updated_at: '2026-01-01',
+        employee: { id: 1, name: '张三', employee_no: 'E001', position: '研发工程师' },
+      },
+      {
+        id: 22, employee_id: 2, project_id: 2, status: 'active', is_tl: true, join_date: '2026-01-01', allocation_pct: 100,
+        created_at: '2026-01-01', updated_at: '2026-01-01',
+        employee: { id: 2, name: '李四', employee_no: 'E002', position: '研发工程师' },
+      },
+      {
+        id: 23, employee_id: 3, project_id: 2, status: 'active', join_date: '2026-01-01', allocation_pct: 100,
+        created_at: '2026-01-01', updated_at: '2026-01-01',
+        employee: { id: 3, name: '王五', employee_no: 'E003', position: '测试工程师' },
+      },
+      {
+        id: 24, employee_id: 4, project_id: 2, status: 'active', join_date: '2026-01-01', allocation_pct: 100,
+        created_at: '2026-01-01', updated_at: '2026-01-01',
+        employee: { id: 4, name: '赵六', employee_no: 'E004' },
+      },
+    ] as ProjectAssignment[]
+    vi.spyOn(allocationApi, 'listAssignments').mockResolvedValue({
+      success: true,
+      data: { items: members, total: 4, page: 1, pageSize: 200 },
+    })
+    const update = vi.spyOn(allocationApi, 'updateAssignment').mockResolvedValue({ success: true, data: members[0] })
+    vi.spyOn(projectApi, 'get').mockResolvedValue({ success: true, data: sampleProjects[1] })
+    vi.spyOn(projectApi, 'getStatusLogs').mockResolvedValue({ success: true, data: [] })
+
+    renderWithProviders(<ProjectListPage />)
+    const activeRow = (await screen.findByText('进行中项目')).closest('tr') as HTMLElement
+    await userEvent.click(within(activeRow).getByText('4'))
+    const dialog = await screen.findByRole('dialog')
+
+    // 测试工程师 sorts before 研发工程师 the Chinese way (by pinyin), the TL leads its own 岗位, and a member
+    // whose 岗位 is not set comes last instead of first.
+    const order = [...dialog.querySelectorAll('tbody tr')]
+      .map((row) => ['张三', '李四', '王五', '赵六'].find((name) => row.textContent?.includes(name)))
+      .filter(Boolean)
+    expect(order).toEqual(['王五', '李四', '张三', '赵六'])
+
+    // the 岗位 travels with the row, and the mark sits next to the name it belongs to
+    const liRow = within(dialog).getByText('李四').closest('tr') as HTMLElement
+    expect(within(liRow).getByText('TL')).toBeInTheDocument()
+    expect(within(liRow).getByText('研发工程师')).toBeInTheDocument()
+    expect(within(dialog).getByText('岗位人数')).toBeInTheDocument()
+
+    // one compact line above the table: how many people each 岗位 holds
+    expect(within(dialog).getByText('研发工程师 · 2')).toBeInTheDocument()
+    expect(within(dialog).getByText('测试工程师 · 1')).toBeInTheDocument()
+    expect(within(dialog).getByText('未设岗位 · 1')).toBeInTheDocument()
+
+    // the mark is a real update, in both directions
+    await userEvent.click(within(dialog).getByLabelText('标记为 TL 张三'))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(21, { is_tl: true }))
+    await userEvent.click(within(dialog).getByLabelText('取消 TL 李四'))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(22, { is_tl: false }))
+  })
+
   describe('quick assign from the free-resource match', () => {
     const open = async (current: ProjectAssignment[] = []) => {
       useAuthStore.setState({ permissions: ['project:view', 'allocation:edit'], user: null })

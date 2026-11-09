@@ -75,6 +75,9 @@ func diffAssignment(before, after *ProjectAssignment) (b, a map[string]any) {
 		}
 	}
 	text("role", before.Role, after.Role)
+	if before.IsTL != after.IsTL {
+		b["is_tl"], a["is_tl"] = before.IsTL, after.IsTL
+	}
 	if before.AllocationPct != after.AllocationPct {
 		b["allocation_pct"], a["allocation_pct"] = before.AllocationPct, after.AllocationPct
 	}

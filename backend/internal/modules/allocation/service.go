@@ -370,6 +370,9 @@ func (s *Service) UpdateAssignment(ctx context.Context, id int, req *UpdateAssig
 	if req.Role != nil {
 		assignment.Role = optionalStringPtr(req.Role)
 	}
+	if req.IsTL != nil {
+		assignment.IsTL = *req.IsTL
+	}
 	if req.AllocationPct != nil {
 		pct := *req.AllocationPct
 		if pct < 0 || pct > 100 {

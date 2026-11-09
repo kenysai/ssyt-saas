@@ -17,6 +17,8 @@ import {
   LinkOutlined as LinkIcon,
   TeamOutlined as MatchIcon,
   SolutionOutlined as RecruitIcon,
+  StarOutlined as StarIcon,
+  StarFilled as StarFilledIcon,
 } from '@ant-design/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
@@ -48,6 +50,19 @@ const MEMBER_GROUP_LABEL: Record<(typeof MEMBER_STATUSES)[number], string> = {
   planned: 'project.members.groupPlanned',
   suspended: 'project.members.groupSuspended',
   left: 'project.members.groupLeft',
+}
+
+// The team reads by 岗位, and inside a 岗位 the TL comes first, then the names. Names sort the Chinese way (by pinyin),
+// and a member whose 岗位 is not set falls to the end instead of sorting ahead of everyone as an empty string.
+const POSITION_COLLATOR = new Intl.Collator('zh-Hans', { numeric: true })
+const byPositionThenTLThenName = (a: ProjectAssignment, b: ProjectAssignment) => {
+  const positionA = a.employee?.position?.trim() ?? ''
+  const positionB = b.employee?.position?.trim() ?? ''
+  if (!positionA !== !positionB) return positionA ? -1 : 1
+  const byPosition = POSITION_COLLATOR.compare(positionA, positionB)
+  if (byPosition !== 0) return byPosition
+  if (Boolean(a.is_tl) !== Boolean(b.is_tl)) return a.is_tl ? -1 : 1
+  return POSITION_COLLATOR.compare(a.employee?.name ?? '', b.employee?.name ?? '')
 }
 
 const projectStatusColors: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'warning' | 'info' | 'success'> = {
@@ -1043,16 +1058,49 @@ export function ProjectListPage() {
       )
     : members
   const memberGroups = MEMBER_STATUSES
-    .map((status) => ({ status, rows: visibleMembers.filter((m) => m.status === status) }))
+    .map((status) => ({ status, rows: visibleMembers.filter((m) => m.status === status).sort(byPositionThenTLThenName) }))
     .filter((g) => g.rows.length > 0)
   const activeMembers = visibleMembers.filter((m) => m.status === 'active')
+
+  // How many people of each 岗位 the project has today, in one line above the table.
+  const positionCounts = new Map<string, number>()
+  for (const m of activeMembers) {
+    const position = m.employee?.position?.trim() || t('project.members.noPosition')
+    positionCounts.set(position, (positionCounts.get(position) ?? 0) + 1)
+  }
+  const positionSummary = [...positionCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || POSITION_COLLATOR.compare(a[0], b[0]))
+
+  // The TL mark is per assignment: the person the rest of that 岗位 goes to.
+  const tlMutation = useMutation({
+    mutationFn: ({ id, isTL }: { id: number; isTL: boolean }) => allocationApi.updateAssignment(id, { is_tl: isTL }),
+    onSuccess: (res, { isTL }) => {
+      if (!res.success) {
+        toast.error(t('project.members.tlFailed'))
+        return
+      }
+      toast.success(t(isTL ? 'project.members.tlMarked' : 'project.members.tlUnmarked'))
+      queryClient.invalidateQueries({ queryKey: ['allocations', 'assignments'] })
+    },
+    onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.members.tlFailed'))),
+  })
 
   const renderMemberRow = (m: ProjectAssignment) => {
     const noteSummary = m.latest_tracking_note || ''
     const noteCount = m.tracking_note_count ?? 0
     return (
       <tr key={m.id}>
-        <Td>{m.employee?.name ?? '-'}</Td>
+        <Td>
+          <Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <Text variant="body2">{m.employee?.name ?? '-'}</Text>
+              {m.is_tl && <Tag color="blue" style={{ marginInlineEnd: 0 }}>{t('project.members.tl')}</Tag>}
+            </Box>
+            {m.employee?.position && (
+              <Text variant="caption" color="text.secondary">{m.employee.position}</Text>
+            )}
+          </Box>
+        </Td>
         <Td>
           <Box>
             <Text variant="body2">{m.employee?.employee_no ?? '-'}</Text>
@@ -1130,6 +1178,17 @@ export function ProjectListPage() {
           ) : '-'}
         </Td>
         <Td align="right" sx={{ whiteSpace: 'nowrap' }}>
+          {m.status === 'active' && canAllocate && (
+            <Tooltip title={t(m.is_tl ? 'project.members.unmarkTL' : 'project.members.markTL')}>
+              <Button
+                type="text"
+                size="small"
+                icon={m.is_tl ? <StarFilledIcon aria-hidden /> : <StarIcon aria-hidden />}
+                aria-label={`${t(m.is_tl ? 'project.members.unmarkTL' : 'project.members.markTL')} ${m.employee?.name ?? ''}`}
+                onClick={() => tlMutation.mutate({ id: m.id, isTL: !m.is_tl })}
+              />
+            </Tooltip>
+          )}
           <Tooltip title={t('project.members.editAndTrack')}>
             <Button
               type="text"
@@ -1887,6 +1946,16 @@ export function ProjectListPage() {
                     <Text variant="body2" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
                       {t('project.members.total', { count: activeMembers.length, fte: (activeMembers.reduce((n, m) => n + m.allocation_pct, 0) / 100).toFixed(1) })}
                     </Text>
+                    {positionSummary.length > 0 && (
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, mb: 1.5 }}>
+                        <Text variant="caption" color="text.secondary">{t('project.members.positionCounts')}</Text>
+                        {positionSummary.map(([position, count]) => (
+                          <Tag key={position} variant="outlined" style={{ marginInlineEnd: 0 }}>
+                            {position} · {count}
+                          </Tag>
+                        ))}
+                      </Box>
+                    )}
                     {!membersLoading && memberGroups.length === 0 ? (
                       <Text color="text.secondary" sx={{ py: 3, textAlign: 'center', display: 'block' }}>{t('project.members.noMatch')}</Text>
                     ) : (
