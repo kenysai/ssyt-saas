@@ -348,6 +348,9 @@ func (h *Handler) ProjectOptions(c *gin.Context) {
 		opt := &ProjectOption{ID: p.ID, Name: p.Name, Code: p.Code, Status: p.Status, ClientID: p.ClientID}
 		if p.Client != nil {
 			opt.ClientName = p.Client.Name
+			if p.Client.ShortName != nil {
+				opt.ClientShortName = *p.Client.ShortName
+			}
 		}
 		out = append(out, opt)
 	}

@@ -601,6 +601,10 @@
     },
     "filter": {
       "searchName": "Search by name",
+      "nameOrNo": "Name / no.",
+      "view": "View",
+      "any": "All",
+      "more": "Filters",
       "project": "Project",
       "company": "Company",
       "workplace": "Workplace",
@@ -5489,6 +5493,7 @@
       "identity_number": "ID number",
       "ids": "IDs",
       "is_project_resource": "Include in project input",
+      "is_tl": "TL",
       "include_charts": "Include charts",
       "index": "Position in the list",
       "industry": "Industry",

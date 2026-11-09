@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { certificationApi, clientCertificationApi, type EmployeeClientCertification, type EmployeeProjectCertification } from '@/modules/employee/api'
 import { projectApi } from '@/modules/project/api'
-import { useToast } from '@/components'
+import { useToast, clientLabel } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
 import { Box, Field, Text } from '@/ui'
 
@@ -130,11 +130,11 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
   const projectCertsByProject = allCertsData?.success ? allCertsData.data.project_certifications_by_project || {} : {}
 
   const clients = (() => {
-    const clientMap = new Map<number, { id: number; name: string }>()
+    const clientMap = new Map<number, { id: number; name: string; shortName?: string }>()
     const projects = projectsData?.success ? projectsData.data : []
     projects.forEach(p => {
       if (p.client_name) {
-        clientMap.set(p.client_id, { id: p.client_id, name: p.client_name })
+        clientMap.set(p.client_id, { id: p.client_id, name: p.client_name, shortName: p.client_short_name })
       }
     })
     return Array.from(clientMap.values())
@@ -329,7 +329,7 @@ export function EmployeeProjectInfo({ employeeId, employeeName }: EmployeeProjec
             <Select
               value={selectedClientId}
               onChange={(value: number) => setSelectedClientId(value)}
-              options={clients.map((client) => ({ value: client.id, label: client.name }))}
+              options={clients.map((client) => ({ value: client.id, label: clientLabel(client.shortName, client.name) }))}
             />
           </Field>
           <Field label={t('employeeCert.field.level')} required>

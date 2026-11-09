@@ -375,10 +375,11 @@ type ProjectFilter struct {
 
 // ProjectOption is the little a project picker needs.
 type ProjectOption struct {
-	ID         int           `json:"id"`
-	Name       string        `json:"name"`
-	Code       *string       `json:"code"`
-	Status     ProjectStatus `json:"status"`
-	ClientID   int           `json:"client_id"`
-	ClientName string        `json:"client_name"`
+	ID              int           `json:"id"`
+	Name            string        `json:"name"`
+	Code            *string       `json:"code"`
+	Status          ProjectStatus `json:"status"`
+	ClientID        int           `json:"client_id"`
+	ClientName      string        `json:"client_name"`
+	ClientShortName string        `json:"client_short_name,omitempty"`
 }

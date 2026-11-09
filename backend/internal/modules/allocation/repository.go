@@ -700,14 +700,16 @@ func (r *Repository) GetEmployeeInfo(ctx context.Context, employeeID int) (*Empl
 
 func (r *Repository) GetProjectInfo(ctx context.Context, projectID int) (*ProjectInfo, error) {
 	query := `
-		SELECT p.id, p.name, COALESCE(p.code, ''), COALESCE(p.client_id, 0), COALESCE(c.name, '')
+		SELECT p.id, p.name, COALESCE(p.code, ''), COALESCE(p.client_id, 0), COALESCE(c.name, ''),
+			COALESCE(c.short_name, '')
 		FROM projects p
 		LEFT JOIN clients c ON c.id = p.client_id AND c.deleted_at IS NULL
 		WHERE p.id = $1 AND p.deleted_at IS NULL
 	`
 
 	info := &ProjectInfo{}
-	err := r.pool.QueryRow(ctx, query, projectID).Scan(&info.ID, &info.Name, &info.Code, &info.ClientID, &info.ClientName)
+	err := r.pool.QueryRow(ctx, query, projectID).Scan(&info.ID, &info.Name, &info.Code, &info.ClientID, &info.ClientName,
+		&info.ClientShortName)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil

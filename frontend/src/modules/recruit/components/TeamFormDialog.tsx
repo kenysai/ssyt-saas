@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button, Input, Modal, Select } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast } from '@/components'
+import { useToast, clientLabel } from '@/components'
 import { Box, Field } from '@/ui'
 import { projectApi, type ProjectOption } from '@/modules/project/api'
 import { teamApi, type ProjectTeam } from '../api'
@@ -13,7 +13,7 @@ interface TeamFormDialogProps {
   onClose: () => void
 }
 
-const projectLabel = (p: ProjectOption) => (p.client_name ? `${p.name}（${p.client_name}）` : p.name)
+const projectLabel = (p: ProjectOption) => (p.client_name ? `${p.name}（${clientLabel(p.client_short_name, p.client_name)}）` : p.name)
 
 // A recruitment project team: a name, a description and, optionally, the system project it stands for.
 export function TeamFormDialog({ team, onClose }: TeamFormDialogProps) {

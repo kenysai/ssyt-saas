@@ -600,6 +600,10 @@
     },
     "filter": {
       "searchName": "搜索姓名",
+      "nameOrNo": "姓名/工号",
+      "view": "视图",
+      "any": "全部",
+      "more": "筛选",
       "project": "项目",
       "company": "公司",
       "workplace": "职场",
@@ -5455,6 +5459,7 @@
       "identity_number": "身份证号",
       "ids": "编号列表",
       "is_project_resource": "纳入项目投入",
+      "is_tl": "是否 TL",
       "include_charts": "包含图表",
       "index": "排序位置",
       "industry": "行业",

@@ -116,11 +116,12 @@ type EmployeeInfo struct {
 
 // ProjectInfo for related data
 type ProjectInfo struct {
-	ID         int    `json:"id"`
-	Name       string `json:"name"`
-	Code       string `json:"code,omitempty"`
-	ClientID   int    `json:"client_id,omitempty"`
-	ClientName string `json:"client_name,omitempty"`
+	ID              int    `json:"id"`
+	Name            string `json:"name"`
+	Code            string `json:"code,omitempty"`
+	ClientID        int    `json:"client_id,omitempty"`
+	ClientName      string `json:"client_name,omitempty"`
+	ClientShortName string `json:"client_short_name,omitempty"`
 }
 
 // Request/Response types

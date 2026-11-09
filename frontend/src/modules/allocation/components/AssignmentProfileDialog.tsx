@@ -11,7 +11,7 @@ import {
   PushpinFilled as PinIcon,
   PushpinOutlined as PinOutlinedIcon,
 } from '@ant-design/icons'
-import { ConfirmDialog, useToast } from '@/components'
+import { ConfirmDialog, useToast, clientLabel } from '@/components'
 import palette from '@/theme/palette'
 import { Box, Field, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
@@ -102,7 +102,7 @@ export function AssignmentProfileDialog({
   const employeeId = assignment?.employee_id ?? 0
   const projectId = assignment?.project_id ?? 0
   const clientId = assignment?.project?.client_id ?? 0
-  const clientName = assignment?.project?.client_name ?? ''
+  const clientName = clientLabel(assignment?.project?.client_short_name, assignment?.project?.client_name)
 
   useEffect(() => {
     if (!assignment) return

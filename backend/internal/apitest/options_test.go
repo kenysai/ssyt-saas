@@ -155,6 +155,7 @@ func TestEmployeeOptionsContentFilterAndScope(t *testing.T) {
 func TestProjectOptionsFilterAndShape(t *testing.T) {
 	env := testutil.New(t)
 	client := env.Client(t, "C")
+	env.Exec(t, `UPDATE clients SET short_name='Cee' WHERE id=$1`, client)
 	env.Project(t, client, "Alpha", "A-1")
 	pending := env.Project(t, client, "Beta", "")
 	env.Exec(t, `UPDATE projects SET status='pending' WHERE id=$1`, pending)
@@ -173,6 +174,10 @@ func TestProjectOptionsFilterAndShape(t *testing.T) {
 	for _, o := range all {
 		if o["client_name"] != "C" || o["client_id"] == nil {
 			t.Errorf("a project option carries its client: %v", o)
+		}
+		// the picker names the client the way the lists do, by its short name
+		if o["client_short_name"] != "Cee" {
+			t.Errorf("a project option carries its client's short name: %v", o)
 		}
 	}
 	if got := optionNames(optionList(t, env.Do(t, testutil.Admin, "GET", "/api/projects/options?status=active", nil))); len(got) != 1 || got[0] != "Alpha" {
