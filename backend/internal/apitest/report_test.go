@@ -32,6 +32,7 @@ func newReportFixture(t *testing.T) *reportFixture {
 	env.Exec(t, `UPDATE employees SET hire_date='2025-03-15' WHERE id=$1`, f.carol)
 
 	c := env.Client(t, "Client")
+	env.Exec(t, `UPDATE clients SET short_name='CL' WHERE id=$1`, c) // the pages name a client by its short name
 	f.p1 = env.Project(t, c, "P1", "P1")
 	f.p2 = env.Project(t, c, "P2", "P2")
 	env.Exec(t, `UPDATE projects SET status='completed' WHERE id=$1`, f.p2)
@@ -173,7 +174,11 @@ func TestReportDashboard(t *testing.T) {
 		t.Fatal("unit_structure empty")
 	}
 	hasKeys(t, units[0].(map[string]any), "name", "busy", "idle", "other")
-	hasKeys(t, d["client_share"].([]any)[0].(map[string]any), "name", "fte")
+	hasKeys(t, d["client_share"].([]any)[0].(map[string]any), "name", "short_name", "fte")
+	// the chart names the client by its short name; the full name stays available for the tooltip
+	if share := d["client_share"].([]any)[0].(map[string]any); share["name"] != "Client" || share["short_name"] != "CL" {
+		t.Errorf("client_share[0] = %v, want name Client and short_name CL", share)
+	}
 
 	// a stock figure: the recycle bin and the talent pool are not counted, so 待审 is 2 (not 4), and the
 	// stages come in the pipeline's order, not alphabetically
@@ -188,6 +193,31 @@ func TestReportDashboard(t *testing.T) {
 		if m["status"] != st || m["count"].(float64) != wantCounts[st] {
 			t.Errorf("pipeline[%d] = %v, want %s=%v (all: %v)", i, m, st, wantCounts[st], got)
 		}
+	}
+}
+
+// The chart reads by short name, and the front end cuts the list off after the top few, so the order has to come
+// from the effort itself — not from the name now standing where the effort used to be.
+func TestReportDashboardClientShareOrder(t *testing.T) {
+	f := newReportFixture(t)
+	// a smaller client whose short name would sort last: taken in name order it would come first
+	zebra := f.env.Client(t, "Zebra Client")
+	f.env.Exec(t, `UPDATE clients SET short_name='Zebra' WHERE id=$1`, zebra)
+	p9 := f.env.Project(t, zebra, "P9", "P9")
+	dan := f.env.Employee(t, "Dan", f.root)
+	f.env.Assignment(t, dan, p9, 100, "2025-01-01", "")
+
+	share := f.ok(t, "/api/reports/dashboard")["client_share"].([]any)
+	if len(share) != 2 {
+		t.Fatalf("want 2 clients: %v", share)
+	}
+	first, other := share[0].(map[string]any), share[1].(map[string]any)
+	// Client holds Alice, Bob and Carol on P1 and Alice on P2 => 4.0 FTE; Zebra Client holds Dan => 1.0
+	if first["name"] != "Client" || first["short_name"] != "CL" || first["fte"].(float64) != 4 {
+		t.Errorf("share[0] = %v, want Client/CL/4 first", first)
+	}
+	if other["name"] != "Zebra Client" || other["short_name"] != "Zebra" || other["fte"].(float64) != 1 {
+		t.Errorf("share[1] = %v, want Zebra Client/Zebra/1 last", other)
 	}
 }
 
@@ -298,14 +328,14 @@ func TestReportProjectSummary(t *testing.T) {
 	if len(its) != 2 {
 		t.Fatalf("want 2 projects: %v", its)
 	}
-	hasKeys(t, its[0], "project_id", "project_name", "project_code", "client_name", "status", "phase", "owner_name",
+	hasKeys(t, its[0], "project_id", "project_name", "project_code", "client_name", "client_short_name", "status", "phase", "owner_name",
 		"start_date", "end_date", "contract_amount", "employee_count", "total_allocation")
 	p1, p2 := byName(its, "project_name", "P1"), byName(its, "project_name", "P2")
 	if its[0]["project_name"] != "P1" { // ordered by name
 		t.Fatalf("order: %v", its)
 	}
 	if p1["employee_count"].(float64) != 3 || p1["total_allocation"].(float64) != 300 || p1["client_name"] != "Client" ||
-		p1["start_date"] != "2024-01-01" {
+		p1["client_short_name"] != "CL" || p1["start_date"] != "2024-01-01" {
 		t.Fatalf("P1: %v", p1)
 	}
 	if p2["employee_count"].(float64) != 1 || p2["total_allocation"].(float64) != 100 || p2["status"] != "completed" {
@@ -539,6 +569,9 @@ func TestReportClientManmonth(t *testing.T) {
 	if p1["total_man_months"].(float64) != 6 || p1["employee_count"].(float64) != 3 {
 		t.Fatalf("P1 man-months wrong: %v", p1)
 	}
+	if p1["client_short_name"] != "CL" {
+		t.Errorf("P1 client_short_name = %v, want CL", p1["client_short_name"])
+	}
 	mm1 := p1["monthly_man_months"].(map[string]any)
 	if mm1["2025-05"].(float64) != 3 || mm1["2025-06"].(float64) != 3 {
 		t.Fatalf("P1 monthly man-months wrong: %v", mm1)
@@ -583,6 +616,9 @@ func TestReportCertificationCoverage(t *testing.T) {
 	if p1["active_member_count"].(float64) != 3 || p1["certified_count"].(float64) != 1 || p1["uncertified_count"].(float64) != 2 || p1["coverage_rate"].(float64) != 33.33 {
 		t.Fatalf("P1 certification coverage wrong: %v", p1)
 	}
+	if p1["client_short_name"] != "CL" {
+		t.Errorf("P1 client_short_name = %v, want CL", p1["client_short_name"])
+	}
 }
 
 func TestReportProjectChurn(t *testing.T) {
@@ -608,5 +644,8 @@ func TestReportProjectChurn(t *testing.T) {
 	// churn_rate = 1 / (3 + 1) * 100 = 25%
 	if p1["churn_rate"].(float64) != 25 {
 		t.Fatalf("P1 churn_rate want 25, got %v", p1["churn_rate"])
+	}
+	if p1["client_short_name"] != "CL" {
+		t.Errorf("P1 client_short_name = %v, want CL", p1["client_short_name"])
 	}
 }

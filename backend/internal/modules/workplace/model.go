@@ -7,18 +7,19 @@ import "time"
 // The name is unique across all workplaces (ignoring case and whitespace); lists show the 我司 workplaces first, then
 // everything by name in pinyin order (sort_key).
 type Workplace struct {
-	ID            int       `json:"id"`
-	CompanyID     *int      `json:"company_id"` // set for own and isv, null for onsite
-	CompanyName   string    `json:"company_name"`
-	ClientID      *int      `json:"client_id"` // set for onsite, null for own and isv
-	ClientName    string    `json:"client_name"`
-	Name          string    `json:"name"`
-	Type          string    `json:"type"`    // TypeOwn (我司), TypeISV or TypeOnsite (驻场)
-	Address       string    `json:"address"` // optional, "" when none
-	IsActive      bool      `json:"is_active"`
-	EmployeeCount int       `json:"employee_count"` // people employed today whose workplace it is
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID              int       `json:"id"`
+	CompanyID       *int      `json:"company_id"` // set for own and isv, null for onsite
+	CompanyName     string    `json:"company_name"`
+	ClientID        *int      `json:"client_id"` // set for onsite, null for own and isv
+	ClientName      string    `json:"client_name"`
+	ClientShortName string    `json:"client_short_name"`
+	Name            string    `json:"name"`
+	Type            string    `json:"type"`    // TypeOwn (我司), TypeISV or TypeOnsite (驻场)
+	Address         string    `json:"address"` // optional, "" when none
+	IsActive        bool      `json:"is_active"`
+	EmployeeCount   int       `json:"employee_count"` // people employed today whose workplace it is
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 
 	// What an offer takes over when HR picks this workplace (with the address); "" when nothing was written.
 	OfferSalaryStructure     string `json:"offer_salary_structure"`

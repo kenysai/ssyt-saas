@@ -61,11 +61,13 @@ func TestWorkplaceCRUD(t *testing.T) {
 	}
 	// an on-site workplace belongs to a client, not a company: the company is cleared and the client stored
 	clientID := env.Client(t, "Some Client")
+	env.Exec(t, `UPDATE clients SET short_name='SC' WHERE id=$1`, clientID)
 	onsite := env.Do(t, testutil.Admin, "POST", "/api/workplaces", map[string]any{
 		"company_id": cid, "client_id": clientID, "name": "客户驻场", "type": "onsite",
 	})
 	want(t, onsite, 201)
 	if got := onsite.Map(t); got["type"] != "onsite" || got["client_id"] != float64(clientID) || got["client_name"] != "Some Client" ||
+		got["client_short_name"] != "SC" ||
 		got["company_id"] != nil || got["company_name"] != "" {
 		t.Fatalf("unexpected on-site workplace: %v", got)
 	}

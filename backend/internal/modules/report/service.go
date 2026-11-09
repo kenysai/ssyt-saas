@@ -387,6 +387,7 @@ func (s *Service) GetClientManmonth(ctx context.Context, f *ClientManmonthFilter
 			ProjectCode:     p.ProjectCode,
 			ClientID:        p.ClientID,
 			ClientName:      p.ClientName,
+			ClientShortName: p.ClientShortName,
 			BillingType:     p.BillingType,
 			Status:          p.Status,
 			MonthlyManMonth: make(map[string]float64, len(months)),

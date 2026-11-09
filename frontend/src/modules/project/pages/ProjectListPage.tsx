@@ -28,7 +28,7 @@ import { invoiceApi, type Invoice } from '@/modules/invoice/api'
 import { RemoveAssignmentDialog } from '@/modules/allocation/components/RemoveAssignmentDialog'
 import { JoinProjectDialog } from '@/modules/allocation/components/JoinProjectDialog'
 import { AssignmentProfileDialog } from '@/modules/allocation/components/AssignmentProfileDialog'
-import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, DetailField, DEFAULT_PAGE_SIZE } from '@/components'
+import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, DetailField, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -1167,7 +1167,8 @@ export function ProjectListPage() {
       flex: 1,
       minWidth: 120,
       sortable: false,
-      valueGetter: (_, row) => row.client?.name || '-',
+      valueGetter: (_, row) => clientLabel(row.client?.short_name, row.client?.name) || '-',
+      renderCell: ({ row }) => <ClientName shortName={row.client?.short_name} name={row.client?.name} />,
     },
     {
       field: 'bu',
@@ -1693,7 +1694,9 @@ export function ProjectListPage() {
               <>
                 <DetailSection title={t('project.detail.basicSection')}>
                   <DetailField label={detailLabel('code')}>{selectedProject.code}</DetailField>
-                  <DetailField label={detailLabel('client')}>{selectedProject.client?.name}</DetailField>
+                  <DetailField label={detailLabel('client')}>
+                    <ClientName shortName={selectedProject.client?.short_name} name={selectedProject.client?.name} />
+                  </DetailField>
                   <DetailField label={detailLabel('bu')}>{selectedProject.bu?.name}</DetailField>
                   <DetailField label={detailLabel('status')}>
                     <Tag color={tagColor(projectStatusColors[selectedProject.status])}>

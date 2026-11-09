@@ -8,9 +8,13 @@ import { reportApi, type DashboardData } from '@/modules/report/api'
 import { recruitReportApi } from '@/modules/recruit_report/api'
 import { Dashboard } from './Dashboard'
 
-// jsdom has no layout for the charts; what they draw is not what is tested here.
+// jsdom has no layout for the charts; the data they are handed is what is tested here.
 vi.mock('@/modules/report/components/charts/TrendLineChart', () => ({ TrendLineChart: () => <div>人数趋势图</div> }))
-vi.mock('@/modules/report/components/charts/CategoryBarChart', () => ({ CategoryBarChart: () => <div>条形图</div> }))
+vi.mock('@/modules/report/components/charts/CategoryBarChart', () => ({
+  CategoryBarChart: ({ data }: { data: { name: string; value: number }[] }) => (
+    <div>条形图{data.map((d) => `${d.name}=${d.value}`).join(',')}</div>
+  ),
+}))
 
 const dashboard = (over: Partial<DashboardData['stats']> = {}, extra: Partial<DashboardData> = {}): DashboardData => ({
   scoped: false,
@@ -138,9 +142,20 @@ describe('Dashboard', () => {
   })
 
   it('says how much of the effort rests on the two biggest clients', async () => {
-    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({}, { client_share: [{ name: 'A', fte: 60 }, { name: 'B', fte: 30 }, { name: 'C', fte: 10 }] }))
+    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({}, { client_share: [{ name: 'A', short_name: '', fte: 60 }, { name: 'B', short_name: '', fte: 30 }, { name: 'C', short_name: '', fte: 10 }] }))
     setup(['menu:employees', 'menu:projects'])
     expect(await screen.findByText('前 2 名客户占 90%（按全职当量折算）')).toBeInTheDocument()
+  })
+
+  it('names a client by its short name in the chart, the full name only staying in the tooltip', async () => {
+    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({}, {
+      client_share: [{ name: '滴滴出行科技有限公司', short_name: '滴滴', fte: 60 }, { name: '蚂蚁集团', short_name: '', fte: 40 }],
+    }))
+    setup(['menu:employees', 'menu:projects'])
+    expect(await screen.findByText(/滴滴=60/)).toBeInTheDocument()
+    // a client with no short name keeps its full name
+    expect(screen.getByText(/蚂蚁集团=40/)).toBeInTheDocument()
+    expect(screen.queryByText(/滴滴出行科技有限公司/)).not.toBeInTheDocument()
   })
 
   it('shows a department-scoped user only the figures of people: nothing of projects, assets or recruitment', async () => {

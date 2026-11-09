@@ -36,7 +36,7 @@ export interface DashboardData {
   position_structure: { label: string; count: number }[]
   level_structure: { label: string; count: number }[]
   unit_structure: { name: string; busy: number; idle: number; other: number }[]
-  client_share: { name: string; fte: number }[] // allocation of the people on a client's projects, 100% = 1
+  client_share: { name: string; short_name: string; fte: number }[] // allocation of the people on a client's projects, 100% = 1
   recruitment_pipeline: { status: string; count: number }[]
 }
 

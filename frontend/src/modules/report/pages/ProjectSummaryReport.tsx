@@ -3,7 +3,7 @@ import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DataTable, PageStats, DEFAULT_PAGE_SIZE } from '@/components'
+import { DataTable, PageStats, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
 import { ReportLayout } from '../components/ReportLayout'
 import { renderStatus } from '../components/reportRenderers'
 import { useExport } from '../components/useExport'
@@ -14,6 +14,7 @@ interface ProjectSummary {
   project_name: string
   project_code: string | null
   client_name: string
+  client_short_name: string | null
   status: string
   phase: string | null
   owner_name: string | null
@@ -50,7 +51,7 @@ export function ProjectSummaryReport() {
   const columns: ColumnDef<ProjectSummary>[] = useMemo(() => [
     { field: 'project_code', headerName: t('report.project.col.projectCode'), width: 120, valueGetter: orDash },
     { field: 'project_name', headerName: t('report.project.col.projectName'), flex: 1.2, minWidth: 160 },
-    { field: 'client_name', headerName: t('report.project.col.client'), width: 140 },
+    { field: 'client_name', headerName: t('report.project.col.client'), width: 140, valueGetter: (_, row) => clientLabel(row.client_short_name, row.client_name), renderCell: ({ row }) => <ClientName shortName={row.client_short_name} name={row.client_name} /> },
     {
       field: 'status',
       headerName: t('report.project.col.status'),

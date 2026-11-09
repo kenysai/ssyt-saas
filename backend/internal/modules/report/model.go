@@ -65,6 +65,7 @@ type ProjectSummaryReport struct {
 	ProjectName     string   `json:"project_name"`
 	ProjectCode     *string  `json:"project_code"`
 	ClientName      *string  `json:"client_name"`
+	ClientShortName *string  `json:"client_short_name"`
 	Status          string   `json:"status"`
 	Phase           *string  `json:"phase"`
 	OwnerName       *string  `json:"owner_name"`
@@ -158,8 +159,9 @@ type UnitStructureItem struct {
 // ClientShareItem is the effort one client takes: the allocation of everyone working on its projects, in full-time
 // equivalents (100% = 1).
 type ClientShareItem struct {
-	Name string  `json:"name"`
-	FTE  float64 `json:"fte"`
+	Name      string  `json:"name"`
+	ShortName string  `json:"short_name"`
+	FTE       float64 `json:"fte"`
 }
 
 type StatusCount struct {
@@ -223,15 +225,16 @@ type BenchOverloadFilter struct {
 
 // ClientManmonthItem is one project-period aggregation row in the Client & Project Man-Month Matrix report.
 type ClientManmonthItem struct {
-	ProjectID       int               `json:"project_id"`
-	ProjectName     string            `json:"project_name"`
-	ProjectCode     *string           `json:"project_code"`
-	ClientID        *int              `json:"client_id"`
-	ClientName      *string           `json:"client_name"`
-	BillingType     string            `json:"billing_type"`
-	Status          string            `json:"status"`
-	EmployeeCount   int               `json:"employee_count"`
-	TotalManMonths  float64           `json:"total_man_months"`
+	ProjectID       int                `json:"project_id"`
+	ProjectName     string             `json:"project_name"`
+	ProjectCode     *string            `json:"project_code"`
+	ClientID        *int               `json:"client_id"`
+	ClientName      *string            `json:"client_name"`
+	ClientShortName *string            `json:"client_short_name"`
+	BillingType     string             `json:"billing_type"`
+	Status          string             `json:"status"`
+	EmployeeCount   int                `json:"employee_count"`
+	TotalManMonths  float64            `json:"total_man_months"`
 	MonthlyManMonth map[string]float64 `json:"monthly_man_months"`
 }
 
@@ -287,6 +290,7 @@ type CertificationCoverageItem struct {
 	ProjectCode        *string             `json:"project_code"`
 	ClientID           *int                `json:"client_id"`
 	ClientName         *string             `json:"client_name"`
+	ClientShortName    *string             `json:"client_short_name"`
 	Status             string              `json:"status"`
 	RequiredCertLevels []string            `json:"required_cert_levels"`
 	ActiveMemberCount  int                 `json:"active_member_count"` // members holding an assignment today
@@ -305,19 +309,20 @@ type CertificationCoverageFilter struct {
 
 // ProjectChurnItem is one project row in the Project Churn / Stability report.
 type ProjectChurnItem struct {
-	ProjectID      int     `json:"project_id"`
-	ProjectName    string  `json:"project_name"`
-	ProjectCode    *string `json:"project_code"`
-	ClientID       *int    `json:"client_id"`
-	ClientName     *string `json:"client_name"`
-	Status         string  `json:"status"`
-	CurrentMembers int     `json:"current_members"` // members holding an assignment today
-	JoinedCount    int     `json:"joined_count"`
-	LeftCount      int     `json:"left_count"`
-	TransferredIn  int     `json:"transferred_in"`
-	TransferredOut int     `json:"transferred_out"`
-	RebalancedCount int    `json:"rebalanced_count"`
-	ChurnRate      float64 `json:"churn_rate"`
+	ProjectID       int     `json:"project_id"`
+	ProjectName     string  `json:"project_name"`
+	ProjectCode     *string `json:"project_code"`
+	ClientID        *int    `json:"client_id"`
+	ClientName      *string `json:"client_name"`
+	ClientShortName *string `json:"client_short_name"`
+	Status          string  `json:"status"`
+	CurrentMembers  int     `json:"current_members"` // members holding an assignment today
+	JoinedCount     int     `json:"joined_count"`
+	LeftCount       int     `json:"left_count"`
+	TransferredIn   int     `json:"transferred_in"`
+	TransferredOut  int     `json:"transferred_out"`
+	RebalancedCount int     `json:"rebalanced_count"`
+	ChurnRate       float64 `json:"churn_rate"`
 }
 
 type ProjectChurnFilter struct {

@@ -3,7 +3,7 @@ import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DataTable, PageStats, MonthRangePicker, type MonthRange, DEFAULT_PAGE_SIZE } from '@/components'
+import { DataTable, PageStats, MonthRangePicker, type MonthRange, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
@@ -11,6 +11,7 @@ import { reportApi } from '../api'
 interface ClientManmonthItem {
   client_id: number | null
   client_name: string | null
+  client_short_name: string | null
   project_id: number
   project_name: string
   project_code: string | null
@@ -96,7 +97,8 @@ export function ClientManmonthReport() {
       field: 'client_name',
       headerName: t('report.clientManmonth.col.clientName'),
       width: 150,
-      valueGetter: (value: string | null) => value || '-',
+      valueGetter: (_, row) => clientLabel(row.client_short_name, row.client_name),
+      renderCell: ({ row }) => <ClientName shortName={row.client_short_name} name={row.client_name} />,
     },
     {
       field: 'project_code',

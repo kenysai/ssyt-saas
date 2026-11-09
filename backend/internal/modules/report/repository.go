@@ -15,6 +15,10 @@ import (
 	"github.com/dgt-saas/backend/internal/pkg/datascope"
 )
 
+// clientLabelSQL is the client name the pages show — the short name when the client has one, the full name
+// otherwise — so a list ordered by client reads in the order the column is sorted in.
+const clientLabelSQL = `COALESCE(NULLIF(TRIM(c.short_name), ''), c.name, '')`
+
 // Repository holds the read-only report queries.
 type Repository struct {
 	pool *pgxpool.Pool
@@ -64,7 +68,7 @@ func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFi
 	// $1 is the day the staff figures are about: who holds an assignment on the project that day.
 	args := []any{today.Format("2006-01-02")}
 	query := fmt.Sprintf(`
-		SELECT p.id, p.name, p.code, c.name, p.status, p.phase, e.name,
+		SELECT p.id, p.name, p.code, c.name, c.short_name, p.status, p.phase, e.name,
 		       to_char(p.start_date, 'YYYY-MM-DD'), to_char(p.end_date, 'YYYY-MM-DD'),
 		       NULLIF(p.contract_amount, 0)::float8,
 		       COUNT(DISTINCT a.employee_id), COALESCE(SUM(a.allocation_pct), 0)
@@ -93,7 +97,7 @@ func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFi
 		query += " AND " + strings.Join(conds, " AND ")
 	}
 	query += `
-		GROUP BY p.id, p.name, p.code, c.name, p.status, p.phase, e.name, p.start_date, p.end_date, p.contract_amount
+		GROUP BY p.id, p.name, p.code, c.name, c.short_name, p.status, p.phase, e.name, p.start_date, p.end_date, p.contract_amount
 		ORDER BY p.name, p.id`
 
 	rows, err := r.pool.Query(ctx, query, args...)
@@ -104,7 +108,7 @@ func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFi
 	out := []ProjectSummaryReport{}
 	for rows.Next() {
 		var x ProjectSummaryReport
-		if err := rows.Scan(&x.ProjectID, &x.ProjectName, &x.ProjectCode, &x.ClientName, &x.Status, &x.Phase,
+		if err := rows.Scan(&x.ProjectID, &x.ProjectName, &x.ProjectCode, &x.ClientName, &x.ClientShortName, &x.Status, &x.Phase,
 			&x.OwnerName, &x.StartDate, &x.EndDate, &x.ContractAmount, &x.EmployeeCount, &x.TotalAllocation); err != nil {
 			return nil, err
 		}
@@ -391,14 +395,14 @@ func (r *Repository) UnitStructure(ctx context.Context, today time.Time) ([]Unit
 // ClientShare adds up, per client, the allocation of the staff employed today on its running assignments today.
 func (r *Repository) ClientShare(ctx context.Context, today time.Time) ([]ClientShareItem, error) {
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
-		SELECT c.name, COALESCE(SUM(a.allocation_pct), 0)::float8 / 100
+		SELECT c.name, COALESCE(c.short_name, ''), COALESCE(SUM(a.allocation_pct), 0)::float8 / 100
 		FROM project_assignments a
 		JOIN employees e ON e.id = a.employee_id AND %[2]s
 		JOIN projects p ON p.id = a.project_id AND p.deleted_at IS NULL
 		JOIN clients c ON c.id = p.client_id AND c.deleted_at IS NULL
 		WHERE %[1]s
-		GROUP BY c.id, c.name
-		ORDER BY 2 DESC, c.id`, allocation.HeldOn("a", "$1::date"), allocation.EmployedOn("e", "$1::date")),
+		GROUP BY c.id, c.name, c.short_name
+		ORDER BY COALESCE(SUM(a.allocation_pct), 0) DESC, c.id`, allocation.HeldOn("a", "$1::date"), allocation.EmployedOn("e", "$1::date")),
 		today.Format("2006-01-02"))
 	if err != nil {
 		return nil, err
@@ -407,7 +411,7 @@ func (r *Repository) ClientShare(ctx context.Context, today time.Time) ([]Client
 	out := []ClientShareItem{}
 	for rows.Next() {
 		var it ClientShareItem
-		if err := rows.Scan(&it.Name, &it.FTE); err != nil {
+		if err := rows.Scan(&it.Name, &it.ShortName, &it.FTE); err != nil {
 			return nil, err
 		}
 		it.FTE = round2(it.FTE)
@@ -429,18 +433,19 @@ func (r *Repository) RecruitmentPipeline(ctx context.Context) ([]StatusCount, er
 
 // projectMetaRow holds metadata for client/project man-month matrix.
 type projectMetaRow struct {
-	ProjectID   int
-	ProjectName string
-	ProjectCode *string
-	ClientID    *int
-	ClientName  *string
-	BillingType string
-	Status      string
+	ProjectID       int
+	ProjectName     string
+	ProjectCode     *string
+	ClientID        *int
+	ClientName      *string
+	ClientShortName *string
+	BillingType     string
+	Status          string
 }
 
 func (r *Repository) ListProjectsForManmonth(ctx context.Context, clientID, projectID int) ([]projectMetaRow, error) {
 	query := `
-		SELECT p.id, p.name, p.code, p.client_id, c.name, COALESCE(p.billing_type, 'TM'), p.status
+		SELECT p.id, p.name, p.code, p.client_id, c.name, c.short_name, COALESCE(p.billing_type, 'TM'), p.status
 		FROM projects p
 		LEFT JOIN clients c ON p.client_id = c.id
 		WHERE p.deleted_at IS NULL`
@@ -460,7 +465,7 @@ func (r *Repository) ListProjectsForManmonth(ctx context.Context, clientID, proj
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
 	}
-	query += " ORDER BY COALESCE(c.name, ''), p.name, p.id"
+	query += " ORDER BY " + clientLabelSQL + ", p.name, p.id"
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
@@ -470,7 +475,7 @@ func (r *Repository) ListProjectsForManmonth(ctx context.Context, clientID, proj
 	var out []projectMetaRow
 	for rows.Next() {
 		var x projectMetaRow
-		if err := rows.Scan(&x.ProjectID, &x.ProjectName, &x.ProjectCode, &x.ClientID, &x.ClientName, &x.BillingType, &x.Status); err != nil {
+		if err := rows.Scan(&x.ProjectID, &x.ProjectName, &x.ProjectCode, &x.ClientID, &x.ClientName, &x.ClientShortName, &x.BillingType, &x.Status); err != nil {
 			return nil, err
 		}
 		out = append(out, x)
@@ -572,7 +577,7 @@ func (r *Repository) ListHeadcountStructure(ctx context.Context, periodStart, pe
 
 func (r *Repository) ListCertificationCoverage(ctx context.Context, f *CertificationCoverageFilter) ([]CertificationCoverageItem, error) {
 	query := `
-		SELECT p.id, p.name, p.code, p.client_id, c.name, p.status, COALESCE(p.cert_levels, ARRAY[]::text[])
+		SELECT p.id, p.name, p.code, p.client_id, c.name, c.short_name, p.status, COALESCE(p.cert_levels, ARRAY[]::text[])
 		FROM projects p
 		LEFT JOIN clients c ON p.client_id = c.id
 		WHERE p.deleted_at IS NULL`
@@ -592,7 +597,7 @@ func (r *Repository) ListCertificationCoverage(ctx context.Context, f *Certifica
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
 	}
-	query += " ORDER BY COALESCE(c.name, ''), p.name, p.id"
+	query += " ORDER BY " + clientLabelSQL + ", p.name, p.id"
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
@@ -604,7 +609,7 @@ func (r *Repository) ListCertificationCoverage(ctx context.Context, f *Certifica
 	var projectIDs []int
 	for rows.Next() {
 		var it CertificationCoverageItem
-		if err := rows.Scan(&it.ProjectID, &it.ProjectName, &it.ProjectCode, &it.ClientID, &it.ClientName, &it.Status, &it.RequiredCertLevels); err != nil {
+		if err := rows.Scan(&it.ProjectID, &it.ProjectName, &it.ProjectCode, &it.ClientID, &it.ClientName, &it.ClientShortName, &it.Status, &it.RequiredCertLevels); err != nil {
 			return nil, err
 		}
 		if it.RequiredCertLevels == nil {
@@ -774,7 +779,7 @@ func (r *Repository) ListProjectChurn(ctx context.Context, f *ProjectChurnFilter
 			) ev
 			GROUP BY p_id
 		)
-		SELECT p.id, p.name, p.code, p.client_id, c.name, p.status,
+		SELECT p.id, p.name, p.code, p.client_id, c.name, c.short_name, p.status,
 		       COALESCE(ac.current_members, 0),
 		       COALESCE(ec.joined_count, 0),
 		       COALESCE(ec.left_count, 0),
@@ -786,7 +791,7 @@ func (r *Repository) ListProjectChurn(ctx context.Context, f *ProjectChurnFilter
 		LEFT JOIN active_counts ac ON ac.project_id = p.id
 		LEFT JOIN event_counts ec ON ec.project_id = p.id
 		WHERE %s
-		ORDER BY COALESCE(c.name, ''), p.name, p.id`,
+		ORDER BY `+clientLabelSQL+`, p.name, p.id`,
 		employment.EmployedOn("e", employment.TodaySQL), allocation.HeldOn("pa", employment.TodaySQL),
 		empScopeCond, logScopeCond, logScopeCond, logScopeCond, projWhere)
 
@@ -799,7 +804,7 @@ func (r *Repository) ListProjectChurn(ctx context.Context, f *ProjectChurnFilter
 	var out []ProjectChurnItem
 	for rows.Next() {
 		var it ProjectChurnItem
-		if err := rows.Scan(&it.ProjectID, &it.ProjectName, &it.ProjectCode, &it.ClientID, &it.ClientName, &it.Status,
+		if err := rows.Scan(&it.ProjectID, &it.ProjectName, &it.ProjectCode, &it.ClientID, &it.ClientName, &it.ClientShortName, &it.Status,
 			&it.CurrentMembers, &it.JoinedCount, &it.LeftCount, &it.TransferredIn, &it.TransferredOut, &it.RebalancedCount); err != nil {
 			return nil, err
 		}

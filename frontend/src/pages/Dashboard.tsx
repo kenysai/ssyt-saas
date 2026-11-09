@@ -17,6 +17,7 @@ import { StackedBarChart } from '@/modules/report/components/charts/StackedBarCh
 import { DashboardAttention, type AttentionItem } from '@/modules/report/components/DashboardAttention'
 import { DashboardKpiCard } from '@/modules/report/components/DashboardKpiCard'
 import { reportApi } from '@/modules/report/api'
+import { clientLabel } from '@/components'
 import { assetApi } from '@/modules/asset/api'
 import { dataOf } from '@/modules/recruit_report/hooks'
 import { recruitReportApi } from '@/modules/recruit_report/api'
@@ -186,7 +187,7 @@ export function Dashboard() {
   }))
   const units = dashboard.unit_structure ?? []
   const clientData = topWithOther(
-    (dashboard.client_share ?? []).map((d) => ({ name: d.name, value: d.fte })),
+    (dashboard.client_share ?? []).map((d) => ({ name: clientLabel(d.short_name, d.name), value: d.fte })),
     CLIENT_TOP,
     t('report.chart.other_group'),
   )

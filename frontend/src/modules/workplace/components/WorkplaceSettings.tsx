@@ -4,7 +4,7 @@ import { DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, PlusOutlined as
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog, DataTable, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { ConfirmDialog, DataTable, useToast, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
 import { Box, Field, Text } from '@/ui'
 import { companyApi } from '@/modules/company/api'
 import { clientApi } from '@/modules/project/api'
@@ -118,7 +118,7 @@ export function WorkplaceSettings() {
         <Tag variant="outlined" color={p.row.type === 'own' ? 'blue' : 'default'}>{t(`workplace.label.${p.row.type}`)}</Tag>
       ),
     },
-    { field: 'company_name', headerName: t('workplace.column.owner'), width: 220, minWidth: 180, valueGetter: (_, row) => (row.type === 'onsite' ? row.client_name : row.company_name) },
+    { field: 'company_name', headerName: t('workplace.column.owner'), width: 220, minWidth: 180, valueGetter: (_, row) => (row.type === 'onsite' ? clientLabel(row.client_short_name, row.client_name) : row.company_name), renderCell: (p) => (p.row.type === 'onsite' ? <ClientName shortName={p.row.client_short_name} name={p.row.client_name} /> : p.row.company_name) },
     { field: 'address', headerName: t('workplace.column.address'), flex: 1.2, minWidth: 160, valueGetter: (_, row) => row.address || '-' },
     {
       field: 'is_active',

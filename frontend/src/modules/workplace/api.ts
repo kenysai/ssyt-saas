@@ -10,6 +10,7 @@ export interface Workplace {
   company_name: string
   client_id: number | null // set for onsite, null for own and isv
   client_name: string
+  client_short_name: string
   name: string // unique across all workplaces, ignoring case and spaces
   type: WorkplaceType
   address: string // '' when none

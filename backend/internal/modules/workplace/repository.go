@@ -19,7 +19,7 @@ type Repository struct{ pool *pgxpool.Pool }
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
 var selectWorkplace = `
-	SELECT w.id, w.company_id, COALESCE(c.name, ''), w.client_id, COALESCE(cl.name, ''), w.name, w.type, w.address, w.is_active,
+	SELECT w.id, w.company_id, COALESCE(c.name, ''), w.client_id, COALESCE(cl.name, ''), COALESCE(cl.short_name, ''), w.name, w.type, w.address, w.is_active,
 		w.offer_salary_structure, w.offer_social_insurance_note,
 		(SELECT COUNT(*) FROM employees e WHERE e.workplace_id = w.id AND ` + employment.EmployedOn("e", employment.TodaySQL) + `),
 		w.created_at, w.updated_at
@@ -29,7 +29,7 @@ var selectWorkplace = `
 
 func scanWorkplace(row pgx.Row) (*Workplace, error) {
 	w := &Workplace{}
-	err := row.Scan(&w.ID, &w.CompanyID, &w.CompanyName, &w.ClientID, &w.ClientName, &w.Name, &w.Type, &w.Address,
+	err := row.Scan(&w.ID, &w.CompanyID, &w.CompanyName, &w.ClientID, &w.ClientName, &w.ClientShortName, &w.Name, &w.Type, &w.Address,
 		&w.IsActive, &w.OfferSalaryStructure, &w.OfferSocialInsuranceNote, &w.EmployeeCount, &w.CreatedAt, &w.UpdatedAt)
 	return w, err
 }
