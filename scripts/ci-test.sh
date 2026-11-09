@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
-# Jenkins gate uses disposable infrastructure, never the production containers.
+# Jenkins needs only Docker/Compose, Bash and OpenSSL; tools run in the runner image.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for tool in docker go node npm migrate openssl; do command -v "$tool" >/dev/null || { echo "Required CI tool missing: $tool" >&2; exit 1; }; done
-export TEST_SKIP_ROOT_ENV=1
+for tool in docker openssl; do command -v "$tool" >/dev/null || { echo "Required CI tool missing: $tool" >&2; exit 1; }; done
+docker compose version >/dev/null
+# Do not load a previous deployment's .env from the Jenkins workspace.
+export COMPOSE_ENV_FILES=/dev/null
 export POSTGRES_USER=dgt_ci
 export POSTGRES_PASSWORD
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
-export PG_CONTAINER=dgt-ci-postgres TEST_DB_PORT=15433
-export TEST_REDIS_URL=redis://localhost:16379/14
+project="dgt-ci-${BUILD_NUMBER:-$$}"
+export PG_CONTAINER="${project}-postgres"
+compose() { docker compose --env-file /dev/null -p "$project" -f docker-compose.test.yml "$@"; }
 cleanup() {
-  ./scripts/test-backend.sh down || true
-  docker compose -p dgt-ci -f docker-compose.test.yml down --volumes || true
+  local status=$?
+  trap - EXIT
+  compose down --volumes --remove-orphans || true
+  exit "$status"
 }
 trap cleanup EXIT
-docker compose -p dgt-ci -f docker-compose.test.yml up -d --wait
-npm --prefix frontend ci
-npm --prefix frontend audit --audit-level=moderate
-(cd frontend && npx playwright install --with-deps chromium)
-make test-all
+trap 'exit 130' INT
+trap 'exit 143' TERM
+compose build runner
+compose up -d --wait postgres redis
+compose run --rm --no-deps runner

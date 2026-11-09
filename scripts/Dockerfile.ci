@@ -1,0 +1,20 @@
+FROM migrate/migrate:v4.17.0 AS migrate
+
+FROM node:24-bookworm AS node
+FROM docker:27-cli AS docker
+FROM golang:1.24.1-bookworm
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=migrate /usr/local/bin/migrate /usr/local/bin/migrate
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
+    ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && \
+    apt-get update && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/*
+ENV GOTOOLCHAIN=go1.24.1 TEST_SKIP_ROOT_ENV=1
+# Chromium uses the process locale when converting suggested download filenames.
+# Debian provides C.UTF-8 without generating language-specific locales.
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8
+WORKDIR /workspace
+COPY . .
+CMD ["bash", "scripts/ci-test-runner.sh"]

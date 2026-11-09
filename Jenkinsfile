@@ -33,6 +33,7 @@ pipeline {
 
         stage('Test Gate') {
             steps {
+                // The launcher needs Docker/Compose, not host Go/Node/browser installations.
                 sh 'bash scripts/ci-test.sh'
             }
         }

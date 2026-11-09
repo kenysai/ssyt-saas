@@ -447,7 +447,8 @@ func (s *Service) IssueFeedbackToken(ctx context.Context, candidateID, interview
 		if err != nil {
 			return fmt.Errorf("new feedback token: %w", err)
 		}
-		expiry := now.Add(feedbackTokenTTL)
+		// PostgreSQL stores microseconds; return exactly the value a later reuse reads.
+		expiry := now.Add(feedbackTokenTTL).UTC().Truncate(time.Microsecond)
 		if err := s.repo.SetFeedbackToken(ctx, tx, interviewID, token, expiry); err != nil {
 			return fmt.Errorf("set feedback token: %w", err)
 		}

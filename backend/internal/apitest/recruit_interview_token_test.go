@@ -35,6 +35,9 @@ func TestInterviewFeedbackTokenIssuing(t *testing.T) {
 	if err != nil || time.Until(exp) < 7*24*time.Hour-time.Minute || time.Until(exp) > 7*24*time.Hour+time.Minute {
 		t.Errorf("a link lives 7 days: %v %v", first["expiry"], err)
 	}
+	if exp.Nanosecond()%1000 != 0 {
+		t.Errorf("expiry must match PostgreSQL microsecond precision: %v", exp)
+	}
 	if istr(t, env, iid, "feedback_token") != tok {
 		t.Error("the token is stored")
 	}

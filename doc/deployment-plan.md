@@ -265,6 +265,8 @@ docker run -d \
 
 > 挂载 `/var/run/docker.sock` 让 Jenkins 容器内可以调用宿主机 Docker，用于构建和启动项目容器。
 
+测试门禁通过 `bash scripts/ci-test.sh` 启动独立容器。Jenkins 节点需要 Docker CLI、Compose v2、Bash 和 OpenSSL；无需预装 Go、Node、npm、migrate 或浏览器。固定版本工具链见 `scripts/Dockerfile.ci`。测试 PostgreSQL、Redis 和 runner 共用私有网络命名空间，不发布宿主机端口，不读取生产环境文件；每次构建使用独立 Compose 项目并在退出时清理。源码随 runner 镜像复制，不要求 Jenkins 工作区路径与 Docker 宿主机一致。测试构建上下文通过专用 dockerignore 排除环境文件、登录态和本地依赖。CI 的 Go 编译/测试并行度及 Vitest worker 上限设为 2，避免按共享宿主机 CPU 数量启动过多进程。
+
 **初始化 Jenkins：**
 
 1. 访问 `http://localhost:8090`

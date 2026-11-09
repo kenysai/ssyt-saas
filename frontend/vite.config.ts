@@ -57,6 +57,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Shared CI hosts have less memory than their reported CPU count suggests.
+    maxWorkers: process.env.CI ? 2 : undefined,
     environment: 'jsdom',
     globals: false,
     setupFiles: ['src/test/setup.ts'],

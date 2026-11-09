@@ -1,9 +1,11 @@
 package recruit
 
 import (
+	"archive/zip"
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"runtime"
 	"strings"
 	"testing"
@@ -375,23 +377,50 @@ func TestFormatArchiveNumberAndDate(t *testing.T) {
 // a few KB of sparse cells in the last column of many rows used to make excelize pad every row to 16384 columns
 // (15 GB allocated for 1000 rows): the sheet is refused before any row is materialised.
 func TestArchiveHostileSparseXLSXIsRefusedWithBoundedMemory(t *testing.T) {
-	f := excelize.NewFile()
-	for r := 1; r <= 1000; r++ {
-		cell, _ := excelize.CoordinatesToCellName(16384, r)
-		if err := f.SetCellValue("Sheet1", cell, "x"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var buf bytes.Buffer
-	if err := f.Write(&buf); err != nil {
+	// Write sparse worksheet XML directly. SetCellValue(XFD, row) expands each row
+	// to 16384 cells, exhausting CI memory before the parser under test even runs.
+	base := xlsxBook(t, map[string][][]any{"Sheet1": {{"placeholder"}}}, "Sheet1")
+	r, err := zip.NewReader(bytes.NewReader(base), int64(len(base)))
+	if err != nil {
 		t.Fatal(err)
 	}
-	f.Close()
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	for _, entry := range r.File {
+		dst, err := w.Create(entry.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if entry.Name == "xl/worksheets/sheet1.xml" {
+			var sheet strings.Builder
+			sheet.WriteString(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:XFD1000"/><sheetData>`)
+			for row := 1; row <= 1000; row++ {
+				fmt.Fprintf(&sheet, `<row r="%d"><c r="XFD%d" t="inlineStr"><is><t>x</t></is></c></row>`, row, row)
+			}
+			sheet.WriteString(`</sheetData></worksheet>`)
+			if _, err := io.WriteString(dst, sheet.String()); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			src, err := entry.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = io.Copy(dst, src)
+			src.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	start := time.Now()
-	_, err := ParseArchive("xlsx", buf.Bytes())
+	_, err = ParseArchive("xlsx", buf.Bytes())
 	runtime.ReadMemStats(&after)
 	var de *detailedError
 	if !errors.Is(err, ErrArchiveTooManyColumns) || !errors.As(err, &de) {

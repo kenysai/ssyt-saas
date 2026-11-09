@@ -1,13 +1,12 @@
+# Private network namespace: all test processes can use localhost without host ports.
 services:
   postgres:
     image: postgres:15-alpine
-    container_name: dgt-ci-postgres
+    container_name: ${PG_CONTAINER:?}
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       POSTGRES_DB: postgres
-    ports:
-      - '127.0.0.1:15433:5432'
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d postgres']
       interval: 2s
@@ -17,10 +16,29 @@ services:
       - /var/lib/postgresql/data
   redis:
     image: redis:7-alpine
-    ports:
-      - '127.0.0.1:16379:6379'
+    network_mode: service:postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 2s
       timeout: 3s
       retries: 30
+  runner:
+    build:
+      context: .
+      dockerfile: scripts/Dockerfile.ci
+    network_mode: service:postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      PG_CONTAINER: ${PG_CONTAINER:?}
+      CI: 'true'
+      GOMAXPROCS: '2'
+      GOFLAGS: '-p=2'
+      TEST_DB_PORT: '5432'
+      TEST_REDIS_URL: redis://localhost:6379/14
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    shm_size: 1gb

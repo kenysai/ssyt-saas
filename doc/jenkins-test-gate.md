@@ -1,0 +1,43 @@
+# Jenkins 容器化测试门禁
+
+## #1899 失败原因
+
+`Test Gate` 调用的旧 `scripts/ci-test.sh` 要求 Jenkins 宿主环境安装 Go、Node、npm 和 migrate。实际 Jenkins 只具备部署所需的 Docker 工具，因此在 `Required CI tool missing: go` 处退出。后续准备环境、备份、构建、部署均未执行；日志中的无备份提示是失败后的处理结果，不是起因。
+
+## 修复
+
+- Jenkins 入口仍是 `bash scripts/ci-test.sh`，宿主只需 Bash、Docker CLI、Compose v2 和 OpenSSL。
+- runner 镜像提供 Go 1.24.1、Node 24、migrate 4.17.0 和 Docker CLI；浏览器版本由前端锁文件中的 Playwright 决定。
+- PostgreSQL、Redis、runner 共用独立网络命名空间，不发布宿主端口。各构建使用独立 Compose 项目和随机测试密码，不读取生产环境文件。
+- 源码进入 runner 镜像；真实转换器测试使用 Docker API 复制源码，不要求 Jenkins 容器与 Docker 宿主机拥有相同工作区路径。
+- CI 并行度限制为 2，避免共享宿主机报告较多 CPU、实际可用内存不足时测试进程被杀。
+- 清理仅针对本次 CI 项目，保留原失败退出码。未跳过测试、审计、数据库迁移或构建。
+- Dockerfile 专用忽略文件排除 `.env*`、本地依赖、测试登录态及输出。
+
+## 验证中发现的夹具问题
+
+恶意稀疏 Excel 测试原先通过 `SetCellValue` 在每行第 16384 列写入数据，生成阶段就分配大量空单元格；Linux 容器运行 race 检测时被系统终止。现直接写入相同的 1000 行 XFD 列工作表 XML，保留错误类型、100 MB 分配上限和 5 秒耗时上限断言。
+
+## Linux 时间精度回归
+
+首次签发面试反馈链接使用 `time.Now()` 的纳秒精度，而 PostgreSQL 保存微秒精度，导致同一有效链接再次获取时的过期时间字符串不同。签发时统一到 UTC 微秒精度，保留重复获取的令牌/过期时间完全相等断言，并补充微秒精度断言。
+
+## Linux 中文下载文件名
+
+runner 基础镜像默认使用 POSIX locale，Chromium 将中文下载文件名回退为 `download`。在同一容器中最小复现：英文名正常，中文名失败；仅设置 `LANG=C.UTF-8`、`LC_ALL=C.UTF-8` 后，原有 Blob 下载代码正确返回 `通报.pdf`。Debian 镜像自带该 locale，无需额外生成语言包。
+
+修复仅在 CI Dockerfile 设置 UTF-8 环境，不更改前端下载逻辑，也不放宽 E2E 的中文文件名断言。
+
+## 验证记录
+
+- 无宿主 Go/Node/npm/migrate 的启动器回归通过，测试失败退出码及清理行为通过。
+- 本轮实际 runner 为 Linux arm64：Go 1.24.1、Node 24.22.2、migrate 4.17.0，`locale charmap` 返回 UTF-8；生产环境文件未进入镜像，浏览器登录态由隔离测试自行生成。
+- 后端单元测试（含 race）、前端 183 文件/1739 项测试通过。
+- 本轮完整执行 `bash scripts/ci-test.sh`：依赖安装及 npm 审计通过（0 项告警）；后端 race 测试、真实转换器测试、从零迁移至 233、API / posting 集成测试全部通过。
+- 浏览器 E2E **208/208 通过**（12.7 分钟），包含原先失败的中文附件下载，未跳过或放宽断言。
+- TypeScript 和前端生产构建通过；仍有部分分块超过 500 kB 的性能提示。
+- 测试后 PostgreSQL、Redis 容器和独立网络已清理。脚本语法检查及 `git diff --check` 通过。
+- 完整日志保存在主工作区 `.local/jenkins-container-gate-final.log`（本地验证产物，不入库）。
+- 本次为本机 Docker 的 Linux arm64 验证，未在真实 Jenkins 节点执行，未合并到 main、推送或部署生产。Jenkins 节点仍须能访问 Docker daemon、镜像源、npm 审计服务和浏览器下载源。
+
+参考：[Compose 服务网络命名空间](https://docs.docker.com/reference/compose-file/services/)、[Docker 构建上下文忽略文件](https://docs.docker.com/build/concepts/context/#dockerignore-files)。
