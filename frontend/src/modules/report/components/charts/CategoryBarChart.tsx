@@ -34,7 +34,8 @@ export function CategoryBarChart({ data, height = 260, horizontal = false, color
   }
 
   // the category axis is the one the bars grow along, whichever way round the chart is
-  const categoryAxis = { line: false, tick: false, labelFill: palette.text.secondary, labelFontSize: 12 }
+  // the names are read at a glance, so they are drawn in the text colour: the theme's own label fill is a pale grey
+  const categoryAxis = { line: false, tick: false, label: { style: { fill: palette.text.secondary, fontSize: 12 } } }
   const valueAxis = { ...categoryAxis, grid: true, gridStroke: palette.grey[100], gridLineDash: [4, 4] }
   const common = {
     height,
@@ -42,12 +43,19 @@ export function CategoryBarChart({ data, height = 260, horizontal = false, color
     animate: false,
     data,
     style: { fill: color ?? palette.primary.main, radius: 6, maxWidth: 24 },
-    // the label sits outside the bar, so both directions need room for it past the value axis
+    // the label sits at the end of the bar, in the text colour rather than the series colour the theme would give
+    // it: white on the blue washed the number out
     ...(valueLabel
       ? {
           label: {
             text: (d: BarPoint) => valueLabel(d.value),
+            // G2 anchors 'right' and 'top' on the mark's own edge, so the default alignment still draws the number
+            // inside the bar (white on blue, which faded out): a horizontal bar's number starts at its right edge and
+            // runs on, and a column's sits above its top edge.
             position: horizontal ? 'right' : 'top',
+            textAlign: horizontal ? 'start' : 'center',
+            textBaseline: horizontal ? 'middle' : 'bottom',
+            dx: horizontal ? 4 : 0,
             style: { fill: palette.text.secondary, fontSize: 12 },
           },
           insetRight: 36,

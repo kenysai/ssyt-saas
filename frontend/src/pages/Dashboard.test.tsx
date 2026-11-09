@@ -15,6 +15,14 @@ vi.mock('@/modules/report/components/charts/CategoryBarChart', () => ({
     <div>条形图{data.map((d) => `${d.name}=${d.value}`).join(',')}</div>
   ),
 }))
+vi.mock('@/modules/report/components/charts/StackedBarChart', () => ({
+  StackedBarChart: ({ categories, series }: { categories: string[]; series: { label: string; values: number[] }[] }) => (
+    <div>
+      堆叠图{categories.join(',')}
+      {series.map((s) => `${s.label}:${s.values.join('/')}`)}
+    </div>
+  ),
+}))
 
 const dashboard = (over: Partial<DashboardData['stats']> = {}, extra: Partial<DashboardData> = {}): DashboardData => ({
   scoped: false,
@@ -139,6 +147,19 @@ describe('Dashboard', () => {
     expect(screen.queryByText('客户人力占比')).not.toBeInTheDocument()
     expect(screen.queryByText('招聘管道')).not.toBeInTheDocument()
     expect(screen.queryByText('项目状态分布')).not.toBeInTheDocument()
+  })
+
+  it('keeps the 事业部 chart to eight bars and adds the smaller units up, rather than drawing thirteen', async () => {
+    const units = Array.from({ length: 10 }, (_, i) => ({ name: `BU${i + 1}`, busy: 100 - i * 10, idle: 1, other: 0 }))
+    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({}, {
+      // a unit with no department name still gets one on the chart
+      unit_structure: [...units, { name: '', busy: 3, idle: 2, other: 0 }],
+    }))
+    setup(['menu:employees'])
+    expect(await screen.findByText(/堆叠图BU1,BU2,BU3,BU4,BU5,BU6,BU7,BU8,其他/)).toBeInTheDocument()
+    // BU9 + BU10 + 未归属部门: 20 + 10 + 3 in busy, 1 + 1 + 2 in idle
+    expect(screen.getByText(/在岗:100\/90\/80\/70\/60\/50\/40\/30\/33/)).toBeInTheDocument()
+    expect(screen.getByText(/空闲:1\/1\/1\/1\/1\/1\/1\/1\/4/)).toBeInTheDocument()
   })
 
   it('says how much of the effort rests on the two biggest clients', async () => {

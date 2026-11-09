@@ -349,7 +349,9 @@ func (r *Repository) LevelStructure(ctx context.Context) ([]LabelCount, error) {
 }
 
 // UnitStructure counts the staff by the top-level department of their primary department, split into those working on a
-// project today, project resources with none (idle, as in DashboardStats), and the rest.
+// project today, project resources with none (idle, as in DashboardStats), and the rest. A person counts once: 47 of
+// them carry two rows flagged primary, and joining on the flag alone put them in two 事业部 at once (the bars added up
+// to 704 people against 662 on the payroll). The first of those rows in id order is the one that counts.
 func (r *Repository) UnitStructure(ctx context.Context, today time.Time) ([]UnitStructureItem, error) {
 	args := []any{today.Format("2006-01-02")}
 	scope := ""
@@ -366,8 +368,12 @@ func (r *Repository) UnitStructure(ctx context.Context, today time.Time) ([]Unit
 		  SELECT e.id, e.is_project_resource, tree.root,
 		         EXISTS (SELECT 1 FROM project_assignments a WHERE a.employee_id = e.id AND %[1]s) AS busy
 		  FROM employees e
-		  LEFT JOIN employee_departments ed ON ed.employee_id = e.id AND ed.is_primary = TRUE
-		  LEFT JOIN tree ON tree.id = ed.department_id
+		  LEFT JOIN LATERAL (
+		    SELECT ed.department_id FROM employee_departments ed
+		    WHERE ed.employee_id = e.id AND ed.is_primary
+		    ORDER BY ed.id LIMIT 1
+		  ) ped ON TRUE
+		  LEFT JOIN tree ON tree.id = ped.department_id
 		  WHERE %[2]s%[3]s
 		)
 		SELECT COALESCE(d.name, ''),

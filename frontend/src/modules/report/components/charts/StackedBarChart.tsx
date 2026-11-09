@@ -32,7 +32,8 @@ export function StackedBarChart({ categories, series }: StackedBarChartProps) {
   const data = categories.flatMap((category, i) =>
     series.map((s) => ({ category, series: s.label, value: s.values[i] ?? 0 })),
   )
-  const categoryAxis = { line: false, tick: false, labelFill: palette.text.secondary, labelFontSize: 12 }
+  // the names are read at a glance, so they are drawn in the text colour: the theme's own label fill is a pale grey
+  const categoryAxis = { line: false, tick: false, label: { style: { fill: palette.text.secondary, fontSize: 12 } } }
 
   return (
     // Columns turned on their side rather than the Bar chart: Bar passes `style.maxWidth` through a
