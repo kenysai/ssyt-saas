@@ -48,10 +48,11 @@ const ENDING_ROW = {
 // MUI's chip colours in antd's names: primary is the blue tag, secondary the purple one, info the processing one.
 const WORKBENCH_TAG_COLOR = { primary: 'blue', secondary: 'purple', info: 'processing', success: 'success' } as const
 
-// A chart of its own, in the same panel as the rest of the page.
+// A chart of its own, in the same panel as the rest of the page. It takes the height its chart needs
+// rather than the height of the tallest card in its row, which would leave a band of empty card under it.
 function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Box sx={mergeSx(CARD, { height: '100%' })}>
+    <Box sx={CARD}>
       <Text variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5 }}>
         {title}
       </Text>
@@ -339,7 +340,7 @@ export function Dashboard() {
       )}
 
       {showEmployees && (
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, alignItems: 'start', gap: 2 }}>
           <ChartCard title={t('report.chart.unitStructure')}>
             <StackedBarChart
               categories={units.map((u) => u.name || t('report.chart.noUnit'))}
@@ -357,14 +358,14 @@ export function Dashboard() {
                   {t('report.chart.clientShareTop', { n: LEAD_CLIENTS, pct: Math.round((clientLead / clientTotal) * 100) })}
                 </Text>
               )}
-              <CategoryBarChart data={clientData} horizontal color={palette.secondary.main} />
+              <CategoryBarChart data={clientData} horizontal color={palette.secondary.main} valueLabel={(v) => v.toFixed(1)} />
             </ChartCard>
           )}
           <ChartCard title={t('report.chart.positionStructure')}>
-            <CategoryBarChart data={positionData} horizontal />
+            <CategoryBarChart data={positionData} horizontal valueLabel={(v) => String(v)} />
           </ChartCard>
           <ChartCard title={t('report.chart.levelStructure')}>
-            <CategoryBarChart data={levelData} horizontal />
+            <CategoryBarChart data={levelData} horizontal valueLabel={(v) => String(v)} />
           </ChartCard>
         </Box>
       )}

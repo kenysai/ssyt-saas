@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Bar, Column } from '@ant-design/charts'
+import { Column } from '@ant-design/charts'
 import { Box, Text } from '@/ui'
 import palette from '@/theme/palette'
 
@@ -13,9 +13,11 @@ interface CategoryBarChartProps {
   height?: number
   horizontal?: boolean
   color?: string
+  /** writes each value at the end of its bar, so the number is readable without the axis */
+  valueLabel?: (value: number) => string
 }
 
-export function CategoryBarChart({ data, height = 260, horizontal = false, color }: CategoryBarChartProps) {
+export function CategoryBarChart({ data, height = 260, horizontal = false, color, valueLabel }: CategoryBarChartProps) {
   const { t } = useTranslation()
 
   if (!data.length) {
@@ -40,10 +42,21 @@ export function CategoryBarChart({ data, height = 260, horizontal = false, color
     animate: false,
     data,
     style: { fill: color ?? palette.primary.main, radius: 6, maxWidth: 24 },
+    // the label sits outside the bar, so both directions need room for it past the value axis
+    ...(valueLabel
+      ? {
+          label: {
+            text: (d: BarPoint) => valueLabel(d.value),
+            position: horizontal ? 'right' : 'top',
+            style: { fill: palette.text.secondary, fontSize: 12 },
+          },
+          insetRight: 36,
+        }
+      : {}),
   }
 
   return horizontal ? (
-    <Bar {...common} xField="value" yField="name" axis={{ x: valueAxis, y: categoryAxis }} />
+    <Column {...common} xField="name" yField="value" coordinate={{ transform: [{ type: 'transpose' }] }} axis={{ x: categoryAxis, y: valueAxis }} />
   ) : (
     <Column {...common} xField="name" yField="value" axis={{ x: categoryAxis, y: valueAxis }} />
   )
