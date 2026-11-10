@@ -16,7 +16,7 @@ func TestCIGateUsesContainerToolsAndPreservesFailure(t *testing.T) {
 			setupCIMock(t, dir, `#!/bin/sh
 printf '%s\n' "$*" >> "$CI_COMMAND_LOG"
 case "$*" in
- *'run --rm --no-deps runner') exit "$CI_TEST_EXIT";;
+ *'run --name dgt-ci-ci-regression-runner --no-deps runner') exit "$CI_TEST_EXIT";;
  *'down --volumes --remove-orphans') exit 19;;
 esac
 exit 0
@@ -36,7 +36,12 @@ exit 0
 				t.Fatal(err)
 			}
 			calls := string(data)
-			for _, want := range []string{"--env-file /dev/null -p dgt-ci-ci-regression -f docker-compose.test.yml build runner", "up -d --wait postgres redis", "run --rm --no-deps runner", "down --volumes --remove-orphans"} {
+			copyAt := strings.Index(calls, "cp dgt-ci-ci-regression-runner:/workspace/frontend/test-results/.")
+			cleanupAt := strings.Index(calls, "down --volumes --remove-orphans")
+			if copyAt < 0 || copyAt > cleanupAt {
+				t.Fatalf("artifacts must be copied before cleanup: %s", calls)
+			}
+			for _, want := range []string{"--env-file /dev/null -p dgt-ci-ci-regression -f docker-compose.test.yml build runner", "up -d --wait postgres redis", "run --name dgt-ci-ci-regression-runner --no-deps runner", "down --volumes --remove-orphans"} {
 				if !strings.Contains(calls, want) {
 					t.Fatalf("missing %q in %s", want, calls)
 				}
@@ -48,6 +53,13 @@ exit 0
 func setupCIMock(t *testing.T, dir, docker string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(docker), 0700); err != nil {
+		t.Fatal(err)
+	}
+	mkdir, err := exec.LookPath("mkdir")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(mkdir, filepath.Join(dir, "mkdir")); err != nil {
 		t.Fatal(err)
 	}
 	dirname, err := exec.LookPath("dirname")

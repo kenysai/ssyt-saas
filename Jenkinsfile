@@ -237,7 +237,8 @@ pipeline {
             '''
         }
         always {
-            sh 'docker system prune -f --volumes=false || true'
+            archiveArtifacts artifacts: '.local/ci-artifacts/**/*', allowEmptyArchive: true
+            // Preserve build caches; clean them separately under a disk retention policy.
         }
     }
 }

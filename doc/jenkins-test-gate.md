@@ -41,3 +41,11 @@ runner 基础镜像默认使用 POSIX locale，Chromium 将中文下载文件名
 - 本次为本机 Docker 的 Linux arm64 验证，未在真实 Jenkins 节点执行，未合并到 main、推送或部署生产。Jenkins 节点仍须能访问 Docker daemon、镜像源、npm 审计服务和浏览器下载源。
 
 参考：[Compose 服务网络命名空间](https://docs.docker.com/reference/compose-file/services/)、[Docker 构建上下文忽略文件](https://docs.docker.com/build/concepts/context/#dockerignore-files)。
+
+## #1900 超时排查
+
+90 分钟总超时触发时，E2E 完成 118 项，其中 29 通过、89 失败；前端单元测试及接口集成测试已通过，生产部署尚未开始。旧 runner 自动删除，未导出 trace，无法从该日志确认首个失败的断言。
+
+在同一 Jenkins 主机使用相同 CI 镜像和独立 PostgreSQL/Redis，仅运行 allocation-changes.spec.ts，7/7 通过（32.1 秒）。该节点原生 arm64，Docker 可用总内存约 3.8 GiB，Jenkins 约占 830 MiB；资源压力是待验证假设，并非已确认根因。
+
+诊断调整：CI 在 3 项 E2E 失败后停止；runner 清理前通过 Docker API 导出 test-results、HTML 报告、后端日志及 runner 日志至 .local/ci-artifacts，由 Jenkins 归档。保留构建缓存，移除每次流水线结束的全局 prune。启动器退出码回归通过；本轮仅重跑上述 7 项 E2E，未宣称完整 208 项重新通过。

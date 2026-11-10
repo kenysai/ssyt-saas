@@ -14,6 +14,7 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   retries: 0,
+  maxFailures: process.env.CI ? 3 : undefined,
   timeout: 30_000,
   expect: { timeout: 7_000 },
   use: {

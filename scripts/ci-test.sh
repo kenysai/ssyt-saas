@@ -11,10 +11,18 @@ export POSTGRES_PASSWORD
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 project="dgt-ci-${BUILD_NUMBER:-$$}"
 export PG_CONTAINER="${project}-postgres"
+runner="${project}-runner"
+artifacts=".local/ci-artifacts/${project}"
+mkdir -p "$artifacts"
 compose() { docker compose --env-file /dev/null -p "$project" -f docker-compose.test.yml "$@"; }
 cleanup() {
   local status=$?
   trap - EXIT
+  # Copy via Docker API: Jenkins workspace paths need not exist on the daemon host.
+  docker cp "$runner:/workspace/frontend/test-results/." "$artifacts/test-results" 2>/dev/null || true
+  docker cp "$runner:/workspace/frontend/playwright-report/." "$artifacts/playwright-report" 2>/dev/null || true
+  docker cp "$runner:/workspace/.local/test-backend.log" "$artifacts/test-backend.log" 2>/dev/null || true
+  docker logs "$runner" > "$artifacts/runner.log" 2>&1 || true
   compose down --volumes --remove-orphans || true
   exit "$status"
 }
@@ -23,4 +31,4 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 compose build runner
 compose up -d --wait postgres redis
-compose run --rm --no-deps runner
+compose run --name "$runner" --no-deps runner
