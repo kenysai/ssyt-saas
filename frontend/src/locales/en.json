@@ -3915,6 +3915,9 @@
         "notes": "Notes"
       },
       "monthFormat": "{{year}}-{{month}}",
+      "chart": {
+        "title": "{{metric}} by month"
+      },
       "filter": {
         "range": "Month range",
         "metric": "Metric",
@@ -3945,7 +3948,9 @@
       "levelStructure": "Staff by Level",
       "unitStructure": "Headcount by Business Unit",
       "clientShare": "Effort by Client",
-      "clientShareTop": "Top {{n}} clients take {{pct}}% (full-time equivalents)",
+      "clientShareTop": "Top {{n}} clients take {{pct}}%",
+      "totalFte": "FTE",
+      "totalPeople": "people",
       "busy": "On a project",
       "idle": "Idle",
       "other": "Not project staff",

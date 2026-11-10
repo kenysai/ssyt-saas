@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Column } from '@ant-design/charts'
 import { Box, Text } from '@/ui'
 import palette from '@/theme/palette'
+import { CHART_FITS_ITS_BOX, useRefitOnResize } from './useRefitOnResize'
 
 interface BarPoint {
   name: string
@@ -19,6 +20,7 @@ interface CategoryBarChartProps {
 
 export function CategoryBarChart({ data, height = 260, horizontal = false, color, valueLabel }: CategoryBarChartProps) {
   const { t } = useTranslation()
+  const refit = useRefitOnResize()
 
   if (!data.length) {
     return (
@@ -38,6 +40,8 @@ export function CategoryBarChart({ data, height = 260, horizontal = false, color
   const categoryAxis = { line: false, tick: false, label: { style: { fill: palette.text.secondary, fontSize: 12 } } }
   const valueAxis = { ...categoryAxis, grid: true, gridStroke: palette.grey[100], gridLineDash: [4, 4] }
   const common = {
+    onReady: refit,
+    className: CHART_FITS_ITS_BOX,
     height,
     autoFit: true,
     animate: false,

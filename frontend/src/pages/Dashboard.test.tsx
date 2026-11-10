@@ -15,6 +15,17 @@ vi.mock('@/modules/report/components/charts/CategoryBarChart', () => ({
     <div>条形图{data.map((d) => `${d.name}=${d.value}`).join(',')}</div>
   ),
 }))
+vi.mock('@/modules/report/components/charts/DonutChart', () => ({
+  DonutChart: ({ data, centerCaption }: { data: { name: string; value: number }[]; centerCaption: string }) => (
+    <div>环形图{data.map((d) => `${d.name}=${d.value}`).join(',')}（中心:{centerCaption}）</div>
+  ),
+}))
+vi.mock('@/modules/report/components/charts/chartHeight', () => ({
+  // the height only decides the drawn size in a real browser; that the cards of a row end together, and the two
+  // rings with them, is what the browser check measures
+  CHART_HEIGHT: 340,
+  stackedBarHeight: () => 340,
+}))
 vi.mock('@/modules/report/components/charts/StackedBarChart', () => ({
   StackedBarChart: ({ categories, series }: { categories: string[]; series: { label: string; values: number[] }[] }) => (
     <div>
@@ -162,10 +173,24 @@ describe('Dashboard', () => {
     expect(screen.getByText(/空闲:1\/1\/1\/1\/1\/1\/1\/1\/4/)).toBeInTheDocument()
   })
 
+  it('draws a share of a few parts as a ring, and the long lists as bars', async () => {
+    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({}, {
+      level_structure: [{ label: 'junior', count: 2 }, { label: 'mid', count: 8 }],
+      position_structure: [{ label: '研发工程师', count: 439 }, { label: '质量保障工程师', count: 129 }],
+      client_share: [{ name: '滴滴出行科技有限公司', short_name: '滴滴', fte: 60 }],
+    }))
+    setup(['menu:employees', 'menu:projects'])
+    // the ring carries what its parts add up to, in the unit the caller counts in
+    expect(await screen.findByText(/环形图初级=2,中级=8（中心:总人数）/)).toBeInTheDocument()
+    expect(screen.getByText(/环形图滴滴=60（中心:全职当量）/)).toBeInTheDocument()
+    // 16 positions and a 9-row unit breakdown keep their names down the side of a bar chart
+    expect(screen.getByText(/条形图研发工程师=439,质量保障工程师=129/)).toBeInTheDocument()
+  })
+
   it('says how much of the effort rests on the two biggest clients', async () => {
     vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({}, { client_share: [{ name: 'A', short_name: '', fte: 60 }, { name: 'B', short_name: '', fte: 30 }, { name: 'C', short_name: '', fte: 10 }] }))
     setup(['menu:employees', 'menu:projects'])
-    expect(await screen.findByText('前 2 名客户占 90%（按全职当量折算）')).toBeInTheDocument()
+    expect(await screen.findByText('前 2 名客户占 90%')).toBeInTheDocument()
   })
 
   it('names a client by its short name in the chart, the full name only staying in the tooltip', async () => {

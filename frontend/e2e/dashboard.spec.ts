@@ -82,6 +82,112 @@ test.describe('dashboard', () => {
       await expect(page.getByText(t(`report.chart.${key}`))).toBeVisible()
     }
     await expect(page.getByText('招聘管道')).toHaveCount(0)
+
+    // the two rings of the row are the same size: each is as tall as its card has room for, and the list beside it
+    // takes a column of a fixed width, so neither ring is sized by the names of the other
+    const rings = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-testid="donut-ring"]')].map((ring) => {
+        const row = ring.parentElement as HTMLElement
+        const box = ring.getBoundingClientRect()
+        return {
+          fill: Math.round((box.height / row.getBoundingClientRect().height) * 100) / 100,
+          size: Math.round(box.width),
+        }
+      }),
+    )
+    expect(rings).toHaveLength(2)
+    // a ring of a fixed size in a taller card leaves bands of empty card above and below it
+    for (const { fill } of rings) expect(fill).toBeGreaterThan(0.75)
+    expect(Math.abs(rings[0].size - rings[1].size)).toBeLessThanOrEqual(2)
+  })
+
+  test('the charts come along with the window as it is dragged, and are drawn sharp once it stops', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByText(t('report.chart.unitStructure'))).toBeVisible()
+
+    // read on every frame of the drag: what the chart was drawn at (raster), what the box it sits in now is, and the
+    // drawing's own width. A drag is a run of small moves, and between two of them the drawing is stretched to the
+    // box — that is what is seen as the chart coming along with the window rather than waiting for it to stop.
+    await page.evaluate(() => {
+      type Sample = { content: number; rendered: number; raster: number; out: number; squash: number }
+      const page = window as unknown as { __log: Sample[]; __sampling: number }
+      const cards = [...document.querySelectorAll('[data-testid="structure-grid"] > *')] as HTMLElement[]
+      page.__log = []
+      const tick = () => {
+        const canvas = cards[0]?.querySelector('canvas')
+        const ring = cards[1]?.querySelector('[data-testid="donut-ring"] canvas')
+        const drawnIn = cards[0] ? Math.round(cards[0].getBoundingClientRect().width) - 32 : 0 // the card's own padding
+        if (canvas) {
+          const rendered = Math.round(canvas.getBoundingClientRect().width)
+          const ringBox = ring?.getBoundingClientRect()
+          page.__log.push({
+            content: drawnIn,
+            rendered,
+            raster: canvas.width,
+            out: rendered - drawnIn,
+            squash: ringBox ? Math.round(Math.abs(ringBox.width - ringBox.height)) : 0,
+          })
+        }
+        page.__sampling = requestAnimationFrame(tick)
+      }
+      page.__sampling = requestAnimationFrame(tick)
+    })
+    const frames = () =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __log: { content: number; rendered: number; raster: number; out: number; squash: number }[] })
+            .__log,
+      )
+    const stop = async () => {
+      const log = await frames()
+      await page.evaluate(() => cancelAnimationFrame((window as unknown as { __sampling: number }).__sampling))
+      return log
+    }
+
+    for (const width of [1400, 1360, 1320, 1280, 1240, 1200]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.waitForTimeout(45)
+    }
+    const dragged = await stop()
+    expect(dragged.length).toBeGreaterThan(3)
+    // it came along with the window: at no frame did the drawing hang out of the card it is in, which it used to do
+    // for the whole drag and then stop doing all at once
+    expect(Math.max(...dragged.map((f) => f.out))).toBeLessThanOrEqual(2)
+    expect(new Set(dragged.map((f) => f.rendered)).size).toBeGreaterThanOrEqual(3)
+    // the ring is drawn into a square box and is stretched to it, so the circle stays a circle rather than an ellipse
+    expect(Math.max(...dragged.map((f) => f.squash))).toBeLessThanOrEqual(1)
+
+    // the four cards are one size: a chart's drawn width must not be what holds a card open
+    const cards = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-testid="structure-grid"] > *')].map((card) =>
+        Math.round(card.getBoundingClientRect().width),
+      ),
+    )
+    expect(cards).toHaveLength(4)
+    expect(Math.max(...cards) - Math.min(...cards)).toBeLessThanOrEqual(1)
+
+    // and once the window has stopped, every chart is drawn again at the size of the box it is in: the stretched
+    // drawing is replaced by a sharp one rather than left blurred
+    await expect
+      .poll(async () => (await frames()).at(-1)?.raster)
+      .toBeGreaterThan(0)
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const canvases = [...document.querySelectorAll('[data-testid="structure-grid"] > *')].map((card) =>
+            card.querySelector('canvas'),
+          )
+          if (canvases.length !== 4 || canvases.some((canvas) => !canvas)) return 99
+          return Math.max(
+            ...canvases.map((canvas) =>
+              Math.abs(Math.round(canvas!.getBoundingClientRect().width) - canvas!.width),
+            ),
+          )
+        }),
+      )
+      // the raster is the width of the box it is drawn in, to the pixel: a chart still waiting to be drawn keeps the
+      // width it had, and one left stretched would be blurred for good
+      .toBeLessThanOrEqual(2)
   })
 
   test('the headline figures open their lists', async ({ page }) => {

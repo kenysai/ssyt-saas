@@ -3881,6 +3881,9 @@
         "notes": "备注"
       },
       "monthFormat": "{{year}}年{{month}}月",
+      "chart": {
+        "title": "{{metric}}月度趋势"
+      },
       "filter": {
         "range": "月份范围",
         "metric": "指标",
@@ -3911,7 +3914,9 @@
       "levelStructure": "等级结构",
       "unitStructure": "事业部人力",
       "clientShare": "客户人力占比",
-      "clientShareTop": "前 {{n}} 名客户占 {{pct}}%（按全职当量折算）",
+      "clientShareTop": "前 {{n}} 名客户占 {{pct}}%",
+      "totalFte": "全职当量",
+      "totalPeople": "总人数",
       "busy": "在岗",
       "idle": "空闲",
       "other": "非项目人员",

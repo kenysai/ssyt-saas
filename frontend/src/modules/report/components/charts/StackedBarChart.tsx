@@ -2,6 +2,8 @@ import { useTranslation } from 'react-i18next'
 import { Column } from '@ant-design/charts'
 import { Box, Text } from '@/ui'
 import palette from '@/theme/palette'
+import { STACKED_ROW_HEIGHT, stackedBarHeight, CHART_HEIGHT } from './chartHeight'
+import { CHART_FITS_ITS_BOX, useRefitOnResize } from './useRefitOnResize'
 
 export interface StackedBarSeries {
   label: string
@@ -14,11 +16,10 @@ interface StackedBarChartProps {
   series: StackedBarSeries[]
 }
 
-const ROW_HEIGHT = 30
-
 // Horizontal bars, one row per category, each split into the series (one segment per series, same order for all).
 export function StackedBarChart({ categories, series }: StackedBarChartProps) {
   const { t } = useTranslation()
+  const refit = useRefitOnResize()
 
   if (!categories.length) {
     return (
@@ -39,7 +40,11 @@ export function StackedBarChart({ categories, series }: StackedBarChartProps) {
     // Columns turned on their side rather than the Bar chart: Bar passes `style.maxWidth` through a
     // path that ignores it once the bars are stacked, so a single category would come out full height.
     <Column
-      height={Math.max(260, categories.length * ROW_HEIGHT + 70)}
+      onReady={refit}
+      className={CHART_FITS_ITS_BOX}
+      // the height the band shares, unless the company has more 事业部 than the band has rows for: then the chart
+      // grows rather than squeezing the rows into each other
+      height={Math.max(CHART_HEIGHT, stackedBarHeight(categories.length))}
       autoFit
       animate={false}
       data={data}
@@ -48,7 +53,7 @@ export function StackedBarChart({ categories, series }: StackedBarChartProps) {
       colorField="series"
       stack
       coordinate={{ transform: [{ type: 'transpose' }] }}
-      style={{ maxWidth: ROW_HEIGHT - 8 }}
+      style={{ maxWidth: STACKED_ROW_HEIGHT - 8 }}
       // the series keep the colours the caller gave them, in the order it gave them
       scale={{ color: { domain: series.map((s) => s.label), range: series.map((s) => s.color) } }}
       axis={{

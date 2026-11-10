@@ -13,7 +13,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { CategoryBarChart } from '@/modules/report/components/charts/CategoryBarChart'
+import { DonutChart } from '@/modules/report/components/charts/DonutChart'
 import { StackedBarChart } from '@/modules/report/components/charts/StackedBarChart'
+import { CHART_HEIGHT } from '@/modules/report/components/charts/chartHeight'
 import { DashboardAttention, type AttentionItem } from '@/modules/report/components/DashboardAttention'
 import { DashboardKpiCard } from '@/modules/report/components/DashboardKpiCard'
 import { reportApi } from '@/modules/report/api'
@@ -26,7 +28,9 @@ import palette from '@/theme/palette'
 import { Box, Text, mergeSx } from '@/ui'
 
 // The outlined panel the theme gave MUI's cards, with the padding its card content had.
-const CARD = { border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper', p: 2 } as const
+// minWidth 0 because these cards are grid items: the width a chart drew at is otherwise the narrowest the card can
+// be, so a narrower window left the bar charts their old width and only the rings shrank with their cards.
+const CARD = { border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper', p: 2, minWidth: 0 } as const
 // One row of "ending soon", as MUI's list item button was: the whole row is the button, with the same hover tint.
 const ENDING_ROW = {
   width: '100%',
@@ -48,14 +52,24 @@ const ENDING_ROW = {
 // MUI's chip colours in antd's names: primary is the blue tag, secondary the purple one, info the processing one.
 const WORKBENCH_TAG_COLOR = { primary: 'blue', secondary: 'purple', info: 'processing', success: 'success' } as const
 
-// A chart of its own, in the same panel as the rest of the page. It takes the height its chart needs
-// rather than the height of the tallest card in its row, which would leave a band of empty card under it.
-function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
+// A chart of its own, in the same panel as the rest of the page. Every chart of the band is given the same height
+// (CHART_HEIGHT), so the four cards end together; a card that took the height of its own chart instead came out
+// shorter than the card beside it.
+// `hint` is a remark about the whole chart, written on the title line so that every chart below starts at the same
+// height: a caption of its own above the chart pushed that one chart down and left the cards ragged.
+function ChartCard({ title, hint, children }: { title: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
     <Box sx={CARD}>
-      <Text variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5 }}>
-        {title}
-      </Text>
+      <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, mb: 1.5 }}>
+        <Text variant="subtitle2" sx={{ fontWeight: 600 }}>
+          {title}
+        </Text>
+        {hint != null && (
+          <Text variant="caption" color="text.secondary">
+            {hint}
+          </Text>
+        )}
+      </Box>
       {children}
     </Box>
   )
@@ -355,7 +369,14 @@ export function Dashboard() {
       )}
 
       {showEmployees && (
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, alignItems: 'start', gap: 2 }}>
+        <Box
+          data-testid="structure-grid"
+          sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1fr)' }, alignItems: 'start', gap: 2 }}
+        >
+          {/* two charts to a row once there is room for one beside the other: at 900px a column is barely 300px
+              wide, which leaves a ring no room for the names beside it and squeezes the labels of a bar chart */}
+          {/* the four charts take one height, so their cards end together and the two rings, which are as tall as
+              their card has room for, come out the same size */}
           <ChartCard title={t('report.chart.unitStructure')}>
             <StackedBarChart
               categories={units.map((u) => u.name)}
@@ -367,20 +388,24 @@ export function Dashboard() {
             />
           </ChartCard>
           {showProjects && (
-            <ChartCard title={t('report.chart.clientShare')}>
-              {clientTotal > 0 && (
-                <Text variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
-                  {t('report.chart.clientShareTop', { n: LEAD_CLIENTS, pct: Math.round((clientLead / clientTotal) * 100) })}
-                </Text>
-              )}
-              <CategoryBarChart data={clientData} horizontal color={palette.secondary.main} valueLabel={(v) => v.toFixed(1)} />
+            <ChartCard
+              title={t('report.chart.clientShare')}
+              hint={clientTotal > 0 ? t('report.chart.clientShareTop', { n: LEAD_CLIENTS, pct: Math.round((clientLead / clientTotal) * 100) }) : undefined}
+            >
+              {/* the ring is as tall as the stacked chart beside it, so the two cards of the row end together */}
+              <DonutChart
+                data={clientData}
+                height={CHART_HEIGHT}
+                valueLabel={(v) => v.toFixed(1)}
+                centerCaption={t('report.chart.totalFte')}
+              />
             </ChartCard>
           )}
           <ChartCard title={t('report.chart.positionStructure')}>
-            <CategoryBarChart data={positionData} horizontal valueLabel={(v) => String(v)} />
+            <CategoryBarChart data={positionData} height={CHART_HEIGHT} horizontal valueLabel={(v) => String(v)} />
           </ChartCard>
           <ChartCard title={t('report.chart.levelStructure')}>
-            <CategoryBarChart data={levelData} horizontal valueLabel={(v) => String(v)} />
+            <DonutChart data={levelData} height={CHART_HEIGHT} valueLabel={(v) => String(v)} centerCaption={t('report.chart.totalPeople')} />
           </ChartCard>
         </Box>
       )}
