@@ -2,6 +2,7 @@
 # Jenkins needs only Docker/Compose, Bash and OpenSSL; tools run in the runner image.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. ./scripts/ci-retry.sh
 for tool in docker openssl; do command -v "$tool" >/dev/null || { echo "Required CI tool missing: $tool" >&2; exit 1; }; done
 docker compose version >/dev/null
 # Do not load a previous deployment's .env from the Jenkins workspace.
@@ -29,6 +30,6 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-compose build runner
+ci_retry compose build runner
 compose up -d --wait postgres redis
 compose run --name "$runner" --no-deps runner
