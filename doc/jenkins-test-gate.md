@@ -49,3 +49,9 @@ runner 基础镜像默认使用 POSIX locale，Chromium 将中文下载文件名
 在同一 Jenkins 主机使用相同 CI 镜像和独立 PostgreSQL/Redis，仅运行 allocation-changes.spec.ts，7/7 通过（32.1 秒）。该节点原生 arm64，Docker 可用总内存约 3.8 GiB，Jenkins 约占 830 MiB；资源压力是待验证假设，并非已确认根因。
 
 诊断调整：CI 在 3 项 E2E 失败后停止；runner 清理前通过 Docker API 导出 test-results、HTML 报告、后端日志及 runner 日志至 .local/ci-artifacts，由 Jenkins 归档。保留构建缓存，移除每次流水线结束的全局 prune。启动器退出码回归通过；本轮仅重跑上述 7 项 E2E，未宣称完整 208 项重新通过。
+
+## #1901 测试端口冲突
+
+本轮前端 1739 项测试及接口测试通过，E2E 启动前 Fake AI 绑定 127.0.0.1:38190 失败（address already in use）。Linux 临时端口范围 32768–60999 覆盖测试固定端口，原先没有保留端口；出站连接占用是待验证原因，原容器已删除，无法确认当时进程。
+
+在共享网络命名空间的拥有者 PostgreSQL 服务设置 ip_local_reserved_ports，保留 35273、38110、38170、38190，避免出站连接自动分配这些端口。已通过 ssh lunar 在独立容器确认该 sysctl 可用；真实流水线验证结果后续补记。

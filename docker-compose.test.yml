@@ -3,6 +3,10 @@ services:
   postgres:
     image: postgres:15-alpine
     container_name: ${PG_CONTAINER:?}
+    # This service owns the shared network namespace. Keep outbound ephemeral
+    # connections from taking the fixed Vite/backend/fake-service ports.
+    sysctls:
+      net.ipv4.ip_local_reserved_ports: '35273,38110,38170,38190'
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
