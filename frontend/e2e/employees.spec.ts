@@ -113,7 +113,7 @@ test.describe('employees', () => {
     const row = gridRow(page, name)
     await expect(row).toBeVisible()
     await expect(page.getByRole('columnheader', { name: t('common.label.actions') })).toBeInViewport({ ratio: 1 })
-    for (const icon of ['EditIcon', 'DeleteIcon']) await expect(row.getByTestId(icon)).toBeInViewport({ ratio: 1 })
+    for (const action of ['edit', 'delete']) await expect(row.getByRole('button', { name: t(`common.action.${action}`), exact: true })).toBeInViewport({ ratio: 1 })
     await expect(row.locator('[data-field="employee_no"]')).toBeInViewport({ ratio: 1 })
     await expect(row.locator('[data-field="employee_no"]')).toHaveText(employee.employee_no)
 
@@ -240,7 +240,7 @@ test.describe('employees: workplace and Base地', () => {
     await expect(row.locator('[data-field="base_city"]')).toHaveText(customCity)
 
     // ---- edit: pick the other workplace and a city from the list
-    await row.getByTestId('EditIcon').click()
+    await row.getByRole('button', { name: t('common.action.edit'), exact: true }).click()
     dialog = page.getByRole('dialog')
     await expect(muiSelect(dialog, t('employee.field.workplace'))).toHaveText(wpMain.name)
     await expect(dialog.getByRole('combobox', { name: t('employee.field.baseCity') })).toHaveValue(customCity)
@@ -254,7 +254,7 @@ test.describe('employees: workplace and Base地', () => {
     await expect(row.locator('[data-field="base_city"]')).toHaveText('上海')
 
     // ---- a company change keeps the workplace, and every company's workplaces stay offered
-    await row.getByTestId('EditIcon').click()
+    await row.getByRole('button', { name: t('common.action.edit'), exact: true }).click()
     dialog = page.getByRole('dialog')
     await muiSelect(dialog, t('employee.field.company')).click()
     await page.getByRole('option', { name: other.name, exact: true }).click()
