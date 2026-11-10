@@ -267,6 +267,8 @@ docker run -d \
 
 测试门禁通过 `bash scripts/ci-test.sh` 启动独立容器。Jenkins 节点需要 Docker CLI、Compose v2、Bash 和 OpenSSL；无需预装 Go、Node、npm、migrate 或浏览器。固定版本工具链见 `scripts/Dockerfile.ci`。测试 PostgreSQL、Redis 和 runner 共用私有网络命名空间，不发布宿主机端口，不读取生产环境文件；每次构建使用独立 Compose 项目并在退出时清理。源码随 runner 镜像复制，不要求 Jenkins 工作区路径与 Docker 宿主机一致。测试构建上下文通过专用 dockerignore 排除环境文件、登录态和本地依赖。CI 的 Go 编译/测试并行度及 Vitest worker 上限设为 2，避免按共享宿主机 CPU 数量启动过多进程。
 
+**依赖和浏览器复用：** npm 依赖、Chromium 及系统库预装在按锁文件构建的 runner 镜像层，普通源码修改不重复安装；npm 下载使用 BuildKit 缓存，Go 编译使用外部卷 `dgt-ci-go-build-cache`。每次仍实际执行全部测试和联网审计，测试数据库按构建隔离并删除。维护与实测数据见 [Jenkins 测试门禁：CI 依赖复用](jenkins-test-gate.md#ci-依赖复用)。#1909 已验证完整测试及实际部署成功；源码变化探针镜像构建 10 秒，业务 E2E 仍约 6.8 分钟，不代表整次发布只需 10 秒。
+
 **初始化 Jenkins：**
 
 1. 访问 `http://localhost:8090`
