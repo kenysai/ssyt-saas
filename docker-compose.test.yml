@@ -16,8 +16,10 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
-    tmpfs:
-      - /var/lib/postgresql/data
+    # Keep database pages reclaimable on the 4 GiB Jenkins Docker VM. A tmpfs
+    # database retains hundreds of MiB while Vite and Chromium need that memory.
+    volumes:
+      - test-postgres:/var/lib/postgresql/data
   redis:
     image: redis:7-alpine
     network_mode: service:postgres
@@ -46,3 +48,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     shm_size: 1gb
+
+volumes:
+  # Project-scoped and removed by the launcher's `down --volumes` cleanup.
+  test-postgres:
