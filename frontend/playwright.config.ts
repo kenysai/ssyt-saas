@@ -7,6 +7,7 @@ import { AUTH_FILE, BACKEND_URL, OUTPUT_SUFFIX, WEB_ORIGIN, WEB_PORT } from './e
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: process.env.E2E_PREVIEW ? ['**/dev-server-security.spec.ts'] : undefined,
   globalSetup: './e2e/global-setup.ts',
   outputDir: `./test-results${OUTPUT_SUFFIX}`,
   reporter: [['list'], ['html', { open: 'never', outputFolder: `playwright-report${OUTPUT_SUFFIX}` }]],
@@ -27,7 +28,7 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
   webServer: {
-    command: 'npx vite',
+    command: process.env.E2E_PREVIEW ? 'npx vite preview' : 'npx vite',
     url: WEB_ORIGIN,
     // never reuse: a server already on the test Vite port may proxy to another backend than this slot's
     reuseExistingServer: false,

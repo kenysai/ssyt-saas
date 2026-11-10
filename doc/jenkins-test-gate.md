@@ -55,3 +55,13 @@ runner 基础镜像默认使用 POSIX locale，Chromium 将中文下载文件名
 本轮前端 1739 项测试及接口测试通过，E2E 启动前 Fake AI 绑定 127.0.0.1:38190 失败（address already in use）。Linux 临时端口范围 32768–60999 覆盖测试固定端口，原先没有保留端口；出站连接占用是待验证原因，原容器已删除，无法确认当时进程。
 
 在共享网络命名空间的拥有者 PostgreSQL 服务设置 ip_local_reserved_ports，保留 35273、38110、38170、38190，避免出站连接自动分配这些端口。已通过 ssh lunar 在独立容器确认该 sysctl 可用；真实流水线验证结果后续补记。
+
+## #1902–#1905 实际 Jenkins 验证
+
+#1902 npm 审计连接中断，#1903 Docker Hub 元数据查询超时，已为外部步骤加入最多 3 次重试，失败仍阻止发布。
+
+#1904 原 E2E 故障复现：前两项 page.goto 在 30 秒内未完成；现场可用内存约 193 MiB，内存 full pressure 约 38%，Vite 占约 1 GiB，tmpfs 测试数据库占约 604 MiB。测试数据库改用构建独立、退出删除的磁盘卷后，#1905 达到 206/208 通过（16.7 分钟），但还有两个 30 秒超时。
+
+为降低共享节点中的开发模块转换成本，CI 改为先生产构建；2 项 Host/CORS 检查仍使用开发服务器，206 项业务测试使用生产预览及相同 API 代理。保持原业务断言、单 worker、零重试及超时。本地 TypeScript/构建与 206 项业务测试清单验证通过；最终真实发布结果待后续流水线确认。
+
+Jenkins 备份目录已准备于持久化挂载 /var/jenkins_home/deploy-backups/dgt-saas（工作区之外），默认 /var/backups/dgt-saas 指向该目录；重建 Jenkins 容器时须恢复该路径或设置 DEPLOY_BACKUP_DIR 指向持久化目录。

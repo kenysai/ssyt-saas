@@ -66,6 +66,12 @@ export default defineConfig({
     css: false,
     testTimeout: 20000, // heavy dialog tests pass in 2-3s alone but exceed 5s when the gate runs on a loaded machine
   },
+  preview: {
+    port: devPort,
+    strictPort: true,
+    host: '127.0.0.1',
+    proxy: { '/api': { target: apiTarget, changeOrigin: true } },
+  },
   server: {
     port: devPort,
     strictPort: true,
