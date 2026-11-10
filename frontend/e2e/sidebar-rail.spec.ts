@@ -5,7 +5,7 @@ import { t } from './helpers'
 test.describe('collapsed sidebar', () => {
   test('pointing at an entry with a sub-menu opens it beside the rail; a choice goes there and closes it', async ({ page }) => {
     await page.goto('/')
-    await page.getByTestId('ChevronLeftIcon').first().click()
+    await page.getByRole('button', { name: t('nav.collapseSidebar'), exact: true }).click()
 
     const entry = page.getByRole('button', { name: t('nav.allocation') })
     await entry.hover()
@@ -34,7 +34,7 @@ test.describe('collapsed sidebar', () => {
     const logo = page.getByRole('img', { name: '盛世云图' })
     await expect(logo).toBeVisible()
 
-    await page.getByTestId('ChevronLeftIcon').first().click()
+    await page.getByRole('button', { name: t('nav.collapseSidebar'), exact: true }).click()
     await page.mouse.move(700, 500)
     // the full logo has gone; the mark (no text) stays in its place
     await expect(logo).toHaveCSS('opacity', '0')

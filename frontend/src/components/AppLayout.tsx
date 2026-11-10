@@ -401,6 +401,7 @@ export function AppLayout() {
         {!isMobile && (
           <IconButton
             className="rail-toggle"
+            aria-label={t(collapsed ? 'nav.expandSidebar' : 'nav.collapseSidebar')}
             onClick={() => setCollapsed(!collapsed)}
             size="small"
             sx={{
