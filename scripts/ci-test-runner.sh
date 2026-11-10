@@ -4,8 +4,8 @@ cd /workspace
 . ./scripts/ci-retry.sh
 cleanup() { ./scripts/test-backend.sh down || true; }
 trap cleanup EXIT
-ci_retry npm --prefix frontend ci
+# Installation and browser dependencies are already in the lockfile-based image
+# layer. Query advisories live on every build, even when dependencies are cached.
 ci_retry npm --prefix frontend audit --audit-level=moderate
-(cd frontend && ci_retry npx playwright install --with-deps chromium)
 make test-all
-npm --prefix frontend run build
+# test-e2e.sh already checks TypeScript and builds the production app before E2E.

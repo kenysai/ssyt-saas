@@ -30,6 +30,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+docker volume create dgt-ci-go-build-cache >/dev/null
 ci_retry compose build runner
 compose up -d --wait postgres redis
 compose run --name "$runner" --no-deps runner

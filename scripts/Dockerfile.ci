@@ -15,6 +15,13 @@ ENV GOTOOLCHAIN=go1.24.1 TEST_SKIP_ROOT_ENV=1
 # Chromium uses the process locale when converting suggested download filenames.
 # Debian provides C.UTF-8 without generating language-specific locales.
 ENV LANG=C.UTF-8 LC_ALL=C.UTF-8
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 WORKDIR /workspace
+# Dependency layers survive application source changes. The lockfile controls
+# both npm packages and the exact browser revision installed by Playwright.
+COPY scripts/ci-retry.sh /usr/local/lib/dgt-ci-retry.sh
+COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./frontend/
+RUN --mount=type=cache,id=dgt-ci-npm,target=/root/.npm \
+    bash -c '. /usr/local/lib/dgt-ci-retry.sh; cd frontend; ci_retry npm ci && ci_retry npx playwright install --with-deps chromium'
 COPY . .
 CMD ["bash", "scripts/ci-test-runner.sh"]

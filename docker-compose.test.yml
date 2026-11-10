@@ -43,12 +43,18 @@ services:
       CI: 'true'
       GOMAXPROCS: '2'
       GOFLAGS: '-p=2'
+      GOCACHE: /go-build-cache
       TEST_DB_PORT: '5432'
       TEST_REDIS_URL: redis://localhost:6379/14
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - go-build-cache:/go-build-cache
     shm_size: 1gb
 
 volumes:
+  # External: launcher cleanup removes test data, never this compilation cache.
+  go-build-cache:
+    external: true
+    name: dgt-ci-go-build-cache
   # Project-scoped and removed by the launcher's `down --volumes` cleanup.
   test-postgres:

@@ -65,3 +65,14 @@ runner 基础镜像默认使用 POSIX locale，Chromium 将中文下载文件名
 为降低共享节点中的开发模块转换成本，CI 改为先生产构建；2 项 Host/CORS 检查仍使用开发服务器，206 项业务测试使用生产预览及相同 API 代理。保持原业务断言、单 worker、零重试及超时。本地 TypeScript/构建与 206 项业务测试清单验证通过；最终真实发布结果待后续流水线确认。
 
 Jenkins 备份目录已准备于持久化挂载 /var/jenkins_home/deploy-backups/dgt-saas（工作区之外），默认 /var/backups/dgt-saas 指向该目录；重建 Jenkins 容器时须恢复该路径或设置 DEPLOY_BACKUP_DIR 指向持久化目录。
+
+## CI 依赖复用
+
+- Dockerfile 在复制业务源码前，仅复制 frontend/package.json、package-lock.json、.npmrc，安装锁定依赖和相应 Chromium 及系统库。PLAYWRIGHT_BROWSERS_PATH 固定为 /opt/playwright，随镜像保留。源码变化不会使依赖安装层失效；锁文件、Node/基础镜像或安装步骤变化会重新安装。
+- npm 下载使用 BuildKit 缓存（dgt-ci-npm）；锁文件变化仍能复用已下载且校验完整性的包。
+- Go 编译使用外部命名卷 dgt-ci-go-build-cache。launcher 自动创建；compose down --volumes 只移除本轮测试数据卷，不移除此缓存。Go 自身按工具链、平台及源码校验缓存。
+- 单元测试添加 -count=1，接口和转换器原本已有 -count=1；持久化编译缓存不代表跳过测试。每轮仍联网执行 npm audit。
+- 浏览器、系统库和 node_modules 不再在 runner 启动时重复安装；E2E 前已完成 TypeScript 和生产构建，移除门禁结束后的重复构建。生产镜像仍按原流程独立构建。
+- 首次构建或依赖变更需要填充缓存。缓存是可丢弃的提速数据，不能保存数据库、登录态或生产配置。磁盘维护时可在 CI 空闲期间清理 BuildKit 缓存和 Go 缓存卷，下次会重建。
+
+真实 Jenkins 冷构建、源码变化后的依赖层复用及完整测试结果将在本轮验证后记录。
