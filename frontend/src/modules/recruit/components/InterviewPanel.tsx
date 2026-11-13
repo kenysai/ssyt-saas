@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Alert, Button, Spin, Tag } from 'antd'
+import { Alert, Button, Tag } from 'antd'
 import {
   CheckSquareOutlined as RecordIcon, ClockCircleOutlined as PendingIcon, PlusOutlined as AddIcon, ProjectOutlined as JobIcon,
 } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'
-import { Box, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 import palette from '@/theme/palette'
 import { interviewApi, type CandidateDetail, type Interview } from '../api'
 import { groupInterviewsByJob, nextRoundNumber, type InterviewFormMode } from '../interviewUtils'
@@ -74,9 +74,7 @@ export function InterviewPanel({ candidate, canEdit }: InterviewPanelProps) {
       {canEdit && inPool && <Alert type="info" title={t('recruit.message.poolNoInterview')} />}
 
       {isLoading && (
-        <Box role="progressbar" aria-label={t('common.label.loading')} sx={{ py: 4, display: 'flex', justifyContent: 'center' }}>
-          <Spin />
-        </Box>
+        <Loading sx={{ py: 4 }} />
       )}
       {!isLoading && loadFailed && <LoadErrorAlert onRetry={() => queryClient.invalidateQueries({ queryKey: ['interviews'] })} />}
       {!isLoading && !loadFailed && interviews.length === 0 && (

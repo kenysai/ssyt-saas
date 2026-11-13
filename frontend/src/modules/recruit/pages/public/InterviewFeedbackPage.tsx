@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Alert, Button, Input, Spin } from 'antd'
+import { Alert, Button, Input } from 'antd'
 import {
   CheckCircleOutlined as DoneIcon, CloseCircleOutlined as WarnIcon, SendOutlined as SendIcon,
 } from '@ant-design/icons'
@@ -8,7 +8,7 @@ import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { PublicLayout } from '@/layouts/PublicLayout'
-import { Box, Field, Text } from '@/ui'
+import { Box, Field, Loading, Text } from '@/ui'
 import palette from '@/theme/palette'
 import { feedbackPublicApi, type FeedbackRecommendation, type FeedbackSubmittedView, type FeedbackView, type SubmitFeedbackRequest } from '../../api'
 import { FeedbackBackground } from '../../components/FeedbackBackground'
@@ -95,8 +95,7 @@ export function InterviewFeedbackPage() {
   if (isLoading) {
     content = (
       <Box sx={{ textAlign: 'center', py: 8 }}>
-        <Spin size="small" />
-        <Text color="text.secondary" sx={{ mt: 1 }}>{t('common.message.loading')}</Text>
+        <Loading size="small" />
       </Box>
     )
   } else if (state === 'expired') {

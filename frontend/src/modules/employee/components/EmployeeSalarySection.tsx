@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Input, Modal, Select, Tag, Tooltip } from 'antd'
 import { DeleteOutlined as DeleteOutlineIcon } from '@ant-design/icons'
 import { ConfirmDialog, useToast } from '@/components'
-import { Box, Field, Text } from '@/ui'
+import { Box, Field, Loading, Text } from '@/ui'
 import { apiErrorMessage } from '@/utils/apiError'
 import { employeeApi, type EmployeeSalaryRecord } from '../api'
 
@@ -68,7 +68,7 @@ export function EmployeeSalarySection({ employeeId, canEdit }: Props) {
   const valid = Number(form.salary) > 0 && !!form.effective_date
 
   if (isError) return <Text variant="body2" color="error">{t('employee.hr.loadError')}</Text>
-  if (!data) return <Text variant="body2" color="text.secondary">{t('common.message.loading')}</Text>
+  if (!data) return <Loading size="small" />
 
   return (
     <Box>

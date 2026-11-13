@@ -4,7 +4,7 @@ import { CalendarOutlined as NoShowIcon, CheckCircleOutlined as CheckIcon, Clock
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import palette from '@/theme/palette'
-import { Box, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
 import { ReportLayout } from '@/modules/report/components/ReportLayout'
 import { recruitReportApi, type DayCandidate } from '../api'
@@ -99,7 +99,7 @@ export function DailyTab({ onOpenCandidate }: TabProps) {
     >
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pb: 1 }}>
         {failed && <LoadErrorAlert onRetry={refresh} />}
-        {isLoading && !data && <Text color="text.secondary">{t('common.message.loading')}</Text>}
+        {isLoading && !data && <Loading size="small" />}
         {data && (
           <>
             <KpiRow>

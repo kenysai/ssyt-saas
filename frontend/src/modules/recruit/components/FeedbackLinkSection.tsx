@@ -10,7 +10,7 @@ import { useToast } from '@/components'
 import { employeeApi } from '@/modules/employee/api'
 import { wecomApi } from '@/modules/wecom/api'
 import { apiErrorMessage } from '@/utils/apiError'
-import { Box, Field, Text } from '@/ui'
+import { Box, Field, Loading, Text } from '@/ui'
 import palette from '@/theme/palette'
 import { interviewApi, type FeedbackToken, type Interview } from '../api'
 import { buildFeedbackCopyText, feedbackLinkState, pickBlessing } from '../interviewUtils'
@@ -257,10 +257,7 @@ export function FeedbackLinkSection({ candidateId, candidateName, jobTitle, inte
       >
         <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           {wecomMatching && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Spin size="small" />
-              <Text variant="caption" color="text.secondary">{t('common.message.loading')}</Text>
-            </Box>
+            <Loading size="small" sx={{ justifyContent: 'flex-start' }} />
           )}
           {!wecomMatching && wecomMatchState === 'matched' && (
             <Alert

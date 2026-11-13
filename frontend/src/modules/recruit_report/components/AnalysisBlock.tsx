@@ -3,7 +3,7 @@ import { Button, Select, Spin } from 'antd'
 import { DownloadOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
-import { Box, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 
 interface AnalysisBlockProps {
   title: string
@@ -37,7 +37,7 @@ export function AnalysisBlock({ title, hint, testId, controls, onExport, exporti
         </Box>
       </Box>
       <Text variant="caption" color="text.secondary" component="div" sx={{ mb: 1.5 }}>{hint}</Text>
-      {failed ? <LoadErrorAlert onRetry={onRetry} /> : loading ? <Text color="text.secondary">{t('common.message.loading')}</Text> : children}
+      {failed ? <LoadErrorAlert onRetry={onRetry} /> : loading ? <Loading size="small" /> : children}
     </Box>
   )
 }

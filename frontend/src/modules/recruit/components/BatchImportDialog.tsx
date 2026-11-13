@@ -4,7 +4,7 @@ import { CloseOutlined as CloseIcon, DeleteOutlined as RemoveIcon, UploadOutline
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
-import { Box, Field, Text } from '@/ui'
+import { Box, Field, Loading, Text } from '@/ui'
 import palette from '@/theme/palette'
 import { RESERVE_DIRECTIONS, RESERVE_REASONS, batchApi, jobApi, type BatchLog, type Job } from '../api'
 import { batchLogText } from '../analysis'
@@ -364,7 +364,7 @@ export function BatchImportDialog({ onClose, onOpenCandidate, defaultScope = 'pi
               )}
             </>
           )}
-          {!progress && !progressQuery.isError && <Box role="progressbar" aria-label={t('common.label.loading')} sx={{ display: 'flex', justifyContent: 'center', p: 4 }}><Spin /></Box>}
+          {!progress && !progressQuery.isError && <Loading sx={{ p: 4 }} />}
         </Box>
       )}
     </Modal>

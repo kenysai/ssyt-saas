@@ -6,7 +6,7 @@ import {
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { PublicLayout } from '@/layouts/PublicLayout'
-import { Box, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 import palette from '@/theme/palette'
 import { ExamQuestionInput } from '../../components/ExamQuestionInput'
 import { URGENT_SECONDS, answeredCount, difficultyLabel, formatClock } from '../../examUtils'
@@ -58,9 +58,8 @@ export function ExamPage() {
   switch (s.phase) {
     case 'loading':
       return wrap(
-        <Box sx={{ textAlign: 'center', py: 6, color: 'text.secondary' }} role="status">
-          <Box sx={{ mb: 1 }}><Spin /></Box>
-          <Text>{t('common.message.loading')}</Text>
+        <Box sx={{ py: 6 }} role="status">
+          <Loading />
         </Box>,
       )
     case 'invalid':

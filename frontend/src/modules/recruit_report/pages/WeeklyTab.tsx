@@ -3,7 +3,7 @@ import { Button } from 'antd'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { PageStats } from '@/components'
-import { Box, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
 import { ReportLayout } from '@/modules/report/components/ReportLayout'
 import { recruitReportApi } from '../api'
@@ -57,7 +57,7 @@ export function WeeklyTab({ onOpenFunnel }: TabProps) {
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pb: 1 }}>
         {valid && <InsightBanner period="weekly" start={monday} end={sundayOf(day)} />}
         {failed && <LoadErrorAlert onRetry={refresh} />}
-        {isLoading && !data && <Text color="text.secondary">{t('common.message.loading')}</Text>}
+        {isLoading && !data && <Loading size="small" />}
         {data && b && (
           <>
             <PageStats

@@ -3,7 +3,7 @@ import { Alert, Button, Input, Modal } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trans, useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
-import { Box, Field, Text } from '@/ui'
+import { Box, Field, Loading, Text } from '@/ui'
 import { candidateApi, jobApi, type CandidateDetail, type Job } from '../api'
 import { errorMessage, listOf } from '../utils'
 
@@ -88,7 +88,7 @@ export function RecommendDialog({ candidate, onClose, onSaved }: RecommendDialog
           aria-label={t('recruit.filter.searchJob')}
           sx={{ maxHeight: 260, overflow: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: '6px', py: 0 }}
         >
-          {isLoading && <Text sx={{ p: 2 }} color="text.secondary">{t('common.message.loading')}</Text>}
+          {isLoading && <Loading size="small" />}
           {!isLoading && jobs.length === 0 && (
             <Text sx={{ p: 2 }} color="text.secondary" align="center">{t('recruit.message.noOpenJob')}</Text>
           )}

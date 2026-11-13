@@ -12,7 +12,7 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link as RouterLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Box, Text, sxClass, type Sx } from '@/ui'
+import { Box, Loading, Text, sxClass, type Sx } from '@/ui'
 import { statusLabel } from '@/modules/recruit/utils'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
 import { ReportLayout } from '@/modules/report/components/ReportLayout'
@@ -83,7 +83,7 @@ export function OverviewTab({ onOpenFunnel }: TabProps) {
     >
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pb: 1 }}>
         {failed && <LoadErrorAlert onRetry={refresh} />}
-        {isLoading && !data && <Text color="text.secondary">{t('common.message.loading')}</Text>}
+        {isLoading && !data && <Loading size="small" />}
         {kpi && (
           <Box data-testid="kpi-grid" sx={kpiGrid}>
             <KpiCard sx={pipelineKpi} testId="kpi-open-jobs" label={t('recruitReport.kpi.openJobs')} value={fmtNum(kpi.open_jobs)} color="info.main" icon={<WorkIcon aria-hidden />} />

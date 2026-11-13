@@ -5,7 +5,7 @@ import { CloseOutlined as CloseIcon, SearchOutlined as SearchIcon } from '@ant-d
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
-import { Box, Field, HiddenLabel, Text } from '@/ui'
+import { Box, Field, HiddenLabel, Loading, Text } from '@/ui'
 import { candidateApi, type Job, type PoolCandidate } from '../api'
 import { degreeOf, matchTier, passesSalary, passesYears, ruleMatcher, type MatchTier, type PoolMatchResult, type PoolMatcher, type SalaryFilter, type YearsFilter } from '../poolMatch'
 import { POOL_ACTIVATE_BATCH_LIMIT, classifyActivation, degreeLabel, fetchAllPool, type ActivationOutcome } from '../poolUtils'
@@ -397,7 +397,7 @@ export function FindFromPoolDialog({ job, onClose, matcher = ruleMatcher }: Find
 
           <Box sx={{ flex: 1, minHeight: 200, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
             {isLoading ? (
-              <Box sx={{ p: 4, display: 'flex', justifyContent: 'center' }} role="progressbar" aria-label={t('common.message.loading')}><Spin /></Box>
+              <Loading sx={{ p: 4, justifyContent: 'center', display: 'flex' }} />
             ) : isError ? (
               <Alert
                 type="error"

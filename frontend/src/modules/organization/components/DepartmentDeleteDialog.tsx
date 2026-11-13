@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Alert, Button, Modal, Select, Spin } from 'antd'
+import { Alert, Button, Modal, Select } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { departmentApi, type Department } from '../api'
 import { flattenWithPath } from '../deptTree'
 import { useToast } from '@/components'
-import { Box, Field, Text } from '@/ui'
+import { Box, Field, Loading, Text } from '@/ui'
 import { apiErrorMessage } from '@/utils/apiError'
 
 interface DepartmentDeleteDialogProps {
@@ -75,7 +75,7 @@ export function DepartmentDeleteDialog({ department, departments, onClose, onDel
       ]}
     >
       {usageLoading || !usage ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><Spin /></Box>
+        <Loading size="small" sx={{ py: 2 }} />
       ) : hasProjects ? (
         <Alert type="warning" showIcon title={t('deptSettings.delete.hasProjects', { name: department?.name, count: usage.project_count })} />
       ) : usage.child_count > 0 ? (

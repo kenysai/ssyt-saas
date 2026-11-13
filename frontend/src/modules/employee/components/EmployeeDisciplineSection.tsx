@@ -5,7 +5,7 @@ import { Button, Input, Modal, Select, Tag, Tooltip } from 'antd'
 import { DeleteOutlined as DeleteOutlineIcon, PaperClipOutlined as AttachFileIcon } from '@ant-design/icons'
 import { ConfirmDialog, useToast } from '@/components'
 import { apiErrorMessage } from '@/utils/apiError'
-import { Box, Field, Text } from '@/ui'
+import { Box, Field, Loading, Text } from '@/ui'
 import {
   DISCIPLINE_CATEGORIES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, employeeApi,
   type DisciplineKind, type EmployeeDisciplineRecord,
@@ -98,7 +98,7 @@ export function EmployeeDisciplineSection({ employeeId, canEdit }: Props) {
   const valid = !!form.occurred_on && form.reason.trim() !== '' && (form.amount === '' || Number(form.amount) >= 0)
 
   if (isError) return <Text variant="body2" color="error.main">{t('employee.discipline.loadError')}</Text>
-  if (!data) return <Text variant="body2" color="text.secondary">{t('common.message.loading')}</Text>
+  if (!data) return <Loading size="small" />
 
   return (
     <Box>

@@ -28,7 +28,7 @@ import { RoleManagement } from '@/modules/user/components/RoleManagement'
 import { UserListPage } from '@/modules/user/pages/UserListPage'
 import { positionConfigApi, type PositionConfig, type ReorderItem, type ImportPositionRow, type ImportPositionResult, type ImportPositionResultRow } from '@/modules/position_config/api'
 import { useToast, ConfirmDialog, ImportDialog, InfoHint } from '@/components'
-import { Box, Field, Text } from '@/ui'
+import { Box, Field, Loading, Text } from '@/ui'
 import { parseTableFile, cleanText } from '@/utils/importFile'
 import {
   DndContext,
@@ -1652,7 +1652,7 @@ function WeComBindSettings() {
       </Text>
 
       {isLoading ? (
-        <Text color="text.secondary">{t('common.message.loading')}</Text>
+        <Loading size="small" />
       ) : isBound ? (
         <Box sx={{ ...PANEL, p: 3 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -1751,7 +1751,7 @@ function PasskeySettings() {
       )}
       {/* With a single Passkey, losing that device locks the account out. */}
       {isLoading ? (
-        <Text variant="body2" color="text.secondary">{t('common.message.loading')}</Text>
+        <Loading size="small" />
       ) : passkeys.length === 0 ? (
         <Text variant="body2" color="text.secondary">{t('settings.passkey.empty')}</Text>
       ) : (

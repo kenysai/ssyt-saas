@@ -5,7 +5,7 @@ import { FilterSelect } from '@/components/antd/FilterControls'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Box, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
 import { ReportLayout } from '@/modules/report/components/ReportLayout'
 import { recruitReportApi, type JobCycle } from '../api'
@@ -77,7 +77,7 @@ export function MonthlyTab() {
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pb: 1 }}>
         <InsightBanner period="monthly" start={monthStart(month)} end={monthEnd(month)} />
         {failed && <LoadErrorAlert onRetry={refresh} />}
-        {isLoading && !data && <Text color="text.secondary">{t('common.message.loading')}</Text>}
+        {isLoading && !data && <Loading size="small" />}
         {data && (
           <>
             <KpiRow>

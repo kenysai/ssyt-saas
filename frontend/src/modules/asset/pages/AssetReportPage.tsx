@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Avatar, Button, Input, Spin, Tag, Tooltip } from 'antd'
+import { Avatar, Button, Input, Tag, Tooltip } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { FilterBar } from '../../../components/antd/FilterBar'
-import { Box, Table, Td, Text, Th } from '@/ui'
+import { Box, Loading, Table, Td, Text, Th } from '@/ui'
 import { assetApi, AssetStatus, ASSET_TYPE_LABELS, ASSET_STATUS_LABELS } from '../api'
 import palette from '@/theme/palette'
 
@@ -136,7 +136,7 @@ export function AssetReportPage() {
       {viewMode === 'overview' ? (
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
           {statsLoading ? (
-            <Spin />
+            <Loading sx={{ py: 3 }} />
           ) : stats ? (
             <Box sx={{ display: 'grid', flexShrink: 0, gap: 2, gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(6, 1fr)' } }}>
               <StatCard label={t('assetReport.total')} value={total} color="primary.main" />
@@ -236,7 +236,7 @@ export function AssetReportPage() {
           ) : undefined}
         >
           {snapshotLoading ? (
-            <Box sx={{ p: 3 }}><Spin /></Box>
+            <Loading sx={{ p: 3 }} />
           ) : snapshot.length ? (
             <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
               <Table>

@@ -51,7 +51,7 @@ describe('InterviewFeedbackPage', () => {
   it('shows that it is loading, with no form yet', () => {
     vi.spyOn(feedbackPublicApi, 'get').mockReturnValue(new Promise(() => {}))
     renderPage()
-    expect(screen.getByText('加载中...')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: '加载中...' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '提交反馈' })).not.toBeInTheDocument()
   })
 

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Alert, Button, Spin, Tooltip } from 'antd'
+import { Alert, Button, Tooltip } from 'antd'
 import { PlusOutlined as AddIcon, ReloadOutlined as RefreshIcon, UploadOutlined as UploadIcon } from '@ant-design/icons'
-import { Box } from '@/ui'
+import { Box, Loading } from '@/ui'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { departmentApi, type Department } from '../api'
@@ -60,9 +60,7 @@ export function DepartmentsPage() {
 
   if (isLoading) {
     return (
-      <Box role="progressbar" aria-label={t('common.label.loading')} sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}>
-        <Spin />
-      </Box>
+      <Loading sx={{ minHeight: 400 }} />
     )
   }
 

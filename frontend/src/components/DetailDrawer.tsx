@@ -1,7 +1,6 @@
 import { useId, type ReactNode } from 'react'
-import { Drawer, Spin } from 'antd'
-import { useTranslation } from 'react-i18next'
-import { Box } from '@/ui'
+import { Drawer } from 'antd'
+import { Loading } from '@/ui'
 
 // Drawer widths on desktop; on a phone the drawer is always full width.
 const WIDTHS = { sm: 420, md: 560, lg: 720, xl: 1080 }
@@ -22,7 +21,6 @@ interface DetailDrawerProps {
 // Right-hand drawer for viewing one record: a fixed header (title, actions, close button),
 // scrolling content, an optional pinned footer.
 export function DetailDrawer({ open, onClose, title, size = 'md', actions, footer, loading, children }: DetailDrawerProps) {
-  const { t } = useTranslation()
   // The id of the heading has to be ours: antd derives it from its own useId, which hands the same
   // id to every component in a test build, so `aria-labelledby` would resolve to some other element
   // (a filter input) and the drawer would have no accessible name.
@@ -40,9 +38,7 @@ export function DetailDrawer({ open, onClose, title, size = 'md', actions, foote
       footer={footer}
     >
       {loading ? (
-        <Box role="progressbar" aria-label={t('common.label.loading')} sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-          <Spin />
-        </Box>
+        <Loading sx={{ py: 4 }} />
       ) : (
         children
       )}

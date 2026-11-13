@@ -3,7 +3,7 @@ import { Alert, AutoComplete, Button, Input, Tag } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'
-import { Box, Field, Text } from '@/ui'
+import { Box, Field, Loading, Text } from '@/ui'
 import { recruitSettingsApi, type RecruitSettings, type SettingKey } from '../api'
 import { errorMessage } from '../utils'
 import { ExamSettingsCard } from '../components/ExamSettingsCard'
@@ -200,7 +200,7 @@ export function RecruitSettingsPage() {
     <Box sx={{ height: '100%', overflow: 'auto' }}>
       <Box sx={{ maxWidth: 960, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
         {(isError || (res && !data)) && <LoadErrorAlert onRetry={() => queryClient.invalidateQueries({ queryKey: ['recruit-settings'] })} />}
-        {isLoading && <Text color="text.secondary">{t('common.message.loading')}</Text>}
+        {isLoading && <Loading size="small" />}
         {data && (
           <>
             {!data.ai_configured && <Alert type="warning" showIcon title={t('recruit.intake.settings.notConfigured')} />}

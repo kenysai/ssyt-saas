@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Alert, Button, Modal, Spin, Tag } from 'antd'
+import { Alert, Button, Modal, Tag } from 'antd'
 import { CloseOutlined } from '@ant-design/icons'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { formatDateTime } from '@/utils/date'
-import { Box, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 import type { InsightPeriod, InsightVersion } from '../api'
 import { UnverifiedNote } from './UnverifiedNote'
 
@@ -59,10 +59,7 @@ export function InsightHistoryDialog({ period, start, end, history, items, onClo
           <UnverifiedNote numbers={detail.numbers_unverified ?? []} />
         </>
       ) : history.isLoading ? (
-        // antd's Spin has no role of its own; the progressbar is what the callers (and the E2E settle helpers) wait on.
-        <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }} role="progressbar">
-          <Spin />
-        </Box>
+        <Loading sx={{ py: 6 }} />
       ) : history.isError ? (
         <Alert
           type="error"

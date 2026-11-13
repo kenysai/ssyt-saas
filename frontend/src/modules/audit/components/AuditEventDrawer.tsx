@@ -1,9 +1,9 @@
-import { Alert, Button, Spin, Tag, Tooltip } from 'antd'
+import { Alert, Button, Tag, Tooltip } from 'antd'
 import { CopyOutlined as CopyIcon } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DetailDrawer, DetailField, DetailSection, useToast } from '@/components'
-import { Box, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 import { auditApi, type AuditEvent } from '../api'
 import { useAuditLabels } from '../labels'
 import { formatAuditTime, outcomeColor } from '../utils'
@@ -85,7 +85,7 @@ export function AuditEventDrawer({ event, onClose }: { event: AuditEvent | null;
             </DetailField>
           </DetailSection>
 
-          {isLoading && <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><Spin size="small" /></Box>}
+          {isLoading && <Loading size="small" sx={{ py: 2 }} />}
           {isError && (
             <Alert
               type="error"

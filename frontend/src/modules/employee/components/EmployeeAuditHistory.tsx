@@ -1,4 +1,4 @@
-import { Box, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { employeeApi, type AuditLog } from '../api'
@@ -18,7 +18,7 @@ export function EmployeeAuditHistory({ employeeId }: { employeeId: number }) {
         <Text variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>{t('employee.audit.title', { count: items.length })}</Text>
       )}
       {items == null ? (
-        <Text variant="body2" color="text.secondary">{t('common.message.loading')}</Text>
+        <Loading size="small" />
       ) : items.length === 0 ? (
         <Text variant="body2" color="text.secondary">{t('common.message.noRecords')}</Text>
       ) : (

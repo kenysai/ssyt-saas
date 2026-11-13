@@ -5,7 +5,7 @@ import {
   SolutionOutlined as WorkIcon,
   TeamOutlined as PeopleIcon,
 } from '@ant-design/icons'
-import { Alert, Spin } from 'antd'
+import { Alert } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -21,7 +21,7 @@ import { dataOf } from '@/modules/recruit_report/hooks'
 import { recruitReportApi } from '@/modules/recruit_report/api'
 import { useAuthStore } from '@/store/authStore'
 import palette from '@/theme/palette'
-import { Box, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 
 // The outlined panel the theme gave MUI's cards, with the padding its card content had.
 // minWidth 0 because these cards are grid items: the width a chart drew at is otherwise the narrowest the card can
@@ -123,9 +123,7 @@ export function Dashboard() {
 
   if (isLoading) {
     return (
-      <Box role="progressbar" aria-label={t('common.label.loading')} sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}>
-        <Spin />
-      </Box>
+      <Loading sx={{ minHeight: 400 }} />
     )
   }
 

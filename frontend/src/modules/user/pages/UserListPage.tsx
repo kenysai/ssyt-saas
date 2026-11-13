@@ -24,7 +24,7 @@ import { apiErrorMessage } from '@/utils/apiError'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { sortParams } from '@/utils/tableSort'
-import { Box, Field, Text } from '@/ui'
+import { Box, Field, Loading, Text } from '@/ui'
 import palette from '@/theme/palette'
 
 // The server answers with a full link when it knows the public address and with the
@@ -608,7 +608,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
         ]}
       >
         {detailLoading ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><Text>{t('common.message.loading')}</Text></Box>
+          <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><Loading size="small" /></Box>
         ) : detail ? (
           <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
             {[

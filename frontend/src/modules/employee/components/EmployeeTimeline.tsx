@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Tag } from 'antd'
 import { DetailSection } from '@/components'
-import { Box, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 import { employeeApi, type TimelineAssignment, type TimelinePosting } from '../api'
 
 interface Props {
@@ -57,7 +57,7 @@ export function EmployeeTimeline({ employeeId }: Props) {
   const timeline = data?.success ? data.data : undefined
 
   if (isError) return <Text variant="body2" color="error">{t('employee.timeline.loadError')}</Text>
-  if (!timeline) return <Text variant="body2" color="text.secondary">{t('common.message.loading')}</Text>
+  if (!timeline) return <Loading size="small" />
 
   return (
     <>

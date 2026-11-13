@@ -3,7 +3,7 @@ import { Alert } from 'antd'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, useToast } from '@/components'
-import { Box, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 import type { CandidateDetail } from '../api'
 import { examApi, type ExamView, type GenerateExamRequest, type ReviewExamRequest } from '../examApi'
 import { interviewQuestionIndex, readGrade } from '../examUtils'
@@ -177,7 +177,7 @@ export function ExamTab({ candidate, canEdit }: { candidate: CandidateWithQuesti
 
       <Text variant="subtitle2" sx={{ mt: 0.5 }}>{t('recruit.exam.tab.title', { count: exams.length })}</Text>
       {loadFailed && <LoadErrorAlert onRetry={() => queryClient.invalidateQueries({ queryKey: ['exams', cid] })} />}
-      {isLoading && <Text color="text.secondary">{t('common.message.loading')}</Text>}
+      {isLoading && <Loading size="small" />}
       {!isLoading && !loadFailed && exams.length === 0 && <Text variant="body2" color="text.secondary">{t('recruit.exam.tab.empty')}</Text>}
       {exams.map((exam) => {
         const submitted = exam.display_state === 'submitted' || exam.display_state === 'graded'
