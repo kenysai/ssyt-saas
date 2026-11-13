@@ -37,7 +37,7 @@ export function MandatoryBadge({ mandatory }: { mandatory: Mandatory }) {
       }
     >
       <Tag
-        icon={passed ? <PassIcon /> : <FailIcon />}
+        icon={passed ? <PassIcon aria-hidden /> : <FailIcon aria-hidden />}
         tabIndex={0}
         style={{ color: passed ? '#2E7D32' : '#D32F2F', borderColor: 'currentColor' }}
       >

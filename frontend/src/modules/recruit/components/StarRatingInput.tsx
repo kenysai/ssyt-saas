@@ -28,7 +28,7 @@ export function StarRatingInput({ label, value, onChange, disabled }: StarRating
             aria-pressed={value === n}
             onClick={() => onChange(toggleRating(value, n))}
             style={{ padding: 2, color: n <= (value ?? 0) ? '#F59E0B' : '#A1A1AA' }}
-            icon={n <= (value ?? 0) ? <StarFilled /> : <StarOutlined />}
+            icon={n <= (value ?? 0) ? <StarFilled aria-hidden /> : <StarOutlined aria-hidden />}
           />
         ))}
       </Box>

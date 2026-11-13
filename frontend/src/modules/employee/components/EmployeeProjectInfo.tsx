@@ -48,7 +48,7 @@ function CertGroup({ title, action, certs, color, onDelete }: {
           <Tag color={TAG_COLORS[color]}>{cert.level}</Tag>
           <Text variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{formatDate(cert.certified_at)}</Text>
           <Text variant="caption" noWrap sx={{ flex: 1, minWidth: 0 }}>{cert.notes}</Text>
-          <Button type="text" size="small" aria-label={t('common.action.delete')} icon={<DeleteIcon />} onClick={() => onDelete(cert.id)} />
+          <Button type="text" size="small" aria-label={t('common.action.delete')} icon={<DeleteIcon aria-hidden />} onClick={() => onDelete(cert.id)} />
         </Box>
       ))}
     </Box>

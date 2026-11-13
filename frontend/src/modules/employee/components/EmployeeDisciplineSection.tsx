@@ -133,7 +133,7 @@ export function EmployeeDisciplineSection({ employeeId, canEdit }: Props) {
                 </Box>
                 {canEdit && (
                   <Tooltip title={t('common.action.delete')}>
-                    <Button type="text" size="small" aria-label={t('common.action.delete')} icon={<DeleteOutlineIcon />}
+                    <Button type="text" size="small" aria-label={t('common.action.delete')} icon={<DeleteOutlineIcon aria-hidden />}
                       onClick={() => setDeleting(r)} />
                   </Tooltip>
                 )}
@@ -189,7 +189,7 @@ export function EmployeeDisciplineSection({ employeeId, canEdit }: Props) {
             {files.map((f, i) => (
               <Box key={`${f.name}-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                 <Text variant="body2" sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{f.name}</Text>
-                <Button type="text" size="small" aria-label={t('employee.discipline.deleteAttachment')} icon={<DeleteOutlineIcon />}
+                <Button type="text" size="small" aria-label={t('employee.discipline.deleteAttachment')} icon={<DeleteOutlineIcon aria-hidden />}
                   onClick={() => setFiles(files.filter((_, j) => j !== i))} />
               </Box>
             ))}
@@ -265,7 +265,7 @@ function RecordFiles({ employeeId, record, canEdit, onChanged }: { employeeId: n
           </Button>
           {canEdit && (
             <Button type="text" size="small" aria-label={`${t('employee.discipline.deleteAttachment')} ${a.file_name}`}
-              icon={<DeleteOutlineIcon />} onClick={() => remove.mutate(a.id)} />
+              icon={<DeleteOutlineIcon aria-hidden />} onClick={() => remove.mutate(a.id)} />
           )}
         </Box>
       ))}

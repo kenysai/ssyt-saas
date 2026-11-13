@@ -71,7 +71,7 @@ export function SelectionBar({ count, onClear, children }: SelectionBarProps) {
         <Button
           type="text"
           size="small"
-          icon={<CloseOutlined />}
+          icon={<CloseOutlined aria-hidden />}
           aria-label={t('common.batch.clearSelection')}
           onClick={onClear}
           style={{ color: palette.text.secondary, minWidth: 'auto', paddingInline: 8, height: 28 }}

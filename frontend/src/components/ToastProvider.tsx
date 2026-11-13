@@ -75,7 +75,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   type="text"
                   size="small"
                   aria-label={t('common.action.close')}
-                  icon={<CloseOutlined />}
+                  icon={<CloseOutlined aria-hidden />}
                   onClick={() => setToast(null)}
                 />
               }

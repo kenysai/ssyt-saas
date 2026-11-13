@@ -1036,7 +1036,13 @@ export function EmployeeListPage() {
             <span>{display}</span>
             {hasMismatch && (
               <AntTooltip title={t('employee.warning.editSuggestion', { warnings })}>
-                <WarningOutlined style={{ fontSize: 14, color: '#F59E0B', cursor: 'help', flexShrink: 0 }} />
+                {/* The icon is the only carrier of the warning, so it keeps a name and takes focus (hover alone
+                    never reaches it): a tooltip nobody can open is not a warning. */}
+                <WarningOutlined
+                  tabIndex={0}
+                  aria-label={t('employee.warning.editSuggestion', { warnings })}
+                  style={{ fontSize: 14, color: '#F59E0B', cursor: 'help', flexShrink: 0 }}
+                />
               </AntTooltip>
             )}
           </span>
@@ -1145,7 +1151,7 @@ export function EmployeeListPage() {
                   <AntButton
                     type="text"
                     size="small"
-                    icon={<EditOutlined />}
+                    icon={<EditOutlined aria-hidden />}
                     data-testid="EditIcon"
                     aria-label={t('common.action.edit')}
                     title={t('common.action.edit')}
@@ -1157,7 +1163,7 @@ export function EmployeeListPage() {
                     <AntButton
                       type="text"
                       size="small"
-                      icon={<ProjectOutlined />}
+                      icon={<ProjectOutlined aria-hidden />}
                       aria-label={t('employee.action.manageProjects')}
                       aria-haspopup="menu"
                       title={t('employee.action.manageProjects')}
@@ -1168,7 +1174,7 @@ export function EmployeeListPage() {
                   <AntButton
                     type="text"
                     size="small"
-                    icon={<LogoutOutlined style={{ color: '#F59E0B' }} />}
+                    icon={<LogoutOutlined style={{ color: '#F59E0B' }} aria-hidden />}
                     aria-label={t('lifecycle.resign.action')}
                     title={t('lifecycle.resign.action')}
                     onClick={() => openResignDialog(row)}
@@ -1179,7 +1185,7 @@ export function EmployeeListPage() {
                     type="text"
                     size="small"
                     danger
-                    icon={<DeleteOutlined />}
+                    icon={<DeleteOutlined aria-hidden />}
                     aria-label={t('common.action.delete')}
                     title={t('common.action.delete')}
                     onClick={() => setDeleteConfirm(row)}
@@ -1200,7 +1206,7 @@ export function EmployeeListPage() {
             <AntTooltip title={t('employee.action.wecomSync')}>
               <AntButton
                 type="text"
-                icon={<SyncOutlined />}
+                icon={<SyncOutlined aria-hidden />}
                 aria-label={t('employee.action.wecomSync')}
                 onClick={() => navigate('/employees/wecom-sync')}
               />
@@ -1209,13 +1215,13 @@ export function EmployeeListPage() {
           <AntTooltip title={t('common.action.refresh')}>
             <AntButton
               type="text"
-              icon={<ReloadOutlined />}
+              icon={<ReloadOutlined aria-hidden />}
               aria-label={t('common.action.refresh')}
               onClick={() => queryClient.invalidateQueries({ queryKey: ['employees'] })}
             />
           </AntTooltip>
           <AntButton
-            icon={<DownloadOutlined />}
+            icon={<DownloadOutlined aria-hidden />}
             aria-label={t('common.action.export')}
             onClick={handleExport}
             loading={exporting}
@@ -1224,7 +1230,7 @@ export function EmployeeListPage() {
           </AntButton>
           {canEdit && (
             <AntButton
-              icon={<UploadOutlined />}
+              icon={<UploadOutlined aria-hidden />}
               aria-label={t('employee.action.import')}
               onClick={() => {
                 setImportResult(null)
@@ -1240,7 +1246,7 @@ export function EmployeeListPage() {
           {canCreate && (
             <AntButton
               type="primary"
-              icon={<PlusOutlined />}
+              icon={<PlusOutlined aria-hidden />}
               aria-label={t('employee.action.add')}
               onClick={() => handleOpenModal()}
             >
@@ -1416,7 +1422,7 @@ export function EmployeeListPage() {
             >
               <AntButton
                 type={moreFilterCount > 0 ? 'primary' : 'default'}
-                icon={<FilterOutlined />}
+                icon={<FilterOutlined aria-hidden />}
                 aria-label={t('common.filter.more')}
                 title={t('common.filter.more')}
                 aria-expanded={filtersOpen}
@@ -1433,7 +1439,7 @@ export function EmployeeListPage() {
             <AntButton
               type="primary"
               size="small"
-              icon={<EditOutlined />}
+              icon={<EditOutlined aria-hidden />}
               aria-label={t('employee.action.batchUpdate')}
               onClick={openBatchDialog}
             >

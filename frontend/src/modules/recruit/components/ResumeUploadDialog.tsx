@@ -228,7 +228,7 @@ export function ResumeUploadDialog({ onClose, onManual, onOpenCandidate, default
             type="text"
             size="small"
             aria-label={t('common.action.close')}
-            icon={<CloseIcon />}
+            icon={<CloseIcon aria-hidden />}
             disabled={running}
             onClick={onClose}
           />

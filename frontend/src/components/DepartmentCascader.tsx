@@ -293,7 +293,7 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
                         </Text>
                         {props.value === -1 && (
                           <Box component="span" data-testid="CheckIcon" sx={{ display: 'inline-flex', color: palette.primary.main }}>
-                            <CheckOutlined />
+                            <CheckOutlined aria-hidden />
                           </Box>
                         )}
                       </Box>
@@ -347,17 +347,17 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
                       type="text"
                       size="small"
                       aria-label={t('common.action.clear')}
-                      icon={<CloseOutlined />}
+                      icon={<CloseOutlined aria-hidden />}
                       onClick={(event) => {
                         event.stopPropagation()
                         props.onChange(null)
                       }}
                     />
                   )}
-                  <DownOutlined style={{ fontSize: 10 }} />
+                  <DownOutlined style={{ fontSize: 10 }} aria-hidden />
                 </Box>
               ) : (
-                <DownOutlined style={{ fontSize: 10, color: palette.text.secondary }} />
+                <DownOutlined style={{ fontSize: 10, color: palette.text.secondary }} aria-hidden />
               )
             }
           />

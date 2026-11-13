@@ -253,7 +253,7 @@ export function HeadcountStructureReport() {
         <Box sx={{ display: 'flex', gap: 1, pb: 1, flexShrink: 0 }}>
           <Button
             size="small"
-            icon={<NodeExpandOutlined />}
+            icon={<NodeExpandOutlined aria-hidden />}
             aria-label={t('report.dept.action.expandAll')}
             onClick={() => setExpandedKeys(null)}
           >
@@ -261,7 +261,7 @@ export function HeadcountStructureReport() {
           </Button>
           <Button
             size="small"
-            icon={<NodeCollapseOutlined />}
+            icon={<NodeCollapseOutlined aria-hidden />}
             aria-label={t('report.dept.action.collapseAll')}
             onClick={() => setExpandedKeys([])}
           >

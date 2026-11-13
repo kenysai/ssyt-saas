@@ -132,11 +132,11 @@ export function ImportDialog<T, RR extends ImportResultRowBase>({
             }}
           />
           <label htmlFor={inputId}>
-            <Button icon={<UploadOutlined />}>{t('importDialog.selectFile')}</Button>
+            <Button icon={<UploadOutlined aria-hidden />}>{t('importDialog.selectFile')}</Button>
           </label>
           <Button
             type="text"
-            icon={<DownloadOutlined />}
+            icon={<DownloadOutlined aria-hidden />}
             onClick={() => downloadSampleFile(sampleFileName, sampleColumns, sampleExampleRow)}
           >
             {t('importDialog.downloadSample')}

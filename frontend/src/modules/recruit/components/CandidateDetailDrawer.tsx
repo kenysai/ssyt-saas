@@ -225,7 +225,7 @@ export function CandidateDetailDrawer({ candidateId, onClose, initialTab = 'inte
                   color="success"
                   icon={<BadgeIcon aria-hidden />}
                   closable={canEdit}
-                  closeIcon={<LinkOffIcon aria-label={t('recruit.action.unlinkEmployee')} />}
+                  closeIcon={<LinkOffIcon aria-label={t('recruit.action.unlinkEmployee')} aria-hidden />}
                   // the tag stays until the record says so: asking is not unlinking
                   onClose={(e) => { e.preventDefault(); setUnlinking(true) }}
                   onClick={link.employee ? () => navigate(`/employees?view=${link.employee!.id}`) : undefined}

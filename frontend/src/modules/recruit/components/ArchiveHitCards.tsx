@@ -46,7 +46,7 @@ export function ArchiveHitCards({ records, wrap }: { records: ArchiveRecord[]; w
           <Box key={rec.id ?? i} sx={CARD} data-testid="archive-record">
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                <HistoryIcon style={{ color: '#F59E0B' }} />
+                <HistoryIcon style={{ color: '#F59E0B' }} aria-hidden />
                 <Text variant="body2" sx={{ fontWeight: 600 }}>{rec.name || show(d['姓名']) || t('recruit.intake.archive.record')}</Text>
                 {rec.source_sheet && <Tag>{rec.source_sheet}</Tag>}
               </Box>

@@ -141,7 +141,7 @@ export function AllocationChangeLogPage() {
               type="text"
               size="small"
               aria-label={t('allocation.action.addRemark')}
-              icon={<RemarkIcon />}
+              icon={<RemarkIcon aria-hidden />}
               onClick={() =>
                 openRemark({
                   employee: { id: row.employee_id, name: row.employee_name, employee_no: row.employee_no },
@@ -165,7 +165,7 @@ export function AllocationChangeLogPage() {
             <Button
               type="text"
               size="small"
-              icon={<RefreshIcon />}
+              icon={<RefreshIcon aria-hidden />}
               onClick={() => queryClient.invalidateQueries({ queryKey: ['allocations', 'changes'] })}
               aria-label={t('common.action.refresh')}
             />

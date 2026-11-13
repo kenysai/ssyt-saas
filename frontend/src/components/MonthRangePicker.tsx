@@ -136,9 +136,9 @@ export function MonthRangePicker({ value, onChange, label, prefix, size = 'small
             )}
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-            <Button type="text" size="small" aria-label={t('common.monthRange.prevYear')} icon={<PrevIcon />} onClick={() => setYear((y) => y - 1)} />
+            <Button type="text" size="small" aria-label={t('common.monthRange.prevYear')} icon={<PrevIcon aria-hidden />} onClick={() => setYear((y) => y - 1)} />
             <Text variant="subtitle2">{year}</Text>
-            <Button type="text" size="small" aria-label={t('common.monthRange.nextYear')} icon={<NextIcon />} onClick={() => setYear((y) => y + 1)} />
+            <Button type="text" size="small" aria-label={t('common.monthRange.nextYear')} icon={<NextIcon aria-hidden />} onClick={() => setYear((y) => y + 1)} />
           </Box>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.5 }}>
             {Array.from({ length: 12 }, (_, m) => {

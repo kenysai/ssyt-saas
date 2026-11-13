@@ -106,7 +106,7 @@ export function EmployeeSalarySection({ employeeId, canEdit }: Props) {
                     type="text"
                     size="small"
                     aria-label={t('common.action.delete')}
-                    icon={<DeleteOutlineIcon />}
+                    icon={<DeleteOutlineIcon aria-hidden />}
                     onClick={() => setDeleting(r)}
                   />
                 </Tooltip>

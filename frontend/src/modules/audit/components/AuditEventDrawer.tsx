@@ -79,7 +79,7 @@ export function AuditEventDrawer({ event, onClose }: { event: AuditEvent | null;
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                   <Text variant="body2" sx={{ fontFamily: 'monospace' }}>{e.request_id}</Text>
                   <Tooltip title={t('common.action.copy')}>
-                    <Button type="text" size="small" aria-label={t('common.action.copy')} icon={<CopyIcon />} onClick={copyRequestId} />
+                    <Button type="text" size="small" aria-label={t('common.action.copy')} icon={<CopyIcon aria-hidden />} onClick={copyRequestId} />
                   </Tooltip>
                 </Box>
               ) : none}

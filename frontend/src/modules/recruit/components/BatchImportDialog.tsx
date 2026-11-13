@@ -137,7 +137,7 @@ export function BatchImportDialog({ onClose, onOpenCandidate, defaultScope = 'pi
             type="text"
             size="small"
             aria-label={t('common.action.close')}
-            icon={<CloseIcon />}
+            icon={<CloseIcon aria-hidden />}
             disabled={running || start.isPending}
             onClick={onClose}
           />
@@ -261,7 +261,7 @@ export function BatchImportDialog({ onClose, onOpenCandidate, defaultScope = 'pi
                       type="text"
                       size="small"
                       aria-label={`${t('recruit.intake.batch.remove')} ${f.name}`}
-                      icon={<RemoveIcon />}
+                      icon={<RemoveIcon aria-hidden />}
                       onClick={() => setFiles((p) => p.filter((x) => x !== f))}
                     />
                   </Box>

@@ -126,7 +126,7 @@ export function InterviewFormDialog({ candidateId, mode, interview, nextRound, o
         <Box sx={{ ...PANEL, display: 'flex', flexDirection: 'column', gap: 1 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text variant="caption" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <LinkIcon style={{ fontSize: 14 }} /> {t('recruit.label.meetingInvite')}
+              <LinkIcon style={{ fontSize: 14 }} aria-hidden /> {t('recruit.label.meetingInvite')}
             </Text>
             <Button
               size="small"
@@ -177,7 +177,7 @@ export function InterviewFormDialog({ candidateId, mode, interview, nextRound, o
         {mode !== 'result' ? (
           <Box sx={{ ...PANEL, borderStyle: 'dashed' }}>
             <Text variant="caption" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <ClockIcon style={{ fontSize: 14 }} /> {t('recruit.label.scheduleMode')}
+              <ClockIcon style={{ fontSize: 14 }} aria-hidden /> {t('recruit.label.scheduleMode')}
             </Text>
             <Text variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>{t('recruit.label.scheduleModeHint')}</Text>
           </Box>

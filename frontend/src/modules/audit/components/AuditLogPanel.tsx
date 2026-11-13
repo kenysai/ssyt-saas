@@ -280,7 +280,7 @@ export function AuditLogPanel() {
                   onClick={refresh}
                   disabled={isFetching}
                   aria-label={t('common.action.refresh')}
-                  icon={<RefreshIcon />}
+                  icon={<RefreshIcon aria-hidden />}
                 />
               </span>
             </Tooltip>

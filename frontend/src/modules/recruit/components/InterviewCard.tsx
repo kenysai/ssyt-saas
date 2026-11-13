@@ -67,10 +67,10 @@ export function InterviewCard({ interview: i, candidate, canEdit, onEdit, onReco
             {resultLabel(t, i.result)}
           </Tag>
           <Text variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <CalendarIcon style={{ fontSize: 14 }} /> {formatDateTime(i.appointment_time)}
+            <CalendarIcon style={{ fontSize: 14 }} aria-hidden /> {formatDateTime(i.appointment_time)}
           </Text>
           <Text variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <PersonIcon style={{ fontSize: 14 }} /> {i.interviewer_name}
+            <PersonIcon style={{ fontSize: 14 }} aria-hidden /> {i.interviewer_name}
           </Text>
           {i.meeting_platform && <Tag color="processing">{i.meeting_platform}</Tag>}
         </Box>
@@ -89,7 +89,7 @@ export function InterviewCard({ interview: i, candidate, canEdit, onEdit, onReco
                   size="small"
                   danger
                   aria-label={t(waiting ? 'recruit.action.cancelInterview' : 'recruit.action.deleteRecord')}
-                  icon={<DeleteIcon />}
+                  icon={<DeleteIcon aria-hidden />}
                   onClick={onDelete}
                 />
               </Tooltip>
@@ -100,7 +100,7 @@ export function InterviewCard({ interview: i, candidate, canEdit, onEdit, onReco
 
       {i.meeting_link && (
         <Text variant="caption" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1, minWidth: 0 }}>
-          <LinkIcon style={{ fontSize: 14 }} />
+          <LinkIcon style={{ fontSize: 14 }} aria-hidden />
           {isHttpUrl(i.meeting_link) ? (
             <Typography.Link
               href={i.meeting_link}
@@ -117,7 +117,7 @@ export function InterviewCard({ interview: i, candidate, canEdit, onEdit, onReco
               title={i.meeting_link}
             >
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{i.meeting_link}</span>{' '}
-              <OpenIcon style={{ fontSize: 12, flexShrink: 0 }} />
+              <OpenIcon style={{ fontSize: 12, flexShrink: 0 }} aria-hidden />
             </Typography.Link>
           ) : (
             <span>{i.meeting_link}</span>
