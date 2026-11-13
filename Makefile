@@ -118,7 +118,7 @@ down:
 
 # The services below need Postgres and Redis; infra fails loudly when Docker is not there, so that a start that
 # cannot reach the database says so instead of waiting out a timeout on a port that will never open.
-start: infra
+start: infra migrate-if-available
 	@echo "Starting DGT-SaaS..."
 	@lsof -ti:38010 | xargs kill -9 2>/dev/null || true
 	@lsof -ti:35173 | xargs kill -9 2>/dev/null || true
@@ -154,6 +154,15 @@ start: infra
 	@open http://localhost:35173/ 2>/dev/null || true
 	@echo ""
 	@echo "All services running. Logs: /tmp/dgt-backend.log, /tmp/dgt-frontend.log"
+
+# start runs the migrations when the migrate CLI is there, and says so when it is not: a backend that reads a column
+# a migration adds would otherwise start against an old schema and answer 500 on every request that touches it.
+migrate-if-available:
+	@if command -v migrate >/dev/null 2>&1; then \
+		$(MAKE) --no-print-directory migrate-up; \
+	else \
+		echo "  migrate CLI not found — skipping migrations (install golang-migrate, then: make migrate-up)"; \
+	fi
 
 backend:
 	@echo "Starting backend..."
