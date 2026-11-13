@@ -139,4 +139,16 @@ describe('DataTable', () => {
     await waitFor(() => expect(screen.getByRole('cell', { name: '张三' })).toBeInTheDocument())
     expect(within(screen.getByRole('table')).getByText('张三')).toBeInTheDocument()
   })
+
+  it('lets a header align differently from its cells', () => {
+    renderWithProviders(
+      <DataTable
+        rows={[{ id: 1, total: 1200 }]}
+        columns={[{ field: 'total', headerName: '合计', width: 120, type: 'number', align: 'right', headerAlign: 'center' }]}
+      />,
+    )
+
+    expect(screen.getByRole('columnheader', { name: '合计' }).style.textAlign).toBe('center')
+    expect(screen.getByRole('cell', { name: '1200' }).style.textAlign).toBe('right')
+  })
 })

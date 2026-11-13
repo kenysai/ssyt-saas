@@ -55,6 +55,7 @@ export interface ColumnDef<R extends RowModel = any> {
   // 'number' right-aligns the column; anything else is left as text.
   type?: 'string' | 'number' | 'boolean' | 'date' | 'dateTime'
   align?: 'left' | 'center' | 'right'
+  // The header may align differently from its cells (a right-aligned number column has a centred title).
   headerAlign?: 'left' | 'center' | 'right'
   sortable?: boolean
   hide?: boolean

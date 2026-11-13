@@ -210,6 +210,11 @@ export function DataTable<R extends RowModel>(props: DataTableProps<R>) {
           title: column.headerName ?? field,
           // The grid tagged every cell with its field, and callers' tests read cells by it.
           onCell: () => ({ 'data-field': field }) as React.HTMLAttributes<HTMLElement>,
+          // The grid let a header align differently from its cells; antd's `align` moves both, so the
+          // title's own alignment rides on the header cell, where rc-table lets it win over `align`.
+          onHeaderCell: column.headerAlign
+            ? () => ({ style: { textAlign: column.headerAlign } })
+            : undefined,
           width: column.width ?? column.minWidth,
           align: rightAligned ? ('right' as const) : column.align,
           // Custom cells carry buttons and chips and must not be clipped mid-control.
