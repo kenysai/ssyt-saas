@@ -671,6 +671,7 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
         <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Alert type="warning" showIcon title={t('user.dialog.linkOnce')} />
           <Input.TextArea
+            aria-label={t('user.dialog.linkInput')}
             value={issuedLink?.url ?? ''}
             autoSize={{ minRows: 2 }}
             readOnly

@@ -957,6 +957,7 @@
       "deleteConfirm": "确定要删除用户 {{name}} 吗？此操作不可恢复。",
       "detailTitle": "用户详情",
       "passwordlessHint": "创建后会生成一次性激活链接，把它发给本人；本人在自己的设备上创建 Passkey 后即可登录。",
+      "linkInput": "激活链接",
       "linkTitle": "{{name}} 的激活链接",
       "linkOnce": "这个链接只显示一次，关闭后无法再查看；丢失后可以重新生成，旧链接会立即失效。",
       "linkExpires": "有效期至 {{when}}，只能使用一次。"

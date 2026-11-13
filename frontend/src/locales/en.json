@@ -957,6 +957,7 @@
       "deleteConfirm": "Delete user {{name}}? This cannot be undone.",
       "detailTitle": "User Detail",
       "passwordlessHint": "After creating one you get a one-time activation link to send to its owner; they create a Passkey on their own device and sign in with it.",
+      "linkInput": "Activation link",
       "linkTitle": "Activation link for {{name}}",
       "linkOnce": "This link is shown only once and cannot be viewed again after you close this. If it is lost, create a new one; the old link stops working immediately.",
       "linkExpires": "Valid until {{when}}, single use."
