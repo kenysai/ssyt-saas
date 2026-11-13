@@ -529,6 +529,18 @@ describe('EmployeeListPage: import', () => {
     expect(within(empty).getAllByText('-').length).toBeGreaterThanOrEqual(2)
   })
 
+  it('names each editable preview cell after its column and the row it edits', async () => {
+    show()
+    await upload('姓名,工号,等级,入职日期\n王小明,E100,高级,2024-01-15\n')
+    const dialog = await screen.findByRole('dialog')
+    const row = (await within(dialog).findByText('王小明')).closest('tr') as HTMLElement
+
+    expect(within(row).getByLabelText('工号（王小明 行）')).toHaveValue('E100')
+    expect(within(row).getByLabelText('入职日期（王小明 行）')).toHaveValue('2024-01-15')
+    expect(within(row).getByRole('combobox', { name: '员工等级（王小明 行）' })).toBeInTheDocument()
+    expect(within(row).getByRole('combobox', { name: '部门（留空不修改）（王小明 行）' })).toBeInTheDocument()
+  })
+
   it('keeps the department optional: a blank cell reads 留空 and is sent without departments', async () => {
     show()
     const imp = vi.spyOn(employeeApi, 'import').mockResolvedValue(ok({ total: 1, created: 0, updated: 1, skipped: 0, errors: 0, rows: [] }))

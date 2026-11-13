@@ -784,6 +784,7 @@
         "noData": "No valid data parsed, please check headers",
         "parseFailed": "Failed to parse file, please check the format"
       },
+      "cellAria": "{{column}} (row {{name}})",
       "autoNoPlaceholder": "Auto-generated if empty"
     },
     "toast": {

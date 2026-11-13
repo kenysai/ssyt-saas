@@ -784,6 +784,7 @@
         "noData": "未解析到有效数据，请检查表头",
         "parseFailed": "文件解析失败，请检查格式"
       },
+      "cellAria": "{{column}}（{{name}} 行）",
       "autoNoPlaceholder": "留空则自动生成"
     },
     "toast": {

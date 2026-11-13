@@ -848,6 +848,10 @@ export function EmployeeListPage() {
     }
   }
 
+  // A cell control in the import preview repeats once per row, so its column title alone would leave the
+  // screen reader with four "工号" boxes and no way to tell whose row it is editing.
+  const cellAria = (column: string, row: ImportEmployeeRow) => t('employee.import.cellAria', { column, name: row.name })
+
   const updateImportRow = (index: number, field: keyof ImportEmployeeRow, value: unknown) => {
     setImportRows(prev => {
       const next = [...prev]
@@ -2214,6 +2218,7 @@ export function EmployeeListPage() {
             render: (row, i) => (
               <AntInput
                 size="small"
+                aria-label={cellAria(t('employee.field.employeeNo'), row)}
                 value={row.employee_no || ''}
                 placeholder={t('employee.import.autoNoPlaceholder')}
                 onChange={(e) => updateImportRow(i, 'employee_no', e.target.value)}
@@ -2232,6 +2237,7 @@ export function EmployeeListPage() {
             render: (row, i) => (
               <AntSelect
                 size="small"
+                aria-label={cellAria(t('employee.field.baseLevel'), row)}
                 // a missing level is what the row is flagged for: the border says so, like the warning row tint
                 status={row.base_level ? undefined : 'warning'}
                 value={row.base_level || undefined}
@@ -2249,6 +2255,7 @@ export function EmployeeListPage() {
               <AntInput
                 size="small"
                 type="date"
+                aria-label={cellAria(t('employee.field.hireDate'), row)}
                 value={row.hire_date || ''}
                 onChange={(e) => updateImportRow(i, 'hire_date', e.target.value)}
                 style={{ width: '100%', fontSize: '0.8rem' }}
@@ -2262,6 +2269,7 @@ export function EmployeeListPage() {
               <AntSelect
                 size="small"
                 mode="multiple"
+                aria-label={cellAria(t('employee.import.departmentColumn'), row)}
                 value={row.department_ids || []}
                 placeholder={<em style={{ color: '#bbb' }}>{t('employee.import.leaveBlank')}</em>}
                 onChange={(ids: number[]) => updateImportRow(i, 'department_ids', ids)}
