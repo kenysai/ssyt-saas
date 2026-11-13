@@ -61,7 +61,7 @@ afterEach(() => {
   useAuthStore.setState({ permissions: [], user: null })
 })
 
-const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = [], positions: string[] = [], rows: Employee[] = [zhang, li, wang]) => {
+const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = [], positions: string[] = [], rows: Employee[] = [zhang, li, wang], route = '/') => {
   const list = vi.spyOn(employeeApi, 'list').mockResolvedValue(ok({ items: rows, total: rows.length, page: 1, pageSize: 20 }))
   vi.spyOn(employeeApi, 'baseCities').mockResolvedValue(ok(suggestions))
   vi.spyOn(employeeApi, 'get').mockImplementation(async (id: number) => ok(rows.find((e) => e.id === id)!))
@@ -71,7 +71,7 @@ const show = (workplaceList: Workplace[] = workplaces, departments: unknown[] = 
   vi.spyOn(positionConfigApi, 'getActive').mockResolvedValue(ok(positions.map((name, i) => ({ id: i + 1, name, category: 'tech', sort_order: i, is_active: true, created_at: '', updated_at: '' }))) as never)
   vi.spyOn(techStackConfigApi, 'listActive').mockResolvedValue(ok([]) as never)
   vi.spyOn(projectApi, 'options').mockResolvedValue(ok([]) as never)
-  renderWithProviders(<EmployeeListPage />)
+  renderWithProviders(<EmployeeListPage />, { route })
   return list
 }
 
@@ -218,6 +218,16 @@ describe('EmployeeListPage: workplace and Base地 in the list', () => {
     await chooseFilter('公司', '子公司')
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ company_id: 2 })))
     expect(document.querySelector('.ant-badge-count')).toHaveTextContent('1')
+  })
+
+  it('starts on the company the address names, for the dashboard card it was opened from', async () => {
+    const list = show(workplaces, [], [], [zhang, li, wang], '/employees?company_id=2')
+    await screen.findByText('张三')
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ company_id: 2 }))
+    // the reader owns the filters from then on: the panel opens on the company and it shows in the badge
+    expect(document.querySelector('.ant-badge-count')).toHaveTextContent('1')
+    await userEvent.click(screen.getByRole('button', { name: '更多筛选' }))
+    expect(selectBox(await screen.findByRole('combobox', { name: '公司' }))).toHaveTextContent('子公司')
   })
 
   it('filters by project and supports "无数据" (-1) on both project and department filters', async () => {

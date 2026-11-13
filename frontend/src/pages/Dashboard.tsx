@@ -1,14 +1,11 @@
 import {
-  FileTextOutlined as InvoiceIcon,
   FolderOutlined as FolderIcon,
-  LaptopOutlined as DevicesIcon,
+  IdcardOutlined as OwnStaffIcon,
   ShopOutlined as ClientIcon,
   SolutionOutlined as WorkIcon,
   TeamOutlined as PeopleIcon,
-  UserAddOutlined as OnboardIcon,
-  UserSwitchOutlined as IdleIcon,
 } from '@ant-design/icons'
-import { Alert, Button, Spin, Tag } from 'antd'
+import { Alert, Spin } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -20,38 +17,16 @@ import { DashboardAttention, type AttentionItem } from '@/modules/report/compone
 import { DashboardKpiCard } from '@/modules/report/components/DashboardKpiCard'
 import { reportApi } from '@/modules/report/api'
 import { clientLabel } from '@/components'
-import { assetApi } from '@/modules/asset/api'
 import { dataOf } from '@/modules/recruit_report/hooks'
 import { recruitReportApi } from '@/modules/recruit_report/api'
 import { useAuthStore } from '@/store/authStore'
 import palette from '@/theme/palette'
-import { Box, Text, mergeSx } from '@/ui'
+import { Box, Text } from '@/ui'
 
 // The outlined panel the theme gave MUI's cards, with the padding its card content had.
 // minWidth 0 because these cards are grid items: the width a chart drew at is otherwise the narrowest the card can
 // be, so a narrower window left the bar charts their old width and only the rings shrank with their cards.
 const CARD = { border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper', p: 2, minWidth: 0 } as const
-// One row of "ending soon", as MUI's list item button was: the whole row is the button, with the same hover tint.
-const ENDING_ROW = {
-  width: '100%',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 1,
-  px: 1,
-  py: 1,
-  border: 'none',
-  borderRadius: 2,
-  bgcolor: 'transparent',
-  color: 'inherit',
-  font: 'inherit',
-  textAlign: 'left',
-  cursor: 'pointer',
-  '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.04)' },
-} as const
-// MUI's chip colours in antd's names: primary is the blue tag, secondary the purple one, info the processing one.
-const WORKBENCH_TAG_COLOR = { primary: 'blue', secondary: 'purple', info: 'processing', success: 'success' } as const
-
 // A chart of its own, in the same panel as the rest of the page. Every chart of the band is given the same height
 // (CHART_HEIGHT), so the four cards end together; a card that took the height of its own chart instead came out
 // shorter than the card beside it.
@@ -111,13 +86,6 @@ const lastChange = (data?: { value: number }[]) => (data && data.length >= 2 ? d
 // Two figures to a row on a narrow screen, one row of them all on a wide one.
 const kpiColumns = (count: number) => ({ xs: 'repeat(2, minmax(0, 1fr))', md: `repeat(${count}, minmax(0, 1fr))` })
 
-// The cards of the workbench: one to a row on a narrow screen, two on a medium one, then the share each took in the
-// twelve-column grid MUI laid them out on (a quarter each when there are four, a third each when there are three).
-const workbenchColumns = (count: number) => {
-  const span = Math.max(3, Math.floor(12 / count))
-  return { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: `repeat(${Math.floor(12 / span)}, minmax(0, 1fr))` }
-}
-
 // The home page. What to act on first, then the headline figures, then the charts; each block shows only to someone
 // who has the menu of the module it comes from (the figures are company-wide: the server does not scope them yet).
 export function Dashboard() {
@@ -140,21 +108,8 @@ export function Dashboard() {
   const showAllocation = hasMenu('menu:allocation')
   const showAssets = hasMenu('menu:assets') && !scoped
   const showHr = hasMenu('menu:hr') && !scoped
-  const showTools = hasMenu('menu:tools')
   const showRecruitFigures = showHr && hasPermission('recruit:report')
 
-  const { data: assetStatsRes } = useQuery({
-    queryKey: ['assets', 'stats', 'dashboard'],
-    queryFn: () => assetApi.stats(),
-    enabled: loaded && showAssets,
-  })
-  const inStockAssetsCount = assetStatsRes?.success ? assetStatsRes.data.in_stock : 0
-
-  const { data: employeeTrend } = useQuery({
-    queryKey: ['reports', 'monthly-trend', 'active_employees'],
-    queryFn: () => reportApi.monthlyTrend({ metric: 'active_employees', start_month: monthsAgo(5), end_month: monthOf(new Date()) }),
-    enabled: loaded && showEmployees,
-  })
   const { data: projectTrend } = useQuery({
     queryKey: ['reports', 'monthly-trend', 'active_projects'],
     queryFn: () => reportApi.monthlyTrend({ metric: 'active_projects', start_month: monthsAgo(1), end_month: monthOf(new Date()) }),
@@ -185,15 +140,15 @@ export function Dashboard() {
 
   const stats = dashboard.stats
   const recruit = dataOf(recruitRes)?.kpi
-  const trendData = employeeTrend?.data ?? []
 
-  // The pages that list them take the filter from the address, so each row opens just the people or things it counts.
+  // The pages that list them take the filter from the address, so each pill opens just the people or things it counts.
   const attention: AttentionItem[] = [
     { key: 'over', label: t('report.dashboard.attention.allocationOver'), count: showAllocation ? stats.allocation_over : 0, severity: 'urgent', onOpen: () => navigate('/allocation?state=over') },
     { key: 'assetsOverdue', label: t('report.dashboard.attention.assetsOverdue'), count: showAssets ? dashboard.attention.assets_borrow_overdue : 0, severity: 'urgent', onOpen: () => navigate('/assets/list') },
     { key: 'onboardingOverdue', label: t('report.dashboard.attention.onboardingOverdue'), count: recruit?.onboarding.overdue ?? 0, severity: 'urgent', onOpen: () => navigate('/hr/onboarding?risk=overdue') },
     { key: 'idle', label: t('report.dashboard.attention.allocationIdle'), count: showAllocation ? stats.allocation_idle : 0, severity: 'warning', onOpen: () => navigate('/allocation?state=idle') },
     { key: 'onboardingSoon', label: t('report.dashboard.attention.onboardingSoon'), count: recruit?.onboarding.within7 ?? 0, severity: 'warning', onOpen: () => navigate('/hr/onboarding?risk=within7') },
+    { key: 'ending', label: t('report.dashboard.attention.projectsEnding'), count: showProjects ? dashboard.attention.projects_ending_30d : 0, severity: 'warning', onOpen: () => navigate('/projects') },
     { key: 'missingEnd', label: t('report.dashboard.attention.projectsMissingEnd'), count: showProjects ? dashboard.attention.projects_missing_end_date : 0, severity: 'info', onOpen: () => navigate('/projects') },
     { key: 'under', label: t('report.dashboard.attention.allocationUnder'), count: showAllocation ? stats.allocation_under : 0, severity: 'info', onOpen: () => navigate('/allocation?state=under') },
     { key: 'offers', label: t('report.dashboard.attention.offers'), count: recruit?.offers_awaiting_decision ?? 0, severity: 'info', onOpen: () => navigate('/hr/candidates?offer_status=已发出') },
@@ -223,58 +178,19 @@ export function Dashboard() {
   )
   const clientTotal = (dashboard.client_share ?? []).reduce((n, d) => n + d.fte, 0)
   const clientLead = (dashboard.client_share ?? []).slice(0, LEAD_CLIENTS).reduce((n, d) => n + d.fte, 0)
-  const endingProjects = showProjects ? dashboard.attention.ending_projects ?? [] : []
 
   const kpis = [
-    showEmployees && { key: 'employees', label: t('report.dashboard.activeEmployeesLabel'), value: stats.active_employees, icon: <PeopleIcon aria-hidden style={{ fontSize: 20 }} />, delta: lastChange(trendData), to: '/employees' },
+    showEmployees && { key: 'employees', label: t('report.dashboard.allEmployees'), value: stats.total_employees, icon: <PeopleIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: '/employees' },
+    // Only when a company is marked as ours: the count is company-wide, so a scoped request has none to show.
+    showEmployees && stats.own_company_id > 0 && { key: 'ownCompany', label: t('report.dashboard.ownCompanyEmployees', { company: stats.own_company_name }), value: stats.own_company_employees, icon: <OwnStaffIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: `/employees?company_id=${stats.own_company_id}` },
     showProjects && { key: 'projects', label: t('report.dashboard.activeProjects'), value: stats.active_projects, icon: <FolderIcon aria-hidden style={{ fontSize: 20 }} />, delta: lastChange(projectTrend?.data), to: '/projects' },
     showProjects && { key: 'clients', label: t('report.dashboard.clients'), value: stats.total_clients, icon: <ClientIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: '/projects/clients' },
     showHr && { key: 'positions', label: t('report.dashboard.openPositions'), value: stats.open_positions, icon: <WorkIcon aria-hidden style={{ fontSize: 20 }} />, delta: undefined, to: '/hr/jobs' },
   ].filter((k): k is Exclude<typeof k, false> => k !== false)
 
   const today = new Date().toLocaleDateString(i18n.language, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
-  const pendingOnboardCount = (dashboard.recruitment_pipeline ?? []).find((d) => d.status === '待入职')?.count ?? 0
-  const idleOrUnderCount = (stats.allocation_idle ?? 0) + (stats.allocation_under ?? 0)
-  const workbenchActions = [
-    showHr && {
-      key: 'wb-onboard',
-      title: t('workbench.pendingOnboard'),
-      desc: t('workbench.pendingOnboardDesc'),
-      badge: `${pendingOnboardCount}`,
-      color: 'primary' as const,
-      icon: <OnboardIcon aria-hidden style={{ fontSize: 20, color: palette.primary.main }} />,
-      to: '/hr/onboarding',
-    },
-    showAllocation && {
-      key: 'wb-idle',
-      title: t('workbench.idleEmployees'),
-      desc: t('workbench.idleEmployeesDesc'),
-      badge: `${idleOrUnderCount}`,
-      color: 'info' as const,
-      icon: <IdleIcon aria-hidden style={{ fontSize: 20, color: palette.info.main }} />,
-      to: '/allocation?state=under',
-    },
-    showAssets && {
-      key: 'wb-assets',
-      title: t('workbench.inStockAssets'),
-      desc: t('workbench.inStockAssetsDesc'),
-      badge: `${inStockAssetsCount}`,
-      color: 'success' as const,
-      icon: <DevicesIcon aria-hidden style={{ fontSize: 20, color: palette.success.main }} />,
-      to: '/assets/list',
-    },
-    showTools && {
-      key: 'wb-invoice',
-      title: t('projectLink.invoiceSection'),
-      desc: t('projectLink.importFromProject'),
-      badge: '',
-      color: 'secondary' as const,
-      icon: <InvoiceIcon aria-hidden style={{ fontSize: 20, color: palette.secondary.main }} />,
-      to: '/tools/invoice',
-    },
-  ].filter((x): x is Exclude<typeof x, false> => x !== false)
 
-  const hasBlocks = hasAttention || kpis.length > 0 || workbenchActions.length > 0
+  const hasBlocks = hasAttention || kpis.length > 0
 
   return (
     <Box>
@@ -298,73 +214,6 @@ export function Dashboard() {
           {kpis.map((k) => (
             <DashboardKpiCard key={k.key} label={k.label} value={k.value} icon={k.icon} delta={k.delta} onOpen={() => navigate(k.to)} />
           ))}
-        </Box>
-      )}
-
-      {workbenchActions.length > 0 && (
-        <Box sx={mergeSx(CARD, { mb: 2 })}>
-          <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
-            <Text variant="subtitle2" sx={{ fontWeight: 600 }}>
-              {t('workbench.title')}
-            </Text>
-            <Text variant="caption" color="text.secondary">
-              {t('workbench.subtitle')}
-            </Text>
-          </Box>
-          <Box sx={{ display: 'grid', gridTemplateColumns: workbenchColumns(workbenchActions.length), gap: 1.5 }}>
-            {workbenchActions.map((item) => (
-              <Box
-                key={item.key}
-                sx={{
-                  p: 1.5,
-                  borderRadius: 1.5,
-                  border: '1px solid',
-                  borderColor: 'divider',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 1.5,
-                  bgcolor: 'grey.50',
-                }}
-              >
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
-                  {item.icon}
-                  <Box sx={{ minWidth: 0 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                      <Text variant="body2" sx={{ fontWeight: 600 }} noWrap>
-                        {item.title}
-                      </Text>
-                      {item.badge !== '' && (
-                        <Tag color={WORKBENCH_TAG_COLOR[item.color]} style={{ height: 20, fontSize: '0.72rem', lineHeight: '18px', marginInlineEnd: 0 }}>
-                          {item.badge}
-                        </Tag>
-                      )}
-                    </Box>
-                    <Text variant="caption" color="text.secondary" noWrap component="div">
-                      {item.desc}
-                    </Text>
-                  </Box>
-                </Box>
-                <Button size="small" onClick={() => navigate(item.to)} style={{ flexShrink: 0 }}>
-                  {t('workbench.goHandle')}
-                </Button>
-              </Box>
-            ))}
-          </Box>
-        </Box>
-      )}
-
-      {endingProjects.length > 0 && (
-        <Box data-testid="dashboard-expiring" sx={mergeSx(CARD, { mb: 2 })}>
-          <Text variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>{t('report.dashboard.attention.projectsEnding')}</Text>
-          <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-            {endingProjects.map((p) => (
-              <Box key={p.id} component="button" type="button" onClick={() => navigate('/projects')} sx={ENDING_ROW}>
-                <Text variant="body1">{p.name}</Text>
-                <Text variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>{p.estimated_end_date}</Text>
-              </Box>
-            ))}
-          </Box>
         </Box>
       )}
 

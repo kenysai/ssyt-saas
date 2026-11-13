@@ -59,15 +59,19 @@ export function Field({ label, required, helperText, error, sx, children }: Fiel
   const id = useId()
   const helpId = `${id}-help`
   const controlId = (children.props.id as string | undefined) ?? id
+  // Chromium counts the `::after` asterisk as part of the label element's text, so a required
+  // field would answer to "姓名 *" in a real browser. An explicit name keeps it exactly the
+  // label, which is what the tests and screen readers ask for; a name the caller set wins.
+  const ariaLabel = children.props['aria-label'] ?? (typeof label === 'string' ? label : undefined)
   const control = cloneElement(children, {
     id: controlId,
     status: error ? 'error' : children.props.status,
     'aria-describedby': helperText ? helpId : children.props['aria-describedby'],
     'aria-required': required || undefined,
-    // Chromium counts the `::after` asterisk as part of the label element's text, so a required
-    // field would answer to "姓名 *" in a real browser. An explicit name keeps it exactly the
-    // label, which is what the tests and screen readers ask for; a name the caller set wins.
-    'aria-label': children.props['aria-label'] ?? (typeof label === 'string' ? label : undefined),
+    // A Field used only as a width box (no label) must not write `aria-label: undefined` over the
+    // control's own name: each filter names itself now (see components/antd/FilterControls.tsx),
+    // and an unnamed clone would leave that name out of the DOM.
+    ...(ariaLabel === undefined ? {} : { 'aria-label': ariaLabel }),
   })
   return (
     <div className={cx(sxClass(COLUMN), sxClass(sx))}>

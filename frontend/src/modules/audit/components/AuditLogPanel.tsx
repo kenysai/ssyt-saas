@@ -5,7 +5,9 @@ import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { useTranslation } from 'react-i18next'
-import { DataTable, InfoHint, PageStats, PageToolbar, useToast, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components'
+import { DataTable, InfoHint, PageStats, useToast, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components'
+import { FilterBar } from '@/components/antd/FilterBar'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { httpStatus } from '@/utils/httpStatus'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -164,21 +166,28 @@ export function AuditLogPanel() {
       {status && !status.enabled && <Alert type="warning" showIcon style={ALERT_SPACING} title={t('audit.status.disabled')} />}
       {status && status.enabled && !status.log_reads && <Alert type="info" showIcon style={ALERT_SPACING} title={t('audit.status.readsOff')} />}
 
-      <PageToolbar
+      <FilterBar
         filters={
           <>
-            <Field label={t('audit.filter.range')} sx={{ width: 120 }}>
-              <Select
+            {/* Each name sits inside its own control, so the strip needs no line above it; the Field keeps its width. */}
+            <Field sx={{ width: 120 }}>
+              <FilterSelect
+                label={t('audit.filter.range')}
                 value={filters.range}
                 onChange={(next: RangePreset) => changeRange(next)}
                 options={RANGE_PRESETS.map((r) => ({ value: r, label: t(`audit.range.${r}`) }))}
               />
             </Field>
-            <Field label={t('audit.filter.user')} sx={{ width: 150 }}>
-              <Input value={filters.user} onChange={(e) => change({ user: e.target.value })} />
+            <Field sx={{ width: 150 }}>
+              <FilterInput
+                label={t('audit.filter.user')}
+                value={filters.user}
+                onChange={(e) => change({ user: e.target.value })}
+              />
             </Field>
-            <Field label={t('audit.filter.category')} sx={{ width: 120 }}>
-              <Select
+            <Field sx={{ width: 120 }}>
+              <FilterSelect
+                label={t('audit.filter.category')}
                 value={filters.category}
                 onChange={(next: AuditFilterState['category']) => change({ category: next })}
                 options={[
@@ -187,8 +196,12 @@ export function AuditLogPanel() {
                 ]}
               />
             </Field>
-            <Field label={t('audit.filter.keyword')} sx={{ width: 170 }}>
-              <Input value={filters.q} onChange={(e) => change({ q: e.target.value })} />
+            <Field sx={{ width: 170 }}>
+              <FilterInput
+                label={t('audit.filter.keyword')}
+                value={filters.q}
+                onChange={(e) => change({ q: e.target.value })}
+              />
             </Field>
             <Badge count={moreFilterCount} color="blue" size="small">
               <Popover

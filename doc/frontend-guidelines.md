@@ -38,7 +38,9 @@ frontend/src/
 | 组件 | 用途 |
 |---|---|
 | `AppLayout` | 主布局：侧边栏、面包屑、白色内容面板（**页面内边距只在这里设置**） |
-| `ListPageShell` | 列表页外壳：筛选行 + 操作按钮 + 撑满剩余高度的内容区 |
+| `ListPageShell` | 列表页外壳：筛选行 + 操作按钮 + 撑满剩余高度的内容区（报表页的 `ReportLayout` 也用它） |
+| `FilterBar` | 唯一的筛选行：左筛选右操作，换行不裁剪；控件高度只在这里定 |
+| `FilterSelect` / `FilterInput` | 筛选控件门面：`label` 必填，名字写在控件里（下拉是 `prefix`，搜索框是 `placeholder`） |
 | `DataTable` | 数据表格（封装 DataGrid） |
 | `DetailDrawer` / `DetailSection` / `DetailField` | 右侧详情抽屉及其内的分组、"标签 值"行 |
 | `ConfirmDialog` / `ImportDialog` | 确认框、批量导入 |
@@ -82,6 +84,7 @@ import Button from '@mui/material/Button'
 ### 列表、详情、弹窗
 
 - **列表页**用 `ListPageShell` + `DataTable`，不要直接写 `DataGrid` 或自己拼外壳。
+- **筛选控件**用 `FilterSelect` / `FilterInput`，不要用裸的 `Select` / `Input`：名字是必填的 `label`，它既是读者在控件里看到的那几个字，也是读屏软件读到的名字。
 - **只读详情**用 `DetailDrawer`（统一的头部、关闭按钮、滚动内容、可选底栏）；有表单的操作用 `Dialog`。
 - **消息提示**用 `useToast`：
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Select, Tag, Tooltip } from 'antd'
+import { Alert, Button, Tag, Tooltip } from 'antd'
 import {
   DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, PlusOutlined as AddIcon,
   ReloadOutlined as RefreshIcon, SolutionOutlined as FindIcon,
@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { ConfirmDialog, DataTable, ListPageShell, useToast } from '@/components'
+import { FilterSelect } from '@/components/antd/FilterControls'
 import { useAuthStore } from '@/store/authStore'
 import { Box, Text } from '@/ui'
 import { JOB_STATUSES, jobApi, teamApi, type Job, type ProjectTeam } from '../api'
@@ -150,15 +151,15 @@ export function JobListPage() {
       filters={
         <>
           {/* The filter row keeps one control height; the name is on the control, as on the month range. */}
-          <Select
-            aria-label={t('recruit.filter.team')}
+          <FilterSelect
+            label={t('recruit.filter.team')}
             value={filter.teamId}
             onChange={(teamId: string) => setFilter((f) => ({ ...f, teamId }))}
             options={teamOptions}
             style={{ width: 150 }}
           />
-          <Select
-            aria-label={t('recruit.filter.status')}
+          <FilterSelect
+            label={t('recruit.filter.status')}
             value={filter.status}
             onChange={(status: string) => setFilter((f) => ({ ...f, status }))}
             options={statusOptions}

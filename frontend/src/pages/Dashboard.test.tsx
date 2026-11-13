@@ -39,7 +39,8 @@ const dashboard = (over: Partial<DashboardData['stats']> = {}, extra: Partial<Da
   scoped: false,
   stats: {
     total_employees: 50, active_employees: 42, total_projects: 12, active_projects: 7, total_clients: 5, open_positions: 3, pending_approvals: 0,
-    allocation_issues: 4, allocation_over: 2, allocation_idle: 1, allocation_under: 1, ...over,
+    allocation_issues: 4, allocation_over: 2, allocation_idle: 1, allocation_under: 1,
+    own_company_id: 3, own_company_name: '盛世云图', own_company_employees: 30, ...over,
   },
   attention: {
     projects_ending_30d: 2, assets_borrow_overdue: 1, projects_missing_end_date: 0,
@@ -94,62 +95,78 @@ describe('Dashboard', () => {
     expect(await screen.findByText('你好，小王')).toBeInTheDocument()
   })
 
-  it('lists what needs action, with its count, and opens the page that handles it', async () => {
+  it('puts a pill on every kind of thing to do, and opens the page that handles it', async () => {
     setup(['menu:allocation', 'menu:hr'], ['recruit:report'])
     const list = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
-    expect(within(list).getByText('超配的员工（总分配率高于 100%）')).toBeInTheDocument()
-    expect(within(list).getByText('空闲的员工（没有分配项目）')).toBeInTheDocument()
-    expect(within(list).getByText('分配不满的员工（低于 100%）')).toBeInTheDocument()
-    expect(await within(list).findByText('已逾期未入职的候选人')).toBeInTheDocument()
-    expect(within(list).getByText('等待候选人答复的 Offer')).toBeInTheDocument()
-    await userEvent.click(within(list).getByText('已逾期未入职的候选人'))
+    for (const label of ['超配的员工（总分配率高于 100%）', '空闲的员工（没有分配项目）', '分配不满的员工（低于 100%）']) {
+      expect(within(list).getByTitle(label)).toBeInTheDocument()
+    }
+    expect(await within(list).findByTitle('等待候选人答复的 Offer')).toBeInTheDocument()
+    await userEvent.click(within(list).getByTitle('已逾期未入职的候选人'))
     expect(await screen.findByText('入职页?risk=overdue')).toBeInTheDocument()
   })
 
   it('opens each kind of allocation issue on the people it counts', async () => {
     setup(['menu:allocation'])
     const list = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
-    expect(within(list).getByText('超配的员工（总分配率高于 100%）').closest('button')).toHaveTextContent('2')
-    await userEvent.click(within(list).getByText('空闲的员工（没有分配项目）'))
+    expect(within(list).getByTitle('超配的员工（总分配率高于 100%）')).toHaveTextContent('2')
+    await userEvent.click(within(list).getByTitle('空闲的员工（没有分配项目）'))
     expect(await screen.findByText('分配页?state=idle')).toBeInTheDocument()
   })
 
   it('opens the week of onboarding on its page', async () => {
     setup(['menu:hr'], ['recruit:report'])
     const list = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
-    await userEvent.click(await within(list).findByText('7 天内待入职的候选人'))
+    await userEvent.click(await within(list).findByTitle('7 天内待入职的候选人'))
     expect(await screen.findByText('入职页?risk=within7')).toBeInTheDocument()
   })
 
   it('opens the offers waiting for an answer on the candidates whose offer has been sent', async () => {
     setup(['menu:hr'], ['recruit:report'])
     const list = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
-    await userEvent.click(await within(list).findByText('等待候选人答复的 Offer'))
+    await userEvent.click(await within(list).findByTitle('等待候选人答复的 Offer'))
     expect(await screen.findByText('候选人页?offer_status=已发出')).toBeInTheDocument()
   })
 
   it('lists the overdue loans of assets, for who has the assets menu', async () => {
     setup(['menu:projects', 'menu:assets'])
     const list = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
-    await userEvent.click(within(list).getByText('借用已逾期的资产'))
+    await userEvent.click(within(list).getByTitle('借用已逾期的资产'))
     expect(await screen.findByText('资产页')).toBeInTheDocument()
   })
 
-  it('lists each project ending soon by name and date, not as a chart, and opens the projects page', async () => {
+  it('counts the projects ending soon in a pill, names none of them, and opens the projects page', async () => {
     setup(['menu:projects'])
-    const card = (await screen.findByText('30 天内到期的项目')).closest('[data-testid="dashboard-expiring"]') as HTMLElement
-    expect(within(card).getByText('蚂蚁钱包')).toBeInTheDocument()
-    expect(within(card).getByText('2026-11-20')).toBeInTheDocument()
-    await userEvent.click(within(card).getByText('滴滴金融'))
+    const box = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
+    const pill = within(box).getByTitle('30 天内到期的项目')
+    // the count, in the words the pill has room for; the projects themselves are the projects page's business
+    expect(pill).toHaveTextContent('30天内到期')
+    expect(pill).toHaveTextContent('2')
+    for (const name of ['蚂蚁钱包', '滴滴金融', '2026-11-10', '2026-11-20']) {
+      expect(within(box).queryByText(name)).not.toBeInTheDocument()
+    }
+    await userEvent.click(pill)
     expect(await screen.findByText('项目页')).toBeInTheDocument()
   })
 
-  it('shows no list of ending projects when none ends soon, and nudges to fill the missing end dates', async () => {
+  it('says each kind in a couple of words, counts it, and puts what is already late first', async () => {
+    setup(['menu:allocation', 'menu:projects'])
+    const box = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
+    // one pill per kind that has something to do, worst first; the kinds with none are not there at all
+    expect(within(box).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      '超配员工2',
+      '空闲员工1',
+      '30天内到期项目2',
+      '分配不满员工1',
+    ])
+  })
+
+  it('shows no pill for the projects ending soon when none ends soon, and nudges to fill the missing end dates', async () => {
     vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({}, { attention: { projects_ending_30d: 0, assets_borrow_overdue: 0, projects_missing_end_date: 35, ending_projects: [] } }))
     setup(['menu:projects'])
     const list = (await screen.findByText('需要处理')).closest('[data-testid="dashboard-attention"]') as HTMLElement
-    expect(within(list).getByText('进行中但没填预计结束日期的项目').closest('button')).toHaveTextContent('35')
-    expect(screen.queryByText('30 天内到期的项目')).not.toBeInTheDocument()
+    expect(within(list).getByTitle('进行中但没填预计结束日期的项目')).toHaveTextContent('35')
+    expect(within(list).queryByTitle('30 天内到期的项目')).not.toBeInTheDocument()
   })
 
   it('draws the four structures of the staff, the client one only for who has the projects menu', async () => {
@@ -205,14 +222,18 @@ describe('Dashboard', () => {
   })
 
   it('shows a department-scoped user only the figures of people: nothing of projects, assets or recruitment', async () => {
-    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({}, { scoped: true }))
+    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard(
+      { own_company_id: 0, own_company_name: '', own_company_employees: 0 }, { scoped: true },
+    ))
     setup(['menu:employees', 'menu:allocation', 'menu:projects', 'menu:assets', 'menu:hr'], ['recruit:report'])
-    await screen.findByRole('button', { name: '在职员工' })
+    await screen.findByRole('button', { name: '所有员工' })
+    // our own company is a company-wide figure, so the server leaves it out of a scoped request and the card is gone
+    expect(screen.queryByRole('button', { name: '盛世云图员工' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '活跃项目' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '招聘职位' })).not.toBeInTheDocument()
-    expect(screen.getByText('超配的员工（总分配率高于 100%）')).toBeInTheDocument()
-    expect(screen.queryByText('30 天内到期的项目')).not.toBeInTheDocument()
-    expect(screen.queryByText('借用已逾期的资产')).not.toBeInTheDocument()
+    expect(screen.getByTitle('超配的员工（总分配率高于 100%）')).toBeInTheDocument()
+    expect(screen.queryByTitle('30 天内到期的项目')).not.toBeInTheDocument()
+    expect(screen.queryByTitle('借用已逾期的资产')).not.toBeInTheDocument()
     expect(screen.queryByText('客户人力占比')).not.toBeInTheDocument()
     expect(screen.getByText('事业部人力')).toBeInTheDocument()
     expect(recruitReportApi.overview).not.toHaveBeenCalled()
@@ -227,18 +248,34 @@ describe('Dashboard', () => {
     expect(screen.queryByText('已逾期未入职的候选人')).not.toBeInTheDocument()
   })
 
-  it('shows the headline figure with its change against last month, and opens its page', async () => {
+  it('counts the whole roster, and opens the employee list on it', async () => {
     setup(['menu:employees'])
-    const card = await screen.findByRole('button', { name: '在职员工' })
-    expect(within(card).getByText('42')).toBeInTheDocument()
-    expect(await within(card).findByText('较上月 +2')).toBeInTheDocument()
+    const card = await screen.findByRole('button', { name: '所有员工' })
+    // every record, the people who left included: the figure has no change against last month, which counts the
+    // people employed then
+    expect(within(card).getByText('50')).toBeInTheDocument()
     await userEvent.click(card)
     expect(await screen.findByText('员工页')).toBeInTheDocument()
   })
 
+  it('counts our own company beside the roster, and opens the list filtered to it', async () => {
+    setup(['menu:employees'])
+    const card = await screen.findByRole('button', { name: '盛世云图员工' })
+    expect(within(card).getByText('30')).toBeInTheDocument()
+    await userEvent.click(card)
+    expect(await screen.findByText('员工页?company_id=3')).toBeInTheDocument()
+  })
+
+  it('has no card for our own company while no company is marked as ours', async () => {
+    vi.mocked(reportApi.dashboard).mockResolvedValue(dashboard({ own_company_id: 0, own_company_name: '', own_company_employees: 0 }))
+    setup(['menu:employees'])
+    await screen.findByRole('button', { name: '所有员工' })
+    expect(screen.queryByRole('button', { name: '盛世云图员工' })).not.toBeInTheDocument()
+  })
+
   it('shows only the blocks of the modules the user has a menu for', async () => {
     setup(['menu:employees'])
-    await screen.findByRole('button', { name: '在职员工' })
+    await screen.findByRole('button', { name: '所有员工' })
     expect(screen.queryByRole('button', { name: '活跃项目' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '招聘职位' })).not.toBeInTheDocument()
     expect(screen.queryByText('需要处理')).not.toBeInTheDocument()

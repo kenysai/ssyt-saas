@@ -18,6 +18,7 @@ import type { ColumnDef, RowSelection, SortModel } from '@/components/table/type
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useToast, ConfirmDialog, DataTable, ListPageShell, DetailDrawer, DetailSection, SelectionBar, ImportDialog, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Field, Text, type Sx } from '@/ui'
 import {
   assetApi, Asset, AssetType, AssetStatus, LifecycleEvent,
@@ -603,11 +604,17 @@ export function AssetListPage() {
       }
       filters={
         <>
-          <Field label={t('asset.searchLabel')} sx={{ width: 280 }}>
-            <Input value={keyword} onChange={e => updateSearch(() => setKeyword(e.target.value))} />
+          {/* Each name sits inside its own control, so the filter row needs no line above it; the Field keeps its width. */}
+          <Field sx={{ width: 280 }}>
+            <FilterInput
+              label={t('asset.searchLabel')}
+              value={keyword}
+              onChange={e => updateSearch(() => setKeyword(e.target.value))}
+            />
           </Field>
-          <Field label={t('asset.field.type')} sx={{ width: 140 }}>
-            <Select
+          <Field sx={{ width: 140 }}>
+            <FilterSelect
+              label={t('asset.field.type')}
               value={assetTypeFilter}
               onChange={(next: string) => updateSearch(() => setAssetTypeFilter(next))}
               options={[
@@ -616,8 +623,9 @@ export function AssetListPage() {
               ]}
             />
           </Field>
-          <Field label={t('common.label.status')} sx={{ width: 130 }}>
-            <Select
+          <Field sx={{ width: 130 }}>
+            <FilterSelect
+              label={t('common.label.status')}
               value={statusFilter}
               onChange={(next: string) => updateSearch(() => setStatusFilter(next))}
               options={[

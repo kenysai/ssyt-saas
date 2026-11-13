@@ -17,7 +17,9 @@ import {
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { userApi, type User, type Role } from '../api'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
-import { useToast, PageToolbar, DataTable, ListPageShell, InfoHint, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components'
+import { useToast, DataTable, ListPageShell, InfoHint, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components'
+import { FilterBar } from '@/components/antd/FilterBar'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { apiErrorMessage } from '@/utils/apiError'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -379,17 +381,17 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
   )
 
   const toolbar = embedded ? (
-    <PageToolbar
+    <FilterBar
       filters={
         <>
-          <Input
-            size="small" placeholder={t('user.filter.search')} value={search}
+          <FilterInput
+            size="small" label={t('user.filter.search')} value={search}
             onChange={(e) => { setSearch(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}
             style={{ width: 180 }}
           />
-          <Select
+          <FilterSelect
             size="small"
-            aria-label={t('common.label.status')}
+            label={t('common.label.status')}
             value={statusFilter}
             onChange={(next: string) => { setStatusFilter(next); setPaginationModel(m => ({ ...m, page: 0 })) }}
             style={{ width: 110 }}
@@ -444,14 +446,14 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
           }
           filters={
             <>
-              <Input
-                size="small" placeholder={t('user.filter.search')} value={search}
+              <FilterInput
+                size="small" label={t('user.filter.search')} value={search}
                 onChange={(e) => { setSearch(e.target.value); setPaginationModel(m => ({ ...m, page: 0 })) }}
                 style={{ width: 180 }}
               />
-              <Select
+              <FilterSelect
                 size="small"
-                aria-label={t('common.label.status')}
+                label={t('common.label.status')}
                 value={statusFilter}
                 onChange={(next: string) => { setStatusFilter(next); setPaginationModel(m => ({ ...m, page: 0 })) }}
                 style={{ width: 110 }}

@@ -27,7 +27,7 @@ import { AuditLogPanel } from '@/modules/audit/components/AuditLogPanel'
 import { RoleManagement } from '@/modules/user/components/RoleManagement'
 import { UserListPage } from '@/modules/user/pages/UserListPage'
 import { positionConfigApi, type PositionConfig, type ReorderItem, type ImportPositionRow, type ImportPositionResult, type ImportPositionResultRow } from '@/modules/position_config/api'
-import { useToast, ConfirmDialog, ImportDialog, InfoHint, PageTitle } from '@/components'
+import { useToast, ConfirmDialog, ImportDialog, InfoHint } from '@/components'
 import { Box, Field, Text } from '@/ui'
 import { parseTableFile, cleanText } from '@/utils/importFile'
 import {
@@ -118,7 +118,6 @@ export function PersonalSettingsPage() {
   return (
     <Box sx={{ height: '100%' }}>
       <Box>
-        <PageTitle label={t('nav.settings')} />
         <Box sx={{ display: 'flex', gap: 3 }}>
           <Box sx={{ width: 200, flexShrink: 0 }}>
             {NAV_GROUPS.map((group) => (
@@ -223,7 +222,6 @@ export function SystemSettingsPage() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
-      <PageTitle label={t('nav.systemSettings')} />
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 3, flex: 1, minHeight: 0 }}>
         {/* Left nav (above the content on a phone) */}
         <Box sx={{ width: { xs: '100%', md: 200 }, flexShrink: 0, maxHeight: { xs: 260, md: 'none' }, overflow: { xs: 'auto', md: 'auto' } }}>

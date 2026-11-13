@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Badge, Button, Input, Popover, Select, Switch, Tag, Tooltip } from 'antd'
+import { Alert, Badge, Button, Input, Popover, Switch, Tag, Tooltip } from 'antd'
 import { FilterOutlined as FilterIcon, PlusOutlined as AddIcon, ReloadOutlined as RefreshIcon, FileTextOutlined as RemarkIcon } from '@ant-design/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { DataTable, ListPageShell, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Field, Text } from '@/ui'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useAuthStore } from '@/store/authStore'
@@ -178,14 +179,24 @@ export function AllocationChangeLogPage() {
       }
       filters={
         <>
-          <Field label={t('allocation.filter.project')} sx={{ width: 150 }}>
-            <Input value={project} onChange={(e) => { setProject(e.target.value); resetPage() }} />
+          {/* Each name sits inside its own control, so the strip needs no line above it; the Field stays for its width. */}
+          <Field sx={{ width: 150 }}>
+            <FilterInput
+              label={t('allocation.filter.project')}
+              value={project}
+              onChange={(e) => { setProject(e.target.value); resetPage() }}
+            />
           </Field>
-          <Field label={t('allocation.filter.employee')} sx={{ width: 150 }}>
-            <Input value={employee} onChange={(e) => { setEmployee(e.target.value); resetPage() }} />
+          <Field sx={{ width: 150 }}>
+            <FilterInput
+              label={t('allocation.filter.employee')}
+              value={employee}
+              onChange={(e) => { setEmployee(e.target.value); resetPage() }}
+            />
           </Field>
-          <Field label={t('allocation.filter.action')} sx={{ width: 140 }}>
-            <Select
+          <Field sx={{ width: 140 }}>
+            <FilterSelect
+              label={t('allocation.filter.action')}
               mode="multiple"
               value={actions}
               onChange={(value: ChangeAction[]) => { setActions(value); resetPage() }}

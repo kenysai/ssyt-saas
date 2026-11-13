@@ -1,4 +1,5 @@
-import { Select, Tag } from 'antd'
+import { Tag } from 'antd'
+import { FilterSelect } from '@/components/antd/FilterControls'
 import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -149,8 +150,8 @@ export function BenchOverloadReport() {
             onChange={setRange}
           />
           {/* The filter row keeps one control height, as the month range beside it does: the name is on the control. */}
-          <Select
-            aria-label={t('report.benchOverload.filter.category')}
+          <FilterSelect
+            label={t('report.benchOverload.filter.category')}
             value={category}
             onChange={setCategory}
             options={[

@@ -3,7 +3,7 @@ import { Avatar, Button, Input, Spin, Tag, Tooltip } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { PageToolbar } from '../../../components/PageToolbar'
+import { FilterBar } from '../../../components/antd/FilterBar'
 import { Box, Field, Table, Td, Text, Th } from '@/ui'
 import { assetApi, AssetStatus, ASSET_TYPE_LABELS, ASSET_STATUS_LABELS } from '../api'
 import palette from '@/theme/palette'
@@ -101,7 +101,7 @@ export function AssetReportPage() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <PageToolbar
+      <FilterBar
         filters={
           <>
             <Box role="group" sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -118,8 +118,11 @@ export function AssetReportPage() {
               ))}
             </Box>
             {viewMode === 'snapshot' && (
-              <Field label={t('assetReport.selectDate')}>
+              <Field>
+                {/* A browser draws no placeholder in a date input, so the name sits in front of the value (antd's prefix). */}
                 <Input
+                  aria-label={t('assetReport.selectDate')}
+                  prefix={t('assetReport.selectDate')}
                   type="date"
                   size="small"
                   style={{ width: 200 }}

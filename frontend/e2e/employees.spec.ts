@@ -324,6 +324,29 @@ test.describe('employees: workplace and Base地', () => {
     await expect(member).toContainText('上海')
   })
 
+  // The dashboard's 本公司员工 card links to its own list: the company travels in the address, and the list opens on
+  // it — somebody of another company is not in it, and the panel names the filter the address set.
+  test('opens on the company the address names, for the card the dashboard linked to', async ({ page }) => {
+    const companies = await api.companies()
+    const main = companies.find((c) => c.is_wecom_synced) ?? companies[0]
+    const other = await api.post<{ id: number; name: string }>('/api/companies', {
+      name: uniq('CoFilter'), employee_no_prefix: uniq('CF').slice(-6), employee_no_width: 3, employee_no_next: 1, is_wecom_synced: false,
+    })
+    companyIds.push(other.id)
+    const mine = await api.createEmployee(uniq('CoMine'), { company_id: main.id })
+    const theirs = await api.createEmployee(uniq('CoTheirs'), { company_id: other.id })
+    employeeIds.push(mine.id, theirs.id)
+
+    await page.goto(`/employees?company_id=${other.id}`)
+    await page.getByPlaceholder(t('employee.filter.searchName')).fill(theirs.name)
+    await expect(gridRow(page, theirs.name)).toBeVisible()
+    // the search is in the same list: this person belongs to another company, so the address keeps them out
+    await page.getByPlaceholder(t('employee.filter.searchName')).fill(mine.name)
+    await expect(gridRow(page, mine.name)).toHaveCount(0)
+    await openMoreFilters(page, t('common.filter.more'))
+    await expect(selectBox(page, t('employee.filter.company'))).toContainText(other.name)
+  })
+
   test('filters by position and by level, the level only after a position is chosen', async ({ page }) => {
     const prefix = uniq('E2EPos')
     const position = prefix

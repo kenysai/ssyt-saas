@@ -60,7 +60,7 @@ test.describe('dashboard', () => {
     await expect(gridRow(page, full.name)).toBeVisible()
   })
 
-  test('lists a project ending soon by name, and draws the structures of the staff', async ({ page }) => {
+  test('counts the project ending soon in the box, and draws the structures of the staff', async ({ page }) => {
     const client = await api.createClient(uniq('EndClient'))
     clientIds.push(client.id)
     const project = await api.createActiveProject(uniq('EndingProj'), client.id)
@@ -69,11 +69,15 @@ test.describe('dashboard', () => {
     await api.put(`/api/projects/${project.id}`, { estimated_end_date: end })
 
     await page.goto('/')
-    // an event is a list, not a chart: the project is named, with its date
-    const ending = page.getByText(t('report.dashboard.attention.projectsEnding')).locator('xpath=ancestor::*[@data-testid="dashboard-expiring"][1]')
-    await expect(ending.getByText(project.name)).toBeVisible()
-    await expect(ending.getByText(end)).toBeVisible()
-    await ending.getByText(project.name).click()
+    // the box counts the projects ending soon instead of listing them: the pill carries the number, and the page
+    // behind it is where a reader goes for the names
+    const box = page.getByTestId('dashboard-attention')
+    const soon = box.getByRole('button', { name: t('report.dashboard.attention.projectsEnding') })
+    await expect(soon).toBeVisible()
+    await expect(soon).toContainText(t('report.dashboard.attention.chip.ending'))
+    await expect(box.getByText(project.name)).toHaveCount(0)
+    await expect(box.getByText(end)).toHaveCount(0)
+    await soon.click()
     await expect(page).toHaveURL(/\/projects$/)
 
     // the structures are charts; the ones that were not worth watching are gone
@@ -192,7 +196,7 @@ test.describe('dashboard', () => {
 
   test('the headline figures open their lists', async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: t('report.dashboard.activeEmployeesLabel') }).click()
+    await page.getByRole('button', { name: t('report.dashboard.allEmployees') }).click()
     await expect(page).toHaveURL(/\/employees$/)
   })
 
@@ -230,6 +234,6 @@ test.describe('dashboard', () => {
     await page.getByRole('menuitem', { name: roleName }).click()
     await reloaded
     await expect(page.getByText(t('report.dashboard.nothingForYou'))).toBeVisible()
-    await expect(page.getByRole('button', { name: t('report.dashboard.activeEmployeesLabel') })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: t('report.dashboard.allEmployees') })).toHaveCount(0)
   })
 })

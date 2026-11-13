@@ -1,10 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Alert, Button, Input, Modal, Select, Spin, Tag } from 'antd'
+import { Alert, Button, Input, Modal, Spin, Tag } from 'antd'
 import { DownloadOutlined as DownloadIcon, LockOutlined as LockIcon, ReloadOutlined as RefreshIcon } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { ConfirmDialog, ListPageShell, PageStats, useToast } from '@/components'
+import { FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Field, Table, Td, Text, Th } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -143,8 +144,15 @@ export function SettlementPage() {
     <ListPageShell
       filters={
         <>
-          <Field label={t('settlement.month.filter.month')} sx={{ width: 160 }}>
-            <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+          <Field sx={{ width: 160 }}>
+            {/* A browser draws no placeholder in a month input, so the name sits in front of the value (antd's prefix). */}
+            <Input
+              aria-label={t('settlement.month.filter.month')}
+              prefix={t('settlement.month.filter.month')}
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+            />
           </Field>
           {view && (
             <Tag color={closed ? 'success' : 'default'} data-testid="settlement-status">
@@ -174,13 +182,13 @@ export function SettlementPage() {
               {t('settlement.correction.title')}
             </Button>
           )}
-          <Field label={t('report.layout.format')} sx={{ minWidth: 100 }}>
-            <Select
-              value={format}
-              onChange={(value: 'xlsx' | 'csv') => setFormat(value)}
-              options={[{ value: 'xlsx', label: 'Excel' }, { value: 'csv', label: 'CSV' }]}
-            />
-          </Field>
+          <FilterSelect
+            label={t('report.layout.format')}
+            style={{ minWidth: 100 }}
+            value={format}
+            onChange={(value: 'xlsx' | 'csv') => setFormat(value)}
+            options={[{ value: 'xlsx', label: 'Excel' }, { value: 'csv', label: 'CSV' }]}
+          />
           <Button
             icon={exportMutation.isPending ? <Spin size="small" /> : <DownloadIcon aria-hidden />}
             disabled={!view || exportMutation.isPending}

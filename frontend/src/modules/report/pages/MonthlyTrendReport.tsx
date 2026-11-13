@@ -1,4 +1,5 @@
-import { Select, Tag } from 'antd'
+import { Tag } from 'antd'
+import { FilterSelect } from '@/components/antd/FilterControls'
 import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -102,7 +103,7 @@ export function MonthlyTrendReport() {
       filters={
         <>
           {/* The filter row keeps one control height, as the month range beside it does: the name is on the control. */}
-          <Select aria-label={t('report.trend.filter.metric')} value={metric} onChange={setMetric} options={metricOptions} style={{ width: 130 }} />
+          <FilterSelect label={t('report.trend.filter.metric')} value={metric} onChange={setMetric} options={metricOptions} style={{ width: 130 }} />
           <MonthRangePicker label={t('report.trend.filter.range')} value={range} onChange={setRange} />
         </>
       }

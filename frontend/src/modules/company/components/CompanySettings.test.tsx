@@ -7,7 +7,7 @@ import { companyApi, type Company } from '../api'
 import { CompanySettings } from './CompanySettings'
 
 const base = {
-  employee_no_prefix: 'E', employee_no_width: 5, employee_no_next: 4, is_wecom_synced: false, employee_count: 2, created_at: '', updated_at: '',
+  employee_no_prefix: 'E', employee_no_width: 5, employee_no_next: 4, is_wecom_synced: false, is_own: false, employee_count: 2, created_at: '', updated_at: '',
   hr_phone: '', is_active: true, is_default: false, version: 1, offer_count: 0,
   offer_payroll_bank: '', offer_internship_clause: '', offer_valid_days: null, offer_documents: '',
 }
@@ -101,6 +101,20 @@ describe('CompanySettings as the issuer of offers', () => {
       name: '子公司有限公司', display_name: '子公司', hr_phone: '021-19', offer_payroll_bank: '示例银行', offer_internship_clause: '见习期条款',
       offer_valid_days: null, offer_documents: '身份证\n毕业证', version: 2,
     })))
+  })
+
+  it('marks the company we are, and shows the mark in the list', async () => {
+    show([{ ...hq, is_own: true } as Company, sub])
+    expect(within(await rowOf('我司')).getByText('本公司')).toBeInTheDocument()
+    expect(within(await rowOf('子公司有限公司')).queryByText('本公司')).not.toBeInTheDocument()
+    const update = vi.spyOn(companyApi, 'update').mockResolvedValue(ok(sub))
+    await userEvent.click(within(await rowOf('子公司有限公司')).getByRole('button', { name: '编辑' }))
+    const dialog = await screen.findByRole('dialog')
+    const own = within(dialog).getByRole('switch', { name: '本公司' })
+    expect(own).not.toBeChecked()
+    await userEvent.click(own)
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(2, expect.objectContaining({ is_own: true })))
   })
 
   it('treats a display name equal to the name as not set, and sends none then', async () => {

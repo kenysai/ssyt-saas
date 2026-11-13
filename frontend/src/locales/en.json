@@ -1513,6 +1513,7 @@
       "suffix": "Suffix",
       "bankAccount": "Account",
       "default": "Default",
+    "own": "Ours",
       "partyName": "Name",
       "partyAddress": "Address",
       "partyNote": "Note",
@@ -3793,13 +3794,26 @@
     "dashboard": {
       "greeting": "Hello, {{name}}",
       "nothingForYou": "The dashboard shows the modules you have access to; there is nothing to show yet.",
-      "activeEmployeesLabel": "Active employees",
+      "allEmployees": "All employees",
+      "ownCompanyEmployees": "{{company}} staff",
       "clients": "Clients",
       "flat": "Same as last month",
       "vsLastMonth": "{{delta}} vs last month",
       "attention": {
         "title": "Needs attention",
         "none": "Nothing needs your attention right now",
+        "chip": {
+          "over": "Over-allocated staff",
+          "assetsOverdue": "Assets overdue",
+          "onboardingOverdue": "Onboarding overdue",
+          "idle": "Unassigned staff",
+          "onboardingSoon": "Starting within 7d",
+          "ending": "Projects ending ≤30d",
+          "missingEnd": "Projects with no end date",
+          "under": "Under-allocated staff",
+          "offers": "Offers unanswered",
+          "interviews": "Interviews to book"
+        },
         "allocationOver": "Employees over 100% allocated",
         "allocationIdle": "Employees with no project",
         "allocationUnder": "Employees under 100% allocated",
@@ -3884,6 +3898,12 @@
         "contractAmount": "Contract Amount",
         "employeeCount": "Employees",
         "totalAllocation": "Total Allocation"
+      },
+      "filter": {
+        "client": "Client",
+        "allClients": "All clients",
+        "owner": "Owner",
+        "allOwners": "All owners"
       },
       "statusOption": {
         "all": "All",
@@ -4679,7 +4699,9 @@
       "width": "Number Width",
       "next": "Next Number",
       "wecom": "Sync with WeCom",
-      "wecomHint": "When on, employees synced from WeCom belong to this company (only one at a time; others are unset automatically)"
+      "wecomHint": "When on, employees synced from WeCom belong to this company (only one at a time; others are unset automatically)",
+      "own": "Our company",
+      "ownHint": "Marks the company we are: the dashboard counts its staff (only one at a time; others are unset automatically)"
     },
     "action": {
       "setDefault": "Make default",
@@ -4719,6 +4741,7 @@
       "active": "Active",
       "inactive": "Switched off",
       "default": "Default",
+      "own": "Ours",
       "yes": "Yes",
       "no": "No"
     }
@@ -5515,6 +5538,7 @@
       "is_default": "Default",
       "is_primary": "Primary department",
       "is_wecom_synced": "WeCom sync",
+      "is_own": "Our company",
       "items": "Items",
       "job_description": "Job description",
       "job_id": "Job",
@@ -5813,23 +5837,6 @@
       "goAsset": "Go to Assets",
       "finish": "Done, stay on this page"
     }
-  },
-  "workbench": {
-    "title": "Action Workbench",
-    "subtitle": "Cross-module action items and risk alerts. Click any card to handle.",
-    "pendingOnboard": "Pending Onboarding",
-    "pendingOnboardDesc": "Candidates awaiting onboarding",
-    "idleEmployees": "Available / Under-allocated",
-    "idleEmployeesDesc": "Active employees allocated < 100%",
-    "overloadedEmployees": "Over-allocated Alert",
-    "overloadedEmployeesDesc": "Active employees allocated > 100%",
-    "expiringProjects": "Projects Expiring in 30d",
-    "expiringProjectsDesc": "Active projects nearing end date",
-    "inStockAssets": "Assets In Stock",
-    "inStockAssetsDesc": "Idle devices ready for assignment",
-    "repairAssets": "Assets Under Repair",
-    "repairAssetsDesc": "Devices currently under maintenance",
-    "goHandle": "View"
   },
   "projectLink": {
     "invoiceSection": "Invoicing & Commercial Linkage",

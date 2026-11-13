@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Field, Table, Td, Text, Th, type Sx } from '@/ui'
 import { useNavigate } from 'react-router-dom'
 import { Button, Dropdown, Input, Modal, Select, Tabs, Tag, Timeline, Tooltip, type MenuProps } from 'antd'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import {
   PlusOutlined as AddIcon,
   DeleteOutlined as DeleteIcon,
@@ -1386,16 +1387,15 @@ export function ProjectListPage() {
       }
       filters={
         <>
-          <Input
-            placeholder={t('project.filter.searchName')}
+          <FilterInput
+            label={t('project.filter.searchName')}
             value={searchName}
             onChange={(e) => { setSearchName(e.target.value); resetPage() }}
             style={{ width: 180 }}
-            prefix={<SearchIcon aria-hidden />}
           />
-          <Select
+          <FilterSelect
+            label={t('project.field.client')}
             id="project-filter-client"
-            aria-label={t('project.field.client')}
             value={filterClientId}
             onChange={(value: string) => { setFilterClientId(value); resetPage() }}
             style={{ width: 140 }}
@@ -1404,9 +1404,9 @@ export function ProjectListPage() {
               ...clients.map((c) => ({ value: String(c.id), label: c.name })),
             ]}
           />
-          <Select
+          <FilterSelect
+            label={t('project.field.bu')}
             id="project-filter-bu"
-            aria-label={t('project.field.bu')}
             value={filterBuId}
             onChange={(value: string) => { setFilterBuId(value); resetPage() }}
             style={{ width: 120 }}
@@ -1415,9 +1415,9 @@ export function ProjectListPage() {
               ...buOptions.map((bu) => ({ value: String(bu.id), label: bu.name })),
             ]}
           />
-          <Select
+          <FilterSelect
+            label={t('common.label.status')}
             id="project-filter-status"
-            aria-label={t('common.label.status')}
             value={filterStatus}
             onChange={(value: string) => { setFilterStatus(value); resetPage() }}
             style={{ width: 110 }}

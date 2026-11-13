@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Button, Select, Tag, Tooltip } from 'antd'
+import { Alert, Button, Tag, Tooltip } from 'antd'
 import {
   CheckOutlined as ApproveIcon, CheckSquareOutlined as ApproveAllIcon, CloseOutlined as RejectIcon,
   CloudDownloadOutlined as SyncIcon, ReloadOutlined as RefreshIcon,
@@ -7,7 +7,9 @@ import {
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useToast, DataTable, ListPageShell, PageToolbar, SelectionBar, DEFAULT_PAGE_SIZE } from '@/components'
+import { useToast, DataTable, ListPageShell, SelectionBar, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterBar } from '@/components/antd/FilterBar'
+import { FilterSelect } from '@/components/antd/FilterControls'
 import { useAuthStore } from '@/store/authStore'
 import { Box, Text } from '@/ui'
 import { wecomApi, PendingChange, PendingChangeStatus, SyncRecord } from '../api'
@@ -412,8 +414,8 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
 
   const filters = (
     // The filter row keeps one control height; the name is on the control, as on the month range.
-    <Select
-      aria-label={t('common.label.status')}
+    <FilterSelect
+      label={t('common.label.status')}
       value={statusFilter}
       onChange={(value: '' | PendingChangeStatus) => { setStatusFilter(value); resetPage() }}
       options={statusOptions}
@@ -488,7 +490,7 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
   if (embedded) {
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
-        <PageToolbar filters={filters} actions={actions} />
+        <FilterBar filters={filters} actions={actions} />
         <Box sx={{ mb: selectedIds.length > 0 ? 1 : 0, flexShrink: 0 }}>{selectionBar}</Box>
         {body}
       </Box>

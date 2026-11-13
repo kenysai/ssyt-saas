@@ -1,4 +1,5 @@
-import { Select, Tag } from 'antd'
+import { Tag } from 'antd'
+import { FilterSelect } from '@/components/antd/FilterControls'
 import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -160,8 +161,8 @@ export function ClientManmonthReport() {
             onChange={setRange}
           />
           {/* The filter row keeps one control height; the name is on the control, as on the month range. */}
-          <Select
-            aria-label={t('common.column.status')}
+          <FilterSelect
+            label={t('common.column.status')}
             value={status}
             onChange={setStatus}
             options={statusOptions}

@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { Alert, Button, Input, Modal, Tag, Tooltip } from 'antd'
+import { Alert, Button, Modal, Tag, Tooltip } from 'antd'
 import {
-  ClearOutlined as PurgeIcon, ReloadOutlined as RefreshIcon, SearchOutlined as SearchIcon, UploadOutlined as UploadIcon,
+  ClearOutlined as PurgeIcon, ReloadOutlined as RefreshIcon, UploadOutlined as UploadIcon,
 } from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, InfoHint, ListPageShell, PageStats, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterInput } from '@/components/antd/FilterControls'
 import { useAuthStore } from '@/store/authStore'
 import { Box, Text } from '@/ui'
 import { archiveApi, type ArchiveBatch, type ArchiveItem } from '../api'
@@ -146,15 +147,14 @@ function ResumeArchiveContent() {
       filters={
         <>
           <InfoHint title={t('recruit.archiveLib.note')} />
-          <Input
+          <FilterInput
+            label={t('recruit.archiveLib.filter.search')}
             size="small"
-            placeholder={t('recruit.archiveLib.filter.search')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onBlur={applyQuery}
             onKeyDown={(e) => e.key === 'Enter' && applyQuery()}
             style={{ width: 220 }}
-            prefix={<SearchIcon aria-hidden />}
           />
           {batchId && (
             <Tag

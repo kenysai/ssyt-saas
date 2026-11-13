@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
-import { Alert, Button, Input, Select, Spin, Tooltip } from 'antd'
-import { ReloadOutlined as RefreshIcon, SearchOutlined as SearchIcon } from '@ant-design/icons'
+import { Alert, Button, Spin, Tooltip } from 'antd'
+import { ReloadOutlined as RefreshIcon } from '@ant-design/icons'
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, pointerWithin, rectIntersection, useSensor, useSensors, type Announcements, type CollisionDetection, type DragEndEvent, type DragStartEvent,
 } from '@dnd-kit/core'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ListPageShell, useToast } from '@/components'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Field } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateStatus, type Job, type ProjectTeam } from '../api'
@@ -105,26 +106,26 @@ export function KanbanPage() {
     <ListPageShell
       filters={
         <>
-          <Field label={t('recruit.filter.team')} sx={{ width: 150 }}>
-            <Select
+          <Field sx={{ width: 150 }}>
+            <FilterSelect
+              label={t('recruit.filter.team')}
               value={filter.teamId}
               onChange={(teamId: string) => setFilter((f) => ({ ...f, teamId, jobId: '' }))}
               options={[{ value: '', label: t('recruit.filter.allTeams') }, ...teams.map((team) => ({ value: String(team.id), label: team.name }))]}
             />
           </Field>
-          <Field label={t('recruit.filter.job')} sx={{ width: 150 }}>
-            <Select
+          <Field sx={{ width: 150 }}>
+            <FilterSelect
+              label={t('recruit.filter.job')}
               value={filter.jobId}
               onChange={(jobId: string) => setFilter((f) => ({ ...f, jobId }))}
               options={[{ value: '', label: t('recruit.filter.allJobs') }, ...jobs.map((j) => ({ value: String(j.id), label: j.title }))]}
             />
           </Field>
-          <Input
-            aria-label={t('recruit.filter.searchKeyword')}
-            placeholder={t('recruit.filter.searchKeyword')}
+          <FilterInput
+            label={t('recruit.filter.searchKeyword')}
             value={filter.keyword}
             onChange={(e) => setFilter((f) => ({ ...f, keyword: e.target.value }))}
-            prefix={<SearchIcon aria-hidden />}
             style={{ width: 190 }}
           />
           <CreatorFilter value={creatorIds} onChange={setCreatorIds} />

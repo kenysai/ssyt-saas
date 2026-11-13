@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Button, Select } from 'antd'
+import { Button } from 'antd'
 import { CheckCircleOutlined as CheckIcon, FileTextOutlined as ResumeIcon } from '@ant-design/icons'
+import { FilterSelect } from '@/components/antd/FilterControls'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -50,15 +51,19 @@ export function MonthlyTab() {
     <ReportLayout
       filters={
         <>
-          <Field label={t('recruitReport.filter.year')} sx={{ width: 110 }}>
-            <Select
+          {/* The name of each choice sits inside the box (antd's prefix), as in the list pages' filter rows: a value
+              on its own reads as a month but not as which month it is. The Field wrapper keeps the width it had. */}
+          <Field sx={{ width: 110 }}>
+            <FilterSelect
+              label={t('recruitReport.filter.year')}
               value={year}
               onChange={(y: number) => setMonth(monthText(y, monthNo))}
               options={years.map((y) => ({ value: y, label: t('recruitReport.filter.yearOption', { year: y }) }))}
             />
           </Field>
-          <Field label={t('recruitReport.filter.month')} sx={{ width: 100 }}>
-            <Select
+          <Field sx={{ width: 100 }}>
+            <FilterSelect
+              label={t('recruitReport.filter.month')}
               value={monthNo}
               onChange={(m: number) => setMonth(monthText(year, m))}
               options={Array.from({ length: 12 }, (_, i) => i + 1).map((m) => ({ value: m, label: t('recruitReport.filter.monthOption', { month: m }) }))}

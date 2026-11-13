@@ -5,10 +5,11 @@ import dayjs from 'dayjs'
 import { Alert, Button, Input, Modal, Select, Tag, Tooltip } from 'antd'
 import {
   CopyOutlined as CopyIcon, DownloadOutlined as DownloadIcon, LinkOutlined as LinkIcon,
-  ReloadOutlined as RefreshIcon, SearchOutlined as SearchIcon, StopOutlined as VoidIcon,
+  ReloadOutlined as RefreshIcon, StopOutlined as VoidIcon,
 } from '@ant-design/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { DataTable, InfoHint, ListPageShell, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Field, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -192,18 +193,16 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
   return (
     <>
       <ListPageShell
-        showTitle={false}
         filters={
           <>
-            <Input
-              size="small" placeholder={t('invoice.field.keyword')} value={keyword}
+            <FilterInput
+              size="small" label={t('invoice.field.keyword')} value={keyword}
               onChange={(e) => { setKeyword(e.target.value); setPaginationModel((m) => ({ ...m, page: 0 })) }}
               style={{ width: 180 }}
-              prefix={<SearchIcon aria-hidden />}
             />
             {/* The filter row keeps one control height, so the name of a filter is on the control itself. */}
-            <Select
-              aria-label={t('invoice.column.status')} value={status} style={{ width: 120 }}
+            <FilterSelect
+              label={t('invoice.column.status')} value={status} style={{ width: 120 }}
               onChange={(value: string) => { setStatus(value); setPaginationModel((m) => ({ ...m, page: 0 })) }}
               options={[
                 { value: '', label: t('invoice.status.all') },
@@ -212,8 +211,8 @@ export function InvoiceHistory({ onCopy }: { onCopy?: (inv: Invoice) => void }) 
               ]}
             />
             {/* One invoice can only be issued for one project, so this narrows the list to that project's invoices. */}
-            <Select
-              aria-label={t('invoice.column.project')} style={{ width: 180 }}
+            <FilterSelect
+              label={t('invoice.column.project')} style={{ width: 180 }}
               value={projectId ?? undefined} allowClear showSearch={{ optionFilterProp: 'label' }}
               onChange={(value?: number) => { setProjectId(value ?? null); setPaginationModel((m) => ({ ...m, page: 0 })) }}
               options={projects.map((p) => ({ value: p.id, label: p.name }))}

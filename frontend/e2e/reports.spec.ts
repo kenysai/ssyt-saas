@@ -15,14 +15,14 @@ test.describe('reports', () => {
   ] as const
 
   for (const [url, titleKey, tableRole] of pages) {
-    test(`${url} names itself once, from the navigation`, async ({ page }) => {
+    test(`${url} is named by the breadcrumb, and repeats it nowhere in the body`, async ({ page }) => {
       await page.goto(url)
       // an antd table with a horizontal scroll draws a separate header table, so there are two
       await expect(page.getByRole(tableRole).first()).toBeVisible()
-      // the page names itself in the body, from the same navigation entry the breadcrumb reads: one heading,
-      // never a second copy of it
-      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(t(titleKey))
+      // the AppBar breadcrumb names the page, from the same navigation entry the sidebar reads; the panel itself
+      // opens on the filter row, so no heading of the page's own is drawn over the table
+      await expect(page.locator('header').getByText(t(titleKey))).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(0)
       await expect(page.getByRole('button', { name: t('common.action.refresh') })).toBeVisible()
       await expect(page.getByRole('button', { name: t('report.layout.export') })).toBeVisible()
     })

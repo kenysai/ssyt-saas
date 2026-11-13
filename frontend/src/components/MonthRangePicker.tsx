@@ -14,6 +14,9 @@ interface MonthRangePickerProps {
   value: MonthRange
   onChange: (range: MonthRange) => void
   label?: string
+  // The name shown inside the box. It defaults to `label`, so a picker that is named at all names itself on
+  // screen as well as to a screen reader: a box reading 2026-11 alone does not say which month it is.
+  prefix?: string
   size?: 'small' | 'medium'
   minWidth?: number
   maxMonths?: number
@@ -49,7 +52,7 @@ function RangeEnd({ label, value, active, muted }: { label: string; value: strin
   )
 }
 
-export function MonthRangePicker({ value, onChange, label, size = 'small', minWidth, maxMonths = 12, disabled }: MonthRangePickerProps) {
+export function MonthRangePicker({ value, onChange, label, prefix, size = 'small', minWidth, maxMonths = 12, disabled }: MonthRangePickerProps) {
   const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
   const [pendingStart, setPendingStart] = useState<number | null>(null)
@@ -58,7 +61,11 @@ export function MonthRangePicker({ value, onChange, label, size = 'small', minWi
 
   const isSingleMonth = value.start === value.end
   const text = isSingleMonth ? value.start : `${value.start} ~ ${value.end}`
-  const resolvedWidth = minWidth ?? (isSingleMonth ? 120 : 185)
+  const name = prefix ?? label
+  // The box holds the name and the value, so it grows by the name: a CJK character is about 13px at this size,
+  // a latin one about 8.
+  const nameWidth = name ? [...name].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2e80 ? 13 : 8), 0) + 10 : 0
+  const resolvedWidth = minWidth ?? (isSingleMonth ? 120 : 185) + nameWidth
   const monthName = (m: number) => new Date(2000, m, 1).toLocaleString(i18n.language?.startsWith('zh') ? 'zh-CN' : 'en-US', { month: 'short' })
 
   const resetAndOpen = () => {
@@ -169,6 +176,7 @@ export function MonthRangePicker({ value, onChange, label, size = 'small', minWi
     >
       <Input
         aria-label={label}
+        prefix={name}
         size={size === 'small' ? 'small' : 'middle'}
         value={text}
         disabled={disabled}

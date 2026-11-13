@@ -50,16 +50,15 @@ test.describe('page padding', () => {
     })
   }
 
-  test('shrunk filter labels are not clipped by the toolbar scroll container', async ({ page }) => {
+  test('shrunk filter labels are not clipped by the filter strip', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/allocation')
     await expect(page.getByRole('progressbar')).toHaveCount(0, LOADED)
 
-    // The filter strip scrolls sideways, and an `overflow-x: auto` box clips vertically too. Every
-    // piece of a control that carries something to read (a floated label, a value, an icon) has to
-    // stay inside it: the strip reserves 3px on each side for exactly that.
+    // The filter strip wraps its controls and never clips them (FilterBar owns the row): every piece of a control
+    // that carries something to read (the name inside it, a value, an icon) has to stay inside the strip's box.
     const clipped = await page.evaluate(() => {
-      const strip = document.querySelector('[data-testid="page-toolbar-filters"], [data-testid="list-page-filters"]') as HTMLElement | null
+      const strip = document.querySelector('[data-testid="list-page-filters"]') as HTMLElement | null
       if (!strip) return { count: 0, bad: ['no filter strip on this page'] }
       const sRect = strip.getBoundingClientRect()
       // Controls, and the leaves that carry text (a floated label, a value): both must sit inside.

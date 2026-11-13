@@ -16,6 +16,11 @@ export interface DashboardStats {
   allocation_over: number // total allocation above 100%
   allocation_idle: number // nothing assigned
   allocation_under: number // something, under 100%
+  // Our own company (the one wearing the is_own marker): how many of our roster belongs to it. Left out of a
+  // department-scoped request, and zero when no company is marked as ours.
+  own_company_id: number
+  own_company_name: string
+  own_company_employees: number // employed today
 }
 
 // What is about to go wrong; company-wide, so absent for a department-scoped request.

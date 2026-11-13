@@ -5,7 +5,6 @@ import {
   PlusOutlined as AddIcon,
   EditOutlined as EditIcon,
   DeleteOutlined as DeleteIcon,
-  SearchOutlined as SearchIcon,
   UploadOutlined as UploadIcon,
   DownloadOutlined as DownloadIcon,
   ReloadOutlined as RefreshIcon,
@@ -14,7 +13,9 @@ import type { ColumnDef, SortModel } from '@/components/table/types'
 import { Box, Field } from '@/ui'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { clientApi, type Client, type CreateClientRequest, type ImportClientRow, type ImportClientResult, type ImportClientResultRow } from '../api'
-import { useToast, ConfirmDialog, ImportDialog, PageToolbar, DataTable, ListPageShell, DEFAULT_PAGE_SIZE } from '@/components'
+import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterBar } from '@/components/antd/FilterBar'
+import { FilterInput } from '@/components/antd/FilterControls'
 import { useAuthStore } from '@/store/authStore'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { parseTableFile, cleanText, exportToExcel } from '@/utils/importFile'
@@ -287,13 +288,12 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   )
 
   const filterNode = (
-    <Input
-      placeholder={t('project.client.filter.search')}
+    <FilterInput
+      label={t('project.client.filter.search')}
       size="small"
       value={search}
       onChange={(e) => { setSearch(e.target.value); resetPage() }}
       style={{ width: 200 }}
-      prefix={<SearchIcon aria-hidden />}
     />
   )
 
@@ -301,7 +301,7 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
     <>
       {embedded ? (
         <Box>
-          <PageToolbar
+          <FilterBar
             filters={filterNode}
             actions={actions}
           />

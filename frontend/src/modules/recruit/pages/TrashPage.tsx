@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { Alert, Button, Checkbox, Input, Modal, Tag, Tooltip } from 'antd'
+import { Alert, Button, Checkbox, Modal, Tag, Tooltip } from 'antd'
 import {
-  DeleteOutlined as PurgeIcon, ReloadOutlined as RefreshIcon, SearchOutlined as SearchIcon, UndoOutlined as RestoreIcon,
+  DeleteOutlined as PurgeIcon, ReloadOutlined as RefreshIcon, UndoOutlined as RestoreIcon,
   HistoryOutlined as BatchRestoreIcon, WarningOutlined as WarningIcon,
 } from '@ant-design/icons'
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterInput } from '@/components/antd/FilterControls'
 import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { candidateApi, type BatchFailure, type CandidateListItem } from '../api'
@@ -274,8 +275,8 @@ export function TrashPage() {
       filters={
         <>
           <Text variant="body2" color="text.secondary">{t('recruit.label.trashTotal', { count: total })}</Text>
-          <Input
-            placeholder={t('recruit.filter.searchTrash')}
+          <FilterInput
+            label={t('recruit.filter.searchTrash')}
             value={keyword}
             onChange={(e) => {
               setKeyword(e.target.value)
@@ -283,7 +284,6 @@ export function TrashPage() {
               setSelection({ type: 'include', ids: new Set() })
             }}
             style={{ width: 200 }}
-            prefix={<SearchIcon aria-hidden />}
           />
           <Checkbox
             checked={dupOnly}

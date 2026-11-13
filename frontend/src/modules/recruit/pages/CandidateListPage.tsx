@@ -3,12 +3,13 @@ import { useSearchParams } from 'react-router-dom'
 import { Alert, AutoComplete, Badge, Button, Input, Modal, Popover, Select, Tag, Tooltip } from 'antd'
 import {
   DeleteOutlined as DeleteIcon, FilterOutlined as FilterIcon, PlusOutlined as AddIcon, ReloadOutlined as RefreshIcon,
-  SearchOutlined as SearchIcon, StarOutlined as StarIcon, UploadOutlined as UploadIcon,
+  StarOutlined as StarIcon, UploadOutlined as UploadIcon,
 } from '@ant-design/icons'
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Field, Text } from '@/ui'
 import palette from '@/theme/palette'
 import { useAuthStore } from '@/store/authStore'
@@ -305,8 +306,8 @@ export function CandidateListPage() {
       }
       filters={
         <>
-          <Select
-            aria-label={t('recruit.filter.status')}
+          <FilterSelect
+            label={t('recruit.filter.status')}
             value={filters.status}
             onChange={(value: string) => updateFilters({ status: value })}
             options={[
@@ -315,14 +316,13 @@ export function CandidateListPage() {
             ]}
             style={{ width: 120 }}
           />
-          <Input
-            placeholder={t('recruit.filter.searchKeyword')}
+          <FilterInput
+            label={t('recruit.filter.searchKeyword')}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onBlur={applyKeyword}
             onKeyDown={(e) => e.key === 'Enter' && applyKeyword()}
             style={{ width: 200 }}
-            prefix={<SearchIcon aria-hidden />}
           />
           <Badge dot={activeFilterCount > 0} color="blue">
             <Popover

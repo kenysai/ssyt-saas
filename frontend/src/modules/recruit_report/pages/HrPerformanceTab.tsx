@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Button, Select } from 'antd'
+import { Button } from 'antd'
 import type { ColumnDef } from '@/components/table/types'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DataTable, PageStats } from '@/components'
+import { FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Field, Text } from '@/ui'
 import { LoadErrorAlert } from '@/modules/recruit/components/LoadErrorAlert'
 import { ReportLayout } from '@/modules/report/components/ReportLayout'
@@ -69,8 +70,10 @@ export function HrPerformanceTab() {
               </Button>
             ))}
           </Box>
-          <Field label={t('recruitReport.filter.staleDays')} sx={{ minWidth: 140 }}>
-            <Select
+          {/* The name sits inside the box (antd's prefix): "14 天" on its own does not say what it thresholds. */}
+          <Field sx={{ minWidth: 140 }}>
+            <FilterSelect
+              label={t('recruitReport.filter.staleDays')}
               value={staleDays}
               onChange={(value: number) => setStaleDays(Number(value))}
               options={STALE_OPTIONS.map((d) => ({ value: d, label: t('recruitReport.filter.staleOption', { count: d }) }))}

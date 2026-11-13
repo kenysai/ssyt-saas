@@ -18,7 +18,7 @@ import { Box, Field, Text } from '@/ui'
 import { companyApi, type Company, type CreateCompanyRequest } from '../api'
 
 const EMPTY_FORM = {
-  name: '', prefix: '', width: '5', next: '1', wecom: false,
+  name: '', prefix: '', width: '5', next: '1', wecom: false, own: false,
   // the company as the issuer of offers: empty = left out of the letter
   displayName: '', hrPhone: '', payrollBank: '', internshipClause: '', validDays: '', documents: '',
 }
@@ -88,7 +88,7 @@ export function CompanySettings() {
     setEditing(c)
     setForm(c
       ? {
-          name: c.name, prefix: c.employee_no_prefix, width: String(c.employee_no_width), next: String(c.employee_no_next), wecom: c.is_wecom_synced,
+          name: c.name, prefix: c.employee_no_prefix, width: String(c.employee_no_width), next: String(c.employee_no_next), wecom: c.is_wecom_synced, own: c.is_own,
           // a display name that is just the legal name is shown as "not set": that is what an empty one means
           displayName: !c.display_name || c.display_name === c.name ? '' : c.display_name,
           hrPhone: c.hr_phone ?? '', payrollBank: c.offer_payroll_bank ?? '', internshipClause: c.offer_internship_clause ?? '',
@@ -111,6 +111,7 @@ export function CompanySettings() {
       employee_no_width: Number(form.width),
       employee_no_next: Number(form.next),
       is_wecom_synced: form.wecom,
+      is_own: form.own,
       display_name: form.displayName.trim(),
       hr_phone: form.hrPhone.trim(),
       offer_payroll_bank: form.payrollBank.trim(),
@@ -132,7 +133,10 @@ export function CompanySettings() {
       minWidth: 240,
       renderCell: (p) => (
         <Box sx={{ minWidth: 0, lineHeight: 1.4 }}>
-          <Text variant="body2" noWrap>{p.row.name}</Text>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+            <Text variant="body2" noWrap>{p.row.name}</Text>
+            {p.row.is_own && <Tag color="gold" variant="outlined">{t('company.status.own')}</Tag>}
+          </Box>
           {/* what the offer letter calls the company and the phone it ends with: the company as an issuer of offers */}
           <Text variant="caption" color="text.secondary" component="div" noWrap>
             {[
@@ -267,6 +271,13 @@ export function CompanySettings() {
               <Text variant="body2">{t('company.field.wecom')}</Text>
             </Box>
             <Text variant="caption" color="text.secondary" component="div">{t('company.field.wecomHint')}</Text>
+          </Box>
+          <Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Switch aria-label={t('company.field.own')} checked={form.own} onChange={(checked) => setForm({ ...form, own: checked })} />
+              <Text variant="body2">{t('company.field.own')}</Text>
+            </Box>
+            <Text variant="caption" color="text.secondary" component="div">{t('company.field.ownHint')}</Text>
           </Box>
           <Divider style={{ margin: 0 }} />
           <Box>

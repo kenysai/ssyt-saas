@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Button, Divider, Input, Modal, Select, Switch, Tag } from 'antd'
-import { DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, PlusOutlined as AddIcon, SearchOutlined as SearchIcon } from '@ant-design/icons'
+import { DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, PlusOutlined as AddIcon } from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, useToast, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Field, Text } from '@/ui'
 import { companyApi } from '@/modules/company/api'
 import { clientApi } from '@/modules/project/api'
@@ -151,8 +152,8 @@ export function WorkplaceSettings() {
         <Text variant="h6">{t('workplace.title')}</Text>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           {/* The filter row keeps one control height, so the name of a filter is on the control itself. */}
-          <Select
-            aria-label={t('workplace.filter.company')}
+          <FilterSelect
+            label={t('workplace.filter.company')}
             value={companyFilter}
             onChange={(value: string) => setCompanyFilter(value)}
             options={[
@@ -161,8 +162,8 @@ export function WorkplaceSettings() {
             ]}
             style={{ minWidth: 150 }}
           />
-          <Select
-            aria-label={t('workplace.filter.type')}
+          <FilterSelect
+            label={t('workplace.filter.type')}
             value={typeFilter}
             onChange={(value: WorkplaceType | '') => setTypeFilter(value)}
             options={[
@@ -171,11 +172,10 @@ export function WorkplaceSettings() {
             ]}
             style={{ minWidth: 110 }}
           />
-          <Input
-            placeholder={t('workplace.filter.search')}
+          <FilterInput
+            label={t('workplace.filter.search')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            prefix={<SearchIcon aria-hidden />}
             style={{ width: 200 }}
           />
           {canEdit && (

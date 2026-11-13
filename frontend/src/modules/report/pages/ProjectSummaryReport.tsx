@@ -1,9 +1,11 @@
-import { Select } from 'antd'
 import type { ColumnDef } from '@/components/table/types'
+import { FilterSelect } from '@/components/antd/FilterControls'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTable, PageStats, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
+import { clientApi } from '@/modules/project/api'
+import { employeeApi } from '@/modules/employee/api'
 import { ReportLayout } from '../components/ReportLayout'
 import { renderStatus } from '../components/reportRenderers'
 import { useExport } from '../components/useExport'
@@ -31,6 +33,8 @@ export function ProjectSummaryReport() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [status, setStatus] = useState('')
+  const [clientId, setClientId] = useState<number | ''>('')
+  const [ownerId, setOwnerId] = useState<number | ''>('')
   const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
   const { exportReport, exportLoading } = useExport()
 
@@ -43,9 +47,31 @@ export function ProjectSummaryReport() {
     { value: 'on_hold', label: t('report.project.statusOption.on_hold') },
   ]
 
+  // The clients and the people the projects may be narrowed to, as on the project list: the names the picker shows
+  // are the names the report shows.
+  const { data: clientsData } = useQuery({ queryKey: ['clients', 'options'], queryFn: () => clientApi.list({ page_size: 1000 }) })
+  const { data: employeesData } = useQuery({
+    queryKey: ['employees', 'options', 'active'],
+    queryFn: () => employeeApi.options({ status: 'active', limit: 1000 }),
+  })
+  const clientOptions = useMemo(() => [
+    { value: '', label: t('report.project.filter.allClients') },
+    ...(clientsData?.success ? clientsData.data.items : []).map((c) => ({ value: c.id, label: clientLabel(c.short_name, c.name) })),
+  ], [clientsData, t])
+  const ownerOptions = useMemo(() => [
+    { value: '', label: t('report.project.filter.allOwners') },
+    ...(employeesData?.success ? employeesData.data : []).map((e) => ({ value: e.id, label: e.name })),
+  ], [employeesData, t])
+
+  const filters = {
+    ...(status ? { status } : {}),
+    ...(clientId ? { client_id: clientId } : {}),
+    ...(ownerId ? { owner_id: ownerId } : {}),
+  }
+
   const { data: items = [], isFetching, isError } = useQuery({
-    queryKey: ['reports', 'project-summary', status],
-    queryFn: () => reportApi.getAllPages<ProjectSummary>('/project-summary', status ? { status } : undefined),
+    queryKey: ['reports', 'project-summary', status, clientId, ownerId],
+    queryFn: () => reportApi.getAllPages<ProjectSummary>('/project-summary', filters),
   })
 
   const columns: ColumnDef<ProjectSummary>[] = useMemo(() => [
@@ -83,13 +109,17 @@ export function ProjectSummaryReport() {
     },
   ], [t])
 
-  const exportFilters: Record<string, unknown> = status ? { status } : {}
+  const exportFilters: Record<string, unknown> = filters
 
   return (
     <ReportLayout
       filters={
         // The filter row keeps one control height; the name is on the control, as on the month range.
-        <Select aria-label={t('report.project.col.status')} value={status} onChange={setStatus} options={statusOptions} style={{ width: 120 }} />
+        <>
+          <FilterSelect label={t('report.project.filter.client')} value={clientId} onChange={setClientId} options={clientOptions} showSearch optionFilterProp="label" style={{ width: 180 }} />
+          <FilterSelect label={t('report.project.filter.owner')} value={ownerId} onChange={setOwnerId} options={ownerOptions} showSearch optionFilterProp="label" style={{ width: 160 }} />
+          <FilterSelect label={t('report.project.col.status')} value={status} onChange={setStatus} options={statusOptions} style={{ width: 120 }} />
+        </>
       }
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ['reports', 'project-summary'] })}
       onExport={() => exportReport('project_summary', format, exportFilters, true)}

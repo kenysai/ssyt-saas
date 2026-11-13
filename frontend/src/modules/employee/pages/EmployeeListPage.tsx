@@ -18,12 +18,13 @@ import {
   Tooltip as AntTooltip,
   TreeSelect as AntTreeSelect,
 } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, UploadOutlined, DownloadOutlined, WarningOutlined, ReloadOutlined, SyncOutlined, FilterOutlined, LogoutOutlined, ProjectOutlined, LaptopOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, DeleteOutlined, UploadOutlined, DownloadOutlined, WarningOutlined, ReloadOutlined, SyncOutlined, FilterOutlined, LogoutOutlined, ProjectOutlined, LaptopOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { AntDataTable, type TableSort } from '@/components/antd/AntDataTable'
 import { AntListPageShell } from '@/components/antd/AntListPageShell'
 import { AntSelectionBar } from '@/components/antd/AntSelectionBar'
 import { StatusTag, WeComStatusTag } from '@/components/antd/AntStatusTag'
+import { FilterInput } from '@/components/antd/FilterControls'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -151,7 +152,10 @@ function computeRowWarnings(
 }
 
 export function EmployeeListPage() {
-  const [search, setSearch] = useState({ name: '', employment: 'current' as EmploymentView, upcomingOnly: false, gender: '', department_id: '', project_id: '', company_id: '', workplace_id: '', base_city: '', position: '', base_level: '' })
+  // The address may bring a filter with it: the dashboard's own-staff figure opens this list on that company
+  // (/employees?company_id=N). The reader owns the filters from then on; the address is read once, on the way in.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [search, setSearch] = useState({ name: '', employment: 'current' as EmploymentView, upcomingOnly: false, gender: '', department_id: '', project_id: '', company_id: searchParams.get('company_id') ?? '', workplace_id: '', base_city: '', position: '', base_level: '' })
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: DEFAULT_PAGE_SIZE })
   const [sortModel, setSortModel] = useState<TableSort[]>([])
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([])
@@ -245,7 +249,6 @@ export function EmployeeListPage() {
   const showHrTab = canViewSensitive || canViewSalary || canViewDiscipline
   const navigate = useNavigate()
 
-  const [searchParams, setSearchParams] = useSearchParams()
   const fromCandidate = Number(searchParams.get('from_candidate')) || null
   const viewId = Number(searchParams.get('view')) || null
   const [candidateDraft, setCandidateDraft] = useState<EmployeeDraft | null>(null)
@@ -1247,10 +1250,9 @@ export function EmployeeListPage() {
       filters={
         <>
           <FilterField label={t('employee.filter.nameOrNo')}>
-            <AntInput
+            <FilterInput
+              label={t('employee.filter.searchName')}
               allowClear
-              placeholder={t('employee.filter.searchName')}
-              prefix={<SearchOutlined style={{ color: '#A1A1AA' }} />}
               value={search.name}
               onChange={(e) => updateSearch({ name: e.target.value })}
               // the one control that gives way first: it narrows to 120 before the row wraps, and never grows into the row

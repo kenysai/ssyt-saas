@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { Alert, Button, Select, Spin, Tooltip } from 'antd'
+import { Alert, Button, Spin, Tooltip } from 'antd'
 import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { ListPageShell } from '@/components'
+import { FilterSelect } from '@/components/antd/FilterControls'
 import { Box } from '@/ui'
 
 interface ReportLayoutProps {
@@ -50,8 +51,8 @@ export function ReportLayout({
           )}
           {onFormatChange && (
             // The toolbar row has one control height; the name is on the control, like the month range beside it.
-            <Select
-              aria-label={t('report.layout.format')}
+            <FilterSelect
+              label={t('report.layout.format')}
               value={exportFormat}
               onChange={(v: 'xlsx' | 'csv') => onFormatChange(v)}
               options={FORMAT_OPTIONS}

@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
+import { FilterBar } from './antd/FilterBar'
 import { ListPageShell } from './ListPageShell'
-import { PageToolbar } from './PageToolbar'
 import { SelectionBar } from './SelectionBar'
 
 describe('ListPageShell', () => {
@@ -37,51 +37,39 @@ describe('ListPageShell', () => {
     }
   })
 
-  // A horizontal filter strip clips its padding box, so the controls keep their focus ring
-  // inside it: the strip leaves a few pixels of padding (cancelled by a negative margin) and
-  // its children must never shrink, otherwise a select would collapse instead of scrolling.
-  it('reserves clearance on the scrollable filter strip and keeps every control at its own width', () => {
+  // A filter names itself inside the control (see FilterControls.tsx), which makes the row wider than it used to be.
+  // It wraps instead of clipping: a control that no longer fits moves to the next line, so no filter is scrolled
+  // out of sight, and the children must never shrink either (a select would collapse, not fit). One component draws
+  // this row for every shell, so the shell and a bare FilterBar are checked against the same strip.
+  it('wraps a filter strip that no longer fits, and keeps every control at its own width', () => {
     const { unmount } = renderWithProviders(
       <ListPageShell filters={<input aria-label="搜索" />}>
         <p>表格</p>
       </ListPageShell>,
     )
-    const shellStrip = screen.getByTestId('list-page-filters')
-    const shellStyle = getComputedStyle(shellStrip)
-    expect(parseFloat(shellStyle.paddingTop)).toBeGreaterThan(0)
-    expect(parseFloat(shellStyle.marginTop)).toBe(-parseFloat(shellStyle.paddingTop))
-    expect(shellStyle.overflowX).toBe('auto')
+    const shellStrip = getComputedStyle(screen.getByTestId('list-page-filters'))
+    expect(shellStrip.flexWrap).toBe('wrap')
+    expect(parseFloat(shellStrip.paddingTop)).toBe(0) // no clip, so no clearance trick
     expect(getComputedStyle(screen.getByRole('textbox', { name: '搜索' })).flexShrink).toBe('0')
     unmount()
 
-    renderWithProviders(<PageToolbar filters={<input aria-label="搜索" />} />)
-    const toolbarStrip = screen.getByTestId('page-toolbar-filters')
-    const toolbarStyle = getComputedStyle(toolbarStrip)
-    expect(parseFloat(toolbarStyle.paddingTop)).toBeGreaterThan(0)
-    expect(parseFloat(toolbarStyle.marginTop)).toBe(-parseFloat(toolbarStyle.paddingTop))
+    renderWithProviders(<FilterBar filters={<input aria-label="搜索" />} />)
+    const barStrip = getComputedStyle(screen.getByTestId('list-page-filters'))
+    expect(barStrip.flexWrap).toBe('wrap')
+    expect(parseFloat(barStrip.paddingTop)).toBe(0)
     expect(getComputedStyle(screen.getByRole('textbox', { name: '搜索' })).flexShrink).toBe('0')
   })
 
-  // The page named itself nowhere: the panel opened on the filter row, at body size.
-  it('names the page from the route, as a page heading', () => {
+  // The page used to repeat its own name at the top of the panel, one line under the AppBar breadcrumb that
+  // already names it. The panel opens on the filter row instead.
+  it('renders no page title of its own, in the route or with a label', () => {
     renderWithProviders(
       <ListPageShell filters={<input aria-label="搜索" />}>
         <p>表格</p>
       </ListPageShell>,
       { route: '/employees' },
     )
-    expect(screen.getByRole('heading', { level: 1, name: '员工管理' })).toBeInTheDocument()
-  })
-
-  // A list that is one tab of another page must not repeat the enclosing page's title.
-  it('leaves the title to the page above when showTitle is off', () => {
-    renderWithProviders(
-      <ListPageShell showTitle={false} filters={<input aria-label="搜索" />}>
-        <p>表格</p>
-      </ListPageShell>,
-      { route: '/employees' },
-    )
-    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument()
   })
 
   it('renders the selectionBar only when count > 0 and triggers onClear', async () => {

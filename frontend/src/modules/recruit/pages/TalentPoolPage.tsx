@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { Alert, Badge, Button, Checkbox, Input, Modal, Popover, Select, Tag, Tooltip } from 'antd'
 import {
   DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, FileAddOutlined as BatchUploadIcon, FilterOutlined as FilterIcon,
-  PlayCircleOutlined as ActivateIcon, ReloadOutlined as RefreshIcon, SearchOutlined as SearchIcon, UploadOutlined as UploadIcon,
+  PlayCircleOutlined as ActivateIcon, ReloadOutlined as RefreshIcon, UploadOutlined as UploadIcon,
 } from '@ant-design/icons'
 import type { ColumnDef, RowSelection, SortModel } from '@/components/table/types'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, ListPageShell, PageStats, SelectionBar, useToast, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Field, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { RESERVE_DIRECTIONS, RESERVE_REASONS, candidateApi, jobApi, poolApi, type Job, type PoolCandidate, type PoolSort } from '../api'
@@ -305,17 +306,16 @@ export function TalentPoolPage() {
       }
       filters={
         <>
-          <Input
-            placeholder={t('recruit.pool.filter.keyword')}
+          <FilterInput
+            label={t('recruit.pool.filter.keyword')}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onBlur={applyKeyword}
             onKeyDown={(e) => e.key === 'Enter' && applyKeyword()}
             style={{ width: 200 }}
-            prefix={<SearchIcon aria-hidden />}
           />
-          <Select
-            aria-label={t('recruit.field.direction')}
+          <FilterSelect
+            label={t('recruit.field.direction')}
             value={direction}
             onChange={(value: string) => { setDirection(value); resetPage() }}
             options={[
@@ -324,8 +324,8 @@ export function TalentPoolPage() {
             ]}
             style={{ width: 120 }}
           />
-          <Select
-            aria-label={t('recruit.field.reserveReason')}
+          <FilterSelect
+            label={t('recruit.field.reserveReason')}
             value={reason}
             onChange={(value: string) => { setReason(value); resetPage() }}
             options={[

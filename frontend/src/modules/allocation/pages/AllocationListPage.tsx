@@ -1,11 +1,12 @@
 import { useState, useMemo, useCallback, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Input, Modal, Tabs, Tag, Tooltip } from 'antd'
+import { Alert, Button, Modal, Tabs, Tag, Tooltip } from 'antd'
 import {
   DownloadOutlined as DownloadIcon, EditOutlined as EditIcon, MinusCircleOutlined as LeaveIcon, PlusOutlined as AddIcon,
-  ReloadOutlined as RefreshIcon, SearchOutlined as SearchIcon, WarningOutlined as WarningIcon,
+  ReloadOutlined as RefreshIcon, WarningOutlined as WarningIcon,
 } from '@ant-design/icons'
+import { FilterInput } from '@/components/antd/FilterControls'
 import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -379,13 +380,12 @@ export function AllocationListPage() {
         }
         filters={
           <>
-            <Input
+            <FilterInput
+              label={t('allocation.filter.searchName')}
               size="small"
-              placeholder={t('allocation.filter.searchName')}
               value={searchName}
               onChange={(e) => setSearchName(e.target.value)}
               style={{ width: 180 }}
-              prefix={<SearchIcon aria-hidden />}
             />
             <MonthRangePicker label={t('common.monthRange.label')} value={range} onChange={setRange} />
             <DepartmentCascader
@@ -394,6 +394,7 @@ export function AllocationListPage() {
               minWidth={130}
               departments={departments}
               label={t('common.label.department')}
+              prefix={t('common.label.department')}
               value={filterDepartmentId ? Number(filterDepartmentId) : null}
               onChange={(id) => setFilterDepartmentId(id == null ? '' : String(id))}
             />

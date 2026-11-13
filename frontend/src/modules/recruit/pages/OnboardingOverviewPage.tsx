@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Alert, Button, Input, Modal, Select, Tag, Tooltip } from 'antd'
-import { ReloadOutlined as RefreshIcon, SearchOutlined as SearchIcon } from '@ant-design/icons'
+import { Alert, Button, Modal, Tag, Tooltip } from 'antd'
+import { ReloadOutlined as RefreshIcon } from '@ant-design/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DataTable, InfoHint, ListPageShell, PageStats, DEFAULT_PAGE_SIZE } from '@/components'
+import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { Box, Field, Text } from '@/ui'
 import { formatDate } from '@/utils/date'
 import { onboardingApi, type OnboardingItem, type OnboardingOverview, type OnboardingRisk, type OnboardingSort } from '../api'
@@ -172,15 +173,14 @@ export function OnboardingOverviewPage() {
       filters={
         <>
           <InfoHint title={t('recruit.message.onboardingScope')} />
-          <Input
+          <FilterInput
+            label={t('recruit.filter.onboardingKeyword')}
             size="small"
-            placeholder={t('recruit.filter.onboardingKeyword')}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onBlur={applyKeyword}
             onKeyDown={(e) => e.key === 'Enter' && applyKeyword()}
             style={{ width: 200 }}
-            prefix={<SearchIcon aria-hidden />}
           />
           <Box role="group" aria-label={t('recruit.filter.onboardingDate')} sx={PRESETS}>
             {ONBOARDING_PRESETS.map((days) => (
@@ -195,8 +195,9 @@ export function OnboardingOverviewPage() {
               </Button>
             ))}
           </Box>
-          <Field label={t('recruit.filter.onboardingRisk')} sx={{ width: 120 }}>
-            <Select
+          <Field sx={{ width: 120 }}>
+            <FilterSelect
+              label={t('recruit.filter.onboardingRisk')}
               value={risk}
               onChange={(v: OnboardingRisk | 'all') => { setRisk(v); resetPage() }}
               options={riskOptions}

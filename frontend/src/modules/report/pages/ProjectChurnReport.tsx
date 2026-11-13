@@ -1,10 +1,10 @@
-import { Select, Tag } from 'antd'
+import { Tag } from 'antd'
+import { FilterSelect } from '@/components/antd/FilterControls'
 import type { ColumnDef } from '@/components/table/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTable, PageStats, MonthRangePicker, type MonthRange, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
-import { Field } from '@/ui'
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
@@ -122,19 +122,19 @@ export function ProjectChurnReport() {
             value={range}
             onChange={setRange}
           />
-          <Field label={t('report.projectChurn.filter.status')} sx={{ width: 120 }}>
-            <Select
-              value={status}
-              onChange={(v: string) => setStatus(v)}
-              options={[
-                { value: '', label: t('report.project.statusOption.all') },
-                { value: 'active', label: t('report.project.statusOption.active') },
-                { value: 'pending', label: t('report.project.statusOption.pending') },
-                { value: 'completed', label: t('report.project.statusOption.completed') },
-                { value: 'on_hold', label: t('report.project.statusOption.on_hold') },
-              ]}
-            />
-          </Field>
+          <FilterSelect
+            label={t('report.projectChurn.filter.status')}
+            value={status}
+            onChange={(v: string) => setStatus(v)}
+            options={[
+              { value: '', label: t('report.project.statusOption.all') },
+              { value: 'active', label: t('report.project.statusOption.active') },
+              { value: 'pending', label: t('report.project.statusOption.pending') },
+              { value: 'completed', label: t('report.project.statusOption.completed') },
+              { value: 'on_hold', label: t('report.project.statusOption.on_hold') },
+            ]}
+            style={{ width: 120 }}
+          />
         </>
       }
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ['reports', 'project-churn'] })}

@@ -9,6 +9,9 @@ import type { Department } from '@/modules/organization/api'
 interface DepartmentCascaderBaseProps {
   departments: Department[]
   label: string
+  // The name drawn inside the trigger box. `label` is the name a screen reader hears; a filter row, where nothing
+  // else says what the box is, is the caller that also wants it on screen. Left unset, nothing is drawn.
+  prefix?: string
   disabled?: boolean
   error?: boolean
   helperText?: string
@@ -83,7 +86,7 @@ const rowExpandedClass = sxClass({ backgroundColor: 'rgba(79, 70, 229, 0.10)' })
 // its children so the choice can be narrowed), a leaf closes the popover; the
 // selected row gets a check mark, and the value can be cleared (empty = "all").
 export function DepartmentCascader(props: DepartmentCascaderProps) {
-  const { departments, label, disabled, error, helperText, fullWidth, size, minWidth } = props
+  const { departments, label, prefix, disabled, error, helperText, fullWidth, size, minWidth } = props
   const { t } = useTranslation()
   const anchorRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
@@ -329,8 +332,9 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
             aria-expanded={open}
             readOnly
             variant="borderless"
+            prefix={prefix}
             size={size === 'small' ? 'small' : 'middle'}
-            placeholder={single ? undefined : label}
+            placeholder={single || prefix ? undefined : label}
             value={single ? singleText : undefined}
             title={singleText || undefined}
             disabled={disabled}
