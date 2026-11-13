@@ -47,10 +47,23 @@ describe('Field', () => {
     const onChange = vi.fn()
     render(
       <Field>
-        <Input aria-label="搜索" value="" onChange={onChange} />
+        <Input aria-label="搜索" aria-describedby="hint" aria-required value="" onChange={onChange} />
       </Field>,
     )
-    expect(screen.getByLabelText('搜索')).toBeInTheDocument()
+    const input = screen.getByLabelText('搜索')
     expect(document.querySelector('label')).toBeNull()
+    // the width box it is wrapped in says nothing, so it must not unsay what the control said itself
+    expect(input).toHaveAttribute('aria-describedby', 'hint')
+    expect(input).toHaveAttribute('aria-required', 'true')
+  })
+
+  it('adds the help line to what the control already describes itself with', () => {
+    render(
+      <Field label="候选人" helperText="可以打错字">
+        <Input aria-describedby="count" value="" onChange={() => {}} />
+      </Field>,
+    )
+    const input = screen.getByLabelText('候选人')
+    expect(input.getAttribute('aria-describedby')).toBe(`count ${screen.getByText('可以打错字').id}`)
   })
 })

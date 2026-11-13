@@ -63,14 +63,20 @@ export function Field({ label, required, helperText, error, sx, children }: Fiel
   // field would answer to "姓名 *" in a real browser. An explicit name keeps it exactly the
   // label, which is what the tests and screen readers ask for; a name the caller set wins.
   const ariaLabel = children.props['aria-label'] ?? (typeof label === 'string' ? label : undefined)
+  // The help line is added to what the control already points at, not put in its place: a filter box
+  // and a named control both describe themselves (see components/antd/FilterControls.tsx).
+  const ownDescribedBy = children.props['aria-describedby'] as string | undefined
+  const describedBy = [ownDescribedBy, helperText != null && helperText !== '' ? helpId : undefined]
+    .filter(Boolean)
+    .join(' ')
   const control = cloneElement(children, {
     id: controlId,
     status: error ? 'error' : children.props.status,
-    'aria-describedby': helperText ? helpId : children.props['aria-describedby'],
-    'aria-required': required || undefined,
-    // A Field used only as a width box (no label) must not write `aria-label: undefined` over the
-    // control's own name: each filter names itself now (see components/antd/FilterControls.tsx),
-    // and an unnamed clone would leave that name out of the DOM.
+    // None of these may be written as `undefined`: `cloneElement` copies a key even then, and the value
+    // it copies over is the one the control gave itself. A Field used only as a width box (no label)
+    // would otherwise take the name and the description away from the control inside it.
+    ...(describedBy === '' ? {} : { 'aria-describedby': describedBy }),
+    ...(required ? { 'aria-required': true } : {}),
     ...(ariaLabel === undefined ? {} : { 'aria-label': ariaLabel }),
   })
   return (
