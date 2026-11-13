@@ -4,7 +4,7 @@ import { SearchOutlined } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { FilterBar } from '../../../components/antd/FilterBar'
-import { Box, Field, Table, Td, Text, Th } from '@/ui'
+import { Box, Table, Td, Text, Th } from '@/ui'
 import { assetApi, AssetStatus, ASSET_TYPE_LABELS, ASSET_STATUS_LABELS } from '../api'
 import palette from '@/theme/palette'
 
@@ -117,19 +117,17 @@ export function AssetReportPage() {
                 </Button>
               ))}
             </Box>
+            {/* A browser draws no placeholder in a date input, so the name sits in front of the value (antd's prefix). */}
             {viewMode === 'snapshot' && (
-              <Field>
-                {/* A browser draws no placeholder in a date input, so the name sits in front of the value (antd's prefix). */}
-                <Input
-                  aria-label={t('assetReport.selectDate')}
-                  prefix={t('assetReport.selectDate')}
-                  type="date"
-                  size="small"
-                  style={{ width: 200 }}
-                  value={snapshotDate}
-                  onChange={e => setSnapshotDate(e.target.value)}
-                />
-              </Field>
+              <Input
+                aria-label={t('assetReport.selectDate')}
+                prefix={t('assetReport.selectDate')}
+                type="date"
+                size="small"
+                style={{ width: 200 }}
+                value={snapshotDate}
+                onChange={e => setSnapshotDate(e.target.value)}
+              />
             )}
           </>
         }

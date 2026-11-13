@@ -179,30 +179,24 @@ export function AllocationChangeLogPage() {
       }
       filters={
         <>
-          {/* Each name sits inside its own control, so the strip needs no line above it; the Field stays for its width. */}
-          <Field sx={{ width: 150 }}>
-            <FilterInput
-              label={t('allocation.filter.project')}
-              value={project}
-              onChange={(e) => { setProject(e.target.value); resetPage() }}
-            />
-          </Field>
-          <Field sx={{ width: 150 }}>
-            <FilterInput
-              label={t('allocation.filter.employee')}
-              value={employee}
-              onChange={(e) => { setEmployee(e.target.value); resetPage() }}
-            />
-          </Field>
-          <Field sx={{ width: 140 }}>
-            <FilterSelect
-              label={t('allocation.filter.action')}
-              mode="multiple"
-              value={actions}
-              onChange={(value: ChangeAction[]) => { setActions(value); resetPage() }}
-              options={CHANGE_ACTIONS.map((a) => ({ value: a, label: t(`allocation.label.changeAction.${a}`) }))}
-            />
-          </Field>
+          {/* Each name sits inside its own control, so the strip needs no line above it; the width is the control's own. */}
+          <FilterInput style={{ width: 150 }}
+            label={t('allocation.filter.project')}
+            value={project}
+            onChange={(e) => { setProject(e.target.value); resetPage() }}
+          />
+          <FilterInput style={{ width: 150 }}
+            label={t('allocation.filter.employee')}
+            value={employee}
+            onChange={(e) => { setEmployee(e.target.value); resetPage() }}
+          />
+          <FilterSelect style={{ width: 140 }}
+            label={t('allocation.filter.action')}
+            mode="multiple"
+            value={actions}
+            onChange={(value: ChangeAction[]) => { setActions(value); resetPage() }}
+            options={CHANGE_ACTIONS.map((a) => ({ value: a, label: t(`allocation.label.changeAction.${a}`) }))}
+          />
           <Badge count={moreFilterCount} size="small">
             <Popover
               open={filtersOpen}

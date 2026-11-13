@@ -144,16 +144,14 @@ export function SettlementPage() {
     <ListPageShell
       filters={
         <>
-          <Field sx={{ width: 160 }}>
-            {/* A browser draws no placeholder in a month input, so the name sits in front of the value (antd's prefix). */}
-            <Input
-              aria-label={t('settlement.month.filter.month')}
-              prefix={t('settlement.month.filter.month')}
-              type="month"
-              value={month}
-              onChange={(e) => setMonth(e.target.value)}
-            />
-          </Field>
+          {/* A browser draws no placeholder in a month input, so the name sits in front of the value (antd's prefix). */}
+          <Input style={{ width: 160 }}
+            aria-label={t('settlement.month.filter.month')}
+            prefix={t('settlement.month.filter.month')}
+            type="month"
+            value={month}
+            onChange={(e) => setMonth(e.target.value)}
+          />
           {view && (
             <Tag color={closed ? 'success' : 'default'} data-testid="settlement-status">
               {t(`settlement.month.status.${view.status}`)}

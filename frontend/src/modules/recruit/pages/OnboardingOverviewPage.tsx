@@ -7,7 +7,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useTranslation } from 'react-i18next'
 import { DataTable, InfoHint, ListPageShell, PageStats, DEFAULT_PAGE_SIZE } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
-import { Box, Field, Text } from '@/ui'
+import { Box, Text } from '@/ui'
 import { formatDate } from '@/utils/date'
 import { onboardingApi, type OnboardingItem, type OnboardingOverview, type OnboardingRisk, type OnboardingSort } from '../api'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
@@ -195,14 +195,12 @@ export function OnboardingOverviewPage() {
               </Button>
             ))}
           </Box>
-          <Field sx={{ width: 120 }}>
-            <FilterSelect
-              label={t('recruit.filter.onboardingRisk')}
-              value={risk}
-              onChange={(v: OnboardingRisk | 'all') => { setRisk(v); resetPage() }}
-              options={riskOptions}
-            />
-          </Field>
+          <FilterSelect style={{ width: 120 }}
+            label={t('recruit.filter.onboardingRisk')}
+            value={risk}
+            onChange={(v: OnboardingRisk | 'all') => { setRisk(v); resetPage() }}
+            options={riskOptions}
+          />
           <Button onClick={clear}>{t('recruit.action.clearFilters')}</Button>
         </>
       }

@@ -604,36 +604,30 @@ export function AssetListPage() {
       }
       filters={
         <>
-          {/* Each name sits inside its own control, so the filter row needs no line above it; the Field keeps its width. */}
-          <Field sx={{ width: 280 }}>
-            <FilterInput
-              label={t('asset.searchLabel')}
-              value={keyword}
-              onChange={e => updateSearch(() => setKeyword(e.target.value))}
-            />
-          </Field>
-          <Field sx={{ width: 140 }}>
-            <FilterSelect
-              label={t('asset.field.type')}
-              value={assetTypeFilter}
-              onChange={(next: string) => updateSearch(() => setAssetTypeFilter(next))}
-              options={[
-                { value: '', label: t('common.option.all') },
-                ...ASSET_TYPES.map(type => ({ value: type, label: t(`asset.type.${type}`, { defaultValue: type }) })),
-              ]}
-            />
-          </Field>
-          <Field sx={{ width: 130 }}>
-            <FilterSelect
-              label={t('common.label.status')}
-              value={statusFilter}
-              onChange={(next: string) => updateSearch(() => setStatusFilter(next))}
-              options={[
-                { value: '', label: t('common.option.all') },
-                ...ASSET_STATUSES.map(s => ({ value: s, label: t(`asset.status.${s}`, { defaultValue: s }) })),
-              ]}
-            />
-          </Field>
+          {/* Each name sits inside its own control, so the filter row needs no line above it; the width is the control's own. */}
+          <FilterInput style={{ width: 280 }}
+            label={t('asset.searchLabel')}
+            value={keyword}
+            onChange={e => updateSearch(() => setKeyword(e.target.value))}
+          />
+          <FilterSelect style={{ width: 140 }}
+            label={t('asset.field.type')}
+            value={assetTypeFilter}
+            onChange={(next: string) => updateSearch(() => setAssetTypeFilter(next))}
+            options={[
+              { value: '', label: t('common.option.all') },
+              ...ASSET_TYPES.map(type => ({ value: type, label: t(`asset.type.${type}`, { defaultValue: type }) })),
+            ]}
+          />
+          <FilterSelect style={{ width: 130 }}
+            label={t('common.label.status')}
+            value={statusFilter}
+            onChange={(next: string) => updateSearch(() => setStatusFilter(next))}
+            options={[
+              { value: '', label: t('common.option.all') },
+              ...ASSET_STATUSES.map(s => ({ value: s, label: t(`asset.status.${s}`, { defaultValue: s }) })),
+            ]}
+          />
         </>
       }
       selectionBar={

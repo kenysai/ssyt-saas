@@ -8,7 +8,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useTranslation } from 'react-i18next'
 import { ListPageShell, useToast } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
-import { Box, Field } from '@/ui'
+import { Box } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { candidateApi, jobApi, teamApi, type CandidateListItem, type CandidateStatus, type Job, type ProjectTeam } from '../api'
 import { CandidateDetailDrawer } from '../components/CandidateDetailDrawer'
@@ -106,22 +106,18 @@ export function KanbanPage() {
     <ListPageShell
       filters={
         <>
-          <Field sx={{ width: 150 }}>
-            <FilterSelect
-              label={t('recruit.filter.team')}
-              value={filter.teamId}
-              onChange={(teamId: string) => setFilter((f) => ({ ...f, teamId, jobId: '' }))}
-              options={[{ value: '', label: t('recruit.filter.allTeams') }, ...teams.map((team) => ({ value: String(team.id), label: team.name }))]}
-            />
-          </Field>
-          <Field sx={{ width: 150 }}>
-            <FilterSelect
-              label={t('recruit.filter.job')}
-              value={filter.jobId}
-              onChange={(jobId: string) => setFilter((f) => ({ ...f, jobId }))}
-              options={[{ value: '', label: t('recruit.filter.allJobs') }, ...jobs.map((j) => ({ value: String(j.id), label: j.title }))]}
-            />
-          </Field>
+          <FilterSelect style={{ width: 150 }}
+            label={t('recruit.filter.team')}
+            value={filter.teamId}
+            onChange={(teamId: string) => setFilter((f) => ({ ...f, teamId, jobId: '' }))}
+            options={[{ value: '', label: t('recruit.filter.allTeams') }, ...teams.map((team) => ({ value: String(team.id), label: team.name }))]}
+          />
+          <FilterSelect style={{ width: 150 }}
+            label={t('recruit.filter.job')}
+            value={filter.jobId}
+            onChange={(jobId: string) => setFilter((f) => ({ ...f, jobId }))}
+            options={[{ value: '', label: t('recruit.filter.allJobs') }, ...jobs.map((j) => ({ value: String(j.id), label: j.title }))]}
+          />
           <FilterInput
             label={t('recruit.filter.searchKeyword')}
             value={filter.keyword}

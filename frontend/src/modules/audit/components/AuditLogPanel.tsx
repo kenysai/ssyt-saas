@@ -169,40 +169,32 @@ export function AuditLogPanel() {
       <FilterBar
         filters={
           <>
-            {/* Each name sits inside its own control, so the strip needs no line above it; the Field keeps its width. */}
-            <Field sx={{ width: 120 }}>
-              <FilterSelect
-                label={t('audit.filter.range')}
-                value={filters.range}
-                onChange={(next: RangePreset) => changeRange(next)}
-                options={RANGE_PRESETS.map((r) => ({ value: r, label: t(`audit.range.${r}`) }))}
-              />
-            </Field>
-            <Field sx={{ width: 150 }}>
-              <FilterInput
-                label={t('audit.filter.user')}
-                value={filters.user}
-                onChange={(e) => change({ user: e.target.value })}
-              />
-            </Field>
-            <Field sx={{ width: 120 }}>
-              <FilterSelect
-                label={t('audit.filter.category')}
-                value={filters.category}
-                onChange={(next: AuditFilterState['category']) => change({ category: next })}
-                options={[
-                  { value: '', label: t('common.option.all') },
-                  ...AUDIT_CATEGORIES.map((c) => ({ value: c, label: labels.category(c) })),
-                ]}
-              />
-            </Field>
-            <Field sx={{ width: 170 }}>
-              <FilterInput
-                label={t('audit.filter.keyword')}
-                value={filters.q}
-                onChange={(e) => change({ q: e.target.value })}
-              />
-            </Field>
+            {/* Each name sits inside its own control, so the strip needs no line above it; the width is the control's own. */}
+            <FilterSelect style={{ width: 120 }}
+              label={t('audit.filter.range')}
+              value={filters.range}
+              onChange={(next: RangePreset) => changeRange(next)}
+              options={RANGE_PRESETS.map((r) => ({ value: r, label: t(`audit.range.${r}`) }))}
+            />
+            <FilterInput style={{ width: 150 }}
+              label={t('audit.filter.user')}
+              value={filters.user}
+              onChange={(e) => change({ user: e.target.value })}
+            />
+            <FilterSelect style={{ width: 120 }}
+              label={t('audit.filter.category')}
+              value={filters.category}
+              onChange={(next: AuditFilterState['category']) => change({ category: next })}
+              options={[
+                { value: '', label: t('common.option.all') },
+                ...AUDIT_CATEGORIES.map((c) => ({ value: c, label: labels.category(c) })),
+              ]}
+            />
+            <FilterInput style={{ width: 170 }}
+              label={t('audit.filter.keyword')}
+              value={filters.q}
+              onChange={(e) => change({ q: e.target.value })}
+            />
             <Badge count={moreFilterCount} color="blue" size="small">
               <Popover
                 open={moreOpen}
