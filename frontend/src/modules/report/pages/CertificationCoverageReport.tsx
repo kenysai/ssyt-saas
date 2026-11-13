@@ -8,6 +8,7 @@ import { DataTable, PageStats, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
+import { listJoin } from '@/utils/list'
 
 interface UncertifiedMember {
   employee_id: number
@@ -85,7 +86,7 @@ export function CertificationCoverageReport() {
       headerName: t('report.certCoverage.col.requiredLevels'),
       width: 150,
       valueGetter: (value: string[] | undefined) =>
-        value && value.length > 0 ? value.join(', ') : t('report.certCoverage.anyLevel'),
+        value && value.length > 0 ? listJoin(value) : t('report.certCoverage.anyLevel'),
     },
     { field: 'active_member_count', headerName: t('report.certCoverage.col.activeMembers'), width: 95 },
     { field: 'certified_count', headerName: t('report.certCoverage.col.certifiedCount'), width: 90 },
@@ -115,7 +116,7 @@ export function CertificationCoverageReport() {
         if (list.length === 0) {
           return <Tag variant="outlined" color="success">{t('report.certCoverage.allCertified')}</Tag>
         }
-        return list.map((m) => `${m.employee_name} (${m.employee_no})`).join(', ')
+        return listJoin(list.map((m) => `${m.employee_name} (${m.employee_no})`))
       },
     },
   ], [t])

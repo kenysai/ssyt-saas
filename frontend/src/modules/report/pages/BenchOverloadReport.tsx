@@ -8,6 +8,7 @@ import { DataTable, PageStats, MonthRangePicker, type MonthRange, DEFAULT_PAGE_S
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
+import { listJoin } from '@/utils/list'
 
 interface ProjectRef {
   project_id: number
@@ -118,7 +119,7 @@ export function BenchOverloadReport() {
       minWidth: 200,
       valueGetter: (value: ProjectRef[] | undefined) =>
         value && value.length > 0
-          ? value.map((p) => `${p.project_name} (${p.allocation}%)`).join(', ')
+          ? listJoin(value.map((p) => `${p.project_name} (${p.allocation}%)`))
           : '-',
     },
     ...(isRange
@@ -129,7 +130,7 @@ export function BenchOverloadReport() {
             width: 220,
             valueGetter: (value: AbnormalMonth[] | undefined) =>
               value && value.length > 0
-                ? value.map((m) => `${m.month} (${m.total_allocation}%)`).join(', ')
+                ? listJoin(value.map((m) => `${m.month} (${m.total_allocation}%)`))
                 : '-',
           } satisfies ColumnDef<BenchOverloadItem>,
         ]

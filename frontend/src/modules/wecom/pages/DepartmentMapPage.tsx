@@ -7,6 +7,7 @@ import { Box, Table, Td, Text, Th } from '@/ui'
 import { apiErrorMessage } from '@/utils/apiError'
 import { DepartmentDiff } from '../components/DepartmentDiff'
 import { wecomApi, type DepartmentMapChange, type DepartmentMapItem, type FillSummary, type LocalDepartmentRef } from '../api'
+import { listJoin } from '@/utils/list'
 
 // Which local department each WeCom department stands for. WeCom's tree and the local one are separate, so a WeCom
 // department id means nothing here until it is mapped; employees get their departments only through this.
@@ -184,13 +185,13 @@ export function DepartmentMapPage() {
                   <Box sx={{ mb: 1 }}>
                     <Text variant="caption" color="text.secondary">{t('wecom.deptMap.fill.samples')}</Text>
                     {(preview.filled_samples ?? []).map((s) => (
-                      <Text key={s.employee_id} variant="body2">{s.name} → {(s.to ?? []).join('、')}</Text>
+                      <Text key={s.employee_id} variant="body2">{s.name} → {listJoin(s.to ?? [])}</Text>
                     ))}
                   </Box>
                 )}
                 {(preview.unmapped_samples ?? []).length > 0 && (
                   <Text variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-                    {t('wecom.deptMap.fill.unmappedSamples', { names: (preview.unmapped_samples ?? []).map((s) => s.name).join('、') })}
+                    {t('wecom.deptMap.fill.unmappedSamples', { names: listJoin((preview.unmapped_samples ?? []).map((s) => s.name)) })}
                   </Text>
                 )}
                 <Button type="primary" disabled={preview.filled === 0} onClick={() => setConfirmFill(true)}>

@@ -156,7 +156,7 @@ describe('ResumeUploadDialog results', () => {
     stream([new SSEHttpError(400, { success: false, error: { code: 'RECRUIT_FILE_TYPE_UNSUPPORTED', message: 'x', details: { allowed: ['.pdf', '.docx'] } } })])
     open()
     await run()
-    expect(await screen.findByText('不支持的文件类型，请上传 .pdf, .docx')).toBeInTheDocument()
+    expect(await screen.findByText('不支持的文件类型，请上传 .pdf、.docx')).toBeInTheDocument()
   })
 
   it('does not call a stream that ended without a final frame a success', async () => {

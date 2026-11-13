@@ -15,6 +15,7 @@ import { flattenWithPath } from '../deptTree'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatDate } from '@/utils/date'
+import { listJoin } from '@/utils/list'
 
 interface DeptDetailPanelProps {
   departmentId?: number
@@ -413,7 +414,7 @@ export function DeptDetailPanel({ departmentId, departmentName, department, depa
 
             <DetailSection title={t('employee.drawer.basic')}>
               <DetailField label={t('employee.field.primaryDept')}>
-                {selectedEmp.departments?.map((d) => deptPathMap[d.department_id] || d.department?.name).filter(Boolean).join(', ')}
+                {listJoin((selectedEmp.departments ?? []).map((d) => deptPathMap[d.department_id] || d.department?.name).filter((n): n is string => !!n))}
               </DetailField>
               <DetailField label={t('employee.field.workplace')}>{selectedEmp.workplace?.name}</DetailField>
               <DetailField label={t('employee.field.baseCity')}>{selectedEmp.base_city}</DetailField>

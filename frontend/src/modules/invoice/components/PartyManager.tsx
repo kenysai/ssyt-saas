@@ -12,6 +12,7 @@ import { clientApi } from '@/modules/project/api'
 import { formatDateTime } from '@/utils/date'
 import { apiErrorMessage } from '@/utils/apiError'
 import { invoiceApi, type SavedParty, type SavedPartyInput } from '../api'
+import { listJoin } from '@/utils/list'
 
 const emptyParty: SavedPartyInput = { name: '', address: '', note: '', client_id: null }
 
@@ -105,7 +106,7 @@ export function PartyManager() {
     { field: 'note', headerName: t('invoice.column.partyNote'), width: 160 },
     {
       field: 'used_by_project_names', headerName: t('invoice.column.project'), width: 200,
-      valueGetter: (_, row) => row.used_by_project_names.join('、'),
+      valueGetter: (_, row) => listJoin(row.used_by_project_names),
     },
     { field: 'use_count', headerName: t('invoice.column.useCount'), width: 110, type: 'number' },
     {

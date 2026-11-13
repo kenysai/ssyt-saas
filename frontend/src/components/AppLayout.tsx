@@ -13,6 +13,7 @@ import { SidebarFlyout } from './SidebarFlyout'
 import logo from '@/assets/logo.png'
 import logoIcon from '@/assets/logo-icon.png'
 import { childMatches, menuGroups, resolveNav, type ChildItem } from './nav'
+import { listJoin } from '@/utils/list'
 
 const SIDEBAR_BG = '#0F172A'
 const SIDEBAR_WIDTH = 220
@@ -435,7 +436,7 @@ export function AppLayout() {
                   lineHeight: 1.2,
                 }}
               >
-                {user?.roles?.join(', ') || 'User'}
+                {listJoin(user?.roles ?? []) || 'User'}
               </Box>
             </Box>
           </Box>

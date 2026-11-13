@@ -41,6 +41,7 @@
     },
     "label": {
       "none": "None",
+      "listSeparator": ", ",
       "loading": "Loading",
       "status": "Status",
       "department": "Department",

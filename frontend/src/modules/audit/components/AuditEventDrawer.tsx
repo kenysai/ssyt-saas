@@ -7,6 +7,7 @@ import { Box, Loading, Text } from '@/ui'
 import { auditApi, type AuditEvent } from '../api'
 import { useAuditLabels } from '../labels'
 import { formatAuditTime, outcomeColor } from '../utils'
+import { listJoin } from '@/utils/list'
 
 // One event in full. The columns of the row are known at once; the rest (who, with what roles, from which
 // browser, the details) is read from the event itself.
@@ -59,7 +60,7 @@ export function AuditEventDrawer({ event, onClose }: { event: AuditEvent | null;
             {full && (
               <>
                 {full.employee_id != null && <DetailField label={t('audit.drawer.employeeId')}>{String(full.employee_id)}</DetailField>}
-                {full.roles && full.roles.length > 0 && <DetailField label={t('audit.drawer.roles')}>{full.roles.join(', ')}</DetailField>}
+                {full.roles && full.roles.length > 0 && <DetailField label={t('audit.drawer.roles')}>{listJoin(full.roles)}</DetailField>}
                 {full.data_scope && <DetailField label={t('audit.drawer.dataScope')}>{full.data_scope}</DetailField>}
                 {full.user_agent && <DetailField label={t('audit.drawer.userAgent')}>{full.user_agent}</DetailField>}
               </>

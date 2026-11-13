@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'
 import type { ExamView } from '../examApi'
 import { dimensionLabel, graderLabel, interviewQuestionTexts, readGrade, recommendationLabel, recommendationTone, signalsSummary } from '../examUtils'
+import { listJoin } from '@/utils/list'
 
 interface ExamResultPanelProps {
   exam: ExamView
@@ -45,7 +46,7 @@ export function ExamResultPanel({ exam, interviewList, canEdit, busyQuestion, on
             {sig.autoSubmitted && !sig.serverTimeout && ` · ${t('recruit.exam.signal.autoSubmitted')}`}
             {sig.serverTimeout && ` · ${t('recruit.exam.signal.serverTimeout')}`}
             {sig.lateSeconds > 0 && ` · ${t('recruit.exam.signal.late', { seconds: sig.lateSeconds })}`}
-            {sig.largePasteQuestions.length > 0 && ` · ${t('recruit.exam.signal.largePaste', { questions: sig.largePasteQuestions.join('、') })}`}
+            {sig.largePasteQuestions.length > 0 && ` · ${t('recruit.exam.signal.largePaste', { questions: listJoin(sig.largePasteQuestions) })}`}
           </Text>
         }
         description={<Text variant="caption" color="text.secondary">{t('recruit.exam.signal.note')}</Text>}

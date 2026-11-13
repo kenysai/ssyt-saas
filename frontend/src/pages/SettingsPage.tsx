@@ -54,6 +54,7 @@ import type { ApiResponse } from '@/api/types'
 import { apiErrorMessage } from '@/utils/apiError'
 import { assetApi, AssetCategory, type ImportAssetCategoryRow, type ImportAssetCategoryResult, type ImportAssetCategoryResultRow } from '@/modules/asset/api'
 import { techStackConfigApi, type TechStackConfig, type ImportTechStackRow, type ImportTechStackResult, type ImportTechStackResultRow } from '@/modules/tech_stack_config/api'
+import { listJoin } from '@/utils/list'
 
 type NavItem = { key: string; label: string; adminOnly?: boolean; permission?: string }
 type NavGroup = { header: string; items: NavItem[] }
@@ -1040,7 +1041,7 @@ function DataManagement() {
               title={
                 <Text variant="caption">
                   {t('settings.data.dependsOnLabel')}
-                  {missingDependencies.map((d) => t(`settings.data.domains.${d}.title`, { defaultValue: d })).join('、')}
+                  {listJoin(missingDependencies.map((d) => t(`settings.data.domains.${d}.title`, { defaultValue: d })))}
                 </Text>
               }
             />

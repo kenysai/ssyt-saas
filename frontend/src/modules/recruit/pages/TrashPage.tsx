@@ -16,6 +16,7 @@ import { CandidateStatusChip } from '../components/CandidateStatusChip'
 import { LoadErrorAlert } from '../components/LoadErrorAlert'
 import { errorMessage, formatDateTime, hasErrorCode, isBrokenResponse, pageOf, relativeTime, scoreTone, toApiPage, type ScoreTone } from '../utils'
 import { sortParams } from '@/utils/tableSort'
+import { listJoin } from '@/utils/list'
 
 // the AI score's tone as an antd tag colour
 const TONE_COLORS: Record<ScoreTone, string> = { success: 'success', info: 'blue', warning: 'warning', error: 'error' }
@@ -219,7 +220,7 @@ export function TrashPage() {
     },
   ]
 
-  const selectedNames = rows.filter((r) => selection.ids.has(r.id)).slice(0, 5).map((r) => r.name).join('、')
+  const selectedNames = listJoin(rows.filter((r) => selection.ids.has(r.id)).slice(0, 5).map((r) => r.name))
   const confirmProps = (() => {
     switch (confirm?.kind) {
       case 'restore':

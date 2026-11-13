@@ -8,6 +8,7 @@ import { DataTable, PageStats, MonthRangePicker, type MonthRange, DEFAULT_PAGE_S
 import { ReportLayout } from '../components/ReportLayout'
 import { useExport } from '../components/useExport'
 import { reportApi } from '../api'
+import { listJoin } from '@/utils/list'
 
 interface EmployeeAllocation {
   employee_id: number
@@ -84,7 +85,7 @@ export function EmployeeAllocationReport() {
       sortable: false,
       renderCell: (params) => {
         const projects: EmployeeAllocation['projects'] = params.value ?? []
-        const full = projects.map((p) => `${p.project_name}(${p.allocation}%)`).join('、')
+        const full = listJoin(projects.map((p) => `${p.project_name}(${p.allocation}%)`))
         return (
           <Tooltip title={full}>
             <Box sx={{ display: 'flex', gap: 0.5, overflow: 'hidden' }}>

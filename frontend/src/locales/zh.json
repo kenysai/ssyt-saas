@@ -41,6 +41,7 @@
     },
     "label": {
       "none": "无",
+      "listSeparator": "、",
       "loading": "加载中",
       "status": "状态",
       "department": "部门",

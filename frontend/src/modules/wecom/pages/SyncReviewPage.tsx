@@ -15,6 +15,7 @@ import { Box, Text } from '@/ui'
 import { wecomApi, PendingChange, PendingChangeStatus, SyncRecord } from '../api'
 import { apiErrorMessage } from '@/utils/apiError'
 import { sortParams } from '@/utils/tableSort'
+import { listJoin } from '@/utils/list'
 
 export type SyncEntityType = 'department' | 'employee'
 
@@ -60,9 +61,9 @@ function formatDiffValue(
     if (Array.isArray(val)) {
       if (val.length === 0) return '—'
       if (field === 'department') {
-        return val.map(resolveDept).join('、')
+        return listJoin(val.map(resolveDept))
       }
-      return val.join(', ')
+      return listJoin(val)
     }
     return resolveDept(val)
   }
@@ -72,7 +73,7 @@ function formatDiffValue(
     return String(val)
   }
   if (Array.isArray(val)) {
-    return val.length ? val.join(', ') : '—'
+    return val.length ? listJoin(val) : '—'
   }
   return String(val)
 }
@@ -113,7 +114,7 @@ function renderCreateSummary(
     }
     const leaders = Array.isArray(p.department_leader) ? p.department_leader : []
     if (leaders.length > 0) {
-      parts.push(`${t('wecom.sync.review.field.department_leader', { defaultValue: '部门负责人' })}: ${leaders.join(', ')}`)
+      parts.push(`${t('wecom.sync.review.field.department_leader', { defaultValue: '部门负责人' })}: ${listJoin(leaders)}`)
     }
     return parts.length > 0
       ? `${t('wecom.sync.review.newRecord')}（${parts.join(' · ')}）`

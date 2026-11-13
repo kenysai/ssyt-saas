@@ -55,6 +55,7 @@ import { sortParams } from '@/utils/tableSort'
 import { businessToday, dateOnly, tenureMonths } from '@/utils/date'
 import { Box, Field, Text, type Sx } from '@/ui'
 import palette from '@/theme/palette'
+import { listJoin } from '@/utils/list'
 
 const IMPORT_PAGE_SIZE = 50
 
@@ -143,8 +144,8 @@ function computeRowWarnings(
   if (row.hire_date && !/^\d{4}-\d{2}-\d{2}$/.test(row.hire_date))
     warns.push('hireDateFormat')
   const invalidDepts = (row.department_ids ?? []).filter(id => !deptOptions.find(d => d.id === id))
-  if (invalidDepts.length) warns.push(`deptNotFound:${invalidDepts.join('、')}`)
-  if (row.department_unmatched?.length) warns.push(`deptNameUnmatched:${row.department_unmatched.join('、')}`)
+  if (invalidDepts.length) warns.push(`deptNotFound:${invalidDepts.join(', ')}`)
+  if (row.department_unmatched?.length) warns.push(`deptNameUnmatched:${row.department_unmatched.join(', ')}`)
   return warns
 }
 
@@ -931,7 +932,7 @@ export function EmployeeListPage() {
           { header: t('employee.field.position'), value: (r) => r.position || '' },
           { header: t('employee.field.baseLevel'), value: (r) => t(`employee.baseLevel.${r.base_level}`, { defaultValue: r.base_level }) },
           { header: t('employee.field.projectResource'), value: (r) => r.is_project_resource ? t('common.bool.yes') : t('common.bool.no') },
-          { header: t('employee.field.techStack'), value: (r) => r.tech_stack?.join(', ') || '' },
+          { header: t('employee.field.techStack'), value: (r) => listJoin(r.tech_stack ?? []) },
           { header: t('common.label.department'), value: (r) => r.departments?.map((d) => deptPathMap[d.department_id] || d.department?.name).join(' | ') || '' },
           { header: t('employee.field.company'), value: (r) => r.company?.display_name || r.company?.name || '' },
           { header: t('employee.field.baseCity'), value: (r) => r.base_city || '' },
@@ -1892,7 +1893,7 @@ export function EmployeeListPage() {
               <>
             <DetailSection title={t('employee.drawer.basic')}>
               <DetailField label={t('employee.field.company')}>{selectedEmp.company?.display_name || selectedEmp.company?.name}</DetailField>
-              <DetailField label={t('common.label.department')}>{selectedEmp.departments?.map((d) => d.department?.name).join(', ')}</DetailField>
+              <DetailField label={t('common.label.department')}>{listJoin((selectedEmp.departments ?? []).map((d) => d.department?.name ?? ''))}</DetailField>
               <DetailField label={t('employee.field.workplace')}>{selectedEmp.workplace?.name}</DetailField>
               <DetailField label={t('employee.field.baseCity')}>{selectedEmp.base_city}</DetailField>
               <DetailField label={t('employee.field.hireDate')}>{selectedEmp.hire_date ? selectedEmp.hire_date.substring(0, 10) : null}</DetailField>

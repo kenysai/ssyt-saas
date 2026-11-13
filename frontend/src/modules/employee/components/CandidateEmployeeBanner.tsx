@@ -2,6 +2,7 @@ import { Alert, Button, Checkbox } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { Box, Text } from '@/ui'
 import type { DuplicateMatch } from '@/modules/recruit/api'
+import { listJoin } from '@/utils/list'
 
 // The field names the draft can name as "could not be taken from the offer", and the employee form label of each.
 const DROPPED_FIELD_KEYS: Record<string, string> = {
@@ -35,7 +36,7 @@ export function CandidateEmployeeBanner(props: CandidateEmployeeBannerProps) {
   const { matches } = props
   const blocked = matches.some((m) => m.block)
   const needsConfirm = matches.some((m) => !m.block)
-  const droppedFields = props.dropped.map((d) => t(DROPPED_FIELD_KEYS[d.field] ?? d.field)).join('、')
+  const droppedFields = listJoin(props.dropped.map((d) => t(DROPPED_FIELD_KEYS[d.field] ?? d.field)))
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mb: 2 }}>
@@ -58,7 +59,7 @@ export function CandidateEmployeeBanner(props: CandidateEmployeeBannerProps) {
                         {[
                           `${m.name} (${m.employee_no})`,
                           m.status && t(`employee.status.${m.status}`, { defaultValue: m.status }),
-                          m.reasons.map((r) => t(`employee.label.duplicateReason.${r}`)).join('、'),
+                          listJoin(m.reasons.map((r) => t(`employee.label.duplicateReason.${r}`))),
                         ].filter(Boolean).join(' · ')}
                       </Text>
                       <Button size="small" disabled={props.linking} onClick={() => props.onLink(m.employee_id!)}>

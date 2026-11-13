@@ -25,6 +25,7 @@ import { AssignmentProfileDialog } from '../components/AssignmentProfileDialog'
 import { apiErrorMessage } from '@/utils/apiError'
 import { issueDescription, issueTypeLabel } from '../issueText'
 import { Box, Text } from '@/ui'
+import { listJoin } from '@/utils/list'
 
 // Backend clamps page_size to this; these lookups need the full dataset.
 const FULL_PAGE_SIZE = 1000
@@ -326,7 +327,7 @@ export function AllocationListPage() {
             { header: isPeriod ? t('allocation.column.totalPctAvg') : t('allocation.column.totalPct'), value: (r) => `${r.total_pct}%` },
             {
               header: t('allocation.column.projectAllocation'),
-              value: (r) => r.projects.map((p) => `${p.project_name} ${p.percentage}%${p.role ? ` (${p.role})` : ''}`).join(', '),
+              value: (r) => listJoin(r.projects.map((p) => `${p.project_name} ${p.percentage}%${p.role ? ` (${p.role})` : ''}`)),
             },
           ],
           rows,

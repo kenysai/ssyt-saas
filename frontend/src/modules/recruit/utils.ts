@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 import { apiErrorMessage } from '@/utils/apiError'
 import { CANDIDATE_STATUS_KEYS, DIRECTION_KEYS, JOB_STATUS_KEYS, REASON_KEYS, SOURCE_KEYS, type JobStatus } from './api'
+import { listJoin } from '@/utils/list'
 
 // ---------------------------------------------------------------- labels of the stored Chinese words
 
@@ -169,7 +170,7 @@ export function errorMessage(t: TFunction, err: unknown, fallback: string, scope
       return c?.name ? t('recruit.message.phoneTaken', { phone: c.phone, name: c.name, id: c.id }) : t('recruit.message.phoneTakenGeneric')
     }
     case 'RECRUIT_FILE_TYPE_UNSUPPORTED':
-      return t('recruit.message.fileTypeUnsupported', { allowed: (body.details?.allowed ?? []).join(', '), defaultValue: body.message || fallback })
+      return t('recruit.message.fileTypeUnsupported', { allowed: listJoin(body.details?.allowed ?? []), defaultValue: body.message || fallback })
     case 'RECRUIT_FILE_TOO_LARGE':
       return t('recruit.message.fileTooLarge', { max_mb: body.details?.max_mb ?? '', defaultValue: body.message || fallback })
     case 'RECRUIT_BATCH_TOO_MANY_FILES':

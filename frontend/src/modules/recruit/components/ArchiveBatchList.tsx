@@ -7,6 +7,7 @@ import { Box, Text } from '@/ui'
 import type { ArchiveBatch } from '../api'
 import { retentionText } from '../archiveUtils'
 import { formatDateTime } from '../utils'
+import { listJoin } from '@/utils/list'
 
 interface ArchiveBatchListProps {
   batches: ArchiveBatch[]
@@ -55,7 +56,7 @@ export function ArchiveBatchList({ batches, canManage, activeBatchId, onBrowse, 
         batch.public_fields.length === 0 ? (
           <Tag>{t('recruit.archiveLib.batch.nonePublic')}</Tag>
         ) : (
-          <Tooltip title={batch.public_fields.join('、')}>
+          <Tooltip title={listJoin(batch.public_fields)}>
             <Tag color="warning">{t('recruit.archiveLib.batch.somePublic', { count: batch.public_fields.length, total: batch.headers.length })}</Tag>
           </Tooltip>
         ),

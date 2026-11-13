@@ -7,6 +7,7 @@ import { FilterBar } from '../../../components/antd/FilterBar'
 import { Box, Loading, Table, Td, Text, Th } from '@/ui'
 import { assetApi, AssetStatus, ASSET_TYPE_LABELS, ASSET_STATUS_LABELS } from '../api'
 import palette from '@/theme/palette'
+import { listJoin } from '@/utils/list'
 
 // MUI's `info` grey-blue is antd's `processing` tag.
 const STATUS_COLORS: Record<AssetStatus, 'default' | 'success' | 'warning' | 'error' | 'processing'> = {
@@ -213,7 +214,7 @@ export function AssetReportPage() {
                                 <Tag key={i} variant="outlined" style={{ maxWidth: 150 }}>{name}</Tag>
                               ))}
                               {ea.assets.length > MAX_CHIPS && (
-                                <Tooltip title={ea.assets.join('、')}>
+                                <Tooltip title={listJoin(ea.assets)}>
                                   <Tag>{t('assetReport.more', { count: ea.assets.length - MAX_CHIPS })}</Tag>
                                 </Tooltip>
                               )}
