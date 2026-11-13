@@ -471,8 +471,8 @@ function PositionConfigSettings() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
-        <Text variant="h6">{t('settings.position.configTitle')}</Text>
+      {/* The panel's name is the sidebar item that is lit; this row is only what can be done in it. */}
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', mb: 2, flexShrink: 0 }}>
         {canEdit && (
           <Box sx={{ display: 'flex', gap: 1 }}>
             <Button icon={<UploadIcon aria-hidden />} onClick={openImport}>{t('common.action.import')}</Button>
@@ -905,14 +905,9 @@ function DataManagement() {
 
   return (
     <Box sx={{ maxWidth: 960, pb: 4 }}>
-      <Box sx={{ mb: 2.5 }}>
-        <Text variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
-          {t('settings.data.title')}
-        </Text>
-        <Text variant="body2" color="text.secondary">
-          {t('settings.data.subtitle')}
-        </Text>
-      </Box>
+      <Text variant="body2" color="text.secondary" sx={{ display: 'block', mb: 2.5 }}>
+        {t('settings.data.subtitle')}
+      </Text>
 
       {/* Top category switcher: System Config vs Application Business Data */}
       <Box sx={{ ...PANEL, mb: 3, overflow: 'hidden' }}>
@@ -1523,8 +1518,7 @@ function TechStackSettings() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
-        <Text variant="h6">{t('settings.techStack.configTitle')}</Text>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', mb: 2, flexShrink: 0 }}>
         {canEdit && (
           <Box sx={{ display: 'flex', gap: 1 }}>
             <Button icon={<UploadIcon aria-hidden />} onClick={openImport}>{t('common.action.import')}</Button>
