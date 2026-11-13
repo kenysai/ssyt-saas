@@ -85,6 +85,9 @@ import Button from '@mui/material/Button'
 
 - **列表页**用 `ListPageShell` + `DataTable`，不要直接写 `DataGrid` 或自己拼外壳。
 - **筛选控件**用 `FilterSelect` / `FilterInput`，不要用裸的 `Select` / `Input`：名字是必填的 `label`，它既是读者在控件里看到的那几个字，也是读屏软件读到的名字。
+- **表单控件名字写在旁边**（`Field label`），弹层（`Popover`）里的筛选面板按表单算：一行一个字段，名字在控件旁边。名字放不进框里的（`Segmented`、`TreeSelect`、`Checkbox`）留一行旁标，不要和“名字在框里”的控件混排（`EmployeeListPage` 的筛选行即此例）。
+- **任何控件都必须有名字**：筛选写在框里、表单写在旁边，两条都行，没有名字不行；勾选框的文字若是旁边的兄弟节点，勾选框自己要带 `aria-label`（如 `设置 › 数据管理` 的领域卡片）。`e2e/control-names.spec.ts` 逐屏读无障碍树守着这条（48 屏，不含弹窗），新页面加进那份清单即可被覆盖。
+- **别用 `undefined` 撞掉子控件自己的名字**：`Field` 只在自己有名字时才写 `aria-label`——`cloneElement` 连 `undefined` 一起复制，等于把包住的控件自己的名字抹掉（这就是筛选行控件曾经集体匿名、16 个单测变红的原因）。
 - **只读详情**用 `DetailDrawer`（统一的头部、关闭按钮、滚动内容、可选底栏）；有表单的操作用 `Dialog`。
 - **消息提示**用 `useToast`：
 

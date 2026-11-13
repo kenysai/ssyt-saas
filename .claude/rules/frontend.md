@@ -152,6 +152,8 @@ sx={{
 
 **筛选控件（搜索框、下拉筛选）一律放在 `ListPageShell` 的 `filters` prop（或对应内容区头部）**，不要和操作按钮混进同一个 prop；页签（Tabs）、统计行、提示 Alert 不是筛选，放在内容区顶部（固定高度，`flexShrink: 0`），表格容器给 `minHeight`（如 280）并让外层滚动，避免上方内容把表格挤没。表格上方的汇总统计统一用 `PageStats`（一行 "标签: 值"），不要再用大统计卡片。
 
+**筛选控件的名字写在控件里**（`FilterSelect` / `FilterInput` 的必填 `label`，下拉是 `prefix`、搜索框是 `placeholder`）——那几个字既是读者在框里看到的，也是读屏软件读到的；表单控件则把名字写在旁边（`Field label`）。名字放不进框里的（`Segmented`、`TreeSelect`、`Checkbox`）留一行旁标，不要和「名字在框里」的控件混排（`EmployeeListPage` 的筛选行即此例）。**任何控件都必须有名字**，逐屏由 `frontend/e2e/control-names.spec.ts` 读无障碍树把关。
+
 ### 按钮顺序（从左到右）
 
 ```
