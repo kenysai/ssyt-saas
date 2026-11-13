@@ -21,7 +21,6 @@ import {
 import { PlusOutlined, EditOutlined, DeleteOutlined, UploadOutlined, DownloadOutlined, WarningOutlined, ReloadOutlined, SyncOutlined, FilterOutlined, LogoutOutlined, ProjectOutlined, LaptopOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { AntDataTable, type TableSort } from '@/components/antd/AntDataTable'
-import { AntListPageShell } from '@/components/antd/AntListPageShell'
 import { AntSelectionBar } from '@/components/antd/AntSelectionBar'
 import { StatusTag, WeComStatusTag } from '@/components/antd/AntStatusTag'
 import { FilterInput } from '@/components/antd/FilterControls'
@@ -48,7 +47,7 @@ import { companyApi } from '@/modules/company/api'
 import { workplaceApi, type WorkplaceType } from '@/modules/workplace/api'
 import { positionConfigApi } from '@/modules/position_config/api'
 import { projectApi } from '@/modules/project/api'
-import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, DetailDrawer, DetailSection, DetailField, DEFAULT_PAGE_SIZE, clientLabel } from '@/components'
+import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, DetailDrawer, DetailSection, DetailField, ListPageShell, DEFAULT_PAGE_SIZE, clientLabel } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
@@ -1191,7 +1190,7 @@ export function EmployeeListPage() {
   ]
 
   return (
-    <AntListPageShell
+    <ListPageShell
       actions={
         <>
           {canSyncWecom && (
@@ -2300,6 +2299,6 @@ export function EmployeeListPage() {
         sampleColumns={EMPLOYEE_SAMPLE_COLUMNS}
         sampleExampleRow={['张三', 'Sam', 'E0001', 'zhangsan', 'male', 'zhangsan@example.com', '13800000000', '', '', '前端工程师', 'senior', 'React|TypeScript', '2024-01-15', '1|2', '1', '上海', '']}
       />
-    </AntListPageShell>
+    </ListPageShell>
   )
 }
