@@ -17,7 +17,7 @@ import {
 import type { ColumnDef, SortModel } from '@/components/table/types'
 import { userApi, type User, type Role } from '../api'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
-import { useToast, DataTable, ListPageShell, InfoHint, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components'
+import { useToast, DataTable, ListPageShell, InfoHint, DEFAULT_PAGE_SIZE } from '@/components'
 import { FilterBar } from '@/components/antd/FilterBar'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -431,7 +431,6 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
               sortingMode="server"
               sortModel={sortModel}
               onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
-              pageSizeOptions={PAGE_SIZE_OPTIONS}
               loading={loading}
             />
           </Box>
@@ -479,7 +478,6 @@ export function UserListPage({ embedded = false }: { embedded?: boolean }) {
             sortingMode="server"
             sortModel={sortModel}
             onSortModelChange={(model) => { setSortModel(model); setPaginationModel(m => ({ ...m, page: 0 })) }}
-            pageSizeOptions={PAGE_SIZE_OPTIONS}
             loading={loading}
           />
         </ListPageShell>

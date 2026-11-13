@@ -5,7 +5,7 @@ import { PlusOutlined as AddIcon, EditOutlined as EditIcon, DeleteOutlined as De
 import type { ColumnDef } from '@/components/table/types'
 import { userApi, type Role, type Permission, type MenuDef } from '../api'
 import { missingNeeds } from '../menuNeeds'
-import { InfoHint, useToast, DataTable, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components'
+import { InfoHint, useToast, DataTable, DEFAULT_PAGE_SIZE } from '@/components'
 import { apiErrorMessage, envelopeErrorMessage } from '@/utils/apiError'
 import { Box, Field, sxClass, Text } from '@/ui'
 
@@ -413,7 +413,6 @@ export function RoleManagement() {
           getRowId={(row) => row.id}
           onRowClick={(params) => handleOpenEdit(params.row)}
           initialState={{ pagination: { paginationModel: { pageSize: DEFAULT_PAGE_SIZE } } }}
-          pageSizeOptions={PAGE_SIZE_OPTIONS}
         />
       </Box>
 

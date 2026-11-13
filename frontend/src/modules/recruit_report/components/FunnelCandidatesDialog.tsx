@@ -83,7 +83,6 @@ export function FunnelCandidatesDialog({ stage, loss, range, onOpenCandidate, on
           paginationMode="server"
           paginationModel={paginationModel}
           onPaginationModelChange={setPaginationModel}
-          pageSizeOptions={[PAGE_SIZE]}
           localeText={{ noRowsLabel: t('recruitReport.empty.table') }}
         />
       </Box>

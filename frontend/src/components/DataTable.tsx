@@ -67,7 +67,6 @@ interface DataTableProps<R extends RowModel> {
   rowSelectionModel?: RowSelection
   onRowSelectionModelChange?: (model: RowSelection) => void
   checkboxSelection?: boolean
-  pageSizeOptions?: readonly number[]
   isRowSelectable?: (params: RowParams<R>) => boolean
   localeText?: { noRowsLabel?: string }
   // Grid props with no antd counterpart. They are accepted so the call sites stay valid
