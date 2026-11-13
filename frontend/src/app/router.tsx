@@ -3,9 +3,9 @@ import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'rea
 import { MainLayout } from '@/layouts/MainLayout'
 import { AuthLayout } from '@/layouts/AuthLayout'
 import { useAuthStore } from '@/store/authStore'
-import { useTranslation } from 'react-i18next'
-import { Box, Text } from '@/ui'
 import { PageFallback } from '@/components/PageFallback'
+import { NoAccessPage } from '@/components/NoAccessPage'
+import { NotFoundPage } from '@/components/NotFoundPage'
 
 // Page components are named exports, so map them onto `default` for React.lazy.
 const Dashboard = lazy(() => import('@/pages/Dashboard').then((m) => ({ default: m.Dashboard })))
@@ -78,7 +78,6 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 // Menu permission guard
 function MenuGuard({ children }: { children: React.ReactNode }) {
-  const { t } = useTranslation()
   const location = useLocation()
 
   // Get the base path (for nested routes like /hr/*)
@@ -91,16 +90,7 @@ function MenuGuard({ children }: { children: React.ReactNode }) {
 
   // Check menu permission
   if (!allowed) {
-    return (
-      <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Text variant="h5" color="error.main">
-          {t('common.error.noAccess')}
-        </Text>
-        <Text variant="body1" color="text.secondary" sx={{ mt: 1 }}>
-          {t('common.error.noAccessDetail')}
-        </Text>
-      </Box>
-    )
+    return <NoAccessPage />
   }
 
   return <>{children}</>
@@ -109,15 +99,9 @@ function MenuGuard({ children }: { children: React.ReactNode }) {
 // The recruitment AI settings (recruit:settings); the menu entry is only listed for who holds the permission, this keeps
 // the address from opening for the others.
 function RecruitSettingsGuard() {
-  const { t } = useTranslation()
   const allowed = useAuthStore((s) => s.hasPermission('recruit:settings'))
   if (!allowed) {
-    return (
-      <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Text variant="h5" color="error.main">{t('common.error.noAccess')}</Text>
-        <Text variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Text>
-      </Box>
-    )
+    return <NoAccessPage />
   }
   return <RecruitSettingsPage />
 }
@@ -125,15 +109,9 @@ function RecruitSettingsGuard() {
 // The settlement page (settlement:view): the menu entry is only listed for who holds it, this keeps the address from
 // opening for the others.
 function SettlementGuard() {
-  const { t } = useTranslation()
   const allowed = useAuthStore((s) => s.hasPermission('settlement:view'))
   if (!allowed) {
-    return (
-      <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Text variant="h5" color="error.main">{t('common.error.noAccess')}</Text>
-        <Text variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Text>
-      </Box>
-    )
+    return <NoAccessPage />
   }
   return <SettlementPage />
 }
@@ -228,6 +206,8 @@ export function AppRouter() {
             <Route path="settings" element={<PersonalSettingsPage />} />
             <Route path="wecom-bind-callback" element={<WeComBindCallbackPage />} />
             <Route path="system-settings" element={<MenuGuard><SystemSettingsPage /></MenuGuard>} />
+            {/* An address nothing matches: a stale link, a renamed page. */}
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
       </Suspense>

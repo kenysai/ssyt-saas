@@ -9,6 +9,7 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tansta
 import { useTranslation } from 'react-i18next'
 import { useToast, DataTable, ListPageShell, SelectionBar, DEFAULT_PAGE_SIZE } from '@/components'
 import { FilterBar } from '@/components/antd/FilterBar'
+import { NoAccessPage } from '@/components/NoAccessPage'
 import { FilterSelect } from '@/components/antd/FilterControls'
 import { useAuthStore } from '@/store/authStore'
 import { Box, Text } from '@/ui'
@@ -269,12 +270,7 @@ export function SyncPanel({ entityType, embedded = false }: { entityType: SyncEn
 
   // Without the permission for this kind there is nothing to show (admin passes automatically).
   if (!canSync) {
-    return (
-      <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Text variant="h5" color="error.main">{t('common.error.noAccess')}</Text>
-        <Text variant="body1" color="text.secondary" sx={{ mt: 1, display: 'block' }}>{t('common.error.noAccessDetail')}</Text>
-      </Box>
-    )
+    return <NoAccessPage />
   }
 
   const statusOptions = [

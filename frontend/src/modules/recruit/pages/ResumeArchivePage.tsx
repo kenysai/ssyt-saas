@@ -8,6 +8,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, InfoHint, ListPageShell, PageStats, useToast, DEFAULT_PAGE_SIZE } from '@/components'
 import { FilterInput } from '@/components/antd/FilterControls'
+import { NoAccessPage } from '@/components/NoAccessPage'
 import { useAuthStore } from '@/store/authStore'
 import { Box, Text } from '@/ui'
 import { archiveApi, type ArchiveBatch, type ArchiveItem } from '../api'
@@ -243,15 +244,9 @@ function ResumeArchiveContent() {
 // The page, or the notice that it is not for this user: the route is open to everybody who has the HR menu, so the page
 // asks for the permission itself (the menu entry is only a convenience).
 export function ResumeArchivePage() {
-  const { t } = useTranslation()
   const allowed = useAuthStore((s) => s.hasPermission('recruit:archive-view'))
   if (!allowed) {
-    return (
-      <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Text variant="h5" color="error.main">{t('common.error.noAccess')}</Text>
-        <Text variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Text>
-      </Box>
-    )
+    return <NoAccessPage />
   }
   return <ResumeArchiveContent />
 }

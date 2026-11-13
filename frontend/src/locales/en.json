@@ -106,7 +106,10 @@
     },
     "error": {
       "noAccess": "Access Denied",
-      "noAccessDetail": "You do not have permission to access this page. Please contact your administrator."
+      "noAccessDetail": "You do not have permission to access this page. Please contact your administrator.",
+      "notFound": "Page not found",
+      "notFoundDetail": "This address does not exist, or the page it pointed at has moved.",
+      "backHome": "Go to the home page"
     },
     "batch": {
       "selectedCount": "{{count}} selected",

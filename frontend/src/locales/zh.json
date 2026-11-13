@@ -106,7 +106,10 @@
     },
     "error": {
       "noAccess": "无访问权限",
-      "noAccessDetail": "您没有权限访问此页面，请联系管理员"
+      "noAccessDetail": "您没有权限访问此页面，请联系管理员",
+      "notFound": "页面不存在",
+      "notFoundDetail": "这个地址不存在，或者它指向的页面已经被移动。",
+      "backHome": "回到首页"
     },
     "batch": {
       "selectedCount": "已选择 {{count}} 项",

@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { Tabs } from 'antd'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Box, Text } from '@/ui'
+import { Box } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { CandidateDetailDrawer } from '@/modules/recruit/components/CandidateDetailDrawer'
+import { NoAccessPage } from '@/components/NoAccessPage'
 import type { FunnelStageCode, RangeParams } from '../api'
 import { FunnelCandidatesDialog } from '../components/FunnelCandidatesDialog'
 import { AnalysisTab } from './AnalysisTab'
@@ -33,12 +34,7 @@ export function RecruitReportPage() {
   const [drawerId, setDrawerId] = useState<number | null>(null)
 
   if (!canReport) {
-    return (
-      <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Text variant="h5" color="error.main">{t('common.error.noAccess')}</Text>
-        <Text variant="body1" color="text.secondary" sx={{ mt: 1 }}>{t('common.error.noAccessDetail')}</Text>
-      </Box>
-    )
+    return <NoAccessPage />
   }
 
   const tabs = visibleTabs(canHr, canView)
