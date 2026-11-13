@@ -21,7 +21,6 @@ import {
 import { PlusOutlined, EditOutlined, DeleteOutlined, UploadOutlined, DownloadOutlined, WarningOutlined, ReloadOutlined, SyncOutlined, FilterOutlined, LogoutOutlined, ProjectOutlined, LaptopOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { AntDataTable, type TableSort } from '@/components/antd/AntDataTable'
-import { AntSelectionBar } from '@/components/antd/AntSelectionBar'
 import { FilterInput } from '@/components/antd/FilterControls'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
@@ -46,7 +45,7 @@ import { companyApi } from '@/modules/company/api'
 import { workplaceApi, type WorkplaceType } from '@/modules/workplace/api'
 import { positionConfigApi } from '@/modules/position_config/api'
 import { projectApi } from '@/modules/project/api'
-import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, DetailDrawer, DetailSection, DetailField, ListPageShell, DEFAULT_PAGE_SIZE, clientLabel } from '@/components'
+import { useToast, ConfirmDialog, StatusChip, WeComStatusChip, ImportDialog, DepartmentCascader, DetailDrawer, DetailSection, DetailField, ListPageShell, SelectionBar, DEFAULT_PAGE_SIZE, clientLabel } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { parseTableFile, cleanText, exportToExcel, type SampleColumn } from '@/utils/importFile'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
@@ -1425,7 +1424,7 @@ export function EmployeeListPage() {
       }
       selectionBar={
         canEdit && !isLeftView ? (
-          <AntSelectionBar count={selectedIds.length} onClear={clearSelection}>
+          <SelectionBar count={selectedIds.length} onClear={clearSelection}>
             <AntButton
               type="primary"
               size="small"
@@ -1435,7 +1434,7 @@ export function EmployeeListPage() {
             >
               {t('employee.action.batchUpdate')}
             </AntButton>
-          </AntSelectionBar>
+          </SelectionBar>
         ) : undefined
       }
     >
