@@ -346,7 +346,7 @@ export function DepartmentCascader(props: DepartmentCascaderProps) {
                     <Button
                       type="text"
                       size="small"
-                      aria-label="clear"
+                      aria-label={t('common.action.clear')}
                       icon={<CloseOutlined />}
                       onClick={(event) => {
                         event.stopPropagation()

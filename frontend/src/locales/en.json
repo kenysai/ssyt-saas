@@ -36,7 +36,8 @@
       "disable": "Disable",
       "import": "Import",
       "export": "Export",
-      "copy": "Copy"
+      "copy": "Copy",
+      "clear": "Clear"
     },
     "label": {
       "none": "None",

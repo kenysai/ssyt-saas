@@ -36,7 +36,8 @@
       "disable": "停用",
       "import": "导入",
       "export": "导出",
-      "copy": "复制"
+      "copy": "复制",
+      "clear": "清除"
     },
     "label": {
       "none": "无",

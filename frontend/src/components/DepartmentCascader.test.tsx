@@ -76,7 +76,7 @@ describe('DepartmentCascader (single)', () => {
     await user.click(document.querySelector('input[aria-haspopup="true"]')!)
     expect(await screen.findByTestId('CheckIcon')).toBeInTheDocument()
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-    await user.click(await screen.findByLabelText('clear'))
+    await user.click(await screen.findByLabelText('清除'))
     expect((document.querySelector('input[aria-haspopup="true"]') as HTMLInputElement).value).toBe('')
   })
 
