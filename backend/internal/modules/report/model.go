@@ -119,6 +119,12 @@ type DashboardStats struct {
 	AllocationOver   int `json:"allocation_over"`   // more than 100%
 	AllocationIdle   int `json:"allocation_idle"`   // nothing at all
 	AllocationUnder  int `json:"allocation_under"`  // something, but under 100%
+	// The company we are: OwnCompanyID is the company wearing the is_own marker (0 when none does),
+	// OwnCompanyName what it calls itself, and OwnCompanyEmployees the people of it employed today — so the
+	// dashboard can say how much of the roster is ours.
+	OwnCompanyID        int    `json:"own_company_id"`
+	OwnCompanyName      string `json:"own_company_name"`
+	OwnCompanyEmployees int    `json:"own_company_employees"`
 }
 
 // DashboardAttention is what is about to go wrong and has not yet; company-wide figures only.

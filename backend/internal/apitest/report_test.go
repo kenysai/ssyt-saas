@@ -196,6 +196,39 @@ func TestReportDashboard(t *testing.T) {
 	}
 }
 
+// The dashboard counts the company marked as ours beside the whole roster, so "how many of these people are ours"
+// is a figure rather than a list to count by hand. While no company wears the marker both figures stay empty and
+// the card is not shown at all.
+func TestReportDashboardOwnCompany(t *testing.T) {
+	f := newReportFixture(t)
+	stats := f.ok(t, "/api/reports/dashboard")["stats"].(map[string]any)
+	if stats["own_company_id"].(float64) != 0 || stats["own_company_name"] != "" || stats["own_company_employees"].(float64) != 0 {
+		t.Fatalf("no company is ours yet: %v", stats)
+	}
+
+	own := f.env.DefaultCompanyID(t)
+	f.env.Exec(t, `UPDATE companies SET is_own=TRUE WHERE id=$1`, own)
+	// somebody else's company, so the two figures have to differ
+	other := f.env.Company(t, "Another", "AN", 3, 1)
+	f.env.Exec(t, `INSERT INTO employees (name, employee_no, status, company_id, hire_date)
+		VALUES ('Outsider','TST99001','active',$1,'2024-01-01')`, other)
+
+	stats = f.ok(t, "/api/reports/dashboard")["stats"].(map[string]any)
+	// with no display name the company is named by its name; the three people of the fixture are employed in it
+	if stats["own_company_id"].(float64) != float64(own) || stats["own_company_name"] != "我司" {
+		t.Fatalf("own company: %v", stats)
+	}
+	if stats["total_employees"].(float64) != 4 || stats["own_company_employees"].(float64) != 3 {
+		t.Fatalf("roster against our company: %v", stats)
+	}
+	// and the card wears the display name when the company has one
+	f.env.Exec(t, `UPDATE companies SET display_name='云图科技' WHERE id=$1`, own)
+	stats = f.ok(t, "/api/reports/dashboard")["stats"].(map[string]any)
+	if stats["own_company_name"] != "云图科技" {
+		t.Fatalf("display name: %v", stats)
+	}
+}
+
 // The chart reads by short name, and the front end cuts the list off after the top few, so the order has to come
 // from the effort itself — not from the name now standing where the effort used to be.
 func TestReportDashboardClientShareOrder(t *testing.T) {
@@ -331,7 +364,7 @@ func TestReportProjectSummary(t *testing.T) {
 	hasKeys(t, its[0], "project_id", "project_name", "project_code", "client_name", "client_short_name", "status", "phase", "owner_name",
 		"start_date", "end_date", "contract_amount", "employee_count", "total_allocation")
 	p1, p2 := byName(its, "project_name", "P1"), byName(its, "project_name", "P2")
-	if its[0]["project_name"] != "P1" { // ordered by name
+	if its[0]["project_name"] != "P1" { // client, then status: P1 is in progress, P2 is over
 		t.Fatalf("order: %v", its)
 	}
 	if p1["employee_count"].(float64) != 3 || p1["total_allocation"].(float64) != 300 || p1["client_name"] != "Client" ||
@@ -357,6 +390,76 @@ func TestReportProjectSummary(t *testing.T) {
 	f.env.Exec(t, `UPDATE projects SET deleted_at=now() WHERE id=$1`, f.p2)
 	if its = items(t, f.ok(t, "/api/reports/project-summary")); len(its) != 1 {
 		t.Fatalf("deleted project listed: %v", its)
+	}
+}
+
+// The default order is the order of the columns — client, owner, status, project name, start date — so the table
+// can be read down its left side. The fixture's own client reads as "CL" (its short name).
+func TestReportProjectSummaryDefaultOrder(t *testing.T) {
+	f := newReportFixture(t)
+	mm := f.env.Client(t, "MM Ltd") // no short name: read by its full name, which sorts before a short one
+	zz := f.env.Client(t, "ZZ Ltd")
+	f.env.Exec(t, `UPDATE clients SET short_name='ZZ' WHERE id=$1`, zz) // read by a short name that sorts last
+
+	// Two projects of one name, client and owner: the earlier start comes first.
+	early := f.env.Project(t, mm, "Same", "S1")
+	late := f.env.Project(t, mm, "Same", "S2")
+	f.env.Exec(t, `UPDATE projects SET start_date='2025-01-01', owner_id=$2 WHERE id=$1`, early, f.alice)
+	f.env.Exec(t, `UPDATE projects SET start_date='2025-03-01', owner_id=$2 WHERE id=$1`, late, f.alice)
+	// A finished one, same client and owner: the status comes before the name ("Alpha" would be first by name).
+	done := f.env.Project(t, mm, "Alpha", "A1")
+	f.env.Exec(t, `UPDATE projects SET status='completed', owner_id=$2 WHERE id=$1`, done, f.alice)
+	// And one of another owner of the same client: the owner comes before the status.
+	bob := f.env.Project(t, mm, "Beta", "B1")
+	f.env.Exec(t, `UPDATE projects SET owner_id=$2 WHERE id=$1`, bob, f.bob)
+	// A third client, read by a short name that sorts after the other two.
+	f.env.Project(t, zz, "Any", "Y1")
+
+	var names []string
+	for _, it := range items(t, f.ok(t, "/api/reports/project-summary")) {
+		names = append(names, it["project_name"].(string))
+	}
+	// CL (the fixture's two: the one in progress, then the finished one; neither has an owner) / MM Ltd, Alice's
+	// two by start date, then Alice's finished one, then Bob's / ZZ
+	order := []string{"P1", "P2", "Same", "Same", "Alpha", "Beta", "Any"}
+	if len(names) != len(order) {
+		t.Fatalf("want %d projects: %v", len(order), names)
+	}
+	for i := range order {
+		if names[i] != order[i] {
+			t.Fatalf("order: %v, want %v", names, order)
+		}
+	}
+}
+
+func TestReportProjectSummaryFilters(t *testing.T) {
+	f := newReportFixture(t)
+	other := f.env.Client(t, "Other")
+	f.env.Project(t, other, "P3", "P3")
+	clientID := f.env.QueryInt(t, `SELECT id FROM clients WHERE name='Client'`)
+	// One project answers to Alice as its owner, the other as its manager: the filter asks for either.
+	f.env.Exec(t, `UPDATE projects SET owner_id=$2 WHERE id=$1`, f.p1, f.alice)
+	f.env.Exec(t, `UPDATE projects SET project_manager_id=$2 WHERE id=$1`, f.p2, f.alice)
+
+	n := func(path string) int { return len(items(t, f.ok(t, path))) }
+	if got := n("/api/reports/project-summary"); got != 3 {
+		t.Fatalf("unfiltered: %d", got)
+	}
+	if got := n(fmt.Sprintf("/api/reports/project-summary?client_id=%d", clientID)); got != 2 {
+		t.Fatalf("client: %d", got)
+	}
+	if got := n(fmt.Sprintf("/api/reports/project-summary?owner_id=%d", f.alice)); got != 2 {
+		t.Fatalf("owner or manager: %d", got)
+	}
+	if got := n(fmt.Sprintf("/api/reports/project-summary?owner_id=%d", f.bob)); got != 0 {
+		t.Fatalf("owner without projects: %d", got)
+	}
+	// Both, together: the client's one project of this owner, and the other client's none.
+	if got := n(fmt.Sprintf("/api/reports/project-summary?client_id=%d&owner_id=%d", clientID, f.alice)); got != 2 {
+		t.Fatalf("client and owner: %d", got)
+	}
+	if got := n(fmt.Sprintf("/api/reports/project-summary?client_id=%d&owner_id=%d", other, f.alice)); got != 0 {
+		t.Fatalf("another client of this owner: %d", got)
 	}
 }
 

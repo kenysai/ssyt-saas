@@ -9,6 +9,6 @@ TRUNCATE TABLE employees, employee_postings, workplaces, base_cities, assignment
 DELETE FROM companies WHERE name <> '我司';
 UPDATE companies SET employee_no_prefix='SS', employee_no_width=5, employee_no_next=1,
   is_wecom_synced=TRUE, deleted_at=NULL, display_name='我司', hr_phone='', is_active=TRUE,
-  is_default=TRUE, version=1 WHERE name='我司';
+  is_default=TRUE, is_own=FALSE, version=1 WHERE name='我司';
 DELETE FROM position_configs WHERE name LIKE 'test-%';
 UPDATE companies SET offer_payroll_bank='', offer_internship_clause='', offer_valid_days=NULL, offer_documents='' WHERE name='我司';

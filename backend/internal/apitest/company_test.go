@@ -69,6 +69,31 @@ func TestCompanyAtMostOneWeComSynced(t *testing.T) {
 	}
 }
 
+// Marking a company as ours transfers the marker; there is never more than one, so the dashboard has a single
+// company to count instead of having to guess from a name.
+func TestCompanyAtMostOneOwn(t *testing.T) {
+	env := testutil.New(t)
+	b := map[string]any{"name": "Our Group", "employee_no_prefix": "OG", "employee_no_width": 3, "employee_no_next": 1, "is_own": true}
+	r := env.Do(t, testutil.Admin, "POST", "/api/companies", b)
+	want(t, r, 201)
+	newID := idOf(r.Map(t))
+	if r.Map(t)["is_own"] != true {
+		t.Fatalf("marker not kept: %s", r)
+	}
+	if n := env.QueryInt(t, `SELECT count(*) FROM companies WHERE is_own AND deleted_at IS NULL`); n != 1 {
+		t.Fatalf("want exactly 1 company of ours, got %d", n)
+	}
+	if env.QueryInt(t, `SELECT id FROM companies WHERE is_own AND deleted_at IS NULL`) != newID {
+		t.Fatal("the marker should sit on the company just created")
+	}
+	// moving the marker back via update keeps the invariant
+	b["name"], b["employee_no_prefix"] = "我司", "SS"
+	want(t, env.Do(t, testutil.Admin, "PUT", "/api/companies/"+itoa(env.DefaultCompanyID(t)), b), 200)
+	if env.QueryInt(t, `SELECT id FROM companies WHERE is_own AND deleted_at IS NULL`) != env.DefaultCompanyID(t) {
+		t.Fatal("marker should have moved to the company of the update")
+	}
+}
+
 func TestCompanyDeleteBlocked(t *testing.T) {
 	env := testutil.New(t)
 	// synced company 我司 cannot be deleted

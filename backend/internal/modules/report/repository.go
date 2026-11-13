@@ -19,6 +19,18 @@ import (
 // otherwise — so a list ordered by client reads in the order the column is sorted in.
 const clientLabelSQL = `COALESCE(NULLIF(TRIM(c.short_name), ''), c.name, '')`
 
+// projectStatusRank is the status order the projects page reads in (projectDefaultOrder in
+// internal/modules/project/repository.go), so a report grouped by status reads the way that page does: work in
+// progress first, what is over last. NULL sorts after every status.
+const projectStatusRank = `CASE p.status
+		WHEN 'active' THEN 1
+		WHEN 'pending' THEN 2
+		WHEN 'on_hold' THEN 3
+		WHEN 'completed' THEN 4
+		WHEN 'cancelled' THEN 5
+		ELSE 6
+	END`
+
 // Repository holds the read-only report queries.
 type Repository struct {
 	pool *pgxpool.Pool
@@ -98,7 +110,7 @@ func (r *Repository) ListProjectSummary(ctx context.Context, f *ProjectSummaryFi
 	}
 	query += `
 		GROUP BY p.id, p.name, p.code, c.name, c.short_name, p.status, p.phase, e.name, p.start_date, p.end_date, p.contract_amount
-		ORDER BY p.name, p.id`
+		ORDER BY ` + clientLabelSQL + `, e.name, ` + projectStatusRank + `, p.name, p.start_date, p.id`
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
@@ -237,8 +249,15 @@ func (r *Repository) DashboardStats(ctx context.Context) (DashboardStats, error)
 		  (SELECT COUNT(*) FROM projects WHERE deleted_at IS NULL AND status = 'active'),
 		  (SELECT COUNT(*) FROM clients WHERE deleted_at IS NULL),
 		  (SELECT COUNT(*) FROM job_vacancies WHERE status = '招聘中'),
-		  (SELECT COUNT(*) FROM approval_instances WHERE approval_status = 'pending')`).
-		Scan(&s.TotalProjects, &s.ActiveProjects, &s.TotalClients, &s.OpenPositions, &s.PendingApprovals)
+		  (SELECT COUNT(*) FROM approval_instances WHERE approval_status = 'pending'),
+		  -- our own company (at most one live company wears the marker) and how many of it are employed today
+		  COALESCE((SELECT c.id FROM companies c WHERE c.is_own AND c.deleted_at IS NULL ORDER BY c.id LIMIT 1), 0),
+		  COALESCE((SELECT COALESCE(NULLIF(c.display_name, ''), c.name) FROM companies c
+		    WHERE c.is_own AND c.deleted_at IS NULL ORDER BY c.id LIMIT 1), ''),
+		  (SELECT COUNT(*) FROM employees o JOIN companies c ON c.id = o.company_id
+		    WHERE c.is_own AND c.deleted_at IS NULL AND o.deleted_at IS NULL AND `+employment.EmployedOn("o", employment.TodaySQL)+`)`).
+		Scan(&s.TotalProjects, &s.ActiveProjects, &s.TotalClients, &s.OpenPositions, &s.PendingApprovals,
+			&s.OwnCompanyID, &s.OwnCompanyName, &s.OwnCompanyEmployees)
 	return s, err
 }
 
