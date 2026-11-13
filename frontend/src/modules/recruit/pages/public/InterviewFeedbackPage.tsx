@@ -1,15 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Button, Input } from 'antd'
-import {
-  CheckCircleOutlined as DoneIcon, CloseCircleOutlined as WarnIcon, SendOutlined as SendIcon,
-} from '@ant-design/icons'
+import { SendOutlined as SendIcon } from '@ant-design/icons'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
+import { NoticeScreen } from '@/components/NoticeScreen'
 import { PublicLayout } from '@/layouts/PublicLayout'
 import { Box, Field, Loading, Text } from '@/ui'
-import palette from '@/theme/palette'
 import { feedbackPublicApi, type FeedbackRecommendation, type FeedbackSubmittedView, type FeedbackView, type SubmitFeedbackRequest } from '../../api'
 import { FeedbackBackground } from '../../components/FeedbackBackground'
 import { StarRatingInput } from '../../components/StarRatingInput'
@@ -17,17 +15,6 @@ import { FEEDBACK_MAX_LENGTH, FEEDBACK_MIN_LENGTH, commentLength, feedbackFailur
 import { errorMessage, formatDateTime } from '../../utils'
 
 const RECOMMENDATIONS: FeedbackRecommendation[] = ['通过', '未通过', '待定']
-
-// What the page shows in place of the form: a link that is expired, invalid, or was answered already.
-function Notice({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
-  return (
-    <Box sx={{ textAlign: 'center', py: 6 }}>
-      {icon}
-      <Text variant="h6" sx={{ mt: 1 }}>{title}</Text>
-      {children}
-    </Box>
-  )
-}
 
 // The page behind the interviewer's feedback link: no login, no menu. It shows the candidate's background and takes
 // the interviewer's ratings and comment. The link is the only authorisation, so the page tells the browser not to
@@ -99,27 +86,25 @@ export function InterviewFeedbackPage() {
       </Box>
     )
   } else if (state === 'expired') {
-    content = (
-      <Notice icon={<WarnIcon aria-hidden style={{ fontSize: 44, color: palette.warning.main }} />} title={t('recruit.label.feedbackExpiredTitle')}>
-        <Text color="text.secondary">{t('recruit.message.feedbackExpiredDetail')}</Text>
-      </Notice>
-    )
+    content = <NoticeScreen status="warning" title={t('recruit.label.feedbackExpiredTitle')} text={t('recruit.message.feedbackExpiredDetail')} />
   } else if (state === 'invalid') {
-    content = (
-      <Notice icon={<WarnIcon aria-hidden style={{ fontSize: 44, color: palette.error.main }} />} title={t('recruit.label.feedbackInvalidTitle')}>
-        <Text color="text.secondary">{t('recruit.message.feedbackInvalidDetail')}</Text>
-      </Notice>
-    )
+    content = <NoticeScreen status="error" title={t('recruit.label.feedbackInvalidTitle')} text={t('recruit.message.feedbackInvalidDetail')} />
   } else if (state === 'submitted' || submittedView) {
     content = (
-      <Notice icon={<DoneIcon aria-hidden style={{ fontSize: 48, color: palette.success.main }} />} title={t('recruit.label.feedbackSubmittedTitle')}>
-        <Text color="text.secondary">{t('recruit.message.feedbackSubmittedDetail')}</Text>
-        {submittedView?.submitted_at && (
-          <Text variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
-            {t('recruit.label.feedbackSubmittedAt', { time: formatDateTime(submittedView.submitted_at) })}
-          </Text>
+      <NoticeScreen
+        status="success"
+        title={t('recruit.label.feedbackSubmittedTitle')}
+        text={(
+          <>
+            <Text color="text.secondary">{t('recruit.message.feedbackSubmittedDetail')}</Text>
+            {submittedView?.submitted_at && (
+              <Text variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
+                {t('recruit.label.feedbackSubmittedAt', { time: formatDateTime(submittedView.submitted_at) })}
+              </Text>
+            )}
+          </>
         )}
-      </Notice>
+      />
     )
   } else if (!view) {
     // a failure that says nothing about the link (too many requests, a server error), or an answer that is not a page

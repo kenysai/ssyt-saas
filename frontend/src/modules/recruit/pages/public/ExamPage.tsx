@@ -1,13 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Button, Modal, Spin } from 'antd'
 import {
-  CheckCircleOutlined, ClockCircleOutlined, ExclamationCircleOutlined, FullscreenOutlined, SafetyCertificateOutlined, SendOutlined,
+  ClockCircleOutlined, FullscreenOutlined, SafetyCertificateOutlined, SendOutlined,
 } from '@ant-design/icons'
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { PublicLayout } from '@/layouts/PublicLayout'
+import { NoticeScreen } from '@/components/NoticeScreen'
 import { Box, Loading, Text } from '@/ui'
-import palette from '@/theme/palette'
 import { ExamQuestionInput } from '../../components/ExamQuestionInput'
 import { URGENT_SECONDS, answeredCount, difficultyLabel, formatClock } from '../../examUtils'
 import { useExamSession } from '../../useExamSession'
@@ -15,22 +15,11 @@ import { useExamSession } from '../../useExamSession'
 // The outlined sheet the whole page sits on.
 const SHEET = { p: { xs: 2, sm: 3 }, borderRadius: 2, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' } as const
 
-function Notice({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
-  return (
-    <Box sx={{ textAlign: 'center', py: 6 }} role="status">
-      {icon}
-      <Text variant="h6" component="h2" sx={{ mt: 1, fontWeight: 600 }}>{title}</Text>
-      {children}
-    </Box>
-  )
-}
 
 const hhmm = (ms: number) => {
   const d = new Date(ms)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
-
-const BIG_ICON = { fontSize: 44 }
 
 // The page behind the exam link a candidate opens: no login, no menu. It says what the exam is (without showing a single
 // question: opening a link starts nothing), and on "start" the server starts the clock and hands out the questions. The
@@ -63,19 +52,21 @@ export function ExamPage() {
         </Box>,
       )
     case 'invalid':
-      return wrap(<Notice icon={<ExclamationCircleOutlined aria-hidden style={{ ...BIG_ICON, color: palette.error.main }} />} title={t('recruit.exam.public.invalidTitle')}><Text color="text.secondary">{t('recruit.exam.public.invalidText')}</Text></Notice>)
+      return wrap(<NoticeScreen status="error" title={t('recruit.exam.public.invalidTitle')} text={t('recruit.exam.public.invalidText')} />)
     case 'expired':
-      return wrap(<Notice icon={<ClockCircleOutlined aria-hidden style={{ ...BIG_ICON, color: palette.warning.main }} />} title={t('recruit.exam.public.expiredTitle')}><Text color="text.secondary">{t('recruit.exam.public.expiredText')}</Text></Notice>)
+      return wrap(<NoticeScreen status="warning" title={t('recruit.exam.public.expiredTitle')} text={t('recruit.exam.public.expiredText')} />)
     case 'submitted':
-      return wrap(<Notice icon={<CheckCircleOutlined aria-hidden style={{ ...BIG_ICON, color: palette.success.main }} />} title={t('recruit.exam.public.submittedTitle')}><Text color="text.secondary">{t('recruit.exam.public.submittedText')}</Text></Notice>)
+      return wrap(<NoticeScreen status="success" title={t('recruit.exam.public.submittedTitle')} text={t('recruit.exam.public.submittedText')} />)
     case 'timeUp':
-      return wrap(<Notice icon={<ClockCircleOutlined aria-hidden style={{ ...BIG_ICON, color: palette.warning.main }} />} title={t('recruit.exam.public.timeUpTitle')}><Text color="text.secondary">{t('recruit.exam.public.timeUpText')}</Text></Notice>)
+      return wrap(<NoticeScreen status="warning" title={t('recruit.exam.public.timeUpTitle')} text={t('recruit.exam.public.timeUpText')} />)
     case 'loadFailed':
       return wrap(
-        <Notice icon={<ExclamationCircleOutlined aria-hidden style={{ ...BIG_ICON, color: palette.error.main }} />} title={t('recruit.exam.public.loadFailedTitle')}>
-          <Text color="text.secondary" sx={{ mb: 2, display: 'block' }}>{t('recruit.exam.public.loadFailedText')}</Text>
-          <Button onClick={() => void s.load()}>{t('recruit.action.retry')}</Button>
-        </Notice>,
+        <NoticeScreen
+          status="error"
+          title={t('recruit.exam.public.loadFailedTitle')}
+          text={t('recruit.exam.public.loadFailedText')}
+          extra={<Button onClick={() => void s.load()}>{t('recruit.action.retry')}</Button>}
+        />,
       )
     case 'intro': {
       const m = s.meta

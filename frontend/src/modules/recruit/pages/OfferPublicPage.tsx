@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
 import { Alert, Button, Input } from 'antd'
 import {
-  CheckCircleOutlined as DoneIcon, ClockCircleOutlined as ExpiredIcon, CloseCircleOutlined as ErrorIcon, EditOutlined as SignIcon,
-  InfoCircleOutlined as InfoIcon, LockOutlined as LockedIcon, PrinterOutlined as PrintIcon,
+  CheckCircleOutlined as DoneIcon, EditOutlined as SignIcon,
+  PrinterOutlined as PrintIcon,
 } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useToast } from '@/components'
+import { NoticeScreen } from '@/components/NoticeScreen'
 import { Box, Field, Text, type SxObject } from '@/ui'
 import palette from '@/theme/palette'
 import { OFFER_DECLINE_REASONS, offerLinkApi, type OfferLetterData, type OfferLinkMeta } from '../api'
@@ -69,17 +70,6 @@ function Shell({ company, wide, children }: { company: string; wide?: boolean; c
 
 function Card({ children }: { children: ReactNode }) {
   return <Box sx={{ p: 3, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>{children}</Box>
-}
-
-function Notice({ icon, title, text, extra }: { icon: ReactNode; title: string; text?: string; extra?: ReactNode }) {
-  return (
-    <Box sx={{ textAlign: 'center', py: 4 }} role="status">
-      <Box sx={{ fontSize: 44, lineHeight: 1, mb: 1.5, color: 'text.secondary' }}>{icon}</Box>
-      <Text variant="h6" component="h2" sx={{ fontWeight: 600, mb: 1 }}>{title}</Text>
-      {text && <Text variant="body2" color="text.secondary">{text}</Text>}
-      {extra}
-    </Box>
-  )
 }
 
 export function OfferPublicPage() {
@@ -215,17 +205,17 @@ export function OfferPublicPage() {
     return (
       <Shell company={company}>
         <Card>
-          {stop.kind === 'invalid' && <Notice icon={<ErrorIcon aria-hidden style={{ fontSize: 'inherit' }} />} title={t('recruit.label.offerLink.invalidTitle')} text={t('recruit.label.offerLink.invalidText')} />}
-          {stop.kind === 'expired' && <Notice icon={<ExpiredIcon aria-hidden style={{ fontSize: 'inherit' }} />} title={t('recruit.label.offerLink.expiredTitle')} text={t('recruit.label.offerLink.expiredText')} />}
+          {stop.kind === 'invalid' && <NoticeScreen status="error" title={t('recruit.label.offerLink.invalidTitle')} text={t('recruit.label.offerLink.invalidText')} />}
+          {stop.kind === 'expired' && <NoticeScreen status="warning" title={t('recruit.label.offerLink.expiredTitle')} text={t('recruit.label.offerLink.expiredText')} />}
           {stop.kind === 'locked' && (
-            <Notice
-              icon={<LockedIcon aria-hidden style={{ fontSize: 'inherit' }} />}
+            <NoticeScreen
+              status="warning"
               title={t('recruit.label.offerLink.lockedTitle')}
               text={t('recruit.message.offerLinkLocked')}
-              extra={hr ? <Text variant="body2" sx={{ mt: 1.5 }}>{t('recruit.label.offerLink.hrPhone', { phone: hr })}</Text> : undefined}
+              extra={hr ? <Text variant="body2">{t('recruit.label.offerLink.hrPhone', { phone: hr })}</Text> : undefined}
             />
           )}
-          {stop.kind === 'notice' && <Notice icon={<InfoIcon aria-hidden style={{ fontSize: 'inherit' }} />} title={t('recruit.label.offerLink.noticeTitle')} text={stop.message} />}
+          {stop.kind === 'notice' && <NoticeScreen status="info" title={t('recruit.label.offerLink.noticeTitle')} text={stop.message} />}
         </Card>
       </Shell>
     )
