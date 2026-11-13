@@ -22,7 +22,6 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, UploadOutlined, DownloadOut
 import type { ColumnsType } from 'antd/es/table'
 import { AntDataTable, type TableSort } from '@/components/antd/AntDataTable'
 import { AntSelectionBar } from '@/components/antd/AntSelectionBar'
-import { StatusTag, WeComStatusTag } from '@/components/antd/AntStatusTag'
 import { FilterInput } from '@/components/antd/FilterControls'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
@@ -1120,14 +1119,14 @@ export function EmployeeListPage() {
       render: (_, row) => {
         const state = employmentState(row)
         const chip = state === 'current' ? 'active' : state === 'upcoming' ? 'pending' : state === 'left' ? 'resigned' : state
-        return <StatusTag status={chip} label={t(`employee.employment.${state}`)} />
+        return <StatusChip status={chip} label={t(`employee.employment.${state}`)} />
       },
     },
     {
       key: 'wecom_status',
       title: 'WeCom',
       width: 90,
-      render: (_, row) => (row.wecom_status ? <WeComStatusTag status={row.wecom_status} /> : '-'),
+      render: (_, row) => (row.wecom_status ? <WeComStatusChip status={row.wecom_status} /> : '-'),
     },
     ...((canEdit || canDelete)
       ? ([
