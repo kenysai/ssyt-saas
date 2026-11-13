@@ -950,6 +950,8 @@ function DataManagement() {
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 1.5 }}>
             {currentTabDomains.map((domain) => {
               const checked = selectedDomains.includes(domain.code)
+              // The card is a box you can click, so the checkbox must carry the name the title beside it shows.
+              const title = t(`settings.data.domains.${domain.code}.title`, { defaultValue: domain.code })
               return (
                 <Box
                   key={domain.code}
@@ -976,10 +978,11 @@ function DataManagement() {
                           checked={checked}
                           onChange={() => toggleDomain(domain.code)}
                           onClick={(ev) => ev.stopPropagation()}
+                          aria-label={title}
                           style={{ marginInlineEnd: 0 }}
                         />
                         <Text variant="subtitle2" sx={{ fontWeight: 600 }}>
-                          {t(`settings.data.domains.${domain.code}.title`, { defaultValue: domain.code })}
+                          {title}
                         </Text>
                       </Box>
                       <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
