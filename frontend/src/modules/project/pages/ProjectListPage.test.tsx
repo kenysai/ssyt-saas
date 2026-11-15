@@ -119,6 +119,33 @@ describe('ProjectListPage: project status display and menu', () => {
     expect(within(editDialog).getByDisplayValue('进行中项目')).toBeInTheDocument()
   })
 
+  it('says under each field what is missing, and sends nothing', async () => {
+    const create = vi.spyOn(projectApi, 'create')
+    renderWithProviders(<ProjectListPage />)
+    await screen.findByText('待启动项目')
+
+    await userEvent.click(screen.getByRole('button', { name: '新建项目' }))
+    const dialog = await screen.findByRole('dialog', { name: '新建项目' })
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+
+    // 项目名称, 客户 and 所属BU are empty: the words the submit check used to toast are said under each of them
+    expect(await within(dialog).findAllByText('请填写必填字段')).toHaveLength(3)
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('keeps a project whose BU is missing in the dialog, saying so under the field', async () => {
+    const update = vi.spyOn(projectApi, 'update')
+    renderWithProviders(<ProjectListPage />)
+    const row = (await screen.findByText('待启动项目')).closest('tr') as HTMLElement
+
+    await userEvent.click(within(row).getByTitle('编辑'))
+    const dialog = await screen.findByRole('dialog', { name: '编辑项目' })
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+
+    expect(await within(dialog).findByText('请填写必填字段')).toBeInTheDocument()
+    expect(update).not.toHaveBeenCalled()
+  })
+
   it('files the project under a saved invoicing entity, or a new one typed in the form', async () => {
     const create = vi.spyOn(projectApi, 'create').mockResolvedValue({ success: true, data: sampleProjects[0] })
     renderWithProviders(<ProjectListPage />)

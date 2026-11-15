@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Button, Input, Modal, Switch, Tag } from 'antd'
+import { Button, Form, Input, Modal, Switch, Tag } from 'antd'
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, InfoHint, useToast, DEFAULT_PAGE_SIZE } from '@/components'
-import { Box, Field, Text } from '@/ui'
+import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { httpStatus } from '@/utils/httpStatus'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -20,7 +20,9 @@ export function BaseCitySettings() {
   const canEdit = useAuthStore((s) => s.hasPermission('config:edit'))
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<BaseCity | null>(null)
-  const [form, setForm] = useState(EMPTY_FORM)
+  // The dialog's values live in the form: it holds them, marks the name when it is empty, and hands over only a
+  // filled form.
+  const [form] = Form.useForm<typeof EMPTY_FORM>()
   const [deleteConfirm, setDeleteConfirm] = useState<BaseCity | null>(null)
 
   const { data } = useQuery({ queryKey: ['base-cities'], queryFn: baseCityApi.list })
@@ -77,13 +79,12 @@ export function BaseCitySettings() {
 
   const openDialog = (c: BaseCity | null) => {
     setEditing(c)
-    setForm(c ? { name: c.name, is_active: c.is_active } : EMPTY_FORM)
+    form.setFieldsValue(c ? { name: c.name, is_active: c.is_active } : EMPTY_FORM)
     setDialogOpen(true)
   }
 
-  const handleSave = () => {
-    if (!form.name.trim()) { toast.error(t('baseCity.toast.nameRequired')); return }
-    saveMutation.mutate({ name: form.name.trim(), is_active: form.is_active })
+  const handleSave = ({ name, is_active }: typeof EMPTY_FORM) => {
+    saveMutation.mutate({ name: name.trim(), is_active })
   }
 
   const columns: ColumnDef<BaseCity>[] = [
@@ -148,22 +149,32 @@ export function BaseCitySettings() {
         onCancel={() => setDialogOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleSave} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>,
+          <Button key="ok" type="primary" onClick={() => form.submit()} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>,
         ]}
       >
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-          <Field
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={handleSave}
+          // The dialog's own top padding, kept from the box that held the fields.
+          style={{ paddingTop: 8 }}
+        >
+          <Form.Item
+            name="name"
             label={t('baseCity.field.name')}
-            required
-            helperText={editing ? t('baseCity.dialog.renameNote') : undefined}
+            extra={editing ? t('baseCity.dialog.renameNote') : undefined}
+            // A name of spaces is no name: the check at submit refused it, and so does the rule.
+            rules={[{ required: true, whitespace: true, message: t('baseCity.toast.nameRequired') }]}
           >
-            <Input maxLength={50} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          </Field>
+            <Input maxLength={50} />
+          </Form.Item>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Switch aria-label={t('baseCity.field.active')} checked={form.is_active} onChange={(checked) => setForm({ ...form, is_active: checked })} />
+            <Form.Item name="is_active" valuePropName="checked" noStyle>
+              <Switch aria-label={t('baseCity.field.active')} />
+            </Form.Item>
             <Text variant="body2">{t('baseCity.field.active')}</Text>
           </Box>
-        </Box>
+        </Form>
       </Modal>
 
       <ConfirmDialog

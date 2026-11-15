@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { Button, Divider, Input, Modal, Select, Switch, Tag } from 'antd'
+import { Button, Divider, Form, Input, Modal, Select, Switch, Tag } from 'antd'
 import { DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, PlusOutlined as AddIcon } from '@ant-design/icons'
 import type { ColumnDef } from '@/components/table/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, useToast, DEFAULT_PAGE_SIZE, ClientName, clientLabel } from '@/components'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
-import { Box, Field, Text } from '@/ui'
+import { Box, Text } from '@/ui'
 import { companyApi } from '@/modules/company/api'
 import { clientApi } from '@/modules/project/api'
 import { useAuthStore } from '@/store/authStore'
@@ -27,7 +27,8 @@ export function WorkplaceSettings() {
   const [typeFilter, setTypeFilter] = useState<WorkplaceType | ''>('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Workplace | null>(null)
-  const [form, setForm] = useState(EMPTY_FORM)
+  // The dialog's values live in the form: it holds them, marks the empty ones, and hands over only a filled form.
+  const [form] = Form.useForm<typeof EMPTY_FORM>()
   const [deleteConfirm, setDeleteConfirm] = useState<Workplace | null>(null)
 
   const { data: companyData } = useQuery({ queryKey: ['companies'], queryFn: companyApi.list })
@@ -77,7 +78,7 @@ export function WorkplaceSettings() {
 
   const openDialog = (w: Workplace | null) => {
     setEditing(w)
-    setForm(w
+    form.setFieldsValue(w
       ? {
           company_id: w.company_id == null ? '' : String(w.company_id),
           client_id: w.client_id == null ? '' : String(w.client_id),
@@ -89,23 +90,20 @@ export function WorkplaceSettings() {
   }
 
   // The type decides the owner: an on-site workplace belongs to a client, the others to a company.
-  const onsite = form.type === 'onsite'
+  const onsite = Form.useWatch('type', form) === 'onsite'
 
-  const handleSave = () => {
-    if (onsite ? !form.client_id : !form.company_id) {
-      toast.error(onsite ? t('workplace.toast.clientRequired') : t('workplace.toast.companyRequired'))
-      return
-    }
-    if (!form.name.trim()) { toast.error(t('workplace.toast.nameRequired')); return }
+  const handleSave = ({
+    company_id, client_id, name, type, address, salaryStructure, socialInsuranceNote, is_active,
+  }: typeof EMPTY_FORM) => {
     saveMutation.mutate({
-      company_id: onsite ? undefined : Number(form.company_id),
-      client_id: onsite ? Number(form.client_id) : undefined,
-      name: form.name.trim(),
-      type: form.type,
-      address: form.address.trim(),
-      offer_salary_structure: form.salaryStructure.trim(),
-      offer_social_insurance_note: form.socialInsuranceNote.trim(),
-      is_active: form.is_active,
+      company_id: type === 'onsite' ? undefined : Number(company_id),
+      client_id: type === 'onsite' ? Number(client_id) : undefined,
+      name: name.trim(),
+      type,
+      address: address.trim(),
+      offer_salary_structure: salaryStructure.trim(),
+      offer_social_insurance_note: socialInsuranceNote.trim(),
+      is_active,
     })
   }
 
@@ -200,64 +198,59 @@ export function WorkplaceSettings() {
         onCancel={() => setDialogOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleSave} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>,
+          <Button key="ok" type="primary" onClick={() => form.submit()} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>,
         ]}
       >
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-          <Field label={t('workplace.field.type')} required>
-            <Select
-              value={form.type}
-              onChange={(value: WorkplaceType) => setForm({ ...form, type: value })}
-              options={WORKPLACE_TYPES.map((type) => ({ value: type, label: t(`workplace.label.${type}`) }))}
-            />
-          </Field>
+        <Form form={form} layout="vertical" onFinish={handleSave} style={{ paddingTop: 8 }}>
+          {/* The type is always one of the three, so the mark says what it is rather than guarding an empty box. */}
+          <Form.Item name="type" label={t('workplace.field.type')} required>
+            <Select options={WORKPLACE_TYPES.map((type) => ({ value: type, label: t(`workplace.label.${type}`) }))} />
+          </Form.Item>
           {onsite ? (
-            <Field label={t('workplace.field.client')} required>
-              <Select
-                value={form.client_id}
-                onChange={(value: string) => setForm({ ...form, client_id: value })}
-                options={clients.map((c) => ({ value: String(c.id), label: c.name }))}
-              />
-            </Field>
+            <Form.Item
+              name="client_id"
+              label={t('workplace.field.client')}
+              rules={[{ required: true, message: t('workplace.toast.clientRequired') }]}
+            >
+              <Select options={clients.map((c) => ({ value: String(c.id), label: c.name }))} />
+            </Form.Item>
           ) : (
-            <Field label={t('workplace.field.company')} required>
-              <Select
-                value={form.company_id}
-                onChange={(value: string) => setForm({ ...form, company_id: value })}
-                options={companies.map((c) => ({ value: String(c.id), label: c.name }))}
-              />
-            </Field>
+            <Form.Item
+              name="company_id"
+              label={t('workplace.field.company')}
+              rules={[{ required: true, message: t('workplace.toast.companyRequired') }]}
+            >
+              <Select options={companies.map((c) => ({ value: String(c.id), label: c.name }))} />
+            </Form.Item>
           )}
-          <Field label={t('workplace.field.name')} required>
-            <Input maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          </Field>
-          <Field label={t('workplace.field.address')}>
-            <Input maxLength={255} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-          </Field>
+          <Form.Item
+            name="name"
+            label={t('workplace.field.name')}
+            rules={[{ required: true, whitespace: true, message: t('workplace.toast.nameRequired') }]}
+          >
+            <Input maxLength={100} />
+          </Form.Item>
+          <Form.Item name="address" label={t('workplace.field.address')}>
+            <Input maxLength={255} />
+          </Form.Item>
           <Divider style={{ margin: 0 }} />
           <Box>
             <Text variant="subtitle2">{t('workplace.dialog.offerGroup')}</Text>
             <Text variant="caption" color="text.secondary">{t('workplace.message.offerGroupHint')}</Text>
           </Box>
-          <Field label={t('workplace.field.offerSalaryStructure')}>
-            <Input.TextArea
-              autoSize={{ minRows: 2 }} maxLength={500}
-              value={form.salaryStructure}
-              onChange={(e) => setForm({ ...form, salaryStructure: e.target.value })}
-            />
-          </Field>
-          <Field label={t('workplace.field.offerSocialInsuranceNote')}>
-            <Input.TextArea
-              autoSize={{ minRows: 3 }} maxLength={1000}
-              value={form.socialInsuranceNote}
-              onChange={(e) => setForm({ ...form, socialInsuranceNote: e.target.value })}
-            />
-          </Field>
+          <Form.Item name="salaryStructure" label={t('workplace.field.offerSalaryStructure')}>
+            <Input.TextArea autoSize={{ minRows: 2 }} maxLength={500} />
+          </Form.Item>
+          <Form.Item name="socialInsuranceNote" label={t('workplace.field.offerSocialInsuranceNote')}>
+            <Input.TextArea autoSize={{ minRows: 3 }} maxLength={1000} />
+          </Form.Item>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Switch aria-label={t('workplace.field.active')} checked={form.is_active} onChange={(checked) => setForm({ ...form, is_active: checked })} />
+            <Form.Item name="is_active" valuePropName="checked" noStyle>
+              <Switch aria-label={t('workplace.field.active')} />
+            </Form.Item>
             <Text variant="body2">{t('workplace.field.active')}</Text>
           </Box>
-        </Box>
+        </Form>
       </Modal>
 
       <ConfirmDialog

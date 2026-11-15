@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Input, Modal, Tooltip } from 'antd'
+import { Button, Form, Input, Modal, Tooltip } from 'antd'
 import {
   PlusOutlined as AddIcon,
   EditOutlined as EditIcon,
@@ -10,7 +10,7 @@ import {
   ReloadOutlined as RefreshIcon,
 } from '@ant-design/icons'
 import type { ColumnDef, SortModel } from '@/components/table/types'
-import { Box, Field } from '@/ui'
+import { Box } from '@/ui'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { clientApi, type Client, type CreateClientRequest, type ImportClientRow, type ImportClientResult, type ImportClientResultRow } from '../api'
 import { useToast, ConfirmDialog, ImportDialog, DataTable, ListPageShell, DEFAULT_PAGE_SIZE } from '@/components'
@@ -24,6 +24,8 @@ import { sortParams } from '@/utils/tableSort'
 
 // Two fields to a row from `sm` up, one below it; the address and the notes take a whole row.
 const FORM_GRID = { pt: 2, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' }, gap: 2 }
+// The grid spaces its rows itself, so a form item inside one adds no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
 const FORM_WIDE = { gridColumn: '1 / -1' }
 
 const EMPTY_CLIENT_FORM = {
@@ -46,7 +48,9 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingClient, setEditingClient] = useState<Client | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<Client | null>(null)
-  const [formData, setFormData] = useState(EMPTY_CLIENT_FORM)
+  // The dialog's values live in the form: it holds them, marks the name when it is empty, and hands over only a
+  // filled form.
+  const [form] = Form.useForm<typeof EMPTY_CLIENT_FORM>()
   const toast = useToast()
   const queryClient = useQueryClient()
   const hasPermission = useAuthStore(s => s.hasPermission)
@@ -108,7 +112,6 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
       toast.success(t('project.client.toast.createSuccess'))
       invalidateClients()
       setModalOpen(false)
-      resetForm()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.client.toast.createFailed'))),
   })
@@ -120,7 +123,6 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
       invalidateClients()
       setModalOpen(false)
       setEditingClient(null)
-      resetForm()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.client.toast.updateFailed'))),
   })
@@ -135,37 +137,30 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.client.toast.deleteFailed'))),
   })
 
-  const resetForm = () => setFormData(EMPTY_CLIENT_FORM)
-
   const handleOpenModal = useCallback((client?: Client) => {
-    if (client) {
-      setEditingClient(client)
-      setFormData({
-        name: client.name || '',
-        short_name: client.short_name || '',
-        industry: client.industry || '',
-        contact_person: client.contact_person || '',
-        contact_email: client.contact_email || '',
-        contact_phone: client.contact_phone || '',
-        address: client.address || '',
-        notes: client.notes || '',
-      })
-    } else {
-      setEditingClient(null)
-      setFormData(EMPTY_CLIENT_FORM)
-    }
+    if (client) setEditingClient(client)
+    else setEditingClient(null)
+    // Every opening starts from the row being edited, or from an empty client.
+    form.setFieldsValue(client
+      ? {
+          name: client.name || '',
+          short_name: client.short_name || '',
+          industry: client.industry || '',
+          contact_person: client.contact_person || '',
+          contact_email: client.contact_email || '',
+          contact_phone: client.contact_phone || '',
+          address: client.address || '',
+          notes: client.notes || '',
+        }
+      : EMPTY_CLIENT_FORM)
     setModalOpen(true)
-  }, [])
+  }, [form])
 
-  const handleSubmit = () => {
-    if (!formData.name) {
-      toast.error(t('project.client.toast.nameRequired'))
-      return
-    }
+  const handleSubmit = (values: typeof EMPTY_CLIENT_FORM) => {
     if (editingClient) {
-      updateMutation.mutate({ id: editingClient.id, data: formData })
+      updateMutation.mutate({ id: editingClient.id, data: values })
     } else {
-      createMutation.mutate(formData)
+      createMutation.mutate(values)
     }
   }
 
@@ -346,67 +341,48 @@ export function ClientListPage({ embedded = false }: { embedded?: boolean }) {
         onCancel={() => setModalOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setModalOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
+          <Button key="ok" type="primary" onClick={() => form.submit()} disabled={createMutation.isPending || updateMutation.isPending}>
             {editingClient ? t('project.client.dialog.update') : t('common.action.create')}
           </Button>,
         ]}
       >
-        <Box sx={FORM_GRID}>
-          <Field label={t('project.client.field.name')} required>
-            <Input
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-            />
-          </Field>
-          <Field label={t('project.client.field.shortName')}>
-            <Input
-              value={formData.short_name}
-              onChange={(e) => setFormData({ ...formData, short_name: e.target.value })}
-            />
-          </Field>
-          <Field label={t('project.client.field.industry')}>
-            <Input
-              value={formData.industry}
-              onChange={(e) => setFormData({ ...formData, industry: e.target.value })}
-            />
-          </Field>
-          <Field label={t('project.client.field.contact')}>
-            <Input
-              value={formData.contact_person}
-              onChange={(e) => setFormData({ ...formData, contact_person: e.target.value })}
-            />
-          </Field>
-          <Field label={t('project.client.field.email')}>
-            <Input
-              type="email"
-              value={formData.contact_email}
-              onChange={(e) => setFormData({ ...formData, contact_email: e.target.value })}
-            />
-          </Field>
-          <Field label={t('project.client.field.phone')}>
-            <Input
-              value={formData.contact_phone}
-              onChange={(e) => setFormData({ ...formData, contact_phone: e.target.value })}
-            />
-          </Field>
-          <Box sx={FORM_WIDE}>
-            <Field label={t('project.client.field.address')}>
-              <Input
-                value={formData.address}
-                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              />
-            </Field>
+        <Form form={form} layout="vertical" onFinish={handleSubmit} initialValues={EMPTY_CLIENT_FORM}>
+          <Box sx={FORM_GRID}>
+            <Form.Item
+              name="name"
+              label={t('project.client.field.name')}
+              style={NO_ITEM_MARGIN}
+              rules={[{ required: true, message: t('project.client.toast.nameRequired') }]}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item name="short_name" label={t('project.client.field.shortName')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="industry" label={t('project.client.field.industry')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="contact_person" label={t('project.client.field.contact')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="contact_email" label={t('project.client.field.email')} style={NO_ITEM_MARGIN}>
+              <Input type="email" />
+            </Form.Item>
+            <Form.Item name="contact_phone" label={t('project.client.field.phone')} style={NO_ITEM_MARGIN}>
+              <Input />
+            </Form.Item>
+            <Box sx={FORM_WIDE}>
+              <Form.Item name="address" label={t('project.client.field.address')} style={NO_ITEM_MARGIN}>
+                <Input />
+              </Form.Item>
+            </Box>
+            <Box sx={FORM_WIDE}>
+              <Form.Item name="notes" label={t('project.client.field.notes')} style={NO_ITEM_MARGIN}>
+                <Input.TextArea autoSize={{ minRows: 2 }} />
+              </Form.Item>
+            </Box>
           </Box>
-          <Box sx={FORM_WIDE}>
-            <Field label={t('project.client.field.notes')}>
-              <Input.TextArea
-                autoSize={{ minRows: 2 }}
-                value={formData.notes}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              />
-            </Field>
-          </Box>
-        </Box>
+        </Form>
       </Modal>
 
       <ConfirmDialog

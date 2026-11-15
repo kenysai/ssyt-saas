@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Divider, Input, Modal, Switch, Tag } from 'antd'
+import { Button, Divider, Form, Input, Modal, Switch, Tag } from 'antd'
 import {
   PlusOutlined as AddIcon,
   EditOutlined as EditIcon,
@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { ConfirmDialog, DataTable, useToast } from '@/components'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorBody, apiErrorMessage } from '@/utils/apiError'
-import { Box, Field, Text } from '@/ui'
+import { Box, Text } from '@/ui'
 import { companyApi, type Company, type CreateCompanyRequest } from '../api'
 
 const EMPTY_FORM = {
@@ -26,7 +26,6 @@ const MIN_VALID_DAYS = 1
 const MAX_VALID_DAYS = 90
 
 // One field to a row; the employee-number width and the next number stand side by side.
-const FORM_FIELDS = { display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }
 const FORM_ROW = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }
 
 export function CompanySettings() {
@@ -36,7 +35,9 @@ export function CompanySettings() {
   const canEdit = useAuthStore((s) => s.hasPermission('config:edit'))
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Company | null>(null)
-  const [form, setForm] = useState(EMPTY_FORM)
+  // The dialog's values live in the form: it holds them, marks the name when it is empty, and refuses a number of
+  // days outside the range before anything is sent.
+  const [form] = Form.useForm<typeof EMPTY_FORM>()
   const [deleteConfirm, setDeleteConfirm] = useState<Company | null>(null)
 
   const { data } = useQuery({ queryKey: ['companies'], queryFn: companyApi.list })
@@ -86,7 +87,7 @@ export function CompanySettings() {
 
   const openDialog = (c: Company | null) => {
     setEditing(c)
-    setForm(c
+    form.setFieldsValue(c
       ? {
           name: c.name, prefix: c.employee_no_prefix, width: String(c.employee_no_width), next: String(c.employee_no_next), wecom: c.is_wecom_synced, own: c.is_own,
           // a display name that is just the legal name is shown as "not set": that is what an empty one means
@@ -98,32 +99,31 @@ export function CompanySettings() {
     setDialogOpen(true)
   }
 
-  const handleSave = () => {
-    if (!form.name.trim()) { toast.error(t('company.toast.nameRequired')); return }
-    const days = form.validDays.trim()
-    if (days && !(Number.isInteger(Number(days)) && Number(days) >= MIN_VALID_DAYS && Number(days) <= MAX_VALID_DAYS)) {
-      toast.error(t('errors.COMPANY_OFFER_VALID_DAYS_INVALID'))
-      return
-    }
+  const handleSave = (values: typeof EMPTY_FORM) => {
+    const days = values.validDays.trim()
     saveMutation.mutate({
-      name: form.name.trim(),
-      employee_no_prefix: form.prefix.trim(),
-      employee_no_width: Number(form.width),
-      employee_no_next: Number(form.next),
-      is_wecom_synced: form.wecom,
-      is_own: form.own,
-      display_name: form.displayName.trim(),
-      hr_phone: form.hrPhone.trim(),
-      offer_payroll_bank: form.payrollBank.trim(),
-      offer_internship_clause: form.internshipClause.trim(),
+      name: values.name.trim(),
+      employee_no_prefix: values.prefix.trim(),
+      employee_no_width: Number(values.width),
+      employee_no_next: Number(values.next),
+      is_wecom_synced: values.wecom,
+      is_own: values.own,
+      display_name: values.displayName.trim(),
+      hr_phone: values.hrPhone.trim(),
+      offer_payroll_bank: values.payrollBank.trim(),
+      offer_internship_clause: values.internshipClause.trim(),
       offer_valid_days: days ? Number(days) : null,
-      offer_documents: form.documents.trim(),
+      offer_documents: values.documents.trim(),
       ...(editing ? { version: editing.version } : {}),
     })
   }
 
-  const width = Math.max(0, Math.min(12, Math.floor(Number(form.width)) || 0))
-  const preview = form.prefix + String(Math.max(0, Math.floor(Number(form.next)) || 0)).padStart(width, '0')
+  // The employee number the next hire would get, built from the fields as they stand right now.
+  const widthField = Form.useWatch('width', form)
+  const nextField = Form.useWatch('next', form)
+  const nameField = Form.useWatch('name', form)
+  const width = Math.max(0, Math.min(12, Math.floor(Number(widthField)) || 0))
+  const preview = Form.useWatch('prefix', form) + String(Math.max(0, Math.floor(Number(nextField)) || 0)).padStart(width, '0')
 
   const columns: ColumnDef<Company>[] = [
     {
@@ -246,35 +246,44 @@ export function CompanySettings() {
         onCancel={() => setDialogOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleSave} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>,
+          <Button key="ok" type="primary" onClick={() => form.submit()} disabled={saveMutation.isPending}>{t('common.action.save')}</Button>,
         ]}
       >
-        <Box sx={FORM_FIELDS}>
-          <Field label={t('company.field.name')} required>
-            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          </Field>
-          <Field label={t('company.field.prefix')}>
-            <Input value={form.prefix} onChange={(e) => setForm({ ...form, prefix: e.target.value })} />
-          </Field>
+        <Form form={form} layout="vertical" onFinish={handleSave} style={{ paddingTop: 8 }}>
+          <Form.Item
+            name="name"
+            label={t('company.field.name')}
+            // A name of spaces is no name: the check at submit refused it, and so does the rule.
+            rules={[{ required: true, whitespace: true, message: t('company.toast.nameRequired') }]}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item name="prefix" label={t('company.field.prefix')}>
+            <Input />
+          </Form.Item>
           <Box sx={FORM_ROW}>
-            <Field label={t('company.field.width')}>
-              <Input type="number" min={1} max={12} value={form.width} onChange={(e) => setForm({ ...form, width: e.target.value })} />
-            </Field>
-            <Field label={t('company.field.next')}>
-              <Input type="number" min={0} value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
-            </Field>
+            <Form.Item name="width" label={t('company.field.width')}>
+              <Input type="number" min={1} max={12} />
+            </Form.Item>
+            <Form.Item name="next" label={t('company.field.next')}>
+              <Input type="number" min={0} />
+            </Form.Item>
           </Box>
           <Text variant="body2" color="text.secondary">{t('company.message.previewNext', { no: preview })}</Text>
           <Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Switch aria-label={t('company.field.wecom')} checked={form.wecom} onChange={(checked) => setForm({ ...form, wecom: checked })} />
+              <Form.Item name="wecom" valuePropName="checked" noStyle>
+                <Switch aria-label={t('company.field.wecom')} />
+              </Form.Item>
               <Text variant="body2">{t('company.field.wecom')}</Text>
             </Box>
             <Text variant="caption" color="text.secondary" component="div">{t('company.field.wecomHint')}</Text>
           </Box>
           <Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Switch aria-label={t('company.field.own')} checked={form.own} onChange={(checked) => setForm({ ...form, own: checked })} />
+              <Form.Item name="own" valuePropName="checked" noStyle>
+                <Switch aria-label={t('company.field.own')} />
+              </Form.Item>
               <Text variant="body2">{t('company.field.own')}</Text>
             </Box>
             <Text variant="caption" color="text.secondary" component="div">{t('company.field.ownHint')}</Text>
@@ -284,54 +293,38 @@ export function CompanySettings() {
             <Text variant="subtitle2">{t('company.dialog.offerGroup')}</Text>
             <Text variant="caption" color="text.secondary" component="div">{t('company.message.offerGroupHint')}</Text>
           </Box>
-          <Field label={t('company.field.displayName')} helperText={t('company.field.displayNameHint')}>
-            <Input
-              placeholder={form.name}
-              maxLength={128}
-              value={form.displayName}
-              onChange={(e) => setForm({ ...form, displayName: e.target.value })}
-            />
-          </Field>
-          <Field label={t('company.field.hrPhone')} helperText={t('company.field.hrPhoneHint')}>
-            <Input
-              maxLength={32}
-              value={form.hrPhone}
-              onChange={(e) => setForm({ ...form, hrPhone: e.target.value })}
-            />
-          </Field>
-          <Field label={t('company.field.offerPayrollBank')} helperText={t('company.field.offerPayrollBankHint')}>
-            <Input
-              maxLength={64}
-              value={form.payrollBank}
-              onChange={(e) => setForm({ ...form, payrollBank: e.target.value })}
-            />
-          </Field>
-          <Field label={t('company.field.offerInternshipClause')} helperText={t('company.field.offerInternshipClauseHint')}>
-            <Input.TextArea
-              autoSize={{ minRows: 2 }}
-              maxLength={500}
-              value={form.internshipClause}
-              onChange={(e) => setForm({ ...form, internshipClause: e.target.value })}
-            />
-          </Field>
-          <Field label={t('company.field.offerValidDays')} helperText={t('company.field.offerValidDaysHint')}>
-            <Input
-              type="number"
-              min={MIN_VALID_DAYS}
-              max={MAX_VALID_DAYS}
-              value={form.validDays}
-              onChange={(e) => setForm({ ...form, validDays: e.target.value })}
-            />
-          </Field>
-          <Field label={t('company.field.offerDocuments')} helperText={t('company.field.offerDocumentsHint')}>
-            <Input.TextArea
-              autoSize={{ minRows: 3 }}
-              maxLength={2000}
-              value={form.documents}
-              onChange={(e) => setForm({ ...form, documents: e.target.value })}
-            />
-          </Field>
-        </Box>
+          <Form.Item name="displayName" label={t('company.field.displayName')} extra={t('company.field.displayNameHint')}>
+            <Input placeholder={nameField} maxLength={128} />
+          </Form.Item>
+          <Form.Item name="hrPhone" label={t('company.field.hrPhone')} extra={t('company.field.hrPhoneHint')}>
+            <Input maxLength={32} />
+          </Form.Item>
+          <Form.Item name="payrollBank" label={t('company.field.offerPayrollBank')} extra={t('company.field.offerPayrollBankHint')}>
+            <Input maxLength={64} />
+          </Form.Item>
+          <Form.Item name="internshipClause" label={t('company.field.offerInternshipClause')} extra={t('company.field.offerInternshipClauseHint')}>
+            <Input.TextArea autoSize={{ minRows: 2 }} maxLength={500} />
+          </Form.Item>
+          <Form.Item
+            name="validDays"
+            label={t('company.field.offerValidDays')}
+            extra={t('company.field.offerValidDaysHint')}
+            // Empty means "no limit"; anything typed in has to be a whole number of days within the range.
+            rules={[{
+              validator: (_, value: string) => {
+                const days = String(value ?? '').trim()
+                if (!days) return Promise.resolve()
+                const inRange = Number.isInteger(Number(days)) && Number(days) >= MIN_VALID_DAYS && Number(days) <= MAX_VALID_DAYS
+                return inRange ? Promise.resolve() : Promise.reject(new Error(t('errors.COMPANY_OFFER_VALID_DAYS_INVALID')))
+              },
+            }]}
+          >
+            <Input type="number" min={MIN_VALID_DAYS} max={MAX_VALID_DAYS} />
+          </Form.Item>
+          <Form.Item name="documents" label={t('company.field.offerDocuments')} extra={t('company.field.offerDocumentsHint')}>
+            <Input.TextArea autoSize={{ minRows: 3 }} maxLength={2000} />
+          </Form.Item>
+        </Form>
       </Modal>
 
       <ConfirmDialog

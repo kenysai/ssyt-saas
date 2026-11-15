@@ -51,6 +51,21 @@ describe('ClientListPage: server sorting', () => {
   })
 })
 
+describe('ClientListPage: adding a client', () => {
+  it('says the name is missing under the field, and sends nothing', async () => {
+    const create = vi.spyOn(clientApi, 'create').mockResolvedValue({ success: true, data: acme })
+    renderWithProviders(<ClientListPage />)
+    await screen.findByText('甲公司')
+
+    await userEvent.click(screen.getByRole('button', { name: '添加客户' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+
+    expect(await within(dialog).findByText('请输入客户名称')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+  })
+})
+
 describe('ClientListPage: deleting a client', () => {
   it('says the client still has active projects when the server answers 409', async () => {
     vi.spyOn(clientApi, 'delete').mockRejectedValue(httpError(409, { code: 'CLIENT_HAS_ACTIVE_PROJECTS', message: '客户下还有进行中的项目，不能删除' }))

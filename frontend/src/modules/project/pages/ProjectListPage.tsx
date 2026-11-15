@@ -1,8 +1,8 @@
 import { Fragment, useState, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Field, Table, Td, Text, Th, type Sx } from '@/ui'
+import { Box, Table, Td, Text, Th, type Sx } from '@/ui'
 import { useNavigate } from 'react-router-dom'
-import { Button, Dropdown, Input, Modal, Select, Tabs, Tag, Timeline, Tooltip, type MenuProps } from 'antd'
+import { Button, Dropdown, Form, Input, Modal, Select, Tabs, Tag, Timeline, Tooltip, type FormInstance, type MenuProps } from 'antd'
 import { FilterInput, FilterSelect } from '@/components/antd/FilterControls'
 import {
   PlusOutlined as AddIcon,
@@ -152,9 +152,60 @@ const emptyForm: ProjectFormData = {
   invoice_party_new: null,
 }
 
+interface ProjectFormValues {
+  client_id: string
+  name: string
+  code: string
+  owner: string
+  project_manager: string
+  bu_id: string
+  // A BU someone picked themselves: changing the owner must not infer a new one over it.
+  bu_manually_set: boolean
+  client_owner_name: string
+  client_owner_phone: string
+  status: string
+  start_date: string
+  end_date: string
+  estimated_end_date: string
+  billing_type: string
+  billing_frequency: string
+  // The entity invoices are made out to, by id, or the picker entry that starts a new one.
+  invoice_party: string
+  invoice_party_name: string
+  invoice_party_address: string
+  description: string
+}
+
+// What the fields hold: the two people are picked by id, and the entity is either a saved one, a new one typed in
+// below, or nothing at all.
+const toFormValues = (data: ProjectFormData): ProjectFormValues => ({
+  client_id: data.client_id,
+  name: data.name,
+  code: data.code,
+  owner: data.owner ? String(data.owner.id) : '',
+  project_manager: data.project_manager ? String(data.project_manager.id) : '',
+  bu_id: data.bu_id,
+  bu_manually_set: !!data.bu_manually_set,
+  client_owner_name: data.client_owner_name,
+  client_owner_phone: data.client_owner_phone,
+  status: data.status,
+  start_date: data.start_date,
+  end_date: data.end_date,
+  estimated_end_date: data.estimated_end_date,
+  billing_type: data.billing_type,
+  billing_frequency: data.billing_frequency,
+  invoice_party: data.invoice_party_new ? String(NEW_PARTY_ID) : data.invoice_party ? String(data.invoice_party.id) : '',
+  invoice_party_name: data.invoice_party_new?.name ?? '',
+  invoice_party_address: data.invoice_party_new?.address ?? '',
+  description: data.description,
+})
+
 interface ProjectFormFieldsProps {
-  formData: ProjectFormData
-  onChange: (data: ProjectFormData) => void
+  // The form holds the values; the dialog's footer submits it and only a filled form reaches `onSubmit`.
+  form: FormInstance<ProjectFormValues>
+  // The values the fields start from: the project being edited, or an empty one.
+  seed: ProjectFormData
+  onSubmit: (data: ProjectFormData) => void
   clients: Client[]
   owners: OwnerOption[]
   buOptions: Department[]
@@ -197,25 +248,34 @@ function inferBestBuId(
 
 // MUI's 12-column grid as plain CSS, with the same spans per breakpoint (xs: 12 = full row).
 const FORM_GRID: Sx = { display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', gap: 1.5 }
+// The grid spaces its rows itself, so a form item inside one adds no margin of its own.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
 const FULL_ROW: Sx = { gridColumn: '1 / -1' }
 const span = (sm: number): Sx => ({ gridColumn: { xs: '1 / -1', sm: `span ${sm}` } })
 
-function ProjectFormFields({ formData, onChange, clients, owners, buOptions, deptToBuMap, editing, statusOptions, statusText }: ProjectFormFieldsProps) {
+function ProjectFormFields({ form, seed, onSubmit, clients, owners, buOptions, deptToBuMap, editing, statusOptions, statusText }: ProjectFormFieldsProps) {
   const { t } = useTranslation()
-  const set = (patch: Partial<ProjectFormData>) => onChange({ ...formData, ...patch })
-  // An owner is picked by name; the box shows the person, the form keeps the record.
+  // An owner is picked by name; the box shows the person, the form keeps the id and the payload the record.
   const personOption = (o: OwnerOption) => ({ value: String(o.id), label: `${o.name} (${o.employee_no})` })
+  const person = (id: string | undefined) => owners.find((o) => String(o.id) === id) ?? null
+  // A new owner or project manager fills in the BU that person sits in, unless someone has already picked one.
   const setPerson = (key: 'owner' | 'project_manager', value?: string) => {
-    const person = owners.find((o) => String(o.id) === value) ?? null
-    const patch: Partial<ProjectFormData> = key === 'owner' ? { owner: person } : { project_manager: person }
-    if (!formData.bu_manually_set) {
-      patch.bu_id = key === 'owner'
-        ? inferBestBuId(person, formData.project_manager, deptToBuMap)
-        : inferBestBuId(formData.owner, person, deptToBuMap)
-    }
-    set(patch)
+    if (form.getFieldValue('bu_manually_set')) return
+    const owner = key === 'owner' ? person(value) : person(form.getFieldValue('owner'))
+    const pm = key === 'project_manager' ? person(value) : person(form.getFieldValue('project_manager'))
+    form.setFieldValue('bu_id', inferBestBuId(owner, pm, deptToBuMap))
   }
-  const ownerBUs = useMemo(() => resolveEmployeeBUs(formData.owner, deptToBuMap), [formData.owner, deptToBuMap])
+  // Picking a BU, or one of the candidate chips, is a decision: it is not inferred away by the next owner change.
+  const pickBu = (buId: string) => form.setFieldsValue({ bu_id: buId, bu_manually_set: true })
+  const ownerId: string | undefined = Form.useWatch('owner', form)
+  const buId: string | undefined = Form.useWatch('bu_id', form)
+  const invoicePartyId: string | undefined = Form.useWatch('invoice_party', form)
+  // A new entity typed in the form stands next to the picker instead of in it.
+  const typingInvoiceParty = invoicePartyId === String(NEW_PARTY_ID)
+  const ownerBUs = useMemo(
+    () => resolveEmployeeBUs(owners.find((o) => String(o.id) === ownerId) ?? null, deptToBuMap),
+    [owners, ownerId, deptToBuMap],
+  )
   // The entities already invoiced to somewhere the caller can see. The list ends with the entry that starts a new one.
   const { data: partyOptionsData } = useQuery({
     queryKey: ['projects', 'invoice-parties'],
@@ -227,17 +287,50 @@ function ProjectFormFields({ formData, onChange, clients, owners, buOptions, dep
   )
   const partyOptions = useMemo(() => {
     const list = partyOptionsData?.success ? partyOptionsData.data : []
-    // Keep the current entity selectable even when it is not in the list (e.g. it is no longer used by any project).
-    const current = formData.invoice_party
+    // Keep the entity the project already has selectable even when it is not in the list (e.g. it is no longer used by any project).
+    const current = seed.invoice_party
     const withCurrent = current && !list.some((p) => p.id === current.id) ? [current, ...list] : list
     return [...withCurrent, newPartyOption]
-  }, [partyOptionsData, formData.invoice_party, newPartyOption])
+  }, [partyOptionsData, seed.invoice_party, newPartyOption])
   const partySelectOptions = useMemo(
     () => partyOptions.map((p) => ({ value: String(p.id), label: p.name, party: p })),
     [partyOptions],
   )
+  // What leaves the fields: the records the ids stand for, and the payload the API takes.
+  const submit = (values: ProjectFormValues) => onSubmit({
+    client_id: values.client_id,
+    name: values.name,
+    code: values.code,
+    description: values.description,
+    owner: person(values.owner),
+    project_manager: person(values.project_manager),
+    bu_id: values.bu_id,
+    bu_manually_set: !!values.bu_manually_set,
+    client_owner_name: values.client_owner_name,
+    client_owner_phone: values.client_owner_phone,
+    status: values.status,
+    start_date: values.start_date,
+    end_date: values.end_date,
+    estimated_end_date: values.estimated_end_date,
+    billing_type: values.billing_type,
+    billing_frequency: values.billing_frequency,
+    invoice_party: values.invoice_party && values.invoice_party !== String(NEW_PARTY_ID)
+      ? partyOptions.find((p) => String(p.id) === values.invoice_party) ?? null
+      : null,
+    invoice_party_new: values.invoice_party === String(NEW_PARTY_ID)
+      ? { name: values.invoice_party_name, address: values.invoice_party_address }
+      : null,
+  })
   return (
-    <Box sx={{ pt: 0.5 }}>
+    <Form
+      form={form}
+      layout="vertical"
+      onFinish={submit}
+      initialValues={toFormValues(seed)}
+      // The dialog's own top padding, kept from the box that held the fields; each row's spacing is the grid's own
+      // row gap, so the items inside it carry none of their own (NO_ITEM_MARGIN).
+      style={{ paddingTop: 4 }}
+    >
       <Box sx={FORM_GRID}>
         <Box sx={FULL_ROW}>
           <Text variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5 }}>
@@ -245,72 +338,83 @@ function ProjectFormFields({ formData, onChange, clients, owners, buOptions, dep
           </Text>
         </Box>
         <Box sx={span(8)}>
-          <Field label={t('project.field.projectName')} required>
-            <Input value={formData.name} onChange={(e) => set({ name: e.target.value })} />
-          </Field>
+          <Form.Item
+            name="name"
+            label={t('project.field.projectName')}
+            style={NO_ITEM_MARGIN}
+            rules={[{ required: true, message: t('common.toast.requiredFields') }]}
+          >
+            <Input />
+          </Form.Item>
         </Box>
         <Box sx={span(4)}>
-          <Field label={t('project.field.projectCode')}>
-            <Input value={formData.code} onChange={(e) => set({ code: e.target.value })} />
-          </Field>
+          <Form.Item name="code" label={t('project.field.projectCode')} style={NO_ITEM_MARGIN}>
+            <Input />
+          </Form.Item>
         </Box>
         <Box sx={span(editing ? 4 : 6)}>
-          <Field label={t('project.field.client')} required={!editing}>
+          <Form.Item
+            name="client_id"
+            label={t('project.field.client')}
+            style={NO_ITEM_MARGIN}
+            // A project keeps the client it was made for: only a new one asks for it.
+            rules={editing ? [] : [{ required: true, message: t('common.toast.requiredFields') }]}
+          >
             <Select
               disabled={editing}
-              value={formData.client_id}
-              onChange={(value: string) => set({ client_id: value })}
               options={clients.map((c) => ({ value: String(c.id), label: c.name }))}
             />
-          </Field>
+          </Form.Item>
         </Box>
         <Box sx={span(editing ? 4 : 6)}>
-          <Field label={t('project.field.owner')}>
+          <Form.Item name="owner" label={t('project.field.owner')} style={NO_ITEM_MARGIN}>
             <Select
               allowClear
               showSearch
               optionFilterProp="label"
-              value={formData.owner ? String(formData.owner.id) : undefined}
               onChange={(value?: string) => setPerson('owner', value)}
               options={owners.map(personOption)}
               notFoundContent={t('project.field.noOwnerOption')}
             />
-          </Field>
+          </Form.Item>
         </Box>
         <Box sx={span(editing ? 4 : 6)}>
-          <Field label={t('project.field.projectManager')}>
+          <Form.Item name="project_manager" label={t('project.field.projectManager')} style={NO_ITEM_MARGIN}>
             <Select
               allowClear
               showSearch
               optionFilterProp="label"
-              value={formData.project_manager ? String(formData.project_manager.id) : undefined}
               onChange={(value?: string) => setPerson('project_manager', value)}
               options={owners.map(personOption)}
               notFoundContent={t('project.field.noOwnerOption')}
             />
-          </Field>
+          </Form.Item>
         </Box>
         <Box sx={span(editing ? 4 : 6)}>
-          <Field label={t('project.field.bu')}>
+          <Form.Item
+            name="bu_id"
+            label={t('project.field.bu')}
+            style={NO_ITEM_MARGIN}
+            rules={[{ required: true, message: t('common.toast.requiredFields') }]}
+          >
             <Select
-              value={formData.bu_id}
-              onChange={(value: string) => set({ bu_id: value, bu_manually_set: true })}
+              onChange={() => form.setFieldValue('bu_manually_set', true)}
               options={buOptions.map((bu) => ({ value: String(bu.id), label: bu.name }))}
             />
-          </Field>
+          </Form.Item>
           {ownerBUs.length > 1 && (
             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
               <Text variant="caption" color="warning.main">
                 {t('project.field.multiBuHint')}
               </Text>
               {ownerBUs.map((bu) => {
-                const selected = formData.bu_id === String(bu.id)
+                const selected = buId === String(bu.id)
                 return (
                   <Tag
                     key={bu.id}
                     color={selected ? 'blue' : 'default'}
                     variant={selected ? 'filled' : 'outlined'}
-                    onClick={() => set({ bu_id: String(bu.id), bu_manually_set: true })}
+                    onClick={() => pickBu(String(bu.id))}
                     style={{ height: 20, fontSize: '0.75rem', cursor: 'pointer' }}
                   >
                     {bu.name}
@@ -322,32 +426,20 @@ function ProjectFormFields({ formData, onChange, clients, owners, buOptions, dep
         </Box>
         {editing && (
           <Box sx={span(4)}>
-            <Field label={t('common.label.status')}>
-              <Select
-                value={formData.status}
-                onChange={(value: string) => set({ status: value })}
-                options={statusOptions.map((st) => ({ value: st, label: statusText[st] || st }))}
-              />
-            </Field>
+            <Form.Item name="status" label={t('common.label.status')} style={NO_ITEM_MARGIN}>
+              <Select options={statusOptions.map((st) => ({ value: st, label: statusText[st] || st }))} />
+            </Form.Item>
           </Box>
         )}
         <Box sx={span(4)}>
-          <Field label={t('project.field.clientOwnerName')}>
-            <Input
-              maxLength={100}
-              value={formData.client_owner_name}
-              onChange={(e) => set({ client_owner_name: e.target.value })}
-            />
-          </Field>
+          <Form.Item name="client_owner_name" label={t('project.field.clientOwnerName')} style={NO_ITEM_MARGIN}>
+            <Input maxLength={100} />
+          </Form.Item>
         </Box>
         <Box sx={span(4)}>
-          <Field label={t('project.field.clientOwnerPhone')}>
-            <Input
-              maxLength={50}
-              value={formData.client_owner_phone}
-              onChange={(e) => set({ client_owner_phone: e.target.value })}
-            />
-          </Field>
+          <Form.Item name="client_owner_phone" label={t('project.field.clientOwnerPhone')} style={NO_ITEM_MARGIN}>
+            <Input maxLength={50} />
+          </Form.Item>
         </Box>
 
         <Box sx={FULL_ROW}>
@@ -356,55 +448,39 @@ function ProjectFormFields({ formData, onChange, clients, owners, buOptions, dep
           </Text>
         </Box>
         <Box sx={span(4)}>
-          <Field label={t('project.field.startDate')}>
-            <Input
-              type="date"
-              value={formData.start_date}
-              onChange={(e) => set({ start_date: e.target.value })}
-            />
-          </Field>
+          <Form.Item name="start_date" label={t('project.field.startDate')} style={NO_ITEM_MARGIN}>
+            <Input type="date" />
+          </Form.Item>
         </Box>
         <Box sx={span(4)}>
-          <Field label={t('project.field.estimatedEndDate')}>
-            <Input
-              type="date"
-              value={formData.estimated_end_date}
-              onChange={(e) => set({ estimated_end_date: e.target.value })}
-            />
-          </Field>
+          <Form.Item name="estimated_end_date" label={t('project.field.estimatedEndDate')} style={NO_ITEM_MARGIN}>
+            <Input type="date" />
+          </Form.Item>
         </Box>
         <Box sx={span(4)}>
-          <Field label={t('project.field.endDate')}>
-            <Input
-              type="date"
-              value={formData.end_date}
-              onChange={(e) => set({ end_date: e.target.value })}
-            />
-          </Field>
+          <Form.Item name="end_date" label={t('project.field.endDate')} style={NO_ITEM_MARGIN}>
+            <Input type="date" />
+          </Form.Item>
         </Box>
         <Box sx={span(6)}>
-          <Field label={t('project.field.billingType')}>
+          <Form.Item name="billing_type" label={t('project.field.billingType')} style={NO_ITEM_MARGIN}>
             <Select
-              value={formData.billing_type}
-              onChange={(value: string) => set({ billing_type: value })}
               options={[
                 { value: '', label: t('common.option.none') },
                 ...BILLING_TYPES.map((v) => ({ value: v, label: t(`project.billingType.${v}`) })),
               ]}
             />
-          </Field>
+          </Form.Item>
         </Box>
         <Box sx={span(6)}>
-          <Field label={t('project.field.billingFrequency')}>
+          <Form.Item name="billing_frequency" label={t('project.field.billingFrequency')} style={NO_ITEM_MARGIN}>
             <Select
-              value={formData.billing_frequency}
-              onChange={(value: string) => set({ billing_frequency: value })}
               options={[
                 { value: '', label: t('common.option.none') },
                 ...BILLING_FREQUENCIES.map((v) => ({ value: v, label: t(`project.billingFrequency.${v}`) })),
               ]}
             />
-          </Field>
+          </Form.Item>
         </Box>
         <Box sx={FULL_ROW}>
           <Text variant="subtitle2" color="text.secondary" sx={{ borderBottom: 1, borderColor: 'divider', pb: 0.5, mt: 0.5 }}>
@@ -412,19 +488,13 @@ function ProjectFormFields({ formData, onChange, clients, owners, buOptions, dep
           </Text>
         </Box>
         <Box sx={span(6)}>
-          <Field label={t('project.field.invoiceParty')}>
+          <Form.Item name="invoice_party" label={t('project.field.invoiceParty')} style={NO_ITEM_MARGIN}>
             <Select
               showSearch
               optionFilterProp="label"
               placeholder={t('project.field.invoicePartyPlaceholder')}
-              value={formData.invoice_party_new
-                ? String(NEW_PARTY_ID)
-                : formData.invoice_party ? String(formData.invoice_party.id) : undefined}
-              onChange={(value?: string) => {
-                if (!value) set({ invoice_party: null, invoice_party_new: null })
-                else if (Number(value) === NEW_PARTY_ID) set({ invoice_party: null, invoice_party_new: { name: '', address: '' } })
-                else set({ invoice_party: partyOptions.find((p) => String(p.id) === value) ?? null, invoice_party_new: null })
-              }}
+              // Picking an entity (or clearing) drops what was typed for a new one.
+              onChange={() => form.setFieldsValue({ invoice_party_name: '', invoice_party_address: '' })}
               options={partySelectOptions}
               optionRender={(option) => {
                 const p = option.data.party as InvoicePartyOption
@@ -443,46 +513,35 @@ function ProjectFormFields({ formData, onChange, clients, owners, buOptions, dep
               }}
               notFoundContent={t('project.field.invoicePartyNoOption')}
             />
-          </Field>
+          </Form.Item>
         </Box>
         <Box sx={{ ...span(6), display: 'flex', alignItems: 'center' }}>
           <Text variant="caption" color="text.secondary">
-            {formData.invoice_party_new ? t('project.field.invoicePartyNewHint') : t('project.field.invoicePartyHint')}
+            {typingInvoiceParty ? t('project.field.invoicePartyNewHint') : t('project.field.invoicePartyHint')}
           </Text>
         </Box>
-        {formData.invoice_party_new && (
+        {typingInvoiceParty && (
           <>
             <Box sx={span(6)}>
-              <Field label={t('project.field.invoicePartyName')} required>
-                <Input
-                  maxLength={255}
-                  value={formData.invoice_party_new.name}
-                  onChange={(e) => set({ invoice_party_new: { ...formData.invoice_party_new!, name: e.target.value } })}
-                />
-              </Field>
+              {/* The mark is the one the field always carried: what is typed in goes onto the invoice as it is. */}
+              <Form.Item name="invoice_party_name" label={t('project.field.invoicePartyName')} required style={NO_ITEM_MARGIN}>
+                <Input maxLength={255} />
+              </Form.Item>
             </Box>
             <Box sx={span(6)}>
-              <Field label={t('project.field.invoicePartyAddress')}>
-                <Input
-                  maxLength={2000}
-                  value={formData.invoice_party_new.address}
-                  onChange={(e) => set({ invoice_party_new: { ...formData.invoice_party_new!, address: e.target.value } })}
-                />
-              </Field>
+              <Form.Item name="invoice_party_address" label={t('project.field.invoicePartyAddress')} style={NO_ITEM_MARGIN}>
+                <Input maxLength={2000} />
+              </Form.Item>
             </Box>
           </>
         )}
         <Box sx={FULL_ROW}>
-          <Field label={t('project.field.description')}>
-            <Input.TextArea
-              autoSize={{ minRows: 2 }}
-              value={formData.description}
-              onChange={(e) => set({ description: e.target.value })}
-            />
-          </Field>
+          <Form.Item name="description" label={t('project.field.description')} style={NO_ITEM_MARGIN}>
+            <Input.TextArea autoSize={{ minRows: 2 }} />
+          </Form.Item>
         </Box>
       </Box>
-    </Box>
+    </Form>
   )
 }
 
@@ -516,12 +575,18 @@ export function ProjectListPage() {
   const [removing, setRemoving] = useState<ProjectAssignment | null>(null)
   const [editingMember, setEditingMember] = useState<{ assignment: ProjectAssignment; tab: 0 | 1 } | null>(null)
   const [statusMenuProject, setStatusMenuProject] = useState<Project | null>(null)
-  const [statusChangeDialog, setStatusChangeDialog] = useState<{ open: boolean; newStatus: string; reason: string }>({
+  const [statusChangeDialog, setStatusChangeDialog] = useState<{ open: boolean; newStatus: string }>({
     open: false,
     newStatus: '',
-    reason: '',
   })
+  // What the edit dialog starts from; the values it is working with live in the form itself.
   const [formData, setFormData] = useState<ProjectFormData>(emptyForm)
+  // Each dialog holds its own values and only hands over a form whose fields have answered their rules.
+  const [createForm] = Form.useForm<ProjectFormValues>()
+  const [editForm] = Form.useForm<ProjectFormValues>()
+  // The invoices being filed under the open project, and the word or two typed alongside the status change.
+  const [linkForm] = Form.useForm<{ project: string[] }>()
+  const [statusForm] = Form.useForm<{ reason: string }>()
   const toast = useToast()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -541,7 +606,7 @@ export function ProjectListPage() {
   // Attaching invoices that were issued before the project link existed (or without one).
   const [linkDialogOpen, setLinkDialogOpen] = useState(false)
   const [linkKeyword, setLinkKeyword] = useState('')
-  const [linkPicked, setLinkPicked] = useState<Invoice[]>([])
+  const linkPickedIds: string[] = Form.useWatch('project', linkForm) ?? []
   const [matchTechFilter, setMatchTechFilter] = useState('')
   const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), [])
 
@@ -655,7 +720,7 @@ export function ProjectListPage() {
       toast.success(t('projectLink.linkInvoicesDone', { count: done.length }))
       queryClient.invalidateQueries({ queryKey: ['invoices'] })
       setLinkDialogOpen(false)
-      setLinkPicked([])
+      linkForm.resetFields()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('projectLink.linkInvoicesFailed'))),
   })
@@ -663,14 +728,8 @@ export function ProjectListPage() {
   const openLinkDialog = () => {
     // Open on the unfiled invoices themselves: a keyword taken from the project would hide the list before it is read.
     setLinkKeyword('')
-    setLinkPicked([])
+    linkForm.setFieldsValue({ project: [] })
     setLinkDialogOpen(true)
-  }
-
-  // The picked invoices outlive a new search, so an entry is looked up in the picks as well as in the list.
-  const setLinkedInvoices = (values: string[]) => {
-    const byId = new Map([...linkPicked, ...linkCandidates].map((inv) => [String(inv.id), inv]))
-    setLinkPicked(values.map((value) => byId.get(value)).filter((inv): inv is Invoice => inv !== undefined))
   }
 
   const { data: monthlyAllocData } = useQuery({
@@ -856,18 +915,15 @@ export function ProjectListPage() {
     onSuccess: () => {
       toast.success(t('project.toast.createSuccess'))
       setCreateModalVisible(false)
-      setFormData(emptyForm)
+      // The next new project starts from an empty form, as the one just created did.
+      createForm.resetFields()
       invalidateProjects()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.toast.createFailed'))),
   })
 
-  const handleCreate = () => {
-    if (!formData.client_id || !formData.name || !formData.bu_id) {
-      toast.error(t('common.toast.requiredFields'))
-      return
-    }
-    createMutation.mutate(formData)
+  const handleCreate = (data: ProjectFormData) => {
+    createMutation.mutate(data)
   }
 
   const deleteMutation = useMutation({
@@ -926,16 +982,18 @@ export function ProjectListPage() {
   )
 
   const handleStatusChange = useCallback((newStatus: string) => {
-    setStatusChangeDialog({ open: true, newStatus, reason: '' })
+    setStatusChangeDialog({ open: true, newStatus })
+    // A reason is written for this change only, never carried over from the last one.
+    statusForm.setFieldsValue({ reason: '' })
     handleStatusMenuClose()
-  }, [handleStatusMenuClose])
+  }, [handleStatusMenuClose, statusForm])
 
   const statusMutation = useMutation({
     mutationFn: ({ project, status, reason }: { project: Project; status: string; reason?: string }) =>
       projectApi.changeStatus(project.id, { status, reason }),
     onSuccess: (_, { project }) => {
       toast.success(t('project.toast.statusSuccess'))
-      setStatusChangeDialog({ open: false, newStatus: '', reason: '' })
+      setStatusChangeDialog({ open: false, newStatus: '' })
       // Also refreshes the drawer's status logs (keyed under ['projects', id, ...]).
       invalidateProjects()
       if (detailDrawerOpen) {
@@ -945,12 +1003,12 @@ export function ProjectListPage() {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.toast.statusFailed'))),
   })
 
-  const confirmStatusChange = () => {
+  const confirmStatusChange = ({ reason }: { reason: string }) => {
     if (!selectedProject) return
     statusMutation.mutate({
       project: selectedProject,
       status: statusChangeDialog.newStatus,
-      reason: statusChangeDialog.reason || undefined,
+      reason: reason || undefined,
     })
   }
 
@@ -963,7 +1021,7 @@ export function ProjectListPage() {
       ? owners.find((o) => o.id === project.project_manager!.id) ?? { id: project.project_manager.id, name: project.project_manager.name, employee_no: project.project_manager.employee_no }
       : null
     const resolvedBuId = project.bu_id ?? project.bu?.id
-    setFormData({
+    const seed: ProjectFormData = {
       client_id: String(project.client_id),
       name: project.name,
       code: project.code || '',
@@ -983,9 +1041,12 @@ export function ProjectListPage() {
       billing_frequency: project.billing_frequency || '',
       invoice_party: project.invoice_party ?? null,
       invoice_party_new: null,
-    })
+    }
+    setFormData(seed)
+    // The dialog may have been opened before: it starts from this project, not from the one it showed last.
+    editForm.setFieldsValue(toFormValues(seed))
     setEditModalVisible(true)
-  }, [owners])
+  }, [owners, editForm])
 
   const updateMutation = useMutation({
     // Status changes go through the dedicated endpoint (transition rules + audit log),
@@ -1025,22 +1086,19 @@ export function ProjectListPage() {
       if (statusError) {
         // Fields were saved but the status was rejected: keep the dialog open on the real status.
         toast.error(apiErrorMessage(statusError, t('project.toast.statusFailed')))
-        setFormData((f) => ({ ...f, status: project.status }))
+        editForm.setFieldValue('status', project.status)
         return
       }
       toast.success(t('project.toast.updateSuccess'))
       setEditModalVisible(false)
-      setFormData(emptyForm)
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.toast.updateFailed'))),
   })
 
-  const handleUpdate = () => {
-    if (!selectedProject || !formData.name || !formData.bu_id) {
-      toast.error(t('common.toast.requiredFields'))
-      return
-    }
-    updateMutation.mutate({ project: selectedProject, data: formData })
+  const handleUpdate = (data: ProjectFormData) => {
+    // The dialog only opens on a project, so there is nothing to update without one.
+    if (!selectedProject) return
+    updateMutation.mutate({ project: selectedProject, data })
   }
 
   // Every stint of the project, not only the active ones: a project also holds people who are planned,
@@ -1451,14 +1509,15 @@ export function ProjectListPage() {
         onCancel={() => setCreateModalVisible(false)}
         footer={[
           <Button key="cancel" onClick={() => setCreateModalVisible(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleCreate} disabled={createMutation.isPending}>
+          <Button key="ok" type="primary" onClick={() => createForm.submit()} disabled={createMutation.isPending}>
             {t('common.action.create')}
           </Button>,
         ]}
       >
         <ProjectFormFields
-          formData={formData}
-          onChange={setFormData}
+          form={createForm}
+          seed={emptyForm}
+          onSubmit={handleCreate}
           clients={clients}
           owners={owners}
           buOptions={buOptions}
@@ -1489,14 +1548,15 @@ export function ProjectListPage() {
         onCancel={() => setEditModalVisible(false)}
         footer={[
           <Button key="cancel" onClick={() => setEditModalVisible(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleUpdate} disabled={updateMutation.isPending}>
+          <Button key="ok" type="primary" onClick={() => editForm.submit()} disabled={updateMutation.isPending}>
             {t('common.action.save')}
           </Button>,
         ]}
       >
         <ProjectFormFields
-          formData={formData}
-          onChange={setFormData}
+          form={editForm}
+          seed={formData}
+          onSubmit={handleUpdate}
           clients={clients}
           owners={owners}
           buOptions={buOptions}
@@ -1528,50 +1588,51 @@ export function ProjectListPage() {
           <Button
             key="ok"
             type="primary"
-            disabled={linkPicked.length === 0 || linkInvoicesMutation.isPending}
-            onClick={() => linkInvoicesMutation.mutate(linkPicked.map((inv) => inv.id))}
+            disabled={linkPickedIds.length === 0 || linkInvoicesMutation.isPending}
+            onClick={() => linkForm.submit()}
           >
             {t('common.action.save')}
           </Button>,
         ]}
       >
-        <Text variant="body2" color="text.secondary" sx={{ mb: 2, display: 'block' }}>{t('projectLink.linkInvoicesHint')}</Text>
-        <Input
-          placeholder={t('projectLink.linkInvoicesSearch')}
-          value={linkKeyword}
-          onChange={(e) => setLinkKeyword(e.target.value)}
-          style={{ marginBottom: 16 }}
-          prefix={<SearchIcon aria-hidden />}
-        />
-        <Field label={t('invoice.field.project')}>
-          <Select
-            mode="multiple"
-            loading={linkCandidatesFetching}
-            optionFilterProp="label"
-            value={linkPicked.map((inv) => String(inv.id))}
-            onChange={setLinkedInvoices}
-            placeholder={t('invoice.column.invoiceNo')}
-            notFoundContent={t('projectLink.linkInvoicesEmpty')}
-            options={linkCandidates.map((inv) => ({ value: String(inv.id), label: inv.invoice_no, invoice: inv }))}
-            optionRender={(option) => {
-              const inv = option.data.invoice as Invoice
-              return (
-                <Box sx={{ minWidth: 0 }}>
-                  <Text variant="body2" noWrap>{inv.invoice_no} · {inv.bill_to_name}</Text>
-                  <Text variant="caption" color="text.secondary" noWrap component="div">
-                    {dateOnly(inv.invoice_date)} · {inv.currency} {inv.total}
-                    {inv.project_name ? ` · ${t('projectLink.linkInvoicesLinked', { project: inv.project_name })}` : ''}
-                  </Text>
-                </Box>
-              )
-            }}
+        <Form form={linkForm} layout="vertical" onFinish={({ project }) => linkInvoicesMutation.mutate(project.map(Number))}>
+          <Text variant="body2" color="text.secondary" sx={{ mb: 2, display: 'block' }}>{t('projectLink.linkInvoicesHint')}</Text>
+          {/* Narrowing the list is not a value of the form: the search word is read, then thrown away. */}
+          <Input
+            placeholder={t('projectLink.linkInvoicesSearch')}
+            value={linkKeyword}
+            onChange={(e) => setLinkKeyword(e.target.value)}
+            style={{ marginBottom: 16 }}
+            prefix={<SearchIcon aria-hidden />}
           />
-        </Field>
-        {linkCandidateTotal > linkCandidates.length && (
-          <Text variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            {t('projectLink.linkInvoicesMore', { total: linkCandidateTotal, shown: linkCandidates.length })}
-          </Text>
-        )}
+          <Form.Item name="project" label={t('invoice.field.project')}>
+            <Select
+              mode="multiple"
+              loading={linkCandidatesFetching}
+              optionFilterProp="label"
+              placeholder={t('invoice.column.invoiceNo')}
+              notFoundContent={t('projectLink.linkInvoicesEmpty')}
+              options={linkCandidates.map((inv) => ({ value: String(inv.id), label: inv.invoice_no, invoice: inv }))}
+              optionRender={(option) => {
+                const inv = option.data.invoice as Invoice
+                return (
+                  <Box sx={{ minWidth: 0 }}>
+                    <Text variant="body2" noWrap>{inv.invoice_no} · {inv.bill_to_name}</Text>
+                    <Text variant="caption" color="text.secondary" noWrap component="div">
+                      {dateOnly(inv.invoice_date)} · {inv.currency} {inv.total}
+                      {inv.project_name ? ` · ${t('projectLink.linkInvoicesLinked', { project: inv.project_name })}` : ''}
+                    </Text>
+                  </Box>
+                )
+              }}
+            />
+          </Form.Item>
+          {linkCandidateTotal > linkCandidates.length && (
+            <Text variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+              {t('projectLink.linkInvoicesMore', { total: linkCandidateTotal, shown: linkCandidates.length })}
+            </Text>
+          )}
+        </Form>
       </Modal>
 
       <Modal
@@ -1673,30 +1734,25 @@ export function ProjectListPage() {
         open={statusChangeDialog.open}
         title={t('project.action.changeStatus')}
         width={480}
-        onCancel={() => setStatusChangeDialog({ open: false, newStatus: '', reason: '' })}
+        onCancel={() => setStatusChangeDialog({ open: false, newStatus: '' })}
         footer={[
-          <Button key="cancel" onClick={() => setStatusChangeDialog({ open: false, newStatus: '', reason: '' })}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={confirmStatusChange} disabled={statusMutation.isPending}>
+          <Button key="cancel" onClick={() => setStatusChangeDialog({ open: false, newStatus: '' })}>{t('common.action.cancel')}</Button>,
+          <Button key="ok" type="primary" onClick={() => statusForm.submit()} disabled={statusMutation.isPending}>
             {t('common.action.confirm')}
           </Button>,
         ]}
       >
-        <Box sx={{ pt: 1 }}>
+        <Form form={statusForm} layout="vertical" onFinish={confirmStatusChange} style={{ paddingTop: 8 }}>
           <Text sx={{ mb: 2, display: 'block' }}>
             {t('project.dialog.changeStatusTo')}
             <Tag color={tagColor(projectStatusColors[statusChangeDialog.newStatus])} style={{ marginLeft: 8 }}>
               {projectStatusText[statusChangeDialog.newStatus]}
             </Tag>
           </Text>
-          <Field label={t('project.field.reason')}>
-            <Input.TextArea
-              autoSize={{ minRows: 3 }}
-              value={statusChangeDialog.reason}
-              onChange={(e) => setStatusChangeDialog({ ...statusChangeDialog, reason: e.target.value })}
-              placeholder={t('project.dialog.reasonPlaceholder')}
-            />
-          </Field>
-        </Box>
+          <Form.Item name="reason" label={t('project.field.reason')}>
+            <Input.TextArea autoSize={{ minRows: 3 }} placeholder={t('project.dialog.reasonPlaceholder')} />
+          </Form.Item>
+        </Form>
       </Modal>
 
       {/* Detail Drawer */}
