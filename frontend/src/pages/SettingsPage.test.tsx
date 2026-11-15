@@ -5,7 +5,10 @@ import i18n from 'i18next'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
 import { auditApi } from '@/modules/audit/api'
+import { assetApi } from '@/modules/asset/api'
+import { positionConfigApi } from '@/modules/position_config/api'
 import { passkeyApi } from '@/modules/user/api'
+import { techStackConfigApi } from '@/modules/tech_stack_config/api'
 import { apiClient } from '@/api/client'
 import { PersonalSettingsPage, SystemSettingsPage } from './SettingsPage'
 
@@ -80,6 +83,55 @@ describe('personal settings: error messages', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '注册' }))
     expect(await screen.findByText('无法开始通行密钥注册')).toBeInTheDocument()
     expect(screen.queryByText(/Request failed/)).not.toBeInTheDocument()
+  })
+})
+
+describe('system settings: a panel whose dialog keeps its own values', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ permissions: ['config:edit', 'asset:edit'], user: { user_id: 'dev', name: 'Dev', roles: ['admin'] } })
+    vi.spyOn(positionConfigApi, 'list').mockResolvedValue({ success: true, data: { items: [], total: 0 } })
+    vi.spyOn(techStackConfigApi, 'list').mockResolvedValue({ success: true, data: { items: [], total: 0 } })
+    vi.spyOn(assetApi, 'listCategories').mockResolvedValue({ success: true, data: [] })
+  })
+
+  const openDialog = async (entry: string, add: string) => {
+    renderWithProviders(<SystemSettingsPage />)
+    await userEvent.click(screen.getByRole('button', { name: entry }))
+    await userEvent.click(await screen.findByRole('button', { name: add }))
+    return screen.findByRole('dialog')
+  }
+
+  // The name is the field's own business now: it refuses an empty one under the box, and the server is not asked.
+  it('says what a position needs under the field, and sends nothing', async () => {
+    const create = vi.spyOn(positionConfigApi, 'create')
+    const dialog = await openDialog('岗位配置', '添加岗位')
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+    expect(await screen.findByText('请填写岗位名称')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('creates the position once a name is given, in the order it stands in', async () => {
+    const create = vi.spyOn(positionConfigApi, 'create').mockResolvedValue({ success: true, data: { id: 1 } } as never)
+    const dialog = await openDialog('岗位配置', '添加岗位')
+    await userEvent.type(within(dialog).getByLabelText('岗位名称'), '前端工程师')
+    await userEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+    await vi.waitFor(() => expect(create).toHaveBeenCalledWith({ name: '前端工程师', category: 'general', sort_order: 0 }))
+  })
+
+  it('says what an asset category needs under the field, and sends nothing', async () => {
+    const create = vi.spyOn(assetApi, 'createCategory')
+    const dialog = await openDialog('资产分类', '新增分类')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('请填写分类名称')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('says what a tech stack needs under the field, and sends nothing', async () => {
+    const create = vi.spyOn(techStackConfigApi, 'create')
+    const dialog = await openDialog('技术栈配置', '新增')
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('请填写技术栈名称')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
   })
 })
 

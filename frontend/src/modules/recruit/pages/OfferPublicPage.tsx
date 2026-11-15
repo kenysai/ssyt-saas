@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
-import { Alert, Button, Input } from 'antd'
+import { Alert, Button, Form, Input } from 'antd'
 import {
   CheckCircleOutlined as DoneIcon, EditOutlined as SignIcon,
   PrinterOutlined as PrintIcon,
@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useToast } from '@/components'
 import { NoticeScreen } from '@/components/NoticeScreen'
-import { Box, Field, Text, type SxObject } from '@/ui'
+import { Box, Text, type SxObject } from '@/ui'
 import palette from '@/theme/palette'
 import { OFFER_DECLINE_REASONS, offerLinkApi, type OfferLetterData, type OfferLinkMeta } from '../api'
 import { OfferLetter } from '../components/OfferLetter'
@@ -86,7 +86,8 @@ export function OfferPublicPage() {
   const [busy, setBusy] = useState(false)
   const [signing, setSigning] = useState(false)
   const [reason, setReason] = useState('')
-  const [note, setNote] = useState('')
+  // The note lives in the form; the reason is the page's own state, a row of buttons taking no value handed to it.
+  const [declineForm] = Form.useForm<{ note: string }>()
   const input = useRef<HTMLInputElement | null>(null)
 
   // The address carries the token: do not send it on to other sites, do not let a search engine index it.
@@ -180,10 +181,10 @@ export function OfferPublicPage() {
     }
   }
 
-  const decline = async () => {
+  const decline = async (values: { note: string }) => {
     setBusy(true)
     try {
-      data(await offerLinkApi.decline(token, phone4, reason, note.trim()))
+      data(await offerLinkApi.decline(token, phone4, reason, values.note.trim()))
       setLetter((l) => (l ? { ...l, status: '已拒绝', candidate_decided_at: new Date().toISOString() } : l))
       setReadonly(true)
       setScreen('doneDecline')
@@ -310,19 +311,24 @@ export function OfferPublicPage() {
               </Button>
             ))}
           </Box>
-          <Field label={t('recruit.label.offerLink.declineNote')} sx={{ mt: 2.5 }}>
-            <Input.TextArea
-              autoSize={{ minRows: 3 }}
-              maxLength={500}
-              placeholder={t('recruit.placeholder.offerDeclineNote')}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </Field>
-          <Button block size="large" type="primary" danger style={{ marginTop: 20 }} disabled={busy || !reason} onClick={decline}>
-            {busy ? t('recruit.label.offerLink.submitting') : t('recruit.action.offerLinkDecline')}
-          </Button>
-          <Button block type="text" style={{ marginTop: 8 }} onClick={() => setScreen('offer')}>{t('recruit.action.offerLinkBack')}</Button>
+          <Form form={declineForm} onFinish={decline} initialValues={{ note: '' }}>
+            <Form.Item
+              name="note"
+              label={t('recruit.label.offerLink.declineNote')}
+              // The field's own spacing above the note and below it, as the box that held it had.
+              style={{ marginTop: 20, marginBottom: 0 }}
+            >
+              <Input.TextArea
+                autoSize={{ minRows: 3 }}
+                maxLength={500}
+                placeholder={t('recruit.placeholder.offerDeclineNote')}
+              />
+            </Form.Item>
+            <Button block size="large" type="primary" danger style={{ marginTop: 20 }} disabled={busy || !reason} onClick={() => declineForm.submit()}>
+              {busy ? t('recruit.label.offerLink.submitting') : t('recruit.action.offerLinkDecline')}
+            </Button>
+            <Button block type="text" style={{ marginTop: 8 }} onClick={() => setScreen('offer')}>{t('recruit.action.offerLinkBack')}</Button>
+          </Form>
         </Card>
       </Shell>
     )

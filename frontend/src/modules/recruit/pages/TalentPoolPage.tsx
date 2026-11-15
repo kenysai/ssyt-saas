@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Badge, Button, Checkbox, Input, Modal, Popover, Select, Tag, Tooltip } from 'antd'
+import { Alert, Badge, Button, Checkbox, Form, Input, Modal, Popover, Select, Tag, Tooltip } from 'antd'
 import {
   DeleteOutlined as DeleteIcon, EditOutlined as EditIcon, FileAddOutlined as BatchUploadIcon, FilterOutlined as FilterIcon,
   PlayCircleOutlined as ActivateIcon, ReloadOutlined as RefreshIcon, UploadOutlined as UploadIcon,
@@ -23,6 +23,18 @@ import { directionLabel, errorMessage, isBrokenResponse, listOf, pageOf, parseTa
 
 const EMPTY_MORE = { tag: '', degree: '', yearsMin: '', yearsMax: '' }
 const MAX_TAGS_SHOWN = 4
+
+interface BatchPoolValues {
+  updateDirection: boolean
+  direction: string
+  updateReason: boolean
+  reason: string
+  appendTags: boolean
+  tags: string
+}
+
+const EMPTY_BATCH_POOL: BatchPoolValues = { updateDirection: true, direction: '', updateReason: false, reason: '', appendTags: false, tags: '' }
+
 // The person's name opens the record: a link-looking button, so that it is still found as a button by its name.
 const CELL_LINK = { fontSize: 13, fontWeight: 600, height: 'auto', padding: 0, textAlign: 'left' } as const
 // A tag wider than its column ends in an ellipsis, the way the chip did; the row's gap sets the spacing.
@@ -63,15 +75,12 @@ export function TalentPoolPage() {
   const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
   const [batchDialog, setBatchDialog] = useState<'poolEdit' | 'activate' | null>(null)
   const [batchLoading, setBatchLoading] = useState(false)
-  const [batchPoolForm, setBatchPoolForm] = useState({
-    updateDirection: true,
-    direction: '',
-    updateReason: false,
-    reason: '',
-    appendTags: false,
-    tags: '',
-  })
-  const [batchActivateJobId, setBatchActivateJobId] = useState('')
+  // What a batch edit changes lives in its dialog's form; a tick box is a form control too, so which of the three
+  // changes is being made is read from the form as well. The chosen vacancy of the other dialog is in its own form.
+  const [poolEditForm] = Form.useForm<BatchPoolValues>()
+  const poolEdit = Form.useWatch([], poolEditForm) ?? EMPTY_BATCH_POOL
+  const [activateForm] = Form.useForm<{ job_id: string }>()
+  const activateJobId = Form.useWatch('job_id', activateForm) ?? ''
   const { data: openJobsRes } = useQuery({
     queryKey: ['jobs', 'open'],
     queryFn: () => jobApi.list({ status: '招聘中' }),
@@ -124,22 +133,22 @@ export function TalentPoolPage() {
     setKeyword(''); setAppliedKeyword(''); setDirection(''); setReason(''); setCreatorIds([]); setMore(EMPTY_MORE); resetPage()
   }
 
-  const handleBatchPoolEdit = async () => {
-    if (!batchPoolForm.updateDirection && !batchPoolForm.updateReason && !batchPoolForm.appendTags) {
+  const handleBatchPoolEdit = async (values: BatchPoolValues) => {
+    if (!values.updateDirection && !values.updateReason && !values.appendTags) {
       return
     }
     setBatchLoading(true)
     try {
-      const addTags = batchPoolForm.appendTags ? parseTags(batchPoolForm.tags) : []
+      const addTags = values.appendTags ? parseTags(values.tags) : []
       const results = await Promise.allSettled(
         selectedIds.map((id) => {
           const existing = rows.find((r) => r.id === id)
-          const mergedTags = batchPoolForm.appendTags
+          const mergedTags = values.appendTags
             ? Array.from(new Set([...(existing?.reserve_tags ?? []), ...addTags]))
             : undefined
           return poolApi.edit(id, {
-            ...(batchPoolForm.updateDirection ? { direction: batchPoolForm.direction } : {}),
-            ...(batchPoolForm.updateReason ? { reason: batchPoolForm.reason } : {}),
+            ...(values.updateDirection ? { direction: values.direction } : {}),
+            ...(values.updateReason ? { reason: values.reason } : {}),
             ...(mergedTags !== undefined ? { tags: mergedTags } : {}),
           })
         }),
@@ -159,11 +168,11 @@ export function TalentPoolPage() {
     }
   }
 
-  const handleBatchActivate = async () => {
-    if (!batchActivateJobId) return
+  const handleBatchActivate = async ({ job_id }: { job_id: string }) => {
+    if (!job_id) return
     setBatchLoading(true)
     try {
-      const payload = { job_id: Number(batchActivateJobId) }
+      const payload = { job_id: Number(job_id) }
       const results = await Promise.allSettled(selectedIds.map((id) => candidateApi.recommend(id, payload)))
       const done = results.filter((r) => r.status === 'fulfilled').length
       const failed = selectedIds.length - done
@@ -384,7 +393,7 @@ export function TalentPoolPage() {
               icon={<EditIcon aria-hidden />}
               disabled={batchLoading}
               onClick={() => {
-                setBatchPoolForm({ updateDirection: true, direction: '', updateReason: false, reason: '', appendTags: false, tags: '' })
+                poolEditForm.resetFields()
                 setBatchDialog('poolEdit')
               }}
             >
@@ -394,7 +403,7 @@ export function TalentPoolPage() {
               size="small"
               icon={<ActivateIcon aria-hidden />}
               disabled={batchLoading}
-              onClick={() => { setBatchActivateJobId(''); setBatchDialog('activate') }}
+              onClick={() => { activateForm.resetFields(); setBatchDialog('activate') }}
             >
               {t('recruit.action.batchActivate')}
             </Button>
@@ -474,63 +483,52 @@ export function TalentPoolPage() {
           <Button
             key="save"
             type="primary"
-            onClick={handleBatchPoolEdit}
-            disabled={batchLoading || (!batchPoolForm.updateDirection && !batchPoolForm.updateReason && !batchPoolForm.appendTags)}
+            onClick={() => poolEditForm.submit()}
+            disabled={batchLoading || (!poolEdit.updateDirection && !poolEdit.updateReason && !poolEdit.appendTags)}
           >
             {t('common.action.save')}
           </Button>,
         ]}
       >
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-          <Alert type="info" title={t('recruit.batch.poolEditHint')} />
-          <Checkbox
-            checked={batchPoolForm.updateDirection}
-            onChange={(e) => setBatchPoolForm((f) => ({ ...f, updateDirection: e.target.checked }))}
-          >
-            {t('recruit.batch.updateDirection')}
-          </Checkbox>
-          {batchPoolForm.updateDirection && (
-            <Field label={t('recruit.field.direction')}>
-              <Select
-                value={batchPoolForm.direction}
-                onChange={(value: string) => setBatchPoolForm((f) => ({ ...f, direction: value }))}
-                options={[
-                  { value: '', label: t('recruit.label.directionAny') },
-                  ...RESERVE_DIRECTIONS.map((d) => ({ value: d, label: directionLabel(t, d) })),
-                ]}
-              />
-            </Field>
-          )}
-          <Checkbox
-            checked={batchPoolForm.updateReason}
-            onChange={(e) => setBatchPoolForm((f) => ({ ...f, updateReason: e.target.checked }))}
-          >
-            {t('recruit.batch.updateReason')}
-          </Checkbox>
-          {batchPoolForm.updateReason && (
-            <Field label={t('recruit.field.reserveReason')}>
-              <Select
-                value={batchPoolForm.reason}
-                onChange={(value: string) => setBatchPoolForm((f) => ({ ...f, reason: value }))}
-                options={[
-                  { value: '', label: t('recruit.label.reasonUnset') },
-                  ...RESERVE_REASONS.map((r) => ({ value: r, label: reasonLabel(t, r) })),
-                ]}
-              />
-            </Field>
-          )}
-          <Checkbox
-            checked={batchPoolForm.appendTags}
-            onChange={(e) => setBatchPoolForm((f) => ({ ...f, appendTags: e.target.checked }))}
-          >
-            {t('recruit.batch.appendTags')}
-          </Checkbox>
-          {batchPoolForm.appendTags && (
-            <Field label={t('recruit.field.tags')}>
-              <Input placeholder={t('recruit.placeholder.tags')} value={batchPoolForm.tags} onChange={(e) => setBatchPoolForm((f) => ({ ...f, tags: e.target.value }))} />
-            </Field>
-          )}
-        </Box>
+        <Form form={poolEditForm} layout="vertical" onFinish={handleBatchPoolEdit} initialValues={EMPTY_BATCH_POOL}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+            <Alert type="info" title={t('recruit.batch.poolEditHint')} />
+            <Form.Item name="updateDirection" valuePropName="checked" noStyle>
+              <Checkbox>{t('recruit.batch.updateDirection')}</Checkbox>
+            </Form.Item>
+            {poolEdit.updateDirection && (
+              <Form.Item name="direction" label={t('recruit.field.direction')} style={{ marginBottom: 0 }}>
+                <Select
+                  options={[
+                    { value: '', label: t('recruit.label.directionAny') },
+                    ...RESERVE_DIRECTIONS.map((d) => ({ value: d, label: directionLabel(t, d) })),
+                  ]}
+                />
+              </Form.Item>
+            )}
+            <Form.Item name="updateReason" valuePropName="checked" noStyle>
+              <Checkbox>{t('recruit.batch.updateReason')}</Checkbox>
+            </Form.Item>
+            {poolEdit.updateReason && (
+              <Form.Item name="reason" label={t('recruit.field.reserveReason')} style={{ marginBottom: 0 }}>
+                <Select
+                  options={[
+                    { value: '', label: t('recruit.label.reasonUnset') },
+                    ...RESERVE_REASONS.map((r) => ({ value: r, label: reasonLabel(t, r) })),
+                  ]}
+                />
+              </Form.Item>
+            )}
+            <Form.Item name="appendTags" valuePropName="checked" noStyle>
+              <Checkbox>{t('recruit.batch.appendTags')}</Checkbox>
+            </Form.Item>
+            {poolEdit.appendTags && (
+              <Form.Item name="tags" label={t('recruit.field.tags')} style={{ marginBottom: 0 }}>
+                <Input placeholder={t('recruit.placeholder.tags')} />
+              </Form.Item>
+            )}
+          </Box>
+        </Form>
       </Modal>
       <Modal
         open={batchDialog === 'activate'}
@@ -539,22 +537,22 @@ export function TalentPoolPage() {
         onCancel={batchLoading ? undefined : () => setBatchDialog(null)}
         footer={[
           <Button key="cancel" onClick={() => setBatchDialog(null)} disabled={batchLoading}>{t('common.action.cancel')}</Button>,
-          <Button key="submit" type="primary" onClick={handleBatchActivate} disabled={batchLoading || !batchActivateJobId}>{t('recruit.action.activate')}</Button>,
+          <Button key="submit" type="primary" onClick={() => activateForm.submit()} disabled={batchLoading || !activateJobId}>{t('recruit.action.activate')}</Button>,
         ]}
       >
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Alert type="info" title={t('recruit.batch.activateHint', { count: selectedIds.length })} />
-          <Field label={t('recruit.field.job_id')}>
-            <Select
-              value={batchActivateJobId}
-              onChange={(value: string) => setBatchActivateJobId(value)}
-              options={[
-                { value: '', label: t('recruit.label.noJob') },
-                ...openJobs.map((j) => ({ value: String(j.id), label: j.title })),
-              ]}
-            />
-          </Field>
-        </Box>
+        <Form form={activateForm} layout="vertical" onFinish={handleBatchActivate} initialValues={{ job_id: '' }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Alert type="info" title={t('recruit.batch.activateHint', { count: selectedIds.length })} />
+            <Form.Item name="job_id" label={t('recruit.field.job_id')} style={{ marginBottom: 0 }}>
+              <Select
+                options={[
+                  { value: '', label: t('recruit.label.noJob') },
+                  ...openJobs.map((j) => ({ value: String(j.id), label: j.title })),
+                ]}
+              />
+            </Form.Item>
+          </Box>
+        </Form>
       </Modal>
     </ListPageShell>
   )

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Alert, AutoComplete, Badge, Button, Input, Modal, Popover, Select, Tag, Tooltip } from 'antd'
+import { Alert, AutoComplete, Badge, Button, Form, Input, Modal, Popover, Select, Tag, Tooltip } from 'antd'
 import {
   DeleteOutlined as DeleteIcon, FilterOutlined as FilterIcon, PlusOutlined as AddIcon, ReloadOutlined as RefreshIcon,
   StarOutlined as StarIcon, UploadOutlined as UploadIcon,
@@ -30,6 +30,15 @@ import { directionLabel, errorMessage, formatDateTime, isBrokenResponse, listOf,
 export const LIST_POLL_MS = 4000
 
 const EMPTY_FILTERS = { status: '', creatorIds: [] as string[], teamId: '', jobTitle: '', examRec: '', offerStatus: '' }
+
+interface BatchPoolValues {
+  direction: string
+  reason: string
+  tags: string
+  note: string
+}
+
+const EMPTY_BATCH_POOL: BatchPoolValues = { direction: '', reason: '', tags: '', note: '' }
 
 // The person's name opens the record: a link-looking button, so that it is still found as a button by its name.
 const CELL_LINK = { fontSize: 13, fontWeight: 600, height: 'auto', padding: 0, textAlign: 'left' } as const
@@ -67,7 +76,8 @@ export function CandidateListPage() {
   const clearSelection = () => setSelection({ type: 'include', ids: new Set() })
   const [batchDialog, setBatchDialog] = useState<'toPool' | 'delete' | null>(null)
   const [batchLoading, setBatchLoading] = useState(false)
-  const [batchPoolForm, setBatchPoolForm] = useState({ direction: '', reason: '', tags: '', note: '' })
+  // What is written into the pool lives in the dialog's form: it holds the four values and hands over a filled form.
+  const [batchPoolForm] = Form.useForm<BatchPoolValues>()
 
   const resetPage = () => {
     setPaginationModel((m) => ({ ...m, page: 0 }))
@@ -114,14 +124,14 @@ export function CandidateListPage() {
 
   const retry = () => { for (const key of ['candidates', 'jobs', 'project-teams']) queryClient.invalidateQueries({ queryKey: [key] }) }
 
-  const handleBatchToPool = async () => {
+  const handleBatchToPool = async (values: BatchPoolValues) => {
     setBatchLoading(true)
     try {
       const payload = {
-        direction: batchPoolForm.direction,
-        reason: batchPoolForm.reason,
-        tags: parseTags(batchPoolForm.tags),
-        note: batchPoolForm.note.trim(),
+        direction: values.direction,
+        reason: values.reason,
+        tags: parseTags(values.tags),
+        note: values.note.trim(),
       }
       const results = await Promise.allSettled(selectedIds.map((id) => candidateApi.toPool(id, payload)))
       const done = results.filter((r) => r.status === 'fulfilled').length
@@ -395,7 +405,7 @@ export function CandidateListPage() {
               type="primary"
               icon={<StarIcon aria-hidden />}
               disabled={batchLoading}
-              onClick={() => { setBatchPoolForm({ direction: '', reason: '', tags: '', note: '' }); setBatchDialog('toPool') }}
+              onClick={() => { batchPoolForm.resetFields(); setBatchDialog('toPool') }}
             >
               {t('recruit.action.batchToPool')}
             </Button>
@@ -464,40 +474,42 @@ export function CandidateListPage() {
         onCancel={batchLoading ? undefined : () => setBatchDialog(null)}
         footer={[
           <Button key="cancel" onClick={() => setBatchDialog(null)} disabled={batchLoading}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleBatchToPool} disabled={batchLoading}>{t('recruit.action.toPool')}</Button>,
+          <Button key="ok" type="primary" onClick={() => batchPoolForm.submit()} disabled={batchLoading}>{t('recruit.action.toPool')}</Button>,
         ]}
       >
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Alert type="info" title={t('recruit.batch.toPoolHint', { count: selectedIds.length })} />
-          <Box sx={{ display: 'flex', gap: 2 }}>
-            <Field label={t('recruit.field.direction')} sx={{ flex: 1 }}>
-              <Select
-                value={batchPoolForm.direction}
-                onChange={(value: string) => setBatchPoolForm((f) => ({ ...f, direction: value }))}
-                options={[
-                  { value: '', label: t('recruit.label.directionAny') },
-                  ...RESERVE_DIRECTIONS.map((d) => ({ value: d, label: directionLabel(t, d) })),
-                ]}
-              />
-            </Field>
-            <Field label={t('recruit.field.reserveReason')} sx={{ flex: 1 }}>
-              <Select
-                value={batchPoolForm.reason}
-                onChange={(value: string) => setBatchPoolForm((f) => ({ ...f, reason: value }))}
-                options={[
-                  { value: '', label: t('recruit.label.reasonUnset') },
-                  ...RESERVE_REASONS.map((r) => ({ value: r, label: reasonLabel(t, r) })),
-                ]}
-              />
-            </Field>
+        <Form form={batchPoolForm} layout="vertical" onFinish={handleBatchToPool} initialValues={EMPTY_BATCH_POOL}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Alert type="info" title={t('recruit.batch.toPoolHint', { count: selectedIds.length })} />
+            <Box sx={{ display: 'flex', gap: 2 }}>
+              <Box sx={{ flex: 1 }}>
+                <Form.Item name="direction" label={t('recruit.field.direction')} style={{ marginBottom: 0 }}>
+                  <Select
+                    options={[
+                      { value: '', label: t('recruit.label.directionAny') },
+                      ...RESERVE_DIRECTIONS.map((d) => ({ value: d, label: directionLabel(t, d) })),
+                    ]}
+                  />
+                </Form.Item>
+              </Box>
+              <Box sx={{ flex: 1 }}>
+                <Form.Item name="reason" label={t('recruit.field.reserveReason')} style={{ marginBottom: 0 }}>
+                  <Select
+                    options={[
+                      { value: '', label: t('recruit.label.reasonUnset') },
+                      ...RESERVE_REASONS.map((r) => ({ value: r, label: reasonLabel(t, r) })),
+                    ]}
+                  />
+                </Form.Item>
+              </Box>
+            </Box>
+            <Form.Item name="tags" label={t('recruit.field.tags')} style={{ marginBottom: 0 }}>
+              <Input placeholder={t('recruit.placeholder.tags')} />
+            </Form.Item>
+            <Form.Item name="note" label={t('recruit.field.poolNote')} style={{ marginBottom: 0 }}>
+              <Input.TextArea autoSize={{ minRows: 2 }} />
+            </Form.Item>
           </Box>
-          <Field label={t('recruit.field.tags')}>
-            <Input placeholder={t('recruit.placeholder.tags')} value={batchPoolForm.tags} onChange={(e) => setBatchPoolForm((f) => ({ ...f, tags: e.target.value }))} />
-          </Field>
-          <Field label={t('recruit.field.poolNote')}>
-            <Input.TextArea autoSize={{ minRows: 2 }} value={batchPoolForm.note} onChange={(e) => setBatchPoolForm((f) => ({ ...f, note: e.target.value }))} />
-          </Field>
-        </Box>
+        </Form>
       </Modal>
       <ConfirmDialog
         open={batchDialog === 'delete'}

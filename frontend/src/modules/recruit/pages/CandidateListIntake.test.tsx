@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/render'
 import { useAuthStore } from '@/store/authStore'
@@ -52,6 +52,24 @@ describe('CandidateListPage resume intake', () => {
     await screen.findByRole('button', { name: '刷新' })
     expect(screen.queryByRole('button', { name: '导入' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '录入候选人' })).not.toBeInTheDocument()
+  })
+})
+
+describe('CandidateListPage batch actions', () => {
+  it('writes into the pool what the dialog\u2019s own form holds', async () => {
+    vi.spyOn(candidateApi, 'list').mockResolvedValue(page([row({ id: 9 })]))
+    const toPool = vi.spyOn(candidateApi, 'toPool').mockResolvedValue(ok(null))
+    renderWithProviders(<CandidateListPage />)
+    await screen.findByText('张三')
+    await userEvent.click(screen.getAllByRole('checkbox')[0]) // every row on the page
+    await userEvent.click(screen.getByRole('button', { name: '批量转入人才库' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('combobox', { name: '方向' }))
+    await userEvent.click(await screen.findByText('前端', { selector: '.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content' }))
+    await userEvent.type(within(dialog).getByLabelText('标签（逗号分隔，可跳过）'), 'Go, K8s')
+    await userEvent.type(within(dialog).getByLabelText('备注（可选）'), ' 适当时联系 ')
+    await userEvent.click(within(dialog).getByRole('button', { name: '存入储备库' }))
+    await waitFor(() => expect(toPool).toHaveBeenCalledWith(9, { direction: '前端', reason: '', tags: ['Go', 'K8s'], note: '适当时联系' }))
   })
 })
 

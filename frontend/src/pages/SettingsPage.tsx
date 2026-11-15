@@ -1,4 +1,4 @@
-import { Alert, Button, Checkbox, Input, Modal, Radio, Select, Switch, Table, Tabs, Tag, Tooltip } from 'antd'
+import { Alert, Button, Checkbox, Form, Input, Modal, Radio, Select, Switch, Table, Tabs, Tag, Tooltip } from 'antd'
 import { useState, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -278,15 +278,16 @@ function GeneralSettings() {
   )
 }
 
+// What the position dialog starts at: a name to fill in, the general category, enabled.
+const EMPTY_POSITION = { name: '', category: 'general', is_active: true }
+
 function PositionConfigSettings() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingConfig, setEditingConfig] = useState<PositionConfig | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<PositionConfig | null>(null)
-  const [formData, setFormData] = useState({
-    name: '',
-    category: 'general',
-    is_active: true,
-  })
+  // The dialog's values live in the form: it holds them, marks the name when it is empty, and hands over only a
+  // filled form.
+  const [form] = Form.useForm<typeof EMPTY_POSITION>()
   const toast = useToast()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
@@ -343,13 +344,13 @@ function PositionConfigSettings() {
   const configs = configData?.success ? (configData.data.items || configData.data) : []
 
   const resetForm = () => {
-    setFormData({ name: '', category: 'general', is_active: true })
+    form.resetFields()
   }
 
   const handleOpenDialog = (config?: PositionConfig) => {
     if (config) {
       setEditingConfig(config)
-      setFormData({
+      form.setFieldsValue({
         name: config.name,
         category: config.category,
         is_active: config.is_active,
@@ -361,17 +362,13 @@ function PositionConfigSettings() {
     setDialogOpen(true)
   }
 
-  const handleSubmit = () => {
-    if (!formData.name) {
-      toast.error(t('settings.position.nameRequired'))
-      return
-    }
+  const handleSubmit = ({ name, category, is_active }: typeof EMPTY_POSITION) => {
     if (editingConfig) {
-      updateMutation.mutate({ id: editingConfig.id, data: formData })
+      updateMutation.mutate({ id: editingConfig.id, data: { name, category, is_active } })
     } else {
       createMutation.mutate({
-        name: formData.name,
-        category: formData.category,
+        name,
+        category,
         sort_order: configs.length, // 新岗位排在最后
       })
     }
@@ -512,19 +509,17 @@ function PositionConfigSettings() {
         onCancel={() => setDialogOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
+          <Button key="ok" type="primary" onClick={() => form.submit()} disabled={createMutation.isPending || updateMutation.isPending}>
             {editingConfig ? t('common.action.update') : t('common.action.create')}
           </Button>,
         ]}
       >
-        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Field label={t('settings.position.positionName')} required>
-            <Input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} />
-          </Field>
-          <Field label={t('settings.position.category')}>
+        <Form form={form} layout="vertical" onFinish={handleSubmit} initialValues={EMPTY_POSITION} style={{ paddingTop: 8 }}>
+          <Form.Item name="name" label={t('settings.position.positionName')} rules={[{ required: true, message: t('settings.position.nameRequired') }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="category" label={t('settings.position.category')}>
             <Select
-              value={formData.category}
-              onChange={(value) => setFormData({ ...formData, category: value })}
               options={[
                 { value: 'tech', label: t('settings.position.categoryTech') },
                 { value: 'management', label: t('settings.position.categoryManagement') },
@@ -532,16 +527,14 @@ function PositionConfigSettings() {
                 { value: 'general', label: t('settings.position.categoryGeneral') },
               ]}
             />
-          </Field>
+          </Form.Item>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Switch
-              checked={formData.is_active}
-              onChange={(checked) => setFormData({ ...formData, is_active: checked })}
-              aria-label={t('settings.position.enable')}
-            />
+            <Form.Item name="is_active" valuePropName="checked" noStyle>
+              <Switch aria-label={t('settings.position.enable')} />
+            </Form.Item>
             <Text variant="body2">{t('settings.position.enable')}</Text>
           </Box>
-        </Box>
+        </Form>
       </Modal>
       <ConfirmDialog open={!!deleteConfirm} title={t('settings.position.deletePosition')} message={t('settings.position.confirmDelete', { name: deleteConfirm?.name })}
         onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
@@ -1258,7 +1251,9 @@ function AssetCategorySettings() {
   const canEdit = useAuthStore((s) => s.hasPermission('asset:edit'))
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<AssetCategory | null>(null)
-  const [name, setName] = useState('')
+  // The dialog's value lives in the form: it holds the name, marks it when it is empty of everything but blanks,
+  // and hands over only a filled form.
+  const [form] = Form.useForm<{ name: string }>()
   const [deleteConfirm, setDeleteConfirm] = useState<AssetCategory | null>(null)
 
   const { data } = useQuery({
@@ -1287,11 +1282,10 @@ function AssetCategorySettings() {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.assetCategory.deleteFailed2'))),
   })
 
-  const openCreate = () => { setEditing(null); setName(''); setDialogOpen(true) }
-  const openEdit = (c: AssetCategory) => { setEditing(c); setName(c.name); setDialogOpen(true) }
+  const openCreate = () => { setEditing(null); form.resetFields(); setDialogOpen(true) }
+  const openEdit = (c: AssetCategory) => { setEditing(c); form.setFieldsValue({ name: c.name }); setDialogOpen(true) }
 
-  const handleSave = () => {
-    if (!name.trim()) { toast.error(t('settings.assetCategory.nameRequired')); return }
+  const handleSave = ({ name }: { name: string }) => {
     if (editing) { updateMutation.mutate({ id: editing.id, n: name }) }
     else { createMutation.mutate(name) }
   }
@@ -1377,16 +1371,20 @@ function AssetCategorySettings() {
         onCancel={() => setDialogOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleSave} disabled={createMutation.isPending || updateMutation.isPending}>
+          <Button key="ok" type="primary" onClick={() => form.submit()} disabled={createMutation.isPending || updateMutation.isPending}>
             {t('common.action.save')}
           </Button>,
         ]}
       >
-        <Box sx={{ pt: 1 }}>
-          <Field label={t('settings.assetCategory.categoryLabel')} required>
-            <Input value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleSave()} />
-          </Field>
-        </Box>
+        <Form form={form} layout="vertical" onFinish={handleSave} initialValues={{ name: '' }} style={{ paddingTop: 8 }}>
+          <Form.Item
+            name="name"
+            label={t('settings.assetCategory.categoryLabel')}
+            rules={[{ required: true, whitespace: true, message: t('settings.assetCategory.nameRequired') }]}
+          >
+            <Input onKeyDown={(e) => e.key === 'Enter' && form.submit()} />
+          </Form.Item>
+        </Form>
       </Modal>
 
       <ConfirmDialog open={!!deleteConfirm} title={t('settings.assetCategory.deleteCategory')}
@@ -1426,7 +1424,9 @@ function TechStackSettings() {
   const canEdit = useAuthStore((s) => s.hasPermission('config:edit'))
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<TechStackConfig | null>(null)
-  const [name, setName] = useState('')
+  // The dialog's value lives in the form: it holds the name, marks it when it is empty of everything but blanks,
+  // and hands over only a filled form.
+  const [form] = Form.useForm<{ name: string }>()
   const [deleteConfirm, setDeleteConfirm] = useState<TechStackConfig | null>(null)
 
   const { data } = useQuery({
@@ -1457,10 +1457,9 @@ function TechStackSettings() {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.techStack.updateFailed'))),
   })
 
-  const openCreate = () => { setEditing(null); setName(''); setDialogOpen(true) }
-  const openEdit = (ts: TechStackConfig) => { setEditing(ts); setName(ts.name); setDialogOpen(true) }
-  const handleSave = () => {
-    if (!name.trim()) { toast.error(t('settings.techStack.nameRequired')); return }
+  const openCreate = () => { setEditing(null); form.resetFields(); setDialogOpen(true) }
+  const openEdit = (ts: TechStackConfig) => { setEditing(ts); form.setFieldsValue({ name: ts.name }); setDialogOpen(true) }
+  const handleSave = ({ name }: { name: string }) => {
     if (editing) { updateMutation.mutate({ id: editing.id, n: name }) }
     else { createMutation.mutate(name) }
   }
@@ -1557,16 +1556,20 @@ function TechStackSettings() {
         onCancel={() => setDialogOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleSave} disabled={createMutation.isPending || updateMutation.isPending}>
+          <Button key="ok" type="primary" onClick={() => form.submit()} disabled={createMutation.isPending || updateMutation.isPending}>
             {t('common.action.save')}
           </Button>,
         ]}
       >
-        <Box sx={{ pt: 1 }}>
-          <Field label={t('settings.techStack.nameLabel')} required>
-            <Input value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleSave()} />
-          </Field>
-        </Box>
+        <Form form={form} layout="vertical" onFinish={handleSave} initialValues={{ name: '' }} style={{ paddingTop: 8 }}>
+          <Form.Item
+            name="name"
+            label={t('settings.techStack.nameLabel')}
+            rules={[{ required: true, whitespace: true, message: t('settings.techStack.nameRequired') }]}
+          >
+            <Input onKeyDown={(e) => e.key === 'Enter' && form.submit()} />
+          </Form.Item>
+        </Form>
       </Modal>
 
       <ConfirmDialog open={!!deleteConfirm} title={t('settings.techStack.dialogEdit')}
@@ -1689,7 +1692,8 @@ function PasskeySettings() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const [nameDialogOpen, setNameDialogOpen] = useState(false)
-  const [passkeyName, setPasskeyName] = useState('')
+  // The name a Passkey is registered under lives in the dialog's form; an empty one registers the plain "My Passkey".
+  const [passkeyForm] = Form.useForm<{ name: string }>()
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null)
 
   const { data, isLoading } = useQuery({
@@ -1722,10 +1726,10 @@ function PasskeySettings() {
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('settings.passkey.deleteFailed'))),
   })
 
-  const handleAdd = () => { setPasskeyName(''); setNameDialogOpen(true) }
-  const handleConfirmAdd = () => {
+  const handleAdd = () => { passkeyForm.resetFields(); setNameDialogOpen(true) }
+  const handleConfirmAdd = ({ name }: { name: string }) => {
     if (addMutation.isPending) return
-    addMutation.mutate(passkeyName || 'My Passkey')
+    addMutation.mutate(name || 'My Passkey')
   }
 
   return (
@@ -1789,21 +1793,19 @@ function PasskeySettings() {
         onCancel={() => setNameDialogOpen(false)}
         footer={[
           <Button key="cancel" onClick={() => setNameDialogOpen(false)}>{t('common.action.cancel')}</Button>,
-          <Button key="ok" type="primary" onClick={handleConfirmAdd} disabled={addMutation.isPending}>
+          <Button key="ok" type="primary" onClick={() => passkeyForm.submit()} disabled={addMutation.isPending}>
             {addMutation.isPending ? t('common.action.saving') : t('settings.passkey.register')}
           </Button>,
         ]}
       >
-        <Box sx={{ pt: 1 }}>
-          <Field label={t('settings.passkey.namePlaceholder')}>
+        <Form form={passkeyForm} layout="vertical" onFinish={handleConfirmAdd} initialValues={{ name: '' }} style={{ paddingTop: 8 }}>
+          <Form.Item name="name" label={t('settings.passkey.namePlaceholder')}>
             <Input
               autoFocus
-              value={passkeyName}
-              onChange={(e) => setPasskeyName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmAdd() }}
+              onKeyDown={(e) => { if (e.key === 'Enter') passkeyForm.submit() }}
             />
-          </Field>
-        </Box>
+          </Form.Item>
+        </Form>
       </Modal>
 
       <ConfirmDialog

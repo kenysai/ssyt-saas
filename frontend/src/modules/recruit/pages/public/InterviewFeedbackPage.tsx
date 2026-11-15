@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Alert, Button, Input } from 'antd'
+import { Alert, Button, Form, Input } from 'antd'
 import { SendOutlined as SendIcon } from '@ant-design/icons'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useToast } from '@/components'
 import { NoticeScreen } from '@/components/NoticeScreen'
 import { PublicLayout } from '@/layouts/PublicLayout'
-import { Box, Field, Loading, Text } from '@/ui'
+import { Box, Loading, Text } from '@/ui'
 import { feedbackPublicApi, type FeedbackRecommendation, type FeedbackSubmittedView, type FeedbackView, type SubmitFeedbackRequest } from '../../api'
 import { FeedbackBackground } from '../../components/FeedbackBackground'
 import { StarRatingInput } from '../../components/StarRatingInput'
@@ -16,6 +16,21 @@ import { errorMessage, formatDateTime } from '../../utils'
 
 const RECOMMENDATIONS: FeedbackRecommendation[] = ['通过', '未通过', '待定']
 
+interface FeedbackValues {
+  technical: number | null
+  communication: number | null
+  learning: number | null
+  comment: string
+}
+
+const EMPTY_FEEDBACK: FeedbackValues = { technical: null, communication: null, learning: null, comment: '' }
+
+// The stars as a form control: the wrapper is what makes the value and the change optional, the way the form hands
+// them to the control it holds (the component itself asks for both).
+function Rating({ label, value, onChange }: { label: string; value?: number | null; onChange?: (value: number | null) => void }) {
+  return <StarRatingInput label={label} value={value ?? null} onChange={onChange ?? (() => undefined)} />
+}
+
 // The page behind the interviewer's feedback link: no login, no menu. It shows the candidate's background and takes
 // the interviewer's ratings and comment. The link is the only authorisation, so the page tells the browser not to
 // send the address on to anyone (the referrer) and not to index it.
@@ -23,9 +38,12 @@ export function InterviewFeedbackPage() {
   const { token = '' } = useParams()
   const { t } = useTranslation()
   const toast = useToast()
-  const [rating, setRating] = useState<{ technical: number | null; communication: number | null; learning: number | null }>({ technical: null, communication: null, learning: null })
+  // The ratings and the comment live in the form: it holds them, marks the comment when it is too short, and hands
+  // over only a filled form. The recommendation is the page's own state: a row of buttons takes no value handed to
+  // it, so it is read as it is at submit.
+  const [form] = Form.useForm<FeedbackValues>()
+  const comment = Form.useWatch('comment', form) ?? ''
   const [recommendation, setRecommendation] = useState<FeedbackRecommendation | ''>('')
-  const [comment, setComment] = useState('')
   // What the submit learnt about the link; the page shows it in place of the form.
   const [outcome, setOutcome] = useState<'submitted' | 'expired' | 'invalid' | null>(null)
 
@@ -51,13 +69,13 @@ export function InterviewFeedbackPage() {
   const view = body && !submittedView && typeof (body as FeedbackView).candidate_name === 'string' ? (body as FeedbackView) : undefined
 
   const submit = useMutation({
-    mutationFn: () => {
+    mutationFn: (values: FeedbackValues) => {
       const req: SubmitFeedbackRequest = {
-        technical_rating: rating.technical,
-        communication_rating: rating.communication,
-        learning_rating: rating.learning,
+        technical_rating: values.technical,
+        communication_rating: values.communication,
+        learning_rating: values.learning,
         overall_recommendation: recommendation,
-        technical_feedback: comment.trim(),
+        technical_feedback: values.comment.trim(),
       }
       return feedbackPublicApi.submit(token, req)
     },
@@ -69,9 +87,8 @@ export function InterviewFeedbackPage() {
     },
   })
 
-  const send = () => {
-    if (commentLength(comment) < FEEDBACK_MIN_LENGTH) return toast.error(t('recruit.message.feedbackTooShort'))
-    if (!submit.isPending) submit.mutate()
+  const send = (values: FeedbackValues) => {
+    if (!submit.isPending) submit.mutate(values)
   }
 
   const submitText = t(submit.isPending ? 'recruit.action.submitting' : 'recruit.action.submitFeedback')
@@ -119,13 +136,13 @@ export function InterviewFeedbackPage() {
     content = (
       <>
         <FeedbackBackground view={view} />
-        <Box component="form" onSubmit={(e) => { e.preventDefault(); send() }} sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <Form form={form} layout="vertical" onFinish={send} initialValues={EMPTY_FEEDBACK} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           <Box>
             <Text variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>{t('recruit.label.ratingsTitle')}</Text>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              <StarRatingInput label={t('recruit.label.ratingTech')} value={rating.technical} onChange={(v) => setRating((r) => ({ ...r, technical: v }))} />
-              <StarRatingInput label={t('recruit.label.ratingComm')} value={rating.communication} onChange={(v) => setRating((r) => ({ ...r, communication: v }))} />
-              <StarRatingInput label={t('recruit.label.ratingLearning')} value={rating.learning} onChange={(v) => setRating((r) => ({ ...r, learning: v }))} />
+              <Form.Item name="technical" noStyle><Rating label={t('recruit.label.ratingTech')} /></Form.Item>
+              <Form.Item name="communication" noStyle><Rating label={t('recruit.label.ratingComm')} /></Form.Item>
+              <Form.Item name="learning" noStyle><Rating label={t('recruit.label.ratingLearning')} /></Form.Item>
             </Box>
           </Box>
           <Box>
@@ -146,21 +163,27 @@ export function InterviewFeedbackPage() {
               ))}
             </Box>
           </Box>
-          <Field
+          <Form.Item
+            name="comment"
             label={t('recruit.label.commentTitle')}
+            // The mark says the comment is asked for; the rule below is the length the server checks too, blanks
+            // around it not counted.
             required
-            helperText={t('recruit.label.commentCount', { count: comment.length, max: FEEDBACK_MAX_LENGTH })}
             // the counter sits at the right-hand end of the field, under the box
-            sx={{ '& > div:last-child': { textAlign: 'right' } }}
+            extra={<Box sx={{ textAlign: 'right' }}>{t('recruit.label.commentCount', { count: comment.length, max: FEEDBACK_MAX_LENGTH })}</Box>}
+            style={{ marginBottom: 0 }}
+            rules={[{
+              validator: (_, value: string) => (commentLength(value ?? '') < FEEDBACK_MIN_LENGTH
+                ? Promise.reject(new Error(t('recruit.message.feedbackTooShort')))
+                : Promise.resolve()),
+            }]}
           >
             <Input.TextArea
               autoSize={{ minRows: 6 }}
               maxLength={FEEDBACK_MAX_LENGTH}
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
               placeholder={t('recruit.placeholder.feedbackComment')}
             />
-          </Field>
+          </Form.Item>
           <Button
             htmlType="submit"
             type="primary"
@@ -173,7 +196,7 @@ export function InterviewFeedbackPage() {
           >
             {submitText}
           </Button>
-        </Box>
+        </Form>
       </>
     )
   }

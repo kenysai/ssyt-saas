@@ -172,6 +172,21 @@ describe('TalentPoolPage', () => {
     expect(screen.getByText(/本月新增/)).toHaveTextContent('本月新增: —')
   })
 
+  it('sends a batch edit read off its own form: what is ticked, and what is filled under it', async () => {
+    const edit = vi.spyOn(poolApi, 'edit').mockResolvedValue(ok(null))
+    renderWithProviders(<TalentPoolPage />)
+    await screen.findByText('张三')
+    await userEvent.click(screen.getAllByRole('checkbox')[0]) // every row on the page
+    await userEvent.click(screen.getByRole('button', { name: '批量修改储备信息' }))
+    const dialog = await screen.findByRole('dialog')
+    // 方向 is ticked from the start: the value chosen under it is what the batch carries
+    await userEvent.click(within(dialog).getByRole('combobox', { name: '方向' }))
+    await userEvent.click(await screen.findByText('后端', { selector: '.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(edit).toHaveBeenCalledWith(7, { direction: '后端' }))
+    expect(edit).toHaveBeenCalledWith(8, { direction: '后端' })
+  })
+
   it('opens the upload dialog on the pool, not on the pipeline', async () => {
     renderWithProviders(<TalentPoolPage />)
     await screen.findByText('张三')
