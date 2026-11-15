@@ -12,6 +12,7 @@ import { ADVANCE_OPTIONS, candidateApi, interviewApi, type AdvanceTo, type Calen
 import { asNumber, asRecord, buildQuickEditRequest, isHttpUrl, quickEditDefaults, resultLabel, textList, type QuickEditState } from '../interviewUtils'
 import { errorMessage, formatDateTime } from '../utils'
 import { CandidateStatusChip } from './CandidateStatusChip'
+import { useFormValues } from '@/hooks/useFormValues'
 
 const QUICK_RESULTS: InterviewResult[] = ['通过', '未通过', '爽约']
 const ADVANCE_KEYS: Record<AdvanceTo, string> = { next_round: 'quickAdvanceNextRound', pending_offer: 'quickAdvancePendingOffer', keep: 'quickAdvanceKeep' }
@@ -58,7 +59,7 @@ export function QuickInterviewEditDialog({ event, onClose, onSaved, onOpenFullDe
   const waiting = event.result === '待面试'
   const [form] = Form.useForm<QuickEditValues>()
   const initialValues: QuickEditValues = { ...quickEditDefaults(event.result), feedback: event.technical_feedback || '', stability: '' }
-  const values = Form.useWatch([], form) ?? initialValues
+  const values = useFormValues(form, initialValues)
 
   const { data } = useQuery({ queryKey: ['candidates', 'detail', event.candidate_id], queryFn: () => candidateApi.get(event.candidate_id) })
   const candidate = data?.success === true && data.data && typeof data.data === 'object' ? data.data : undefined

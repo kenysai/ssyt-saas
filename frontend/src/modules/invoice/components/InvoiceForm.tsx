@@ -14,6 +14,7 @@ import { useAuthStore } from '@/store/authStore'
 import type { FormDraft, ItemDraft } from '../draft'
 import { computeTotals, formatMoney, parseHundredths } from '../calc'
 import { draftFromInvoice, filterParties, findParty, initialForm, newItem } from '../draft'
+import { useFormValues } from '@/hooks/useFormValues'
 
 // MUI's 12-column grid as plain CSS: two and three fields to a row from `sm` and `md` up, one below.
 const GRID: Sx = { display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', columnGap: 2, rowGap: 2 }
@@ -55,7 +56,7 @@ export function InvoiceForm({ copyFrom }: { copyFrom?: InvoiceDetail }) {
   // What the form starts at: the copied invoice's draft, or a clean one. The first render answers with it, before the
   // form has said anything.
   const initialValues = useMemo<InvoiceValues>(() => ({ ...(start?.form ?? initialForm()), saveParty: true }), [start])
-  const values = Form.useWatch([], form) ?? initialValues
+  const values = useFormValues(form, initialValues)
   const [items, setItems] = useState<ItemDraft[]>(() => start?.items ?? [newItem()])
   const [issued, setIssued] = useState<Invoice | null>(null)
   const [sellerGone, setSellerGone] = useState(false)

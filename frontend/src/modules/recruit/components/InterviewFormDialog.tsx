@@ -12,6 +12,7 @@ import {
   type InterviewFormMode, type InterviewFormValues,
 } from '../interviewUtils'
 import { errorMessage, listOf } from '../utils'
+import { useFormValues } from '@/hooks/useFormValues'
 
 const RECORD_RESULTS: InterviewResult[] = ['通过', '未通过', '爽约', '待定']
 const RESULT_COLORS: Record<string, 'success' | 'error' | 'warning' | 'primary'> = { 通过: 'success', 未通过: 'error', 爽约: 'warning', 待定: 'warning' }
@@ -49,7 +50,7 @@ export function InterviewFormDialog({ candidateId, mode, interview, nextRound, o
   // over one task after the change.
   const [form] = Form.useForm<InterviewFormValues>()
   const initialValues = interview ? interviewToValues(interview, mode) : newInterviewValues(nextRound)
-  const values = Form.useWatch([], form) ?? initialValues
+  const values = useFormValues(form, initialValues)
   // The round stands in the title of the dialog, which is drawn above the form: it is kept here as well, so that the
   // title is in step with the box as it is typed.
   const [typedRound, setTypedRound] = useState(initialValues.round_number)

@@ -7,6 +7,7 @@ import { archiveApi, type ArchiveBatch, type ArchiveBatchEdit } from '../api'
 import { RETENTION_OPTIONS, retentionDays, retentionText, sameColumns, type RetentionKey } from '../archiveUtils'
 import { errorMessage } from '../utils'
 import { ArchivePublicFields } from './ArchivePublicFields'
+import { useFormValues } from '@/hooks/useFormValues'
 
 interface ArchiveBatchEditDialogProps {
   batch: ArchiveBatch
@@ -33,7 +34,7 @@ export function ArchiveBatchEditDialog({ batch, onClose }: ArchiveBatchEditDialo
   // The columns and the retention live in the form; the form starts at what the batch holds now.
   const [form] = Form.useForm<ArchiveBatchValues>()
   const initialValues: ArchiveBatchValues = { public_fields: batch.public_fields, retention: 'keep' }
-  const values = Form.useWatch([], form) ?? initialValues
+  const values = useFormValues(form, initialValues)
 
   const changeOf = (v: ArchiveBatchValues): ArchiveBatchEdit => {
     const change: ArchiveBatchEdit = {}

@@ -20,6 +20,7 @@ import { ResumeUploadDialog } from '../components/ResumeUploadDialog'
 import { POOL_DEGREES, degreeLabel, poolAgeLabel } from '../poolUtils'
 import { degreeOf } from '../poolMatch'
 import { directionLabel, errorMessage, isBrokenResponse, listOf, pageOf, parseTags, reasonLabel, toApiPage } from '../utils'
+import { useFormValues } from '@/hooks/useFormValues'
 
 const EMPTY_MORE = { tag: '', degree: '', yearsMin: '', yearsMax: '' }
 const MAX_TAGS_SHOWN = 4
@@ -78,7 +79,7 @@ export function TalentPoolPage() {
   // What a batch edit changes lives in its dialog's form; a tick box is a form control too, so which of the three
   // changes is being made is read from the form as well. The chosen vacancy of the other dialog is in its own form.
   const [poolEditForm] = Form.useForm<BatchPoolValues>()
-  const poolEdit = Form.useWatch([], poolEditForm) ?? EMPTY_BATCH_POOL
+  const poolEdit = useFormValues(poolEditForm, EMPTY_BATCH_POOL)
   const [activateForm] = Form.useForm<{ job_id: string }>()
   const activateJobId = Form.useWatch('job_id', activateForm) ?? ''
   const { data: openJobsRes } = useQuery({

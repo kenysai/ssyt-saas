@@ -6,6 +6,7 @@ import { EXAM_RECOMMENDATIONS, type ExamQuestion, type ExamView, type ReviewExam
 import { dimensionLabel, gradeOf, isChoiceCorrect, isChoiceQuestion, questionTypeLabel, readGrade, recommendationLabel } from '../examUtils'
 import { errorMessage } from '../utils'
 import { ExamQuestionText } from './ExamQuestionText'
+import { useFormValues } from '@/hooks/useFormValues'
 
 interface ExamReviewDialogProps {
   exam: ExamView
@@ -58,7 +59,7 @@ export function ExamReviewDialog({ exam, onClose, onSave }: ExamReviewDialogProp
     }])),
     rec: startRec,
   }
-  const values = Form.useWatch([], form) ?? initialValues
+  const values = useFormValues(form, initialValues)
   const [touched, setTouched] = useState<Set<number>>(new Set())
   const [revoked, setRevoked] = useState<Set<number>>(new Set())
   const [saving, setSaving] = useState(false)

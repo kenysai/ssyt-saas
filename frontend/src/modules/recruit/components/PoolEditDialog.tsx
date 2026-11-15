@@ -6,6 +6,7 @@ import { useToast } from '@/components'
 import { RESERVE_DIRECTIONS, RESERVE_REASONS, poolApi, type CandidateListItem } from '../api'
 import { buildPoolEdit, type PoolFields } from '../poolUtils'
 import { directionLabel, errorMessage, parseTags, reasonLabel } from '../utils'
+import { useFormValues } from '@/hooks/useFormValues'
 
 interface PoolEditDialogProps {
   candidate: Pick<CandidateListItem, 'id' | 'name' | 'reserve_reason' | 'reserve_direction' | 'reserve_tags' | 'reserve_note'>
@@ -39,7 +40,7 @@ export function PoolEditDialog({ candidate, onClose, onSaved }: PoolEditDialogPr
   }
   const initialValues: PoolEditValues = { reason: initial.reason, direction: initial.direction, tags: initial.tags.join(', '), note: initial.note }
   // What is in the boxes now: the form's own values, told one task late, so the start answers for the first render.
-  const values = Form.useWatch([], form) ?? initialValues
+  const values = useFormValues(form, initialValues)
   const changed = Object.keys(buildPoolEdit(initial, { reason: values.reason, direction: values.direction, tags: parseTags(values.tags), note: values.note })).length > 0
 
   const changeOf = (v: PoolEditValues): ReturnType<typeof buildPoolEdit> =>
