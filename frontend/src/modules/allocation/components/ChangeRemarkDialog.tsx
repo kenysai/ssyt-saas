@@ -1,12 +1,11 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AutoComplete, Button, Input, Modal, Spin } from 'antd'
+import { AutoComplete, Button, Form, Input, Modal, Spin } from 'antd'
 import { InfoHint, useToast } from '@/components'
-import { Box, Field } from '@/ui'
+import { Box } from '@/ui'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { employeeApi, type EmployeeOption } from '@/modules/employee/api'
-import { projectApi, type ProjectOption } from '@/modules/project/api'
+import { projectApi } from '@/modules/project/api'
 import { apiErrorMessage } from '@/utils/apiError'
 import { allocationApi, CHANGE_REMARK_MAX } from '../api'
 
@@ -22,8 +21,17 @@ interface Props {
   onClose: () => void
 }
 
+interface RemarkValues {
+  employee_text: string // what the employee box shows; the employee it names is the one being written about
+  project_name: string
+  remark: string
+}
+
 // The server counts characters, not UTF-16 units (an emoji is one).
 const charCount = (s: string) => Array.from(s).length
+
+// The box holding the fields already spaces them out; antd's own item margin would be added on top of it.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
 
 const employeeLabel = (e: EmployeeOption) => `${e.name} (${e.employee_no})`
 
@@ -41,11 +49,11 @@ function RemarkForm({ preset, onClose }: Omit<Props, 'open'>) {
   const presetEmployee = preset?.employee
   const presetProject = preset?.project
 
-  const [employee, setEmployee] = useState<EmployeeOption | null>(null)
-  const [employeeInput, setEmployeeInput] = useState('')
-  const [project, setProject] = useState<ProjectOption | null>(null)
-  const [remark, setRemark] = useState('')
-  const debouncedInput = useDebouncedValue(employeeInput.trim())
+  // The boxes and the remark itself live in the form; what they say is what the server is asked for.
+  const [form] = Form.useForm<RemarkValues>()
+  const employeeText = Form.useWatch('employee_text', form) ?? ''
+  const remark = Form.useWatch('remark', form) ?? ''
+  const debouncedInput = useDebouncedValue(employeeText.trim())
 
   const { data: employeeData, isFetching: employeesLoading } = useQuery({
     queryKey: ['employees', 'options', 'remark', debouncedInput],
@@ -60,19 +68,21 @@ function RemarkForm({ preset, onClose }: Omit<Props, 'open'>) {
   const employees = employeeData?.success ? employeeData.data : []
   const projects = projectData?.success ? projectData.data : []
 
-  const employeeId = presetEmployee?.id ?? employee?.id
-  const projectId = presetProject?.id ?? project?.id
+  // A name that matches nobody in the list is not a choice: it leaves the dialog with nothing to send.
+  const pickedEmployeeId = (text: string) => presetEmployee?.id ?? employees.find((e) => employeeLabel(e) === text)?.id
+  const pickedProjectId = (name: string) => presetProject?.id ?? projects.find((p) => p.name === name)?.id
+  const employeeId = pickedEmployeeId(employeeText)
   const trimmed = remark.trim()
   const length = charCount(trimmed)
   const tooLong = length > CHANGE_REMARK_MAX
 
   const mutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (values: RemarkValues) =>
       allocationApi.addChangeRemark({
-        employee_id: employeeId!,
-        project_id: projectId,
+        employee_id: pickedEmployeeId(values.employee_text)!,
+        project_id: pickedProjectId(values.project_name),
         assignment_id: preset?.assignmentId ?? undefined,
-        remark: trimmed,
+        remark: values.remark.trim(),
       }),
     onSuccess: () => {
       toast.success(t('allocation.toast.remarkAdded'))
@@ -93,7 +103,7 @@ function RemarkForm({ preset, onClose }: Omit<Props, 'open'>) {
           key="save"
           type="primary"
           disabled={!employeeId || !trimmed || tooLong || mutation.isPending}
-          onClick={() => mutation.mutate()}
+          onClick={() => form.submit()}
         >
           {t('common.action.save')}
         </Button>,
@@ -103,57 +113,60 @@ function RemarkForm({ preset, onClose }: Omit<Props, 'open'>) {
         {t('allocation.dialog.addRemark')}
         <InfoHint title={t('allocation.dialog.remarkHint')} />
       </Box>
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {presetEmployee ? (
-          <Field label={t('allocation.dialog.remarkEmployee')}>
-            <Input
-              disabled
-              value={`${presetEmployee.name}${presetEmployee.employee_no ? ` (${presetEmployee.employee_no})` : ''}`}
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={(values) => mutation.mutate(values)}
+        initialValues={{
+          employee_text: presetEmployee ? `${presetEmployee.name}${presetEmployee.employee_no ? ` (${presetEmployee.employee_no})` : ''}` : '',
+          project_name: presetProject?.name ?? '',
+          remark: '',
+        }}
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {presetEmployee ? (
+            <Form.Item name="employee_text" label={t('allocation.dialog.remarkEmployee')} style={NO_ITEM_MARGIN}>
+              <Input disabled />
+            </Form.Item>
+          ) : (
+            <Form.Item name="employee_text" label={t('allocation.dialog.remarkEmployee')} required style={NO_ITEM_MARGIN}>
+              <AutoComplete
+                autoFocus
+                options={employees.map((e) => ({ value: employeeLabel(e), label: employeeLabel(e) }))}
+                // the server does the searching: do not filter its answer again
+                filterOption={false}
+                notFoundContent={employeesLoading ? <Spin size="small" /> : null}
+                placeholder={t('allocation.placeholder.searchEmployee')}
+              />
+            </Form.Item>
+          )}
+          {presetProject ? (
+            <Form.Item name="project_name" label={t('allocation.dialog.remarkProject')} style={NO_ITEM_MARGIN}>
+              <Input disabled />
+            </Form.Item>
+          ) : (
+            <Form.Item name="project_name" label={t('allocation.dialog.remarkProject')} style={NO_ITEM_MARGIN}>
+              <AutoComplete
+                options={projects.map((p) => ({ value: p.name, label: p.name }))}
+                filterOption={(input, option) => String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())}
+              />
+            </Form.Item>
+          )}
+          <Form.Item
+            name="remark"
+            label={t('allocation.dialog.remarkText')}
+            required
+            style={NO_ITEM_MARGIN}
+            validateStatus={tooLong ? 'error' : undefined}
+            extra={t('allocation.dialog.remarkCount', { count: length, max: CHANGE_REMARK_MAX })}
+          >
+            <Input.TextArea
+              autoFocus={!!presetEmployee}
+              autoSize={{ minRows: 3, maxRows: 8 }}
             />
-          </Field>
-        ) : (
-          <Field label={t('allocation.dialog.remarkEmployee')} required>
-            <AutoComplete
-              autoFocus
-              value={employee ? employeeLabel(employee) : employeeInput}
-              options={employees.map((e) => ({ value: employeeLabel(e), label: employeeLabel(e) }))}
-              // the server does the searching: do not filter its answer again
-              filterOption={false}
-              onSearch={(text) => { setEmployeeInput(text); setEmployee(null) }}
-              onChange={(text: string) => setEmployee(employees.find((e) => employeeLabel(e) === text) ?? null)}
-              notFoundContent={employeesLoading ? <Spin size="small" /> : null}
-              placeholder={t('allocation.placeholder.searchEmployee')}
-            />
-          </Field>
-        )}
-        {presetProject ? (
-          <Field label={t('allocation.dialog.remarkProject')}>
-            <Input disabled value={presetProject.name} />
-          </Field>
-        ) : (
-          <Field label={t('allocation.dialog.remarkProject')}>
-            <AutoComplete
-              value={project ? project.name : undefined}
-              options={projects.map((p) => ({ value: p.name, label: p.name }))}
-              onChange={(name: string) => setProject(projects.find((p) => p.name === name) ?? null)}
-              filterOption={(input, option) => String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())}
-            />
-          </Field>
-        )}
-        <Field
-          label={t('allocation.dialog.remarkText')}
-          required
-          error={tooLong}
-          helperText={t('allocation.dialog.remarkCount', { count: length, max: CHANGE_REMARK_MAX })}
-        >
-          <Input.TextArea
-            autoFocus={!!presetEmployee}
-            autoSize={{ minRows: 3, maxRows: 8 }}
-            value={remark}
-            onChange={(e) => setRemark(e.target.value)}
-          />
-        </Field>
-      </Box>
+          </Form.Item>
+        </Box>
+      </Form>
     </Modal>
   )
 }

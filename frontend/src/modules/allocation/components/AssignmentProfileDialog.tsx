@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { Alert, Button, Checkbox, Divider, Input, Modal, Select, Tabs, Tag, Tooltip } from 'antd'
+import { Alert, Button, Checkbox, Divider, Form, Input, Modal, Select, Tabs, Tag, Tooltip } from 'antd'
 import {
   DeleteOutlined as DeleteIcon,
   EditOutlined as EditIcon,
@@ -13,7 +13,7 @@ import {
 } from '@ant-design/icons'
 import { ConfirmDialog, useToast, clientLabel } from '@/components'
 import palette from '@/theme/palette'
-import { Box, Field, Text } from '@/ui'
+import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { invalidateAssignmentQueries } from '../mutations'
@@ -30,6 +30,54 @@ import {
 
 const TRACKING_CATEGORIES: TrackingNoteCategory[] = ['general', 'cert', 'billing', 'transfer', 'onboarding']
 
+interface ProfileValues {
+  role: string
+  project_level: string
+  planned_leave: string
+  external_employee_no: string
+  business_domain: string
+  client_contact: string
+  mentor_name: string
+  notes: string
+  cert_scope: 'project' | 'client'
+  cert_level: string
+  certified_at: string
+}
+
+interface NoteValues {
+  category: TrackingNoteCategory
+  event_date: string
+  content: string
+  is_pinned: boolean
+}
+
+// The profile boxes open on what the assignment already says; the certification boxes open empty.
+function profileValues(a: ProjectAssignment): ProfileValues {
+  return {
+    role: a.role ?? '',
+    project_level: a.project_level ?? '',
+    planned_leave: dateOnly(a.planned_leave ?? '') || '',
+    external_employee_no: a.external_employee_no ?? '',
+    business_domain: a.business_domain ?? '',
+    client_contact: a.client_contact ?? '',
+    mentor_name: a.mentor_name ?? '',
+    notes: a.notes ?? '',
+    cert_scope: 'project',
+    cert_level: '',
+    certified_at: dayjs().format('YYYY-MM-DD'),
+  }
+}
+
+// The note editor opens empty and dated today, or holds the note being edited.
+function noteValues(note?: AssignmentTrackingNote | null): NoteValues {
+  return {
+    category: (note?.category as TrackingNoteCategory) || 'general',
+    event_date: (note ? dateOnly(note.event_date ?? '') : '') || dayjs().format('YYYY-MM-DD'),
+    content: note?.content ?? '',
+    is_pinned: Boolean(note?.is_pinned),
+  }
+}
+
 // The fill of a pinned note, which the palette has no name for (MUI's `action.hover`).
 const PINNED_FILL = 'rgba(0, 0, 0, 0.04)'
 // A tag in a row of tags: the row's gap sets the spacing.
@@ -38,6 +86,8 @@ const TAG = { marginInlineEnd: 0 } as const
 const THREE = { xs: '1fr', sm: 'repeat(3, 1fr)' }
 const FOUR = { xs: '1fr', sm: 'repeat(4, 1fr)' }
 const WHOLE_ROW = { gridColumn: '1 / -1' }
+// The sections space their own rows out; antd's item margin would be added on top of that spacing.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
 
 // A tab label with an ⓘ that explains the tab on hover, instead of a permanent Alert above the content.
 // The mark is hidden from assistive tech so it does not get read into the tab's accessible name.
@@ -75,27 +125,20 @@ export function AssignmentProfileDialog({
   const canEdit = useAuthStore((s) => s.hasPermission('allocation:edit'))
 
   const [tab, setTab] = useState<0 | 1 | 2>(initialTab)
-  const [role, setRole] = useState('')
-  const [projectLevel, setProjectLevel] = useState('')
-  const [plannedLeave, setPlannedLeave] = useState('')
-  const [externalEmployeeNo, setExternalEmployeeNo] = useState('')
-  const [businessDomain, setBusinessDomain] = useState('')
-  const [clientContact, setClientContact] = useState('')
-  const [mentorName, setMentorName] = useState('')
-  const [notes, setNotes] = useState('')
+  // The profile's boxes and the note being written live in forms of their own; of the values, only the tabs and the note
+  // under edit are state here.
+  const [profileForm] = Form.useForm<ProfileValues>()
+  const [noteForm] = Form.useForm<NoteValues>()
+  const certScope = Form.useWatch('cert_scope', profileForm) ?? 'project'
+  const certLevel = Form.useWatch('cert_level', profileForm) ?? ''
+  const certifiedAt = Form.useWatch('certified_at', profileForm) ?? ''
+  const noteContent = Form.useWatch('content', noteForm) ?? ''
 
   // Certification inline form state (stored in employee_project_certifications / employee_client_certifications)
-  const [certScope, setCertScope] = useState<'project' | 'client'>('project')
-  const [certLevel, setCertLevel] = useState('')
-  const [certifiedAt, setCertifiedAt] = useState(() => dayjs().format('YYYY-MM-DD'))
   const [certNotes, setCertNotes] = useState('')
 
   // Tracking note form state
   const [editingNote, setEditingNote] = useState<AssignmentTrackingNote | null>(null)
-  const [noteCategory, setNoteCategory] = useState<TrackingNoteCategory>('general')
-  const [noteDate, setNoteDate] = useState(() => dayjs().format('YYYY-MM-DD'))
-  const [noteContent, setNoteContent] = useState('')
-  const [notePinned, setNotePinned] = useState(false)
   const [deletingNote, setDeletingNote] = useState<AssignmentTrackingNote | null>(null)
 
   const id = assignment?.id
@@ -107,24 +150,11 @@ export function AssignmentProfileDialog({
   useEffect(() => {
     if (!assignment) return
     setTab(initialTab)
-    setRole(assignment.role ?? '')
-    setProjectLevel(assignment.project_level ?? '')
-    setPlannedLeave(dateOnly(assignment.planned_leave ?? '') || '')
-    setExternalEmployeeNo(assignment.external_employee_no ?? '')
-    setBusinessDomain(assignment.business_domain ?? '')
-    setClientContact(assignment.client_contact ?? '')
-    setMentorName(assignment.mentor_name ?? '')
-    setNotes(assignment.notes ?? '')
-    setCertScope('project')
-    setCertLevel('')
-    setCertifiedAt(dayjs().format('YYYY-MM-DD'))
+    profileForm.setFieldsValue(profileValues(assignment))
     setCertNotes('')
     setEditingNote(null)
-    setNoteCategory('general')
-    setNoteDate(dayjs().format('YYYY-MM-DD'))
-    setNoteContent('')
-    setNotePinned(false)
-  }, [id, assignment, initialTab])
+    noteForm.setFieldsValue(noteValues())
+  }, [id, assignment, initialTab, profileForm, noteForm])
 
   const { data: notesRes, isLoading: notesLoading } = useQuery({
     queryKey: ['allocations', 'tracking-notes', id],
@@ -172,20 +202,19 @@ export function AssignmentProfileDialog({
   })
 
   const createNoteMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (values: NoteValues) =>
       allocationApi.createTrackingNote({
         assignment_id: assignment!.id,
         employee_id: assignment!.employee_id,
         project_id: assignment!.project_id,
-        category: noteCategory,
-        event_date: noteDate || undefined,
-        content: noteContent.trim(),
-        is_pinned: notePinned,
+        category: values.category,
+        event_date: values.event_date || undefined,
+        content: values.content.trim(),
+        is_pinned: values.is_pinned,
       }),
     onSuccess: () => {
       toast.success(t('project.members.tracking.createdSuccess'))
-      setNoteContent('')
-      setNotePinned(false)
+      noteForm.setFieldsValue({ content: '', is_pinned: false })
       refresh()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.members.tracking.actionFailed'))),
@@ -197,8 +226,7 @@ export function AssignmentProfileDialog({
     onSuccess: () => {
       toast.success(t('project.members.tracking.updatedSuccess'))
       setEditingNote(null)
-      setNoteContent('')
-      setNotePinned(false)
+      noteForm.setFieldsValue({ content: '', is_pinned: false })
       refresh()
     },
     onError: (e: unknown) => toast.error(apiErrorMessage(e, t('project.members.tracking.actionFailed'))),
@@ -211,7 +239,7 @@ export function AssignmentProfileDialog({
       setDeletingNote(null)
       if (editingNote?.id === deletingNote?.id) {
         setEditingNote(null)
-        setNoteContent('')
+        noteForm.setFieldsValue({ content: '' })
       }
       refresh()
     },
@@ -239,7 +267,7 @@ export function AssignmentProfileDialog({
     },
     onSuccess: () => {
       toast.success(t('project.members.editDialog.certAdded'))
-      setCertLevel('')
+      profileForm.setFieldsValue({ cert_level: '' })
       setCertNotes('')
       refresh()
     },
@@ -271,49 +299,43 @@ export function AssignmentProfileDialog({
   const projName = projectName || assignment.project?.name || `#${assignment.project_id}`
   const isEditable = canEdit && assignment.status === 'active'
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = (values: ProfileValues) => {
     updateProfileMutation.mutate({
-      role: role.trim(),
-      project_level: projectLevel.trim(),
-      planned_leave: plannedLeave.trim(),
-      external_employee_no: externalEmployeeNo.trim(),
-      business_domain: businessDomain.trim(),
-      client_contact: clientContact.trim(),
-      mentor_name: mentorName.trim(),
-      notes: notes.trim(),
+      role: values.role.trim(),
+      project_level: values.project_level.trim(),
+      planned_leave: values.planned_leave.trim(),
+      external_employee_no: values.external_employee_no.trim(),
+      business_domain: values.business_domain.trim(),
+      client_contact: values.client_contact.trim(),
+      mentor_name: values.mentor_name.trim(),
+      notes: values.notes.trim(),
     })
   }
 
   const handleStartEditNote = (note: AssignmentTrackingNote) => {
     setEditingNote(note)
-    setNoteCategory((note.category as TrackingNoteCategory) || 'general')
-    setNoteDate(dateOnly(note.event_date ?? '') || dayjs().format('YYYY-MM-DD'))
-    setNoteContent(note.content)
-    setNotePinned(Boolean(note.is_pinned))
+    noteForm.setFieldsValue(noteValues(note))
   }
 
   const handleCancelEditNote = () => {
     setEditingNote(null)
-    setNoteCategory('general')
-    setNoteDate(dayjs().format('YYYY-MM-DD'))
-    setNoteContent('')
-    setNotePinned(false)
+    noteForm.setFieldsValue(noteValues())
   }
 
-  const handleSubmitNote = () => {
-    if (!noteContent.trim()) return
+  const handleSubmitNote = (values: NoteValues) => {
+    if (!values.content.trim()) return
     if (editingNote) {
       updateNoteMutation.mutate({
         noteId: editingNote.id,
         payload: {
-          category: noteCategory,
-          event_date: noteDate || '',
-          content: noteContent.trim(),
-          is_pinned: notePinned,
+          category: values.category,
+          event_date: values.event_date || '',
+          content: values.content.trim(),
+          is_pinned: values.is_pinned,
         },
       })
     } else {
-      createNoteMutation.mutate()
+      createNoteMutation.mutate(values)
     }
   }
 
@@ -368,7 +390,7 @@ export function AssignmentProfileDialog({
           <Button key="close" onClick={onClose}>{t('common.action.close')}</Button>,
           ...(tab === 0 && isEditable
             ? [
-                <Button key="save" type="primary" onClick={handleSaveProfile} disabled={updateProfileMutation.isPending}>
+                <Button key="save" type="primary" onClick={() => profileForm.submit()} disabled={updateProfileMutation.isPending}>
                   {t('project.members.editDialog.saveProfile')}
                 </Button>,
               ]
@@ -378,26 +400,22 @@ export function AssignmentProfileDialog({
         <Tabs activeKey={String(tab)} onChange={(key) => setTab(Number(key) as 0 | 1 | 2)} items={tabItems} />
 
         {tab === 0 ? (
+          <Form form={profileForm} layout="vertical" onFinish={handleSaveProfile} initialValues={profileValues(assignment)}>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
             <Box>
               <Text variant="subtitle2" color="text.secondary" sx={{ mb: 1.5 }}>
                 {t('project.members.editDialog.sectionAssignment')}
               </Text>
               <Box sx={{ display: 'grid', gridTemplateColumns: THREE, gap: 2 }}>
-                <Field label={t('project.members.role')}>
-                  <Input value={role} onChange={(e) => setRole(e.target.value)} disabled={!isEditable} />
-                </Field>
-                <Field label={t('project.members.level')}>
-                  <Input value={projectLevel} onChange={(e) => setProjectLevel(e.target.value)} disabled={!isEditable} />
-                </Field>
-                <Field label={t('project.members.plannedLeave')}>
-                  <Input
-                    type="date"
-                    value={plannedLeave}
-                    onChange={(e) => setPlannedLeave(e.target.value)}
-                    disabled={!isEditable}
-                  />
-                </Field>
+                <Form.Item name="role" label={t('project.members.role')} style={NO_ITEM_MARGIN}>
+                  <Input disabled={!isEditable} />
+                </Form.Item>
+                <Form.Item name="project_level" label={t('project.members.level')} style={NO_ITEM_MARGIN}>
+                  <Input disabled={!isEditable} />
+                </Form.Item>
+                <Form.Item name="planned_leave" label={t('project.members.plannedLeave')} style={NO_ITEM_MARGIN}>
+                  <Input type="date" disabled={!isEditable} />
+                </Form.Item>
               </Box>
             </Box>
 
@@ -408,22 +426,18 @@ export function AssignmentProfileDialog({
                 {t('project.members.editDialog.sectionClient')}
               </Text>
               <Box sx={{ display: 'grid', gridTemplateColumns: FOUR, gap: 2 }}>
-                <Field label={t('project.members.externalEmployeeNo')}>
-                  <Input
-                    value={externalEmployeeNo}
-                    onChange={(e) => setExternalEmployeeNo(e.target.value)}
-                    disabled={!isEditable}
-                  />
-                </Field>
-                <Field label={t('project.members.businessDomain')}>
-                  <Input value={businessDomain} onChange={(e) => setBusinessDomain(e.target.value)} disabled={!isEditable} />
-                </Field>
-                <Field label={t('project.members.clientContact')}>
-                  <Input value={clientContact} onChange={(e) => setClientContact(e.target.value)} disabled={!isEditable} />
-                </Field>
-                <Field label={t('project.members.mentorName')}>
-                  <Input value={mentorName} onChange={(e) => setMentorName(e.target.value)} disabled={!isEditable} />
-                </Field>
+                <Form.Item name="external_employee_no" label={t('project.members.externalEmployeeNo')} style={NO_ITEM_MARGIN}>
+                  <Input disabled={!isEditable} />
+                </Form.Item>
+                <Form.Item name="business_domain" label={t('project.members.businessDomain')} style={NO_ITEM_MARGIN}>
+                  <Input disabled={!isEditable} />
+                </Form.Item>
+                <Form.Item name="client_contact" label={t('project.members.clientContact')} style={NO_ITEM_MARGIN}>
+                  <Input disabled={!isEditable} />
+                </Form.Item>
+                <Form.Item name="mentor_name" label={t('project.members.mentorName')} style={NO_ITEM_MARGIN}>
+                  <Input disabled={!isEditable} />
+                </Form.Item>
               </Box>
             </Box>
 
@@ -469,10 +483,8 @@ export function AssignmentProfileDialog({
 
               {canEdit && (
                 <Box sx={{ display: 'grid', gridTemplateColumns: FOUR, gap: 1.5, alignItems: 'center' }}>
-                  <Field label={t('project.members.certifications')}>
+                  <Form.Item name="cert_scope" label={t('project.members.certifications')} style={NO_ITEM_MARGIN}>
                     <Select
-                      value={certScope}
-                      onChange={(value: string) => setCertScope(value as 'project' | 'client')}
                       options={[
                         { value: 'project', label: t('project.members.editDialog.certScopeProject') },
                         ...(clientId > 0
@@ -485,13 +497,13 @@ export function AssignmentProfileDialog({
                           : []),
                       ]}
                     />
-                  </Field>
-                  <Field label={t('project.members.editDialog.certLevel')}>
-                    <Input placeholder="L1 / L2 / L3" value={certLevel} onChange={(e) => setCertLevel(e.target.value)} />
-                  </Field>
-                  <Field label={t('project.members.editDialog.certifiedAt')}>
-                    <Input type="date" value={certifiedAt} onChange={(e) => setCertifiedAt(e.target.value)} />
-                  </Field>
+                  </Form.Item>
+                  <Form.Item name="cert_level" label={t('project.members.editDialog.certLevel')} style={NO_ITEM_MARGIN}>
+                    <Input placeholder="L1 / L2 / L3" />
+                  </Form.Item>
+                  <Form.Item name="certified_at" label={t('project.members.editDialog.certifiedAt')} style={NO_ITEM_MARGIN}>
+                    <Input type="date" />
+                  </Form.Item>
                   <Button
                     size="small"
                     block
@@ -505,51 +517,44 @@ export function AssignmentProfileDialog({
               )}
 
               <Box sx={{ mt: 2 }}>
-                <Field label={t('project.members.notes')}>
-                  <Input.TextArea
-                    autoSize={{ minRows: 2 }}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    disabled={!isEditable}
-                  />
-                </Field>
+                <Form.Item name="notes" label={t('project.members.notes')} style={NO_ITEM_MARGIN}>
+                  <Input.TextArea autoSize={{ minRows: 2 }} disabled={!isEditable} />
+                </Form.Item>
               </Box>
             </Box>
           </Box>
+          </Form>
         ) : tab === 1 ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
             {canEdit && (
+              <Form form={noteForm} layout="vertical" onFinish={handleSubmitNote} initialValues={noteValues()}>
               <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper' }}>
                 <Text variant="subtitle2" sx={{ mb: 1.5 }}>
                   {editingNote ? t('project.members.tracking.editTitle') : t('project.members.tracking.addTitle')}
                 </Text>
                 <Box sx={{ display: 'grid', gridTemplateColumns: THREE, gap: 1.5 }}>
-                  <Field label={t('project.members.tracking.category')}>
+                  <Form.Item name="category" label={t('project.members.tracking.category')} style={NO_ITEM_MARGIN}>
                     <Select
-                      value={noteCategory}
-                      onChange={(value: string) => setNoteCategory(value as TrackingNoteCategory)}
                       options={TRACKING_CATEGORIES.map((cat) => ({
                         value: cat,
                         label: t(`project.members.tracking.categoryOption.${cat}`),
                       }))}
                     />
-                  </Field>
-                  <Field label={t('project.members.tracking.eventDate')}>
-                    <Input type="date" value={noteDate} onChange={(e) => setNoteDate(e.target.value)} />
-                  </Field>
+                  </Form.Item>
+                  <Form.Item name="event_date" label={t('project.members.tracking.eventDate')} style={NO_ITEM_MARGIN}>
+                    <Input type="date" />
+                  </Form.Item>
                   <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                    <Checkbox checked={notePinned} onChange={(e) => setNotePinned(e.target.checked)}>
-                      {t('project.members.tracking.isPinned')}
-                    </Checkbox>
+                    <Form.Item name="is_pinned" valuePropName="checked" noStyle>
+                      <Checkbox>
+                        {t('project.members.tracking.isPinned')}
+                      </Checkbox>
+                    </Form.Item>
                   </Box>
                   <Box sx={WHOLE_ROW}>
-                    <Field label={t('project.members.tracking.content')}>
-                      <Input.TextArea
-                        autoSize={{ minRows: 2 }}
-                        value={noteContent}
-                        onChange={(e) => setNoteContent(e.target.value)}
-                      />
-                    </Field>
+                    <Form.Item name="content" label={t('project.members.tracking.content')} style={NO_ITEM_MARGIN}>
+                      <Input.TextArea autoSize={{ minRows: 2 }} />
+                    </Form.Item>
                   </Box>
                   <Box sx={{ ...WHOLE_ROW, display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
                     {editingNote && (
@@ -560,7 +565,7 @@ export function AssignmentProfileDialog({
                     <Button
                       size="small"
                       type="primary"
-                      onClick={handleSubmitNote}
+                      onClick={() => noteForm.submit()}
                       disabled={!noteContent.trim() || createNoteMutation.isPending || updateNoteMutation.isPending}
                     >
                       {editingNote ? t('project.members.tracking.saveBtn') : t('project.members.tracking.addBtn')}
@@ -568,6 +573,7 @@ export function AssignmentProfileDialog({
                   </Box>
                 </Box>
               </Box>
+              </Form>
             )}
 
             {!notesLoading && trackingNotes.length === 0 ? (

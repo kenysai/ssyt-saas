@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { Alert, AutoComplete, Button, Input, Modal, Radio } from 'antd'
+import { Alert, AutoComplete, Button, Form, Input, Modal, Radio } from 'antd'
 import { useToast } from '@/components'
-import { Box, Field, Text } from '@/ui'
+import { Box, Text } from '@/ui'
 import { useAuthStore } from '@/store/authStore'
 import { apiErrorMessage } from '@/utils/apiError'
 import { dateOnly, formatDate } from '@/utils/date'
@@ -13,6 +13,17 @@ import { allocationApi, type ProjectAssignment } from '../api'
 import { invalidateAssignmentQueries } from '../mutations'
 
 type Mode = 'leave' | 'transfer' | 'withdraw'
+
+interface RemoveValues {
+  leave_date: string // the day it ends ("it ended") or the day the new project takes over (a move)
+  reason: string
+  transfer_target: string // what the picker shows; one of the listed projects is what it can mean
+  transfer_pct: string
+  transfer_role: string
+}
+
+// The fields of the three ways out are spaced by the box that holds them, not by antd's own item margin.
+const NO_ITEM_MARGIN = { marginBottom: 0 }
 
 interface Props {
   assignment: ProjectAssignment | null // open while there is one
@@ -35,24 +46,24 @@ export function RemoveAssignmentDialog({ assignment, projectName, onClose, onDon
   const modes: Mode[] = [...(canLeave ? (['leave', 'transfer'] as const) : []), ...(canWithdraw ? (['withdraw'] as const) : [])]
 
   const [chosen, setChosen] = useState<Mode>('leave')
-  const [leaveDate, setLeaveDate] = useState('')
-  const [reason, setReason] = useState('')
-  const [target, setTarget] = useState<ProjectOption | null>(null)
-  // what the project picker shows: the chosen project's name while nothing is being typed
-  const [targetText, setTargetText] = useState('')
-  const [transferPct, setTransferPct] = useState('')
-  const [transferRole, setTransferRole] = useState('')
+  // The date, the reason and the share to move live in the form; the mode above decides which of them are asked for.
+  const [form] = Form.useForm<RemoveValues>()
+  const leaveDate = Form.useWatch('leave_date', form) ?? ''
+  const reason = Form.useWatch('reason', form) ?? ''
+  const transferTarget = Form.useWatch('transfer_target', form) ?? ''
+  const transferPct = Form.useWatch('transfer_pct', form) ?? ''
   const id = assignment?.id
   const ownPct = assignment?.allocation_pct
   useEffect(() => {
     setChosen('leave')
-    setLeaveDate(dayjs().format('YYYY-MM-DD'))
-    setReason('')
-    setTarget(null)
-    setTargetText('')
-    setTransferPct(ownPct === undefined ? '' : String(ownPct))
-    setTransferRole('')
-  }, [id, ownPct])
+    form.setFieldsValue({
+      leave_date: dayjs().format('YYYY-MM-DD'),
+      reason: '',
+      transfer_target: '',
+      transfer_pct: ownPct === undefined ? '' : String(ownPct),
+      transfer_role: '',
+    })
+  }, [id, ownPct, form])
   const mode: Mode = modes.includes(chosen) ? chosen : modes[0]
 
   // Projects to move to: any that is not over (the one it is on is left out).
@@ -64,10 +75,12 @@ export function RemoveAssignmentDialog({ assignment, projectName, onClose, onDon
   const targets = (projectData?.success ? projectData.data : []).filter(
     (p) => p.id !== assignment?.project_id && p.status !== 'completed' && p.status !== 'cancelled',
   )
+  // one of the listed projects is what can be moved to; anything else typed is not a choice
+  const target: ProjectOption | null = targets.find((p) => p.name === transferTarget) ?? null
 
   const refresh = () => invalidateAssignmentQueries(queryClient)
   const leaveMutation = useMutation({
-    mutationFn: () => allocationApi.leaveProject(assignment!.id, { leave_date: leaveDate, reason: reason.trim() || undefined }),
+    mutationFn: (values: RemoveValues) => allocationApi.leaveProject(assignment!.id, { leave_date: values.leave_date, reason: values.reason.trim() || undefined }),
     onSuccess: () => {
       toast.success(t('allocation.toast.leaveSuccess'))
       refresh()
@@ -78,12 +91,15 @@ export function RemoveAssignmentDialog({ assignment, projectName, onClose, onDon
   const pctNumber = Number(transferPct)
   const pctOk = Number.isInteger(pctNumber) && pctNumber >= 1 && pctNumber <= (assignment?.allocation_pct ?? 0)
   const transferMutation = useMutation({
-    mutationFn: () => allocationApi.transferAssignment(assignment!.id, {
-      target_project_id: target!.id,
-      effective_date: leaveDate,
-      allocation_pct: pctNumber === assignment!.allocation_pct ? undefined : pctNumber,
-      role: transferRole.trim() || undefined,
-    }),
+    mutationFn: (values: RemoveValues) => {
+      const pct = Number(values.transfer_pct)
+      return allocationApi.transferAssignment(assignment!.id, {
+        target_project_id: target!.id,
+        effective_date: values.leave_date,
+        allocation_pct: pct === assignment!.allocation_pct ? undefined : pct,
+        role: values.transfer_role.trim() || undefined,
+      })
+    },
     onSuccess: () => {
       toast.success(t('allocation.remove.transferSuccess'))
       refresh()
@@ -100,7 +116,7 @@ export function RemoveAssignmentDialog({ assignment, projectName, onClose, onDon
     },
   })
   const withdrawMutation = useMutation({
-    mutationFn: () => allocationApi.withdrawAssignment(assignment!.id, reason.trim()),
+    mutationFn: (values: RemoveValues) => allocationApi.withdrawAssignment(assignment!.id, values.reason.trim()),
     onSuccess: (res) => {
       toast.success(t('allocation.remove.withdrawSuccess'))
       if (res.success && res.data.rebalance_needed) toast.warning(t('allocation.remove.rebalanceNeeded'))
@@ -116,6 +132,15 @@ export function RemoveAssignmentDialog({ assignment, projectName, onClose, onDon
   const confirmDisabled = busy || (mode === 'leave' ? !leaveDate : mode === 'transfer' ? !leaveDate || !target || !pctOk : !reason.trim())
   const nextDay = joinDay ? dayjs(joinDay).add(1, 'day').format('YYYY-MM-DD') : undefined // the old one must have covered a day
   const keepPct = (assignment?.allocation_pct ?? 0) - (pctOk ? pctNumber : 0)
+  // one way out of the three, sent with what the fields of that way hold
+  const handleConfirm = (values: RemoveValues) => {
+    // The button is there only while the chosen way is complete; a form can also be sent by Enter, which the browser
+    // allows while the boxes are empty.
+    if (confirmDisabled) return
+    if (mode === 'leave') leaveMutation.mutate(values)
+    else if (mode === 'transfer') transferMutation.mutate(values)
+    else withdrawMutation.mutate(values)
+  }
 
   return (
     <Modal
@@ -130,13 +155,25 @@ export function RemoveAssignmentDialog({ assignment, projectName, onClose, onDon
           type="primary"
           danger={mode !== 'transfer'}
           disabled={confirmDisabled}
-          onClick={() => (mode === 'leave' ? leaveMutation.mutate() : mode === 'transfer' ? transferMutation.mutate() : withdrawMutation.mutate())}
+          onClick={() => form.submit()}
         >
           {mode === 'leave' ? t('allocation.dialog.confirmLeave') : mode === 'transfer' ? t('allocation.remove.confirmTransfer') : t('allocation.remove.confirmWithdraw')}
         </Button>,
       ]}
     >
-      <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={handleConfirm}
+        initialValues={{
+          leave_date: dayjs().format('YYYY-MM-DD'),
+          reason: '',
+          transfer_target: '',
+          transfer_pct: ownPct === undefined ? '' : String(ownPct),
+          transfer_role: '',
+        }}
+      >
+        <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Alert
           type="info"
           showIcon
@@ -180,67 +217,61 @@ export function RemoveAssignmentDialog({ assignment, projectName, onClose, onDon
 
         {mode === 'leave' ? (
           <>
-            <Field
+            <Form.Item
+              name="leave_date"
               label={t('allocation.dialog.leaveDate')}
               required
-              helperText={canWithdraw && leaveDate && leaveDate === joinDay ? t('allocation.remove.sameDayHint') : undefined}
+              style={NO_ITEM_MARGIN}
+              extra={canWithdraw && leaveDate && leaveDate === joinDay ? t('allocation.remove.sameDayHint') : undefined}
             >
-              <Input type="date" value={leaveDate} min={joinDay || undefined} onChange={(e) => setLeaveDate(e.target.value)} />
-            </Field>
-            <Field label={t('allocation.dialog.leaveReason')}>
-              <Input.TextArea autoSize={{ minRows: 2, maxRows: 2 }} value={reason} onChange={(e) => setReason(e.target.value)} />
-            </Field>
+              <Input type="date" min={joinDay || undefined} />
+            </Form.Item>
+            <Form.Item name="reason" label={t('allocation.dialog.leaveReason')} style={NO_ITEM_MARGIN}>
+              <Input.TextArea autoSize={{ minRows: 2, maxRows: 2 }} />
+            </Form.Item>
           </>
         ) : mode === 'transfer' ? (
           <>
-            <Field label={t('allocation.remove.transferTarget')} required>
+            <Form.Item name="transfer_target" label={t('allocation.remove.transferTarget')} required style={NO_ITEM_MARGIN}>
               <AutoComplete
-                value={targetText}
                 options={targets.map((p) => ({ value: p.name }))}
-                // one of the listed projects is what can be moved to; anything else typed is not a choice
-                onChange={(text: string) => {
-                  setTargetText(text)
-                  setTarget(targets.find((p) => p.name === text) ?? null)
-                }}
                 notFoundContent={t('allocation.remove.noTargets')}
                 autoFocus
               />
-            </Field>
-            <Field
+            </Form.Item>
+            <Form.Item
+              name="leave_date"
               label={t('allocation.remove.transferDate')}
               required
-              helperText={leaveDate ? t('allocation.remove.transferLastDay', { day: dayjs(leaveDate).subtract(1, 'day').format('YYYY-MM-DD') }) : undefined}
+              style={NO_ITEM_MARGIN}
+              extra={leaveDate ? t('allocation.remove.transferLastDay', { day: dayjs(leaveDate).subtract(1, 'day').format('YYYY-MM-DD') }) : undefined}
             >
-              <Input type="date" value={leaveDate} min={nextDay} onChange={(e) => setLeaveDate(e.target.value)} />
-            </Field>
-            <Field
+              <Input type="date" min={nextDay} />
+            </Form.Item>
+            <Form.Item
+              name="transfer_pct"
               label={t('allocation.remove.transferPct')}
               required
-              error={transferPct !== '' && !pctOk}
-              helperText={pctOk && keepPct > 0 ? t('allocation.remove.transferKeepHint', { keep: keepPct }) : t('allocation.remove.transferPctHint', { max: assignment.allocation_pct })}
+              validateStatus={transferPct !== '' && !pctOk ? 'error' : undefined}
+              style={NO_ITEM_MARGIN}
+              extra={pctOk && keepPct > 0 ? t('allocation.remove.transferKeepHint', { keep: keepPct }) : t('allocation.remove.transferPctHint', { max: assignment.allocation_pct })}
             >
-              <Input
-                type="number"
-                value={transferPct}
-                min={1}
-                max={assignment.allocation_pct}
-                step={1}
-                onChange={(e) => setTransferPct(e.target.value)}
-              />
-            </Field>
-            <Field label={t('allocation.remove.transferRole')}>
-              <Input value={transferRole} onChange={(e) => setTransferRole(e.target.value)} placeholder={assignment.role} />
-            </Field>
+              <Input type="number" min={1} max={assignment.allocation_pct} step={1} />
+            </Form.Item>
+            <Form.Item name="transfer_role" label={t('allocation.remove.transferRole')} style={NO_ITEM_MARGIN}>
+              <Input placeholder={assignment.role} />
+            </Form.Item>
           </>
         ) : (
           <>
             <Alert type="warning" showIcon title={t('allocation.remove.withdrawNote')} />
-            <Field label={t('allocation.remove.withdrawReason')} required>
-              <Input.TextArea autoSize={{ minRows: 2, maxRows: 2 }} maxLength={500} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />
-            </Field>
+            <Form.Item name="reason" label={t('allocation.remove.withdrawReason')} required style={NO_ITEM_MARGIN}>
+              <Input.TextArea autoSize={{ minRows: 2, maxRows: 2 }} maxLength={500} autoFocus />
+            </Form.Item>
           </>
         )}
-      </Box>
+        </Box>
+      </Form>
     </Modal>
   )
 }
